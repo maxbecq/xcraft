@@ -1,6 +1,7 @@
 import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { veinTime } from './models';
+import { canvas2d } from './canvas';
 
 /**
  * The Yggdrasill's foliage as alpha cards (the user, 03/12: "on tente le plan texturé"): its round leaf clumps, which
@@ -13,9 +14,7 @@ import { veinTime } from './models';
 /** Painted leaf clusters, four variants in a 2×2 atlas, white so the vertex colour tints them. */
 function leafAtlas(): CanvasTexture {
   const S = 512, C = S / 2;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d')!;
+  const [cv, g] = canvas2d(S);
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let cell = 0; cell < 4; cell++) {
@@ -377,10 +376,7 @@ export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver'
 /** Rune glyphs (ansuz, algiz, othala, tiwaz) cut into the stone: a dark groove, a pale blue stroke in it, a soft halo. */
 function runeAtlas(): CanvasTexture {
   const W = 128, H = 256;
-  const cv = document.createElement('canvas');
-  cv.width = W * 4;
-  cv.height = H;
-  const g = cv.getContext('2d')!;
+  const [cv, g] = canvas2d(W * 4, H);
   const runes = [
     [[40, 30, 40, 226], [40, 40, 95, 88], [40, 98, 95, 146]],
     [[64, 30, 64, 226], [64, 112, 24, 40], [64, 112, 104, 40]],
@@ -414,9 +410,7 @@ function runeAtlas(): CanvasTexture {
 /** A fine stone grain, grey speckle with lighter flecks, for the stones' colour and bump. */
 function grainTexture(): CanvasTexture {
   const S = 128;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d')!;
+  const [cv, g] = canvas2d(S);
   const img = g.createImageData(S, S);
   let seed = 5;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

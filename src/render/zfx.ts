@@ -1,4 +1,5 @@
 import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
+import { canvas2d } from './canvas';
 
 /**
  * Rings of force sent from a caster to where its spell lands (the user 07/12, Impulsion magnétique and Gel électronique:
@@ -314,10 +315,7 @@ export class Fronts {
   /** Fine horizontal lines of troubled air, fading to nothing at the band's top and foot (the user 07/12, Z04: « quelque
    * chose de plus fin »): white, the material tints it. */
   private static stripes(): CanvasTexture {
-    const c = document.createElement('canvas');
-    c.width = 4;
-    c.height = 128;
-    const g = c.getContext('2d')!;
+    const [c, g] = canvas2d(4, 128);
     for (let y = 0; y < 128; y++) {
       const fade = Math.sin((Math.PI * (y + 0.5)) / 128);
       const line = y % 11 < 2 ? 1 : y % 11 === 2 ? 0.4 : 0.06;
@@ -439,9 +437,7 @@ const PX = 256;
  */
 /** A soft green glow round the LCD's rim and over its face (the user 07/12: « pas assez de halo »). */
 function lcdHalo(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(128);
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   r.addColorStop(0, 'rgba(120,255,90,0)');
   r.addColorStop(0.66, 'rgba(120,255,90,0.04)');
@@ -463,9 +459,7 @@ export class Lcd {
   put(key: string, at: Vector3, R: number, left: number): void {
     let s = this.screens.get(key);
     if (!s) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = PX;
-      const ctx = canvas.getContext('2d')!;
+      const [canvas, ctx] = canvas2d(PX);
       const tex = new CanvasTexture(canvas);
       tex.magFilter = NearestFilter;
       const mesh = new Mesh(this.geo, new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));

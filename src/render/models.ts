@@ -20,6 +20,7 @@ import { isLite } from './textures';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
 import { rigCape } from './cape';
+import { canvas2d } from './canvas';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
 export { TEAM_COLORS };
@@ -3619,9 +3620,7 @@ function godAura(g: Object3D, template: Object3D): void {
     godTop.set(template, (top = box.max.y));
   }
   if (!auraTexture) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const x = c.getContext('2d')!;
+    const [c, x] = canvas2d(128);
     const grad = x.createRadialGradient(64, 64, 0, 64, 64, 64);
     grad.addColorStop(0, 'rgba(255,240,200,0.9)');
     grad.addColorStop(0.35, 'rgba(255,214,130,0.45)');

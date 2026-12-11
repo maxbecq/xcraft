@@ -9,6 +9,7 @@ import { expansion } from '../sim/setup';
 import type { World } from '../sim/world';
 import type { MapFile } from '../maps';
 import { IMPORTED } from '../mapcheck';
+import { canvas2d } from './canvas';
 
 /** Look of a planet: ground and cliff palette, light, sky and glowing ground veins. Rendering only. */
 export interface Biome {
@@ -290,9 +291,7 @@ export function pickBiome(params: URLSearchParams, map: Pick<MapFile, 'biome' | 
  * through a haze, seen past the map's edges. Render only.
  */
 export function cityAbyss(width: number, height: number): Mesh {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(512);
   g.fillStyle = '#05040c';
   g.fillRect(0, 0, 512, 512);
   let r = 12345;
@@ -391,13 +390,6 @@ export class Batch {
   }
 }
 
-const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext('2d')!];
-};
-
 const texture = (c: HTMLCanvasElement, repeat = false): CanvasTexture => {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
@@ -409,7 +401,7 @@ const texture = (c: HTMLCanvasElement, repeat = false): CanvasTexture => {
 let glowTexture: CanvasTexture | null = null;
 export function glow(color: number, opacity = 1): MeshBasicMaterial {
   if (!glowTexture) {
-    const [c, g] = canvas(64, 64);
+    const [c, g] = canvas2d(64, 64);
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
     grad.addColorStop(0.35, 'rgba(255,255,255,0.45)');
@@ -427,8 +419,8 @@ const FACADE_V = 12;
 
 /** Facade of an abandoned tower: colour (dark windows, stains running down) and glow (the few windows still lit). */
 function facade(seed: number): MeshStandardMaterial {
-  const [c, g] = canvas(64, 256);
-  const [e, ge] = canvas(64, 256);
+  const [c, g] = canvas2d(64, 256);
+  const [e, ge] = canvas2d(64, 256);
   const rand = rng(seed * 7919 + 13);
   g.fillStyle = '#2a2d34';
   g.fillRect(0, 0, 64, 256);
@@ -469,7 +461,7 @@ function boxUv(geo: BoxGeometry, w: number, h: number, d: number, U: number, V: 
 
 /** A broken neon sign in an alien script: glyphs of strokes and dots, some tubes dead, on a dark plate. */
 function alienSign(seed: number, color: string, vertical = false): CanvasTexture {
-  const [c, g] = vertical ? canvas(48, 160) : canvas(128, 48);
+  const [c, g] = vertical ? canvas2d(48, 160) : canvas2d(128, 48);
   const rand = rng(seed * 7919 + 3);
   g.fillStyle = '#0b0c12';
   g.fillRect(0, 0, c.width, c.height);
@@ -515,7 +507,7 @@ function signs(count: number, vertical: boolean, seed: number): MeshBasicMateria
 
 /** Metal grating for walkways: a grid of dark slots in steel. */
 function grating(): MeshStandardMaterial {
-  const [c, g] = canvas(64, 64);
+  const [c, g] = canvas2d(64, 64);
   g.fillStyle = '#4a505a';
   g.fillRect(0, 0, 64, 64);
   g.fillStyle = '#16181d';
@@ -711,7 +703,7 @@ function traffic(lane: [[number, number], [number, number]], y: number, count: n
 
 /** Concrete of a parking deck: stains and oil, and on 'stall' a painted bay line. */
 function parkingFloor(seed: number, stall: boolean, shade = 1): MeshStandardMaterial {
-  const [c, g] = canvas(64, 64);
+  const [c, g] = canvas2d(64, 64);
   const rand = rng(seed);
   g.fillStyle = '#464950';
   g.fillRect(0, 0, 64, 64);
@@ -737,7 +729,7 @@ function parkingFloor(seed: number, stall: boolean, shade = 1): MeshStandardMate
 
 /** Black and yellow hazard stripes for slab edges. */
 function hazardStripes(): MeshStandardMaterial {
-  const [c, g] = canvas(64, 16);
+  const [c, g] = canvas2d(64, 16);
   g.fillStyle = '#1a1a1c';
   g.fillRect(0, 0, 64, 16);
   g.fillStyle = '#c9a020';
@@ -754,7 +746,7 @@ function hazardStripes(): MeshStandardMaterial {
 
 /** Shop floor or mall paving: square tiles. */
 function tileFloor(shade: number): MeshStandardMaterial {
-  const [c, g] = canvas(64, 64);
+  const [c, g] = canvas2d(64, 64);
   g.fillStyle = '#5a5650';
   g.fillRect(0, 0, 64, 64);
   g.fillStyle = '#3a3834';
@@ -1143,7 +1135,7 @@ export function cityRoads(world: World): { texture: CanvasTexture; streets: [num
 
   const streets = ways.filter((w) => w.length > 1).map(smooth);
   const layer = (draw: (g: CanvasRenderingContext2D) => void) => {
-    const [c, g] = canvas(W * ROAD_PX, H * ROAD_PX);
+    const [c, g] = canvas2d(W * ROAD_PX, H * ROAD_PX);
     g.scale(ROAD_PX, ROAD_PX);
     g.lineCap = g.lineJoin = 'round';
     g.strokeStyle = '#fff';
@@ -1171,7 +1163,7 @@ export function cityRoads(world: World): { texture: CanvasTexture; streets: [num
     g.stroke();
   });
   const inner = layer((g) => ((g.lineWidth = 2.05), g.stroke()));
-  const [out, o] = canvas(W * ROAD_PX, H * ROAD_PX);
+  const [out, o] = canvas2d(W * ROAD_PX, H * ROAD_PX);
   const img = o.createImageData(out.width, out.height);
   for (let i = 0; i < img.data.length; i += 4) {
     img.data[i] = asphalt[i + 3];

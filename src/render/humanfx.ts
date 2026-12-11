@@ -1,13 +1,12 @@
 import { AdditiveBlending, CanvasTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { canvas2d } from './canvas';
 
 type Net = { mesh: Mesh<SphereGeometry, MeshStandardMaterial>; from: Vector3; at: Vector3; R: number; H: number; age: number; T: number; seen: boolean; gone: number };
 
 /** A mesh of hemp rope, one cell, see-through between the ropes. */
 function mesh(): CanvasTexture {
   const S = 64;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(S);
   g.strokeStyle = '#c9ad74';
   g.lineWidth = 7;
   g.lineCap = 'round';
@@ -91,9 +90,7 @@ export class Nets {
  */
 function chartLayer(kind: 'ring' | 'sky'): CanvasTexture {
   const S = 1024;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(S);
   g.fillStyle = '#000';
   g.fillRect(0, 0, S, S);
   g.translate(S / 2, S / 2);

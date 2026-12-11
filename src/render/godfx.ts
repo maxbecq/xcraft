@@ -1,5 +1,6 @@
 import { type GLTF, GLTFLoader } from './gltf';
 import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3 } from 'three';
+import { canvas2d } from './canvas';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -396,10 +397,7 @@ export class Owls {
   private lettering(R: number): Mesh<BufferGeometry, MeshBasicMaterial> {
     const N = 64;
     if (!this.letters) {
-      const c = document.createElement('canvas');
-      c.width = N * 32;
-      c.height = 64;
-      const x = c.getContext('2d')!;
+      const [c, x] = canvas2d(N * 32, 64);
       x.font = 'bold 46px Georgia, "Times New Roman", serif';
       x.textAlign = 'center';
       x.textBaseline = 'middle';

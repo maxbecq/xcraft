@@ -7,6 +7,7 @@ import { DEFS, type Faction } from '../data';
 import { gameCounts, gameSeats, MAX_PLAYERS, RACES } from './format2';
 import { act, ed, iconOf } from './state';
 import { ICONS, RACE_NAMES, esc, h, hex } from './dom';
+import { canvas2d } from '../render/canvas';
 
 export interface Button {
   label: string;
@@ -214,9 +215,7 @@ export function mapProperties(picture: HTMLCanvasElement, planets: [string, stri
     <p class="note">Chaque part a autant de départs que la plus remplie : 6 joueurs sur 2 parts donnent 3 départs par part (3 contre 3), 8 joueurs un 4 contre 4. Sans choix, la carte se joue de 2 à 4, ou à son nombre de joueurs au-delà ; une carte 2 contre 2 se joue à 4 seulement.</p>
   </div><div class="pic"></div></div>`);
   (body.querySelector('.sym') as HTMLSelectElement).value = f.symmetry;
-  const pic = document.createElement('canvas');
-  pic.width = pic.height = 200;
-  const g = pic.getContext('2d')!;
+  const [pic, g] = canvas2d(200);
   g.imageSmoothingEnabled = false;
   g.drawImage(picture, 0, 0, 200, 200);
   body.querySelector('.pic')!.append(pic, h('<p class="note">Vue de dessus</p>'));

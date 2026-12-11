@@ -1,4 +1,5 @@
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGFormat, SRGBColorSpace, NoColorSpace, type Texture, TextureLoader } from 'three';
+import { canvas2d } from './canvas';
 
 // Procedural textures, generated once at start: no image files to ship.
 
@@ -183,9 +184,7 @@ export function groundImages(name: string, repeat = 0.62): [Texture, Texture] {
 /** Molten lava under a crust: dark plates, bright seams between them, brighter where the crust thins. */
 export function lavaTexture(): Texture {
   const size = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(size);
   const img = ctx.createImageData(size, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -206,9 +205,7 @@ export function lavaTexture(): Texture {
 /** White where the ground texture has cracks: used to make glowing veins on strange worlds. */
 export function crackMask(style?: string): Texture {
   const size = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(size);
   const img = ctx.createImageData(size, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {

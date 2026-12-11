@@ -4,14 +4,13 @@ import {
 } from 'three';
 import type { Entity } from '../sim/world';
 import { owned } from './models';
+import { canvas2d } from './canvas';
 
 /** A drop for death bursts: deep red ringed with near black, so it shows on pale sand, ice and dark rock alike. */
 let dropTex: CanvasTexture | undefined;
 export function dropTexture(): CanvasTexture {
   if (dropTex) return dropTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(32);
   g.beginPath();
   g.arc(16, 16, 11, 0, Math.PI * 2);
   g.fillStyle = '#a3170f';
@@ -28,9 +27,7 @@ export function dropTexture(): CanvasTexture {
 let sparkTexture: CanvasTexture | undefined;
 export function spark(): CanvasTexture {
   if (sparkTexture) return sparkTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(32);
   const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
   grad.addColorStop(0.3, 'rgba(230,200,255,0.8)');
@@ -44,9 +41,7 @@ export function spark(): CanvasTexture {
 let eddyTexture: CanvasTexture | undefined;
 function eddies(): CanvasTexture {
   if (eddyTexture) return eddyTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(128);
   g.translate(64, 64);
   for (let k = 0; k < 5; k++) {
     g.rotate((Math.PI * 2) / 5);
@@ -71,10 +66,7 @@ export function reserveFx(body: Object3D, seed: number): { group: Group; update(
   const bands = [body.getObjectByName('psyband_0'), body.getObjectByName('psyband_1')];
   if (!haloTexture) {
     // Brightest at mid-height, fading out at the top and bottom of the shell.
-    const c = document.createElement('canvas');
-    c.width = 1;
-    c.height = 64;
-    const g = c.getContext('2d')!;
+    const [c, g] = canvas2d(1, 64);
     const grad = g.createLinearGradient(0, 0, 0, 64);
     grad.addColorStop(0, 'rgba(255,255,255,0)');
     grad.addColorStop(0.5, 'rgba(255,255,255,1)');
@@ -111,10 +103,7 @@ let bubbleTexture: CanvasTexture | undefined;
 /** Bubbles on a clear ground, tiling top to bottom, for a liquid seen through glass. */
 function bubbles(): CanvasTexture {
   if (bubbleTexture) return bubbleTexture;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 128;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64, 128);
   let r = 7;
   const rand = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   for (let i = 0; i < 22; i++) {
@@ -389,9 +378,7 @@ const glows = new Map<boolean, CanvasTexture>();
 function glowTexture(rim: boolean): CanvasTexture {
   let t = glows.get(rim);
   if (t) return t;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(128);
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   const stops: [number, number][] = rim ? [[0, 0.7], [0.25, 0.4], [0.62, 0.12], [0.82, 0.3], [0.9, 0.12], [1, 0]] : [[0, 1], [0.3, 0.45], [0.65, 0.12], [1, 0]];
   for (const [at, a] of stops) grad.addColorStop(at, `rgba(255,255,255,${a})`);
@@ -475,9 +462,7 @@ export function setFxLite(on: boolean): void {
 let mouthTexture: CanvasTexture | undefined;
 function kilnMouth(): CanvasTexture {
   if (mouthTexture) return mouthTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64);
   const grad = g.createRadialGradient(32, 38, 0, 32, 38, 30);
   grad.addColorStop(0, 'rgba(255,245,200,1)');
   grad.addColorStop(0.35, 'rgba(255,170,50,0.95)');
@@ -494,9 +479,7 @@ function kilnMouth(): CanvasTexture {
 let warmTexture: CanvasTexture | undefined;
 function warm(): CanvasTexture {
   if (warmTexture) return warmTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64);
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
   grad.addColorStop(0.4, 'rgba(255,255,255,0.45)');

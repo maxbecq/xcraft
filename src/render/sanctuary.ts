@@ -12,6 +12,7 @@ import { YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
 import { alive, basin, churning, falling, ofLife } from './waterlife';
+import { canvas2d } from './canvas';
 
 /**
  * The ruined sanctuary's own scenery (Biome.sanctuary), all of it render only, never in the way: stairs laid over the
@@ -1418,17 +1419,9 @@ export class Sanctuary {
   }
 }
 
-const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext('2d')!];
-};
-
-
 /** Fern fronds rising from a point at the bottom middle and arching out (alpha in the picture). */
 function fernTexture(): CanvasTexture {
-  const [c, g] = canvas(256, 160);
+  const [c, g] = canvas2d(256, 160);
   const r = rng(991);
   for (let n = 0; n < 9; n++) {
     const a = -Math.PI / 2 + (n / 8 - 0.5) * 2.6 + (r() - 0.5) * 0.2;
@@ -1476,7 +1469,7 @@ function bigBlocks(w: number, hh: number, d: number): BoxGeometry {
 
 /** A hanging curtain of small leaves, thinning towards its bottom (alpha in the picture). */
 function vineTexture(): CanvasTexture {
-  const [c, g] = canvas(64, 128);
+  const [c, g] = canvas2d(64, 128);
   const rand = rng(77);
   for (let i = 0; i < 260; i++) {
     const x = rand() * 64;
@@ -1495,7 +1488,7 @@ function vineTexture(): CanvasTexture {
 
 /** The bed of a brazier: dark coals, glowing through their cracks, hottest in the middle under the flame. */
 function coalTexture(): CanvasTexture {
-  const [c, g] = canvas(64, 64);
+  const [c, g] = canvas2d(64, 64);
   const img = g.createImageData(64, 64);
   for (let y = 0; y < 64; y++) {
     for (let x = 0; x < 64; x++) {
@@ -1514,7 +1507,7 @@ function coalTexture(): CanvasTexture {
 /** A root along `pts`: thick at its start, tapering to a point, its section knotted. */
 /** A patch of ground for the zones: a ragged blotch, its grain by kind (0 earth, 1 grass, 2 sand, 3 rubble). */
 function zoneTexture(kind: number): CanvasTexture {
-  const [c, g] = canvas(128, 128);
+  const [c, g] = canvas2d(128, 128);
   const img = g.createImageData(128, 128);
   for (let y = 0; y < 128; y++) {
     for (let x = 0; x < 128; x++) {
@@ -1535,7 +1528,7 @@ function zoneTexture(kind: number): CanvasTexture {
 
 /** A round mosaic laid in the paving: rings of small tesserae, ochre, terracotta and old teal, worn and missing in places. */
 function mosaicTexture(): CanvasTexture {
-  const [c, g] = canvas(256, 256);
+  const [c, g] = canvas2d(256, 256);
   const rand = rng(313);
   const colours = ['#b39a6a', '#9a5a3c', '#4f7f74', '#d8c9a0', '#6e6a58'];
   for (let r = 4; r < 124; r += 7) {
@@ -1561,7 +1554,7 @@ function mosaicTexture(): CanvasTexture {
 
 /** Moss in the joints: soft green blotches, ragged at the edge. */
 function mossTexture(): CanvasTexture {
-  const [c, g] = canvas(128, 128);
+  const [c, g] = canvas2d(128, 128);
   const img = g.createImageData(128, 128);
   for (let y = 0; y < 128; y++) {
     for (let x = 0; x < 128; x++) {
@@ -1614,7 +1607,7 @@ function rippleTexture(): CanvasTexture {
   const hgt = new Float32Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) hgt[y * n + x] = fbm(x / n, y / n, 3, 6, 131);
   const at = (x: number, y: number) => hgt[((y + n) % n) * n + ((x + n) % n)];
-  const [c, g] = canvas(n, n);
+  const [c, g] = canvas2d(n, n);
   const img = g.createImageData(n, n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -1633,7 +1626,7 @@ function rippleTexture(): CanvasTexture {
 /** A lily pad's face (a disc's uv): green, darker at its heart, ribs from the middle, a paler worn rim, a few spots. */
 function padTexture(): CanvasTexture {
   const n = 64;
-  const [c, g] = canvas(n, n);
+  const [c, g] = canvas2d(n, n);
   const img = g.createImageData(n, n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
@@ -1653,7 +1646,7 @@ function padTexture(): CanvasTexture {
 
 /** Tileable wisps of mist (alpha only). */
 function mistTexture(seed: number): CanvasTexture {
-  const [c, g] = canvas(256, 256);
+  const [c, g] = canvas2d(256, 256);
   const img = g.createImageData(256, 256);
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 256; x++) {

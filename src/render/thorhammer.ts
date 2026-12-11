@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferAttribute, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Scene, SkinnedMesh, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, Vector3 } from 'three';
 import { veinTime } from './models';
 import { RIGS } from './godrig';
+import { canvas2d } from './canvas';
 
 /** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thornouveau.py, held upright). */
 export const THOR_SHAFT = new Vector3(0, 1, 0);
@@ -135,9 +136,7 @@ type Burst = { ring: Mesh; echo: Mesh; glow: Mesh; flash: Sprite; size: number; 
 
 /** A soft round glow, white at its heart, blue out to nothing: the hammer's bloom, the strike's flash. */
 function haloTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(128);
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   g.addColorStop(0, 'rgba(235,245,255,1)');
   g.addColorStop(0.18, 'rgba(150,200,255,0.7)');
@@ -152,9 +151,7 @@ function haloTexture(): CanvasTexture {
 
 /** A soft blue light on the ground, brightest at its rim: the ring's glow, spreading with it. */
 function glowTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(128);
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   g.addColorStop(0, 'rgba(60,120,255,0.25)');
   g.addColorStop(0.55, 'rgba(80,150,255,0.45)');
@@ -170,9 +167,7 @@ function glowTexture(): CanvasTexture {
 
 /** A ring of electricity, jagged, blue with a white thread in it, a few short forks off it: the strike on the ground. */
 function ringTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(256);
   const at = (a: number, r: number): [number, number] => [128 + Math.cos(a) * r, 128 + Math.sin(a) * r];
   const path: [number, number][] = [];
   for (let k = 0; k <= 72; k++) path.push(at((k / 72) * Math.PI * 2, k === 72 ? 0 : 100 + (Math.random() - 0.5) * 14));
