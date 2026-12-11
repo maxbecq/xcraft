@@ -2,7 +2,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
-import { CUVE_RING, dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './units';
+import { CUVE_RING, dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade, UNIT_SCALE } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -80,5 +80,16 @@ describe('the selection ring of a model wider than its footprint', () => {
     const d = DEFS[type] as { size: number; kind: string };
     // The Portail's file holds its extensions: its ring is the wider one it takes with the Cuve génétique, the widest of them.
     expect(ringRadius({ type, radius: (d.size * FP) / 2, def: d }) * (type === 'portail' ? CUVE_RING : 1)).toBeGreaterThanOrEqual(1.15 * half);
+  });
+});
+
+describe('the selection ring of a Z unit on the ground', () => {
+  // The Drone de combat's legs reached out of its ring (the user, 11/12): each round the body drawn, its legs' tips.
+  it.each(['dronecombat', 'drone', 'quadripode', 'hexapode', 'octopode'])('fits the body of %s', (type) => {
+    const b = bounds(`public/models/${type}-meshy.glb`);
+    const half = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * UNIT_SCALE;
+    const r = ringRadius({ type, radius: (DEFS[type] as { radius: number }).radius * FP, def: DEFS[type] });
+    expect(r).toBeGreaterThanOrEqual(0.9 * half);
+    expect(r).toBeLessThanOrEqual(1.15 * half);
   });
 });
