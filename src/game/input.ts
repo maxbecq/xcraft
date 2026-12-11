@@ -1,8 +1,8 @@
 import { Box3, Raycaster, Vector2, Vector3, type Bone, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
-import { type GameMap, heightAt } from '../map';
+import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
-import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
+import { type BuildingDef, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
@@ -750,7 +750,7 @@ export class Input {
     const [ox, oz] = this.hooks.shift?.(e.id) ?? [0, 0];
     const x = e.x / FP + ox;
     const z = e.y / FP + oz;
-    const v = new Vector3(x, heightAt(this.map, x, z) + lift + (soars(e) ? FLY_HEIGHT : 0), z).project(this.hooks.camera());
+    const v = new Vector3(x, heightAt(this.map, x, z) + lift + (soars(e) ? airLift(this.map, x, z) : 0), z).project(this.hooks.camera());
     return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
   }
 
@@ -1018,7 +1018,7 @@ export class Input {
       return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
     };
     const feet = (e.def as UnitDef).pickFeet ?? GOD_FEET;
-    return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
+    return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
   }
 
   /**

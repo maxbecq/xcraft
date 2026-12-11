@@ -467,5 +467,7 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
       }
     }
   }
+  // The sanctuary planet's scenery (render/biome.ts `sanctuaire`, special: always its own) stands its great gateways.
+  if (def.biome === 'sanctuaire') map.sanctuary = true;
   return map;
 }
