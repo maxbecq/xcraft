@@ -1,7 +1,7 @@
 import { AdditiveBlending, ClampToEdgeWrapping, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color, SphereGeometry } from 'three';
 import BALANCE from '../balance.json';
-import { ABILITIES, FLY_HEIGHT } from '../data';
-import { type GameMap, heightAt } from '../map';
+import { ABILITIES } from '../data';
+import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { BEACON_FLYING } from './effects';
@@ -338,7 +338,7 @@ export class Marks {
         const x = (e.px + (e.x - e.px) * alpha) / FP;
         const z = (e.py + (e.y - e.py) * alpha) / FP;
         const r = (e.radius / FP) * 1.5 + 0.3;
-        this.m.makeScale(r, 0.9 + r * 0.8, r).setPosition(x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z);
+        this.m.makeScale(r, 0.9 + r * 0.8, r).setPosition(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
         this.shells.setMatrixAt(shells, this.m);
         this.c.set(0x8cff5a);
         this.shellLook.setXYZW(shells++, this.c.r, this.c.g, this.c.b, 0.75);
@@ -348,7 +348,7 @@ export class Marks {
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
       const ground = heightAt(this.map, x, z);
-      const y = ground + (soars(e) ? FLY_HEIGHT : 0);
+      const y = ground + (soars(e) ? airLift(this.map, x, z) : 0);
       const size = e.def.kind === 'building' ? (e.def as { size: number }).size * 0.6 : e.radius / FP;
       const phase = (e.id % 17) / 17;
       for (const [i, mk] of marks.slice(0, PER_UNIT).entries()) {

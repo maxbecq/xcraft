@@ -1,3 +1,4 @@
+import { FLY_HEIGHT } from './data';
 import { DEFAULT_MAP, buildMap, mapFile } from './maps';
 
 export type Dir = 'N' | 'E' | 'S' | 'W';
@@ -221,6 +222,21 @@ function tileData(map: GameMap): { cut: Int8Array; cutHeight: Float64Array; corn
   tileCache.set(map, d);
   return d;
 }
+
+const flyCache = new WeakMap<GameMap, number>();
+
+/**
+ * Flyers' cruising height (world height): one for the whole map, FLY_HEIGHT over its highest ground, kept over every
+ * level as in SC2 (the user, 12/12: no ups and downs from plateau to plateau).
+ */
+export function flyTop(map: GameMap): number {
+  let y = flyCache.get(map);
+  if (y === undefined) flyCache.set(map, (y = tileData(map).corners.reduce((a, b) => Math.max(a, b), 0) + FLY_HEIGHT));
+  return y;
+}
+
+/** How far over the ground at (x, y) a flyer cruises: flyTop less the ground there. */
+export const airLift = (map: GameMap, x: number, y: number): number => flyTop(map) - heightAt(map, x, y);
 
 export function heightAt(map: GameMap, x: number, y: number): number {
   const tx = Math.min(map.width - 1, Math.max(0, Math.floor(x)));

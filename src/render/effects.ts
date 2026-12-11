@@ -5,9 +5,9 @@ import { Streaks } from './streaks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
-import { type GameMap, heightAt } from '../map';
+import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
@@ -703,7 +703,7 @@ export class Effects {
           ? [...world.entities.values()].find((e) => e.type === 'hades' && e.x === s.x1 && e.y === s.y1)
           : undefined;
         const from = (hades && this.muzzle(hades.id)) || this.at(s.x1, s.y1, 0.6);
-        this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0)), !!hades);
+        this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0)), !!hades);
         continue;
       }
       // Attraper une proie: no tracer from the Belluaire, his net flies there (Effects.humanCast).
@@ -746,8 +746,8 @@ export class Effects {
       this.audio.play(s.type === 'orbe' || s.type === 'orbemob' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
       const shooter = s.id === undefined ? undefined : world.entities.get(s.id);
       if (shooter?.kit === 'flammes' && s.kind === 'ranged') {
-        let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? FLY_HEIGHT : 0));
-        const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? FLY_HEIGHT : 0));
+        let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? this.air(s.x2, s.y2) : 0));
+        const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
         if (FX_STYLE !== 'avant') {
           // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line).
           const reach = shooter.radius / FP + BALANCE.weapons.flammes.range;
@@ -824,7 +824,7 @@ export class Effects {
         for (let i = 0; i < 14; i++) this.spawn(this.tex.smoke, 0xe6eef8, this.at(d.x, d.y, 0.9 + Math.random() * 1.6).add(rnd(0.4)), rnd(0.5).setY(0.4 + Math.random() * 0.6), 1.4 + Math.random() * 0.6, 0.45, 1.4, 0.55, 0, false);
       } else if (d.air) {
         // A flyer blows up in the air; its wreck falls with the unit's body.
-        this.explosion(this.at(d.x, d.y, FLY_HEIGHT), 0.8);
+        this.explosion(this.at(d.x, d.y, this.air(d.x, d.y)), 0.8);
       } else if (d.type !== 'minerai') {
         this.dust(this.at(d.x, d.y, 0.3), d.owner);
         // Raised clear of the snow's bumps, which cut a mark laid lower in half.
@@ -1137,7 +1137,7 @@ export class Effects {
     const palm = (e: Entity | undefined) => (e && this.bone(e.id, 'RightHand')) ?? handOf(e);
     /** The unit the spell fell on: the nearest to its point that `on` holds for. */
     const struck = (on: (e: Entity) => boolean) => [...world.entities.values()].filter((e) => e.hp > 0 && on(e) && Math.hypot(e.x - c.x, e.y - c.y) <= e.radius + 2 * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-    const chest = (e: Entity) => this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + 0.6 * (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8));
+    const chest = (e: Entity) => this.at(e.x, e.y, (soars(e) ? this.air(e.x, e.y) : 0) + 0.6 * (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8));
     switch (c.kind) {
       case 'festin': {
         // Festin: the Allosaure tears into its prey, three bites: blood and scraps of flesh thrown about, dust kicked
@@ -1171,7 +1171,7 @@ export class Effects {
         const mine = [...world.entities.values()].filter((e) => (e.type === 'minealchimique' || e.type === 'minechimique') && Math.hypot(e.x - c.x, e.y - c.y) <= 3 * FP).sort((a, z) => z.id - a.id)[0];
         const to = mine ? this.at(mine.x, mine.y, 0.1) : p;
         const g = 14;
-        const from = b ? this.at(b.x, b.y, FLY_HEIGHT - 0.25) : to;
+        const from = b ? this.at(b.x, b.y, this.air(b.x, b.y) - 0.25) : to;
         const T = b ? Math.sqrt((2 * Math.max(0.1, from.y - to.y)) / g) : 0;
         if (b) this.chips.spawn(from, to.clone().sub(from).setY(0).divideScalar(T), T / 0.78, 0.22, 0x4a5a3a, g, 0.85, to.y - 0.3);
         this.later.push({ t: T, fn: () => (this.vapour(to, 0xb8a078, 10, 1, 0.8, 0.5, 0.05, 0.5), this.grains(to, 0x7a6a50, 10, 1.3, 1.8, 0.07, 0.5, 1)) });
@@ -1352,7 +1352,7 @@ export class Effects {
         const prey = [...world.entities.values()].filter((e) => e.held > 0 && e.hp > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= e.radius + FP / 2).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (!prey) return true;
         const r = prey.radius / FP;
-        const at = this.at(prey.x, prey.y, soars(prey) ? FLY_HEIGHT : 0);
+        const at = this.at(prey.x, prey.y, soars(prey) ? this.air(prey.x, prey.y) : 0);
         this.nets.cast(prey.id, handOf(this.casterOf(world, 'belluaire', c.x, c.y), 0.9), at, r + 0.3, (this.top(prey.id) ?? 0.9 + r * 0.8) + 0.08);
         // dust where its rim slaps the ground
         this.later.push({ t: 0.25 + 0.5, fn: () => this.vapour(at, 0xb8a078, 10, r + 0.5, 0.8, 0.5, 0.05, 0.5) });
@@ -1474,7 +1474,7 @@ export class Effects {
   private zCast(world: World, c: { kind: string; x: number; y: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
     const near = (ok: (e: Entity) => boolean, reach = 14) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e) && Math.hypot(e.x - c.x, e.y - c.y) <= reach * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-    const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.8) : p.clone().setY(p.y + 1.2));
+    const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? this.air(e.x, e.y) : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.8) : p.clone().setY(p.y + 1.2));
     const dust = (at: Vector3, n = 10, R = 1) => (this.vapour(at, 0xb8a078, n, R, 0.8, 0.5, 0.05, 0.5), this.grains(at, 0x7a6a50, n, R * 1.3, 1.8, 0.07, 0.5, 1));
     switch (c.kind) {
       case 'balisez': {
@@ -1646,7 +1646,7 @@ export class Effects {
   private isCast(world: World, c: { kind: string; x: number; y: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
     const near = (ok: (e: Entity) => boolean, reach = 14) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e) && Math.hypot(e.x - c.x, e.y - c.y) <= reach * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-    const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.85) : p.clone().setY(p.y + 1.2));
+    const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? this.air(e.x, e.y) : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.85) : p.clone().setY(p.y + 1.2));
     const beam = (a: Vector3, b: Vector3, color: number, life = 0.3, width = 0.07) => this.streaks.spawn(color, a, b, 0, life, 0, width, 0.9);
     const shards = (at: Vector3, color: number, n: number, out = 1.6) => this.grains(at, color, n, out, 2.4, 0.07, 0.18, 1.3);
     const sweep = (R: number, color: number, steps = 3, life = 0.35) => {
@@ -1730,7 +1730,7 @@ export class Effects {
         // Sphère de renvoi: a golden line from the Voyageur to the one it covers, the sphere's meridians drawn round it
         // from its feet to over its head, slivers of gold glass thrown off as it closes (the sphere: Effects.isSpells).
         const t = near((e) => e.reflect > 0, 3);
-        const foot = t ? this.at(t.x, t.y, (soars(t) ? FLY_HEIGHT : 0) + 0.05) : p;
+        const foot = t ? this.at(t.x, t.y, (soars(t) ? this.air(t.x, t.y) : 0) + 0.05) : p;
         const r = (t ? t.radius / FP : 0.5) + 0.35;
         const tall = t ? (this.top(t.id) ?? 0.9 + (t.radius / FP) * 0.8) : 1.2;
         beam(head(near((e) => e.type === 'voyageur')), foot.clone().setY(foot.y + tall * 0.5), 0xffd860);
@@ -1914,7 +1914,7 @@ export class Effects {
       if (!lasting) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z);
+      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
       const r = e.radius / FP;
       const tall = 0.9 + r * 0.8;
       const seed = e.id * 7.31;
@@ -1986,7 +1986,7 @@ export class Effects {
     this.pools.instanceMatrix.needsUpdate = true;
     if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
     // The Belluaire's net stays on its prey while it holds it.
-    for (const e of world.entities.values()) if (e.held > 0 && e.hp > 0 && this.nets.has(e.id) && sees(e)) this.nets.hold(e.id, this.at(e.x, e.y, soars(e) ? FLY_HEIGHT : 0));
+    for (const e of world.entities.values()) if (e.held > 0 && e.hp > 0 && this.nets.has(e.id) && sees(e)) this.nets.hold(e.id, this.at(e.x, e.y, soars(e) ? this.air(e.x, e.y) : 0));
     for (const r of this.fireRains.values()) this.fireRain(r, world.tick + alpha);
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
@@ -2063,7 +2063,7 @@ export class Effects {
       if (!z || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const zz = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, zz) + (soars(e) ? FLY_HEIGHT : 0), zz);
+      const foot = new Vector3(x, heightAt(this.map, x, zz) + (soars(e) ? airLift(this.map, x, zz) : 0), zz);
       const building = e.def.kind === 'building';
       const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
@@ -2154,7 +2154,7 @@ export class Effects {
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z);
+      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
       const building = e.def.kind === 'building';
       const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
@@ -2218,7 +2218,7 @@ export class Effects {
         if (up < (Math.hypot(e.x - zn.x, e.y - zn.y) / zn.r) * 0.55 + 0.2) continue; // locked as the scaffold reaches it
         const x = (e.px + (e.x - e.px) * alpha) / FP;
         const z = (e.py + (e.y - e.py) * alpha) / FP;
-        const base = heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0);
+        const base = heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0);
         const tall = this.top(e.id) ?? base + (e.def.kind === 'building' ? 1.2 + (e.def as { size: number }).size * 0.3 : 0.9 + (e.radius / FP) * 0.8);
         this.locks.put(e.id, new Vector3(x, Math.max(tall, base + 0.6) + 0.45, z));
       }
@@ -2362,7 +2362,7 @@ export class Effects {
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z);
+      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
       const building = e.def.kind === 'building';
       const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
@@ -2758,6 +2758,11 @@ export class Effects {
     this.spawn(this.tex.glow, 0xfff4d0, p.clone().setY(p.y + 0.1), new Vector3(), flash ? 0.6 : life, flash ? 1.5 : 1, flash ? 4 : 2.2, flash ? 1 : 0.45, 0, true);
   }
 
+  /** How far over the ground at (x, y) (fixed point) a flyer cruises (map.ts airLift). */
+  private air(x: number, y: number): number {
+    return airLift(this.map, x / FP, y / FP);
+  }
+
   private at(x: number, y: number, lift: number): Vector3 {
     const wx = x / FP;
     const wz = y / FP;
@@ -2792,7 +2797,7 @@ export class Effects {
         this.ahead.delete(id);
         continue;
       }
-      const at = this.at(t.x, t.y, 0.5 + (flies(t) ? FLY_HEIGHT : 0));
+      const at = this.at(t.x, t.y, 0.5 + (flies(t) ? this.air(t.x, t.y) : 0));
       const shift = at.clone().sub(p.at);
       for (const f of p.items) f.to.add(shift);
       p.at = at;
@@ -2820,7 +2825,7 @@ export class Effects {
       // The last of the volley (a thorn waits its turn: age below 0) lands as the cooldown runs out.
       const k = (e.cooldown * this.tickLen) / Math.max(...items.map((f) => f.flight - Math.min(0, f.age)));
       for (const f of items) [f.age, f.flight] = [f.age * k, f.flight * k];
-      this.ahead.set(e.id, { target: t.id, due: world.tick + e.cooldown, at: this.at(t.x, t.y, 0.5 + (flies(t) ? FLY_HEIGHT : 0)), items });
+      this.ahead.set(e.id, { target: t.id, due: world.tick + e.cooldown, at: this.at(t.x, t.y, 0.5 + (flies(t) ? this.air(t.x, t.y) : 0)), items });
     }
   }
 
@@ -2828,7 +2833,7 @@ export class Effects {
   private shotAhead(s: Shot, world: World): void {
     const p = this.ahead.get(s.id!);
     this.ahead.delete(s.id!);
-    const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0));
+    const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0));
     if (p && p.at.distanceTo(to) < 1.5) {
       for (const f of p.items) [f.age, f.flight] = [Math.max(0, f.age), Math.max(1e-3, Math.min(f.flight, Math.max(0, f.age)))];
       return;
@@ -2839,8 +2844,8 @@ export class Effects {
   }
 
   private shot(s: Shot, world?: World): void {
-    const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? FLY_HEIGHT : 0));
-    const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0));
+    const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
+    const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0));
     const dir = to.clone().sub(from);
     const dist = dir.length();
     if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);

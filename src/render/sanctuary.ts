@@ -20,9 +20,6 @@ import { canvas2d } from './canvas';
  * warm light, roots crawling over the walls, hanging vines, broken columns on the fallen walls, a small shrine in the
  * middle, and a low mist drifting over the whole ground.
  */
-/** How far (tiles) round a tall piece a flyer is already over it: its hull's half width and a little ahead of it. */
-const SKY_REACH = 3;
-
 export class Sanctuary {
   readonly root = new Object3D();
   private readonly flames: MeshBasicMaterial;
@@ -36,15 +33,8 @@ export class Sanctuary {
   private time = 0;
   /** The flames' clock (render/ownfire.ts). */
   private readonly fireTime = { value: 0 };
-  /** The top of the tallest stonework over each tile (world height), widened by SKY_REACH tiles: see skyline(). */
-  private sky: Float32Array;
-  private readonly width: number;
-  private readonly height: number;
 
   constructor(map: GameMap, fog: DataTexture, floorY: number) {
-    this.width = map.width;
-    this.height = map.height;
-    this.sky = new Float32Array(map.width * map.height).fill(-Infinity);
     this.root.userData.noPick = true;
     const W = map.width;
     const H = map.height;
@@ -1229,7 +1219,6 @@ export class Sanctuary {
             seenThrough(one);
             this.root.add(one);
           }
-          this.measureSky();
         }).catch(() => {
           drawn.traverse((o) => o instanceof Mesh && fogMaterial(o.material as Material, fog, map));
           this.root.add(drawn);
@@ -1427,51 +1416,8 @@ export class Sanctuary {
           one.userData.noPick = true;
           this.root.add(one);
         }
-        this.measureSky();
       }).catch(() => {}); // no model, no pyramid: the rest of the scenery stands
     }
-    this.measureSky();
-  }
-
-  /**
-   * How high the scenery stands near a point (world height, -Infinity over open ground): the tallest stonework within
-   * SKY_REACH tiles. Flyers rise over it (the user, 11/12: the Caserne volante flew through the giant arch and the tall ruins).
-   */
-  skyline(x: number, z: number): number {
-    const [tx, tz] = [Math.floor(x), Math.floor(z)];
-    return tx < 0 || tz < 0 || tx >= this.width || tz >= this.height ? -Infinity : this.sky[tz * this.width + tx];
-  }
-
-  /** The skyline from every solid piece standing (those casting a shadow: not the mist, the water or the flames). */
-  private measureSky(): void {
-    const [W, H] = [this.width, this.height];
-    const top = new Float32Array(W * H).fill(-Infinity);
-    const p = new Vector3();
-    this.root.updateMatrixWorld(true);
-    this.root.traverse((o) => {
-      if (!(o instanceof Mesh) || !o.castShadow) return;
-      const pos = o.geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        const [tx, tz] = [Math.floor(p.x), Math.floor(p.z)];
-        if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
-        const k = tz * W + tx;
-        if (p.y > top[k]) top[k] = p.y;
-      }
-    });
-    const sky = new Float32Array(W * H).fill(-Infinity);
-    for (let tz = 0; tz < H; tz++)
-      for (let tx = 0; tx < W; tx++) {
-        const y = top[tz * W + tx];
-        if (y === -Infinity) continue;
-        for (let dz = -SKY_REACH; dz <= SKY_REACH; dz++)
-          for (let dx = -SKY_REACH; dx <= SKY_REACH; dx++) {
-            const [x, z] = [tx + dx, tz + dz];
-            if (x < 0 || z < 0 || x >= W || z >= H || dx * dx + dz * dz > SKY_REACH * SKY_REACH) continue;
-            if (y > sky[z * W + x]) sky[z * W + x] = y;
-          }
-      }
-    this.sky = sky;
   }
 
   /** Flames flicker, light pools breathe, the mist drifts. */

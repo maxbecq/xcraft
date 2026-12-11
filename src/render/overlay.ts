@@ -1,6 +1,6 @@
 import { Vector3, type Camera } from 'three';
-import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
-import { type GameMap, heightAt } from '../map';
+import { type BuildingDef, type UnitDef } from '../data';
+import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type Order, type World, soars } from '../sim/world';
 import { FX_STYLE } from './effects';
@@ -126,7 +126,7 @@ export class Overlay {
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
       // Above the model as drawn, not inside a tall one (the Kit Détection's radar over a socle, the user 07/12).
       const top = this.top(e.id, e.buildLeft === 0);
-      const base = heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0);
+      const base = heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? airLift(this.map, x, z) : 0);
       this.v.set(x, top !== undefined ? Math.max(base, top + 0.45) : base, z).project(camera);
       const sx = ((this.v.x + 1) / 2) * w;
       const sy = ((1 - this.v.y) / 2) * h - 12;
@@ -189,7 +189,7 @@ export class Overlay {
       const tall = !size && (e.def as UnitDef).faction === 'dieux';
       const top = size ? this.top(e.id, e.buildLeft === 0) : tall ? this.top(e.id, true) : undefined;
       const capped = top !== undefined && BAR_CAP[e.type] !== undefined ? Math.min(top, heightAt(this.map, x, z) + BAR_CAP[e.type]) : top;
-      const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0);
+      const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? airLift(this.map, x, z) : 0);
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) continue;
       const sx = ((this.v.x + 1) / 2) * w;
