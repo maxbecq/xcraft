@@ -3,6 +3,7 @@ import type { BuildingDef } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
+import { canvas2d } from './canvas';
 
 /**
  * Additive light with soft edges: fades where the surface turns away from the eye (the silhouette of the
@@ -47,9 +48,7 @@ let fieldTexture: CanvasTexture | null = null;
 /** A soft disc with a bright rim and faint Art Deco rays: the emission zone seen from above. */
 function fieldMap(): CanvasTexture {
   if (fieldTexture) return fieldTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(256);
   const fill = g.createRadialGradient(128, 128, 20, 128, 128, 128);
   fill.addColorStop(0, 'rgba(255,240,200,0.10)');
   fill.addColorStop(0.86, 'rgba(255,230,170,0.18)');
@@ -125,9 +124,7 @@ function pcbTextures(): NonNullable<typeof pcb> {
   if (pcb) return pcb;
   const S = 512;
   const canvas = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
-    const g = c.getContext('2d')!;
+    const [c, g] = canvas2d(S);
     g.lineCap = g.lineJoin = 'round';
     return [c, g] as const;
   };
@@ -368,9 +365,7 @@ function pcbTextures(): NonNullable<typeof pcb> {
     }
   // Noise for the frayed rim (red), grime and wear (green).
   const N = 128;
-  const nc = document.createElement('canvas');
-  nc.width = nc.height = N;
-  const ng = nc.getContext('2d')!;
+  const [nc, ng] = canvas2d(N);
   const img = ng.createImageData(N, N);
   const fray = tileNoise(N, 8, 5);
   const grime = tileNoise(N, 4, 9);

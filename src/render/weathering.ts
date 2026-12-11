@@ -1,5 +1,6 @@
 import { CanvasTexture, type Material, type MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
 import { isLite, noiseTexture } from './textures';
+import { canvas2d } from './canvas';
 
 /**
  * Weathering for models, computed in the shader from world position (no UVs needed):
@@ -170,10 +171,7 @@ export function graffiti(): Texture[] {
   if (pool) return pool;
   pool = Array.from({ length: TAG_COUNT }, (_, i) => {
     const r = rng(i + 7);
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 256;
-    const ctx = c.getContext('2d')!;
+    const [c, ctx] = canvas2d(512, 256);
     const [fill, outline, shine] = PALETTES[i % PALETTES.length];
     const count = 2 + Math.floor(r() * 3);
     const glyphs = Array.from({ length: count }, () => glyph(r));

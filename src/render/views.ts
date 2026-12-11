@@ -6,7 +6,6 @@ import {
 } from 'three';
 import { owned, veinTime } from './models';
 import { HOLO_SLIDE } from './isfx';
-import { dropGlass } from './glass';
 import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
 import type { Growing } from './grow';
@@ -236,7 +235,6 @@ const NO_RIM = [0, 0, 0];
  * cache key, so the compiled programs are reused: no shader compiles in the middle of a battle.
  */
 export function toCorpse(root: Object3D): void {
-  dropGlass(root);
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const dull = (m: Material): Material => {
@@ -294,7 +292,6 @@ function grey(m: Material): Material {
 /** An enemy building gone out of sight: grey, and no longer updated (what was last seen, not what is there). */
 export function toGhost(v: View): void {
   unflash(v);
-  dropGlass(v.model);
   v.ghost = [];
   v.dimmed = [];
   v.root.traverse((o) => {

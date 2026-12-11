@@ -4,6 +4,7 @@ import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
 import { biomeOf } from './render/biome';
 import './mappicker.css';
+import { canvas2d } from './render/canvas';
 
 /** Most players a map takes. */
 export const seatsOf = (def: MapFile) => Math.max(...def.players);
@@ -59,9 +60,7 @@ export function planPrint(p: ReturnType<typeof thumbPlan>): string {
 function drawThumb(p: ReturnType<typeof thumbPlan>): string {
   const px = p.style.px;
   const s = px / p.size;
-  const c = document.createElement('canvas');
-  c.width = c.height = px;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(px);
   p.tiles.forEach((col, i) => {
     g.fillStyle = `#${col}`;
     g.fillRect(Math.floor((i % p.size) * s), Math.floor(Math.floor(i / p.size) * s), Math.ceil(s), Math.ceil(s));

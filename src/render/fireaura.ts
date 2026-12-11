@@ -1,4 +1,5 @@
 import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
+import { canvas2d } from './canvas';
 
 /** The flipbook of drawn flame (xcraft-revues/dieux/elementaire-feu: a 4×4 sheet on black, for additive). */
 const SHEET = 4;
@@ -14,9 +15,7 @@ type Aura = { disc: Mesh; tongues: Sprite[]; phase: number; seen: boolean; lift:
 
 /** A soft disc of light, yellow at its heart, red-orange out to nothing: the glow on the ground under it. */
 function discTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(128);
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   g.addColorStop(0, 'rgba(255,220,120,1)');
   g.addColorStop(0.3, 'rgba(255,130,40,0.75)');

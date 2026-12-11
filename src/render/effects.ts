@@ -4,7 +4,6 @@ import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
-import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
 import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
@@ -28,6 +27,7 @@ const BREATH_S = 1.3;
 const METEOR_S = 0.6;
 import { HammerFlares, hammerWhite } from './thorhammer';
 import { BLOOM_S } from './grow';
+import { canvas2d } from './canvas';
 
 const MAX_PARTICLES = 1200;
 /** Aura putride flies drawn at once, all clouds together (each held a frame and a half). */
@@ -232,9 +232,7 @@ const BUILDING_SIZES: Record<string, number> = { conseil: 5, grandconseil: 5, ca
 /** Soft round sprite textures, drawn once. */
 /** A soft round light for the ground: bright in the middle, fading smoothly (eased) to nothing at the edge. */
 function poolTexture(size = 128): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(size);
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(255,255,255,${((1 - i / 8) ** 2).toFixed(3)})`);
   ctx.fillStyle = g;
@@ -243,9 +241,7 @@ function poolTexture(size = 128): HTMLCanvasElement {
 }
 
 function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(size);
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   g.addColorStop(0, inner);
   g.addColorStop(1, outer);
@@ -328,9 +324,7 @@ function tongue(loaded: () => void): HTMLCanvasElement {
 
 /** A tongue of flame: bright at the bottom, tapering upwards, soft edged. */
 function flame(size = 64): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
+  const [c, ctx] = canvas2d(size);
   ctx.translate(size / 2, size * 0.68);
   ctx.scale(0.55, 1); // narrower than tall
   const g = ctx.createRadialGradient(0, 0, 0, 0, -size * 0.12, size * 0.6);
@@ -349,9 +343,7 @@ function flame(size = 64): HTMLCanvasElement {
 const STAIN: 'blot' | 'splash' = 'blot';
 function stainTexture(): CanvasTexture {
   const n = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = n;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(n);
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const spot = (a: number, d: number, r: number, alpha: number) => {
@@ -691,7 +683,7 @@ export class Effects {
     bit.position.copy(at);
     const charts = humans ? this.charts.samples() : [];
     for (const c of charts) c.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample(), glassSample(), ...charts];
+    return [sprite, streak, stain, mark, bit, Prisms.sample(), ...charts];
   }
 
   /** Collects the effects of the tick that just ran. */

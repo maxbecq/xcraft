@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { smoothstep } from './gait';
 import { owned } from './models';
+import { canvas2d } from './canvas';
 
 /**
  * The Avatar de Jörmungand drawn as a living serpent (the main session, 04/12), in place of its Blender coil, which only
@@ -64,9 +65,7 @@ function radius(s: number): number {
 let dotTex: CanvasTexture | undefined;
 function dot(): CanvasTexture {
   if (dotTex) return dotTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(32);
   g.beginPath();
   g.arc(16, 16, 13, 0, Math.PI * 2);
   g.fillStyle = '#ffffff';
@@ -84,9 +83,7 @@ function rand(seed: number): () => number {
 
 /** Fine grain for the earth round the hole: grit and tiny pits, tiled. */
 function grain(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(128);
   const r = rand(91);
   g.fillStyle = '#d8d8d8';
   g.fillRect(0, 0, 128, 128);
@@ -256,9 +253,7 @@ function hole(seed: number): Group {
 let haloTex: CanvasTexture | undefined;
 function halo(): CanvasTexture {
   if (haloTex) return haloTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64);
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,232,110,1)');
   grad.addColorStop(0.25, 'rgba(255,220,60,0.8)');

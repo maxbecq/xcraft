@@ -43,6 +43,7 @@ import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUI
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
+import { canvas2d } from './canvas';
 
 // Kept for main.ts, which imports them from here.
 
@@ -788,6 +789,18 @@ function solidBounds(model: Object3D, precise: boolean, box: Box3): Box3 {
   return box;
 }
 
+/** Its own copies of a mesh's material(s), cut by the plane; inner faces drawn so the cut reads as solid, not hollow. */
+function cutSolid(material: Material | Material[], plane: Plane): Material | Material[] {
+  const cut = (m: Material) => {
+    const c = owned(m.clone());
+    c.clippingPlanes = [plane];
+    c.clipShadows = true;
+    c.side = DoubleSide;
+    return c;
+  };
+  return Array.isArray(material) ? material.map(cut) : cut(material);
+}
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
@@ -1078,10 +1091,6 @@ export class EntityRenderer {
   liftoff(id: number): { kind: 'up' | 'down'; age: number; height: number } | undefined {
     const v = this.views.get(id);
     return v?.flight && { kind: v.flight.kind, age: v.flight.age, height: v.model.position.y };
-  }
-
-  saw(id: number): Vector3 | undefined {
-    return this.views.get(id)?.weapon?.saw?.getWorldPosition(new Vector3());
   }
 
   /** Where a Déchiqueteur's blade bites `toward` (world): the point of its rim on that side, and the way the rim runs
@@ -4130,14 +4139,7 @@ export class EntityRenderer {
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;
         mesh.userData.noPick = true;
-        const cut = (m: Material) => {
-          const c = owned(m.clone());
-          c.clippingPlanes = [plane];
-          c.clipShadows = true;
-          c.side = DoubleSide;
-          return c;
-        };
-        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cut) : cut(mesh.material);
+        mesh.material = cutSolid(mesh.material, plane);
       });
       const size = box.getSize(new Vector3());
       const r = Math.max(size.x, size.z) * 0.3; // round the body, inside the splayed legs
@@ -4179,18 +4181,21 @@ export class EntityRenderer {
     });
   }
 
+  /** The tool held and the right hand holding it, looked for once (null: none, not looked for again each frame). */
+  private heldOf(v: View): View['held'] {
+    return (v.held ??= (() => {
+      const tool = v.model.getObjectByName('held');
+      const right = v.model.getObjectByName('RightHand');
+      return tool && right ? { tool, right, moved: false } : null;
+    })());
+  }
+
   /**
    * A drilling Serf: its tool runs from the right hand through the left one, its point on the ground; `held.bit` keeps
    * that point for the sparks. Done after the skeleton has moved, every frame it drills.
    */
   private holdBit(v: View): void {
-    const m = v.model;
-    v.held ??= (() => {
-      const tool = m.getObjectByName('held');
-      const right = m.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : null; // null: none, not looked for again each frame
-    })();
-    const h = v.held;
+    const h = this.heldOf(v);
     if (!h || !this.inView(v.root.position.x, v.root.position.z)) return;
     // Only the chains read here (hand, tool's parent), not the whole model: the same matrices, a tenth of the work.
     h.right.updateWorldMatrix(true, false);
@@ -4241,13 +4246,7 @@ export class EntityRenderer {
    * fires), a little raised, so the round leaves along the barrel; `kick` (0..1) jerks it back as it fires.
    */
   private holdAim(v: View, kick: number): void {
-    const m = v.model;
-    v.held ??= (() => {
-      const tool = m.getObjectByName('held');
-      const right = m.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : null; // null: none, not looked for again each frame
-    })();
-    const h = v.held;
+    const h = this.heldOf(v);
     if (!h || !this.inView(v.root.position.x, v.root.position.z)) return;
     // Only the chains read here (hand, tool's parent), not the whole model: the same matrices, a tenth of the work.
     h.right.updateWorldMatrix(true, false);
@@ -4269,13 +4268,7 @@ export class EntityRenderer {
   /** A pole arm held in both hands: its shaft along the line from the right hand (back) through the left one (forward),
    * as the guard and the thrust put them, so the points lead. */
   private holdHast(v: View): void {
-    const m = v.model;
-    v.held ??= (() => {
-      const tool = m.getObjectByName('held');
-      const right = m.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : null; // null: none, not looked for again each frame
-    })();
-    const h = v.held;
+    const h = this.heldOf(v);
     const left = boneOf(v, 'LeftHand');
     if (!h || !left || !this.inView(v.root.position.x, v.root.position.z)) return;
     h.right.updateWorldMatrix(true, false);
@@ -5650,15 +5643,7 @@ export class EntityRenderer {
         });
         meshes.forEach((mesh) => {
           originals.push([mesh, mesh.material]);
-          // Its own copies, cut by the plane; inner faces drawn so the cut reads as solid, not hollow.
-          const cut = (m: Material) => {
-            const c = owned(m.clone());
-            c.clippingPlanes = [plane];
-            c.clipShadows = true;
-            c.side = DoubleSide;
-            return c;
-          };
-          mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cut) : cut(mesh.material);
+          mesh.material = cutSolid(mesh.material, plane);
         });
         print = { plane, frame, frameMaterial, lines, bottom: box.min.y, top: box.max.y, originals };
         const half = (e.def as BuildingDef).size / 2;
@@ -6731,9 +6716,7 @@ function chargeOrb(v: View, k: number, color: number): void {
 }
 let glowMap: CanvasTexture | undefined;
 function radialGlow(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64);
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
   grad.addColorStop(0.45, 'rgba(255,255,255,0.5)');

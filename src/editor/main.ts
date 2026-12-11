@@ -30,6 +30,7 @@ import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
 import { buildShell, type Shell } from './shell';
 import { hex } from './dom';
+import { canvas2d } from '../render/canvas';
 
 Cache.enabled = true; // the doodads file, read again at each rebuild
 
@@ -106,10 +107,7 @@ const noFog = (_m: Material) => {};
 const markMat = (c: number, opacity = 0.35) => new MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false, side: DoubleSide });
 
 function label(text: string, color: number): Sprite {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 64;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(128, 64);
   g.fillStyle = '#000a';
   g.fillRect(0, 8, 128, 48);
   g.font = 'bold 34px system-ui';
@@ -124,9 +122,7 @@ function label(text: string, color: number): Sprite {
 
 /** A start's number in a ring of its player's colour; the one chosen in the players' table, larger and lit. */
 function badge(text: string, color: number, on: boolean): Sprite {
-  const c = document.createElement('canvas');
-  c.width = c.height = 96;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(96);
   g.beginPath();
   g.arc(48, 48, on ? 44 : 34, 0, Math.PI * 2);
   g.fillStyle = on ? '#e3a33b' : '#0b0d10dd';

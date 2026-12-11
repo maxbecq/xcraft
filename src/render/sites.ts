@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
 import type { View } from './views';
+import { canvas2d } from './canvas';
 
 export const scaffoldMaterial = new LineBasicMaterial({ color: 0xd9a420 });
 const timber = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
@@ -183,9 +184,7 @@ let plazaMaterials: [MeshStandardMaterial, MeshStandardMaterial] | null = null;
 /** An Art Deco forecourt: ivory slabs with gold inlays, a sunburst and blue enamel corners, in two low steps. */
 export function plaza(width: number, inner: number): Group {
   if (!plazaMaterials) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const g = c.getContext('2d')!;
+    const [c, g] = canvas2d(512);
     g.fillStyle = '#e4d9c1';
     g.fillRect(0, 0, 512, 512);
     // Slab joints.
@@ -245,9 +244,7 @@ export function plaza(width: number, inner: number): Group {
 
 export function pool(radius: number, color: number): Mesh {
   if (!poolTexture) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d')!;
+    const [c, g] = canvas2d(128);
     const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     grad.addColorStop(0, 'rgba(255,255,255,0.9)');
     grad.addColorStop(0.4, 'rgba(255,255,255,0.35)');
@@ -266,9 +263,7 @@ export function pool(radius: number, color: number): Mesh {
 let contactMaterial: MeshBasicMaterial | undefined;
 function contactMat(): MeshBasicMaterial {
   if (!contactMaterial) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d')!;
+    const [c, g] = canvas2d(128);
     const r = g.createRadialGradient(64, 64, 20, 64, 64, 64);
     r.addColorStop(0, 'rgba(0,0,0,0.55)');
     r.addColorStop(0.6, 'rgba(0,0,0,0.35)');
@@ -519,10 +514,7 @@ const _bake = new Matrix4();
 let grain: Texture | null = null;
 function woodGrain(): Texture {
   if (grain) return grain;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64, 256);
   g.fillStyle = '#b89a76';
   g.fillRect(0, 0, 64, 256);
   let r = 7;

@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3, BoxGeometry, InstancedMesh, Matrix4, Quaternion, TorusGeometry, type Camera } from 'three';
+import { canvas2d } from './canvas';
 
 /**
  * What a hologram draws (the user 07/12: « des choses plus science-fiction » for the Isdaris, no dot rings, no balls of
@@ -25,9 +26,7 @@ export const HOLO_SLIDE = `  {
  * Observatoire: « Enlève le cercle »), tinted by the material. */
 function hexTexture(): CanvasTexture {
   const P = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = P;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(P);
   const s = 18; // a hexagon's side (px)
   const w = Math.sqrt(3) * s;
   g.lineWidth = 2;
@@ -103,10 +102,7 @@ function ribbons(src: BufferGeometry, w: number): BufferGeometry {
 
 /** Across a ribbon: a soft core and a wide halo fading to nothing at its sides. */
 function haloTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 1;
-  const g = c.getContext('2d')!;
+  const [c, g] = canvas2d(64, 1);
   const d = g.createImageData(64, 1);
   for (let x = 0; x < 64; x++) {
     const u = Math.abs(x / 63 - 0.5) * 2;
