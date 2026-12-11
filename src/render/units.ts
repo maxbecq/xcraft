@@ -705,6 +705,24 @@ function siteSize(type: string): Vector3 {
   return size;
 }
 
+/**
+ * Off the view (and its margin) a model's matrices wait (sync's end) and it is not drawn meanwhile: its frozen matrices
+ * hold an old place, or none for a model made out of view, and a frozen place within the view was drawn there (a Z
+ * headquarters raised far off stood at the map's north corner, half in the void, a tree on it: backlog 276). The views
+ * hidden here, to be shown again as the next sync begins.
+ */
+export function parkOffView<T extends { root: Object3D }>(views: Iterable<T>, inView: (x: number, z: number) => boolean): T[] {
+  const parked: T[] = [];
+  for (const v of views) {
+    const shown = inView(v.root.position.x, v.root.position.z);
+    v.root.matrixWorldAutoUpdate = shown;
+    if (shown || !v.root.visible) continue;
+    v.root.visible = false;
+    parked.push(v);
+  }
+  return parked;
+}
+
 /** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from
  * that one side, so they are not turned to the map's centre. */
 const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'podsup']);
@@ -2525,6 +2543,8 @@ export class EntityRenderer {
 
   /** Ghosts of enemy buildings destroyed or changed out of sight: they stay, as last seen, until the place is seen. */
   private ghosts: View[] = [];
+  /** Shown views hidden for the draw because off the view (see the end of sync): shown again as the next sync begins. */
+  private parked: View[] = [];
 
   /** All entity roots, for picking; each carries its entity id in userData. */
   /** The warm-up's (render/prewarm.ts): the roots of a faction's units, and every building turned to the grey ghost
@@ -3082,6 +3102,8 @@ export class EntityRenderer {
 
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     tickAlpha = alpha;
+    for (const v of this.parked) v.root.visible = true;
+    this.parked = [];
     skinClock.frame++;
     this.crowd = this.crowdNext;
     this.crowdNext = 0;
@@ -3102,6 +3124,8 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        // Its fall, ruins or ghost are drawn where it was, out of view or not (their matrices kept up again).
+        v.root.matrixWorldAutoUpdate = true;
         ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
@@ -3371,8 +3395,10 @@ export class EntityRenderer {
           uprootFrom = old.model;
           old.model.removeFromParent();
         }
-        if (old.ghost) this.ghosts.push(old);
-        else {
+        if (old.ghost) {
+          old.root.matrixWorldAutoUpdate = true; // a ghost stays where it was seen
+          this.ghosts.push(old);
+        } else {
           this.scene.remove(old.root);
           this.release(old);
         }
@@ -3974,7 +4000,7 @@ export class EntityRenderer {
     // every bone's place again at each frame, for the whole map (with 300 units, a sixth of a frame's work on a phone,
     // whose view is a small part of the map). Back in view they are worked out again; who asks for a part's place
     // meanwhile (getWorldPosition, boneAt) gets it worked out on the spot.
-    for (const v of this.views.values()) v.root.matrixWorldAutoUpdate = this.inView(v.root.position.x, v.root.position.z);
+    this.parked = parkOffView(this.views.values(), this.inView);
     this.live = true;
   }
 
