@@ -805,25 +805,7 @@ export class Sanctuary {
     const waterGroup = water.into(new Group());
     this.root.add(waterGroup);
 
-    // --- braziers: a stone pedestal, a bronze bowl of embers, the flame, its pool of light on the ground
-    const flame = new Batch();
-    const pools = new Batch();
-    const grains: [number, number, number][] = [];
     const centre = [W / 2, H / 2];
-        for (const [x, z, on] of fires) {
-      const y = on ?? h(x, z);
-      b.add(bigBlocks(0.42, 0.34, 0.42), darkStone, x, y + 0.17, z);
-      b.add(bigBlocks(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
-      b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
-      b.add(new CylinderGeometry(0.19, 0.19, 0.03, 10), ember, x, y + 0.65, z);
-      // each fire on its own beat (render/ownfire.ts)
-      // One flame, its root a little down in the bowl, turned to the camera in its shader (render/ownfire.ts).
-      flame.add(ofFire(new PlaneGeometry(FLAME_W, FLAME_H), x, z), this.flames, x, y + 0.56 + FLAME_H / 2, z);
-      pools.add(ofFire(new PlaneGeometry(4.2, 4.2), x, z), this.pools, x, y + 0.04, z, 0, -Math.PI / 2);
-      grains.push([x, y + 0.7, z]);
-    }
-    this.root.add(flame.into(new Group()), pools.into(new Group()), fireGrains(grains, this.fireTime, isLite()));
-
     // --- roots over the cliff tops and down the walls; vines hanging on the walls the camera sees
     const roots = new Batch();
     for (let ty = 1; ty < H - 1; ty++) {
@@ -1002,6 +984,8 @@ export class Sanctuary {
     }
     this.root.add(roots.into(new Group()));
 
+    /** The gateways' piers already standing: two gateways meeting at a corner share one. */
+    const stood: [number, number][] = [];
     // --- great ruined gateways (the user, backlog 241 b; 07/12: the round arch B and the portico C of the board, at the
     // bases' ways out): two tall square piers either side of a stair down from a start, clear of it, and high above a
     // round arch broken on one side, or a lintel cracked in two, one half sagging; stones crumbled down, brambles up the
@@ -1074,8 +1058,6 @@ export class Sanctuary {
         const pick = spots.sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))[0] ?? away[away.length - 1];
         if (pick) chosen[pc].head = pick;
       }
-      /** Piers already standing: two gateways meeting at a corner share one. */
-      const stood: [number, number][] = [];
       for (const { head, round } of chosen) {
         const { dx, dy, half } = head;
         // across the stair (u) and onto the top ground (along)
@@ -1242,6 +1224,36 @@ export class Sanctuary {
         });
       }
     }
+
+    // --- braziers: a stone pedestal, a bronze bowl of embers, the flame, its pool of light on the ground
+    const flame = new Batch();
+    const pools = new Batch();
+    const grains: [number, number, number][] = [];
+    // none under a gateway's pier: its model, wider than the stones drawn, swallowed it but for its glow (the user, 11/12)
+    for (const [x, z, on] of fires.filter(([x, z]) => stood.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 1.8))) {
+      const y = on ?? h(x, z);
+      b.add(bigBlocks(0.42, 0.34, 0.42), darkStone, x, y + 0.17, z);
+      b.add(bigBlocks(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
+      b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
+      b.add(new CylinderGeometry(0.19, 0.19, 0.03, 10), ember, x, y + 0.65, z);
+      // each fire on its own beat (render/ownfire.ts)
+      // One flame, its root a little down in the bowl, turned to the camera in its shader (render/ownfire.ts).
+      flame.add(ofFire(new PlaneGeometry(FLAME_W, FLAME_H), x, z), this.flames, x, y + 0.56 + FLAME_H / 2, z);
+      // its pool of light laid at the highest ground it reaches, a cliff below it aside: laid at the brazier's foot, on a
+      // cliff's worn lip or in a dip of the paving, the flagstones round it stood over it and hid it (the user, 11/12)
+      let top = y;
+      if (on === undefined) {
+        for (let r = 0.35; r <= 2.1; r += 0.35) {
+          for (let k = 0; k < 16; k++) {
+            const g = h(x + Math.cos((k / 8) * Math.PI) * r, z + Math.sin((k / 8) * Math.PI) * r);
+            if (g - y < 0.5) top = Math.max(top, g);
+          }
+        }
+      }
+      pools.add(ofFire(new PlaneGeometry(4.2, 4.2), x, z), this.pools, x, top + 0.04, z, 0, -Math.PI / 2);
+      grains.push([x, y + 0.7, z]);
+    }
+    this.root.add(flame.into(new Group()), pools.into(new Group()), fireGrains(grains, this.fireTime, isLite()));
 
     // Waterfalls: water spilling through a gap in a basin's parapet, from the walls the camera sees (the user, 07/12: as
     // the Fontaine du Nil's stream): a sheet curling over the coping and arcing out as it falls, wider and whiter, breaking
