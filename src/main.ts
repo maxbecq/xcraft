@@ -380,6 +380,7 @@ if (import.meta.env.DEV) Object.assign(window, { xcraft: { world, rig, painted, 
 const minimap = new Minimap(map, rig, factions[PLAYER] === 'z' ? 210 : 164, factions[PLAYER] === 'isdaris');
 
 const units = new EntityRenderer(scene, map);
+if (sanctuary) units.skyline = (x, z) => sanctuary.skyline(x, z);
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as { size: number }).size);
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
 const issue = (c: Command) => {
