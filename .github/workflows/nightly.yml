@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  issues: write # the alert below
 
 jobs:
   full:
@@ -21,3 +22,8 @@ jobs:
           cache: npm
       - run: npx -y npm@11.6.2 ci
       - run: npm test
+      # A failed night opens an issue (one per failing run), with the built-in token: no webhook, no secret.
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create --repo "$GITHUB_REPOSITORY" --title "Nightly en échec ($(date -u +%F))" --body "Run : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
