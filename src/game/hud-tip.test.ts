@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
-const { attackStat, buttonOf, samePlace, tipPlace } = await import('./hud-card');
+const { attackStat, buttonOf, samePlace, tipAbove, tipPlace } = await import('./hud-card');
 const { DEFS } = await import('../data');
 
 const node = (key: string, label: string) => ({ dataset: { key }, getAttribute: (a: string) => (a === 'aria-label' ? label : null) }) as unknown as HTMLElement;
@@ -26,6 +26,16 @@ describe('the tooltip place', () => {
     expect(p.left + 270).toBeLessThanOrEqual(1920 - 6);
   });
   it('goes under a button with no room above', () => expect(tipPlace(box(20, 60, 34, 34), undefined, 200, 60, 1920, 1200).top).toBe(102));
+});
+
+describe('the tooltip above the command panel (computers)', () => {
+  const panel = { left: 1200, top: 900, width: 290, bottom: 1080 };
+  it('sits right above the panel, its right edge on the panel’s', () => expect(tipAbove(panel, 270, 80, 1920, 1080)).toEqual({ left: 1490 - 270, top: 900 - 80 - 8 }));
+  it('stays inside the screen', () => {
+    const p = tipAbove({ left: 0, top: 20, width: 100, bottom: 200 }, 270, 80, 1920, 1080);
+    expect(p.left).toBeGreaterThanOrEqual(6);
+    expect(p.top).toBeGreaterThanOrEqual(6);
+  });
 });
 
 describe('the attack line of a tooltip', () => {

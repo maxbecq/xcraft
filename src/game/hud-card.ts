@@ -878,12 +878,19 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   // Placed as drawn, set in its own pixels: the tooltip is zoomed by the interface's size (Options).
   const k = uiScale();
   const drawn = h.tip.getBoundingClientRect();
-  const pos = fan ? tipPlace(fan, undefined, drawn.width, drawn.height, innerWidth, innerHeight) : tipPlace(r, tree, drawn.width, drawn.height, window.innerWidth, window.innerHeight);
+  // Computers: always at the same place, just above the command panel, whatever button the pointer is on (as in StarCraft II).
+  const panel = button.closest('.hud-card')?.getBoundingClientRect();
+  const still = panel && !fan && !h.mobile && !document.body.classList.contains('tactile');
+  const pos = fan ? tipPlace(fan, undefined, drawn.width, drawn.height, innerWidth, innerHeight) : still ? tipAbove(panel, drawn.width, drawn.height, innerWidth, innerHeight) : tipPlace(r, tree, drawn.width, drawn.height, window.innerWidth, window.innerHeight);
   h.tip.style.left = `${pos.left / k}px`;
   h.tip.style.top = `${pos.top / k}px`;
 }
 
 type Box = { left: number; top: number; bottom: number; width: number };
+/** A tooltip `w` × `ht` just above the command panel `p`, its right edge on the panel's, inside the screen. */
+export function tipAbove(p: Box, w: number, ht: number, sw: number, sh: number): { left: number; top: number } {
+  return { left: Math.max(6, Math.min(sw - w - 6, p.left + p.width - w)), top: Math.max(6, Math.min(sh - ht - 6, p.top - ht - 8)) };
+}
 /** Where a tooltip `w` × `ht` goes for a button at `r`: centred over it, inside the screen; over a build tree, above
  * the tree itself; under the button when there is no room above (the queues' column at the top). */
 export function tipPlace(r: Box, tree: Box | undefined, w: number, ht: number, sw: number, sh: number): { left: number; top: number } {
