@@ -36,6 +36,9 @@ export class Minimap {
   relay: Minimap | null = null;
   /** Touch: where the finger aims (map tiles), drawn as a mark; the view goes there only when it lifts. */
   aim: { x: number; y: number } | null = null;
+  /** The big map on a touch screen: the aim drawn as a wide reticle (its ring's radius, CSS px) that a finger held on it
+   * cannot hide (the user, 11/12: the little ring was lost under the finger). 0: the little ring. */
+  reticle = 0;
 
   /** The player's fog of war as last drawn (0 never explored, 1 explored, 2 in sight). */
   private known?: Uint8Array;
@@ -314,7 +317,8 @@ export class Minimap {
     ctx.lineWidth = 1.5 / this.scale;
     ctx.strokeStyle = '#fff';
     ctx.stroke();
-    if (this.aim) {
+    if (this.aim && this.reticle) this.drawReticle(this.aim);
+    else if (this.aim) {
       // Where a finger aims: the view goes there when it lifts.
       ctx.beginPath();
       ctx.arc(this.aim.x, this.aim.y, 5 / this.scale, 0, Math.PI * 2);
@@ -322,5 +326,39 @@ export class Minimap {
       ctx.lineWidth = 2 / this.scale;
       ctx.stroke();
     }
+  }
+
+  /**
+   * The wide reticle round a finger's aim, upright on the screen: a ring wider than a fingertip and four arms reaching
+   * past it, gold edged in dark (readable on any ground), a dot at the very point.
+   */
+  private drawReticle(aim: { x: number; y: number }): void {
+    const ctx = this.ctx;
+    const at = ctx.getTransform().transformPoint(new DOMPoint(aim.x, aim.y));
+    const k = this.canvas.width / (this.canvas.clientWidth || this.canvas.width); // canvas pixels per CSS pixel
+    const R = this.reticle * k;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const shape = () => {
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, R, 0, Math.PI * 2);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        ctx.moveTo(at.x + dx * R * 0.55, at.y + dy * R * 0.55);
+        ctx.lineTo(at.x + dx * R * 1.5, at.y + dy * R * 1.5);
+      }
+    };
+    shape();
+    ctx.lineWidth = 6 * k;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.stroke();
+    shape();
+    ctx.lineWidth = 2.5 * k;
+    ctx.strokeStyle = '#ffd34a';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, 3 * k, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd34a';
+    ctx.fill();
+    ctx.restore();
   }
 }
