@@ -415,7 +415,7 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // A chase's mark goes with it: set again by chase when it is its plan, kept by follow's replan to the same goal
   // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
   // Its way round a body chosen afresh too (roundBody).
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall] = [-1, false, 0, 0];
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall, e.detourAt] = [-1, false, 0, 0, 0];
   // Planned again after its steps were refused a while (follow, goNear): its lines kept to where its body may stand.
   // At 10 too: a blocked replan refused its turn sets it back to 10, and the still-replan may come first (Fable review).
   const held = e.blockedTicks >= 10;
@@ -808,8 +808,10 @@ export function tryMove(this: World, e: Entity, nx: number, ny: number, throughB
   return true;
 }
 
-/** The walkers sent round a body that is not pushed in this tick's separate (roundBody), in the order they were. */
-const rounded = new Set<Entity>();
+/** The walkers sent round a body that is not pushed in this tick's separate (roundBody), in the order they were, with that body. */
+const rounded = new Map<Entity, Entity>();
+/** Walkers whose next waypoint lies within a body that is not pushed and the one after out of sight, with that body (roundBody). */
+const aimed = new Map<Entity, Entity>();
 /**
  * Ticks in a row a walker sent round a body that is not pushed may make under a quarter of its pace before it takes the
  * other side: two of a group on either side of the body, each turned toward the other, stood pressed together for good,
@@ -818,10 +820,13 @@ const rounded = new Set<Entity>();
 const STALL = 8;
 /** Ticks after shove found a side shut before the count above starts (separate). */
 const GRACE = 60;
+/** Ticks after a detour before the next one (separate); four times as many after one that found no way round. */
+const DETOUR_GAP = 60;
 
 /** Pushes overlapping units apart (flying ones among themselves and against the gods on the ground); moving units shove idle ones. Harvesters pass through each other. */
 export function separate(this: World): void {
   rounded.clear();
+  aimed.clear();
   const index = new Map<number, number>();
   /** Per bucket: its units (indices into units), its widest body, the most any of them has moved so far. */
   const members: number[][] = [];
@@ -913,14 +918,33 @@ export function separate(this: World): void {
   }
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
-    if (!rounded.has(e)) e.sideStall = 0;
+    const body = rounded.get(e);
+    const toward = aimed.get(e);
+    // Held there a while, or bound for a waypoint within the body: a way that leaves the body out, if there is one
+    // (detour). Not again for a while, longer when there was none (Fable review: one a tick for a crowd stalled at a god
+    // summoning in a gap with no way round). None to a goal within the body's reach: no way round reaches it.
+    const detour = (b: Entity) => {
+      let found = false;
+      if (e.goal && !soars(e) && !climbs(e) && this.tick >= e.detourAt && dist(e.goal.x, e.goal.y, b.x, b.y) > b.radius + e.radius && this.planIn(e, () => (found = this.detour(e, b)))) e.detourAt = this.tick + (found ? DETOUR_GAP : 4 * DETOUR_GAP);
+    };
+    // Its own body, the one it is bound into (Fable review: rounded may hold another, or none).
+    if (toward && this.tick >= e.detourAt) {
+      detour(toward);
+      if (!body) e.sideStall = 0;
+      continue;
+    }
+    if (!body) e.sideStall = 0;
     // Just turned by shove (a side found shut), its slow turn along the body is given time (Fable review: else turned
     // back into the shut side after 8 ticks, and on for good).
     else if (e.sideStall < 0) e.sideStall++;
     else if (4 * dist(e.px, e.py, e.x, e.y) >= e.speed) e.sideStall = 0;
-    else if (++e.sideStall >= STALL) [e.side, e.sideStall] = [-e.side, 0];
+    else if (++e.sideStall >= STALL) {
+      [e.side, e.sideStall] = [-e.side, 0];
+      detour(body);
+    }
   }
   rounded.clear();
+  aimed.clear();
 }
 
 const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels && e.queue.length > 0);
@@ -979,6 +1003,42 @@ export function shove(this: World, m: Entity, body: Entity, qx: number, qy: numb
 }
 
 /**
+ * Plans `e`'s way again with the tiles `body` (not pushed) leaves no room on counted shut: the way, found tile by tile,
+ * knows no bodies, and one through a gap a god summoning plugs (Thor between the Branche and the Asgaard, replay of
+ * 11/12) held an Esprit sent into a Puits divin going round him for 1 000 ticks. Its lines, ways lent and regions kept apart
+ * from the grid's own; no way round, the one it had (false).
+ */
+export function detour(this: World, e: Entity, body: Entity): boolean {
+  const g = this.grid;
+  const w = g.width;
+  const reach = body.radius + e.radius;
+  const own = startTiles(g, e);
+  const tiles: number[] = [];
+  for (let ty = tileOf(body.y - reach); ty <= tileOf(body.y + reach); ty++)
+    for (let tx = tileOf(body.x - reach); tx <= tileOf(body.x + reach); tx++)
+      if (g.inside(tx, ty) && !own.includes(ty * w + tx) && dist(tx * FP + FP / 2, ty * FP + FP / 2, body.x, body.y) <= reach) tiles.push(ty * w + tx);
+  const [goal, path, wn, wayAt, blocked] = [e.goal!, e.path, e.wn, e.wayAt, e.blockedTicks];
+  // The ways lent and regions kept set aside, not wiped (Fable review), and the lines apart.
+  const [searched, regions] = [this.searched, this.regions];
+  [this.searched, this.regions] = [[], []];
+  for (const t of tiles) g.blocked[t]++;
+  try {
+    g.apart(() => this.plan(e, goal.x, goal.y));
+  } finally {
+    for (const t of tiles) g.blocked[t]--;
+    [this.searched, this.regions] = [searched, regions];
+  }
+  const n = e.path.length;
+  // No way round: as it was. A way round: its progress counted afresh (follow).
+  if (n < 2 || e.path[n - 2] !== goal.x || e.path[n - 1] !== goal.y) {
+    [e.path, e.wn, e.wayAt, e.blockedTicks] = [path, wn, wayAt, blocked];
+    return false;
+  }
+  [e.wn, e.still] = [-1, 0];
+  return true;
+}
+
+/**
  * The sideways part of `push` for a walker `m` sent back from `body`, which is not pushed, along (rx, ry) of length `d`
  * (from the body to m): along the body, on the side its way goes, of two as good its left (unchanged by a turn of the
  * map), and on that side till its goal changes or the side is found shut (Entity.side, shove). None when it is not
@@ -987,6 +1047,13 @@ export function shove(this: World, m: Entity, body: Entity, qx: number, qy: numb
 export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: number, d: number, push: number): [number, number] {
   // On the body's very middle, (rx, ry) is the line from the map's middle (pushApart), not toward the walker.
   if (!m.goal || push <= 0 || (m.x === body.x && m.y === body.y)) return [0, 0];
+  // A waypoint on the way within touch of the body is one no step reaches while it stands there: on to the next, in
+  // sight (Fable review: else at a wall, a corner's waypoint dropped). An
+  // Esprit sent into a Puits divin round Thor summoning on its way's corner went round him for 1 000 ticks, its order
+  // (not a walk) never planned again (replay of 11/12).
+  while (m.path.length > 2 && dist(m.path[0], m.path[1], body.x, body.y) < m.radius + body.radius && this.grid.lineWalkable(m.x, m.y, m.path[2], m.path[3])) m.path.splice(0, 2);
+  // One the next is not in sight from: planned round the body (separate, detour), it never stalls there going round.
+  if (m.path.length > 2 && dist(m.path[0], m.path[1], body.x, body.y) < m.radius + body.radius) aimed.set(m, body);
   const [wx, wy] = m.path.length ? [m.path[0], m.path[1]] : [m.goal.x, m.goal.y];
   const [hx, hy] = [wx - m.x, wy - m.y];
   if (hx * rx + hy * ry >= 0) return [0, 0];
@@ -1000,6 +1067,6 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
     return [0, 0];
   }
   if (!m.side) m.side = -ry * hx + rx * hy < 0 ? -1 : 1;
-  rounded.add(m);
+  rounded.set(m, body);
   return [idiv(-ry * m.side * push, d), idiv(rx * m.side * push, d)];
 }
