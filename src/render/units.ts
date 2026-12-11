@@ -3376,6 +3376,8 @@ export class EntityRenderer {
       }
       const fresh = !this.views.has(e.id);
       const v = this.views.get(e.id) ?? this.create(e, player);
+      // A unit in a new form keeps how high it flew over the scenery (a building lands its own way: flight 'down').
+      if (fresh && old && e.def.kind === 'unit') v.sky = old.sky;
       // Raised by Isis this tick (a Résurrection cast near where it stands): it gets up off the ground.
       if (fresh && e.def.kind === 'unit' && world.casts.some((c) => c.kind === 'resurrection' && Math.hypot(c.x - e.x, c.y - e.y) <= RAISE_REACH * FP)) {
         const x = e.x / FP, z = e.y / FP;
@@ -3528,9 +3530,11 @@ export class EntityRenderer {
       const climber = !!(e.support & KIT.patte);
       // Flyers climb over the tall scenery rather than through it (the user, 11/12: the Caserne volante, then « C pour les
       // volants »: every one), a margin above its top; only their look: the sim flies them straight on.
-      const aloft = soars(e) ? Math.max(ground, this.skyline(x, z) + SKY_CLEAR - FLY_HEIGHT) : ground;
-      v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (aloft - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
-      v.root.position.set(x, v.ground, z);
+      // Landed (a Char Pégase setting down, an Élémentaire taking a walking form), it comes back down as gently.
+      const aloft = soars(e) ? Math.max(0, this.skyline(x, z) + SKY_CLEAR - FLY_HEIGHT - ground) : 0;
+      if (aloft || v.sky) v.sky = Math.abs(aloft - (v.sky ?? 0)) < 0.005 ? aloft : (v.sky ?? 0) + (aloft - (v.sky ?? 0)) * Math.min(1, dt * 3);
+      v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
+      v.root.position.set(x, v.ground + (v.sky ?? 0), z);
       const hp = e.hp + e.shield;
       if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash && !this.warps.has(v)) {
         const saved: [Mesh, Material | Material[]][] = [];

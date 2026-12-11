@@ -178,6 +178,8 @@ export interface View {
   heading: number;
   /** Flyers: ground height under them, eased so they glide over cliffs instead of jumping. */
   ground?: number;
+  /** How far above its ground a flyer rises over the tall scenery (render/sanctuary.ts), eased: kept through a change of form, it comes down gently once landed. */
+  sky?: number;
   /** Direction the unit wants to face; `heading` turns towards it. */
   target: number;
   cargo?: Object3D;
