@@ -18,6 +18,8 @@ const TAP_BUILDING_MARGIN = 0.3;
 const PICK_MIN_PX = 34;
 /** Flesh round a rigged character's bones, in world units: its posed skeleton is what is measured. */
 const BONE_PAD = 0.14;
+/** Shape-keyed meshes are measured on one vertex in this many (the Drake: some 3 300, a dozen picks a tap). */
+const MORPH_STRIDE = 3;
 const DOUBLE_TAP_MS = 350;
 /** A god's catch zone on the ground, as a share of its selection circle's radius: its feet, its trunk (UnitDef.pickFeet
  * for one god apart). */
@@ -1043,6 +1045,14 @@ export class Input {
       } else if ((o as Mesh).isMesh && ([] as { visible: boolean }[]).concat((o as Mesh).material).every((m) => m.visible)) {
         // A mesh whose material is hidden (a Z machine's hull box) is not drawn: it does not widen the catch.
         const g = (o as Mesh).geometry;
+        if (g.morphAttributes.position?.length && (o as Mesh).morphTargetInfluences) {
+          // Shape keys (the Drakes' flight): its box holds every pose at once, its wings spread twice as wide as drawn
+          // (the user, 11/12: « la zone de sélection du drake… largement plus grande »). Its vertices as posed now.
+          const count = g.getAttribute('position').count;
+          for (let i = 0; i < count; i += MORPH_STRIDE) bone((o as Mesh).getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
+          for (const c of o.children) walk(c);
+          return;
+        }
         if (!g.boundingBox) g.computeBoundingBox();
         solid(scratch.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
       }
