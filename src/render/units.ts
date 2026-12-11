@@ -54,7 +54,7 @@ function turnToward(from: number, to: number, max: number): number {
   const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
   return from + Math.max(-max, Math.min(max, d));
 }
-const UNIT_SCALE = 1.65;
+export const UNIT_SCALE = 1.65;
 /**
  * The gods drawn at 80 % of their former size (the user, 05/12: their size made them hard to pick and made Thor step
  * back far to strike), their sim radius cut to match (data.ts); `?dieux=1` draws them as before, to compare. What is measured on the
@@ -306,7 +306,10 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // in step with its drawn size (the user, 06/12).
 // The Drake's ring hugs its drawn wings, not its sim radius (the balancer 05/12: « zone de sélection trop grande »);
 // the Drake géant's in step with its drawn size (LOOK_SCALE).
-const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
+// Z base units (the user, 11/12: « cercle de sélection à revérifier, notamment drone d'attaque »): round the body drawn
+// (UNIT_SCALE over its model), legs and hull included, not the sim radius × 1.5 they spilled out of (the Espion's, too wide).
+const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.6, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
+const RING_RADIUS: Record<string, number> = { ...Z_RING, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
