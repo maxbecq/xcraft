@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.9.261",
+    "date": "2026-12-11",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Tous camps : annuler un bâtiment en construction rend 75 % de ce qui a été payé, arrondi vers le bas. Les files d’unités, les améliorations et les transformations restent remboursées à 100 %.",
+          "Z : le Drone rendu à l’annulation garde les PV qu’il avait en entrant.",
+          "Double énergétique : il copie les PV de l’original et fait semblant d’attaquer (tir visible, aucun dégât). Il ne soigne pas, n’a ni aura ni zone et ne laisse pas de corps."
+        ]
+      },
+      {
+        "title": "Cartes",
+        "lines": [
+          "Le Grand Sanctuaire : les bases de la cour ont leurs deux rampes le long des bords de la cour, juste après le QG, au lieu du coin derrière les minerais. Les braseros sont replacés."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris : les boutons de commande restent nets, sans flou ni halo au survol.",
+          "Humains : la lumière qui court dans le tube de l’interface est beaucoup plus discrète et plus lente.",
+          "Mobile en portrait : la file de production s’étale comme en paysage, la barre sur toute la largeur et la file en dessous.",
+          "Jeune Drake et Drake géant : la zone de clic suit leur pose et ne couvre plus un grand carré autour d’eux."
+        ]
+      },
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Au Grand Sanctuaire, tous les volants passent au-dessus du grand décor au lieu de le traverser, et montent ou descendent en douceur.",
+          "Un modèle hors de la vue n’est plus dessiné à une place figée (QG Z construit loin qui apparaissait au coin nord de la carte)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.260",
     "date": "2026-12-11",
     "sections": [
