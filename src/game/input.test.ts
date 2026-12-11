@@ -1,4 +1,4 @@
-import { Bone, Box3, Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
+import { Bone, Box3, BufferAttribute, Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { createMap } from '../map';
 import { FP } from '../sim/fixed';
 import { describe, expect, it, vi } from 'vitest';
@@ -312,6 +312,27 @@ describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225,
     const c = box.getCenter(new Vector3());
     expect(c.x).toBeCloseTo(14);
     expect(c.z).toBeCloseTo(28);
+  });
+});
+
+describe('the catch box of a shape-keyed body (the Drakes, the user 11/12)', () => {
+  it('holds its pose of the moment, not every pose its shape keys reach', () => {
+    // A wing 2 wide whose one shape key spreads it to 6 wide, the key at rest: 2 wide, as drawn.
+    const g = new BoxGeometry(2, 0.2, 1);
+    const pos = g.getAttribute('position');
+    const spread = new BufferAttribute(new Float32Array(pos.count * 3), 3);
+    for (let i = 0; i < pos.count; i++) spread.setX(i, Math.sign(pos.getX(i)) * 2);
+    g.morphAttributes.position = [spread];
+    g.morphTargetsRelative = true;
+    const wing = new Mesh(g, new MeshBasicMaterial());
+    wing.updateMorphTargets();
+    const root = new Group();
+    root.add(wing);
+    root.updateMatrixWorld(true);
+    const width = () => (bare({}).modelBox(root) as Box3).getSize(new Vector3()).x;
+    expect(width()).toBeLessThan(2.5); // 2, and the bones' pad
+    wing.morphTargetInfluences![0] = 1;
+    expect(width()).toBeGreaterThan(5.9); // spread: 6
   });
 });
 
