@@ -104,7 +104,7 @@
 @media (min-width: 900px) and (min-height: 561px) {
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) {
     --isd-l: 250px; --isd-r: clamp(330px, calc(26.2 * var(--vw)), 438px); --isd-cf: 40px; --isd-disque: 172px;
-    --isd-c: min(580px, calc(100% - var(--isd-l) - var(--isd-r) - 48px));
+    --isd-c: min(660px, calc(100% - var(--isd-l) - var(--isd-r) - 48px));
     --isd-cg: calc(var(--isd-l) + (100% - var(--isd-l) - var(--isd-r) - var(--isd-c)) / 2);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console {
@@ -149,7 +149,7 @@
   }
   /* Army, base, idle workers and groups: along the top of the sheet's pane, clear of its left buttress. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools {
-    left: calc(var(--isd-l) + (100 * var(--vw) - var(--isd-l) - var(--isd-r) - min(580px, 100 * var(--vw) - var(--isd-l) - var(--isd-r) - 48px)) / 2 + var(--isd-cf) + 10px);
+    left: calc(var(--isd-l) + (100 * var(--vw) - var(--isd-l) - var(--isd-r) - min(660px, 100 * var(--vw) - var(--isd-l) - var(--isd-r) - 48px)) / 2 + var(--isd-cf) + 10px);
     bottom: calc(196px - 44px);
   }
 }
@@ -206,6 +206,9 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name {
   margin: 4px 0 6px; font: 300 21px/1 var(--isd-font); letter-spacing: 0.24em; color: #eafcff; text-shadow: 0 0 8px rgba(56, 230, 255, 0.45);
 }
+/* A sheet with a status at its right (production, materialisation): the name gives up some size and spacing and keeps clear of it (its margin shorthand above would drop the base rule's margin-right). */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .name { font-size: 15px; letter-spacing: 0.1em; margin-right: calc(36% + 16px); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .prod { width: 36%; }
 /* The selection's mark: the corner bracket the maquette puts before the name. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name::before {
   content: ''; display: inline-block; width: 9px; height: 9px; margin: 0 12px 0 0; vertical-align: top;
