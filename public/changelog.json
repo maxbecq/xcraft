@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.9.260",
+    "date": "2026-12-11",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris, sur téléphone en portrait : les groupes de la bulle de commandes se rangent côte à côte, sur deux niveaux, au lieu de s'empiler.",
+          "Humains, sur mobile : le bouton du menu pause et les boutons Armée et Base retrouvent leur cadre cuivré, sans la plaque du mode ordinateur par-dessus.",
+          "Mobile : dans la grande minimap, le point visé devient un large réticule doré que le doigt ne cache plus.",
+          "Z : les cercles de sélection des unités de base entourent tout le corps, pattes comprises (Drone de combat en tête)."
+        ]
+      },
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Humains : la Caserne volante n'emporte plus son échafaudage en décollant."
+        ]
+      },
+      {
+        "title": "Déplacements",
+        "lines": [
+          "Une unité contourne un dieu qui invoque au lieu de tourner autour de lui (un Esprit pouvait rester bloqué derrière Thor)."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Une partie contre les IA rechargée par le navigateur (par exemple après une capture d'écran ou l'export du replay sur iPhone) reprend là où elle en était."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.259",
     "date": "2026-12-11",
     "sections": [
