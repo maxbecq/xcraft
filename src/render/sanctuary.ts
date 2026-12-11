@@ -1422,7 +1422,7 @@ export class Sanctuary {
 
   /**
    * How high the scenery stands near a point (world height, -Infinity over open ground): the tallest stonework within
-   * SKY_REACH tiles. The Caserne volante rises over it (the user, 11/12: it flew through the giant arch and the tall ruins).
+   * SKY_REACH tiles. Flyers rise over it (the user, 11/12: the Caserne volante flew through the giant arch and the tall ruins).
    */
   skyline(x: number, z: number): number {
     const [tx, tz] = [Math.floor(x), Math.floor(z)];

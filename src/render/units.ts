@@ -788,7 +788,7 @@ function solidBounds(model: Object3D, precise: boolean, box: Box3): Box3 {
   return box;
 }
 
-/** How far above the scenery's top the Caserne volante's hull keeps. */
+/** How far above the scenery's top a flyer keeps. */
 const SKY_CLEAR = 0.4;
 
 export class EntityRenderer {
@@ -797,7 +797,7 @@ export class EntityRenderer {
    * map, seen or not, cost a share of the frame and the most garbage left (about 10 MB a second in a fight).
    */
   inView: (x: number, z: number) => boolean = () => true;
-  /** How high the map's scenery stands near a point (render/sanctuary.ts): the Caserne volante flies over it. */
+  /** How high the map's scenery stands near a point (render/sanctuary.ts): flyers fly over it. */
   skyline: (x: number, z: number) => number = () => -Infinity;
   /** Near the middle of the view: kept at full rate however big the crowd. */
   near: (x: number, z: number) => boolean = () => false;
@@ -3526,9 +3526,9 @@ export class EntityRenderer {
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
-      // The Caserne volante, big and low, climbs over the tall scenery rather than through it (the user, 11/12), a margin
-      // above its top; only its look: the sim flies it straight on.
-      const aloft = e.type === 'casernevol' ? Math.max(ground, this.skyline(x, z) + SKY_CLEAR - FLY_HEIGHT) : ground;
+      // Flyers climb over the tall scenery rather than through it (the user, 11/12: the Caserne volante, then « C pour les
+      // volants »: every one), a margin above its top; only their look: the sim flies them straight on.
+      const aloft = soars(e) ? Math.max(ground, this.skyline(x, z) + SKY_CLEAR - FLY_HEIGHT) : ground;
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (aloft - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
