@@ -180,6 +180,8 @@ export interface View {
   ground?: number;
   /** How far above its ground a flyer rises over the tall scenery (render/sanctuary.ts), eased: kept through a change of form, it comes down gently once landed. */
   sky?: number;
+  /** How far up its flying height a flyer is (0 on the ground, 1 aloft), eased: kept through a change of form, a body rises or sets down gently. */
+  fly?: number;
   /** Direction the unit wants to face; `heading` turns towards it. */
   target: number;
   cargo?: Object3D;

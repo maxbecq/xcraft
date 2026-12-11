@@ -3377,7 +3377,7 @@ export class EntityRenderer {
       const fresh = !this.views.has(e.id);
       const v = this.views.get(e.id) ?? this.create(e, player);
       // A unit in a new form keeps how high it flew over the scenery (a building lands its own way: flight 'down').
-      if (fresh && old && e.def.kind === 'unit') v.sky = old.sky;
+      if (fresh && old && e.def.kind === 'unit') [v.sky, v.fly] = [old.sky, old.fly];
       // Raised by Isis this tick (a Résurrection cast near where it stands): it gets up off the ground.
       if (fresh && e.def.kind === 'unit' && world.casts.some((c) => c.kind === 'resurrection' && Math.hypot(c.x - e.x, c.y - e.y) <= RAISE_REACH * FP)) {
         const x = e.x / FP, z = e.y / FP;
@@ -3532,6 +3532,9 @@ export class EntityRenderer {
       // volants »: every one), a margin above its top; only their look: the sim flies them straight on.
       // Landed (a Char Pégase setting down, an Élémentaire taking a walking form), it comes back down as gently.
       const aloft = soars(e) ? Math.max(0, this.skyline(x, z) + SKY_CLEAR - FLY_HEIGHT - ground) : 0;
+      // Taking a flying form or a walking one (an Élémentaire, the user 11/12), a Pégase taking off or landing: up or down as gently.
+      const fly = soars(e) ? 1 : 0;
+      v.fly = v.fly === undefined || Math.abs(fly - v.fly) < 0.005 ? fly : v.fly + (fly - v.fly) * Math.min(1, dt * 3);
       if (aloft || v.sky) v.sky = Math.abs(aloft - (v.sky ?? 0)) < 0.005 ? aloft : (v.sky ?? 0) + (aloft - (v.sky ?? 0)) * Math.min(1, dt * 3);
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground + (v.sky ?? 0), z);
@@ -4496,7 +4499,7 @@ export class EntityRenderer {
         const idle = v.clips!.get(CLIP.idle)!;
         idle.time *= Math.max(0, 1 - dt * 6);
       } else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
-      v.model.position.y = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : 0;
+      v.model.position.y = v.fly ? (FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : 0;
       v.model.children[0].rotation.x = 0;
       // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
       for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
@@ -4649,7 +4652,7 @@ export class EntityRenderer {
     // Body: bounce twice per stride, lean into the walk, sway from side to side, breathe at rest.
     // Hovering robots float; walkers bounce with their stride.
     const flying = soars(e);
-    let hover = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
+    let hover = v.fly ? (FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     if (e.type === 'moissonneur') reaperArms(v, e);
     if (e.type === 'orbemob') orbCharge(v, e, dt);
     if (e.type === 'drone') droneShovel(v, e);
