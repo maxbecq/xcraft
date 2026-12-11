@@ -60,6 +60,7 @@ import { addDeposits } from './render/deposits';
 import { every, Lockstep, readRoom } from './net';
 import { readPrint } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
+import { dropResume, keepResume, readResume, type Resume } from './game/resume';
 import { countMatch, countTitle } from './stats';
 import { SANDBOX_TOOLS, type Controls, fmt, rememberSandbox, saveControls, SCROLL, SCROLL_BASE, toggleFullscreen, wantsFullscreen } from './game/settings';
 import { initMenus, showGroup, showHome, showLobby } from './game/menus';
@@ -152,7 +153,12 @@ const seenAt = (x: number, y: number) => revealed() || world.vision[PLAYER].visi
 // The AIs' strategies are drawn from a seed of the game's own (kept in the replay), not from the sides and the map alone:
 // every game of the same sides on the same map played the same strategies.
 // A group game online: the host's seed, the same on every page (its AIs must play alike everywhere).
-const AI_SEED = REPLAY?.seed ?? (MULTI ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
+// A match against the AIs that the browser loaded again by itself (an iPhone ending the tab for want of memory): taken
+// up where it was (game/resume.ts), with the AIs' seed it had.
+const RESUMABLE = !ATTRACT && !REPLAY && !NET_ROLE && !MULTI;
+const RESUME = RESUMABLE ? readResume(location.search, GAME_VERSION) : null;
+if (ATTRACT) dropResume(); // back on the title screen: the match left is not taken up again
+const AI_SEED = REPLAY?.seed ?? RESUME?.seed ?? (MULTI ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
 // A group game online: its AI seats are computed on every page, after the network's orders (its humans' seats are 'net').
 const ais = REPLAY || (NET_ROLE && !MULTI) || ATTRACT ? [] : slots.flatMap((s, i) => ((s.control === 'you' || s.control === 'net') && !SPECTATE ? [] : [new AI(world, i, undefined, s.control, { seed: AI_SEED })]));
 if (!REPLAY && (!NET_ROLE || MULTI)) slots.forEach((s, i) => (world.players[i].handicap = DIFFICULTY[s.control] ?? 100));
@@ -161,6 +167,37 @@ if (REPLAY) REPLAY.handicap.forEach((h, i) => (world.players[i].handicap = h));
 const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
 if (isImported(MAP)) record.carte = { ...MAP, thumb: '' }; // the replay carries the imported map (not its picture): it plays on another browser too
 const replayed = new Map(REPLAY?.ticks ?? []);
+/** Our own orders by tick, kept for the match to be taken up again (RESUME). */
+const mine: [number, Command[]][] = [];
+function keepForResume(): void {
+  if (!RESUMABLE || world.winner !== null || !world.tick) return;
+  keepResume({ at: location.search, version: GAME_VERSION, seed: AI_SEED, tick: world.tick, mine, fp: fingerprint(world), cam: [rig.target.x, rig.target.z], saved: Date.now() });
+}
+/** The match played again from its start to where it was kept, behind the loading screen: our orders at their ticks,
+ * the AIs thinking as they did. */
+async function catchUp(r: Resume): Promise<void> {
+  const orders = new Map(r.mine);
+  pending = []; // the Bac à sable's first orders are among those kept
+  let yieldAt = performance.now() + 30;
+  while (world.tick < r.tick && world.winner === null) {
+    const ours = orders.get(world.tick);
+    if (ours) mine.push([world.tick, ours]);
+    const cmds = [...(ours ?? []), ...ais.flatMap((ai) => ai.think())];
+    if (cmds.length) record.ticks.push([world.tick, cmds]);
+    world.step(cmds);
+    recap?.observe(cmds);
+    if (performance.now() > yieldAt) {
+      perf.loading(`Reprise de la partie : ${Math.round((100 * world.tick) / r.tick)} %`);
+      await new Promise((ok) => setTimeout(ok));
+      yieldAt = performance.now() + 30;
+    }
+  }
+  const same = world.tick === r.tick && fingerprint(world) === r.fp;
+  if (!same) console.warn(`Reprise : la partie rejouée s'écarte de celle gardée (tick ${world.tick}/${r.tick}).`);
+  rig.lookAt(r.cam[0], r.cam[1]);
+  updateFog();
+  hud.notify([{ player: PLAYER, kind: 'alert', text: same ? 'Page rechargée par le navigateur : la partie reprend là où elle en était.' : 'Page rechargée par le navigateur : la partie a été reprise, mais elle a pu s’écarter de l’originale.' }]);
+}
 let replayEnded = false;
 /** The warm-up's rest, readied in play (render/prewarm.ts LateWarm): null once done, and on the title screen. */
 let lateWarm: LateWarm | null = null;
@@ -201,6 +238,10 @@ window.addEventListener('beforeunload', (e) => {
 });
 // A game left before its end is kept too.
 window.addEventListener('pagehide', () => keepGame(true));
+// Left by the game itself (Quitter, Recommencer, the menu): not to be taken up again. Hidden (the screenshot's editor,
+// a download's sheet, another app): kept as it stands, in case the browser ends the page meanwhile.
+window.addEventListener('pagehide', () => page.leaving && dropResume());
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && !page.leaving && keepForResume());
 // The tab closed while measuring: the measures handed to the downloads, if the browser still takes them (no dialog).
 // Not when the game itself leaves the page (page.leaving): the analysis and the pause menu have the button.
 window.addEventListener('pagehide', () => measuresOnce());
@@ -695,7 +736,10 @@ document.addEventListener('click', (e) => {
     button!.textContent = 'Revanche : en attente de votre adversaire…';
     link.again();
   } else if (p === 'restart' && link) return;
-  else if (p === 'replay') downloadReplay(REPLAY ? replaySource(REPLAY) : sealed('ongoing')); // watching one: the file itself, whole
+  else if (p === 'replay') {
+    keepForResume(); // a download's sheet over the game may make the browser end the page
+    downloadReplay(REPLAY ? replaySource(REPLAY) : sealed('ongoing')); // watching one: the file itself, whole
+  }
   else if (p === 'perfrec') saveMeasures();
   // From the end of a match, or quitting it from the pause menu, the way to the menu goes through its analysis (the
   // user's choices of 2026-11-24).
@@ -871,7 +915,8 @@ if (!ATTRACT) {
     waited = true;
     started();
   });
-  ready.then(() => {
+  ready.then(async () => {
+    if (RESUME) await catchUp(RESUME);
     deadline = performance.now() + limit;
     return warmed((async () => {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
@@ -1070,7 +1115,9 @@ function start(): void {
       const cmds = REPLAY ? (replayed.get(world.tick) ?? []) : online ? [...online, ...ais.flatMap((ai) => ai.think())] : [...pending, ...ais.flatMap((ai) => ai.think())];
       if (net && world.tick % 100 === 0) net.check(world.tick, fingerprint(world));
       if (cmds.length && !ATTRACT && !REPLAY) record.ticks.push([world.tick, cmds]);
+      if (RESUMABLE && pending.length) mine.push([world.tick, pending]);
       world.step(cmds);
+      if (RESUMABLE && world.tick % 60 === 0) keepForResume(); // every 3 s: what a page ended without warning loses
       recap?.observe(cmds);
       if (rec.on) {
         stepped++;
@@ -1080,6 +1127,7 @@ function start(): void {
         // The end checked against the other side's (a duel): its last ticks fall between the fingerprints every 100.
         if (net instanceof Lockstep) net.ended(world.tick, fingerprint(world));
         keepGame();
+        if (RESUMABLE) dropResume();
       }
       pending = [];
       hud.notify(world.events);
