@@ -3331,9 +3331,12 @@ export class EntityRenderer {
         old.cocoon?.egg.dispose();
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
-          carried = old.morph;
-          for (const s of carried.storeys) s.removeFromParent();
-          carried.rig?.group.removeFromParent();
+          for (const s of old.morph.storeys) s.removeFromParent();
+          old.morph.rig?.group.removeFromParent();
+          // Not to a unit: the Caserne volante taking off before it was down flew off with it, whole, for good (only a
+          // building takes its scaffolding down, morphSite; the user, 11/12). Gone at once instead.
+          if (e.def.kind === 'building') carried = old.morph;
+          else if (old.morph.rig) free(old.morph.rig.group);
         }
         // The Branche turned Protecteur: its tree stays a moment, to fade out of the new one (bloom).
         if (blooming) {
