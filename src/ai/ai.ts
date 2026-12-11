@@ -2828,16 +2828,8 @@ export class AI {
    * counted in its supply) sat at home over the enemy's last buildings until the time limit.
    */
   private dominates(atHome: Entity[]): boolean {
-    const seen = this.visibleFoes();
-    for (const e of seen) {
-      this.foes.set(e.id, [e.hp + e.shield, this.dps(e)]);
-      this.foeTypes.set(e.id, e.type);
-    }
-    // Gone, or seen with nothing to fight with any more (a Fortin its crew left).
-    for (const id of this.foes.keys()) {
-      const e = this.world.entities.get(id);
-      if (!e || (this.world.sees(this.player, e) && !seen.includes(e))) this.foes.delete(id);
-    }
+    // Gone, or seen with nothing to fight with any more (a Fortin its crew left): dropped from what is known.
+    this.knowFoes();
     const known = this.knownPower();
     // No enemy fighter or armed building left that we know of, after a wave: whatever is armed at home goes and
     // razes what stands (a side down to its last buildings sat there to the time limit, the winner's few soldiers
