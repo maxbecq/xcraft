@@ -96,6 +96,14 @@
 :root body.mobile.mobile .hud-panel:has(.details > .prod) .details > .name { min-height: 32px; }
 :root body.mobile.mobile .hud-panel:has(.queue) .portrait { display: none !important; }
 :root body.mobile.mobile .hud-panel:has(.queue):has(.details > .name) .details > :not(.name) { margin-left: 0 !important; }
+/* Upright too, the bar the whole width under the name and the queue below it, as on its side (the user's choice A, 11/12:
+   the bar squeezed to a stub beside the queue). */
+@media (orientation: portrait) {
+  :root body.mobile.mobile .hud-panel .prod:has(.queue) > .bar { flex: 1 1 100% !important; width: 100% !important; margin: 2px 0 !important; }
+  /* …and no gap above the line (the × already keeps the name's 32 px): the Z's queue ran 12 px under the sheet's bottom. */
+  :root body.mobile.mobile .hud-panel:has(.queue) .details > .name { margin-bottom: 0 !important; }
+  :root body.mobile.mobile .hud-panel .details > .prod:has(.queue) { margin-top: 0 !important; padding-top: 0 !important; }
+}
 :root body.mobile.mobile .hud-panel .bar { height: 7px !important; background: #1b2a36 !important; }
 :root body.mobile.mobile .hud-panel .bar > div { background: linear-gradient(#9fdcff, #2f8fd0) !important; }
 /* Upright on a phone, at the touch screens' 125 %, the sheet is ~165 px wide: beside the picture the name kept two or

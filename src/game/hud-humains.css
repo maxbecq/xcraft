@@ -292,7 +292,7 @@
 }
 :root body.humains.humains.mobile .hud-panel.slot:has(.queue) { padding: 10px 14px 10px !important; }
 /* …and the bar and the queue start under the × (the user, 11/12: it covered the third tile upright, the bar on its side). */
-:root body.humains.humains.mobile .hud-panel:has(.details > .prod) .details > .name { min-height: 30px; }
+:root body.humains.humains.mobile .hud-panel:has(.details > .prod) .details > .name { min-height: 33px; }
 :root body.humains.humains.mobile .hud-panel:has(.queue) .portrait { display: none !important; }
 :root body.humains.humains.mobile .hud-panel:has(.queue):has(.details > .name) .details > :not(.name) { margin-left: 0 !important; }
 /* The production line under the name, the whole width (on its side it stood at the top right, across the name). */
