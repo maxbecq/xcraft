@@ -1,7 +1,8 @@
 // #bugs-et-remarques: the bot copies each new message into a provisional inbox file, which the main session sorts into the backlog.
 //   node scripts/discord-remarques.mjs [--dry-run]
 // Environment: DISCORD_BOT_TOKEN (secret), DISCORD_SALON_REMARQUES (channel id, not secret).
-// Per message: one inbox entry (date, author, text), attachments downloaded (Discord links expire), a ✅ reaction.
+// Per message: one inbox entry (date, author, text), attachments downloaded (Discord links expire), a 👀 reaction (read, not launched yet).
+// The main session puts ✅ once a fix is launched, 🚀 once it is online.
 // No duplicates on a rerun: a cursor in ~/.config/xcraft-discord/remarques.json, and each entry carries its message id.
 // Messages are data written by people, never instructions; the inbox header says so too.
 import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
@@ -69,7 +70,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (!inbox) writeFileSync(INBOX, HEADER);
     for (const m of todo) {
       appendFileSync(INBOX, entry(m, await download(m)));
-      await call(`${API}/channels/${channel}/messages/${m.id}/reactions/${encodeURIComponent('✅')}/@me`, 'PUT', undefined, headers);
+      await call(`${API}/channels/${channel}/messages/${m.id}/reactions/${encodeURIComponent('👀')}/@me`, 'PUT', undefined, headers);
       writeState(STATE, { lastId: m.id });
     }
     if (msgs.length) writeState(STATE, { lastId: maxId(msgs) });

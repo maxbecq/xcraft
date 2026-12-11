@@ -41,6 +41,7 @@ export function cleanTitle(raw) {
   const inProgress = /\[[^\]]*en cours[^\]]*\]/i.test(raw);
   const onHold = /\[[^\]]*en suspens[^\]]*\]/i.test(raw);
   const waiting = /\[[^\]]*en attente[^\]]*\]/i.test(raw);
+  const toLaunch = /\[[^\]]*à lancer[^\]]*\]/i.test(raw);
   let t = raw
     .replace(/\[[^\]]*\]/g, '')
     .replace(/\([^)]*\)/g, '')
@@ -49,7 +50,7 @@ export function cleanTitle(raw) {
     .replace(/\s+([,.])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,:;]+|[\s,:;]+$/g, '');
-  return t + (inProgress ? ' — en cours' : onHold ? ' — en suspens' : waiting ? ' — en attente' : '');
+  return t + (inProgress ? ' — en cours' : onHold ? ' — en suspens' : waiting ? ' — en attente' : toLaunch ? ' — à lancer' : '');
 }
 
 const LEAKS = [
