@@ -8,10 +8,6 @@ import { SCROLL } from './settings';
 /** Its width grows with the screen: 12 % of its short side, never under 120 px (130 px on a 1080p screen), times the setting. */
 const edgeBand = () => Math.round(SCROLL.band * Math.max(120, 0.12 * Math.min(window.innerWidth, window.innerHeight)));
 
-/** Where the bottom edge's band ends: the console's top, or the screen's bottom without one. The alternative
- * interface keeps its console as a see-through layer over the whole screen (style.css body.alt .console: inset 0),
- * whose top is the screen's top: taken as is, the bottom band vanished (the user's report of 2026-11-28). */
-export const edgeBottom = (alt: boolean, consoleTop: number | undefined, height: number): number => (alt ? height : consoleTop ?? height);
 
 /** Fullscreen, or the pointer held in the window: the cursor cannot leave, so it scrolls only pressed against the edge
  * (within `touch` px), at full speed, diagonally in a corner, along panels too: no band (the user's rule of 2026-11-28,
@@ -117,7 +113,7 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
   const EDGE_PANELS = '.map-slot, .hud-card, .tools > *, .prod-panel';
   /** A panel this close to an edge is set against it. */
   const ATTACH_PX = 48;
-  /** Whether the edge `side` (l, r, t, b: the bottom one runs along the console's top, at `bottom`) is calm at `along`
+  /** Whether the edge `side` (l, r, t, b: the bottom one at `bottom`) is calm at `along`
    * (y for the side edges, x for the others). A panel resting on the console (the tools on a small screen) counts as
    * set against the bottom. */
   function calmEdge(side: 'l' | 'r' | 't' | 'b', along: number, band: number, bottom: number): boolean {
@@ -130,9 +126,6 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
     }
     return false;
   }
-  /** The console's top edge, this deep, scrolls down at once, like the screen's very bottom: a pointer thrown down at
-   * the console lands on it (it crosses the band above in a frame or two). Deeper in, the console is for clicking. */
-  const EDGE_LINE_PX = 14;
   function scrollDirection(): [number, number] {
     let dx = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
     let dy = Number(keys.has('ArrowUp')) - Number(keys.has('ArrowDown'));
@@ -143,12 +136,11 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
     const pinned = !!(document.fullscreenElement || document.pointerLockElement);
     if (pinned && mouse && !spaceDrag && !paused() && !ATTRACT) {
       const [ex0, ey0] = pressedEdge(mouse.x, mouse.y, window.innerWidth, window.innerHeight, EDGE_TOUCH_PX);
-      edgeGlow.style.setProperty('--edge-bottom', '0px');
       edgeGlow.style.opacity = '1';
       if (ex0) dx = ex0;
       if (ey0) dy = ey0;
       edge = (ey0 > 0 ? 'n' : ey0 < 0 ? 's' : '') + (ex0 > 0 ? 'e' : ex0 < 0 ? 'w' : '');
-    } else if (mouse && !spaceDrag && !mouse.onButton && !paused() && !ATTRACT) {
+    } else if (mouse && !spaceDrag && !paused() && !ATTRACT && (!mouse.onButton || mouse.y >= window.innerHeight - 1 - EDGE_TOUCH_PX)) {
       // Speed grows the deeper the pointer goes into the band, along an S: barely moving as it enters, then faster and
       // faster, and level again at the screen's edge.
       const EDGE_PX = edgeBand();
@@ -157,20 +149,21 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
         return 0.06 + 0.94 * t * t * (3 - 2 * t);
       };
       let ex = mouse.x < EDGE_PX ? -depth(mouse.x) : mouse.x > window.innerWidth - EDGE_PX ? depth(window.innerWidth - mouse.x) : 0;
-      // The bottom band sits just above the console, so its buttons never scroll the map.
-      const alt = document.body.classList.contains('alt');
-      const bottom = edgeBottom(alt, document.querySelector('.console')?.getBoundingClientRect().top, window.innerHeight);
+      // The bottom band is the screen's own bottom, over the console too; only its last pixels scroll on a button.
+      const bottom = window.innerHeight;
       if (ex && calmEdge(ex < 0 ? 'l' : 'r', mouse.y, EDGE_PX, bottom)) ex = 0;
-      edgeGlow.style.setProperty('--edge-bottom', `${window.innerHeight - bottom}px`);
-      const floor = mouse.y >= window.innerHeight - 1 - EDGE_TOUCH_PX || (mouse.y >= bottom && mouse.y < bottom + EDGE_LINE_PX);
-      let ey = mouse.y < EDGE_PX ? depth(mouse.y) : mouse.y > bottom - EDGE_PX && mouse.y < bottom ? -depth(bottom - mouse.y) : floor ? -1 : 0;
-      // The alternative interface's panels float over the map along the whole bottom edge: the screen's very edge
-      // under them still scrolls (as in StarCraft II), or nothing there would.
-      if (ey && !(alt && floor) && calmEdge(ey > 0 ? 't' : 'b', mouse.x, EDGE_PX, bottom)) ey = 0;
+      const floor = mouse.y >= bottom - 1 - EDGE_TOUCH_PX;
+      // Over a button or panel only the screen's last pixels count: the x edges and the band's depth leave it alone.
+      if (mouse.onButton) ex = 0;
+      let ey = mouse.y < EDGE_PX ? depth(mouse.y) : mouse.y > bottom - EDGE_PX ? -depth(bottom - mouse.y) : 0;
+      if (floor) ey = -1;
+      if (mouse.onButton && !floor) ey = 0;
+      // Panels sit along the bottom edge: the screen's very edge under them still scrolls (as in StarCraft II).
+      if (ey && !floor && calmEdge(ey > 0 ? 't' : 'b', mouse.x, EDGE_PX, bottom)) ey = 0;
       // Near a corner along an edge (the outer fifth): scroll diagonally, as fast as along the edge.
       const cornerX = window.innerWidth * 0.2;
       const cornerY = bottom * 0.2;
-      if (ex && !ey) ey = Math.abs(ex) * (mouse.y < cornerY ? 1 : mouse.y > bottom - cornerY && mouse.y < bottom + EDGE_LINE_PX ? -1 : 0);
+      if (ex && !ey) ey = Math.abs(ex) * (mouse.y < cornerY ? 1 : mouse.y > bottom - cornerY ? -1 : 0);
       else if (ey && !ex) ex = Math.abs(ey) * (mouse.x < cornerX ? -1 : mouse.x > window.innerWidth - cornerX ? 1 : 0);
       // The glow along the edge brightens with the speed.
       edgeGlow.style.opacity = String(0.35 + 0.65 * Math.max(Math.abs(ex), Math.abs(ey)));
