@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkFiles, chunks } from './discord.mjs';
 import { announcement } from './discord-annonce.mjs';
-import { assertPublic, cleanTitle, parseBacklog, render } from './discord-backlog.mjs';
+import { assertPublic, cleanTitle, parseBacklog, render, statusEmoji } from './discord-backlog.mjs';
 import { formatMessages, signed } from './discord-equilibrage.mjs';
 import { entry as inboxEntry, fileName, marker, toFile } from './discord-remarques.mjs';
 
@@ -41,10 +41,13 @@ describe('backlog public', () => {
   });
   it('retire dates, notes entre crochets et branches', () => {
     expect(cleanTitle('Duel : défaut (29/11)')).toBe('Duel : défaut');
-    expect(cleanTitle('[lot en cours dans reseau-multi] Réseau robuste')).toBe('Réseau robuste — en cours');
-    expect(cleanTitle('Curseur trop petit [À lancer] (Discord 11/12)')).toBe('Curseur trop petit — à lancer');
-    expect(cleanTitle('Ville Druillet [En suspens]')).toBe('Ville Druillet — en suspens');
-    expect(cleanTitle('Redesign des dieux restants [En attente]')).toBe('Redesign des dieux restants — en attente');
+    expect(cleanTitle('[lot en cours dans reseau-multi] Réseau robuste')).toBe('Réseau robuste');
+    expect(statusEmoji('[lot en cours dans reseau-multi] Réseau robuste')).toBe('🔨');
+    expect(cleanTitle('Curseur trop petit [À lancer] (Discord 11/12)')).toBe('Curseur trop petit');
+    expect(statusEmoji('Curseur trop petit [À lancer]')).toBe('🆕');
+    expect(statusEmoji('Ville Druillet [En suspens]')).toBe('⏸️');
+    expect(statusEmoji('Redesign des dieux restants [En attente]')).toBe('⏳');
+    expect(statusEmoji('Duel : défaut (29/11)')).toBe('⚪');
     expect(cleanTitle('Cases pincées : refonte, branche claude/x abandonnée')).toBe('Cases pincées : refonte');
   });
   it('refuse un titre qui laisse passer une note interne', () => {
@@ -55,19 +58,19 @@ describe('backlog public', () => {
   it('ajoute le détail public, jamais les notes privées', () => {
     const items = parseBacklog('1. **Titre propre** : note privée claude/x\n   Public : Un détail lisible.\n');
     const out = render(items, new Date(2026, 11, 4));
-    expect(out).toContain('• n°1 · Titre propre\n  ◦ Un détail lisible.');
+    expect(out).toContain('⚪ n°1 · Titre propre\n  ◦ Un détail lisible.');
     expect(out).not.toContain('claude/');
     expect(() => render(parseBacklog('1. **Titre** : x\n   Public : voir claude/branche\n'))).toThrow();
   });
   it('groupe par thème, sans les nouveautés (le fil des mises à jour les donne)', () => {
     const out = render(parseBacklog(md), new Date(2026, 11, 4));
-    expect(out).toContain('**Réseau et multijoueur**\n• n°12 · Duel : défaut\n• n°13 · Réseau robuste — en cours');
+    expect(out).toContain('**Réseau et multijoueur**\n⚪ n°12 · Duel : défaut\n🔨 n°13 · Réseau robuste');
     expect(out).not.toContain('0.9.300');
     expect(out).not.toMatch(/secret|claude\//);
   });
   it('prend la section « ## » du backlog comme thème', () => {
     const out = render(parseBacklog('## IA\n\n7. **Réseau : question** : x\n'), new Date(2026, 11, 4));
-    expect(out).toContain('**IA**\n• n°7 · Réseau : question');
+    expect(out).toContain('**IA**\n⚪ n°7 · Réseau : question');
   });
 });
 

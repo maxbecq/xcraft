@@ -36,13 +36,19 @@ export function parseBacklog(md) {
   return items.filter(Boolean);
 }
 
+/** Status emoji from the bracketed note: in progress, waiting, on hold, to launch; else not started. */
+export const STATUS = [
+  [/\[[^\]]*en cours[^\]]*\]/i, '🔨', 'en cours'],
+  [/\[[^\]]*en attente[^\]]*\]/i, '⏳', 'en attente d’une réponse'],
+  [/\[[^\]]*en suspens[^\]]*\]/i, '⏸️', 'en suspens'],
+  [/\[[^\]]*à lancer[^\]]*\]/i, '🆕', 'nouveau, à lancer'],
+];
+export const NOT_STARTED = ['⚪', 'pas commencé'];
+export const statusEmoji = (raw) => STATUS.find(([re]) => re.test(raw))?.[1] ?? NOT_STARTED[0];
+
 /** Public title: no bracketed status notes, dates, branches, paths, hashes or remarks about people. */
 export function cleanTitle(raw) {
-  const inProgress = /\[[^\]]*en cours[^\]]*\]/i.test(raw);
-  const onHold = /\[[^\]]*en suspens[^\]]*\]/i.test(raw);
-  const waiting = /\[[^\]]*en attente[^\]]*\]/i.test(raw);
-  const toLaunch = /\[[^\]]*à lancer[^\]]*\]/i.test(raw);
-  let t = raw
+  return raw
     .replace(/\[[^\]]*\]/g, '')
     .replace(/\([^)]*\)/g, '')
     .replace(/,?\s*branche\s+\S*[\/-]\S*[^,;]*/gi, '') // a git branch, not the Branche d'Yggdrasill
@@ -50,7 +56,6 @@ export function cleanTitle(raw) {
     .replace(/\s+([,.])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,:;]+|[\s,:;]+$/g, '');
-  return t + (inProgress ? ' — en cours' : onHold ? ' — en suspens' : waiting ? ' — en attente' : toLaunch ? ' — à lancer' : '');
 }
 
 const LEAKS = [
@@ -80,9 +85,10 @@ export function render(items, today = new Date()) {
     // The backlog's own « ## » section is the theme; the guess by keywords only for an item above any section.
     const theme = it.section ?? (THEMES.find(([, re]) => re.test(it.title)) ?? THEMES.find(([, re]) => re.test(it.body)))?.[0] ?? 'Divers';
     if (!groups.has(theme)) groups.set(theme, []);
-    groups.get(theme).push(`• n°${it.n} · ${title}`, ...(detail ? [`  ◦ ${detail}`] : []));
+    groups.get(theme).push(`${statusEmoji(it.title)} n°${it.n} · ${title}`, ...(detail ? [`  ◦ ${detail}`] : []));
   }
-  const out = [`# Backlog Xcraft`, `-# Mis à jour le ${today.toLocaleDateString('fr-FR')}`, '', '## À faire'];
+  const legend = [...STATUS.map(([, e, w]) => `${e} ${w}`), NOT_STARTED.join(' ')].join(' · ');
+  const out = [`# Backlog Xcraft`, `-# Mis à jour le ${today.toLocaleDateString('fr-FR')}`, `-# ${legend}`, '', '## À faire'];
   for (const [name, lines] of groups) if (lines.length) out.push('', `**${name}**`, ...lines);
   out.push('', `Jouer : <${SITE}>`);
   return out.join('\n');
