@@ -454,3 +454,6 @@
 @media (orientation: landscape) {
   :root body.mobile.mobile.dieux:not(.gaucher) .hud-bar { right: calc(14px + 40px + 10px + var(--inset-r)) !important; }
 }
+
+/* Unit and building pictures fill the square (the user, 13/12); pictograms keep their margin. */
+:root body.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .hud-card:not(.tree, .bubble) .cmd:not([aria-label="Construire"]).has-icon > img { width: 90% !important; height: 90% !important; object-fit: contain; }
