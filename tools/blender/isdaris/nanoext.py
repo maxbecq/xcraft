@@ -54,9 +54,9 @@ def dalle(nom, x0, x1, y0, y1):
 
 # ---- Assembleur inférieur : la baie de la planche 2D (piste-C-v3-alignee.png, mesurée le 12/12) : large et basse, pans coupés courts, grand
 # dessus plat à deux rangées de dalles (une rainure en long, deux joints en travers, peints). Creusée ; le cadre porte un trait fin et son halo.
-HW, TW, WH, HH, JOINTS = 1.42, 0.97, 1.3, 2.0, (2.64, 3.7)   # demi-largeur, demi-largeur du dessus, haut des murs, hauteur ; comme nanoext-texture.py
+HW, TW, WH, HH, JOINTS = 1.42, 0.97, 1.3, 2.0, (2.5, 3.5)   # demi-largeur, demi-largeur du dessus, haut des murs, hauteur ; comme nanoext-texture.py
 AX, AY0, AY1 = G0 + 0.72, -G1 - 2 * T, -3.15   # la dalle (3 de large) reste dans la case du module
-AV = AY0 + 1.25   # devant de la dalle : la baie de la planche est plus courte que les 2 cases du module, 1,25 reste libre devant
+AV = AY0 + 1.5   # devant de la dalle : la baie de la planche est plus courte que les 2 cases du module, 1,5 reste libre devant
 YB0, YB1, PROF = AV + 0.45, -2.3, 1.4
 def vo(k, z0=0.5): return [(AX - HW * k, z0), (AX + HW * k, z0), (AX + HW * k, 0.5 + WH * k), (AX + TW * k, 0.5 + HH * k), (AX - TW * k, 0.5 + HH * k), (AX - HW * k, 0.5 + WH * k)]
 baie = xz_prism("baie", vo(1), YB0, YB1, M, 0.04); gab = xz_prism("gab", vo(0.65, 0.45), YB0 - 0.2, YB0 + PROF, M, 0)
@@ -76,8 +76,8 @@ asm.append(peint("baie_dedans", v, f, uv))
 asm.append(peint("baie_sol", [(AX - HW, YB0 - 0.24, 0.503), (AX + HW, YB0 - 0.24, 0.503), (AX + HW, YB0, 0.503), (AX - HW, YB0, 0.503)], [[0, 1, 2, 3]],
                  [cuv("sol", 0, 0), cuv("sol", 1, 0), cuv("sol", 1, 1), cuv("sol", 0, 1)]))
 zt, xt = 0.5 + HH + 0.003, TW - 0.02
-asm.append(peint("baie_toit", [(AX - xt, YB0 + 0.02, zt), (AX + xt, YB0 + 0.02, zt), (AX + xt, YB1, zt), (AX - xt, YB1, zt)], [[0, 1, 2, 3]],
-                 [cuv("toit", 0, 0), cuv("toit", 1, 0), cuv("toit", 1, 1), cuv("toit", 0, 1)]))
+asm.append(peint("baie_toit", [(AX - xt, YB0 + 0.02, zt), (AX, YB0 + 0.02, zt), (AX + xt, YB0 + 0.02, zt), (AX + xt, YB1, zt), (AX, YB1, zt), (AX - xt, YB1, zt)], [[0, 1, 4, 5], [1, 2, 3, 4]],
+                 [cuv("toit", 1, 0), cuv("toit", 0, 0), cuv("toit", 1, 0), cuv("toit", 1, 1), cuv("toit", 0, 1), cuv("toit", 1, 1)]))   # la case couvre une moitié, en miroir
 group("ext_assembleur", asm)
 
 # ---- Balise, d'après la planche : dalle d'une case au niveau du socle, petit pied carré, col court, coupe large (elle déborde de la dalle)

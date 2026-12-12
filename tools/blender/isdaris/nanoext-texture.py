@@ -7,7 +7,7 @@ here = os.path.dirname(os.path.abspath(__file__)); T = lambda f: os.path.join(he
 N = 1024
 CASES = {"coupe": (0, 0, 512, 512), "baie": (512, 0, 512, 444), "totem": (0, 512, 284, 512), "tunnel": (288, 512, 512, 168), "cristal": (288, 688, 64, 256), "fond": (360, 688, 32, 32),
          "sol": (512, 448, 512, 60), "toit": (800, 512, 224, 512)}
-HW, TW, WH, HH, LONG, JOINTS = 1.42, 0.97, 1.3, 2.0, 4.317, (2.64, 3.7)   # profil de la baie mesuré sur la planche 2D, comme nanoext.py
+HW, TW, WH, HH, LONG, JOINTS = 1.42, 0.97, 1.3, 2.0, 4.067, (2.5, 3.5)   # profil de la baie mesuré sur la planche 2D, comme nanoext.py
 CYAN, BLANC, NUIT = np.array((0.25, 0.8, 1.0)), np.array((0.86, 0.97, 1.0)), np.array((0.1, 0.38, 0.66))
 col = np.zeros((N, N, 3)); lum = np.zeros((N, N, 3))
 def lis(f):
@@ -43,30 +43,35 @@ def dist_poly(X, Z, pts):
 x0, y0, w, h = CASES["baie"]; pxu = w / (2 * HW)
 X, Z = np.meshgrid((np.arange(w) + 0.5) / pxu - HW, (h - 0.5 - np.arange(h)) / pxu)
 vo = lambda k: [(-HW * k, -0.2), (-HW * k, WH * k), (-TW * k, HH * k), (TW * k, HH * k), (HW * k, WH * k), (HW * k, -0.2)]
-c, hl = trait(dist_poly(X, Z, vo(0.85)), 0.022, 0.11)
-peins("baie", fond_marbre(w, h, pxu), c, hl)
+d = dist_poly(X, Z, vo(0.85)); c, hl = trait(d, 0.022, 0.1); hl = np.maximum(hl, 0.6 * np.exp(-d / 0.3))   # halo large et doux de la planche, par-dessus le halo serré
+peins("baie", fond_marbre(w, h, pxu), c, hl, fh=0.75)
 
 # ---- Sol devant la baie (bande de la dalle) : la lueur de l'ouverture s'y répand.
 x0, y0, w, h = CASES["sol"]; pxu = w / (2 * HW)
 X, Z = np.meshgrid((np.arange(w) + 0.5) / pxu - HW, (np.arange(h) + 0.5) / pxu)
-hl = np.exp(-Z / 0.12) * np.clip(1 - (np.abs(X) / (0.7 * HW)) ** 4, 0, 1)
-peins("sol", fond_marbre(w, h, pxu, 40, 90), np.zeros_like(hl), hl, fh=0.5)
+hl = np.exp(-Z / 0.22) * np.clip(1 - (np.abs(X) / (0.8 * HW)) ** 4, 0, 1)
+peins("sol", fond_marbre(w, h, pxu, 40, 90), np.zeros_like(hl), hl, fh=0.75)
 
 # ---- Intérieur de la baie, déroulé : u = le tour (sol, mur droit, pan, voûte, pan, mur gauche), v = la profondeur (haut de la case = l'entrée).
 x0, y0, w, h = CASES["tunnel"]; K = 0.645; pan = np.hypot(HW - TW, HH - WH) * K; tour = [2 * HW * K, WH * K, pan, 2 * TW * K, pan, WH * K]; P = sum(tour); pxu = w / P
 U, V = np.meshgrid((np.arange(w) + 0.5) / pxu, (np.arange(h) + 0.5) / h)
 base = fond_marbre(w, h, pxu, 200, 10) * np.array((0.62, 0.9, 1.0)); base = base * (1 - V[..., None] ** 0.7) + NUIT * V[..., None] ** 0.7
 d = np.minimum(np.abs(U - (HW * K - 0.42)), np.abs(U - (HW * K + 0.42))); d = np.where((V > 0.04) & (V < 0.7), d, np.hypot(d, np.maximum(0.04 - V, V - 0.7) * 1.6))
-c, hl = trait(d, 0.018, 0.09); hl = np.maximum(hl * 0.9, 0.55 * (1 - V) ** 1.5)
-peins("tunnel", base, c, hl, fh=0.6)
+c, hl = trait(d, 0.018, 0.09); hl = np.maximum(np.maximum(hl * 0.9, 0.6 * np.exp(-d / 0.28)), 0.55 * (1 - V) ** 1.5)
+peins("tunnel", base, c, hl, fh=0.75)
 x0, y0, w, h = CASES["fond"]; col[y0:y0 + h, x0:x0 + w] = NUIT; lum[y0:y0 + h, x0:x0 + w] = NUIT * 0.5
 
 # ---- Dessus de la baie (planche 2D) : deux rangées de dalles, une rainure en long au milieu, deux joints en travers. Pas de lumière.
+# La case couvre une moitié du dessus (u = 0 sur la rainure en long, u = 1 au bord), posée en miroir des deux côtés : deux fois plus de finesse.
+# Rainure fine et légère, mais en relief : un trait d'ombre, un liseré clair sur une lèvre, une ombre douce sur l'autre.
 x0, y0, w, h = CASES["toit"]
-X, Y = np.meshgrid((np.arange(w) + 0.5) / w * 2 * TW - TW, (h - 0.5 - np.arange(h)) / h * LONG)   # bas de la case = l'entrée
-d = np.minimum(np.abs(X), np.min([np.abs(Y - j) for j in JOINTS], axis=0))
-r = (0.85 * np.exp(-(d / 0.03) ** 2) + 0.15 * np.exp(-d / 0.06))[..., None]
-col[y0:y0 + h, x0:x0 + w] = fond_marbre(w, h, 100, 500, 40) * (1 - r) + np.array((0.5, 0.53, 0.58)) * r
+X, Y = np.meshgrid((np.arange(w) + 0.5) / w * TW, (h - 0.5 - np.arange(h)) / h * LONG)   # bas de la case = l'entrée
+def rainure(s, l):
+    """s : distance signée au fil de la rainure, l : sa demi-largeur. Rend (ombre, clair)."""
+    return 0.62 * np.exp(-(s / l) ** 2) + 0.1 * np.exp(-np.abs(s + 2.5 * l) / (4 * l)) * (s < 0), 0.36 * np.exp(-((s - 2.4 * l) / (1.1 * l)) ** 2)
+o1, c1 = rainure(X, 0.011); t = [rainure(Y - j, 0.014) for j in JOINTS]
+o = np.maximum(o1, np.max([a for a, _ in t], axis=0))[..., None]; c = np.maximum(c1, np.max([b for _, b in t], axis=0))[..., None] * (1 - o)
+b = fond_marbre(w, h, 180, 500, 40); col[y0:y0 + h, x0:x0 + w] = b * (1 - o) * (1 - c) + np.array((0.4, 0.44, 0.52)) * o * (1 - c) + 1.3 * c
 
 # ---- Flanc du totem : 1,25 x 2,25 unités, trois traits horizontaux à 14, 39 et 64 % de la hauteur (planche 2D), qui font le tour du bloc.
 x0, y0, w, h = CASES["totem"]; pxu = h / 2.25
