@@ -12,6 +12,9 @@ const PACE = 1000 / 15 - 2;
 const BUSY_GAP = 40;
 const SLOW_PACE = 250;
 
+/** Wings spread far wider than the body: the body fills the portrait and the wing tips leave it (12/12, the user's pick for point 308). */
+const CLOSER: Record<string, number> = { plesiosaure: 1.9, drake: 1.6, drakegeant: 1.6 };
+
 export class Portrait {
   readonly canvas = document.createElement('canvas');
   private renderer: WebGLRenderer | null = null;
@@ -53,7 +56,10 @@ export class Portrait {
     }
     // The whole subject always shows (12/12, point 308): the camera looks at the middle of its box, backed off until the
     // sphere round the box fits the frame. A unit turns on its spot, so its width counts as the box's horizontal diagonal.
-    const box = new Box3().setFromObject(object);
+    const box = new Box3();
+    object.updateWorldMatrix(true, true);
+    object.traverse((o) => o instanceof Mesh && !o.name.startsWith('fx_') && box.expandByObject(o)); // the glows' planes are not the subject
+    if (box.isEmpty()) box.setFromObject(object);
     const size = box.getSize(new Vector3());
     const unit = !!idle || size.y < 1.2;
     const focus = box.getCenter(new Vector3());
@@ -65,6 +71,59 @@ export class Portrait {
     this.camera.position.copy(focus).add(new Vector3(0, unit ? 0.12 : 0.45, 1).normalize().multiplyScalar(dist));
     this.camera.lookAt(focus);
     this.holder.rotation.y = unit ? 0.35 : 0.8;
+    this.focus.copy(focus);
+    this.closer = CLOSER[type] ?? 1;
+    this.fitting = true; // render() frames it on what it really draws, once
+  }
+
+  private readonly focus = new Vector3();
+  private fitting = false;
+  private closer = 1;
+  private scratch: HTMLCanvasElement | null = null;
+
+  /**
+   * Frames the subject on its drawn pixels, not its box (a flat glow plane, wide wings or a bind pose made the box far
+   * bigger than what shows): it fills the portrait. A subject that turns is measured at four angles at once.
+   */
+  private fit(renderer: WebGLRenderer, w: number, h: number): void {
+    const hidden: Object3D[] = [];
+    this.holder.traverse((o) => o.name.startsWith('fx_') && o.visible && (hidden.push(o), (o.visible = false)));
+    const g = (this.scratch ??= document.createElement('canvas'));
+    g.width = w;
+    g.height = h;
+    const c2 = g.getContext('2d', { willReadFrequently: true });
+    const turn = this.holder.rotation.y;
+    const angles = this.mixer ? [turn] : [turn, turn + Math.PI / 2, turn + Math.PI, turn + 1.5 * Math.PI];
+    const dir = this.camera.position.clone().sub(this.focus).normalize();
+    let dist = this.camera.position.distanceTo(this.focus);
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    for (let pass = 0; c2 && pass < 3; pass++) {
+      let x0 = w, x1 = -1, y0 = h, y1 = -1;
+      for (const a of angles) {
+        this.holder.rotation.y = a;
+        renderer.render(this.scene, this.camera);
+        c2.clearRect(0, 0, w, h);
+        c2.drawImage(this.canvas, 0, 0, w, h);
+        const d = c2.getImageData(0, 0, w, h).data;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 24) (x < x0 && (x0 = x), x > x1 && (x1 = x), y < y0 && (y0 = y), y > y1 && (y1 = y));
+      }
+      if (x1 < 0) break;
+      const cx = ((x0 + x1 + 1) / 2 / w) * 2 - 1;
+      const cy = 1 - ((y0 + y1 + 1) / 2 / h) * 2;
+      const scale = Math.min(6, Math.max(0.2, 0.92 / Math.max((x1 - x0 + 1) / w, (y1 - y0 + 1) / h)));
+      const right = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+      const up = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+      this.focus.addScaledVector(right, cx * dist * half * this.camera.aspect).addScaledVector(up, cy * dist * half);
+      dist /= scale;
+      this.camera.position.copy(this.focus).addScaledVector(dir, dist);
+      this.camera.lookAt(this.focus);
+      this.camera.updateMatrixWorld();
+      if (Math.abs(scale - 1) < 0.03 && Math.abs(cx) < 0.03 && Math.abs(cy) < 0.03) break;
+    }
+    this.camera.position.copy(this.focus).addScaledVector(dir, dist / this.closer);
+    this.camera.lookAt(this.focus);
+    this.holder.rotation.y = turn;
+    for (const o of hidden) o.visible = true;
   }
 
   /**
@@ -138,7 +197,11 @@ export class Portrait {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
-    this.mixer?.update(dt);
+    this.mixer?.update(this.fitting ? 0 : dt);
+    if (this.fitting) {
+      this.fitting = false;
+      this.fit(renderer, w, h);
+    }
     if (!this.mixer) this.holder.rotation.y += dt * 0.35; // buildings turn slowly
     renderer.render(this.scene, this.camera);
   }
