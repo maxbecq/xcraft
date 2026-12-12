@@ -103,7 +103,7 @@
 
 @media (min-width: 900px) and (min-height: 561px) {
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) {
-    --isd-l: 250px; --isd-r: clamp(350px, calc(28 * var(--vw)), 470px); --isd-cf: 40px; --isd-disque: 172px;
+    --isd-l: 334px; --isd-r: clamp(350px, calc(28 * var(--vw)), 470px); --isd-cf: 40px; --isd-disque: 256px; /* map 256 px (point 294), wider right pane for the bigger circles (point 295) */
     --isd-c: min(660px, calc(100% - var(--isd-l) - var(--isd-r) - 48px));
     --isd-cg: calc(var(--isd-l) + (100% - var(--isd-l) - var(--isd-r) - var(--isd-c)) / 2);
   }
@@ -112,7 +112,7 @@
     background: none; border: 0; box-shadow: none;
     /* Cut along the buttresses' slanted outer sides (contrefort-*.svg: 23 of 40 wide at the top, 38 at the base). */
     --isd-haut: calc(var(--isd-cf) * 17 / 40); --isd-pied: calc(var(--isd-cf) * 2 / 40);
-    clip-path: polygon(0 -80px, var(--isd-l) -80px, var(--isd-l) 0, calc(var(--isd-l) - var(--isd-haut)) 0, calc(var(--isd-l) - var(--isd-pied)) 100%,
+    clip-path: polygon(0 -124px, calc(var(--isd-l) - var(--isd-haut)) -124px, calc(var(--isd-l) - var(--isd-haut)) -90px, calc(var(--isd-l) - var(--isd-pied)) 100%,
       calc(var(--isd-cg) + var(--isd-pied)) 100%, calc(var(--isd-cg) + var(--isd-haut)) 0, var(--isd-cg) 0, var(--isd-cg) -80px,
       calc(var(--isd-cg) + var(--isd-c)) -80px, calc(var(--isd-cg) + var(--isd-c)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-haut)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-pied)) 100%,
       calc(100% - var(--isd-r) + var(--isd-pied)) 100%, calc(100% - var(--isd-r) + var(--isd-haut)) 0, calc(100% - var(--isd-r)) 0, calc(100% - var(--isd-r)) -80px,
@@ -122,12 +122,13 @@
     grid-row: 1; margin: 0; box-sizing: border-box; height: 100%;
     border: 0; border-radius: 0; clip-path: none; outline: 0;
     background-color: transparent;
-    box-shadow: inset 0 1px 0 var(--isd-filet), 0 -8px 24px rgba(0, 0, 0, 0.5);
+    box-shadow: inset 0 1px 0 var(--isd-filet); /* no shade cast over the view: it read as a leftover (the user, 12/12) */
     backdrop-filter: blur(6px);
   }
   /* Smoked glass, its marble veins in it, the buttresses on the inner sides. */
+  /* The map's pane taller than the console (12/12, point 294): it rises over the view to hold the larger disc. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot {
-    grid-column: 1; padding: 0 var(--isd-cf) 0 0;
+    grid-column: 1; padding: 0 var(--isd-cf) 0 0; margin-top: -90px; height: calc(100% + 90px);
     background: url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-cf) 100% no-repeat,
       var(--isd-voile), url('/hud/isdaris/marbre.png') 40px 30px / 960px 480px repeat, var(--isd-fume);
   }
@@ -173,14 +174,14 @@
 @keyframes isd-regle { from { background-position: 0 0, 0 0; } to { background-position: -12px 0, -12px 0; } }
 
 /* ---------------------------------------------------------------- minimap: a round disc centred in its pane, its crown turning
-   The map in it is drawn as a hologram for Isdaris (minimap.ts `holo`): lines of light on a dotted ground. */
+   The map in it is drawn as every side's, the Humans' (the user 12/12, point 293: no more hologram nor blur over it). */
 
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot { overflow: hidden; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot .minimap {
   width: var(--isd-disque); height: var(--isd-disque); border-radius: 50%;
   box-shadow: 0 0 0 1.5px rgba(240, 250, 255, 0.92), 0 0 14px rgba(56, 230, 255, 0.18);
 }
-/* Graduations just outside the disc, turning slowly; over the disc, its depth of field, turning the other way. */
+/* Graduations just outside the disc, turning slowly; nothing over the disc (12/12, point 293: the map as the Humans'). */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
   content: ''; position: absolute; inset: 0 var(--isd-cf) 0 0; margin: auto; border-radius: 50%; pointer-events: none; z-index: 1;
 }
@@ -191,13 +192,7 @@
   mask: radial-gradient(closest-side, transparent 91%, #000 92%, #000 98%, transparent 99%);
   animation: isd-tour 72s linear infinite;
 }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
-  width: var(--isd-disque); height: var(--isd-disque);
-  background: var(--isd-bokeh);
-  -webkit-backdrop-filter: blur(1.8px); backdrop-filter: blur(1.8px);
-  -webkit-mask: radial-gradient(closest-side, transparent 42%, #000 80%); mask: radial-gradient(closest-side, transparent 42%, #000 80%);
-  animation: isd-tour 90s linear infinite reverse;
-}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after { content: none; }
 @keyframes isd-tour { to { transform: rotate(1turn); } }
 
 /* ---------------------------------------------------------------- the sheet: light written on the glass */
@@ -257,7 +252,8 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:active { transform: scale(0.96); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.open { outline: 0; border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.off { filter: none; opacity: 0.4; }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: 2px; left: 50%; transform: translateX(-50%); font: 600 9px var(--isd-font); color: #bff6ff; }
+/* The key's letter at the bottom left, as every side's (the user 12/12, point 288). */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: auto; bottom: 2px; left: 4px; transform: none; font: 600 9px var(--isd-font); color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7); }
 /* No focus effect on the commands any more, nor a glow round their pictures and words: every command sharp (the user,

@@ -376,8 +376,11 @@ rig.lookAt(home.x / FP + 2, home.y / FP + 2);
 
 if (import.meta.env.DEV) Object.assign(window, { xcraft: { world, rig, painted, issue: (c: Command) => pending.push(c) } });
 
-// The Z porthole's frame is thin (style.css): its map is drawn larger, as large as the console allows.
-const minimap = new Minimap(map, rig, factions[PLAYER] === 'z' ? 210 : 164, factions[PLAYER] === 'isdaris');
+// The Z porthole's frame is thin (style.css): its map is drawn larger, as large as the console allows. Every side's map
+// drawn alike on a computer, the Humans' (the user 12/12, point 293): Isdaris's hologram stays on phones only.
+// Drawn at the size it shows on a computer, larger since 12/12 (point 294: « elle est petite »); phones keep theirs.
+const MINIMAP_PX: Record<string, number> = { z: 254, humains: 256, isdaris: 256, dieux: 256 };
+const minimap = new Minimap(map, rig, TOUCH ? (factions[PLAYER] === 'z' ? 210 : 164) : (MINIMAP_PX[factions[PLAYER]] ?? 164), factions[PLAYER] === 'isdaris' && TOUCH);
 
 const units = new EntityRenderer(scene, map);
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as { size: number }).size);

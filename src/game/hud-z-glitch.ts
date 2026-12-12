@@ -2,13 +2,15 @@
  * The Machines' console as a poor transmission (the user 07/12, after Isdaris's Déphasage I21: « c'est ce type d'effets
  * que je cherchais pour la console LED des Z »; then « trop appuyé, utiliser le rouge plutôt que le rose », and only on
  * the LED display, not the console's frame or its buttons). The same principle as render/views.ts setPhaseHolo, in the
- * page, on the unit's sheet only: every 1.2 to 3.5 s a transmission bug plays for a blink: its lines slip sideways each
- * by its own amount, split in red, flicker, at times all turn red, and a thin band of phosphor slides across. Nothing
+ * page, on the unit's sheet and, since 12/12, the command card's screen: every 1.2 to 3.5 s a transmission bug plays
+ * for a blink: its lines slip sideways each by its own amount, split in red, flicker, at times all turn red, and a thin band of phosphor slides across. Nothing
  * when the player asks for less movement.
  */
 
-/** The lines of the LED display a bug shakes: the sheet's own parts, not its frame. */
-const PARTS = '.console > .hud-panel > *';
+/** The lines of the LED displays a bug shakes: the sheet's own parts and the command card's cells, not their frames. */
+const PARTS = '.console > :is(.hud-panel, .hud-card) > *';
+/** The screens the band of phosphor slides across. */
+const SCREENS = '.console > .hud-panel, .console > .hud-card';
 /** Seconds to the next bug, and left of the one playing. */
 let next = 1.5;
 let left = 0;
@@ -52,7 +54,8 @@ export function zGlitch(on: boolean, now = performance.now()): void {
     e.style.setProperty('--zga', Math.random() < 0.2 ? '0.5' : '1');
     e.style.setProperty('--zgt', tint);
   }
-  const s = document.querySelector('.console > .hud-panel')?.getBoundingClientRect();
+  const screens = [...document.querySelectorAll<HTMLElement>(SCREENS)];
+  const s = screens[Math.floor(Math.random() * screens.length)]?.getBoundingClientRect();
   if (!band) return;
   band.hidden = !s || s.height === 0 || Math.random() < 0.4;
   if (band.hidden || !s) return;

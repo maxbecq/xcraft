@@ -129,21 +129,21 @@
 }
 
 @media (min-height: 561px) and (min-width: 821px) {
-  :root body.humains.humains:not(.mobile, .alt) { --wl: 240px; --wr: 320px; }
+  :root body.humains.humains:not(.mobile, .alt) { --wl: 320px; --wr: 320px; }
   :root body.humains.humains:not(.mobile, .alt) .console {
     height: 205px; padding: 0; display: block;
     background: none; border: 0 solid transparent; box-shadow: none;
-    border-image: url('/hud/humains/console-fond.png') 0 640 0 500 fill / 0 320px 0 250px stretch;
+    border-image: url('/hud/humains/console-fond-ordi.png') 0 640 0 660 fill / 0 320px 0 330px stretch;
   }
   /* The pipe, stretched between its ends and rings. */
   :root body.humains.humains:not(.mobile, .alt) .console::after {
-    left: 250px; right: 320px; top: 12.5px; height: 35px; translate: none; clip-path: none;
+    left: 330px; right: 320px; top: 12.5px; height: 35px; translate: none; clip-path: none;
     background: none; border: 0 solid transparent;
     border-image: url('/hud/humains/tuyau.png') 0 200 0 180 fill / 0 100px 0 90px stretch;
   }
   /* The light running along its liquid every 3.2 s, as the maquette's alpha video: dark 0.4 s, 2 s across, dark. */
   :root body.humains.humains:not(.mobile, .alt) .console::before {
-    left: 275.5px; right: 348px; top: 14px; height: 32px; z-index: 1; translate: none; clip-path: none; border: 0;
+    left: 355.5px; right: 348px; top: 14px; height: 32px; z-index: 1; translate: none; clip-path: none; border: 0;
     background: url('/hud/humains/tuyau-lueur.png') var(--alambic) 50% / 300px 32px no-repeat;
     mix-blend-mode: screen; pointer-events: none;
     animation: alambic-pulse 3.2s linear infinite;
@@ -151,14 +151,18 @@
   /* …very strongly toned down (the user, 11/12): a faint glint, slower, the pipe itself as lit as before. */
   :root body.humains.humains:not(.mobile, .alt) .console::before { opacity: 0.15; animation-duration: 8s; }
 
+  /* The larger ring rises 106 px over the view: the console's cut raised above it (style.css stops at 80 px). */
+  :root body.humains.humains:not(.mobile, .alt) .console { clip-path: polygon(0 -130px, var(--wl) -130px, var(--wl) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) -80px, 100% -80px, 100% 100%, 0 100%); }
   :root body.humains.humains:not(.mobile, .alt) .console > .map-slot {
-    position: absolute; left: 12.5px; top: -28.5px; width: 225px; height: 225px; margin: 0;
+    position: absolute; left: 13.5px; top: -106.5px; width: 303px; height: 303px; margin: 0;
     background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat; border: 0; border-radius: 50%; box-shadow: none;
   }
-  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot > .minimap { width: 168px; height: 168px; }
+  /* The Z map's 256 px on every side (12/12, point 294): the ring scaled to it, the console's left end widened
+     by 80 px of its plain middle (console-fond-ordi.png, phones keep console-fond.png). */
+  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot > .minimap { width: 256px; height: 256px; }
 
   :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel {
-    position: absolute; left: 246px; right: 319px; top: 52.5px; height: 140px; margin: 0; padding: 23px 24px 0 123px; box-sizing: border-box;
+    position: absolute; left: 326px; right: 319px; top: 52.5px; height: 140px; margin: 0; padding: 23px 24px 0 123px; box-sizing: border-box;
   }
   /* The maquette's lettering: a larger name, hit points and stats. */
   :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel .name { font-size: 25px; }
@@ -182,7 +186,7 @@
   }
 
   /* Armée and Base on one plate, half each; the group cells after it. */
-  :root body.humains.humains:not(.mobile, .alt) .tools { left: 246px; bottom: 201px; }
+  :root body.humains.humains:not(.mobile, .alt) .tools { left: 326px; bottom: 201px; }
   /* The experimental gameplay keeps its own place for them (top left, top right, style.css) and the same plates. */
   :root body.humains.humains:not(.mobile) .tools { gap: 0; align-items: flex-start; }
   :root body.humains.humains.alt:not(.mobile) .tools { top: 0 !important; left: 0 !important; }
