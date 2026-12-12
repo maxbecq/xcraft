@@ -11,6 +11,9 @@ import { uiScale } from '../access';
 import { lacking, lockWord, zConsole } from './hud-z';
 import { techTree, type TreeNode } from './techtree';
 
+/** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
+const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant' };
+
 /** Humains abilities drawn as files (icons/cmd/humains) though their pictogram is not in HUMAINS_GLYPHS. */
 const DRAWN_MORE = new Set(['refuge', 'regenerant', 'festin', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve']);
 
@@ -609,6 +612,7 @@ export function picture(h: Hud, b: Button): string {
   const glyph = GLYPHS[key];
   // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
   if (!b.icon && !b.weapon && !b.cmd && (key in HUMAINS_GLYPHS || DRAWN_MORE.has(key)) && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
+  if (!b.icon && !b.weapon && !b.cmd && UNIT_OF_ABILITY[key]) return img(UNIT_OF_ABILITY[key], '');
   return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${h.world.players[h.player].faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
 }
 

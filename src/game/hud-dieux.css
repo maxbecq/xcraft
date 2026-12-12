@@ -80,6 +80,14 @@
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.dieux.dieux:not(.mobile) .hud-card:not(.tree) .cmd.has-icon { padding: 0; }
   :root body.dieux.dieux:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: calc(var(--fit, 1) * 1.22); }
+  /* Square keys as the other camps' (user, 13/12). The panel is three rows high: 58 px keys up to twelve, 52 px in five columns
+     up to fifteen, and past that the compact keys of style.css. */
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree):not(:has(> :nth-child(16))) {
+    grid-template-columns: repeat(4, 58px); grid-auto-rows: 58px; gap: 2px 5px; padding: 7px 5px; justify-content: center;
+  }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree):has(> :nth-child(13)):not(:has(> :nth-child(16))) {
+    grid-template-columns: repeat(5, 52px); grid-auto-rows: 52px; gap: 4px;
+  }
 }
 /* No glyph where the cells are small (many gods' commands at once) or on the build tree's cards. */
 :root body.dieux.dieux :is(.hud-card:has(> :nth-child(13)), .hud-card.tree) .cmd::before { display: none; }
