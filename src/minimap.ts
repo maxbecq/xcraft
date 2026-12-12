@@ -7,6 +7,9 @@ import { tileColor } from './terrain';
 import { ACCESS, roleOf } from './access';
 
 const PING_MS = 3000;
+/** The alert's exclamation mark: time to reach full size, and to fade out at the end of the ping. */
+const BANG_GROW_MS = 700;
+const BANG_FADE_MS = 800;
 /** The entities to mark with shapes this frame (one array for every minimap, emptied each draw). */
 const marks: Entity[] = [];
 
@@ -309,6 +312,7 @@ export class Minimap {
         ctx.arc(p.x, p.y, 2 + k * 10, 0, Math.PI * 2);
         ctx.stroke();
       }
+      this.drawBang(p.x, p.y, now - p.t);
     }
 
     ctx.beginPath();
@@ -326,6 +330,38 @@ export class Minimap {
       ctx.lineWidth = 2 / this.scale;
       ctx.stroke();
     }
+  }
+
+  /**
+   * The red exclamation mark of an attack alert: it appears small on the spot, grows to full size in the first
+   * moments, stays, then fades with the rings (the user, 12/12: « un point d'exclamation rouge qui grandit »). Sized in
+   * screen pixels, whatever the map's scale, so it reads on every minimap and on the phone's.
+   */
+  private drawBang(x: number, y: number, age: number): void {
+    const ctx = this.ctx;
+    const grow = Math.min(1, age / BANG_GROW_MS);
+    const r = (4 + 9 * (1 - (1 - grow) ** 2)) / this.scale; // 4 px, then 13 px (eased out)
+    const fade = age < PING_MS - BANG_FADE_MS ? 1 : Math.max(0, (PING_MS - age) / BANG_FADE_MS);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#e0231a';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, r * this.scale * 0.18) / this.scale;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${Math.round(r * 1.5 * this.scale)}px system-ui, sans-serif`;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-Math.PI / 4); // the map is drawn turned 45°: the mark stands upright
+    ctx.scale(1 / this.scale, 1 / this.scale);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, r * this.scale * 0.06);
+    ctx.restore();
+    ctx.restore();
   }
 
   /**
