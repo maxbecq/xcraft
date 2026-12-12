@@ -81,4 +81,38 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     const real = w.spawn('espion', 0, ...at(50, 60));
     expect(w.couloirEnd(caster, real.id)).toBe(real);
   });
+
+  it("a Gaïa's double, once gone, brings no Gaïa back, raises nothing and leaves the summoning free", () => {
+    const { w, copy } = double('gaia');
+    w.players[0].faction = 'dieux';
+    w.players[0].minerals = 5000;
+    expect(w.lacks(0, 'gaia')).not.toBe('Un seul par joueur.');
+    const [tx, ty] = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((d) => [[46 + d, 60], [36 - d, 60], [41, 66 + d]]).find(([x, y]) => w.canPlace('branche', x, y, 0))!;
+    w.step([{ player: 0, kind: 'build', ids: [copy.id], type: 'branche', tx, ty }]);
+    expect(copy.order?.kind).not.toBe('build');
+    // The real one would (the same order, the same spot).
+    const gaia = w.spawn('gaia', 0, ...at(30, 50));
+    w.step([{ player: 0, kind: 'build', ids: [gaia.id], type: 'branche', tx, ty }]);
+    expect(gaia.order?.kind).toBe('build');
+    w.remove(gaia);
+    const n = w.respawns.length;
+    copy.hp = 0;
+    w.step([]);
+    expect(w.entities.has(copy.id)).toBe(false);
+    expect(w.respawns.length).toBe(n);
+  });
+
+  it('its energy does not come back', () => {
+    const { w, copy } = double('espion');
+    copy.mana = 0;
+    run(w, 5);
+    expect(copy.mana).toBe(0);
+  });
+
+  it("a Z Espion's double is not hidden by Invisibilité du métal", () => {
+    const { w, copy } = double('zespion');
+    w.players[0].upgrades.invistemp = 1;
+    expect(w.hidden(copy)).toBe(false);
+    expect(w.hidden(w.spawn('zespion', 0, ...at(50, 60)))).toBe(true);
+  });
 });

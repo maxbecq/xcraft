@@ -939,7 +939,7 @@ export function transmute(this: World, e: Entity, type: string, tx = 0, ty = 0):
 export function hidden(this: World, e: Entity): boolean {
   // Z Invisibilité du métal (équilibreur 22/11): the Espion, once researched, for good.
   // A Double énergétique is not hidden by its original's own cloak (équilibreur 11/12, Q2 B: no passive).
-  return (!!(e.def as UnitDef).cloaked && !e.illusion) || e.camo > 0 || e.burrowed || this.shrouded.has(e.id) || !!(e.support & KIT.invisibilite) || (e.type === 'zespion' && !!this.level(e.owner, 'invistemp'));
+  return (!!(e.def as UnitDef).cloaked && !e.illusion) || e.camo > 0 || e.burrowed || this.shrouded.has(e.id) || !!(e.support & KIT.invisibilite) || (e.type === 'zespion' && !e.illusion && !!this.level(e.owner, 'invistemp'));
 }
 
 /** Inside a Silence des ions zone: no ability can be used there. */

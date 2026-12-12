@@ -195,7 +195,8 @@ export function apply(this: World, c: Command): void {
       return;
     }
     case 'build': {
-      const worker = units.find((e) => raises(e.def as UnitDef, c.type));
+      // A Double énergétique raises nothing (a Gaïa's double, a builder: Fable 12/12).
+      const worker = units.find((e) => !e.illusion && raises(e.def as UnitDef, c.type));
       const bdef = DEFS[c.type];
       // Isdaris (fiche 2010, mod): the Obélisque materialises it at once, wherever its side sees in the transfer zone,
       // then that slot waits half the building's time (the mod's figure) before the next.
@@ -221,7 +222,7 @@ export function apply(this: World, c: Command): void {
       if (c.slot !== undefined && !(DEFS[c.type] as BuildingDef | undefined)?.addon) return;
       if (c.type === 'niveau') {
         // A god's next level, paid and queued at the god itself; one at a time, up to the last.
-        const gods = units.filter((u) => (u.def as UnitDef).levels && !u.queue.includes('niveau'));
+        const gods = units.filter((u) => (u.def as UnitDef).levels && !u.illusion && !u.queue.includes('niveau'));
         const g = gods.find((u) => u.lvl < (u.def as UnitDef).levels!.hp.length);
         if (!g) return void (gods.length && this.say(c.player, `${gods[0].def.name} est déjà au niveau maximal.`));
         const lv = (g.def as UnitDef).levels!;
@@ -232,7 +233,8 @@ export function apply(this: World, c: Command): void {
       }
       // Gods summon too (Dieux). The least busy producer takes it: shortest queue, then the one whose current item
       // ends first, then the lowest id (deterministic); full ones are skipped.
-      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains)].sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
+      // Nor does a Double énergétique summon (Fable 12/12).
+      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
       let full = false;
       // What the producers lacked (an extension on another building of the same type may still have it).
       let lacking = '';

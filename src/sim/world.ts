@@ -600,7 +600,8 @@ export class World {
       const mana = this.manaOf(e);
       // A Normal second's regain spread exactly over its 20 / 1.4 ticks: each tick adds what the running total gained by
       // it, so no rounding is lost (36 a tick was 0.502 a second, 35 0.488).
-      if (mana && e.mana < toFp(mana[0])) {
+      // A Double énergétique's energy does not come back either (équilibreur 11/12, Q2 B: no regeneration).
+      if (mana && !e.illusion && e.mana < toFp(mana[0])) {
         const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
         e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
       }
@@ -788,7 +789,8 @@ export class World {
       }
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
-      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
+      // Not a Double énergétique's: no god comes back for a decoy (Fable 12/12).
+      if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
       this.remove(e);
     }
   }
@@ -806,7 +808,7 @@ export class World {
       for (const e of this.entities.values()) {
         if (e.owner !== p.id || e.hp <= 0) continue;
         if (e.type === 'primordial' && e.buildLeft === 0) temple = true;
-        else if (e.def.kind === 'unit' && (e.def as UnitDef).unique) standing.add(e.type);
+        else if (e.def.kind === 'unit' && (e.def as UnitDef).unique && !e.illusion) standing.add(e.type); // a god's double is no god
       }
       if (!temple) continue;
       for (const [m, my] of Object.entries(MYTHS) as [Mythology, (typeof MYTHS)[Mythology]][]) {
@@ -1012,7 +1014,7 @@ export class World {
    */
   lacks(player: number, type: string, built?: Map<string, number>, at?: Entity): string {
     if (this.players[player]?.forbid?.includes(type)) return 'Interdit sur cette carte.';
-    if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && (b.type === type || b.queue.includes(type)))) return 'Un seul par joueur.';
+    if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && ((b.type === type && !b.illusion) || b.queue.includes(type)))) return 'Un seul par joueur.';
     const count = (t: string) => (built ??= this.builtCounts(player)).get(t) ?? 0;
     const any = (DEFS[type] as BuildingDef).requiresAny;
     // Or the god(s) before it in its mythology (équilibreur 05/12: Odin « Thor OU Apollon + Seth »).
