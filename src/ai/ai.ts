@@ -1,4 +1,4 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, arms, isMelee, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, MODULES, arms, isMelee, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
@@ -3887,6 +3887,8 @@ export class AI {
           const ty = sy > 0 ? Math.floor(hy / 2) : Math.ceil(hy / 2);
           // Leave a one-tile corridor around every building.
           if (!this.clear(tx - 1, ty - 1, def.size + 2) || !w.canPlace(type, tx, ty, this.player) || !this.fresh(tx, ty, def.size)) continue;
+          // A building with modules (the Psycho-assembleur): their places too, or its extensions never rise (moduleRoom).
+          if (MODULES[type] && !this.moduleSpots(type, tx, ty)) continue;
           // Round the base, only on its own plateau: once it was full, a spot on the low ground outside passed.
           if ((!near || plateau) && !this.onPlateau(home, tx, ty, def.size)) continue;
           if (this.closeToResources(tx, ty, def.size) || this.closeToRamp(tx, ty, def.size)) continue;
@@ -4024,6 +4026,19 @@ export class AI {
       if (100 * (dx * dx + dy * dy) < 81 * m * m) return true; // closer than 0.9 of the field, squared
     }
     return false;
+  }
+
+  /** The places of a building's modules, were it set at (tx, ty): open, on its level, kept for no other (moduleRoom). */
+  private moduleSpots(type: string, tx: number, ty: number): boolean {
+    const [w, g] = [this.world, this.world.grid];
+    const [level, kept] = [g.flatLevel(tx, ty), w.reservedTiles()];
+    for (const [, m, [dx, dy]] of MODULES[type]) {
+      const size = (DEFS[m] as BuildingDef).size;
+      for (let y = ty + dy; y < ty + dy + size; y++) {
+        for (let x = tx + dx; x < tx + dx + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level || kept.has(y * g.width + x)) return false;
+      }
+    }
+    return true;
   }
 
   private clear(tx: number, ty: number, size: number): boolean {

@@ -57,7 +57,7 @@ export function reservedTiles(this: World): Set<number> {
   for (const e of this.entities.values()) {
     for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
       const size = (DEFS[type] as BuildingDef).size;
-      for (let y = e.ty + dy; y < e.ty + dy + size; y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) tiles.add(y * this.grid.width + x);
+      for (let y = e.ty + dy; y < e.ty + dy + size; y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) if (this.grid.inside(x, y)) tiles.add(y * this.grid.width + x);
     }
   }
   KEPT.set(this, { at: this.grid.changes, tiles });
@@ -478,9 +478,12 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       // its own, not added to the building.
       const m = this.moduleOf(b, type);
       if (m) {
-        m.buildLeft = 0;
-        m.hp = m.maxHp;
-        m.shield = m.maxShield;
+        // A module destroyed this tick is not raised again.
+        if (m.hp > 0) {
+          m.buildLeft = 0;
+          m.hp = m.maxHp;
+          m.shield = m.maxShield;
+        }
       } else if ((b.def as BuildingDef).faction === 'isdaris') {
         const X = BALANCE.rules.upgrades.extension;
         b.maxHp += X.hp;
