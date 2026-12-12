@@ -230,7 +230,7 @@ export function buttonsFor(h: Hud): Button[] {
     // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
     const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
     // The Lunettes alchimistiques (équilibreur 05/12) with their research.
-    const glasses = (u: Entity) => (u.type === 'bourdon' || u.type === 'plesiosaure') && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
+    const glasses = (u: Entity) => u.type === 'dirigeable' && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
     for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);

@@ -57,7 +57,7 @@
     "oeilpercant": { "cost": { "minerals": 150, "energy": 150 }, "buildTime": 50 },
     "dressageallosaures": { "cost": { "minerals": 300, "energy": 300 }, "buildTime": 70 },
     "charlourd": { "cost": { "minerals": 275, "energy": 275 }, "buildTime": 55 },
-    "lunettes": { "cost": { "minerals": 300, "energy": 300 }, "buildTime": 60 },
+    "lunettes": { "cost": { "minerals": 200, "energy": 200 }, "buildTime": 60 },
     "grandconseil": {"cls": "S", "hp": 4500, "armor": 7, "sight": 14, "supply": 12, "cost": {"minerals": 500, "energy": 300}, "buildTime": 60, "bunker": 6},
     "grandealchimisterie": {"cls": "S", "hp": 3600, "armor": 1, "sight": 11, "supply": 0, "cost": {"minerals": 250, "energy": 500}, "buildTime": 45},
     "cuve": {"cls": "M", "mana": [200, 100, 0.5], "hp": 170, "armor": 0, "speed": 2, "sight": 9, "supply": 2, "cost": {"minerals": 500, "energy": 350}, "buildTime": 50, "attack": {"damage": 36, "vs": [36, 36, 36, 27, 27], "range": 7, "cooldown": 2.9, "air": false, "splash": 0.6}},

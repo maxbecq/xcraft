@@ -125,7 +125,7 @@ describe('équilibreur 05/12, Humains', () => {
     expect(u('pegase').attack!.range).toBe(8);
     expect(u('scarabee').cost).toEqual({ minerals: 500, energy: 150 });
     expect(DEFS.lamesempoisonnees).toMatchObject({ requires: { alchimisterie: 1 } });
-    expect(DEFS.lunettes).toMatchObject({ cost: { minerals: 300, energy: 300 }, buildTime: 60 });
+    expect(DEFS.lunettes).toMatchObject({ cost: { minerals: 200, energy: 200 }, buildTime: 60 });
   });
 
   it('the Char Pégase: 8 in the air too, sight 10 up there, and +50 hp with Char lourd', () => {
@@ -290,9 +290,9 @@ describe('équilibreur 05/12, Humains', () => {
     expect([s.autoOff, t.autoOff]).toEqual([false, false]);
   });
 
-  it('Bourdon and Plésiosaure detect only with the Lunettes alchimistiques', () => {
+  it('Dirigeable (not Bourdon) detects only with the Lunettes alchimistiques', () => {
     const w = match('humains');
-    const bd = w.spawn('bourdon', 0, 30 * FP, 30 * FP);
+    const bd = w.spawn('dirigeable', 0, 30 * FP, 30 * FP);
     const hidden = w.spawn('minechimique', 1, 33 * FP, 30 * FP);
     run(w, 20);
     expect(w.detected[0].has(hidden.id)).toBe(false);

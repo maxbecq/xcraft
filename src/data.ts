@@ -432,7 +432,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   artagilite: { name: 'Agilité', effect: `Sur un dieu, où qu'il soit : ${BALANCE.rules.upgrades.artefacts.agilite} % de temps en moins entre deux coups. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
   artvitesse: { name: 'Vitesse', effect: `Sur un dieu, où qu'il soit : il se déplace ${BALANCE.rules.upgrades.artefacts.vitesse} % plus vite. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
   /** Z Centre K (Z.doc): takes control of an enemy machine for 50 s, until it dies or the Centre K falls. */
-  // Équilibreur 05/12, Lunettes alchimistiques: the Bourdon's and the Plésiosaure's detection, shown on their card.
+  // Équilibreur 05/12, Lunettes alchimistiques: the Dirigeable's detection (équilibreur 12/12), shown on their card.
   lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.rules.upgrades.lunettes} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   observation: { name: 'Observation céleste', effect: 'Le télescope révèle une zone et y détecte les unités invisibles.', hotkey: 'O', research: 'observation', ...BALANCE.abilities.observation },
   /**
@@ -647,7 +647,7 @@ const BASE: Record<string, object> = {
   // The balancer (2026-11-22): the Bourdon and the Dirigeable are two units, by the 2010 sheet. The Bourdon: a small
   // anti-air gyrocopter (air only, range 5), a detector, dropping alchemical mines.
   bourdon: { kind: 'unit', name: 'Bourdon', radius: 0.45, flying: true, mechanical: true, ability: 'minealchimique', faction: 'humains', hotkey: 'B' },
-  // The Dirigeable: transport and reconnaissance, unarmed; no detector (équilibreur 06/12).
+  // The Dirigeable: transport and reconnaissance, unarmed; detects with the Lunettes alchimistiques (équilibreur 12/12).
   dirigeable: { kind: 'unit', name: 'Dirigeable', radius: 0.6, flying: true, mechanical: true, faction: 'humains', hotkey: 'G' },
   // Notice: « Char Pégase », a massive tank whose « Incineratus » cannon wrecks vehicles and buildings (mod « Pegasus », ground mode).
   pegase: { kind: 'unit', name: 'Char Pégase', radius: 0.9, mechanical: true, ability: 'decollage', faction: 'humains', hotkey: 'P' },
@@ -694,7 +694,7 @@ const BASE: Record<string, object> = {
   // Équilibreur 05/12: the Forge céleste is an extension of the Forge it is researched in, that one's alone.
   observation: { ...(research('Forge céleste', 'B', 'Cette Forge peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'forge' },
   // Équilibreur 05/12: no prerequisite; Bourdons and Plésiosaures detect invisible units, a passive on their card.
-  lunettes: research('Lunettes alchimistiques', 'U', 'Bourdons et Plésiosaures : détectent les unités invisibles.'),
+  lunettes: research('Lunettes alchimistiques', 'U', 'Les Dirigeables détectent les unités invisibles.'),
   croissance: research('Croissance économique', 'C', 'Serfs et unités de la Caserne : +5 points de vie.'),
   pillage: research('Pillage', 'P', 'Chaque bâtiment ennemi détruit rapporte une part de son coût.'),
   entrainementgroupe: research('Entraînement groupé', 'E', 'Unités de la Caserne formées 25 % plus vite.'),
