@@ -252,9 +252,12 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:active { transform: scale(0.96); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.open { outline: 0; border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.off { filter: none; opacity: 0.4; }
-/* The key's letter at the bottom left, inside the circle and not on its rim (the user 12/12, points 288 and 301), with a dark
-   edge so that it reads on the pale pictures too (the Robot moissonneur's light body hid it). */
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.has-icon kbd { top: auto; bottom: 15%; left: 17%; transform: none; z-index: 3; font: 700 9px var(--isd-font); color: #e6faff; text-shadow: 0 0 2px #04101c, 0 0 3px #04101c, 0 0 4px #04101c; }
+/* The key's letter on the circle's rim at the bottom left (point 288). A button with a unit's picture clipped everything outside its
+   circle (style.css: overflow hidden, for the picture's fit), the letter with it: that was the Robot moissonneur's missing S (point 301).
+   The circle no longer clips; the picture alone is cut to its round. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:not(.tree) .cmd.has-icon:not(.autocast):has(> img[data-icon]) { overflow: visible; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { clip-path: circle(50%); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.has-icon kbd { top: auto; bottom: 2px; left: 4px; transform: none; z-index: 3; font: 700 9px var(--isd-font); color: #e6faff; text-shadow: 0 0 2px #04101c, 0 0 3px #04101c; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:not(.has-icon) kbd { top: auto; bottom: 2px; left: 4px; transform: none; font: 600 9px var(--isd-font); color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7); }
