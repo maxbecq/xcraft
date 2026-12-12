@@ -606,7 +606,7 @@ export function picture(h: Hud, b: Button): string {
 }
 
 /** One command button; `extra` goes inside it, after the cost, and `style` on it (a tree node's place). */
-const PADLOCK = '<svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="M3 6V4.2a3 3 0 0 1 6 0V6M1.5 6h9v7h-9z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+const PADLOCK = '<svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="M3 6.2V4a3 3 0 0 1 6 0v2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path fill-rule="evenodd" fill="currentColor" d="M1 6h10v7.6H1zM6 8.1a1.3 1.3 0 0 0-.6 2.4V12h1.2v-1.5A1.3 1.3 0 0 0 6 8.1z"/></svg>';
 
 /** The shortcut's letter, or a small padlock in its place on a unit or building whose tech-tree prerequisites are not met (point 289). */
 function kbdHtml(h: Hud, b: Button): string {
