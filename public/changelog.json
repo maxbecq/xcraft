@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.9.267",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Portraits du panneau de sélection : l’unité ou le bâtiment entier, bien cadré, dans tous les camps.",
+          "Halo qui tourne dans le rebord des boutons de capacité permanente active.",
+          "Humains : nouvelles icônes sobres (silhouettes ivoire) pour les ordres, améliorations et sorts.",
+          "Menu principal : polices et fond chargés tout de suite, plus de saut à l’apparition."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.266",
     "date": "2026-12-12",
     "sections": [
