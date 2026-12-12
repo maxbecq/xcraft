@@ -1,7 +1,8 @@
 // #bugs-et-remarques: the bot copies each new message into a provisional inbox file, which the main session sorts into the backlog.
 //   node scripts/discord-remarques.mjs [--dry-run]
 //   node scripts/discord-remarques.mjs --inscrit <message id>...   (✅ once the remark is in the backlog)
-// Environment: DISCORD_BOT_TOKEN (secret), DISCORD_SALON_REMARQUES (channel id, not secret).
+//   add --equilibrage to any of these for #equilibrage (the balancer's channel): own cursor, entries tagged « équilibrage ».
+// Environment: DISCORD_BOT_TOKEN (secret), DISCORD_SALON_REMARQUES and DISCORD_SALON_EQUILIBRAGE (channel ids, not secret).
 // Per message: one inbox entry (date, author, text), attachments downloaded (Discord links expire), a 👀 reaction (seen by the bot).
 // Two states only: 👀 seen, ✅ written in the backlog. The channel is not followed after that.
 // No duplicates on a rerun: a cursor in ~/.config/xcraft-discord/remarques.json, and each entry carries its message id.
@@ -12,7 +13,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { API, botEnv, byId, call, maxId, messagesAfter, readState, writeState } from './discord.mjs';
 
-const STATE = 'remarques.json';
+const SALON = process.argv.includes('--equilibrage') ? 'équilibrage' : '';
+const STATE = SALON ? 'equilibrage.json' : 'remarques.json';
 const INBOX = process.env.XCRAFT_INBOX_REMARQUES ?? join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft/memory/inbox-remarques.md');
 const FILES = process.env.XCRAFT_FICHIERS_REMARQUES ?? join(homedir(), 'Documents/INFORMATIQUE/xcraft-revues/remarques-discord');
 
@@ -33,11 +35,11 @@ export const marker = (id) => `<!-- discord:${id} -->`;
 export const fileName = (msgId, name) => `${msgId}-${name.replace(/[^\w.-]+/g, '_').replace(/^\.+/, '')}`.slice(0, 120);
 
 /** Inbox entry for one message; `files` are the local paths of its downloaded attachments. */
-export function entry(m, files = []) {
+export function entry(m, files = [], salon = '') {
   const when = m.timestamp.slice(0, 16).replace('T', ' ');
   const text = (m.content.trim() || '(sans texte)').split('\n').map((l) => `> ${l}`).join('\n');
   const att = files.map((f) => `\n- Pièce jointe : ${f}`).join('');
-  return `\n## ${when} UTC — ${m.author.global_name ?? m.author.username}\n${marker(m.id)}\n${text}${att}\n`;
+  return `\n## ${when} UTC — ${m.author.global_name ?? m.author.username}${salon ? ` (${salon})` : ''}\n${marker(m.id)}\n${text}${att}\n`;
 }
 
 /** Messages still to file: people only (no bots), not already in the inbox, oldest first. */
@@ -59,7 +61,7 @@ async function download(m) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dry = process.argv.includes('--dry-run');
-  const { channel, headers } = botEnv('DISCORD_SALON_REMARQUES');
+  const { channel, headers } = botEnv(SALON ? 'DISCORD_SALON_EQUILIBRAGE' : 'DISCORD_SALON_REMARQUES');
   if (process.argv.includes('--inscrit')) {
     const ids = process.argv.slice(process.argv.indexOf('--inscrit') + 1);
     if (!ids.length || ids.some((id) => !/^\d{15,25}$/.test(id))) throw new Error('--inscrit attend des ids de message Discord');
@@ -72,12 +74,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const inbox = existsSync(INBOX) ? readFileSync(INBOX, 'utf8') : '';
   const todo = toFile(msgs, inbox);
   if (dry) {
-    for (const m of todo) console.log(entry(m, m.attachments.map((a) => join(FILES, fileName(m.id, a.filename)))));
+    for (const m of todo) console.log(entry(m, m.attachments.map((a) => join(FILES, fileName(m.id, a.filename))), SALON));
     console.log(`${todo.length} message(s) à classer, rien écrit ni envoyé (--dry-run).`);
   } else {
     if (!inbox) writeFileSync(INBOX, HEADER);
     for (const m of todo) {
-      appendFileSync(INBOX, entry(m, await download(m)));
+      appendFileSync(INBOX, entry(m, await download(m), SALON));
       await call(`${API}/channels/${channel}/messages/${m.id}/reactions/${encodeURIComponent('👀')}/@me`, 'PUT', undefined, headers);
       writeState(STATE, { lastId: m.id });
     }

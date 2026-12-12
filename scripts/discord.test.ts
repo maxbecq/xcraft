@@ -95,6 +95,7 @@ describe('remarques', () => {
       '\n## 2026-12-06 09:30 UTC — Max\n<!-- discord:42 -->\n> Bug : le Nain glisse.\n> Sur Origine.\n- Pièce jointe : /x/42-capture.png\n',
     );
     expect(inboxEntry(m('43', ''))).toContain('> (sans texte)');
+    expect(inboxEntry(m('44', 'Q1 A'), [], 'équilibrage')).toContain(' (équilibrage)\n<!-- discord:44 -->');
   });
   it('sans doublon, sans bot, du plus ancien au plus récent', () => {
     const msgs = [m('30', 'c'), m('20', 'b', { author: { username: 'bot', bot: true } }), m('10', 'a'), m('5', 'déjà')];
