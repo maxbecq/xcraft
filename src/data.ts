@@ -482,7 +482,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   chocmental: { name: 'Choc mental', effect: 'L\'ennemi visé ne peut plus bouger ni combattre un moment.', hotkey: 'M', target: 'point', research: 'chocmental', ...BALANCE.abilities.chocmental },
   /** Druide (notice): a perfect energy double of the ally nearest the point, for a while. */
   /** Druide (équilibreur 24/11, in place of the Déflagration): a block of energy no one walks through, for a while. */
-  concentration: { name: 'Concentration énergétique', effect: 'Crée au sol un bloc d\'énergie infranchissable de rayon 3, un moment.', hotkey: 'G', target: 'point', ...BALANCE.abilities.concentration },
+  concentration: { name: 'Concentration énergétique', effect: `Crée au sol un bloc d'énergie infranchissable de rayon ${BALANCE.abilities.concentration.radius}, un moment.`, hotkey: 'G', target: 'point', ...BALANCE.abilities.concentration },
   /** Espion (équilibreur 24/11): the enemies of a zone take 10 % more damage for 30 s, wherever they go. */
   ciblage: { name: 'Ciblage', effect: 'Les unités et bâtiments ennemis de la zone encaissent 10 % de dégâts en plus pendant 30 s, même s\'ils en sortent.', hotkey: 'B', target: 'point', ...BALANCE.abilities.ciblage },
   /** Réserve psy, Voyageur (équilibreur 24/11): their Recharge de bouclier, on by default. */

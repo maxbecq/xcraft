@@ -177,13 +177,14 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     return w;
   };
 
-  it('Concentration énergétique: a disc of 3 no one walks through for 15 s, shots go by', () => {
+  it('Concentration énergétique: a disc of 1.75 no one walks through for 15 s, shots go by', () => {
     const w = isd();
     const d = Object.assign(w.spawn('druide', 0, 40 * FP, 40 * FP), { mana: 1 << 30 });
     expect((DEFS.druide as UnitDef).abilities).toEqual(['double', 'concentration', 'silence']);
     expect(w.castAt(d, 'concentration', 44 * FP, 40 * FP)).not.toBe(false);
     expect(w.grid.blocked[40 * w.grid.width + 44]).toBeGreaterThan(0);
-    expect(w.grid.blocked[40 * w.grid.width + 46]).toBeGreaterThan(0);
+    expect(w.grid.blocked[40 * w.grid.width + 45]).toBeGreaterThan(0);
+    expect(w.grid.blocked[40 * w.grid.width + 47]).toBe(0);
     expect(w.walled(40 * FP, 40 * FP, 48 * FP, 40 * FP)).toBeUndefined();
     run(w, 15.1);
     expect(w.grid.blocked[40 * w.grid.width + 44]).toBe(0);
