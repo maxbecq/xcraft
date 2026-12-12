@@ -87,6 +87,7 @@ export function showHome(): void {
     <button data-m="sandbox">Bac à sable</button>
     <button data-m="editor" title="Faire ses cartes : relief, ressources, joueurs, déclencheurs. À la souris et au clavier.">Éditeur de cartes</button>
     <button data-m="options">Options</button>
+    <button data-m="quit">Quitter</button>
     <div class="row">
       ${stored(REPLAY_KEY) ? '<button data-m="last-replay">Revoir la dernière partie</button>' : ''}
       <button data-m="open-replay">Ouvrir un replay…</button>
@@ -112,7 +113,16 @@ export function showHome(): void {
     }
     else if (m === 'open-replay') openReplayFile();
     else if (m === 'news') void openNews(menu as HTMLElement, showHome);
+    else if (m === 'quit') quit(e.target as HTMLElement);
   };
+}
+
+/** Leaves full screen, then tries to close the window; a browser often refuses (only a tab opened by a script can be closed). */
+function quit(btn: HTMLElement): void {
+  void (document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => {}).then(() => {
+    window.close();
+    setTimeout(() => { if (!window.closed) btn.textContent = 'Fermez cet onglet ou cette fenêtre vous-même.'; }, 300);
+  });
 }
 
 /** Partie réseau: every way to play with others over the network, a friend alone or a group with AIs. */
