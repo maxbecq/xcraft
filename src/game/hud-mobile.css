@@ -362,8 +362,10 @@
    tooltip (a long press), as on a computer; the button greys when it cannot be paid. */
 :root body.mobile.mobile .hud-card:not(.tree) .cmd-group, :root body.mobile.mobile .hud-card:not(.tree) .cmd-group > div { display: contents; }
 :root body.mobile.mobile .hud-card:not(.tree) .cmd-group:not(.aboard) > em { display: none; }
-:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard > em { flex: 1 0 100%; order: 5; font: 700 12px var(--ui); font-style: normal; color: var(--amber); }
-:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard .tile { order: 6; }
+/* Who is inside (a Mine's miners, a Fortin's soldiers) is on the info sheet, small; the bar keeps commands only, and is not
+   shown at all when a building has none (the Mine: its « Mineurs » strip, a giant picture, was all that stood there). */
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard { display: none; }
+:root body.mobile.mobile .console > .hud-card:not(.tree):not(:has(.cmd)) { display: none !important; }
 :root body.mobile.mobile :is(.hud-card:not(.tree) .cmd, .prod-kind .make) small { display: none !important; }
 /* The sheet says more: the health in figures and the fighting stats, in small type. */
 :root body.mobile.mobile .hud-panel :is(.hpnum, .stats) { display: block !important; font-size: 12px !important; line-height: 1.25; }

@@ -691,9 +691,18 @@ export class Input {
     this.hooks.ordered?.(x, z, target, true);
   }
 
-  /** Drops dead entities from the selection. */
+  /** Selected ids last seen in the open: one that then goes inside a building leaves the selection (a passenger picked while already inside stays). */
+  private readonly outside = new Set<number>();
+
+  /** Drops dead entities, and units that went inside a building, from the selection. */
   prune(): void {
-    for (const id of this.selected) if (!this.world.entities.has(id)) this.selected.delete(id);
+    for (const id of this.selected) {
+      const e = this.world.entities.get(id);
+      if (e && e.inside && this.outside.has(id)) this.selected.delete(id);
+      else if (e && !e.inside) this.outside.add(id);
+      else if (!e) this.selected.delete(id);
+    }
+    for (const id of this.outside) if (!this.selected.has(id)) this.outside.delete(id);
   }
 
   private groupKey(e: KeyboardEvent): void {
