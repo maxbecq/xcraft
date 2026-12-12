@@ -435,3 +435,22 @@
   :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > :not(.name) { margin-left: 0 !important; }
   :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel :is(.hpnum, .stats, .stats *, .info, .sub) { font-size: 12px !important; line-height: 1.1 !important; }
 }
+
+/* On its side (the user, 12/12): the quick actions' column lower and in from the corner, clear of the phone's rounded screen;
+   the resources' bar ends before the column, its right end bevelled like its left (a line along the cut, the side's colour). */
+@media (orientation: landscape) {
+  :root body.mobile.mobile:not(.isdaris):not(.gaucher) .tools { top: calc(14px + env(safe-area-inset-top)) !important; right: calc(14px + var(--inset-r)) !important; max-height: calc(100 * var(--vh) - 14px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.mobile.mobile:not(.gaucher) .tools { right: calc(14px + var(--inset-r)) !important; }
+  :root body.mobile.mobile:is(.humains, .z):not(.gaucher) .hud-bar {
+    right: calc(14px + 40px + 10px + var(--inset-r)) !important; padding-right: 26px !important;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  }
+  :root body.mobile.mobile:is(.humains, .z):not(.gaucher) .hud-bar::after {
+    content: '' !important; display: block !important; position: absolute; right: 0; top: 0; bottom: 0; width: 17px; pointer-events: none;
+    background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--bevel, #d58a4e) calc(50% - 1px), var(--bevel, #d58a4e) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  }
+  :root body.mobile.mobile.z:not(.gaucher) .hud-bar::after { --bevel: #4dff7e; }
+}
+@media (orientation: landscape) {
+  :root body.mobile.mobile.dieux:not(.gaucher) .hud-bar { right: calc(14px + 40px + 10px + var(--inset-r)) !important; }
+}
