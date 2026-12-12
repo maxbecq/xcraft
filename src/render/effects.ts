@@ -2168,7 +2168,7 @@ export class Effects {
         const n = Math.round(R * 9);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * 6.28 + t * (guard ? 0.12 : -0.4);
-          const lit = guard ? (i % 4 ? 0.22 : 0.36) : 0.22 + 0.14 * Math.sin(t * 9 + i * 1.7);
+          const lit = guard ? (i % 4 ? 0.14 : 0.22) : 0.22 + 0.14 * Math.sin(t * 9 + i * 1.7);
           this.hold(this.tex.glow, guard ? (i % 4 ? 0x8fd8ff : 0xffffff) : i % 3 ? 0xff6a20 : 0xffc040, p.clone().add(new Vector3(Math.cos(a) * R, 0, Math.sin(a) * R)), lit, 1, dt, true);
         }
       }

@@ -272,7 +272,7 @@ export class Marks {
             float foot = smoothstep(0.12, 0.0, vH) * 0.5;
             float flicker = 0.88 + 0.12 * sin(time * 31.0) * sin(time * 7.3);
             float back = gl_FrontFacing ? 1.0 : 0.45;
-            float k = (0.04 + 0.55 * rim + lines + sweep + foot) * flicker * back * 0.55;
+            float k = (0.04 + 0.55 * rim + lines + sweep + foot) * flicker * back * 0.32; // point 305: dimmer, for legibility
             gl_FragColor = vec4(vec3(0.3, 0.8, 1.0) * k, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
