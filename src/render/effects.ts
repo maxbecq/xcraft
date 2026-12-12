@@ -69,6 +69,8 @@ export const SPY_LENS = -0.4;
  * arm reaches the top of its swing, clip time 0.78 s (the user 07/12: « le jet de la fiole n'est pas bien synchronisé
  * avec le geste de la main »; it left at 1.2 s, the arm already coming down).
  */
+/** A mine thrown from a Bourdon, by id: when (performance.now, ms) it lands; its model waits for that (render/units.ts). */
+export const MINE_DROPS = new Map<number, number>();
 export const VIAL_THROW = { rate: 1.5, release: 0.78 / 1.5, spells: ['regenerant', 'reanimation', 'peauderoc'], by: { regenerant: 'alchimiste', reanimation: 'alchimiste', peauderoc: 'soigneur' } as Record<string, string> };
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
@@ -1174,6 +1176,7 @@ export class Effects {
         const from = b ? this.at(b.x, b.y, this.air(b.x, b.y) - 0.25) : to;
         const T = b ? Math.sqrt((2 * Math.max(0.1, from.y - to.y)) / g) : 0;
         if (b) this.chips.spawn(from, to.clone().sub(from).setY(0).divideScalar(T), T / 0.78, 0.22, 0x4a5a3a, g, 0.85, to.y - 0.3);
+        if (b && mine) MINE_DROPS.set(mine.id, performance.now() + T * 1000);
         this.later.push({ t: T, fn: () => (this.vapour(to, 0xb8a078, 10, 1, 0.8, 0.5, 0.05, 0.5), this.grains(to, 0x7a6a50, 10, 1.3, 1.8, 0.07, 0.5, 1)) });
         return true;
       }
