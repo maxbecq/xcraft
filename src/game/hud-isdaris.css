@@ -258,6 +258,8 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: 2px; left: 50%; transform: translateX(-50%); font: 600 9px var(--isd-font); color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7); }
+/* Units drawn in their true colours, contrast pushed (the user's pick, 12/12, point 283): no grey over them. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img:is([data-icon="moissonneur"], [data-icon="archer"], [data-icon="discobole"], [data-icon="behemoth"]) { filter: none; }
 /* No focus effect on the commands any more, nor a glow round their pictures and words: every command sharp (the user,
    11/12: « enlever l'effet de flou sur les boutons de commande Isdaris »). The pane's own glass and the minimap keep theirs. */
 
