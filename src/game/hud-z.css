@@ -256,6 +256,8 @@
 }
 :root body.z.z .cmd img, :root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.9) sepia(1) hue-rotate(58deg) saturate(4.5) contrast(1.1) drop-shadow(0 0 2px rgba(77, 255, 126, 0.6)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the phosphor */
 :root body.z.z .cmd svg { color: var(--g); filter: drop-shadow(0 0 2px rgba(77, 255, 126, 0.7)); }
+/* The units' and buildings' pictures (renders, darker than the pictograms): lifted before the phosphor, so they read. */
+:root body.z.z .cmd img:not(.ico-cmd) { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)) !important; }
 :root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--g2); text-shadow: var(--glow); }
 /* The key's letter at the cell's bottom left, bare (the user 12/12, point 288: the corner reads better, the brackets
    only took room). */
@@ -270,7 +272,7 @@
 :root body.z.z :is(.cmd.off, .hud-card.tree > .node.off) {
   opacity: 1; filter: none; color: var(--zlock); text-shadow: none; border-color: rgba(77, 255, 126, 0.14); background: transparent; box-shadow: none;
 }
-:root body.z.z .cmd.off img, :root body.z.z .cmd.off img.ico-cmd { filter: grayscale(1) brightness(0.45) !important; }
+:root body.z.z .cmd.off img, :root body.z.z .cmd.off img.ico-cmd { filter: grayscale(1) brightness(1.1) contrast(1.2) sepia(1) hue-rotate(58deg) saturate(1.2) opacity(0.38) !important; } /* unlit, still legible */
 :root body.z.z .cmd.off svg { color: var(--zlock); filter: none; }
 :root body.z.z .cmd.off :is(kbd, small) { color: var(--zlock); text-shadow: none; }
 :root body.z.z .cmd.open { outline: 1px solid var(--g2); box-shadow: 0 0 10px rgba(77, 255, 126, 0.6); }
