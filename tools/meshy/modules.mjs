@@ -1,6 +1,6 @@
 // The Psycho-assembleur's modules (modassembleur, modbalise, modtotem: its extensions, buildings of their own beside
 // it) from the Blender export of its three extensions, modelled in the building's own frame (`ext_*` nodes of
-// recherches-visuelles/isdaris-batiments/3d/blender-fable/nanoext.glb): each cut out into its own model, at the
+// tools/blender/isdaris/nanoext.py, which writes nanoext.glb beside it): each cut out into its own model, at the
 // building's scale in the game, centred on its own tiles, feet at the origin.
 // Usage: npx @gltf-transform/cli webp nanoext.glb small.glb && node tools/meshy/modules.mjs small.glb public/models
 //        then, for each: npx @gltf-transform/cli prune, then meshopt (the parts cut away leave their meshes behind).
