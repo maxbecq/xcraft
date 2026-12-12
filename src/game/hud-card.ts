@@ -606,6 +606,13 @@ export function picture(h: Hud, b: Button): string {
 }
 
 /** One command button; `extra` goes inside it, after the cost, and `style` on it (a tree node's place). */
+const PADLOCK = '<svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="M3 6V4.2a3 3 0 0 1 6 0V6M1.5 6h9v7h-9z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+
+/** The shortcut's letter, or a small padlock in its place on a unit or building whose tech-tree prerequisites are not met (point 289). */
+function kbdHtml(h: Hud, b: Button): string {
+  return (b.icon || b.type) && b.reason?.startsWith('Requiert') ? `<kbd class="lock">${PADLOCK}</kbd>` : `<kbd>${keyLabel(h, b)}</kbd>`;
+}
+
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {
   if (b.blank) return '<div class="cmd-blank" aria-hidden="true"></div>';
   const p = h.world.players[h.player];
@@ -614,7 +621,7 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
   const pic = picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';
-  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}><kbd>${keyLabel(h, b)}</kbd>${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}">${b.dialSec ? `<b>${b.dialSec}</b>` : ''}</i>` : ''}</button>`;
+  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}>${kbdHtml(h, b)}${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}">${b.dialSec ? `<b>${b.dialSec}</b>` : ''}</i>` : ''}</button>`;
 }
 
 const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;
