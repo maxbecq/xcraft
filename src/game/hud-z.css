@@ -239,44 +239,34 @@
     box-shadow: 0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a; clip-path: inset(-10px -10px 0 -10px);
   }
 }
-/* The keys' block: no screen, a recessed tray the keys are set in. */
-:root body.z.z .console > .hud-card.slot { background: linear-gradient(#18181a, #101012); background-clip: padding-box; outline: 0; }
-:root body.z.z .console > .hud-card.slot::after { content: none; }
 /* The map's heading on its screen in orange, a light halo. */
 :root body.z.z .console > .map-slot::before { color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.75), 0 0 9px rgba(255, 95, 38, 0.3); border-bottom-color: rgba(255, 95, 38, 0.35); }
 
-/* A key: a raised metal cap screwed in, its face lit from behind, a lit strip at its foot. */
+/* The command card on its own screen again (the user 12/12, point 284: « revenir à un panneau de commande en style
+   LCD »): sunk in the plate like the sheet, its commands cells of the display drawn in phosphor, a faint lit frame;
+   pointed at, a cell inverts (lit green, its picture dark); unlit, a dim outline. The transmission bugs shake it too. */
 :root body.z.z .cmd, :root body.z.z .hud-card.tree > .node {
-  border: 1px solid #070708; border-radius: 4px; color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.85);
-  background: var(--zscrews), linear-gradient(var(--zkey), var(--zkey)) 50% calc(100% - 4px) / 38% 2px no-repeat,
-    radial-gradient(ellipse 62% 48% at 50% 50%, rgba(255, 95, 38, 0.26), transparent 75%), var(--zcap);
-  box-shadow: var(--zraised);
+  border: 1px solid var(--gdim); border-radius: 2px; color: var(--g); text-shadow: var(--glow);
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(77, 255, 126, 0.1), transparent 80%), rgba(77, 255, 126, 0.03);
+  box-shadow: inset 0 0 8px rgba(77, 255, 126, 0.12), 0 0 4px rgba(77, 255, 126, 0.15);
 }
-:root body.z.z .cmd img { filter: grayscale(1) brightness(0.7) sepia(1) saturate(12) hue-rotate(-22deg) brightness(1.35) drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)); }
-:root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.7) sepia(1) saturate(12) hue-rotate(-22deg) brightness(1.35) drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the key's */
-:root body.z.z .cmd svg { color: var(--zkey); filter: drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)); }
-:root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--zcyan); text-shadow: 0 0 4px rgba(95, 232, 255, 0.7); }
-/* Pointed at: pressed down into its socket, lit full. */
+:root body.z.z .cmd img, :root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.9) sepia(1) hue-rotate(58deg) saturate(4.5) contrast(1.1) drop-shadow(0 0 2px rgba(77, 255, 126, 0.6)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the phosphor */
+:root body.z.z .cmd svg { color: var(--g); filter: drop-shadow(0 0 2px rgba(77, 255, 126, 0.7)); }
+:root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--g2); text-shadow: var(--glow); }
 :root body.z.z :is(.cmd, .hud-card.tree > .node):is(:hover, .vhover) {
-  color: #ffe2d2; text-shadow: 0 0 6px rgba(255, 95, 38, 1); transform: translateY(2px);
-  background: var(--zscrews), linear-gradient(#ffd0b8, #ffd0b8) 50% calc(100% - 4px) / 38% 2px no-repeat,
-    radial-gradient(ellipse 70% 58% at 50% 50%, rgba(255, 95, 38, 0.6), rgba(255, 95, 38, 0.12) 80%), var(--zcap);
-  box-shadow: var(--zpressed), 0 0 10px rgba(255, 95, 38, 0.45);
+  color: #04120a; text-shadow: none; border-color: var(--g); background: var(--g); box-shadow: 0 0 10px rgba(77, 255, 126, 0.55);
 }
-:root body.z.z .cmd:is(:hover, .vhover) img, :root body.z.z .cmd:is(:hover, .vhover) img.ico-cmd { filter: grayscale(1) brightness(0.8) sepia(1) saturate(10) hue-rotate(-22deg) brightness(1.8) drop-shadow(0 0 4px rgba(255, 95, 38, 1)) !important; }
-:root body.z.z .cmd:is(:hover, .vhover) svg { color: #ffd0b8; }
-:root body.z.z .cmd:is(:hover, .vhover) :is(kbd, small) { color: #c8f8ff; }
-/* Unlit: what cannot be pressed now; the cap and its screws, no light. */
+:root body.z.z .cmd:is(:hover, .vhover) img, :root body.z.z .cmd:is(:hover, .vhover) img.ico-cmd { filter: grayscale(1) brightness(0.15) !important; }
+:root body.z.z .cmd:is(:hover, .vhover) svg { color: #04120a; filter: none; }
+:root body.z.z .cmd:is(:hover, .vhover) :is(kbd, small) { color: #04120a; text-shadow: none; }
 :root body.z.z :is(.cmd.off, .hud-card.tree > .node.off) {
-  opacity: 1; filter: none; color: #8a7a72; text-shadow: none;
-  background: var(--zscrews), linear-gradient(#3a2a24, #3a2a24) 50% calc(100% - 4px) / 38% 2px no-repeat, var(--zcap);
+  opacity: 1; filter: none; color: var(--zlock); text-shadow: none; border-color: rgba(77, 255, 126, 0.14); background: transparent; box-shadow: none;
 }
-:root body.z.z .cmd.off img, :root body.z.z .cmd.off img.ico-cmd { filter: grayscale(1) brightness(0.55) !important; }
-:root body.z.z .cmd.off svg { color: #5d5650; filter: none; }
-:root body.z.z .cmd.off :is(kbd, small) { color: #3d6a73; text-shadow: none; }
-:root body.z.z .cmd.open { outline: 1px solid var(--zcyan); box-shadow: var(--zraised), 0 0 10px rgba(95, 232, 255, 0.6); }
-/* Built already (the experimental tree): its foot strip in cyan, the inspiration's other light. */
-:root body.z.z .hud-card.tree > .node.have { background: var(--zscrews), linear-gradient(var(--zcyan), var(--zcyan)) 50% calc(100% - 4px) / 38% 2px no-repeat, var(--zcap); }
+:root body.z.z .cmd.off img, :root body.z.z .cmd.off img.ico-cmd { filter: grayscale(1) brightness(0.45) !important; }
+:root body.z.z .cmd.off svg { color: var(--zlock); filter: none; }
+:root body.z.z .cmd.off :is(kbd, small) { color: var(--zlock); text-shadow: none; }
+:root body.z.z .cmd.open { outline: 1px solid var(--g2); box-shadow: 0 0 10px rgba(77, 255, 126, 0.6); }
+:root body.z.z .hud-card.tree > .node.have { border-color: var(--g); }
 
 /* The tabs and the small chips above the sheet: the same caps, smaller, no screws; a tab's light a round lamp at its
    right end, a chip unlit but for its own picture. */
@@ -295,10 +285,11 @@
 }
 
 /* ---------------------------------------------------------------- a poor transmission */
-/* The Déphasage I21's glitches, on the console's LED display only (the user 07/12; hud-z-glitch.ts plays the bugs):
-   the unit's sheet, never the frames, the buttons, the tabs or the map. During a bug (body.z-bug, a blink every 1.2 to
-   3.5 s) the lines of the sheet slip apart, split in red, flicker, and a thin band of phosphor (.z-band) slides across. */
-:root body.z.z.z-bug .console > .hud-panel > * {
+/* The Déphasage I21's glitches, on the console's LED displays only (the user 07/12; hud-z-glitch.ts plays the bugs):
+   the unit's sheet and, since the command card is a screen again (12/12), its cells; never the frames, the tabs or the
+   map. During a bug (body.z-bug, a blink every 1.2 to 3.5 s) the lines slip apart, split in red, flicker, and a thin
+   band of phosphor (.z-band) slides across one of the two screens. */
+:root body.z.z.z-bug .console > :is(.hud-panel, .hud-card) > * {
   transform: translate(var(--zgx, 0), var(--zgy, 0)); opacity: var(--zga, 1);
   filter: var(--zgt, contrast(1)) drop-shadow(2px 0 0 rgba(255, 50, 40, 0.45)) drop-shadow(-2px 0 0 rgba(70, 110, 255, 0.3));
 }
