@@ -8,6 +8,7 @@ import { CameraRig, isoOffset, MAX_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
 import { chunkStatic, pickCopy } from './render/chunks';
 import { stageAttract } from './game/attract';
+import { showVideo, VIDEO } from './game/backdrop';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
 import { Input } from './game/input';
@@ -133,7 +134,7 @@ const rec = new PerfRecorder(renderer, {
 }, perf.on);
 registerWorker();
 // Title screen: a still scene, not a running match (no simulation, no AI, so no fights and no sound).
-if (ATTRACT) stageAttract(world);
+if (ATTRACT && !VIDEO) stageAttract(world);
 document.body.classList.toggle('isdaris', factions[PLAYER] === 'isdaris'); // spectating shows the first side's interface
 document.body.classList.toggle('z', factions[PLAYER] === 'z');
 document.body.classList.toggle('dieux', factions[PLAYER] === 'dieux');
@@ -824,7 +825,7 @@ const told = <T,>(what: string, p: T): T => {
   return p;
 };
 perf.loading('Modèles, décor');
-const loaded = Promise.all([
+const loaded = VIDEO ? Promise.resolve([]) : Promise.all([
   loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
     bar(BAR.start + (BAR.models - BAR.start) * (done / total));
@@ -948,7 +949,14 @@ if (!ATTRACT) {
   countTitle();
   document.body.classList.add('attract');
   // Shaders compiled in the background (parallel compile where the browser has it) rather than in one long first frame.
-  ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
+  if (VIDEO) {
+    // No scene drawn: the film behind the menu (game/backdrop.ts)
+    renderer.domElement.style.display = 'none';
+    void showVideo().then(() => menuFonts).then(() => {
+      loading?.classList.add('done');
+      setTimeout(() => loading?.remove(), 500);
+    });
+  } else ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
