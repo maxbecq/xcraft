@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_HEAR, CHAT_MAX, CHAT_SEND, ChatRate, chatReaches, cleanChat, readChat } from './chat';
+import { CHAT_HEAR, CHAT_MAX, CHAT_SEND, ChatRate, chatReaches, cleanChat, parseChat, readChat } from './chat';
 import { lobbyOk } from './net';
 import { groupLobbyOk } from './netmulti';
 import { chatLine } from './game/chatbox';
@@ -89,5 +89,19 @@ describe('chat (chat 01/12)', () => {
     expect(groupLobbyOk({ say: 'salut', to: 'all', from: 2 })).toBe(true);
     expect(groupLobbyOk({ say: 'salut', to: 'all', setup: {} })).toBe(false);
     expect(groupLobbyOk({ say: '<b>', to: 'team' })).toBe(false);
+  });
+});
+
+describe('chat commands', () => {
+  it('reads recipients, mode changes, help and plain lines', () => {
+    expect(parseChat('bonjour')).toEqual({ kind: 'say', text: 'bonjour' });
+    expect(parseChat('/a on attaque')).toEqual({ kind: 'say', text: 'on attaque', to: 'team' });
+    expect(parseChat('/TOUS salut  à tous')).toEqual({ kind: 'say', text: 'salut à tous', to: 'all' });
+    expect(parseChat('/allies')).toEqual({ kind: 'mode', to: 'team' });
+    expect(parseChat('/all')).toEqual({ kind: 'mode', to: 'all' });
+    expect(parseChat('/')).toEqual({ kind: 'help' });
+    expect(parseChat('/help')).toEqual({ kind: 'help' });
+    expect(parseChat('/zzz x')).toEqual({ kind: 'unknown', word: 'zzz' });
+    expect(parseChat('//a')).toEqual({ kind: 'say', text: '/a' });
   });
 });

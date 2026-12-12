@@ -66,3 +66,32 @@ export class ChatRate {
 export function chatReaches(seat: number, from: number, to: ChatTo, teams: readonly number[]): boolean {
   return seat !== from && (to === 'all' || (teams[seat] !== undefined && teams[seat] === teams[from]));
 }
+
+/** A line typed in the box, read as a command or as a message. */
+export type ChatCommand =
+  | { kind: 'say'; text: string; to?: ChatTo } // `to` set: for this line only
+  | { kind: 'mode'; to: ChatTo } // the default recipients from now on
+  | { kind: 'help' }
+  | { kind: 'unknown'; word: string };
+
+/** The commands, as the help lists them. */
+export const CHAT_HELP = [
+  '/a (ou /allies) texte : alliés seulement',
+  '/all (ou /tous) texte : à tous',
+  '/a ou /all seul : change le mode par défaut',
+  '/help (ou /) : cette liste',
+];
+
+/** A line starting with `/` is a command; anything else, or `//…` (the first slash dropped), is a message. */
+export function parseChat(raw: string): ChatCommand {
+  const line = raw.trim();
+  if (line[0] !== '/') return { kind: 'say', text: line };
+  if (line[1] === '/') return { kind: 'say', text: line.slice(1) };
+  const [word, ...rest] = line.slice(1).split(/\s+/);
+  const text = rest.join(' ');
+  const w = word.toLowerCase();
+  if (w === '' || w === 'help' || w === 'aide' || w === '?') return { kind: 'help' };
+  const to: ChatTo | undefined = ['a', 'allies', 'alliés', 'team'].includes(w) ? 'team' : ['all', 'tous', 'everyone'].includes(w) ? 'all' : undefined;
+  if (!to) return { kind: 'unknown', word: w };
+  return text ? { kind: 'say', text, to } : { kind: 'mode', to };
+}

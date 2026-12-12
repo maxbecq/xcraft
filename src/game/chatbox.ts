@@ -1,5 +1,5 @@
 import { uiScale } from '../access';
-import { CHAT_MAX, CHAT_SEND, ChatRate, cleanChat, type ChatTo } from '../chat';
+import { CHAT_HELP, CHAT_MAX, CHAT_SEND, ChatRate, cleanChat, parseChat, type ChatTo } from '../chat';
 
 /** One chat line to show: who (in its colour), to whom, what. */
 export interface ChatLine {
@@ -54,6 +54,8 @@ export class ChatBox {
   private readonly toButton = document.createElement('button');
   private readonly input = document.createElement('input');
   private to: ChatTo = 'all';
+  /** Who a line goes to when nothing says (/a and /all alone change it). */
+  private defaultTo: ChatTo = 'all';
   private readonly rate = new ChatRate(CHAT_SEND);
   private readonly lines: ChatLine[] = [];
 
@@ -88,7 +90,7 @@ export class ChatBox {
     this.input.type = 'text';
     this.input.maxLength = CHAT_MAX;
     this.input.className = 'chat-input';
-    this.input.placeholder = inline ? 'Message au salon (Entrée)' : 'Message (Entrée : envoyer, Échap : annuler)';
+    this.input.placeholder = inline ? 'Message au salon (/help : commandes)' : 'Tapez /help (ou /) pour la liste des commandes';
     this.input.autocomplete = 'off';
     this.input.enterKeyHint = 'send';
     const historyButton = document.createElement('button');
@@ -160,7 +162,7 @@ export class ChatBox {
       open.textContent = 'Chat';
       open.title = 'Écrire aux joueurs';
       keepFocus(open);
-      open.addEventListener('click', () => (this.form.hidden ? !opts.blocked?.() && this.open('all') : this.close()));
+      open.addEventListener('click', () => (this.form.hidden ? !opts.blocked?.() && this.open(this.defaultTo) : this.close()));
       this.root.append(open);
     }
     // Whether the keyboard went to the element in focus (Tab), not a click: only then does Entrée press it. (`:focus-visible`
@@ -188,7 +190,7 @@ export class ChatBox {
         if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (!e.repeat) this.open(e.shiftKey && opts.allies ? 'team' : 'all');
+          if (!e.repeat) this.open(e.shiftKey && opts.allies ? (this.defaultTo === 'team' ? 'all' : 'team') : this.defaultTo);
         } else if (historyKey(e)) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -270,14 +272,37 @@ export class ChatBox {
   }
 
   private submit(): void {
-    const text = cleanChat(this.input.value);
+    const cmd = parseChat(this.input.value);
+    let to = this.to;
+    let said = this.input.value;
+    if (cmd.kind !== 'say' || cmd.to) {
+      if (cmd.kind === 'help') return this.reply(CHAT_HELP);
+      if (cmd.kind === 'unknown') return this.reply([`Commande inconnue : /${cmd.word}. Tapez /help.`]);
+      if (cmd.kind === 'mode') {
+        if (cmd.to === 'team' && !this.opts.allies) return this.reply(['Pas d’alliés dans cette partie.']);
+        this.defaultTo = cmd.to;
+        this.setTo(cmd.to);
+        return this.reply([cmd.to === 'team' ? 'Par défaut : alliés seulement.' : 'Par défaut : à tous.']);
+      }
+      if (cmd.to === 'team' && !this.opts.allies) return this.reply(['Pas d’alliés dans cette partie.']);
+      to = cmd.to!;
+      said = cmd.text;
+    } else said = cmd.text;
+    const text = cleanChat(said);
     if (!text) return this.close();
     if (!this.rate.take(performance.now())) return this.note('Trop de messages : patientez un instant.');
-    if (this.opts.send(text, this.to) === false) {
+    if (this.opts.send(text, to) === false) {
       this.rate.giveBack(); // nothing went: no count against the next try
       return this.note('Message non envoyé : personne n’est relié pour le lire.');
     }
-    this.add({ ...this.opts.me, text, to: this.to });
+    this.add({ ...this.opts.me, text, to });
+    this.input.value = '';
+    this.close();
+  }
+
+  /** Answers of a command: shown to this page alone, the line then put away. */
+  private reply(lines: string[]): void {
+    for (const l of lines) this.note(l);
     this.input.value = '';
     this.close();
   }
