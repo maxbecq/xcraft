@@ -494,7 +494,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   dansesoldat: { name: 'Danse du soldat', effect: `Effet permanent : l'Assassin ne subit que ${BALANCE.rules.upgrades.danseDuSoldat} % des dégâts.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   voiledeflecteur: { name: 'Voile', effect: `Effet permanent : rend invisibles les unités alliées au sol à ${BALANCE.units.deflecteur.cloakAura} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurorbe: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.orbe.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  double: { name: 'Double énergétique', effect: 'Crée un leurre de l\'allié visé : mêmes points de vie, il fait semblant d\'attaquer mais n\'inflige aucun dégât.', hotkey: 'O', target: 'point', ...BALANCE.abilities.double },
+  double: { name: 'Double énergétique', effect: 'Crée un leurre de l\'allié visé : mêmes points de vie, il fait semblant d\'attaquer mais n\'inflige aucun dégât et n\'a aucun de ses effets passifs (aura, détection, camouflage, régénération…).', hotkey: 'O', target: 'point', ...BALANCE.abilities.double },
   /** Druide (notice): a bolt of plasma on the enemy nearest the point. */
   deflagration: { name: 'Déflagration', effect: 'Un trait de plasma sur l\'ennemi visé.', hotkey: 'G', target: 'point', research: 'deflagration', ...BALANCE.abilities.deflagration },
   /** Druide (notice): no ability can be used inside the zone for a while. */

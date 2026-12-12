@@ -5582,7 +5582,8 @@ export class EntityRenderer {
     if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.multiplyScalar(UNIT_SCALE); // on top of its LOOK_SCALE, not in its place
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
     if (e.type === 'drakegeant') body.add(howdah(e.owner));
-    if ((e.def as UnitDef).cloaked) ghost(body);
+    // A Double énergétique has no cloak of its own (équilibreur 11/12, Q2 B): drawn plainly, as the simulation shows it.
+    if ((e.def as UnitDef).cloaked && !e.illusion) ghost(body);
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.
     if (e.def.kind === 'unit')
       body.traverse((o) => {

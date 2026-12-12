@@ -613,7 +613,8 @@ export class World {
       const mana = this.manaOf(e);
       // A Normal second's regain spread exactly over its 20 / 1.4 ticks: each tick adds what the running total gained by
       // it, so no rounding is lost (36 a tick was 0.502 a second, 35 0.488).
-      if (mana && e.mana < toFp(mana[0])) {
+      // A Double énergétique's energy does not come back either (équilibreur 11/12, Q2 B: no regeneration).
+      if (mana && !e.illusion && e.mana < toFp(mana[0])) {
         const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
         e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
       }
@@ -645,7 +646,7 @@ export class World {
       if ((this.tick + e.id) % ticks(1) === 0) this.pulse(e);
       if (e.type === 'minechimique') this.mineTrigger(e);
       // Minage (mod): every 12 s the crew makes a mine, for 35 minerals and 20 energy, while the stock is not full and the side can pay.
-      if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
+      if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && !e.illusion && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
         const [p, price] = [this.players[e.owner], BALANCE.rules.upgrades.minePrice];
         if (p && p.minerals >= price.minerals && p.energy >= price.energy) {
           p.minerals -= price.minerals;
@@ -753,7 +754,8 @@ export class World {
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
         const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : (s.type === 'plesiosaure' || s.type === 'bourdon') && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
-        return r && s.buildLeft === 0 ? [[s, r]] : [];
+        // A Double énergétique detects nothing (équilibreur 11/12, Q2 B: no passive).
+        return r && s.buildLeft === 0 && !s.illusion ? [[s, r]] : [];
       });
       for (const [s, r] of detectors) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= r * FP) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
     }
@@ -800,7 +802,8 @@ export class World {
       }
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
-      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
+      // Not a Double énergétique's: no god comes back for a decoy (Fable 12/12).
+      if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
       this.remove(e);
     }
   }
@@ -818,7 +821,7 @@ export class World {
       for (const e of this.entities.values()) {
         if (e.owner !== p.id || e.hp <= 0) continue;
         if (e.type === 'primordial' && e.buildLeft === 0) temple = true;
-        else if (e.def.kind === 'unit' && (e.def as UnitDef).unique) standing.add(e.type);
+        else if (e.def.kind === 'unit' && (e.def as UnitDef).unique && !e.illusion) standing.add(e.type); // a god's double is no god
       }
       if (!temple) continue;
       for (const [m, my] of Object.entries(MYTHS) as [Mythology, (typeof MYTHS)[Mythology]][]) {
@@ -1024,7 +1027,7 @@ export class World {
    */
   lacks(player: number, type: string, built?: Map<string, number>, at?: Entity): string {
     if (this.players[player]?.forbid?.includes(type)) return 'Interdit sur cette carte.';
-    if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && (b.type === type || b.queue.includes(type)))) return 'Un seul par joueur.';
+    if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && ((b.type === type && !b.illusion) || b.queue.includes(type)))) return 'Un seul par joueur.';
     const count = (t: string) => (built ??= this.builtCounts(player)).get(t) ?? 0;
     const any = (DEFS[type] as BuildingDef).requiresAny;
     // Or the god(s) before it in its mythology (équilibreur 05/12: Odin « Thor OU Apollon + Seth »).
@@ -1064,6 +1067,11 @@ export class World {
     const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], shielded: [] };
     for (const e of this.entities.values()) {
       if ((e.def as BuildingDef).dropoff) l.dropoffs.push(e);
+      // A Double énergétique's auras (Drone protecteur, Odin, Athéna) do nothing (équilibreur 11/12, Q2 B).
+      if (e.illusion) {
+        if (e.maxShield > 0) l.shielded.push(e);
+        continue;
+      }
       if (e.type === 'minerai') l.fields.push(e);
       else if (e.type === 'conseil' || e.type === 'grandconseil') l.councils.push(e);
       else if (e.type === 'odin') l.odins.push(e);
