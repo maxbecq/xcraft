@@ -112,10 +112,10 @@
     background: none; border: 0; box-shadow: none;
     /* Cut along the buttresses' slanted outer sides (contrefort-*.svg: 23 of 40 wide at the top, 38 at the base). */
     --isd-haut: calc(var(--isd-cf) * 17 / 40); --isd-pied: calc(var(--isd-cf) * 2 / 40);
-    clip-path: polygon(0 -124px, calc(var(--isd-l) - var(--isd-haut)) -124px, calc(var(--isd-l) - var(--isd-haut)) -90px, calc(var(--isd-l) - var(--isd-pied)) 100%,
-      calc(var(--isd-cg) + var(--isd-pied)) 100%, calc(var(--isd-cg) + var(--isd-haut)) 0, var(--isd-cg) 0, var(--isd-cg) -80px,
-      calc(var(--isd-cg) + var(--isd-c)) -80px, calc(var(--isd-cg) + var(--isd-c)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-haut)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-pied)) 100%,
-      calc(100% - var(--isd-r) + var(--isd-pied)) 100%, calc(100% - var(--isd-r) + var(--isd-haut)) 0, calc(100% - var(--isd-r)) 0, calc(100% - var(--isd-r)) -80px,
+    clip-path: polygon(0 -124px, calc(var(--isd-l) - var(--isd-cf) * 24 / 40) -124px, calc(var(--isd-l) - var(--isd-cf) * 24 / 40) -90px, calc(var(--isd-l) - var(--isd-cf) * 18.75 / 40) -88px, calc(var(--isd-l) - var(--isd-haut)) -83px, calc(var(--isd-l) - var(--isd-pied)) 100%,
+      calc(var(--isd-cg) + var(--isd-pied)) 100%, calc(var(--isd-cg) + var(--isd-haut)) 7px, calc(var(--isd-cg) + var(--isd-cf) * 18.75 / 40) 2px, calc(var(--isd-cg) + var(--isd-cf) * 24 / 40) 0, var(--isd-cg) 0, var(--isd-cg) -80px,
+      calc(var(--isd-cg) + var(--isd-c)) -80px, calc(var(--isd-cg) + var(--isd-c)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-cf) * 24 / 40) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-cf) * 18.75 / 40) 2px, calc(var(--isd-cg) + var(--isd-c) - var(--isd-haut)) 7px, calc(var(--isd-cg) + var(--isd-c) - var(--isd-pied)) 100%,
+      calc(100% - var(--isd-r) + var(--isd-pied)) 100%, calc(100% - var(--isd-r) + var(--isd-haut)) 7px, calc(100% - var(--isd-r) + var(--isd-cf) * 18.75 / 40) 2px, calc(100% - var(--isd-r) + var(--isd-cf) * 24 / 40) 0, calc(100% - var(--isd-r)) 0, calc(100% - var(--isd-r)) -80px,
       100% -80px, 100% 100%, 0 100%);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > :is(.map-slot, .hud-panel, .hud-card) {
