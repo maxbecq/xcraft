@@ -2918,7 +2918,7 @@ export class EntityRenderer {
     const h = Math.max(0.5, box.max.y - ground);
     const size = (DEFS[v.type] as { size?: number }).size ?? 2;
     const isdaris = (DEFS[v.type] as { faction?: string }).faction === 'isdaris';
-    const r: Ruin = { v, age: 0, h, size, isdaris, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }) };
+    const r: Ruin = { v, age: 0, h, size, isdaris, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
     // A copy of the building in world space, burnt (its colours kept, darker), cut by `planes`.
     const cut = (planes: Plane[], mats: Material[]): Object3D => {
       const c = v.model.clone(true);
@@ -3040,6 +3040,12 @@ export class EntityRenderer {
     // burnt out in some 5 s, its heap greying to ashes, then gone quickly
     const heat = 1 - MathUtils.smoothstep(r.age, 2.5, 4.8);
     const fade = 1 - S(r.age, RUIN_S - 2, RUIN_S);
+    const down = 1 - S(r.age, 0.3, 1.8);
+    for (const f of r.frames) {
+      f.o.visible = down > 0;
+      f.o.scale.y = Math.max(down, 0.001);
+      f.o.position.y = f.y * down;
+    }
     r.base ??= r.mats.map((m) => (m as MeshStandardMaterial).color?.clone());
     r.mats.forEach((m, i) => r.base![i] && (m as MeshStandardMaterial).color.copy(r.base![i]!).lerp(RUIN_ASH, 0.6 * (1 - heat)));
     for (const p of r.pieces) {
@@ -6532,6 +6538,8 @@ type Ruin = {
   mats: Material[];
   rubble: { mesh: InstancedMesh; items: { from: Vector3; vel: Vector3; t0: number; T: number; rot: Euler; spin: Vector3; scale: Vector3 }[] }[];
   embers: MeshBasicMaterial;
+  /** a site's footing, storeys and scaffolding (point 312): they sink with the fall, then are gone */
+  frames: { o: Object3D; y: number }[];
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
 };
