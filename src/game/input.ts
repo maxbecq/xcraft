@@ -427,6 +427,14 @@ export class Input {
         // The touch interface: held on one of ours, or with only buildings picked, it is a tap (DECISIONS.md, 03/12);
         // held on the ground otherwise, it still draws a selection box.
         const own = this.own();
+        // Producers alone, held on the ground (not on one of ours): the rally point, before the tap below lets go of them.
+        const ground = this.groundAt(t.sx, t.sy);
+        if (this.mobile && !(hit && hit.owner === this.player) && ground && own.length && own.every((b) => b.def.kind === 'building') && own.some((b) => (b.def as BuildingDef).trains?.length)) {
+          this.rallyAt(ground.x, ground.z, hit);
+          this.touchMode = null;
+          navigator.vibrate?.(15);
+          return;
+        }
         if (this.mobile && ((hit && hit.owner === this.player) || (own.length && own.every((b) => b.def.kind === 'building')))) {
           this.touchMode = null;
           this.tap(t.sx, t.sy);
@@ -439,7 +447,6 @@ export class Input {
           return;
         }
         // Producers alone: a long press moves their rally point there (a mere tap lets go of them).
-        const ground = this.groundAt(t.sx, t.sy);
         if (ground && own.length && own.every((b) => b.def.kind === 'building') && own.some((b) => (b.def as BuildingDef).trains?.length)) {
           this.rallyAt(ground.x, ground.z, hit);
           this.touchMode = null;

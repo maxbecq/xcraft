@@ -257,6 +257,8 @@ export class Hud {
         else altProdTip(this, el);
       });
       root.addEventListener('pointerout', (e) => {
+        // A finger leaves the page when it lifts: that is no hover ending, the help panel of a long press stays.
+        if (e.pointerType === 'touch') return;
         if ((e.relatedTarget as HTMLElement | null)?.closest(sel) === (e.target as HTMLElement).closest(sel)) return;
         this.tip.hidden = true;
         this.tipHover = null;

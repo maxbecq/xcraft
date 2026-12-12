@@ -893,6 +893,8 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   }
   if (d?.kind === 'upgrade' && d.effect) lines.push(d.effect);
   if (b.ability && ABILITIES[b.ability].effect) lines.push(ABILITIES[b.ability].effect!);
+  if (b.cmd === 'rally') lines.push('Les unités produites vont à ce point. Sur téléphone : appui long sur le terrain, bâtiment sélectionné.');
+  if (b.cmd === 'debarquer') lines.push('Fait sortir les unités abritées.');
   if (b.reason) lines.push(`<span class="need">${zConsole(h) ? lacking(b.reason) : b.reason}</span>`);
   else if (b.cost && !afford(p, b.cost)) lines.push('<span class="need">Ressources insuffisantes</span>');
   h.tip.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
