@@ -103,7 +103,7 @@
 
 @media (min-width: 900px) and (min-height: 561px) {
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) {
-    --isd-l: 250px; --isd-r: clamp(330px, calc(26.2 * var(--vw)), 438px); --isd-cf: 40px; --isd-disque: 172px;
+    --isd-l: 292px; --isd-r: clamp(330px, calc(26.2 * var(--vw)), 438px); --isd-cf: 40px; --isd-disque: 214px; /* the map larger since 12/12 (point 294) */
     --isd-c: min(660px, calc(100% - var(--isd-l) - var(--isd-r) - 48px));
     --isd-cg: calc(var(--isd-l) + (100% - var(--isd-l) - var(--isd-r) - var(--isd-c)) / 2);
   }
@@ -126,8 +126,9 @@
     backdrop-filter: blur(6px);
   }
   /* Smoked glass, its marble veins in it, the buttresses on the inner sides. */
+  /* The map's pane taller than the console (12/12, point 294): it rises over the view to hold the larger disc. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot {
-    grid-column: 1; padding: 0 var(--isd-cf) 0 0;
+    grid-column: 1; padding: 0 var(--isd-cf) 0 0; margin-top: -48px; height: calc(100% + 48px);
     background: url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-cf) 100% no-repeat,
       var(--isd-voile), url('/hud/isdaris/marbre.png') 40px 30px / 960px 480px repeat, var(--isd-fume);
   }
