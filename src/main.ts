@@ -8,7 +8,7 @@ import { CameraRig, isoOffset, MAX_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
 import { chunkStatic, pickCopy } from './render/chunks';
 import { stageAttract } from './game/attract';
-import { BACKDROP, paradeCamera, paradeStep, showVideo, stageParade } from './game/backdrop';
+import { showVideo, VIDEO } from './game/backdrop';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
 import { Input } from './game/input';
@@ -96,10 +96,10 @@ const QUALITY_LEVEL = pickQuality(params, (() => {
 })(), DETECTED);
 const GFX = QUALITY[QUALITY_LEVEL];
 // `?pr=1.5`: another pixel density cap, to measure on a given machine (with ?perf=rec) what the level's costs the graphics chip.
-const pixelRatio = () => Math.min(BACKDROP === 'leger' ? 1 : Infinity, Number(params.get('pr')) ? Math.min(Number(params.get('pr')), window.devicePixelRatio) : pixelRatioFor(QUALITY_LEVEL, window.innerWidth, window.innerHeight, window.devicePixelRatio));
+const pixelRatio = () => (Number(params.get('pr')) ? Math.min(Number(params.get('pr')), window.devicePixelRatio) : pixelRatioFor(QUALITY_LEVEL, window.innerWidth, window.innerHeight, window.devicePixelRatio));
 // Haute level: the density goes down to 1.0 while frames are slow, and back up when they keep up (quality.ts).
 // Not with `?pr`, which asks for a fixed one to measure.
-const adaptive = QUALITY_LEVEL === 'haute' && !Number(params.get('pr')) && BACKDROP !== 'leger' ? new AdaptiveRatio(pixelRatio()) : null;
+const adaptive = QUALITY_LEVEL === 'haute' && !Number(params.get('pr')) ? new AdaptiveRatio(pixelRatio()) : null;
 renderer.setPixelRatio(pixelRatio());
 setLite(GFX.lite); // before any ground or model material is made
 document.body.classList.toggle('touch', TOUCH);
@@ -134,8 +134,7 @@ const rec = new PerfRecorder(renderer, {
 }, perf.on);
 registerWorker();
 // Title screen: a still scene, not a running match (no simulation, no AI, so no fights and no sound).
-if (BACKDROP === 'leger') stageParade(world);
-else if (ATTRACT && BACKDROP === 'scene') stageAttract(world);
+if (ATTRACT && !VIDEO) stageAttract(world);
 document.body.classList.toggle('isdaris', factions[PLAYER] === 'isdaris'); // spectating shows the first side's interface
 document.body.classList.toggle('z', factions[PLAYER] === 'z');
 document.body.classList.toggle('dieux', factions[PLAYER] === 'dieux');
@@ -823,7 +822,7 @@ const told = <T,>(what: string, p: T): T => {
   return p;
 };
 perf.loading('Modèles, décor');
-const loaded = BACKDROP === 'video' ? Promise.resolve([]) : Promise.all([
+const loaded = VIDEO ? Promise.resolve([]) : Promise.all([
   loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
     bar(BAR.start + (BAR.models - BAR.start) * (done / total));
@@ -947,8 +946,8 @@ if (!ATTRACT) {
   countTitle();
   document.body.classList.add('attract');
   // Shaders compiled in the background (parallel compile where the browser has it) rather than in one long first frame.
-  if (BACKDROP === 'video') {
-    // `?fond=video`: no scene drawn, the film behind the menu (game/backdrop.ts)
+  if (VIDEO) {
+    // No scene drawn: the film behind the menu (game/backdrop.ts)
     renderer.domElement.style.display = 'none';
     void showVideo().then(() => menuFonts).then(() => {
       loading?.classList.add('done');
@@ -1164,11 +1163,7 @@ function start(): void {
     advance(dt);
     lap('sim');
     const [dx, dy] = camera.direction();
-    if (BACKDROP === 'leger') {
-      const t = performance.now() / 1000;
-      paradeStep(world, t);
-      rig.lookAt(...paradeCamera(t));
-    } else if (ATTRACT) {
+    if (ATTRACT) {
       // A slow loop along the diagonal: over the first base, past the armies face to face, over the second.
       const t = performance.now() / 1000 / 24;
       const along = Math.cos(t) * 30;
@@ -1304,7 +1299,7 @@ function start(): void {
   // 30 times a second. It no longer holds still after a touch: that read as the backdrop freezing, and the menu
   // answers as fast without it (about 105 ms either way on a phone profile, CPU slowed 4 times).
   let lastDraw = 0;
-  const capped = ATTRACT && (TOUCH || QUALITY_LEVEL === 'basse' || BACKDROP === 'leger');
+  const capped = ATTRACT && (TOUCH || QUALITY_LEVEL === 'basse');
   renderer.setAnimationLoop((due: number) => {
     const now = performance.now();
     if (capped && now - lastDraw < 30) return;

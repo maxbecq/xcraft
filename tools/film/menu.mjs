@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Le film du fond de menu (essai du point 286, `?fond=video`) : la scène du menu d'aujourd'hui, sans l'interface,
+ * Le film du fond de menu (point 286) : la scène du menu (`?fond=scene`), sans l'interface,
  * tournée comme au banc (film.mjs) : le temps de la page est figé puis avancé d'un pas fixe par image (`xcraft.frame`),
  * chaque image capturée. Une boucle de --duree secondes, la caméra sur un huit qui revient à son départ, raccordée par un fondu d'une demi-seconde sur ses premières images.
  *
@@ -34,7 +34,7 @@ await ctx.addInitScript(() => {
   window.__film = { freeze: () => (now = real()), tick: (ms) => (now += ms) };
 });
 const page = await ctx.newPage();
-await page.goto(`http://localhost:${port}/xcraft/?pr=1`);
+await page.goto(`http://localhost:${port}/xcraft/?fond=scene&pr=1`);
 await page.waitForFunction(() => window.xcraft?.frame && !document.getElementById('loading'), null, { timeout: 180000 });
 await page.waitForTimeout(3000);
 await page.evaluate((LOOP) => {
