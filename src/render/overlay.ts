@@ -256,8 +256,11 @@ export class Overlay {
       const lifeEnd = under;
       const MAKING_GAP = 4;
       let apart = false;
+      // The count of workers stands under the bar (drawCrews): the production bars start below it.
+      const bDef = e.def as BuildingDef;
+      const crewLine = e.owner === this.player && e.def.kind === 'building' && e.buildLeft === 0 && (bDef.dropoff || (bDef.energyRate && bDef.bunker)) ? 14 : 0;
       const detach = () => {
-        if (!apart) (apart = true), (under = (gold ? lifeEnd + 2 * O : lifeEnd) + MAKING_GAP);
+        if (!apart) (apart = true), (under = (gold ? lifeEnd + 2 * O : lifeEnd) + MAKING_GAP + crewLine);
       };
       const plate = (y: number, hh: number) => {
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
@@ -325,7 +328,7 @@ export class Overlay {
   }
 
   /**
-   * The crew at work (point 291, as in SC2): over each of our drop-off buildings, the workers mining its fields on the
+   * The crew at work (point 291, as in SC2): under the life bar of each of our drop-off buildings, the workers mining its fields on the
    * best number for them (two to a field: one mines while the other walks); under the bar of a building that works an
    * energy well with workers inside, those inside on its places. Drawn whether or not its bars are.
    */
@@ -353,21 +356,26 @@ export class Overlay {
       }
       if (best) crew.set(best.id, (crew.get(best.id) ?? 0) + 1);
     }
-    const label = (e: Entity, text: string, colour: string, below: boolean): void => {
+    const label = (e: Entity, text: string, colour: string): void => {
       if (!sees(e) || !e.maxHp) return;
       const size = (e.def as BuildingDef).size;
       const [ox, oz] = this.shift(e.id);
       const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
       const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
       const top = this.top(e.id, true);
-      const y = top !== undefined ? top + 0.25 : heightAt(this.map, x, z) + 1.2 + size * 0.45;
+      const capped = top !== undefined && BAR_CAP[e.type] !== undefined ? Math.min(top, heightAt(this.map, x, z) + BAR_CAP[e.type]) : top;
+      const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + 1.2 + size * 0.45;
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) return;
       const sx = ((this.v.x + 1) / 2) * w;
       const sy = ((1 - this.v.y) / 2) * h;
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) return;
-      const bh = Math.round((this.thick ? THICK : 1) * 3);
-      crewText(this.ctx, text, sx, below ? sy + bh + 15 : sy - 8, colour);
+      // The bar's own height (as in draw): the count stands just under it, whatever the building's size.
+      const p0 = this.a.set(x, 0, z).project(camera);
+      const p1 = this.b.set(x, 0, z).add(this.right).project(camera);
+      const bw = Math.max(30, 0.7 * Math.SQRT2 * size * Math.hypot(((p1.x - p0.x) / 2) * w, ((p1.y - p0.y) / 2) * h));
+      const bh = Math.round((this.thick ? THICK : 1) * Math.max(3, Math.min(6, bw / 30)));
+      crewText(this.ctx, text, sx, sy + bh + 14, colour);
     };
     // A field belongs to the base nearest it, and counts within a worker's reach of 12 tiles.
     const fieldsOf = new Map<number, number>();
@@ -386,12 +394,12 @@ export class Overlay {
       if (!near) continue;
       const n = crew.get(b.id) ?? 0;
       const best = 2 * near;
-      label(b, `${n}/${best}`, n > best ? '#ffb060' : n === best ? '#9fff9f' : '#e8f6ff', false);
+      label(b, `${n}/${best}`, n > best ? '#ffb060' : n === best ? '#9fff9f' : '#e8f6ff');
     }
     for (const b of wells) {
       const n = world.load(b);
       const max = (b.def as BuildingDef).bunker!;
-      label(b, `${n}/${max}`, n >= max ? '#9fff9f' : '#e8f6ff', true);
+      label(b, `${n}/${max}`, n >= max ? '#9fff9f' : '#e8f6ff');
     }
   }
 
