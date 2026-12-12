@@ -11,6 +11,9 @@ import { uiScale } from '../access';
 import { lacking, lockWord, zConsole } from './hud-z';
 import { techTree, type TreeNode } from './techtree';
 
+/** Humains abilities drawn as files (icons/cmd/humains) though their pictogram is not in HUMAINS_GLYPHS. */
+const DRAWN_MORE = new Set(['refuge', 'regenerant', 'festin', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve']);
+
 export interface Button {
   label: string;
   /** Entity type whose icon to show. */
@@ -605,7 +608,7 @@ export function picture(h: Hud, b: Button): string {
   const key = (b.ability ?? b.type ?? '').replace(/\d+$/, '');
   const glyph = GLYPHS[key];
   // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
-  if (!b.icon && !b.weapon && !b.cmd && key in HUMAINS_GLYPHS && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
+  if (!b.icon && !b.weapon && !b.cmd && (key in HUMAINS_GLYPHS || DRAWN_MORE.has(key)) && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
   return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${h.world.players[h.player].faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
 }
 
