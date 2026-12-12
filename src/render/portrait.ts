@@ -1,4 +1,4 @@
-import { AmbientLight, AnimationMixer, Box3, DirectionalLight, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import { AdditiveBlending, AmbientLight, AnimationMixer, Box3, DirectionalLight, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
 import { programsSince, sliced, useOnce } from './firstuse';
 import { freePreview, preview } from './models';
 
@@ -49,6 +49,8 @@ export class Portrait {
     if (!type) return;
     const { object, clips } = preview(type, owner);
     this.holder.add(object);
+    // An additive glow adds to nothing on this transparent canvas and shows as a black square (Asgard, the Puits divin): left out here, as on the map it stays.
+    object.traverse((o) => o instanceof Mesh && o.name.startsWith('fx_') && (o.material as { blending?: number }).blending === AdditiveBlending && (o.visible = false));
     const idle = clips.find((c) => c.name === 'idle');
     if (idle) {
       this.mixer = new AnimationMixer(object);
