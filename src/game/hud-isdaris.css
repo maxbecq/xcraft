@@ -173,14 +173,14 @@
 @keyframes isd-regle { from { background-position: 0 0, 0 0; } to { background-position: -12px 0, -12px 0; } }
 
 /* ---------------------------------------------------------------- minimap: a round disc centred in its pane, its crown turning
-   The map in it is drawn as a hologram for Isdaris (minimap.ts `holo`): lines of light on a dotted ground. */
+   The map in it is drawn as every side's, the Humans' (the user 12/12, point 293: no more hologram nor blur over it). */
 
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot { overflow: hidden; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot .minimap {
   width: var(--isd-disque); height: var(--isd-disque); border-radius: 50%;
   box-shadow: 0 0 0 1.5px rgba(240, 250, 255, 0.92), 0 0 14px rgba(56, 230, 255, 0.18);
 }
-/* Graduations just outside the disc, turning slowly; over the disc, its depth of field, turning the other way. */
+/* Graduations just outside the disc, turning slowly; nothing over the disc (12/12, point 293: the map as the Humans'). */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
   content: ''; position: absolute; inset: 0 var(--isd-cf) 0 0; margin: auto; border-radius: 50%; pointer-events: none; z-index: 1;
 }
@@ -191,13 +191,7 @@
   mask: radial-gradient(closest-side, transparent 91%, #000 92%, #000 98%, transparent 99%);
   animation: isd-tour 72s linear infinite;
 }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
-  width: var(--isd-disque); height: var(--isd-disque);
-  background: var(--isd-bokeh);
-  -webkit-backdrop-filter: blur(1.8px); backdrop-filter: blur(1.8px);
-  -webkit-mask: radial-gradient(closest-side, transparent 42%, #000 80%); mask: radial-gradient(closest-side, transparent 42%, #000 80%);
-  animation: isd-tour 90s linear infinite reverse;
-}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after { content: none; }
 @keyframes isd-tour { to { transform: rotate(1turn); } }
 
 /* ---------------------------------------------------------------- the sheet: light written on the glass */
