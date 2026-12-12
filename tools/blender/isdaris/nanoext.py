@@ -127,3 +127,12 @@ VUES = {"planche": (45, 33, (0.5, -0.5, 3.0), 21), "face": (0, 8, (0.5, -0.5, 3.
         "baie": (45, 33, (AX, AV + 2.2, 1.2), 9), "baie-planche": (38, 30.5, (AX, AV + 2.2, 1.2), 9), "balise": (45, 33, (BX, BY, 1.8), 7), "totem": (45, 33, (cx, cy, 1.7), 7), "baie-face": (0, 5, (AX, AV, 1.3), 6), "totem-dos": (225, 33, (cx, cy, 1.7), 7)}
 for nom in os.environ.get("VUES", ",".join(VUES)).split(","):
     az, el, cible, larg = VUES[nom]; shot(R_(nom), az, cible, larg, RES, el)
+
+# ---- Icônes des modules (public/icons/mod*.png) : ICONES=<dossier> rend chaque extension seule, fond transparent, à la vue du jeu.
+# Puis réduire à 128 px (voir icones.py) et relancer python3 tools/hud/icon_fit.py.
+if os.environ.get("ICONES"):
+    bpy.context.scene.render.film_transparent = True
+    for nom, cible, larg in (("modassembleur", (AX, (AV + AY1) / 2, 1.1), 6.6), ("modbalise", (BX, BY, 1.75), 5.2), ("modtotem", (cx, cy, 1.5), 4.6)):
+        for o in bpy.data.objects:
+            if o.type == "MESH": o.hide_render = o.name != "ext_" + nom[3:]
+        shot(os.path.join(os.environ["ICONES"], nom + ".png"), 45, cible, larg, 512, 33)
