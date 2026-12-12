@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.263",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Le nombre de cristaux récoltés s’affiche sous la barre de vie du bâtiment central, comme les ouvriers sur les extracteurs d’énergie.",
+          "Un cadenas signale les unités et bâtiments pas encore débloqués ; les cercles de commande Isdaris sont agrandis.",
+          "Un point d’exclamation rouge sur la minicarte signale les troupes attaquées ; minicartes agrandies sur ordinateur.",
+          "Z : panneau de commande façon écran LCD, images d’unités et de bâtiments en fil de fer.",
+          "Isdaris : images d’unités en vraies couleurs, nouvelles icônes du Portail et des extensions du Psycho-assembleur."
+        ]
+      },
+      {
+        "title": "Jeu",
+        "lines": [
+          "Psycho-assembleur : ses trois extensions deviennent de petits bâtiments accolés, avec leurs propres points de vie.",
+          "Double énergétique : il ne reprend plus les effets passifs de l’unité copiée."
+        ]
+      },
+      {
+        "title": "Menu",
+        "lines": [
+          "Fond animé plus léger : le menu s’affiche deux fois plus vite."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.262",
     "date": "2026-12-12",
     "sections": [
