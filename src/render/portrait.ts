@@ -51,14 +51,18 @@ export class Portrait {
       this.mixer = new AnimationMixer(object);
       this.mixer.clipAction(idle).play();
     }
-    // Units: head and chest, as on a comms screen; buildings and the rest: the whole thing.
+    // The whole subject always shows (12/12, point 308): the camera looks at the middle of its box, backed off until the
+    // sphere round the box fits the frame. A unit turns on its spot, so its width counts as the box's horizontal diagonal.
     const box = new Box3().setFromObject(object);
     const size = box.getSize(new Vector3());
     const unit = !!idle || size.y < 1.2;
-    const focus = unit ? new Vector3(0, box.min.y + size.y * 0.72, 0) : box.getCenter(new Vector3());
-    const reach = unit ? size.y * 0.55 : Math.max(size.x, size.y, size.z);
-    const dist = reach / 2 / Math.tan((this.camera.fov * Math.PI) / 360) + reach * 0.4;
-    this.camera.position.copy(focus).add(new Vector3(0, unit ? 0.05 * size.y : reach * 0.45, 1).normalize().multiplyScalar(dist));
+    const focus = box.getCenter(new Vector3());
+    // The holder turns about its own axis: the subject's middle goes onto it, or an off-centre model swings out of the frame.
+    object.position.set(-focus.x, 0, -focus.z);
+    focus.set(0, focus.y, 0);
+    const reach = unit ? Math.max(size.y, Math.hypot(size.x, size.z)) * 1.06 : size.length();
+    const dist = reach / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    this.camera.position.copy(focus).add(new Vector3(0, unit ? 0.12 : 0.45, 1).normalize().multiplyScalar(dist));
     this.camera.lookAt(focus);
     this.holder.rotation.y = unit ? 0.35 : 0.8;
   }
