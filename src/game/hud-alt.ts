@@ -68,10 +68,17 @@ export function slideAlt(h: Hud): void {
   slidGone = gone;
 }
 
+let prodSeen = false;
+
 /** Once a frame, after the card is drawn. */
 export function updateAlt(h: Hud): void {
   on = true;
-  if (!h.spectator) h.prod.hidden = false; // the queues' column stays (none when watching, as before)
+  // The queues' column stays (none when watching, as before); on a touch screen it opens by its button in the quick actions,
+  // closed at first (backlog 330).
+  if (!h.spectator) {
+    if (!h.mobile) h.prod.hidden = false;
+    else if (!prodSeen) (prodSeen = true), (h.prod.hidden = true), h.prodToggle.classList.remove('on');
+  }
   const own = h.input.own();
   // One worker just picked: its build tree at once (its Autres commandes, or Échap, gives back its usual orders). Several, or
   // with other units: their orders, as for any troop (Construire still opens the tree) (the user's choice of 2026-11-24).

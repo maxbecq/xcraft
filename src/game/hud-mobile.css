@@ -17,7 +17,7 @@
 }
 :root body.mobile.mobile .console::before, :root body.mobile.mobile .console::after { display: none !important; }
 :root body.mobile.mobile .console > * { pointer-events: auto; }
-:root body.mobile.mobile :is(.console-tab, .chip.prod-toggle, .prod-panel .prod-close) { display: none !important; }
+:root body.mobile.mobile :is(.console-tab, .prod-panel .prod-close) { display: none !important; }
 
 /* The top bar's counts against the right edge (the auto margin, not flex-end, so a count too long is cut on the right,
    never slid off the left). On its side the quick actions' column starts at the top right: the counts stop short of it. */
@@ -371,4 +371,20 @@
 /* On its side the column's picture is smaller, so the name and the figures under it stay whole. */
 @media (orientation: landscape) {
   :root body.mobile.mobile.mobile .console > .hud-panel .portrait { width: 64px !important; height: 64px !important; margin: 0 auto 4px !important; }
+}
+
+/* The production column is closed at first and opens by its button in the quick actions column (backlog 330). */
+:root body.mobile.mobile .tools .chip.prod-toggle:not([hidden]) { display: inline-flex !important; }
+:root body.mobile.mobile .tools .chip.prod-toggle b { display: none; }
+:root body.mobile.mobile .prod-panel[hidden] { display: none !important; }
+/* On its side the info sheet is a narrower column (150 px), its picture over the name and figures. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile .console > .hud-panel { width: 150px !important; }
+  :root body.mobile.mobile.mobile .console > .hud-panel .portrait { width: 56px !important; height: 56px !important; }
+}
+/* On its side six buttons stand in the column (the production's among them): 40 px each, all in view. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile .tools { width: 40px !important; gap: 3px !important; }
+  :root body.mobile.mobile .tools :is(.tool, .chip) { width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important; }
+  :root body.mobile.mobile .tools .tool svg { width: 24px; height: 24px; }
 }
