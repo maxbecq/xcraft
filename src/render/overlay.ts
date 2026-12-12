@@ -321,7 +321,7 @@ export class Overlay {
         ctx.fillRect(sx - bw / 2, sy - sh - 2 * O, (bw * e.shield) / e.maxShield, sh);
       }
     }
-    this.drawCrews(world, camera, sees, alpha, w, h);
+    this.drawCrews(world, camera, selected, sees, alpha, w, h);
     this.drawRallies(world, camera, selected, sees, w, h);
     if (this.showQueue) this.drawQueue(world, camera, selected, w, h);
     this.drawMarks(camera, w, h);
@@ -332,7 +332,7 @@ export class Overlay {
    * best number for them (two to a field: one mines while the other walks); under the bar of a building that works an
    * energy well with workers inside, those inside on its places. Drawn whether or not its bars are.
    */
-  private drawCrews(world: World, camera: Camera, sees: (e: Entity) => boolean, alpha: number, w: number, h: number): void {
+  private drawCrews(world: World, camera: Camera, selected: ReadonlySet<number>, sees: (e: Entity) => boolean, alpha: number, w: number, h: number): void {
     if (this.player < 0) return;
     const bases: Entity[] = [];
     const wells: Entity[] = [];
@@ -357,7 +357,8 @@ export class Overlay {
       if (best) crew.set(best.id, (crew.get(best.id) ?? 0) + 1);
     }
     const label = (e: Entity, text: string, colour: string): void => {
-      if (!sees(e) || !e.maxHp) return;
+      // Point 300: the count shows only while its building is selected.
+      if (!selected.has(e.id) || !sees(e) || !e.maxHp) return;
       const size = (e.def as BuildingDef).size;
       const [ox, oz] = this.shift(e.id);
       const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
