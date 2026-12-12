@@ -57,6 +57,17 @@ export const STOP_STYLE: Record<StopKind, { color: string; shape: 'dot' | 'diamo
 };
 
 /** Where an order leads (tiles) and its kind; null when its target is gone. */
+/** Small outlined text, centred on (x, y). */
+function crewText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, colour: string): void {
+  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+}
+
 export function orderStop(world: World, o: Order): { x: number; z: number; kind: StopKind } | null {
   const at = (id: number, kind: StopKind) => {
     const t = world.entities.get(id);
@@ -240,6 +251,18 @@ export class Overlay {
         ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
         under += gold ? mh : mh + O;
       }
+      // The production bars (materialisation, training) stand apart from the hp and energy bars, a gap below, each in its
+      // own dark plate (the user, 12/12, point 290): the frame of the Dieux closes on the life bars alone.
+      const lifeEnd = under;
+      const MAKING_GAP = 4;
+      let apart = false;
+      const detach = () => {
+        if (!apart) (apart = true), (under = (gold ? lifeEnd + 2 * O : lifeEnd) + MAKING_GAP);
+      };
+      const plate = (y: number, hh: number) => {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(sx - bw / 2 - O, y - O, bw + 2 * O, hh + 2 * O);
+      };
       if (e.owner === this.player && e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).builds) {
         // The Obélisque's materialisation (the user, 09/12): a segment per slot (one, and one a level of Cercle
         // d'énergie), filling in teal while it rests, full and bright once it may materialise again.
@@ -247,13 +270,14 @@ export class Overlay {
         const ph = Math.round(2 * k);
         const gap = 2;
         const sw = (bw - gap * (slots.length - 1)) / slots.length;
-        ground(under, ph);
+        detach();
+        plate(under, ph);
         slots.forEach((key, i) => {
           const f = this.rested(`${e.id}/${key}`, e.spellCd[key] ?? 0, world.tick);
           ctx.fillStyle = f >= 1 ? '#9ffff0' : '#2fb3a3';
           ctx.fillRect(sx - bw / 2 + i * (sw + gap), under, sw * f, ph);
         });
-        under += gold ? ph : ph + O;
+        under += ph + 2 * O;
       }
       const making = e.owner === this.player && e.buildLeft === 0 && e.queue.length > 0;
       if (making) {
@@ -261,7 +285,8 @@ export class Overlay {
         // amber, and how many wait behind it (the user's choice of 2026-11-28); read as the panel reads it.
         const ph = Math.round(2 * k);
         const done = Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, world.trainTime(e, e.queue[0]))));
-        ground(under, ph);
+        detach();
+        plate(under, ph);
         ctx.fillStyle = '#ffb43a';
         ctx.fillRect(sx - bw / 2, under, bw * done, ph);
         if (e.queue.length > 1) {
@@ -273,9 +298,8 @@ export class Overlay {
           ctx.fillStyle = '#ffe7b0';
           ctx.fillText(`+${e.queue.length - 1}`, sx + bw / 2 + O + 3, under + 4);
         }
-        if (gold) under += ph;
       }
-      if (gold) goldFrame(ctx, sx - bw / 2 - O, sy - O, bw + 2 * O, under - sy + 2 * O);
+      if (gold) goldFrame(ctx, sx - bw / 2 - O, sy - O, bw + 2 * O, lifeEnd - sy + 2 * O);
       if (off) {
         ctx.font = `600 ${Math.round(Math.max(11, Math.min(15, bw / 7)))}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -294,9 +318,81 @@ export class Overlay {
         ctx.fillRect(sx - bw / 2, sy - sh - 2 * O, (bw * e.shield) / e.maxShield, sh);
       }
     }
+    this.drawCrews(world, camera, sees, alpha, w, h);
     this.drawRallies(world, camera, selected, sees, w, h);
     if (this.showQueue) this.drawQueue(world, camera, selected, w, h);
     this.drawMarks(camera, w, h);
+  }
+
+  /**
+   * The crew at work (point 291, as in SC2): over each of our drop-off buildings, the workers mining its fields on the
+   * best number for them (two to a field: one mines while the other walks); under the bar of a building that works an
+   * energy well with workers inside, those inside on its places. Drawn whether or not its bars are.
+   */
+  private drawCrews(world: World, camera: Camera, sees: (e: Entity) => boolean, alpha: number, w: number, h: number): void {
+    if (this.player < 0) return;
+    const bases: Entity[] = [];
+    const wells: Entity[] = [];
+    for (const e of world.entities.values()) {
+      if (e.owner !== this.player || e.def.kind !== 'building' || e.buildLeft > 0 || e.hp <= 0 || e.inside) continue;
+      if ((e.def as BuildingDef).dropoff) bases.push(e);
+      else if ((e.def as BuildingDef).energyRate && (e.def as BuildingDef).bunker) wells.push(e);
+    }
+    if (!bases.length && !wells.length) return;
+    const crew = new Map<number, number>();
+    const fields = world.listed().fields;
+    for (const u of world.entities.values()) {
+      if (u.owner !== this.player || u.order?.kind !== 'gather' || u.hp <= 0) continue;
+      const f = world.entities.get(u.order.target);
+      if (!f) continue;
+      let best: Entity | undefined;
+      let bestD = Infinity;
+      for (const b of bases) {
+        const d = (b.x - f.x) ** 2 + (b.y - f.y) ** 2;
+        if (d < bestD) [best, bestD] = [b, d];
+      }
+      if (best) crew.set(best.id, (crew.get(best.id) ?? 0) + 1);
+    }
+    const label = (e: Entity, text: string, colour: string, below: boolean): void => {
+      if (!sees(e) || !e.maxHp) return;
+      const size = (e.def as BuildingDef).size;
+      const [ox, oz] = this.shift(e.id);
+      const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
+      const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
+      const top = this.top(e.id, true);
+      const y = top !== undefined ? top + 0.25 : heightAt(this.map, x, z) + 1.2 + size * 0.45;
+      this.v.set(x, y, z).project(camera);
+      if (this.v.z > 1) return;
+      const sx = ((this.v.x + 1) / 2) * w;
+      const sy = ((1 - this.v.y) / 2) * h;
+      if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) return;
+      const bh = Math.round((this.thick ? THICK : 1) * 3);
+      crewText(this.ctx, text, sx, below ? sy + bh + 15 : sy - 8, colour);
+    };
+    // A field belongs to the base nearest it, and counts within a worker's reach of 12 tiles.
+    const fieldsOf = new Map<number, number>();
+    for (const f of fields) {
+      if (f.amount <= 0) continue;
+      let best: Entity | undefined;
+      let bestD = (12 * FP) ** 2;
+      for (const b of bases) {
+        const d = (b.x - f.x) ** 2 + (b.y - f.y) ** 2;
+        if (d < bestD) [best, bestD] = [b, d];
+      }
+      if (best) fieldsOf.set(best.id, (fieldsOf.get(best.id) ?? 0) + 1);
+    }
+    for (const b of bases) {
+      const near = fieldsOf.get(b.id) ?? 0;
+      if (!near) continue;
+      const n = crew.get(b.id) ?? 0;
+      const best = 2 * near;
+      label(b, `${n}/${best}`, n > best ? '#ffb060' : n === best ? '#9fff9f' : '#e8f6ff', false);
+    }
+    for (const b of wells) {
+      const n = world.load(b);
+      const max = (b.def as BuildingDef).bunker!;
+      label(b, `${n}/${max}`, n >= max ? '#9fff9f' : '#e8f6ff', true);
+    }
   }
 
   /** Each materialisation slot's rest as first seen: its start (tick) and end. The sim keeps only the end. */
