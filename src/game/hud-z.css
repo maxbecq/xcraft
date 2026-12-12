@@ -144,12 +144,12 @@
 
 /* ---------------------------------------------------------------- tooltip and the socle's weapon menu */
 
-:root body.z.z .cmd-tip { font: 13px/1.35 var(--lcd); letter-spacing: 0.04em; color: var(--g3); text-shadow: none; background: var(--zgrid), rgba(3, 11, 6, 0.95); border: 1.5px solid var(--g); border-radius: 0; }
+:root body.z.z .cmd-tip { font: 13px/1.35 var(--lcd); letter-spacing: 0.04em; color: var(--g3); text-shadow: none; background: var(--zgrid), rgba(3, 11, 6, 0.95); border: 1.5px solid var(--g); }
 :root body.z.z .cmd-tip b { font: 16px/1 var(--vt); font-weight: normal; letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); }
 :root body.z.z .cmd-tip kbd { font: 13px var(--vt); color: var(--g); }
 :root body.z.z .cmd-tip .need { color: var(--zamber); }
-:root body.z.z .cmd-menu { background: var(--zc-tl), var(--zc-tr), var(--zc-bl), var(--zc-br), var(--zgrid), var(--zfill); border: 1.5px solid var(--g); border-radius: 0; }
-:root body.z.z .cmd-menu-item { color: var(--g2); font-family: var(--lcd); border-color: var(--gdim); border-radius: 0; }
+:root body.z.z .cmd-menu { background: var(--zc-tl), var(--zc-tr), var(--zc-bl), var(--zc-br), var(--zgrid), var(--zfill); border: 1.5px solid var(--g); }
+:root body.z.z .cmd-menu-item { color: var(--g2); font-family: var(--lcd); border-color: var(--gdim); }
 :root body.z.z .cmd-menu-item.off { color: var(--zlock); }
 :root body.z.z .cmd-menu-item small { color: var(--g3); }
 :root body.z.z .hud-toast { font-family: var(--lcd); }
@@ -403,3 +403,6 @@
   /* Two costs in 48 px: smaller dot-matrix figures, or « ◆675 ⚡250 » lost its last ones. */
   :root body.z.z.mobile.mobile .hud-card.bubble .cmd small { font-size: 9px !important; }
 }
+
+/* The permanent abilities' halo: the LCD's phosphor, square (point 314). */
+:root body.z.z .cmd.passive { --halo: #4dff7e; --halo-in: 1px; }

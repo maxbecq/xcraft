@@ -491,3 +491,6 @@
 /* Options open on the phone: the buttons two a row (hud layout of style.css), their words tighter. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { padding: 8px 4px; font-size: 11px; letter-spacing: 0.06em; }
 :root body.isdaris.isdaris:not(.attract) .pause-options select { max-width: 100%; }
+
+/* The permanent abilities' halo: pale cyan round the circle (point 314). */
+:root body.isdaris.isdaris .cmd.passive { --halo: #8fe8ff; --halo-in: 1px; }

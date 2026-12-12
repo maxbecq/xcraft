@@ -182,3 +182,6 @@
   box-shadow: 0 0 0 3px var(--stone-flat), 0 0 0 4px var(--edge), 0 3px 10px rgba(0, 0, 0, 0.5) !important;
 }
 :root body.dieux.dieux.mobile .hud-panel > .deselect { background: var(--navy-key); border-color: var(--edge); color: var(--ivory); }
+
+/* The permanent abilities' halo: ivory gold on the navy key (point 314). */
+:root body.dieux.dieux .cmd.passive { --halo: #f6e3a4; --halo-in: 1px; }

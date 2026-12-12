@@ -86,6 +86,16 @@ body.touch .minimap { -webkit-touch-callout: none; -webkit-user-select: none; us
 .cmd.passive { border-width: 2px; padding: 1px; cursor: help; }
 /* An ability going on its own (autocast, the balancer 2026-11-22): a gold light running round the button, as Warcraft III does. */
 .cmd.autocast::after { content: ''; position: absolute; inset: -2px; padding: 2px; border-radius: inherit; pointer-events: none; background: conic-gradient(from var(--auto-turn, 0deg), #ffe08a 0 14%, transparent 14% 50%, #ffe08a 50% 64%, transparent 64%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: autocast-turn 2.4s linear infinite; }
+/* A permanent ability at work (point 314): a halo sweeps round the button's rim, from the inside, in a loop; a faint tail ending in a bright head. Each side sets
+   its light (--halo) and where the rim lies (--halo-in). */
+.cmd.passive { --halo: #ffe08a; --halo-in: 2px; }
+.cmd.passive::after {
+  content: ''; position: absolute; inset: var(--halo-in); padding: 2px; border-radius: inherit; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--auto-turn, 0deg), transparent 0 55%, color-mix(in srgb, var(--halo) 0%, transparent) 55%, var(--halo) 92%, transparent 92.5%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  filter: drop-shadow(0 0 2px var(--halo)); animation: autocast-turn 3.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .cmd.passive::after { animation: none; background: conic-gradient(from 0deg, transparent 0 55%, var(--halo) 92%, transparent 92.5%); opacity: 0.6; } }
 @property --auto-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes autocast-turn { to { --auto-turn: 360deg; } }
 .cmd kbd { position: absolute; z-index: 2; top: 2px; left: 4px; font: 700 11px var(--ui); color: var(--amber); }

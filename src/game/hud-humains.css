@@ -356,3 +356,7 @@
 :root body.humains.humains.mobile .hud-card.tree > .tree-head::before {
   background: #0b1217 url('/hud/humains/console-fond.png') center bottom / auto 115% no-repeat;
 }
+
+/* The permanent abilities' halo: brass, inside the frame's rim (point 314). */
+:root body.humains.humains .cmd.passive { --halo: #f2c66d; --halo-in: 3px; }
+:root body.humains.humains .cmd.passive::after { border-radius: 9px; } /* the frame's cut corners */
