@@ -4,6 +4,7 @@ import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, ty
 import { type Command, cdOf, type Entity, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
+import { HUMAINS_GLYPHS } from './glyphs-camps';
 import type { Hud } from './hud';
 import { aboardTiles, insideLabel, restShare, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
@@ -601,7 +602,10 @@ function onlyOwn(h: Hud): boolean {
 
 /** A command's picture: what it makes, its weapon, its order's pictogram (the player's side's) or its research's. */
 export function picture(h: Hud, b: Button): string {
-  const glyph = GLYPHS[(b.ability ?? b.type ?? '').replace(/\d+$/, '')];
+  const key = (b.ability ?? b.type ?? '').replace(/\d+$/, '');
+  const glyph = GLYPHS[key];
+  // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
+  if (!b.icon && !b.weapon && !b.cmd && key in HUMAINS_GLYPHS && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
   return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${h.world.players[h.player].faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
 }
 
