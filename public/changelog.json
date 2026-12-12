@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.9.268",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Mobile",
+        "lines": [
+          "La barre de commande reste affichée après un ordre de déplacement, d’attaque ou de construction.",
+          "Mine : fiche compacte, les mineurs ne remplissent plus la barre du bas.",
+          "Boutons de droite descendus hors de la courbure de l’écran ; bout droit de la barre du haut fini."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Une unité qui entre dans un bâtiment sort de la sélection."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.267",
     "date": "2026-12-12",
     "sections": [
