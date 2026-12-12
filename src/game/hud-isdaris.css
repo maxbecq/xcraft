@@ -103,7 +103,7 @@
 
 @media (min-width: 900px) and (min-height: 561px) {
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) {
-    --isd-l: 292px; --isd-r: clamp(330px, calc(26.2 * var(--vw)), 438px); --isd-cf: 40px; --isd-disque: 214px; /* the map larger since 12/12 (point 294) */
+    --isd-l: 334px; --isd-r: clamp(330px, calc(26.2 * var(--vw)), 438px); --isd-cf: 40px; --isd-disque: 256px; /* the map larger since 12/12 (point 294) */
     --isd-c: min(660px, calc(100% - var(--isd-l) - var(--isd-r) - 48px));
     --isd-cg: calc(var(--isd-l) + (100% - var(--isd-l) - var(--isd-r) - var(--isd-c)) / 2);
   }
@@ -112,7 +112,7 @@
     background: none; border: 0; box-shadow: none;
     /* Cut along the buttresses' slanted outer sides (contrefort-*.svg: 23 of 40 wide at the top, 38 at the base). */
     --isd-haut: calc(var(--isd-cf) * 17 / 40); --isd-pied: calc(var(--isd-cf) * 2 / 40);
-    clip-path: polygon(0 -80px, var(--isd-l) -80px, var(--isd-l) 0, calc(var(--isd-l) - var(--isd-haut)) 0, calc(var(--isd-l) - var(--isd-pied)) 100%,
+    clip-path: polygon(0 -124px, var(--isd-l) -124px, var(--isd-l) 0, calc(var(--isd-l) - var(--isd-haut)) 0, calc(var(--isd-l) - var(--isd-pied)) 100%,
       calc(var(--isd-cg) + var(--isd-pied)) 100%, calc(var(--isd-cg) + var(--isd-haut)) 0, var(--isd-cg) 0, var(--isd-cg) -80px,
       calc(var(--isd-cg) + var(--isd-c)) -80px, calc(var(--isd-cg) + var(--isd-c)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-haut)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-pied)) 100%,
       calc(100% - var(--isd-r) + var(--isd-pied)) 100%, calc(100% - var(--isd-r) + var(--isd-haut)) 0, calc(100% - var(--isd-r)) 0, calc(100% - var(--isd-r)) -80px,
@@ -128,7 +128,7 @@
   /* Smoked glass, its marble veins in it, the buttresses on the inner sides. */
   /* The map's pane taller than the console (12/12, point 294): it rises over the view to hold the larger disc. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot {
-    grid-column: 1; padding: 0 var(--isd-cf) 0 0; margin-top: -48px; height: calc(100% + 48px);
+    grid-column: 1; padding: 0 var(--isd-cf) 0 0; margin-top: -90px; height: calc(100% + 90px);
     background: url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-cf) 100% no-repeat,
       var(--isd-voile), url('/hud/isdaris/marbre.png') 40px 30px / 960px 480px repeat, var(--isd-fume);
   }

@@ -86,17 +86,19 @@
 
 /* ---------------------------------------------------------------- computers: the wheel round the minimap */
 @media (min-height: 561px) and (min-width: 821px) {
-  /* The wheel larger since 12/12 (point 294: « elle est petite »): the map 244 px, rising higher over the view. */
-  :root body.dieux.dieux:not(.mobile) { --wl: 302px; }
-  :root body.dieux.dieux:not(.mobile) .console { grid-template-columns: 280px minmax(260px, 1fr) 290px; }
+  /* The wheel larger since 12/12 (point 294): the map 256 px as the Z one, rising higher over the view, the console's
+     cut raised above it (style.css stops at 80 px). */
+  :root body.dieux.dieux:not(.mobile) { --wl: 314px; }
+  :root body.dieux.dieux:not(.mobile) .console { grid-template-columns: 292px minmax(260px, 1fr) 290px; }
+  :root body.dieux.dieux:not(.mobile, .alt) .console { clip-path: polygon(0 -130px, var(--wl) -130px, var(--wl) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) -80px, 100% -80px, 100% 100%, 0 100%); }
   :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot {
-    z-index: 0; overflow: visible; translate: 0 -70px; background: none; border: 0; border-radius: 50%; box-shadow: none;
+    z-index: 0; overflow: visible; translate: 0 -104px; background: none; border: 0; border-radius: 50%; box-shadow: none;
   }
   :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot::before {
-    content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 292px; height: 292px; translate: -50% -50%;
+    content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 306px; height: 306px; translate: -50% -50%;
     background: url('/hud/dieux/anneau-carte.svg') 0 0 / 100% 100% no-repeat; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5)); pointer-events: none;
   }
-  :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot > .minimap { width: 244px; height: 244px; clip-path: circle(50%); }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot > .minimap { width: 256px; height: 256px; clip-path: circle(50%); }
 
   /* The top tabs: MENU in the top left corner, the counters in the top right one, each with a slanted inner end. */
   :root body.dieux.dieux:not(.mobile) .tools .tool[data-t="menu"] {
