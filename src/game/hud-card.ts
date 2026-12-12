@@ -482,7 +482,7 @@ function folded(h: Hud, b: Entity, list: Button[], pics: { unit: string; researc
   if (open === 'research') return [...list.filter(research), back];
   const rest = list.filter((x) => !unit(x) && !research(x));
   const sub = (kind: 'units' | 'research') => () => (h.subMenu = { sel: h.selKey, kind });
-  const lead: Button[] = [{ label: 'Unités', icon: pics.unit, key: 'U', action: sub('units') }];
+  const lead: Button[] = [{ label: 'Unités', cmd: 'unites', key: 'U', action: sub('units') }];
   if (list.some(research)) lead.push({ label: 'Recherches', type: pics.research, key: 'R', action: sub('research') });
   return [...lead, ...rest];
 }
