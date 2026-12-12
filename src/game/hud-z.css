@@ -258,6 +258,11 @@
 :root body.z.z .cmd svg { color: var(--g); filter: drop-shadow(0 0 2px rgba(77, 255, 126, 0.7)); }
 /* The units' and buildings' pictures (renders, darker than the pictograms): lifted before the phosphor, so they read. */
 :root body.z.z .cmd img:not(.ico-cmd) { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)) !important; }
+/* …and larger, filling the cell as the gods' do (12/12: « leur taille peut encore être augmentée »); the cell clips it. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon:has(> img[data-icon]) { padding: 0; }
+  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: calc(var(--fit, 1) * 1.25); }
+}
 :root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--g2); text-shadow: var(--glow); }
 /* The key's letter at the cell's bottom left, bare (the user 12/12, point 288: the corner reads better, the brackets
    only took room). */
