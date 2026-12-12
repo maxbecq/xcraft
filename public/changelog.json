@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.266",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Mobile",
+        "lines": [
+          "Barre de commande en bas, à la place du menu flottant, dans tous les camps ; bouton Construire plus compact.",
+          "Prix des boutons dans la bulle d’aide (appui long) ; liste de production ouverte par son bouton.",
+          "Fiche d’information étroite et complète, sans croix ; minicarte au même rendu que sur ordinateur."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Chat : commandes /a, /all et /help, mode par défaut réglable.",
+          "Cadenas plus lisible ; barre du haut à emplacements fixes ; compte des drones seulement sur le bâtiment sélectionné.",
+          "Isdaris : icône générique pour le menu des unités, console du bas aux bords nettoyés."
+        ]
+      },
+      {
+        "title": "Effets",
+        "lines": [
+          "L’échafaudage d’un bâtiment détruit en construction s’écroule avec lui ; la mine alchimique apparaît après le largage.",
+          "Bouclier du Drone protecteur moins éblouissant."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.265",
     "date": "2026-12-12",
     "sections": [
