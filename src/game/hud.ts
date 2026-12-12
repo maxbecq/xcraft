@@ -118,6 +118,8 @@ export class Hud {
   readonly tip = el('div', 'cmd-tip');
   /** The button whose tooltip a long press left open (touch screens): kept until a touch elsewhere, over the card's rebuilds. */
   tipPinned: HTMLElement | null = null;
+  /** The command the cursor rests on (desktop): its tooltip is put back when a click rebuilds the card. */
+  tipHover: HTMLElement | null = null;
   /** Option « Replier les panneaux » (touch screens): the sheet and the commands slide down this long after the last
    * touch on them, a new selection or a command; the tab left at the bottom brings them back. */
   readonly tab = el('button', 'console-tab');
@@ -251,12 +253,13 @@ export class Hud {
       root.addEventListener('pointerover', (e) => {
         const el = (e.target as HTMLElement).closest<HTMLElement>(sel);
         if (!el || e.pointerType === 'touch') return;
-        if (root === this.card) showTip(this, el);
+        if (root === this.card) showTip(this, el), (this.tipHover = this.tip.hidden ? null : el);
         else altProdTip(this, el);
       });
       root.addEventListener('pointerout', (e) => {
         if ((e.relatedTarget as HTMLElement | null)?.closest(sel) === (e.target as HTMLElement).closest(sel)) return;
         this.tip.hidden = true;
+        this.tipHover = null;
       });
     }
     this.menu.hidden = true;

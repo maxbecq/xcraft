@@ -508,6 +508,7 @@ export function updateCard(h: Hud): void {
       return `<button class="cmd-menu-item${off}" data-wkey="${b.key}" title="${b.reason ?? b.label}"><kbd>${b.key}</kbd>${weaponIcon(b.weapon)}<span>${b.label}</span>${cost}</button>`;
     })
     .join('');
+  const hover = !h.tip.hidden ? h.tipHover : null;
   const pinned = h.tipPinned && !h.tip.hidden ? h.tipPinned : null;
   h.tipPinned = null;
   h.tip.hidden = true; // its button may be gone
@@ -521,6 +522,12 @@ export function updateCard(h: Hud): void {
   // A help panel opened by a long press stays over the rebuilt card, on the same command if it is still there.
   const again = pinned && samePlace(h, pinned);
   if (again) showTip(h, again), (h.tipPinned = h.tip.hidden ? null : again);
+  // A click that rebuilds the card must not take the tooltip of the command under the cursor (point 282).
+  else if (hover && !pinned) {
+    const same = samePlace(h, hover);
+    if (same) showTip(h, same), (h.tipHover = h.tip.hidden ? null : same);
+    else h.tipHover = null;
+  }
 }
 
 /** The button standing, after a rebuild, where `old` stood: same key (or weapon key) and label. */
