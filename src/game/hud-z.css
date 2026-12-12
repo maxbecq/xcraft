@@ -284,6 +284,12 @@
   background: radial-gradient(circle at calc(100% - 9px) 50%, #fff 0 1.5px, #ffd0b8 3px, rgba(255, 95, 38, 0.6) 5px, transparent 8px), radial-gradient(ellipse at 50% 50%, rgba(255, 95, 38, 0.45), transparent 80%), var(--zcap);
 }
 
+/* The menu key hangs from the screen's top edge (the user 12/12, point 285: « collé à la bordure haute »): no gap above
+   it, its top square, its foot rounded. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.z.z:not(.mobile, .alt) .tools .tool[data-t="menu"] { top: 0; border-top: 0; border-radius: 0 0 5px 5px; }
+}
+
 /* ---------------------------------------------------------------- a poor transmission */
 /* The Déphasage I21's glitches, on the console's LED displays only (the user 07/12; hud-z-glitch.ts plays the bugs):
    the unit's sheet and, since the command card is a screen again (12/12), its cells; never the frames, the tabs or the
