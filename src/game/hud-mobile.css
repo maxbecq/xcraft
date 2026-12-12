@@ -222,11 +222,12 @@
 :root body.mobile.mobile .hud-card .cmd[aria-label="Construire"] img { width: 36px; height: 36px; }
 @media (orientation: landscape) {
   :root body.mobile.mobile .console > .hud-card:not(.bubble, .tree) {
-    left: calc(8px + 200px + 8px + var(--inset-l)) !important; right: calc(8px + 46px + 6px + 112px + 6px + var(--inset-r)) !important;
+    /* The bar runs along the bottom from the minimap to the quick actions' column. */
+    left: calc(8px + 108px + 8px + var(--inset-l)) !important; right: calc(8px + 46px + 8px + var(--inset-r)) !important;
     bottom: calc(8px + env(safe-area-inset-bottom)) !important;
   }
   :root body.mobile.mobile.gaucher .console > .hud-card:not(.bubble, .tree) {
-    left: calc(8px + 46px + 6px + 112px + 6px + var(--inset-l)) !important; right: calc(8px + 200px + 8px + var(--inset-r)) !important;
+    left: calc(8px + 46px + 8px + var(--inset-l)) !important; right: calc(8px + 108px + 8px + var(--inset-r)) !important;
   }
   :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd { width: 46px; height: 46px; }
   :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd img { width: 36px; height: 36px; }
@@ -354,3 +355,20 @@
 :root body.mobile.mobile .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.8; }
 :root body.mobile.mobile .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.85; }
 :root body.mobile.mobile .hud-card.tree > svg.links path.any { stroke: #ffd98a; stroke-dasharray: 1.5 4; stroke-linecap: round; opacity: 0.9; }
+
+/* ---------------------------------------------------------------- the bar at the bottom (backlog 327-329, 12/12)
+   A building's commands no longer float in a bubble over it: they stand in the same bar as a unit's, the groups run on in
+   one row (their headings left to the tooltip), what is inside a building after them. The price of a command is left to the
+   tooltip (a long press), as on a computer; the button greys when it cannot be paid. */
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group, :root body.mobile.mobile .hud-card:not(.tree) .cmd-group > div { display: contents; }
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group:not(.aboard) > em { display: none; }
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard > em { flex: 1 0 100%; order: 5; font: 700 12px var(--ui); font-style: normal; color: var(--amber); }
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard .tile { order: 6; }
+:root body.mobile.mobile :is(.hud-card:not(.tree) .cmd, .prod-kind .make) small { display: none !important; }
+/* The sheet says more: the health in figures and the fighting stats, in small type. */
+:root body.mobile.mobile .hud-panel :is(.hpnum, .stats) { display: block !important; font-size: 12px !important; line-height: 1.25; }
+:root body.mobile.mobile .hud-panel .stats { display: flex !important; flex-wrap: wrap; gap: 0 8px; opacity: 0.9; }
+/* On its side the column's picture is smaller, so the name and the figures under it stay whole. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile .console > .hud-panel .portrait { width: 64px !important; height: 64px !important; margin: 0 auto 4px !important; }
+}

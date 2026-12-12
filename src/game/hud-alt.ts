@@ -9,11 +9,9 @@ import { Vector3 } from 'three';
 import type { BuildingDef } from '../data';
 import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
-import type { Entity } from '../sim/world';
 import type { Hud } from './hud';
 import { uiScale } from '../access';
 import { bubbleOf } from './hud-card';
-import { bubbleSpot, type Rect } from './mobile';
 
 /** Room kept clear around the bubble: the top bar above, the queues' column at the left, the sheet at the right
  * (style.css: 16 px from the edges, 230 and 200 px wide), the bottom edge. */
@@ -92,11 +90,11 @@ export function updateAlt(h: Hud): void {
   altPicks = h.input.picks;
   altHarvests = h.input.harvests;
   const b = bubbleOf(h);
-  h.card.classList.toggle('bubble', !!b);
+  // A touch screen has no bubble: a building's commands stand in the bar at the bottom, as a unit's (backlog 327).
+  h.card.classList.toggle('bubble', !!b && !h.mobile);
   if (!tail) (tail = document.createElement('div')), (tail.className = 'bubble-tail'), document.body.append(tail);
-  tail.hidden = !b;
-  if (!b) return void (glidedFor = '');
-  if (h.mobile) return touchBubble(h, b, tail);
+  tail.hidden = !b || h.mobile;
+  if (!b || h.mobile) return;
   const size = (b.def as BuildingDef).size;
   const x = b.x / FP;
   const z = b.y / FP;
@@ -122,39 +120,6 @@ export function updateAlt(h: Hud): void {
   // Between the bubble and the building (kept on the bubble when the building is off to the side).
   tail.style.left = `${Math.round(Math.min(bx + w / 2 - 16, Math.max(bx - w / 2 + 16, s.x)))}px`;
   tail.style.top = `${below ? by - 10 : by - 1}px`;
-}
-
-/** The selection the view last slid down for: once per bubble opened. */
-let glidedFor = '';
-
-/**
- * The touch interface's bubble (DECISIONS.md 2): always above the building, 16 px over its model, kept between the
- * info panel (or the edge) and the quick actions at that height; no room above, the view slides down just enough,
- * once, as it opens.
- */
-function touchBubble(h: Hud, b: Entity, tail: HTMLElement): void {
-  const size = (b.def as BuildingDef).size;
-  const x = b.x / FP;
-  const z = b.y / FP;
-  const top = h.top(b.id, b.buildLeft === 0) ?? heightAt(h.map, x, z) + 1.2 + size * 0.45;
-  const s = h.input.toScreen(at.set(x, top, z));
-  const k = uiScale();
-  const { width: w, height: hh } = h.card.getBoundingClientRect();
-  const bar = document.querySelector('.hud-bar')?.getBoundingClientRect().bottom ?? 0;
-  const keepOut: Rect[] = [...document.querySelectorAll<HTMLElement>('.tools, .prod-panel, .console > .hud-panel, .console > .map-slot')]
-    // Shown by its boxes, not offsetParent (null for the fixed quick actions, which the bubble then covered); not what is
-    // there but unseen (the production column, hidden under an upright bubble by hud-mobile.css).
-    .filter((e) => !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')
-    .map((e) => e.getBoundingClientRect());
-  const spot = bubbleSpot(s.x, s.y, w, hh, { width: innerWidth, top: bar + 6, edge: EDGE }, keepOut);
-  if (spot.glide > 0 && glidedFor !== h.selKey) h.glide(spot.glide);
-  glidedFor = h.selKey;
-  h.card.classList.remove('below');
-  tail.classList.remove('below');
-  h.card.style.setProperty('--bx', `${spot.x / k}px`);
-  h.card.style.setProperty('--by', `${spot.y / k}px`);
-  tail.style.left = `${Math.round(Math.min(spot.x + w / 2 - 16, Math.max(spot.x - w / 2 + 16, s.x)))}px`;
-  tail.style.top = `${spot.y - 1}px`;
 }
 
 /** The option turned off: the card back in the console, the point gone. */
