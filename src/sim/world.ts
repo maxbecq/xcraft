@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -548,6 +548,19 @@ export class World {
       this.cones--;
     }
     this.entities.delete(e.id);
+    // An extension's module gone (12/12, provisional): its building loses the extension, or its research if the module
+    // was still rising (nothing paid back). The building gone: its modules with it.
+    const ext = (e.def as BuildingDef).moduleOf;
+    const host = ext ? this.entities.get(e.host) : undefined;
+    if (host && ext) {
+      host.exts = host.exts.filter((x) => x !== ext);
+      const i = host.queue.indexOf(ext);
+      if (i >= 0) {
+        host.queue.splice(i, 1);
+        host.kits.splice(i, 1);
+        if (i === 0) this.next(host);
+      }
+    } else if (MODULES[e.type]) for (const m of [...this.entities.values()]) if (m.host === e.id && (m.def as BuildingDef).moduleOf) this.remove(m);
     // A Portail gone (réponse de l'équilibreur, 06/12, question 27): the one bound to it may bind itself again.
     if (e.type === 'portail') for (const o of this.entities.values()) if (o.portalLink === e.id) o.portalLink = 0;
     this.unlist();
@@ -965,7 +978,7 @@ export class World {
     const up = DEFS[type];
     if (up?.kind !== 'upgrade' || up.faction !== this.players[player].faction) return false;
     if (up.host) {
-      const free = (b: Entity) => b.type === up.host && b.buildLeft === 0 && !b.exts.includes(type) && !b.queue.includes(type);
+      const free = (b: Entity) => b.type === up.host && b.buildLeft === 0 && !b.exts.includes(type) && !b.queue.includes(type) && this.moduleRoom(b, type);
       return at ? at.owner === player && free(at) : [...this.entities.values()].some((b) => b.owner === player && free(b));
     }
     let level = this.level(player, up.line);

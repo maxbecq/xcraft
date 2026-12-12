@@ -241,6 +241,9 @@ export interface BuildingDef {
   requiresAny?: { of: string[]; count: number };
   /** Not placed by workers: only reached by turning another building into it. */
   morphOnly?: boolean;
+  /** An Isdaris extension's module (the extension's key): a building of its own beside its host, raised by the
+   * extension's research, with its own hit points; gone, its host loses the extension (the user, 12/12). */
+  moduleOf?: string;
   /** Upgrades researched here (keys of DEFS, kind 'upgrade'), through the production queue. */
   researches?: string[];
   /** Active ability (key of ABILITIES), aimed at a point of the map. */
@@ -275,6 +278,8 @@ export interface UpgradeDef {
    * lost with it; what it unlocks there (units, research, a power) is that building's only.
    */
   host?: string;
+  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES). */
+  module?: { type: string; at: [number, number] };
 }
 
 /**
@@ -739,6 +744,12 @@ const BASE: Record<string, object> = {
   /** Redéploiement: an Orbe plasma on the move; it does not shoot until set down again. */
   // Équilibreur 26/11: once materialised, the Orbe plasma floats, always free to move at 0.2, and keeps its Redéploiement.
   orbemob: { kind: 'unit', name: 'Orbe plasma', radius: 0.9, mechanical: true, ability: 'redeploiement', passives: ['detecteurorbe'], faction: 'isdaris', hotkey: 'B' },
+  // The Psycho-assembleur's extensions as modules (the user, 12/12, as a Barracks' add-ons): buildings of their own on
+  // their slab against it, where their board puts them (xcraft-revues/isdaris/psycho-assembleur-extensions). Their
+  // figures: below (MODULES), from the extension's and the host's; provisional, the balancer's to set.
+  modassembleur: { kind: 'building', name: 'Assembleur inférieur', size: 2, warp: true, morphOnly: true, moduleOf: 'assembleur', faction: 'isdaris', hotkey: '' },
+  modbalise: { kind: 'building', name: 'Balise', size: 1, warp: true, morphOnly: true, moduleOf: 'balise', faction: 'isdaris', hotkey: '' },
+  modtotem: { kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '' },
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
     kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['droneprotecteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
@@ -783,9 +794,9 @@ const BASE: Record<string, object> = {
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
   silence: isd('Silence des ions', 'I', "Les Druides empêchent l'usage des capacités dans une zone.", { laboratoire: 1 }),
   archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}.`, { laboratoire: 1 }), // équilibreur 01/12
-  assembleur: extension('Assembleur inférieur', 'A', 'Véhicules terrestres : Porte-disques, Baliste plasma.', 'nanoassembleur'),
-  balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur'),
-  totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur'),
+  assembleur: extension('Assembleur inférieur', 'A', 'Véhicules terrestres : Porte-disques, Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
+  balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 0] }),
+  totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur', { type: 'modtotem', at: [2, -1] }),
   ...upgrades('assembleuratk', 'Attaque assembleur', 'K', { totem: 1 }, 'isdaris'),
   ...upgrades('assembleurarmor', 'Blindage assembleur', 'J', { totem: 1 }, 'isdaris'),
   teleportation: isd('Téléportation', 'P', 'Le Voyageur téléporte un groupe auprès d\'un bâtiment ami.', { totem: 1 }),
@@ -1020,8 +1031,8 @@ function tier(line: string, socle: string, level: number, hotkey: string): objec
 }
 
 /** An Isdaris extension (notice): built onto one major building of `host`'s type, its own; unlocks units, research or a power there. */
-function extension(name: string, hotkey: string, effect: string, host: string): object {
-  return { ...research(`Extension : ${name}`, hotkey, effect, undefined, 'isdaris'), host };
+function extension(name: string, hotkey: string, effect: string, host: string, module?: UpgradeDef['module']): object {
+  return { ...research(`Extension : ${name}`, hotkey, effect, undefined, 'isdaris'), host, module };
 }
 /** An Isdaris research (notice). */
 function isd(name: string, hotkey: string, effect: string, requires?: Record<string, number>): object {
@@ -1141,6 +1152,18 @@ for (const [type, d] of Object.entries(DEFS)) {
   const R = BALANCE.rules.bioRegen as Record<string, number | string[]>;
   const u = d as UnitDef;
   if (d.kind === 'unit' && !u.mechanical && u.regen === undefined && typeof R[u.faction] === 'number' && !(R.not as string[]).includes(type)) u.regen = R[u.faction] as number;
+}
+/** The modules a building's extensions raise beside it, by the building's type: [extension, module, tiles from its first tile]. */
+export const MODULES: Record<string, [string, string, [number, number]][]> = {};
+// A module's figures (provisional, 12/12; the balancer's to set): the hit points and shield an extension added to its
+// host until then (rules.upgrades.extension), now its own; its host's class, armour and sight; no cost of its own (the
+// extension's), raised in the extension's time.
+for (const [ext, d] of Object.entries(DEFS)) {
+  const up = d as UpgradeDef;
+  if (d.kind !== 'upgrade' || !up.module || !up.host) continue;
+  const host = DEFS[up.host] as BuildingDef;
+  Object.assign(DEFS[up.module.type], { cls: host.cls, hp: BALANCE.rules.upgrades.extension.hp, shield: BALANCE.rules.upgrades.extension.shield, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
+  (MODULES[up.host] ??= []).push([ext, up.module.type, up.module.at]);
 }
 // Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.
 for (const t of ['pod', 'plateforme', 'tourelle']) (DEFS[t] as BuildingDef).power = BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS[t] as BuildingDef).size / 2 : 0);

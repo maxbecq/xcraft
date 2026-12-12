@@ -13,7 +13,7 @@ import {
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -4083,7 +4083,8 @@ export class EntityRenderer {
    * one from another). Render only; no model of their own yet.
    */
   private extensionMarks(v: View, e: Entity): void {
-    const marked = e.exts.filter((type) => !v.extParts?.some((p) => p.type === type));
+    // not one with a module: a building of its own beside this one
+    const marked = e.exts.filter((type) => !v.extParts?.some((p) => p.type === type) && !(DEFS[type] as UpgradeDef).module);
     if ((v.extMarks?.length ?? 0) === marked.length) return;
     for (const m of v.extMarks ?? []) {
       m.removeFromParent();
