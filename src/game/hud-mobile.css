@@ -422,3 +422,8 @@
 @media (orientation: landscape) {
   :root body.z.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .name { font-size: 11px !important; letter-spacing: -0.06em !important; }
 }
+/* Isdaris on its side: its top bar is taller, so the quick actions start under it and are 36 px, all of them in view. */
+@media (orientation: landscape) {
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { top: calc(76px + env(safe-area-inset-top)) !important; gap: 3px !important; max-height: calc(100 * var(--vh) - 76px - 8px - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool:not([data-t="menu"]), .chip) { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+}
