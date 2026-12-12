@@ -3,6 +3,9 @@
 // must be modelled in the building's own frame; its parts take the game model's root transform (fable.mjs's scale and
 // centring) and its materials of the same name (marbre).
 // Usage: node tools/meshy/graft-ext.mjs <blender export.glb> <public/models/type-meshy.glb>
+// Graft onto the model without extensions (git show origin/main:public/models/type-meshy.glb): the parts a new graft
+// replaces leave their meshes and textures behind in the file.
+// Its textures are copied as they are: turn them to WebP first (npx @gltf-transform/cli webp export.glb small.glb).
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -21,8 +24,14 @@ const exts = from.listScenes()[0].listChildren().filter((n) => n.getName().start
 if (!exts.length) throw new Error(`no ext_* node in ${src}`);
 const buffer = doc.getRoot().listBuffers()[0];
 const copy = (a) => a && doc.createAccessor(a.getName(), buffer).setType(a.getType()).setArray(a.getArray().slice());
-// A material of the building's by its name (marbre), else a plain copy: colour, light, roughness (no texture).
-const material = (m) => own.get(m.getName()) ?? own.set(m.getName(), doc.createMaterial(m.getName()).setBaseColorFactor(m.getBaseColorFactor()).setEmissiveFactor(m.getEmissiveFactor()).setRoughnessFactor(m.getRoughnessFactor()).setMetallicFactor(m.getMetallicFactor())).get(m.getName());
+// A material of the building's by its name (marbre), else a copy: colour, light, roughness, and its painted textures
+// (colour and light: the extensions' painted atlas, `assembleur_ext_peint`).
+const texture = (t) => t && doc.createTexture(t.getName()).setImage(t.getImage()).setMimeType(t.getMimeType());
+const material = (m) =>
+  own.get(m.getName()) ??
+  own
+    .set(m.getName(), doc.createMaterial(m.getName()).setBaseColorFactor(m.getBaseColorFactor()).setEmissiveFactor(m.getEmissiveFactor()).setRoughnessFactor(m.getRoughnessFactor()).setMetallicFactor(m.getMetallicFactor()).setDoubleSided(m.getDoubleSided()).setBaseColorTexture(texture(m.getBaseColorTexture())).setEmissiveTexture(texture(m.getEmissiveTexture())))
+    .get(m.getName());
 const graft = (n) => {
   const node = doc.createNode(n.getName()).setTranslation(n.getTranslation()).setRotation(n.getRotation()).setScale(n.getScale());
   if (n.getMesh()) {
