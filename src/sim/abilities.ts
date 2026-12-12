@@ -584,8 +584,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'tempete') {
     this.storms.push({ owner: e.owner, x, y, r: toFp(ab.radius!), until: this.tick + ticks(ab.duration) });
   } else if (name === 'pluiedefeu') {
-    // Équilibreur 26/11 (Warcraft III's Rain of Fire): seen at once, nothing for 2 s, then 3, 4 or 5 waves 3.5, 3 or
-    // 2.5 s apart by Apollon's level, each XC's damage, friend and foe, buildings at a share of it (World.rains).
+    // Équilibreur 26/11 (Warcraft III's Rain of Fire): seen at once, nothing for 2 s, then 3, 4 or 5 waves 2.5, 2 or
+    // 1.5 s apart by Apollon's level, each XC's damage, friend and foe, buildings at a share of it (World.rains).
     this.rains.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, hits: ab.max!, next: this.tick + ticks(2), gap: ticks(ab.duration) });
   } else if (name === 'teleportgaia') {
     const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];

@@ -24,7 +24,7 @@ describe('Dieux, by XC.doc 2008', () => {
     // Équilibreur 26/11: XC's 20, 25 and 35 a wave, 3, 4 or 5 waves 3.5, 3 or 2.5 s apart, on 2, 2.5 or 3; from 7, 8 or 9
     // since the équilibreur's 05/12 (+1 of reach a level for Apollon's spells).
     expect([1, 2, 3].map((l) => spell('pluiedefeu', l).damage)).toEqual([20, 25, 35]);
-    expect([1, 2, 3].map((l) => [spell('pluiedefeu', l).max, spell('pluiedefeu', l).duration, spell('pluiedefeu', l).radius, spell('pluiedefeu', l).range])).toEqual([[3, 3.5, 2, 7], [4, 3, 2.5, 8], [5, 2.5, 3, 9]]);
+    expect([1, 2, 3].map((l) => [spell('pluiedefeu', l).max, spell('pluiedefeu', l).duration, spell('pluiedefeu', l).radius, spell('pluiedefeu', l).range])).toEqual([[3, 2.5, 2, 7], [4, 2, 2.5, 8], [5, 1.5, 3, 9]]);
   });
 
   it('the units: Drake, Walkyrie, Titan', () => {

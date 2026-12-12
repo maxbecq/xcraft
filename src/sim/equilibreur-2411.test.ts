@@ -433,7 +433,7 @@ describe('revue Codex du 26/11', () => {
 });
 
 describe('équilibreur, réponses du 26/11', () => {
-  it('Pluie de feu: nothing for 2 s, then waves of XC damage, 3 at level 1, 3.5 s apart', () => {
+  it('Pluie de feu: nothing for 2 s, then waves of XC damage, 3 at level 1, 2.5 s apart', () => {
     noRegen();
     const w = createMatch(['dieux', 'humains']);
     const apollon = Object.assign(w.spawn('apollon', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
@@ -445,7 +445,7 @@ describe('équilibreur, réponses du 26/11', () => {
     expect(foe.hp).toBe(1000);
     run(w, 0.2);
     expect(1000 - foe.hp).toBe(blow);
-    run(w, 3.5);
+    run(w, 2.5);
     expect(1000 - foe.hp).toBe(2 * blow);
     run(w, 10);
     expect(1000 - foe.hp).toBe(3 * blow);
