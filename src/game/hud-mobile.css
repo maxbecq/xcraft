@@ -17,7 +17,7 @@
 }
 :root body.mobile.mobile .console::before, :root body.mobile.mobile .console::after { display: none !important; }
 :root body.mobile.mobile .console > * { pointer-events: auto; }
-:root body.mobile.mobile :is(.console-tab, .chip.prod-toggle, .prod-panel .prod-close) { display: none !important; }
+:root body.mobile.mobile :is(.console-tab, .prod-panel .prod-close) { display: none !important; }
 
 /* The top bar's counts against the right edge (the auto margin, not flex-end, so a count too long is cut on the right,
    never slid off the left). On its side the quick actions' column starts at the top right: the counts stop short of it. */
@@ -222,11 +222,12 @@
 :root body.mobile.mobile .hud-card .cmd[aria-label="Construire"] img { width: 36px; height: 36px; }
 @media (orientation: landscape) {
   :root body.mobile.mobile .console > .hud-card:not(.bubble, .tree) {
-    left: calc(8px + 200px + 8px + var(--inset-l)) !important; right: calc(8px + 46px + 6px + 112px + 6px + var(--inset-r)) !important;
+    /* The bar runs along the bottom from the minimap to the quick actions' column. */
+    left: calc(8px + 108px + 8px + var(--inset-l)) !important; right: calc(8px + 46px + 8px + var(--inset-r)) !important;
     bottom: calc(8px + env(safe-area-inset-bottom)) !important;
   }
   :root body.mobile.mobile.gaucher .console > .hud-card:not(.bubble, .tree) {
-    left: calc(8px + 46px + 6px + 112px + 6px + var(--inset-l)) !important; right: calc(8px + 200px + 8px + var(--inset-r)) !important;
+    left: calc(8px + 46px + 8px + var(--inset-l)) !important; right: calc(8px + 108px + 8px + var(--inset-r)) !important;
   }
   :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd { width: 46px; height: 46px; }
   :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd img { width: 36px; height: 36px; }
@@ -354,3 +355,81 @@
 :root body.mobile.mobile .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.8; }
 :root body.mobile.mobile .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.85; }
 :root body.mobile.mobile .hud-card.tree > svg.links path.any { stroke: #ffd98a; stroke-dasharray: 1.5 4; stroke-linecap: round; opacity: 0.9; }
+
+/* ---------------------------------------------------------------- the bar at the bottom (backlog 327-329, 12/12)
+   A building's commands no longer float in a bubble over it: they stand in the same bar as a unit's, the groups run on in
+   one row (their headings left to the tooltip), what is inside a building after them. The price of a command is left to the
+   tooltip (a long press), as on a computer; the button greys when it cannot be paid. */
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group, :root body.mobile.mobile .hud-card:not(.tree) .cmd-group > div { display: contents; }
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group:not(.aboard) > em { display: none; }
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard > em { flex: 1 0 100%; order: 5; font: 700 12px var(--ui); font-style: normal; color: var(--amber); }
+:root body.mobile.mobile .hud-card:not(.tree) .cmd-group.aboard .tile { order: 6; }
+:root body.mobile.mobile :is(.hud-card:not(.tree) .cmd, .prod-kind .make) small { display: none !important; }
+/* The sheet says more: the health in figures and the fighting stats, in small type. */
+:root body.mobile.mobile .hud-panel :is(.hpnum, .stats) { display: block !important; font-size: 12px !important; line-height: 1.25; }
+:root body.mobile.mobile .hud-panel .stats { display: flex !important; flex-wrap: wrap; gap: 0 8px; opacity: 0.9; }
+/* On its side the column's picture is smaller, so the name and the figures under it stay whole. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile .console > .hud-panel .portrait { width: 64px !important; height: 64px !important; margin: 0 auto 4px !important; }
+}
+
+/* The production column is closed at first and opens by its button in the quick actions column (backlog 330). */
+:root body.mobile.mobile .tools .chip.prod-toggle:not([hidden]) { display: inline-flex !important; }
+:root body.mobile.mobile .tools .chip.prod-toggle b { display: none; }
+:root body.mobile.mobile .prod-panel[hidden] { display: none !important; }
+/* On its side the info sheet is a narrower column (150 px), its picture over the name and figures. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile .console > .hud-panel { width: 150px !important; }
+  :root body.mobile.mobile.mobile .console > .hud-panel .portrait { width: 56px !important; height: 56px !important; }
+}
+/* On its side six buttons stand in the column (the production's among them): 40 px each, all in view. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile .tools { width: 40px !important; gap: 3px !important; }
+  :root body.mobile.mobile .tools :is(.tool, .chip) { width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important; }
+  :root body.mobile.mobile .tools .tool svg { width: 24px; height: 24px; }
+}
+
+/* On its side (user, 12/12): « Construire » no bigger than the other buttons, so the bar is never taller than the minimap;
+   the info sheet narrower and taller, all its figures in view, the × small in its corner. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { max-height: 108px !important; overflow-y: auto; align-content: center; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card:not(.bubble, .tree) .cmd[data-key="B"][aria-label="Construire"] {
+    order: -1; flex: none !important; width: 108px !important; min-width: 0; height: 46px !important; padding: 0 6px; gap: 4px;
+  }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card .cmd[aria-label="Construire"] span { font-size: 12px !important; letter-spacing: -0.06em !important; white-space: nowrap !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card .cmd[aria-label="Construire"] img { width: 24px !important; height: 24px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { width: 122px !important; padding: 8px 10px 10px !important; box-sizing: border-box !important; max-height: calc(100 * var(--vh) - 34px - 108px - 16px - env(safe-area-inset-bottom)) !important; overflow: hidden auto !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .portrait { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-panel > .deselect { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-panel .details > .name { font-size: 13px !important; line-height: 1.1 !important; min-height: 0 !important; margin: 0 0 2px 0 !important; letter-spacing: 0 !important; display: block !important; -webkit-line-clamp: unset !important; overflow: visible !important; white-space: normal !important; overflow-wrap: anywhere; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-panel :is(.hpnum, .stats, .stats *, .info, .sub) { font-size: 12px !important; line-height: 1.05 !important; letter-spacing: -0.04em !important; margin-top: 0 !important; margin-bottom: 0 !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-panel .details > :not(.name) { margin-left: 0 !important; }
+}
+
+/* The bar's pictures all the same size and centred in their button, whatever the side's own rules (the user, 12/12: small and
+   off-centre on the Humains' and the Isdaris' buttons). Pictograms (.ico-weapon) as big as the pictures. */
+:root body.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card:not(.tree, .bubble) .cmd:not([aria-label="Construire"]) {
+  display: flex !important; flex-direction: column; align-items: center !important; justify-content: center !important; padding: 0 !important;
+}
+:root body.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card:not(.tree, .bubble) .cmd:not([aria-label="Construire"]) :is(img, svg.ico-weapon, .ico-weapon) {
+  position: static !important; flex: none; width: 74% !important; height: 74% !important; max-width: none; max-height: none; margin: 0 !important; padding: 0 !important; translate: none !important;
+}
+:root body.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card:not(.tree, .bubble) .cmd:not([aria-label="Construire"]):not(:has(img, svg)) { font-size: 12px; }
+/* Isdaris: its top bar is taller; the sheet keeps clear of it. */
+@media (orientation: landscape) {
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { max-height: calc(100 * var(--vh) - 56px - 108px - 16px - env(safe-area-inset-bottom)) !important; }
+}
+@media (orientation: landscape) {
+  :root body.z.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .name { font-size: 11px !important; letter-spacing: -0.06em !important; }
+}
+/* Isdaris on its side: its top bar is taller, so the quick actions start under it and are 36 px, all of them in view. */
+@media (orientation: landscape) {
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { top: calc(76px + env(safe-area-inset-top)) !important; gap: 3px !important; max-height: calc(100 * var(--vh) - 76px - 8px - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool:not([data-t="menu"]), .chip) { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+}
+/* Upright, the sheet's height is the minimap's: the picture goes (as on its side) so name, health and figures fit in it. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .portrait { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > :not(.name) { margin-left: 0 !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel :is(.hpnum, .stats, .stats *, .info, .sub) { font-size: 12px !important; line-height: 1.1 !important; }
+}

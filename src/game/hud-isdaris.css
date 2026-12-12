@@ -363,14 +363,8 @@
     max-width: min(calc(4 * 52px + 3 * 6px + 16px), calc(100 * var(--vw) - 66px)) !important;
   }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd-group { flex: 0 1 auto; min-width: 0; }
-  /* The minimap's depth of field, as on the computer: its middle sharp, its rim blurred with soft light dots. */
-  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { grid-area: 1 / 1; }
-  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::after {
-    content: ''; grid-area: 1 / 1; width: 126px; height: 126px; border-radius: 50%; pointer-events: none; z-index: 1;
-    background: var(--isd-bokeh);
-    -webkit-backdrop-filter: blur(1.4px); backdrop-filter: blur(1.4px);
-    -webkit-mask: radial-gradient(closest-side, transparent 42%, #000 80%); mask: radial-gradient(closest-side, transparent 42%, #000 80%);
-  }
+  /* The map as every side's, as on the computer (12/12, point 293): nothing over the disc. */
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::after { content: none; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-panel {
     left: calc(140px + var(--inset-l)) !important; right: 0 !important; bottom: 0 !important; height: calc(140px + env(safe-area-inset-bottom)) !important;
     padding: 10px calc(10px + var(--inset-r)) calc(10px + env(safe-area-inset-bottom)) 12px !important; border-radius: 0 !important;
