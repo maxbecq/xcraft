@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.9.264",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Jeu",
+        "lines": [
+          "Humains : les Lunettes alchimiques coûtent 200 minerai et 200 gaz et donnent la détection au Dirigeable, plus au Bourdon ni au Plésiosaure.",
+          "Isdaris : l’Archer coûte 160 minerai ; la Concentration énergétique a un rayon de 1,75.",
+          "Dieux : la Pluie de feu d’Apollon enchaîne ses vagues une seconde plus vite."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Menu principal : bouton Quitter.",
+          "La lettre de raccourci du Robot moissonneur s’affiche de nouveau.",
+          "Cercles de sélection ajustés : Assembleur inférieur recentré, Grand Conseil un peu plus grand."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.263",
     "date": "2026-12-12",
     "sections": [
