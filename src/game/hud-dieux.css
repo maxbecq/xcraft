@@ -87,10 +87,12 @@
 /* ---------------------------------------------------------------- computers: the wheel round the minimap */
 @media (min-height: 561px) and (min-width: 821px) {
   /* The wheel larger since 12/12 (point 294): the map 256 px as the Z one, rising higher over the view, the console's
-     cut raised above it (style.css stops at 80 px). */
+     cut raised above it (style.css stops at 80 px) and drawn round it. */
   :root body.dieux.dieux:not(.mobile) { --wl: 314px; }
   :root body.dieux.dieux:not(.mobile) .console { grid-template-columns: 292px minmax(260px, 1fr) 290px; }
-  :root body.dieux.dieux:not(.mobile, .alt) .console { clip-path: polygon(0 -130px, var(--wl) -130px, var(--wl) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) -80px, 100% -80px, 100% 100%, 0 100%); }
+  /* Above the left wing only the wheel (its centre 162 px in, 40 px down, 153 px round): the wing's top
+     (cut level with the frieze, 26 px down) and the console's shadow no longer show beside it (the user, 12/12). No shadow above the right wing either. */
+  :root body.dieux.dieux:not(.mobile, .alt) .console { box-shadow: none; clip-path: polygon(0 calc(var(--notch) + var(--trim-top)), 8.6px 26.0px, 11.8px 6.0px, 17.5px -13.3px, 25.8px -31.8px, 36.3px -49.0px, 49.1px -64.7px, 63.8px -78.6px, 80.1px -90.4px, 97.9px -100.0px, 116.8px -107.2px, 136.5px -111.9px, 156.6px -113.9px, 176.8px -113.3px, 196.7px -110.0px, 216.1px -104.2px, 234.5px -95.9px, 251.7px -85.2px, 267.3px -72.4px, 281.1px -57.6px, 292.9px -41.2px, 302.4px -23.4px, 309.5px -4.4px, 314.0px 15.3px, var(--wl) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) calc(var(--notch) + var(--trim-top)), calc(100% - var(--wr)) -80px, 100% -80px, 100% 100%, 0 100%); }
   :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot {
     z-index: 0; overflow: visible; translate: 0 -104px; background: none; border: 0; border-radius: 50%; box-shadow: none;
   }
