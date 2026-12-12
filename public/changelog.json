@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.9.265",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris : la lettre de raccourci du Robot moissonneur s’affiche de nouveau, sur le bord du cercle comme les autres.",
+          "Isdaris : icônes de commande plus nettes, réduites pour tenir dans leur cercle."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.264",
     "date": "2026-12-12",
     "sections": [
