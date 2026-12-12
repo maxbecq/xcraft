@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.9.269",
+    "date": "2026-12-13",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Dieux : boutons de commande carrés, images d’unités plus grandes ; drake, drake géant, corbeau et Jörmungand refaits.",
+          "Humains : icône du Serf à jour ; Refuge et cinq autres actions dans le style des nouvelles icônes."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Appui long sur le terrain : place le point de ralliement du bâtiment sélectionné.",
+          "Appui long sur un bouton : la bulle d’aide (coût, temps, description) reste affichée.",
+          "Images d’unités plus grandes dans les boutons carrés."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.268",
     "date": "2026-12-12",
     "sections": [
