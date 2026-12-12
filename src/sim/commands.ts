@@ -241,7 +241,10 @@ export function apply(this: World, c: Command): void {
         if (def.researches?.includes(c.type)) {
           // An extension goes onto this very building (notice): skip those that carry it or have it queued.
           if ((DEFS[c.type] as UpgradeDef).host) {
-            if (!this.researchable(c.player, c.type, b)) continue;
+            if (!this.researchable(c.player, c.type, b)) {
+              if (b.buildLeft === 0 && !b.exts.includes(c.type) && !b.queue.includes(c.type) && !this.moduleRoom(b, c.type)) lacking = 'Pas de place à côté du bâtiment pour cette extension.';
+              continue;
+            }
           } else if (!this.researchable(c.player, c.type)) return;
           const lack = this.lacks(c.player, c.type, undefined, b);
           if (lack) {
@@ -255,6 +258,7 @@ export function apply(this: World, c: Command): void {
           const up = DEFS[c.type] as UpgradeDef;
           if (!this.pay(c.player, up)) return;
           this.enqueue(b, c.type);
+          this.raiseModule(b, c.type);
           return;
         }
         if (def.morphs?.includes(c.type)) {
@@ -327,6 +331,8 @@ export function apply(this: World, c: Command): void {
     case 'cancel':
       for (const b of mine) {
         if (b.def.kind !== 'building' && !(b.def as UnitDef).trains) continue;
+        // An extension's module rising: cancelled from its building's queue, with the research.
+        if ((b.def as BuildingDef).moduleOf && b.buildLeft > 0) continue;
         if (b.def.kind === 'building' && b.buildLeft > 0) {
           // Équilibreur 11/12, as in SC2: a site cancelled, in every camp, gives back 75 % of what was paid for it (a
           // robot's beacon with its surcharge), rounded down.
@@ -349,6 +355,9 @@ export function apply(this: World, c: Command): void {
           const [t] = b.queue.splice(i, 1);
           const [kit] = b.kits.splice(i, 1);
           this.refund(c.player, t === 'niveau' ? { cost: (b.def as UnitDef).levels!.cost[b.lvl - 1] } : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });
+          // An extension taken out: its module's site with it.
+          const rising = this.moduleOf(b, t);
+          if (rising) this.remove(rising);
           // The one in progress taken out: the next starts afresh, as when it is queued first.
           if (i === 0 && c.slot !== undefined) this.next(b);
           else if (b.queue.length) b.trainLeft = Math.max(b.trainLeft, 1);

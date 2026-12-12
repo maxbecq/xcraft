@@ -1,0 +1,6 @@
+rendus/
+*.glb
+__pycache__/
+# régénérés par nanoext-texture.py
+textures/nanoext-peint.png
+textures/nanoext-peint-lueur.png

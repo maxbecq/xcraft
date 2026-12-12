@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, DEFS, HQ_MINERAL_GAP, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
 import { flies, soars, type Entity, type World } from './world';
@@ -30,15 +30,62 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
   // HQ_MINERAL_GAP tiles of a mineral field.
   if ((HQ_TYPES.includes(type) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return false;
   let level = -2;
+  // The places kept for the modules of the buildings standing (reservedTiles): nothing else goes there.
+  const kept = def.moduleOf ? undefined : this.reservedTiles();
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
-      if (!g.open(x, y)) return false;
+      if (!g.open(x, y) || kept?.has(y * g.width + x)) return false;
       const l = g.flatLevel(x, y);
       if (l < 0 || (level !== -2 && l !== level)) return false;
       level = l;
     }
   }
   return !this.underCliff(tx, ty, def.size, level);
+}
+
+const KEPT = new WeakMap<World, { at: number; tiles: Set<number> }>();
+/**
+ * The tiles kept for the modules of the buildings that take some (a Psycho-assembleur's extensions, MODULES), raised or
+ * not: no other building goes there, so an extension finds its place. Worked out again when the grid changes (a
+ * building set down or gone). The ground there may still be closed before the building comes (a cliff, a rock, an
+ * older building): moduleRoom.
+ */
+export function reservedTiles(this: World): Set<number> {
+  const c = KEPT.get(this);
+  if (c && c.at === this.grid.changes) return c.tiles;
+  const tiles = new Set<number>();
+  for (const e of this.entities.values()) {
+    for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
+      const size = (DEFS[type] as BuildingDef).size;
+      for (let y = e.ty + dy; y < e.ty + dy + size; y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) tiles.add(y * this.grid.width + x);
+    }
+  }
+  KEPT.set(this, { at: this.grid.changes, tiles });
+  return tiles;
+}
+
+/** An extension's module on this building, rising or raised. */
+export function moduleOf(this: World, b: Entity, ext: string): Entity | undefined {
+  const type = (DEFS[ext] as UpgradeDef | undefined)?.module?.type;
+  if (type) for (const m of this.entities.values()) if (m.host === b.id && m.type === type) return m;
+  return undefined;
+}
+
+/** Whether this extension's module has its place free beside this building: open ground on the building's level. An
+ * extension without a module: always. */
+export function moduleRoom(this: World, b: Entity, ext: string): boolean {
+  const m = (DEFS[ext] as UpgradeDef).module;
+  if (!m) return true;
+  const [g, size] = [this.grid, (DEFS[m.type] as BuildingDef).size];
+  const level = g.flatLevel(b.tx, b.ty);
+  for (let y = b.ty + m.at[1]; y < b.ty + m.at[1] + size; y++) for (let x = b.tx + m.at[0]; x < b.tx + m.at[0] + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level) return false;
+  return true;
+}
+
+/** An extension's research begun: its module's site beside the building, rising as the research goes (operate). */
+export function raiseModule(this: World, b: Entity, ext: string): void {
+  const m = (DEFS[ext] as UpgradeDef).module;
+  if (m && this.moduleRoom(b, ext)) this.site(m.type, b.owner, b.tx + m.at[0], b.ty + m.at[1]).host = b.id;
 }
 
 /** Whether a mineral field lies within HQ_MINERAL_GAP tiles of this footprint (counted tile to tile, 1 next to it). */
@@ -159,7 +206,7 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
  */
 export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player)): boolean {
   const def = DEFS[type] as BuildingDef;
-  if (!this.grid.open(x, y) || this.grid.flatLevel(x, y) < 0) return false;
+  if (!this.grid.open(x, y) || this.grid.flatLevel(x, y) < 0 || this.reservedTiles().has(y * this.grid.width + x)) return false;
   // `net`: the player's power network, worked out once for a whole grid of tiles. canPlace wants the building's
   // centre in the field: this tile counts if it lies within reach of a centre that is (half the footprint's diagonal).
   const slack = Math.ceil((def.size - 1) * FP * Math.SQRT1_2);
@@ -290,6 +337,8 @@ export function completed(this: World, b: Entity): void {
 
 export function operate(this: World, b: Entity): void {
   if (b.buildLeft > 0) {
+    // An extension's module rises with its research, on its building's clock (below), not by itself.
+    if ((b.def as BuildingDef).moduleOf) return;
     if (!(b.def as BuildingDef).warp && !(b.def as BuildingDef).absorbs) return;
     // An Isdaris site whose construction zone is lost is gone, nothing paid back (équilibreur 24/11).
     // Checked every 10 ticks, and on the tick it would be done (Codex 26/11: one finished between two checks).
@@ -392,6 +441,9 @@ export function produce(this: World, b: Entity): void {
     if (DEFS[type].kind === 'upgrade') this.finish(b, type);
     else this.deliver(b, type, kit ?? '');
   }
+  // The module of the extension being researched: as far on as its research.
+  const rising = b.queue.length && MODULES[b.type] ? this.moduleOf(b, b.queue[0]) : undefined;
+  if (rising && rising.buildLeft > 0) rising.buildLeft = Math.max(1, b.trainLeft - 1);
   if (b.queue.length && --b.trainLeft <= 0) {
     const type = b.queue.shift()!;
     const kit = b.kits.shift() ?? '';
@@ -422,7 +474,14 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       // An extension: onto this building, its own. An Isdaris one adds to the building's hit points and shield (équilibreur
       // 01/12); the Humains' Forge céleste none (équilibreur 06/12).
       b.exts.push(type);
-      if ((b.def as BuildingDef).faction === 'isdaris') {
+      // With a module (the Psycho-assembleur's, 12/12): it stands finished, whole; those hit points and that shield are
+      // its own, not added to the building.
+      const m = this.moduleOf(b, type);
+      if (m) {
+        m.buildLeft = 0;
+        m.hp = m.maxHp;
+        m.shield = m.maxShield;
+      } else if ((b.def as BuildingDef).faction === 'isdaris') {
         const X = BALANCE.rules.upgrades.extension;
         b.maxHp += X.hp;
         b.hp += X.hp;
