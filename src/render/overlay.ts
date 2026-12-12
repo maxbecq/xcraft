@@ -394,7 +394,7 @@ export class Overlay {
       if (!near) continue;
       const n = crew.get(b.id) ?? 0;
       const best = 2 * near;
-      label(b, `${n}/${best}`, n > best ? '#ffb060' : n === best ? '#9fff9f' : '#e8f6ff');
+      label(b, `Cristaux : ${n}/${best}`, n > best ? '#ffb060' : n === best ? '#9fff9f' : '#e8f6ff');
     }
     for (const b of wells) {
       const n = world.load(b);
