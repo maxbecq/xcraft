@@ -427,3 +427,9 @@
   :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { top: calc(76px + env(safe-area-inset-top)) !important; gap: 3px !important; max-height: calc(100 * var(--vh) - 76px - 8px - env(safe-area-inset-bottom)) !important; }
   :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool:not([data-t="menu"]), .chip) { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
 }
+/* Upright, the sheet's height is the minimap's: the picture goes (as on its side) so name, health and figures fit in it. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .portrait { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > :not(.name) { margin-left: 0 !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel :is(.hpnum, .stats, .stats *, .info, .sub) { font-size: 12px !important; line-height: 1.1 !important; }
+}
