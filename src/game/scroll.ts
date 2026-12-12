@@ -59,14 +59,16 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
     }
   });
 
-  let mouse: { x: number; y: number; onButton: boolean } | null = null;
+  let mouse: { x: number; y: number; onButton: boolean; control: boolean } | null = null;
+  /** A real control: a button, the minimap, a field. The screen's last pixels do not scroll over one (point 287): a click aimed at it overshoots. */
+  const CONTROL = 'button, .map-slot, .chip, input, select, textarea, a, [role="button"]';
   // Edge scrolling follows the mouse only: fingers drag the map instead. Only over the map itself: over any piece of
   // the interface (console, minimap, command card, top bar, menus, messages) the view stays put. The element really
   // under the pointer decides, so the Dieux console's cut-out shape and the dip of the others count as they are drawn
   // (a held pointer replays its moves there too, see game/pointerlock.ts).
   window.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
-    mouse = { x: e.clientX, y: e.clientY, onButton: e.target !== canvas };
+    mouse = { x: e.clientX, y: e.clientY, onButton: e.target !== canvas, control: e.target instanceof Element && !!e.target.closest(CONTROL) };
     if (spaceDrag && !paused()) {
       // Positions, not movementX: a held pointer replays its moves without it.
       if (spaceDrag.x >= 0) rig.panPixels(e.clientX - spaceDrag.x, e.clientY - spaceDrag.y);
@@ -140,7 +142,7 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
       if (ex0) dx = ex0;
       if (ey0) dy = ey0;
       edge = (ey0 > 0 ? 'n' : ey0 < 0 ? 's' : '') + (ex0 > 0 ? 'e' : ex0 < 0 ? 'w' : '');
-    } else if (mouse && !spaceDrag && !paused() && !ATTRACT && (!mouse.onButton || mouse.y >= window.innerHeight - 1 - EDGE_TOUCH_PX)) {
+    } else if (mouse && !spaceDrag && !paused() && !ATTRACT && (!mouse.onButton || (!mouse.control && mouse.y >= window.innerHeight - 1 - EDGE_TOUCH_PX))) {
       // Speed grows the deeper the pointer goes into the band, along an S: barely moving as it enters, then faster and
       // faster, and level again at the screen's edge.
       const EDGE_PX = edgeBand();
@@ -164,7 +166,8 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
       const cornerX = window.innerWidth * 0.2;
       const cornerY = bottom * 0.2;
       if (ex && !ey) ey = Math.abs(ex) * (mouse.y < cornerY ? 1 : mouse.y > bottom - cornerY ? -1 : 0);
-      else if (ey && !ex) ex = Math.abs(ey) * (mouse.x < cornerX ? -1 : mouse.x > window.innerWidth - cornerX ? 1 : 0);
+      // Over the console only straight south: its corner must not turn a click aimed at the minimap into a drift south-west (point 287).
+      else if (ey && !ex && !mouse.onButton) ex = Math.abs(ey) * (mouse.x < cornerX ? -1 : mouse.x > window.innerWidth - cornerX ? 1 : 0);
       // The glow along the edge brightens with the speed.
       edgeGlow.style.opacity = String(0.35 + 0.65 * Math.max(Math.abs(ex), Math.abs(ey)));
       // Crossing the band on the way to a button, or near one: no scrolling.
