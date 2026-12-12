@@ -373,6 +373,8 @@ export function regenerate(this: World, e: Entity): void {
   if (e.hp <= 0) return;
   if (e.poison > 0 && --e.poison % ticks(1) === 0) e.hp -= BALANCE.rules.upgrades.poison.damage;
   if (e.hp <= 0) return; // killed by the poison: not healed back this tick (Codex 26/11)
+  // A Double énergétique mends neither its hit points nor its shield (équilibreur 11/12, Q2 B: no passive).
+  if (e.illusion) return;
   // A Sphinx in stone heals at its statue's own rate only (équilibreur 24/11).
   const regen = 'regen' in e.def && !(e.statue > 0) ? e.def.regen : undefined;
   // Living units heal at their own pace, hit or not, the shield apart (équilibreur 23-24/11: an Isdaris archer has both).
@@ -394,7 +396,7 @@ export function rechargeShields(this: World, e: Entity): void {
   // The Voyageur's reach is its own (équilibreur 01/12), the Réserve psy's the ability's.
   const range = e.type === 'voyageur' ? BALANCE.abilities.rechargebouclier.voyageurRange : ab.range!;
   // Switched off by its button (équilibreur 24/11: on by default).
-  if (!(e.def as BuildingDef).shieldCharge || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick) return;
+  if (!(e.def as BuildingDef).shieldCharge || e.illusion || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick) return;
   let best: Entity | undefined;
   // Outside the units' turn there is no index of who is where (it is made after this): only what carries a shield is
   // gone through, not every entity, once a tick for each Réserve psy and Voyageur ready to give. The pick does not
@@ -713,7 +715,7 @@ export function boost(this: World, e: Entity, value: number, late?: boolean): nu
 /** What a blow does to another one it reaches (a line, behind, a splash): the value against its own class, boosted; the Assassin dances. */
 export function aside(this: World, e: Entity, o: Entity, a: Attack): number {
   const damage = this.boost(e, this.blow(e, o, a));
-  return o.type === 'assassin' ? idiv(damage * BALANCE.rules.upgrades.danseDuSoldat, 100) : damage;
+  return o.type === 'assassin' && !o.illusion ? idiv(damage * BALANCE.rules.upgrades.danseDuSoldat, 100) : damage;
 }
 
 /** Deals one attack's damage (with the attacker's Forge upgrades), alerts the victim and lets it fight back. */
@@ -751,7 +753,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     }
   }
   // Danse du soldat (2010 sheet: dodges a third of the attacks, near or far; without chance, it takes two thirds of each).
-  if (t.type === 'assassin') damage = idiv(damage * BALANCE.rules.upgrades.danseDuSoldat, 100);
+  // A Double énergétique has no passive (équilibreur 11/12, Q2 B): not this one either.
+  if (t.type === 'assassin' && !t.illusion) damage = idiv(damage * BALANCE.rules.upgrades.danseDuSoldat, 100);
   // Sphère de renvoi (fiche 2010, mod): half the blow goes back to the attacker, whoever it is (own side too: kept on
   // purpose, rule 47), the other half is taken; it ends after its time or once `max` points have gone back.
   if (t.reflect > 0 && e.def.kind === 'unit' && e.hp > 0) {

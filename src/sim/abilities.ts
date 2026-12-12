@@ -339,7 +339,8 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
  */
 export function couloirEnd(this: World, e: Entity, id: number | undefined): Entity | undefined {
   const o = id === undefined ? undefined : this.entities.get(id);
-  return o && o !== e && o.type === 'espion' && o.owner === e.owner && o.hp > 0 && !o.inside ? o : undefined;
+  // Not a Double énergétique: no way out through a decoy (équilibreur 11/12, Q2 B).
+  return o && o !== e && o.type === 'espion' && !o.illusion && o.owner === e.owner && o.hp > 0 && !o.inside ? o : undefined;
 }
 
 /**
@@ -937,7 +938,8 @@ export function transmute(this: World, e: Entity, type: string, tx = 0, ty = 0):
 /** Unseen by enemies without detection: invisible units, and Belluaires under Camouflage. */
 export function hidden(this: World, e: Entity): boolean {
   // Z Invisibilité du métal (équilibreur 22/11): the Espion, once researched, for good.
-  return !!(e.def as UnitDef).cloaked || e.camo > 0 || e.burrowed || this.shrouded.has(e.id) || !!(e.support & KIT.invisibilite) || (e.type === 'zespion' && !!this.level(e.owner, 'invistemp'));
+  // A Double énergétique is not hidden by its original's own cloak (équilibreur 11/12, Q2 B: no passive).
+  return (!!(e.def as UnitDef).cloaked && !e.illusion) || e.camo > 0 || e.burrowed || this.shrouded.has(e.id) || !!(e.support & KIT.invisibilite) || (e.type === 'zespion' && !!this.level(e.owner, 'invistemp'));
 }
 
 /** Inside a Silence des ions zone: no ability can be used there. */

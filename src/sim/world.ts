@@ -632,7 +632,7 @@ export class World {
       if ((this.tick + e.id) % ticks(1) === 0) this.pulse(e);
       if (e.type === 'minechimique') this.mineTrigger(e);
       // Minage (mod): every 12 s the crew makes a mine, for 35 minerals and 20 energy, while the stock is not full and the side can pay.
-      if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
+      if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && !e.illusion && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
         const [p, price] = [this.players[e.owner], BALANCE.rules.upgrades.minePrice];
         if (p && p.minerals >= price.minerals && p.energy >= price.energy) {
           p.minerals -= price.minerals;
@@ -740,7 +740,8 @@ export class World {
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
         const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : (s.type === 'plesiosaure' || s.type === 'bourdon') && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
-        return r && s.buildLeft === 0 ? [[s, r]] : [];
+        // A Double énergétique detects nothing (équilibreur 11/12, Q2 B: no passive).
+        return r && s.buildLeft === 0 && !s.illusion ? [[s, r]] : [];
       });
       for (const [s, r] of detectors) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= r * FP) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
     }
@@ -1051,6 +1052,11 @@ export class World {
     const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], shielded: [] };
     for (const e of this.entities.values()) {
       if ((e.def as BuildingDef).dropoff) l.dropoffs.push(e);
+      // A Double énergétique's auras (Drone protecteur, Odin, Athéna) do nothing (équilibreur 11/12, Q2 B).
+      if (e.illusion) {
+        if (e.maxShield > 0) l.shielded.push(e);
+        continue;
+      }
       if (e.type === 'minerai') l.fields.push(e);
       else if (e.type === 'conseil' || e.type === 'grandconseil') l.councils.push(e);
       else if (e.type === 'odin') l.odins.push(e);
