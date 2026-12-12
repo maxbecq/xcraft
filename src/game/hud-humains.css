@@ -360,3 +360,8 @@
 /* The permanent abilities' halo: brass, inside the frame's rim (point 314). */
 :root body.humains.humains .cmd.passive { --halo: #f2c66d; --halo-in: 3px; }
 :root body.humains.humains .cmd.passive::after { border-radius: 9px; } /* the frame's cut corners */
+
+/* The abstract pictures (orders, upgrades, spells: drawn symbols, not renders) a little smaller in their keys, so the brass frame shows round them (point 315, 12/12). */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.humains.humains:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > :is(svg, img.ico-cmd) { scale: 0.68; }
+}
