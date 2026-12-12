@@ -253,6 +253,10 @@
 :root body.z.z .cmd img, :root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.9) sepia(1) hue-rotate(58deg) saturate(4.5) contrast(1.1) drop-shadow(0 0 2px rgba(77, 255, 126, 0.6)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the phosphor */
 :root body.z.z .cmd svg { color: var(--g); filter: drop-shadow(0 0 2px rgba(77, 255, 126, 0.7)); }
 :root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--g2); text-shadow: var(--glow); }
+/* The key's letter at the cell's bottom left, bare (the user 12/12, point 288: the corner reads better, the brackets
+   only took room). */
+:root body.z.z .cmd kbd { top: auto; bottom: 2px; left: 4px; }
+:root body.z.z .cmd kbd::before, :root body.z.z .cmd kbd::after { content: none; }
 :root body.z.z :is(.cmd, .hud-card.tree > .node):is(:hover, .vhover) {
   color: #04120a; text-shadow: none; border-color: var(--g); background: var(--g); box-shadow: 0 0 10px rgba(77, 255, 126, 0.55);
 }

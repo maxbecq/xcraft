@@ -64,9 +64,10 @@
   background: linear-gradient(#22396a, #0e1c3c); border-color: var(--ivory);
   box-shadow: inset 0 0 12px rgba(127, 240, 220, 0.28), 0 0 8px rgba(216, 180, 90, 0.45);
 }
-/* The real key, in the plain UI lettering, never in Marcellus nor as a glyph (user, 09/12): the glyph is only an ornament. */
+/* The real key, in the plain UI lettering, never in Marcellus nor as a glyph (user, 09/12): the glyph is only an ornament.
+   At the bottom left, as every side's (the user 12/12, point 288). */
 :root body.dieux.dieux .cmd kbd {
-  top: 2px; left: 3px; transform: none; z-index: 1; padding: 0 3px; border-radius: 2px;
+  top: auto; bottom: 2px; left: 3px; transform: none; z-index: 1; padding: 0 3px; border-radius: 2px;
   font: 700 11px/13px var(--ui); color: #fff3cf; background: rgba(6, 10, 22, 0.75);
 }
 :root body.dieux.dieux .help kbd { font: 700 12px var(--ui); }

@@ -255,7 +255,8 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:active { transform: scale(0.96); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.open { outline: 0; border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.off { filter: none; opacity: 0.4; }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: 2px; left: 50%; transform: translateX(-50%); font: 600 9px var(--isd-font); color: #bff6ff; }
+/* The key's letter at the bottom left, as every side's (the user 12/12, point 288). */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: auto; bottom: 2px; left: 4px; transform: none; font: 600 9px var(--isd-font); color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7); }
 /* No focus effect on the commands any more, nor a glow round their pictures and words: every command sharp (the user,
