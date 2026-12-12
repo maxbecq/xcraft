@@ -114,7 +114,7 @@ export function pressButton(h: Hud, b: Button): void {
   b.action();
   // The alternative interface's bottom panel sinks once a choice is made in it; a list opened, Retour or Annuler is none,
   // nor a unit queued: several in a row, the panel kept (the user's remark of 05/12).
-  if (bar) h.altGone = b.cmd !== 'annuler' && !makesUnit(b) && menus === `${h.buildMenu}|${h.weaponMenu}|${h.subMenu?.kind}`;
+  if (bar && !h.mobile) h.altGone = b.cmd !== 'annuler' && !makesUnit(b) && menus === `${h.buildMenu}|${h.weaponMenu}|${h.subMenu?.kind}`;
 }
 
 /** A button that queues a unit (a building's, a god's troops, Gaïa's Esprit): pressed again and again, as one does. */
