@@ -213,10 +213,11 @@ export function tileFits(this: World, type: string, x: number, y: number, player
   return !def.needsPower || (def.faction === 'z' && !!def.energyRate) || net.some((b) => dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= (b.def as BuildingDef).power! * FP + slack);
 }
 
-/** Ticks a building takes to raise: Z ones 20 % faster with Déploiement rapide. */
+/** Ticks a building takes to raise. Modules use their extension's research time, regardless of Déploiement rapide. */
 export function buildTicks(this: World, b: Entity): number {
-  const t = ticks((b.def as BuildingDef).buildTime);
-  return this.players[b.owner]?.faction === 'z' && this.level(b.owner, 'deploiement') ? idiv(t * 100, 100 + BALANCE.rules.z.deploiementSpeedup) : t;
+  const def = b.def as BuildingDef;
+  const t = ticks(def.buildTime);
+  return !def.moduleOf && this.players[b.owner]?.faction === 'z' && this.level(b.owner, 'deploiement') ? idiv(t * 100, 100 + BALANCE.rules.z.deploiementSpeedup) : t;
 }
 
 /** Whether an Obélisque may raise this building there: inside the construction zone (équilibreur 24/11; a robot alone
@@ -443,7 +444,10 @@ export function produce(this: World, b: Entity): void {
   }
   // The module of the extension being researched: as far on as its research.
   const rising = b.queue.length && MODULES[b.type] ? this.moduleOf(b, b.queue[0]) : undefined;
-  if (rising && rising.buildLeft > 0) rising.buildLeft = Math.max(1, b.trainLeft - 1);
+  if (rising && rising.hp > 0 && rising.buildLeft > 0) {
+    rising.buildLeft--;
+    this.grow(rising, this.buildTicks(rising));
+  }
   if (b.queue.length && --b.trainLeft <= 0) {
     const type = b.queue.shift()!;
     const kit = b.kits.shift() ?? '';
@@ -474,14 +478,12 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       // An extension: onto this building, its own. An Isdaris one adds to the building's hit points and shield (équilibreur
       // 01/12); the Humains' Forge céleste none (équilibreur 06/12).
       b.exts.push(type);
-      // With a module (the Psycho-assembleur's, 12/12): it stands finished, whole; those hit points and that shield are
-      // its own, not added to the building.
+      // The module's hit points grew during research. Its shield comes online when it stands finished.
       const m = this.moduleOf(b, type);
       if (m) {
         // A module destroyed this tick is not raised again.
         if (m.hp > 0) {
           m.buildLeft = 0;
-          m.hp = m.maxHp;
           m.shield = m.maxShield;
         }
       } else if ((b.def as BuildingDef).faction === 'isdaris') {

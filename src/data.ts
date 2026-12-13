@@ -746,7 +746,7 @@ const BASE: Record<string, object> = {
   orbemob: { kind: 'unit', name: 'Orbe plasma', radius: 0.9, mechanical: true, ability: 'redeploiement', passives: ['detecteurorbe'], faction: 'isdaris', hotkey: 'B' },
   // The Psycho-assembleur's extensions as modules (the user, 12/12, as a Barracks' add-ons): buildings of their own on
   // their slab against it, where their board puts them (xcraft-revues/isdaris/psycho-assembleur-extensions). Their
-  // figures: below (MODULES), from the extension's and the host's; provisional, the balancer's to set.
+  // figures: below (MODULES).
   modassembleur: { kind: 'building', name: 'Assembleur inférieur', size: 2, warp: true, morphOnly: true, moduleOf: 'assembleur', faction: 'isdaris', hotkey: '' },
   modbalise: { kind: 'building', name: 'Balise', size: 1, warp: true, morphOnly: true, moduleOf: 'balise', faction: 'isdaris', hotkey: '' },
   modtotem: { kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '' },
@@ -1155,14 +1155,13 @@ for (const [type, d] of Object.entries(DEFS)) {
 }
 /** The modules a building's extensions raise beside it, by the building's type: [extension, module, tiles from its first tile]. */
 export const MODULES: Record<string, [string, string, [number, number]][]> = {};
-// A module's figures (provisional, 12/12; the balancer's to set): the hit points and shield an extension added to its
-// host until then (rules.upgrades.extension), now its own; its host's class, armour and sight; no cost of its own (the
-// extension's), raised in the extension's time.
+// Each module has its own hit points and shield (balance designer, point 320) and its host's class, armour and sight.
+// The extension's research pays for the module and sets its construction time.
 for (const [ext, d] of Object.entries(DEFS)) {
   const up = d as UpgradeDef;
   if (d.kind !== 'upgrade' || !up.module || !up.host) continue;
   const host = DEFS[up.host] as BuildingDef;
-  Object.assign(DEFS[up.module.type], { cls: host.cls, hp: BALANCE.rules.upgrades.extension.hp, shield: BALANCE.rules.upgrades.extension.shield, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
+  Object.assign(DEFS[up.module.type], { cls: host.cls, hp: 800, shield: 800, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
   (MODULES[up.host] ??= []).push([ext, up.module.type, up.module.at]);
 }
 // Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.

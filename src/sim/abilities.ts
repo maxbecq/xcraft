@@ -429,6 +429,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const copy = this.spawn(t.type, e.owner, t.x + (t.x < idiv(this.map.width * FP, 2) ? FP : -FP), t.y);
     copy.ttl = ticks(ab.duration);
     copy.illusion = true;
+    copy.illusionSight = this.baseSight(t);
+    copy.blind = t.blind;
+    copy.airborne = t.airborne;
     // Équilibreur 11/12: as hurt as the original when it is made, not whole.
     [copy.maxHp, copy.hp] = [t.maxHp, t.hp];
   } else if (name === 'redeploiement') {

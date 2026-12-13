@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import BALANCE from '../balance.json';
 import { type BuildingDef, DEFS, MODULES } from '../data';
 import { FP } from './fixed';
 import { createMatch } from './setup';
@@ -19,20 +18,35 @@ const mod = (w: World, type: string) => [...w.entities.values()].find((e) => e.t
 const research = (w: World, id: number, type: string) => w.step([{ player: 0, kind: 'train', ids: [id], type }]);
 
 describe("the Psycho-assembleur's modules", () => {
-  it('a research raises its module beside the building, shut ground, done with the research, with its own hit points', () => {
+  it.each([
+    ['assembleur', 'modassembleur', -1, 3],
+    ['balise', 'modbalise', 3, 0],
+    ['totem', 'modtotem', 2, -1],
+  ] as const)('%s raises its module beside the building, with growing hit points', (ext, type, dx, dy) => {
     const { w, b } = setup();
     const [hp, shield] = [b.maxHp, b.maxShield];
+    research(w, b.id, ext);
+    const m = mod(w, type)!;
+    const total = w.trainTime(b, ext);
+    const halfway = Math.floor(total / 2);
+    expect([m.tx, m.ty, m.host]).toEqual([b.tx + dx, b.ty + dy, b.id]);
+    expect(w.grid.open(m.tx, m.ty)).toBe(false);
+    expect([m.buildLeft, m.hp, m.shield]).toEqual([total - 1, 80 + Math.floor(720 / total), 0]);
+    step(w, halfway - 1);
+    expect([m.buildLeft, m.hp, m.shield]).toEqual([total - halfway, 80 + Math.floor(720 * halfway / total), 0]);
+    step(w, m.buildLeft);
+    expect(b.exts).toEqual([ext]);
+    expect([m.buildLeft, m.hp, m.shield, m.maxHp, m.maxShield]).toEqual([0, 800, 800, 800, 800]);
+    expect([b.maxHp, b.maxShield]).toEqual([hp, shield]); // no longer added to the building
+  });
+
+  it('keeps damage taken during construction when the module finishes', () => {
+    const { w, b } = setup();
     research(w, b.id, 'balise');
     const m = mod(w, 'modbalise')!;
-    expect([m.tx, m.ty, m.host]).toEqual([b.tx + 3, b.ty, b.id]);
-    expect(m.buildLeft).toBeGreaterThan(0);
-    expect(w.grid.open(m.tx, m.ty)).toBe(false);
-    step(w, 20);
-    expect(m.buildLeft).toBeLessThan(w.buildTicks(m)); // rising with the research
-    step(w, w.trainTime(b, 'balise'));
-    expect(b.exts).toEqual(['balise']);
-    expect([m.buildLeft, m.hp, m.shield]).toEqual([0, BALANCE.rules.upgrades.extension.hp, BALANCE.rules.upgrades.extension.shield]);
-    expect([b.maxHp, b.maxShield]).toEqual([hp, shield]); // no longer added to the building
+    m.hp -= 20;
+    step(w, m.buildLeft);
+    expect([m.buildLeft, m.hp, m.shield]).toEqual([0, 780, 800]);
   });
 
   it('the module destroyed: the building loses the extension and may research it again', () => {

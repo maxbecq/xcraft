@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMap } from '../map';
 import { FP, ticks } from './fixed';
+import { VISIBLE } from './vision';
 import { World, type Entity } from './world';
 
 // The balance designer's answer of 11/12 (Q2 B): a Double énergétique has none of its original's passives.
@@ -23,6 +24,38 @@ const double = (type: string): { w: World; copy: Entity } => {
 };
 
 describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
+  it.each([
+    { type: 'pegase', state: {}, seesCliff: false },
+    { type: 'pegase', state: { airborne: true }, seesCliff: true },
+    { type: 'espion', state: {}, seesCliff: true },
+    { type: 'pegase', state: { airborne: true, blind: ticks(2) }, seesCliff: false },
+    { type: 'barge', state: { tier: 2 }, seesCliff: true },
+    { type: 'quadripode', state: { kit: 'canonx04', tier: 3 }, seesCliff: false },
+  ])('a double of $type with $state reveals the same tiles as its original', ({ type, state, seesCliff }) => {
+    const width = 100;
+    const height = 100;
+    const level = new Uint8Array(width * height);
+    for (let y = 55; y <= 65; y++) level.fill(1, y * width + 45, y * width + 50);
+    const map = { width, height, level, ramp: Array<null>(width * height).fill(null), rampStep: new Uint8Array(width * height) };
+    const w = new World(map);
+    const caster = w.spawn('druide', 0, ...at(40, 60));
+    const original = w.spawn(type, 0, ...at(41, 60));
+    Object.assign(original, state);
+    w.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'double', x: original.x, y: original.y }]);
+    const copy = [...w.entities.values()].find((e) => e.illusion)!;
+    w.remove(caster);
+    w.remove(original);
+    const reference = new World(map);
+    Object.assign(reference.spawn(type, 0, copy.x, copy.y), state);
+
+    for (let i = 0; i < 4; i++) w.step([]);
+    reference.step([]);
+    const visible = (world: World) => world.vision[0].tiles.map((tile) => Number(tile === VISIBLE));
+    expect(visible(w)).toEqual(visible(reference));
+    expect(w.vision[0].visible(42, 60)).toBe(true);
+    expect(w.vision[0].visible(46, 60)).toBe(seesCliff);
+  });
+
   it("an Assassin's double takes whole blows (no Danse du soldat) and is not cloaked", () => {
     const { w, copy } = double('assassin');
     const real = w.spawn('assassin', 0, ...at(45, 60));
@@ -48,6 +81,7 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     const { w, copy } = double('orbemob');
     const sneak = w.spawn('assassin', 1, copy.x + 2 * FP, copy.y);
     run(w, 1);
+    expect(w.vision[0].visible(Math.floor(sneak.x / FP), Math.floor(sneak.y / FP))).toBe(true);
     expect(w.sees(0, sneak)).toBe(false);
     w.spawn('orbemob', 0, copy.x, copy.y + FP);
     run(w, 1);
