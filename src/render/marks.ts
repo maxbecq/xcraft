@@ -31,7 +31,6 @@ export function marksOf(e: Entity): Mark[] {
   const out: Mark[] = [];
   if (e.invuln > 0 && e.def.kind === 'unit') out.push(INVULN);
   if (e.boost > 0) out.push(BOOST);
-  // (the Kit Détection's radar: a 3D scope over the socle, render/zfx.ts Radars)
   return out;
 }
 

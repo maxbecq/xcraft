@@ -378,10 +378,11 @@ export class Input {
 
   /**
    * What a click with the option `army` gathers: our fighters, not the gods (the user, 05/12): a click on a god picks
-   * it alone, always, and a click on a soldier never brings a god into the army.
+   * it alone, always, and a click on a soldier never brings a god into the army. Only for the side one plays: never
+   * watching (spectator, replay), never on a foe's unit (the user, 13/12).
    */
   private soldier(e: Entity): boolean {
-    return this.fighter(e) && !god(e);
+    return !this.spectator && this.fighter(e) && !god(e);
   }
 
   /** A click on `hit`: it alone, or all of its kind on screen (Ctrl/Cmd, or a second click); Shift adds or takes out.
