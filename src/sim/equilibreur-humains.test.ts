@@ -489,6 +489,28 @@ describe('the balancer, Humains', () => {
     expect([detonates('alive'), detonates('fallen'), detonates('stranded')]).toEqual([true, false, false]);
   });
 
+  it('Fusion cannot take a passenger, even if a fallen Fortin lets it out before the cast (point 353)', () => {
+    const fuses = (shelter?: 'drakegeant' | 'fortin', unloadFirst = false) => {
+      const w = createMatch(['dieux', 'humains']);
+      const b = shelter ? w.spawn(shelter, 0, 30 * FP, 40 * FP) : undefined;
+      const other = w.spawn('elembase', 0, b?.x ?? 30 * FP, b?.y ?? 40 * FP);
+      if (b) other.inside = b.id;
+      if (b?.type === 'fortin') b.hp = 0;
+      let [x, y] = [other.x, other.y];
+      if (b && unloadFirst) {
+        // Put the caster in range of the tile the passenger will step out on.
+        const [tx, ty] = w.besideTile(b, { x: w.map.width * FP / 2, y: w.map.height * FP / 2 }, w.grid.level(b.tx, b.ty));
+        [x, y] = [(tx + 0.5) * FP, (ty + 0.5) * FP];
+      }
+      const caster = w.spawn('elembase', 0, x + FP / 2, y);
+      const fusion = { player: 0, kind: 'ability' as const, ids: [caster.id], name: 'fusion' };
+      const unload = { player: 0, kind: 'unload' as const, ids: b ? [b.id] : [] };
+      w.step(unloadFirst ? [unload, fusion] : [fusion, unload]);
+      return w.casts.some((c) => c.kind === 'fusion');
+    };
+    expect([fuses(), fuses('drakegeant'), fuses('fortin'), fuses('fortin', true)]).toEqual([true, false, false, false]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();
