@@ -756,10 +756,10 @@ void main() {
  * « privilégier la peinture sur le shader »); it goes all at once, after 0.6 s.
  */
 /** How long the fan stays, whole, before it goes all at once (s). */
-const FAN_LIFE = 0.6;
+export const FAN_LIFE = 0.6;
 
 export class Fans {
-  private readonly live: { mesh: Mesh; t: { value: number } }[] = [];
+  private readonly live: { mesh: Mesh; t: { value: number }; end?: () => void }[] = [];
   private static tex?: Texture;
 
   /** The painted smoke filaments, loaded the first time, tiling both ways. */
@@ -773,8 +773,8 @@ export class Fans {
 
   constructor(private readonly scene: Scene) {}
 
-  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle. */
-  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number): void {
+  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes. */
+  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void): void {
     const RS = 14, AS = 20;
     const pos: number[] = [], polar: number[] = [], index: number[] = [];
     const a0 = -left, a1 = right;
@@ -802,13 +802,14 @@ export class Fans {
     mesh.renderOrder = 3;
     mesh.userData.noPick = true;
     this.scene.add(mesh);
-    this.live.push({ mesh, t });
+    this.live.push({ mesh, t, end });
   }
 
   step(dt: number): void {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const f = this.live[i]!;
       if ((f.t.value += dt) < FAN_LIFE) continue;
+      f.end?.();
       f.mesh.removeFromParent();
       f.mesh.geometry.dispose();
       (f.mesh.material as ShaderMaterial).dispose();

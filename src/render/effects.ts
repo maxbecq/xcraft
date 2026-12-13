@@ -14,7 +14,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Chips, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
+import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Radars, Stasis } from './zfx';
@@ -156,6 +156,17 @@ export const KIT_LANDS = new Map<string, number>();
  * shortcut: an entry for a unit never drawn again stays until it is hit again, harmless; prune if it ever matters.
  */
 export const FLASH_LATER = new Map<number, number>();
+/**
+ * Laser lourd guns whose laser is on (render/units.ts keeps their rings bright): from the shot until its fan goes, the
+ * same frame (the user 13/12: « Il faut que le canon de l'arme reste brillant tant que le laser est actif et revienne à
+ * sa luminosité normale en même temps que le laser disparaît »).
+ */
+export const LASER_ON = new Map<number, MeshStandardMaterial[] | undefined>();
+/** Its laser gone: its gun's rings back down that very frame (units.ts sets them before effects step), then units.ts takes them again. */
+function unlit(id: number): void {
+  LASER_ON.get(id)?.forEach((m) => (m.emissiveIntensity = 0.35));
+  LASER_ON.delete(id);
+}
 
 export const ARRIVING = new Map<number, number>();
 /** Where each of them was (world), while it is drawn leaving. */
@@ -2867,6 +2878,12 @@ export class Effects {
     if (s.beamSweep !== undefined) {
       const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
       this.blade(muzzle, to, s.beamSweep > 0);
+      // its gun lit while its laser is on: until its fan goes (drawBeamSweep), or its lone beam fades
+      if (s.id !== undefined) {
+        const id = s.id;
+        LASER_ON.set(id, LASER_ON.get(id));
+        if (!(s.beamSweep > 0)) this.later.push({ t: 0.32, fn: () => unlit(id) });
+      }
       if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, muzzle, world, seen);
       return;
     }
@@ -3829,7 +3846,10 @@ export class Effects {
     if ((left > 0 || right > 0) && (!seen || seen(s.x1, s.y1) || seen(tx, ty))) {
       // its arc at the height the shot struck (in the air for a flier)
       const arc = (a: number) => { const [x, y] = sim(a, 1); return this.at(x, y, 0.5 + (s.air2 ? this.air(x, y) : 0)); };
-      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, left, right, angle) });
+      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, left, right, angle, () => s.id !== undefined && unlit(s.id)) });
+    } else if (s.id !== undefined) {
+      const id = s.id;
+      this.later.push({ t: 0.08 + FAN_LIFE, fn: () => unlit(id) });
     }
     // A cloaked or burrowed unit hit stays hidden: its tile seen is not enough.
     const impacts = s.beamImpacts?.filter(({ x, y, id }) => (!seen || seen(x, y)) && (!this.seesUnit || this.seesUnit(id)));

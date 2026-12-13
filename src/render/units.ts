@@ -39,7 +39,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -326,9 +326,17 @@ const DOCK_MAX = 1.2;
  * The Laser lourd's rings (zring_<k>, breech to muzzle): over the last quarter before each shot the charge runs up them;
  * they flare as it fires, cool down, and glow softly between fights. `fired`: the cooldown left, 1 just fired.
  */
-function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: number): void {
+/** Whether its laser is on (effects.ts LASER_ON), leaving its rings there for effects.ts to put back down the frame it goes. */
+function lasing(id: number, rings: MeshStandardMaterial[]): boolean {
+  if (!LASER_ON.has(id)) return false;
+  LASER_ON.set(id, rings);
+  return true;
+}
+
+function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: number, lasing: boolean): void {
   const charge = fighting ? Math.max(0, (0.25 - fired) / 0.25) * rings.length : 0;
-  rings.forEach((m, k) => (m.emissiveIntensity = !fighting ? 1 : fired > 0.85 ? 1 + (2 * (fired - 0.85)) / 0.15 : charge > k ? 1.2 + 1.3 * Math.min(1, charge - k) : 0.35));
+  // bright all the while its laser is on, back the frame it goes (effects.ts LASER_ON), not a glow fading on its own
+  rings.forEach((m, k) => (m.emissiveIntensity = lasing ? 3 : !fighting ? 1 : charge > k ? 1.2 + 1.3 * Math.min(1, charge - k) : 0.35));
 }
 
 /**
@@ -3858,7 +3866,7 @@ export class EntityRenderer {
         // from shot to shot; after the last one, no charge runs up its rings with no foe left to fire at.
         const a = world.weapon(e);
         const fired = a && e.cooldown > 0 ? e.cooldown / ticks(a.cooldown) : 0;
-        pulseRings(v.weapon.rings, fired > 0.25 || (fired > 0 && !!world.enemyNear(e, a!.range * FP, true)), fired);
+        pulseRings(v.weapon.rings, fired > 0.25 || (fired > 0 && !!world.enemyNear(e, a!.range * FP, true)), fired, lasing(e.id, v.weapon.rings));
       }
       if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
@@ -4578,7 +4586,7 @@ export class EntityRenderer {
     // (at most 1: a cooldown held longer than the weapon's own, as the spell bench holds them, threw the Char Pégase's
     // hull ten tiles off on its recoil, the user 07/12 « le Char Pégase visé semble disparaître dans le plan large »)
     const fired = fighting && a ? Math.min(1, e.cooldown / ticks(a.cooldown)) : 0;
-    if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired);
+    if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired, lasing(e.id, v.weapon.rings));
     const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after.
     const turret: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
