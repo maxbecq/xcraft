@@ -515,3 +515,8 @@
   :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .tools :is(.tool, .chip) { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { right: calc(30px + 36px + 8px + var(--inset-r)) !important; }
 }
+
+/* Dieux (the user, 13/12): keys a little smaller and an even margin between them and the gold edge of the panel, top, bottom
+   and sides; Odin's two rows fit (2 × 42 + 5 + 2 × 9 = 107 under the 108 px landscape cap). */
+:root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) { gap: 5px; padding: 9px; }
+:root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) { width: 42px; height: 42px; }

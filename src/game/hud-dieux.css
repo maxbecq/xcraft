@@ -7,7 +7,7 @@
    Loaded after hud-mobile.css: the touch rules there carry !important, the matter here overrides them where needed. */
 
 :root body.dieux.dieux {
-  --stone: url('/hud/dieux/calcaire.webp') 0 0 / 256px, #e6d6b4;
+  --stone: url('/hud/dieux/marbre.webp') 0 0 / 384px, #e6d6b4;
   --stone-flat: #e2d3ae;
   --navy-well: linear-gradient(#152851, #0a1430 72%, #070d20);
   --navy-key: linear-gradient(#1b2e58, #0b1530);
