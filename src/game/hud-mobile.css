@@ -573,6 +573,7 @@
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > span { order: 0 !important; flex: 1 1 auto !important; font-size: 12px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > .cmd.close { height: 32px !important; padding: 0 12px !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .floor { margin-top: 0 !important; font-size: 11px !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .floor::after { display: none; } /* no rule after the label (the user, 13/12) */
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node { min-height: 58px !important; height: auto !important; grid-template-columns: 34px 1fr !important; grid-template-rows: auto auto !important; justify-items: start !important; text-align: left !important; padding: 3px 5px !important; column-gap: 5px !important; align-content: center !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node :is(img, svg) { grid-row: 1 / span 2 !important; width: 34px !important; height: 34px !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node span { font-size: 11px !important; text-align: left !important; -webkit-line-clamp: 2 !important; display: -webkit-box !important; }
