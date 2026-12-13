@@ -119,7 +119,8 @@ export function parseReplay(text: string): Replay | string {
 // 27: no unit ability from a caster fallen, or sheltered in a Fortin fallen, as the tick's commands begin (point 349).
 // 28: fallen units and passengers of fallen shelters cannot complete a recall, trigger a mine or fuse, join a Fusion,
 // give or receive Odin's war aura, or take part in separation where those actions require them to be active (point 353).
-export const REPLAY_RULES = 28;
+// 29: Thor gains energy and Courroux du marteau spends it (point 357).
+export const REPLAY_RULES = 29;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

@@ -16,7 +16,8 @@ describe('the gods bar (E1)', () => {
     const views = godViews(w, 0, seen, () => 40);
     expect(views.map((v) => v.type)).toEqual(['gaia', 'thor', 'apollon']);
     const [gaia, t, a] = views;
-    expect(t).toMatchObject({ state: 'busy', label: 'invoque', mana: undefined, ult: 40 });
+    expect(t).toMatchObject({ state: 'busy', label: 'invoque', ult: 40 });
+    expect(t.mana).toBeCloseTo(25 / 75);
     expect(a.state).toBe('idle');
     expect(a.mana).toBeGreaterThan(0);
     expect(a.spells.length).toBeGreaterThan(0);

@@ -340,7 +340,7 @@
     "envol": {"cooldown": 3, "duration": 0},
     "atterrissage": {"cooldown": 3, "duration": 0, "range": 0.5},
     "teleportgaia": {"mana": 50, "cooldown": 5, "duration": 0, "range": 200, "radius": 0.1, "max": 1, "levels": {"mana": [50, 49, 48]}},
-    "courroux": {"cooldown": 25, "duration": 10, "levels": {"radius": [0, 1.5, 2]}},
+    "courroux": {"cooldown": 25, "duration": 10, "mana": 55, "levels": {"radius": [0, 1.5, 2], "mana": [55, 54, 53]}},
     "pluiedefeu": {"mana": 125, "cooldown": 20, "duration": 2.5, "max": 3, "range": 7, "radius": 2, "damage": 20, "levels": {"damage": [20, 25, 35], "radius": [2, 2.5, 3], "mana": [125, 124, 123], "range": [7, 8, 9], "max": [3, 4, 5], "duration": [2.5, 2, 1.5], "building": [25, 34, 50]}, "building": 25},
     "lumiereardente": {"mana": 75, "cooldown": 10, "duration": 25, "range": 8, "radius": 1.8, "damage": 50, "levels": {"duration": [25, 30, 35], "radius": [1.8, 2.4, 3], "mana": [75, 74, 73], "range": [8, 9, 10]}},
     "jetdesable": {"mana": 75, "cooldown": 20, "duration": 8, "range": 6, "radius": 1.5, "damage": 10, "levels": {"mana": [75, 74, 73]}},
@@ -371,7 +371,7 @@
     "mutationdrake": {"cooldown": 0, "duration": 40, "minerals": 175, "energy": 250}
   },
   "rules": {
-    "godMana": { "max": [150, 175, 200], "regen": 0.5, "none": ["thor"] },
+    "godMana": { "max": [150, 175, 200], "regen": 0.5, "thor": {"max": [75, 100, 125], "start": 25} },
     "materialisation": { "cooldown": { "obelisque": 60, "recepteur": 15, "reservepsy": 20, "emetteur": 12.5, "portail": 30, "orbe": 17.5, "nanoassembleur": 37.5, "orbecommandement": 42.5, "trone": 42.5 }, "beaconSurcharge": 33 },
     "start": { "minerals": 200, "energy": 0, "serfs": 6 },
     "harvest": { "amount": 10, "seconds": 3 },

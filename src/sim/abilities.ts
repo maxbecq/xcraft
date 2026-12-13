@@ -15,7 +15,8 @@ import { clsOf, netted } from './combat';
  */
 export function recharge(name: string, ab: AbilityDef): number {
   const free = !ab.ultimate && ab.mana === undefined && !ab.energy && name !== 'statue' && name !== 'minealchimique';
-  return ticks(ab.cooldown) + (free && ab.duration > 0 ? ticks(ab.duration) : 0);
+  // Courroux keeps its recharge after the effect with the addition of an energy cost (point 357).
+  return ticks(ab.cooldown) + ((free || name === 'courroux') && ab.duration > 0 ? ticks(ab.duration) : 0);
 }
 
 /** What the Allosaure's Festin may devour (équilibreur 05/12): a light infantry unit (I) of 1 supply, on the ground. */
@@ -1071,13 +1072,12 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
   const more = (BALANCE.rules.upgrades.scientisme as Record<string, number>)[e.type];
   if (own && more && this.level(e.owner, 'scientisme')) return [own[0] + more, own[1], own[2]];
   if (own) return own;
-  // Dieux (XC.doc 2008): every god the same mana by its level, regained at 1 a second (half full at its summoning:
-  // shortcut, no source gives a start; the mod's casters start at half).
-  // Thor has none (balance designer 2026-11-22): his hammer waits on its cooldown alone.
-  if ((e.def as UnitDef).levels && (e.def as UnitDef).faction === 'dieux' && !BALANCE.rules.godMana.none.includes(e.type)) {
+  // Gods share a regeneration rate and normally start at half the level-one maximum.
+  if ((e.def as UnitDef).levels && (e.def as UnitDef).faction === 'dieux') {
     const g = BALANCE.rules.godMana;
-    const max = g.max[Math.min(g.max.length, e.lvl) - 1];
-    return [max, g.max[0] / 2, g.regen];
+    const thor = e.type === 'thor' ? g.thor : undefined;
+    const max = thor?.max ?? g.max;
+    return [max[Math.min(max.length, e.lvl) - 1], thor?.start ?? max[0] / 2, g.regen];
   }
   const w = e.kit ? WEAPONS[e.kit]?.mana : undefined;
   if (!w) return undefined;
@@ -1101,7 +1101,7 @@ export function spendMana(this: World, e: Entity, name: string): boolean {
   if (ab.mana === undefined || !this.manaOf(e)) return false;
   e.mana -= toFp(ab.mana);
   e.abilityCd = ticks(1);
-  if (ab.cooldown > 1) e.spellCd[name] = this.tick + ticks(ab.cooldown);
+  if (ab.cooldown > 1) e.spellCd[name] = this.tick + recharge(name, ab);
   return true;
 }
 

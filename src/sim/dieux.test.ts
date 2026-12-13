@@ -2,7 +2,7 @@ import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it, vi } from 'vitest';
 import { AI } from '../ai/ai';
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, DEFS, type UnitDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, spell, type UnitDef } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Command, type Entity, World } from './world';
@@ -438,6 +438,29 @@ describe('Dieux', () => {
     Object.assign(w.spawn('thor', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     Object.assign(w.spawn('seth', 0, 32 * FP, 30 * FP), { mana: 1 << 30 });
     expect(w.lacks(0, 'protecteur')).toBe('');
+  });
+
+  it('Thor leaves Asgaard with 25 energy and pays for Courroux by level with its original recharge', () => {
+    const w = createMatch(['dieux', 'humains']);
+    w.players[0].minerals = 5000;
+    const [porte] = of(w, 0, 'asgaard');
+    w.step([{ player: 0, kind: 'train', ids: [porte.id], type: 'thor' }]);
+    while (porte.queue.length) w.step([]);
+    const [thor] = of(w, 0, 'thor');
+    expect(thor.mana).toBe(25 * FP);
+    expect(w.ready(thor, 'courroux')).toBe(false);
+    expect(w.manaOf(thor)?.[0]).toBe(75);
+    w.ascend(thor);
+    expect(w.manaOf(thor)?.[0]).toBe(100);
+    w.ascend(thor);
+    expect(w.manaOf(thor)?.[0]).toBe(125);
+    expect([1, 2, 3].map((level) => spell('courroux', level).mana)).toEqual([55, 54, 53]);
+    thor.mana = 53 * FP;
+    const now = w.tick;
+    w.step([{ player: 0, kind: 'ability', ids: [thor.id], name: 'courroux' }]);
+    expect(thor.charged).toBeGreaterThan(0);
+    expect(thor.mana).toBeLessThan(FP);
+    expect(thor.spellCd.courroux).toBe(now + ticks(10) + ticks(25));
   });
 
   it('Courroux du marteau doubles the next blow (balance designer 2026-11-22); the Tempête de sable silences enemy shooters', () => {
