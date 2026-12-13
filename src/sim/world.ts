@@ -1055,8 +1055,10 @@ export class World {
    */
   hasExt(player: number, ext: string, at?: Entity): boolean {
     const host = (DEFS[ext] as UpgradeDef).host;
-    if (at && at.type === host) return at.exts.includes(ext);
-    for (const b of this.entities.values()) if (b.owner === player && b.type === host && b.buildLeft === 0 && b.hp > 0 && b.exts.includes(ext)) return true;
+    // Its module fallen this tick, not yet buried: no longer (Codex 13/12).
+    const up = (b: Entity) => b.exts.includes(ext) && (!(DEFS[ext] as UpgradeDef).module || (this.moduleOf(b, ext)?.hp ?? 1) > 0);
+    if (at && at.type === host) return up(at);
+    for (const b of this.entities.values()) if (b.owner === player && b.type === host && b.buildLeft === 0 && b.hp > 0 && up(b)) return true;
     return false;
   }
 

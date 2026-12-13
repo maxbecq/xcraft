@@ -216,4 +216,21 @@ describe("the Psycho-assembleur's modules", () => {
     step(w, 20);
     expect(b.trainLeft2).toBe(left);
   });
+  it('a module fallen this tick, not yet buried: no research that needs it begins, nor is its own paid back (Codex 13/12)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, w.trainTime(b, 'totem') + 2);
+    mod(w, 'modtotem')!.hp = 0;
+    expect(w.hasExt(0, 'totem', b)).toBe(false);
+    research(w, b.id, 'assembleuratk1');
+    expect(b.queue).toEqual([]);
+    research(w, b.id, 'balise');
+    step(w, 3);
+    const before = { ...w.players[0] };
+    mod(w, 'modbalise')!.hp = 0;
+    w.step([{ player: 0, kind: 'cancel', ids: [b.id], slot: 0 }]);
+    expect([w.players[0].minerals, w.players[0].energy]).toEqual([before.minerals, before.energy]);
+    expect(b.queue).toEqual([]);
+    expect(mod(w, 'modbalise')).toBeUndefined();
+  });
 });

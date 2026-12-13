@@ -354,6 +354,8 @@ export function apply(this: World, c: Command): void {
         } else if (b.queue.length) {
           const i = c.slot ?? b.queue.length - 1;
           if (!Number.isSafeInteger(i) || i < 0 || i >= b.queue.length) continue;
+          // An extension whose module fell this tick, not yet buried: nothing to pay back, its death takes it (Codex 13/12).
+          if ((this.moduleOf(b, b.queue[i])?.hp ?? 1) <= 0) continue;
           const [t] = b.queue.splice(i, 1);
           const [kit] = b.kits.splice(i, 1);
           this.refund(c.player, t === 'niveau' ? { cost: (b.def as UnitDef).levels!.cost[b.lvl - 1] } : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });
