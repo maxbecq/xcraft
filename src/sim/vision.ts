@@ -63,7 +63,7 @@ export class Vision {
     for (let y = Math.max(0, Math.ceil(cy - radius)); y <= Math.min(g.height - 1, cy + radius); y++) {
       for (let x = Math.max(0, Math.ceil(cx - radius)); x <= Math.min(g.width - 1, cx + radius); x++) {
         if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r2) continue;
-        if (g.level(x, y) > eye) continue;
+        if (g.lowest[y * g.width + x] > eye) continue;
         this.tiles[y * g.width + x] = VISIBLE;
       }
     }

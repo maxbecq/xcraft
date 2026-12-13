@@ -122,6 +122,7 @@ export function parseReplay(text: string): Replay | string {
 // 29: Thor gains energy and Courroux du marteau spends it (point 357); a Double keeps its flight,
 // and Silence des ions stops casts paid from the caster’s own energy at either end (point 352).
 // 31: of a queue only what is being made counts in the supply, the next waiting for room to start (point 361).
+//     Units on a ramp are seen from the ground below it, all but those on its top tile (point 359).
 export const REPLAY_RULES = 31;
 
 /** This build's version, written into the replays it saves. */
