@@ -7,7 +7,7 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, type KeyframeTrack, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -4439,8 +4439,7 @@ export class EntityRenderer {
         // down as the hit falls (0.7), then back on its feet. Range, damage and rate are the sim's, untouched.
         play(v, CLIP.attack, 0);
         const strike = v.clips!.get(CLIP.attack)!;
-        const k = blowPhase(e, BITE_HOLD_MS);
-        strike.time = strike.getClip().duration * (k < 0 ? -0.7 * k : 0.7 + 0.3 * (1 - k));
+        strike.time = strike.getClip().duration * creatureStrikeTime(blowPhase(e, BITE_HOLD_MS));
       } else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
         // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
         // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
@@ -6847,6 +6846,54 @@ const UP = new Vector3(0, 1, 0);
  * The Créature, which has no jaw of its own, pounces: its whole body thrown forward on the bite, then back.
  */
 const BITE_HOLD_MS = 520;
+
+/**
+ * Where the Créature's attack clip stands (0 to 1) at a point of the blow (blowPhase: -1 to 0 the wind-up, 1 to 0 after
+ * the hit). The user 12/12: « accélérer le rythme de l'animation ». Reared and cocked quickly, held a moment cocked, then
+ * the claws slammed down in the wind-up's last 80 ms onto the hit (0.68-0.7 in the clip); after it, the second claw
+ * slams at once and the body recovers. Before, the slam fell at the slow end of an eased wind-up, and read soft.
+ */
+export function creatureStrikeTime(k: number): number {
+  if (k < 0) {
+    const u = 1 - Math.sqrt(1 + k); // time through the wind-up, undoing blowPhase's easing
+    if (u < 0.55) return 0.6 * (1 - (1 - u / 0.55) ** 3);
+    if (u < 0.82) return 0.6;
+    return 0.6 + (0.1 * (u - 0.82)) / 0.18;
+  }
+  const v = 1 - k; // blowPhase holds the hit's first moment (k = 1): the claws stay planted, a beat of impact
+  return v < 0.2 ? 0.7 + v / 2 : 0.8 + 0.2 * smoothstep((v - 0.2) / 0.8);
+}
+/** The Créature's bones whose attack swings are widened: the back and neck, the fore legs, the hind legs set against the back. */
+const CREATURE_AMPLIFIED = ['spine', 'neck', 'fl_up', 'fl_low', 'fr_up', 'fr_low', 'bl_up', 'br_up'];
+const CREATURE_AMP = 1.6;
+const AMP_REST = new Quaternion();
+const AMP_Q = new Quaternion();
+/**
+ * Widens a bone's turn away from its pose at the clip's start by `amp`, on top of what the clip gave it this frame. The
+ * hind legs turn against the back in the clip: widened alike, they still stand straight in the ground.
+ */
+function ampBone(bone: Object3D | undefined, clip: AnimationClip, amp: number): void {
+  if (!bone) return;
+  const ud = bone.userData;
+  // As swingBone: the mixer writes a bone only when its clip value changes, so a held pose is started again from its own.
+  if (ud.ampFrame !== skinClock.frame) {
+    if (ud.amped && bone.quaternion.equals(ud.amped)) bone.quaternion.copy(ud.ampBase);
+    (ud.ampBase ??= new Quaternion()).copy(bone.quaternion);
+    ud.ampFrame = skinClock.frame;
+  }
+  const track = (ud.ampTrack ??= clip.tracks.find((t) => t.name === `${bone.name}.quaternion`) ?? null) as KeyframeTrack | null;
+  if (!track) return;
+  AMP_REST.fromArray(track.values, 0);
+  AMP_Q.copy(AMP_REST).invert().multiply(bone.quaternion); // the turn from the rest pose
+  if (AMP_Q.w < 0) AMP_Q.set(-AMP_Q.x, -AMP_Q.y, -AMP_Q.z, -AMP_Q.w);
+  const angle = 2 * Math.acos(Math.min(1, AMP_Q.w));
+  const s = Math.sqrt(1 - AMP_Q.w * AMP_Q.w);
+  if (s > 1e-5) {
+    TURN_A.set(AMP_Q.x / s, AMP_Q.y / s, AMP_Q.z / s);
+    bone.quaternion.copy(AMP_REST).multiply(AMP_Q.setFromAxisAngle(TURN_A, angle * amp));
+  }
+  (ud.amped ??= new Quaternion()).copy(bone.quaternion);
+}
 function biteBlow(v: View, e: Entity): void {
   const k = blowPhase(e, BITE_HOLD_MS);
   const m = v.model;
@@ -6857,8 +6904,13 @@ function biteBlow(v: View, e: Entity): void {
   const lift = Math.max(0, -k);
   const hit = Math.max(0, k);
   // The Créature strikes in place with its fore claws, all in its clip (see the attack branch): no pounce
-  // (the user 09/12: « pas de bond d'attaque. Elle doit attaquer avec ses pattes avant. »).
-  if (e.type === 'creature' && v.clips?.has(CLIP.attack)) return;
+  // (the user 09/12: « pas de bond d'attaque. Elle doit attaquer avec ses pattes avant. »). Its clip's swings made
+  // wider (the user 12/12: « amplifier le mouvement »): reared higher, claws raised further, slammed down harder.
+  if (e.type === 'creature' && v.clips?.has(CLIP.attack)) {
+    const clip = v.clips.get(CLIP.attack)!.getClip();
+    for (const n of CREATURE_AMPLIFIED) ampBone(m.getObjectByName(n), clip, CREATURE_AMP);
+    return;
+  }
   const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
   const shake = hit * Math.sin((1 - hit) * Math.PI * 5);
   swingBone(m, jaw, SIDE, 0.75 * lift + 0.55 * hit);
