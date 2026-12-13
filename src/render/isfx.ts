@@ -8,7 +8,7 @@ import { canvas2d } from './canvas';
  * bands: thin rings sliding up a body out of phase; phase: a faint hexagonal grid under a thin hexagon turning (the
  * Porte de déphasage's own mark, the user 07/12).
  */
-export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase' | 'mark' | 'veil';
+type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase' | 'mark' | 'veil';
 
 /** A transmission bug's slide (GLSL, after begin_vertex; uniforms holoShift, holoSeed): bands of the shape, by height
  * in the world, shifted sideways each by its own amount. Shared by the phased Béhémoth (views.ts setPhaseHolo) and the

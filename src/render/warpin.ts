@@ -10,7 +10,7 @@ export const WARP_SPARK_S = 0;
 /** The body forming from its chest out (the death's dissolve, GOD_GONE_S - GOD_GOLD_S). */
 export const WARP_FORM_S = 0.78;
 /** Then its gold fading back to its own colours (the death's GOD_GOLD_S). */
-export const WARP_GOLD_S = 0.22;
+const WARP_GOLD_S = 0.22;
 /** The whole arrival. */
 export const WARP_S = WARP_SPARK_S + WARP_FORM_S + WARP_GOLD_S;
 /** Past its reach, as the cut's front is ragged (up to 0.3 further): nothing is left out when it is whole. */

@@ -23,7 +23,7 @@ float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return
 const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8, bind: 9, crescent: 10 } as const;
 /** Kinds laid over the ground in plain blending (they darken it, or must read on pale sand), not added to it. */
 const OPAQUE: GroundKind[] = ['crack', 'rim', 'bind', 'crescent'];
-export type GroundKind = keyof typeof KIND;
+type GroundKind = keyof typeof KIND;
 
 const GROUND = /* glsl */ `uniform int uKind; uniform float uK; uniform float uTime; uniform float uP; uniform float uSeed; uniform float uN; uniform vec3 uColor; varying vec2 vUv;
 ${NOISE}

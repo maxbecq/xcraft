@@ -14,7 +14,7 @@ import { AdditiveBlending, type Material, Mesh, type Object3D, ShaderMaterial, S
  * user 06/12, on run 6: « les effets de halo et de lumière autour d'elle apparaissent d'un coup, cela modifie ses
  * couleurs d'un coup. Il faut que ça apparaisse aussi progressivement »).
  */
-export interface Shaping {
+interface Shaping {
   /** World height above which nothing of it shows yet. */
   top: number;
   /** 0 the hologram, 1 its own colours. */

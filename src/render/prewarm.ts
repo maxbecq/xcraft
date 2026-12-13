@@ -16,7 +16,7 @@ import { picturesOf, type Program, programsSince, sliced, useOnce } from './firs
 import { drawXray } from './xray';
 
 /** What the match's warm-up draws with: the match's own renderer, scene, camera and sun. */
-export interface Prewarm {
+interface Prewarm {
   renderer: WebGLRenderer;
   scene: Scene;
   world: World;

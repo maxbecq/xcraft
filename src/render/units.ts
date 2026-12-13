@@ -62,7 +62,7 @@ export const UNIT_SCALE = 1.65;
  * back far to strike), their sim radius cut to match (data.ts); `?dieux=1` draws them as before, to compare. What is measured on the
  * drawn body follows (ring, picking, bars, Thor's stand-off, aims).
  */
-export const GOD_SIZE = (() => {
+const GOD_SIZE = (() => {
   const k = typeof location === 'undefined' ? NaN : Number(new URLSearchParams(location.search).get('dieux'));
   return k >= 0.3 && k <= 1.5 ? k : 0.8;
 })();
@@ -245,10 +245,10 @@ const RING_CLIFF = 0.6;
 
 /** Soldiers whose death clip ends kneeling or hunched: they are tipped onto their back as they fall. */
 /** A Caserne volante's take-off in the render (s): its rotors spool up on the spot, then it climbs. */
-export const SPOOL_S = 1;
+const SPOOL_S = 1;
 const CLIMB_S = 2;
 /** Its descent to the ground when it lands (s); it then settles a moment. It lays no paving there (paving.ts). */
-export const LAND_S = 1.8;
+const LAND_S = 1.8;
 /** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians). */
 const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, crosses the foe
 /**
@@ -7186,7 +7186,7 @@ function reachArm(arm: Object3D, fore: Object3D, s0: Vector3, e0: Vector3, h0: V
 
 /** A body's surface laid on a sphere (fusion into a Golem, units.ts fuseStep / formStep): its centre (world), radius, how
  * much of the body's own shape shows (0: a ball, 1: itself) and its opacity. */
-export type Ball = { c: { value: Vector3 }; r: { value: number }; k: { value: number }; a: { value: number }; cr?: { value: number } };
+type Ball = { c: { value: Vector3 }; r: { value: number }; k: { value: number }; a: { value: number }; cr?: { value: number } };
 
 /** Gives `model` its own copies of its materials, their vertices laid on the ball `b` as much as b.k leaves them, a little
  * lumpy; its shaders of their own hidden meanwhile, its shadows off. Returns the originals, for unball. */

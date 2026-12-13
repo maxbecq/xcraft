@@ -215,7 +215,7 @@ export function legRig(l: InsectLeg, pivot: Object3D): LegIK | undefined {
 
 /** How far a walker sinks on its legs while walking, against its hip height: its knees bend, and its feet reach further.
  * Less for legs that would fold their shins up (see walkCrouch). */
-export const CROUCH = 0.3;
+const CROUCH = 0.3;
 /** Walking, each foot steps round a spot pulled from its rest spot this far back towards its hip, front to back: generated
  * models stand with their legs splayed far forwards and back, which leaves them no reach to stride. */
 const GATHER = 0.6;

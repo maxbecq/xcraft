@@ -114,7 +114,7 @@ const GRAIN_Q = new Quaternion();
 const GRAIN_S = new Vector3();
 type Storm = { sky: boolean; meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; k: number; seen: boolean; puffs: Puff[]; grains: Grain[]; due: [number, number, number] };
 /** Draws one soft puff of vapour this frame (render/effects.ts holds it in the shared particle pool). */
-export type PuffDraw = (color: number, at: Vector3, size: number, alpha: number) => void;
+type PuffDraw = (color: number, at: Vector3, size: number, alpha: number) => void;
 const PUFF_C = new Color();
 const SPOT = new Vector3();
 

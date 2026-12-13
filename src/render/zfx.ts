@@ -528,7 +528,7 @@ export class Lcd {
 }
 
 /** What a small LCD readout shows (Badges): the weight of a Gravité alourdie, a repair bar, the Patte's leg. */
-export type Readout = 'weight' | 'repair' | 'patte';
+type Readout = 'weight' | 'repair' | 'patte';
 const BC = 16; // cells a side
 const BPX = 128;
 
