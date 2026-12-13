@@ -292,13 +292,16 @@ function obeliskOnly(h: Hud): boolean {
 
 /** The commands of the picked building (the active kind's, else the first's). */
 function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): Button[] {
-  const b = own.find((o) => o.type === h.activeType) ?? own[0];
-  if (!b || b.def.kind !== 'building') return [];
-  const same = own.filter((o) => o.type === b.type);
-  if (b.buildLeft > 0) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [b.id] }) }];
+  const selected = own.find((o) => o.type === h.activeType) ?? own[0];
+  if (!selected || selected.def.kind !== 'building') return [];
   // Unit production goes to the least busy of the selected buildings of this base form.
-  const base = baseBuildingType(b.type);
+  const base = baseBuildingType(selected.type);
   const producers = own.filter((o) => o.def.kind === 'building' && o.buildLeft === 0 && baseBuildingType(o.type) === base);
+  const finished = selected.buildLeft > 0 ? producers.find((o) => (o.def as BuildingDef).trains?.length) : undefined;
+  const b = finished ?? selected;
+  if (b.def.kind !== 'building') return [];
+  if (b.buildLeft > 0) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [b.id] }) }];
+  const same = own.filter((o) => o.type === b.type);
   const order = producers.map((o) => o.id);
   // Z: a socle's weapon is picked before it is queued, for good; the machine gun comes free.
   // It drops down under the socle's button (the card stays), so the second step shows as one.

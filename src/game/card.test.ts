@@ -54,6 +54,29 @@ describe('command cards', () => {
     }
   });
 
+  it('shows Caserne production with an unfinished Caserne first and uses the queue with room', () => {
+    const w = createMatch(['humains', 'humains']);
+    w.players[0].minerals = 9999;
+    w.spawn('grenier', 0, 24 * FP, 60 * FP);
+    const site = w.spawn('caserne', 0, 32 * FP, 60 * FP);
+    site.buildLeft = 100;
+    const flyingBarracks = w.spawn('casernevolante', 0, 40 * FP, 60 * FP);
+    const issue = (command: Command) => w.step([command]);
+    const train = (selected: Entity[]) => card(w, selected, { issue }).find((b) => b.icon === 'auxiliaire');
+    const first = train([site, flyingBarracks]);
+    expect(first).toBeDefined();
+    expect(first!.reason).toBeUndefined();
+    first!.action();
+    expect([site.queue, flyingBarracks.queue]).toEqual([[], ['auxiliaire']]);
+
+    site.buildLeft = 0;
+    for (let i = 0; i < 5; i++) w.enqueue(site, 'auxiliaire');
+    const second = train([site, flyingBarracks])!;
+    expect(second.reason).toBeUndefined();
+    second.action();
+    expect([site.queue.length, flyingBarracks.queue.length]).toEqual([5, 2]);
+  });
+
   it('no card shows two buttons on the same key, in any faction', () => {
     const clashes: string[] = [];
     for (const f of Object.keys(FACTIONS) as Faction[]) {
