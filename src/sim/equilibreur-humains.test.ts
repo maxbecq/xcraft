@@ -334,6 +334,24 @@ describe('the balancer, Humains', () => {
     expect(w.clouds.length).toBe(0);
   });
 
+  it('from a Fortin fallen before the tick\'s commands, an Alchimiste casts nothing, whichever seat commands first (point 349)', () => {
+    const cast = (fortinHp: number, firstSeat: number) => {
+      const w = humans();
+      w.players[0].upgrades.cocktail = 1;
+      const f = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+      const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 41 * FP), { mana: 1 << 30 });
+      a.inside = f.id;
+      f.hp = fortinHp;
+      const foe = w.spawn('auxiliaire', 1, 60 * FP, 60 * FP);
+      const mine = { player: 0, kind: 'ability' as const, ids: [a.id], name: 'explosiftoxique', x: 34 * FP, y: 40 * FP };
+      const theirs = { player: 1, kind: 'stop' as const, ids: [foe.id] };
+      w.step(firstSeat === 0 ? [mine, theirs] : [theirs, mine]);
+      return w.clouds.length;
+    };
+    expect([cast(0, 0), cast(0, 1)]).toEqual([0, 0]);
+    expect([cast(100, 0), cast(100, 1)]).toEqual([1, 1]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();

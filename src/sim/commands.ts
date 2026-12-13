@@ -462,7 +462,8 @@ export function apply(this: World, c: Command): void {
         if (need) return void this.say(c.player, need);
         // An ability without cooldown (Explosion suicidaire) is ready whatever the caster used before.
         // Notice: soldiers in a Fortin use their powers from inside, as they shoot; not from a vehicle (équilibreur 06/12).
-        const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building') && this.abilitiesFor(e).includes(c.name!));
+        // Not one fallen, nor in a Fortin fallen, as this tick's commands begin (point 349): the same whichever seat commands first.
+        const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && !this.fallen.has(e.id) && (!e.inside || (this.entities.get(e.inside)?.def.kind === 'building' && !this.fallen.has(e.inside))) && this.abilitiesFor(e).includes(c.name!));
         const casters = able.filter((e) => this.ready(e, c.name!));
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");
