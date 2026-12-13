@@ -4,7 +4,7 @@ import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isMelee, LOOK_SCALE, MY
 import { clsOf, hits } from './combat';
 import { FP, dist, speedPerTick, ticks } from './fixed';
 import { createMatch } from './setup';
-import { type Entity, repairs, type World } from './world';
+import { type Command, type Entity, repairs, type World } from './world';
 
 const of = (w: World, owner: number, type: string): Entity[] => [...w.entities.values()].filter((e) => e.owner === owner && e.type === type);
 const run = (w: World, seconds: number) => {
@@ -379,3 +379,37 @@ describe('équilibreur 05/12, Dieux', () => {
 });
 
 const toTiles = (t: number) => Math.round(t * FP);
+
+describe('Fusion', () => {
+  it('requires the initiating Élémentaire to leave its Fortin', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const fort = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+    const caster = w.spawn('elembase', 0, fort.x, fort.y);
+    caster.inside = fort.id;
+    const [tx, ty] = w.besideTile(fort, { x: w.map.width * FP / 2, y: w.map.height * FP / 2 }, w.grid.level(fort.tx, fort.ty));
+    const other = w.spawn('elembase', 0, (tx + 0.5) * FP, (ty + 0.5) * FP);
+    const fusion: Command = { player: 0, kind: 'ability', ids: [caster.id], name: 'fusion' };
+
+    w.step([fusion]);
+    expect(w.entities.get(caster.id)).toBe(caster);
+    expect(w.entities.get(other.id)).toBe(other);
+    w.step([{ player: 0, kind: 'unload', ids: [fort.id], unit: caster.id }, fusion]);
+    expect(w.entities.has(other.id)).toBe(false);
+    expect([...w.entities.values()].some((e) => e.type === 'golem')).toBe(true);
+  });
+
+  it('chooses a real Élémentaire over a nearer Double made under Soumission', () => {
+    const w = createMatch(['dieux', 'isdaris']);
+    const caster = w.spawn('elembase', 0, 30.5 * FP, 40.5 * FP);
+    const other = w.spawn('elembase', 0, caster.x + 2 * FP, caster.y);
+    const frigg = w.spawn('frigg', 0, caster.x, caster.y + 2 * FP);
+    const druide = w.spawn('druide', 1, frigg.x + FP, frigg.y);
+    expect(w.castAt(frigg, 'soumission', druide.x, druide.y)).toBe(true);
+    expect(w.castAt(druide, 'double', caster.x, caster.y)).toBe(true);
+    const copy = [...w.entities.values()].find((e) => e.illusion)!;
+
+    w.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'fusion' }]);
+    expect(w.entities.has(other.id)).toBe(false);
+    expect(w.entities.get(copy.id)).toBe(copy);
+  });
+});
