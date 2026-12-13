@@ -742,6 +742,7 @@ export function mineTrigger(this: World, m: Entity): void {
 /** A Bourdon's alchemical mine at the end of its fuse: every enemy walker and building of the zone, 80 to the living and
  * the machines, 160 to the massive machines and the buildings (équilibreur 23/11). */
 export function mineBlast(this: World, m: Entity): void {
+  if (m.hp <= 0 || m.inside || this.stranded.has(m.id)) return;
   const ab = ABILITIES.minealchimique;
   const r = toFp(ab.radius!);
   const blast = { damage: ab.damage!, vs: ab.vs, range: 99, cooldown: 0 };

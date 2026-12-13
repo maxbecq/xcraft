@@ -475,12 +475,12 @@ describe('the balancer, Humains', () => {
       const c = w.spawn('cuve', 0, 30 * FP, 40 * FP);
       w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'explosioncuve' }]);
       expect(c.fuse).toBeGreaterThan(0);
+      while (c.fuse > (state === 'stranded' ? 2 : 1)) w.step([]);
       const d = state === 'stranded' ? w.spawn('dirigeable', 0, c.x, c.y) : undefined;
       if (d) {
         w.step([{ player: 0, kind: 'smart', ids: [c.id], x: d.x, y: d.y, target: d.id }]);
         expect(c.inside).toBe(d.id);
       }
-      while (c.fuse > 1) w.step([]);
       if (d) d.hp = 0;
       if (state === 'fallen') c.hp = 0;
       w.step([]);

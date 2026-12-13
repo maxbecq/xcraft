@@ -676,7 +676,6 @@ export class World {
       if (e.invuln > 0) e.invuln--;
       // Régénérant wears off: the toxins turn on their host, 1 HP left (the balancer, 2026-11-22).
       if (e.ferveur > 0 && --e.ferveur === 0) e.hp = Math.min(e.hp, 1);
-      if (e.fuse > 0 && e.hp > 0 && !this.stranded.has(e.id) && --e.fuse === 0) this.cuveBlast(e);
       if (e.ttl > 0 && --e.ttl === 0) {
         if (e.type === 'minealchimique') this.mineBlast(e);
         e.hp = 0;
@@ -718,6 +717,12 @@ export class World {
       this.regenerate(e);
       this.rechargeShields(e);
     }
+    // Fuses pause in shelter. Collect every live charge due this tick before any blast can kill another source.
+    const blasts: Entity[] = [];
+    for (const e of this.entities.values()) {
+      if (e.fuse > 0 && e.hp > 0 && !e.inside && !this.stranded.has(e.id) && --e.fuse === 0) blasts.push(e);
+    }
+    for (const e of blasts) this.cuveBlast(e);
     this.revive();
     this.homeward();
     for (const z of this.zeus) if (z.at <= this.tick) this.zeusStrike(z);
