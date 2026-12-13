@@ -60,7 +60,8 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   archerscomposites: 'M7 3c5 3 5 15 0 18M7 3l-3 1M7 21l-3-1M7 3v18M7 12h12M16 9l3 3-3 3M21 9v6',
   canonorbital: 'M9 3h6v4H9zM4 5h5M15 5h5M12 7v10M8 17h8l-4 4z',
   // Équilibreur 24/11: the Druide's block, the Espion's mark, the shields' switch, and the passives' icons.
-  concentration: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M3 12h2M19 12h2',
+  // Its block as it stands in play (point 350, 13/12: not a target): a low octagonal prism, seen from above at three quarters.
+  concentration: 'M20.31 9.26L15.44 11.05L8.56 11.05L3.69 9.26L3.69 6.74L8.56 4.95L15.44 4.95L20.31 6.74zM20.31 9.26V16.76M15.44 11.05V18.55M8.56 11.05V18.55M3.69 9.26V16.76M20.31 16.76L15.44 18.55L8.56 18.55L3.69 16.76',
   ciblage: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 1v6M12 17v6M1 12h6M17 12h6M12 11v2',
   autorecharge: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM13 7l-3 5h4l-3 5',
   singularite: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 3c5 0 9 4 9 9M12 21c-5 0-9-4-9-9M5 5l3 3M19 19l-3-3',
