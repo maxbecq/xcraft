@@ -817,6 +817,8 @@ function solidBounds(model: Object3D, precise: boolean, box: Box3): Box3 {
   return box;
 }
 
+const Z_FRAME_OPACITY = 0.35;
+
 /** Its own copies of a mesh's material(s), cut by the plane; inner faces drawn so the cut reads as solid, not hollow. */
 function cutSolid(material: Material | Material[], plane: Plane): Material | Material[] {
   const cut = (m: Material) => {
@@ -3966,12 +3968,12 @@ export class EntityRenderer {
             const armature = Math.min(1, p / 0.4);
             const plates = Math.min(1, Math.max(0, (p - 0.2) / 0.72));
             v.print.frame.constant = v.root.position.y + v.print.bottom + span * armature;
-            v.print.frameMaterial.opacity = 0.8 * Math.min(1, Math.max(0, (1 - p) / 0.08));
+            v.print.frameMaterial.opacity = Z_FRAME_OPACITY * Math.min(1, Math.max(0, (1 - p) / 0.08));
             const h = v.print.bottom + span * plates;
             v.print.plane.constant = v.root.position.y + h;
             if (v.seam) {
               v.seam.position.y = h + 0.02;
-              (v.seam.material as MeshBasicMaterial).opacity = 0.55 + 0.3 * Math.abs(Math.sin(now / 120));
+              (v.seam.material as MeshBasicMaterial).opacity = 0.22 + 0.1 * Math.abs(Math.sin(now / 120));
             }
             if (p >= 1) {
               // Done: back to the shared materials, no cut; the cut copies, the frame and the seam are freed.
@@ -5696,7 +5698,7 @@ export class EntityRenderer {
         const plane = new Plane(new Vector3(0, -1, 0), 0);
         // The armature: the building's own edges in cyan, rising ahead of the plates.
         const frame = new Plane(new Vector3(0, -1, 0), 0);
-        const frameMaterial = owned(new LineBasicMaterial({ color: 0x7ff5ff, transparent: true, opacity: 0.8, depthWrite: false, clippingPlanes: [frame] }));
+        const frameMaterial = owned(new LineBasicMaterial({ color: 0x7ff5ff, transparent: true, opacity: Z_FRAME_OPACITY, depthWrite: false, clippingPlanes: [frame] }));
         const originals: [Mesh, Material | Material[]][] = [];
         const meshes: Mesh[] = [];
         body.traverse((o) => {
@@ -5715,7 +5717,7 @@ export class EntityRenderer {
         print = { plane, frame, frameMaterial, lines, bottom: box.min.y, top: box.max.y, originals };
         const half = (e.def as BuildingDef).size / 2;
         // A square outline round the footprint (a four-sided ring turned by 45°).
-        seam = new Mesh(new RingGeometry(half * 0.98, half * 1.04, 4, 1), owned(new MeshBasicMaterial({ color: 0x7ff5ff, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })));
+        seam = new Mesh(new RingGeometry(half * 0.98, half * 1.04, 4, 1), owned(new MeshBasicMaterial({ color: 0x7ff5ff, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })));
         seam.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
         seam.scale.setScalar(Math.SQRT2);
         seam.userData.noPick = true;

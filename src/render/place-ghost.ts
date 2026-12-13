@@ -5,7 +5,7 @@
  * ground the area its sight will reveal, a pale disc with a dashed rim turning slowly, told apart from the weapon's
  * solid gold ring (PlaceGrid.zone). One ghost, rebuilt only when the type changes; nothing here touches the simulation.
  */
-import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
+import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, NormalBlending, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
 import { type BuildingDef, DEFS, LOOK_SCALE } from '../data';
 import { haloShape, model, teamMaterials } from './models';
 
@@ -18,10 +18,11 @@ const HALO_PUSH = 0.22;
 
 const tint = { value: new Color().copy(OK) };
 const pulse = { value: 0.3 };
+const brightness = { value: 1 };
 
 /** The model itself: see-through, brightest at its silhouette, in the tint. */
 const body = new ShaderMaterial({
-  uniforms: { tint },
+  uniforms: { tint, brightness },
   vertexShader: `#include <common>
 #include <skinning_pars_vertex>
 varying vec3 vNormal;
@@ -35,10 +36,11 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
 }`,
   fragmentShader: `uniform vec3 tint;
+uniform float brightness;
 varying vec3 vNormal;
 void main() {
   float edge = pow(1.0 - abs(normalize(vNormal).z), 1.5);
-  gl_FragColor = vec4(tint * (0.22 + 0.4 * edge), 0.3 + 0.35 * edge);
+  gl_FragColor = vec4(tint * ((0.22 + 0.4 * edge) * brightness), 0.3 + 0.35 * edge);
 }`,
   transparent: true,
   // Its nearest faces only: layers seen through one another added up to a white blob under the bloom.
@@ -46,7 +48,7 @@ void main() {
 });
 
 /** The hover halo of old, in the tint, gently pulsing. */
-const halo = new ShaderMaterial({
+const haloMaterial = (additive: boolean) => new ShaderMaterial({
   uniforms: { tint, strength: pulse },
   vertexShader: `varying vec3 vNormal;
 void main() {
@@ -62,13 +64,17 @@ uniform float strength;
 varying vec3 vNormal;
 void main() {
   float edge = pow(1.0 - abs(normalize(vNormal).z), 2.0);
-  gl_FragColor = vec4(tint * strength * edge, 1.0);
+  gl_FragColor = ${additive ? 'vec4(tint * strength * edge, 1.0)' : 'vec4(tint * 0.62, strength * edge)'};
 }`,
   side: BackSide,
   transparent: true,
   depthWrite: false,
-  blending: AdditiveBlending,
+  blending: additive ? AdditiveBlending : NormalBlending,
 });
+
+const halo = haloMaterial(true);
+// Alpha blending keeps overlapping Z shells from building up to a glare.
+const zHalo = haloMaterial(false);
 
 /** The sight's disc, radius 1 (scaled to the sight): a faint fill, deeper towards the rim, and a dashed rim that turns. */
 const sight = new ShaderMaterial({
@@ -112,13 +118,16 @@ export class PlaceGhost {
 
   /** The ghost of `type` standing at (x, y, z) (its footprint's centre), green or red, its sight round it. */
   show(type: string, x: number, y: number, z: number, ok: boolean, now: number): void {
-    if (type !== this.type) this.build(type);
+    const def = DEFS[type] as BuildingDef;
+    const isZ = def.faction === 'z';
+    if (type !== this.type) this.build(type, isZ ? zHalo : halo);
     const g = this.shape!;
     g.visible = true;
     g.position.set(x, y, z);
     tint.value.copy(ok ? OK : NO);
     pulse.value = 0.22 * (1 + 0.3 * Math.sin((now / 1000) * Math.PI * 2));
-    const r = (DEFS[type] as BuildingDef).sight;
+    brightness.value = isZ ? 0.65 : 1;
+    const r = def.sight;
     this.disc.visible = r > 0;
     if (r > 0) {
       this.disc.position.set(x, y + 0.12, z);
@@ -134,7 +143,7 @@ export class PlaceGhost {
   }
 
   /** The model of `type` again, its materials swapped for the ghost's, its halo shells added; the old one dropped. */
-  private build(type: string): void {
+  private build(type: string, shellMaterial: ShaderMaterial): void {
     this.shape?.removeFromParent(); // its geometries are the shared templates': nothing to free, the materials are shared
     this.type = type;
     const g = model(type, teamMaterials[0]);
@@ -150,7 +159,7 @@ export class PlaceGhost {
       m.renderOrder = 3;
       m.userData.noPick = true;
       if ((m as SkinnedMesh).isSkinnedMesh || !m.geometry.attributes.normal) return;
-      const shell = new Mesh(haloShape(m.geometry), halo);
+      const shell = new Mesh(haloShape(m.geometry), shellMaterial);
       shell.renderOrder = 3;
       shell.userData.noPick = true;
       shells.push([m, shell]);
