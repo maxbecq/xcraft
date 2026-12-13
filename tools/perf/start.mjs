@@ -14,10 +14,10 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadPlaywright } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const opts = {};
@@ -31,17 +31,6 @@ const cpu = Number(opts.cpu ?? 4);
 const [W, H] = String(opts.taille ?? '402x812').split('x').map(Number);
 const engine = opts.navigateur === 'webkit' ? 'webkit' : 'chromium';
 
-function loadPlaywright() {
-  const codex = join(homedir(), '.cache/codex-runtimes');
-  const places = [process.env.FILM_PLAYWRIGHT, ROOT, ...(existsSync(codex) ? readdirSync(codex).map((d) => join(codex, d, 'dependencies/node/node_modules')) : [])].filter(Boolean);
-  for (const where of places)
-    for (const name of ['playwright', 'playwright-core']) {
-      try {
-        return createRequire(join(where, '/'))(name);
-      } catch {}
-    }
-  throw new Error('playwright introuvable');
-}
 function browserOptions() {
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
   if (engine === 'webkit') {
@@ -121,7 +110,7 @@ function initScript() {
   addEventListener('DOMContentLoaded', poll);
 }
 
-const pw = loadPlaywright();
+const pw = loadPlaywright(ROOT);
 const server = await devServer();
 const args = engine === 'chromium' ? ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--disable-gpu-shader-disk-cache', '--autoplay-policy=user-gesture-required'] : [];
 const browser = await pw[engine].launch({ ...browserOptions(), args });

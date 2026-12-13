@@ -69,11 +69,11 @@
  * Toujours muet : Chromium sans son, vidéo sans piste audio.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserOptions, devServer, loadPlaywright } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PLANS = ['proche', 'jeu', 'marche', 'virage', 'attaque', 'racines', 'mort', 'construction', 'nuit', 'lune', 'ralenti', 'basse'];
@@ -109,49 +109,7 @@ const out = resolve(opts.sortie && opts.sortie !== true ? opts.sortie.replace(/^
 const t0 = Date.now();
 const lap = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
 
-// --- playwright, sans rien télécharger ---
-function loadPlaywright() {
-  // FILM_PLAYWRIGHT=<dossier node_modules> en premier, puis le dépôt, puis chaque runtime Codex (le chemin change avec ses versions).
-  const codex = join(homedir(), '.cache/codex-runtimes');
-  const places = [process.env.FILM_PLAYWRIGHT, ROOT, ...(existsSync(codex) ? readdirSync(codex).map((d) => join(codex, d, 'dependencies/node/node_modules')) : [])].filter(Boolean);
-  for (const where of places)
-    for (const name of ['playwright', 'playwright-core']) {
-      try {
-        return createRequire(join(where, '/'))(name);
-      } catch {}
-    }
-  throw new Error(`Ni playwright ni playwright-core trouvés (${places.join(', ')}). FILM_PLAYWRIGHT=<node_modules> pour en indiquer un ; demander avant d'installer quoi que ce soit.`);
-}
-/** Le navigateur : FILM_CHROMIUM, sinon le Chromium le plus récent du cache ms-playwright, sinon Google Chrome installé. */
-function browserOptions() {
-  if (process.env.FILM_CHROMIUM) return { executablePath: process.env.FILM_CHROMIUM };
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const found = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1]) : [];
-  for (const d of found) {
-    const exe = join(cache, d, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium');
-    if (existsSync(exe)) return { executablePath: exe };
-  }
-  return { channel: 'chrome' };
-}
 
-// --- le serveur de dev (window.xcraft n'existe qu'en dev) ---
-async function devServer() {
-  if (opts.url) return { url: String(opts.url), stop() {} };
-  const port = 5190 + Math.floor(Math.random() * 300);
-  const vite = spawn(join(ROOT, 'node_modules/.bin/vite'), ['--port', String(port), '--strictPort'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  vite.stdout.on('data', (d) => (log += d));
-  vite.stderr.on('data', (d) => (log += d));
-  const url = await new Promise((ok, ko) => {
-    const timer = setTimeout(() => ko(new Error('vite ne démarre pas :\n' + log)), 30000);
-    vite.stdout.on('data', () => {
-      const m = log.match(/Local:\s+(http\S+)/);
-      if (m) (clearTimeout(timer), ok(m[1].replace(/\x1b\[[0-9;]*m/g, '')));
-    });
-    vite.on('exit', (c) => ko(new Error(`vite s'est arrêté (${c}) :\n${log}`)));
-  });
-  return { url, stop: () => vite.kill() };
-}
 
 // --- la carte de test : plate, deux départs aux coins, rien au milieu ---
 // Les emplacements de tournage (tuiles), loin des bases et l'un de l'autre : un plan ne voit pas les restes du précédent.
@@ -356,8 +314,8 @@ const PLAN = {
 PLAN.lune = PLAN.nuit;
 
 // --- tournage ---
-const pw = loadPlaywright();
-const server = await devServer();
+const pw = loadPlaywright(ROOT);
+const server = await devServer(ROOT, opts.url);
 const browser = await pw.chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required'] });
 const ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', '-', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', out], { stdio: ['pipe', 'inherit', 'inherit'] });
 const ffDone = new Promise((ok, ko) => ffmpeg.on('exit', (c) => (c ? ko(new Error(`ffmpeg : code ${c}`)) : ok())));

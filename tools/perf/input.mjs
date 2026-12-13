@@ -13,11 +13,10 @@
  * Les parties sont muettes. Playwright et Chromium trouvés comme par bench.mjs (rien n'est téléchargé).
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserOptions, loadPlaywright } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const opts = {};
@@ -32,27 +31,6 @@ const rounds = Number(opts.tours ?? 12);
 const mouse = !!opts.souris;
 const [W, H] = String(opts.taille ?? (mouse ? '1280x800' : '402x812')).split('x').map(Number);
 
-function loadPlaywright() {
-  const codex = join(homedir(), '.cache/codex-runtimes');
-  const places = [process.env.FILM_PLAYWRIGHT, ROOT, ...(existsSync(codex) ? readdirSync(codex).map((d) => join(codex, d, 'dependencies/node/node_modules')) : [])].filter(Boolean);
-  for (const where of places)
-    for (const name of ['playwright', 'playwright-core']) {
-      try {
-        return createRequire(join(where, '/'))(name);
-      } catch {}
-    }
-  throw new Error(`Ni playwright ni playwright-core trouvés (${places.join(', ')}).`);
-}
-function browserOptions() {
-  if (process.env.FILM_CHROMIUM) return { executablePath: process.env.FILM_CHROMIUM };
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const found = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1]) : [];
-  for (const d of found) {
-    const exe = join(cache, d, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium');
-    if (existsSync(exe)) return { executablePath: exe };
-  }
-  return { channel: 'chrome' };
-}
 async function devServer() {
   if (opts.url) return { url: String(opts.url), stop() {} };
   const port = 5190 + Math.floor(Math.random() * 300);
@@ -94,7 +72,7 @@ function initScript({ touch }) {
   }).observe({ type: 'long-animation-frame', buffered: true });
 }
 
-const pw = loadPlaywright();
+const pw = loadPlaywright(ROOT);
 const server = await devServer();
 const browser = await pw.chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required'] });
 const out = {};
