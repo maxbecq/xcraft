@@ -511,6 +511,28 @@ describe('the balancer, Humains', () => {
     expect([fuses(), fuses('drakegeant'), fuses('fortin'), fuses('fortin', true)]).toEqual([true, false, false, false]);
   });
 
+  it("Odin's war aura excludes fallen and stranded units at both ends (point 353)", () => {
+    const damage = (who?: 'odin' | 'nain', state?: 'fallen' | 'stranded') => {
+      const w = createMatch(['dieux', 'humains']);
+      const nain = w.spawn('nain', 0, 30 * FP, 40 * FP);
+      const odin = w.spawn('odin', 0, 31 * FP, 40 * FP);
+      const dummy = w.spawn('grenier', 1, 38 * FP, 40 * FP);
+      const e = who === 'odin' ? odin : nain;
+      if (state === 'fallen') e.hp = 0;
+      if (state === 'stranded') {
+        const fortin = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+        e.inside = fortin.id;
+        fortin.hp = 0;
+        w.step([{ player: 0, kind: 'unload', ids: [fortin.id] }]);
+        expect(e.inside).toBe(0);
+      }
+      return w.blow(nain, dummy, w.weapon(nain)!);
+    };
+    const plain = damage('odin', 'fallen');
+    expect(damage()).toBeGreaterThan(plain);
+    expect([damage('odin', 'stranded'), damage('nain', 'fallen'), damage('nain', 'stranded')]).toEqual([plain, plain, plain]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();
