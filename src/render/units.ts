@@ -365,9 +365,9 @@ const WEAPON_MOUNTS: Record<
   mastodonte: { size: 0.5, grow: { zw_jetsonique: 0.85 }, sink: { zw_laser: 0.08, zw_arc: 0.12 } },
   // Its modules at the Quadripode's proportion to its body (the Déchiqueteur aside: its rule is still open).
   coleoptere: { grow: { '*': 0.7 }, sink: { zw_arc: 0.07 }, tools: 1.1 },
-  // The Déchiqueteur in the same proportion to its body as the Quadripode's; the other modules larger (the rocket pod
-  // most), towards the front of its long back.
-  octopode: { size: 0.5, meleeSize: 0.7, forward: 0.08, grow: { '*': 1.3, zw_roquettes: 1.5 } },
+  // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
+  // modules larger (the rocket pod most), towards the front of its long back.
+  octopode: { size: 0.5, meleeSize: 1.1, forward: 0.08, grow: { '*': 1.3, zw_roquettes: 1.5 } },
   hexapode: { saw: 1.22, grow: { '*': 1.18, zw_jetsonique: 1, zw_reparateur: 1 } },
   scarabee: { size: 0.45 },
   // Buildings: a turret on the roof, not a module the width of the whole building.
