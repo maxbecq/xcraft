@@ -680,10 +680,7 @@ export class World {
       if (e.invuln > 0) e.invuln--;
       // Régénérant wears off: the toxins turn on their host, 1 HP left (the balancer, 2026-11-22).
       if (e.ferveur > 0 && --e.ferveur === 0) e.hp = Math.min(e.hp, 1);
-      if (e.ttl > 0 && --e.ttl === 0) {
-        if (e.type === 'minealchimique') this.mineBlast(e);
-        e.hp = 0;
-      }
+      if (e.type !== 'minealchimique' && e.ttl > 0 && --e.ttl === 0) e.hp = 0;
       if (e.skin > 0) e.skin--;
       if (e.charged > 0) e.charged--;
       if (e.war > 0) e.war--;
@@ -721,12 +718,26 @@ export class World {
       this.regenerate(e);
       this.rechargeShields(e);
     }
-    // Fuses pause in shelter. Collect every live charge due this tick before any blast can kill another source.
+    // Réservoir fuses pause in shelter. Alchemical mines still expire there, without detonating.
     const blasts: Entity[] = [];
+    const expiredMines: Entity[] = [];
     for (const e of this.entities.values()) {
-      if (e.fuse > 0 && e.hp > 0 && !e.inside && !this.stranded.has(e.id) && --e.fuse === 0) blasts.push(e);
+      const outside = e.hp > 0 && !e.inside && !this.stranded.has(e.id);
+      if (e.type === 'minealchimique' && e.ttl > 0 && --e.ttl === 0) {
+        expiredMines.push(e);
+        if (outside) blasts.push(e);
+      } else if (outside && e.fuse > 0 && --e.fuse === 0) blasts.push(e);
     }
-    for (const e of blasts) this.cuveBlast(e);
+    if (blasts.length) {
+      const impacts: combat.FuseImpact[] = [];
+      for (const e of blasts) {
+        if (e.type === 'minealchimique') this.mineBlast(e, impacts);
+        else this.cuveBlast(e, impacts);
+      }
+      this.resolveFuseImpacts(impacts);
+      for (const e of blasts) e.hp = 0;
+    }
+    for (const e of expiredMines) e.hp = 0;
     this.revive();
     this.homeward();
     for (const z of this.zeus) if (z.at <= this.tick) this.zeusStrike(z);

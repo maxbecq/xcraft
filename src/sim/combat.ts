@@ -2,6 +2,7 @@
 import BALANCE from '../balance.json';
 import { arms, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
+import { startSite } from './setup';
 import { type Order, flies, type Entity, type Shot, type World } from './world';
 
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
@@ -329,38 +330,103 @@ export function fortify(this: World, u: Entity): void {
   u.hp += extra;
 }
 
-/** Damage that goes through shields first; armour only protects hp. */
+type ProtectedDamage = { damage: number; armor: number; shieldArmor: number };
+
 /** Damage taken, and what it really took off (shield and hit points), protections and armour counted. */
 export function hurt(this: World, t: Entity, damage: number, by?: number, pierce = false): number {
   t.lastHit = this.tick;
-  // Who hurt it, when known (a spell's or a splash's owner too, équilibreur 03/12: the Soigneur's Peau de roc answers
-  // an enemy's hurt only, and a kill is credited to its maker).
+  // Spells and splash also identify who hurt the target, for Peau de roc and kill credit.
   if (by !== undefined) t.lastHitBy = by;
-  if (t.invuln > 0 || t.phased > 0) return 0;
-  // Z Gel électronique: a frozen building is unhurt. Nuage de nanites (équilibreur 22/11): allied machines round its
-  // caster take half the damage; several clouds over the same spot do not add up.
-  if (t.frozen > 0 && t.def.kind === 'building') return 0;
-  if (t.def.kind === 'unit' && (t.def as UnitDef).mechanical && this.coned(t)) damage = idiv(damage, 2);
-  // Ciblage (équilibreur 24/11): 10 % more on what an Espion marked; a Drone protecteur near: 2 less (one drone counts).
+  const impact = protectedDamage(this, t, damage, pierce);
+  return impact ? takeDamage(t, impact) : 0;
+}
+
+/** Reads the protections in force before an impact. */
+function protectedDamage(w: World, t: Entity, damage: number, pierce = false): ProtectedDamage | undefined {
+  if (t.invuln > 0 || t.phased > 0 || (t.frozen > 0 && t.def.kind === 'building')) return;
+  // Nuage de nanites, Ciblage, Drone protecteur and Régénérant, in their usual order.
+  if (t.def.kind === 'unit' && (t.def as UnitDef).mechanical && w.coned(t)) damage = idiv(damage, 2);
   if (t.marked > 0) damage += idiv(damage * ABILITIES.ciblage.damage!, 100);
-  if (t.def.kind === 'unit' && this.guarded(t)) damage = Math.max(1, damage - ABILITIES.protection.damage!);
-  // Régénérant (the balancer, 2026-11-22): the host takes 5 % of the damage.
+  if (t.def.kind === 'unit' && w.guarded(t)) damage = Math.max(1, damage - ABILITIES.protection.damage!);
   if (t.ferveur > 0) damage = Math.max(1, idiv(damage * BALANCE.rules.upgrades.regenerantTaken, 100));
-  // Bouclier psychique (2010 sheet): +1 to the shield's armour a level.
-  if (damage > 0 && !pierce && t.shield > 0 && t.owner >= 0 && this.players[t.owner]?.faction === 'isdaris') damage = Math.max(1, damage - this.level(t.owner, 'bouclier') * BALANCE.rules.upgrades.bouclierArmor);
+  const shieldArmor = !pierce && t.shield > 0 && w.players[t.owner]?.faction === 'isdaris'
+    ? w.level(t.owner, 'bouclier') * BALANCE.rules.upgrades.bouclierArmor : 0;
+  const armor = pierce ? 0 : ('armor' in t.def ? t.def.armor : 0)
+    + (t.owner >= 0 && (t.def.kind === 'unit' || (t.def.kind === 'building' && w.players[t.owner].faction === 'z')) ? w.armorBonus(t) : 0);
+  return { damage, armor, shieldArmor };
+}
+
+/** Spends the remaining shield first; body armour applies only to a blow the shield did not absorb. */
+function takeDamage(t: Pick<Entity, 'hp' | 'shield'>, { damage, armor, shieldArmor }: ProtectedDamage): number {
+  if (damage > 0 && t.shield > 0) damage = Math.max(1, damage - shieldArmor);
   const absorbed = Math.min(t.shield, damage);
   t.shield -= absorbed;
-  if (damage > absorbed) {
-    // Z buildings too: Blindage de titane (+2, équilibreur 22/11; it was neither applied nor shown before).
-    const armor = ('armor' in t.def ? t.def.armor : 0) + (t.owner >= 0 && (t.def.kind === 'unit' || (t.def.kind === 'building' && this.players[t.owner].faction === 'z')) ? this.armorBonus(t) : 0);
-    // Each armour point blocks 5 % of the blow, at least the armour's value, rounded down; 1 point always gets through (équilibreur 01/12).
-    const blocked = absorbed > 0 || armor <= 0 || pierce ? 0 : Math.max(armor, idiv(damage * armor * 5, 100));
-    const lost = Math.max(1, damage - absorbed - blocked);
-    const had = Math.max(0, t.hp);
-    t.hp -= lost;
-    return absorbed + Math.min(lost, had);
+  if (damage <= absorbed) return absorbed;
+  const blocked = absorbed > 0 || armor <= 0 ? 0 : Math.max(armor, idiv(damage * armor * 5, 100));
+  const lost = Math.max(1, damage - absorbed - blocked);
+  const had = Math.max(0, t.hp);
+  t.hp -= lost;
+  return absorbed + Math.min(lost, had);
+}
+
+export interface FuseImpact {
+  source: Entity;
+  target: Entity;
+  damage: number;
+  /** A mine uses a normal ranged hit, including Sphère de renvoi. The Réservoir deals area damage. */
+  attack?: Attack;
+}
+
+/** Plan simultaneous damage against living entities and their protections before applying any impact. */
+export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
+  // A finite shield or reflection budget is shared by the batch. Feed it the strongest blows first.
+  // Break equal blows by distance and bearing relative to the target's starting side, which turns with the map.
+  const key = ({ source, target }: FuseImpact) => {
+    const home = target.owner >= 0 ? startSite(this, target.owner) : undefined;
+    const [mx, my] = [this.map.width * FP / 2, this.map.height * FP / 2];
+    // The start is the top-left of a 4×4 headquarters slot.
+    const hx = (home ? (home[0] + 2) * FP : target.x) - mx;
+    const hy = (home ? (home[1] + 2) * FP : target.y) - my;
+    const dx = source.x - target.x;
+    const dy = source.y - target.y;
+    return [dx * dx + dy * dy, dx * hx + dy * hy, dx * hy - dy * hx] as const;
+  };
+  const ordered = impacts.map((impact) => ({ impact, key: key(impact) }));
+  ordered.sort((a, b) => b.impact.damage - a.impact.damage || a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || a.impact.source.owner - b.impact.source.owner);
+  const reflection = new Map<Entity, number>();
+  const reflected: FuseImpact[] = [];
+  for (const { impact } of ordered) {
+    const { source, target, attack } = impact;
+    if (!attack || target.reflect <= 0) continue;
+    const left = reflection.get(target) ?? target.reflectLeft;
+    const back = Math.min(left, idiv(impact.damage * BALANCE.rules.upgrades.renvoiPercent, 100));
+    impact.damage -= back;
+    reflection.set(target, left - back);
+    if (back > 0) reflected.push({ source: target, target: source, damage: back });
   }
-  return absorbed;
+
+  const planned = [...ordered.map(({ impact }) => impact), ...reflected].map((impact) => ({
+    ...impact, protection: protectedDamage(this, impact.target, impact.damage),
+  }));
+  planned.sort((a, b) => (b.protection?.damage ?? 0) - (a.protection?.damage ?? 0));
+  const remaining = new Map<Entity, Pick<Entity, 'hp' | 'shield'>>();
+  for (const { target, protection } of planned) {
+    if (!protection) continue;
+    let health = remaining.get(target);
+    if (!health) remaining.set(target, (health = { hp: target.hp, shield: target.shield }));
+    takeDamage(health, protection);
+  }
+
+  for (const [t, health] of remaining) [t.hp, t.shield] = [health.hp, health.shield];
+  for (const [t, left] of reflection) {
+    t.reflectLeft = left;
+    if (left <= 0) t.reflect = 0;
+  }
+  for (const { source, target, attack } of planned) {
+    target.lastHit = this.tick;
+    target.lastHitBy = source.owner;
+    if (attack) this.finishHit(source, target, attack);
+  }
 }
 
 /** A unit within a Drone protecteur's reach, of the drone's side (the drone itself too). */
@@ -751,7 +817,7 @@ function touchesBeamSweep(dx: number, dy: number, radius: number, x: number, y: 
 }
 
 /** Deals one attack's damage (with the attacker's Forge upgrades), alerts the victim and lets it fight back. */
-export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
+export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: FuseImpact[]): void {
   // A Mur d'énergie stops shots: they flare on it.
   // A god's long melee reach (2,5) does not go over a Mur d'énergie either: it stops any blow from 1 or more.
   const stop = a.range >= 1 && this.walled(e.x, e.y, t.x, t.y);
@@ -781,6 +847,10 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // Danse du soldat (2010 sheet: dodges a third of the attacks, near or far; without chance, it takes two thirds of each).
   // A Double énergétique has no passive (équilibreur 11/12, Q2 B): not this one either.
   if (t.type === 'assassin' && !t.illusion) damage = idiv(damage * BALANCE.rules.upgrades.danseDuSoldat, 100);
+  if (fuseImpacts) {
+    fuseImpacts.push({ source: e, target: t, damage, attack: a });
+    return;
+  }
   // Sphère de renvoi (fiche 2010, mod): half the blow goes back to the attacker, whoever it is (own side too: kept on
   // purpose, rule 47), the other half is taken; it ends after its time or once `max` points have gone back.
   if (t.reflect > 0 && e.def.kind === 'unit' && e.hp > 0) {
@@ -867,8 +937,6 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     t.chill = ticks(BALANCE.rules.upgrades.glace.seconds);
     if (t.boost === 0) t.speed = this.baseSpeed(t);
   }
-  t.lastAttacker = e.id;
-  t.lastHitBy = e.owner;
   // Lames empoisonnées: a Belluaire's blade poisons living units.
   if (e.type === 'belluaire' && this.level(e.owner, 'lamesempoisonnees')) {
     if (t.def.kind === 'unit' && !machine) t.poison = ticks(U.poison.seconds);
@@ -900,6 +968,13 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
       if (dist(o.x, o.y, t.x, t.y) <= toFp(splash)) this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
     }
   }
+  this.finishHit(e, t, a, beamSweep, beamImpacts);
+}
+
+/** Report an attack and let the victim fight back. */
+export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts']): void {
+  t.lastAttacker = e.id;
+  t.lastHitBy = e.owner;
   // Struck by its own side (an explicit attack order): no alarm, and nobody strikes back.
   const own = e.owner >= 0 && t.owner >= 0 && !this.hostile(e.owner, t.owner);
   if (!own && this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {

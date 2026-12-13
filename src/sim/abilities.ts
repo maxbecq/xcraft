@@ -5,7 +5,7 @@ import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
 import { flies, jolted, soars, type Entity, type Order, type World } from './world';
-import { clsOf, netted } from './combat';
+import { clsOf, type FuseImpact, netted } from './combat';
 
 /**
  * An ability's cooldown, in ticks. One that costs no energy (neither the caster's nor the player's) starts it only once
@@ -763,7 +763,7 @@ export function mineTrigger(this: World, m: Entity): void {
 
 /** A Bourdon's alchemical mine at the end of its fuse: every enemy walker and building of the zone, 80 to the living and
  * the machines, 160 to the massive machines and the buildings (équilibreur 23/11). */
-export function mineBlast(this: World, m: Entity): void {
+export function mineBlast(this: World, m: Entity, impacts?: FuseImpact[]): void {
   if (m.hp <= 0 || m.inside || this.stranded.has(m.id)) return;
   const ab = ABILITIES.minealchimique;
   const r = toFp(ab.radius!);
@@ -772,21 +772,20 @@ export function mineBlast(this: World, m: Entity): void {
     // Équilibreur 01/12: allies too.
     // Not another mine of its side: it would die without going off (Fable 02/12).
     if (t === m || t.hp <= 0 || (!this.hostile(t.owner, m.owner) && (t.type === 'minealchimique' || t.type === 'minechimique'))) continue;
-    if (t.def.kind === 'building' ? this.gap(m, t) <= r : t.def.kind === 'unit' && !t.inside && !flies(t) && dist(t.x, t.y, m.x, m.y) <= r + t.radius) this.hit(m, t, blast);
+    if (t.def.kind === 'building' ? this.gap(m, t) <= r : t.def.kind === 'unit' && !t.inside && !flies(t) && dist(t.x, t.y, m.x, m.y) <= r + t.radius) this.hit(m, t, blast, impacts);
   }
   this.casts.push({ kind: 'minechimique', x: m.x, y: m.y });
 }
 
 /** The Réservoir's Explosion suicidaire, its fuse burnt: every unit on the ground around, friend or foe, and the enemy
  * buildings take the blast, armour or not. */
-export function cuveBlast(this: World, e: Entity): void {
+export function cuveBlast(this: World, e: Entity, impacts: FuseImpact[]): void {
   const ab = ABILITIES.explosioncuve;
   for (const t of [...this.entities.values()]) {
     if (t === e || t.def.kind === 'resource' || t.hp <= 0 || t.inside || (t.def.kind === 'unit' ? flies(t) : !this.hostile(t.owner, e.owner))) continue;
-    if (this.gap(e, t) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, e.owner);
+    if (this.gap(e, t) <= toFp(ab.radius!)) impacts.push({ source: e, target: t, damage: ab.damage! });
   }
   this.casts.push({ kind: 'explosioncuve', x: e.x, y: e.y });
-  e.hp = 0;
 }
 
 /** A Canon orbital shot lands: it spares nothing under it. */
