@@ -547,7 +547,8 @@ export class Hud {
     // Couloir temporel: the Espion clicked (its model, drawn above the ground) is named; the simulation takes it or
     // nothing, never another near the point (Codex 29/11).
     if (this.aimed === 'couloir') return this.issue({ player: this.player, kind: 'ability', ids, name: this.aimed, target: target?.type === 'espion' ? target.id : undefined });
-    this.issue({ player: this.player, kind: 'ability', ids, x: Math.round(x * FP), y: Math.round(z * FP), name: this.aimed });
+    const picked = this.aimed === 'peauderoc' && target?.owner === this.player && target.def.kind === 'unit' ? target : undefined;
+    this.issue({ player: this.player, kind: 'ability', ids, x: picked?.x ?? Math.round(x * FP), y: picked?.y ?? Math.round(z * FP), name: this.aimed, target: picked?.id });
   }
 
   /** A command key being handled ('repeat': held down), the last press cast at once, and its key. */
