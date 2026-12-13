@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMap } from '../map';
 import { hits } from './combat';
-import { FP, ticks } from './fixed';
+import { FP, ticks, tileOf } from './fixed';
 import { VISIBLE } from './vision';
 import { soars, World, type Entity } from './world';
 
@@ -73,7 +73,10 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     expect(hits(groundAttack, copy)).toBe(false);
     expect(w.abilitiesFor(original)).toContain('decollage');
     expect(w.abilitiesFor(copy)).toEqual([]);
-    w.step([{ player: 0, kind: 'ability', ids: [copy.id], name: 'decollage' }]);
+    w.players[0].upgrades.decollage = 1;
+    for (const e of [original, copy]) expect(w.grid.open(tileOf(e.x), tileOf(e.y))).toBe(true);
+    w.step([{ player: 0, kind: 'ability', ids: [original.id, copy.id], name: 'decollage' }]);
+    expect(original.airborne).toBe(false);
     expect(copy.airborne).toBe(true);
   });
 
