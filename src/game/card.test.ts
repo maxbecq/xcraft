@@ -77,6 +77,21 @@ describe('command cards', () => {
     expect([site.queue.length, flyingBarracks.queue.length]).toEqual([5, 2]);
   });
 
+  it('cancels the active construction while showing production from another building', () => {
+    const w = createMatch(['humains', 'humains']);
+    const site = w.spawn('caserne', 0, 32 * FP, 60 * FP);
+    site.buildLeft = 100;
+    const producer = w.spawn('casernevolante', 0, 40 * FP, 60 * FP);
+    w.enqueue(producer, 'auxiliaire');
+    const buttons = card(w, [site, producer], { activeType: site.type, issue: (command: Command) => w.step([command]) });
+    expect(buttons.some((b) => b.icon === 'auxiliaire')).toBe(true);
+    const escape = buttons.filter((b) => b.key === 'Escape');
+    expect(escape).toHaveLength(1);
+    escape[0].action();
+    expect(w.entities.has(site.id)).toBe(false);
+    expect(producer.queue).toEqual(['auxiliaire']);
+  });
+
   it('no card shows two buttons on the same key, in any faction', () => {
     const clashes: string[] = [];
     for (const f of Object.keys(FACTIONS) as Faction[]) {

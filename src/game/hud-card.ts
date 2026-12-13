@@ -301,7 +301,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   const finished = selected.buildLeft > 0 ? producers.find((o) => (o.def as BuildingDef).trains?.length) : undefined;
   const b = finished ?? selected;
   if (b.def.kind !== 'building') return [];
-  if (b.buildLeft > 0) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [b.id] }) }];
+  const cancel = (site: Entity): Button => ({ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [site.id] }) });
+  if (b.buildLeft > 0) return [cancel(b)];
   const same = own.filter((o) => o.type === b.type);
   const order = producers.map((o) => o.id);
   // Z: a socle's weapon is picked before it is queued, for good; the machine gun comes free.
@@ -449,9 +450,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   }
   // Last, so the other buttons keep their places (and grid keys).
   if (b.def.trains?.length) list.push({ label: 'Point de ralliement', cmd: 'rally', key: 'Y', action: () => h.setTargeting(true, true, 'rally') });
-  if (same.some((o) => o.queue.length)) {
-    list.push({ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [same.find((o) => o.queue.length)!.id] }) });
-  }
+  const cancellable = finished ? selected : same.find((o) => o.queue.length);
+  if (cancellable) list.push(cancel(cancellable));
   return FOLDED.has(b.type) ? folded(h, b, list) : list;
 }
 
