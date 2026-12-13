@@ -447,7 +447,9 @@ export function apply(this: World, c: Command): void {
       // A building's power behind an extension (notice: the Orbe's Observatoire, the Trône's): one that carries it first.
       const unlocked = (b: Entity, name: string) => !this.needs(c.player, ABILITIES[name]?.research, b);
       const ready = (b: Entity, name: string) => abilitiesOf(b.def as BuildingDef).includes(name) && cdOf(b, name, this.tick) === 0;
-      const named = c.name && (buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? buildings.find((b) => ready(b, c.name!)));
+      // Not one under a Silence des ions if another can (Codex 13/12).
+      const free = (b: Entity) => !ABILITIES[c.name!] || !this.hushed(b, ABILITIES[c.name!], c.name);
+      const named = c.name && (buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!) && free(b)) ?? buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? buildings.find((b) => ready(b, c.name!)));
       if (c.name && !named) {
         // A named unit ability: aimed ones by the ready caster nearest the point, the others by every ready caster.
         const ab = ABILITIES[c.name];
@@ -468,7 +470,9 @@ export function apply(this: World, c: Command): void {
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
-        casters.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
+        // The nearest, one under a Silence des ions only if none other can (Codex 13/12).
+        const hush = (o: Entity) => (this.hushed(o, spell(c.name!, o.lvl), c.name) ? 1 : 0);
+        casters.sort((a, b) => hush(a) - hush(b) || dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
         const e = casters.find((o) => o !== aimed) ?? casters[0];
         const target = aimed?.id;
         if (e.inside) {
@@ -488,7 +492,7 @@ export function apply(this: World, c: Command): void {
       const b = named || buildings.find((b) => own(b) && unlocked(b, (b.def as BuildingDef).ability!)) || buildings.find(own);
       // Silence des ions (équilibreur 12/12): a power that costs energy, not from within it; a free one (Mur d'énergie…) goes.
       const power = b && ABILITIES[c.name ?? (b.def as BuildingDef).ability ?? ''];
-      if (b && power && this.hushed(b, power)) return void this.say(c.player, 'Silence des ions : impossible ici.');
+      if (b && power && this.hushed(b, power, c.name)) return void this.say(c.player, 'Silence des ions : impossible ici.');
       if (b && c.name === 'envol') return void this.takeOff(b);
       if (b && c.name === 'deraciner') return void this.uproot(b, c.name);
       if (b && c.name === 'redeploiement') return void (c.x !== undefined && c.y !== undefined && this.redeploy(b, c.x, c.y));

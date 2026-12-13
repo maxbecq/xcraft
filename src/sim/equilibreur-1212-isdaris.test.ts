@@ -97,4 +97,27 @@ describe('équilibreur 12/12, Isdaris', () => {
     w.step([{ player: 0, kind: 'ability', ids: [trone.id], name: 'murenergie', x: trone.x + 6 * FP, y: trone.y }]);
     expect(w.walls.some((m) => !m.field)).toBe(true);
   });
+  it("Silence des ions: nor the Bourdon's mine paid by its side, nor Odin's Retour; a caster outside it is picked first (Codex 13/12)", () => {
+    const w = createMatch(['humains', 'dieux']);
+    for (const p of w.players) p.minerals = p.energy = 99999;
+    const zone = at(40, 60);
+    w.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: w.tick + ticks(10) });
+    const bourdon = w.spawn('bourdon', 0, ...at(41, 60));
+    const energy = w.players[0].energy;
+    w.cast(bourdon, 'minealchimique');
+    expect(w.players[0].energy).toBe(energy);
+    expect([...w.entities.values()].some((e) => e.type === 'minealchimique')).toBe(false);
+    w.spawn('asgaard', 1, ...at(80, 80));
+    const odin = Object.assign(w.spawn('odin', 1, ...at(42, 60)), { mana: toFp(50) });
+    w.cast(odin, 'retourasgaard');
+    expect(w.homings).toEqual([]);
+    // Two Druides, the nearest under the Silence: the other casts.
+    const i = isd();
+    i.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: i.tick + ticks(10) });
+    const near = Object.assign(i.spawn('druide', 0, ...at(41, 60)), { mana: 1 << 30 });
+    const far = Object.assign(i.spawn('druide', 0, ...at(50, 60)), { mana: 1 << 30 });
+    i.step([{ player: 0, kind: 'ability', ids: [near.id, far.id], name: 'concentration', x: at(44, 60)[0], y: at(44, 60)[1] }]);
+    expect(near.order).toBeNull();
+    expect(far.order?.kind ?? (far.mana < 1 << 30 ? 'cast' : '')).toBe('cast');
+  });
 });

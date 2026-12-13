@@ -129,4 +129,39 @@ describe("the Psycho-assembleur's modules", () => {
     expect([...w.entities.values()].some((e) => e.type === 'baliste' || e.type === 'discobole')).toBe(false);
     expect([...w.entities.values()].some((e) => e.type === 'droneprotecteur')).toBe(true);
   });
+  it('a module fallen the tick a unit that needs it would come out: none comes, paid back (Codex 13/12)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'balise');
+    step(w, w.trainTime(b, 'balise') + 2);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'chimere' }]);
+    const before = w.players[0].minerals;
+    b.trainLeft = 1;
+    mod(w, 'modbalise')!.hp = 0;
+    w.step([]);
+    expect([...w.entities.values()].some((e) => e.type === 'chimere')).toBe(false);
+    expect(b.queue).toEqual([]);
+    expect(w.players[0].minerals).toBe(before + (DEFS.chimere as { cost: { minerals: number } }).cost.minerals);
+  });
+
+  it('the Totem lost: its research under way stays, the second line stops (Codex 13/12)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, w.trainTime(b, 'totem') + 2);
+    research(w, b.id, 'assembleuratk1');
+    expect(b.queue).toEqual(['assembleuratk1']);
+    mod(w, 'modtotem')!.hp = 0;
+    step(w, 2);
+    expect(b.exts).toEqual([]);
+    expect(b.queue).toEqual(['assembleuratk1']);
+  });
+
+  it("a module place across the map edge is no other side's (Codex 13/12)", () => {
+    const { w } = setup();
+    const n = w.grid.width;
+    // A Psycho-assembleur on the east edge: its Balise place on the last column.
+    const east = w.spawn('nanoassembleur', 0, (n - 3.5) * FP, 40.5 * FP);
+    expect(east.tx).toBe(n - 4);
+    // One on the west edge whose Assembleur place (-1, 3) would wrap onto that column a row up.
+    expect(w.sharesModulePlace('nanoassembleur', 0, east.ty - 2)).toBe(false);
+  });
 });

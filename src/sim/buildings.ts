@@ -73,7 +73,7 @@ export function sharesModulePlace(this: World, type: string, tx: number, ty: num
   const kept = this.reservedTiles();
   for (const [, m, [dx, dy]] of mods) {
     const size = (DEFS[m] as BuildingDef).size;
-    for (let y = ty + dy; y < ty + dy + size; y++) for (let x = tx + dx; x < tx + dx + size; x++) if (kept.has(y * this.grid.width + x)) return true;
+    for (let y = ty + dy; y < ty + dy + size; y++) for (let x = tx + dx; x < tx + dx + size; x++) if (this.grid.inside(x, y) && kept.has(y * this.grid.width + x)) return true;
   }
   return false;
 }
@@ -449,6 +449,8 @@ export function produce(this: World, b: Entity): void {
       b.rally.y = t.y;
     }
   }
+  // A module fallen this tick, not yet buried: what needs it stops now, before anything is made (Codex 13/12).
+  if (b.queue.length && MODULES[b.type]) for (const [ext] of MODULES[b.type]) if ((this.moduleOf(b, ext)?.hp ?? 1) <= 0) this.unhook(b, ext);
   // Miniportail (notice: a second production building): the unit second in the queue is made alongside the first.
   // Laboratoire on a Portail, Totem on a Psycho-assembleur (équilibreur 24/11): a unit and a research at once.
   if (!b.trainLeft2 && b.queue.length > 1 && this.twoLines(b)) b.trainLeft2 = this.trainTime(b, b.queue[1]);

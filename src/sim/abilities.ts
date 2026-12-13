@@ -103,7 +103,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.autoRaise = !e.autoRaise;
     return;
   }
-  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab)) return;
+  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
   const around = (r: number, test: (t: Entity) => boolean) => [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(r) && test(t));
   if (name === 'cone') {
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
@@ -361,7 +361,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  if (this.hushed(e, ab) || e.illusion) return false;
+  if (this.hushed(e, ab, name) || e.illusion) return false;
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
     if (name === 'jormungand' && banned(this, e.owner, 'jormungandr')) {
@@ -979,8 +979,10 @@ export function silenced(this: World, x: number, y: number): boolean {
  * Silence des ions (équilibreur 12/12): from within its zone, allies as enemies, no power that costs energy (the
  * caster's own, or its side's); the free ones, a cooldown only, go on.
  */
-export function hushed(this: World, e: Entity, ab: AbilityDef): boolean {
-  return ((!!ab.mana && !!this.manaOf(e)) || (ab.energy ?? 0) > 0) && this.silenced(e.x, e.y);
+export function hushed(this: World, e: Entity, ab: AbilityDef, name = ''): boolean {
+  // Paid apart from their sheet: the Bourdon's mine by its side, Odin's Retour à Asgaard with all his energy (Codex 13/12).
+  const apart = (name === 'minealchimique' && BALANCE.rules.upgrades.minealchimiquePrice.energy > 0) || (name === 'retourasgaard' && !!this.manaOf(e));
+  return (apart || (!!ab.mana && !!this.manaOf(e)) || (ab.energy ?? 0) > 0) && this.silenced(e.x, e.y);
 }
 
 /**

@@ -555,23 +555,8 @@ export class World {
     // was still rising (nothing paid back). The building gone: its modules with it.
     const ext = (e.def as BuildingDef).moduleOf;
     const host = ext ? this.entities.get(e.host) : undefined;
-    if (host && ext) {
-      host.exts = host.exts.filter((x) => x !== ext);
-      // Out of its queue: the extension's research, and the units that need it (the Balise's flyers, point 298), these
-      // paid back as if cancelled (provisional).
-      let [first, second] = [false, false];
-      for (let i = host.queue.length - 1; i >= 0; i--) {
-        const t = host.queue[i];
-        if (t !== ext && !(DEFS[t] as UnitDef).requires?.[ext]) continue;
-        host.queue.splice(i, 1);
-        const [kit] = host.kits.splice(i, 1);
-        if (t !== ext) this.refund(host.owner, { cost: withKit(DEFS[t] as UnitDef, kit) });
-        if (i === 0) first = true;
-        if (i === 1) second = true;
-      }
-      if (second) host.trainLeft2 = 0;
-      if (first) this.next(host);
-    } else if (MODULES[e.type]) {
+    if (host && ext) this.unhook(host, ext);
+    else if (MODULES[e.type]) {
       // The building gone: its modules with it, each among the tick's dead (point 298).
       for (const m of [...this.entities.values()]) {
         if (m.host !== e.id || !(m.def as BuildingDef).moduleOf) continue;
@@ -582,6 +567,27 @@ export class World {
     // A Portail gone (réponse de l'équilibreur, 06/12, question 27): the one bound to it may bind itself again.
     if (e.type === 'portail') for (const o of this.entities.values()) if (o.portalLink === e.id) o.portalLink = 0;
     this.unlist();
+  }
+
+  /**
+   * An extension's module lost: its building loses the extension and, out of its queue, the extension's research and the
+   * units that need it (a Baliste, the Balise's flyers, point 298), these paid back as if cancelled (provisional); a
+   * second line the extension ran (the Totem's) stops.
+   */
+  unhook(host: Entity, ext: string): void {
+    host.exts = host.exts.filter((x) => x !== ext);
+    let [first, second] = [false, false];
+    for (let i = host.queue.length - 1; i >= 0; i--) {
+      const t = host.queue[i];
+      if (t !== ext && !(DEFS[t].kind === 'unit' && (DEFS[t] as UnitDef).requires?.[ext])) continue;
+      host.queue.splice(i, 1);
+      const [kit] = host.kits.splice(i, 1);
+      if (t !== ext) this.refund(host.owner, { cost: withKit(DEFS[t] as UnitDef, kit) });
+      if (i === 0) first = true;
+      if (i === 1) second = true;
+    }
+    if (second || (host.trainLeft2 && (host.queue.length < 2 || !this.twoLines(host)))) host.trainLeft2 = 0;
+    if (first) this.next(host);
   }
 
   block(e: Entity, delta: number): void {
