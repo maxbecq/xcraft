@@ -4,11 +4,12 @@ import { type Cost, DEFS } from '../data';
 import { FP } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import type { Effects } from './effects';
+import { restoreHolo, setHolo } from './holo';
 import { keepPrograms, type Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
 import { burstSamples, EntityRenderer, toLight } from './units';
 
-/** The copies compiled in the warm-up (the gods' death light, the Béhémoth's holograms), kept so their programs stay. */
+/** Keep the warm-up material copies alive so their programs stay. */
 const WARM_KEEP: Material[] = [];
 import { hitTint } from './views';
 import { picturesOf, type Program, programsSince, sliced, useOnce } from './firstuse';
@@ -308,6 +309,14 @@ const PASSES: ((c: PassContext) => void)[] = [
     for (const [o, mat, cast] of gods) {
       o.material = mat;
       o.castShadow = cast;
+    }
+    const models = shapes.homeHoloModels();
+    if (!models.length) return;
+    try {
+      for (const model of models) setHolo(model, 1, 0);
+      m.renderer.render(scene, m.rig.camera);
+    } finally {
+      for (const model of models) WARM_KEEP.push(...restoreHolo(model));
     }
   },
   // Every Béhémoth under its Déphasage, as two holograms (views.ts setPhaseHolo): their programs, which the first

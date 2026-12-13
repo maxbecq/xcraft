@@ -13,7 +13,7 @@ import {
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { abilitiesOf, type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -2568,6 +2568,14 @@ export class EntityRenderer {
    * coming in (toLight) before the match. */
   godRoots(): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === 'dieux').map((v) => v.root);
+  }
+  homeHoloModels(): Object3D[] {
+    return [...this.views.values()]
+      .filter((v) => {
+        const d = DEFS[v.type];
+        return d.kind === 'unit' && d.faction === 'dieux' && abilitiesOf(d).includes('retourasgaard');
+      })
+      .map((v) => v.model);
   }
   ghostAll(): void {
     for (const v of this.views.values()) if (!v.unit && !v.ghost) toGhost(v);

@@ -97,17 +97,22 @@ function lightOf(m: Material, h: Holo): Material {
   return c;
 }
 
+export function restoreHolo(model: Object3D): Material[] {
+  const h = model.userData.holo as Holo | undefined;
+  if (!h) return [];
+  for (const [o, m] of h.saved) o.material = m;
+  for (const [o, a] of h.sprites) o.material.opacity = a;
+  model.userData.holo = undefined;
+  return h.copies;
+}
+
 /** The model as a hologram of strength k (0 to 1; 0 puts its own materials back), at time t (seconds); `shaping`: taking shape in green (told from its first call on). */
 export function setHolo(model: Object3D, k: number, t: number, shaping?: Shaping): void {
-  let h = model.userData.holo as Holo | undefined;
   if (k <= 0) {
-    if (!h) return;
-    for (const [o, m] of h.saved) o.material = m;
-    for (const c of h.copies) c.dispose();
-    for (const [o, a] of h.sprites) o.material.opacity = a;
-    model.userData.holo = undefined;
+    for (const c of restoreHolo(model)) c.dispose();
     return;
   }
+  let h = model.userData.holo as Holo | undefined;
   if (!h) {
     h = { saved: [], copies: [], k: { value: 0 }, time: { value: 0 }, top: { value: 1e9 }, solid: { value: 0 }, shaping: !!shaping, sprites: [] };
     const holo = h;
