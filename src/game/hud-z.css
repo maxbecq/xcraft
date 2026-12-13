@@ -172,24 +172,14 @@
   :root body.z.z .hud-panel .zmod .ico-weapon { width: 14px; height: 14px; padding: 2px; }
 }
 
-/* ---------------------------------------------------------------- the panel: anthracite blocks, mechanical keys */
+/* ---------------------------------------------------------------- the panel: anthracite blocks, LED cells */
 /* After the user's inspiration board (07/12, xcraft-revues/console-z/inspiration), then their notes on it: thick dark
-   plates with moulded rims; the screens sunk in them behind grooved, shadowed bezels, keeping their green lines; every
-   button a real part, a raised metal cap screwed into its socket, lit from behind in orange-red (its letter in cyan,
-   a lit strip at its foot); pressed, it sinks and glows; unlit, it cannot be pressed now. */
+   plates with moulded rims; the screens sunk in them behind grooved, shadowed bezels, keeping their green lines. The
+   buttons were orange-lit metal keys from 07/12; all LED again since 13/12 (« revenir au tout-LED »): cells of the
+   display in the phosphor. */
 :root body.z.z {
-  --zkey: #ff5f26;
-  --zkey2: #ffb48f;
-  --zcyan: #5fe8ff;
-  /* Screws: four small heads at a cap's corners. */
+  /* Screws: small heads at the pause menu plate's corners. */
   --zscrew: radial-gradient(circle, #77777e 0 1px, #222225 1.6px, transparent 2.3px);
-  --zscrews: var(--zscrew) 2px 2px / 6px 6px no-repeat, var(--zscrew) calc(100% - 2px) 2px / 6px 6px no-repeat,
-    var(--zscrew) 2px calc(100% - 2px) / 6px 6px no-repeat, var(--zscrew) calc(100% - 2px) calc(100% - 2px) / 6px 6px no-repeat;
-  --zcap: linear-gradient(#3e3e43, #2b2b2f 45%, #1f1f22);
-  /* A raised cap: lit top edge, dark foot, its thickness under it, the dark socket round it. */
-  --zraised: inset 0 1px 0 rgba(255, 255, 255, 0.17), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset 0 -2px 0 rgba(0, 0, 0, 0.5),
-    0 3px 0 #0e0e10, 0 0 0 2px #09090a, 0 5px 5px rgba(0, 0, 0, 0.75);
-  --zpressed: inset 0 2px 3px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 #0e0e10, 0 0 0 2px #09090a;
 }
 /* The plate: thick, a moulded rim along its top (light ridge, groove, ridge). */
 :root body.z.z:not(.alt) .console {
@@ -243,8 +233,8 @@
     box-shadow: 0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a; clip-path: inset(-10px -10px 0 -10px);
   }
 }
-/* The map's heading on its screen in orange, a light halo. */
-:root body.z.z .console > .map-slot::before { color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.75), 0 0 9px rgba(255, 95, 38, 0.3); border-bottom-color: rgba(255, 95, 38, 0.35); }
+/* The map's heading on its screen in the phosphor, a light halo (all LED again, the user 13/12). */
+:root body.z.z .console > .map-slot::before { color: var(--g2); text-shadow: var(--glow); }
 
 /* The command card on its own screen again (the user 12/12, point 284: « revenir à un panneau de commande en style
    LCD »): sunk in the plate like the sheet, its commands cells of the display drawn in phosphor, a faint lit frame;
@@ -283,21 +273,22 @@
 :root body.z.z .cmd.open { outline: 1px solid var(--g2); box-shadow: 0 0 10px rgba(77, 255, 126, 0.6); }
 :root body.z.z .hud-card.tree > .node.have { border-color: var(--g); }
 
-/* The tabs and the small chips above the sheet: the same caps, smaller, no screws; a tab's light a round lamp at its
-   right end, a chip unlit but for its own picture. */
+/* The tabs and the small chips above the sheet, the phone's column of them included: cells of the display as the
+   commands (all LED again, the user 13/12: no more orange keys); pointed at, a cell inverts. */
 :root body.z.z .tools .tool, :root body.z.z .chip {
-  border: 1px solid #070708; border-radius: 4px; color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.7);
-  background: var(--zcap); box-shadow: var(--zraised);
+  border: 1px solid var(--gdim); border-radius: 2px; color: var(--g2); text-shadow: var(--glow);
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(77, 255, 126, 0.1), transparent 80%), var(--zfill);
+  box-shadow: inset 0 0 8px rgba(77, 255, 126, 0.12), 0 0 4px rgba(77, 255, 126, 0.15);
 }
-:root body.z.z .tools .tool { padding-right: 20px; background: radial-gradient(circle at calc(100% - 9px) 50%, #ffd0b8 0 1px, var(--zkey) 2.5px, rgba(255, 95, 38, 0.35) 4px, transparent 6px), var(--zcap); }
-:root body.z.z .tools .tool svg { color: var(--zkey); filter: drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)); }
+:root body.z.z .tools .tool svg { color: var(--g); filter: drop-shadow(0 0 2px rgba(77, 255, 126, 0.7)); }
+:root body.z.z .chip :is(b, kbd) { color: var(--g2); text-shadow: 0 0 2px #000, 0 0 4px rgba(77, 255, 126, 0.6); }
 :root body.z.z :is(.tools .tool, .chip):is(:hover, .vhover) {
-  color: #ffe2d2; text-shadow: 0 0 6px rgba(255, 95, 38, 1); transform: translateY(2px); box-shadow: var(--zpressed), 0 0 8px rgba(255, 95, 38, 0.4);
-  background: radial-gradient(ellipse at 50% 50%, rgba(255, 95, 38, 0.45), transparent 80%), var(--zcap);
+  color: #04120a; text-shadow: none; border-color: var(--g); background: var(--g); box-shadow: 0 0 10px rgba(77, 255, 126, 0.55);
 }
-:root body.z.z .tools .tool:is(:hover, .vhover) {
-  background: radial-gradient(circle at calc(100% - 9px) 50%, #fff 0 1.5px, #ffd0b8 3px, rgba(255, 95, 38, 0.6) 5px, transparent 8px), radial-gradient(ellipse at 50% 50%, rgba(255, 95, 38, 0.45), transparent 80%), var(--zcap);
-}
+:root body.z.z .tools .tool:is(:hover, .vhover) svg { color: #04120a; filter: none; }
+:root body.z.z .chip:is(:hover, .vhover) { filter: none; }
+:root body.z.z .chip:is(:hover, .vhover) img { filter: grayscale(1) brightness(0.15); }
+:root body.z.z .chip:is(:hover, .vhover) :is(b, kbd) { color: #04120a; text-shadow: none; }
 
 /* The menu key hangs from the screen's top edge (the user 12/12, point 285: « collé à la bordure haute »): no gap above
    it, its top square, its foot rounded. */
@@ -327,7 +318,7 @@
 /* The menu in a match, Z side, in the console's materials (the user 08/12: « graphiquement cohérent avec le nouveau
    gameplay »): a thick anthracite plate screwed at its corners, its moulded rim (ridge, shadowed groove, ridge); the
    title, the controls and the options on screens sunk in it behind the same grooved bezels, their green lines kept;
-   every button a key of the console, a metal cap lit from behind in orange, pressed when pointed at. Looks only: the
+   every button a cell of the display in the phosphor, inverted when pointed at (all LED again, 13/12). Looks only: the
    sizes and the layout stay style.css's, phones included. */
 :root body.z.z .pause-box {
   border: 0; border-radius: 14px;
@@ -353,37 +344,31 @@
   :root body.z.z .pause-box:has(> .pause-options:not([hidden])) h2 { border-width: 3px; padding: 0 16px; font-size: 28px; }
   :root body.z.z .pause-box .pause-options:not([hidden]) { margin: 2px -12px; border-width: 4px; padding: 0 2px; }
 }
-/* A button: a key of the console, its cap screwed in, lit from behind, a lit strip at its foot. */
 :root body.z.z .pause-box button {
-  border: 1px solid #070708; border-radius: 5px; color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.85);
-  background: var(--zscrews), linear-gradient(var(--zkey), var(--zkey)) 50% calc(100% - 1px) / 40% 2px no-repeat,
-    radial-gradient(ellipse 62% 60% at 50% 50%, rgba(255, 95, 38, 0.2), transparent 75%), var(--zcap);
-  box-shadow: var(--zraised);
+  border: 1px solid var(--gdim); border-radius: 2px; color: var(--g2); text-shadow: var(--glow);
+  background: radial-gradient(ellipse 62% 60% at 50% 50%, rgba(77, 255, 126, 0.12), transparent 75%), var(--zfill);
+  box-shadow: inset 0 0 8px rgba(77, 255, 126, 0.12), 0 0 4px rgba(77, 255, 126, 0.15);
 }
 :root body.z.z .pause-box button:is(:hover, .vhover) {
-  color: #ffe2d2; text-shadow: 0 0 6px rgba(255, 95, 38, 1); transform: translateY(2px);
-  background: var(--zscrews), linear-gradient(#ffd0b8, #ffd0b8) 50% calc(100% - 1px) / 40% 2px no-repeat,
-    radial-gradient(ellipse 70% 62% at 50% 50%, rgba(255, 95, 38, 0.55), rgba(255, 95, 38, 0.1) 80%), var(--zcap);
-  box-shadow: var(--zpressed), 0 0 10px rgba(255, 95, 38, 0.45);
+  color: #04120a; text-shadow: none; border-color: var(--g); background: var(--g); box-shadow: 0 0 10px rgba(77, 255, 126, 0.55);
 }
-/* The controls' screen: titles in orange, a light halo (the map's heading); keys as small caps, their letter in cyan. */
-:root body.z.z .pause-box .help h3 { color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.75), 0 0 9px rgba(255, 95, 38, 0.3); }
+/* The controls' screen: titles in the phosphor, a light halo (the map's heading); keys as small lit cells. */
+:root body.z.z .pause-box .help h3 { color: var(--g); text-shadow: var(--glow); }
 :root body.z.z .pause-box .help kbd {
-  color: var(--zcyan); text-shadow: 0 0 4px rgba(95, 232, 255, 0.7); background: var(--zcap); border: 1px solid #070708; border-radius: 3px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 0 #0e0e10;
+  color: var(--g); text-shadow: var(--glow); background: var(--zfill); border: 1px solid var(--gdim); border-radius: 2px; box-shadow: none;
 }
-/* The options' screen: green rules and lettering, orange headings, a grooved track and a lit knob for the sliders. */
+/* The options' screen: green rules, lettering and headings, a grooved track and a lit knob for the sliders. */
 :root body.z.z .pause-options fieldset { border-color: rgba(77, 255, 126, 0.28); border-radius: 6px; background: rgba(0, 0, 0, 0.3); }
-:root body.z.z .pause-options legend { color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.75); }
+:root body.z.z .pause-options legend { color: var(--g); text-shadow: var(--glow); }
 :root body.z.z .pause-options label { color: var(--g2); }
 :root body.z.z .pause-options output { color: var(--g); text-shadow: var(--glow); }
-:root body.z.z .pause-options input[type='checkbox'] { accent-color: var(--zkey); }
+:root body.z.z .pause-options input[type='checkbox'] { accent-color: var(--g); }
 :root body.z.z .pause-options select { color: var(--g2); background: #0c0c0d; border-color: #45454a; }
 :root body.z.z .pause-options option { color: var(--g2); background: #0c0c0d; }
 :root body.z.z .pause-options input[type='range']::-webkit-slider-runnable-track { background: #0a0a0b; border-color: #45454a; box-shadow: inset 0 1px 2px #000; }
 :root body.z.z .pause-options input[type='range']::-moz-range-track { background: #0a0a0b; border-color: #45454a; box-shadow: inset 0 1px 2px #000; }
-:root body.z.z .pause-options input[type='range']::-webkit-slider-thumb { background: radial-gradient(circle, #ffd0b8 0 2px, var(--zkey) 3.5px, #3e3e43 5px, #1f1f22); border-color: #070708; box-shadow: 0 0 6px rgba(255, 95, 38, 0.6); }
-:root body.z.z .pause-options input[type='range']::-moz-range-thumb { background: radial-gradient(circle, #ffd0b8 0 2px, var(--zkey) 3.5px, #3e3e43 5px, #1f1f22); border-color: #070708; box-shadow: 0 0 6px rgba(255, 95, 38, 0.6); }
+:root body.z.z .pause-options input[type='range']::-webkit-slider-thumb { background: radial-gradient(circle, var(--g2) 0 2px, var(--g) 3.5px, #3e3e43 5px, #1f1f22); border-color: #070708; box-shadow: 0 0 6px rgba(77, 255, 126, 0.6); }
+:root body.z.z .pause-options input[type='range']::-moz-range-thumb { background: radial-gradient(circle, var(--g2) 0 2px, var(--g) 3.5px, #3e3e43 5px, #1f1f22); border-color: #070708; box-shadow: 0 0 6px rgba(77, 255, 126, 0.6); }
 
 /* Phone upright, the bubble over a building: four 48 px tiles a row, as the Humains'. At 62 px (hud-mobile.css) the
    Plate-forme's bubble, 368 px wide on a 390 px screen, had no room left of the quick actions' column and hid half a
