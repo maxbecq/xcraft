@@ -2,7 +2,8 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
-import { CUVE_RING, dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade, UNIT_SCALE } from './units';
+import { dialThickening, haloBand, pixelsAlong, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './dial';
+import { CUVE_RING, ringRadius, UNIT_SCALE } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ringLook, type RingState } from './units';
+import { ringLook, type RingState } from './dial';
 
 /** Runs the ring frame by frame (16 ms) through (picked, hover) steps, each held `ms`. */
 function run(steps: [boolean, boolean, number][]) {
