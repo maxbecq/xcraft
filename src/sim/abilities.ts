@@ -355,6 +355,7 @@ export function landing(this: World, o: Entity): boolean {
 }
 
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
+  let made: number | undefined; // the Double énergétique's copy, for its cast's effect (render)
   [x, y] = onMap(this.map, x, y);
   const ab = spell(name, e.lvl);
   const near = (test: (t: Entity) => boolean) =>
@@ -427,6 +428,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     if (!t) return false;
     // A tile off on the side of the map's middle (always east, before: west of it from the other corners).
     const copy = this.spawn(t.type, e.owner, t.x + (t.x < idiv(this.map.width * FP, 2) ? FP : -FP), t.y);
+    made = copy.id;
     copy.ttl = ticks(ab.duration);
     copy.illusion = true;
     copy.illusionSight = { radius: this.baseSight(t) + this.sightBonus(t), high: t.illusionSight?.high ?? soars(t) };
@@ -676,7 +678,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   // Téléportation rapide: the teleport comes back twice as fast.
   if (name === 'filet') e.spellCd.filet = this.tick + recharge(name, ab);
   else if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : recharge(name, ab);
-  this.casts.push({ kind: name, x, y });
+  this.casts.push({ kind: name, x, y, id: made });
   return true;
 }
 

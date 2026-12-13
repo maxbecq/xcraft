@@ -169,3 +169,18 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     expect(w.hidden(w.spawn('zespion', 0, ...at(50, 60)))).toBe(true);
   });
 });
+
+describe('Double énergétique: its cast names its copy (point 348)', () => {
+  it('a second Double cast beside an older one carries the new copy, not the old', () => {
+    const w = new World(createMap());
+    const [d1, d2] = [w.spawn('druide', 0, ...at(40, 60)), w.spawn('druide', 0, ...at(40, 61))];
+    const t = w.spawn('pegase', 0, ...at(41, 60));
+    w.step([{ player: 0, kind: 'ability', ids: [d1.id], name: 'double', x: t.x, y: t.y }]);
+    const old = w.casts.find((c) => c.kind === 'double')!;
+    expect(w.entities.get(old.id!)?.illusion).toBe(true);
+    w.step([{ player: 0, kind: 'ability', ids: [d2.id], name: 'double', x: t.x, y: t.y }]);
+    const cast = w.casts.find((c) => c.kind === 'double')!;
+    expect(cast.id).not.toBe(old.id);
+    expect(w.entities.get(cast.id!)?.illusion).toBe(true);
+  });
+});

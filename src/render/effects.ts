@@ -1670,7 +1670,7 @@ export class Effects {
   }
 
   /** The Isdaris' spells, each cast its own way; false: not one of them (Effects.ability draws it). */
-  private isCast(world: World, c: { kind: string; x: number; y: number }): boolean {
+  private isCast(world: World, c: { kind: string; x: number; y: number; id?: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
     const near = (ok: (e: Entity) => boolean, reach = 14) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e) && Math.hypot(e.x - c.x, e.y - c.y) <= reach * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
     const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? this.air(e.x, e.y) : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.85) : p.clone().setY(p.y + 1.2));
@@ -1694,7 +1694,9 @@ export class Effects {
       case 'double': {
         // Double énergétique: a line from the Druide's hand to the one it copies, and the copy drawn beside it by
         // lines of light climbing from the ground (the copy's see-through body: render/units.ts).
-        const copy = near((e) => !!e.illusion, 3);
+        // the copy just made (point 348), not an older Double standing nearer the spot
+        const made = c.id !== undefined ? world.entities.get(c.id) : undefined;
+        const copy = made?.illusion ? made : undefined;
         if (copy && !knownDouble(world, copy, this.player, this.allSeeing)) return true; // an opponent sees no cast
         const at = copy ? this.at(copy.x, copy.y, 0.08) : p;
         beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.8), 0x7dffb0);

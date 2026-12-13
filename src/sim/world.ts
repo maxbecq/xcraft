@@ -382,6 +382,8 @@ export interface Cast {
   kind: string;
   x: number;
   y: number;
+  /** A Double énergétique's copy (point 348): the effect drawn on it, not on an older Double nearby. */
+  id?: number;
 }
 
 export interface Death {
