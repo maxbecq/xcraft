@@ -151,7 +151,8 @@ export function apply(this: World, c: Command): void {
       }
       return;
     case 'unload':
-      for (const b of [...buildings, ...units])
+      // Not out of a flying transport shot down before the commands: its passengers go down with it (bury), unloaded or not.
+      for (const b of [...buildings, ...units].filter((b) => !(this.fallen.has(b.id) && b.def.kind === 'unit' && flies(b))))
         for (const u of [...this.entities.values()]) {
           if (u.inside !== b.id || (c.unit !== undefined && u.id !== c.unit)) continue;
           this.leave(u);

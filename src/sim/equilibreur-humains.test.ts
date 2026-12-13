@@ -411,6 +411,16 @@ describe('the balancer, Humains', () => {
     expect([u.x, u.y]).not.toEqual([x, y]);
   });
 
+  it('an unload from a flying transport shot down before the commands saves nobody (point 349)', () => {
+    const w = humans();
+    const d = w.spawn('dirigeable', 0, 30 * FP, 40 * FP);
+    const u = w.spawn('auxiliaire', 0, 30 * FP, 40 * FP);
+    u.inside = d.id;
+    d.hp = 0;
+    w.step([{ player: 0, kind: 'unload', ids: [d.id] }]);
+    expect(w.entities.has(u.id)).toBe(false);
+  });
+
   it('a dead Alchimiste no longer sways its group\'s auto-Réanimation switch (point 349)', () => {
     const w = humans();
     const [on, dead] = [w.spawn('alchimiste', 0, 30 * FP, 41 * FP), w.spawn('alchimiste', 0, 31 * FP, 41 * FP)];
