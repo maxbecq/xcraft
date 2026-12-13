@@ -131,3 +131,53 @@ describe('équilibreur 12/12, Isdaris', () => {
     expect(far.order?.kind ?? (far.mana < 1 << 30 ? 'cast' : '')).toBe('cast');
   });
 });
+
+describe('Silence des ions at the recipient', () => {
+  it('blocks paid Soin and skips the silenced patient when choosing another', () => {
+    const w = createMatch(['humains', 'humains']);
+    const healer = w.spawn('soigneur', 0, ...at(47, 60));
+    const blocked = w.spawn('auxiliaire', 0, ...at(46, 60));
+    const clear = w.spawn('auxiliaire', 0, ...at(48, 60));
+    healer.mana = toFp(50);
+    blocked.hp = 1;
+    clear.hp = clear.maxHp - 25;
+    w.silences.push({ x: at(40, 60)[0], y: blocked.y, r: 6 * FP, until: w.tick + ticks(10) });
+
+    w.fight(healer, { kind: 'heal', target: blocked.id });
+    expect([blocked.hp, healer.mana]).toEqual([1, toFp(50)]);
+    expect(w.patient(healer)).toBe(clear);
+    w.fight(healer, { kind: 'heal', target: clear.id });
+    expect([clear.hp, healer.mana]).toEqual([clear.maxHp, toFp(45)]);
+  });
+
+  it.each(['voyageur', 'reservepsy'])('blocks paid shield recharge from a %s to a silenced ally', (type) => {
+    const w = isd();
+    const giver = w.spawn(type, 0, ...at(47, 60));
+    const ally = w.spawn('archer', 0, ...at(46, 60));
+    ally.shield = 0;
+    w.silences.push({ x: at(40, 60)[0], y: ally.y, r: 6 * FP, until: w.tick + ticks(10) });
+    const mana = giver.mana;
+
+    w.rechargeShields(giver);
+    expect([ally.shield, giver.mana]).toEqual([0, mana]);
+    w.silences.length = 0;
+    w.rechargeShields(giver);
+    expect([ally.shield, giver.mana]).toEqual([20, mana - toFp(10)]);
+  });
+
+  it('checks where Peau de roc actually lands when the click is just outside Silence', () => {
+    const w = createMatch(['humains', 'humains']);
+    const healer = w.spawn('soigneur', 0, ...at(48, 60));
+    const ally = w.spawn('auxiliaire', 0, ...at(46, 60));
+    healer.mana = toFp(50);
+    w.silences.push({ x: at(40, 60)[0], y: ally.y, r: 6 * FP, until: w.tick + ticks(10) });
+    const click = ally.x + FP / 4;
+
+    expect(w.silenced(click, ally.y)).toBe(false);
+    expect(w.castAt(healer, 'peauderoc', click, ally.y)).toBe(false);
+    expect([ally.skin, healer.mana]).toEqual([0, toFp(50)]);
+    w.silences.length = 0;
+    expect(w.castAt(healer, 'peauderoc', click, ally.y)).toBe(true);
+    expect(ally.skin).toBeGreaterThan(0);
+  });
+});

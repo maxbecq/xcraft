@@ -369,6 +369,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
   if (this.hushed(e, ab, name, x, y) || e.illusion) return false;
+  // A click can lie outside Silence even when the resolved target lies inside it.
+  const targetHushed = (t: { x: number; y: number }) => this.hushed(e, ab, name, t.x, t.y);
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
     if (name === 'jormungand' && banned(this, e.owner, 'jormungandr')) {
@@ -384,7 +386,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   if (name === 'gel') {
     // The enemy building nearest the point: no attack, no production, unhurt for a while.
     const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + (t.def as BuildingDef).size / 2)).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b) return false;
+    if (!b || targetHushed(b)) return false;
     b.frozen = ticks(ab.duration);
   } else if (name === 'vacarme') {
     if (banned(this, e.owner, 'vacarme')) return this.say(e.owner, 'Interdit sur cette carte.');
@@ -431,7 +433,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // damage (équilibreur 11/12) and does not cast.
     // Not of a worker, whose copy would still mine and build.
     const t = near((t) => t.owner === e.owner && t.type !== 'cadavre' && !(t.def as UnitDef).worker)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     // A tile off on the side of the map's middle (always east, before: west of it from the other corners).
     const copy = this.spawn(t.type, e.owner, t.x + (t.x < idiv(this.map.width * FP, 2) ? FP : -FP), t.y);
     made = copy.id;
@@ -482,7 +484,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s; the one named only
     // (couloirEnd), checked again here: dead since the order, nothing is spent and no tunnel is touched (Codex 29/11).
     const other = this.couloirEnd(e, target);
-    if (!other) return false;
+    if (!other || targetHushed(other)) return false;
     // Équilibreur 05/12: several Observateurs may open one to the same one, none closing another; a caster's new
     // corridor replaces only its own last one.
     this.tunnels = this.tunnels.filter((t) => t.a !== e.id);
@@ -491,7 +493,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const t = [...this.entities.values()]
       .filter((t) => t.def.kind !== 'resource' && t.hp > 0 && this.hostile(t.owner, e.owner) && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     this.hit(e, t, { damage: ab.damage!, range: 7, cooldown: 0 });
   } else if (name === 'silence') {
     this.silences.push({ x, y, r: toFp(ab.radius!), until: this.tick + ticks(ab.duration) });
@@ -528,7 +530,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.scans.push({ owner: e.owner, x, y, left: ticks(ab.duration), radius: ab.radius });
   } else if (name === 'dissipation') {
     const t = near((t) => t !== e)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     if (t.owner === e.owner) {
       // What harms an ally: held, poisoned; a cocoon (a Drake's mutation, a Z socle evolving) stays still.
       t.held = t.evolving;
@@ -554,7 +556,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'soumission') {
     // The enemy unit nearest the point (not a god, not a worker) changes side for a while.
     const t = near((t) => this.hostile(t.owner, e.owner) && !(t.def as UnitDef).unique && !(t.def as UnitDef).worker && t.charm === 0 && !t.seizedLeft)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     t.charmOwner = t.owner;
     t.charm = ticks(ab.duration);
     this.turn(t, e.owner);
@@ -564,7 +566,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const t = [...this.entities.values()]
       .filter((t) => t !== e && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.hostile(t.owner, e.owner) && !!(t.def as UnitDef).levels && (t.def as UnitDef).faction === 'dieux' && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     if (t.hp >= t.maxHp) {
       this.say(e.owner, `${t.def.name} n\u2019est pas blessé.`);
       return true;
@@ -581,7 +583,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.place(e, x, y);
   } else if (name === 'foudre') {
     const t = near((t) => this.hostile(t.owner, e.owner))[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     this.hit(e, t, { damage: ab.damage!, range: ab.range!, cooldown: 0 });
     t.held = Math.max(t.held, ticks(ab.duration));
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
@@ -593,7 +595,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'jetdesable') {
     // The enemy machine nearest the point: a tenth of its speed, ten times as long between shots.
     const t = near((t) => this.hostile(t.owner, e.owner) && !!(t.def as UnitDef).mechanical)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     this.setPace(t, ticks(ab.duration), ab.damage!, idiv(10000, ab.damage!));
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
   } else if (name === 'tempete') {
@@ -604,7 +606,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.rains.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, hits: ab.max!, next: this.tick + ticks(2), gap: ticks(ab.duration) });
   } else if (name === 'teleportgaia') {
     const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b) return false;
+    if (!b || targetHushed(b)) return false;
     // On the building's side toward the map's middle (always below it before: a scene and its turn came out apart).
     const [mx, my] = [(this.map.width * FP) / 2, (this.map.height * FP) / 2];
     const s = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
@@ -615,12 +617,12 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.place(e, x, y);
   } else if (name === 'teleportgroupe') {
     const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b) return false;
+    if (!b || targetHushed(b)) return false;
     const group = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
     for (const t of group) this.place(t, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + FP);
   } else if (name === 'renvoi') {
     const t = near((t) => t.owner === e.owner)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     t.reflect = ticks(ab.duration);
     t.reflectLeft = ab.max!;
   } else if (name === 'explosiftoxique') {
@@ -639,18 +641,18 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'acidedissolvant') {
     // A torrent of acid on the enemy building nearest the point.
     const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + (t.def as BuildingDef).size / 2)).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b) return false;
+    if (!b || targetHushed(b)) return false;
     this.hurt(b, ab.damage!, e.owner);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
   } else if (name === 'regenerant') {
     // One living ally, the one under the spot (équilibreur 01/12: a single target, no zone any more).
     const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     t.ferveur = ticks(ab.duration);
   } else if (name === 'peauderoc') {
     // The ally aimed at (the balancer, 2026-11-22: a unit of one's choice), itself included: the one under the spot.
     const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
-    if (!t) return false;
+    if (!t || targetHushed(t)) return false;
     t.skin = ticks(ab.duration);
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
   } else if (name === 'festin') {
@@ -671,7 +673,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'reanimation') {
     if (banned(this, e.owner, 'cadavre')) return this.say(e.owner, 'Interdit sur cette carte.');
     const i = this.corpses.findIndex((c) => dist(c.x, c.y, x, y) <= toFp(ab.radius!));
-    if (i < 0) return false;
+    if (i < 0 || targetHushed(this.corpses[i])) return false;
     const [c] = this.corpses.splice(i, 1);
     const u = this.spawn('cadavre', e.owner, c.x, c.y);
     u.ttl = ticks(ab.duration);

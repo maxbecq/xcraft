@@ -404,7 +404,7 @@ export function rechargeShields(this: World, e: Entity): void {
   // depend on the order they come in (the most drained, the oldest of two as drained).
   for (const t of this.cells ? this.around(e.x, e.y, toFp(range + 3)) : this.listed().shielded) {
     if (t === e || t.owner !== e.owner || t.hp <= 0 || t.inside || t.shield >= t.maxShield || this.gap(e, t) > toFp(range)) continue;
-    if (t.def.kind === 'building' && t.buildLeft > 0) continue;
+    if ((t.def.kind === 'building' && t.buildLeft > 0) || this.silenced(t.x, t.y)) continue;
     if (!best || t.maxShield - t.shield > best.maxShield - best.shield || (t.maxShield - t.shield === best.maxShield - best.shield && t.id < best.id)) best = t;
   }
   if (!best) return;
@@ -423,13 +423,13 @@ export function kitLevel(e: Entity): number {
 
 /** A healer's Soin spends its energy (healMana, balance designer 2026-11-22); false when it has run dry. The Z
  * Réparateur draws none (équilibreur 22/11). */
-export function mends(this: World, e: Entity): boolean {
+export function mends(this: World, e: Entity, target?: Entity): boolean {
   // Let out this tick of a shelter fallen as the commands began: no heal before the next (point 349).
   if (this.stranded.has(e.id)) return false;
   const mana = (e.def as UnitDef).healMana;
   if (!mana) return true;
-  // A heal paid in energy: none from within a Silence des ions (équilibreur 12/12).
-  if (e.mana < toFp(mana) || this.silenced(e.x, e.y)) return false;
+  // A heal paid in energy cannot cross into or out of Silence des ions (équilibreur 12/12).
+  if (e.mana < toFp(mana) || this.silenced(e.x, e.y) || (target && this.silenced(target.x, target.y))) return false;
   e.mana -= toFp(mana);
   return true;
 }
@@ -525,7 +525,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
     // A god summoning or going up a level heals only what is within reach: it may not walk.
     if (this.gap(e, t) > this.healReach(e)) return this.busy(e) ? this.setOrder(e, null) : this.chase(e, t);
     e.goal = null;
-    if (e.cooldown === 0 && this.mends(e)) {
+    if (e.cooldown === 0 && this.mends(e, t)) {
       const pulse = this.healPulse(e);
       t.hp = Math.min(t.maxHp, t.hp + pulse);
       e.cooldown = ticks(pulse / this.healRate(e));
@@ -540,7 +540,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       const p = this.patient(e);
       if (p) {
         if (this.gap(e, p) > this.healReach(e)) return this.chase(e, p);
-        if (e.cooldown === 0 && this.mends(e)) {
+        if (e.cooldown === 0 && this.mends(e, p)) {
           const pulse = this.healPulse(e);
           p.hp = Math.min(p.maxHp, p.hp + pulse);
           e.cooldown = ticks(pulse / this.healRate(e));
@@ -1066,6 +1066,7 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
 export function patient(this: World, e: Entity): Entity | undefined {
   let best: Entity | undefined;
   let worst = 1;
+  const paid = !!(e.def as UnitDef).healMana;
   const mender = !(e.def as UnitDef).heal;
   // A Réparateur on a Tourelle mends only what is in its reach; on a socle, a little further (it goes there).
   const range = mender ? this.healReach(e) + (e.def.kind === 'building' ? 0 : 2 * FP) : (e.def as UnitDef).sight * FP;
@@ -1078,6 +1079,7 @@ export function patient(this: World, e: Entity): Entity | undefined {
     // A Tourelle's reach counts from its edge, as a Réparateur's does (it cannot step closer).
     if ((t.def.kind === 'building' || e.def.kind === 'building' ? this.gap(e, t) : dist(e.x, e.y, t.x, t.y)) > range) continue;
     if (busy && this.gap(e, t) > this.healReach(e)) continue;
+    if (paid && this.silenced(t.x, t.y)) continue;
     const f = t.hp / t.maxHp;
     if (f < worst) [best, worst] = [t, f];
   }
