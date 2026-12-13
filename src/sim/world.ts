@@ -558,6 +558,10 @@ export class World {
     return e;
   }
 
+  shelterFallen(e: Entity): boolean {
+    return e.inside !== 0 && (this.entities.get(e.inside)?.hp ?? 1) <= 0;
+  }
+
   remove(e: Entity): void {
     if (e.def.kind !== 'unit') this.block(e, -1);
     // A caster gone with its Cône still up: it counted among the live cones, and coned() would look through every
@@ -641,7 +645,7 @@ export class World {
     this.stranded.clear();
     for (const e of this.entities.values()) {
       if (e.hp <= 0) this.fallen.add(e.id);
-      if (e.inside && (this.entities.get(e.inside)?.hp ?? 1) <= 0) this.stranded.add(e.id);
+      if (this.shelterFallen(e)) this.stranded.add(e.id);
     }
     for (const c of commands) {
       // Shift: orders go after what the units are already doing; otherwise they replace it all (setOrder).

@@ -594,6 +594,7 @@ const midward = (x: number, y: number, w: number, h: number): [number, number] =
 /** Out of a bunker, on the open tile beside it nearest the map's middle (from every corner alike). */
 export function leave(this: World, e: Entity): void {
   const b = this.entities.get(e.inside);
+  if (b && b.hp <= 0) this.stranded.add(e.id);
   e.inside = 0;
   // Out of a ground carrier (a Scarabée), on its level: its own tile, unless that one is shut (Fable review).
   const [x, y] =

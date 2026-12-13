@@ -782,3 +782,26 @@ describe('the automatic Soin (balance designer, 2026-11-22)', () => {
     expect(pretresse.mana).toBeGreaterThanOrEqual(mana); // its stone mends it, not her
   });
 });
+
+it.each(['odin', 'nain'])("checks the live shelter of %s for Odin's aura after a Zeus strike", (passengerType) => {
+  const w = createMatch(['dieux', 'humains']);
+  const nain = w.spawn('nain', 0, 30.5 * FP, 40.5 * FP);
+  const target = w.spawn('auxiliaire', 1, nain.x + FP, nain.y);
+  const attack = w.weapon(nain)!;
+  const plain = w.aside(nain, target, attack);
+  const odin = w.spawn('odin', 0, nain.x, nain.y + FP);
+  const passenger = passengerType === 'odin' ? odin : nain;
+  const carrier = w.spawn('drakegeant', 0, passenger.x, passenger.y);
+  passenger.inside = carrier.id;
+  carrier.hp = 1;
+  w.zeus.push({ owner: 1, x: carrier.x, y: carrier.y, r: FP / 4, at: w.tick, damage: 50, building: 50 });
+  expect(w.aside(nain, target, attack)).toBeGreaterThan(plain);
+
+  const index = w.index.bind(w);
+  w.index = () => {
+    expect(carrier.hp).toBeLessThanOrEqual(0);
+    expect(w.aside(nain, target, attack)).toBe(plain);
+    index();
+  };
+  w.step([]);
+});
