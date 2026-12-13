@@ -622,7 +622,7 @@ export class World {
     this.grid.changes++;
   }
 
-  step<T extends readonly Command[]>(commands: T | (() => T)): T {
+  step(commands: readonly Command[]): void {
     this.events = [];
     this.shots = [];
     this.deaths = [];
@@ -651,9 +651,7 @@ export class World {
       if (e.hp <= 0) this.fallen.add(e.id);
       if (this.shelterFallen(e)) this.stranded.add(e.id);
     }
-    // Live AI and resumed games plan against the same beginning-of-tick effects as command execution.
-    const issued = typeof commands === 'function' ? commands() : commands;
-    for (const c of issued) {
+    for (const c of commands) {
       // Shift: orders go after what the units are already doing; otherwise they replace it all (setOrder).
       this.queueing = 'queue' in c && !!c.queue;
       this.commanding = this.queueing ? null : c;
@@ -772,7 +770,6 @@ export class World {
     this.scenario?.step(this);
     if (this.tick % 20 === 0) this.judge();
     this.tick++;
-    return issued;
   }
 
   // ---------------------------------------------------------------- vision, death, victory

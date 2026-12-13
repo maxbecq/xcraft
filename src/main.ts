@@ -183,9 +183,9 @@ async function catchUp(r: Resume): Promise<void> {
   while (world.tick < r.tick && world.winner === null) {
     const ours = orders.get(world.tick);
     if (ours) mine.push([world.tick, ours]);
-    const tick = world.tick;
-    const cmds = world.step(() => [...(ours ?? []), ...ais.flatMap((ai) => ai.think())]);
-    if (cmds.length) record.ticks.push([tick, cmds]);
+    const cmds = [...(ours ?? []), ...ais.flatMap((ai) => ai.think())];
+    if (cmds.length) record.ticks.push([world.tick, cmds]);
+    world.step(cmds);
     recap?.observe(cmds);
     if (performance.now() > yieldAt) {
       perf.loading(`Reprise de la partie : ${Math.round((100 * world.tick) / r.tick)} %`);
@@ -1134,11 +1134,11 @@ function start(): void {
       }
       // Online, the network's orders first (a group game's may hand a seat to an AI at this very tick), then its AIs'.
       const online = net && !REPLAY ? net.step(world.tick, pending) : null;
-      const tick = world.tick;
-      if (net && tick % 100 === 0) net.check(tick, fingerprint(world));
-      if (RESUMABLE && pending.length) mine.push([tick, pending]);
-      const cmds = world.step(REPLAY ? (replayed.get(tick) ?? []) : () => [...(online ?? pending), ...ais.flatMap((ai) => ai.think())]);
-      if (cmds.length && !ATTRACT && !REPLAY) record.ticks.push([tick, cmds]);
+      const cmds = REPLAY ? (replayed.get(world.tick) ?? []) : online ? [...online, ...ais.flatMap((ai) => ai.think())] : [...pending, ...ais.flatMap((ai) => ai.think())];
+      if (net && world.tick % 100 === 0) net.check(world.tick, fingerprint(world));
+      if (cmds.length && !ATTRACT && !REPLAY) record.ticks.push([world.tick, cmds]);
+      if (RESUMABLE && pending.length) mine.push([world.tick, pending]);
+      world.step(cmds);
       if (RESUMABLE && world.tick % 60 === 0) keepForResume(); // every 3 s: what a page ended without warning loses
       recap?.observe(cmds);
       if (rec.on) {

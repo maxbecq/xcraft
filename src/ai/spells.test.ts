@@ -79,7 +79,7 @@ describe('AI spells, each in a scene made for it', () => {
     expect(cast(ai['tactics']([druide]), 'silence')).toBe(true);
   });
 
-  it.each(['clear', 'wall', 'expiring wall'])('checks group teleport arrivals for Silence (%s)', (terrain) => {
+  it.each([false, true])('checks group teleport arrivals for Silence (blocked landing: %s)', (blocked) => {
     const { w, ai, at } = arena(['isdaris', 'humains']);
     const home = ai['homeOf']()!;
     const caster = at('voyageur', 0, 0, 0);
@@ -89,23 +89,13 @@ describe('AI spells, each in a scene made for it', () => {
     for (const unit of [...wounded, ...scouts]) unit.held = ticks(10);
     caster.mana = toFp(150);
     w.step([]);
-
-    w.tick = 10; // An AI planning tick.
-    const landingY = home.y + ((home.def as BuildingDef).size / 2 + 1) * FP;
-    const wall = terrain !== 'clear';
-    if (wall) {
-      const tile = Math.floor(landingY / FP) * w.grid.width + Math.floor(home.x / FP);
-      w.grid.blocked[tile]++;
-      w.grid.changes++;
-      w.walls.push({ owner: 1, tiles: [tile], left: terrain === 'wall' ? ticks(10) : 1 });
-    }
-    const [x, y] = wall ? w.placement(wounded[0], home.x, landingY) : [home.x, home.y];
+    const [x, y] = blocked ? [home.x, home.y + ((home.def as BuildingDef).size / 2 + 1) * FP] : [home.x, home.y];
     w.silences.push({ x, y, r: FP / 8, until: w.tick + ticks(10) });
-    const allowed = terrain !== 'wall';
 
-    const cmds = w.step(() => ai.think());
-    expect(cast(cmds, 'teleportgroupe')).toBe(allowed);
-    expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(allowed);
+    const cmds = ai['tactics']([caster, ...wounded]);
+    w.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'teleportgroupe', x: home.x, y: home.y }]);
+    expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(!blocked);
+    expect(cast(cmds, 'teleportgroupe')).toBe(!blocked);
   });
 
   it('no Cocktail from a Scarabée at a crowd just out of its reach (no order refused over and over)', () => {
