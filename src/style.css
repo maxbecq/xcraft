@@ -1142,7 +1142,7 @@ body.z .pin-ui :is(.pin-ok, .pin-no):is(:hover, .vhover) { color: #04120a; text-
 .cmd.open { outline: 2px solid #ffd970; outline-offset: -2px; box-shadow: 0 0 10px rgba(255, 217, 112, 0.7); }
 body.z .cmd.open { outline-color: var(--phos); box-shadow: 0 0 10px rgba(141, 255, 138, 0.7); }
 .cmd-menu {
-  position: fixed; z-index: 12; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 66px; gap: 5px; padding: 7px;
+  position: fixed; z-index: 12; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 52px; gap: 5px; padding: 7px;
   color: var(--phos, #8dff8a); background: var(--screen, #071216); border: 1px solid var(--phos-dim, #3c8a44);
   box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.9), 0 0 0 3px #2a2520, 0 -2px 14px rgba(0, 0, 0, 0.7);
   /* Scan lines over the glass. */
@@ -1157,25 +1157,23 @@ body.z .cmd.open { outline-color: var(--phos); box-shadow: 0 0 10px rgba(141, 25
   to { transform: none; opacity: 1; filter: none; }
 }
 .cmd-menu-item {
-  position: relative; display: grid; place-items: center; align-content: center; gap: 1px; padding: 3px 2px 2px; min-width: 0;
+  position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 2px; min-width: 0;
   background: rgba(141, 255, 138, 0.04); border: 1px solid var(--phos-dim, #3c8a44); border-radius: 0;
   color: inherit; font: 12px/1 var(--lcd, monospace); letter-spacing: -0.03em; text-shadow: var(--glow, none); cursor: pointer;
 }
 .cmd-menu-item:is(:hover, .vhover) { background: var(--phos, #8dff8a); color: #04120a; text-shadow: none; }
 .cmd-menu-item.off { opacity: 0.38; }
 .cmd-menu-item kbd { position: absolute; top: 2px; left: 3px; font: 10px/1 var(--lcd, monospace); opacity: 0.85; }
+.cmd-menu-item .ico-weapon { width: 100%; height: 100%; }
 /* A Z weapon's pictogram (game/hud.ts weaponIcon): on the weapon panel, the command card (researches, a Tourelle's or
    an Assimilateur's weapons) and in tooltips, drawn in the text's colour. */
 .ico-weapon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px rgba(141, 255, 138, 0.6)); }
 .cmd .ico-weapon { width: 30px; height: 30px; }
 body:not(.z) .ico-weapon { filter: drop-shadow(0 0 2px currentColor); } /* the other camps' strokes glow in their own colour */
 .cmd-tip .ico-weapon { width: 20px; height: 20px; margin-right: 6px; vertical-align: -4px; }
-.cmd-menu-item span { max-width: 100%; overflow: hidden; font-size: 10px; line-height: 1.05; text-align: center; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.cmd-menu-item small { font-size: 10px; opacity: 0.9; white-space: nowrap; }
 @media (max-height: 560px), (max-width: 820px) {
   .cmd-menu { grid-auto-rows: 44px; gap: 3px; padding: 3px; }
-  .cmd-menu-item .ico-weapon, .cmd .ico-weapon { width: 20px; height: 20px; }
-  .cmd-menu-item span { display: none; }
+  .cmd .ico-weapon { width: 20px; height: 20px; }
 }
 
 /* Trial touch controls (« Commandes tactiles »): the marking menu, a ring of the side's own command buttons round the

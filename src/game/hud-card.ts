@@ -510,8 +510,7 @@ export function updateCard(h: Hud): void {
   h.menu.innerHTML = h.menuItems
     .map((b) => {
       const off = b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
-      const cost = b.cost ? `<small>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
-      return `<button class="cmd-menu-item${off}" data-wkey="${b.key}" title="${b.reason ?? b.label}"><kbd>${b.key}</kbd>${weaponIcon(b.weapon)}<span>${b.label}</span>${cost}</button>`;
+      return `<button class="cmd-menu-item${off}" data-wkey="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}><kbd>${b.key}</kbd>${weaponIcon(b.weapon)}</button>`;
     })
     .join('');
   const hover = !h.tip.hidden ? h.tipHover : null;
@@ -527,7 +526,11 @@ export function updateCard(h: Hud): void {
   placeMenu(h);
   // A help panel opened by a long press stays over the rebuilt card, on the same command if it is still there.
   const again = pinned && samePlace(h, pinned);
-  if (again) showTip(h, again), (h.tipPinned = h.tip.hidden ? null : again);
+  if (again) {
+    h.tipPinned = again;
+    showTip(h, again);
+    if (h.tip.hidden) h.tipPinned = null;
+  }
   // A click that rebuilds the card must not take the tooltip of the command under the cursor (point 282).
   else if (hover && !pinned) {
     const same = samePlace(h, hover);
@@ -887,7 +890,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   const d = DEFS[b.type ?? b.icon ?? ''] as UnitDef | BuildingDef | UpgradeDef | undefined;
   const p = h.world.players[h.player];
   const lines: string[] = [`${b.weapon ? weaponIcon(b.weapon) : ''}<b>${b.label}</b>${b.key ? ` <kbd>${keyLabel(h, b)}</kbd>` : ''}`];
-  if (b.cost) {
+  if (b.cost && (!button.dataset.wkey || h.tipPinned === button)) {
     const parts = [b.cost.minerals ? `◆ ${b.cost.minerals} minerai` : '', b.cost.energy ? `⚡ ${b.cost.energy} énergie` : ''];
     if (d?.kind === 'unit') parts.push(`⌂ ${d.supply} logistique`);
     if (d && 'buildTime' in d) parts.push(`⏱ ${b.seconds ?? d.buildTime} s`);
@@ -921,7 +924,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   const k = uiScale();
   const drawn = h.tip.getBoundingClientRect();
   // Computers: always at the same place, just above the command panel, whatever button the pointer is on (as in StarCraft II).
-  const panel = button.closest('.hud-card')?.getBoundingClientRect();
+  const panel = button.closest('.hud-card, .cmd-menu')?.getBoundingClientRect();
   const still = panel && !fan && !h.mobile && !document.body.classList.contains('tactile');
   const pos = fan ? tipPlace(fan, undefined, drawn.width, drawn.height, innerWidth, innerHeight) : still ? tipAbove(panel, drawn.width, drawn.height, innerWidth, innerHeight) : tipPlace(r, tree, drawn.width, drawn.height, window.innerWidth, window.innerHeight);
   h.tip.style.left = `${pos.left / k}px`;

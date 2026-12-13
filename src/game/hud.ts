@@ -250,12 +250,12 @@ export class Hud {
     this.tip.hidden = true;
     document.body.append(this.tip);
     // The same over a unit to make in the alternative interface's production column (the user's choice of 2026-11-24).
-    for (const [root, sel] of [[this.card, '.cmd'], [this.prodList, '.make']] as const) {
+    for (const [root, sel] of [[this.card, '.cmd'], [this.menu, '[data-wkey]'], [this.prodList, '.make']] as const) {
       root.addEventListener('pointerover', (e) => {
         const el = (e.target as HTMLElement).closest<HTMLElement>(sel);
         if (!el || e.pointerType === 'touch') return;
-        if (root === this.card) showTip(this, el), (this.tipHover = this.tip.hidden ? null : el);
-        else altProdTip(this, el);
+        if (root === this.prodList) altProdTip(this, el);
+        else showTip(this, el), (this.tipHover = this.tip.hidden ? null : el);
       });
       root.addEventListener('pointerout', (e) => {
         // A finger leaves the page when it lifts: that is no hover ending, the help panel of a long press stays.
@@ -274,8 +274,9 @@ export class Hud {
       const h: { press: () => void; long: boolean; timer: number } = (held = { press, long: false, timer: 0 });
       h.timer = window.setTimeout(() => {
         h.long = true;
+        this.tipPinned = el;
         showTip(this, el);
-        if (!this.tip.hidden) this.tipPinned = el;
+        if (this.tip.hidden) this.tipPinned = null;
       }, 300); // short: Safari's own long press on a picture (save / share) comes later
     };
     this.menu.addEventListener('pointerdown', (e) => {

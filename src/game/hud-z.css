@@ -151,7 +151,6 @@
 :root body.z.z .cmd-menu { background: var(--zc-tl), var(--zc-tr), var(--zc-bl), var(--zc-br), var(--zgrid), var(--zfill); border: 1.5px solid var(--g); }
 :root body.z.z .cmd-menu-item { color: var(--g2); font-family: var(--lcd); border-color: var(--gdim); }
 :root body.z.z .cmd-menu-item.off { color: var(--zlock); }
-:root body.z.z .cmd-menu-item small { color: var(--g3); }
 :root body.z.z .hud-toast { font-family: var(--lcd); }
 :root body.z.z .hud-toast.alert { color: var(--zamber); }
 
