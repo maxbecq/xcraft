@@ -441,7 +441,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   if (same.some((o) => o.queue.length)) {
     list.push({ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [same.find((o) => o.queue.length)!.id] }) });
   }
-  return FOLDED[b.type] ? folded(h, b, list, FOLDED[b.type]) : list;
+  return FOLDED.has(b.type) ? folded(h, b, list) : list;
 }
 
 /** Why a command at rest is greyed (its tooltip; its label says how long). */
@@ -468,18 +468,15 @@ export function materialiseRest(_w: World, _player: number, type: string): numbe
   return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }
 
-/** The buildings whose card folds its units and research into sub-menus, with the pictures of those two buttons. */
-const FOLDED: Record<string, { unit: string; research: string }> = {
-  nanoassembleur: { unit: 'discobole', research: 'assembleuratk1' },
-  portail: { unit: 'archer', research: 'portailatk1' }, // équilibreur 01/12
-};
+/** The buildings whose card folds its units and research into sub-menus (Portail: équilibreur 01/12). */
+const FOLDED = new Set(['nanoassembleur', 'portail']);
 
 
 /**
  * The Psycho-assembleur's card (équilibreur 24/11: too many buttons), the Portail's too (01/12): its units under
  * « Unités », its research (not its extensions) under « Recherches », each a sub-menu with a way back; the rest as it was.
  */
-function folded(h: Hud, b: Entity, list: Button[], pics: { unit: string; research: string }): Button[] {
+function folded(h: Hud, b: Entity, list: Button[]): Button[] {
   const unit = (x: Button) => !!x.icon && !!(b.def as BuildingDef).trains?.includes(x.icon);
   const research = (x: Button) => !!x.type && DEFS[x.type]?.kind === 'upgrade' && !(DEFS[x.type] as UpgradeDef).host;
   const open = h.subMenu && h.subMenu.sel === h.selKey ? h.subMenu.kind : null;
@@ -489,7 +486,8 @@ function folded(h: Hud, b: Entity, list: Button[], pics: { unit: string; researc
   const rest = list.filter((x) => !unit(x) && !research(x));
   const sub = (kind: 'units' | 'research') => () => (h.subMenu = { sel: h.selKey, kind });
   const lead: Button[] = [{ label: 'Unités', cmd: 'unites', key: 'U', action: sub('units') }];
-  if (list.some(research)) lead.push({ label: 'Recherches', type: pics.research, key: 'R', action: sub('research') });
+  // A generic flask, not one of the research's own pictures (point 340, 13/12).
+  if (list.some(research)) lead.push({ label: 'Recherches', cmd: 'recherches', key: 'R', action: sub('research') });
   return [...lead, ...rest];
 }
 
