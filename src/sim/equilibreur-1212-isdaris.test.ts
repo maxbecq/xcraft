@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { knownDouble } from '../render/effects';
-import { FP, ticks, toFp } from './fixed';
+import { dist, FP, ticks, toFp } from './fixed';
 import { createMatch } from './setup';
 import type { World } from './world';
 
@@ -259,6 +259,26 @@ describe('Silence des ions at resolved targets', () => {
     cast();
     expect([caster.x, caster.y, ally.x, ally.y]).toEqual(resetPositions);
     expect(caster.mana).toBe(mana);
+  });
+
+  it('teleports the surviving group when an orbital strike kills a passenger that would land in Silence', () => {
+    const w = createMatch(['isdaris', 'isdaris']);
+    const voyageur = w.spawn('voyageur', 0, ...at(40, 40));
+    const observer = w.spawn('espion', 0, ...at(40, 41));
+    const archer = w.spawn('archer', 0, ...at(44, 40));
+    const destination = w.spawn('reservepsy', 0, 40 * FP, 20 * FP);
+    const landing = [destination.x, destination.y + 2 * FP] as const;
+    const ground = w.placement(archer, ...landing);
+    expect(ground).not.toEqual(landing);
+    silenceAt(w, ...ground, FP / 8);
+    w.strikes.push({ owner: 1, x: archer.x, y: archer.y, left: 1 });
+    voyageur.mana = toFp(150);
+
+    w.step([{ player: 0, kind: 'ability', ids: [voyageur.id], name: 'teleportgroupe', x: destination.x, y: destination.y }]);
+
+    expect(w.entities.has(archer.id)).toBe(false);
+    expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(true);
+    for (const flyer of [voyageur, observer]) expect(dist(flyer.x, flyer.y, ...landing)).toBeLessThan(FP);
   });
 
   it('casts Peau de roc on a clear ally whose edge is clicked inside Silence', () => {

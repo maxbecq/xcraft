@@ -375,6 +375,24 @@ export function hushedAim(this: World, e: Entity, name: string, x: number, y: nu
   return RESOLVED_AIMS.has(name) ? this.hushed(e, ab, name) : this.hushed(e, ab, name, x, y);
 }
 
+/** Plans both the passengers and their permitted arrivals, without moving them. */
+export function teleportArrivals(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number) {
+  const ab = spell(name, e.lvl);
+  if (this.hushed(e, ab, name)) return;
+  const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.hp > 0 && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
+  if (!b) return;
+  const solo = name === 'teleportgaia';
+  const group = solo ? [e] : [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.stranded.has(t.id) && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
+  const half = ((b.def as BuildingDef).size * FP) / 2;
+  const [mx, my] = [this.map.width * FP / 2, this.map.height * FP / 2];
+  const side = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
+  // Gaïa lands on the side toward the map's middle, including on tile edges.
+  const mid = (v: number, m: number) => (v % FP === 0 ? v + (v < m ? FP / 2 : -FP / 2) : v);
+  const [xBeside, yBeside] = solo ? [mid(b.x, mx), mid(b.y + side * (half + e.radius + FP / 2), my)] : [b.x, b.y + half + FP];
+  const arrivals = group.map((unit) => ({ unit, position: this.placement(unit, xBeside, yBeside) }));
+  if (arrivals.length && arrivals.every(({ position }) => !this.hushed(e, ab, name, ...position))) return arrivals;
+}
+
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
   // Sheltered in a shelter fallen as this tick's commands began (point 349): nothing, let out since or not.
   if (this.stranded.has(e.id)) return false;
@@ -624,19 +642,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // 1.5 s apart by Apollon's level, each XC's damage, friend and foe, buildings at a share of it (World.rains).
     this.rains.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, hits: ab.max!, next: this.tick + ticks(2), gap: ticks(ab.duration) });
   } else if (name === 'teleportgaia' || name === 'teleportgroupe') {
-    const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b) return false;
-    const solo = name === 'teleportgaia';
-    const group = solo ? [e] : [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
-    const half = ((b.def as BuildingDef).size * FP) / 2;
-    const [mx, my] = [this.map.width * FP / 2, this.map.height * FP / 2];
-    const side = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
-    // Gaïa lands on the side toward the map's middle, including on tile edges.
-    const mid = (v: number, m: number) => (v % FP === 0 ? v + (v < m ? FP / 2 : -FP / 2) : v);
-    const [xBeside, yBeside] = solo ? [mid(b.x, mx), mid(b.y + side * (half + e.radius + FP / 2), my)] : [b.x, b.y + half + FP];
-    const arrivals = group.map((t) => this.placement(t, xBeside, yBeside));
-    if (arrivals.some((arrival) => this.hushed(e, ab, name, ...arrival))) return false;
-    for (const [i, t] of group.entries()) this.placeAt(t, ...arrivals[i]);
+    const arrivals = this.teleportArrivals(e, name, x, y);
+    if (!arrivals) return false;
+    for (const { unit, position } of arrivals) this.placeAt(unit, ...position);
   } else if (name === 'renvoi') {
     const t = near((t) => t.owner === e.owner)[0];
     if (!t || targetHushed(t)) return false;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Faction } from '../data';
+import type { BuildingDef, Faction } from '../data';
 import { FP, ticks, toFp } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
@@ -77,6 +77,25 @@ describe('AI spells, each in a scene made for it', () => {
     for (let tick = 0; tick < 4; tick++) w.step([]);
     expect(w.silenced(fresh.x, fresh.y)).toBe(false);
     expect(cast(ai['tactics']([druide]), 'silence')).toBe(true);
+  });
+
+  it.each([false, true])('checks group teleport arrivals for Silence (blocked landing: %s)', (blocked) => {
+    const { w, ai, at } = arena(['isdaris', 'humains']);
+    const home = ai['homeOf']()!;
+    const caster = at('voyageur', 0, 0, 0);
+    caster.autoOff = true;
+    const wounded = [-1, 0, 1].map((dy) => Object.assign(at('archer', 0, -1, dy), { hp: 1, shield: 0 }));
+    const scouts = crowd(at, 'auxiliaire', 1, 2, 0);
+    for (const unit of [...wounded, ...scouts]) unit.held = ticks(10);
+    caster.mana = toFp(150);
+    w.step([]);
+    const [x, y] = blocked ? [home.x, home.y + ((home.def as BuildingDef).size / 2 + 1) * FP] : [home.x, home.y];
+    w.silences.push({ x, y, r: FP / 8, until: w.tick + ticks(10) });
+
+    const cmds = ai['tactics']([caster, ...wounded]);
+    w.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'teleportgroupe', x: home.x, y: home.y }]);
+    expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(!blocked);
+    expect(cast(cmds, 'teleportgroupe')).toBe(!blocked);
   });
 
   it('no Cocktail from a Scarabée at a crowd just out of its reach (no order refused over and over)', () => {

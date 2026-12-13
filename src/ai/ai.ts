@@ -3327,7 +3327,7 @@ export class AI {
         } else if (name === 'teleportgroupe') {
           // Voyageur: three of ours around badly hurt, the group goes home.
           const home = this.homeOf();
-          if (home && allies.filter((a) => a.hp + a.shield < (a.maxHp + a.maxShield) / 2).length >= 3) cmd = at(u, name, home);
+          if (home && allies.filter((a) => a.hp + a.shield < (a.maxHp + a.maxShield) / 2).length >= 3 && w.teleportArrivals(u, name, home.x, home.y)) cmd = at(u, name, home);
         } else if (name === 'napalm') {
           // The toughest enemy vehicle in reach, else a badly hurt one of ours (repaired).
           const pick = inReach.filter((f) => (f.def as UnitDef).mechanical).sort((a, b) => b.hp + b.shield - (a.hp + a.shield) || a.id - b.id)[0] ?? allies.find((a) => (a.def as UnitDef).mechanical && a.hp * 2 < a.maxHp);
@@ -3394,7 +3394,7 @@ export class AI {
           const ground = near.some((f) => !flies(f));
           if (!this.hunting.has(u.id) && !this.homing.has(u.id) && (u.airborne ? !air : air && !ground)) cmd = self(u, name);
         }
-        if (cmd && (cmd.kind !== 'ability' || !w.hushed(u, ab, name, cmd.x, cmd.y))) {
+        if (cmd && (cmd.kind !== 'ability' || name === 'teleportgroupe' || !w.hushed(u, ab, name, cmd.x, cmd.y))) {
           out.push(cmd);
           break;
         }
