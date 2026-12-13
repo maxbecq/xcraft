@@ -164,4 +164,20 @@ describe("the Psycho-assembleur's modules", () => {
     // One on the west edge whose Assembleur place (-1, 3) would wrap onto that column a row up.
     expect(w.sharesModulePlace('nanoassembleur', 0, east.ty - 2)).toBe(false);
   });
+  it('the Balise lost with a Chimère first: the research on the second line goes on with its time left (Codex 13/12)', () => {
+    const { w, b } = setup();
+    for (const ext of ['balise', 'totem']) {
+      research(w, b.id, ext);
+      step(w, w.trainTime(b, ext) + 2);
+    }
+    for (const type of ['chimere', 'assembleuratk1', 'assembleurarmor1']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
+    step(w, 60);
+    expect(b.trainLeft2).toBeGreaterThan(0);
+    const left = b.trainLeft2;
+    mod(w, 'modbalise')!.hp = 0;
+    w.step([]);
+    expect(b.queue.slice(0, 2)).toEqual(['assembleuratk1', 'assembleurarmor1']);
+    expect(b.trainLeft).toBeLessThanOrEqual(left);
+    expect(b.trainLeft).toBeGreaterThanOrEqual(left - 2);
+  });
 });

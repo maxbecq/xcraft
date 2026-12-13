@@ -111,6 +111,11 @@ describe('équilibreur 12/12, Isdaris', () => {
     const odin = Object.assign(w.spawn('odin', 1, ...at(42, 60)), { mana: toFp(50) });
     w.cast(odin, 'retourasgaard');
     expect(w.homings).toEqual([]);
+    // Nor Gaïa's Transfusion, all her energy.
+    const gaia = Object.assign(w.spawn('gaia', 1, ...at(43, 61)), { mana: toFp(50) });
+    odin.hp = odin.maxHp - 30;
+    w.castAt(gaia, 'transfusion', odin.x, odin.y);
+    expect([odin.hp, gaia.mana]).toEqual([odin.maxHp - 30, toFp(50)]);
     // Two Druides, the nearest under the Silence: the other casts.
     const i = isd();
     i.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: i.tick + ticks(10) });

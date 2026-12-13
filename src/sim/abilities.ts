@@ -980,8 +980,9 @@ export function silenced(this: World, x: number, y: number): boolean {
  * caster's own, or its side's); the free ones, a cooldown only, go on.
  */
 export function hushed(this: World, e: Entity, ab: AbilityDef, name = ''): boolean {
-  // Paid apart from their sheet: the Bourdon's mine by its side, Odin's Retour à Asgaard with all his energy (Codex 13/12).
-  const apart = (name === 'minealchimique' && BALANCE.rules.upgrades.minealchimiquePrice.energy > 0) || (name === 'retourasgaard' && !!this.manaOf(e));
+  // Paid apart from their sheet: the Bourdon's mine by its side, Odin's Retour à Asgaard and Gaïa's Transfusion with all
+  // their energy (Codex 13/12).
+  const apart = (name === 'minealchimique' && BALANCE.rules.upgrades.minealchimiquePrice.energy > 0) || ((name === 'retourasgaard' || name === 'transfusion') && !!this.manaOf(e));
   return (apart || (!!ab.mana && !!this.manaOf(e)) || (ab.energy ?? 0) > 0) && this.silenced(e.x, e.y);
 }
 

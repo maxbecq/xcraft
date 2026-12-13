@@ -586,8 +586,10 @@ export class World {
       if (i === 0) first = true;
       if (i === 1) second = true;
     }
-    if (second || (host.trainLeft2 && (host.queue.length < 2 || !this.twoLines(host)))) host.trainLeft2 = 0;
+    if (second) host.trainLeft2 = 0;
+    // The head gone: the second line's item, if it stays, comes first with its time left (next).
     if (first) this.next(host);
+    else if (host.trainLeft2 && (host.queue.length < 2 || !this.twoLines(host))) host.trainLeft2 = 0;
   }
 
   block(e: Entity, delta: number): void {
