@@ -763,7 +763,7 @@ export class Effects {
         continue;
       }
       if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && FX_STYLE !== 'avant') this.shotAhead(s, world);
-      else this.shot(s, world);
+      else this.shot(s, world, seen);
     }
     this.launchAhead(world, seen);
     this.trackRains(world, seen);
@@ -2846,7 +2846,7 @@ export class Effects {
     for (const f of this.flying(() => this.shot(s, world))) [f.age, f.flight] = [0, Math.min(f.flight, 0.12)];
   }
 
-  private shot(s: Shot, world?: World): void {
+  private shot(s: Shot, world?: World, seen?: (x: number, y: number) => boolean): void {
     const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
     const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0));
     const dir = to.clone().sub(from);
@@ -2854,7 +2854,7 @@ export class Effects {
     if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);
     if (s.beamSweep !== undefined) {
       this.heavyBeam((s.id !== undefined && this.muzzle(s.id)) || from, to);
-      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep);
+      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, world, seen);
       return;
     }
     if (s.kind === 'heal') {
@@ -3771,23 +3771,27 @@ export class Effects {
     }
   }
 
-  private drawBeamSweep(s: Shot, radius: number): void {
+  private drawBeamSweep(s: Shot, radius: number, world?: World, seen?: (x: number, y: number) => boolean): void {
     const aim = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     const angle = MathUtils.degToRad(LASER_SWEEP_DEGREES);
     const point = (a: number) => {
-      const x = s.x1 + radius * Math.cos(a);
-      const y = s.y1 + radius * Math.sin(a);
-      return this.at(x, y, 0.5 + (s.air2 ? this.air(x, y) : 0));
+      const x = s.x1 + Math.round(radius * Math.cos(a));
+      const y = s.y1 + Math.round(radius * Math.sin(a));
+      return world?.walled(s.x1, s.y1, x, y) ? undefined : this.at(x, y, 0.5);
     };
-    this.later.push({ t: 0.08, fn: () => {
-      for (const side of [-1, 1]) {
-        let from = point(aim);
-        for (let i = 1; i <= 6; i++) {
-          const to = point(aim + side * angle * i / 6);
-          this.streaks.spawn(0x9ae8ff, from, to, 0, 0.35, 0, 0.09, 1);
-          from = to;
-        }
+    const segments: [Vector3, Vector3][] = [];
+    for (const side of [-1, 1]) {
+      let from = point(aim);
+      for (let i = 1; i <= 6; i++) {
+        const to = point(aim + side * angle * i / 6);
+        if (from && to) segments.push([from, to]);
+        from = to;
       }
+    }
+    const impacts = s.beamImpacts?.filter(({ x, y }) => !seen || seen(x, y));
+    this.later.push({ t: 0.08, fn: () => {
+      for (const [from, to] of segments) this.streaks.spawn(0x9ae8ff, from, to, 0, 0.35, 0, 0.09, 1);
+      for (const { x, y, air } of impacts ?? []) this.flash(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0x9ae8ff, 0.6);
     } });
   }
 

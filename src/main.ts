@@ -157,7 +157,7 @@ const seenAt = (x: number, y: number) => revealed() || world.vision[PLAYER].visi
 // A match against the AIs that the browser loaded again by itself (an iPhone ending the tab for want of memory): taken
 // up where it was (game/resume.ts), with the AIs' seed it had.
 const RESUMABLE = !ATTRACT && !REPLAY && !NET_ROLE && !MULTI;
-const RESUME = RESUMABLE ? readResume(location.search, GAME_VERSION) : null;
+const RESUME = RESUMABLE ? readResume(location.search, GAME_VERSION, REPLAY_RULES) : null;
 if (ATTRACT) dropResume(); // back on the title screen: the match left is not taken up again
 const AI_SEED = REPLAY?.seed ?? RESUME?.seed ?? (MULTI ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
 // A group game online: its AI seats are computed on every page, after the network's orders (its humans' seats are 'net').
@@ -172,7 +172,7 @@ const replayed = new Map(REPLAY?.ticks ?? []);
 const mine: [number, Command[]][] = [];
 function keepForResume(): void {
   if (!RESUMABLE || world.winner !== null || !world.tick) return;
-  keepResume({ at: location.search, version: GAME_VERSION, seed: AI_SEED, tick: world.tick, mine, fp: fingerprint(world), cam: [rig.target.x, rig.target.z], saved: Date.now() });
+  keepResume({ at: location.search, version: GAME_VERSION, rules: REPLAY_RULES, seed: AI_SEED, tick: world.tick, mine, fp: fingerprint(world), cam: [rig.target.x, rig.target.z], saved: Date.now() });
 }
 /** The match played again from its start to where it was kept, behind the loading screen: our orders at their ticks,
  * the AIs thinking as they did. */

@@ -229,10 +229,11 @@ function stats(h: Hud, e: Entity): string {
   const added = composite || mega?.speed || 0;
   const fast = art('artvitesse') * ART.vitesse;
   if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? tier?.speed ?? (e.def as UnitDef).speed + genetic)}${added ? ` <em>+${fmt(added)}</em>` : ''}${fast ? ` <em>+${fast} %</em>` : ''}${paced(e.paceMove)}</span>`);
-  // Omniscience (équilibreur 05/12): its +2 shown on the Observateur, as the Archer's speed.
-  const omni = e.type === 'espion' && e.owner >= 0 && h.world.level(e.owner, 'omniscience') > 0 ? BALANCE.rules.upgrades.omniscience : 0;
-  const seen = (mega?.sight ?? 0) + omni;
-  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : (tier?.sight ?? e.def.sight)}${seen ? ` <em>+${seen}</em>` : ''}</span>`);
+  if ('sight' in e.def) {
+    const sight = h.world.sightRadius(e);
+    const bonus = Math.max(0, sight - h.world.baseSight(e));
+    parts.push(`<span>Vue ${fmt(sight - bonus)}${plus(bonus)}</span>`);
+  }
   // Dieux: the Artefacterie's improvements on this god (équilibreur 05/12, as the Centre K's kits).
   if (e.arts.length) parts.push(`<span title="Améliorations de l'Artefacterie">Artefacts : ${e.arts.map((x) => ABILITIES[x].name).join(', ')}</span>`);
   // Isdaris: the extensions built onto this building, its own.

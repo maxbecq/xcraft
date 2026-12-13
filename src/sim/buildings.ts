@@ -583,6 +583,7 @@ export function leave(this: World, e: Entity): void {
       : this.grid.nearestOpen(...midward(e.x, e.y, this.map.width, this.map.height), b && !soars(b) ? this.grid.level(tileOf(e.x), tileOf(e.y)) : -1, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
   e.x = e.px = x * FP + FP / 2;
   e.y = e.py = y * FP + FP / 2;
+  if (this.cells) this.file(e);
 }
 
 /**

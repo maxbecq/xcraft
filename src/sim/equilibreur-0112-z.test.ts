@@ -167,7 +167,64 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
 
     // Air and ground both qualify. Secondary damage uses the victim's own damage class, rounded down.
     expect(crossed.map((u, i) => hp[i] - u.hp)).toEqual([53, 35, 26, 26, 26, 0, 0, 0]);
-    expect(w.shots.at(-1)).toMatchObject({ id: shooter.id, beamSweep: 5 * FP });
+    expect(w.shots.at(-1)).toMatchObject({
+      id: shooter.id, beamSweep: 5 * FP,
+      beamImpacts: [ally, enemy, straddles, endpoint].map(({ x, y }, i) => ({ x, y, air: i === 0 })),
+    });
+  });
+
+  it('stops secondary hits at an energy wall while the main shot and the other arc land', () => {
+    const w = zMatch();
+    const [x, y] = [40.5 * FP, 40.5 * FP];
+    const shooter = w.spawn('quadripode', 0, x, y);
+    shooter.kit = 'laserlourd';
+    const target = w.spawn('coleoptere', 1, x + 5 * FP, y);
+    const [dx, dy] = offset(5, 30);
+    const blocked = w.spawn('auxiliaire', 1, x + dx, y + dy);
+    const clear = w.spawn('auxiliaire', 1, x + dx, y - dy);
+    w.forbid(1, [42, 43, 44, 45].map((tx) => 42 * w.grid.width + tx), ticks(10));
+
+    w.strike(shooter, target);
+
+    expect(target.hp).toBeLessThan(target.maxHp);
+    expect(clear.hp).toBeLessThan(clear.maxHp);
+    expect(blocked.hp).toBe(blocked.maxHp);
+    expect(w.shots.at(-1)).toMatchObject({ air2: true, beamImpacts: [{ x: clear.x, y: clear.y, air: false }] });
+  });
+
+  it('hits indexed candidates in id order and hits a refiled unit only once', () => {
+    const w = zMatch();
+    const [x, y] = [39.5 * FP, 40 * FP];
+    const shooter = w.spawn('quadripode', 0, x, y);
+    shooter.kit = 'laserlourd';
+    const target = w.spawn('auxiliaire', 1, x + 5 * FP, y);
+    const [dx, dy] = offset(5, 30);
+    const flyer = w.spawn('coleoptere', 1, x + dx, y + dy + FP / 8);
+    const walker = w.spawn('auxiliaire', 1, x + dx, y - dy);
+    w.index();
+    w.place(flyer, x + dx, y + dy);
+
+    w.strike(shooter, target);
+
+    expect(flyer.maxHp - flyer.hp).toBe(35);
+    expect(walker.maxHp - walker.hp).toBe(26);
+    expect(w.shots.at(-1)?.beamImpacts).toEqual([
+      { x: flyer.x, y: flyer.y, air: true },
+      { x: walker.x, y: walker.y, air: false },
+    ]);
+  });
+
+  it('finds a unit ejected from a Fortin during the indexed part of the tick', () => {
+    const w = zMatch();
+    const bunker = w.spawn('fortin', 1, 40 * FP, 40 * FP);
+    const passenger = w.spawn('auxiliaire', 1, 24 * FP, 24 * FP);
+    passenger.inside = bunker.id;
+    w.index();
+    expect([...w.around(bunker.x, bunker.y, 3 * FP)]).not.toContain(passenger);
+
+    w.leave(passenger);
+
+    expect([...w.around(bunker.x, bunker.y, 3 * FP)]).toContain(passenger);
   });
 
   it('caps a tower sweep at its range, keeping repeated direct hits on a building at full strength', () => {
@@ -186,6 +243,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     const targetHp = target.hp;
     const buildingHp = building.hp;
     const resourceHit = resource.lastHit;
+    w.index();
 
     w.operate(tower);
 

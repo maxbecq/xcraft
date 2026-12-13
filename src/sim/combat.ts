@@ -2,7 +2,7 @@
 import BALANCE from '../balance.json';
 import { arms, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
-import { type Order, flies, type Entity, type World } from './world';
+import { type Order, flies, type Entity, type Shot, type World } from './world';
 
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
 /** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, on the ground (06/12), not held yet. */
@@ -785,14 +785,18 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   const dealt = this.hurt(t, damage, undefined, e.type === 'walkyrie' && t.def.kind === 'unit');
   // Z Laser lourd (point 324): two sweeps from the target, half a blow against each unit they cross.
   const beamSweep = e.kit === 'laserlourd' ? Math.min(dist(e.x, e.y, t.x, t.y), toFp(a.range)) : undefined;
+  let beamImpacts: Shot['beamImpacts'];
   if (beamSweep) {
+    beamImpacts = [];
     const dx = t.x - e.x;
     const dy = t.y - e.y;
-    for (const o of [...this.entities.values()].sort((a, b) => a.id - b.id)) {
+    // around includes the body's edge and a tick's movement. A teleported unit may be filed twice.
+    const candidates = [...new Set(this.around(e.x, e.y, beamSweep))].sort((a, b) => a.id - b.id);
+    for (const o of candidates) {
       if (o === e || o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || !hits(a, o)) continue;
-      if (touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius)) {
-        this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
-      }
+      if (!touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius) || this.walled(e.x, e.y, o.x, o.y)) continue;
+      beamImpacts.push({ x: o.x, y: o.y, air: flies(o) });
+      this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
     }
   }
   // Attaque de singularité (équilibreur 24/11): the Druide's blow drains as much energy as it takes hit points (not
@@ -894,7 +898,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     this.say(t.owner, t.def.kind === 'building' ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
-  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep }) });
+  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep, beamImpacts }) });
   if (own) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;

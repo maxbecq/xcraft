@@ -14,6 +14,7 @@ export interface Resume {
   /** The page's address (its query): the match's options. */
   at: string;
   version: string;
+  rules: number;
   seed: number;
   tick: number;
   /** Our orders, by tick (the AIs' are thought again). */
@@ -46,14 +47,14 @@ export function dropResume(): void {
 
 /**
  * The match to take up again on this page, or null: only a page loaded again (`navigation` 'reload', which is how
- * Safari brings a tab back after ending it, or 'back_forward'), at the same address and version, kept recently. A
+ * Safari brings a tab back after ending it, or 'back_forward'), at the same address, version and rules, kept recently. A
  * match launched from the menu is a new navigation, never taken for an old one with the same options.
  */
-export function takeResume(raw: string | null, at: string, version: string, navigation: string, now = Date.now()): Resume | null {
+export function takeResume(raw: string | null, at: string, version: string, rules: number, navigation: string, now = Date.now()): Resume | null {
   if (!raw || (navigation !== 'reload' && navigation !== 'back_forward')) return null;
   try {
     const r = JSON.parse(raw) as Resume;
-    if (r.at !== at || r.version !== version || !(now - r.saved < RESUME_MAX_AGE_MS) || !Number.isSafeInteger(r.tick) || r.tick <= 0 || !Array.isArray(r.mine)) return null;
+    if (r.at !== at || r.version !== version || r.rules !== rules || !(now - r.saved < RESUME_MAX_AGE_MS) || !Number.isSafeInteger(r.tick) || r.tick <= 0 || !Array.isArray(r.mine)) return null;
     return r;
   } catch {
     return null;
@@ -61,7 +62,7 @@ export function takeResume(raw: string | null, at: string, version: string, navi
 }
 
 /** What `takeResume` reads: the kept match and how this page was loaded. */
-export function readResume(at: string, version: string): Resume | null {
+export function readResume(at: string, version: string, rules: number): Resume | null {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(KEY);
@@ -69,5 +70,5 @@ export function readResume(at: string, version: string): Resume | null {
     return null;
   }
   const nav = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? '';
-  return takeResume(raw, at, version, nav);
+  return takeResume(raw, at, version, rules, nav);
 }

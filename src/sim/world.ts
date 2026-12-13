@@ -150,8 +150,8 @@ export interface Entity {
   buildFrac: number;
   /** Druide's Double énergétique: an illusion, which strikes for show only (no damage, équilibreur 11/12) and neither heals nor casts. */
   illusion: boolean;
-  /** The original's sight from its tier or weapon, without copying either into the Double. */
-  illusionSight?: number;
+  /** The original's unblinded sight and ability to see over cliffs when the Double was cast. */
+  illusionSight?: { radius: number; high: boolean };
   /** Portail with the Miniportail: ticks left on the unit second in the queue, made alongside the first (0 = idle). */
   trainLeft2: number;
   /** A god: the building it is raising (balance designer 2026-11-22: it stands still till the building is up). */
@@ -373,6 +373,8 @@ export interface Shot {
   air2?: boolean;
   /** Laser lourd: radius in fixed-point units of the two arcs on either side of the aim. */
   beamSweep?: number;
+  /** Centres and flight state of the units hit by the Laser lourd's arcs. */
+  beamImpacts?: { x: number; y: number; air: boolean }[];
 }
 
 /** An ability used this tick (render and sound only). */
@@ -702,12 +704,27 @@ export class World {
   // ---------------------------------------------------------------- vision, death, victory
 
   baseSight(e: Entity): number {
+    if (e.illusionSight) return e.illusionSight.radius;
+    if (e.airborne && e.type === 'pegase') return BALANCE.rules.upgrades.pegaseAir.sight;
     if (e.def.kind === 'unit') {
       // Équilibreur 01/12: a socle with a Canon X-04 sees as far as it shoots.
       if (e.kit === 'canonx04') return this.ownWeapon(e)!.range;
-      return e.illusionSight ?? (e.def.tiers?.[e.tier - 2]?.sight || e.def.sight);
+      return e.def.tiers?.[e.tier - 2]?.sight || e.def.sight;
     }
     return 'sight' in e.def ? e.def.sight : 0;
+  }
+
+  sightBonus(e: Entity): number {
+    if (e.illusionSight || e.owner < 0) return 0;
+    if (e.type === 'espion' && this.level(e.owner, 'omniscience')) return BALANCE.rules.upgrades.omniscience;
+    if (e.type === 'zespion' && this.level(e.owner, 'megaespion')) return BALANCE.rules.z.megaEspion.sight;
+    return 0;
+  }
+
+  sightRadius(e: Entity): number {
+    if (e.def.kind === 'building' && e.buildLeft > 0) return 3;
+    if (e.blind > 0) return 1;
+    return this.baseSight(e) + this.sightBonus(e);
   }
 
   private see(): void {
@@ -717,10 +734,10 @@ export class World {
     const done = this.vision.map(() => new Set<number>());
     for (const e of this.entities.values()) {
       if (e.owner < 0 || !('sight' in e.def)) continue;
-      const r = e.def.kind === 'building' && e.buildLeft > 0 ? 3 : e.blind > 0 ? 1 : e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.sight : this.baseSight(e) + (e.type === 'espion' && this.level(e.owner, 'omniscience') ? BALANCE.rules.upgrades.omniscience : 0) + (e.type === 'zespion' && this.level(e.owner, 'megaespion') ? BALANCE.rules.z.megaEspion.sight : 0);
+      const r = this.sightRadius(e);
       const tx = tileOf(e.x);
       const ty = tileOf(e.y);
-      const high = soars(e);
+      const high = e.illusionSight?.high ?? soars(e);
       const edge = (e.x % FP === 0 ? 1 : 0) + (e.y % FP === 0 ? 2 : 0);
       const k = Number.isInteger(r) && r >= 0 && r < 1024 && tx >= 0 && tx < W && ty >= 0 ? (((ty * W + tx) * 1024 + r) * 2 + (high ? 1 : 0)) * 4 + edge : -1;
       for (const a of this.team[e.owner]) {
