@@ -374,7 +374,7 @@ export interface Shot {
   /** Laser lourd: radius in fixed-point units of the two arcs on either side of the aim. */
   beamSweep?: number;
   /** Centres and flight state of the units hit by the Laser lourd's arcs. */
-  beamImpacts?: { x: number; y: number; air: boolean }[];
+  beamImpacts?: { x: number; y: number; air: boolean; id: number }[];
 }
 
 /** An ability used this tick (render and sound only). */

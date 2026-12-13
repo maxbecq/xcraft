@@ -1147,7 +1147,7 @@ function start(): void {
       }
       pending = [];
       hud.notify(world.events);
-      if (drawn) effects.collect(world, seenAt);
+      if (drawn) effects.collect(world, seenAt, (id) => { const u = world.entities.get(id); return !u || sees(u); });
       if (world.tick % 4 === 1) fogDirty = true;
       acc -= TICK;
       if (net?.desync != null) netGame.endNet('Désynchronisation', `${MULTI ? 'Les parties des joueurs' : 'Les deux parties'} ne sont plus identiques (tick ${net.desync}) : elle ne peut pas continuer.`);

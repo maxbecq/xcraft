@@ -209,8 +209,8 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     expect(flyer.maxHp - flyer.hp).toBe(35);
     expect(walker.maxHp - walker.hp).toBe(26);
     expect(w.shots.at(-1)?.beamImpacts).toEqual([
-      { x: flyer.x, y: flyer.y, air: true },
-      { x: walker.x, y: walker.y, air: false },
+      { x: flyer.x, y: flyer.y, air: true, id: flyer.id },
+      { x: walker.x, y: walker.y, air: false, id: walker.id },
     ]);
   });
 

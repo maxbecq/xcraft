@@ -689,7 +689,11 @@ export class Effects {
   }
 
   /** Collects the effects of the tick that just ran. */
-  collect(world: World, seen: (x: number, y: number) => boolean): void {
+  /** Whether the player sees a unit (cloaked or burrowed ones only once detected), for this collect's effects. */
+  private seesUnit?: (id: number) => boolean;
+
+  collect(world: World, seen: (x: number, y: number) => boolean, seesUnit?: (id: number) => boolean): void {
+    this.seesUnit = seesUnit;
     this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
     const foudre = world.casts.some((c) => c.kind === 'foudre');
@@ -3788,7 +3792,8 @@ export class Effects {
         from = to;
       }
     }
-    const impacts = s.beamImpacts?.filter(({ x, y }) => !seen || seen(x, y));
+    // A cloaked or burrowed unit hit stays hidden: its tile seen is not enough.
+    const impacts = s.beamImpacts?.filter(({ x, y, id }) => (!seen || seen(x, y)) && (!this.seesUnit || this.seesUnit(id)));
     this.later.push({ t: 0.08, fn: () => {
       for (const [from, to] of segments) this.streaks.spawn(0x9ae8ff, from, to, 0, 0.35, 0, 0.09, 1);
       for (const { x, y, air } of impacts ?? []) this.flash(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0x9ae8ff, 0.6);
