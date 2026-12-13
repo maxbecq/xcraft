@@ -30,6 +30,10 @@ it('greys out a Druide’s own-energy ability while it is under Silence des ions
   expect(reason(inside)).toBe('Silence des ions');
   expect(reason(outside)).toBeUndefined();
   expect(reason(inside, outside)).toBeUndefined();
+  const carrier = w.spawn('dirigeable', 0, outside.x, outside.y);
+  outside.inside = carrier.id;
+  expect(reason(inside, outside)).toBe('Silence des ions');
+  expect(reason(outside)).toBeDefined();
   w.step([]);
   expect(reason(inside)).toBeUndefined();
 });

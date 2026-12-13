@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { FP } from '../sim/fixed';
+import { FP, toFp } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import { godViews } from './hud-gods';
 
 describe('the gods bar (E1)', () => {
+  it('greys out Thor’s Courroux under Silence des ions even with enough energy', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const thor = w.spawn('thor', 0, 30 * FP, 30 * FP);
+    thor.mana = toFp(55);
+    const ready = () => godViews(w, 0, new Set(), () => 0).find((v) => v.id === thor.id)!
+      .spells.find((s) => s.name.startsWith('Courroux'))!.ready;
+    expect(ready()).toBe(true);
+    w.silences.push({ x: thor.x, y: thor.y, r: 6 * FP, until: w.tick + 1 });
+    expect(ready()).toBe(false);
+  });
+
   it('shows each god: busy, idle, then dead or coming back', () => {
     const w = createMatch(['dieux', 'humains']);
     w.players[0].minerals = 5000;

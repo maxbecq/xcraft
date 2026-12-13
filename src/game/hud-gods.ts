@@ -4,7 +4,7 @@
  * (balance designer, mail of 2026-11-28), a dot per spell (gold when ready) and its mythology's ultimate charge. Pressed: the god is picked; pressed twice: the view goes to it. The same
  * in the console, the experimental interface and on phones (smaller there, style.css .god-bar).
  */
-import { ABILITIES, DEFS, MYTHS, type Mythology, type UnitDef } from '../data';
+import { ABILITIES, DEFS, MYTHS, spell, type Mythology, type UnitDef } from '../data';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { el, img } from './glyphs';
@@ -64,7 +64,7 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
     const label = busy ? w.busyWith(e) : state === 'fight' ? 'combat' : state === 'idle' ? 'inactif' : paused ? 'en pause' : '';
     const spells = w.abilitiesFor(e).filter((ab) => ab !== 'autosoin').map((ab) => {
       const a = ABILITIES[ab];
-      const ready = w.ready(e, ab) && !w.needs(player, a.research) && (!a.ultimate || w.ultimateReady(player, a.ultimate));
+      const ready = w.canUseAbilities(e) && !w.hushed(e, spell(ab, e.lvl), ab) && w.ready(e, ab) && !w.needs(player, a.research) && (!a.ultimate || w.ultimateReady(player, a.ultimate));
       return { name: a.name, ready };
     });
     const done = e.queue.length ? 1 - e.trainLeft / w.trainTime(e, e.queue[0]) : 0;

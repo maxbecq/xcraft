@@ -1089,6 +1089,12 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
   return [max, max / 2, w.regen];
 }
 
+/** A unit can cast outside or from a bunker. Use the tick's casualty snapshot for command order fairness. */
+export function canUseAbilities(this: World, e: Entity): boolean {
+  return e.def.kind === 'unit' && e.held === 0 && !e.illusion && !this.fallen.has(e.id) && !this.stranded.has(e.id)
+    && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building');
+}
+
 /** Can it use this ability now: its cooldown over and, for a caster with energy of its own, enough of it. */
 export function ready(this: World, e: Entity, name: string): boolean {
   const ab = spell(name, e.lvl);
