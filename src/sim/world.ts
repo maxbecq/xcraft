@@ -161,6 +161,8 @@ export interface Entity {
   illusionSight?: { radius: number; high: boolean };
   /** Portail with the Miniportail: ticks left on the unit second in the queue, made alongside the first (0 = idle). */
   trainLeft2: number;
+  /** The unit first in the queue waits for room in the supply to start (counted only once started: Adrien 13/12). */
+  stalled: boolean;
   /** A god: the building it is raising (balance designer 2026-11-22: it stands still till the building is up). */
   raising: number;
   /**
@@ -540,7 +542,7 @@ export class World {
       speed: def.kind === 'unit' ? speedPerTick(def.speed) : 0, vel: 0, movedTick: -1, next: [],
       hp: 'hp' in def ? def.hp : 0, maxHp: 'hp' in def ? def.hp : 0,
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, detourAt: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
-      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
+      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, stalled: false, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
       shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
@@ -1021,9 +1023,7 @@ export class World {
   supply(player: number): { used: number; max: number } {
     let used = 0;
     let max = 0;
-    // Offrandes (Dieux): the gods stop counting.
-    const offrandes = this.level(player, 'offrandes') > 0;
-    const counts = (t: string) => (DEFS[t].kind === 'unit' && !(offrandes && (DEFS[t] as UnitDef).unique) ? (DEFS[t] as UnitDef).supply : 0);
+    const counts = (t: string) => this.supplyOf(player, t);
     for (const e of this.entities.values()) {
       if (e.owner !== player) continue;
       // A Jeune Drake in its cocoon already counts as the Drake géant it becomes (Adrien 06/12).
@@ -1032,9 +1032,29 @@ export class World {
         if (e.def.supply < 0) used -= e.def.supply;
         else if (e.buildLeft === 0) max += e.def.supply;
       }
-      if (e.def.kind !== 'resource') for (const t of e.queue) used += counts(t); // a god's queued level counts nothing
+      // Of a queue, only what is being made counts, not what waits behind it (Adrien 13/12, as in SC2): the first
+      // once started (not while it waits for room), and the second when a second line makes it alongside (Miniportail,
+      // Totem). A god's queued level counts nothing.
+      if (e.def.kind !== 'resource' && e.queue.length) {
+        if (!e.stalled) used += counts(e.queue[0]);
+        if (e.trainLeft2 && e.queue.length > 1) used += counts(e.queue[1]);
+      }
     }
     return { used, max: Math.min(200, max) };
+  }
+
+  /** The supply a unit of this type takes for a player: none for a god once Offrandes are offered (Dieux), nor for what is no unit. */
+  supplyOf(player: number, type: string): number {
+    const d = DEFS[type];
+    return d.kind === 'unit' && !(this.level(player, 'offrandes') > 0 && (d as UnitDef).unique) ? (d as UnitDef).supply : 0;
+  }
+
+  /** Whether a player's supply has room for one more of this type (what is made but not yet started counts nothing). */
+  roomFor(player: number, type: string): boolean {
+    const need = this.supplyOf(player, type);
+    if (need <= 0) return true;
+    const s = this.supply(player);
+    return s.used + need <= s.max;
   }
 
   /** A building site, just paid for: a tenth of its hit points, no shield, building itself if it warps in. */
@@ -1516,6 +1536,7 @@ export class World {
       if (e.illusion) mix(7919);
       if (e.paused) mix(6151);
       if (e.trainLeft2) mix(e.trainLeft2 * 37);
+      if (e.stalled) mix(4513);
       if (e.order?.kind === 'gather' && e.order.skip?.length) {
         mix(e.order.skipped! * 41);
         for (const id of e.order.skip) mix(id * 43);

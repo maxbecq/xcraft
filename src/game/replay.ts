@@ -121,7 +121,8 @@ export function parseReplay(text: string): Replay | string {
 // give or receive Odin's war aura, or take part in separation where those actions require them to be active (point 353).
 // 29: Thor gains energy and Courroux du marteau spends it (point 357); a Double keeps its flight,
 // and Silence des ions stops casts paid from the caster’s own energy at either end (point 352).
-export const REPLAY_RULES = 30;
+// 31: of a queue only what is being made counts in the supply, the next waiting for room to start (point 361).
+export const REPLAY_RULES = 31;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
