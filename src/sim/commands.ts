@@ -10,10 +10,9 @@ import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, ty
 /** The supply building of each faction, for the "not enough supply" message. */
 const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
 
-/** The player's own entities named by a command, each once; none already fallen this tick by an earlier command (a
- * strike), not yet buried (Codex 13/12: a fallen Psycho-assembleur paid back a cancel, took a research). */
+/** The player's own entities named by a command, each once. */
 export function owned(this: World, c: Command): Entity[] {
-  return [...new Set(c.ids)].map((id) => this.entities.get(id)).filter((e): e is Entity => !!e && e.owner === c.player && e.hp > 0);
+  return [...new Set(c.ids)].map((id) => this.entities.get(id)).filter((e): e is Entity => !!e && e.owner === c.player);
 }
 
 /** « Requiert : … » while the research is not done, for a message or a greyed button; nothing once it is. An extension: on `at` (hasExt). */
@@ -235,7 +234,8 @@ export function apply(this: World, c: Command): void {
       // Gods summon too (Dieux). The least busy producer takes it: shortest queue, then the one whose current item
       // ends first, then the lowest id (deterministic); full ones are skipped.
       // Nor does a Double énergétique summon (Fable 12/12).
-      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
+      // Not one fallen this tick by an earlier command, not yet buried (Codex 13/12).
+      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].filter((p) => p.hp > 0).sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
       let full = false;
       // What the producers lacked (an extension on another building of the same type may still have it).
       let lacking = '';
@@ -333,7 +333,8 @@ export function apply(this: World, c: Command): void {
       return;
     case 'cancel':
       for (const b of mine) {
-        if (b.def.kind !== 'building' && !(b.def as UnitDef).trains) continue;
+        // Fallen this tick by an earlier command (a strike), not yet buried: nothing paid back (Codex 13/12).
+        if (b.hp <= 0 || (b.def.kind !== 'building' && !(b.def as UnitDef).trains)) continue;
         // An extension's module rising: cancelled from its building's queue, with the research.
         if ((b.def as BuildingDef).moduleOf && b.buildLeft > 0) continue;
         if (b.def.kind === 'building' && b.buildLeft > 0) {
