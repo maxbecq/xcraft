@@ -3234,7 +3234,7 @@ export class AI {
           const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'tempetezeus' ? 2 * around(army, f.x, f.y, radius).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= (name === 'jormungand' ? 2 : 5)) cmd = at(u, name, best[0]);
         } else if (name === 'silence') {
-          const casters = foes.filter((f) => !f.illusion && w.manaOf(f));
+          const casters = foes.filter((f) => !f.illusion && w.manaOf(f) && !w.silenced(f.x, f.y));
           const best = inReach.filter((f) => !w.silenced(f.x, f.y)).map((f) => {
             const hit = around(casters, f.x, f.y, radius);
             return { target: f, count: hit.length, rich: hit.some((e) => e.mana >= toFp(50)) };

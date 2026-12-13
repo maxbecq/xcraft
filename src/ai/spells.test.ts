@@ -58,6 +58,27 @@ describe('AI spells, each in a scene made for it', () => {
     expect(cast(scene([50]), 'silence')).toBe(true);
   });
 
+  it('counts only newly silenced casters for a partially overlapping Silence des ions', () => {
+    const { w, ai, at } = arena(['isdaris', 'humains']);
+    w.players[0].upgrades.silence = 1;
+    const druide = at('druide', 0, 0, 0);
+    const casters = crowd(at, 'soigneur', 3, 4, 0);
+    const edge = crowd(at, 'auxiliaire', 1, 6, 0)[0];
+    for (let tick = 0; tick < 4; tick++) w.step([]);
+    for (const e of casters) e.mana = toFp(49);
+    w.silences.push({ x: edge.x - toFp(1.2), y: edge.y + toFp(5.9), r: 6 * FP, until: w.tick + ticks(10) });
+    expect(casters.every((e) => w.silenced(e.x, e.y))).toBe(true);
+    expect(w.silenced(edge.x, edge.y)).toBe(false);
+    expect(cast(ai['tactics']([druide]), 'silence')).toBe(false);
+
+    const fresh = at('soigneur', 1, 6, -1);
+    fresh.mana = toFp(50);
+    fresh.held = ticks(60);
+    for (let tick = 0; tick < 4; tick++) w.step([]);
+    expect(w.silenced(fresh.x, fresh.y)).toBe(false);
+    expect(cast(ai['tactics']([druide]), 'silence')).toBe(true);
+  });
+
   it('no Cocktail from a Scarabée at a crowd just out of its reach (no order refused over and over)', () => {
     const { w, ai, at } = arena(['humains', 'humains']);
     w.players[0].upgrades.cocktail = 1;
