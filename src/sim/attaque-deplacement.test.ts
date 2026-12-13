@@ -22,7 +22,7 @@ function scene(q: number) {
   w.step([
     { player: 0, kind: 'attack', ids: [u.id], x: ax, y: ay },
     { player: 1, kind: 'move', ids: [fleeing.id], x: fx, y: fy },
-    { player: 1, kind: 'hold', ids: [standing.id], x: standing.x, y: standing.y },
+    { player: 1, kind: 'hold', ids: [standing.id] },
   ]);
   let t = 0;
   for (; t < 400 && standing.hp === big.hp; t++) w.step([]);
