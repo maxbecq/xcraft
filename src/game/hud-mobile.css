@@ -505,3 +505,13 @@
 @media (orientation: portrait) {
   :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { bottom: calc(140px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* Z on its side (the user, 13/12): the top bar and the line under it run the whole width, the column of buttons lower. Position
+   and size only: the colours are the console's. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar { left: 0 !important; right: 0 !important; clip-path: none !important; padding-right: calc(16px + var(--inset-r)) !important; justify-content: flex-end; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar::after { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .tools { top: calc(48px + env(safe-area-inset-top)) !important; gap: 2px !important; width: 36px !important; max-height: calc(100 * var(--vh) - 48px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .tools :is(.tool, .chip) { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { right: calc(30px + 36px + 8px + var(--inset-r)) !important; }
+}
