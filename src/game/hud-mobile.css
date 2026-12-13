@@ -471,6 +471,12 @@
 :root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) > span { display: none !important; }
 :root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) > img { width: 90% !important; height: 90% !important; }
 
+/* Dieux, phone: a unit's key (cost line under its picture) gives the picture as much room as a spell's (about 72% of the key's height), and
+   the picture takes its frame (icon-fit.json, as on a computer), so a tall narrow one (the Esprit) fills the key like the others. */
+:root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y):not(.z) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]):has(> small) > img[data-icon] {
+  width: auto !important; height: 92% !important; aspect-ratio: 1; scale: var(--fit, 1); translate: var(--fx, 0) var(--fy, 0) !important;
+}
+
 /* Isdaris (the user, 13/12): the action icons were soft — a wide halo in the pictures, a second glow on the inline ones — and
    the Robot moissonneur's render was turned into a flat white blob by the grey filter the desktop spares it. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd svg { filter: none; }
