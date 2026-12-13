@@ -172,6 +172,45 @@ describe('simultaneous blasts', () => {
     }
   });
 
+  it.each([false, true])('rechecks tied blast owners after Soumission divine (reverse creation: %s)', (reverse) => {
+    for (const turn of [false, true]) {
+      for (const enemyRemains of [false, true]) {
+        const w = createMatch(Array(6).fill('humains'), undefined, 'trois-contre-trois');
+        const homes = w.players.map((_, owner) => startSite(w, owner)!);
+        const seat = (owner: number) => {
+          if (!turn) return owner;
+          const [sx, sy] = homes[owner];
+          return homes.findIndex(([x, y]) => x + sx + 4 === w.map.width && y + sy + 4 === w.map.height);
+        };
+        const [captor, ally, second, victim] = [0, 1, 2, 3].map(seat);
+        const teams = w.players.map(({ id }) => Number(id === victim));
+        if (enemyRemains) teams[second] = 2;
+        w.setTeams(teams);
+        const x = (turn ? w.map.width - 30.5 : 30.5) * FP;
+        const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
+        const dx = (turn ? -1 : 1) * FP;
+        const cuve = w.spawn('cuve', victim, x, y);
+        const frigg = w.spawn('frigg', captor, x - 3 * dx, y);
+        frigg.mana = toFp(150);
+        const healer = w.spawn('soigneur', captor, x + 3 * dx, y);
+        healer.autoSkin = healer.autoOff = true;
+        healer.mana = toFp(50);
+        for (const owner of reverse ? [second, ally] : [ally, second]) {
+          w.spawn('minealchimique', owner, x, y).ttl = 1;
+        }
+        w.tick = ticks(1) * 2 - 2 - (healer.id % ticks(1));
+        w.step([]);
+        expect(cuve.hp).toBe(10);
+
+        w.step([{ player: captor, kind: 'ability', ids: [frigg.id], name: 'soumission', x: cuve.x, y: cuve.y }]);
+        expect(cuve.owner).toBe(captor);
+        w.step([]);
+        expect(cuve.skin > 0).toBe(enemyRemains);
+        expect(healer.mana).toBe(toFp(enemyRemains ? 25 : 50));
+      }
+    }
+  });
+
   it('keeps the protection of a Drone hit by both blasts for the entire batch', () => {
     for (const turn of [false, true]) {
       for (const reverse of [false, true]) {

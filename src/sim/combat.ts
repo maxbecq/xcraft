@@ -242,7 +242,7 @@ export function pulse(this: World, e: Entity): void {
     const spellDef = spell('peauderoc', e.lvl);
     const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spellDef.range ?? 0));
     const t = [...this.entities.values()]
-      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && !this.hushed(e, spellDef, 'peauderoc', t.x, t.y) && this.tick - t.lastHit < ticks(2) && (t.lastHitBy === TIED_HOSTILE_HIT || (t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner))) && dist(t.x, t.y, e.x, e.y) <= reach)
+      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && !this.hushed(e, spellDef, 'peauderoc', t.x, t.y) && this.tick - t.lastHit < ticks(2) && (t.lastHitOwners?.some((owner) => this.hostile(owner, t.owner)) ?? this.hostile(t.lastHitBy, t.owner)) && dist(t.x, t.y, e.x, e.y) <= reach)
       .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
     if (t) this.castAt(e, 'peauderoc', t.x, t.y, t.id);
   }
@@ -290,7 +290,8 @@ export function pulse(this: World, e: Entity): void {
         const s = Math.min(t.shield, d);
         t.shield -= s;
         t.hp -= d - s;
-        [t.lastHit, t.lastAttacker, t.lastHitBy] = [this.tick, e.id, e.owner];
+        [t.lastHit, t.lastAttacker] = [this.tick, e.id];
+        this.creditHit(t, e.owner);
         // The alarm and the idle soldiers' answer, as for a blow.
         if (this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {
           this.lastAlert[t.owner] = this.tick;
@@ -332,11 +333,18 @@ export function fortify(this: World, u: Entity): void {
 
 type ProtectedDamage = { damage: number; armor: number; shieldArmor: number };
 
+/** Credit the latest hit, replacing any owners retained from the preceding batch. */
+export function creditHit(this: World, t: Entity, by: number, tied?: readonly number[]): void {
+  t.lastHitBy = by;
+  if (tied) t.lastHitOwners = tied;
+  else if (t.lastHitOwners) delete t.lastHitOwners;
+}
+
 /** Damage taken, and what it really took off (shield and hit points), protections and armour counted. */
 export function hurt(this: World, t: Entity, damage: number, by?: number, pierce = false): number {
   t.lastHit = this.tick;
   // Spells and splash also identify who hurt the target, for Peau de roc and kill credit.
-  if (by !== undefined) t.lastHitBy = by;
+  if (by !== undefined) this.creditHit(t, by);
   const impact = protectedDamage(this, t, damage, pierce);
   return impact ? takeDamage(t, impact) : 0;
 }
@@ -434,12 +442,12 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
   const planned = [...impacts, ...reflected].map((hit) => ({
     ...hit, protection: protectedDamage(this, hit.target, hit.damage),
   }));
-  const remaining = new Map<Entity, Pick<Entity, 'hp' | 'shield'> & { by: number }>();
+  const remaining = new Map<Entity, Pick<Entity, 'hp' | 'shield' | 'lastHitBy' | 'lastHitOwners'>>();
   const batches = groups(planned, (hit) => hit.protection?.damage ?? 0);
   for (const tied of batches) {
     const { target } = tied[0];
     let health = remaining.get(target);
-    if (!health) remaining.set(target, (health = { hp: target.hp, shield: target.shield, by: target.lastHitBy }));
+    if (!health) remaining.set(target, (health = { hp: target.hp, shield: target.shield, lastHitBy: target.lastHitBy, lastHitOwners: target.lastHitOwners }));
     // Identical blows spend the shield as usual. The whole group owns the result, including a lethal one.
     const { hp, shield } = health;
     for (const { protection } of tied) if (protection) takeDamage(health, protection);
@@ -448,14 +456,18 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
     if (health.hp === hp && health.shield === shield && (hp !== target.hp || shield !== target.shield)) continue;
     const owners = new Set(tied.map(({ source }) => source.owner));
     const hostile = [...owners].filter((owner) => this.hostile(owner, target.owner));
-    health.by = hostile.length > 1 ? TIED_HOSTILE_HIT : hostile[0] ?? (owners.size === 1 ? tied[0].source.owner : -1);
+    health.lastHitBy = hostile.length > 1 ? TIED_HOSTILE_HIT : hostile[0] ?? (owners.size === 1 ? tied[0].source.owner : -1);
+    health.lastHitOwners = owners.size > 1 ? [...owners].sort((a, b) => a - b) : undefined;
   }
 
   for (const [t, left] of reflection) {
     t.reflectLeft = left;
     if (left <= 0) t.reflect = 0;
   }
-  for (const [t, health] of remaining) [t.hp, t.shield, t.lastHit, t.lastHitBy] = [health.hp, health.shield, this.tick, health.by];
+  for (const [t, health] of remaining) {
+    [t.hp, t.shield, t.lastHit] = [health.hp, health.shield, this.tick];
+    this.creditHit(t, health.lastHitBy, health.lastHitOwners);
+  }
   for (const tied of batches) {
     for (const { source, target, attack } of tied) {
       if (attack) this.finishHit(source, target, attack, undefined, undefined, { credit: false, retaliate: tied.length === 1 && target.hp > 0 });
@@ -1009,7 +1021,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
 /** Report an attack and let the victim fight back. */
 export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts'], response = { credit: true, retaliate: true }): void {
   if (response.retaliate) t.lastAttacker = e.id;
-  if (response.credit) t.lastHitBy = e.owner;
+  if (response.credit) this.creditHit(t, e.owner);
   // Struck by its own side (an explicit attack order): no alarm, and nobody strikes back.
   const own = e.owner >= 0 && t.owner >= 0 && !this.hostile(e.owner, t.owner);
   if (!own && this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {

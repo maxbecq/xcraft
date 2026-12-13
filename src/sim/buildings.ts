@@ -286,7 +286,8 @@ export function repairOnCreep(this: World): void {
             const drained = (o.def as UnitDef).faction === 'isdaris' ? Math.min(o.shield, ab.damage!) : 0;
             o.shield -= drained;
             o.hp -= ab.damage! - drained;
-            [o.lastHit, o.lastHitBy] = [this.tick, p.id];
+            o.lastHit = this.tick;
+            this.creditHit(o, p.id);
           }
           o.frozen = Math.max(o.frozen, ticks(1) + 1);
         }

@@ -699,7 +699,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const t = [...this.entities.values()].filter((t) => t !== e && edible(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t) return false;
     const hp = t.hp; // its hit points left (équilibreur 06/12)
-    t.lastHitBy = e.owner;
+    this.creditHit(t, e.owner);
     t.shield = 0;
     t.hp = 0;
     e.hp = Math.min(e.maxHp, e.hp + idiv(hp, 3));

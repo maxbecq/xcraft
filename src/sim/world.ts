@@ -205,6 +205,8 @@ export interface Entity {
   lastAttacker: number;
   /** Owner of the last attacker, or TIED_HOSTILE_HIT if several hostile owners struck together. */
   lastHitBy: number;
+  /** Owners of coincident impacts, kept separately from kill credit. */
+  lastHitOwners?: readonly number[];
   /** Ticks of poison left (Lames empoisonnées, Explosif toxique). */
   poison: number;
   /** Ticks left: hidden from enemies without detection (Camouflage), unhurt (the Fantômes), alive (Cadavre réanimé). */
