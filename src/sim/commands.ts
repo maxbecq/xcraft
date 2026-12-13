@@ -493,7 +493,8 @@ export function apply(this: World, c: Command): void {
         if (this.busy(e)) return void this.say(c.player, `${e.def.name} ${this.busyWith(e)} : déplacez-le d'abord pour lancer un sort.`);
         return void this.setOrder(e, { kind: 'cast', ability: c.name, x, y, target });
       }
-      for (const e of units) this.cast(e);
+      // Not one fallen as this tick's commands begin (point 349), as for a named ability.
+      for (const e of units) if (!this.fallen.has(e.id)) this.cast(e);
       const own = (b: Entity) => (b.def as BuildingDef).ability && b.abilityCd === 0;
       const b = named || buildings.find((b) => own(b) && unlocked(b, (b.def as BuildingDef).ability!)) || buildings.find(own);
       // Silence des ions (équilibreur 12/12): a power that costs energy, not from within it; a free one (Mur d'énergie…) goes.

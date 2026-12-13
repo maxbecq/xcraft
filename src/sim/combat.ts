@@ -396,7 +396,7 @@ export function rechargeShields(this: World, e: Entity): void {
   // The Voyageur's reach is its own (équilibreur 01/12), the Réserve psy's the ability's.
   const range = e.type === 'voyageur' ? BALANCE.abilities.rechargebouclier.voyageurRange : ab.range!;
   // Switched off by its button (équilibreur 24/11: on by default).
-  if (!(e.def as BuildingDef).shieldCharge || e.illusion || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick || this.hushed(e, ab)) return;
+  if (!(e.def as BuildingDef).shieldCharge || e.illusion || this.stranded.has(e.id) || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick || this.hushed(e, ab)) return;
   let best: Entity | undefined;
   // Outside the units' turn there is no index of who is where (it is made after this): only what carries a shield is
   // gone through, not every entity, once a tick for each Réserve psy and Voyageur ready to give. The pick does not
@@ -423,6 +423,8 @@ export function kitLevel(e: Entity): number {
 /** A healer's Soin spends its energy (healMana, balance designer 2026-11-22); false when it has run dry. The Z
  * Réparateur draws none (équilibreur 22/11). */
 export function mends(this: World, e: Entity): boolean {
+  // Let out this tick of a shelter fallen as the commands began: no heal before the next (point 349).
+  if (this.stranded.has(e.id)) return false;
   const mana = (e.def as UnitDef).healMana;
   if (!mana) return true;
   // A heal paid in energy: none from within a Silence des ions (équilibreur 12/12).

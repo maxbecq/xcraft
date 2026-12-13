@@ -380,6 +380,24 @@ describe('the balancer, Humains', () => {
     expect(w.casts.some((c) => c.kind === 'reanimation')).toBe(false);
   });
 
+  it('let out of a Fortin fallen before the commands, a Soigneur heals nobody that tick, whatever the order (point 349)', () => {
+    const heal = (unloadFirst: boolean) => {
+      const w = humans();
+      const f = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+      const s = Object.assign(w.spawn('soigneur', 0, 30 * FP, 41 * FP), { mana: 1 << 30 });
+      s.inside = f.id;
+      f.hp = 0;
+      const hurt = w.spawn('auxiliaire', 0, 31 * FP, 41 * FP);
+      hurt.hp = 10;
+      const unload = { player: 0, kind: 'unload' as const, ids: [f.id] };
+      const order = { player: 0, kind: 'smart' as const, ids: [s.id], x: hurt.x, y: hurt.y, target: hurt.id };
+      w.step(unloadFirst ? [unload, order] : [order, unload]);
+      return hurt.hp;
+    };
+    // 10 hit points, and only its own regeneration's one (a heal would give it 25)
+    expect([heal(true), heal(false)]).toEqual([11, 11]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();
