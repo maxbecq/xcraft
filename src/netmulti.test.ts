@@ -84,10 +84,10 @@ function play(ticks: number, o: Options) {
       while (p.acc >= 50 && p.world.tick < ticks && p.lock.ready(p.world.tick)) {
         // The bundle first (it may hand a seat to an AI at this tick), then every AI, in seat order.
         const net = p.lock.step(p.world.tick, p.me.think());
-        const cmds = [...net, ...p.ais.flatMap((ai) => ai.think())];
-        if (p.world.tick % 100 === 0) p.lock.check(p.world.tick, fingerprint(p.world));
-        if (cmds.length) p.log.push([p.world.tick, cmds]);
-        p.world.step(cmds);
+        const tick = p.world.tick;
+        if (tick % 100 === 0) p.lock.check(tick, fingerprint(p.world));
+        const cmds = p.world.step(() => [...net, ...p.ais.flatMap((ai) => ai.think())]);
+        if (cmds.length) p.log.push([tick, cmds]);
         p.acc -= 50;
       }
       p.acc = Math.min(p.acc, 50);

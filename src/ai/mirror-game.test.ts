@@ -37,7 +37,7 @@ describe('AI games turned with the map', () => {
           const w = createMatch([a, b], undefined, map);
           return { w, corners, ais: [new AI(w, 0), new AI(w, 1)] };
         });
-      const step = (g: { w: World; corners: number[]; ais: AI[] }) => seated(g.corners, () => g.w.step(g.ais.flatMap((ai) => ai.think())));
+      const step = (g: { w: World; corners: number[]; ais: AI[] }) => seated(g.corners, () => g.w.step(() => g.ais.flatMap((ai) => ai.think())));
       const g1 = game(saved);
       const g2 = game(turned);
       const S = g1.w.map.width * FP;
