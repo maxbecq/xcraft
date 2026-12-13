@@ -431,15 +431,14 @@ export class Owls {
 
   private make(): Owl {
     const bird = new Group();
-    // White (the user 06/12 on run 4: « chouette plus petite, translucide et blanche »): the file's colours are left
-    // out, its facets alone shade it; lit from within, see-through.
-    const body = new MeshStandardMaterial({ flatShading: true, roughness: 0.9, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, transparent: true, opacity: 0, side: DoubleSide });
+    // A small emissive floor keeps the white silhouette readable in shadow.
+    const body = new MeshStandardMaterial({ flatShading: true, roughness: 0.9, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.3, transparent: true, opacity: 0, side: DoubleSide });
     const halo = new ShaderMaterial({
-      transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+      transparent: true, depthWrite: false, blending: NormalBlending, side: DoubleSide,
       uniforms: { uA: { value: 0 } },
       vertexShader: VERT,
       fragmentShader: /* glsl */ `varying vec2 vUv; uniform float uA;
-        void main() { float d = length(vUv - 0.5) * 2.0; float g = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(vec3(0.85, 0.92, 1.0) * g * uA, g * uA); }`,
+        void main() { float d = length(vUv - 0.5) * 2.0; float g = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(vec3(0.85, 0.92, 1.0), g * uA); }`,
     });
     const glow = new Mesh(this.quad, halo);
     glow.scale.set(Owls.SPAN * 1.5, 1, Owls.SPAN * 1.1);
@@ -503,7 +502,7 @@ export class Owls {
         o.ring.rotation.y += dt * 0.04;
         o.ring.material.opacity = 0.7 * k;
       }
-      o.mats[1].uniforms.uA.value = (0.7 + Math.sin(o.age * 2.3) * 0.1) * k;
+      o.mats[1].uniforms.uA.value = (0.16 + Math.sin(o.age * 2.3) * 0.03) * k;
     }
   }
 }
