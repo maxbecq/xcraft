@@ -359,7 +359,7 @@ WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model));
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
   string,
-  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number }
+  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
 > = {
   // Its modules sank onto its back where they stood on its ridge (module units), the Jet sonique a little smaller.
   mastodonte: { size: 0.5, grow: { zw_jetsonique: 0.85 }, sink: { zw_laser: 0.08, zw_arc: 0.12 } },
@@ -373,8 +373,9 @@ const WEAPON_MOUNTS: Record<
   // Buildings: a turret on the roof, not a module the width of the whole building.
   // Centred on its dome's axis, on its vat's lid, as wide as on its Blender renders (0.6 of 2). The Arc's body stands
   // over its feet at the back: sunk onto the plate (the user, 08/12: it seemed to float). Its Déchiqueteur's ring round
-  // the crown, above the pipes.
-  assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58 },
+  // the crown, above the pipes, its circle widened past the base plate (`rotor`: its radius over the body's flank; the
+  // user, 13/12).
+  assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58, rotor: 1.45 },
   tourelle: { size: 0.6 },
 };
 /** The steel of the ring a building's Déchiqueteur turns on. */
@@ -1255,7 +1256,7 @@ export class EntityRenderer {
       // Modelled flat with its inner radius 1, round the body's flank. Its spin is about the saw's own x (as a walker's
       // saw: ringFight, sawBite), here turned upright, the rotor turned back to lie flat inside it.
       const rotor = model(RING_ROTOR, teamMaterials[e.owner] ?? teamMaterials[0]);
-      rotor.scale.setScalar(R);
+      rotor.scale.setScalar(R * (tune.rotor ?? 1));
       rotor.rotation.z = -Math.PI / 2;
       const saw = new Group();
       saw.rotation.order = 'ZYX'; // its x turned first, in its own frame: the spin stays about the upright axis
