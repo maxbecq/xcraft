@@ -604,7 +604,9 @@ const keys = camera.keys;
 // make WebGL complain (« dimensions not positive »). The resize on showing gives the real size.
 const viewW = () => Math.max(1, window.innerWidth);
 const viewH = () => Math.max(1, window.innerHeight);
-renderer.setSize(viewW(), viewH());
+let renderWidth = viewW();
+let renderHeight = viewH();
+renderer.setSize(renderWidth, renderHeight);
 const rain = painted ? new Rain() : null;
 if (rain) fxScene.add(rain.mesh);
 const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
@@ -617,12 +619,16 @@ if (TOUCH && QUALITY_LEVEL !== 'haute') {
   if (!params.has('ink')) post.noInk();
 }
 const resize = () => {
+  renderWidth = viewW();
+  renderHeight = viewH();
   adaptive?.setTop(pixelRatio());
   renderer.setPixelRatio(adaptive?.ratio ?? pixelRatio()); // the basse level's depends on the window's size
-  renderer.setSize(viewW(), viewH());
-  post.setSize(viewW(), viewH());
+  renderer.setSize(renderWidth, renderHeight);
+  post.setSize(renderWidth, renderHeight);
+  if (TOUCH) rig.update(renderWidth / renderHeight);
 };
-window.addEventListener('resize', resize);
+let mobileResizePending = false;
+window.addEventListener('resize', TOUCH ? () => { mobileResizePending = true; } : resize);
 /** Each change of the adaptive density, [tick, density], for the measures file. */
 const densities: [number, number][] = [];
 
@@ -1181,15 +1187,16 @@ function start(): void {
     } else {
       camera.glide(dt, dx, dy);
     }
+    const aspect = TOUCH ? renderWidth / renderHeight : window.innerWidth / window.innerHeight;
     // A computer can zoom out to the whole map (phones keep the near view, lighter to draw).
-    if (!TOUCH) rig.maxView = rig.overview(window.innerWidth / window.innerHeight);
-    rig.update(window.innerWidth / window.innerHeight);
+    if (!TOUCH) rig.maxView = rig.overview(aspect);
+    rig.update(aspect);
     space?.update(rig.target);
     sanctuary?.update(dt);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
     aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
     rain?.update(renderer.domElement.width, renderer.domElement.height);
-    painted?.update(rig, window.innerWidth / window.innerHeight, renderer.domElement.height / rig.viewHeight, renderer);
+    painted?.update(rig, aspect, renderer.domElement.height / rig.viewHeight, renderer);
     lavaTime.value += dt;
     lap('scene');
     input.prune();
@@ -1204,7 +1211,7 @@ function start(): void {
     const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 9, Math.max(...seen.map((p) => p.z)) + 9];
     units.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     // Round the middle of the view, a third of its narrow side across: kept at full rate in a crowd (units.halfAt).
-    const r = (rig.viewHeight * Math.min(1, window.innerWidth / window.innerHeight)) / 6;
+    const r = (rig.viewHeight * Math.min(1, aspect)) / 6;
     const { x: cx, z: cz } = rig.target;
     units.near = (x, z) => (x - cx) ** 2 + (z - cz) ** 2 < r * r;
     lap('select');
@@ -1316,6 +1323,11 @@ function start(): void {
     lastDraw = now;
     framed = now;
     const dt = clock.getDelta();
+    // Mobile viewport dimensions can settle after resize, so sync the drawing and camera before the next image.
+    if (TOUCH && (mobileResizePending || renderWidth !== viewW() || renderHeight !== viewH())) {
+      mobileResizePending = false;
+      resize();
+    }
     // Paused: the world, units and effects stand still; the picture is still drawn under the menu.
     // A network game never pauses: the other player is still playing.
     if (paused && !net) {

@@ -13,6 +13,48 @@ vi.hoisted(() => {
 // Input bound to nothing: only the fields the methods under test read.
 const bare = (fields: Record<string, unknown>) => Object.assign(Object.create(Input.prototype), fields) as Record<string, any>;
 
+it('projects and picks in the new canvas bounds after a phone turns upright', async () => {
+  const viewport = { innerWidth: 800, innerHeight: 400 };
+  vi.stubGlobal('window', viewport);
+  try {
+    let bounds = { left: 0, top: 0, width: 800, height: 400 };
+    const camera = new OrthographicCamera(-4, 4, 2, -2, 0.1, 100);
+    camera.position.z = 10;
+    camera.updateMatrixWorld(true);
+    const terrain = new Mesh(new BoxGeometry(20, 20, 1).translate(0, 0, -0.5), new MeshBasicMaterial());
+    const point = new Vector3(0.5, 1, 0);
+    const root = new Mesh(new BoxGeometry(0.25, 0.25, 0.25), new MeshBasicMaterial());
+    root.position.copy(point);
+    root.updateMatrixWorld(true);
+    root.userData.id = 1;
+    const unit = { id: 1, owner: 0, def: { kind: 'unit' } };
+    const click = vi.fn(() => true);
+    const input = bare({
+      mobile: true,
+      player: 0,
+      spectator: true,
+      canvas: { getBoundingClientRect: () => bounds },
+      hooks: { camera: () => camera, terrain, roots: () => [root], click },
+      raycaster: new Raycaster(),
+      world: { entities: new Map([[1, unit]]) },
+    });
+
+    expect(input.toScreen(point)).toEqual({ x: 450, y: 100 });
+    await Promise.resolve();
+
+    Object.assign(viewport, { innerWidth: 400, innerHeight: 800 });
+    bounds = { left: 12, top: 40, width: 360, height: 720 };
+    Object.assign(camera, { left: -1, right: 1 });
+    camera.updateProjectionMatrix();
+
+    expect(input.toScreen(point)).toEqual({ x: 282, y: 220 });
+    input.tap(282, 220);
+    expect(click).toHaveBeenCalledWith(0, point, false, unit);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('a tap with a worker selected', () => {
   const worker = { id: 1, type: 'ouvrier', owner: 0, buildLeft: 0, def: { kind: 'unit', worker: true } } as unknown as Entity;
   const other = { id: 2, type: 'soldat', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;

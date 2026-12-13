@@ -190,6 +190,7 @@ const GRAB = cursorSized(44, {
 const FADE_MS = 180;
 const ORDER_FRAME_MS = 70;
 type TouchMode = 'pending' | 'pan' | 'box' | 'pinch' | 'held' | 'marking';
+type ViewRect = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>;
 
 /** Mouse and keyboard: selection, control groups and right-click orders for the local player. */
 export class Input {
@@ -205,8 +206,13 @@ export class Input {
   }
   /** Screen pixels of a ground point (tiles). */
   toScreen(p: Vector3): { x: number; y: number } {
-    const v = p.clone().project(this.hooks.camera());
-    return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+    return this.projectToClient(p.clone());
+  }
+
+  private projectToClient(v: Vector3): { x: number; y: number } {
+    v.project(this.hooks.camera());
+    const { left, top, width, height } = this.viewRect();
+    return { x: left + ((v.x + 1) / 2) * width, y: top + ((1 - v.y) / 2) * height };
   }
   private touchAt: { x: number; y: number } | null = null;
   /** When a tap last picked one of ours (the same again included): the HUD shows its folded panels again. */
@@ -223,9 +229,11 @@ export class Input {
   aim(): Vector3 | null {
     if (!this.touchy && this.hover) return this.hover;
     const cam = this.hooks.camera();
-    const at = this.touchAt ?? { x: innerWidth / 2, y: innerHeight / 2 };
-    const key = `${at.x},${at.y},${innerWidth},${innerHeight},${cam.matrixWorld.elements.join()},${cam.projectionMatrix.elements[0]}`;
-    if (key !== this.aimed.key) this.aimed = { key, at: this.groundAt(at.x, at.y) ?? (this.touchAt ? this.groundAt(innerWidth / 2, innerHeight / 2) : null) };
+    const { left, top, width, height } = this.viewRect();
+    const center = { x: left + width / 2, y: top + height / 2 };
+    const at = this.touchAt ?? center;
+    const key = `${at.x},${at.y},${left},${top},${width},${height},${cam.matrixWorld.elements.join()},${cam.projectionMatrix.elements[0]},${cam.projectionMatrix.elements[5]}`;
+    if (key !== this.aimed.key) this.aimed = { key, at: this.groundAt(at.x, at.y) ?? (this.touchAt ? this.groundAt(center.x, center.y) : null) };
     return this.aimed.at;
   }
   private readonly groups = new Map<string, number[]>();
@@ -618,7 +626,8 @@ export class Input {
 
   private onScreen(e: Entity): boolean {
     const s = this.screenOf(e);
-    return s.x >= 0 && s.y >= 0 && s.x <= window.innerWidth && s.y <= window.innerHeight;
+    const { left, top, width, height } = this.viewRect();
+    return s.x >= left && s.y >= top && s.x <= left + width && s.y <= top + height;
   }
 
   /** Selects every own combat unit (F2, or the Army button). */
@@ -766,12 +775,26 @@ export class Input {
     const [ox, oz] = this.hooks.shift?.(e.id) ?? [0, 0];
     const x = e.x / FP + ox;
     const z = e.y / FP + oz;
-    const v = new Vector3(x, heightAt(this.map, x, z) + lift + (soars(e) ? airLift(this.map, x, z) : 0), z).project(this.hooks.camera());
-    return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+    return this.projectToClient(new Vector3(x, heightAt(this.map, x, z) + lift + (soars(e) ? airLift(this.map, x, z) : 0), z));
+  }
+
+  private canvasRect?: ViewRect;
+
+  private viewRect(): ViewRect {
+    if (this.mobile) {
+      // Share one layout read across a pick without keeping pre-rotation bounds for the next event.
+      if (!this.canvasRect) {
+        this.canvasRect = this.canvas.getBoundingClientRect();
+        queueMicrotask(() => (this.canvasRect = undefined));
+      }
+      if (this.canvasRect.width > 0 && this.canvasRect.height > 0) return this.canvasRect;
+    }
+    return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   }
 
   private ndc(x: number, y: number): Vector2 {
-    return new Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+    const { left, top, width, height } = this.viewRect();
+    return new Vector2(((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2);
   }
 
   /** Direction the map is scrolling at the screen's edge ('n', 'se'…), or '' (set each frame by the game loop). */
@@ -1029,9 +1052,10 @@ export class Input {
     const z = e.y / FP + oz;
     const camera = this.hooks.camera();
     const v = new Vector3();
+    const { left, top, width, height } = this.viewRect();
     const project = (px: number, py: number, pz: number) => {
       v.set(px, py, pz).project(camera);
-      return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+      return { x: left + ((v.x + 1) / 2) * width, y: top + ((1 - v.y) / 2) * height };
     };
     const feet = (e.def as UnitDef).pickFeet ?? GOD_FEET;
     return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
@@ -1108,14 +1132,15 @@ export class Input {
 
   private measureRect(root: Object3D): Catch['r'] | null {
     const camera = this.hooks.camera();
+    const { left, top, width, height } = this.viewRect();
     const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     const grow = (x0: number, y0: number, x1: number, y1: number) => ([r.x0, r.y0, r.x1, r.y1] = [Math.min(r.x0, x0), Math.min(r.y0, y0), Math.max(r.x1, x1), Math.max(r.y1, y1)]);
     // Pixels a world unit spans across the view (the camera is orthographic: its projection's scale).
-    const pad = BONE_PAD * root.scale.x * camera.projectionMatrix.elements[5] * (window.innerHeight / 2);
+    const pad = BONE_PAD * root.scale.x * camera.projectionMatrix.elements[5] * (height / 2);
     this.eachPart(root, (p) => {
       p.project(camera);
-      const sx = ((p.x + 1) / 2) * window.innerWidth;
-      const sy = ((1 - p.y) / 2) * window.innerHeight;
+      const sx = left + ((p.x + 1) / 2) * width;
+      const sy = top + ((1 - p.y) / 2) * height;
       grow(sx - pad, sy - pad, sx + pad, sy + pad);
     }, (b) => {
       const s = this.rectOf(b);
@@ -1128,11 +1153,12 @@ export class Input {
   private rectOf(box: Box3): { x0: number; y0: number; x1: number; y1: number } {
     const v = new Vector3();
     const camera = this.hooks.camera();
+    const { left, top, width, height } = this.viewRect();
     const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     for (let i = 0; i < 8; i++) {
       v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
-      const sx = ((v.x + 1) / 2) * window.innerWidth;
-      const sy = ((1 - v.y) / 2) * window.innerHeight;
+      const sx = left + ((v.x + 1) / 2) * width;
+      const sy = top + ((1 - v.y) / 2) * height;
       r.x0 = Math.min(r.x0, sx);
       r.x1 = Math.max(r.x1, sx);
       r.y0 = Math.min(r.y0, sy);
