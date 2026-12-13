@@ -954,6 +954,8 @@ export function separate(this: World): void {
 }
 
 const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels && e.queue.length > 0);
+/** A god, or a building uprooted to walk (the Orbe plasma, the Yggdrasill): never pushed back by a foe (équilibreur 13/12, point 355). */
+const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');
 
 export function pushApart(this: World, a: Entity, b: Entity): void {
   let dx = b.x - a.x;
@@ -975,9 +977,12 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // A burrowed Créature, a god summoning or rising a level, is not pushed (équilibreur 24/11); nor a god by a flyer,
   // which goes round it (05/12: a Dirigeable flew through Apollon). A mixed pair (one flying, one not) is always one
   // with a god on the ground: separate pairs no other.
+  // Nor a god or an uprooted building by a foe, however many push it in a melee (point 355); two of them against each
+  // other push as any pair.
   const over = soars(a) !== soars(b);
-  const fa = fixedInPlace(a) || (over && !soars(a));
-  const fb = fixedInPlace(b) || (over && !soars(b));
+  const foes = this.hostile(a.owner, b.owner) && massive(a) !== massive(b);
+  const fa = fixedInPlace(a) || (over && !soars(a)) || (foes && massive(a));
+  const fb = fixedInPlace(b) || (over && !soars(b)) || (foes && massive(b));
   if (fa && fb) return;
   const pa = fa ? 0 : fb ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
   const pb = overlap - pa;
