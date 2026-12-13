@@ -93,10 +93,14 @@ describe('economy', () => {
     const train: Command = { player: 0, kind: 'train', ids: [conseil.id], type: 'serf' };
     for (let i = 0; i < 2; i++) w.spawn('serf', 0, conseil.x, conseil.y + 4 * FP);
     w.step([train, train, train, train, train]);
-    expect(conseil.queue).toHaveLength(4); // 8 serfs + 4 queued = 12 supply (the balancer, 2026-11-22: the Conseil gives 12)
-    expect(w.events.some((e) => e.text.includes('Logistique'))).toBe(true);
-    run(w, (DEFS.serf as UnitDef).buildTime * 4 + 1);
+    // Only the one being made counts (Adrien 13/12, point 361): all five go in the queue.
+    expect(conseil.queue).toHaveLength(5);
+    run(w, (DEFS.serf as UnitDef).buildTime * 5 + 1);
+    // 12 supply (the balancer, 2026-11-22: the Conseil gives 12): the fifth waits for room.
     expect(of(w, 0, 'serf')).toHaveLength(12);
+    expect(conseil.queue).toHaveLength(1);
+    expect(conseil.stalled).toBe(true);
+    expect(w.supply(0).used).toBe(12);
   });
 
   it('produces energy from a mine on an energy well', () => {
