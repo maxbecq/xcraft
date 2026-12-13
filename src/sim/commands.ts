@@ -222,7 +222,7 @@ export function apply(this: World, c: Command): void {
       if (c.slot !== undefined && !(DEFS[c.type] as BuildingDef | undefined)?.addon) return;
       if (c.type === 'niveau') {
         // A god's next level, paid and queued at the god itself; one at a time, up to the last.
-        const gods = units.filter((u) => (u.def as UnitDef).levels && !u.illusion && !u.queue.includes('niveau'));
+        const gods = units.filter((u) => (u.def as UnitDef).levels && !u.illusion && !u.queue.includes('niveau') && !this.fallen.has(u.id));
         const g = gods.find((u) => u.lvl < (u.def as UnitDef).levels!.hp.length);
         if (!g) return void (gods.length && this.say(c.player, `${gods[0].def.name} est déjà au niveau maximal.`));
         const lv = (g.def as UnitDef).levels!;
@@ -234,8 +234,8 @@ export function apply(this: World, c: Command): void {
       // Gods summon too (Dieux). The least busy producer takes it: shortest queue, then the one whose current item
       // ends first, then the lowest id (deterministic); full ones are skipped.
       // Nor does a Double énergétique summon (Fable 12/12).
-      // Not one fallen this tick by an earlier command, not yet buried (Codex 13/12).
-      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].filter((p) => p.hp > 0).sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
+      // Not one fallen as this tick's commands begin, not yet buried (Codex 13/12).
+      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].filter((p) => !this.fallen.has(p.id)).sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
       let full = false;
       // What the producers lacked (an extension on another building of the same type may still have it).
       let lacking = '';
@@ -333,8 +333,8 @@ export function apply(this: World, c: Command): void {
       return;
     case 'cancel':
       for (const b of mine) {
-        // Fallen this tick by an earlier command (a strike), not yet buried: nothing paid back (Codex 13/12).
-        if (b.hp <= 0 || (b.def.kind !== 'building' && !(b.def as UnitDef).trains)) continue;
+        // Fallen as this tick's commands begin (a strike), not yet buried: nothing paid back (Codex 13/12).
+        if (this.fallen.has(b.id) || (b.def.kind !== 'building' && !(b.def as UnitDef).trains)) continue;
         // An extension's module rising: cancelled from its building's queue, with the research.
         if ((b.def as BuildingDef).moduleOf && b.buildLeft > 0) continue;
         if (b.def.kind === 'building' && b.buildLeft > 0) {
@@ -357,7 +357,7 @@ export function apply(this: World, c: Command): void {
           const i = c.slot ?? b.queue.length - 1;
           if (!Number.isSafeInteger(i) || i < 0 || i >= b.queue.length) continue;
           // An extension whose module fell this tick, not yet buried: nothing to pay back, its death takes it (Codex 13/12).
-          if ((this.moduleOf(b, b.queue[i])?.hp ?? 1) <= 0) continue;
+          if (this.fallen.has(this.moduleOf(b, b.queue[i])?.id ?? 0)) continue;
           const [t] = b.queue.splice(i, 1);
           const [kit] = b.kits.splice(i, 1);
           this.refund(c.player, t === 'niveau' ? { cost: (b.def as UnitDef).levels!.cost[b.lvl - 1] } : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });

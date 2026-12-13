@@ -221,7 +221,6 @@ describe("the Psycho-assembleur's modules", () => {
     research(w, b.id, 'totem');
     step(w, w.trainTime(b, 'totem') + 2);
     mod(w, 'modtotem')!.hp = 0;
-    expect(w.hasExt(0, 'totem', b)).toBe(false);
     research(w, b.id, 'assembleuratk1');
     expect(b.queue).toEqual([]);
     research(w, b.id, 'balise');

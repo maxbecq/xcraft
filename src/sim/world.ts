@@ -472,6 +472,9 @@ export class World {
   walls: { owner: number; tiles: number[]; left: number; field?: boolean }[] = [];
   /** Silence des ions: zones where no ability can be used, until a tick. */
   silences: { x: number; y: number; r: number; until: number }[] = [];
+  /** Those at 0 hit points as this tick's commands begin (a strike landed), not yet buried: no production order nor
+   * cancel for them, the same whatever seat's command comes first (Codex 13/12). Rebuilt each tick, not state. */
+  fallen = new Set<number>();
   /** Tempêtes de sable (Seth): zones where the owner's enemies cannot shoot, until a tick. */
   storms: { owner: number; x: number; y: number; r: number; until: number }[] = [];
   /** Explosifs toxiques: clouds that hurt every enemy unit in them, once a second, `hits` more times from tick `next`. */
@@ -621,6 +624,8 @@ export class World {
     this.strikes = this.strikes.filter((s) => s.left > 0);
     this.phaseGroups = this.phaseGroups.filter((g) => --g.left > 0);
     if (this.tick % 4 === 0) this.see();
+    this.fallen.clear();
+    if (commands.length) for (const e of this.entities.values()) if (e.hp <= 0) this.fallen.add(e.id);
     for (const c of commands) {
       // Shift: orders go after what the units are already doing; otherwise they replace it all (setOrder).
       this.queueing = 'queue' in c && !!c.queue;
@@ -1055,8 +1060,8 @@ export class World {
    */
   hasExt(player: number, ext: string, at?: Entity): boolean {
     const host = (DEFS[ext] as UpgradeDef).host;
-    // Its module fallen this tick, not yet buried: no longer (Codex 13/12).
-    const up = (b: Entity) => b.exts.includes(ext) && (!(DEFS[ext] as UpgradeDef).module || (this.moduleOf(b, ext)?.hp ?? 1) > 0);
+    // Its module fallen as this tick's commands begin, not yet buried: no longer (Codex 13/12).
+    const up = (b: Entity) => b.exts.includes(ext) && (!(DEFS[ext] as UpgradeDef).module || !this.fallen.size || !this.fallen.has(this.moduleOf(b, ext)?.id ?? 0));
     if (at && at.type === host) return up(at);
     for (const b of this.entities.values()) if (b.owner === player && b.type === host && b.buildLeft === 0 && b.hp > 0 && up(b)) return true;
     return false;
