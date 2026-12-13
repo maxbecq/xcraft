@@ -143,7 +143,7 @@ describe("the Psycho-assembleur's modules", () => {
     expect(w.players[0].minerals).toBe(before + (DEFS.chimere as { cost: { minerals: number } }).cost.minerals);
   });
 
-  it('the Totem lost: its research under way stays, the second line stops (Codex 13/12)', () => {
+  it('the Totem lost: its research under way stays (Codex 13/12)', () => {
     const { w, b } = setup();
     research(w, b.id, 'totem');
     step(w, w.trainTime(b, 'totem') + 2);
@@ -179,5 +179,41 @@ describe("the Psycho-assembleur's modules", () => {
     expect(b.queue.slice(0, 2)).toEqual(['assembleuratk1', 'assembleurarmor1']);
     expect(b.trainLeft).toBeLessThanOrEqual(left);
     expect(b.trainLeft).toBeGreaterThanOrEqual(left - 2);
+  });
+  it('the Balise and the Totem lost the same tick, in either order: the research keeps its time left (Codex 13/12)', () => {
+    const lefts = (['balise', 'totem'] as const).map((firstBuilt) => {
+      const { w, b } = setup();
+      for (const ext of firstBuilt === 'balise' ? ['balise', 'totem'] : ['totem', 'balise']) {
+        research(w, b.id, ext);
+        step(w, w.trainTime(b, ext) + 2);
+      }
+      for (const type of ['chimere', 'assembleuratk1', 'assembleurarmor1']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
+      step(w, 60);
+      const left = b.trainLeft2;
+      expect(left).toBeGreaterThan(0);
+      mod(w, 'modbalise')!.hp = 0;
+      mod(w, 'modtotem')!.hp = 0;
+      w.step([]);
+      expect(b.queue.slice(0, 2)).toEqual(['assembleuratk1', 'assembleurarmor1']);
+      return left - b.trainLeft;
+    });
+    expect(lefts[0]).toBe(lefts[1]);
+    expect(lefts[0]).toBeLessThanOrEqual(2);
+  });
+
+  it('the Totem lost under a unit: the research on the second line waits with its time left (Codex 13/12)', () => {
+    const { w, b } = setup();
+    for (const ext of ['totem', 'assembleur']) {
+      research(w, b.id, ext);
+      step(w, w.trainTime(b, ext) + 2);
+    }
+    for (const type of ['baliste', 'assembleuratk1']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
+    step(w, 20);
+    mod(w, 'modtotem')!.hp = 0;
+    step(w, 2);
+    const left = b.trainLeft2;
+    expect(left).toBeGreaterThan(0);
+    step(w, 20);
+    expect(b.trainLeft2).toBe(left);
   });
 });

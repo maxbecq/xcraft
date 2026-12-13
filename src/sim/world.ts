@@ -572,7 +572,7 @@ export class World {
   /**
    * An extension's module lost: its building loses the extension and, out of its queue, the extension's research and the
    * units that need it (a Baliste, the Balise's flyers, point 298), these paid back as if cancelled (provisional); a
-   * second line the extension ran (the Totem's) stops.
+   * second line the extension ran (the Totem's) waits.
    */
   unhook(host: Entity, ext: string): void {
     host.exts = host.exts.filter((x) => x !== ext);
@@ -587,9 +587,9 @@ export class World {
       if (i === 1) second = true;
     }
     if (second) host.trainLeft2 = 0;
-    // The head gone: the second line's item, if it stays, comes first with its time left (next).
+    // The head gone: the second line's item, if it stays, comes first with its time left (next). A second line that can
+    // no longer run (the Totem lost) waits with its time left (produce), whatever order its modules fell in.
     if (first) this.next(host);
-    else if (host.trainLeft2 && (host.queue.length < 2 || !this.twoLines(host))) host.trainLeft2 = 0;
   }
 
   block(e: Entity, delta: number): void {

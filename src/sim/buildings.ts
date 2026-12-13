@@ -454,7 +454,8 @@ export function produce(this: World, b: Entity): void {
   // Miniportail (notice: a second production building): the unit second in the queue is made alongside the first.
   // Laboratoire on a Portail, Totem on a Psycho-assembleur (équilibreur 24/11): a unit and a research at once.
   if (!b.trainLeft2 && b.queue.length > 1 && this.twoLines(b)) b.trainLeft2 = this.trainTime(b, b.queue[1]);
-  if (b.trainLeft2 && --b.trainLeft2 === 0) {
+  // Its time left kept while it cannot run (its Totem lost): it comes first with it (next).
+  if (b.trainLeft2 && this.twoLines(b) && --b.trainLeft2 === 0) {
     const [type] = b.queue.splice(1, 1);
     const [kit] = b.kits.splice(1, 1);
     if (DEFS[type].kind === 'upgrade') this.finish(b, type);
