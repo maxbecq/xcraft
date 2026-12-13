@@ -1,0 +1,49 @@
+import { expect, it } from 'vitest';
+import { walkedTiles } from '../gateways';
+import { buildMap, mapFile } from '../maps';
+import { FP } from '../sim/fixed';
+import { Grid } from '../sim/grid';
+import { EXPLORED, UNSEEN, VISIBLE, Vision } from '../sim/vision';
+import { createFog, updateFogTexture } from '../terrain';
+import { sanctuaryFog, sanctuaryPatches } from './sanctuary-fog';
+
+it('discovers the central ruin from the lower passage without granting tactical vision uphill', () => {
+  const map = buildMap(mapFile('sanctuaire-grand'), 4);
+  const { width } = map;
+  const walked = walkedTiles(map);
+  const fog = sanctuaryFog(map, walked, [...sanctuaryPatches(map, walked)]);
+  const centre = 72 * width + 72;
+  const passage = 68 * width + 72;
+  const base = map.sites!.find((site) => site.start)!;
+  const highGround = (base.hq[1] + 2) * width + base.hq[0] + 2;
+  expect(map.level[centre]).toBe(2);
+  expect(walked[centre]).toBe(0);
+  expect(map.level[highGround]).toBe(2);
+  expect(walked[highGround]).toBe(1);
+
+  const vision = new Vision(new Grid(map));
+  expect(fog(vision.tiles)[centre]).toBe(UNSEEN);
+  vision.revealAt(72 * FP + FP / 2, 68 * FP + FP / 2, FP, 8);
+  expect(vision.tiles[passage]).toBe(VISIBLE);
+  expect(vision.tiles[centre]).toBe(UNSEEN);
+  const scenery = fog(vision.tiles);
+  expect(scenery[passage]).toBe(VISIBLE);
+  expect(scenery[centre]).toBe(EXPLORED);
+  expect(scenery[highGround]).toBe(UNSEEN);
+  expect(vision.tiles[centre]).toBe(UNSEEN);
+  const texture = createFog(map);
+  updateFogTexture(texture, scenery);
+  expect(texture.image.data?.[centre]).toBe(128);
+  const version = texture.version;
+  updateFogTexture(texture, fog(vision.tiles));
+  expect(texture.version).toBe(version);
+
+  vision.begin();
+  expect(fog(vision.tiles)[centre]).toBe(EXPLORED);
+  updateFogTexture(texture, fog(vision.tiles.map(() => VISIBLE)));
+  expect(texture.image.data?.[centre]).toBe(255);
+  updateFogTexture(texture, fog(vision.tiles));
+  expect(texture.image.data?.[centre]).toBe(128);
+  vision.reveal(72, 68, 8, true);
+  expect(fog(vision.tiles)[centre]).toBe(VISIBLE);
+});

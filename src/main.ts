@@ -53,7 +53,7 @@ import './game/hud-isdaris.css';
 import './game/hud-mobile.css';
 // The Dieux' stone and navy (A v5), over the touch layout's frames too.
 import './game/hud-dieux.css';
-import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
+import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK, updateFogTexture } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
@@ -270,6 +270,10 @@ const scene = new Scene();
 scene.background = new Color(biome.background);
 setBiome(biome);
 const fog = createFog(map);
+// The Sanctuary's ruins can be explored from below; deposits and other gameplay overlays still use sight.
+const sceneryFog = biome.sanctuary ? createFog(map) : fog;
+let fogDirty = true;
+let fogRevealed = false;
 // The night city is one painting (render/painted.ts): none of the other city's scenery, and the ground mesh stays only
 // to be clicked on.
 const painted = biome.id === 'villenuit' ? new PaintedCity(map, fog, QUALITY_LEVEL === 'haute' ? 24 : 16) : null;
@@ -278,7 +282,7 @@ const roads = biome.style === 'city' && !painted ? cityRoads(world) : undefined;
 const CHUNK_TILES = 24;
 const terrain = buildTerrain(map, roads?.texture);
 scene.add(terrain);
-addFog(terrain, fog, map);
+addFog(terrain, sceneryFog, map);
 if (painted) {
   // What is left of the ground mesh: the shadows the units and buildings cast on it (none at the basse level).
   const shade = new ShadowMaterial({ opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -299,7 +303,7 @@ if (space) scene.add(space.root);
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;
 if (embers) scene.add(embers.root);
 // The ruined sanctuary: its stairs, water, braziers, roots and mist, and a teal haze deepening into the distance.
-const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
+const sanctuary = biome.sanctuary ? new Sanctuary(map, sceneryFog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
 if (sanctuary) {
   scene.add(sanctuary.root);
   scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
@@ -581,16 +585,15 @@ document.body.insertBefore(overlay.canvas, renderer.domElement.nextSibling);
 /** Copies the player's fog of war to the terrain and minimap. */
 function updateFog(): void {
   const t0 = performance.now();
-  const tiles = revealed() ? world.vision[PLAYER].tiles.map(() => 2) : world.vision[PLAYER].tiles;
-  const data = fog.image.data as Uint8Array;
-  let changed = false;
-  for (let i = 0; i < tiles.length; i++) {
-    const v = tiles[i] === 2 ? 255 : tiles[i] === 1 ? 128 : 0;
-    if (data[i] !== v) [data[i], changed] = [v, true];
-  }
-  if (changed) fog.needsUpdate = true; // the whole map sent to the graphics chip again: only when sight changed
-  minimap.fog(tiles);
-  if (!bigBox.hidden) bigMap.fog(tiles);
+  fogRevealed = revealed();
+  fogDirty = false;
+  const vision = world.vision[PLAYER].tiles;
+  const tiles = fogRevealed ? vision.map(() => 2) : vision;
+  const scenery = sanctuary && !fogRevealed ? sanctuary.sceneryVision(tiles) : tiles;
+  updateFogTexture(fog, tiles);
+  if (sanctuary) updateFogTexture(sceneryFog, scenery);
+  minimap.fog(tiles, scenery);
+  if (!bigBox.hidden) bigMap.fog(tiles, scenery);
   rec.add('fog', performance.now() - t0);
 }
 
@@ -1145,7 +1148,7 @@ function start(): void {
       pending = [];
       hud.notify(world.events);
       if (drawn) effects.collect(world, seenAt);
-      if (drawn && world.tick % 4 === 1) updateFog();
+      if (world.tick % 4 === 1) fogDirty = true;
       acc -= TICK;
       if (net?.desync != null) netGame.endNet('Désynchronisation', `${MULTI ? 'Les parties des joueurs' : 'Les deux parties'} ne sont plus identiques (tick ${net.desync}) : elle ne peut pas continuer.`);
     }
@@ -1165,6 +1168,8 @@ function start(): void {
     // The pause menu stops the match on this machine (alone, or watching a replay); online both sides step together,
     // so it pauses nothing there.
     advance(dt);
+    // The background network clock can finish the last vision tick before this frame.
+    if (fogDirty || fogRevealed !== revealed()) updateFog();
     lap('sim');
     const [dx, dy] = camera.direction();
     if (ATTRACT) {

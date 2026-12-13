@@ -193,8 +193,8 @@ export class Minimap {
   }
 
   /** Redraws the ground darkened by the player's fog of war. */
-  fog(tiles: Uint8Array): void {
-    this.known = tiles;
+  fog(vision: Uint8Array, tiles = vision): void {
+    this.known = vision;
     const d = this.image.data;
     // Only the tiles whose sight changed since the last call: most of the map stays as it was between two calls.
     const was = this.drawn?.length === tiles.length ? this.drawn : null;

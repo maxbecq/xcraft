@@ -7,6 +7,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, rockTextures } from './render/textures';
+import { EXPLORED, VISIBLE } from './sim/vision';
 
 // Wasteland palette per cliff level, plus darker patches blended in by noise.
 /** Current planet look; set before building the terrain. */
@@ -829,13 +830,26 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
   return g;
 }
 
-/** Fog-of-war texture: write 0 / 128 / 255 per tile (unseen, explored, visible), then set needsUpdate. */
+/** Fog-of-war texture, one texel per tile. */
 export function createFog(map: GameMap): DataTexture {
   const fog = new DataTexture(new Uint8Array(map.width * map.height), map.width, map.height, RedFormat);
   fog.magFilter = LinearFilter;
   fog.minFilter = LinearFilter;
   fog.needsUpdate = true;
   return fog;
+}
+
+/** Upload the fog again only when a texel changes. */
+export function updateFogTexture(fog: DataTexture, tiles: Uint8Array): void {
+  const data = fog.image.data as Uint8Array;
+  let changed = false;
+  for (let i = 0; i < tiles.length; i++) {
+    const value = tiles[i] === VISIBLE ? 255 : tiles[i] === EXPLORED ? 128 : 0;
+    if (data[i] === value) continue;
+    data[i] = value;
+    changed = true;
+  }
+  if (changed) fog.needsUpdate = true;
 }
 
 /**

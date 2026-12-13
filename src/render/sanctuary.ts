@@ -6,6 +6,7 @@ import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '.
 import { fogMaterial } from '../terrain';
 import { gate as seenThrough } from './xray';
 import { gatewaysOf, walkedTiles } from '../gateways';
+import { sanctuaryFog, sanctuaryPatches } from './sanctuary-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -30,6 +31,7 @@ const CEILING = 7.7;
 
 export class Sanctuary {
   readonly root = new Object3D();
+  readonly sceneryVision: (vision: Uint8Array) => Uint8Array;
   private readonly flames: MeshBasicMaterial;
   private readonly pools: MeshBasicMaterial;
   private readonly mists: CanvasTexture[] = [];
@@ -129,7 +131,8 @@ export class Sanctuary {
     const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
     // Where units can go: from every base, over level ground and up or down the ramps.
     const walked = walkedTiles(map);
-    const seen = new Uint8Array(W * H);
+    const patches = [...sanctuaryPatches(map, walked)];
+    this.sceneryVision = sanctuaryFog(map, walked, patches);
     /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
     const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number; depth: Map<number, number> }[] = [];
     /** Rooms kept clear of the scatter (x0, z0, x1, z1): the basins. */
@@ -146,51 +149,34 @@ export class Sanctuary {
     const rounds: [number, number, number, number][] = [];
     const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
     const isle = (inside: Set<number>) => inside.has(Math.floor(H / 2) * W + Math.floor(W / 2)) && level(Math.floor(W / 2), Math.floor(H / 2)) === 2;
-    for (let ty = 0; ty < H; ty++) {
-      for (let tx = 0; tx < W; tx++) {
-        if (seen[ty * W + tx] || off(tx, ty)) continue;
-        const lv = level(tx, ty);
-        const tiles: [number, number][] = [];
-        const stack: [number, number][] = [[tx, ty]];
-        seen[ty * W + tx] = 1;
-        while (stack.length) {
-          const [x, y] = stack.pop()!;
-          tiles.push([x, y]);
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const [nx, ny] = [x + dx, y + dy];
-            if (off(nx, ny) || seen[ny * W + nx] || level(nx, ny) !== lv) continue;
-            seen[ny * W + nx] = 1;
-            stack.push([nx, ny]);
-          }
-        }
-        // its heart: the tile deepest inside, peeled ring by ring from the rim
-        const inside = new Set(tiles.map(([x, y]) => y * W + x));
-        const depth = new Map<number, number>();
-        let front = [...inside].filter((k) => [1, -1, W, -W].some((o) => !inside.has(k + o)));
-        for (const k of front) depth.set(k, 1);
-        for (let d = 2; front.length; d++) {
-          const next: number[] = [];
-          for (const k of front) for (const o of [1, -1, W, -W]) if (inside.has(k + o) && !depth.has(k + o)) depth.set(k + o, d), next.push(k + o);
-          front = next;
-        }
-        let [heart, far] = [front[0] ?? tiles[0][1] * W + tiles[0][0], 0];
-        for (const [k, d] of depth) if (d > far) [heart, far] = [k, d];
-        const [cx, cz] = [(heart % W) + 0.5, Math.floor(heart / W) + 0.5];
-        wild.push({ tiles, cx, cz, keep: far >= 5 ? Math.min(far - 0.5, 6) : far >= 3 ? 1.6 : 0, depth });
-        // the big pieces each a building, in turn a stepped pyramid, a palace in terraces, a pyramid, a temple; the
-        // small ones a basin or a dead giant
-        const r = Math.min(far - 1.8, 5);
-        // the island in the middle keeps its own shrine (below), uncluttered
-        if (isle(inside)) {
-          wild.pop();
-          continue;
-        }
-        if (far >= 5) [pyramid, nave, temple, pyramid, palace, gate, rounded, palace][big++ % 8](cx, cz, r, fires);
-        else if (far >= 3 && raised++ % 2) tank(cx, cz, 2 * far - 2.4, 2 * far - 2.8);
-        else if (far >= 3) {
-          stump(cx - 0.6, cz - 0.4, far - 1);
-          statue(cx + far * 0.25, cz + far * 0.3, 0.8);
-        }
+    for (const tiles of patches) {
+      // its heart: the tile deepest inside, peeled ring by ring from the rim
+      const inside = new Set(tiles.map(([x, y]) => y * W + x));
+      const depth = new Map<number, number>();
+      let front = [...inside].filter((k) => [1, -1, W, -W].some((o) => !inside.has(k + o)));
+      for (const k of front) depth.set(k, 1);
+      for (let d = 2; front.length; d++) {
+        const next: number[] = [];
+        for (const k of front) for (const o of [1, -1, W, -W]) if (inside.has(k + o) && !depth.has(k + o)) depth.set(k + o, d), next.push(k + o);
+        front = next;
+      }
+      let [heart, far] = [front[0] ?? tiles[0][1] * W + tiles[0][0], 0];
+      for (const [k, d] of depth) if (d > far) [heart, far] = [k, d];
+      const [cx, cz] = [(heart % W) + 0.5, Math.floor(heart / W) + 0.5];
+      wild.push({ tiles, cx, cz, keep: far >= 5 ? Math.min(far - 0.5, 6) : far >= 3 ? 1.6 : 0, depth });
+      // the big pieces each a building, in turn a stepped pyramid, a palace in terraces, a pyramid, a temple; the
+      // small ones a basin or a dead giant
+      const r = Math.min(far - 1.8, 5);
+      // the island in the middle keeps its own shrine (below), uncluttered
+      if (isle(inside)) {
+        wild.pop();
+        continue;
+      }
+      if (far >= 5) [pyramid, nave, temple, pyramid, palace, gate, rounded, palace][big++ % 8](cx, cz, r, fires);
+      else if (far >= 3 && raised++ % 2) tank(cx, cz, 2 * far - 2.4, 2 * far - 2.8);
+      else if (far >= 3) {
+        stump(cx - 0.6, cz - 0.4, far - 1);
+        statue(cx + far * 0.25, cz + far * 0.3, 0.8);
       }
     }
 
