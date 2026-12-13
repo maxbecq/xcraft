@@ -2,6 +2,7 @@ import { CanvasTexture, Color, type Material, Mesh, MeshStandardMaterial, PlaneG
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { World } from '../sim/world';
+import { canvas2d } from './canvas';
 
 /**
  * Ground under resources: a dark, cracked stain with glowing veins, so a mineral line reads as a
@@ -41,10 +42,8 @@ function deposit(stain: string, glow: string, seed: number): [Texture, Texture] 
   const size = 256;
   let s = seed;
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const base = document.createElement('canvas');
-  const cracks = document.createElement('canvas');
-  base.width = base.height = cracks.width = cracks.height = size;
-  const b = base.getContext('2d')!;
+  const [base, b] = canvas2d(size);
+  const [cracks, c] = canvas2d(size);
   // Ragged stain: overlapping soft blobs, denser towards the middle.
   for (let i = 0; i < 70; i++) {
     const a = r() * Math.PI * 2;
@@ -66,7 +65,6 @@ function deposit(stain: string, glow: string, seed: number): [Texture, Texture] 
     b.fillRect(size / 2 + Math.cos(a) * d, size / 2 + Math.sin(a) * d, 1 + r() * 3, 1 + r() * 3);
   }
   // Branching cracks from the middle outwards: drawn dark on the stain, glowing in the emissive map.
-  const c = cracks.getContext('2d')!;
   c.fillStyle = '#000';
   c.fillRect(0, 0, size, size);
   const branch = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
