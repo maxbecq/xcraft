@@ -525,7 +525,7 @@ export function updateCard(h: Hud): void {
   h.tip.hidden = true; // its button may be gone
   const tree = showsTree(h);
   h.card.classList.toggle('tree', tree);
-  if (h.mobile) h.card.classList.toggle('down', tree && upright());
+  if (h.mobile) h.card.classList.toggle('down', tree), h.card.classList.toggle('lvl', tree && !upright()); // upright or on its side, the tree runs downwards
   if (!tree) h.card.classList.remove('more');
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
@@ -664,15 +664,18 @@ function turnDials(h: Hud): void {
  */
 function treeHtml(h: Hud): string {
   const btn = new Map(h.buttons.filter((b) => b.icon && !b.side).map((b) => [b.icon!, b]));
-  const ns = techTree([...btn.keys()], h.mobile);
-  const down = h.mobile && upright();
+  const lvl = h.mobile && !upright(); // on its side: a level a row across the width (13/12)
+  let ns = techTree([...btn.keys()], h.mobile);
+  // Only buildings, and the gods the temples need: no unit nobody's building waits for (the Esprit, 13/12).
+  if (lvl) ns = ns.filter((x) => DEFS[x.t].kind !== 'unit' || ns.some((y) => y.needs.includes(x.t) || y.any.includes(x.t)));
+  const down = h.mobile;
   const n = (t: string) => built(h).get(t) ?? 0;
   // On a touch screen the first row holds the heading (Construire, Fermer).
   const top = h.mobile ? 2 : 1;
   const per = h.mobile ? 0 : gridWidth(ns);
   // An upright phone: a band per step of requirements, four cards a row, no links (05/12: the tree ran off the right).
   // On a phone (≤ 520 px wide) three cards a row (hud-mobile.css, hud-humains.css): at four their names broke and their costs were cut.
-  const fl = down ? floors(ns, matchMedia('(max-width: 520px)').matches ? 3 : 4) : undefined;
+  const fl = down ? floors(ns, lvl ? 6 : matchMedia('(max-width: 520px)').matches ? 3 : 4) : undefined;
   const cell = (i: number, x: TreeNode) => (per ? [i % per, Math.floor(i / per)] : fl ? fl.at.get(x)! : [x.depth, x.row]);
   const at = (x: TreeNode, i: number) => ` style="grid-column:${cell(i, x)[0] + 1};grid-row:${cell(i, x)[1] + top}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
   const html = ns.map((x, i) => {
@@ -806,7 +809,7 @@ function moreRight(card: HTMLElement): void {
 function drawLinks(card: HTMLElement): void {
   card.dataset.size = `${card.clientWidth}x${card.clientHeight}`;
   moreRight(card);
-  if (card.classList.contains('down')) return; // the upright phone's bands say what each step needs, in words
+  if (card.classList.contains('down') && !card.classList.contains('lvl')) return; // the upright phone's bands say what each step needs, in words
   const box = card.getBoundingClientRect();
   const k = uiScale();
   const rect = new Map([...card.querySelectorAll<HTMLElement>('[data-t]')].map((n) => [n.dataset.t!, n]));
@@ -818,6 +821,16 @@ function drawLinks(card: HTMLElement): void {
       const a = rect.get(r)?.getBoundingClientRect();
       if (!a) continue;
       const kind = any.includes(r) ? 'any' : n.classList.contains('off') ? 'lock' : 'open';
+      if (card.classList.contains('lvl')) {
+        // Downwards: from the foot of what is needed to the head of the building, bending in the gap above it.
+        const vx1 = (a.left + a.width / 2 - box.left) / k + card.scrollLeft;
+        const vy1 = (a.bottom - box.top) / k + card.scrollTop;
+        const vx2 = (b.left + b.width / 2 - box.left) / k + card.scrollLeft;
+        const vy2 = (b.top - box.top) / k + card.scrollTop;
+        const my = Math.round(Math.max(vy1 + 4, vy2 - 6));
+        paths[kind] += `M${Math.round(vx1)} ${Math.round(vy1)}V${my}H${Math.round(vx2)}V${Math.round(vy2)}`;
+        continue;
+      }
       // Screen distances back to the card's own pixels: the console is zoomed by the interface's size (Options).
       const x1 = (a.right - box.left) / k + card.scrollLeft;
       const y1 = (a.top + a.height / 2 - box.top) / k + card.scrollTop;

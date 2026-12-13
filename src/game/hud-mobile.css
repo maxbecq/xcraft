@@ -563,3 +563,19 @@
 :root body.mobile.mobile .tools > .tool { order: 0; }
 :root body.mobile.mobile .tools > .chip.prod-toggle { order: 1; }
 :root body.mobile.mobile .tools > :is(.idle-workers, .idle-prod, .groups) { order: 2; }
+
+/* The tree on its side (the user, 13/12): read from top to bottom, a level a row across the whole width, up to six buildings
+   side by side, vertical links to what they need; a solid heading that stays put as the cards scroll. Upright is as it was. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile .console > .hud-card.tree.lvl { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 10px 8px !important; grid-auto-rows: auto !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head { padding: 2px 0 !important; flex-wrap: nowrap !important; align-items: center; grid-column: 1 / -1 !important; background: #0a1016; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > b { font-size: 17px !important; flex: none; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > span { order: 0 !important; flex: 1 1 auto !important; font-size: 12px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > .cmd.close { height: 32px !important; padding: 0 12px !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .floor { margin-top: 0 !important; font-size: 11px !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node { min-height: 58px !important; height: auto !important; grid-template-columns: 34px 1fr !important; grid-template-rows: auto auto !important; justify-items: start !important; text-align: left !important; padding: 3px 5px !important; column-gap: 5px !important; align-content: center !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node :is(img, svg) { grid-row: 1 / span 2 !important; width: 34px !important; height: 34px !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node span { font-size: 11px !important; text-align: left !important; -webkit-line-clamp: 2 !important; display: -webkit-box !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node :is(small, i.s) { font-size: 10px !important; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node em { display: none !important; }
+}
