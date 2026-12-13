@@ -1,6 +1,6 @@
 /** Combat: weapons and their upgrades, target search, attacks, damage, regeneration. */
 import BALANCE from '../balance.json';
-import { arms, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
+import { arms, KIT, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { startSite } from './setup';
 import { type Order, flies, soars, type Entity, type Shot, type World } from './world';
@@ -689,7 +689,9 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
         const better = this.enemyNear(e, def.sight * FP, false, a, true);
         // As urgent: half a tile nearer at least (two falling back side by side, swapped each time) and, on foot, in a
         // straight line (Fable review: two foes on either side of a valley, each nearer by the way to the other, for ever).
-        const nearer = (b: Entity) => this.gap(e, b) + FP / 2 < gap && (soars(e) || b.def.kind === 'building' || this.grid.lineWalkable(e.x, e.y, b.x, b.y));
+        // One within reach already needs no walk (Fable review 2: a foe behind a pillar, in reach of a shooter, was left be).
+        const reach = (b: Entity) => this.gap(e, b) <= toFp(a.range + this.rangeBonus(e, b)) + FP / 8;
+        const nearer = (b: Entity) => this.gap(e, b) + FP / 2 < gap && (soars(e) || b.def.kind === 'building' || reach(b) || this.grid.lineWalkable(e.x, e.y, b.x, b.y, !!(e.support & KIT.patte)));
         if (better && better !== t && (this.rank(better) < this.rank(t) || (chasing && this.rank(better) === this.rank(t) && nearer(better)))) {
           o.target = better.id;
           t = better;

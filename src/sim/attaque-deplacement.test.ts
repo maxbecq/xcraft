@@ -10,13 +10,20 @@ const turn = (x: number, y: number, q: number): [number, number] => {
   for (let k = 0; k < q; k++) [x, y] = [N * FP - y, x];
   return [x, y];
 };
+const tile = (x: number, y: number, q: number): number => {
+  for (let k = 0; k < q; k++) [x, y] = [N - 1 - y, x];
+  return y * N + x;
+};
 /** An Auxiliaire of player 0 attack-moving east; a foe falls back east ahead of it, another stands its ground by the way. */
-function scene(q: number) {
-  const w = new World(flat(), 2);
+function scene(q: number, pillar = false) {
+  const map = flat();
+  // Fable review 2: a 2×2 block between the way and the foe standing, within the Auxiliaire's reach of the way.
+  if (pillar) for (const [x, y] of [[39, 38], [40, 38], [39, 39], [40, 39]]) map.level[tile(x, y, q)] = 1;
+  const w = new World(map, 2);
   const big = { hp: 1e6, maxHp: 1e6 };
   const u = Object.assign(w.spawn('auxiliaire', 0, ...turn(30 * FP, 40.5 * FP, q)), big);
   const fleeing = Object.assign(w.spawn('auxiliaire', 1, ...turn(34 * FP, 40.5 * FP, q)), big);
-  const standing = Object.assign(w.spawn('auxiliaire', 1, ...turn(41 * FP, 44.5 * FP, q)), big);
+  const standing = Object.assign(w.spawn('auxiliaire', 1, ...turn(pillar ? 40 * FP : 41 * FP, (pillar ? 36.5 : 44.5) * FP, q)), big);
   const [ax, ay] = turn(70 * FP, 40.5 * FP, q);
   const [fx, fy] = turn(76 * FP, 40.5 * FP, q);
   w.step([
@@ -29,10 +36,6 @@ function scene(q: number) {
   return { t, hurt: big.hp - standing.hp };
 }
 
-const tile = (x: number, y: number, q: number): number => {
-  for (let k = 0; k < q; k++) [x, y] = [N - 1 - y, x];
-  return y * N + x;
-};
 /** Fable review: a Légionnaire in a valley between two walls, a foe holding beyond each; each nearer by the way to the
  * other. How often it turned from one to the other, and whether it got anywhere. */
 function valley(q: number) {
@@ -62,6 +65,12 @@ describe('attack-move: the nearest enemy, all along (point 354)', () => {
     expect(r.hurt).toBeGreaterThan(0);
     expect(r.t).toBeLessThan(200);
     expect(r).toEqual(scene(0));
+  });
+
+  it.each([0, 1, 2, 3])('a block between them: the foe standing within its reach is shot all the same (turn %i)', (q) => {
+    const r = scene(q, true);
+    expect(r.hurt).toBeGreaterThan(0);
+    expect(r).toEqual(scene(0, true));
   });
 
   it.each([0, 1, 2, 3])('two foes on either side of a valley: no turning from one to the other for ever (turn %i)', (q) => {
