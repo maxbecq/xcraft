@@ -387,9 +387,6 @@ const RING_ROTOR = 'zw_dechiqueteur_anneau';
 /** The Déchiqueteur's saw on a walker: its radius as modelled (module units), and how much larger it is drawn. */
 const SAW_RADIUS = 0.14;
 const SAW_GROWTH = 2;
-/** The Déchiqueteur folded at rest: its arm raised (radians from its reach) and its forearm bent at the elbow. */
-const FOLD_ARM = 0.9;
-const FOLD_FORE = 1.6;
 /**
  * mount()'s measures, which hang only on the body's shape and the weapon, not on the unit: its body's every point in its
  * own frame (by type and the sizes of its parts: an HD swap measures again), the height the rays find under each weapon,
@@ -1313,7 +1310,6 @@ export class EntityRenderer {
     const saw = o.getObjectByName('zw_saw');
     let reach: number | undefined;
     let sawW: number | undefined;
-    let fore: Object3D | undefined;
     if (melee && arm && saw) {
       // From the box on the head, the arm dives forwards and down so a saw twice its modelled size comes in front of the
       // head at the height of the front knees, where it can reach what it fights: the arm's length fitted to it, the saw
@@ -1324,14 +1320,9 @@ export class EntityRenderer {
       const knee = body.getObjectByName('zshin_0_l') ?? body.getObjectByName('zshin_0_r');
       const kneeY = knee ? body.worldToLocal(knee.getWorldPosition(new Vector3())).y : box.min.y + 0.3 * size.y;
       const target = new Vector3(centre.x, Math.max(kneeY, box.min.y + sawR), box.max.z + sawR + 0.03 * size.z).sub(o.position).divideScalar(scale).sub(arm.position);
-      // The saw hangs from the forearm (zw_fore, bent at the elbow), or straight from the arm in an older model.
-      fore = arm.getObjectByName('zw_fore') ?? undefined;
-      const tip = fore ? fore.position.clone().add(saw.position) : saw.position.clone();
+      const tip = saw.position.clone();
       const k = Math.max(0.5, Math.sqrt(Math.max(1e-4, target.y * target.y + target.z * target.z - tip.y * tip.y)) / tip.z);
-      // Stretched along z from the shoulder: each part, the elbow moved out, the forearm's parts from the elbow.
-      const stretch = (c: Object3D) => ([c.position.z, c.scale.z] = [c.position.z * k, c.scale.z * k]);
-      for (const c of arm.children) if (c === fore) c.position.z *= k; else if (c !== saw) stretch(c);
-      if (fore) for (const c of fore.children) if (c !== saw) stretch(c);
+      for (const c of arm.children) if (c !== saw) [c.position.z, c.scale.z] = [c.position.z * k, c.scale.z * k];
       saw.position.z *= k;
       reach = Math.atan2(tip.y, tip.z * k) - Math.atan2(target.y, target.z);
       sawW = sawR * bodyScale;
@@ -1369,7 +1360,7 @@ export class EntityRenderer {
       const ring = o.getObjectByName(`zring_${k}`) as Mesh;
       rings.push((ring.material = owned((ring.material as MeshStandardMaterial).clone())));
     }
-    v.weapon = { name, o, arm, fore, fold: fore ? 1 : undefined, saw, reach, mod, tip, sawR: sawW, rings: rings.length ? rings : undefined };
+    v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: rings.length ? rings : undefined };
   }
 
   /**
@@ -4562,14 +4553,7 @@ export class EntityRenderer {
     };
     // A shredder holds its saw up and lowers it to the ground in front to cut, spinning hard.
     const reach = v.weapon?.reach;
-    const w = v.weapon;
-    if (w?.arm && w.fore && reach !== undefined) {
-      // Folded at rest, the blade drawn in before the box; out to its reach in a quarter of a second as it strikes,
-      // folded back once the fight is over.
-      w.fold! += ((fighting ? 0 : 1) - w.fold!) * Math.min(1, dt * (fighting ? 12 : 3));
-      w.arm.rotation.x = reach - FOLD_ARM * w.fold!;
-      w.fore.rotation.x = FOLD_FORE * w.fold!;
-    } else if (w?.arm) ease(w.arm, 'x', reach === undefined ? (fighting ? 0.3 : -0.45) : reach - (fighting ? 0 : 0.35), 0.12);
+    if (v.weapon?.arm) ease(v.weapon.arm, 'x', reach === undefined ? (fighting ? 0.3 : -0.45) : reach - (fighting ? 0 : 0.35), 0.12);
     if (v.weapon?.saw) v.weapon.saw.rotation.x += dt * (fighting ? 18 : 3);
     const step = moving ? Math.sin(phase) : 0;
     ease(v.limbs.legL, 'x', step * 0.75);
