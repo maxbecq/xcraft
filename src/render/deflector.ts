@@ -17,7 +17,7 @@ const RADIUS = 0.6;
 const SIDE = 64;
 const CELL = 8;
 let noiseTex: Data3DTexture | undefined;
-function noise3d(): Data3DTexture {
+export function noise3d(): Data3DTexture {
   if (noiseTex) return noiseTex;
   const L = SIDE / CELL;
   let s = 0x2545f491;
@@ -47,7 +47,7 @@ function noise3d(): Data3DTexture {
   return noiseTex;
 }
 
-const NOISE = `
+export const NOISE = `
 uniform highp sampler3D uNoise;
 float dfN(vec3 p) { return texture(uNoise, p * ${(1 / (SIDE / CELL)).toFixed(4)}).r; }`;
 

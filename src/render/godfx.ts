@@ -1,6 +1,7 @@
 import { type GLTF, GLTFLoader } from './gltf';
 import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3 } from 'three';
 import { canvas2d } from './canvas';
+import { NOISE as NOISE3, noise3d } from './deflector';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -717,42 +718,50 @@ export class Tethers {
   }
 }
 
-const FAN_VERT = /* glsl */ `attribute vec2 aPolar; varying vec2 vPolar;
-void main() { vPolar = aPolar; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FAN_VERT = /* glsl */ `attribute vec2 aPolar; varying vec2 vPolar; varying vec3 vW;
+void main() { vPolar = aPolar; vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
-const FAN_FRAG = /* glsl */ `uniform float uT; varying vec2 vPolar;
+const FAN_FRAG = /* glsl */ `uniform float uT; uniform float uSeed; varying vec2 vPolar; varying vec3 vW;
+${NOISE3}
 void main() {
   // r: 0 at the gun's muzzle, 1 on the arc; s: the angle off the aim, -1 and 1 at the sweep's ends (35°)
   float r = vPolar.x, s = abs(vPolar.y);
-  float sw = clamp(uT / 0.22, 0.0, 1.0); // the two blades pivoting out from the aim
-  if (s > sw + 0.002) discard;
-  // the dark wedge: teal, over the sand (it darkens it), fading from the gun out to the arc, the rim last
+  float sw = clamp(uT / 0.22, 0.0, 1.0); // the two blades, the shot split in two, pivoting out from the aim
+  if (s > sw + 0.08) discard;
+  // a sheet of light seen where it cuts smoke (the user 13/12: « un effet fumée traversée par le laser »; the Déflecteur's
+  // way): masses of smoke drifting up through it, lit, grainy, their curled edges brightest; little between them
+  vec3 q = vW * 0.75 + vec3(uSeed, -uT * 0.45, uSeed * 0.7);
+  vec3 w = vec3(dfN(q * 0.7 + vec3(uT * 0.3, 0.0, 0.0)), dfN(q * 0.7 + vec3(5.2, 1.3, -uT * 0.25)), dfN(q * 0.7 + vec3(9.1, 4.7 + uT * 0.2, 2.0))) - 0.5;
+  q += w * 2.0;
+  float n = 0.55 * dfN(q) + 0.3 * dfN(q * 2.3 + 4.1) + 0.15 * dfN(q * 4.7 + 8.3);
+  float wn = fwidth(n);
+  float grain = dfN(q * 5.0);
+  float fil = 1.0 - smoothstep(0.0, 0.05 + wn, abs(n - 0.5));
+  float smoke = fil * fil * (0.45 + 0.8 * grain) + smoothstep(0.5 - wn, 0.5 + wn, n) * (0.12 + 0.4 * grain) * smoothstep(0.5, 0.68, n);
+  // it fades from the gun out to the arc, the rim last
   float front = mix(-0.2, 1.05, smoothstep(0.3, 0.85, uT));
-  float body = smoothstep(front, front + 0.2, r);
-  // fine light lines running out along it, fainter near the turret
-  float q = abs(fract(vPolar.y * 5.0 + 0.5) - 0.5);
-  float lines = (1.0 - smoothstep(0.0, 0.022, q)) * smoothstep(0.15, 0.7, r) * (0.55 + 0.45 * sin(r * 18.0 - uT * 30.0));
-  // the blades, the shot split in two: their bright edges, white-hot while they turn, then a thin border fading
-  float edge = 1.0 - smoothstep(0.0, 0.02, abs(s - sw));
-  float blade = edge * mix(1.0, 0.45, sw * sw) * (1.0 - smoothstep(0.35, 0.7, uT));
+  float body = smoothstep(front, front + 0.2, r) * smoothstep(0.0, 0.08, r);
+  float sheet = (0.05 + smoke) * body * step(s, sw);
+  // the blades: a white-hot core in a cyan halo while they turn, then a thin border fading
+  float d = s - sw;
+  float turning = 1.0 - smoothstep(0.35, 0.7, uT);
+  float core = (1.0 - smoothstep(0.0, 0.014, abs(d))) * mix(1.0, 0.5, sw * sw) * turning;
+  float halo = exp(-d * d / 0.0025) * 0.55 * turning;
   // a crisp bright rim along the arc, the last to go
-  float rim = smoothstep(0.955, 0.975, r) * (1.0 - smoothstep(0.99, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, uT));
-  vec3 c = vec3(0.0, 0.08, 0.1);
-  float a = 0.62 * body;
-  c = mix(c, vec3(0.45, 0.95, 1.0), clamp(lines * body, 0.0, 1.0) * 0.7);
-  a = max(a, lines * body * 0.6);
-  c = mix(c, vec3(0.75, 1.0, 1.0), clamp(rim + blade, 0.0, 1.0));
-  a = max(a, max(rim, blade) * 0.95);
+  float rim = smoothstep(0.955, 0.975, r) * (1.0 - smoothstep(0.99, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, uT)) * step(s, sw);
+  vec3 col = mix(vec3(0.05, 0.62, 0.85), vec3(0.55, 1.0, 1.0), fil * fil) * sheet * 0.9 + vec3(0.35, 0.9, 1.0) * halo + vec3(0.95, 1.0, 1.0) * (core + rim);
+  float a = clamp(sheet * 0.3 + halo * 0.3 + (core + rim) * 0.8, 0.0, 0.9);
   if (a < 0.01) discard;
-  gl_FragColor = vec4(c, a);
+  gl_FragColor = vec4(col, a); // light added, and the share of the sand it hides in alpha
 }`;
 
 /**
  * The Laser lourd's sweep, the user's track B « Lame en éventail » (13/12: « la piste B est la plus cohérente avec le
  * nom du sort »): the shot splits into two thin bright blades pivoting out from it, each its 35°, from the gun's muzzle
  * (the user 13/12: « L'éventail doit provenir du laser initial… l'éventail doit provenir de l'arme et pas du pied de
- * l'unité qui tire »), leaving a wedge of dark, translucent teal from the muzzle to the arc (it darkens pale sand),
- * crossed by fine lines of light, a crisp rim along the arc; it fades from the gun out, the rim last, within a second.
+ * l'unité qui tire »), leaving a sheet of white-cyan light from the muzzle to the arc, seen brightest where it cuts
+ * drifting smoke (the user 13/12: « plus clair, plus laser… un effet fumée traversée par le laser »), a crisp rim along
+ * the arc; it fades from the gun out, the rim last, within a second.
  */
 export class Fans {
   private readonly live: { mesh: Mesh; t: { value: number } }[] = [];
@@ -783,7 +792,7 @@ export class Fans {
     geo.setAttribute('aPolar', new Float32BufferAttribute(polar, 2));
     geo.setIndex(index);
     const t = { value: 0 };
-    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, toneMapped: false }));
+    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t, uSeed: { value: Math.random() * 40 }, uNoise: { value: noise3d() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
     mesh.frustumCulled = false;
     mesh.renderOrder = 3;
     mesh.userData.noPick = true;

@@ -51,6 +51,8 @@ export interface View {
   /** Hit flash: hit points (and shield) last seen, and while flashing, the materials to put back. */
   hp?: number;
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
+  /** Seconds before its hit flash, when it waits for the Laser lourd's blade (units.ts FLASH_LATER). */
+  flashIn?: number;
   /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
   cocoon?: { egg: Cocoon; scale: number; y: number; mid: number; t: number };
   /** A Z socle evolving in its steel egg (render/zshell.ts), and the evolution's length (ticks) when it began. */

@@ -39,7 +39,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -3574,7 +3574,20 @@ export class EntityRenderer {
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
-      if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash && !this.warps.has(v)) {
+      // A unit the Laser lourd's sweep crosses flashes when its blade reaches it, not on the tick its damage is dealt (the
+      // user 13/12: « il retarde le flash »): render/effects.ts tells how long after.
+      const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;
+      const later = hit ? FLASH_LATER.get(e.id) : undefined;
+      if (later !== undefined) {
+        FLASH_LATER.delete(e.id);
+        v.flashIn = later;
+      }
+      let due = hit && later === undefined && v.flashIn === undefined;
+      if (v.flashIn !== undefined && later === undefined && (v.flashIn -= dt) <= 0) {
+        v.flashIn = undefined;
+        due = true;
+      }
+      if (due && !v.flash && !this.warps.has(v)) {
         const saved: [Mesh, Material | Material[]][] = [];
         v.model.traverse((o) => {
           // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull), nor

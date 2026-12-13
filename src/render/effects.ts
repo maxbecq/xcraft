@@ -151,6 +151,12 @@ export const KIT_LANDS = new Map<string, number>();
  * while it is still drawn leaving where it was (render/units.ts draws the hologram: turning green and going from its
  * head down, then climbing from its feet and turning solid).
  */
+/**
+ * Units whose white hit flash waits (render/effects.ts, the Laser lourd's sweep): id to seconds after its damage.
+ * shortcut: an entry for a unit never drawn again stays until it is hit again, harmless; prune if it ever matters.
+ */
+export const FLASH_LATER = new Map<number, number>();
+
 export const ARRIVING = new Map<number, number>();
 /** Where each of them was (world), while it is drawn leaving. */
 export const LEFT = new Map<number, Vector3>();
@@ -3784,8 +3790,8 @@ export class Effects {
    * grains. No glowing balls. When it sweeps, it lasts only until it splits into the fan's two blades.
    */
   private blade(muzzle: Vector3, to: Vector3, splits: boolean): void {
-    this.streaks.spawn(0x3ac8ff, muzzle, to, 0, splits ? 0.12 : 0.32, 0, 0.13, 0.55);
-    this.streaks.spawn(0xffffff, muzzle, to, 0, splits ? 0.1 : 0.26, 0, 0.035, 1);
+    this.streaks.spawn(0x7ae4ff, muzzle, to, 0, splits ? 0.12 : 0.32, 0, 0.18, 0.7);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, splits ? 0.1 : 0.26, 0, 0.05, 1);
     this.cut(to, 1);
   }
 
@@ -3823,13 +3829,21 @@ export class Effects {
       // its arc at the height the shot struck (in the air for a flier)
       const arc = (a: number) => { const [x, y] = sim(a, 1); return this.at(x, y, 0.5 + (s.air2 ? this.air(x, y) : 0)); };
       this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, left, right, angle) });
+      // the smoke the blades cut through, lit pale: a few slow puffs of matter in the fan, not glows
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.random() * (left + right)) - left, r = 0.35 + Math.random() * 0.65;
+        const p = muzzle.clone().lerp(arc(a), r);
+        this.later.push({ t: 0.08 + 0.22 * Math.abs(a) / angle, fn: () => this.spawn(this.tex.smoke, 0x9fb8c0, p, rnd(0.15).setY(0.25), 1.1 + Math.random() * 0.5, 0.35, 1.1, 0.16, 0, false) });
+      }
     }
     // A cloaked or burrowed unit hit stays hidden: its tile seen is not enough.
     const impacts = s.beamImpacts?.filter(({ x, y, id }) => (!seen || seen(x, y)) && (!this.seesUnit || this.seesUnit(id)));
-    for (const { x, y, air } of impacts ?? []) {
+    for (const { x, y, air, id } of impacts ?? []) {
       let off = Math.abs(Math.atan2(y - s.y1, x - s.x1) - aim);
       if (off > Math.PI) off = 2 * Math.PI - off;
-      this.later.push({ t: 0.08 + 0.22 * Math.min(1, off / angle), fn: () => this.cut(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0.7) });
+      const t = 0.08 + 0.22 * Math.min(1, off / angle);
+      FLASH_LATER.set(id, t); // its white hit flash as its blade reaches it (render/units.ts)
+      this.later.push({ t, fn: () => this.cut(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0.7) });
     }
   }
 
