@@ -64,7 +64,7 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
     const label = busy ? w.busyWith(e) : state === 'fight' ? 'combat' : state === 'idle' ? 'inactif' : paused ? 'en pause' : '';
     const spells = w.abilitiesFor(e).filter((ab) => ab !== 'autosoin').map((ab) => {
       const a = ABILITIES[ab];
-      const ready = w.canUseAbilities(e) && !w.hushed(e, spell(ab, e.lvl), ab) && w.ready(e, ab) && !w.needs(player, a.research) && (!a.ultimate || w.ultimateReady(player, a.ultimate));
+      const ready = w.canUseAbilities(e, ab) && !w.hushed(e, spell(ab, e.lvl), ab) && w.ready(e, ab) && !w.needs(player, a.research) && (!a.ultimate || w.ultimateReady(player, a.ultimate));
       return { name: a.name, ready };
     });
     const done = e.queue.length ? 1 - e.trainLeft / w.trainTime(e, e.queue[0]) : 0;

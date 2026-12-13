@@ -213,10 +213,11 @@ export function buttonsFor(h: Hud): Button[] {
     // One button per active ability among the selected units; each ready unit uses it.
     for (const ab of new Set(units.flatMap((u) => h.world.abilitiesFor(u)))) {
       const casters = units.filter((u) => h.world.abilitiesFor(u).includes(ab));
-      const eligible = casters.filter((u) => h.world.canUseAbilities(u));
+      const eligible = casters.filter((u) => h.world.canUseAbilities(u, ab));
       const available = eligible.filter((u) => !h.world.hushed(u, spell(ab, u.lvl), ab));
       const blocked = available.length === 0 ? (eligible.length ? 'Silence des ions' : 'Aucun lanceur disponible') : undefined;
-      const ready = available.some((u) => h.world.ready(u, ab));
+      const isSwitch = ab === 'autosoin' || ab === 'autorecharge';
+      const ready = isSwitch || available.some((u) => h.world.ready(u, ab));
       const a = ABILITIES[ab];
       const reason = h.world.needs(h.player, a.research) ?? (a.ultimate && !h.world.ultimateReady(h.player, a.ultimate) ? `Se charge au Temple primordial : ${ultimatePct(h, a.ultimate)} %` : undefined);
       // Aimed ones wait for a click on the map (gold reticle); the others go at once.
@@ -230,7 +231,7 @@ export function buttonsFor(h: Hud): Button[] {
       // gold light running round it while on (any of the selected casters).
       // Équilibreur 03/12: a spell that can go on its own has that one button, its light on while it does (right click).
       const self = AUTO_SPELLS[ab];
-      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'reanimation' || ab === 'resurrection' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : ab === 'filet' ? casters.some((u) => u.autoNet) : undefined;
+      const auto = isSwitch ? eligible.some((u) => !u.autoOff) : ab === 'reanimation' || ab === 'resurrection' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : ab === 'filet' ? casters.some((u) => u.autoNet) : undefined;
       const toggle = self ? () => cmd({ kind: 'ability', ids: casters.map((u) => u.id), name: self }) : undefined;
       const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).

@@ -417,7 +417,7 @@ export function apply(this: World, c: Command): void {
     case 'ability': {
       // Recharge de bouclier on or off (équilibreur 24/11), for every Réserve psy and Voyageur picked.
       if (c.name === 'autorecharge') {
-        for (const e of mine) if (!e.illusion && (e.def as BuildingDef).shieldCharge) e.autoOff = !e.autoOff;
+        for (const e of mine) if (this.canUseAbilities(e, c.name)) e.autoOff = !e.autoOff;
         return;
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
@@ -437,7 +437,7 @@ export function apply(this: World, c: Command): void {
       // The Soin on its own, on or off for the whole group as one button (each switched by itself, a mixed group was
       // left mixed); on, the Peau de roc goes back to being cast by hand (équilibreur 05/12: not both on their own).
       if (c.name === 'autosoin') {
-        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && this.abilitiesFor(e).includes('autosoin'));
+        const able = mine.filter((e) => this.canUseAbilities(e, 'autosoin'));
         const on = able.some((e) => e.autoOff);
         for (const e of able) this.cast(e, 'autosoin', on);
         return;
@@ -463,7 +463,7 @@ export function apply(this: World, c: Command): void {
         const need = this.needs(c.player, ab.research);
         if (need) return void this.say(c.player, need);
         // An ability without cooldown (Explosion suicidaire) is ready whatever the caster used before.
-        const able = mine.filter((e) => this.canUseAbilities(e) && this.abilitiesFor(e).includes(c.name!));
+        const able = mine.filter((e) => this.canUseAbilities(e, c.name!) && this.abilitiesFor(e).includes(c.name!));
         const casters = able.filter((e) => this.ready(e, c.name!));
         const hush = (e: Entity) => this.hushed(e, spell(c.name!, e.lvl), c.name);
         // Casters with energy of their own (fiches 2010): none with enough of it.

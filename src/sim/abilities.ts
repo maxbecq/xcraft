@@ -199,8 +199,8 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     if (soars(e) && !(DEFS[into] as UnitDef).flying && !(DEFS[into] as UnitDef).hover && !this.grid.open(tileOf(e.x), tileOf(e.y))) return void this.say(e.owner, 'Impossible de se poser ici.');
     this.transmute(e, into);
   } else if (name === 'fusion') {
+    if (!this.canUseAbilities(e, name)) return;
     // Two Élémentaires, any forms (the base one too), merge into a Golem, which takes a while to set.
-    if (e.inside) return;
     if (banned(this, e.owner, 'golem')) return void this.say(e.owner, 'Interdit sur cette carte.');
     const other = [...this.entities.values()]
       .filter((t) => t !== e && t.owner === e.owner && t.hp > 0 && !t.illusion && !t.inside && !this.stranded.has(t.id) && (t.type === 'elembase' || Object.values(FORMS).includes(t.type)) && this.gap(e, t) <= toFp(ab.radius!))
@@ -1117,10 +1117,12 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
   return [max, max / 2, w.regen];
 }
 
-/** A unit can cast outside or from a bunker. Use the tick's casualty snapshot for command order fairness. */
-export function canUseAbilities(this: World, e: Entity): boolean {
+/** Use the tick's casualty snapshot for commands. Automatic switches need no active caster. */
+export function canUseAbilities(this: World, e: Entity, name: string): boolean {
+  if (name === 'autorecharge') return !e.illusion && !!(e.def as BuildingDef).shieldCharge;
+  if (name === 'autosoin') return e.def.kind === 'unit' && !this.fallen.has(e.id) && this.abilitiesFor(e).includes(name);
   return e.def.kind === 'unit' && e.held === 0 && !e.illusion && !this.fallen.has(e.id) && !this.stranded.has(e.id)
-    && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building');
+    && (!e.inside || (name !== 'fusion' && this.entities.get(e.inside)?.def.kind === 'building'));
 }
 
 /** Can it use this ability now: its cooldown over and, for a caster with energy of its own, enough of it. */
