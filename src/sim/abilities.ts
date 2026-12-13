@@ -375,6 +375,16 @@ export function hushedAim(this: World, e: Entity, name: string, x: number, y: nu
   return RESOLVED_AIMS.has(name) ? this.hushed(e, ab, name) : this.hushed(e, ab, name, x, y);
 }
 
+function rockSkinAlly(t: Entity, owner: number): boolean {
+  return t.owner === owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside;
+}
+
+/** A named Peau de roc target remains the same unit while the caster approaches. */
+export function rockSkinTarget(this: World, owner: number, id: number): Entity | undefined {
+  const t = this.entities.get(id);
+  return t && rockSkinAlly(t, owner) ? t : undefined;
+}
+
 /** Plans both the passengers and their permitted arrivals, without moving them. */
 export function teleportArrivals(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number) {
   const ab = spell(name, e.lvl);
@@ -676,10 +686,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.ferveur = ticks(ab.duration);
   } else if (name === 'peauderoc') {
     // The ally aimed at, itself included. Older commands without a picked model use the unit under the point.
-    const under = (t: Entity) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= t.radius + FP / 2;
-    const picked = this.entities.get(target ?? -1);
-    const t = picked && under(picked) ? picked : [...this.entities.values()].filter(under).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    const under = (t: Entity) => rockSkinAlly(t, e.owner) && dist(t.x, t.y, x, y) <= t.radius + FP / 2;
+    const t = target === undefined ? [...this.entities.values()].filter(under).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0] : this.rockSkinTarget(e.owner, target);
     if (!t || targetHushed(t)) return false;
+    if (target !== undefined) [x, y] = [t.x, t.y];
     t.skin = ticks(ab.duration);
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
   } else if (name === 'festin') {

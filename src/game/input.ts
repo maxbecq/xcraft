@@ -267,7 +267,7 @@ export class Input {
         return;
       }
       const ground = this.groundAt(e.clientX, e.clientY);
-      if (this.hooks.click?.(e.button, ground, e.shiftKey, this.entityAt(e.clientX, e.clientY, false, true))) return;
+      if (this.hooks.click?.(e.button, ground, e.shiftKey, this.aimTargetAt(e.clientX, e.clientY))) return;
       if (e.button === 2 && !this.own().length) {
         // Right button with none of ours selected (no order to give): it grabs and drags the map instead.
         this.grab = { x: e.clientX, y: e.clientY };
@@ -552,7 +552,7 @@ export class Input {
     // Picked as a click picks: the order a tap may become takes the resource first (see below), never the selection.
     // One of ours is taken as an order would take it, a god by its whole figure: a tap on Gaïa's body picks her, never
     // sends the Esprits selected onto her (the user, 05/12).
-    const aimed = this.entityAt(x, y, false, true);
+    const aimed = this.aimTargetAt(x, y);
     // Nothing met (a gap in our building's model): the building whose footprint holds the point.
     const target = aimed?.owner === this.player ? aimed : (this.entityAt(x, y) ?? this.ownBuildingAt(ground));
     const now = performance.now();
@@ -891,6 +891,11 @@ export class Input {
   /** Seen by the local player (everything, for a spectator). */
   private sees(e: Entity): boolean {
     return this.spectator || this.world.sees(this.player, e);
+  }
+
+  /** The model under a spell or attack cursor. */
+  aimTargetAt(x: number, y: number): Entity | undefined {
+    return this.entityAt(x, y, false, true);
   }
 
   /**

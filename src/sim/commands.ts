@@ -475,17 +475,19 @@ export function apply(this: World, c: Command): void {
         }
         // Couloir temporel: aimed at an Espion named by the command (`target`, the one clicked, its model too), cast from
         // where it is; none of ours alive, or the caster itself: nothing spent, no neighbour taken instead (Codex 29/11).
-        const aimed = c.name === 'couloir' ? this.entities.get(c.target ?? -1) : undefined;
-        if (c.name === 'couloir' && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Observateurs.');
+        const couloir = c.name === 'couloir';
+        const namedAlly = c.name === 'peauderoc' && c.target !== undefined;
+        const aimed = couloir ? this.entities.get(c.target ?? -1) : namedAlly ? this.rockSkinTarget(c.player, c.target!) : undefined;
+        if (couloir && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Observateurs.');
+        if (namedAlly && !aimed) return void this.say(c.player, `${ab.name} : rien à viser ici.`);
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
-        // Couloir already aims at the named Observateur's centre.
-        const permitted = casters.filter((e) => e !== aimed && !(aimed ? this.hushed(e, spell(c.name!, e.lvl), c.name, x, y) : this.hushedAim(e, c.name!, x, y)));
+        const permitted = casters.filter((e) => (!couloir || e !== aimed) && !(aimed ? this.hushed(e, spell(c.name!, e.lvl), c.name, x, y) : this.hushedAim(e, c.name!, x, y)));
         if (!permitted.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
         permitted.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
         const e = permitted[0];
-        const target = aimed?.id ?? (c.name === 'peauderoc' ? c.target : undefined);
+        const target = aimed?.id;
         if (e.inside) {
           // From inside it cannot walk up: within reach of the shelter's edge, or not at all.
           const shelter = this.entities.get(e.inside)!;

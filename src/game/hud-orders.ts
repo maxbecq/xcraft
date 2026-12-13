@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { heightAt } from '../map';
 import { orderStops } from '../render/overlay';
 import { FP } from '../sim/fixed';
+import type { Entity } from '../sim/world';
 import type { Hud } from './hud';
 import { SCROLL } from './settings';
 
@@ -65,6 +66,13 @@ export function unqueueLast(h: Hud): boolean {
   return true;
 }
 
+/** Peau de roc names the ally picked by model, including when its feet are away from the ground aim. */
+export function issueAimedAbility(h: Hud, name: string | undefined, x: number, z: number, target?: Entity): void {
+  const picked = name === 'peauderoc' && target?.owner === h.player && target.def.kind === 'unit' ? target : undefined;
+  const ids = h.input.own().map((e) => e.id);
+  h.issue({ player: h.player, kind: 'ability', ids, x: picked?.x ?? Math.round(x * FP), y: picked?.y ?? Math.round(z * FP), name, target: picked?.id });
+}
+
 /** Aims that are not a spell at a spot: never cast at once under the cursor (a rally point, a patrol, a landing). */
 const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage', 'couloir']); // Couloir: an Espion clicked, not a point
 /** Where the last rapid cast went (tiles): a held key casts again only once the cursor has moved off it. */
@@ -87,8 +95,8 @@ export function castUnderCursor(h: Hud, ability: string, repeat: boolean): boole
   if (!at) return false;
   if (repeat && lastCast && Math.hypot(at.x - lastCast.x, at.z - lastCast.z) < REPEAT_TILES) return true;
   lastCast = { x: at.x, z: at.z };
-  const ids = h.input.own().map((e) => e.id);
-  h.issue({ player: h.player, kind: 'ability', ids, x: Math.round(at.x * FP), y: Math.round(at.z * FP), name: ability });
+  const target = ability === 'peauderoc' && p ? h.input.aimTargetAt(p.x, p.y) : undefined;
+  issueAimedAbility(h, ability, at.x, at.z, target);
   h.audio.play('order');
   return true;
 }

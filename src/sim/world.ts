@@ -1282,14 +1282,21 @@ export class World {
       case 'cast': {
         const ab = spell(o.ability, e.lvl);
         if (!this.ready(e, o.ability)) return this.setOrder(e, null);
+        const namedAlly = o.ability === 'peauderoc' && o.target !== undefined;
+        const ally = namedAlly ? this.rockSkinTarget(e.owner, o.target!) : undefined;
+        if (namedAlly && (!ally || this.hushed(e, ab, o.ability, ally.x, ally.y))) {
+          this.say(e.owner, `${ab.name} : rien à viser ici.`);
+          return this.setOrder(e, null);
+        }
+        const [x, y] = ally ? [ally.x, ally.y] : [o.x, o.y];
         // Aimed at a building: its edge is near enough (a big one's middle may be out of reach).
-        const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - o.x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - o.y) * 2 <= (b.def as BuildingDef).size * FP);
+        const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - y) * 2 <= (b.def as BuildingDef).size * FP);
         // The Couloir temporel reaches anywhere on the map (équilibreur 28/11).
-        if (o.ability !== 'couloir' && (on ? this.gap(e, on) : dist(e.x, e.y, o.x, o.y)) > toFp(ab.range ?? 0)) {
-          if (this.goTo(e, o.x, o.y)) this.setOrder(e, null);
+        if (o.ability !== 'couloir' && (on ? this.gap(e, on) : dist(e.x, e.y, x, y)) > toFp(ab.range ?? 0)) {
+          if (this.goTo(e, x, y)) this.setOrder(e, null);
           return;
         }
-        if (!this.castAt(e, o.ability, o.x, o.y, o.target)) this.say(e.owner, `${ab.name} : rien à viser ici.`);
+        if (!this.castAt(e, o.ability, x, y, o.target)) this.say(e.owner, `${ab.name} : rien à viser ici.`);
         return this.setOrder(e, null);
       }
       case 'attack':
