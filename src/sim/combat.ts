@@ -238,11 +238,12 @@ export function pulse(this: World, e: Entity): void {
   // Peau de roc on its own (équilibreur 03/12): on an ally just attacked by an enemy, in the Soigneur's sight, as a
   // heal would go; never else. It does not walk for it: only one within the spell's reach.
   if (e.autoSkin && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'peauderoc')) {
-    const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spell('peauderoc', e.lvl).range ?? 0));
+    const spellDef = spell('peauderoc', e.lvl);
+    const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spellDef.range ?? 0));
     const t = [...this.entities.values()]
-      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
+      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && !this.hushed(e, spellDef, 'peauderoc', t.x, t.y) && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
       .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
-    if (t) this.castAt(e, 'peauderoc', t.x, t.y);
+    if (t) this.castAt(e, 'peauderoc', t.x, t.y, t.id);
   }
   // Attraper une proie on its own (équilibreur 05/12): on the nearest enemy it may net, within the spell's reach.
   if (e.autoNet && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'filet')) {
@@ -498,7 +499,7 @@ export function acquire(this: World, e: Entity): void {
   if (def.worker) return;
   // A Réparateur mends what comes into its reach by itself (mendAround) and goes after nothing (équilibreur 05/12).
   const patient = this.healRate(e) && !e.autoOff && e.kit !== 'reparateur' ? this.patient(e) : undefined;
-  if (patient) return this.setOrder(e, { kind: 'heal', target: patient.id });
+  if (patient) return this.setOrder(e, { kind: 'heal', target: patient.id, auto: true });
   // Réanimation on its own (the balancer, 2026-11-22): a fresh body in reach rises.
   // The switch is Isis's too (Résurrection): each its own spell.
   if (e.autoRaise && e.type !== 'isis' && this.ready(e, 'reanimation')) {
@@ -522,6 +523,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
   if (o.kind === 'heal') {
     const t = this.entities.get(o.target);
     if (!t || t.hp <= 0 || t.hp >= t.maxHp || !this.healRate(e) || ((e.def as UnitDef).heal && !healable(t))) return this.setOrder(e, null);
+    if (o.auto && def.healMana && this.silenced(t.x, t.y)) return this.setOrder(e, null);
     // A god summoning or going up a level heals only what is within reach: it may not walk.
     if (this.gap(e, t) > this.healReach(e)) return this.busy(e) ? this.setOrder(e, null) : this.chase(e, t);
     e.goal = null;

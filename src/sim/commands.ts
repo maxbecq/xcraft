@@ -465,7 +465,7 @@ export function apply(this: World, c: Command): void {
         // An ability without cooldown (Explosion suicidaire) is ready whatever the caster used before.
         const able = mine.filter((e) => this.canUseAbilities(e) && this.abilitiesFor(e).includes(c.name!));
         const casters = able.filter((e) => this.ready(e, c.name!));
-        const hush = (e: Entity, x?: number, y?: number) => this.hushed(e, spell(c.name!, e.lvl), c.name, x, y);
+        const hush = (e: Entity) => this.hushed(e, spell(c.name!, e.lvl), c.name);
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");
         if (ab.target !== 'point') {
@@ -480,12 +480,12 @@ export function apply(this: World, c: Command): void {
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
-        // Refuse the click before even queuing a walk into range.
-        const permitted = casters.filter((e) => e !== aimed && !hush(e, x, y));
+        // Couloir already aims at the named Observateur's centre.
+        const permitted = casters.filter((e) => e !== aimed && !(aimed ? this.hushed(e, spell(c.name!, e.lvl), c.name, x, y) : this.hushedAim(e, c.name!, x, y)));
         if (!permitted.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
         permitted.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
         const e = permitted[0];
-        const target = aimed?.id;
+        const target = aimed?.id ?? (c.name === 'peauderoc' ? c.target : undefined);
         if (e.inside) {
           // From inside it cannot walk up: within reach of the shelter's edge, or not at all.
           const shelter = this.entities.get(e.inside)!;

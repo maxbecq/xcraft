@@ -181,3 +181,121 @@ describe('Silence des ions at the recipient', () => {
     expect(ally.skin).toBeGreaterThan(0);
   });
 });
+
+describe('Silence des ions at resolved targets', () => {
+  const silenceAt = (w: World, x: number, y: number, r = FP / 4) => w.silences.push({ x, y, r, until: w.tick + ticks(10) });
+
+  it('Isis raises only eligible corpses and keeps her energy when only silenced ones remain', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const isis = Object.assign(w.spawn('isis', 0, ...at(40, 60)), { mana: toFp(85) });
+    const blocked = { owner: 0, type: 'nain', x: isis.x + FP, y: isis.y, tick: w.tick };
+    w.corpses.push(blocked);
+    silenceAt(w, blocked.x, blocked.y);
+    w.cast(isis, 'resurrection');
+    expect(w.corpses).toContain(blocked);
+    expect(isis.mana).toBe(toFp(85));
+
+    const clear = { ...blocked, x: isis.x + 2 * FP };
+    w.corpses.push(clear);
+    w.cast(isis, 'resurrection');
+    expect(w.corpses).toContain(blocked);
+    expect(w.corpses).not.toContain(clear);
+    expect(isis.mana).toBe(0);
+  });
+
+  it('Hadès skips silenced victims in his chain and pays only when it has a target', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const hades = Object.assign(w.spawn('hades', 0, ...at(40, 60)), { mana: toFp(140) });
+    const blocked = w.spawn('auxiliaire', 1, ...at(41, 60));
+    silenceAt(w, blocked.x, blocked.y);
+    w.vision[0].revealAt(hades.x, hades.y, FP, 5, true);
+    w.cast(hades, 'rayonmort');
+    expect(blocked.hp).toBe(blocked.maxHp);
+    expect(hades.mana).toBe(toFp(140));
+
+    const clear = w.spawn('auxiliaire', 1, ...at(42, 60));
+    w.vision[0].revealAt(hades.x, hades.y, FP, 5, true);
+    w.cast(hades, 'rayonmort');
+    expect(blocked.hp).toBe(blocked.maxHp);
+    expect(clear.hp).toBeLessThan(clear.maxHp);
+    expect(hades.mana).toBe(0);
+  });
+
+  it.each([
+    ['gaia', 'dieux', 'branche', 'teleportgaia'],
+    ['voyageur', 'isdaris', 'portail', 'teleportgroupe'],
+    ['odin', 'dieux', 'asgaard', 'retourasgaard'],
+  ] as const)('checks the actual arrival tile of %s before moving or spending energy', (type, faction, building, ability) => {
+    const w = createMatch([faction, 'humains']);
+    const caster = w.spawn(type, 0, ...at(40, 40));
+    const ally = w.spawn(faction === 'isdaris' ? 'archer' : 'nain', 0, ...at(41, 40));
+    const b = ability === 'retourasgaard' ? w.porte(0)! : w.spawn(building, 0, 40 * FP, 20 * FP);
+    const mana = toFp(150);
+    const start = [caster.x, caster.y];
+    const allyStart = [ally.x, ally.y];
+    const cast = () => {
+      if (ability === 'retourasgaard') {
+        w.cast(caster, ability);
+        w.tick += ticks(2);
+        w.homeward();
+      } else {
+        w.castAt(caster, ability, b.x, b.y);
+      }
+    };
+    caster.mana = mana;
+    cast();
+    expect([caster.x, caster.y]).not.toEqual(start);
+    const passenger = ability === 'teleportgroupe' ? ally : caster;
+    const arrival = [passenger.x, passenger.y] as const;
+    expect(arrival).not.toEqual([b.x, b.y]);
+
+    w.place(caster, start[0], start[1]);
+    w.place(ally, allyStart[0], allyStart[1]);
+    const resetPositions = [caster.x, caster.y, ally.x, ally.y];
+    caster.mana = mana;
+    caster.held = caster.abilityCd = 0;
+    caster.spellCd = {};
+    silenceAt(w, ...arrival);
+    cast();
+    expect([caster.x, caster.y, ally.x, ally.y]).toEqual(resetPositions);
+    expect(caster.mana).toBe(mana);
+  });
+
+  it('casts Peau de roc on a clear ally whose edge is clicked inside Silence', () => {
+    const w = createMatch(['humains', 'humains']);
+    const healer = Object.assign(w.spawn('soigneur', 0, ...at(48, 60)), { mana: toFp(50) });
+    const ally = w.spawn('auxiliaire', 0, ...at(46, 60));
+    const click = ally.x - FP / 4;
+    silenceAt(w, click, ally.y, FP / 8);
+    w.step([{ player: 0, kind: 'ability', ids: [healer.id], name: 'peauderoc', x: click, y: ally.y, target: ally.id }]);
+    expect(ally.skin).toBeGreaterThan(0);
+    expect(healer.mana).toBe(toFp(25));
+  });
+
+  it('replaces an automatic Soin order when its patient enters Silence', () => {
+    const w = createMatch(['humains', 'humains']);
+    const healer = Object.assign(w.spawn('soigneur', 0, ...at(47, 60)), { mana: toFp(50) });
+    const blocked = Object.assign(w.spawn('auxiliaire', 0, ...at(46, 60)), { hp: 1 });
+    const clear = w.spawn('auxiliaire', 0, ...at(48, 60));
+    clear.hp -= 25;
+    w.acquire(healer);
+    expect(healer.order).toMatchObject({ kind: 'heal', target: blocked.id });
+    silenceAt(w, blocked.x, blocked.y);
+    run(w, 0.6);
+    expect(clear.hp).toBe(clear.maxHp);
+    expect(blocked.hp).toBeLessThan(10);
+  });
+
+  it('automatic Peau de roc skips a nearer silenced ally', () => {
+    const w = createMatch(['humains', 'humains']);
+    const healer = Object.assign(w.spawn('soigneur', 0, ...at(47, 60)), { mana: toFp(50), autoSkin: true });
+    const blocked = w.spawn('auxiliaire', 0, ...at(46, 60));
+    const clear = w.spawn('auxiliaire', 0, ...at(49, 60));
+    for (const ally of [blocked, clear]) w.hurt(ally, 20, 1);
+    silenceAt(w, blocked.x, blocked.y);
+    w.pulse(healer);
+    expect(blocked.skin).toBe(0);
+    expect(clear.skin).toBeGreaterThan(0);
+    expect(healer.mana).toBe(toFp(25));
+  });
+});

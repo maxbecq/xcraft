@@ -41,7 +41,7 @@ export type Order = (
   | { kind: 'attack'; target: number; auto: boolean; lx: number; ly: number }
   /** `back`: a patrol, which turns round at (x, y) and heads back there, for ever. */
   | { kind: 'attackMove'; x: number; y: number; target: number; back?: [number, number]; via?: number; out?: number }
-  | { kind: 'heal'; target: number }
+  | { kind: 'heal'; target: number; auto?: boolean }
   /** Keeps up with a friendly unit wherever it goes; (lx, ly) is where it was last, to go to if it is lost. */
   | { kind: 'follow'; target: number; lx: number; ly: number }
   /** Walk into a bunker (Fortin) and take cover there. */

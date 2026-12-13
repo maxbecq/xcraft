@@ -183,7 +183,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
       const reach = toFp((from.def as UnitDef).sight);
       const [fx, fy] = [from.x, from.y];
       const next = [...this.entities.values()]
-        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, fx, fy) <= reach)
+        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && !this.hushed(e, ab, name, t.x, t.y) && dist(t.x, t.y, fx, fy) <= reach)
         .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
       if (!next) break;
       hit.add(next.id);
@@ -273,7 +273,7 @@ export function raisable(this: World, e: Entity): World['corpses'] {
   return this.corpses
     .filter((c) => {
       const d = DEFS[c.type] as UnitDef;
-      return c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !d.unique && (d.cls === 'BL' || d.cls === 'BA') && !banned(this, e.owner, c.type);
+      return c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !this.hushed(e, ab, 'resurrection', c.x, c.y) && !d.unique && (d.cls === 'BL' || d.cls === 'BA') && !banned(this, e.owner, c.type);
     })
     .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.tick - b.tick);
 }
@@ -305,8 +305,13 @@ export function homeward(this: World): void {
       this.say(e.owner, 'Retour à Asgaard : plus de Porte.');
       continue;
     }
+    const arrival = this.placement(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
+    if (this.hushed(e, spell('retourasgaard', e.lvl), 'retourasgaard', ...arrival)) {
+      this.say(e.owner, 'Silence des ions : impossible ici.');
+      continue;
+    }
     if (e.inside) this.leave(e);
-    this.place(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
+    this.placeAt(e, ...arrival);
     e.mana = 0;
   }
   this.homings = this.homings.filter((h) => h.at >= 0);
@@ -358,6 +363,18 @@ export function landing(this: World, o: Entity): boolean {
   return this.grid.stands(nx, ny) && Math.max(Math.abs(nx - tx), Math.abs(ny - ty)) <= BALANCE.rules.couloirReach;
 }
 
+const RESOLVED_AIMS = new Set([
+  'gel', 'double', 'couloir', 'deflagration', 'dissipation', 'soumission', 'transfusion',
+  'foudre', 'jetdesable', 'teleportgaia', 'teleportgroupe', 'renvoi', 'acidedissolvant',
+  'regenerant', 'peauderoc', 'reanimation',
+]);
+
+/** Entity-targeted spells check the recipient when resolved. Point spells check the aim itself. */
+export function hushedAim(this: World, e: Entity, name: string, x: number, y: number): boolean {
+  const ab = spell(name, e.lvl);
+  return RESOLVED_AIMS.has(name) ? this.hushed(e, ab, name) : this.hushed(e, ab, name, x, y);
+}
+
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
   // Sheltered in a shelter fallen as this tick's commands began (point 349): nothing, let out since or not.
   if (this.stranded.has(e.id)) return false;
@@ -368,8 +385,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  if (this.hushed(e, ab, name, x, y) || e.illusion) return false;
-  // A click can lie outside Silence even when the resolved target lies inside it.
+  if (this.hushedAim(e, name, x, y) || e.illusion) return false;
+  // Check the resolved recipient or landing position before applying the effect.
   const targetHushed = (t: { x: number; y: number }) => this.hushed(e, ab, name, t.x, t.y);
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
@@ -579,8 +596,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.hp = Math.min(t.maxHp, t.hp + hp);
     e.mana = 0;
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
-  } else if (name === 'voyage') {
-    this.place(e, x, y);
+  } else if (name === 'voyage' || name === 'teleport') {
+    const arrival = this.placement(e, x, y);
+    if (this.hushed(e, ab, name, ...arrival)) return false;
+    this.placeAt(e, ...arrival);
   } else if (name === 'foudre') {
     const t = near((t) => this.hostile(t.owner, e.owner))[0];
     if (!t || targetHushed(t)) return false;
@@ -604,22 +623,20 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // Équilibreur 26/11 (Warcraft III's Rain of Fire): seen at once, nothing for 2 s, then 3, 4 or 5 waves 2.5, 2 or
     // 1.5 s apart by Apollon's level, each XC's damage, friend and foe, buildings at a share of it (World.rains).
     this.rains.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, hits: ab.max!, next: this.tick + ticks(2), gap: ticks(ab.duration) });
-  } else if (name === 'teleportgaia') {
+  } else if (name === 'teleportgaia' || name === 'teleportgroupe') {
     const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b || targetHushed(b)) return false;
-    // On the building's side toward the map's middle (always below it before: a scene and its turn came out apart).
-    const [mx, my] = [(this.map.width * FP) / 2, (this.map.height * FP) / 2];
-    const s = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
-    // A point right on a tile's edge moved half a tile toward the middle: its tile the turn of the other corner's.
+    if (!b) return false;
+    const solo = name === 'teleportgaia';
+    const group = solo ? [e] : [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
+    const half = ((b.def as BuildingDef).size * FP) / 2;
+    const [mx, my] = [this.map.width * FP / 2, this.map.height * FP / 2];
+    const side = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
+    // Gaïa lands on the side toward the map's middle, including on tile edges.
     const mid = (v: number, m: number) => (v % FP === 0 ? v + (v < m ? FP / 2 : -FP / 2) : v);
-    this.place(e, mid(b.x, mx), mid(b.y + s * (((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2), my));
-  } else if (name === 'teleport') {
-    this.place(e, x, y);
-  } else if (name === 'teleportgroupe') {
-    const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
-    if (!b || targetHushed(b)) return false;
-    const group = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
-    for (const t of group) this.place(t, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + FP);
+    const [xBeside, yBeside] = solo ? [mid(b.x, mx), mid(b.y + side * (half + e.radius + FP / 2), my)] : [b.x, b.y + half + FP];
+    const arrivals = group.map((t) => this.placement(t, xBeside, yBeside));
+    if (arrivals.some((arrival) => this.hushed(e, ab, name, ...arrival))) return false;
+    for (const [i, t] of group.entries()) this.placeAt(t, ...arrivals[i]);
   } else if (name === 'renvoi') {
     const t = near((t) => t.owner === e.owner)[0];
     if (!t || targetHushed(t)) return false;
@@ -650,8 +667,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     if (!t || targetHushed(t)) return false;
     t.ferveur = ticks(ab.duration);
   } else if (name === 'peauderoc') {
-    // The ally aimed at (the balancer, 2026-11-22: a unit of one's choice), itself included: the one under the spot.
-    const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    // The ally aimed at, itself included. Older commands without a picked model use the unit under the point.
+    const under = (t: Entity) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= t.radius + FP / 2;
+    const picked = this.entities.get(target ?? -1);
+    const t = picked && under(picked) ? picked : [...this.entities.values()].filter(under).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t || targetHushed(t)) return false;
     t.skin = ticks(ab.duration);
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
@@ -808,6 +827,11 @@ export function paceOf(this: World, e: Entity): [number, number] {
  * order sent a Jörmungand called on a Forge there north, west, south and east with the turn).
  */
 export function place(this: World, t: Entity, x: number, y: number, dir?: [number, number]): void {
+  this.placeAt(t, ...this.placement(t, x, y, dir));
+}
+
+/** Resolves placement without changing orders or position. */
+export function placement(this: World, t: Entity, x: number, y: number, dir?: [number, number]): [number, number] {
   if (!soars(t) && !dir) {
     // No way given (a group teleported, an unload): as ever, so a group sent to one point lands together (Codex
     // final 5, 2026-11-27: two Moissonneurs carried onto a cliff's edge, each its own way, came out a level apart).
@@ -832,6 +856,10 @@ export function place(this: World, t: Entity, x: number, y: number, dir?: [numbe
     }
     [x, y] = [at[0] * FP + FP / 2, at[1] * FP + FP / 2];
   }
+  return [x, y];
+}
+
+export function placeAt(this: World, t: Entity, x: number, y: number): void {
   t.x = t.px = x;
   t.y = t.py = y;
   if (this.cells) this.file(t); // teleported: findable at its new spot this tick
