@@ -7,15 +7,17 @@ afterEach(() => vi.unstubAllGlobals());
 /** A page with a loading screen, and what the browser kept of the debug option. */
 function page(stored: string | null, search = '', rec: string | null = null) {
   const line = { className: '', textContent: '' };
+  const readout = { remove: () => {}, getBoundingClientRect: vi.fn(), style: {} };
+  const querySelectorAll = vi.fn();
   let added = false;
   const box = { querySelector: () => (added ? line : null), appendChild: (el: typeof line) => ((added = true), Object.assign(line, el)) };
   const store = new Map<string, string>(stored === null ? [] : [['xcraft.debug', stored]]);
   if (rec !== null) store.set('xcraft.perfrec', rec);
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
   vi.stubGlobal('location', { search });
-  vi.stubGlobal('document', { createElement: () => ({ remove: () => {} }), body: { appendChild: <T,>(el: T) => el }, getElementById: (id: string) => (id === 'loading' ? box : null) });
-  const hud = new PerfHud({ info: { autoReset: true } } as unknown as WebGLRenderer);
-  return { hud, line, store, shown: () => added };
+  vi.stubGlobal('document', { createElement: () => ({ ...readout }), body: { appendChild: <T,>(el: T) => el }, getElementById: (id: string) => (id === 'loading' ? box : null), querySelectorAll });
+  const hud = new PerfHud({ info: { autoReset: true, render: { calls: 0, triangles: 0 }, reset: () => {} } } as unknown as WebGLRenderer);
+  return { hud, line, store, readout, querySelectorAll, shown: () => added };
 }
 
 describe('the debug mode (the user, 06/12: one option, the readout and what is loading)', () => {
@@ -55,6 +57,36 @@ describe('the debug mode (the user, 06/12: one option, the readout and what is l
     const q = page(null, '', '0'); // never ticked: off, as before
     expect(q.hud.on).toBe(false);
     expect(q.store.has('xcraft.perfrec')).toBe(false);
+  });
+});
+
+describe('performance readout placement', () => {
+  const rect = (left: number, top: number, width: number, height: number) => ({
+    left, top, width, height, right: left + width, bottom: top + height,
+  });
+
+  it.each([
+    { layout: 'desktop', viewport: 1440, safe: [0, 0, 0], width: 360,
+      controls: [rect(0, 0, 185, 43), rect(620, 8, 200, 80), rect(1080, 0, 360, 43)], left: '189px', top: '4px' },
+    { layout: 'portrait with left-handed controls', viewport: 390, safe: [0, 0, 47], width: 285,
+      controls: [rect(6, 0, 378, 80), rect(8, 84, 55, 460)], left: '67px', top: '37px' },
+    { layout: 'landscape with a cutout', viewport: 780, safe: [44, 44, 0], width: 360,
+      controls: [rect(20, 0, 740, 38), rect(675, 48, 46, 210)], left: '8px', top: '42px' },
+    { layout: 'portrait with portraits below the resources', viewport: 390, safe: [0, 0, 0], width: 285,
+      controls: [rect(0, 0, 390, 40), rect(80, 57, 230, 64), rect(330, 48, 50, 460)], left: '8px', top: '125px' },
+  ])('finds the highest clear position on $layout', ({ viewport, safe, width, controls, left, top }) => {
+    const { hud, readout, querySelectorAll } = page('1');
+    const [safeLeft, safeRight, safeTop] = safe;
+    vi.stubGlobal('innerWidth', viewport);
+    vi.stubGlobal('getComputedStyle', () => ({ marginLeft: `${safeLeft}px`, marginRight: `${safeRight}px`, marginTop: `${safeTop}px` }));
+    let now = 280;
+    vi.stubGlobal('performance', { now: () => (now += 16) });
+    readout.getBoundingClientRect.mockReturnValue(rect(0, 0, width, 32));
+    querySelectorAll.mockReturnValue(controls.map((bounds) => ({ getBoundingClientRect: () => bounds })));
+    hud.frame(1);
+    hud.frame(2);
+    hud.frame(3);
+    expect(readout.style).toEqual({ left, top });
   });
 });
 

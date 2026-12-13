@@ -125,6 +125,37 @@ export class PerfHud {
     this.last = 0;
   }
 
+  private place(el: HTMLElement): void {
+    const { width, height } = el.getBoundingClientRect();
+    if (!width || !height) return;
+    const { marginLeft, marginRight, marginTop } = getComputedStyle(el);
+    const safeLeft = parseFloat(marginLeft);
+    const safeTop = parseFloat(marginTop);
+    const left = safeLeft + 8;
+    const right = innerWidth - parseFloat(marginRight) - 8;
+    const top = safeTop + 4;
+    const gap = 4;
+    const controls = Array.from(document.querySelectorAll('.hud-bar, .tools, .tools [data-t="menu"], .god-bar'),
+      (control) => control.getBoundingClientRect())
+      .filter((rect) => rect.width && rect.height && rect.right > left && rect.left < right && rect.bottom + gap > top)
+      .sort((a, b) => a.left - b.left);
+
+    // Try the top edge and the row below each control because the available gaps depend on the layout and UI scale.
+    const rows = [top, ...controls.map((rect) => rect.bottom + gap)].sort((a, b) => a - b);
+    for (const y of rows) {
+      let x = left;
+      for (const rect of controls) {
+        if (y >= rect.bottom + gap || y + height + gap <= rect.top) continue;
+        if (x + width + gap <= rect.left) break;
+        x = Math.max(x, rect.right + gap);
+      }
+      if (x + width > right) continue;
+      el.style.left = `${x - safeLeft}px`;
+      el.style.top = `${y - safeTop}px`;
+      return;
+    }
+  }
+
   /** Once a frame, after drawing; `tick` is the simulation's. */
   frame(tick: number): void {
     if (!this.el) return;
@@ -155,5 +186,6 @@ export class PerfHud {
     this.el.textContent =
       `${fps.toFixed(0)} i/s · ${avg.toFixed(1)} ms (pire ${worst.toFixed(0)}, max ${this.worst.toFixed(0)})\n` +
       `gels ${this.freezes} · sautées ${this.skipped} · ${tps.toFixed(0)} ticks/s · ${calls} appels · ${(triangles / 1000).toFixed(0)} k tri`;
+    this.place(this.el);
   }
 }

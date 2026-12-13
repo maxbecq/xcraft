@@ -1072,14 +1072,21 @@ body.humains { --trim-top: -34px; }
 /* The cursor drawn by the game while the pointer is held in the window (game/pointerlock.ts). */
 .vcursor { position: fixed; left: 0; top: 0; z-index: 100; width: 64px; height: 64px; pointer-events: none; background: no-repeat 0 0; will-change: transform; }
 
-/* Debug readout (src/perf.ts): two discreet lines at the top left, under the menu button, clear of the resources. */
 .perf {
-  position: fixed; top: 40px; left: 8px; z-index: 60; padding: 2px 7px;
+  position: fixed; top: 4px; left: 8px; z-index: 60; padding: 2px 7px;
+  margin: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  box-sizing: border-box; width: max-content;
+  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 16px);
   background: rgba(0, 0, 0, 0.55); color: #cfe8f5; border-radius: 4px; cursor: pointer;
-  font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre;
+  font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-/* Phones: the army and base shortcuts sit under the menu button; the readout goes below them. */
-@media (pointer: coarse) { .perf { top: 92px; font-size: 10px; } }
+.perf:empty { display: none; }
+@media (pointer: coarse) { .perf { font-size: 10px; } }
+@media (orientation: portrait) {
+  /* Leave room for the mobile shortcuts on either side. */
+  body.mobile .perf { max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 96px); }
+}
 
 /* The waiting room of a match between friends. */
 .menu.lobby .lobby-note { margin: 0; font: 600 15px var(--ui); letter-spacing: 0; text-transform: none; color: #c9b896; }
