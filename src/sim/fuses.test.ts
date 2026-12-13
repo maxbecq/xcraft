@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FuseImpact } from './combat';
 import { FP, ticks, toFp } from './fixed';
 import { createMatch, startSite } from './setup';
+import type { Command } from './world';
 
 describe('expiring fuses', () => {
   it('detonates both Réservoirs whose fuses expire together in either creation order and orientation', () => {
@@ -22,32 +23,33 @@ describe('expiring fuses', () => {
     }
   });
 
-  it.each([false, true])('holds a Réservoir fuse in a transport (shot down: %s)', (shotDown) => {
+  it('cancels a Réservoir fuse at boarding, to light again once out (Q15 D)', () => {
     const w = createMatch(['humains', 'humains']);
     const carrier = w.spawn('dirigeable', 0, 30.5 * FP, 40.5 * FP);
     const cuve = w.spawn('cuve', 0, carrier.x, carrier.y);
-    const target = w.spawn('auxiliaire', 1, cuve.x + 2 * FP, cuve.y);
-    target.held = ticks(10);
-    cuve.fuse = 2;
+    const light: Command = { player: 0, kind: 'ability', ids: [cuve.id], name: 'explosioncuve' };
+    w.step([light]);
+    expect(cuve.fuse).toBeGreaterThan(0);
     w.step([{ player: 0, kind: 'smart', ids: [cuve.id], x: carrier.x, y: carrier.y, target: carrier.id }]);
     expect(cuve.inside).toBe(carrier.id);
-    cuve.fuse = 1;
-    if (shotDown) {
-      carrier.hp = 1;
-      w.zeus.push({ owner: 1, x: carrier.x, y: carrier.y, r: FP, at: w.tick, damage: 50, building: 50 });
-    }
+    expect(cuve.fuse).toBe(0);
 
-    w.step([]);
-    expect(w.casts.some((c) => c.kind === 'explosioncuve')).toBe(false);
-    expect(target.hp).toBe(target.maxHp);
-    if (shotDown) {
-      expect(w.entities.has(cuve.id)).toBe(false);
-    } else {
-      expect(cuve.fuse).toBe(1);
-      w.step([{ player: 0, kind: 'unload', ids: [carrier.id] }]);
-      expect(w.casts.some((c) => c.kind === 'explosioncuve')).toBe(true);
-      expect(target.hp).toBeLessThan(target.maxHp);
+    // Not lit from the hold either, and out again nothing burns until the order is given anew.
+    w.step([light]);
+    expect(cuve.fuse).toBe(0);
+    w.step([{ player: 0, kind: 'unload', ids: [carrier.id] }]);
+    expect(cuve.inside).toBeFalsy();
+    for (let i = 0; i < ticks(5); i++) w.step([]);
+    expect(cuve.fuse).toBe(0);
+    expect(w.entities.has(cuve.id)).toBe(true);
+
+    w.step([light]);
+    let blast = false;
+    for (let i = 0; i < ticks(5) && !blast; i++) {
+      w.step([]);
+      blast = w.casts.some((c) => c.kind === 'explosioncuve');
     }
+    expect(blast).toBe(true);
   });
 
   it.each(['outside', 'embarked', 'shot'] as const)('expires an alchemical mine (%s)', (state) => {

@@ -724,7 +724,7 @@ export class World {
       this.rechargeShields(e);
     }
     // Gather proximity triggers and expired fuses before any blast deals damage.
-    // Réservoir fuses pause in shelter. Alchemical mines still expire there, without detonating.
+    // A Réservoir's fuse is put out at boarding (Q15 D). Alchemical mines still expire inside, without detonating.
     const blasts: Entity[] = [];
     const impacts: combat.FuseImpact[] = [];
     const expiredMines: Entity[] = [];
@@ -1363,6 +1363,7 @@ export class World {
         }
         this.setOrder(e, null);
         e.inside = b.id;
+        e.fuse = 0; // a Réservoir's lit fuse is cancelled at boarding, to light again once out (équilibreur 13/12, Q15 D)
         e.x = e.px = b.x;
         e.y = e.py = b.y;
         e.path = [];
