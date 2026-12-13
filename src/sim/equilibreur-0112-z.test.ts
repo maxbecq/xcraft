@@ -222,6 +222,27 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     }
   });
 
+  it('marks a sweep contact on a frozen tower as harmless', () => {
+    const w = zMatch();
+    const [x, y] = [39.5 * FP, 40 * FP];
+    const shooter = w.spawn('quadripode', 0, x, y);
+    shooter.kit = 'laserlourd';
+    const target = w.spawn('auxiliaire', 1, x + 5 * FP, y);
+    const [dx, dy] = offset(5, 30);
+    const tower = w.spawn('tour', 1, x + dx - FP, y + dy - FP);
+    tower.frozen = ticks(10);
+    w.index();
+
+    w.strike(shooter, target);
+    expect(tower.hp).toBe(tower.maxHp);
+    expect(w.shots.at(-1)?.beamImpacts).toContainEqual(expect.objectContaining({ id: tower.id, harmless: true }));
+
+    tower.frozen = shooter.cooldown = 0;
+    w.strike(shooter, target);
+    expect(tower.hp).toBeLessThan(tower.maxHp);
+    expect(w.shots.at(-1)?.beamImpacts).toContainEqual({ id: tower.id, x: tower.x, y: tower.y, air: false });
+  });
+
   it('hits indexed candidates in id order and hits a refiled unit only once', () => {
     const w = zMatch();
     const [x, y] = [39.5 * FP, 40 * FP];

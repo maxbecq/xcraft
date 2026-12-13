@@ -804,8 +804,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     for (const o of candidates) {
       if (o === e || o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !hits(a, o)) continue;
       if (!touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius) || this.walled(e.x, e.y, o.x, o.y)) continue;
-      beamImpacts.push({ x: o.x, y: o.y, air: flies(o), id: o.id });
-      this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
+      const swept = this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
+      beamImpacts.push({ x: o.x, y: o.y, air: flies(o), id: o.id, ...(swept === 0 ? { harmless: true } : {}) });
     }
   }
   // Attaque de singularité (équilibreur 24/11): the Druide's blow drains as much energy as it takes hit points (not

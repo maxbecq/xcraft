@@ -3492,8 +3492,8 @@ export class EntityRenderer {
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
       // The Laser lourd's sweep flashes a unit or building when the blade reaches it (render/effects.ts).
-      const hit = (e.def.kind === 'unit' || FLASH_LATER.has(e.id)) && v.hp !== undefined && hp < v.hp;
-      const later = hit ? FLASH_LATER.get(e.id) : undefined;
+      const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;
+      const later = FLASH_LATER.get(e.id);
       if (later !== undefined) {
         FLASH_LATER.delete(e.id);
         v.flashIn = later;

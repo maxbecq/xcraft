@@ -152,10 +152,7 @@ export const KIT_LANDS = new Map<string, number>();
  * while it is still drawn leaving where it was (render/units.ts draws the hologram: turning green and going from its
  * head down, then climbing from its feet and turning solid).
  */
-/**
- * Units whose white hit flash waits (render/effects.ts, the Laser lourd's sweep): id to seconds after its damage.
- * shortcut: an entry for a unit never drawn again stays until it is hit again, harmless; prune if it ever matters.
- */
+/** Sweep flashes collected before the next unit sync, by id and delay in seconds. */
 export const FLASH_LATER = new Map<number, number>();
 /**
  * Laser lourd guns whose laser is on (render/units.ts keeps their rings bright): from the shot until its fan goes, the
@@ -3851,11 +3848,11 @@ export class Effects {
     }
     // A cloaked or burrowed unit hit stays hidden: its tile seen is not enough.
     const impacts = s.beamImpacts?.filter(({ x, y, id }) => (!seen || seen(x, y)) && (!this.seesUnit || this.seesUnit(id)));
-    for (const { x, y, air, id } of impacts ?? []) {
+    for (const { x, y, air, id, harmless } of impacts ?? []) {
       let off = Math.abs(Math.atan2(y - s.y1, x - s.x1) - aim);
       if (off > Math.PI) off = 2 * Math.PI - off;
       const t = 0.08 + 0.22 * Math.min(1, off / angle);
-      FLASH_LATER.set(id, t); // its white hit flash as its blade reaches it (render/units.ts)
+      if (!harmless) FLASH_LATER.set(id, t); // its white hit flash as its blade reaches it (render/units.ts)
       this.later.push({ t, fn: () => this.cut(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0.7) });
     }
   }
@@ -4363,6 +4360,7 @@ export class Effects {
   }
 
   update(dt: number): void {
+    FLASH_LATER.clear(); // Unit sync has taken the flashes for this frame.
     this.sinceTick += dt;
     if (this.ticksSince) {
       this.tickLen += (Math.min(0.25, this.sinceTick / this.ticksSince) - this.tickLen) * 0.1;
