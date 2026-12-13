@@ -1156,13 +1156,14 @@ for (const [type, d] of Object.entries(DEFS)) {
 }
 /** The modules a building's extensions raise beside it, by the building's type: [extension, module, tiles from its first tile]. */
 export const MODULES: Record<string, [string, string, [number, number]][]> = {};
-// Each module has its own hit points and shield (balance designer, point 320) and its host's class, armour and sight.
+// Each module has its own hit points and shield (balance.json, balance designer, point 320) and its host's class,
+// armour and sight.
 // The extension's research pays for the module and sets its construction time.
 for (const [ext, d] of Object.entries(DEFS)) {
   const up = d as UpgradeDef;
   if (d.kind !== 'upgrade' || !up.module || !up.host) continue;
   const host = DEFS[up.host] as BuildingDef;
-  Object.assign(DEFS[up.module.type], { cls: host.cls, hp: 800, shield: 800, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
+  Object.assign(DEFS[up.module.type], { cls: host.cls, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
   (MODULES[up.host] ??= []).push([ext, up.module.type, up.module.at]);
 }
 // Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.
