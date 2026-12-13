@@ -352,6 +352,22 @@ describe('the balancer, Humains', () => {
     expect([cast(100, 0), cast(100, 1)]).toEqual([1, 1]);
   });
 
+  it('an unload from a Fortin fallen before the commands lets no Alchimiste cast that tick, whatever the order (point 349)', () => {
+    const cast = (unloadFirst: boolean) => {
+      const w = humans();
+      w.players[0].upgrades.cocktail = 1;
+      const f = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+      const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 41 * FP), { mana: 1 << 30 });
+      a.inside = f.id;
+      f.hp = 0;
+      const unload = { player: 0, kind: 'unload' as const, ids: [f.id] };
+      const spell = { player: 0, kind: 'ability' as const, ids: [a.id], name: 'explosiftoxique', x: 34 * FP, y: 40 * FP };
+      w.step(unloadFirst ? [unload, spell] : [spell, unload]);
+      return w.clouds.length;
+    };
+    expect([cast(true), cast(false)]).toEqual([0, 0]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();

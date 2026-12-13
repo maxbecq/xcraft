@@ -151,7 +151,9 @@ export function apply(this: World, c: Command): void {
       }
       return;
     case 'unload':
-      for (const b of [...buildings, ...units])
+      // Not from a shelter fallen as this tick's commands begin (point 349): its burial lets them out, after the commands;
+      // let out now, one could still cast this tick from it.
+      for (const b of [...buildings, ...units].filter((b) => !this.fallen.has(b.id)))
         for (const u of [...this.entities.values()]) {
           if (u.inside !== b.id || (c.unit !== undefined && u.id !== c.unit)) continue;
           this.leave(u);
