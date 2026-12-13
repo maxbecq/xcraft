@@ -724,6 +724,7 @@ export function poisonClouds(this: World): void {
 
 /** A chemical mine (2010 sheet): when an enemy walker comes within 1, it blows up, its full damage on a zone of 2. */
 export function mineTrigger(this: World, m: Entity): void {
+  if (m.hp <= 0 || m.inside || this.stranded.has(m.id)) return;
   const ab = ABILITIES.posermine;
   const r = toFp(ab.radius!);
   const foes = [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !flies(t) && this.hostile(t.owner, m.owner) && dist(t.x, t.y, m.x, m.y) <= r + t.radius);

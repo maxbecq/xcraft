@@ -452,6 +452,23 @@ describe('the balancer, Humains', () => {
     expect(w.homings).toHaveLength(0);
   });
 
+  it('a chemical mine stays inert in a transport, including the tick it is shot down (point 353)', () => {
+    const detonates = (carrierHp?: number) => {
+      const w = humans();
+      const d = w.spawn('dirigeable', 0, 30 * FP, 40 * FP);
+      const m = w.spawn('minechimique', 0, d.x, d.y);
+      if (carrierHp !== undefined) {
+        w.step([{ player: 0, kind: 'smart', ids: [m.id], x: d.x, y: d.y, target: d.id }]);
+        expect(m.inside).toBe(d.id);
+        d.hp = carrierHp;
+      }
+      w.spawn('auxiliaire', 1, m.x + FP / 2, m.y).held = ticks(10);
+      w.step([]);
+      return w.casts.some((c) => c.kind === 'minechimique');
+    };
+    expect([detonates(), detonates(100), detonates(0)]).toEqual([true, false, false]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();
