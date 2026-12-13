@@ -3826,28 +3826,23 @@ export class Effects {
 
   /**
    * The sweep: the shot split into the fan's two blades (godfx Fans), from the muzzle to the circle round the turret
-   * through the target, each side stopped where an Mur d'énergie stands; each unit crossed is cut as its blade passes.
+   * through the target, each ray stopped at its own Mur d'énergie (point 347), as the sim stops each unit's cut
+   * (combat.ts): a wall shades only the rays it stands across; each unit crossed is cut as its blade passes.
    */
   private drawBeamSweep(s: Shot, radius: number, muzzle: Vector3, world?: World, seen?: (x: number, y: number) => boolean): void {
     const aim = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     const angle = MathUtils.degToRad(LASER_SWEEP_DEGREES);
     const sim = (a: number, r: number): [number, number] => [s.x1 + Math.round(radius * r * Math.cos(aim + a)), s.y1 + Math.round(radius * r * Math.sin(aim + a))];
-    // each side: how far it turns before an Mur d'énergie stops it
-    const reach = (side: number) => {
-      let last = 0;
-      for (let i = 1; i <= 24; i++) {
-        const [x, y] = sim(side * angle * i / 24, 1);
-        if (world?.walled(s.x1, s.y1, x, y)) break;
-        last = (angle * i) / 24;
-      }
-      return last;
-    };
-    const left = reach(-1), right = reach(1);
     const [tx, ty] = sim(0, 1);
-    if ((left > 0 || right > 0) && (!seen || seen(s.x1, s.y1) || seen(tx, ty))) {
-      // its arc at the height the shot struck (in the air for a flier)
-      const arc = (a: number) => { const [x, y] = sim(a, 1); return this.at(x, y, 0.5 + (s.air2 ? this.air(x, y) : 0)); };
-      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, left, right, angle, () => s.id !== undefined && unlit(s.id)) });
+    if (!seen || seen(s.x1, s.y1) || seen(tx, ty)) {
+      // each ray's end: the circle, or the first Mur d'énergie on its way; at the height the shot struck (in the air for a flier)
+      const arc = (a: number) => {
+        const [x, y] = sim(a, 1);
+        const wall = world?.walled(s.x1, s.y1, x, y);
+        const [ex, ey] = wall ? [wall.x, wall.y] : [x, y];
+        return this.at(ex, ey, 0.5 + (s.air2 ? this.air(ex, ey) : 0));
+      };
+      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, angle, angle, angle, () => s.id !== undefined && unlit(s.id)) });
     } else if (s.id !== undefined) {
       const id = s.id;
       this.later.push({ t: 0.08 + FAN_LIFE, fn: () => unlit(id) });
