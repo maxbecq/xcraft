@@ -3790,8 +3790,9 @@ export class Effects {
    * grains. No glowing balls. When it sweeps, it lasts only until it splits into the fan's two blades.
    */
   private blade(muzzle: Vector3, to: Vector3, splits: boolean): void {
-    this.streaks.spawn(0x40d8e8, muzzle, to, 0, splits ? 0.12 : 0.32, 0, 0.07, 0.6);
-    this.streaks.spawn(0xd8ffff, muzzle, to, 0, splits ? 0.1 : 0.26, 0, 0.03, 1);
+    // (the user 13/12: « augmenter l'intensité et la grosseur du rayon »: a thick, intense stroke, its halo kept tight)
+    this.streaks.spawn(0x40e0f0, muzzle, to, 0, splits ? 0.14 : 0.32, 0, 0.15, 0.85);
+    this.streaks.spawn(0xeaffff, muzzle, to, 0, splits ? 0.12 : 0.26, 0, 0.075, 1);
     this.cut(to, 1);
   }
 

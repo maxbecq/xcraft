@@ -733,14 +733,16 @@ void main() {
   float k = vPolar.y * 7.0;
   float d = abs(fract(k + 0.5) - 0.5);
   float ray = clamp(1.0 - d / (1.2 * fwidth(k)), 0.0, 1.0) * (0.45 + 0.9 * smoke) * step(s, sw);
-  // the fan's two outer edges, the blades, a little brighter
-  float edge = clamp(1.0 - abs(s - sw) / (1.5 * fwidth(s)), 0.0, 1.0);
+  // the fan's two outer edges, the blades: thick, intense strokes, a few pixels wide, no wide halo (the user 13/12:
+  // « augmenter l'intensité et la grosseur du rayon, puis des rayons latéraux »)
+  float fe = fwidth(s);
+  float edge = 1.0 - smoothstep(1.8 * fe, 3.2 * fe, abs(s - sw));
   // it fades from the gun out to the arc, and ends softly at the arc
   float front = mix(-0.2, 1.05, smoothstep(0.3, 0.85, uT));
   float body = smoothstep(front, front + 0.2, r) * (1.0 - smoothstep(0.97, 1.0, r));
   float sheet = min(1.0, smoke * 1.1) * step(s, sw);
-  vec3 col = vec3(0.12, 0.85, 0.9) * (sheet + ray * 0.85) + vec3(0.7, 1.0, 1.0) * edge * 0.9;
-  float a = clamp(sheet * 0.6 + ray * 0.75 + edge * 0.85, 0.0, 0.95) * body;
+  vec3 col = vec3(0.12, 0.85, 0.9) * (sheet + ray * 0.85) + vec3(0.8, 1.0, 1.0) * edge * 1.25;
+  float a = clamp(sheet * 0.6 + ray * 0.75 + edge, 0.0, 1.0) * body;
   if (a < 0.01) discard;
   gl_FragColor = vec4(col * body, a); // light added, and the share of the ground it hides in alpha
 }`;
