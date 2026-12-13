@@ -477,6 +477,9 @@ export class World {
   /** Those at 0 hit points as this tick's commands begin (a strike landed), not yet buried: no production order nor
    * cancel for them, the same whatever seat's command comes first (Codex 13/12). Rebuilt each tick, not state. */
   fallen = new Set<number>();
+  /** Those sheltered, as this tick's commands begin, in a shelter at 0 hit points (point 349): no spell from them this
+   * tick, by command, order or on their own, whether an unload or a change of side lets them out first. Rebuilt each tick, not state. */
+  stranded = new Set<number>();
   /** Tempêtes de sable (Seth): zones where the owner's enemies cannot shoot, until a tick. */
   storms: { owner: number; x: number; y: number; r: number; until: number }[] = [];
   /** Explosifs toxiques: clouds that hurt every enemy unit in them, once a second, `hits` more times from tick `next`. */
@@ -628,6 +631,8 @@ export class World {
     if (this.tick % 4 === 0) this.see();
     this.fallen.clear();
     if (commands.length) for (const e of this.entities.values()) if (e.hp <= 0) this.fallen.add(e.id);
+    this.stranded.clear();
+    for (const e of this.entities.values()) if (e.inside && (this.entities.get(e.inside)?.hp ?? 1) <= 0) this.stranded.add(e.id);
     for (const c of commands) {
       // Shift: orders go after what the units are already doing; otherwise they replace it all (setOrder).
       this.queueing = 'queue' in c && !!c.queue;

@@ -103,7 +103,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.autoRaise = !e.autoRaise;
     return;
   }
-  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
+  if (!ab || e.illusion || this.stranded.has(e.id) || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
   const around = (r: number, test: (t: Entity) => boolean) => [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(r) && test(t));
   if (name === 'cone') {
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
@@ -355,6 +355,8 @@ export function landing(this: World, o: Entity): boolean {
 }
 
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
+  // Sheltered in a shelter fallen as this tick's commands began (point 349): nothing, let out since or not.
+  if (this.stranded.has(e.id)) return false;
   let made: number | undefined; // the Double énergétique's copy, for its cast's effect (render)
   [x, y] = onMap(this.map, x, y);
   const ab = spell(name, e.lvl);

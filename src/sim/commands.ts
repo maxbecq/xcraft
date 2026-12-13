@@ -151,9 +151,7 @@ export function apply(this: World, c: Command): void {
       }
       return;
     case 'unload':
-      // Not from a shelter fallen as this tick's commands begin (point 349): its burial lets them out, after the commands;
-      // let out now, one could still cast this tick from it.
-      for (const b of [...buildings, ...units].filter((b) => !this.fallen.has(b.id)))
+      for (const b of [...buildings, ...units])
         for (const u of [...this.entities.values()]) {
           if (u.inside !== b.id || (c.unit !== undefined && u.id !== c.unit)) continue;
           this.leave(u);
@@ -464,8 +462,9 @@ export function apply(this: World, c: Command): void {
         if (need) return void this.say(c.player, need);
         // An ability without cooldown (Explosion suicidaire) is ready whatever the caster used before.
         // Notice: soldiers in a Fortin use their powers from inside, as they shoot; not from a vehicle (équilibreur 06/12).
-        // Not one fallen, nor in a Fortin fallen, as this tick's commands begin (point 349): the same whichever seat commands first.
-        const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && !this.fallen.has(e.id) && (!e.inside || (this.entities.get(e.inside)?.def.kind === 'building' && !this.fallen.has(e.inside))) && this.abilitiesFor(e).includes(c.name!));
+        // Not one fallen, nor one sheltered in a Fortin fallen, as this tick's commands begin (point 349): the same whichever
+        // seat commands first, let out by an unload in the same tick or not.
+        const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && !this.fallen.has(e.id) && !this.stranded.has(e.id) && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building') && this.abilitiesFor(e).includes(c.name!));
         const casters = able.filter((e) => this.ready(e, c.name!));
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");

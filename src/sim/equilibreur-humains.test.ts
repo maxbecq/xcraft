@@ -368,6 +368,18 @@ describe('the balancer, Humains', () => {
     expect([cast(true), cast(false)]).toEqual([0, 0]);
   });
 
+  it('let out of a Fortin fallen before the commands, an Alchimiste raises no body on its own that tick (point 349)', () => {
+    const w = humans();
+    const f = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+    const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 41 * FP), { mana: 1 << 30, autoRaise: true });
+    a.inside = f.id;
+    f.hp = 0;
+    w.corpses.push({ x: 31 * FP, y: 41 * FP, tick: w.tick, owner: 0, type: 'auxiliaire' });
+    w.step([{ player: 0, kind: 'unload', ids: [f.id] }]);
+    expect(a.inside).toBe(0);
+    expect(w.casts.some((c) => c.kind === 'reanimation')).toBe(false);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();
