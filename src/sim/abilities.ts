@@ -91,7 +91,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
   const def = e.def as UnitDef;
   const ab = name && spell(name, e.lvl);
   // Gone since the order (a caster merged into a Golem by another's Fusion earlier in the same command): no cast.
-  if (this.entities.get(e.id) !== e) return;
+  if (this.entities.get(e.id) !== e || e.illusion) return;
   if (name === 'autosoin') {
     // Off: the healing under way stops too, else it goes on paying mana for a patient picked before. `on` given: set.
     e.autoOff = on === undefined ? !e.autoOff : !on;
@@ -104,7 +104,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.autoRaise = !e.autoRaise;
     return;
   }
-  if (!ab || e.illusion || this.stranded.has(e.id) || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
+  if (!ab || this.stranded.has(e.id) || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
   const around = (r: number, test: (t: Entity) => boolean) => [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(r) && test(t));
   if (name === 'cone') {
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
@@ -367,7 +367,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  if (this.hushed(e, ab, name) || e.illusion) return false;
+  if (this.hushed(e, ab, name, x, y) || e.illusion) return false;
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
     if (name === 'jormungand' && banned(this, e.owner, 'jormungandr')) {
@@ -436,6 +436,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     made = copy.id;
     copy.ttl = ticks(ab.duration);
     copy.illusion = true;
+    if (t.airborne) {
+      copy.airborne = true;
+      copy.speed = this.baseSpeed(copy);
+    }
     copy.illusionSight = { radius: this.baseSight(t) + this.sightBonus(t), high: t.illusionSight?.high ?? soars(t) };
     copy.blind = t.blind;
     // Équilibreur 12/12 (point 323, in place of 11/12's « as hurt as the original »): whole, all its hit points and
@@ -983,15 +987,11 @@ export function silenced(this: World, x: number, y: number): boolean {
   return this.silences.some((z) => z.until > this.tick && dist(z.x, z.y, x, y) <= z.r);
 }
 
-/**
- * Silence des ions (équilibreur 12/12): from within its zone, allies as enemies, no power that costs energy (the
- * caster's own, or its side's); the free ones, a cooldown only, go on.
- */
-export function hushed(this: World, e: Entity, ab: AbilityDef, name = ''): boolean {
-  // Paid apart from their sheet: the Bourdon's mine by its side, Odin's Retour à Asgaard and Gaïa's Transfusion with all
-  // their energy (Codex 13/12).
-  const apart = (name === 'minealchimique' && BALANCE.rules.upgrades.minealchimiquePrice.energy > 0) || ((name === 'retourasgaard' || name === 'transfusion') && !!this.manaOf(e));
-  return (apart || (!!ab.mana && !!this.manaOf(e)) || (ab.energy ?? 0) > 0) && this.silenced(e.x, e.y);
+/** Silence des ions (point 352) stops a cast paid from the caster's own energy at either end. */
+export function hushed(this: World, e: Entity, ab: AbilityDef, name = '', x?: number, y?: number): boolean {
+  // Retour à Asgaard and Transfusion spend all the caster's energy (away from the spell's normal payment).
+  const paysMana = !!ab.mana || name === 'retourasgaard' || name === 'transfusion';
+  return paysMana && !!this.manaOf(e) && (this.silenced(e.x, e.y) || (x !== undefined && y !== undefined && this.silenced(x, y)));
 }
 
 /**
@@ -1106,6 +1106,7 @@ export function spendMana(this: World, e: Entity, name: string): boolean {
 }
 
 export function abilitiesFor(this: World, e: Entity): string[] {
+  if (e.illusion) return [];
   const own = abilitiesOf(e.def as UnitDef);
   if (!e.kit || !WEAPON_ABILITIES[e.kit]) return own;
   // Équilibreur 01/12: only the spells the socle's energy at its level can pay; a level more shows the next one.

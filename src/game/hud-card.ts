@@ -213,7 +213,9 @@ export function buttonsFor(h: Hud): Button[] {
     // One button per active ability among the selected units; each ready unit uses it.
     for (const ab of new Set(units.flatMap((u) => h.world.abilitiesFor(u)))) {
       const casters = units.filter((u) => h.world.abilitiesFor(u).includes(ab));
-      const ready = casters.filter((u) => h.world.ready(u, ab)).length;
+      const available = casters.filter((u) => !h.world.hushed(u, spell(ab, u.lvl), ab));
+      const silenced = available.length === 0;
+      const ready = available.some((u) => h.world.ready(u, ab));
       const a = ABILITIES[ab];
       const reason = h.world.needs(h.player, a.research) ?? (a.ultimate && !h.world.ultimateReady(h.player, a.ultimate) ? `Se charge au Temple primordial : ${ultimatePct(h, a.ultimate)} %` : undefined);
       // Aimed ones wait for a click on the map (gold reticle); the others go at once.
@@ -232,19 +234,19 @@ export function buttonsFor(h: Hud): Button[] {
       const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).
       // A countdown only while a cooldown runs; else what is missing is energy (Codex 26/11).
-      const cd = Math.min(...casters.map((u) => Math.max(ab === 'filet' ? 0 : u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
-      const wait = ready ? '' : cd > 0 ? ` (recharge ${secondsLeft(cd)} s)` : ' (énergie insuffisante)';
+      const cd = Math.min(...available.map((u) => Math.max(ab === 'filet' ? 0 : u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
+      const wait = ready || silenced ? '' : cd > 0 ? ` (recharge ${secondsLeft(cd)} s)` : ' (énergie insuffisante)';
       // At rest, greyed and dead to clicks and keys till it is back (the user, 09/12); a switch (Soin automatique)
       // still switches: it casts nothing.
       const resting = !ready && cd > 0 && (auto === undefined || !!self) ? RESTING : undefined;
-      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason: reason ?? resting, action, ability: ab, auto, toggle });
+      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason: silenced ? 'Silence des ions' : reason ?? resting, action, ability: ab, auto, toggle });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Attaque en faisceau comes with the Laser lourd; the Feu circulaire with its research.
     const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
     // The Lunettes alchimistiques (équilibreur 05/12) with their research.
     const glasses = (u: Entity) => u.type === 'dirigeable' && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
-    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['attaqueenfaisceau'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
+    for (const p of new Set(units.filter((u) => !u.illusion).flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['attaqueenfaisceau'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {

@@ -57,22 +57,24 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     expect(w.vision[0].visible(46, 60)).toBe(seesCliff);
   });
 
-  it('a Double of an airborne Pégase moves, attacks and can be hit as a ground Pégase', () => {
+  it('a Double of an airborne Pégase keeps its flight and has no abilities', () => {
     const w = new World(createMap());
     const caster = w.spawn('druide', 0, ...at(40, 60));
     const original = w.spawn('pegase', 0, ...at(41, 60));
     original.airborne = true;
     w.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'double', x: original.x, y: original.y }]);
     const copy = [...w.entities.values()].find((e) => e.illusion)!;
-    const ground = w.spawn('pegase', 0, ...at(50, 60));
     const groundAttack = { damage: 30, range: 3, cooldown: 1, air: false };
 
-    expect(copy.airborne).toBe(false);
-    expect(soars(copy)).toBe(false);
-    expect(copy.speed).toBe(ground.speed);
-    expect(w.ownWeapon(copy)).toBe(w.ownWeapon(ground));
-    expect(hits(groundAttack, copy)).toBe(true);
-    expect(hits(groundAttack, original)).toBe(false);
+    expect(copy.airborne).toBe(true);
+    expect(soars(copy)).toBe(true);
+    expect(copy.speed).toBe(w.baseSpeed(original));
+    expect(w.ownWeapon(copy)).toBe(w.ownWeapon(original));
+    expect(hits(groundAttack, copy)).toBe(false);
+    expect(w.abilitiesFor(original)).toContain('decollage');
+    expect(w.abilitiesFor(copy)).toEqual([]);
+    w.step([{ player: 0, kind: 'ability', ids: [copy.id], name: 'decollage' }]);
+    expect(copy.airborne).toBe(true);
   });
 
   it("an Assassin's double takes whole blows (no Danse du soldat) and is not cloaked", () => {

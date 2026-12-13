@@ -417,7 +417,7 @@ export function apply(this: World, c: Command): void {
     case 'ability': {
       // Recharge de bouclier on or off (équilibreur 24/11), for every Réserve psy and Voyageur picked.
       if (c.name === 'autorecharge') {
-        for (const e of mine) if ((e.def as BuildingDef).shieldCharge) e.autoOff = !e.autoOff;
+        for (const e of mine) if (!e.illusion && (e.def as BuildingDef).shieldCharge) e.autoOff = !e.autoOff;
         return;
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
@@ -426,7 +426,7 @@ export function apply(this: World, c: Command): void {
         const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
         const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : 'autoRaise';
         // Not one fallen as this tick's commands begin (point 349): it no longer sways the group's switch.
-        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && abilitiesOf(e.def as UnitDef).includes(spell));
+        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && this.abilitiesFor(e).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).
         const on = able.some((e) => !e[flag]);
         for (const e of able) e[flag] = on;
@@ -437,7 +437,7 @@ export function apply(this: World, c: Command): void {
       // The Soin on its own, on or off for the whole group as one button (each switched by itself, a mixed group was
       // left mixed); on, the Peau de roc goes back to being cast by hand (équilibreur 05/12: not both on their own).
       if (c.name === 'autosoin') {
-        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && abilitiesOf(e.def as UnitDef).includes('autosoin'));
+        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && this.abilitiesFor(e).includes('autosoin'));
         const on = able.some((e) => e.autoOff);
         for (const e of able) this.cast(e, 'autosoin', on);
         return;
@@ -468,9 +468,14 @@ export function apply(this: World, c: Command): void {
         // seat commands first, let out by an unload in the same tick or not.
         const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && !this.fallen.has(e.id) && !this.stranded.has(e.id) && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building') && this.abilitiesFor(e).includes(c.name!));
         const casters = able.filter((e) => this.ready(e, c.name!));
+        const hush = (e: Entity, x?: number, y?: number) => this.hushed(e, spell(c.name!, e.lvl), c.name, x, y);
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");
-        if (ab.target !== 'point') return void casters.forEach((e) => this.cast(e, c.name));
+        if (ab.target !== 'point') {
+          const permitted = casters.filter((e) => !hush(e));
+          if (!permitted.length && casters.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
+          return void permitted.forEach((e) => this.cast(e, c.name));
+        }
         // Couloir temporel: aimed at an Espion named by the command (`target`, the one clicked, its model too), cast from
         // where it is; none of ours alive, or the caster itself: nothing spent, no neighbour taken instead (Codex 29/11).
         const aimed = c.name === 'couloir' ? this.entities.get(c.target ?? -1) : undefined;
@@ -478,10 +483,11 @@ export function apply(this: World, c: Command): void {
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
-        // The nearest, one under a Silence des ions only if none other can (Codex 13/12).
-        const hush = (o: Entity) => (this.hushed(o, spell(c.name!, o.lvl), c.name) ? 1 : 0);
-        casters.sort((a, b) => hush(a) - hush(b) || dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-        const e = casters.find((o) => o !== aimed) ?? casters[0];
+        // Refuse the click before even queuing a walk into range.
+        const permitted = casters.filter((e) => e !== aimed && !hush(e, x, y));
+        if (!permitted.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
+        permitted.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
+        const e = permitted[0];
         const target = aimed?.id;
         if (e.inside) {
           // From inside it cannot walk up: within reach of the shelter's edge, or not at all.
@@ -499,7 +505,7 @@ export function apply(this: World, c: Command): void {
       for (const e of units) if (!this.fallen.has(e.id)) this.cast(e);
       const own = (b: Entity) => (b.def as BuildingDef).ability && b.abilityCd === 0;
       const b = named || buildings.find((b) => own(b) && unlocked(b, (b.def as BuildingDef).ability!)) || buildings.find(own);
-      // Silence des ions (équilibreur 12/12): a power that costs energy, not from within it; a free one (Mur d'énergie…) goes.
+      // A power paid from the caster's own energy cannot start inside Silence des ions.
       const power = b && ABILITIES[c.name ?? (b.def as BuildingDef).ability ?? ''];
       if (b && power && this.hushed(b, power, c.name)) return void this.say(c.player, 'Silence des ions : impossible ici.');
       if (b && c.name === 'envol') return void this.takeOff(b);

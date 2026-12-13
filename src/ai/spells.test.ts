@@ -42,6 +42,22 @@ const crowd = (at: (type: string, owner: number, dx: number, dy: number) => Enti
   });
 
 describe('AI spells, each in a scene made for it', () => {
+  it('casts Silence des ions on three enemies with energy pools or one with at least 50 energy', () => {
+    const scene = (amounts: number[]) => {
+      const { w, ai, at } = arena(['isdaris', 'humains']);
+      w.players[0].upgrades.silence = 1;
+      const druide = at('druide', 0, 0, 0);
+      const casters = crowd(at, 'soigneur', amounts.length, 4, 0);
+      crowd(at, 'auxiliaire', 3, 5, 1);
+      for (let tick = 0; tick < 4; tick++) w.step([]);
+      casters.forEach((unit, i) => { unit.mana = toFp(amounts[i]); });
+      return ai['tactics']([druide]);
+    };
+    expect(cast(scene([49, 49]), 'silence')).toBe(false);
+    expect(cast(scene([49, 49, 49]), 'silence')).toBe(true);
+    expect(cast(scene([50]), 'silence')).toBe(true);
+  });
+
   it('no Cocktail from a Scarabée at a crowd just out of its reach (no order refused over and over)', () => {
     const { w, ai, at } = arena(['humains', 'humains']);
     w.players[0].upgrades.cocktail = 1;

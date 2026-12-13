@@ -499,7 +499,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Druide (notice): a bolt of plasma on the enemy nearest the point. */
   deflagration: { name: 'Déflagration', effect: 'Un trait de plasma sur l\'ennemi visé.', hotkey: 'G', target: 'point', research: 'deflagration', ...BALANCE.abilities.deflagration },
   /** Druide (notice): no ability can be used inside the zone for a while. */
-  silence: { name: 'Silence des ions', effect: "Un moment, plus aucune capacité coûtant de l'énergie n'est lancée dans la zone, alliés comme ennemis ; celles à simple recharge restent permises.", hotkey: 'I', target: 'point', research: 'silence', ...BALANCE.abilities.silence },
+  silence: { name: 'Silence des ions', effect: "Bloque les capacités payées par l’énergie du lanceur, depuis ou vers la zone, pour les alliés comme les ennemis.", hotkey: 'I', target: 'point', research: 'silence', ...BALANCE.abilities.silence },
   /** Porte-disques, Chimère, Dragon (notice): a short-range teleport. */
   teleport: { name: 'Téléportation', effect: 'Une courte téléportation au point visé.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleport },
   /** Baliste plasma and Chasseur Discobole (équilibreur 01/12): once researched, a lasting zone round them, seen by all. */
@@ -793,7 +793,7 @@ const BASE: Record<string, object> = {
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
-  silence: isd('Silence des ions', 'I', "Les Druides empêchent l'usage des capacités coûtant de l'énergie dans une zone.", { laboratoire: 1 }),
+  silence: isd('Silence des ions', 'I', "Les Druides bloquent les capacités payées par l’énergie du lanceur depuis ou vers une zone.", { laboratoire: 1 }),
   archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}.`, { laboratoire: 1 }), // équilibreur 01/12
   assembleur: extension('Assembleur inférieur', 'A', 'Véhicules terrestres : Porte-disques, Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
   balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 0] }),

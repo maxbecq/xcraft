@@ -219,7 +219,7 @@ const SIMPLE = ['stimulant', 'charge'];
 /** Area abilities aimed at enemy crowds: least enemies under the blast. */
 /** Powers tried before a unit's others (they share one cooldown), in this order. */
 const FIRST = ['cone', 'gravite', 'gel'];
-const CROWD: Record<string, number> = { explosiftoxique: 3, silence: 2, pluiedefeu: 3, lumiereardente: 3, tempete: 2, impulsion: 3, vacarme: 3 };
+const CROWD: Record<string, number> = { explosiftoxique: 3, pluiedefeu: 3, lumiereardente: 3, tempete: 2, impulsion: 3, vacarme: 3 };
 /** Soldiers for each Isdaris Drone protecteur. */
 const PROTECTED = 8;
 /** Spells that take a caster out of a lost fight: the mana for them is never spent on another. */
@@ -3233,10 +3233,17 @@ export class AI {
           const pool = inReach.filter((f) => !flies(f) || name !== 'jormungand');
           const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'tempetezeus' ? 2 * around(army, f.x, f.y, radius).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= (name === 'jormungand' ? 2 : 5)) cmd = at(u, name, best[0]);
+        } else if (name === 'silence') {
+          const casters = foes.filter((f) => !f.illusion && w.manaOf(f));
+          const best = inReach.filter((f) => !w.silenced(f.x, f.y)).map((f) => {
+            const hit = around(casters, f.x, f.y, radius);
+            return { target: f, count: hit.length, rich: hit.some((e) => e.mana >= toFp(50)) };
+          }).filter(({ count, rich }) => count >= 3 || rich)
+            .sort((a, b) => b.count - a.count || a.target.id - b.target.id)[0];
+          if (best) cmd = at(u, name, best.target);
         } else if (CROWD[name]) {
-          // Silence only where enemy casters stand.
           // The Lumière ardente only takes living foes, not machines (the simulation found nothing to aim at: QA 0.9.196).
-          const pool = name === 'silence' ? inReach.filter((f) => abilitiesOf(f.def as UnitDef).length) : inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical));
+          const pool = inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical));
           // The Pluie de feu burns its own side too: not where as many of ours stand.
           const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= CROWD[name]) cmd = at(u, name, best[0]);
@@ -3387,7 +3394,7 @@ export class AI {
           const ground = near.some((f) => !flies(f));
           if (!this.hunting.has(u.id) && !this.homing.has(u.id) && (u.airborne ? !air : air && !ground)) cmd = self(u, name);
         }
-        if (cmd) {
+        if (cmd && (cmd.kind !== 'ability' || !w.hushed(u, ab, name, cmd.x, cmd.y))) {
           out.push(cmd);
           break;
         }

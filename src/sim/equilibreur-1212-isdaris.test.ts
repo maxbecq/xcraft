@@ -59,7 +59,7 @@ describe('équilibreur 12/12, Isdaris', () => {
     expect(knownDouble(w, copy, 1, false)).toBe(false);
   });
 
-  it('Silence des ions: within it nothing that costs energy, allies and enemies; free powers go on', () => {
+  it('Silence des ions blocks own-energy casts at either end for allies and enemies', () => {
     const w = isd();
     const zone = at(40, 60);
     w.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: w.tick + ticks(10) });
@@ -67,7 +67,12 @@ describe('équilibreur 12/12, Isdaris', () => {
     const inside = Object.assign(w.spawn('druide', 0, ...at(41, 60)), { mana: 1 << 30 });
     const outside = Object.assign(w.spawn('druide', 1, ...at(52, 60)), { mana: 1 << 30 });
     expect(w.castAt(inside, 'concentration', inside.x + 3 * FP, inside.y)).toBe(false);
-    expect(w.castAt(outside, 'concentration', outside.x + 3 * FP, outside.y)).not.toBe(false);
+    w.step([{ player: 1, kind: 'ability', ids: [outside.id], name: 'concentration', x: zone[0], y: zone[1] }]);
+    expect(w.events).toContainEqual({ player: 1, kind: 'error', text: 'Silence des ions : impossible ici.' });
+    expect(outside.order?.kind).not.toBe('cast');
+    expect(outside.mana).toBe(1 << 30);
+    expect(w.castAt(outside, 'concentration', zone[0], zone[1])).toBe(false);
+    expect(w.castAt(outside, 'concentration', outside.x + 3 * FP, outside.y)).toBe(true);
     // A Porte-disques' Téléportation (a cooldown only): it goes.
     w.spawn('nanoassembleur', 0, 20 * FP, 20 * FP).exts.push('assembleur');
     const disc = w.spawn('discobole', 1, ...at(42, 61));
@@ -97,7 +102,7 @@ describe('équilibreur 12/12, Isdaris', () => {
     w.step([{ player: 0, kind: 'ability', ids: [trone.id], name: 'murenergie', x: trone.x + 6 * FP, y: trone.y }]);
     expect(w.walls.some((m) => !m.field)).toBe(true);
   });
-  it("Silence des ions: nor the Bourdon's mine paid by its side, nor Odin's Retour; a caster outside it is picked first (Codex 13/12)", () => {
+  it("Silence des ions allows reserve-paid powers and selects an eligible caster", () => {
     const w = createMatch(['humains', 'dieux']);
     for (const p of w.players) p.minerals = p.energy = 99999;
     const zone = at(40, 60);
@@ -105,8 +110,8 @@ describe('équilibreur 12/12, Isdaris', () => {
     const bourdon = w.spawn('bourdon', 0, ...at(41, 60));
     const energy = w.players[0].energy;
     w.cast(bourdon, 'minealchimique');
-    expect(w.players[0].energy).toBe(energy);
-    expect([...w.entities.values()].some((e) => e.type === 'minealchimique')).toBe(false);
+    expect(w.players[0].energy).toBeLessThan(energy);
+    expect([...w.entities.values()].some((e) => e.type === 'minealchimique')).toBe(true);
     w.spawn('asgaard', 1, ...at(80, 80));
     const odin = Object.assign(w.spawn('odin', 1, ...at(42, 60)), { mana: toFp(50) });
     w.cast(odin, 'retourasgaard');
@@ -121,7 +126,7 @@ describe('équilibreur 12/12, Isdaris', () => {
     i.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: i.tick + ticks(10) });
     const near = Object.assign(i.spawn('druide', 0, ...at(41, 60)), { mana: 1 << 30 });
     const far = Object.assign(i.spawn('druide', 0, ...at(50, 60)), { mana: 1 << 30 });
-    i.step([{ player: 0, kind: 'ability', ids: [near.id, far.id], name: 'concentration', x: at(44, 60)[0], y: at(44, 60)[1] }]);
+    i.step([{ player: 0, kind: 'ability', ids: [near.id, far.id], name: 'concentration', x: at(47, 60)[0], y: at(47, 60)[1] }]);
     expect(near.order).toBeNull();
     expect(far.order?.kind ?? (far.mana < 1 << 30 ? 'cast' : '')).toBe('cast');
   });
