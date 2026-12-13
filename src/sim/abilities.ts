@@ -103,7 +103,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.autoRaise = !e.autoRaise;
     return;
   }
-  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.silenced(e.x, e.y)) return;
+  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab)) return;
   const around = (r: number, test: (t: Entity) => boolean) => [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(r) && test(t));
   if (name === 'cone') {
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
@@ -361,7 +361,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  if (this.silenced(e.x, e.y) || e.illusion) return false;
+  if (this.hushed(e, ab) || e.illusion) return false;
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
     if (name === 'jormungand' && banned(this, e.owner, 'jormungandr')) {
@@ -431,8 +431,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     copy.illusion = true;
     copy.illusionSight = { radius: this.baseSight(t) + this.sightBonus(t), high: t.illusionSight?.high ?? soars(t) };
     copy.blind = t.blind;
-    // Équilibreur 11/12: as hurt as the original when it is made, not whole.
-    [copy.maxHp, copy.hp] = [t.maxHp, t.hp];
+    // Équilibreur 12/12 (point 323, in place of 11/12's « as hurt as the original »): whole, all its hit points and
+    // shields, at the original's maximum (its upgrades).
+    [copy.maxHp, copy.hp, copy.maxShield, copy.shield] = [t.maxHp, t.maxHp, t.maxShield, t.maxShield];
   } else if (name === 'redeploiement') {
     // The floating Orbe plasma (équilibreur 26/11): to a spot of the zone, 17 s still and silent, there, 17 s more.
     if (e.muted > 0) return true;
@@ -969,9 +970,17 @@ export function hidden(this: World, e: Entity): boolean {
   return (!!(e.def as UnitDef).cloaked && !e.illusion) || e.camo > 0 || e.burrowed || this.shrouded.has(e.id) || !!(e.support & KIT.invisibilite) || (e.type === 'zespion' && !e.illusion && !!this.level(e.owner, 'invistemp'));
 }
 
-/** Inside a Silence des ions zone: no ability can be used there. */
+/** Inside a Silence des ions zone (what costs energy cannot be used there: hushed). */
 export function silenced(this: World, x: number, y: number): boolean {
   return this.silences.some((z) => z.until > this.tick && dist(z.x, z.y, x, y) <= z.r);
+}
+
+/**
+ * Silence des ions (équilibreur 12/12): from within its zone, allies as enemies, no power that costs energy (the
+ * caster's own, or its side's); the free ones, a cooldown only, go on.
+ */
+export function hushed(this: World, e: Entity, ab: AbilityDef): boolean {
+  return ((!!ab.mana && !!this.manaOf(e)) || (ab.energy ?? 0) > 0) && this.silenced(e.x, e.y);
 }
 
 /**

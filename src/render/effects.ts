@@ -88,10 +88,11 @@ const GRIPS: Record<string, [number, number, number]> = {
 };
 /** Drawn see-through (render/units.ts), as its side and an enemy detecting it see it: a Z socle under its invisibility
  * kit, an Assassin, a Double énergétique, a unit under a Manteau (or another veil), a phased unit. */
-/** A Double énergétique shows as one (its see-through body, its cast) to its own side and to spectators only:
- *  an opponent sees a unit like the one it copies (Adrien, 1B). */
+/** A Double énergétique shows as one (its see-through body, its cast) to its own side and to spectators, and to an
+ *  opponent while one of its detectors has it in range (équilibreur 12/12); otherwise an opponent sees a unit like the
+ *  one it copies (Adrien, 1B). */
 export function knownDouble(world: World, e: Entity, player: number, allSeeing: boolean): boolean {
-  return e.illusion && (allSeeing || !world.hostile(e.owner, player));
+  return e.illusion && (allSeeing || !world.hostile(e.owner, player) || !!world.detected?.[player]?.has(e.id));
 }
 
 export function seeThrough(e: Entity): boolean {

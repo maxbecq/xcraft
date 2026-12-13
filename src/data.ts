@@ -493,13 +493,13 @@ export const ABILITIES: Record<string, AbilityDef> = {
   disquetournoyant: { name: 'Disque tournoyant', effect: `Effet permanent : chaque attaque inflige ${BALANCE.abilities.disquetournoyant.damage} % de ses dégâts à tout ce qui se trouve à ${BALANCE.abilities.disquetournoyant.radius} cases autour de la cible, unités et bâtiments, alliés compris.`, hotkey: '', ...BALANCE.abilities.disquetournoyant } as AbilityDef,
   protection: { name: 'Bouclier protecteur', effect: `Effet permanent : les unités alliées à ${BALANCE.abilities.protection.radius} cases du drone (lui compris) subissent ${BALANCE.abilities.protection.damage} dégâts de moins par coup.`, hotkey: '', ...BALANCE.abilities.protection } as AbilityDef,
   dansesoldat: { name: 'Danse du soldat', effect: `Effet permanent : l'Assassin ne subit que ${BALANCE.rules.upgrades.danseDuSoldat} % des dégâts.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  voiledeflecteur: { name: 'Voile', effect: `Effet permanent : rend invisibles les unités alliées au sol à ${BALANCE.units.deflecteur.cloakAura} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  voiledeflecteur: { name: 'Voile', effect: `Effet permanent : rend invisibles les unités alliées, au sol comme en vol, à ${BALANCE.units.deflecteur.cloakAura} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurorbe: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.orbe.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   double: { name: 'Double énergétique', effect: 'Crée un leurre de l\'allié visé : mêmes points de vie, il fait semblant d\'attaquer mais n\'inflige aucun dégât et n\'a aucun de ses effets passifs (aura, détection, camouflage, régénération…).', hotkey: 'O', target: 'point', ...BALANCE.abilities.double },
   /** Druide (notice): a bolt of plasma on the enemy nearest the point. */
   deflagration: { name: 'Déflagration', effect: 'Un trait de plasma sur l\'ennemi visé.', hotkey: 'G', target: 'point', research: 'deflagration', ...BALANCE.abilities.deflagration },
   /** Druide (notice): no ability can be used inside the zone for a while. */
-  silence: { name: 'Silence des ions', effect: 'Plus aucune capacité ne peut être utilisée dans la zone, un moment.', hotkey: 'I', target: 'point', research: 'silence', ...BALANCE.abilities.silence },
+  silence: { name: 'Silence des ions', effect: "Un moment, plus aucune capacité coûtant de l'énergie n'est lancée dans la zone, alliés comme ennemis ; celles à simple recharge restent permises.", hotkey: 'I', target: 'point', research: 'silence', ...BALANCE.abilities.silence },
   /** Porte-disques, Chimère, Dragon (notice): a short-range teleport. */
   teleport: { name: 'Téléportation', effect: 'Une courte téléportation au point visé.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleport },
   /** Baliste plasma and Chasseur Discobole (équilibreur 01/12): once researched, a lasting zone round them, seen by all. */
@@ -793,7 +793,7 @@ const BASE: Record<string, object> = {
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
-  silence: isd('Silence des ions', 'I', "Les Druides empêchent l'usage des capacités dans une zone.", { laboratoire: 1 }),
+  silence: isd('Silence des ions', 'I', "Les Druides empêchent l'usage des capacités coûtant de l'énergie dans une zone.", { laboratoire: 1 }),
   archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}.`, { laboratoire: 1 }), // équilibreur 01/12
   assembleur: extension('Assembleur inférieur', 'A', 'Véhicules terrestres : Porte-disques, Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
   balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 0] }),

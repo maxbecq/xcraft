@@ -70,7 +70,7 @@ describe('a site cancelled gives back 75 % (équilibreur 11/12, as in SC2)', () 
 });
 
 describe('Double énergétique (équilibreur 11/12)', () => {
-  it('copies the hit points of the original, and seems to strike without dealing any damage', () => {
+  it('comes whole (12/12: in place of the original hit points of 11/12), and seems to strike without dealing any damage', () => {
     const w = new World(createMap());
     const d = w.spawn('druide', 0, ...at(40, 60));
     const ally = w.spawn('archer', 0, ...at(41, 60));
@@ -78,7 +78,7 @@ describe('Double énergétique (équilibreur 11/12)', () => {
     w.step([{ player: 0, kind: 'ability', ids: [d.id], name: 'double', x: ally.x, y: ally.y }]);
     const copy = [...w.entities.values()].find((e) => e.type === 'archer' && e.id !== ally.id)!;
     expect(copy.illusion).toBe(true);
-    expect(copy.hp).toBe(ally.hp);
+    expect(copy.hp).toBe(ally.maxHp);
     expect(copy.maxHp).toBe(ally.maxHp);
     w.remove(ally);
     w.remove(d);

@@ -486,6 +486,9 @@ export function apply(this: World, c: Command): void {
       for (const e of units) this.cast(e);
       const own = (b: Entity) => (b.def as BuildingDef).ability && b.abilityCd === 0;
       const b = named || buildings.find((b) => own(b) && unlocked(b, (b.def as BuildingDef).ability!)) || buildings.find(own);
+      // Silence des ions (équilibreur 12/12): a power that costs energy, not from within it; a free one (Mur d'énergie…) goes.
+      const power = b && ABILITIES[c.name ?? (b.def as BuildingDef).ability ?? ''];
+      if (b && power && this.hushed(b, power)) return void this.say(c.player, 'Silence des ions : impossible ici.');
       if (b && c.name === 'envol') return void this.takeOff(b);
       if (b && c.name === 'deraciner') return void this.uproot(b, c.name);
       if (b && c.name === 'redeploiement') return void (c.x !== undefined && c.y !== undefined && this.redeploy(b, c.x, c.y));
@@ -547,7 +550,6 @@ export function apply(this: World, c: Command): void {
       // A power with no energy cost (Envol, Redéploiement…) goes by its own path above, by name; unnamed, it is no
       // aimed power: nothing to pay (an energy of undefined would leave the player's at NaN, every price then paid).
       if (ab.energy === undefined) return;
-      if (this.silenced(b.x, b.y)) return void this.say(c.player, 'Silence des ions : impossible ici.');
       const need = this.needs(c.player, ab.research, b);
       if (need) return void this.say(c.player, need);
       if (this.players[c.player].energy < ab.energy!) return void this.say(c.player, "Pas assez d'énergie.");

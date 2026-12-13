@@ -785,13 +785,15 @@ export class World {
       }
     if (veils.length)
       for (const u of this.entities.values()) {
-        if (u.def.kind !== 'unit' || flies(u)) continue;
+        // Flyers too (équilibreur 12/12).
+        if (u.def.kind !== 'unit') continue;
         for (const [d, r] of veils) if (u.owner === d.owner && dist(u.x, u.y, d.x, d.y) <= r) this.shrouded.add(u.id);
       }
     // The detectors and their range, listed once (at the first hidden unit) rather than for each hidden unit.
     let detectors: [Entity, number][] | undefined;
     for (const e of this.entities.values()) {
-      if (!this.hidden(e)) continue;
+      // A Double énergétique too (équilibreur 12/12): a detector's side tells it from a real unit while it is in range.
+      if (!this.hidden(e) && !e.illusion) continue;
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
         const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : s.type === 'dirigeable' && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);

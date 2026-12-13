@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { knownDouble } from '../render/effects';
+import { FP, ticks, toFp } from './fixed';
+import { createMatch } from './setup';
+import type { World } from './world';
+
+// The balance designer's mail of 12/12 (point 323): the Déflecteur, the Double énergétique, the Silence des ions.
+const at = (tx: number, ty: number) => [tx * FP + FP / 2, ty * FP + FP / 2] as const;
+const run = (w: World, s: number) => {
+  for (let i = 0; i < ticks(s); i++) w.step([]);
+};
+const isd = () => {
+  const w = createMatch(['isdaris', 'isdaris']);
+  for (const p of w.players) p.minerals = p.energy = 99999;
+  return w;
+};
+
+describe('équilibreur 12/12, Isdaris', () => {
+  it('the Déflecteur hides the allied flyers round it too', () => {
+    const w = isd();
+    const def = w.spawn('deflecteur', 0, ...at(40, 60));
+    const flyer = w.spawn('chimere', 0, def.x + 2 * FP, def.y);
+    const walker = w.spawn('archer', 0, def.x - 2 * FP, def.y);
+    const far = w.spawn('chimere', 0, def.x + 12 * FP, def.y);
+    w.spawn('archer', 1, def.x + 4 * FP, def.y + 2 * FP);
+    w.spawn('archer', 1, far.x + 2 * FP, far.y);
+    run(w, 0.2);
+    expect(w.sees(1, flyer)).toBe(false);
+    expect(w.sees(1, walker)).toBe(false);
+    expect(w.sees(1, far)).toBe(true);
+  });
+
+  it('the Double énergétique comes whole, hit points and shields, at its original maximum', () => {
+    const w = isd();
+    const d = Object.assign(w.spawn('druide', 0, ...at(40, 60)), { mana: 1 << 30 });
+    const ally = w.spawn('archer', 0, ...at(41, 60));
+    [ally.hp, ally.shield] = [ally.maxHp - 20, 0];
+    w.step([{ player: 0, kind: 'ability', ids: [d.id], name: 'double', x: ally.x, y: ally.y }]);
+    const copy = [...w.entities.values()].find((e) => e.illusion)!;
+    expect(ally.maxShield).toBeGreaterThan(0);
+    expect([copy.hp, copy.maxHp, copy.shield, copy.maxShield]).toEqual([ally.maxHp, ally.maxHp, ally.maxShield, ally.maxShield]);
+  });
+
+  it('an enemy detector tells the Double from a real unit while it has it in range, no longer once it is out', () => {
+    const w = isd();
+    const d = Object.assign(w.spawn('druide', 0, ...at(40, 60)), { mana: 1 << 30 });
+    const ally = w.spawn('archer', 0, ...at(41, 60));
+    w.step([{ player: 0, kind: 'ability', ids: [d.id], name: 'double', x: ally.x, y: ally.y }]);
+    const copy = [...w.entities.values()].find((e) => e.illusion)!;
+    run(w, 0.25); // detection is looked at every 4 ticks
+    expect(knownDouble(w, copy, 1, false)).toBe(false);
+    const orbe = w.spawn('orbe', 1, copy.x + 5 * FP, copy.y);
+    run(w, 0.25);
+    expect(w.detected[1].has(copy.id)).toBe(true);
+    expect(knownDouble(w, copy, 1, false)).toBe(true);
+    expect(knownDouble(w, ally, 1, false)).toBe(false);
+    w.remove(orbe);
+    run(w, 0.25);
+    expect(knownDouble(w, copy, 1, false)).toBe(false);
+  });
+
+  it('Silence des ions: within it nothing that costs energy, allies and enemies; free powers go on', () => {
+    const w = isd();
+    const zone = at(40, 60);
+    w.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: w.tick + ticks(10) });
+    // A Druide's Concentration (75 energy): not from within, from outside yes.
+    const inside = Object.assign(w.spawn('druide', 0, ...at(41, 60)), { mana: 1 << 30 });
+    const outside = Object.assign(w.spawn('druide', 1, ...at(52, 60)), { mana: 1 << 30 });
+    expect(w.castAt(inside, 'concentration', inside.x + 3 * FP, inside.y)).toBe(false);
+    expect(w.castAt(outside, 'concentration', outside.x + 3 * FP, outside.y)).not.toBe(false);
+    // A Porte-disques' Téléportation (a cooldown only): it goes.
+    w.spawn('nanoassembleur', 0, 20 * FP, 20 * FP).exts.push('assembleur');
+    const disc = w.spawn('discobole', 1, ...at(42, 61));
+    w.step([{ player: 1, kind: 'ability', ids: [disc.id], name: 'teleport', x: disc.x + 4 * FP, y: disc.y }]);
+    run(w, 0.2);
+    expect(disc.x).toBeGreaterThan(at(44, 61)[0]);
+    // A Réserve psy gives no shield back from within; its energy kept.
+    const reserve = w.spawn('reservepsy', 0, ...at(38, 60));
+    const archer = w.spawn('archer', 0, ...at(37, 61));
+    archer.shield = 0;
+    const mana = reserve.mana;
+    w.rechargeShields(reserve);
+    expect([archer.shield, reserve.mana]).toEqual([0, mana]);
+    // A healer heals nothing from within (its energy paid heal).
+    const hm = createMatch(['humains', 'humains']);
+    hm.silences.push({ x: zone[0], y: zone[1], r: toFp(6), until: hm.tick + ticks(10) });
+    const healer = hm.spawn('soigneur', 0, ...at(41, 60));
+    healer.mana = toFp(50);
+    expect(hm.mends(healer)).toBe(false);
+    expect(healer.mana).toBe(toFp(50));
+    const away = hm.spawn('soigneur', 0, ...at(52, 60));
+    away.mana = toFp(50);
+    expect(hm.mends(away)).toBe(true);
+    // A Trône's Mur d'énergie (free): raised from within.
+    const trone = w.spawn('trone', 0, ...at(43, 63));
+    trone.exts.push('concentrateur');
+    w.step([{ player: 0, kind: 'ability', ids: [trone.id], name: 'murenergie', x: trone.x + 6 * FP, y: trone.y }]);
+    expect(w.walls.some((m) => !m.field)).toBe(true);
+  });
+});
