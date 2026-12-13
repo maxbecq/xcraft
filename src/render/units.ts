@@ -384,6 +384,8 @@ const RING_STEEL = new MeshStandardMaterial({ color: 0x55504a, metalness: 0.7, r
 const MELEE = new Set(['zw_dechiqueteur']);
 /** A building's Déchiqueteur: the rotor round its body (mount). */
 const RING_ROTOR = 'zw_dechiqueteur_anneau';
+/** The walker Déchiqueteur's blade at full speed, rad/s; it spins up and down at this rate per second (about 1 s each way). */
+const SAW_SPIN = 18;
 /** The Déchiqueteur's saw on a walker: its radius as modelled (module units), and how much larger it is drawn. */
 const SAW_RADIUS = 0.14;
 const SAW_GROWTH = 2;
@@ -4554,7 +4556,12 @@ export class EntityRenderer {
     // A shredder holds its saw up and lowers it to the ground in front to cut, spinning hard.
     const reach = v.weapon?.reach;
     if (v.weapon?.arm) ease(v.weapon.arm, 'x', reach === undefined ? (fighting ? 0.3 : -0.45) : reach - (fighting ? 0 : 0.35), 0.12);
-    if (v.weapon?.saw) v.weapon.saw.rotation.x += dt * (fighting ? 18 : 3);
+    if (v.weapon?.saw) {
+      // The blade's inertia: about 1 s to reach full speed when the fight starts, 1 s to wind down to a stop after.
+      const w = v.weapon, target = fighting ? SAW_SPIN : 0;
+      w.spin = (w.spin ?? 0) + Math.sign(target - (w.spin ?? 0)) * Math.min(Math.abs(target - (w.spin ?? 0)), SAW_SPIN * dt);
+      w.saw!.rotation.x += dt * w.spin;
+    }
     const step = moving ? Math.sin(phase) : 0;
     ease(v.limbs.legL, 'x', step * 0.75);
     ease(v.limbs.legR, 'x', -step * 0.75);
