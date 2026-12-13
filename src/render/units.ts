@@ -3491,9 +3491,8 @@ export class EntityRenderer {
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
-      // A unit the Laser lourd's sweep crosses flashes when its blade reaches it, not on the tick its damage is dealt (the
-      // user 13/12: « il retarde le flash »): render/effects.ts tells how long after.
-      const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;
+      // The Laser lourd's sweep flashes a unit or building when the blade reaches it (render/effects.ts).
+      const hit = (e.def.kind === 'unit' || FLASH_LATER.has(e.id)) && v.hp !== undefined && hp < v.hp;
       const later = hit ? FLASH_LATER.get(e.id) : undefined;
       if (later !== undefined) {
         FLASH_LATER.delete(e.id);

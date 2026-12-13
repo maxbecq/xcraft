@@ -192,6 +192,36 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     expect(w.shots.at(-1)).toMatchObject({ air2: true, beamImpacts: [{ x: clear.x, y: clear.y, air: false }] });
   });
 
+  it('hits allied and enemy buildings once at half power, ray by ray (point 351)', () => {
+    for (const mirrored of [false, true]) {
+      const w = zMatch();
+      const shooter = w.spawn('quadripode', 0, 40 * FP, 40 * FP);
+      shooter.kit = 'laserlourd';
+      const row = (y: number, size: number) => mirrored ? 80 - y - size : y;
+      const tower = (owner: number, x: number, y: number) => w.spawn('tour', owner, x * FP, row(y, 2) * FP);
+      const target = tower(1, 44, 39);
+      const ally = tower(0, 43, 42);
+      const enemy = tower(1, 43, 36);
+      const blocked = w.spawn('modbalise', 1, 44 * FP, row(41, 1) * FP);
+      w.forbid(1, [row(41, 1) * w.grid.width + 43], ticks(10));
+      w.index();
+
+      expect(w.walled(shooter.x, shooter.y, blocked.x, blocked.y)).toBeDefined();
+      w.strike(shooter, target);
+
+      const damage = [target, ally, enemy, blocked].map((e) => e.maxHp + e.maxShield - e.hp - e.shield);
+      expect(damage).toEqual([67, 34, 34, 0]);
+      expect(w.shots.at(-1)?.beamImpacts).toEqual(
+        [ally, enemy].map(({ x, y, id }) => ({ x, y, id, air: false })),
+      );
+      w.walls[0].left = 1;
+      w.step([]);
+      shooter.cooldown = 0;
+      w.strike(shooter, target);
+      expect(w.shots.at(-1)?.beamImpacts).toContainEqual({ x: blocked.x, y: blocked.y, id: blocked.id, air: false });
+    }
+  });
+
   it('hits indexed candidates in id order and hits a refiled unit only once', () => {
     const w = zMatch();
     const [x, y] = [39.5 * FP, 40 * FP];
@@ -250,7 +280,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     expect(targetHp - target.hp).toBe(54); // 77 damage against structures, less the Conseil's armour.
     expect(atRange.maxHp - atRange.hp).toBe(29); // Its body's inner edge touches the 5.75-tile arc exactly.
     expect(atTargetRadius.hp).toBe(atTargetRadius.maxHp);
-    expect(building.hp).toBe(buildingHp);
+    expect(buildingHp - building.hp).toBe(37); // Half of 77, less the Tour's armour.
     expect(resource.lastHit).toBe(resourceHit);
     expect(w.shots.at(-1)).toMatchObject({ id: tower.id, beamSweep: 5.75 * FP });
 

@@ -790,17 +790,17 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   const hp0 = Math.max(0, t.hp);
   // The Walkyrie's Pourfendeuse (équilibreur 05/12): the armour of what she strikes counts for nothing, gods' too, not buildings'.
   const dealt = this.hurt(t, damage, undefined, e.type === 'walkyrie' && t.def.kind === 'unit');
-  // Z Laser lourd (point 324): two sweeps from the target, half a blow against each unit they cross.
+  // Z Laser lourd (points 324, 351): half a blow against each unit or building the two sweeps cross.
   const beamSweep = e.kit === 'laserlourd' ? Math.min(dist(e.x, e.y, t.x, t.y), toFp(a.range)) : undefined;
   let beamImpacts: Shot['beamImpacts'];
   if (beamSweep) {
     beamImpacts = [];
     const dx = t.x - e.x;
     const dy = t.y - e.y;
-    // around includes the body's edge and a tick's movement. A teleported unit may be filed twice.
+    // around includes the body's edge and a tick's movement. A teleported target may be filed twice.
     const candidates = [...new Set(this.around(e.x, e.y, beamSweep))].sort((a, b) => a.id - b.id);
     for (const o of candidates) {
-      if (o === e || o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || !hits(a, o)) continue;
+      if (o === e || o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !hits(a, o)) continue;
       if (!touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius) || this.walled(e.x, e.y, o.x, o.y)) continue;
       beamImpacts.push({ x: o.x, y: o.y, air: flies(o), id: o.id });
       this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
