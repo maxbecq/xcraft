@@ -779,7 +779,7 @@ export class AI {
         promisedEnergy += cost.energy;
       }
     }
-    const supply = w.supply(this.player);
+    const supply = queuedSupply(w, this.player);
     // Armed flyers only: one unarmed scout seen once (an Isdaris Espion, a Corbeau, a Z Espion) turned the AI to
     // anti-air units and weapons for the rest of the game.
     const flyersSeen = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && flies(e) && !!w.fightsWith(e) && w.sees(this.player, e)).length;
@@ -792,10 +792,7 @@ export class AI {
     const minute = w.tick / ticks(60);
     // An enemy building that trains invisible units (SC2's detection dangers), or one of them seen: not the faction alone.
     const enemyCloaks = this.doctrine === LEGACY ? w.players.some((o) => w.hostile(o.id, this.player) && FACTIONS[o.faction].army.some(([t]) => (DEFS[t] as UnitDef).cloaked)) : [...w.entities.values()].some((e) => w.hostile(e.owner, this.player) && ((e.def.kind === 'building' && e.buildLeft === 0 && !!(e.def as BuildingDef).trains?.some((t) => (DEFS[t] as UnitDef | undefined)?.cloaked)) || ((e.def as UnitDef).cloaked && w.sees(this.player, e))));
-    // Units paid for and waiting in a queue, not yet counted in the supply (point 361): kept out of the room as before.
-    let waiting = 0;
-    for (const e of mine) if (e.def.kind !== 'resource') e.queue.forEach((t, i) => void ((i > 1 || (i === 0 && e.stalled) || (i === 1 && !e.trainLeft2)) && (waiting += w.supplyOf(this.player, t))));
-    const free = supply.max - supply.used - waiting;
+    const free = supply.max - supply.used;
     const rally = this.rallyPoint(home);
     const out: Command[] = [];
     return { w, f, p, mine, home, serfs, builders, gods, raiders, hunters, army, buildings, count, supply, minute, antiAir, enemyCloaks, free, rally, out, minerals, energy: p.energy - promisedEnergy };
@@ -3462,7 +3459,7 @@ export class AI {
     // A Dieux god summons units too, and the Porte the gods.
     const trainable = (t: string) => ready.some((e) => (e.type === f.workerFrom && t === f.worker) || (e.def.kind === 'unit' && !!(e.def as UnitDef).trains?.includes(t))) || ready.some((b) => b.def.kind === 'building' && ((b.def as BuildingDef).trains?.includes(t) || (b.def as BuildingDef).addons?.some((a) => pays((DEFS[a] as BuildingDef).cost) && (DEFS[a] as BuildingDef).trains?.includes(t) && w.addonsOf(b) < BALANCE.rules.z.podAddons && !!w.addonSpot(b, a))));
     // With room for it in supply (a Plate-forme alone gives none).
-    const sup = w.supply(this.player);
+    const sup = queuedSupply(w, this.player);
     const cannotPay = [f.worker, ...f.army.map(([t]) => t), ...(f.gods ?? [])].every((t) => !(pays((DEFS[t] as UnitDef).cost) && trainable(t) && sup.max - sup.used >= (DEFS[t] as UnitDef).supply));
     const beaten =
       cannotPay &&
@@ -4092,7 +4089,7 @@ export class AI {
     // fields or not.
     const f = this.faction;
     const w = this.world;
-    const supply = w.supply(this.player);
+    const supply = queuedSupply(w, this.player);
     // Supply under construction is supply to come.
     // A site that rises by itself, that is (no worker is left to raise a Grenier or a Branche).
     const short = minerals < (DEFS[f.worker] as UnitDef).cost.minerals || (supply.used >= supply.max && !buildings.some((b) => kin(b, f.supply) && b.buildLeft > 0 && ((b.def as BuildingDef).warp || (b.def as BuildingDef).absorbs)));
@@ -4355,3 +4352,14 @@ export class AI {
   }
 }
 
+/**
+ * The supply as the AI weighs it: with the units paid for and waiting in a queue, which the simulation no longer counts
+ * till they start (point 361), so its room, its supply buildings and its last wave come as they did before the rule.
+ */
+function queuedSupply(w: World, player: number): { used: number; max: number } {
+  const s = w.supply(player);
+  let used = s.used;
+  for (const e of w.entities.values())
+    if (e.owner === player && e.def.kind !== 'resource') e.queue.forEach((t, i) => void ((i > 1 || (i === 0 && e.stalled) || (i === 1 && !e.trainLeft2)) && (used += w.supplyOf(player, t))));
+  return { used, max: s.max };
+}
