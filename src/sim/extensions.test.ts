@@ -114,6 +114,23 @@ describe('Isdaris extensions, one building each', () => {
     expect(w.supply(0).used).toBeLessThanOrEqual(w.supply(0).max);
   });
 
+  it('a Cuve génétique\'s twin is not refused for the next Créature in the queue, not yet begun (point 361)', () => {
+    const { w, a } = setup();
+    a.exts.push('cuvegenetique');
+    const s = w.supply(0);
+    const one = (DEFS.creature as UnitDef).supply;
+    // Room for two Créatures: the first and its twin.
+    for (let i = 0; i < s.max - s.used - 2 * one; i++) w.spawn('creature', 0, 40 * FP, 40 * FP);
+    const before = of(w, 'creature').length;
+    w.step([{ player: 0, kind: 'train', ids: [a.id], type: 'creature' }]);
+    w.step([{ player: 0, kind: 'train', ids: [a.id], type: 'creature' }]);
+    step(w, w.trainTime(a, 'creature') + 1);
+    expect(of(w, 'creature').length - before).toBe(2);
+    expect(a.queue).toEqual(['creature']);
+    expect(a.stalled).toBe(true);
+    expect(w.supply(0).used).toBe(w.supply(0).max);
+  });
+
   it('the AI, rich, puts a Laboratoire on its second Portail too (the Druide is the Portail\'s own)', () => {
     const { w, a, b } = setup();
     a.exts.push('laboratoire');

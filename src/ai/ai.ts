@@ -792,7 +792,10 @@ export class AI {
     const minute = w.tick / ticks(60);
     // An enemy building that trains invisible units (SC2's detection dangers), or one of them seen: not the faction alone.
     const enemyCloaks = this.doctrine === LEGACY ? w.players.some((o) => w.hostile(o.id, this.player) && FACTIONS[o.faction].army.some(([t]) => (DEFS[t] as UnitDef).cloaked)) : [...w.entities.values()].some((e) => w.hostile(e.owner, this.player) && ((e.def.kind === 'building' && e.buildLeft === 0 && !!(e.def as BuildingDef).trains?.some((t) => (DEFS[t] as UnitDef | undefined)?.cloaked)) || ((e.def as UnitDef).cloaked && w.sees(this.player, e))));
-    const free = supply.max - supply.used;
+    // Units paid for and waiting in a queue, not yet counted in the supply (point 361): kept out of the room as before.
+    let waiting = 0;
+    for (const e of mine) if (e.def.kind !== 'resource') e.queue.forEach((t, i) => void ((i > 1 || (i === 0 && e.stalled) || (i === 1 && !e.trainLeft2)) && (waiting += w.supplyOf(this.player, t))));
+    const free = supply.max - supply.used - waiting;
     const rally = this.rallyPoint(home);
     const out: Command[] = [];
     return { w, f, p, mine, home, serfs, builders, gods, raiders, hunters, army, buildings, count, supply, minute, antiAir, enemyCloaks, free, rally, out, minerals, energy: p.energy - promisedEnergy };
@@ -3466,7 +3469,7 @@ export class AI {
       // A headquarters' site rising (by itself or with a worker left to raise it) is hope too: the economy restarts once
       // it stands.
       // An armed unit (an Espion alone does nothing a last stand could order).
-      !mine.some((e) => (e.def.kind === 'unit' && !(e.def as UnitDef).worker && e.type !== f.builder && !!w.fightsWith(e)) || (e.def.kind !== 'resource' && e.queue.length > 0) || (kin(e, f.hq) && e.buildLeft > 0 && (!!(e.def as BuildingDef).absorbs || !!(e.def as BuildingDef).warp || mine.some((u) => u.type === f.worker))));
+      !mine.some((e) => (e.def.kind === 'unit' && !(e.def as UnitDef).worker && e.type !== f.builder && !!w.fightsWith(e)) || (e.def.kind !== 'resource' && e.queue.length > 0 && !e.stalled) || (kin(e, f.hq) && e.buildLeft > 0 && (!!(e.def as BuildingDef).absorbs || !!(e.def as BuildingDef).warp || mine.some((u) => u.type === f.worker))));
     const h = this.hopeless;
     if (!beaten) this.hopeless = null;
     else if (!h || p.minerals > h.minerals || (market && p.energy > h.energy)) this.hopeless = { since: w.tick, minerals: p.minerals, energy: p.energy };
@@ -4107,7 +4110,8 @@ export class AI {
     // Units in a queue, paid already, are on their way too. What can still be bought is judged on this turn's budget
     // (the worker's price kept is not for them).
     const army = this.faction.army.map(([t]) => t);
-    if (ctx.buildings.some((b) => b.queue.some((t) => army.includes(t))) || ctx.out.some((c) => c.kind === 'train' && army.includes(c.type))) return true;
+    // Not those waiting for room in the supply that will not come (point 361).
+    if (ctx.buildings.some((b) => !b.stalled && b.queue.some((t) => army.includes(t))) || ctx.out.some((c) => c.kind === 'train' && army.includes(c.type))) return true;
     // The same budget the production buildings spend from (the minerals kept for the Psycho-assembleur's units held
     // every Portail, and the last units waited for ever).
     const budget = ctx.minerals - ctx.keep - ctx.gatewaysKeep - ctx.zKeep;

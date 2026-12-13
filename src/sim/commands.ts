@@ -312,8 +312,7 @@ export function apply(this: World, c: Command): void {
         if (c.weapon && (!kit || !unit.weapons?.includes(c.weapon))) return;
         const need = this.needs(c.player, kit?.research);
         if (need) return void this.say(c.player, need);
-        const s = this.supply(c.player);
-        if (s.used + unit.supply > s.max) return void this.say(c.player, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[c.player].faction]}.`);
+        if (!this.roomFor(c.player, c.type)) return void this.say(c.player, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[c.player].faction]}.`);
         if (!this.pay(c.player, { cost: withKit(unit, c.weapon) })) return;
         this.enqueue(b, c.type, c.weapon);
         return; // one building per command, like SC
@@ -371,6 +370,7 @@ export function apply(this: World, c: Command): void {
           else if (b.queue.length) b.trainLeft = Math.max(b.trainLeft, 1);
           // The Miniportail's second line loses what it was making.
           if (i === 1) b.trainLeft2 = 0;
+          if (!b.queue.length) b.stalled = false;
         }
       }
       return;
