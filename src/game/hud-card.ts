@@ -12,6 +12,8 @@ import { lacking, lockWord, zConsole } from './hud-z';
 import { techTree, type TreeNode } from './techtree';
 
 /** Spells shown by a painted picture of their effect (public/icons/sort-<spell>.png, 13/12). */
+/** The Humains' painted spells (the others still wear their ivory silhouette). */
+const HUMAINS_SPELL_PICTURE = new Set(['peauderoc']);
 const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie']);
 /** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
 const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant' };
@@ -612,6 +614,7 @@ function onlyOwn(h: Hud): boolean {
 export function picture(h: Hud, b: Button): string {
   const key = (b.ability ?? b.type ?? '').replace(/\d+$/, '');
   const glyph = GLYPHS[key];
+  if (!b.icon && !b.weapon && !b.cmd && HUMAINS_SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'humains') return img(`sort-${key}`, '');
   // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
   if (!b.icon && !b.weapon && !b.cmd && (key in HUMAINS_GLYPHS || DRAWN_MORE.has(key)) && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
   if (!b.icon && !b.weapon && !b.cmd && SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'dieux') return img(`sort-${key}`, '');
