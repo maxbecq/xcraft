@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS, FACTIONS, type Faction, type UnitDef } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import type { Entity, World } from '../sim/world';
+import type { Command, Entity, World } from '../sim/world';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
@@ -12,7 +12,7 @@ const { buttonsFor } = await import('./hud-card');
 type Card = { key: string; label: string }[];
 
 /** The command card the HUD shows for this selection (its buttons as buttonsFor lists them), with these menus open. */
-function card(w: World, selected: Entity[], menus: Record<string, unknown> = {}): Card {
+function card(w: World, selected: Entity[], menus: Record<string, unknown> = {}) {
   const hud = Object.assign(Object.create(Hud.prototype), {
     world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu: false, placing: null, targeting: false,
     weaponMenu: null, issue: () => {}, ...menus,
@@ -32,6 +32,28 @@ const twice = (c: Card) => {
 };
 
 describe('command cards', () => {
+  it('dispatches production across selected base and upgraded buildings', () => {
+    const cases = [
+      ['humains', 'caserne', 'casernevolante', 'auxiliaire'],
+      ['z', 'intelligence', 'supreme', 'drone'],
+    ] as const;
+    for (const [faction, base, upgraded, unit] of cases) {
+      for (const activeType of [base, upgraded]) {
+        const w = createMatch([faction, 'humains']);
+        w.players[0].minerals = 9999;
+        const a = w.spawn(base, 0, 40 * FP, 60 * FP);
+        const b = w.spawn(upgraded, 0, 48 * FP, 60 * FP);
+        const issue = (command: Command) => w.step([command]);
+        const button = card(w, [a, b], { activeType, issue }).find((item) => item.icon === unit)!;
+        expect(button.reason).toBeUndefined();
+        button.action();
+        expect(a.queue.length + b.queue.length).toBe(1);
+        button.action();
+        expect([a.queue, b.queue]).toEqual([[unit], [unit]]);
+      }
+    }
+  });
+
   it('no card shows two buttons on the same key, in any faction', () => {
     const clashes: string[] = [];
     for (const f of Object.keys(FACTIONS) as Faction[]) {

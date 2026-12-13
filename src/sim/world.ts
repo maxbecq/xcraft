@@ -20,6 +20,13 @@ const MORPHED_FROM: Record<string, string> = Object.fromEntries(
 );
 // The floating Orbe plasma is still an Orbe plasma in the tree (équilibreur 26/11).
 MORPHED_FROM.orbemob = 'orbe';
+
+/** The original form shared by buildings in a production selection (point 356). */
+export function baseBuildingType(type: string): string {
+  while (MORPHED_FROM[type]) type = MORPHED_FROM[type];
+  return type;
+}
+
 /** `oid`: the order's number among its unit's, given by the simulation as it is set or queued (setOrder): `unqueue` names it. */
 export type Order = (
   /** `via`, `out` (équilibreur 05/12): through two linked Portails, in by the first, out by the second (setOrder). */

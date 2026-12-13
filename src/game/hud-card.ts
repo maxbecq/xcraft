@@ -1,7 +1,7 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { type Command, cdOf, type Entity, type World } from '../sim/world';
+import { baseBuildingType, type Command, cdOf, type Entity, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import { HUMAINS_GLYPHS } from './glyphs-camps';
@@ -295,8 +295,10 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   if (!b || b.def.kind !== 'building') return [];
   const same = own.filter((o) => o.type === b.type);
   if (b.buildLeft > 0) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [b.id] }) }];
-  // Queue in the least busy of the selected buildings.
-  const order = [...same].sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
+  // Unit production goes to the least busy of the selected buildings of this base form.
+  const base = baseBuildingType(b.type);
+  const producers = own.filter((o) => o.def.kind === 'building' && o.buildLeft === 0 && baseBuildingType(o.type) === base);
+  const order = producers.map((o) => o.id);
   // Z: a socle's weapon is picked before it is queued, for good; the machine gun comes free.
   // It drops down under the socle's button (the card stays), so the second step shows as one.
   if (h.weaponMenu && !b.def.trains?.includes(h.weaponMenu)) h.weaponMenu = null;
@@ -318,18 +320,18 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     ];
   }
   // What one of the selected buildings may make: its own Isdaris extensions count (a Druide needs a Laboratoire on that Portail).
-  const lackAt = (t: string) => {
+  const lackAt = (t: string, candidates = same) => {
     // Once for the side; building by building only when it needs an extension of this building type's own.
     const all = h.world.lacks(h.player, t, built(h));
-    const local = Object.keys((DEFS[t] as UnitDef | UpgradeDef).requires ?? {}).some((r) => (DEFS[r] as UpgradeDef).host === b.type);
+    const local = Object.keys((DEFS[t] as UnitDef | UpgradeDef).requires ?? {}).some((r) => candidates.some((o) => (DEFS[r] as UpgradeDef).host === o.type));
     if (all || !local) return all;
-    const why = same.map((o) => h.world.lacks(h.player, t, built(h), o));
+    const why = candidates.map((o) => h.world.lacks(h.player, t, built(h), o));
     return why.includes('') ? '' : why[0];
   };
   const list: Button[] = (b.def.trains ?? []).map((t) => {
     const d = DEFS[t] as UnitDef;
     const action = d.weapons ? () => (h.weaponMenu = t) : () => cmd({ kind: 'train', ids: order, type: t });
-    return { label: d.name, icon: t, key: d.hotkey, cost: d.cost, reason: lackAt(t) || undefined, action };
+    return { label: d.name, icon: t, key: d.hotkey, cost: d.cost, reason: lackAt(t, producers.filter((o) => (o.def as BuildingDef).trains?.includes(t))) || undefined, action };
   });
   // Isdaris Obélisque (fiche 2010, mod): its buildings, materialised from it.
   if ((b.def as BuildingDef).builds && b.owner === h.player) {
