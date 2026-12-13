@@ -160,16 +160,6 @@ export function buttonsFor(h: Hud): Button[] {
         const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || (resting ? MAT_RESTING : undefined), recharge, dial: restDial, action: () => (h.placing = t) };
       });
-    // The experimental interface: what the builders picked make (Gaïa's Esprit) in their tree too, one click from it,
-    // in the least busy of them (the user's remark of 05/12).
-    if (h.alt) {
-      const makers = h.workers().filter((w) => w.def.kind === 'unit' && (w.def as UnitDef).trains?.length);
-      for (const t of new Set(makers.flatMap((w) => (w.def as UnitDef).trains!))) {
-        const d = DEFS[t] as UnitDef;
-        const order = makers.filter((w) => (w.def as UnitDef).trains!.includes(t)).sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
-        tree.push({ label: d.name, icon: t, key: d.hotkey, cost: d.cost, seconds: d.buildTime, reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }) });
-      }
-    }
     // « Autres commandes » (the user's remark on 0.9.212: « Retour » said nothing of where it went): the worker's orders.
     // The touch interface's full screen tree closes on « Fermer », back to the worker's sheet.
     if (!obelisks) return [...tree, { label: h.mobile ? 'Fermer' : 'Autres commandes', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
@@ -193,6 +183,16 @@ export function buttonsFor(h: Hud): Button[] {
       list.push({ label: 'Maintenir', cmd: 'maintenir', key: 'H', action: () => cmd({ kind: 'hold', ids }) });
       list.push({ label: 'Patrouille', cmd: 'patrouiller', key: 'P', action: () => h.setTargeting(true, false, 'patrol') });
     }
+    // Dieux: the gods summon their troops (in the least busy of the selected ones that can).
+    const summons: Button[] = [];
+    for (const t of new Set(units.flatMap((u) => (u.def as UnitDef).trains ?? []))) {
+      const d = DEFS[t] as UnitDef;
+      const order = units.filter((u) => (u.def as UnitDef).trains?.includes(t)).sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
+      const lvl = h.world.entities.get(order[0])?.lvl ?? 1;
+      summons.push({ label: d.name, icon: t, key: d.hotkey, cost: d.cost, seconds: Math.round(d.buildTime / lvl), reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }) });
+    }
+    // Gaïa: her Esprit, one of the most used keys of a start, comes right after the basic commands, before Construire (the user, 13/12).
+    if (h.workers().length) list.push(...summons);
     // The alternative interface: a plain move too, aimed as Attaquer (the user's remark on 0.9.212: no way to move from
     // the card). M as in SC2, unless an ability of the selection has it (Choc mental, Manteau…): then no key.
     if (h.alt && all.some((u) => (u.def as UnitDef).speed > 0)) list.unshift({ label: 'Bouger', cmd: 'bouger', key: 'M', action: () => h.setTargeting(true, false, 'move') });
@@ -252,13 +252,7 @@ export function buttonsFor(h: Hud): Button[] {
       const reason = h.world.level(h.player, `r${u.type}`) <= u.tier ? `Requiert : ${research.name}` : undefined;
       list.push({ label: `Évoluer en T${u.tier + 1}`, cmd: 'evoluer', key: 'E', cost: next.cost, reason, action: () => cmd({ kind: 'evolve', ids: evolvers.filter((o) => o.tier === u.tier).map((o) => o.id) }) });
     }
-    // Dieux: the gods summon their troops (in the least busy of the selected ones that can).
-    for (const t of new Set(units.flatMap((u) => (u.def as UnitDef).trains ?? []))) {
-      const d = DEFS[t] as UnitDef;
-      const order = units.filter((u) => (u.def as UnitDef).trains?.includes(t)).sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
-      const lvl = h.world.entities.get(order[0])?.lvl ?? 1;
-      list.push({ label: d.name, icon: t, key: d.hotkey, cost: d.cost, seconds: Math.round(d.buildTime / lvl), reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }) });
-    }
+    if (!h.workers().length) list.push(...summons);
     // Dieux: the next level of a selected god, bought at the god (the lowest-levelled first).
     const gods = units.filter((u) => (u.def as UnitDef).levels && !u.queue.includes('niveau')).sort((x, y) => x.lvl - y.lvl);
     const g = gods.find((u) => u.lvl < (u.def as UnitDef).levels!.hp.length);

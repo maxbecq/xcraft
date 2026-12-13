@@ -11,8 +11,8 @@ import { techTree } from './techtree';
 const { Hud } = await import('./hud');
 const { buttonsFor, gridWidth, makesUnit, pressButton } = await import('./hud-card');
 
-const hud = (w: World, selected: Entity[], alt: boolean, issued: Command[] = []) =>
-  Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu: 'basic', placing: null, targeting: false, weaponMenu: null, issue: (c: Command) => issued.push(c), alt }) as InstanceType<typeof Hud>;
+const hud = (w: World, selected: Entity[], alt: boolean, issued: Command[] = [], buildMenu: string | false = 'basic') =>
+  Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: (c: Command) => issued.push(c), alt }) as InstanceType<typeof Hud>;
 
 // The user's remarks of 05/12 on the Dieux' build menu in the experimental interface.
 describe('Menu de construction des Dieux (gameplay expérimental)', () => {
@@ -24,34 +24,40 @@ describe('Menu de construction des Dieux (gameplay expérimental)', () => {
     for (const f of ['humains', 'isdaris', 'z'] as const) expect(gridWidth(desk(f)), f).toBe(0);
   });
 
-  it('l’Esprit dans le menu de Gaïa, avec son coût et sa touche, produit d’un clic par la moins occupée', () => {
+  it('l’Esprit est dans le panneau de Gaïa, juste après les commandes de base, avec son coût et sa touche ; plus dans son arbre', () => {
     const w = createMatch(['dieux', 'humains']);
     const gaias = [0, 1].map((k) => w.spawn('gaia', 0, (30 + 8 * k) * FP, 30 * FP));
     gaias[0].queue.push('esprit', 'esprit');
-    const issued: Command[] = [];
-    const esprit = buttonsFor(hud(w, gaias, true, issued)).find((b) => b.icon === 'esprit')!;
-    expect(esprit).toMatchObject({ label: 'Esprit', key: 'E' });
-    expect(esprit.cost).toBeTruthy();
-    esprit.action();
-    expect(issued).toEqual([{ player: 0, kind: 'train', ids: [gaias[1].id, gaias[0].id], type: 'esprit' }]);
-    // Keys stay one per button.
-    const keys = buttonsFor(hud(w, gaias, true)).map((b) => b.key).filter(Boolean);
-    expect(new Set(keys).size).toBe(keys.length);
-    // The classic interface keeps its list as it was.
-    expect(buttonsFor(hud(w, gaias, false)).some((b) => b.icon === 'esprit')).toBe(false);
+    for (const alt of [true, false]) {
+      const issued: Command[] = [];
+      const panel = buttonsFor(hud(w, gaias, alt, issued, false));
+      const at = panel.findIndex((b) => b.icon === 'esprit');
+      expect(panel.slice(0, at).map((b) => b.cmd)).toEqual(alt ? ['bouger', 'attaquer', 'stop', 'maintenir', 'patrouiller'] : ['attaquer', 'stop', 'maintenir', 'patrouiller']);
+      expect(panel[at]).toMatchObject({ label: 'Esprit', key: 'E' });
+      expect(panel[at].cost).toBeTruthy();
+      expect(panel.findIndex((b) => b.cmd === 'construire')).toBeGreaterThan(at);
+      panel[at].action();
+      expect(issued).toEqual([{ player: 0, kind: 'train', ids: [gaias[1].id, gaias[0].id], type: 'esprit' }]);
+      // Keys stay one per button.
+      const keys = panel.map((b) => b.key).filter(Boolean);
+      expect(new Set(keys).size).toBe(keys.length);
+      // Her build list holds buildings only.
+      expect(buttonsFor(hud(w, gaias, alt)).some((b) => b.icon === 'esprit')).toBe(false);
+    }
   });
 
   // The user's remark of 05/12: a unit queued from the bottom panel keeps it up, for several in a row.
   it('produire une unité depuis le panneau du bas le laisse ouvert ; poser un bâtiment le replie', () => {
     const w = createMatch(['dieux', 'humains']);
     const gaia = w.spawn('gaia', 0, 30 * FP, 30 * FP);
-    const h = hud(w, [gaia], true);
+    const h = hud(w, [gaia], true, [], false);
     Object.assign(h, { card: { querySelector: () => null }, audio: { play() {} }, altGone: false });
-    const bs = buttonsFor(h);
-    const esprit = bs.find((b) => b.icon === 'esprit')!;
+    const esprit = buttonsFor(h).find((b) => b.icon === 'esprit')!;
     expect(makesUnit(esprit)).toBe(true);
     for (let i = 0; i < 3; i++) pressButton(h, esprit);
     expect(h.altGone).toBe(false);
+    h.buildMenu = 'basic';
+    const bs = buttonsFor(h);
     // A Branche: the Porte, one per player since the équilibreur's 05/12, is already up.
     const porte = bs.find((b) => b.icon === 'branche' && !b.reason)!;
     expect(makesUnit(porte)).toBe(false);
