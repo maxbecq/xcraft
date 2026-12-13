@@ -1,5 +1,6 @@
 import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, type Material, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { smooth } from './gait';
 
 /**
  * The Dieux are drawn as single blocks (one mesh per material, no limbs, no skeleton): they glided over the ground.
@@ -322,10 +323,6 @@ const YAW = new Quaternion();
 const TIP = new Vector3();
 const STEP = new Vector3();
 const BEND = [new Quaternion(), new Quaternion(), new Quaternion()];
-const smooth = (a: number, b: number, x: number) => {
-  const c = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return c * c * (3 - 2 * c);
-};
 
 /** A made-up skeleton's bones, by role, found again on each copy by name. */
 export interface Rig {

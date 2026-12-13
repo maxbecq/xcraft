@@ -50,6 +50,8 @@ export const smoothstep = (x: number) => {
   const c = Math.min(1, Math.max(0, x));
   return c * c * (3 - 2 * c);
 };
+/** smoothstep from a to b (either way round: b < a falls from 1 to 0). */
+export const smooth = (a: number, b: number, x: number) => smoothstep((x - a) / (b - a));
 /** How far a Z leg turns either way while walking, in radians. */
 export const GAIT_SWING = 0.35;
 

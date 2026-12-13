@@ -1,4 +1,5 @@
 import { AdditiveBlending, type Color, ShaderMaterial } from 'three';
+import { smooth } from './gait';
 
 // The selection ring's dial (ticks, halo, crowns) and its opening's timing, drawn by render/units.ts.
 
@@ -87,10 +88,7 @@ const THICK_LONG: [number, number] = [4, 4];
 const THICK_SHORT = 0.6;
 const THICK_GAP: [number, number] = [2.5, 4];
 /** How far thickened (0 to 1) a dial shown at `cssPerTile` CSS pixels a tile is (the shader's `thick`). */
-export const dialThickening = (cssPerTile: number) => {
-  const t = Math.min(1, Math.max(0, (THICK_AT[0] - cssPerTile) / (THICK_AT[0] - THICK_AT[1])));
-  return t * t * (3 - 2 * t);
-};
+export const dialThickening = (cssPerTile: number) => smooth(THICK_AT[0], THICK_AT[1], cssPerTile);
 /** Every dial's renderer pixels per CSS pixel (set as it draws): its thickening is reckoned in CSS pixels. */
 export const DIAL_RATIO = { value: 1 };
 /**
@@ -102,10 +100,7 @@ export const DIAL_RATIO = { value: 1 };
 export const pixelsAlong = (dx: [number, number], dy: [number, number], v: [number, number]) =>
   Math.hypot(dy[1] * v[0] - dy[0] * v[1], dx[0] * v[1] - dx[1] * v[0]) / Math.abs(dx[0] * dy[1] - dy[0] * dx[1]);
 /** How much of the ticks shows when they stand `gap` screen pixels apart along the rim. */
-export const tickFade = (gap: number) => {
-  const t = Math.min(1, Math.max(0, (gap - TICK_FADE[0]) / (TICK_FADE[1] - TICK_FADE[0])));
-  return t * t * (3 - 2 * t);
-};
+export const tickFade = (gap: number) => smooth(TICK_FADE[0], TICK_FADE[1], gap);
 /**
  * The selection's dial, all of it in one pass round a selected one (no draw added per unit): the ring's line, the
  * halo, fine ticks turning (a pixel or two wide at every size and zoom, as many as the rim needs, the rim going round
