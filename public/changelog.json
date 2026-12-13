@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.9.270",
+    "date": "2026-12-13",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Dieux : sorts illustrés (éclair, météorites, ankh, œil…) ; icônes d’unités et de bâtiments refaites d’après les modèles actuels.",
+          "Dieux : fond des panneaux en marbre ; bordure basse du panneau de commande sur ordinateur.",
+          "Z : retour aux boutons tout LED verts.",
+          "Bouton de production : symbole de convoyeur ; bouton de la base : une maison, tous camps."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Dieux : boutons plus petits avec une marge régulière ; Isdaris : icônes nettes, barre du haut sur une ligne ; Z : barre du haut sur toute la largeur."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.269",
     "date": "2026-12-13",
     "sections": [
