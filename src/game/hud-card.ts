@@ -14,6 +14,8 @@ import { techTree, type TreeNode } from './techtree';
 /** Spells shown by a painted picture of their effect (public/icons/sort-<spell>.png, 13/12). */
 /** The Humains' painted spells (the others still wear their ivory silhouette). */
 const HUMAINS_SPELL_PICTURE = new Set(['peauderoc', 'napalm', 'explosiftoxique', 'regenerant', 'reanimation', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve', 'festin', 'filet', 'minealchimique']);
+/** The Z's LED-drawn pictures (13/12): the Laser lourd's fan of rays (point 345). */
+const Z_SPELL_PICTURE = new Set(['attaqueenfaisceau']);
 const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie']);
 /** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
 const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant' };
@@ -614,6 +616,7 @@ export function picture(h: Hud, b: Button): string {
   // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
   if (!b.icon && !b.weapon && !b.cmd && (key in HUMAINS_GLYPHS || DRAWN_MORE.has(key)) && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
   if (!b.icon && !b.weapon && !b.cmd && SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'dieux') return img(`sort-${key}`, '');
+  if (!b.icon && !b.weapon && !b.cmd && Z_SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'z') return img(`sort-${key}`, '');
   if (!b.icon && !b.weapon && !b.cmd && UNIT_OF_ABILITY[key]) return img(UNIT_OF_ABILITY[key], '');
   return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${h.world.players[h.player].faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
 }
