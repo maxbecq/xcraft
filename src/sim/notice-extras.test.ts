@@ -38,7 +38,8 @@ describe('Concentrateur énergétique', () => {
     let flares = 0;
     for (let i = 0; i < ticks(3); i++) {
       w.step([]);
-      flares += w.shots.filter((s) => s.type === 'auxiliaire' && tileOf(s.x2) === 29).length;
+      // stopped on the wall's near edge (x = 30), its exact meeting point since point 346
+      flares += w.shots.filter((s) => s.type === 'auxiliaire' && s.x2 >= 29 * FP && s.x2 <= 30 * FP).length;
     }
     expect(flares).toBeGreaterThan(0);
     expect(target.hp + target.shield).toBe(target.maxHp + target.maxShield);

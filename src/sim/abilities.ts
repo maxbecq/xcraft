@@ -103,7 +103,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.autoRaise = !e.autoRaise;
     return;
   }
-  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.silenced(e.x, e.y)) return;
+  if (!ab || e.illusion || ab.target === 'point' || !this.ready(e, name) || (ab.research && !this.level(e.owner, ab.research)) || this.hushed(e, ab, name)) return;
   const around = (r: number, test: (t: Entity) => boolean) => [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(r) && test(t));
   if (name === 'cone') {
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
@@ -361,7 +361,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  if (this.silenced(e.x, e.y) || e.illusion) return false;
+  if (this.hushed(e, ab, name) || e.illusion) return false;
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
     if (name === 'jormungand' && banned(this, e.owner, 'jormungandr')) {
@@ -431,8 +431,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     copy.illusion = true;
     copy.illusionSight = { radius: this.baseSight(t) + this.sightBonus(t), high: t.illusionSight?.high ?? soars(t) };
     copy.blind = t.blind;
-    // Équilibreur 11/12: as hurt as the original when it is made, not whole.
-    [copy.maxHp, copy.hp] = [t.maxHp, t.hp];
+    // Équilibreur 12/12 (point 323, in place of 11/12's « as hurt as the original »): whole, all its hit points and
+    // shields, at the original's maximum (its upgrades).
+    [copy.maxHp, copy.hp, copy.maxShield, copy.shield] = [t.maxHp, t.maxHp, t.maxShield, t.maxShield];
   } else if (name === 'redeploiement') {
     // The floating Orbe plasma (équilibreur 26/11): to a spot of the zone, 17 s still and silent, there, 17 s more.
     if (e.muted > 0) return true;
@@ -886,16 +887,41 @@ export function redeployed(this: World, r: { id: number; tx: number; ty: number 
   b.muted = ticks(ABILITIES.redeploiement.duration);
 }
 
-/** Where a shot from (x1, y1) to (x2, y2) meets a Mur d'énergie, if it does. */
+/**
+ * Where a shot from (x1, y1) to (x2, y2) meets a Mur d'énergie, if it does. Exact, in integers: the shot's line,
+ * strictly between its two ends, against each wall tile's closed square, so a shot through a tile's corner or along
+ * its edge stops too, the same whichever way the map is turned or mirrored (point 346: half-tile steps cut corners).
+ */
 export function walled(this: World, x1: number, y1: number, x2: number, y2: number): { x: number; y: number } | undefined {
   if (!this.walls.some((m) => !m.field)) return undefined;
-  const steps = Math.ceil((dist(x1, y1, x2, y2) * 2) / FP);
-  for (let k = 1; k < steps; k++) {
-    const [x, y] = [x1 + Math.trunc(((x2 - x1) * k) / steps), y1 + Math.trunc(((y2 - y1) * k) / steps)];
-    const i = tileOf(y) * this.grid.width + tileOf(x);
-    if (this.walls.some((m) => !m.field && m.tiles.includes(i))) return { x, y };
+  const [dx, dy] = [x2 - x1, y2 - y1];
+  if (!dx && !dy) return undefined;
+  // A fraction n / d of the way, d > 0 (coordinates under 2^20: the products stay exact).
+  type Frac = { n: number; d: number };
+  const less = (a: Frac, b: Frac) => a.n * b.d < b.n * a.d;
+  // The part [lo, hi] of the way within [v0, v1] on one axis; undefined if none.
+  const span = (from: number, delta: number, v0: number, v1: number): [Frac, Frac] | undefined => {
+    if (delta === 0) return from < v0 || from > v1 ? undefined : [{ n: 0, d: 1 }, { n: 1, d: 1 }];
+    return delta > 0 ? [{ n: v0 - from, d: delta }, { n: v1 - from, d: delta }] : [{ n: from - v1, d: -delta }, { n: from - v0, d: -delta }];
+  };
+  const w = this.grid.width;
+  let first: Frac | undefined;
+  for (const m of this.walls) {
+    if (m.field) continue;
+    for (const i of m.tiles) {
+      const [tx, ty] = [i % w, Math.floor(i / w)];
+      const sx = span(x1, dx, tx * FP, (tx + 1) * FP);
+      const sy = sx && span(y1, dy, ty * FP, (ty + 1) * FP);
+      if (!sx || !sy) continue;
+      const lo = less(sx[0], sy[0]) ? sy[0] : sx[0];
+      const hi = less(sx[1], sy[1]) ? sx[1] : sy[1];
+      // Met somewhere with 0 < t < 1, inside the square or on its edge.
+      if (less(hi, lo) || hi.n <= 0 || lo.n >= lo.d) continue;
+      const enter = lo.n < 0 ? { n: 0, d: 1 } : lo;
+      if (!first || less(enter, first)) first = enter;
+    }
   }
-  return undefined;
+  return first && { x: x1 + Math.trunc((dx * first.n) / first.d), y: y1 + Math.trunc((dy * first.n) / first.d) };
 }
 
 /** Caserne volante: takes off, a slow flyer; anything queued must be finished or cancelled first. */
@@ -944,9 +970,20 @@ export function hidden(this: World, e: Entity): boolean {
   return (!!(e.def as UnitDef).cloaked && !e.illusion) || e.camo > 0 || e.burrowed || this.shrouded.has(e.id) || !!(e.support & KIT.invisibilite) || (e.type === 'zespion' && !e.illusion && !!this.level(e.owner, 'invistemp'));
 }
 
-/** Inside a Silence des ions zone: no ability can be used there. */
+/** Inside a Silence des ions zone (what costs energy cannot be used there: hushed). */
 export function silenced(this: World, x: number, y: number): boolean {
   return this.silences.some((z) => z.until > this.tick && dist(z.x, z.y, x, y) <= z.r);
+}
+
+/**
+ * Silence des ions (équilibreur 12/12): from within its zone, allies as enemies, no power that costs energy (the
+ * caster's own, or its side's); the free ones, a cooldown only, go on.
+ */
+export function hushed(this: World, e: Entity, ab: AbilityDef, name = ''): boolean {
+  // Paid apart from their sheet: the Bourdon's mine by its side, Odin's Retour à Asgaard and Gaïa's Transfusion with all
+  // their energy (Codex 13/12).
+  const apart = (name === 'minealchimique' && BALANCE.rules.upgrades.minealchimiquePrice.energy > 0) || ((name === 'retourasgaard' || name === 'transfusion') && !!this.manaOf(e));
+  return (apart || (!!ab.mana && !!this.manaOf(e)) || (ab.energy ?? 0) > 0) && this.silenced(e.x, e.y);
 }
 
 /**

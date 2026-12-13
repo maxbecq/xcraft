@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -472,6 +472,9 @@ export class World {
   walls: { owner: number; tiles: number[]; left: number; field?: boolean }[] = [];
   /** Silence des ions: zones where no ability can be used, until a tick. */
   silences: { x: number; y: number; r: number; until: number }[] = [];
+  /** Those at 0 hit points as this tick's commands begin (a strike landed), not yet buried: no production order nor
+   * cancel for them, the same whatever seat's command comes first (Codex 13/12). Rebuilt each tick, not state. */
+  fallen = new Set<number>();
   /** Tempêtes de sable (Seth): zones where the owner's enemies cannot shoot, until a tick. */
   storms: { owner: number; x: number; y: number; r: number; until: number }[] = [];
   /** Explosifs toxiques: clouds that hurt every enemy unit in them, once a second, `hits` more times from tick `next`. */
@@ -555,18 +558,41 @@ export class World {
     // was still rising (nothing paid back). The building gone: its modules with it.
     const ext = (e.def as BuildingDef).moduleOf;
     const host = ext ? this.entities.get(e.host) : undefined;
-    if (host && ext) {
-      host.exts = host.exts.filter((x) => x !== ext);
-      const i = host.queue.indexOf(ext);
-      if (i >= 0) {
-        host.queue.splice(i, 1);
-        host.kits.splice(i, 1);
-        if (i === 0) this.next(host);
+    if (host && ext) this.unhook(host, ext);
+    else if (MODULES[e.type]) {
+      // The building gone: its modules with it, each among the tick's dead (point 298).
+      for (const m of [...this.entities.values()]) {
+        if (m.host !== e.id || !(m.def as BuildingDef).moduleOf) continue;
+        this.deaths.push({ id: m.id, x: m.x, y: m.y, type: m.type, owner: m.owner, air: false });
+        this.remove(m);
       }
-    } else if (MODULES[e.type]) for (const m of [...this.entities.values()]) if (m.host === e.id && (m.def as BuildingDef).moduleOf) this.remove(m);
+    }
     // A Portail gone (réponse de l'équilibreur, 06/12, question 27): the one bound to it may bind itself again.
     if (e.type === 'portail') for (const o of this.entities.values()) if (o.portalLink === e.id) o.portalLink = 0;
     this.unlist();
+  }
+
+  /**
+   * An extension's module lost: its building loses the extension and, out of its queue, the extension's research and the
+   * units that need it (a Baliste, the Balise's flyers, point 298), these paid back as if cancelled (provisional); a
+   * second line the extension ran (the Totem's) waits.
+   */
+  unhook(host: Entity, ext: string): void {
+    host.exts = host.exts.filter((x) => x !== ext);
+    let [first, second] = [false, false];
+    for (let i = host.queue.length - 1; i >= 0; i--) {
+      const t = host.queue[i];
+      if (t !== ext && !(DEFS[t].kind === 'unit' && (DEFS[t] as UnitDef).requires?.[ext])) continue;
+      host.queue.splice(i, 1);
+      const [kit] = host.kits.splice(i, 1);
+      if (t !== ext) this.refund(host.owner, { cost: withKit(DEFS[t] as UnitDef, kit) });
+      if (i === 0) first = true;
+      if (i === 1) second = true;
+    }
+    if (second) host.trainLeft2 = 0;
+    // The head gone: the second line's item, if it stays, comes first with its time left (next). A second line that can
+    // no longer run (the Totem lost) waits with its time left (produce), whatever order its modules fell in.
+    if (first) this.next(host);
   }
 
   block(e: Entity, delta: number): void {
@@ -598,6 +624,8 @@ export class World {
     this.strikes = this.strikes.filter((s) => s.left > 0);
     this.phaseGroups = this.phaseGroups.filter((g) => --g.left > 0);
     if (this.tick % 4 === 0) this.see();
+    this.fallen.clear();
+    if (commands.length) for (const e of this.entities.values()) if (e.hp <= 0) this.fallen.add(e.id);
     for (const c of commands) {
       // Shift: orders go after what the units are already doing; otherwise they replace it all (setOrder).
       this.queueing = 'queue' in c && !!c.queue;
@@ -760,7 +788,7 @@ export class World {
     const cloaks: [Entity, number][] = [];
     for (const d of this.entities.values()) {
       const r = (d.def as BuildingDef).cloakAura;
-      if (r && d.buildLeft === 0) veils.push([d, toFp(r)]);
+      if (r && d.buildLeft === 0 && d.hp > 0) veils.push([d, toFp(r)]);
       if (d.veil > 0 && d.hp > 0) cloaks.push([d, toFp(ABILITIES.manteau.radius!)]);
     }
     if (cloaks.length)
@@ -770,18 +798,20 @@ export class World {
       }
     if (veils.length)
       for (const u of this.entities.values()) {
-        if (u.def.kind !== 'unit' || flies(u)) continue;
+        // Flyers too (équilibreur 12/12).
+        if (u.def.kind !== 'unit') continue;
         for (const [d, r] of veils) if (u.owner === d.owner && dist(u.x, u.y, d.x, d.y) <= r) this.shrouded.add(u.id);
       }
     // The detectors and their range, listed once (at the first hidden unit) rather than for each hidden unit.
     let detectors: [Entity, number][] | undefined;
     for (const e of this.entities.values()) {
-      if (!this.hidden(e)) continue;
+      // A Double énergétique too (équilibreur 12/12): a detector's side tells it from a real unit while it is in range.
+      if (!this.hidden(e) && !e.illusion) continue;
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
         const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : s.type === 'dirigeable' && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
         // A Double énergétique detects nothing (équilibreur 11/12, Q2 B: no passive).
-        return r && s.buildLeft === 0 && !s.illusion ? [[s, r]] : [];
+        return r && s.buildLeft === 0 && s.hp > 0 && !s.illusion ? [[s, r]] : [];
       });
       for (const [s, r] of detectors) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= r * FP) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
     }
@@ -1030,8 +1060,10 @@ export class World {
    */
   hasExt(player: number, ext: string, at?: Entity): boolean {
     const host = (DEFS[ext] as UpgradeDef).host;
-    if (at && at.type === host) return at.exts.includes(ext);
-    for (const b of this.entities.values()) if (b.owner === player && b.type === host && b.buildLeft === 0 && b.hp > 0 && b.exts.includes(ext)) return true;
+    // Its module fallen as this tick's commands begin, not yet buried: no longer (Codex 13/12).
+    const up = (b: Entity) => b.exts.includes(ext) && (!(DEFS[ext] as UpgradeDef).module || !this.fallen.size || !this.fallen.has(this.moduleOf(b, ext)?.id ?? 0));
+    if (at && at.type === host) return up(at);
+    for (const b of this.entities.values()) if (b.owner === player && b.type === host && b.buildLeft === 0 && b.hp > 0 && up(b)) return true;
     return false;
   }
 

@@ -222,7 +222,7 @@ export function apply(this: World, c: Command): void {
       if (c.slot !== undefined && !(DEFS[c.type] as BuildingDef | undefined)?.addon) return;
       if (c.type === 'niveau') {
         // A god's next level, paid and queued at the god itself; one at a time, up to the last.
-        const gods = units.filter((u) => (u.def as UnitDef).levels && !u.illusion && !u.queue.includes('niveau'));
+        const gods = units.filter((u) => (u.def as UnitDef).levels && !u.illusion && !u.queue.includes('niveau') && !this.fallen.has(u.id));
         const g = gods.find((u) => u.lvl < (u.def as UnitDef).levels!.hp.length);
         if (!g) return void (gods.length && this.say(c.player, `${gods[0].def.name} est déjà au niveau maximal.`));
         const lv = (g.def as UnitDef).levels!;
@@ -234,7 +234,8 @@ export function apply(this: World, c: Command): void {
       // Gods summon too (Dieux). The least busy producer takes it: shortest queue, then the one whose current item
       // ends first, then the lowest id (deterministic); full ones are skipped.
       // Nor does a Double énergétique summon (Fable 12/12).
-      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
+      // Not one fallen as this tick's commands begin, not yet buried (Codex 13/12).
+      const producers = [...buildings, ...units.filter((u) => (u.def as UnitDef).trains && !u.illusion)].filter((p) => !this.fallen.has(p.id)).sort((a, b) => a.queue.length - b.queue.length || a.trainLeft - b.trainLeft || a.id - b.id);
       let full = false;
       // What the producers lacked (an extension on another building of the same type may still have it).
       let lacking = '';
@@ -332,7 +333,8 @@ export function apply(this: World, c: Command): void {
       return;
     case 'cancel':
       for (const b of mine) {
-        if (b.def.kind !== 'building' && !(b.def as UnitDef).trains) continue;
+        // Fallen as this tick's commands begin (a strike), not yet buried: nothing paid back (Codex 13/12).
+        if (this.fallen.has(b.id) || (b.def.kind !== 'building' && !(b.def as UnitDef).trains)) continue;
         // An extension's module rising: cancelled from its building's queue, with the research.
         if ((b.def as BuildingDef).moduleOf && b.buildLeft > 0) continue;
         if (b.def.kind === 'building' && b.buildLeft > 0) {
@@ -354,6 +356,8 @@ export function apply(this: World, c: Command): void {
         } else if (b.queue.length) {
           const i = c.slot ?? b.queue.length - 1;
           if (!Number.isSafeInteger(i) || i < 0 || i >= b.queue.length) continue;
+          // An extension whose module fell this tick, not yet buried: nothing to pay back, its death takes it (Codex 13/12).
+          if (this.fallen.has(this.moduleOf(b, b.queue[i])?.id ?? 0)) continue;
           const [t] = b.queue.splice(i, 1);
           const [kit] = b.kits.splice(i, 1);
           this.refund(c.player, t === 'niveau' ? { cost: (b.def as UnitDef).levels!.cost[b.lvl - 1] } : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });
@@ -447,7 +451,9 @@ export function apply(this: World, c: Command): void {
       // A building's power behind an extension (notice: the Orbe's Observatoire, the Trône's): one that carries it first.
       const unlocked = (b: Entity, name: string) => !this.needs(c.player, ABILITIES[name]?.research, b);
       const ready = (b: Entity, name: string) => abilitiesOf(b.def as BuildingDef).includes(name) && cdOf(b, name, this.tick) === 0;
-      const named = c.name && (buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? buildings.find((b) => ready(b, c.name!)));
+      // Not one under a Silence des ions if another can (Codex 13/12).
+      const free = (b: Entity) => !ABILITIES[c.name!] || !this.hushed(b, ABILITIES[c.name!], c.name);
+      const named = c.name && (buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!) && free(b)) ?? buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? buildings.find((b) => ready(b, c.name!)));
       if (c.name && !named) {
         // A named unit ability: aimed ones by the ready caster nearest the point, the others by every ready caster.
         const ab = ABILITIES[c.name];
@@ -468,7 +474,9 @@ export function apply(this: World, c: Command): void {
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
-        casters.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
+        // The nearest, one under a Silence des ions only if none other can (Codex 13/12).
+        const hush = (o: Entity) => (this.hushed(o, spell(c.name!, o.lvl), c.name) ? 1 : 0);
+        casters.sort((a, b) => hush(a) - hush(b) || dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
         const e = casters.find((o) => o !== aimed) ?? casters[0];
         const target = aimed?.id;
         if (e.inside) {
@@ -486,6 +494,9 @@ export function apply(this: World, c: Command): void {
       for (const e of units) this.cast(e);
       const own = (b: Entity) => (b.def as BuildingDef).ability && b.abilityCd === 0;
       const b = named || buildings.find((b) => own(b) && unlocked(b, (b.def as BuildingDef).ability!)) || buildings.find(own);
+      // Silence des ions (équilibreur 12/12): a power that costs energy, not from within it; a free one (Mur d'énergie…) goes.
+      const power = b && ABILITIES[c.name ?? (b.def as BuildingDef).ability ?? ''];
+      if (b && power && this.hushed(b, power, c.name)) return void this.say(c.player, 'Silence des ions : impossible ici.');
       if (b && c.name === 'envol') return void this.takeOff(b);
       if (b && c.name === 'deraciner') return void this.uproot(b, c.name);
       if (b && c.name === 'redeploiement') return void (c.x !== undefined && c.y !== undefined && this.redeploy(b, c.x, c.y));
@@ -547,7 +558,6 @@ export function apply(this: World, c: Command): void {
       // A power with no energy cost (Envol, Redéploiement…) goes by its own path above, by name; unnamed, it is no
       // aimed power: nothing to pay (an energy of undefined would leave the player's at NaN, every price then paid).
       if (ab.energy === undefined) return;
-      if (this.silenced(b.x, b.y)) return void this.say(c.player, 'Silence des ions : impossible ici.');
       const need = this.needs(c.player, ab.research, b);
       if (need) return void this.say(c.player, need);
       if (this.players[c.player].energy < ab.energy!) return void this.say(c.player, "Pas assez d'énergie.");

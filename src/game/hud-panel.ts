@@ -131,7 +131,7 @@ export function updatePanel(h: Hud): void {
   }
   if (e.def.kind === 'unit' && e.carry) html += `<div class="info">Transporte ${e.carry} minerai</div>`;
   // Druide's Double énergétique: its side alone knows it is a decoy, and for how long (spectators too).
-  if (e.illusion && (h.spectator || !h.world.hostile(e.owner, h.player))) html += `<div class="info">Double énergétique · disparaît dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
+  if (e.illusion && (h.spectator || !h.world.hostile(e.owner, h.player) || h.world.detected[h.player]?.has(e.id))) html += `<div class="info">Double énergétique · disparaît dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
   // The Cadavre réanimé's time left, to every player who looks at it (équilibreur 05/12).
   if (e.type === 'cadavre' && e.ttl > 0) html += `<div class="info">Cadavre réanimé · tombe dans ${secondsLeft(e.ttl)} s</div>`;
   // Carriers and bunkers: who is inside, each with its health; a click on one lets it out (as in SC2).

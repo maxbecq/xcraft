@@ -112,7 +112,11 @@ export function parseReplay(text: string): Replay | string {
  * rather than drifting silently (Codex 29/11).
  */
 // 25: the Mur d'énergie blocks the Laser lourd's sweeps, and the Double inherits sight separately from flight.
-export const REPLAY_RULES = 25;
+// 26: the Mur d'énergie's exact shot line (a corner or an edge stops it, the same turned or mirrored); a module lost takes
+// the units that need it out of its building's queue, paid back; two Psycho-assembleurs never keep the same module place.
+// The balance designer's 12/12: the Déflecteur hides flyers too, the Double comes whole and an enemy detector tells it,
+// the Silence des ions stops only what costs energy, allies and enemies.
+export const REPLAY_RULES = 26;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

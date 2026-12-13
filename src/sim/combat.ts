@@ -396,7 +396,7 @@ export function rechargeShields(this: World, e: Entity): void {
   // The Voyageur's reach is its own (équilibreur 01/12), the Réserve psy's the ability's.
   const range = e.type === 'voyageur' ? BALANCE.abilities.rechargebouclier.voyageurRange : ab.range!;
   // Switched off by its button (équilibreur 24/11: on by default).
-  if (!(e.def as BuildingDef).shieldCharge || e.illusion || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick) return;
+  if (!(e.def as BuildingDef).shieldCharge || e.illusion || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick || this.hushed(e, ab)) return;
   let best: Entity | undefined;
   // Outside the units' turn there is no index of who is where (it is made after this): only what carries a shield is
   // gone through, not every entity, once a tick for each Réserve psy and Voyageur ready to give. The pick does not
@@ -425,7 +425,8 @@ export function kitLevel(e: Entity): number {
 export function mends(this: World, e: Entity): boolean {
   const mana = (e.def as UnitDef).healMana;
   if (!mana) return true;
-  if (e.mana < toFp(mana)) return false;
+  // A heal paid in energy: none from within a Silence des ions (équilibreur 12/12).
+  if (e.mana < toFp(mana) || this.silenced(e.x, e.y)) return false;
   e.mana -= toFp(mana);
   return true;
 }
