@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -557,13 +557,28 @@ export class World {
     const host = ext ? this.entities.get(e.host) : undefined;
     if (host && ext) {
       host.exts = host.exts.filter((x) => x !== ext);
-      const i = host.queue.indexOf(ext);
-      if (i >= 0) {
+      // Out of its queue: the extension's research, and the units that need it (the Balise's flyers, point 298), these
+      // paid back as if cancelled (provisional).
+      let [first, second] = [false, false];
+      for (let i = host.queue.length - 1; i >= 0; i--) {
+        const t = host.queue[i];
+        if (t !== ext && !(DEFS[t] as UnitDef).requires?.[ext]) continue;
         host.queue.splice(i, 1);
-        host.kits.splice(i, 1);
-        if (i === 0) this.next(host);
+        const [kit] = host.kits.splice(i, 1);
+        if (t !== ext) this.refund(host.owner, { cost: withKit(DEFS[t] as UnitDef, kit) });
+        if (i === 0) first = true;
+        if (i === 1) second = true;
       }
-    } else if (MODULES[e.type]) for (const m of [...this.entities.values()]) if (m.host === e.id && (m.def as BuildingDef).moduleOf) this.remove(m);
+      if (second) host.trainLeft2 = 0;
+      if (first) this.next(host);
+    } else if (MODULES[e.type]) {
+      // The building gone: its modules with it, each among the tick's dead (point 298).
+      for (const m of [...this.entities.values()]) {
+        if (m.host !== e.id || !(m.def as BuildingDef).moduleOf) continue;
+        this.deaths.push({ id: m.id, x: m.x, y: m.y, type: m.type, owner: m.owner, air: false });
+        this.remove(m);
+      }
+    }
     // A Portail gone (réponse de l'équilibreur, 06/12, question 27): the one bound to it may bind itself again.
     if (e.type === 'portail') for (const o of this.entities.values()) if (o.portalLink === e.id) o.portalLink = 0;
     this.unlist();

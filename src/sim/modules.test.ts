@@ -92,4 +92,41 @@ describe("the Psycho-assembleur's modules", () => {
     expect(c.queue).toEqual([]);
     expect((DEFS.modbalise as BuildingDef).moduleOf).toBe('balise');
   });
+  it('the building destroyed: its modules among the dead of that tick (point 298)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'balise');
+    step(w, w.trainTime(b, 'balise') + 2);
+    const m = mod(w, 'modbalise')!;
+    b.hp = 0;
+    w.step([]);
+    expect(w.deaths.map((d) => d.id)).toEqual(expect.arrayContaining([b.id, m.id]));
+    expect(w.deaths.find((d) => d.id === m.id)).toMatchObject({ type: 'modbalise', owner: 0, air: false });
+  });
+
+  it('two buildings never keep the same module place (point 298)', () => {
+    const { w, b } = setup();
+    // Another Psycho-assembleur whose Balise place (3, 0) would be the first one's Assembleur place (-1, 3).
+    const [tx, ty] = [b.tx - 4, b.ty + 3];
+    expect(w.sharesModulePlace('nanoassembleur', tx, ty)).toBe(true);
+    expect(w.canPlace('nanoassembleur', tx, ty)).toBe(false);
+    expect(w.misplaced(DEFS.nanoassembleur as BuildingDef, tx, ty, 0)).toContain('réservée');
+    expect(w.sharesModulePlace('nanoassembleur', b.tx + 20, b.ty)).toBe(false);
+  });
+
+  it('the Assembleur lost: its Baliste and Discobole queued go, paid back, the rest of the queue stays (point 298)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'assembleur');
+    step(w, w.trainTime(b, 'assembleur') + 2);
+    const before = w.players[0].minerals;
+    for (const type of ['baliste', 'droneprotecteur', 'discobole']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
+    expect(b.queue).toEqual(['baliste', 'droneprotecteur', 'discobole']);
+    mod(w, 'modassembleur')!.hp = 0;
+    step(w, 2);
+    expect(b.exts).toEqual([]);
+    expect(b.queue).toEqual(['droneprotecteur']);
+    expect(w.players[0].minerals).toBe(before - (DEFS.droneprotecteur as { cost: { minerals: number } }).cost.minerals);
+    step(w, w.trainTime(b, 'baliste') + w.trainTime(b, 'droneprotecteur') + 5);
+    expect([...w.entities.values()].some((e) => e.type === 'baliste' || e.type === 'discobole')).toBe(false);
+    expect([...w.entities.values()].some((e) => e.type === 'droneprotecteur')).toBe(true);
+  });
 });

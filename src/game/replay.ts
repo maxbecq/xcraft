@@ -112,7 +112,8 @@ export function parseReplay(text: string): Replay | string {
  * rather than drifting silently (Codex 29/11).
  */
 // 25: the Mur d'énergie blocks the Laser lourd's sweeps, and the Double inherits sight separately from flight.
-// 26: the Mur d'énergie's exact shot line (a corner or an edge stops it, the same turned or mirrored).
+// 26: the Mur d'énergie's exact shot line (a corner or an edge stops it, the same turned or mirrored); a module lost takes
+// the units that need it out of its building's queue, paid back; two Psycho-assembleurs never keep the same module place.
 export const REPLAY_RULES = 26;
 
 /** This build's version, written into the replays it saves. */

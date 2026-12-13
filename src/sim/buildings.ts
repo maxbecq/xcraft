@@ -32,6 +32,7 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
   let level = -2;
   // The places kept for the modules of the buildings standing (reservedTiles): nothing else goes there.
   const kept = def.moduleOf ? undefined : this.reservedTiles();
+  if (this.sharesModulePlace(type, tx, ty)) return false;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
       if (!g.open(x, y) || kept?.has(y * g.width + x)) return false;
@@ -62,6 +63,19 @@ export function reservedTiles(this: World): Set<number> {
   }
   KEPT.set(this, { at: this.grid.changes, tiles });
   return tiles;
+}
+
+/** Whether a building that takes modules, put at (tx, ty), would keep a module place another one already keeps: two
+ * hosts never aim at the same place (point 298). */
+export function sharesModulePlace(this: World, type: string, tx: number, ty: number): boolean {
+  const mods = MODULES[type];
+  if (!mods) return false;
+  const kept = this.reservedTiles();
+  for (const [, m, [dx, dy]] of mods) {
+    const size = (DEFS[m] as BuildingDef).size;
+    for (let y = ty + dy; y < ty + dy + size; y++) for (let x = tx + dx; x < tx + dx + size; x++) if (kept.has(y * this.grid.width + x)) return true;
+  }
+  return false;
 }
 
 /** An extension's module on this building, rising or raised. */
@@ -117,6 +131,8 @@ export function underCliff(this: World, tx: number, ty: number, size: number, le
 /** Why a building cannot go there: out of the power field (Isdaris), off the creep (Z), or simply blocked. */
 export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number): string {
   const level = this.grid.flatLevel(tx, ty);
+  const type = Object.keys(DEFS).find((t) => DEFS[t] === def);
+  if (type && this.sharesModulePlace(type, tx, ty)) return 'Place d’extension déjà réservée par un autre bâtiment.';
   if (level >= 0 && !def.energyRate && this.underCliff(tx, ty, def.size, level)) return 'Trop près de la falaise.';
   if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
   if (!def.needsPower || this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2)) return 'Emplacement invalide.';
