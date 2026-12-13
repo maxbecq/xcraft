@@ -58,7 +58,7 @@ export function toggleProd(h: Hud): void {
 }
 
 /** Production symbol: two units on a conveyor heading for the exit. */
-const PROD_ICON = '<svg class="queue" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="7.5" width="4.4" height="5" rx="0.8"/><rect x="8" y="7.5" width="4.4" height="5" rx="0.8"/><path d="M14.2 10h3.6M16 8l2 2-2 2"/><path d="M2 16.2h16"/></g></svg>';
+const PROD_ICON = '<svg class="queue" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="5.4" width="4.4" height="5" rx="0.8"/><rect x="8" y="5.4" width="4.4" height="5" rx="0.8"/><path d="M14.2 7.9h3.6M16 5.9l2 2-2 2"/><path d="M2 14.4h16"/></g></svg>';
 
 /** The production panel: rows rebuilt when a queue changes, progress bars moved every frame. */
 export function updateProd(h: Hud): void {

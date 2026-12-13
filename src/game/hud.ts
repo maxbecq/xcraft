@@ -276,7 +276,7 @@ export class Hud {
         h.long = true;
         showTip(this, el);
         if (!this.tip.hidden) this.tipPinned = el;
-      }, 450);
+      }, 300); // short: Safari's own long press on a picture (save / share) comes later
     };
     this.menu.addEventListener('pointerdown', (e) => {
       e.preventDefault();
