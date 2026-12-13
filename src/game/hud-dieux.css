@@ -7,7 +7,7 @@
    Loaded after hud-mobile.css: the touch rules there carry !important, the matter here overrides them where needed. */
 
 :root body.dieux.dieux {
-  --stone: url('/hud/dieux/calcaire.webp') 0 0 / 256px, #e6d6b4;
+  --stone: url('/hud/dieux/marbre.webp') 0 0 / 384px, #e6d6b4;
   --stone-flat: #e2d3ae;
   --navy-well: linear-gradient(#152851, #0a1430 72%, #070d20);
   --navy-key: linear-gradient(#1b2e58, #0b1530);
@@ -193,3 +193,14 @@
 
 /* The permanent abilities' halo: ivory gold on the navy key (point 314). */
 :root body.dieux.dieux .cmd.passive { --halo: #f6e3a4; --halo-in: 1px; }
+
+/* Desktop (the user, 13/12): the commands and the sheet ran past the bottom of the screen (no border there, so the mouse on the
+   lowest keys scrolled the view) under a deep cap. The console's row now ends 14 px above the edge, 9 px under the cap, and
+   the keys shrink a little to fit it. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.dieux.dieux:not(.mobile, .alt) .console { grid-template-rows: minmax(0, 1fr); padding-top: 9px; padding-bottom: 14px; }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree) { margin-top: -10px; max-height: none; }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > :is(.hud-panel, .hud-card:not(.tree)) { align-self: stretch; height: auto; min-height: 0; max-height: 100%; }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree):not(:has(> :nth-child(16))) { grid-auto-rows: 50px; grid-template-columns: repeat(4, 50px); gap: 3px 5px; padding: 6px 5px; align-content: center; }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree):has(> :nth-child(13)):not(:has(> :nth-child(16))) { grid-template-columns: repeat(5, 50px); grid-auto-rows: 50px; gap: 3px; }
+}

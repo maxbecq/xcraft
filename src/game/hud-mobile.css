@@ -130,7 +130,7 @@
 /* ---------------------------------------------------------------- what can be produced (screen 4)
    Against the quick actions, by kind of producer (its picture and how many); a tap queues at the least busy one. */
 :root body.mobile.mobile .prod-panel {
-  left: auto !important; right: calc(8px + 46px + 6px + var(--inset-r)) !important; top: calc(40px + env(safe-area-inset-top)) !important;
+  left: auto !important; right: calc(30px + 40px + 6px + var(--inset-r)) !important; top: calc(40px + env(safe-area-inset-top)) !important;
   width: auto !important; max-width: none !important; max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 112px - 22px - env(safe-area-inset-bottom))) - 40px - env(safe-area-inset-top) - 12px) !important;
   padding: 4px !important; gap: 4px !important; font-size: 12px !important; z-index: 6;
 }
@@ -223,7 +223,7 @@
 @media (orientation: landscape) {
   :root body.mobile.mobile .console > .hud-card:not(.bubble, .tree) {
     /* The bar runs along the bottom from the minimap to the quick actions' column. */
-    left: calc(8px + 108px + 8px + var(--inset-l)) !important; right: calc(8px + 46px + 8px + var(--inset-r)) !important;
+    left: calc(8px + 108px + 8px + var(--inset-l)) !important; right: calc(30px + 40px + 8px + var(--inset-r)) !important;
     bottom: calc(8px + env(safe-area-inset-bottom)) !important;
   }
   :root body.mobile.mobile.gaucher .console > .hud-card:not(.bubble, .tree) {
@@ -439,10 +439,10 @@
 /* On its side (the user, 12/12): the quick actions' column lower and in from the corner, clear of the phone's rounded screen;
    the resources' bar ends before the column, its right end bevelled like its left (a line along the cut, the side's colour). */
 @media (orientation: landscape) {
-  :root body.mobile.mobile:not(.isdaris):not(.gaucher) .tools { top: calc(14px + env(safe-area-inset-top)) !important; right: calc(14px + var(--inset-r)) !important; max-height: calc(100 * var(--vh) - 14px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
-  :root body.isdaris.mobile.mobile:not(.gaucher) .tools { right: calc(14px + var(--inset-r)) !important; }
+  :root body.mobile.mobile:not(.isdaris):not(.gaucher) .tools { top: calc(38px + env(safe-area-inset-top)) !important; right: calc(30px + var(--inset-r)) !important; max-height: calc(100 * var(--vh) - 38px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.mobile.mobile:not(.gaucher) .tools { right: calc(30px + var(--inset-r)) !important; }
   :root body.mobile.mobile:is(.humains, .z):not(.gaucher) .hud-bar {
-    right: calc(14px + 40px + 10px + var(--inset-r)) !important; padding-right: 26px !important;
+    right: calc(30px + 40px + 10px + var(--inset-r)) !important; padding-right: 26px !important;
     clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   }
   :root body.mobile.mobile:is(.humains, .z):not(.gaucher) .hud-bar::after {
@@ -452,8 +452,71 @@
   :root body.mobile.mobile.z:not(.gaucher) .hud-bar::after { --bevel: #4dff7e; }
 }
 @media (orientation: landscape) {
-  :root body.mobile.mobile.dieux:not(.gaucher) .hud-bar { right: calc(14px + 40px + 10px + var(--inset-r)) !important; }
+  :root body.mobile.mobile.dieux:not(.gaucher) .hud-bar { right: calc(30px + 40px + 10px + var(--inset-r)) !important; }
 }
 
 /* Unit and building pictures fill the square (the user, 13/12); pictograms keep their margin. */
 :root body.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .hud-card:not(.tree, .bubble) .cmd:not([aria-label="Construire"]).has-icon > img { width: 90% !important; height: 90% !important; object-fit: contain; }
+
+/* The user, 13/12. The Dieux key's ornamental glyph (gold sign in the corner) is noise on a phone: gone. */
+:root body.dieux.dieux.mobile .hud-card .cmd::before { display: none; }
+/* On its side: some air between the info sheet and the minimap under it. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { margin-bottom: 12px !important; max-height: calc(100 * var(--vh) - 34px - 108px - 28px - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { margin-bottom: 0 !important; max-height: calc(100 * var(--vh) - 56px - 108px - 16px - env(safe-area-inset-bottom)) !important; }
+}
+
+/* Dieux: a short drawer's keys square too (the user, 13/12), not four wide named keys. */
+:root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) { width: 52px; height: 52px; gap: 0; }
+:root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) > span { display: none !important; }
+:root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) > img { width: 90% !important; height: 90% !important; }
+
+/* Isdaris (the user, 13/12): the action icons were soft — a wide halo in the pictures, a second glow on the inline ones — and
+   the Robot moissonneur's render was turned into a flat white blob by the grey filter the desktop spares it. */
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd svg { filter: none; }
+:root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-card .cmd img:is([data-icon="moissonneur"], [data-icon="archer"], [data-icon="discobole"], [data-icon="behemoth"]) { filter: none; }
+
+/* Isdaris on its side (the user, 13/12): as the other sides', every figure on one line along the top, the whole width of the
+   screen with its light edge, the menu button back in the column on the right. */
+@media (orientation: landscape) {
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar {
+    left: 0 !important; right: 0 !important; width: auto !important; grid-template-columns: repeat(4, auto); justify-content: end; column-gap: 8px !important;
+    padding: calc(env(safe-area-inset-top) + 2px) calc(30px + 40px + 14px + var(--inset-r)) 2px 30px !important; clip-path: none !important;
+    background: var(--isd-fume) !important; box-shadow: inset 0 -1px 0 var(--isd-filet) !important; height: 32px !important; box-sizing: border-box;
+  }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res { padding: 4px 10px; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res::before { display: none; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res:nth-child(even) { border-left: 0; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res + .res { border-left: 1px solid rgba(190, 236, 245, 0.3); }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] {
+    position: static !important; z-index: auto; width: 33px !important; height: 33px !important; min-width: 33px !important; padding: 0 !important; gap: 0; border-radius: 14px !important;
+    background: rgba(4, 12, 15, 0.72) !important; border: 1px solid rgba(120, 225, 245, 0.7) !important; clip-path: none !important;
+    box-shadow: 0 0 8px rgba(56, 230, 255, 0.3), inset 0 0 8px rgba(56, 230, 255, 0.12) !important;
+  }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] span { display: none !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { gap: 2px !important; width: 33px !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 33px !important; height: 33px !important; min-width: 33px !important; min-height: 33px !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { top: calc(36px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 36px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { max-height: calc(100 * var(--vh) - 34px - 108px - 16px - env(safe-area-inset-bottom)) !important; }
+}
+
+/* Isdaris upright (the user, 13/12): the minimap's pane is 140 px (+ the bottom inset) high, the bar above it stood only 128 px
+   (+ inset) up and covered its top: the bar now rests on the pane. */
+@media (orientation: portrait) {
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { bottom: calc(140px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* Z on its side (the user, 13/12): the top bar and the line under it run the whole width, the column of buttons lower. Position
+   and size only: the colours are the console's. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar { left: 0 !important; right: 0 !important; clip-path: none !important; padding-right: calc(16px + var(--inset-r)) !important; justify-content: flex-end; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar::after { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .tools { top: calc(48px + env(safe-area-inset-top)) !important; gap: 2px !important; width: 36px !important; max-height: calc(100 * var(--vh) - 48px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .tools :is(.tool, .chip) { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { right: calc(30px + 36px + 8px + var(--inset-r)) !important; }
+}
+
+/* Dieux (the user, 13/12): keys a little smaller and an even margin between them and the gold edge of the panel, top, bottom
+   and sides; Odin's two rows fit (2 × 42 + 5 + 2 × 9 = 107 under the 108 px landscape cap). */
+:root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) { gap: 5px; padding: 9px; }
+:root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) { width: 42px; height: 42px; }
