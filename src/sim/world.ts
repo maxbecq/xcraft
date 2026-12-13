@@ -1198,6 +1198,9 @@ export class World {
 
   private think(e: Entity): void {
     if (e.inside) return this.shelter(e);
+    // Let out this tick of a shelter fallen as the commands began (point 349): nothing more this tick, as those still in
+    // it, who only step out (shelter), whatever order the unload came in.
+    if (this.stranded.has(e.id)) return;
     // A god summons only while it stands still (even pushed onto a blocked tile, which it steps off without a goal);
     // Gaïa's Esprits come out as she walks (balance designer, 2026-11-22).
     if (e.paused) this.mayResume(e);

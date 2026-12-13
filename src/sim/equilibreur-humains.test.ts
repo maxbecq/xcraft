@@ -398,6 +398,28 @@ describe('the balancer, Humains', () => {
     expect([heal(true), heal(false)]).toEqual([11, 11]);
   });
 
+  it('let out of a Fortin fallen before the commands, a soldier keeps its new order but acts from the next tick (point 349)', () => {
+    const w = humans();
+    const f = w.spawn('fortin', 0, 30 * FP, 40 * FP);
+    const u = w.spawn('auxiliaire', 0, 30 * FP, 41 * FP);
+    u.inside = f.id;
+    f.hp = 0;
+    w.step([{ player: 0, kind: 'unload', ids: [f.id] }, { player: 0, kind: 'move', ids: [u.id], x: 40 * FP, y: 41 * FP }]);
+    const [x, y] = [u.x, u.y];
+    expect(u.order?.kind).toBe('move');
+    w.step([]);
+    expect([u.x, u.y]).not.toEqual([x, y]);
+  });
+
+  it('a dead Alchimiste no longer sways its group\'s auto-Réanimation switch (point 349)', () => {
+    const w = humans();
+    const [on, dead] = [w.spawn('alchimiste', 0, 30 * FP, 41 * FP), w.spawn('alchimiste', 0, 31 * FP, 41 * FP)];
+    on.autoRaise = true;
+    dead.hp = 0;
+    w.step([{ player: 0, kind: 'ability', ids: [on.id, dead.id], name: 'autoreanimation' }]);
+    expect(on.autoRaise).toBe(false);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();

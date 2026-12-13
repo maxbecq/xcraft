@@ -424,7 +424,8 @@ export function apply(this: World, c: Command): void {
       if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet' || c.name === 'autoresurrection') {
         const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
         const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : 'autoRaise';
-        const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes(spell));
+        // Not one fallen as this tick's commands begin (point 349): it no longer sways the group's switch.
+        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && abilitiesOf(e.def as UnitDef).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).
         const on = able.some((e) => !e[flag]);
         for (const e of able) e[flag] = on;
@@ -435,7 +436,7 @@ export function apply(this: World, c: Command): void {
       // The Soin on its own, on or off for the whole group as one button (each switched by itself, a mixed group was
       // left mixed); on, the Peau de roc goes back to being cast by hand (équilibreur 05/12: not both on their own).
       if (c.name === 'autosoin') {
-        const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes('autosoin'));
+        const able = mine.filter((e) => e.def.kind === 'unit' && !this.fallen.has(e.id) && abilitiesOf(e.def as UnitDef).includes('autosoin'));
         const on = able.some((e) => e.autoOff);
         for (const e of able) this.cast(e, 'autosoin', on);
         return;

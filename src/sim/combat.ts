@@ -222,7 +222,8 @@ export function ascend(this: World, g: Entity, quiet = false): void {
  */
 export function pulse(this: World, e: Entity): void {
   // A Double énergétique's auras and zones are for show too: none of them acts (équilibreur 11/12).
-  if (e.illusion) return;
+  // Nor one sheltered in a shelter fallen as this tick's commands began, let out or not (point 349).
+  if (e.illusion || this.stranded.has(e.id)) return;
   const U = BALANCE.rules.upgrades;
   // Communion avec les Esprits (Adrien 06/12): her side's Esprits round Gaïa take back 0.5 / 1 / 1.5 hp a second over their
   // own regeneration (the half every other second); one Gaïa a side, so never twice.
