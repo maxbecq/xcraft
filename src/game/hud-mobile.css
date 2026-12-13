@@ -470,3 +470,38 @@
 :root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) { width: 52px; height: 52px; gap: 0; }
 :root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) > span { display: none !important; }
 :root body.dieux.dieux.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) > img { width: 90% !important; height: 90% !important; }
+
+/* Isdaris (the user, 13/12): the action icons were soft — a wide halo in the pictures, a second glow on the inline ones — and
+   the Robot moissonneur's render was turned into a flat white blob by the grey filter the desktop spares it. */
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd svg { filter: none; }
+:root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-card .cmd img:is([data-icon="moissonneur"], [data-icon="archer"], [data-icon="discobole"], [data-icon="behemoth"]) { filter: none; }
+
+/* Isdaris on its side (the user, 13/12): as the other sides', every figure on one line along the top, the whole width of the
+   screen with its light edge, the menu button back in the column on the right. */
+@media (orientation: landscape) {
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar {
+    left: 0 !important; right: 0 !important; width: auto !important; grid-template-columns: repeat(4, auto); justify-content: end; column-gap: 8px !important;
+    padding: calc(env(safe-area-inset-top) + 2px) calc(30px + 40px + 14px + var(--inset-r)) 2px 30px !important; clip-path: none !important;
+    background: var(--isd-fume) !important; box-shadow: inset 0 -1px 0 var(--isd-filet) !important; height: 32px !important; box-sizing: border-box;
+  }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res { padding: 4px 10px; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res::before { display: none; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res:nth-child(even) { border-left: 0; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res + .res { border-left: 1px solid rgba(190, 236, 245, 0.3); }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] {
+    position: static !important; z-index: auto; width: 33px !important; height: 33px !important; min-width: 33px !important; padding: 0 !important; gap: 0; border-radius: 14px !important;
+    background: rgba(4, 12, 15, 0.72) !important; border: 1px solid rgba(120, 225, 245, 0.7) !important; clip-path: none !important;
+    box-shadow: 0 0 8px rgba(56, 230, 255, 0.3), inset 0 0 8px rgba(56, 230, 255, 0.12) !important;
+  }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] span { display: none !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { gap: 2px !important; width: 33px !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 33px !important; height: 33px !important; min-width: 33px !important; min-height: 33px !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { top: calc(36px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 36px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { max-height: calc(100 * var(--vh) - 34px - 108px - 16px - env(safe-area-inset-bottom)) !important; }
+}
+
+/* Isdaris upright (the user, 13/12): the minimap's pane is 140 px (+ the bottom inset) high, the bar above it stood only 128 px
+   (+ inset) up and covered its top: the bar now rests on the pane. */
+@media (orientation: portrait) {
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { bottom: calc(140px + env(safe-area-inset-bottom)) !important; }
+}
