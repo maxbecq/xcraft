@@ -121,7 +121,8 @@ export function parseReplay(text: string): Replay | string {
 // give or receive Odin's war aura, or take part in separation where those actions require them to be active (point 353).
 // 29: Thor gains energy and Courroux du marteau spends it (point 357); a Double keeps its flight,
 // and Silence des ions stops casts paid from the caster’s own energy at either end (point 352).
-// 31: a god or an uprooted building is never pushed back by a foe (point 355).
+// 31: a god or an uprooted building is never pushed back by a foe (point 355); along an attack-move, a unit going after
+// a foe out of its reach turns to a nearer one as urgent (point 354).
 export const REPLAY_RULES = 31;
 
 /** This build's version, written into the replays it saves. */

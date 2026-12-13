@@ -679,13 +679,19 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       return;
     }
     let t = this.entities.get(o.target);
-    // Hitting a building or a worker: switch to a more urgent enemy that comes into sight.
-    if (t && t.hp > 0 && this.rank(t) > 0 && (this.tick + e.id) % 4 === 0) {
-      const better = this.enemyNear(e, def.sight * FP);
-      if (better && this.rank(better) < this.rank(t)) {
-        o.target = better.id;
-        t = better;
-        e.goal = null;
+    // Weighed again as it goes (équilibreur 13/12, point 354, StarCraft II's attack-move): hitting a building or a
+    // worker, a more urgent enemy in sight; going after one out of its reach, a nearer one as urgent. One within reach
+    // and armed is kept: no blow lost turning from foe to foe.
+    if (t && t.hp > 0 && a && (this.tick + e.id) % 4 === 0) {
+      const gap = this.gap(e, t);
+      const chasing = gap > toFp(a.range + this.rangeBonus(e, t)) + FP / 8;
+      if (chasing || this.rank(t) > 0) {
+        const better = this.enemyNear(e, def.sight * FP, false, a, true);
+        if (better && better !== t && (this.rank(better) < this.rank(t) || (chasing && this.rank(better) === this.rank(t) && this.gap(e, better) < gap))) {
+          o.target = better.id;
+          t = better;
+          e.goal = null;
+        }
       }
     }
     if (!t || t.hp <= 0 || !this.sees(e.owner, t) || this.gap(e, t) > (def.sight + 2) * FP) {
