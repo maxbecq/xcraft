@@ -737,9 +737,9 @@ void main() {
   // « augmenter l'intensité et la grosseur du rayon, puis des rayons latéraux »)
   float fe = fwidth(s);
   float edge = 1.0 - smoothstep(1.8 * fe, 3.2 * fe, abs(s - sw));
-  // it fades from the gun out to the arc, and ends softly at the arc
-  float front = mix(-0.2, 1.05, smoothstep(0.3, 0.85, uT));
-  float body = smoothstep(front, front + 0.2, r) * (1.0 - smoothstep(0.97, 1.0, r));
+  // it ends softly at the arc; it goes all at once when it ends (Fans.step), no sweep from the gun out (the user 13/12:
+  // « Il faut que l'éventail disparaisse d'un coup, sans balayage du tireur jusqu'à la cible »)
+  float body = 1.0 - smoothstep(0.97, 1.0, r);
   float sheet = min(1.0, smoke * 1.1) * step(s, sw);
   vec3 col = vec3(0.12, 0.85, 0.9) * (sheet + ray * 0.85) + vec3(0.8, 1.0, 1.0) * edge * 1.25;
   float a = clamp(sheet * 0.6 + ray * 0.75 + edge, 0.0, 1.0) * body;
@@ -753,8 +753,11 @@ void main() {
  * (the user 13/12: « L'éventail doit provenir du laser initial… l'éventail doit provenir de l'arme et pas du pied de
  * l'unité qui tire »): fourteen thin sharp cyan rays fanning out of the muzzle, and between them a sheet of light seen
  * only where it cuts painted filaments of smoke (the user 13/12, from a photo of a laser fan in smoke: « moins glowy »,
- * « privilégier la peinture sur le shader »); it fades from the gun out within a second.
+ * « privilégier la peinture sur le shader »); it goes all at once, after 0.6 s.
  */
+/** How long the fan stays, whole, before it goes all at once (s). */
+const FAN_LIFE = 0.6;
+
 export class Fans {
   private readonly live: { mesh: Mesh; t: { value: number } }[] = [];
   private static tex?: Texture;
@@ -805,7 +808,7 @@ export class Fans {
   step(dt: number): void {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const f = this.live[i]!;
-      if ((f.t.value += dt) < 1.05) continue;
+      if ((f.t.value += dt) < FAN_LIFE) continue;
       f.mesh.removeFromParent();
       f.mesh.geometry.dispose();
       (f.mesh.material as ShaderMaterial).dispose();
