@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
 import { FP, speedPerTick, ticks } from './fixed';
 import { createMatch } from './setup';
-import type { World } from './world';
+import { World } from './world';
 import { noRegen } from './noregen';
 
 /** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
@@ -531,6 +531,43 @@ describe('the balancer, Humains', () => {
     const plain = damage('odin', 'fallen');
     expect(damage()).toBeGreaterThan(plain);
     expect([damage('odin', 'stranded'), damage('nain', 'fallen'), damage('nain', 'stranded')]).toEqual([plain, plain, plain]);
+  });
+
+  it('separation skips a stranded, fallen or sheltered body on either side of the map (point 353)', () => {
+    const size = 80;
+    const offsets = (state: 'ready' | 'stranded' | 'fallen' | 'regained hp' | 'sheltered', turned: boolean) => {
+      const w = new World({ width: size, height: size, level: new Uint8Array(size * size), ramp: Array(size * size).fill(null), rampStep: new Uint8Array(size * size) });
+      const sign = turned ? -1 : 1;
+      const x = (40 - sign * 9.5) * FP;
+      const y = (40 + sign * 0.5) * FP;
+      const a = w.spawn(state === 'regained hp' ? 'sphinx' : 'auxiliaire', 0, x, y);
+      const b = w.spawn('auxiliaire', 0, x, y);
+      a.held = b.held = ticks(10);
+      if (state === 'fallen' || state === 'regained hp') a.hp = 0;
+      if (state === 'regained hp') {
+        a.statue = ticks(10);
+        w.tick = ticks(1) - a.id; // Its statue pulse is due on this tick.
+      }
+      if (state === 'stranded' || state === 'sheltered') {
+        const sc = w.spawn('scarabee', 0, x, y);
+        a.inside = sc.id;
+        if (state === 'stranded') sc.hp = 0;
+        else sc.x += sign * 3 * FP;
+      }
+      w.step([]);
+      if (state === 'regained hp') expect(a.hp).toBeGreaterThan(0);
+      return [a, b].map((e) => [sign * (e.x - x) || 0, sign * (e.y - y) || 0]);
+    };
+    const ready = offsets('ready', false);
+    expect(ready).not.toEqual([[0, 0], [0, 0]]);
+    expect(offsets('ready', true)).toEqual(ready);
+    for (const turned of [false, true]) {
+      expect(offsets('stranded', turned)).toEqual([[0, 0], [0, 0]]);
+      expect(offsets('fallen', turned)).toEqual([[0, 0], [0, 0]]);
+      expect(offsets('regained hp', turned)).toEqual([[0, 0], [0, 0]]);
+      // A passenger follows its living carrier. The soldier left outside stays at its original position.
+      expect(offsets('sheltered', turned)).toEqual([[3 * FP, 0], [0, 0]]);
+    }
   });
 
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {

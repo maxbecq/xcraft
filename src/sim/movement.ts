@@ -838,7 +838,9 @@ export function separate(this: World): void {
   const drift: number[] = [];
   const key = (x: number, y: number) => y * 1024 + x;
   const units: Entity[] = [];
-  for (const e of this.entities.values()) if (e.def.kind === 'unit' && e.order?.kind !== 'gather' && !e.inside) units.push(e);
+  for (const e of this.entities.values()) {
+    if (e.def.kind === 'unit' && e.hp > 0 && !this.fallen.has(e.id) && !this.stranded.has(e.id) && !e.inside && e.order?.kind !== 'gather') units.push(e);
+  }
   const n = units.length;
   const x0 = new Int32Array(n);
   const y0 = new Int32Array(n);

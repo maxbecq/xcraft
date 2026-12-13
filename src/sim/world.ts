@@ -474,8 +474,8 @@ export class World {
   walls: { owner: number; tiles: number[]; left: number; field?: boolean }[] = [];
   /** Silence des ions: zones where no ability can be used, until a tick. */
   silences: { x: number; y: number; r: number; until: number }[] = [];
-  /** Those at 0 hit points as this tick's commands begin (a strike landed), not yet buried: no production order nor
-   * cancel for them, the same whatever seat's command comes first (Codex 13/12). Rebuilt each tick, not state. */
+  /** Those at 0 hit points as this tick's commands begin (a strike landed), not yet buried. Rebuilt even on ticks
+   * without commands, so they also stay out of separation (point 353). */
   fallen = new Set<number>();
   /** Those sheltered, as this tick's commands begin, in a shelter at 0 hit points (point 349): no spell from them this
    * tick, by command, order or on their own, whether an unload or a change of side lets them out first. Rebuilt each tick, not state. */
@@ -630,9 +630,11 @@ export class World {
     this.phaseGroups = this.phaseGroups.filter((g) => --g.left > 0);
     if (this.tick % 4 === 0) this.see();
     this.fallen.clear();
-    if (commands.length) for (const e of this.entities.values()) if (e.hp <= 0) this.fallen.add(e.id);
     this.stranded.clear();
-    for (const e of this.entities.values()) if (e.inside && (this.entities.get(e.inside)?.hp ?? 1) <= 0) this.stranded.add(e.id);
+    for (const e of this.entities.values()) {
+      if (e.hp <= 0) this.fallen.add(e.id);
+      if (e.inside && (this.entities.get(e.inside)?.hp ?? 1) <= 0) this.stranded.add(e.id);
+    }
     for (const c of commands) {
       // Shift: orders go after what the units are already doing; otherwise they replace it all (setOrder).
       this.queueing = 'queue' in c && !!c.queue;
