@@ -465,7 +465,7 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
     [t.hp, t.shield, t.lastHit] = [health.hp, health.shield, this.tick];
     this.creditHit(t, health.lastHitBy, health.lastHitOwners);
   }
-  const alerts = new Map<number, boolean>();
+  const alerts = new Map<number, Entity | false>();
   for (const tied of batches) {
     for (const { source, target, attack } of tied) {
       if (attack) this.finishHit(source, target, attack, undefined, undefined, { credit: false, retaliate: tied.length === 1 && target.hp > 0, alerts });
@@ -1017,14 +1017,16 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   this.finishHit(e, t, a, beamSweep, beamImpacts);
 }
 
-function attackAlert(w: World, owner: number, building: boolean): void {
+/** `building`: the one a batch of blasts chose, so the alert points at it and not at a unit hurt in the same tick. */
+function attackAlert(w: World, owner: number, building: Entity | boolean): void {
   if (w.tick - (w.lastAlert[owner] ?? -Infinity) <= ticks(15)) return;
   w.lastAlert[owner] = w.tick;
   w.say(owner, building ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
+  if (typeof building === 'object') w.events[w.events.length - 1].at = { x: building.x, y: building.y };
 }
 
 /** Report an attack and let the victim fight back. */
-export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts'], response: { credit: boolean; retaliate: boolean; alerts?: Map<number, boolean> } = { credit: true, retaliate: true }): void {
+export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts'], response: { credit: boolean; retaliate: boolean; alerts?: Map<number, Entity | false> } = { credit: true, retaliate: true }): void {
   if (response.retaliate) t.lastAttacker = e.id;
   if (response.credit) this.creditHit(t, e.owner);
   // Struck by its own side (an explicit attack order): no alarm, and nobody strikes back.
@@ -1032,7 +1034,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
   if (!own) {
     const building = t.def.kind === 'building';
     // During simultaneous blasts, any building hit takes priority over a troop alert for that player.
-    if (response.alerts) response.alerts.set(t.owner, building || (response.alerts.get(t.owner) ?? false));
+    if (response.alerts) response.alerts.set(t.owner, response.alerts.get(t.owner) || (building && t));
     else attackAlert(this, t.owner, building);
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.

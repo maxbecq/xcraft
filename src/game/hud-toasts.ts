@@ -51,7 +51,9 @@ export function showEvents(h: Hud, events: GameEvent[]): void {
   for (let ev of events) {
     if (ev.player !== h.player) continue;
     let at: { x: number; y: number } | undefined;
-    if (ev.kind === 'alert' && hit) at = { x: hit.x / FP, y: hit.y / FP };
+    // The simulation's own place first (the building a batch of blasts chose over the troops hurt with it).
+    const place = ev.kind === 'alert' ? (ev.at ?? hit) : undefined;
+    if (place) at = { x: place.x / FP, y: place.y / FP };
     const site = ev.kind === 'error' && ev.text.startsWith('Pas assez') ? dropped.shift() : undefined;
     const worker = site && h.world.entities.get(site[0]);
     if (site) {

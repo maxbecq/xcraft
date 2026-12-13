@@ -218,15 +218,16 @@ describe('simultaneous blasts', () => {
       const x = (turn ? w.map.width - 30.5 : 30.5) * FP;
       const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
       const dx = (turn ? -1 : 1) * FP;
-      for (const type of reverse ? ['tour', 'auxiliaire'] : ['auxiliaire', 'tour']) {
-        w.spawn(type, victim, x + (type === 'tour' ? -dx : dx), y);
-      }
+      const spawned = (reverse ? ['tour', 'auxiliaire'] : ['auxiliaire', 'tour']).map((type) => w.spawn(type, victim, x + (type === 'tour' ? -dx : dx), y));
+      const tower = spawned.find((e) => e.type === 'tour')!;
       w.spawn('minealchimique', 1 - victim, x, y).ttl = 1;
 
       w.step([]);
 
       const alerts = w.events.filter((e) => e.kind === 'alert' && e.player === victim);
       expect(alerts.map((e) => e.text)).toEqual(['Votre base est attaquée !']);
+      // The alert's place (a click on it, Space) is the building's, not the hurt unit's.
+      expect(alerts[0].at).toEqual({ x: tower.x, y: tower.y });
     }
   });
 

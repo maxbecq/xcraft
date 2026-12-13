@@ -428,6 +428,8 @@ export interface GameEvent {
   text: string;
   /** 'info': a map's message (its triggers), to the players it names, shown to spectators too. */
   kind: 'error' | 'done' | 'alert' | 'info';
+  /** Where it happened (fixed-point), when the simulation chose the place itself: a base alert's building. */
+  at?: { x: number; y: number };
 }
 
 /** How close (tiles) an Isdaris worker must be to beam a building down. */
