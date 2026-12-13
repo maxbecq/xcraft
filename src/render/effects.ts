@@ -2859,8 +2859,9 @@ export class Effects {
     const dist = dir.length();
     if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);
     if (s.beamSweep !== undefined) {
-      this.blade((s.id !== undefined && this.muzzle(s.id)) || from, to);
-      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, world, seen);
+      const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
+      this.blade(muzzle, to, s.beamSweep > 0);
+      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, muzzle, world, seen);
       return;
     }
     if (s.kind === 'heal') {
@@ -3780,11 +3781,11 @@ export class Effects {
   /**
    * The Laser lourd's shot, the user's track B « Lame en éventail » (13/12): a razor-thin white-cyan blade in a soft
    * halo, like a cutting laser, from the gun to the one it hits; there, sharp jagged micro-lightning and a burst of metal
-   * grains. No glowing balls.
+   * grains. No glowing balls. When it sweeps, it lasts only until it splits into the fan's two blades.
    */
-  private blade(muzzle: Vector3, to: Vector3): void {
-    this.streaks.spawn(0x3ac8ff, muzzle, to, 0, 0.32, 0, 0.13, 0.55);
-    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.035, 1);
+  private blade(muzzle: Vector3, to: Vector3, splits: boolean): void {
+    this.streaks.spawn(0x3ac8ff, muzzle, to, 0, splits ? 0.12 : 0.32, 0, 0.13, 0.55);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, splits ? 0.1 : 0.26, 0, 0.035, 1);
     this.cut(to, 1);
   }
 
@@ -3799,10 +3800,10 @@ export class Effects {
   }
 
   /**
-   * The sweep: the fan of the two blades (godfx Fans) on the circle round the turret through the target, each side
-   * stopped where an Mur d'énergie stands; each unit crossed is cut as its blade passes it.
+   * The sweep: the shot split into the fan's two blades (godfx Fans), from the muzzle to the circle round the turret
+   * through the target, each side stopped where an Mur d'énergie stands; each unit crossed is cut as its blade passes.
    */
-  private drawBeamSweep(s: Shot, radius: number, world?: World, seen?: (x: number, y: number) => boolean): void {
+  private drawBeamSweep(s: Shot, radius: number, muzzle: Vector3, world?: World, seen?: (x: number, y: number) => boolean): void {
     const aim = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     const angle = MathUtils.degToRad(LASER_SWEEP_DEGREES);
     const sim = (a: number, r: number): [number, number] => [s.x1 + Math.round(radius * r * Math.cos(aim + a)), s.y1 + Math.round(radius * r * Math.sin(aim + a))];
@@ -3819,7 +3820,9 @@ export class Effects {
     const left = reach(-1), right = reach(1);
     const [tx, ty] = sim(0, 1);
     if ((left > 0 || right > 0) && (!seen || seen(s.x1, s.y1) || seen(tx, ty))) {
-      this.later.push({ t: 0.08, fn: () => this.fans.spawn((a, r) => { const [x, y] = sim(a, r); return this.at(x, y, 0.06); }, left, right, angle) });
+      // its arc at the height the shot struck (in the air for a flier)
+      const arc = (a: number) => { const [x, y] = sim(a, 1); return this.at(x, y, 0.5 + (s.air2 ? this.air(x, y) : 0)); };
+      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, left, right, angle) });
     }
     // A cloaked or burrowed unit hit stays hidden: its tile seen is not enough.
     const impacts = s.beamImpacts?.filter(({ x, y, id }) => (!seen || seen(x, y)) && (!this.seesUnit || this.seesUnit(id)));
