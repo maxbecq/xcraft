@@ -263,6 +263,11 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7); }
 /* Units drawn in their true colours, contrast pushed (the user's pick, 12/12, point 283): no grey over them. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img:is([data-icon="moissonneur"], [data-icon="archer"], [data-icon="discobole"], [data-icon="behemoth"]) { filter: none; }
+/* The symbols (orders, powers, research, extensions; not a unit's or a building's picture) under one light halo
+   (the user, 13/12: « je ne suis pas contre un léger flou, mais plus léger… harmoniser toutes les icônes symboles »):
+   the stroked pictograms lose style.css's 2 px glow for the tight cyan edge the orders' drawings carry (their SVG's
+   0.9 blur), computer and phone, both interfaces. */
+:root body.isdaris.isdaris:not(.attract) .cmd .ico-weapon { filter: drop-shadow(0 0 0.6px rgba(63, 216, 255, 0.95)) drop-shadow(0 0 0.6px rgba(63, 216, 255, 0.6)); }
 /* No focus effect on the commands any more, nor a glow round their pictures and words: every command sharp (the user,
    11/12: « enlever l'effet de flou sur les boutons de commande Isdaris »). The pane's own glass and the minimap keep theirs. */
 
