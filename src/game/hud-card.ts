@@ -13,7 +13,7 @@ import { techTree, type TreeNode } from './techtree';
 
 /** Spells shown by a painted picture of their effect (public/icons/sort-<spell>.png, 13/12). */
 /** The Humains' painted spells (the others still wear their ivory silhouette). */
-const HUMAINS_SPELL_PICTURE = new Set(['peauderoc']);
+const HUMAINS_SPELL_PICTURE = new Set(['peauderoc', 'napalm', 'explosiftoxique', 'regenerant', 'reanimation', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve', 'festin', 'filet', 'minealchimique']);
 const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie']);
 /** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
 const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant' };
