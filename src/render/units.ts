@@ -6,7 +6,7 @@ import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
-  AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, Box3, Matrix4, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
@@ -347,7 +347,7 @@ function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: num
  * base on the ground plane, 0.9 across at its widest, pointing glTF +Z. A replacement that comes out turned or sized
  * otherwise is set right in WEAPON_TUNE, the code needing nothing else.
  */
-export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse'].map((k) => `zw_${k}`);
+export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse', 'dechiqueteur_anneau'].map((k) => `zw_${k}`);
 /** Buildings that buy a weapon carry it on a mount of their own (tools/blender/models.py zsupport_<type>): built 1
  * across for the building's width (times `fit`), its origin on the roof, the weapon on its plate `top` higher. */
 const ZSUPPORTS: Record<string, { model: string; top: number; fit?: number }> = {
@@ -359,7 +359,7 @@ WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model));
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
   string,
-  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; ground?: boolean }
+  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number }
 > = {
   // Its modules sank onto its back where they stood on its ridge (module units), the Jet sonique a little smaller.
   mastodonte: { size: 0.5, grow: { zw_jetsonique: 0.85 }, sink: { zw_laser: 0.08, zw_arc: 0.12 } },
@@ -373,14 +373,16 @@ const WEAPON_MOUNTS: Record<
   // Buildings: a turret on the roof, not a module the width of the whole building.
   // Centred on its dome's axis, on its vat's lid, as wide as on its Blender renders (0.6 of 2). The Arc's body stands
   // over its feet at the back: sunk onto the plate (the user, 08/12: it seemed to float). Its Déchiqueteur's ring round
-  // the crown, above the pipes, the arm reaching the ground past the base plate all round (the user: it reached nothing).
-  assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58, ground: true },
+  // the crown, above the pipes.
+  assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58 },
   tourelle: { size: 0.6 },
 };
 /** The steel of the ring a building's Déchiqueteur turns on. */
 const RING_STEEL = new MeshStandardMaterial({ color: 0x55504a, metalness: 0.7, roughness: 0.45 });
 /** Melee modules: on a walker's head, their arm reaching down in front of it (see mount). */
 const MELEE = new Set(['zw_dechiqueteur']);
+/** A building's Déchiqueteur: the rotor round its body (mount). */
+const RING_ROTOR = 'zw_dechiqueteur_anneau';
 /** The Déchiqueteur's saw on a walker: its radius as modelled (module units), and how much larger it is drawn. */
 const SAW_RADIUS = 0.14;
 const SAW_GROWTH = 2;
@@ -399,8 +401,6 @@ function modelBox(name: string, o: Object3D): Box3 {
   if (!b) MODEL_BOX.set(name, (b = new Box3().setFromObject(o, true)));
   return b.clone();
 }
-/** On a building's ring: larger still. */
-const RING_SAW_GROWTH = 3.4;
 /** Per module, after import: a turn about the vertical (radians) and a scale, for a model that is not to the convention. */
 const WEAPON_TUNE: Record<string, { yaw?: number; scale?: number }> = {};
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
@@ -1244,31 +1244,24 @@ export class EntityRenderer {
       MOUNT_TOP.set(topKey, top);
     }
     const at = body.localToWorld(spot.setY(top > -Infinity ? top : box.max.y));
-    // A building's Déchiqueteur: not on its roof, where a blade reaches nothing, but on a ring round its body at
-    // mid-height, which turns to bring its arm and saw onto its foe (see ringFight).
+    // A building's Déchiqueteur: not on its roof, where a blade reaches nothing, but a rotor round its body at
+    // mid-height, six blades flat about it, that spins (the user's choice B, 13/12: board B v2's turret rotor, no arm).
     if (MELEE.has(name) && ZSUPPORTS[e.type]) {
       const midY = box.min.y + (tune.ring ?? 0.45) * size.y;
       const band = points.filter((p) => Math.abs(p.y - midY) < 0.06 * size.y);
       const R = Math.max(0.1 * size.x, ...band.map((p) => Math.hypot(p.x - centre.x, p.z - centre.z))) * 1.04;
       const pivot = new Group();
       pivot.position.set(centre.x, midY, centre.z);
-      const ring = new Mesh(new TorusGeometry(R, R * 0.07, 8, 40), RING_STEEL);
-      ring.rotation.x = Math.PI / 2;
-      const mod = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
-      const own = modelBox(name, mod);
-      const s = (R * 0.9) / Math.max(own.max.x - own.min.x, own.max.z - own.min.z);
-      mod.scale.setScalar(s);
-      mod.position.set(0, R * 0.07, R);
-      if (tune.ground) {
-        // Its box (behind the arm's root) set on the ring, not inside it (the user, 08/12: on the wheel that turns it).
-        const root = mod.getObjectByName('zw_arm');
-        if (root) {
-          mod.updateWorldMatrix(true, true);
-          const rootZ = mod.worldToLocal(root.getWorldPosition(new Vector3())).z;
-          mod.position.z = R - ((own.min.z + rootZ) / 2) * s;
-        }
-      }
-      pivot.add(ring, mod);
+      // Modelled flat with its inner radius 1, round the body's flank. Its spin is about the saw's own x (as a walker's
+      // saw: ringFight, sawBite), here turned upright, the rotor turned back to lie flat inside it.
+      const rotor = model(RING_ROTOR, teamMaterials[e.owner] ?? teamMaterials[0]);
+      rotor.scale.setScalar(R);
+      rotor.rotation.z = -Math.PI / 2;
+      const saw = new Group();
+      saw.rotation.order = 'ZYX'; // its x turned first, in its own frame: the spin stays about the upright axis
+      saw.rotation.z = Math.PI / 2;
+      saw.add(rotor);
+      pivot.add(saw);
       const kit = new Group();
       kit.add(pivot);
       // Its empty mount stays on the roof, over the gun modelled there.
@@ -1282,33 +1275,7 @@ export class EntityRenderer {
       kit.traverse((m) => (m.userData.noPick = true));
       body.add(kit);
       delete v.model.userData.top;
-      const arm = mod.getObjectByName('zw_arm');
-      const saw = mod.getObjectByName('zw_saw');
-      let reach: number | undefined;
-      let sawR = 0;
-      if (arm && saw) {
-        // The ring is already at the height of what it fights: a plain straight arm, level, out to a saw larger than
-        // a walker's.
-        saw.scale.multiplyScalar(RING_SAW_GROWTH);
-        sawR = SAW_RADIUS * RING_SAW_GROWTH * s;
-        // Level with the ring, raised only if the blade would touch the ground (the Assimilateur's ring is low for
-        // its saw): the blade's own size, measured, in the body's frame (read through its pivot: its mesh is a child).
-        const blade = (boxInParent(saw).getSize(new Vector3()).y / 2) * s;
-        // Above the ground (y 0 in the body's frame; some models are sunk below it), with a margin.
-        const lift = Math.max(0, blade + 0.04 * size.y - midY);
-        // `ground`: down past the foot's widest point to just over the ground, not level with the ring.
-        const foot = Math.max(...points.filter((p) => p.y - box.min.y < 0.1 * size.y).map((p) => Math.hypot(p.x - centre.x, p.z - centre.z)));
-        const target = (tune.ground ? new Vector3(0, blade + 0.03 * size.y - midY, foot + sawR * 1.3) : new Vector3(0, lift, R + sawR * 1.05))
-          .sub(mod.position)
-          .divideScalar(s)
-          .sub(arm.position);
-        const tip = saw.position.clone();
-        const k = Math.max(0.5, Math.sqrt(Math.max(1e-4, target.y * target.y + target.z * target.z - tip.y * tip.y)) / tip.z);
-        for (const c of arm.children) if (c !== saw) [c.position.z, c.scale.z] = [c.position.z * k, c.scale.z * k];
-        saw.position.z *= k;
-        reach = Math.atan2(tip.y, tip.z * k) - Math.atan2(target.y, target.z);
-      }
-      v.weapon = { name, o: kit, arm, saw, reach, mod, sawR: sawR * bodyScale, pivot };
+      v.weapon = { name, o: kit, saw, pivot };
       return;
     }
     let o: Object3D = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
@@ -3772,7 +3739,7 @@ export class EntityRenderer {
       } else if (v.rig && e.type === 'furieux') {
         furieuxStrike(v, e.id, dt);
       } else if (v.weapon?.pivot) {
-        this.ringFight(v, e, world, dt);
+        this.ringFight(v, e, dt);
       } else if (v.weapon?.rings) {
         // A Tourelle's Laser lourd: it shoots as soon as its cooldown is out and a foe is in reach, so the cooldown runs
         // from shot to shot; after the last one, no charge runs up its rings with no foe left to fire at.
@@ -5339,26 +5306,9 @@ export class EntityRenderer {
     return skin.localToWorld(p);
   }
 
-  /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
-  private ringFight(v: View, e: Entity, world: World, dt: number): void {
-    const w = v.weapon!;
-    for (const s of world.shots) if (s.id === e.id) w.aim = [s.x2 / FP, s.y2 / FP];
-    const fighting = e.cooldown > 0;
-    if (w.aim) {
-      const p = w.pivot!.parent!.worldToLocal(new Vector3(w.aim[0], 0, w.aim[1]));
-      const want = Math.atan2(p.x - w.pivot!.position.x, p.z - w.pivot!.position.z);
-      const d = Math.atan2(Math.sin(want - w.pivot!.rotation.y), Math.cos(want - w.pivot!.rotation.y));
-      w.pivot!.rotation.y += d * Math.min(1, dt * 4);
-    }
-    if (w.arm) w.arm.rotation.x = w.reach ?? 0;
-    // No joint to swing: the whole blade thrusts out at the foe on each bite.
-    const a = WEAPONS.dechiqueteur.attack;
-    const fired = fighting && a ? e.cooldown / ticks(a.cooldown) : 0;
-    if (w.mod) {
-      w.mod.userData.z ??= w.mod.position.z;
-      w.mod.position.z = w.mod.userData.z * (1 + 0.18 * Math.sin(Math.PI * fired));
-    }
-    if (w.saw) w.saw.rotation.x += dt * (fighting ? 18 : 3);
+  /** A building's Déchiqueteur: its rotor spins round the body, hard as it strikes. */
+  private ringFight(v: View, e: Entity, dt: number): void {
+    v.weapon!.saw!.rotation.x += dt * (e.cooldown > 0 ? 9 : 1.5);
   }
 
   /**
