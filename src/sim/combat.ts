@@ -242,7 +242,7 @@ export function pulse(this: World, e: Entity): void {
     const spellDef = spell('peauderoc', e.lvl);
     const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spellDef.range ?? 0));
     const t = [...this.entities.values()]
-      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && !this.hushed(e, spellDef, 'peauderoc', t.x, t.y) && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
+      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && !this.hushed(e, spellDef, 'peauderoc', t.x, t.y) && this.tick - t.lastHit < ticks(2) && (t.lastHitBy === TIED_HOSTILE_HIT || (t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner))) && dist(t.x, t.y, e.x, e.y) <= reach)
       .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
     if (t) this.castAt(e, 'peauderoc', t.x, t.y, t.id);
   }
@@ -369,6 +369,9 @@ function takeDamage(t: Pick<Entity, 'hp' | 'shield'>, { damage, armor, shieldArm
   return absorbed + Math.min(lost, had);
 }
 
+// Several hostile players hit together with no single player to credit.
+export const TIED_HOSTILE_HIT = -2;
+
 export interface FuseImpact {
   source: Entity;
   target: Entity;
@@ -391,41 +394,73 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
     const dy = source.y - target.y;
     return [dx * dx + dy * dy, dx * hx + dy * hy, dx * hy - dy * hx] as const;
   };
-  const ordered = impacts.map((impact) => ({ impact, key: key(impact) }));
-  ordered.sort((a, b) => b.impact.damage - a.impact.damage || a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.key[2] - b.key[2] || a.impact.source.owner - b.impact.source.owner);
+  // Compare impacts only on the same target. Equal keys share the protection budgets and attribution.
+  const groups = <T extends FuseImpact>(hits: T[], strength: (hit: T) => number): T[][] => {
+    type Ranked = { hit: T; damage: number; bearing: ReturnType<typeof key> };
+    const byTarget = new Map<Entity, Ranked[]>();
+    for (const hit of hits) {
+      let list = byTarget.get(hit.target);
+      if (!list) byTarget.set(hit.target, (list = []));
+      list.push({ hit, damage: strength(hit), bearing: key(hit) });
+    }
+    const compare = (a: Ranked, b: Ranked) =>
+      b.damage - a.damage || a.bearing[0] - b.bearing[0] || a.bearing[1] - b.bearing[1] || a.bearing[2] - b.bearing[2];
+    const out: T[][] = [];
+    for (const list of byTarget.values()) {
+      list.sort(compare);
+      let tied: T[] = [];
+      for (const [i, entry] of list.entries()) {
+        if (i === 0 || compare(entry, list[i - 1]) !== 0) out.push((tied = []));
+        tied.push(entry.hit);
+      }
+    }
+    return out;
+  };
+
   const reflection = new Map<Entity, number>();
   const reflected: FuseImpact[] = [];
-  for (const { impact } of ordered) {
-    const { source, target, attack } = impact;
-    if (!attack || target.reflect <= 0) continue;
+  for (const tied of groups(impacts.filter(({ attack, target }) => attack && target.reflect > 0), (hit) => hit.damage)) {
+    const { target, damage } = tied[0];
     const left = reflection.get(target) ?? target.reflectLeft;
-    const back = Math.min(left, idiv(impact.damage * BALANCE.rules.upgrades.renvoiPercent, 100));
-    impact.damage -= back;
-    reflection.set(target, left - back);
-    if (back > 0) reflected.push({ source: target, target: source, damage: back });
+    // Whole points only: any indivisible remainder stays in the sphere.
+    const back = Math.min(idiv(left, tied.length), idiv(damage * BALANCE.rules.upgrades.renvoiPercent, 100));
+    reflection.set(target, left - back * tied.length);
+    for (const hit of tied) {
+      hit.damage -= back;
+      if (back > 0) reflected.push({ source: target, target: hit.source, damage: back });
+    }
   }
 
-  const planned = [...ordered.map(({ impact }) => impact), ...reflected].map((impact) => ({
-    ...impact, protection: protectedDamage(this, impact.target, impact.damage),
+  const planned = [...impacts, ...reflected].map((hit) => ({
+    ...hit, protection: protectedDamage(this, hit.target, hit.damage),
   }));
-  planned.sort((a, b) => (b.protection?.damage ?? 0) - (a.protection?.damage ?? 0));
-  const remaining = new Map<Entity, Pick<Entity, 'hp' | 'shield'>>();
-  for (const { target, protection } of planned) {
-    if (!protection) continue;
+  const remaining = new Map<Entity, Pick<Entity, 'hp' | 'shield'> & { by: number }>();
+  const batches = groups(planned, (hit) => hit.protection?.damage ?? 0);
+  for (const tied of batches) {
+    const { target } = tied[0];
     let health = remaining.get(target);
-    if (!health) remaining.set(target, (health = { hp: target.hp, shield: target.shield }));
-    takeDamage(health, protection);
+    if (!health) remaining.set(target, (health = { hp: target.hp, shield: target.shield, by: target.lastHitBy }));
+    // Identical blows spend the shield as usual. The whole group owns the result, including a lethal one.
+    const { hp, shield } = health;
+    for (const { protection } of tied) if (protection) takeDamage(health, protection);
+    if (hp <= 0) continue; // Keep credit with the group that crossed zero.
+    // Once a blow has landed, a harmless one cannot take its credit.
+    if (health.hp === hp && health.shield === shield && (hp !== target.hp || shield !== target.shield)) continue;
+    const owners = new Set(tied.map(({ source }) => source.owner));
+    const hostile = [...owners].filter((owner) => this.hostile(owner, target.owner));
+    health.by = hostile.length > 1 ? TIED_HOSTILE_HIT : hostile[0] ?? (owners.size === 1 ? tied[0].source.owner : -1);
   }
 
-  for (const [t, health] of remaining) [t.hp, t.shield] = [health.hp, health.shield];
   for (const [t, left] of reflection) {
     t.reflectLeft = left;
     if (left <= 0) t.reflect = 0;
   }
-  for (const { source, target, attack } of planned) {
-    target.lastHit = this.tick;
-    target.lastHitBy = source.owner;
-    if (attack) this.finishHit(source, target, attack);
+  for (const [t, health] of remaining) [t.hp, t.shield, t.lastHit, t.lastHitBy] = [health.hp, health.shield, this.tick, health.by];
+  for (const tied of batches) {
+    for (const { source, target, attack } of tied) {
+      if (attack) this.finishHit(source, target, attack, undefined, undefined, { credit: false, retaliate: tied.length === 1 && target.hp > 0 });
+    }
+    if (tied.length > 1 && tied.some(({ attack }) => attack)) tied[0].target.lastAttacker = 0;
   }
 }
 
@@ -972,9 +1007,9 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
 }
 
 /** Report an attack and let the victim fight back. */
-export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts']): void {
-  t.lastAttacker = e.id;
-  t.lastHitBy = e.owner;
+export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts'], response = { credit: true, retaliate: true }): void {
+  if (response.retaliate) t.lastAttacker = e.id;
+  if (response.credit) t.lastHitBy = e.owner;
   // Struck by its own side (an explicit attack order): no alarm, and nobody strikes back.
   const own = e.owner >= 0 && t.owner >= 0 && !this.hostile(e.owner, t.owner);
   if (!own && this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {
@@ -983,7 +1018,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
   this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep, beamImpacts }) });
-  if (own) return;
+  if (own || !response.retaliate) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const td = t.def as UnitDef;

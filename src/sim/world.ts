@@ -203,7 +203,7 @@ export interface Entity {
   stand: boolean;
   /** Last entity that hit it (lets the AI tell an invisible attacker from a distant one). */
   lastAttacker: number;
-  /** Owner of the last attacker (Pillage pays it when a building falls). */
+  /** Owner of the last attacker, or TIED_HOSTILE_HIT if several hostile owners struck together. */
   lastHitBy: number;
   /** Ticks of poison left (Lames empoisonnées, Explosif toxique). */
   poison: number;
@@ -401,6 +401,8 @@ export interface Death {
   type: string;
   owner: number;
   air?: boolean;
+  /** Owner credited by the last hit when it fell. */
+  hitBy?: number;
   /** An illusion's end: not a death for a map's triggers. */
   illusion?: boolean;
 }
@@ -580,7 +582,7 @@ export class World {
       // The building gone: its modules with it, each among the tick's dead (point 298).
       for (const m of [...this.entities.values()]) {
         if (m.host !== e.id || !(m.def as BuildingDef).moduleOf) continue;
-        this.deaths.push({ id: m.id, x: m.x, y: m.y, type: m.type, owner: m.owner, air: false });
+        this.deaths.push({ id: m.id, x: m.x, y: m.y, type: m.type, owner: m.owner, air: false, hitBy: m.lastHitBy });
         this.remove(m);
       }
     }
@@ -692,7 +694,6 @@ export class World {
       if (e.charm > 0 && --e.charm === 0) this.turn(e, e.charmOwner);
       // Once a second, staggered: Osiris's putrid aura and swarm, the Fontaine du Nil.
       if ((this.tick + e.id) % ticks(1) === 0) this.pulse(e);
-      if (e.type === 'minechimique') this.mineTrigger(e);
       // Minage (mod): every 12 s the crew makes a mine, for 35 minerals and 20 energy, while the stock is not full and the side can pay.
       if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && !e.illusion && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
         const [p, price] = [this.players[e.owner], BALANCE.rules.upgrades.minePrice];
@@ -718,21 +719,24 @@ export class World {
       this.regenerate(e);
       this.rechargeShields(e);
     }
+    // Gather proximity triggers and expired fuses before any blast deals damage.
     // Réservoir fuses pause in shelter. Alchemical mines still expire there, without detonating.
     const blasts: Entity[] = [];
+    const impacts: combat.FuseImpact[] = [];
     const expiredMines: Entity[] = [];
     for (const e of this.entities.values()) {
       const outside = e.hp > 0 && !e.inside && !this.stranded.has(e.id);
       if (e.type === 'minealchimique' && e.ttl > 0 && --e.ttl === 0) {
         expiredMines.push(e);
         if (outside) blasts.push(e);
+      } else if (e.type === 'minechimique') {
+        if (this.mineTrigger(e, impacts)) blasts.push(e);
       } else if (outside && e.fuse > 0 && --e.fuse === 0) blasts.push(e);
     }
     if (blasts.length) {
-      const impacts: combat.FuseImpact[] = [];
       for (const e of blasts) {
         if (e.type === 'minealchimique') this.mineBlast(e, impacts);
-        else this.cuveBlast(e, impacts);
+        else if (e.type !== 'minechimique') this.cuveBlast(e, impacts);
       }
       this.resolveFuseImpacts(impacts);
       for (const e of blasts) e.hp = 0;
@@ -884,7 +888,7 @@ export class World {
       if (e.hp > 0 || e.def.kind === 'resource') continue;
       // A unit taken for a while (Soumission, Canon IEM) dies its own player's.
       const owner = e.charm ? e.charmOwner : e.seizedLeft ? e.seizedFrom : e.owner;
-      this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), ...(e.illusion ? { illusion: true } : {}) });
+      this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), hitBy: e.lastHitBy, ...(e.illusion ? { illusion: true } : {}) });
       // Living units leave a body an Alchimiste can raise for a while; a Double énergétique none (Fable 11/12).
       if (e.def.kind === 'unit' && !e.def.mechanical && !flies(e) && e.type !== 'cadavre' && !e.illusion) this.corpses.push({ x: e.x, y: e.y, tick: this.tick, owner, type: e.type });
       // Pillage: the player who brings an enemy building down takes a share of what it cost.

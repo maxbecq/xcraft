@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FP, ticks } from './fixed';
+import type { FuseImpact } from './combat';
+import { FP, ticks, toFp } from './fixed';
 import { createMatch, startSite } from './setup';
 
 describe('expiring fuses', () => {
@@ -92,6 +93,85 @@ describe('simultaneous blasts', () => {
     }
   });
 
+  it('credits Pillage to the impact that actually destroys the building', () => {
+    const w = createMatch(['humains', 'humains']);
+    const tower = w.spawn('tour', 0, 30 * FP, 40 * FP);
+    tower.hp = 300;
+    w.spawn('minealchimique', 0, tower.x + FP, tower.y).ttl = 1;
+    w.spawn('cuve', 1, tower.x - FP, tower.y).fuse = 1;
+    w.players[1].upgrades.pillage = 1;
+    const before = w.players[1].minerals;
+
+    w.step([]);
+
+    expect(w.entities.has(tower.id)).toBe(false);
+    expect(tower.lastHitBy).toBe(1);
+    expect(w.players[1].minerals - before).toBe(20);
+  });
+
+  it.each([0, 2])('credits an exact lethal tie only if it has one hostile owner (second owner: %s)', (second) => {
+    const w = createMatch(['humains', 'humains', 'humains']);
+    const tower = w.spawn('tour', 0, 30 * FP, 40 * FP);
+    tower.hp = 200;
+    for (const owner of [1, second]) {
+      w.spawn('minealchimique', owner, tower.x + FP, tower.y).ttl = 1;
+      w.players[owner].upgrades.pillage = 1;
+    }
+    const before = w.players.map((p) => p.minerals);
+
+    w.step([]);
+
+    expect(w.entities.has(tower.id)).toBe(false);
+    expect(w.players.map((p, i) => p.minerals - before[i])).toEqual([0, second === 0 ? 20 : 0, 0]);
+  });
+
+  it.each([false, true])('detonates an expiring mine alongside a proximity mine (reverse creation: %s)', (reverse) => {
+    const w = createMatch(['humains', 'humains']);
+    const x = 30.5 * FP;
+    const y = 40.5 * FP;
+    const alchemical = () => { w.spawn('minealchimique', 0, x, y).ttl = 1; };
+    const proximity = () => w.spawn('minechimique', 1, x + FP / 2, y);
+    for (const spawn of reverse ? [proximity, alchemical] : [alchemical, proximity]) spawn();
+    const target = w.spawn('auxiliaire', 1, x + FP, y);
+    target.held = ticks(10);
+
+    w.step([]);
+
+    expect(w.casts.filter((c) => c.kind === 'minechimique')).toHaveLength(2);
+    expect(w.entities.has(target.id)).toBe(false);
+  });
+
+  it.each([false, true])('reacts to coincident hostile hits after rotating all seats (reverse creation: %s)', (reverse) => {
+    for (const turn of [false, true]) {
+      const w = createMatch(Array(6).fill('humains'), undefined, 'trois-contre-trois');
+      const homes = w.players.map((_, owner) => startSite(w, owner)!);
+      const rotated = homes.map(([x, y]) => homes.findIndex(([a, b]) => a + x + 4 === w.map.width && b + y + 4 === w.map.height));
+      expect(rotated.every((seat) => seat >= 0)).toBe(true);
+      const ally = 0;
+      const enemy = rotated[ally];
+      const victim = homes.findIndex((_, seat) => seat !== ally && seat !== enemy);
+      const teams = homes.map((_, seat) => Number(seat !== ally && seat !== victim && seat !== rotated[victim]));
+      const seat = (owner: number) => turn ? rotated[owner] : owner;
+      w.setTeams(homes.map((_, owner) => teams[seat(owner)]));
+      const x = (turn ? w.map.width - 30.5 : 30.5) * FP;
+      const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
+      const cuve = w.spawn('cuve', seat(victim), x, y);
+      cuve.held = ticks(10);
+      const healer = w.spawn('soigneur', seat(victim), x + (turn ? -3 : 3) * FP, y);
+      healer.autoSkin = healer.autoOff = true;
+      healer.mana = toFp(50);
+      for (const owner of reverse ? [enemy, ally] : [ally, enemy]) {
+        w.spawn('minealchimique', seat(owner), x, y).ttl = 1;
+      }
+      w.tick = ticks(1) - 1 - (healer.id % ticks(1));
+      w.step([]);
+      expect(cuve.hp).toBe(10);
+      expect(cuve.lastHitBy).toBe(seat(enemy));
+      w.step([]);
+      expect(cuve.skin).toBeGreaterThan(0);
+    }
+  });
+
   it('keeps the protection of a Drone hit by both blasts for the entire batch', () => {
     for (const turn of [false, true]) {
       for (const reverse of [false, true]) {
@@ -134,6 +214,20 @@ describe('simultaneous blasts', () => {
       results.push(victim.lastHitBy === owner);
     }
     expect(results[0]).toBe(results[1]);
+  });
+
+  it('returns equal damage to coincident mines when reflection has an odd budget', () => {
+    const w = createMatch(['humains', 'isdaris']);
+    const disc = w.spawn('discobole', 1, 30.5 * FP, 40.5 * FP);
+    disc.reflect = ticks(10);
+    disc.reflectLeft = 61;
+    const mines = [0, 1].map((owner) => w.spawn('minealchimique', owner, disc.x + FP, disc.y));
+    const impacts: FuseImpact[] = [];
+    for (const mine of mines) w.mineBlast(mine, impacts);
+    w.resolveFuseImpacts(impacts.filter(({ target }) => target === disc));
+
+    expect(mines.map((mine) => mine.maxHp - mine.hp)).toEqual([30, 30]);
+    expect(disc.reflectLeft).toBe(1);
   });
 
   it('shares one shield and one reflection budget across simultaneous mine hits', () => {

@@ -46,6 +46,21 @@ describe('end-of-game analysis data', () => {
     expect(rec.timeline.at(-1)!.players[0].lost).toBe(value);
   });
 
+  it('credits the lethal blast in the same step, even after a friendly mine hits', () => {
+    const { w, rec, step } = setup();
+    const tower = w.spawn('tour', 0, 30 * FP, 40 * FP);
+    tower.hp = 300;
+    const mine = w.spawn('minealchimique', 0, tower.x + FP, tower.y);
+    const cuve = w.spawn('cuve', 1, tower.x - FP, tower.y);
+    step(1);
+    mine.ttl = cuve.fuse = 1;
+
+    step(1);
+
+    expect(rec.totals[0].buildingsLost).toBe(1);
+    expect(rec.totals[1].buildingsRazed).toBe(1);
+  });
+
   it('a unit taken off the map without dying (absorbed, consumed): neither lost nor killed', () => {
     const { w, rec, step, spawn } = setup();
     const u = spawn();

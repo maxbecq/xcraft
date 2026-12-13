@@ -4,10 +4,10 @@
  * yet merged: army, workers, minerals, energy, supply, supplyMax), with this screen's own beside them, so either can
  * feed the screen (game/recap.ts).
  *
- * Killed and lost are told by the simulation's own deaths (World.deaths: what fell to 0 hp), the killer being the owner
- * of the last hit (Entity.lastHitBy); what leaves the map otherwise (taken in, consumed by a mechanic) is neither.
+ * The simulation records deaths and credits the hit that killed them. Units taken in or consumed are not deaths.
  */
 import { type Cost, DEFS, FACTIONS, type UnitDef, withKit } from '../data';
+import { TIED_HOSTILE_HIT } from '../sim/combat';
 import { TICK_RATE } from '../sim/fixed';
 import type { Command, Entity, World } from '../sim/world';
 
@@ -66,12 +66,9 @@ const worth = (e: Entity) => (e.def.kind === 'unit' ? price(withKit(e.def as Uni
 const fighter = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker;
 
 interface Known {
-  owner: number;
   type: string;
   worth: number;
   building: boolean;
-  /** Owner of the last hit, as of the last step it was seen. */
-  hitBy: number;
 }
 
 export class Recorder {
@@ -111,7 +108,7 @@ export class Recorder {
   }
 
   private know(e: Entity): Known {
-    return { owner: e.owner, type: e.type, worth: worth(e), building: e.def.kind === 'building', hitBy: e.lastHitBy };
+    return { type: e.type, worth: worth(e), building: e.def.kind === 'building' };
   }
 
   /** After each step, with the orders it carried out. */
@@ -154,10 +151,7 @@ export class Recorder {
       if (!this.owned(e)) continue;
       here.add(e.id);
       const k = this.known.get(e.id);
-      if (k && k.type === e.type) {
-        k.hitBy = e.lastHitBy;
-        continue;
-      }
+      if (k && k.type === e.type) continue;
       this.known.set(e.id, this.know(e));
       if (k) continue; // changed in place (evolved, landed): not made anew
       this.produced[e.owner] += worth(e);
@@ -168,28 +162,26 @@ export class Recorder {
       if (e.def.kind === 'building') this.moments.push({ player: e.owner, tick: w.tick, kind: 'batiment', detail: DEFS[e.type]?.name ?? e.type });
       else if (fighter(e)) this.moments.push({ player: e.owner, tick: w.tick, kind: 'unite', detail: DEFS[e.type]?.name ?? e.type });
     }
-    const died = new Map<string, number>();
-    for (const d of w.deaths) died.set(`${d.type}|${d.owner}`, (died.get(`${d.type}|${d.owner}`) ?? 0) + 1);
+    const died = new Map(w.deaths.map((death) => [death.id, death]));
     for (const [id, k] of this.known) {
       if (here.has(id)) continue;
       this.known.delete(id);
-      const n = died.get(`${k.type}|${k.owner}`) ?? 0;
-      // Gone without dying (carried inside, absorbed, consumed): neither lost nor killed.
-      if (!n) continue;
-      died.set(`${k.type}|${k.owner}`, n - 1);
-      if (k.hitBy < 0 || k.hitBy === k.owner || !w.players[k.hitBy] || !w.hostile(k.hitBy, k.owner)) continue;
-      const own = this.totals[k.owner];
-      const foe = this.totals[k.hitBy];
+      const death = died.get(id);
+      if (!death) continue;
+      const { owner, hitBy = -1 } = death;
+      const foe = hitBy >= 0 && w.players[hitBy] && w.hostile(hitBy, owner) ? this.totals[hitBy] : undefined;
+      if (!foe && hitBy !== TIED_HOSTILE_HIT) continue;
+      const own = this.totals[owner];
       if (k.building) {
         own.buildingsLost++;
-        foe.buildingsRazed++;
+        if (foe) foe.buildingsRazed++;
       } else {
         own.unitsLost++;
-        foe.unitsKilled++;
+        if (foe) foe.unitsKilled++;
       }
-      this.lost[k.owner] += k.worth;
-      this.losses.push({ tick: w.tick, player: k.owner, worth: k.worth });
-      if (FACTIONS[w.players[k.owner].faction].hq === k.type) this.moments.push({ player: k.owner, tick: w.tick, kind: 'base-perdue', detail: `${DEFS[k.type]?.name ?? k.type} détruit` });
+      this.lost[owner] += k.worth;
+      this.losses.push({ tick: w.tick, player: owner, worth: k.worth });
+      if (FACTIONS[w.players[owner].faction].hq === k.type) this.moments.push({ player: owner, tick: w.tick, kind: 'base-perdue', detail: `${DEFS[k.type]?.name ?? k.type} détruit` });
     }
   }
 

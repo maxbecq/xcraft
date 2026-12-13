@@ -750,15 +750,16 @@ export function poisonClouds(this: World): void {
 }
 
 /** A chemical mine (2010 sheet): when an enemy walker comes within 1, it blows up, its full damage on a zone of 2. */
-export function mineTrigger(this: World, m: Entity): void {
-  if (m.hp <= 0 || m.inside || this.stranded.has(m.id)) return;
+export function mineTrigger(this: World, m: Entity, impacts?: FuseImpact[]): boolean {
+  if (m.hp <= 0 || m.inside || this.stranded.has(m.id)) return false;
   const ab = ABILITIES.posermine;
   const r = toFp(ab.radius!);
   const foes = [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !flies(t) && this.hostile(t.owner, m.owner) && dist(t.x, t.y, m.x, m.y) <= r + t.radius);
-  if (!foes.some((t) => dist(t.x, t.y, m.x, m.y) <= r / 2 + t.radius)) return;
-  for (const t of foes) this.hit(m, t, { damage: ab.damage!, range: 99, cooldown: 0 });
+  if (!foes.some((t) => dist(t.x, t.y, m.x, m.y) <= r / 2 + t.radius)) return false;
+  for (const t of foes) this.hit(m, t, { damage: ab.damage!, range: 99, cooldown: 0 }, impacts);
   this.casts.push({ kind: 'minechimique', x: m.x, y: m.y });
-  m.hp = 0;
+  if (!impacts) m.hp = 0;
+  return true;
 }
 
 /** A Bourdon's alchemical mine at the end of its fuse: every enemy walker and building of the zone, 80 to the living and
