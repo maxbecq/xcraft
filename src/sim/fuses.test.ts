@@ -211,6 +211,25 @@ describe('simultaneous blasts', () => {
     }
   });
 
+  it.each([false, true])('prioritizes the base alert for a shared blast (reverse creation: %s)', (reverse) => {
+    for (const turn of [false, true]) {
+      const w = createMatch(['humains', 'humains']);
+      const victim = turn ? 1 : 0;
+      const x = (turn ? w.map.width - 30.5 : 30.5) * FP;
+      const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
+      const dx = (turn ? -1 : 1) * FP;
+      for (const type of reverse ? ['tour', 'auxiliaire'] : ['auxiliaire', 'tour']) {
+        w.spawn(type, victim, x + (type === 'tour' ? -dx : dx), y);
+      }
+      w.spawn('minealchimique', 1 - victim, x, y).ttl = 1;
+
+      w.step([]);
+
+      const alerts = w.events.filter((e) => e.kind === 'alert' && e.player === victim);
+      expect(alerts.map((e) => e.text)).toEqual(['Votre base est attaquée !']);
+    }
+  });
+
   it('keeps the protection of a Drone hit by both blasts for the entire batch', () => {
     for (const turn of [false, true]) {
       for (const reverse of [false, true]) {

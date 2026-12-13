@@ -293,10 +293,7 @@ export function pulse(this: World, e: Entity): void {
         [t.lastHit, t.lastAttacker] = [this.tick, e.id];
         this.creditHit(t, e.owner);
         // The alarm and the idle soldiers' answer, as for a blow.
-        if (this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {
-          this.lastAlert[t.owner] = this.tick;
-          this.say(t.owner, 'Vos troupes sont attaquées !', 'alert');
-        }
+        attackAlert(this, t.owner, false);
         const td = t.def as UnitDef;
         if (!t.order && !t.held && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e)) this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
       }
@@ -468,12 +465,14 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
     [t.hp, t.shield, t.lastHit] = [health.hp, health.shield, this.tick];
     this.creditHit(t, health.lastHitBy, health.lastHitOwners);
   }
+  const alerts = new Map<number, boolean>();
   for (const tied of batches) {
     for (const { source, target, attack } of tied) {
-      if (attack) this.finishHit(source, target, attack, undefined, undefined, { credit: false, retaliate: tied.length === 1 && target.hp > 0 });
+      if (attack) this.finishHit(source, target, attack, undefined, undefined, { credit: false, retaliate: tied.length === 1 && target.hp > 0, alerts });
     }
     if (tied.length > 1 && tied.some(({ attack }) => attack)) tied[0].target.lastAttacker = 0;
   }
+  for (const [owner, building] of alerts) attackAlert(this, owner, building);
 }
 
 /** A unit within a Drone protecteur's reach, of the drone's side (the drone itself too). */
@@ -1018,15 +1017,23 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   this.finishHit(e, t, a, beamSweep, beamImpacts);
 }
 
+function attackAlert(w: World, owner: number, building: boolean): void {
+  if (w.tick - (w.lastAlert[owner] ?? -Infinity) <= ticks(15)) return;
+  w.lastAlert[owner] = w.tick;
+  w.say(owner, building ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
+}
+
 /** Report an attack and let the victim fight back. */
-export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts'], response = { credit: true, retaliate: true }): void {
+export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSweep?: number, beamImpacts?: Shot['beamImpacts'], response: { credit: boolean; retaliate: boolean; alerts?: Map<number, boolean> } = { credit: true, retaliate: true }): void {
   if (response.retaliate) t.lastAttacker = e.id;
   if (response.credit) this.creditHit(t, e.owner);
   // Struck by its own side (an explicit attack order): no alarm, and nobody strikes back.
   const own = e.owner >= 0 && t.owner >= 0 && !this.hostile(e.owner, t.owner);
-  if (!own && this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {
-    this.lastAlert[t.owner] = this.tick;
-    this.say(t.owner, t.def.kind === 'building' ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
+  if (!own) {
+    const building = t.def.kind === 'building';
+    // During simultaneous blasts, any building hit takes priority over a troop alert for that player.
+    if (response.alerts) response.alerts.set(t.owner, building || (response.alerts.get(t.owner) ?? false));
+    else attackAlert(this, t.owner, building);
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
   this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep, beamImpacts }) });
