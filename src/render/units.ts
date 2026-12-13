@@ -1307,12 +1307,39 @@ export class EntityRenderer {
     o.traverse((m) => (m.userData.noPick = true));
     body.add(o);
     delete v.model.userData.top; // the health bar goes above the weapon (see top)
-    // The Déchiqueteur's moving parts (xcraft-revues/armes/dechiqueteur/sculta-1312/v2/cuire.py): its arm, pivoting at the shoulder, and the rotor at its hub.
+    // The Déchiqueteur's moving parts (xcraft-revues/armes/dechiqueteur/sculta-1312/v2/cuire.py): the rotor at its hub,
+    // held by the claw (pince) from the walker's nose; an older module's arm, pivoting at the shoulder, if it has one.
     const arm = o.getObjectByName('zw_arm');
     const saw = o.getObjectByName('zw_saw');
     let reach: number | undefined;
     let sawW: number | undefined;
-    if (melee && arm && saw) {
+    if (melee && saw && !arm) {
+      // The claw (the user's choice, 13/12: board pince, row 1): its two jaws grow from the nose and hold the blade's hub
+      // on both faces, the blade wholly in front of the head. Modelled with the blade at its drawn radius (SAW_RADIUS ×
+      // SAW_GROWTH), the origin at the back of its socket: that back pressed against the nose, on the axis, the hub
+      // at the height of the front knees (where the arm brought it) or as low as the head allows.
+      const s = scale * (tune.saw ?? 1);
+      const sawR = SAW_RADIUS * SAW_GROWTH * s;
+      const knee = body.getObjectByName('zshin_0_l') ?? body.getObjectByName('zshin_0_r');
+      const kneeY = knee ? body.worldToLocal(knee.getWorldPosition(new Vector3())).y : box.min.y + 0.3 * size.y;
+      // the nose: the body's most forward points near its middle; the socket's back pressed against them
+      const strip = points.filter((p) => Math.abs(p.x - centre.x) < 0.2 * size.x && p.y > box.min.y + 0.25 * size.y);
+      const noseZ = strip.length ? Math.max(...strip.map((p) => p.z)) : box.max.z;
+      const tipPts = strip.filter((p) => p.z > noseZ - 0.04 * size.z);
+      const rootY = tipPts.length ? tipPts.reduce((sum, p) => sum + p.y, 0) / tipPts.length : centre.y;
+      // the claw pitched down (or up) about the socket so the hub comes to the height of the front knees, as the arm
+      // brought it, no higher than mid-height (the Octopode's arched legs have their knees above its back) and the
+      // blade off the ground
+      const hubY = Math.max(Math.min(kneeY, box.min.y + 0.5 * size.y), box.min.y + sawR * 1.05);
+      const rise = -saw.position.y * s;
+      const ahead = saw.position.z * s;
+      const r0 = Math.hypot(rise, ahead);
+      const pitch = Math.atan2(ahead, rise) - Math.acos(Math.min(1, Math.max(-1, (rootY - hubY) / r0)));
+      o.rotation.x = Math.min(0.6, Math.max(-0.35, pitch));
+      o.position.set(centre.x, rootY, noseZ - 0.02 * s);
+      o.scale.setScalar(s);
+      sawW = sawR * bodyScale;
+    } else if (melee && arm && saw) {
       // From the box on the head, the arm dives forwards and down so a saw twice its modelled size comes in front of the
       // head at the height of the front knees, where it can reach what it fights: the arm's length fitted to it, the saw
       // kept round.
