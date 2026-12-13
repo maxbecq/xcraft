@@ -112,7 +112,8 @@ export function parseReplay(text: string): Replay | string {
  * rather than drifting silently (Codex 29/11).
  */
 // 25: the Mur d'énergie blocks the Laser lourd's sweeps, and the Double inherits sight separately from flight.
-export const REPLAY_RULES = 25;
+// 26: the Mur d'énergie's exact shot line (a corner or an edge stops it, the same turned or mirrored).
+export const REPLAY_RULES = 26;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

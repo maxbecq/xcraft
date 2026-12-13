@@ -886,16 +886,41 @@ export function redeployed(this: World, r: { id: number; tx: number; ty: number 
   b.muted = ticks(ABILITIES.redeploiement.duration);
 }
 
-/** Where a shot from (x1, y1) to (x2, y2) meets a Mur d'énergie, if it does. */
+/**
+ * Where a shot from (x1, y1) to (x2, y2) meets a Mur d'énergie, if it does. Exact, in integers: the shot's line,
+ * strictly between its two ends, against each wall tile's closed square, so a shot through a tile's corner or along
+ * its edge stops too, the same whichever way the map is turned or mirrored (point 346: half-tile steps cut corners).
+ */
 export function walled(this: World, x1: number, y1: number, x2: number, y2: number): { x: number; y: number } | undefined {
   if (!this.walls.some((m) => !m.field)) return undefined;
-  const steps = Math.ceil((dist(x1, y1, x2, y2) * 2) / FP);
-  for (let k = 1; k < steps; k++) {
-    const [x, y] = [x1 + Math.trunc(((x2 - x1) * k) / steps), y1 + Math.trunc(((y2 - y1) * k) / steps)];
-    const i = tileOf(y) * this.grid.width + tileOf(x);
-    if (this.walls.some((m) => !m.field && m.tiles.includes(i))) return { x, y };
+  const [dx, dy] = [x2 - x1, y2 - y1];
+  if (!dx && !dy) return undefined;
+  // A fraction n / d of the way, d > 0 (coordinates under 2^20: the products stay exact).
+  type Frac = { n: number; d: number };
+  const less = (a: Frac, b: Frac) => a.n * b.d < b.n * a.d;
+  // The part [lo, hi] of the way within [v0, v1] on one axis; undefined if none.
+  const span = (from: number, delta: number, v0: number, v1: number): [Frac, Frac] | undefined => {
+    if (delta === 0) return from < v0 || from > v1 ? undefined : [{ n: 0, d: 1 }, { n: 1, d: 1 }];
+    return delta > 0 ? [{ n: v0 - from, d: delta }, { n: v1 - from, d: delta }] : [{ n: from - v1, d: -delta }, { n: from - v0, d: -delta }];
+  };
+  const w = this.grid.width;
+  let first: Frac | undefined;
+  for (const m of this.walls) {
+    if (m.field) continue;
+    for (const i of m.tiles) {
+      const [tx, ty] = [i % w, Math.floor(i / w)];
+      const sx = span(x1, dx, tx * FP, (tx + 1) * FP);
+      const sy = sx && span(y1, dy, ty * FP, (ty + 1) * FP);
+      if (!sx || !sy) continue;
+      const lo = less(sx[0], sy[0]) ? sy[0] : sx[0];
+      const hi = less(sx[1], sy[1]) ? sx[1] : sy[1];
+      // Met somewhere with 0 < t < 1, inside the square or on its edge.
+      if (less(hi, lo) || hi.n <= 0 || lo.n >= lo.d) continue;
+      const enter = lo.n < 0 ? { n: 0, d: 1 } : lo;
+      if (!first || less(enter, first)) first = enter;
+    }
   }
-  return undefined;
+  return first && { x: x1 + Math.trunc((dx * first.n) / first.d), y: y1 + Math.trunc((dy * first.n) / first.d) };
 }
 
 /** Caserne volante: takes off, a slow flyer; anything queued must be finished or cancelled first. */
