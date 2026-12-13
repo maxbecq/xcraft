@@ -29,11 +29,44 @@ function scene(q: number) {
   return { t, hurt: big.hp - standing.hp };
 }
 
+const tile = (x: number, y: number, q: number): number => {
+  for (let k = 0; k < q; k++) [x, y] = [N - 1 - y, x];
+  return y * N + x;
+};
+/** Fable review: a Légionnaire in a valley between two walls, a foe holding beyond each; each nearer by the way to the
+ * other. How often it turned from one to the other, and whether it got anywhere. */
+function valley(q: number) {
+  const map = flat();
+  for (let x = 0; x <= 55; x++) map.level[tile(x, 37, q)] = 1;
+  for (let x = 25; x < N; x++) map.level[tile(x, 44, q)] = 1;
+  const w = new World(map, 2);
+  const big = { hp: 1e6, maxHp: 1e6 };
+  const u = Object.assign(w.spawn('legionnaire', 0, ...turn(40 * FP, 40.5 * FP, q)), big);
+  const a = Object.assign(w.spawn('auxiliaire', 1, ...turn(41 * FP, 35.5 * FP, q)), big);
+  const b = Object.assign(w.spawn('auxiliaire', 1, ...turn(44 * FP, 46.5 * FP, q)), big);
+  const [x, y] = turn(70 * FP, 40.5 * FP, q);
+  w.step([{ player: 0, kind: 'attack', ids: [u.id], x, y }, { player: 1, kind: 'hold', ids: [a.id, b.id] }]);
+  let [turns, last, t] = [0, 0, 0];
+  for (; t < 3000 && u.order; t++) {
+    w.step([]);
+    const now = u.order?.kind === 'attackMove' ? u.order.target : 0;
+    if (now && now !== last) turns++;
+    if (now) last = now;
+  }
+  return { turns, t };
+}
+
 describe('attack-move: the nearest enemy, all along (point 354)', () => {
   it.each([0, 1, 2, 3])('it turns to a foe standing by its way from one falling back (turn %i)', (q) => {
     const r = scene(q);
     expect(r.hurt).toBeGreaterThan(0);
     expect(r.t).toBeLessThan(200);
     expect(r).toEqual(scene(0));
+  });
+
+  it.each([0, 1, 2, 3])('two foes on either side of a valley: no turning from one to the other for ever (turn %i)', (q) => {
+    const r = valley(q);
+    expect(r.turns).toBeLessThan(10);
+    expect(r).toEqual(valley(0));
   });
 });

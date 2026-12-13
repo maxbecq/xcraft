@@ -3,7 +3,7 @@ import BALANCE from '../balance.json';
 import { arms, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { startSite } from './setup';
-import { type Order, flies, type Entity, type Shot, type World } from './world';
+import { type Order, flies, soars, type Entity, type Shot, type World } from './world';
 
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
 /** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, on the ground (06/12), not held yet. */
@@ -687,7 +687,10 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       const chasing = gap > toFp(a.range + this.rangeBonus(e, t)) + FP / 8;
       if (chasing || this.rank(t) > 0) {
         const better = this.enemyNear(e, def.sight * FP, false, a, true);
-        if (better && better !== t && (this.rank(better) < this.rank(t) || (chasing && this.rank(better) === this.rank(t) && this.gap(e, better) < gap))) {
+        // As urgent: half a tile nearer at least (two falling back side by side, swapped each time) and, on foot, in a
+        // straight line (Fable review: two foes on either side of a valley, each nearer by the way to the other, for ever).
+        const nearer = (b: Entity) => this.gap(e, b) + FP / 2 < gap && (soars(e) || b.def.kind === 'building' || this.grid.lineWalkable(e.x, e.y, b.x, b.y));
+        if (better && better !== t && (this.rank(better) < this.rank(t) || (chasing && this.rank(better) === this.rank(t) && nearer(better)))) {
           o.target = better.id;
           t = better;
           e.goal = null;
