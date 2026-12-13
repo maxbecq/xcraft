@@ -594,3 +594,10 @@
   :root body.dieux.dieux.mobile.mobile.mobile:not(.gaucher):not(.attract):not(.x) .hud-bar { right: calc(8px + var(--inset-r)) !important; justify-content: center; padding-right: 18px !important; }
   :root body.mobile.mobile.mobile:is(.humains, .dieux):not(.gaucher):not(.attract):not(.x) .hud-bar > :first-child { margin-left: 0 !important; }
 }
+
+/* Z and Isdaris, on their side (the user, 13/12): the figures centred in the bar, as the Humains' and the Dieux'. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar { justify-content: center !important; padding-left: calc(16px + var(--inset-r)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar > :first-child { margin-left: 0 !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar { justify-content: center !important; padding-left: calc(30px + 40px + 14px + var(--inset-r)) !important; }
+}
