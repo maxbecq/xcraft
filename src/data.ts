@@ -378,6 +378,7 @@ export function abilitiesOf(def: { ability?: string; abilities?: string[] }): st
   return [...(def.ability ? [def.ability] : []), ...(def.abilities ?? [])];
 }
 
+export const LASER_SWEEP_DEGREES = 35;
 export const ABILITIES: Record<string, AbilityDef> = {
   /** Auxiliaire: costs 10 hp, attacks and moves 50 % faster. */
   stimulant: { name: 'Stimulant', effect: 'Coûte un peu de vie : l\'unité attaque et se déplace bien plus vite un moment.', hotkey: 'T', ...BALANCE.abilities.stimulant },
@@ -417,7 +418,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Équilibreur 01/12: the Optimisation perfectionnée, no longer a research: the Centre d'optimisation's own, from the
   // moment it stands, on every socle wherever it is.
   optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : tant qu'un Centre d'optimisation tient, vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, où qu'ils soient.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  focus: { name: 'Focus', effect: `Effet permanent : chaque coup du Laser lourd sur la même cible fait ${BALANCE.rules.z.focusPct} % de dégâts en plus que le premier, à chaque coup de suite (propre à chaque unité).`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  attaqueenfaisceau: { name: 'Attaque en faisceau', effect: `La cible reçoit 100 % des dégâts du tir. Deux faisceaux balaient ensuite chacun ${LASER_SWEEP_DEGREES}° de part et d’autre de la cible, à sa distance du tireur, dans la limite de la portée de l’arme. Chaque unité alliée ou ennemie croisée, au sol ou en vol, reçoit 50 % des dégâts une seule fois. La cible initiale, les autres bâtiments et les ressources sont épargnés par le balayage.`, hotkey: '', cooldown: 0, duration: 0 },
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -897,7 +898,7 @@ const BASE: Record<string, object> = {
   rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
   rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
-  rlaserlourd: research('Laser lourd', 'H', 'Rayon lourd et lent, air et sol.', { supreme: 1 }, 'z'),
+  rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches.', { supreme: 1 }, 'z'),
   raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),

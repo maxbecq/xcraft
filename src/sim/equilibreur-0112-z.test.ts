@@ -120,32 +120,6 @@ describe('the balancer 01/12, Z', () => {
     expect(w.abilitiesFor(o)).toContain('gravite');
   });
 
-  it('Laser lourd\'s Focus: +10 % a blow on the same target in a row, each socle its own', () => {
-    const w = zMatch();
-    const a = w.spawn('quadripode', 0, 40 * FP, 40 * FP);
-    const b = w.spawn('quadripode', 0, 40 * FP, 42 * FP);
-    a.kit = b.kit = 'laserlourd';
-    const t = w.spawn('conseil', 1, 44 * FP, 41 * FP);
-    const u = w.spawn('conseil', 1, 44 * FP, 47 * FP);
-    const blow = (e: typeof a, on: typeof t) => {
-      const hp = on.hp;
-      w.hit(e, on, w.weapon(e)!);
-      return hp - on.hp;
-    };
-    const first = blow(a, t);
-    const second = blow(a, t);
-    const third = blow(a, t);
-    // +10 % then +20 % of the first blow, rounded down (the Conseil's armour aside, hence ±1).
-    expect(Math.abs(second - Math.floor(first * 1.1))).toBeLessThanOrEqual(1);
-    expect(Math.abs(third - Math.floor(first * 1.2))).toBeLessThanOrEqual(1);
-    expect(third).toBeGreaterThan(second);
-    // Not shared: the other socle starts at its first blow.
-    expect(blow(b, t)).toBe(first);
-    // Another target: counted again from the first.
-    expect(blow(a, u)).toBe(first);
-    expect(blow(a, t)).toBe(first);
-  });
-
   it('a socle with a Canon X-04 sees as far as it shoots', () => {
     const w = zMatch();
     // T2, level 5: 7 + 40 % = 9.8 (équilibreur 05/12), past its sight of 9.
@@ -158,5 +132,72 @@ describe('the balancer 01/12, Z', () => {
     o.kit = 'canonx04';
     run(w, 1);
     expect(w.sees(0, foe)).toBe(true);
+  });
+});
+
+describe('Attaque en faisceau du Laser lourd, point 324', () => {
+  const offset = (radius: number, degrees: number) => {
+    const angle = degrees * Math.PI / 180;
+    return [Math.round(radius * FP * Math.cos(angle)), Math.round(radius * FP * Math.sin(angle))] as const;
+  };
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('applies one full hit and sweeps both arcs in orientation %i', (orientation) => {
+    const w = zMatch();
+    const transform = (x: number, y: number) => {
+      if (orientation >= 4) y = -y;
+      for (let turn = 0; turn < orientation % 4; turn++) [x, y] = [-y, x];
+      return [40 * FP + x, 40 * FP + y] as const;
+    };
+    const relative = (type: string, owner: number, range: number, angle: number) =>
+      w.spawn(type, owner, ...transform(...offset(range, angle + Math.atan2(3, 4) * 180 / Math.PI)));
+    const shooter = w.spawn('quadripode', 0, ...transform(0, 0));
+    shooter.kit = 'laserlourd';
+    const target = w.spawn('auxiliaire', 1, ...transform(4 * FP, 3 * FP));
+    const ally = relative('coleoptere', 0, 5, 30);
+    const enemy = relative('auxiliaire', 1, 5, -30);
+    const straddles = relative('auxiliaire', 1, 5, 2);
+    const endpoint = relative('auxiliaire', 1, 5, 38);
+    const outsideAngle = relative('auxiliaire', 1, 5, -40);
+    const outsideRadius = relative('auxiliaire', 1, 6, -30);
+    const insideRadius = relative('auxiliaire', 1, 4, 30);
+    const crossed = [target, ally, enemy, straddles, endpoint, outsideAngle, outsideRadius, insideRadius];
+    const hp = crossed.map((u) => u.hp);
+
+    w.strike(shooter, target);
+
+    // Air and ground both qualify. Secondary damage uses the victim's own damage class, rounded down.
+    expect(crossed.map((u, i) => hp[i] - u.hp)).toEqual([53, 35, 26, 26, 26, 0, 0, 0]);
+    expect(w.shots.at(-1)).toMatchObject({ id: shooter.id, beamSweep: 5 * FP });
+  });
+
+  it('caps a tower sweep at its range, keeping repeated direct hits on a building at full strength', () => {
+    const w = zMatch();
+    const host = w.spawn('pod', 0, 37 * FP, 39 * FP);
+    const tower = w.spawn('tourelle', 0, 39 * FP, 39 * FP);
+    tower.host = host.id;
+    tower.kit = 'laserlourd';
+    const target = w.spawn('conseil', 1, 45 * FP, 38 * FP);
+    tower.focus = target.id;
+    w.vision[0].reveal(46, 40, 4, true);
+    const atRange = w.spawn('auxiliaire', 0, 46 * FP + FP / 8, 40 * FP);
+    const atTargetRadius = w.spawn('auxiliaire', 0, 46 * FP, 37 * FP);
+    const building = w.spawn('tour', 1, 44 * FP, 42 * FP);
+    const resource = w.spawn('minerai', -1, 44 * FP, 36 * FP);
+    const targetHp = target.hp;
+    const buildingHp = building.hp;
+    const resourceHit = resource.lastHit;
+
+    w.operate(tower);
+
+    expect(targetHp - target.hp).toBe(54); // 77 damage against structures, less the Conseil's armour.
+    expect(atRange.maxHp - atRange.hp).toBe(29); // Its body's inner edge touches the 5.75-tile arc exactly.
+    expect(atTargetRadius.hp).toBe(atTargetRadius.maxHp);
+    expect(building.hp).toBe(buildingHp);
+    expect(resource.lastHit).toBe(resourceHit);
+    expect(w.shots.at(-1)).toMatchObject({ id: tower.id, beamSweep: 5.75 * FP });
+
+    tower.cooldown = 0;
+    w.operate(tower);
+    expect(targetHp - target.hp).toBe(108);
   });
 });

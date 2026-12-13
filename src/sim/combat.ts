@@ -718,6 +718,29 @@ export function aside(this: World, e: Entity, o: Entity, a: Attack): number {
   return o.type === 'assassin' && !o.illusion ? idiv(damage * BALANCE.rules.upgrades.danseDuSoldat, 100) : damage;
 }
 
+/** Whether a unit's circle intersects the Laser lourd's two arcs, relative to the shooter. */
+function touchesBeamSweep(dx: number, dy: number, radius: number, x: number, y: number, body: number): boolean {
+  const d2 = x * x + y * y;
+  const inner = Math.max(0, radius - body);
+  const outer = radius + body;
+  if (d2 < inner * inner || d2 > outer * outer) return false;
+
+  const dot = dx * x + dy * y;
+  const cross = Math.abs(dx * y - dy * x);
+  const scale = 1_000_000;
+  const tan = 700_208; // tan 35°, scaled by one million.
+  // The radial projection lies on one of the arcs. Otherwise the closest point is the nearer endpoint.
+  if (dot >= 0 && cross * scale <= dot * tan) return true;
+
+  // Let u be the nearer endpoint's direction. The squared distance to r*u/|u| is at most body²
+  // iff (d² + r² - body²)*|u| <= 2*r*(p·u). Compare signed squares to avoid rounding the endpoint.
+  const offset = BigInt(d2 + radius * radius - body * body);
+  const projection = 2n * BigInt(radius) * BigInt(dot * scale + cross * tan);
+  const length2 = BigInt(dx * dx + dy * dy) * BigInt(scale * scale + tan * tan);
+  const signedSquare = (n: bigint) => n * (n < 0n ? -n : n);
+  return signedSquare(offset) * length2 <= signedSquare(projection);
+}
+
 /** Deals one attack's damage (with the attacker's Forge upgrades), alerts the victim and lets it fight back. */
 export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // A Mur d'énergie stops shots: they flare on it.
@@ -733,12 +756,6 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   let damage = this.boost(e, value, false);
   // Seth (notice: he hits the weakest soldiers hard, to finish them cruelly): more against a unit under half its health.
   damage = this.boost(e, damage, true);
-  // Z Laser lourd's Focus (équilibreur 01/12): +10 % a blow on the same target in a row, each socle its own count.
-  if (e.kit === 'laserlourd') {
-    e.focusBlows = e.focusOn === t.id ? e.focusBlows + 1 : 0;
-    e.focusOn = t.id;
-    damage += idiv(damage * e.focusBlows * BALANCE.rules.z.focusPct, 100);
-  }
   // Courroux du marteau: the charged blow.
   if (e.charged > 0 && isMelee(a)) {
     damage *= U.courroux;
@@ -766,6 +783,18 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   const hp0 = Math.max(0, t.hp);
   // The Walkyrie's Pourfendeuse (équilibreur 05/12): the armour of what she strikes counts for nothing, gods' too, not buildings'.
   const dealt = this.hurt(t, damage, undefined, e.type === 'walkyrie' && t.def.kind === 'unit');
+  // Z Laser lourd (point 324): two sweeps from the target, half a blow against each unit they cross.
+  const beamSweep = e.kit === 'laserlourd' ? Math.min(dist(e.x, e.y, t.x, t.y), toFp(a.range)) : undefined;
+  if (beamSweep) {
+    const dx = t.x - e.x;
+    const dy = t.y - e.y;
+    for (const o of [...this.entities.values()].sort((a, b) => a.id - b.id)) {
+      if (o === e || o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || !hits(a, o)) continue;
+      if (touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius)) {
+        this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
+      }
+    }
+  }
   // Attaque de singularité (équilibreur 24/11): the Druide's blow drains as much energy as it takes hit points (not
   // shield, Codex 26/11).
   if (e.type === 'druide' && t.mana > 0) t.mana = Math.max(0, t.mana - toFp(hp0 - Math.max(0, t.hp)));
@@ -865,7 +894,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     this.say(t.owner, t.def.kind === 'building' ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
-  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
+  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep }) });
   if (own) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;

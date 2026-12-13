@@ -5,7 +5,7 @@ import { Streaks } from './streaks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, KIT, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, KIT, LASER_SWEEP_DEGREES, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
@@ -2852,6 +2852,11 @@ export class Effects {
     const dir = to.clone().sub(from);
     const dist = dir.length();
     if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);
+    if (s.beamSweep !== undefined) {
+      this.heavyBeam((s.id !== undefined && this.muzzle(s.id)) || from, to);
+      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep);
+      return;
+    }
     if (s.kind === 'heal') {
       // Soin (the user's pick, 2026-11-23): white motes thrown from the healer's hand to the one healed, and white
       // glints rising off it.
@@ -2896,7 +2901,7 @@ export class Effects {
     if (isd && this.isShot(s.type!, s, from, to)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to)) return;
-    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, z.focusBlows)) return;
+    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to)) return;
     if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
@@ -2983,7 +2988,7 @@ export class Effects {
    * A Z weapon's own look, by its kit (Z.doc): machine gun bursts, laser beam, rockets, shredder, sonic jet along its line,
    * electric arc, X-04 shell, repair beam. The Z's green runs through them all. False: not one it draws.
    */
-  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3, focus = 0): boolean {
+  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3): boolean {
     const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
@@ -3009,7 +3014,7 @@ export class Effects {
       return true;
     }
     if (kit === 'laserlourd') {
-      this.heavyBeam(muzzle, to, focus);
+      this.heavyBeam(muzzle, to);
       return true;
     }
     this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
@@ -3747,17 +3752,13 @@ export class Effects {
    * The Z Laser lourd: one slow, heavy shot, unlike the Laser's quick green line. A wide ice-blue beam with a white-hot
    * core lingers half a second and narrows as it fades; the air along it glows in motes drifting off; a big flare at the
    * muzzle, and where it lands a white burst, a blue flare and a spray of short white-blue sparks.
-   * `focus`: its blows in a row on the same target (équilibreur 01/12), wider and whiter each.
    */
-  private heavyBeam(muzzle: Vector3, to: Vector3, focus = 0): void {
+  private heavyBeam(muzzle: Vector3, to: Vector3): void {
     const BLUE = 0x3ac8ff;
-    const k = 1 + 0.2 * Math.min(focus, 6);
-    this.flash(muzzle, BLUE, 2.2 * k);
-    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34 * k, 0.75);
-    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16 * k, 1);
-    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07 * k * k, 1);
-    // A ring of light tightening round the target, one more each blow, so the Focus reads from above.
-    for (let i = 0; i < Math.min(focus, 6); i++) this.ring(to.clone().setY(heightAt(this.map, to.x, to.z)), i % 2 ? 0xffffff : BLUE, 0.35 + 0.12 * i, 0.25);
+    this.flash(muzzle, BLUE, 2.2);
+    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34, 0.75);
+    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16, 1);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07, 1);
     const along = to.clone().sub(muzzle);
     for (let k = 1; k <= 10; k++) this.spawn(this.tex.glow, k % 2 ? 0xc8f4ff : BLUE, muzzle.clone().addScaledVector(along, k / 11).add(rnd(0.06)), rnd(0.5).setY(0.25), 0.5 + Math.random() * 0.3, 0.12, 0.05, 0.7, 0, true);
     this.flash(to, BLUE, 2.4);
@@ -3768,6 +3769,26 @@ export class Effects {
       const end = new Vector3(to.x + Math.cos(a) * r, to.y - 0.05, to.z + Math.sin(a) * r);
       this.streaks.spawn(Math.random() < 0.5 ? 0xffffff : 0x9ae8ff, to, end, 0.1 + Math.random() * 0.1, 0.03, 0.06, 0.012, 1, 0.08 + Math.random() * 0.1);
     }
+  }
+
+  private drawBeamSweep(s: Shot, radius: number): void {
+    const aim = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+    const angle = MathUtils.degToRad(LASER_SWEEP_DEGREES);
+    const point = (a: number) => {
+      const x = s.x1 + radius * Math.cos(a);
+      const y = s.y1 + radius * Math.sin(a);
+      return this.at(x, y, 0.5 + (s.air2 ? this.air(x, y) : 0));
+    };
+    this.later.push({ t: 0.08, fn: () => {
+      for (const side of [-1, 1]) {
+        let from = point(aim);
+        for (let i = 1; i <= 6; i++) {
+          const to = point(aim + side * angle * i / 6);
+          this.streaks.spawn(0x9ae8ff, from, to, 0, 0.35, 0, 0.09, 1);
+          from = to;
+        }
+      }
+    } });
   }
 
   private flash(p: Vector3, color: number, k: number): void {

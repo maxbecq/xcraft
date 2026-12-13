@@ -387,7 +387,7 @@
     "repair": {"drone": {"hp": 4, "percent": 25, "units": true}, "serf": {"hp": 4, "percent": 25, "units": true}, "esprit": {"hp": 4, "percent": 25, "units": false}},
     "couloirReach": 3,
     "repairMoissonneur": {"hp": 4, "percent": 25, "units": true, "only": "moissonneur"},
-    "z": { "megaEspion": { "hp": 60, "sight": 1, "speed": 0.15 }, "socleRangePct": 10, "jetWidthPerLevel": 0.2, "kitRepair": 3, "optimisationSpeedup": 50, "titaneArmor": 2, "deploiementSpeedup": 20, "supremeSpeedup": 25, "focusPct": 10, "podAddons": 3,
+    "z": { "megaEspion": { "hp": 60, "sight": 1, "speed": 0.15 }, "socleRangePct": 10, "jetWidthPerLevel": 0.2, "kitRepair": 3, "optimisationSpeedup": 50, "titaneArmor": 2, "deploiementSpeedup": 20, "supremeSpeedup": 25, "podAddons": 3,
       "podCreep": { "radius": 1, "fromEdge": true }, "addonOnCreepWithPod": true, "flameHitsAllies": false, "offCreep": { "shoots": false, "produces": false, "energy": true } }
   },
   "ai": {

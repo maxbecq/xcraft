@@ -1,6 +1,6 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, isMelee, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, isMelee, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity, World } from '../sim/world';
@@ -154,6 +154,10 @@ export function updatePanel(h: Hud): void {
   if (e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !h.world.onCreep(e)) html += `<div class="info off-creep" title="Hors du creep, ce bâtiment ne tire pas, ne produit pas, ne recherche pas et ne fournit pas d’énergie.">Hors creep : à l'arrêt</div>`;
   if (e.def.kind !== 'resource') html += stats(h, e);
   if (socle) html += moduleHtml(h, e);
+  if (e.kit === 'laserlourd') {
+    const beam = ABILITIES.attaqueenfaisceau;
+    html += `<div class="info" title="${beam.effect}">${beam.name}</div>`;
+  }
   setDetails(h, html);
   h.portrait.render();
 }
@@ -285,7 +289,7 @@ export function moduleHtml(h: Hud, e: Entity): string {
   if (!k) return '';
   const a = h.world.weapon(e);
   const name = WEAPONS[k]?.name ?? 'Mitrailleuse';
-  const reach = a ? (a.air && a.ground === false ? 'AIR' : a.air ? 'AIR/SOL' : 'SOL') : '';
+  const reach = a ? (reaches(a, true) ? (reaches(a, false) ? 'AIR/SOL' : 'AIR') : 'SOL') : '';
   const nums = a ? `${a.damage} DÉGÂTS · PORTÉE ${String(Math.round(a.range * 10) / 10).replace('.', ',')} · ${reach}` : '';
   return `<div class="zmod-h">Module monté</div><div class="zmod">${weaponIcon(k)}<div><b>${name}</b><small>${nums}</small></div></div>`;
 }

@@ -238,11 +238,11 @@ export function buttonsFor(h: Hud): Button[] {
       list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason: reason ?? resting, action, ability: ab, auto, toggle });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
-    // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
+    // The Attaque en faisceau comes with the Laser lourd; the Feu circulaire with its research.
     const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
     // The Lunettes alchimistiques (équilibreur 05/12) with their research.
     const glasses = (u: Entity) => u.type === 'dirigeable' && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
-    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
+    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['attaqueenfaisceau'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {
@@ -369,7 +369,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, reason: ready || auto !== undefined ? undefined : RESTING, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial, dialSec });
   }
   // Passive effects (the Humains' Échevins, Planification, Tour's detector): an icon that does nothing, its effect in the tooltip.
-  for (const p of (b.def as BuildingDef).passives ?? []) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
+  const passives = new Set(same.flatMap((o) => [...((o.def as BuildingDef).passives ?? []), ...(o.kit === 'laserlourd' ? ['attaqueenfaisceau'] : [])]));
+  for (const p of passives) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
   // Z Tourelle and Assimilateur: a weapon bought once, for those that have none yet.
   if ((b.def as BuildingDef).weapons) {
     const bare = same.filter((o) => !o.kit && o.buildLeft === 0);
@@ -906,6 +907,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   }
   if (d?.kind === 'upgrade' && d.effect) lines.push(d.effect);
   if (b.ability && ABILITIES[b.ability].effect) lines.push(ABILITIES[b.ability].effect!);
+  if (b.weapon === 'laserlourd') lines.push(`<b>${ABILITIES.attaqueenfaisceau.name}</b> ${ABILITIES.attaqueenfaisceau.effect}`);
   if (b.cmd === 'rally') lines.push('Les unités produites vont à ce point. Sur téléphone : appui long sur le terrain, bâtiment sélectionné.');
   if (b.cmd === 'debarquer') lines.push('Fait sortir les unités abritées.');
   if (b.reason) lines.push(`<span class="need">${zConsole(h) ? lacking(b.reason) : b.reason}</span>`);
