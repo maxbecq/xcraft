@@ -154,6 +154,16 @@
 }
 :root body.dieux.dieux .pause-box > button:is(:hover, .vhover)::after { background: #e4f5b8; }
 
+/* Keep the scrollbar distinct on both the dark panel and the light stone. */
+:root body.dieux.dieux .prod-panel { --prod-scroll-track: #a68746; }
+:root body.dieux.dieux.mobile .prod-panel { --prod-scroll-track: #8d6e33; }
+:root body.dieux.dieux .prod-panel::-webkit-scrollbar { width: 12px; }
+:root body.dieux.dieux .prod-panel::-webkit-scrollbar-track { background: var(--prod-scroll-track); border-radius: 6px; }
+:root body.dieux.dieux .prod-panel::-webkit-scrollbar-thumb { background: var(--ivory); border-radius: 6px; }
+@supports not selector(::-webkit-scrollbar) {
+  :root body.dieux.dieux .prod-panel { scrollbar-width: auto; scrollbar-color: var(--ivory) var(--prod-scroll-track); }
+}
+
 /* ---------------------------------------------------------------- touch screens (hud-mobile.css): the same matter, thin */
 :root body.dieux.dieux.mobile .hud-bar {
   background: var(--navy-key) !important; border: 1px solid var(--edge) !important; border-top: 0 !important;
