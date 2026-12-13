@@ -117,7 +117,9 @@ export function parseReplay(text: string): Replay | string {
 // The balance designer's 12/12: the Déflecteur hides flyers too, the Double comes whole and an enemy detector tells it,
 // the Silence des ions stops only what costs energy, allies and enemies.
 // 27: no unit ability from a caster fallen, or sheltered in a Fortin fallen, as the tick's commands begin (point 349).
-export const REPLAY_RULES = 27;
+// 28: fallen units and passengers of fallen shelters cannot complete a recall, trigger a mine or fuse, join a Fusion,
+// give or receive Odin's war aura, or take part in separation where those actions require them to be active (point 353).
+export const REPLAY_RULES = 28;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

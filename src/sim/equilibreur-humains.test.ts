@@ -430,6 +430,28 @@ describe('the balancer, Humains', () => {
     expect(on.autoRaise).toBe(false);
   });
 
+  it('a pending Retour à Asgaard cannot rescue a god in a shot-down Drake géant (point 353)', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const priestess = w.spawn('pretresse', 0, 29 * FP, 40 * FP);
+    const thor = w.spawn('thor', 0, 30 * FP, 40 * FP);
+    const drake = w.spawn('drakegeant', 0, thor.x, thor.y);
+    priestess.mana = 100 * FP;
+    w.step([{ player: 0, kind: 'ability', ids: [thor.id], name: 'retourasgaard' }]);
+    expect(w.homings).toHaveLength(1);
+    const due = w.homings[0].at;
+    // Dissipation frees Thor to board while the recall is pending.
+    w.step([{ player: 0, kind: 'ability', ids: [priestess.id], name: 'dissipation', x: thor.x, y: thor.y }]);
+    expect(thor.held).toBe(0);
+    w.step([{ player: 0, kind: 'smart', ids: [thor.id], x: drake.x, y: drake.y, target: drake.id }]);
+    expect(thor.inside).toBe(drake.id);
+    while (w.tick < due) w.step([]);
+    drake.hp = 0;
+    w.step([{ player: 0, kind: 'ability', ids: [thor.id], name: 'retourasgaard' }]);
+    expect(w.casts.some((c) => c.kind === 'retourasgaard')).toBe(false);
+    expect(w.entities.has(thor.id)).toBe(false);
+    expect(w.homings).toHaveLength(0);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();

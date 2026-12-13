@@ -295,7 +295,9 @@ export function homeward(this: World): void {
     if (h.at > this.tick) continue;
     h.at = -1;
     const e = this.entities.get(h.id);
-    if (!e || e.hp <= 0) continue;
+    if (!e || e.hp <= 0 || this.stranded.has(e.id)) continue;
+    // A shelter can also fall after the commands, before the recall completes.
+    if (e.inside && (this.entities.get(e.inside)?.hp ?? 1) <= 0) continue;
     const b = this.porte(e.owner);
     if (!b) {
       this.say(e.owner, 'Retour à Asgaard : plus de Porte.');
