@@ -716,3 +716,87 @@ export class Tethers {
     }
   }
 }
+
+const FAN_VERT = /* glsl */ `attribute vec2 aPolar; varying vec2 vPolar;
+void main() { vPolar = aPolar; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+const FAN_FRAG = /* glsl */ `uniform float uT; varying vec2 vPolar;
+void main() {
+  // r: 0 at the turret, 1 on the arc; s: the angle off the aim, -1 and 1 at the sweep's ends (35°)
+  float r = vPolar.x, s = abs(vPolar.y);
+  float sw = clamp(uT / 0.22, 0.0, 1.0); // the two blades pivoting out from the aim
+  if (s > sw + 0.002) discard;
+  // the dark wedge: teal, laid over the sand (it darkens it), fading from the turret out to the arc, the rim last
+  float front = mix(-0.2, 1.05, smoothstep(0.3, 0.85, uT));
+  float body = smoothstep(front, front + 0.2, r);
+  // fine light lines running out along it, fainter near the turret
+  float q = abs(fract(vPolar.y * 5.0 + 0.5) - 0.5);
+  float lines = (1.0 - smoothstep(0.0, 0.022, q)) * smoothstep(0.1, 0.7, r) * (0.55 + 0.45 * sin(r * 18.0 - uT * 30.0));
+  // the blades: their bright edges, white-hot while they turn, then a thin border fading
+  float edge = 1.0 - smoothstep(0.0, 0.02, abs(s - sw));
+  float blade = edge * mix(1.0, 0.45, sw * sw) * (1.0 - smoothstep(0.35, 0.7, uT));
+  // a crisp bright rim along the arc, the last to go
+  float rim = smoothstep(0.955, 0.975, r) * (1.0 - smoothstep(0.99, 1.0, r)) * (1.0 - smoothstep(0.7, 1.0, uT));
+  vec3 c = vec3(0.0, 0.08, 0.1);
+  float a = 0.62 * body;
+  c = mix(c, vec3(0.45, 0.95, 1.0), clamp(lines * body, 0.0, 1.0) * 0.7);
+  a = max(a, lines * body * 0.6);
+  c = mix(c, vec3(0.75, 1.0, 1.0), clamp(rim + blade, 0.0, 1.0));
+  a = max(a, max(rim, blade) * 0.95);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(c, a);
+}`;
+
+/**
+ * The Laser lourd's sweep, the user's track B « Lame en éventail » (13/12: « la piste B est la plus cohérente avec le
+ * nom du sort »): two thin bright blades pivoting out from the shot, each its 35°, leaving a wedge of dark, translucent
+ * teal laid on the ground (it darkens pale sand), crossed by fine lines of light, a crisp rim along the arc; it fades
+ * from the turret out, the rim last. Each a mesh draped on the ground, gone after a second.
+ */
+export class Fans {
+  private readonly live: { mesh: Mesh; t: { value: number } }[] = [];
+
+  constructor(private readonly scene: Scene) {}
+
+  /** A fan: `ground(a, r)` the point on the ground at angle a (radians off the aim) and r (0-1 of the radius); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle. */
+  spawn(ground: (a: number, r: number) => Vector3, left: number, right: number, sweep: number): void {
+    const RS = 14, AS = 20;
+    const pos: number[] = [], polar: number[] = [], index: number[] = [];
+    const a0 = -left, a1 = right;
+    for (let j = 0; j <= AS; j++) {
+      const a = a0 + ((a1 - a0) * j) / AS;
+      for (let i = 0; i <= RS; i++) {
+        const r = i / RS;
+        const p = ground(a, r);
+        pos.push(p.x, p.y, p.z);
+        polar.push(r, a / sweep);
+      }
+    }
+    for (let j = 0; j < AS; j++) for (let i = 0; i < RS; i++) {
+      const k = j * (RS + 1) + i;
+      index.push(k, k + 1, k + RS + 1, k + 1, k + RS + 2, k + RS + 1);
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aPolar', new Float32BufferAttribute(polar, 2));
+    geo.setIndex(index);
+    const t = { value: 0 };
+    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, toneMapped: false }));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    mesh.userData.noPick = true;
+    this.scene.add(mesh);
+    this.live.push({ mesh, t });
+  }
+
+  step(dt: number): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const f = this.live[i]!;
+      if ((f.t.value += dt) < 1.05) continue;
+      f.mesh.removeFromParent();
+      f.mesh.geometry.dispose();
+      (f.mesh.material as ShaderMaterial).dispose();
+      this.live.splice(i, 1);
+    }
+  }
+}

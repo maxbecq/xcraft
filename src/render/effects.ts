@@ -14,7 +14,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Chips, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
+import { Chips, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Radars, Stasis } from './zfx';
@@ -408,6 +408,7 @@ export class Effects {
   private readonly groundFx: GroundFx;
   /** Frigg's Soumission: the beam thrown to the one it takes (render/godfx.ts). */
   private readonly tethers: Tethers;
+  private readonly fans: Fans;
   private readonly shafts: Shafts;
   private readonly chips: Chips;
   private readonly nets: Nets;
@@ -623,6 +624,7 @@ export class Effects {
     this.sandStorms = new SandStorms(scene);
     this.groundFx = new GroundFx(scene);
     this.tethers = new Tethers(scene);
+    this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.nets = new Nets(scene);
@@ -2857,7 +2859,7 @@ export class Effects {
     const dist = dir.length();
     if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);
     if (s.beamSweep !== undefined) {
-      this.heavyBeam((s.id !== undefined && this.muzzle(s.id)) || from, to);
+      this.blade((s.id !== undefined && this.muzzle(s.id)) || from, to);
       if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, world, seen);
       return;
     }
@@ -3775,29 +3777,57 @@ export class Effects {
     }
   }
 
+  /**
+   * The Laser lourd's shot, the user's track B « Lame en éventail » (13/12): a razor-thin white-cyan blade in a soft
+   * halo, like a cutting laser, from the gun to the one it hits; there, sharp jagged micro-lightning and a burst of metal
+   * grains. No glowing balls.
+   */
+  private blade(muzzle: Vector3, to: Vector3): void {
+    this.streaks.spawn(0x3ac8ff, muzzle, to, 0, 0.32, 0, 0.13, 0.55);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.035, 1);
+    this.cut(to, 1);
+  }
+
+  /** Where the blade cuts a unit: three or four short jagged cyan crackles out of it and grains of hot metal. */
+  private cut(p: Vector3, k: number): void {
+    for (let i = 0; i < 3 + Math.round(k); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const end = p.clone().add(new Vector3(Math.cos(a), 0.3 + Math.random() * 0.8, Math.sin(a)).multiplyScalar(0.3 + 0.25 * k));
+      this.bolt(p, end, 0x9ae8ff, 0.04, 0.14 + Math.random() * 0.08, 0.08);
+    }
+    this.grains(p, 0x8fa6b0, 6 * k, 1.4, 1.6, 0.045, 0.4, 0.9);
+  }
+
+  /**
+   * The sweep: the fan of the two blades (godfx Fans) on the circle round the turret through the target, each side
+   * stopped where an Mur d'énergie stands; each unit crossed is cut as its blade passes it.
+   */
   private drawBeamSweep(s: Shot, radius: number, world?: World, seen?: (x: number, y: number) => boolean): void {
     const aim = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     const angle = MathUtils.degToRad(LASER_SWEEP_DEGREES);
-    const point = (a: number) => {
-      const x = s.x1 + Math.round(radius * Math.cos(a));
-      const y = s.y1 + Math.round(radius * Math.sin(a));
-      return world?.walled(s.x1, s.y1, x, y) ? undefined : this.at(x, y, 0.5);
-    };
-    const segments: [Vector3, Vector3][] = [];
-    for (const side of [-1, 1]) {
-      let from = point(aim);
-      for (let i = 1; i <= 6; i++) {
-        const to = point(aim + side * angle * i / 6);
-        if (from && to) segments.push([from, to]);
-        from = to;
+    const sim = (a: number, r: number): [number, number] => [s.x1 + Math.round(radius * r * Math.cos(aim + a)), s.y1 + Math.round(radius * r * Math.sin(aim + a))];
+    // each side: how far it turns before an Mur d'énergie stops it
+    const reach = (side: number) => {
+      let last = 0;
+      for (let i = 1; i <= 24; i++) {
+        const [x, y] = sim(side * angle * i / 24, 1);
+        if (world?.walled(s.x1, s.y1, x, y)) break;
+        last = (angle * i) / 24;
       }
+      return last;
+    };
+    const left = reach(-1), right = reach(1);
+    const [tx, ty] = sim(0, 1);
+    if ((left > 0 || right > 0) && (!seen || seen(s.x1, s.y1) || seen(tx, ty))) {
+      this.later.push({ t: 0.08, fn: () => this.fans.spawn((a, r) => { const [x, y] = sim(a, r); return this.at(x, y, 0.06); }, left, right, angle) });
     }
     // A cloaked or burrowed unit hit stays hidden: its tile seen is not enough.
     const impacts = s.beamImpacts?.filter(({ x, y, id }) => (!seen || seen(x, y)) && (!this.seesUnit || this.seesUnit(id)));
-    this.later.push({ t: 0.08, fn: () => {
-      for (const [from, to] of segments) this.streaks.spawn(0x9ae8ff, from, to, 0, 0.35, 0, 0.09, 1);
-      for (const { x, y, air } of impacts ?? []) this.flash(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0x9ae8ff, 0.6);
-    } });
+    for (const { x, y, air } of impacts ?? []) {
+      let off = Math.abs(Math.atan2(y - s.y1, x - s.x1) - aim);
+      if (off > Math.PI) off = 2 * Math.PI - off;
+      this.later.push({ t: 0.08 + 0.22 * Math.min(1, off / angle), fn: () => this.cut(this.at(x, y, 0.5 + (air ? this.air(x, y) : 0)), 0.7) });
+    }
   }
 
   private flash(p: Vector3, color: number, k: number): void {
@@ -4313,6 +4343,7 @@ export class Effects {
     this.raiseCircles.step(dt);
     this.groundFx.step(dt);
     this.tethers.step(dt);
+    this.fans.step(dt);
     this.shafts.step(dt);
     this.chips.step(dt);
     this.nets.step(dt);
