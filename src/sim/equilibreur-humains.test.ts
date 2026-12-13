@@ -469,6 +469,26 @@ describe('the balancer, Humains', () => {
     expect([detonates(), detonates(100), detonates(0)]).toEqual([true, false, false]);
   });
 
+  it('a Réservoir that fell or went down with its carrier cannot detonate its lit fuse (point 353)', () => {
+    const detonates = (state: 'alive' | 'fallen' | 'stranded') => {
+      const w = humans();
+      const c = w.spawn('cuve', 0, 30 * FP, 40 * FP);
+      w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'explosioncuve' }]);
+      expect(c.fuse).toBeGreaterThan(0);
+      const d = state === 'stranded' ? w.spawn('dirigeable', 0, c.x, c.y) : undefined;
+      if (d) {
+        w.step([{ player: 0, kind: 'smart', ids: [c.id], x: d.x, y: d.y, target: d.id }]);
+        expect(c.inside).toBe(d.id);
+      }
+      while (c.fuse > 1) w.step([]);
+      if (d) d.hp = 0;
+      if (state === 'fallen') c.hp = 0;
+      w.step([]);
+      return w.casts.some((cast) => cast.kind === 'explosioncuve');
+    };
+    expect([detonates('alive'), detonates('fallen'), detonates('stranded')]).toEqual([true, false, false]);
+  });
+
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {
     for (const t of ['conseil', 'obelisque', 'intelligence', 'asgaard']) expect((DEFS[t] as { size: number }).size, t).toBe(4);
     const w = humans();

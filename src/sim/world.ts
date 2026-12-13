@@ -666,7 +666,7 @@ export class World {
       if (e.invuln > 0) e.invuln--;
       // Régénérant wears off: the toxins turn on their host, 1 HP left (the balancer, 2026-11-22).
       if (e.ferveur > 0 && --e.ferveur === 0) e.hp = Math.min(e.hp, 1);
-      if (e.fuse > 0 && --e.fuse === 0) this.cuveBlast(e);
+      if (e.fuse > 0 && e.hp > 0 && !this.stranded.has(e.id) && --e.fuse === 0) this.cuveBlast(e);
       if (e.ttl > 0 && --e.ttl === 0) {
         if (e.type === 'minealchimique') this.mineBlast(e);
         e.hp = 0;
