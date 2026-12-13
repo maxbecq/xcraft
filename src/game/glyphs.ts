@@ -15,6 +15,22 @@ const fit = (type: string) => {
 export const noIcon = new Set<string>();
 export const img = (type: string, alt: string) => (noIcon.has(type) ? '' : `<img src="${icon(type)}" alt="${alt}" data-icon="${type}"${fit(type)}>`);
 
+/** Centres each command pictogram's viewBox on its drawing: many are drawn off-centre in their box (icon audit, 13/12). */
+export function recentreGlyphs(root: Element): void {
+  const fix = (s: SVGSVGElement) => {
+    const vb = s.viewBox.baseVal;
+    if (s.dataset.centred || !vb.width || !vb.height) return;
+    let b: DOMRect;
+    try { b = s.getBBox(); } catch { return; }
+    if (!b.width || !b.height) return; // not laid out yet: tried again at the next change
+    s.dataset.centred = '1';
+    const dx = b.x + b.width / 2 - (vb.x + vb.width / 2), dy = b.y + b.height / 2 - (vb.y + vb.height / 2);
+    if (Math.abs(dx) / vb.width > 0.03 || Math.abs(dy) / vb.height > 0.03) s.setAttribute('viewBox', `${vb.x + dx} ${vb.y + dy} ${vb.width} ${vb.height}`);
+  };
+  const scan = (n: Element) => n.querySelectorAll<SVGSVGElement>('.cmd.has-icon > svg').forEach(fix);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n instanceof SVGSVGElement && n.parentElement?.matches('.cmd.has-icon')) fix(n); else if (n instanceof Element) scan(n); }))).observe(root, { childList: true, subtree: true });
+}
+
 export function el(tag: string, cls: string): HTMLElement {
   const e = document.createElement(tag);
   e.className = cls;

@@ -1,6 +1,6 @@
 import { type Scene, Vector3 } from 'three';
 import { type BuildingDef, DEFS, type UnitDef } from '../data';
-import { el, noIcon } from './glyphs';
+import { el, noIcon, recentreGlyphs } from './glyphs';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import { PlaceGrid } from '../render/placegrid';
@@ -163,6 +163,7 @@ export class Hud {
     readonly spectator = false,
   ) {
     this.panel.classList.add('slot');
+    recentreGlyphs(this.console);
     // The touch interface: a way to let go of what is picked, a tap on the map being an order (the user, 05/12).
     const drop = el('button', 'deselect');
     drop.textContent = '×';

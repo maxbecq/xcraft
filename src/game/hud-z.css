@@ -251,7 +251,7 @@
 /* …and larger, filling the cell as the gods' do (12/12: « leur taille peut encore être augmentée »); the cell clips it. */
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon:has(> img[data-icon]) { padding: 0; }
-  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: calc(var(--fit, 1) * 1.25); }
+  :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: calc(var(--fit, 1) * 1.09); translate: calc(var(--fx, 0%) * 1.09) calc(var(--fy, 0%) * 1.09); }
 }
 :root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--g2); text-shadow: var(--glow); }
 /* The key's letter at the cell's bottom left, bare (the user 12/12, point 288: the corner reads better, the brackets
