@@ -57,9 +57,13 @@ export function toggleProd(h: Hud): void {
   }
 }
 
+/** Production symbol: a queue of three units heading for the exit. */
+const PROD_ICON = '<svg class="queue" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="6" r="1.6"/><circle cx="4" cy="14" r="1.6"/><path d="M8.5 6h4M8.5 14h4M10 10h3.5"/><path d="M14.5 4.5 18 10l-3.5 5.5"/></g></svg>';
+
 /** The production panel: rows rebuilt when a queue changes, progress bars moved every frame. */
 export function updateProd(h: Hud): void {
-  if (!h.prodToggle.firstChild) h.prodToggle.innerHTML = `${img(FACTIONS[h.world.players[h.shown].faction].barracks, '')}<b>≡</b>`;
+  if (!h.prodToggle.firstChild) h.prodToggle.innerHTML = PROD_ICON + '<b>≡</b>';
+  h.prodToggle.classList.toggle('tool', h.mobile);
   if (h.alt) return updateAltProd(h);
   if (h.prod.hidden) return;
   const producers = [...h.world.entities.values()]
