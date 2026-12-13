@@ -100,6 +100,14 @@ body.touch .minimap { -webkit-touch-callout: none; -webkit-user-select: none; us
 @keyframes autocast-turn { to { --auto-turn: 360deg; } }
 .cmd kbd { position: absolute; z-index: 2; top: 2px; left: 4px; font: 700 11px var(--ui); color: var(--amber); }
 .cmd kbd.lock { display: inline-flex; align-items: center; line-height: 1; }
+/* A unit or building missing a tech-tree prerequisite (the user, 13/12): beside the dimming, a translucent padlock over its
+   picture, so that « locked » reads at first glance on a phone and on a computer; the small corner padlock steps aside. */
+.cmd:not(.node) > kbd.lock { display: none; }
+.cmd:not(.node):has(> kbd.lock)::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 50%; aspect-ratio: 12 / 14; translate: -50% -50%; z-index: 5; pointer-events: none;
+  background: #fff; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'><path d='M3 6.2V4a3 3 0 0 1 6 0v2.2' fill='none' stroke='black' stroke-width='1.6'/><path fill-rule='evenodd' d='M1 6h10v7.6H1zM6 8.1a1.3 1.3 0 0 0-.6 2.4V12h1.2v-1.5A1.3 1.3 0 0 0 6 8.1z'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'><path d='M3 6.2V4a3 3 0 0 1 6 0v2.2' fill='none' stroke='black' stroke-width='1.6'/><path fill-rule='evenodd' d='M1 6h10v7.6H1zM6 8.1a1.3 1.3 0 0 0-.6 2.4V12h1.2v-1.5A1.3 1.3 0 0 0 6 8.1z'/></svg>") center / contain no-repeat;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9)); opacity: 0.72;
+}
 body.z .cmd kbd.lock::before, body.z .cmd kbd.lock::after { content: none; }
 .cmd small { position: absolute; bottom: 1px; right: 4px; font-weight: 600; font-size: 10px; color: #9fd8ff; }
 .cmd img { width: 34px; height: 34px; }

@@ -643,6 +643,7 @@ const helpText = pause.querySelector<HTMLElement>('.help')!;
 const setPaused = (on: boolean) => {
   paused = on;
   if (on) chat?.close(); // the menu takes the keys
+  if (on) (hud.tip.hidden = true), (hud.tipPinned = null); // a pinned tooltip must not hide the menu
   if (on) pointer.release(); // the menu wants the real cursor
   else pointer.take();
   pause.hidden = !on;

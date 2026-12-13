@@ -520,3 +520,10 @@
    and sides; Odin's two rows fit (2 × 42 + 5 + 2 × 9 = 107 under the 108 px landscape cap). */
 :root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) { gap: 5px; padding: 9px; }
 :root body.dieux.dieux.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .console > .hud-card:not(.bubble, .tree) .cmd.has-icon:not([aria-label="Construire"]) { width: 42px; height: 42px; }
+
+/* Safari on iPhone shows « save / share image » on a long press over a picture: off on the buttons (the user, 13/12). */
+:root body.mobile.mobile :is(.hud-card, .prod-panel, .tools, .menu, .god-bar, .hud-panel) :is(img, svg) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+:root body.mobile.mobile :is(.hud-card, .prod-panel, .tools, .menu, .god-bar) { -webkit-touch-callout: none; }
+
+/* The production chip's symbol centred (the user, 13/12): in the flex button, not offset as on the computer. */
+:root body.mobile.mobile .tools .chip.prod-toggle svg.queue { position: static !important; inset: auto !important; flex: none; }
