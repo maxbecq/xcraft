@@ -385,8 +385,21 @@ export function rockSkinTarget(this: World, owner: number, id: number): Entity |
   return t && rockSkinAlly(t, owner) ? t : undefined;
 }
 
-/** Plans both the passengers and their permitted arrivals, without moving them. */
-export function teleportArrivals(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number) {
+/**
+ * Plans both the passengers and their permitted arrivals, without moving them. `ahead`: asked before the tick's step
+ * (the AI), so the walls that step ends before its commands are already open.
+ */
+export function teleportArrivals(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number, ahead = false) {
+  const ending = ahead ? this.walls.filter((m) => m.left === 1).flatMap((m) => m.tiles) : [];
+  for (const i of ending) this.grid.blocked[i]--;
+  try {
+    return teleportPlan.call(this, e, name, x, y);
+  } finally {
+    for (const i of ending) this.grid.blocked[i]++;
+  }
+}
+
+function teleportPlan(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number) {
   const ab = spell(name, e.lvl);
   if (this.hushed(e, ab, name)) return;
   const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.hp > 0 && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];

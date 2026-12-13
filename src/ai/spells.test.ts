@@ -79,7 +79,7 @@ describe('AI spells, each in a scene made for it', () => {
     expect(cast(ai['tactics']([druide]), 'silence')).toBe(true);
   });
 
-  it.each([false, true])('checks group teleport arrivals for Silence (blocked landing: %s)', (blocked) => {
+  it.each(['clear', 'wall', 'expiring wall'])('checks group teleport arrivals for Silence (%s)', (terrain) => {
     const { w, ai, at } = arena(['isdaris', 'humains']);
     const home = ai['homeOf']()!;
     const caster = at('voyageur', 0, 0, 0);
@@ -89,13 +89,27 @@ describe('AI spells, each in a scene made for it', () => {
     for (const unit of [...wounded, ...scouts]) unit.held = ticks(10);
     caster.mana = toFp(150);
     w.step([]);
-    const [x, y] = blocked ? [home.x, home.y + ((home.def as BuildingDef).size / 2 + 1) * FP] : [home.x, home.y];
-    w.silences.push({ x, y, r: FP / 8, until: w.tick + ticks(10) });
 
+    // The landing tile walled, and the Silence where the wall sends the group: free only once the wall is gone.
+    const landingY = home.y + ((home.def as BuildingDef).size / 2 + 1) * FP;
+    const wall = terrain !== 'clear';
+    if (wall) {
+      const tile = Math.floor(landingY / FP) * w.grid.width + Math.floor(home.x / FP);
+      w.grid.blocked[tile]++;
+      w.grid.changes++;
+      w.walls.push({ owner: 1, tiles: [tile], left: terrain === 'wall' ? ticks(10) : 1 });
+    }
+    const [x, y] = wall ? w.placement(wounded[0], home.x, landingY) : [home.x, home.y];
+    w.silences.push({ x, y, r: FP / 8, until: w.tick + ticks(10) });
+    const allowed = terrain !== 'wall';
+
+    // The AI plans before the step, as in a game: a wall that step ends first must not make it give up.
+    const blocked = [...w.grid.blocked];
     const cmds = ai['tactics']([caster, ...wounded]);
-    w.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'teleportgroupe', x: home.x, y: home.y }]);
-    expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(!blocked);
-    expect(cast(cmds, 'teleportgroupe')).toBe(!blocked);
+    expect([...w.grid.blocked]).toEqual(blocked);
+    expect(cast(cmds, 'teleportgroupe')).toBe(allowed);
+    w.step(cmds);
+    expect(w.casts.some((c) => c.kind === 'teleportgroupe')).toBe(allowed);
   });
 
   it('no Cocktail from a Scarabée at a crowd just out of its reach (no order refused over and over)', () => {
