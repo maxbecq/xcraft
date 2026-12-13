@@ -10,9 +10,10 @@ import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, ty
 /** The supply building of each faction, for the "not enough supply" message. */
 const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
 
-/** The player's own entities named by a command, each once. */
+/** The player's own entities named by a command, each once; none already fallen this tick by an earlier command (a
+ * strike), not yet buried (Codex 13/12: a fallen Psycho-assembleur paid back a cancel, took a research). */
 export function owned(this: World, c: Command): Entity[] {
-  return [...new Set(c.ids)].map((id) => this.entities.get(id)).filter((e): e is Entity => !!e && e.owner === c.player);
+  return [...new Set(c.ids)].map((id) => this.entities.get(id)).filter((e): e is Entity => !!e && e.owner === c.player && e.hp > 0);
 }
 
 /** « Requiert : … » while the research is not done, for a message or a greyed button; nothing once it is. An extension: on `at` (hasExt). */

@@ -233,4 +233,16 @@ describe("the Psycho-assembleur's modules", () => {
     expect(b.queue).toEqual([]);
     expect(mod(w, 'modbalise')).toBeUndefined();
   });
+  it('the building fallen this tick, not yet buried: no order taken, no cancel paid back (Codex 13/12)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'balise');
+    step(w, 3);
+    const before = [w.players[0].minerals, w.players[0].energy];
+    b.hp = 0;
+    w.step([{ player: 0, kind: 'cancel', ids: [b.id], slot: 0 }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
+    expect([w.players[0].minerals, w.players[0].energy]).toEqual(before);
+    expect(w.entities.has(b.id)).toBe(false);
+    expect(mod(w, 'modbalise')).toBeUndefined();
+    expect(w.deaths.map((d) => d.type)).toEqual(expect.arrayContaining(['nanoassembleur', 'modbalise']));
+  });
 });
