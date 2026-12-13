@@ -580,3 +580,17 @@
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node :is(small, i.s) { font-size: 10px !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node em { display: none !important; }
 }
+
+/* The top bar on its side, centred and symmetrical (the user, 13/12): the Humains' plate takes its left ramp again, in mirror,
+   on the right; the Dieux' bar runs on to the right edge as it starts at the left one. Both span the width, figures centred.
+   Z and Isdaris already run edge to edge. */
+@media (orientation: landscape) {
+  :root body.humains.humains.mobile.mobile.mobile:not(.gaucher):not(.attract):not(.x) .hud-bar {
+    left: calc(8px + var(--inset-l)) !important; right: calc(8px + var(--inset-r)) !important; width: auto !important; justify-content: center;
+    padding: 0 62px 5px !important; clip-path: none !important;
+    border-image: url('/hud/humains/ressources-plaque-sym.png') 0 120 0 120 fill / 0 60px 0 60px stretch !important;
+  }
+  :root body.humains.humains.mobile.mobile.mobile:not(.gaucher):not(.attract):not(.x) .hud-bar::after { display: none !important; }
+  :root body.dieux.dieux.mobile.mobile.mobile:not(.gaucher):not(.attract):not(.x) .hud-bar { right: calc(8px + var(--inset-r)) !important; justify-content: center; padding-right: 18px !important; }
+  :root body.mobile.mobile.mobile:is(.humains, .dieux):not(.gaucher):not(.attract):not(.x) .hud-bar > :first-child { margin-left: 0 !important; }
+}
