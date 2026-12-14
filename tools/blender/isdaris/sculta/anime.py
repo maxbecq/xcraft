@@ -42,7 +42,7 @@ def bruit(nt, scale, vitesse, coord="Object"):
 
 fx = {o.name: o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("fx_")}
 if nom == "pyramide":            # lueur de la pointe : oscillation douce, période 3 s
-    nt, mix, force = emis(fx["fx_pointe"]); facteur(nt, mix, force, valeur(nt, f"0.5+0.5*sin({T}*2*pi/3)"))
+    nt, mix, force = emis(fx["fx_pointe"]); facteur(nt, mix, force, valeur(nt, f"0.65+0.35*sin({T}*2*pi/3)"))
 elif nom == "autel":             # halo de l'anneau : bruit 4D lent, fluide instable ; léger frémissement d'échelle
     o = fx["fx_anneau"]; nt, mix, force = emis(o); facteur(nt, mix, force, bruit(nt, 6, 0.6))
     for i in range(3): drv(o, "scale", f"1+0.025*sin({T}*5.1+{i})*sin({T}*1.7)", i)
