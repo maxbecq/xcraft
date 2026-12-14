@@ -1,0 +1,24 @@
+# Autel (extension 9 de l'Orbe), d'après xcraft-revues/isdaris/nuit-1312/v2/autel.png, socle carré sur la grille (v2).
+# Deux gradins : bas 2,4, bandeau bleu en retrait et son trait cyan peint sur les quatre faces, haut 2,2 en dalles (joints entaillés).
+# Deux lames de marbre aux coins gauche (-x -y) et droit (+x +y), sommet en biais montant vers le centre, tournées de 25° vers le centre, incrustation bleue et fente cyan peinte côté centre.
+# Au centre : disque de marbre et son liseré peint (pas de lueur sur le socle, annotation du 14/12), anneau lumineux vertical (fx_anneau : halo
+# légèrement variable, effet fluide instable, en jeu) et cristal losange (fx_cristal).
+units("m")
+bas = box(2.4,2.4,0.3,z0=0) | bevel(top_rim,0.02) | mat("marbre",color=(0.86,0.86,0.85))
+bandeau = box(2.22,2.22,0.12,z0=0.3) | mat("bleu",color=(0.05,0.15,0.45))
+def tv(x,y,sx,sy) = box(sx,sy,0.045,at=(x,y,0.315),z0=0.315) | mat("trait",color=(0.4,0.85,1))
+tv1 = tv(0,-1.113,2.22,0.004)
+tv2 = tv(0,1.113,2.22,0.004)
+tv3 = tv(-1.113,0,0.004,2.22)
+tv4 = tv(1.113,0,0.004,2.22)
+haut = box(2.24,2.24,0.3,z0=0.42) | bevel(top_rim,0.02) | cut(box(0.02,2.4,0.02,at=(-0.37,0,0.71))) | cut(box(0.02,2.4,0.02,at=(0.37,0,0.71))) | cut(box(2.4,0.02,0.02,at=(0,-0.37,0.71))) | cut(box(2.4,0.02,0.02,at=(0,0.37,0.71))) | mat("marbre",color=(0.86,0.86,0.85))
+lame_g = extrude2d([(-0.24,0),(0.24,0),(0.24,1.72),(-0.24,1.36)],-0.19,0.19) | rot(90,0,0) | rot(0,0,70) | move(-0.68,-0.68,0.72) | mat("marbre",color=(0.86,0.86,0.85))
+lame_d = extrude2d([(-0.24,0),(0.24,0),(0.24,1.36),(-0.24,1.72)],-0.19,0.19) | rot(90,0,0) | rot(0,0,20) | move(0.68,0.68,0.72) | mat("marbre",color=(0.86,0.86,0.85))
+incr_g = box(0.17,0.02,1.0,at=(0.06,-0.195,0.12),z0=0.12) | rot(0,0,70) | move(-0.68,-0.68,0.72) | mat("bleu",color=(0.05,0.15,0.45))
+fente_g = box(0.06,0.004,0.8,at=(0.06,-0.207,0.22),z0=0.22) | rot(0,0,70) | move(-0.68,-0.68,0.72) | mat("trait",color=(0.4,0.85,1))
+incr_d = box(0.17,0.02,1.0,at=(-0.06,-0.195,0.12),z0=0.12) | rot(0,0,20) | move(0.68,0.68,0.72) | mat("bleu",color=(0.05,0.15,0.45))
+fente_d = box(0.06,0.004,0.8,at=(-0.06,-0.207,0.22),z0=0.22) | rot(0,0,20) | move(0.68,0.68,0.72) | mat("trait",color=(0.4,0.85,1))
+disque = cyl(0.5,0.05,segs=48,z0=0.72) | mat("marbre",color=(0.86,0.86,0.85))
+lisere = pipe(0.5,0.47,0.004,segs=48,z0=0.77) | mat("trait",color=(0.4,0.85,1))
+fx_anneau = torus(0.5,0.035) | rot(90,0,0) | rot(0,0,45) | move(0,0,1.5) | mat("fx_anneau",color=(0.5,0.92,1),emissive=(0.4,0.9,1))
+fx_cristal = loft([(1.18,[(-0.002,-0.002),(0.002,-0.002),(0.002,0.002),(-0.002,0.002)]),(1.5,[(-0.07,-0.07),(0.07,-0.07),(0.07,0.07),(-0.07,0.07)]),(1.85,[(-0.002,-0.002),(0.002,-0.002),(0.002,0.002),(-0.002,0.002)])]) | rot(0,0,45) | mat("fx_cristal",color=(0.7,0.96,1),emissive=(0.5,0.92,1))
