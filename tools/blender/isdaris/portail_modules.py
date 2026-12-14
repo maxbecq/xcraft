@@ -67,7 +67,12 @@ VER.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.6; VER.
 NX0, NX1, NY0, NY1, NYF = -2.75, -1.5, -0.66, 0.4, -0.1   # niche : x, y ; NYF = fond de l'alcôve
 NZ0, NZS, NZL, NZH = Z2, Z2 + 0.16, 2.75, 2.95              # pied, dessus du seuil, dessous et dessus du linteau
 JOUE = 0.08
-epaule = [(NX0, NZH), (NX1, NZH), (NX1, 4.0), (NX0 + 0.6, 3.85), (NX0 + 0.15, 3.4)]
+# Le bloc du dessus en arc-boutant (annotation de l'utilisateur, 14/12) : une courbe part du toit de la niche et s'élance vers le Portail,
+# côté gauche (-x) puisque la Cuve est en case 9, au sud-est de lui. Elle finit en butée verticale au bord du socle, haute, comme appuyée
+# contre lui, sans sortir de l'emprise du module. Extrados et intrados : deux quarts d'ellipse centrés sous la butée.
+XE, AH, AT, NA = -3.42, 1.0, 0.34, 12   # x de la butée (bord du socle une fois la niche décalée), hauteur, épaisseur de l'arc
+arc = lambda rx, rz, a0, a1: [(XE + rx * math.cos(math.pi / 2 * t / NA), NZH + rz * math.sin(math.pi / 2 * t / NA)) for t in range(a0, a1)]
+epaule = arc(NX1 - XE, AH, 0, NA + 1) + [p for p in reversed(arc(NX0 - XE, AH - AT, 0, NA + 1))]
 cuve = [xz_prism("niche_fond", [(NX0, NZ0), (NX1, NZ0), (NX1, NZH), (NX0, NZH)], NYF, NY1, M, 0.03),
         xz_prism("niche_epaule", epaule, NY0, NY1, M, 0.03),
         box("niche_seuil", (NX0 + NX1) / 2, (NY0 + NYF) / 2, NZ0, NX1 - NX0, NYF - NY0, NZS - NZ0, M, 0.02),
@@ -87,7 +92,8 @@ for x in (NX0 + JOUE + 0.05 + RCAP, NX1 - JOUE - 0.05 - RCAP):
     cuve += [loft("oeuf_bas", ngon(x, YCAP, ro * 0.35, 8), zo - 0.3, ngon(x, YCAP, ro, 8), zo, OEU, 0),
              loft("oeuf_haut", ngon(x, YCAP, ro, 8), zo, ngon(x, YCAP, ro * 0.3, 8), zo + 0.4, OEU, 0)]
 cuve.append(box("niche_lisere", (NX0 + NX1) / 2, NY0 - 0.006, NZL + 0.07, NX1 - NX0 - 0.2, 0.012, 0.05, CYM, 0))
-cv = group("cuve", cuve); echelle(cv, KC, (NX0 + NX1) / 2, (NY0 + NY1) / 2)
+DX = 0.45   # la niche décalée vers +x : l'arc a la place de s'élancer vers le Portail
+cv = group("cuve", cuve); echelle(cv, KC, (NX0 + NX1) / 2 - DX / KC, (NY0 + NY1) / 2)
 b = group("base", socle() + [cv]); box_uv(b, 2.0)
 fini("modcuvegenetique", ["base"])
 
@@ -113,6 +119,10 @@ def charge(nom, x, y):
         if o.parent is None: o.location.x += x; o.location.y += y
     return list(bpy.context.selected_objects)
 D2 = 2.5 * CASE   # centre d'un module : 2,5 cases du centre du Portail en x et en y
+charge("modcuvegenetique", 0, 0)
+shot(R("cuve-34"), 35, (0, 0, 1.9), 6.8, RES, 32, **VUES)
+shot(R("cuve-face"), 0, (0, 0, 2.2), 6.8, RES, 8, **VUES)
+for o in [o for o in bpy.data.objects if o.type not in ("CAMERA", "LIGHT")]: bpy.data.objects.remove(o)
 seuls = {"modminiportail": -3 * SQ / 2 - 0.4, "modcuvegenetique": 0, "modlaboratoire": 3 * SQ / 2 + 0.4}
 objs = {n: charge(n, x, 0) for n, x in seuls.items()}
 shot(R("seuls-34"), 35, (0, 0, 1.2), 3 * SQ + 5.0, RES, 32, **VUES)
