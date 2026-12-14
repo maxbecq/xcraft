@@ -266,8 +266,27 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). The Créature bounds
  * (tools/meshy/quadruped.py walk): one long leap a cycle, at a slower beat than the 1.1 of the walkers (the user 09/12).
  * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v2's 2.77
- * (two steps of 0.80, drawn 3.29; tools/meshy/osirisrigpack.py). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62, creature: 1.4, seth: 2.86, osiris: 2.77 };
+ * (two steps of 0.80, drawn 3.29; tools/meshy/osirisrigpack.py).
+ * The Assassin and the Druide run on their rigs' own Meshy run, its legs' swing widened 1.6 times (tools/meshy/foulee.py,
+ * which prints these): one loop covers 1.42 and 1.47, about 2.5 loops a second at their pace, against 3.2 of the walk
+ * they slid on (the user 14/12: « ralentir l'animation de marche »). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.47 };
+const STAFF_Q = new Quaternion();
+const STAFF_P = new Quaternion();
+/** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
+ * main »): the hand carries it, its turn is the one it was given in the character's frame (models.ts arm, grip staff). */
+function standStaff(v: View): void {
+  const held = v.model.getObjectByName('held');
+  const stand = held?.userData.stand as number[] | undefined;
+  if (!held?.parent || !stand) return;
+  let frame: Object3D | null = held.parent;
+  while (frame && !frame.userData.staffFrame) frame = frame.parent;
+  if (!frame) return;
+  frame.getWorldQuaternion(STAFF_Q).multiply(STAFF_P.fromArray(stand));
+  held.quaternion.copy(held.parent.getWorldQuaternion(STAFF_P).invert().multiply(STAFF_Q));
+}
+/** The Discobole's wheel: how long it takes to catch up with a change of speed (s). */
+const WHEEL_LAG = 0.35;
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -4264,6 +4283,7 @@ export class EntityRenderer {
       // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
       for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
       this.pose(v, dt);
+      if (CHARACTERS[e.type]?.grip === 'staff') standStaff(v);
       if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
@@ -4278,7 +4298,21 @@ export class EntityRenderer {
     // Z walkers: the gait follows the ground actually covered, so feet stay planted whatever the speed.
     const gait = v.gait && stepGait(v, dt);
     const phase = gait ?? t * speed * 4.2 + e.id;
-    for (const w of v.wheels ?? []) w.o.rotation.x = (gait ?? 0) / w.r;
+    for (const w of v.wheels ?? []) {
+      if (!w.heavy) {
+        w.o.rotation.x = (gait ?? 0) / w.r;
+        continue;
+      }
+      // The Discobole's wheel has weight (the user 14/12: « ajouter un peu d'inertie »): it gathers speed when the unit
+      // sets off and coasts down when it stops, about a third of a second each way; rolling steadily it keeps pace with
+      // the ground, no slip.
+      const g = gait ?? 0;
+      const want = dt > 0 ? (g - (w.at ?? g)) / dt / w.r : 0;
+      w.spin = (w.spin ?? 0) + (want - (w.spin ?? 0)) * Math.min(1, dt / WHEEL_LAG);
+      w.turn = (w.turn ?? 0) + w.spin * dt;
+      w.at = g;
+      w.o.rotation.x = w.turn;
+    }
     if (v.rotors) {
       // Fans race while flying somewhere and idle down when it hovers in place.
       // The Caserne volante keeps its rotors racing: it holds a whole building up.
@@ -5489,12 +5523,12 @@ export class EntityRenderer {
     if (e.type === 'fontaine') fx = fontaineFx(body, e) ?? fx; // its pool, stream and papyrus alive (render only)
     const insect = insectLegs(body);
     // Measured before the view is placed or turned; the first move is a jump from the origin, not a step.
-    const wheels: { o: Object3D; r: number }[] = [];
+    const wheels: NonNullable<View['wheels']> = [];
     root.updateMatrixWorld(true); // the unit's scale must be in before the tyres are measured
     body.traverse((o) => {
       if (/^zwheel_\d+$/.test(o.name) || o.name === 'spin_anneau') { // the Discobole's monowheel rolls as a wheel
         const b = new Box3().setFromObject(o);
-        wheels.push({ o, r: (b.max.y - b.min.y) / 2 });
+        wheels.push({ o, r: (b.max.y - b.min.y) / 2, heavy: o.name === 'spin_anneau' });
       }
     });
     for (const l of insect ?? []) l.ik = legRig(l, pivot);

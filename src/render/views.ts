@@ -118,7 +118,8 @@ export interface View {
   /** A Caserne volante taking off or setting down; `yaw`: landing, the way it faced in flight, turned back to its rest. */
   flight?: { kind: 'up' | 'down'; age: number; from: number; yaw?: number };
   /** Z wheels (zwheel_<k>), rolling on their hubs; `r` is the tyre radius in world units. */
-  wheels?: { o: Object3D; r: number }[];
+  /** `heavy`: the Discobole's wheel, which gathers and loses speed (`turn` its angle, `spin` its rad/s, `at` the gait it last saw). */
+  wheels?: { o: Object3D; r: number; heavy?: boolean; turn?: number; spin?: number; at?: number }[];
   root: Object3D;
   model: Group;
   ring: Object3D;

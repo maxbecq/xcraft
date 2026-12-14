@@ -7,7 +7,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, Points, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3, Quaternion,
 } from 'three';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -233,8 +233,10 @@ export function owned<T extends { userData: Record<string, unknown> }>(x: T): T 
  * Static ones (robots, beasts) are plain textured meshes, already sized by normalize.py.
  */
 /** How a held prop sits: a gun at the hip (rifle), a staff upright (pole), a jackhammer (drill), or a pole arm held in
- * both hands, the right one back on the shaft and the left one forward (hast: the Belluaire's trident). */
-type Grip = 'rifle' | 'pole' | 'drill' | 'hast';
+ * both hands, the right one back on the shaft and the left one forward (hast: the Belluaire's trident); a tall staff
+ * held at mid-height in the palm, standing straight (staff: the Druide's, the user 14/12: « le bâton semble mal tenu
+ * en main, la main doit en plus le saisir à mi hauteur »). */
+type Grip = 'rifle' | 'pole' | 'drill' | 'hast' | 'staff';
 /**
  * The Drake (tools/meshy/drakeprep.py): "Dragon flying" by NORBERTO-3D, CC-BY 4.0, a template whose flight is shape
  * keys: its clips go with each copy.
@@ -251,7 +253,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
-  druide: { height: 0.95, weapon: 'baton', grip: 'pole' },
+  druide: { height: 0.95, weapon: 'baton', grip: 'staff' },
   phalangiste: { height: 0.9, weapon: 'lancegrenades', grip: 'rifle' },
   // The saurians rigged in Blender from their Rodin models (tools/meshy/saurian.py): their riders ride their spines.
   ankylosaure: { height: 1.01 },
@@ -3010,8 +3012,11 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
   mixer.update(0);
   character.updateMatrixWorld(true);
   weapon.position.copy(right.getWorldPosition(new Vector3()));
+  const fore = character.getObjectByName('RightForeArm');
+  // staff: in the palm, a hand's breadth on from the wrist along the forearm, not at the wrist joint
+  if (grip === 'staff' && fore) weapon.position.add(weapon.position.clone().sub(fore.getWorldPosition(new Vector3())).normalize().multiplyScalar(0.07 * character.scale.x));
   weapon.scale.setScalar(character.scale.x);
-  const aim = { rifle: left.getWorldPosition(new Vector3()), hast: left.getWorldPosition(new Vector3()), pole: weapon.position.clone().add(new Vector3(0, 1, 0.45)), drill: weapon.position.clone().add(new Vector3(0, -1, 0.35)) };
+  const aim = { rifle: left.getWorldPosition(new Vector3()), hast: left.getWorldPosition(new Vector3()), pole: weapon.position.clone().add(new Vector3(0, 1, 0.45)), staff: weapon.position.clone().add(new Vector3(0, 1, 0.06)), drill: weapon.position.clone().add(new Vector3(0, -1, 0.35)) };
   // Its point along +Z (prop.py), in its own units, measured while it is only moved and scaled: a drilling Serf puts it
   // on the ground (units.ts, holdBit).
   weapon.updateMatrixWorld(true);
@@ -3030,6 +3035,11 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     if (rim) rimLight(o.material as Material, 0.45);
   });
   weapon.updateMatrixWorld();
+  if (grip === 'staff') {
+    // Kept standing as here whatever the hand does (units.ts standStaff): its turn in the character's frame.
+    character.userData.staffFrame = true;
+    weapon.userData.stand = character.getWorldQuaternion(new Quaternion()).invert().multiply(weapon.quaternion).toArray();
+  }
   right.attach(weapon);
   // Its pose in the hand, to go back to when a drilling pose let it go.
   weapon.userData.rest = [...weapon.position.toArray(), ...weapon.quaternion.toArray()];

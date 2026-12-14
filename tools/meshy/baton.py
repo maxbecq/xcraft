@@ -1,6 +1,7 @@
 """The Druide's staff as on its v3 board (the user, 14/12): a white shaft wound with slanted blue bands, a white collar
 under a glowing cyan orb. Laid out like prop.py's poles, which the game's arm() expects: in glTF the head along +Z (here
-Blender's -Y), the grip at the origin, its butt 0.15 behind, 1.25 long in all, as the Meshy staff it replaces.
+Blender's -Y), the grip at the origin. Held at mid-height (the user, 14/12: « la main doit le saisir à mi hauteur »):
+the butt 0.86 behind the grip, near the ground, the orb 0.94 ahead, over the head as on the board (models.ts grip 'staff').
 Usage: Blender -b --factory-startup -P tools/meshy/baton.py -- out.glb
 """
 import math
@@ -39,11 +40,11 @@ def cyl(r, y0, y1, m, tilt=0.0, verts=16):
 
 
 R = 0.022
-cyl(R, 0.15, -0.97, WHITE)                          # the shaft
-for y in (0.06, -0.33, -0.82):                       # slanted blue bands, a little proud of the shaft
+cyl(R, 0.86, -0.84, WHITE)                          # the shaft
+for y in (0.64, 0.3, -0.08, -0.46):                  # slanted blue bands, a little proud of the shaft
     cyl(R * 1.12, y, y - 0.055, BLUE, math.radians(28))
-cyl(R * 1.5, -0.95, -1.0, WHITE)                     # the collar under the orb
-bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.07, location=(0, -1.06, 0))
+cyl(R * 1.5, -0.82, -0.87, WHITE)                    # the collar under the orb
+bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.07, location=(0, -0.93, 0))
 o = bpy.context.object
 o.data.materials.append(CYAN)
 for p in o.data.polygons:
