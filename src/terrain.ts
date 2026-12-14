@@ -723,6 +723,11 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         float n = gFbm(vGround * 0.16);
         float slab = ${plain ? '0.0' : 'smoothstep(0.6, 0.62, n)'};
         float rim = ${plain ? '0.0' : 'smoothstep(0.585, 0.6, n) - slab'};
+        // The outline only round a real slab: a noise bump just short of a slab's level left a lone dark blot, its outline
+        // with nothing inside, read as a shadow on the ground (14/12). Kept where the slab's level is reached uphill within 1.2 tiles.
+        ${plain ? '' : `vec2 up = normalize(vec2(gFbm((vGround + vec2(0.25, 0.0)) * 0.16), gFbm((vGround + vec2(0.0, 0.25)) * 0.16)) - n + 1e-6);
+        float ahead = max(gFbm((vGround + up * 0.4) * 0.16), max(gFbm((vGround + up * 0.8) * 0.16), gFbm((vGround + up * 1.2) * 0.16)));
+        rim *= smoothstep(0.602, 0.608, ahead);`}
         vec4 rockTex = texture2D(rockMap, vGround * 0.33);
         texelColor.rgb = ${grid ? 'texelColor.rgb * (1.0 - slab * 0.3)' : 'mix(texelColor.rgb, rockTex.rgb * slabColor * 1.6, slab)'};
         texelColor.rgb *= 1.0 - rim * 0.55;
