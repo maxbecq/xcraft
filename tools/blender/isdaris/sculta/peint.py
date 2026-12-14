@@ -52,6 +52,56 @@ def trait_uv(o):
         i = lp.vertex_index; uv.data[lp.index].uv = ((pu[i] - pu.min()) / (np.ptp(pu) or 1), (pv[i] - pv.min()) / 0.5)
 
 
+def halo_peint(cibles, sources, r=0.05, portee=0.3, pas=0.03):
+    """Halo cyan peint sur le marbre et le bleu autour des traits et des parties lumineuses : attribut de sommet « halo » (0 à 1,
+    exp(-d/r)), lu par le matériau ; les faces proches des sources sont redécoupées (arêtes de « pas » au plus) pour que le dégradé tienne.
+    shortcut: halo en couleur de sommet, maillage densifié près des lueurs ; à cuire en texture si le poids pèse en jeu."""
+    import bmesh, random
+    from mathutils import kdtree
+    pts = []
+    for o in sources:
+        me = o.data; M = o.matrix_world
+        for p in me.polygons:
+            vs = [M @ me.vertices[i].co for i in p.vertices]; pts += vs
+            n = int(p.area * (M.median_scale ** 2) / pas ** 2 * 4) + 1
+            for _ in range(min(n, 4000)):
+                a, b = sorted((random.random(), random.random()))
+                pts.append(vs[0] * a + vs[len(vs) // 2] * (b - a) + vs[-1] * (1 - b) if len(vs) > 2 else vs[0])
+    kd = kdtree.KDTree(len(pts))
+    for i, q in enumerate(pts): kd.insert(q, i)
+    kd.balance()
+    for o in cibles:
+        M = o.matrix_world; bm = bmesh.new(); bm.from_mesh(o.data)
+        for _ in range(8):
+            longues = [e for e in bm.edges if e.calc_length() * M.median_scale > pas and kd.find(M @ ((e.verts[0].co + e.verts[1].co) / 2))[2] < portee + e.calc_length() * M.median_scale / 2]
+            if not longues: break
+            bmesh.ops.subdivide_edges(bm, edges=longues, cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bm.to_mesh(o.data); bm.free()
+        at = o.data.color_attributes.new("halo", "FLOAT_COLOR", "POINT")
+        for v in o.data.vertices:
+            h = math.exp(-kd.find(M @ v.co)[2] / r); at.data[v.index].color = (h, h, h, 1)
+
+
+def avec_halo(m, adoucir=0.0):
+    """Branche l'attribut « halo » dans un matériau : couleur tirée vers le cyan clair et émission cyan ; adoucir : marbre ramené vers le blanc."""
+    nt = m.node_tree; n, L = nt.nodes, nt.links; p = n["Principled BSDF"]
+    base = p.inputs["Base Color"].links[0].from_socket if p.inputs["Base Color"].links else None
+    a = n.new("ShaderNodeVertexColor"); a.layer_name = "halo"
+    mx = n.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[7].default_value = (0.5, 0.86, 1.0, 1)
+    f = n.new("ShaderNodeMath"); f.operation = "MULTIPLY"; f.inputs[1].default_value = 0.75; L.new(a.outputs["Color"], f.inputs[0])
+    L.new(f.outputs[0], mx.inputs[0])
+    if base is not None and adoucir:
+        w = n.new("ShaderNodeMix"); w.data_type = "RGBA"; w.inputs[0].default_value = adoucir; w.inputs[7].default_value = (0.86, 0.86, 0.87, 1)
+        L.new(base, w.inputs[6]); L.new(w.outputs[2], mx.inputs[6])
+    elif base is not None: L.new(base, mx.inputs[6])
+    else: mx.inputs[6].default_value = p.inputs["Base Color"].default_value
+    L.new(mx.outputs[2], p.inputs["Base Color"])
+    p.inputs["Emission Color"].default_value = (0.1, 0.65, 1.0, 1)
+    e = n.new("ShaderNodeMath"); e.operation = "MULTIPLY"; e.inputs[1].default_value = 1.0; L.new(a.outputs["Color"], e.inputs[0])
+    L.new(e.outputs[0], p.inputs["Emission Strength"])
+
+
 textures_trait()
 reset()
 bpy.ops.import_scene.gltf(filepath=src)
@@ -70,9 +120,12 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.data.materials.append(B)
     else:
         o.data.materials.append(M); box_uv(o, tile=0.8)
-for o in bpy.data.objects:
-    if o.type == "MESH":
-        for p in o.data.polygons: p.use_smooth = False
+avec_halo(M, adoucir=0.3); avec_halo(B)
+meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+halo_peint([o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)],
+           [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, B)])
+for o in meshes:
+    for p in o.data.polygons: p.use_smooth = False
 export(dst)
 
 # rendus de contrôle : face, 3/4, profil, et la vue de planche (isométrie vraie), en Cycles (Eevee sans écran rend mal les traits fins)
