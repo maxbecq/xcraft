@@ -528,7 +528,7 @@ export class Lcd {
 }
 
 /** What a small LCD readout shows (Badges): the weight of a Gravité alourdie, the Patte's leg. */
-export type Readout = 'weight' | 'patte';
+type Readout = 'weight' | 'patte';
 const BC = 16; // cells a side
 const BPX = 128;
 
@@ -546,15 +546,14 @@ export class Badges {
   put(key: string, kind: Readout, at: Vector3, f = 0): number {
     let b = this.live.get(key);
     if (!b) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = BPX;
+      const [canvas, ctx] = canvas2d(BPX);
       const tex = new CanvasTexture(canvas);
       tex.magFilter = NearestFilter;
       tex.colorSpace = SRGBColorSpace;
       const sprite = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
       sprite.renderOrder = 3;
       this.scene.add(sprite);
-      b = { sprite, ctx: canvas.getContext('2d')!, tex, age: 0, seen: true, next: 0, kind, f };
+      b = { sprite, ctx, tex, age: 0, seen: true, next: 0, kind, f };
       this.live.set(key, b);
     }
     b.seen = true;

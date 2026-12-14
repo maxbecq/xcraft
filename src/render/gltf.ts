@@ -2,12 +2,12 @@ import { type LoadingManager, type Material, type Mesh, type Object3D, type Text
 import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /** Safari and every browser on an iPhone or iPad (WebKit), not Chrome, Edge or Android's. */
-export const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
 
 /** Phones and tablets (touch): their graphics memory is the page's own, and a page that takes too much is killed. */
-export const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 /** A model's picture is no wider or taller than this on a phone or tablet (pixels). */
-export const SMALL_TEXTURE = 1024;
+const SMALL_TEXTURE = 1024;
 
 /** A picture of `w` by `h` brought within `max` a side, its shape kept. */
 export function fit(w: number, h: number, max: number): [number, number] {

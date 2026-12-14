@@ -44,10 +44,10 @@ export function rallyEnd(e: Entity, world: World, sees: (e: Entity) => boolean):
 }
 
 /** A queued order's kind, for its colour and the shape of its waypoint. */
-export type StopKind = 'move' | 'attack' | 'patrol' | 'build' | 'cast' | 'gather';
+type StopKind = 'move' | 'attack' | 'patrol' | 'build' | 'cast' | 'gather';
 /** Each kind its colour and shape, so neither alone tells them apart: green to go, red to fight, blue to patrol,
  * orange to build or repair, violet for an ability, gold to gather. */
-export const STOP_STYLE: Record<StopKind, { color: string; shape: 'dot' | 'diamond' | 'ring' | 'square' | 'star' }> = {
+const STOP_STYLE: Record<StopKind, { color: string; shape: 'dot' | 'diamond' | 'ring' | 'square' | 'star' }> = {
   move: { color: '#4dff6a', shape: 'dot' },
   attack: { color: '#ff6a4a', shape: 'diamond' },
   patrol: { color: '#5ab4ff', shape: 'ring' },
@@ -68,7 +68,7 @@ function crewText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
   ctx.fillText(text, x, y);
 }
 
-export function orderStop(world: World, o: Order): { x: number; z: number; kind: StopKind } | null {
+function orderStop(world: World, o: Order): { x: number; z: number; kind: StopKind } | null {
   const at = (id: number, kind: StopKind) => {
     const t = world.entities.get(id);
     return t ? { x: t.x / FP, z: t.y / FP, kind } : null;

@@ -49,7 +49,7 @@ const WAVE_A = 0.38 * K;
 const WAVE_L = 3.4 * K;
 /** Rising out of the ground and diving back (s). */
 export const RISE_S = 2.4;
-export const SINK_S = 3;
+const SINK_S = 3;
 /** The feast: how long the head's dive and the bulge's run take (s). */
 const FEED_S = 2.4;
 

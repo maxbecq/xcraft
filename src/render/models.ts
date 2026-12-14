@@ -1963,10 +1963,7 @@ let irisMaterial: MeshBasicMaterial | undefined;
  * and a light pupil in it, a darker line along its lids.
  */
 function irisTexture(): CanvasTexture {
-  const Wd = 256, Ht = 128, cv = document.createElement('canvas');
-  cv.width = Wd;
-  cv.height = Ht;
-  const g = cv.getContext('2d')!, cx = Wd / 2, cy = Ht / 2;
+  const Wd = 256, Ht = 128, [cv, g] = canvas2d(Wd, Ht), cx = Wd / 2, cy = Ht / 2;
   const almond = () => {
     g.beginPath();
     g.moveTo(Wd * 0.03, cy + Ht * 0.04);
@@ -2038,9 +2035,7 @@ function furieuxEyes(scene: Object3D): void {
   });
   if (!pts.length) return;
   if (!furieuxGlow) {
-    const S = 64, cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    const g = cv.getContext('2d')!;
+    const S = 64, [cv, g] = canvas2d(S);
     const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
     grad.addColorStop(0.3, 'rgba(255,255,255,0.55)');
@@ -2076,9 +2071,7 @@ const IDENTITY = new Matrix4();
 
 function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   if (!eyeGlow) {
-    const S = 64, cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    const g = cv.getContext('2d')!;
+    const S = 64, [cv, g] = canvas2d(S);
     const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
     grad.addColorStop(0.18, 'rgba(255,255,255,0.6)');

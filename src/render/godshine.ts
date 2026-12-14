@@ -6,10 +6,10 @@ import { Color, type Material, Mesh, type MeshStandardMaterial, type Object3D } 
  * slowly on the shared clock. Kept under the bloom's threshold and off white: the white rim (04cc4596) and the strong
  * additive halos were taken off the Dieux for veiling them. No dynamic light. `?lueur=0` goes without, to compare.
  */
-export const LUEUR = typeof location === 'undefined' || new URLSearchParams(location.search).get('lueur') !== '0';
+const LUEUR = typeof location === 'undefined' || new URLSearchParams(location.search).get('lueur') !== '0';
 
 /** Each god's colour: Apollon's gold, Thor's storm blue, Gaïa's sap green… */
-export const GOD_HUE: Record<string, number> = {
+const GOD_HUE: Record<string, number> = {
   apollon: 0xffc35a, thor: 0x5f9cff, gaia: 0x8ee06a, seth: 0xff8a45, odin: 0xa9b6ff,
   athena: 0xe8dcae, isis: 0x4fe6dc, frigg: 0xa6e6ff, hades: 0xa07aff, osiris: 0x3fd69a,
 };

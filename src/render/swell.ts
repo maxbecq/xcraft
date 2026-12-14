@@ -3,6 +3,7 @@ import {
   type Material, type Object3D,
 } from 'three';
 import { owned } from './models';
+import { smooth } from './gait';
 
 /**
  * The Antre built as a swelling of the earth (the user, 05/12: « pas une matérialisation progressive, mais un
@@ -44,10 +45,6 @@ const DUST = 48;
 const PIERCE = 0.6;
 const SLUMP = 0.78;
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 /** A stable pseudo-random value in 0..1 for an integer pair. */
 const hash = (a: number, b: number) => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;

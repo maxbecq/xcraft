@@ -736,7 +736,7 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
  * caustic threads drifting over it, rings rising from its middle, a wellspring breathing at its centre, glints and a lit
  * rim. Its colour is light added (emissive). Shared, so the Fontaine du Nil's water may take it up.
  */
-export const MAGIC_WATER_GLSL = `
+const MAGIC_WATER_GLSL = `
   float mwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float mwNoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);

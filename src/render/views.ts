@@ -344,7 +344,7 @@ const prism = new WeakMap<Material, Material>();
 const signal = new WeakMap<Material, Material>();
 /** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire), the Z's LCD green, the
  * Déflecteur's prism or a Double's faulty signal. */
-export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism' | 'signal';
+type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism' | 'signal';
 function cloakOf(m: Material, edge: CloakEdge = ''): Material {
   const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : edge === 'prism' ? prism : edge === 'signal' ? signal : cloaked;
   let c = made.get(m);
@@ -464,7 +464,7 @@ export function setCloak(v: View, on: boolean, edge: CloakEdge = ''): void {
  * par intermittence, comme des bugs de transmissions »): the model and a copy of it beside, both see-through light with
  * scan lines; now and then, for a blink, a transmission bug: bands of it slide sideways, the copies jump apart, split in
  * colour, flicker. */
-export interface PhaseHolo {
+interface PhaseHolo {
   saved: [Mesh, Material | Material[]][];
   twin: Object3D;
   /** Each copy's uniforms: its slide, its band seed, its colour, its strength. */
@@ -606,7 +606,7 @@ function stoneOf(m: Material): Material {
 }
 
 /** Seconds the stone takes to climb from the paws to the top (and to fall back down when it ends). */
-export const STONE_S = 1.4;
+const STONE_S = 1.4;
 
 /**
  * A unit turning to grey stone (a Sphinx in Forme de statue) or back to itself (the user 08/12, on the mock-up: the stone

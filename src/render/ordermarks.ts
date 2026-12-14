@@ -4,7 +4,7 @@ import { orderColor } from '../access';
 import { RUNE_GLSL } from '../game/pose-runes';
 
 /** What an order was: each has its own mark on the ground (the user's choice of 2026-11-28, « A et B ensemble »). */
-export type OrderKind = 'move' | 'attack' | 'gather' | 'rally';
+type OrderKind = 'move' | 'attack' | 'gather' | 'rally';
 
 /** Which mark an order leaves: an attack first (an attack-move onto a field is an attack, Codex 2026-11-29), then a
  * resource gathered, else a move; a rally point keeps its own. */

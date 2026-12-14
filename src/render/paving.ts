@@ -4,6 +4,7 @@ import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { fogMaterial } from '../terrain';
+import { canvas2d } from './canvas';
 
 /** Texture size in pixels, and the world tiles one repeat covers. */
 const S = 512;
@@ -69,9 +70,8 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
         img.data.set([...tone.map((v) => (v * (1 - soot) + 60 * soot) * shade), (0.04 + 0.9 * hash(id, 5)) * 255], k * 4);
       } else img.data.set([54 + grain * 16, 55 + grain * 16, 58 + grain * 16, 0.6 * 255], k * 4);
     }
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  c.getContext('2d')!.putImageData(img, 0, 0);
+  const [c, cg] = canvas2d(S);
+  cg.putImageData(img, 0, 0);
   const map = new CanvasTexture(c);
   map.colorSpace = SRGBColorSpace;
   let normal: CanvasTexture | null = null;
@@ -85,9 +85,8 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
         const l = Math.hypot(dx, dy, 1);
         nimg.data.set([(-dx / l) * 127 + 128, (dy / l) * 127 + 128, (1 / l) * 127 + 128, 255], (y * S + x) * 4);
       }
-    const n = document.createElement('canvas');
-    n.width = n.height = S;
-    n.getContext('2d')!.putImageData(nimg, 0, 0);
+    const [n, ng] = canvas2d(S);
+    ng.putImageData(nimg, 0, 0);
     normal = new CanvasTexture(n);
   }
   for (const t of [map, normal]) {

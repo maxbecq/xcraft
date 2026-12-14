@@ -81,11 +81,10 @@ export function noiseTexture(): DataTexture {
 function bake(size: number, height: (u: number, v: number) => number, shade: (h: number, u: number, v: number) => number, strength: number): [Texture, Texture] {
   const hmap = new Float32Array(size * size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) hmap[y * size + x] = height(x / size, y / size);
-  const albedo = document.createElement('canvas');
-  const normal = document.createElement('canvas');
-  albedo.width = albedo.height = normal.width = normal.height = size;
-  const a = albedo.getContext('2d')!.createImageData(size, size);
-  const n = normal.getContext('2d')!.createImageData(size, size);
+  const [albedo, ac] = canvas2d(size);
+  const [normal, nc] = canvas2d(size);
+  const a = ac.createImageData(size, size);
+  const n = nc.createImageData(size, size);
   const at = (x: number, y: number) => hmap[((y + size) % size) * size + ((x + size) % size)];
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -104,8 +103,8 @@ function bake(size: number, height: (u: number, v: number) => number, shade: (h:
       n.data[i + 3] = 255;
     }
   }
-  albedo.getContext('2d')!.putImageData(a, 0, 0);
-  normal.getContext('2d')!.putImageData(n, 0, 0);
+  ac.putImageData(a, 0, 0);
+  nc.putImageData(n, 0, 0);
   const tex = (c: HTMLCanvasElement, srgb: boolean) => {
     const t = new CanvasTexture(c);
     t.wrapS = t.wrapT = RepeatWrapping;
