@@ -119,6 +119,35 @@ def mat_fluide(z0, h, haut=CLAIR, bas=PROFOND, vitesse=1.0, coeur=1.6):
     return m
 
 
+def mat_eclair(z0, h, haut=CLAIR, bas=PROFOND, vitesse=1.0):
+    """Fluide électrique (retour du 14/12 sur le Concentrateur) : plasma qui remplit la cuve, fond dégradé sombre parcouru de filaments
+    d'éclairs nets (crêtes d'un bruit 4D : 1 - |2·bruit - 1|, élevé à une forte puissance), deux échelles, qui changent vite."""
+    m = bpy.data.materials.new("fx_cuve_eclair"); m.use_nodes = True; nt = m.node_tree; n, L = nt.nodes, nt.links
+    for x in list(n):
+        if x.type != "OUTPUT_MATERIAL": n.remove(x)
+    t = _temps(nt, vitesse)
+    tc = n.new("ShaderNodeTexCoord"); sep = n.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
+    hz = _m(nt, "DIVIDE", _m(nt, "SUBTRACT", sep.outputs["Z"], z0), h, clamp=True)
+    rp = n.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (*bas, 1); rp.color_ramp.elements[1].color = (*haut, 1)
+    rp.color_ramp.elements[0].color = (*(0.5 * (a + b) for a, b in zip(haut, bas)), 1)   # plasma : fond cyan saturé, pas de bas trop sombre
+    rp.color_ramp.elements[0].position = 0.0; rp.color_ramp.elements[1].position = 1.0; L.new(hz, rp.inputs[0])
+    def veines(echelle, w, puissance):
+        nz = n.new("ShaderNodeTexNoise"); nz.noise_dimensions = "4D"; nz.inputs["Scale"].default_value = echelle
+        nz.inputs["Detail"].default_value = 2; nz.inputs["Roughness"].default_value = 0.5
+        L.new(tc.outputs["Object"], nz.inputs["Vector"]); L.new(_m(nt, "MULTIPLY", t, w), nz.inputs["W"])
+        crete = _m(nt, "SUBTRACT", 1.0, _m(nt, "ABSOLUTE", _m(nt, "MULTIPLY_ADD", nz.outputs["Fac"], 2.0, -1.0)))
+        return _m(nt, "POWER", crete, puissance)
+    v = _m(nt, "ADD", veines(1.8, 0.8, 90.0), _m(nt, "MULTIPLY", veines(4.0, 1.3, 120.0), 0.7), clamp=True)
+    col = n.new("ShaderNodeMix"); col.data_type = "RGBA"; L.new(v, col.inputs["Factor"]); L.new(rp.outputs["Color"], col.inputs["A"])
+    col.inputs["B"].default_value = (0.85, 0.98, 1, 1)
+    lw = n.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
+    k = _m(nt, "POWER", _m(nt, "SUBTRACT", 1.0, lw.outputs["Facing"]), 2.0)
+    st = _m(nt, "ADD", _m(nt, "MULTIPLY_ADD", k, 0.9, 0.55), _m(nt, "MULTIPLY", v, 8.0))   # fond doux, filaments très lumineux
+    em = n.new("ShaderNodeEmission"); L.new(col.outputs[2], em.inputs["Color"]); L.new(st, em.inputs["Strength"])
+    L.new(em.outputs[0], n["Material Output"].inputs["Surface"])
+    return m
+
+
 def mat_menisque(r, couleur=CLAIR):
     m = bpy.data.materials.new("fx_cuve_menisque"); m.use_nodes = True; nt = m.node_tree; n, L = nt.nodes, nt.links
     for x in list(n):
@@ -132,15 +161,19 @@ def mat_menisque(r, couleur=CLAIR):
     return m
 
 
-def cuve(centre, r, z0, h, niveau=0.85, haut=CLAIR, bas=PROFOND, vitesse=1.0, marbre=None, bleu=None, bagues=(0.33, 0.66), lampe=12.0):
+def cuve(centre, r, z0, h, niveau=0.85, haut=CLAIR, bas=PROFOND, vitesse=1.0, marbre=None, bleu=None, bagues=(0.33, 0.66), lampe=12.0, fluide="liquide"):
     """Cuve debout de rayon r, de z0 à z0 + h, centrée en (x, y) = centre. Rend la liste des objets créés.
-    niveau : part de la hauteur utile remplie (0 à 1). Les pièces de marbre et de bleu ne sont créées que si leurs matériaux sont donnés."""
+    niveau : part de la hauteur utile remplie (0 à 1) ; fluide « electrique » : plasma qui remplit toute la cuve, sans ménisque. Les pièces de marbre et de bleu ne sont créées que si leurs matériaux sont donnés."""
     x, y = centre; obs = []
     marge = 0.04 * h; zf, hf = z0 + marge, (h - 2 * marge) * niveau; rf = 0.78 * r
     v = _cyl("fx_cuve_verre", r, z0, h, bouts=False); v.data.materials.append(mat_verre(haut)); obs.append(v)
-    f = _cyl("fx_cuve_fluide", rf, zf, hf); f.data.materials.append(mat_fluide(zf, hf, haut, bas, vitesse)); obs.append(f)
-    bpy.ops.mesh.primitive_circle_add(vertices=48, radius=rf * 0.995, fill_type="NGON", location=(0, 0, zf + hf + 0.002))
-    me = bpy.context.object; me.name = "fx_cuve_menisque"; me.data.materials.append(mat_menisque(rf, haut)); obs.append(me)
+    if fluide == "electrique":
+        rf, zf, hf = 0.96 * r, z0 + 0.01, h - 0.02
+        f = _cyl("fx_cuve_fluide", rf, zf, hf); f.data.materials.append(mat_eclair(zf, hf, haut, bas, vitesse)); obs.append(f)
+    else:
+        f = _cyl("fx_cuve_fluide", rf, zf, hf); f.data.materials.append(mat_fluide(zf, hf, haut, bas, vitesse)); obs.append(f)
+        bpy.ops.mesh.primitive_circle_add(vertices=48, radius=rf * 0.995, fill_type="NGON", location=(0, 0, zf + hf + 0.002))
+        me = bpy.context.object; me.name = "fx_cuve_menisque"; me.data.materials.append(mat_menisque(rf, haut)); obs.append(me)
     if marbre:
         for i, b in enumerate(bagues):
             t = _tore(f"cuve_bague_{i}", r + 0.03, 0.03, z0 + b * h); t.data.materials.append(marbre); obs.append(t)

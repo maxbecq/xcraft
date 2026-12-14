@@ -1,6 +1,6 @@
 # Concentrateur énergétique (extension 3 du Trône), d'après xcraft-revues/isdaris/nuit-1312/v2/concentrateur.png, socle carré sur la grille.
-# Trois gradins de marbre séparés de bandeaux bleus, piédestal en quatre blocs (coins avant et arrière chanfreinés), trait cyan peint au pied ; piliers chanfreinés, incrustation à pointe ; deux piliers aux coins gauche et droit,
-# recourbés vers le centre en haut, incrustation bleue ; la cuve d'énergie suspendue entre eux, à part (fx_cuve : animée en jeu).
+# Trois gradins de marbre séparés de bandeaux bleus, piédestal en quatre blocs (coins avant et arrière chanfreinés), trait cyan peint au pied ; piliers chanfreinés ; deux piliers aux coins gauche et droit,
+# recourbés vers le centre en haut, incrustation bleue en creux, à bout droit (retour du 14/12) ; la cuve d'énergie suspendue entre eux, à part (fx_cuve : animée en jeu).
 units("m")
 g1 = box(2.4,2.4,0.24,z0=0) | bevel(all,0.03,segs=2) | mat("marbre",color=(0.86,0.86,0.85))
 b1 = box(2.12,2.12,0.07,z0=0.24) | mat("bleu",color=(0.05,0.15,0.45))
@@ -18,8 +18,9 @@ g3 = box(1.6,1.6,0.22,z0=0.75) | bevel(all,0.025,segs=2) | cut(box(0.04,1.8,1,at
 def oct(h,c) = [(-h+c,-h),(h-c,-h),(h,-h+c),(h,h-c),(h-c,h),(-h+c,h),(-h,h-c),(-h,-h+c)]
 pied = loft([(0.97,oct(0.38,0.11)),(1.05,oct(0.36,0.1))]) | mat("marbre",color=(0.86,0.86,0.85))
 def profil() = extrude2d([(-0.24,0),(0.2,0),(0.2,0.85),(0.4,1.05),(0.4,1.36),(0.24,1.56),(-0.1,1.56),(-0.24,1.42)],-0.21,0.21) | rot(90,0,0) | bevel(all,0.045)
-pil_g = profil() | rot(0,0,45) | move(-0.5,-0.5,0.97) | mat("marbre",color=(0.86,0.86,0.85))
-pil_d = profil() | rot(0,0,225) | move(0.5,0.5,0.97) | mat("marbre",color=(0.86,0.86,0.85))
-incr_g = extrude2d([(-0.07,0),(0.07,0),(0.07,0.74),(0,0.86),(-0.07,0.74)],-0.012,0.012) | rot(90,0,0) | move(0.02,-0.212,0.06) | rot(0,0,45) | move(-0.5,-0.5,0.97) | mat("bleu",color=(0.05,0.15,0.45))
-incr_d = extrude2d([(-0.07,0),(0.07,0),(0.07,0.74),(0,0.86),(-0.07,0.74)],-0.012,0.012) | rot(90,0,0) | move(0.02,0.212,0.06) | rot(0,0,225) | move(0.5,0.5,0.97) | mat("bleu",color=(0.05,0.15,0.45))
+def rainure(s) = box(0.15,0.06,0.8,at=(0.02,s*0.21,0.06),z0=0.06)
+pil_g = profil() | cut(rainure(-1)) | rot(0,0,45) | move(-0.5,-0.5,0.97) | mat("marbre",color=(0.86,0.86,0.85))
+pil_d = profil() | cut(rainure(1)) | rot(0,0,225) | move(0.5,0.5,0.97) | mat("marbre",color=(0.86,0.86,0.85))
+incr_g = box(0.15,0.012,0.8,at=(0.02,-0.186,0.06),z0=0.06) | rot(0,0,45) | move(-0.5,-0.5,0.97) | mat("bleu",color=(0.05,0.15,0.45))
+incr_d = box(0.15,0.012,0.8,at=(0.02,0.186,0.06),z0=0.06) | rot(0,0,225) | move(0.5,0.5,0.97) | mat("bleu",color=(0.05,0.15,0.45))
 fx_cuve = cyl(0.34,0.95,segs=40,z0=1.12) | mat("fx_cuve",color=(0.35,0.85,1),emissive=(0.3,0.85,1))

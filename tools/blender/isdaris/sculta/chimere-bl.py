@@ -1,7 +1,8 @@
 # Chimère (unité volante Isdaris), refaite le 14/12 d après les vues orthogonales générées : dessus et face
 # (xcraft-revues/isdaris/sculta-1412/chimere-vues/), planche de 3/4 : xcraft-revues/isdaris/nuit-1312/v3/chimere-retenue.png.
 # blender -b --factory-startup -P chimere-bl.py  ->  modeles/chimere-sculta.glb, puis peint.py (voir construit-bl.sh).
-# Anneau à plat (plan horizontal) : relief tiré du calque calques/chimere-dessus.png (voir calques/chimere-calque.py) ;
+# Anneau à plat (plan horizontal) : relief tiré du calque calques/chimere-dessus.png (voir calques/chimere-calque.py), rendu symétrique
+# (moitié droite reportée à gauche, retour du 14/12) ;
 # coussin arrondi d après la distance au bord, gorges bleues en creux, liseré cyan sur le bord extérieur.
 # Moyeu à l intérieur, mesuré sur la vue de dessus : deux nacelles (axe x) à coque bleue et face de marbre, œil cyan tourné
 # vers la capsule ; rayons cyan jusqu aux flancs de la capsule ; capsule de marbre (axe y), orbe cyan à l avant (-y), plaque bleue dessus.
@@ -42,6 +43,8 @@ def arrondir(o, l, seg=5):
 im = bpy.data.images.load(os.path.join(H, "calques", "chimere-dessus.png"))
 w, h = im.size
 px = np.array(im.pixels[:]).reshape(h, w, 4)[::-1, :, :3]          # ligne 0 = haut de l image = arrière (+y)
+_c = int(round(CX)); px[:, :_c] = px[:, 2 * _c:_c:-1]               # design parfaitement symétrique (retour du 14/12) : moitié droite reportée à gauche
+_ii, _jj = np.mgrid[:h, :w]; px[(_ii > CY + 120) & (np.abs(_jj - CX) < 8 + 0.35 * (_ii - CY - 120))] = 0   # fente en V au bas : deux griffes face à face, pas d écu fermé
 dans = px.sum(-1) > 0.5
 bleu = (px[..., 2] > 0.5) & (px[..., 0] < 0.5) & (px[..., 1] < 0.5)
 cyan = (px[..., 1] > 0.5) & (px[..., 0] < 0.5)
