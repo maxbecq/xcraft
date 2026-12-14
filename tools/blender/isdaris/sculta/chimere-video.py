@@ -155,7 +155,8 @@ U.scale = (0.05, 0.05, 0.05); U.keyframe_insert("scale", frame=fM - 1)
 U.keyframe_insert("scale", frame=fB); U.scale = (1, 1, 1); U.keyframe_insert("scale", frame=fB + 4)
 
 # --- rendu
-sc.render.engine = "CYCLES"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True; sc.cycles.device = "GPU"
+# transparent_max_bounces 8 par défaut : le faisceau (4 cônes, 8 faces) sortait noir en s'éteignant
+sc.render.engine = "CYCLES"; sc.cycles.samples = SPP; sc.cycles.use_denoising = True; sc.cycles.transparent_max_bounces = 64; sc.cycles.device = "GPU"
 try:
     pr = bpy.context.preferences.addons["cycles"].preferences; pr.compute_device_type = "METAL"; pr.get_devices()
     for dv in pr.devices: dv.use = True

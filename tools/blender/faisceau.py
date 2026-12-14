@@ -42,7 +42,7 @@ def _cone(nom, A, B, r0, forme=0.7, seg=24, anneaux=24):
     return o, L
 
 
-def mat_brume(nom, L, couleur, force, densite, echelle=(5.0, 5.0, 0.9), vitesse=2.5, graine=0.0, net=1.5):
+def mat_brume(nom, L, couleur, force, densite, echelle=(5.0, 5.0, 0.9), vitesse=2.5, graine=0.0, net=1.5, fondu=1.0):
     """Volute : émission dont l'opacité suit le regard (centre plein, bords fondus), un bruit étiré le long du rayon qui file
     vers la cible (traînées), et la pointe qui s'éteint. Nœud « visibilite » (0 à 1) à animer."""
     m = bpy.data.materials.new(nom); m.use_nodes = True
@@ -64,7 +64,8 @@ def mat_brume(nom, L, couleur, force, densite, echelle=(5.0, 5.0, 0.9), vitesse=
     pointe = _m(nt, "SUBTRACT", 1.0, _m(nt, "POWER", s, 3.0))
     alpha = _m(nt, "MULTIPLY", _m(nt, "MULTIPLY", _m(nt, "MULTIPLY", face, trainee), pointe), densite, clamp=True)
     vis = n.new("ShaderNodeValue"); vis.name = "visibilite"; vis.outputs[0].default_value = 1.0
-    alpha = _m(nt, "MULTIPLY", alpha, vis.outputs[0])
+    # fondu > 1 : la brume colorée, plus sombre qu'un sol clair, s'efface avant le cœur blanc (sinon le rayon noircit en s'éteignant)
+    alpha = _m(nt, "MULTIPLY", alpha, _m(nt, "POWER", vis.outputs[0], fondu) if fondu != 1.0 else vis.outputs[0])
     em = n.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*couleur, 1)
     Lk.new(_m(nt, "MULTIPLY", _m(nt, "ADD", 0.6, trainee), force), em.inputs["Strength"])
     tr = n.new("ShaderNodeBsdfTransparent"); mx = n.new("ShaderNodeMixShader")
@@ -82,7 +83,7 @@ def faisceau(nom, A, B, r0=0.16, vitesse=2.5, force=1.0):
             (1.4, SARCELLE, 1.3, 0.6, (4.0, 4.0, 0.9), 7.1, 80))):
         o, L = _cone(f"{nom}_brume{i}", A, B, r0 * r, forme=0.75)
         o.rotation_euler.rotate_axis("Z", math.radians(rot))
-        o.data.materials.append(mat_brume(f"{nom}_brume{i}", L, coul, f * force, dens, ech, vitesse, g)); obs.append(o)
+        o.data.materials.append(mat_brume(f"{nom}_brume{i}", L, coul, f * force, dens, ech, vitesse, g, fondu=4.0)); obs.append(o)
     o, L = _cone(f"{nom}_coeur", A, B, r0 * 0.28, forme=1.0)
     o.data.materials.append(mat_brume(f"{nom}_coeur", L, BLANC, 4.0 * force, 1.6, (8.0, 8.0, 2.0), vitesse * 1.6, 11.3, net=0.8)); obs.append(o)
     return obs
