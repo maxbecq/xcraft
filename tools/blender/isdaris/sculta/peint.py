@@ -4,7 +4,8 @@
 # - « bleu » : bleu d'équipe du kit ;
 # - « trait » : bandes plates très fines posées sur le marbre, peintes d'un trait cyan net et de son halo qui fond dans le marbre
 #   (textures/trait-peint.png et trait-lueur.png, régénérées ici) : pas de matière lumineuse épaisse, comme nanoext ;
-# - « fx_* » : objets à part, lumineux, gardés séparés pour être animés ou allumés en jeu.
+# - « fx_* » : objets à part, lumineux, gardés séparés pour être animés ou allumés en jeu ;
+# - « lueur* » : fils lumineux courbes (méridiens d'un dôme), gardés tels que Sculta les colore.
 # Rendus : face, trois-quarts, profil et vue de planche (isométrie vraie, sud-est), contrôle sur image.
 import os, sys, math, bpy, numpy as np
 here = os.path.dirname(os.path.abspath(__file__)); isd = os.path.dirname(here); sys.path.insert(0, isd)
@@ -60,8 +61,8 @@ M, B, TR = marble_img("marbre-v2.jpg"), blue(), trait_mat()
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
-    if nm.startswith("fx_") or o.name.startswith("fx_"):
-        continue                                   # garde sa couleur lumineuse de Sculta, objet à part
+    if nm.startswith("fx_") or o.name.startswith("fx_") or nm.startswith("lueur"):
+        continue                                   # fx_* : à part, animé en jeu ; lueur* : fil lumineux courbe, qu'une bande plate peinte ne peut pas suivre
     o.data.materials.clear()
     if nm.startswith("trait"):
         o.data.materials.append(TR); trait_uv(o)
