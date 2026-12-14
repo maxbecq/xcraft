@@ -52,9 +52,9 @@ def trait_uv(o):
         i = lp.vertex_index; uv.data[lp.index].uv = ((pu[i] - pu.min()) / (np.ptp(pu) or 1), (pv[i] - pv.min()) / 0.5)
 
 
-def halo_peint(cibles, sources, r=0.05, portee=0.3, pas=0.03):
+def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03):
     """Halo cyan peint sur le marbre et le bleu autour des traits et des parties lumineuses : attribut de sommet « halo » (0 à 1,
-    exp(-d/r)), lu par le matériau ; les faces proches des sources sont redécoupées (arêtes de « pas » au plus) pour que le dégradé tienne.
+    exp(-(d/r)²)), lu par le matériau ; les faces proches des sources sont redécoupées (arêtes de « pas » au plus) pour que le dégradé tienne.
     shortcut: halo en couleur de sommet, maillage densifié près des lueurs ; à cuire en texture si le poids pèse en jeu."""
     import bmesh, random
     from mathutils import kdtree
@@ -80,7 +80,7 @@ def halo_peint(cibles, sources, r=0.05, portee=0.3, pas=0.03):
         bm.to_mesh(o.data); bm.free()
         at = o.data.color_attributes.new("halo", "FLOAT_COLOR", "POINT")
         for v in o.data.vertices:
-            h = math.exp(-kd.find(M @ v.co)[2] / r); at.data[v.index].color = (h, h, h, 1)
+            h = math.exp(-(kd.find(M @ v.co)[2] / r) ** 2); at.data[v.index].color = (h, h, h, 1)
 
 
 def avec_halo(m, adoucir=0.0, force=1.0):
