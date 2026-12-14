@@ -3,6 +3,7 @@ import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
+import { SUPPLY_NAMES } from './commands';
 import { flies, soars, type Entity, type World } from './world';
 
 /** Can `player` put this building here? (Without a player, the power field is not checked.) */
@@ -454,7 +455,12 @@ export function produce(this: World, b: Entity): void {
   if (b.queue.length && MODULES[b.type]) for (const [ext] of MODULES[b.type]) if ((this.moduleOf(b, ext)?.hp ?? 1) <= 0) this.unhook(b, ext);
   // Miniportail (notice: a second production building): the unit second in the queue is made alongside the first.
   // Laboratoire on a Portail, Totem on a Psycho-assembleur (équilibreur 24/11): a unit and a research at once.
-  if (!b.trainLeft2 && b.queue.length > 1 && this.twoLines(b)) b.trainLeft2 = this.trainTime(b, b.queue[1]);
+  // The first waiting for room in the supply: it starts once there is, and nothing runs meanwhile.
+  if (b.stalled) {
+    if (b.queue.length && !this.roomFor(b.owner, b.queue[0])) return;
+    b.stalled = false;
+  }
+  if (!b.trainLeft2 && b.queue.length > 1 && this.twoLines(b) && this.roomFor(b.owner, b.queue[1])) b.trainLeft2 = this.trainTime(b, b.queue[1]);
   // Its time left kept while it cannot run (its Totem lost): it comes first with it (next).
   if (b.trainLeft2 && this.twoLines(b) && --b.trainLeft2 === 0) {
     const [type] = b.queue.splice(1, 1);
@@ -471,8 +477,13 @@ export function produce(this: World, b: Entity): void {
   if (b.queue.length && --b.trainLeft <= 0) {
     const type = b.queue.shift()!;
     const kit = b.kits.shift() ?? '';
+    // Till next() lets it start, the new first counts in the supply only if the second line had started it: a
+    // Cuve génétique's twin, delivered meanwhile, is not refused for a unit not begun (Fable review, 13/12).
+    const carried = b.trainLeft2;
+    b.trainLeft2 = 0;
+    b.stalled = !carried;
     this.finish(b, type, kit);
-    this.next(b);
+    this.next(b, carried);
   }
 }
 
@@ -532,9 +543,14 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
 }
 
 /** The first of a queue done: the next starts, from where the Miniportail's second line had brought it. */
-export function next(this: World, b: Entity): void {
-  if (b.queue.length) b.trainLeft = b.trainLeft2 || this.trainTime(b, b.queue[0]);
+export function next(this: World, b: Entity, carried = b.trainLeft2): void {
+  // One the second line had started (`carried`: its time left) already counts; another waits for room in the supply
+  // (produce).
   b.trainLeft2 = 0;
+  b.stalled = true; // not counted while it is asked whether it fits
+  b.stalled = b.queue.length > 0 && !carried && !this.roomFor(b.owner, b.queue[0]);
+  if (b.stalled) this.say(b.owner, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[b.owner].faction]}.`);
+  if (b.queue.length) b.trainLeft = carried || this.trainTime(b, b.queue[0]);
 }
 
 /** A unit trained: out beside its producer, to the rally point. */

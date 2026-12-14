@@ -60,7 +60,11 @@ export class Grid {
    * Colossus: any step onto a tile of the map that is not a chasm, whatever the levels.
    */
   private readonly climbs: Uint8Array;
-  /** Each tile's lowest corner level (level(), on the map), worked out once: vision asks it for every tile it reveals. */
+  /**
+   * The level each tile is seen at, worked out once: vision asks it for every tile it reveals. Its lowest corner
+   * (level()), but a ramp's tiles below its top one at the ramp's foot: units on a ramp are seen from the ground below
+   * it, only those at its very top not (Adrien 13/12, point 359).
+   */
   readonly lowest: Int8Array;
 
   constructor(map: GameMap) {
@@ -77,7 +81,7 @@ export class Grid {
       }
     }
     this.lowest = new Int8Array(map.width * map.height);
-    for (let i = 0; i < this.lowest.length; i++) this.lowest[i] = Math.min(this.corners[i * 4], this.corners[i * 4 + 1], this.corners[i * 4 + 2], this.corners[i * 4 + 3]);
+    for (let i = 0; i < this.lowest.length; i++) this.lowest[i] = map.ramp[i] && map.rampStep[i] > 0 ? map.level[i] * SUB : Math.min(this.corners[i * 4], this.corners[i * 4 + 1], this.corners[i * 4 + 2], this.corners[i * 4 + 3]);
     this.feet = new Uint8Array(map.width * map.height);
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) this.feet[y * map.width + x] = this.footOf(x, y);
     this.pinch = new Uint8Array(map.width * map.height);

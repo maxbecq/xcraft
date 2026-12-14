@@ -8,7 +8,7 @@ import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, type World } from './world';
 
 /** The supply building of each faction, for the "not enough supply" message. */
-const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
+export const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
 
 /** The player's own entities named by a command, each once. */
 export function owned(this: World, c: Command): Entity[] {
@@ -33,6 +33,7 @@ export function enqueue(this: World, b: Entity, type: string, kit = ''): void {
   b.kits.push(kit);
   if (b.queue.length === 1) {
     b.trainLeft = this.trainTime(b, type);
+    b.stalled = false; // let in only with room in the supply (command 'train')
     b.paused = false; // a new queue: not the one paused before
   }
   // A god summoning or going up a level stops where it stands.
@@ -311,8 +312,7 @@ export function apply(this: World, c: Command): void {
         if (c.weapon && (!kit || !unit.weapons?.includes(c.weapon))) return;
         const need = this.needs(c.player, kit?.research);
         if (need) return void this.say(c.player, need);
-        const s = this.supply(c.player);
-        if (s.used + unit.supply > s.max) return void this.say(c.player, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[c.player].faction]}.`);
+        if (!this.roomFor(c.player, c.type)) return void this.say(c.player, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[c.player].faction]}.`);
         if (!this.pay(c.player, { cost: withKit(unit, c.weapon) })) return;
         this.enqueue(b, c.type, c.weapon);
         return; // one building per command, like SC
@@ -370,6 +370,7 @@ export function apply(this: World, c: Command): void {
           else if (b.queue.length) b.trainLeft = Math.max(b.trainLeft, 1);
           // The Miniportail's second line loses what it was making.
           if (i === 1) b.trainLeft2 = 0;
+          if (!b.queue.length) b.stalled = false;
         }
       }
       return;

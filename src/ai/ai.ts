@@ -779,7 +779,7 @@ export class AI {
         promisedEnergy += cost.energy;
       }
     }
-    const supply = w.supply(this.player);
+    const supply = queuedSupply(w, this.player);
     // Armed flyers only: one unarmed scout seen once (an Isdaris Espion, a Corbeau, a Z Espion) turned the AI to
     // anti-air units and weapons for the rest of the game.
     const flyersSeen = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && flies(e) && !!w.fightsWith(e) && w.sees(this.player, e)).length;
@@ -3459,14 +3459,14 @@ export class AI {
     // A Dieux god summons units too, and the Porte the gods.
     const trainable = (t: string) => ready.some((e) => (e.type === f.workerFrom && t === f.worker) || (e.def.kind === 'unit' && !!(e.def as UnitDef).trains?.includes(t))) || ready.some((b) => b.def.kind === 'building' && ((b.def as BuildingDef).trains?.includes(t) || (b.def as BuildingDef).addons?.some((a) => pays((DEFS[a] as BuildingDef).cost) && (DEFS[a] as BuildingDef).trains?.includes(t) && w.addonsOf(b) < BALANCE.rules.z.podAddons && !!w.addonSpot(b, a))));
     // With room for it in supply (a Plate-forme alone gives none).
-    const sup = w.supply(this.player);
+    const sup = queuedSupply(w, this.player);
     const cannotPay = [f.worker, ...f.army.map(([t]) => t), ...(f.gods ?? [])].every((t) => !(pays((DEFS[t] as UnitDef).cost) && trainable(t) && sup.max - sup.used >= (DEFS[t] as UnitDef).supply));
     const beaten =
       cannotPay &&
       // A headquarters' site rising (by itself or with a worker left to raise it) is hope too: the economy restarts once
       // it stands.
       // An armed unit (an Espion alone does nothing a last stand could order).
-      !mine.some((e) => (e.def.kind === 'unit' && !(e.def as UnitDef).worker && e.type !== f.builder && !!w.fightsWith(e)) || (e.def.kind !== 'resource' && e.queue.length > 0) || (kin(e, f.hq) && e.buildLeft > 0 && (!!(e.def as BuildingDef).absorbs || !!(e.def as BuildingDef).warp || mine.some((u) => u.type === f.worker))));
+      !mine.some((e) => (e.def.kind === 'unit' && !(e.def as UnitDef).worker && e.type !== f.builder && !!w.fightsWith(e)) || (e.def.kind !== 'resource' && e.queue.length > 0 && !e.stalled) || (kin(e, f.hq) && e.buildLeft > 0 && (!!(e.def as BuildingDef).absorbs || !!(e.def as BuildingDef).warp || mine.some((u) => u.type === f.worker))));
     const h = this.hopeless;
     if (!beaten) this.hopeless = null;
     else if (!h || p.minerals > h.minerals || (market && p.energy > h.energy)) this.hopeless = { since: w.tick, minerals: p.minerals, energy: p.energy };
@@ -4089,7 +4089,7 @@ export class AI {
     // fields or not.
     const f = this.faction;
     const w = this.world;
-    const supply = w.supply(this.player);
+    const supply = queuedSupply(w, this.player);
     // Supply under construction is supply to come.
     // A site that rises by itself, that is (no worker is left to raise a Grenier or a Branche).
     const short = minerals < (DEFS[f.worker] as UnitDef).cost.minerals || (supply.used >= supply.max && !buildings.some((b) => kin(b, f.supply) && b.buildLeft > 0 && ((b.def as BuildingDef).warp || (b.def as BuildingDef).absorbs)));
@@ -4107,7 +4107,8 @@ export class AI {
     // Units in a queue, paid already, are on their way too. What can still be bought is judged on this turn's budget
     // (the worker's price kept is not for them).
     const army = this.faction.army.map(([t]) => t);
-    if (ctx.buildings.some((b) => b.queue.some((t) => army.includes(t))) || ctx.out.some((c) => c.kind === 'train' && army.includes(c.type))) return true;
+    // Not those waiting for room in the supply that will not come (point 361).
+    if (ctx.buildings.some((b) => !b.stalled && b.queue.some((t) => army.includes(t))) || ctx.out.some((c) => c.kind === 'train' && army.includes(c.type))) return true;
     // The same budget the production buildings spend from (the minerals kept for the Psycho-assembleur's units held
     // every Portail, and the last units waited for ever).
     const budget = ctx.minerals - ctx.keep - ctx.gatewaysKeep - ctx.zKeep;
@@ -4351,3 +4352,14 @@ export class AI {
   }
 }
 
+/**
+ * The supply as the AI weighs it: with the units paid for and waiting in a queue, which the simulation no longer counts
+ * till they start (point 361), so its room, its supply buildings and its last wave come as they did before the rule.
+ */
+function queuedSupply(w: World, player: number): { used: number; max: number } {
+  const s = w.supply(player);
+  let used = s.used;
+  for (const e of w.entities.values())
+    if (e.owner === player && e.def.kind !== 'resource') e.queue.forEach((t, i) => void ((i > 1 || (i === 0 && e.stalled) || (i === 1 && !e.trainLeft2)) && (used += w.supplyOf(player, t))));
+  return { used, max: s.max };
+}
