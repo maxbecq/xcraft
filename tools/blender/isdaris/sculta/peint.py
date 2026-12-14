@@ -162,6 +162,26 @@ def cyl_uv(o):
             uv.data[li].uv = (a / (2 * math.pi), (co[me.loops[li].vertex_index][2] - c[2]) / 1.0)
 
 
+def oeil_mat():
+    """Œil peint (textures/oeil.png, régénérée ici) : disque cyan, rayons fins, anneau clair, pupille sombre au centre."""
+    N = 256; x = (np.arange(N) + 0.5) / N * 2 - 1; X, Y = np.meshgrid(x, x); r = np.hypot(X, Y); th = np.arctan2(Y, X)
+    rayons = (np.cos(th * 28) > 0.82) * (r > 0.38) * (r < 0.92) * 0.6
+    anneau = np.exp(-((r - 0.3) / 0.045) ** 2); pupille = np.clip(1 - r / 0.2, 0, 1)
+    fond = np.array((0.04, 0.42, 0.85)) * (1 - 0.5 * r[..., None].clip(0, 1)) + np.array((0.1, 0.7, 1.0)) * 0.5
+    col = fond + np.array((0.6, 0.9, 1.0)) * (rayons + anneau)[..., None]
+    col = col * (1 - 0.7 * pupille[..., None])
+    col = np.clip(col, 0, 1)
+    i = bpy.data.images.new("oeil.png", N, N, alpha=False)
+    i.pixels.foreach_set(np.dstack([col, np.ones((N, N))]).astype(np.float32).ravel())
+    i.filepath_raw = T("oeil.png"); i.file_format = "PNG"; i.save()
+    def b(nt):
+        n, L = nt.nodes, nt.links; p = n["Principled BSDF"]
+        t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(T("oeil.png"))
+        L.new(t.outputs["Color"], p.inputs["Base Color"]); L.new(t.outputs["Color"], p.inputs["Emission Color"])
+        p.inputs["Emission Strength"].default_value = 1.6
+    return kit._mat("fx_oeil", b)
+
+
 textures_trait()
 reset()
 bpy.ops.import_scene.gltf(filepath=src)
@@ -171,6 +191,8 @@ M, B, TR = marble_img("marbre-v2.jpg"), blue(), trait_mat()
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
+    if o.name.startswith("fx_oeil"):
+        o.data.materials.clear(); o.data.materials.append(oeil_mat()); bbox_uv(o); continue
     if o.name.startswith("fx_cuve"):
         o.data.materials.clear(); o.data.materials.append(cuve_mat()); cyl_uv(o); continue
     if o.name.startswith("fx_rideau"):
@@ -185,7 +207,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     else:
         o.data.materials.append(M); box_uv(o, tile=0.8)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
-    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve"):
+    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
         if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
 avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)
