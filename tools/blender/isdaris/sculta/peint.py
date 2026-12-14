@@ -147,6 +147,10 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.data.materials.append(B)
     else:
         o.data.materials.append(M); box_uv(o, tile=0.8)
+for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
+    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name != "fx_rideau":
+        p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
+        if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
 avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 halo_peint([o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)],
