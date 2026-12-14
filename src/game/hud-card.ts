@@ -16,7 +16,9 @@ import { techTree, type TreeNode } from './techtree';
 const HUMAINS_SPELL_PICTURE = new Set(['peauderoc', 'napalm', 'explosiftoxique', 'regenerant', 'reanimation', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve', 'festin', 'filet', 'minealchimique']);
 /** The Z's LED-drawn pictures (13/12): the Laser lourd's fan of rays (point 345). */
 const Z_SPELL_PICTURE = new Set(['attaqueenfaisceau']);
-const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie']);
+const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie',
+  // The Élémentaire's four forms: a bust of the elemental it turns into, after its game model (point 338, the user 14/12: « C, sans brassard »).
+  'formefeu', 'formeeau', 'formeterre', 'formeair']);
 /** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
 const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant' };
 
