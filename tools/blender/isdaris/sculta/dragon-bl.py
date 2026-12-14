@@ -141,16 +141,23 @@ def nappe(xs, y0, y1, dz, haut=aile_haut, ny=7):
     return V, F
 
 
-def ruban(pts, larg, dz, n=48, haut=aile_haut):
-    """Filet posé sur une peau, le long d'une courbe (x, y) ; largeur nulle aux deux bouts, « larg » au milieu."""
+def ruban(pts, larg, dz, n=48, haut=aile_haut, pic=None, socle=0.0):
+    """Filet posé sur une peau, le long d'une courbe (x, y) ; largeur nulle aux deux bouts, « larg » au milieu.
+    pic : fraction de la longueur où le filet est le plus large (croissant de la planche : épais au coude, longue pointe vers le bout d'aile).
+    socle : demi-largeur ajoutée au pied ; rend alors aussi (sommets, faces) d'une nervure de marbre qui porte le filet à la hauteur dz."""
     pts = np.array(pts, float); t = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]; u = np.linspace(0, t[-1], n)
     x, y = spl(t, pts[:, 0], u), spl(t, pts[:, 1], u); dx, dy = np.gradient(x), np.gradient(y); L = np.hypot(dx, dy)
     w = larg / 2 * np.sin(np.pi * u / t[-1]) ** 0.6
+    if pic: f = u / t[-1]; w = larg / 2 * np.where(f < pic, f / pic, (1 - f) / (1 - pic)) ** 0.8
+    dzi = dz * (0.25 + 0.75 * (2 * w / larg) ** 0.5) if socle else np.full(n, dz)      # la nervure s'efface vers les pointes
     V = []
     for i in range(n):
-        for sg in (-1, 1):
-            px, py = x[i] - sg * w[i] * dy[i] / L[i], y[i] + sg * w[i] * dx[i] / L[i]; V.append((px, py, float(haut(px, py)) + dz))
-    return V, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n - 1)]
+        for sg, k in ((-1, 1), (1, 1)) + (((-1, socle), (1, socle)) if socle else ()):      # filet, puis pied de la nervure (plus large, au ras de la peau)
+            ww = w[i] * (1 + 0.15 * (k > 1)) + (k > 1) * min(k, 4 * w[i])
+            px, py = x[i] - sg * ww * dy[i] / L[i], y[i] + sg * ww * dx[i] / L[i]; V.append((px, py, float(haut(px, py)) + (dzi[i] if k == 1 else -0.002)))
+    if not socle: return V, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n - 1)]
+    q = lambda i, a, b: (4 * i + a, 4 * i + b, 4 * i + 4 + b, 4 * i + 4 + a)
+    return [v for i, v in enumerate(V) if i % 4 < 2], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n - 1)], V, [f for i in range(n - 1) for f in (q(i, 0, 1), q(i, 2, 0), q(i, 1, 3))]
 
 
 def paire(nom, V, F, m, **k):
@@ -162,12 +169,15 @@ def paire(nom, V, F, m, **k):
 _BX = [0.2, 0.4, 0.6, 0.9, 1.2, 1.5]
 bande = nappe(np.linspace(0.2, 1.5, 40), lambda x: spl(_BX, [-0.1, 0.17, 0.33, 0.39, 0.35, 0.28], x), lambda x: spl(_BX, [0.48, 0.64, 0.74, 0.76, 0.69, 0.575], x), 0.005)
 paire("bande_@_lisse", *bande, BLEU())
-# courbe cyan fine : part de l'emplanture avant, file vers l'arrière puis vers le bout d'aile
-paire("lueur_aile_@", *ruban([(0.3, -0.36), (0.38, -0.1), (0.55, 0.13), (0.8, 0.25), (1.05, 0.27), (1.32, 0.24)], 0.03, 0.008), mat("lueur_aile", CYAN, 2.0))
+# filet cyan du dessus (un seul par aile sur la planche) : croissant fin qui part du bord d'attaque près du nez, tourne et file vers le bout d'aile
+FILET = [(0.41, -0.38), (0.41, -0.26), (0.43, -0.15), (0.5, -0.02), (0.6, 0.07), (0.75, 0.14), (0.9, 0.17), (1.05, 0.16), (1.22, 0.12)]
+# porté par une nervure de marbre de 2,4 cm (l'arête de plaque de la planche) : le filet s'écarte de la peau, son halo peint y est moins fort
+fv, ff, nv, nf = ruban(FILET, 0.028, 0.024, n=64, pic=0.35, socle=0.008)
+paire("lueur_aile_@", fv, ff, mat("lueur_aile", CYAN, 2.0)); paire("nervure_@_lisse", nv, nf, MARBRE(), angle=60)
 
-# lueur sous le bord d'attaque, près de l'emplanture (reflet cyan du dessous sur la planche)
+# lueur sous l'aile, juste derrière le bord d'attaque, près de l'emplanture (reflet cyan du dessous sur la planche)
 lx = np.linspace(0.22, 0.8, 24); lw = 0.012 * np.sin(np.pi * (lx - 0.22) / 0.58) ** 0.6
-lv = [(x, LE(x) - 0.003, -0.012 + sg * w) for x, w in zip(lx, lw) for sg in (-1, 1)]
+lv = [(x, LE(x) + 0.03 + sg * w, -bord(0.03) / 2 - 0.3 * float(EP(x)) * float(galbe(0.03)) - 0.004) for x, w in zip(lx, lw) for sg in (-1, 1)]
 paire("lueur_dessous_@", lv, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(23)], mat("lueur_dessous", CYAN, 2.0))
 
 # ---------------------------------------------------------------- fuselage fin et effilé, nez en pente qui porte la gemme

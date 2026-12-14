@@ -60,7 +60,7 @@ def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03):
     from mathutils import kdtree
     pts, poids = [], []
     for o in sources:
-        me = o.data; M = o.matrix_world; w = 0.3 if me.materials and me.materials[0].name.startswith("lueur") else 1.0; n0 = len(pts)
+        me = o.data; M = o.matrix_world; w = (0.12 if me.materials[0].name.startswith(("lueur_aile", "lueur_meridien")) else 0.3) if me.materials and me.materials[0].name.startswith("lueur") else 1.0; n0 = len(pts)   # filets du Dragon : halo réduit (retour du 14/12)
         for p in me.polygons:
             vs = [M @ me.vertices[i].co for i in p.vertices]; pts += vs
             n = int(p.area * (M.median_scale ** 2) / pas ** 2 * 4) + 1
@@ -222,8 +222,12 @@ bpy.ops.import_scene.gltf(filepath=src)
 for o in bpy.data.objects:
     if o.type == "MESH" and o.data.users > 1: o.data = o.data.copy()   # une UV par bande
 M, B, TR = marble_img("marbre-v3.jpg"), blue(), trait_mat()
-_pb = B.node_tree.nodes.get("Principled BSDF")      # bleu roi saturé des planches 2D (le bleu de kit.blue rend un marine terne)
-if _pb: _pb.inputs["Base Color"].default_value = (0.006, 0.11, 0.62, 1); _pb.inputs["Roughness"].default_value = 0.3
+_pb = B.node_tree.nodes.get("Principled BSDF")      # bleu azur : masque d équipe plein (teamSkin, models.ts : b - max(1,5 r, g) > 0,12) et luminance 0,22, la teinte joueur reste vive
+if _pb: _pb.inputs["Base Color"].default_value = (0.02, 0.2, 0.9, 1); _pb.inputs["Roughness"].default_value = 0.3
+CRI = bpy.data.materials.new("cristal"); CRI.use_nodes = True; _pc = CRI.node_tree.nodes["Principled BSDF"]
+for k, v in (("Base Color", (0.45, 0.85, 1.0, 1)), ("Roughness", 0.04), ("IOR", 1.5), ("Transmission Weight", 0.75), ("Transmission", 0.75),
+             ("Emission Color", (0.15, 0.65, 1.0, 1)), ("Emission Strength", 0.5)):
+    if k in _pc.inputs: _pc.inputs[k].default_value = v
 M2 = M.copy(); M2.name = "marbre_doux"            # pièces modelées dans Blender (nom « lisse ») : veines atténuées, comme sur les planches des unités
 for n in M2.node_tree.nodes:
     if n.type == "TEX_IMAGE": n.image = bpy.data.images.load(os.path.join(isd, "textures", "marbre-doux.jpg"))
@@ -241,23 +245,33 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     if nm.startswith("fx_") or o.name.startswith("fx_") or nm.startswith("lueur"):
         continue                                   # fx_* : à part, animé en jeu ; lueur* : fil lumineux courbe, qu'une bande plate peinte ne peut pas suivre
     o.data.materials.clear()
+    if nm.startswith("cristal"):                   # cristal taillé (Relais) : verre cyan à facettes, faible lueur propre
+        o.data.materials.append(CRI); continue
     if nm.startswith("trait"):
         o.data.materials.append(TR); trait_uv(o)
     elif nm.startswith("bleu"):
         o.data.materials.append(B)
     else:
-        o.data.materials.append(M2 if "lisse" in o.name else M); box_uv(o, tile=1.6)
+        o.data.materials.append(M2 if ("lisse" in o.name or "_rond" in o.name) else M); box_uv(o, tile=1.6)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
     if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil", "fx_loupe"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
         if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
+        if p and o.data.materials[0].name.startswith("lueur_aile"):   # Dragon : trait cyan vif et net, peu de halo (retour du 14/12)
+            p.inputs["Emission Strength"].default_value = 3.5; p.inputs["Emission Color"].default_value = (0.0, 0.55, 1.0, 1); p.inputs["Base Color"].default_value = (0.05, 0.7, 1.0, 1)
         if p and o.data.materials[0].name.startswith("fx_fente"):   # Porte : fentes des piliers, cœur net et très lumineux (annotation du 14/12)
             p.inputs["Emission Strength"].default_value = 5.0; p.inputs["Emission Color"].default_value = (0.3, 0.85, 1.0, 1); p.inputs["Base Color"].default_value = (0.7, 0.95, 1.0, 1)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, M2, B)]
 halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)])
 for o in meshes:
-    if "lisse" in o.name: continue                 # pièces modelées dans Blender (volumes arrondis) : lissage gardé
+    if "lisse" in o.name: continue
+    if "_rond" in o.name:                          # pièces Sculta courbes (Voyageur) : lissées par angle, arêtes vives gardées
+        for p in o.data.polygons: p.use_smooth = True
+        try:
+            bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35)); o.select_set(False)
+        except Exception: pass
+        continue                 # pièces modelées dans Blender (volumes arrondis) : lissage gardé
     for p in o.data.polygons: p.use_smooth = False
 # glb du jeu : le halo part en couleur de sommet COLOR_0 (« teinte » : blanc loin des lueurs, cyan clair tout près), que glTF
 # multiplie à la couleur de base ; les matériaux sont exportés sans le montage du halo (sinon l'émission partirait en constante).
