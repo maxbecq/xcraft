@@ -183,17 +183,52 @@ def oeil_mat():
     return kit._mat("fx_oeil", b)
 
 
+def loupe_mat():
+    """Verre de loupe peint (textures/loupe.png, régénérée ici) : cyan profond au bord, clair au centre, anneau fin, reflet en croissant en haut à gauche."""
+    N = 512; x = (np.arange(N) + 0.5) / N * 2 - 1; X, Y = np.meshgrid(x, x); r = np.hypot(X, Y)
+    fond = np.array((0.02, 0.38, 0.62)) + np.array((0.5, 0.55, 0.38)) * np.clip(1 - r, 0, 1)[..., None] ** 0.8
+    anneau = np.exp(-((r - 0.86) / 0.025) ** 2) * 0.5
+    croissant = np.clip(np.exp(-(np.hypot(X + 0.3, Y - 0.32) / 0.42) ** 4) - np.exp(-(np.hypot(X + 0.16, Y - 0.18) / 0.42) ** 4), 0, 1)
+    point = np.exp(-(np.hypot(X - 0.38, Y + 0.4) / 0.07) ** 2) * 0.7
+    col = np.clip(fond + np.array((0.7, 0.95, 1.0)) * (anneau + 0.9 * croissant + point)[..., None], 0, 1)
+    col = col * (r < 0.99)[..., None] + np.array((0.02, 0.3, 0.5)) * (r >= 0.99)[..., None]
+    i = bpy.data.images.new("loupe.png", N, N, alpha=False)
+    i.pixels.foreach_set(np.dstack([col, np.ones((N, N))]).astype(np.float32).ravel())
+    i.filepath_raw = T("loupe.png"); i.file_format = "PNG"; i.save()
+    def b(nt):
+        n, L = nt.nodes, nt.links; p = n["Principled BSDF"]; p.inputs["Roughness"].default_value = 0.06
+        t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(T("loupe.png"))
+        L.new(t.outputs["Color"], p.inputs["Base Color"]); L.new(t.outputs["Color"], p.inputs["Emission Color"])
+        p.inputs["Emission Strength"].default_value = 0.9
+    return kit._mat("fx_loupe", b)
+
+
+def disque_uv(o):
+    """UV d'un disque bombé : projection sur son plan propre (ACP, deux grands axes), centrée, rayon 1 -> bord de l'image."""
+    me = o.data; co = np.array([(o.matrix_world @ v.co)[:] for v in me.vertices]); c0 = co - co.mean(0)
+    ax = np.linalg.svd(c0, full_matrices=False)[2]
+    nrm = ax[2]; v = np.array((0, 0, 1.0)) - nrm * nrm[2]; v /= np.linalg.norm(v)   # v : haut du monde dans le plan du disque (reflet en haut)
+    u = np.cross(v, nrm)
+    pu, pv = c0 @ u, c0 @ v; R = max(np.abs(pu).max(), np.abs(pv).max()) or 1
+    while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
+    uv = me.uv_layers.new(name="UVMap")
+    for lp in me.loops:
+        i = lp.vertex_index; uv.data[lp.index].uv = (0.5 + 0.5 * pu[i] / R, 0.5 + 0.5 * pv[i] / R)
+
+
 textures_trait()
 reset()
 bpy.ops.import_scene.gltf(filepath=src)
 for o in bpy.data.objects:
     if o.type == "MESH" and o.data.users > 1: o.data = o.data.copy()   # une UV par bande
-M, B, TR = marble_img("marbre-v2.jpg"), blue(), trait_mat()
+M, B, TR = marble_img("marbre-v3.jpg"), blue(), trait_mat()
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
     if o.name.startswith("fx_oeil"):
         o.data.materials.clear(); o.data.materials.append(oeil_mat()); bbox_uv(o); continue
+    if o.name.startswith("fx_lentille") and "observatoire" in src:
+        o.data.materials.clear(); o.data.materials.append(loupe_mat()); disque_uv(o); continue
     if o.name.startswith("fx_cuve"):
         o.data.materials.clear(); o.data.materials.append(cuve_mat()); cyl_uv(o); continue
     if o.name.startswith("fx_rideau"):
@@ -206,11 +241,13 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     elif nm.startswith("bleu"):
         o.data.materials.append(B)
     else:
-        o.data.materials.append(M); box_uv(o, tile=0.8)
+        o.data.materials.append(M); box_uv(o, tile=1.6)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
-    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil"):
+    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil", "fx_loupe"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
         if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
+        if p and o.data.materials[0].name.startswith("fx_fente"):   # Porte : fentes des piliers, cœur net et très lumineux (annotation du 14/12)
+            p.inputs["Emission Strength"].default_value = 5.0; p.inputs["Emission Color"].default_value = (0.3, 0.85, 1.0, 1); p.inputs["Base Color"].default_value = (0.7, 0.95, 1.0, 1)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)]
 halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, B)])
@@ -228,7 +265,7 @@ try:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_vertex_color="ACTIVE")
 except TypeError:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_colors=True)
-avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
+avec_halo(M, adoucir=0.08); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 
 # rendus de contrôle : face, 3/4, profil, et la vue de planche (isométrie vraie), en Cycles (Eevee sans écran rend mal les traits fins)
