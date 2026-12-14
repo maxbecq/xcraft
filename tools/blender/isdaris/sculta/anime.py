@@ -68,7 +68,7 @@ elif nom == "relais":            # rayon éteint, tir de 4 s à 7 s ; le cristal
     for i in range(2): drv(o, "scale", f"1+0.6*sin(frame*0.9)", i)
 
 # cadrage 3/4 du planche, Cycles léger
-obs = [o for o in bpy.data.objects if o.type == "MESH"]
+obs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("fx_rayon")]
 lo = np.min([[min((o.matrix_world @ Vector(c))[i] for c in o.bound_box) for i in range(3)] for o in obs], 0)
 hi = np.max([[max((o.matrix_world @ Vector(c))[i] for c in o.bound_box) for i in range(3)] for o in obs], 0)
 os.environ["ENG"] = "CYCLES"; sc.cycles.samples = 24; sc.cycles.use_denoising = True

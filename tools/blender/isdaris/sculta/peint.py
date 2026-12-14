@@ -199,7 +199,7 @@ export(dst)
 # rendus de contrôle : face, 3/4, profil, et la vue de planche (isométrie vraie), en Cycles (Eevee sans écran rend mal les traits fins)
 os.environ["ENG"] = "CYCLES"; bpy.context.scene.cycles.samples = 64
 os.makedirs(rdir, exist_ok=True)
-obs = [o for o in bpy.data.objects if o.type == "MESH"]
+obs = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("fx_rayon")]   # le rayon monte au ciel : hors cadrage
 lo = np.min([[min((o.matrix_world @ Vector(c))[i] for c in o.bound_box) for i in range(3)] for o in obs], 0)
 hi = np.max([[max((o.matrix_world @ Vector(c))[i] for c in o.bound_box) for i in range(3)] for o in obs], 0)
 tgt = (lo + hi) / 2; size = float(max(hi - lo)) * 1.9
