@@ -72,6 +72,8 @@ export function busy(this: World, e: Entity): boolean {
  */
 export function mayResume(this: World, e: Entity): void {
   if (!e.queue.length) return void (e.paused = false);
+  // Its next waits for room in the supply (buildings.ts next): paused till there is.
+  if (e.stalled && !this.roomFor(e.owner, e.queue[0])) return;
   if (e.order || e.next.length) return;
   // A chase just given up as out of reach (combat.ts chase): the others in sight likely are too, and with one target
   // ignored at a time it went from one to the next for ever, two serfs walled off (Fable review of a052bd32).
@@ -326,6 +328,7 @@ export function apply(this: World, c: Command): void {
       // A queue emptied meanwhile (cancelled in the same tick): nothing to take up, its moves left alone (Codex 29/11).
       for (const e of units)
         if (e.paused && !e.queue.length) e.paused = false;
+        else if (e.paused && e.stalled && !this.roomFor(e.owner, e.queue[0])) this.say(c.player, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[c.player].faction]}.`);
         else if (e.paused) {
           e.paused = false;
           e.next = [];

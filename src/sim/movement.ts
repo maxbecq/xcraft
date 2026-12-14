@@ -953,7 +953,8 @@ export function separate(this: World): void {
   aimed.clear();
 }
 
-const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels && e.queue.length > 0);
+// A god paused (by an order, or waiting for room in the supply) is not summoning: it is pushed as any unit.
+const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
 
 export function pushApart(this: World, a: Entity, b: Entity): void {
   let dx = b.x - a.x;
