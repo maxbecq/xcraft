@@ -65,8 +65,8 @@ def ik(a, f, h, target, pole=None):
     bpy.context.view_layer.update()
 
 
-def reach(side, target):
-    ik(f"{side}Arm", f"{side}ForeArm", f"{side}Hand", target)
+def reach(side, target, pole=None):
+    ik(f"{side}Arm", f"{side}ForeArm", f"{side}Hand", target, pole)
 
 
 def crouch(A, back, hands, spread=0, hand_fwd=0.42, hand_side=0.24):
@@ -135,12 +135,14 @@ def frog(hip_h, wide, knee_out, tilt, back, hand_fwd, hand_side):
     return {b.name: b.matrix_basis.copy() for b in pb}, H
 
 
-def squat(thigh, shin, wide, knee_out, tilt, back, hand_fwd, hand_side):
+def squat(thigh, shin, splay, tilt, back, hand_fwd, hand_side, neck=0.6, elbow=0.0, wrist=0.14):
     """Board C seen from the side (the user, 14/12 evening: « le genou doit être orienté vers l'avant, dans un angle de 45°
     par rapport au sol », « le bassin ne doit pas être plus bas que le genou »): each thigh `thigh` degrees above the
-    ground, the knee forward and a little out (`knee_out`), the shin leaning `shin` degrees forward over a flat foot,
-    the hips lowered just enough for that, the feet `wide` of the height apart; the pelvis tipped by `tilt`, the back
-    bent by `back` degrees, the hands down on the ground in front. Returns each bone's local matrix_basis, and the height."""
+    ground (down from the hip to the knee), the knee pointing `splay` degrees out from straight ahead, the shin leaning
+    `shin` degrees forward over a flat foot, the feet as wide apart as the knees, the hips lowered just enough for that; the pelvis tipped
+    by `tilt`, the back
+    bent by `back` degrees, the head lifted back by `neck` of that, the hands down on the ground in front, the elbows
+    bent back and up, out by `elbow` (negative: in toward the knees; 0: the arm's own bend). Returns each bone's local matrix_basis, and the height."""
     rest_pose()
     feet = (world("LeftFoot") + world("RightFoot")) / 2
     H = world("Head").z - feet.z
@@ -155,9 +157,12 @@ def squat(thigh, shin, wide, knee_out, tilt, back, hand_fwd, hand_side):
     turn("Hips", tilt)
     for side, s in (("Left", -1), ("Right", 1)):  # the left leg out to +X, the right to -X
         hip = world(f"{side}UpLeg")
-        target = Vector((hip.x, hip.y, feet.z)) + fwd * (l1 * math.cos(t) - l2 * math.sin(k)) + right * s * wide * H
-        pole = W.inverted().to_3x3() @ (fwd * (1 - knee_out) + right * s * knee_out)
-        ik(f"{side}UpLeg", f"{side}Leg", f"{side}Foot", target, pole)
+        a = math.radians(splay)
+        dh = fwd * math.cos(a) + right * s * math.sin(a)  # the knee's way, seen from above
+        knee = hip + dh * l1 * math.cos(t) - up * l1 * math.sin(t)
+        target = knee - fwd * l2 * math.sin(k) - up * l2 * math.cos(k)  # the shin leans straight forward: feet as wide as the knees
+        target.z = feet.z  # the hips' tilt moved the hip joint a little: the foot stays on the ground
+        ik(f"{side}UpLeg", f"{side}Leg", f"{side}Foot", target, W.inverted().to_3x3() @ (knee - hip))
         fb = pb[f"{side}Foot"]
         m = foot_rest[side].copy(); m.translation = fb.head  # the foot flat on the ground as at rest
         fb.matrix = m
@@ -165,13 +170,14 @@ def squat(thigh, shin, wide, knee_out, tilt, back, hand_fwd, hand_side):
         turn(f"{side}Foot", -s * 12, "Z")  # toes a little out, with the knees
     for bone, share in (("Spine", 0.4), ("Spine01", 0.35), ("Spine02", 0.25)):
         turn(bone, back * share)  # + : buste vers l'avant (-Y)
-    turn("neck", -(tilt + back) * 0.6)  # the head lifted to look ahead
+    turn("neck", -(tilt + back) * neck)  # the head lifted to look ahead
     turn("LeftArm", -55, "Z"); turn("RightArm", 55, "Z")
     turn("LeftArm", 30); turn("RightArm", 30)
     base = Vector((feet.x, feet.y, feet.z))
     for _ in range(10):
         for side, s in (("Left", -1), ("Right", 1)):
-            reach(side, base + fwd * hand_fwd * H + right * s * hand_side * H + up * 0.04 * H)
+            pole = W.inverted().to_3x3() @ (right * s * elbow - fwd * 0.6 + up * 0.6) if elbow else None
+            reach(side, base + fwd * hand_fwd * H + right * s * hand_side * H + up * (wrist * H - feet.z), pole)  # the wrist `wrist` above the ground (z 0)
     return {b.name: b.matrix_basis.copy() for b in pb}, H
 
 
@@ -196,7 +202,7 @@ def new_action(name):
 
 # --- idle: the board's crouch, breathing (the hips sink a little and the back rounds at mid-loop)
 import os
-P = [float(x) for x in os.environ.get("POSEP", "30,55,0.10,0.45,25,90,0.38,0.20").split(",")]
+P = [float(x) for x in os.environ.get("POSEP", "2,62,45,45,100,0.42,0.34,0.78,-0.5,0.12").split(",")]
 deep, H = squat(*P)
 low = dict(deep)
 low["Hips"] = Matrix.Translation((0, -0.012 * H / arm.scale.x, 0)) @ deep["Hips"]  # hips' local Y is the world's up
