@@ -457,7 +457,11 @@ export function produce(this: World, b: Entity): void {
   // Laboratoire on a Portail, Totem on a Psycho-assembleur (équilibreur 24/11): a unit and a research at once.
   // The first waiting for room in the supply: it starts once there is, and nothing runs meanwhile.
   if (b.stalled) {
-    if (b.queue.length && !this.roomFor(b.owner, b.queue[0])) return;
+    if (b.queue.length && !this.roomFor(b.owner, b.queue[0])) {
+      // A god resumed, or let go by mayResume, while the room went meanwhile: paused again, not frozen (Fable review, 14/12).
+      if (this.busy(b)) [b.paused, b.calmUntil] = [true, 0];
+      return;
+    }
     b.stalled = false;
   }
   if (!b.trainLeft2 && b.queue.length > 1 && this.twoLines(b) && this.roomFor(b.owner, b.queue[1])) b.trainLeft2 = this.trainTime(b, b.queue[1]);
@@ -550,6 +554,8 @@ export function next(this: World, b: Entity, carried = b.trainLeft2): void {
   b.stalled = true; // not counted while it is asked whether it fits
   b.stalled = b.queue.length > 0 && !carried && !this.roomFor(b.owner, b.queue[0]);
   if (b.stalled) this.say(b.owner, `Logistique insuffisante : construisez des ${SUPPLY_NAMES[this.players[b.owner].faction]}.`);
+  // A god waiting so is paused, not busy: it fights and is pushed meanwhile, and summons again once there is room (mayResume).
+  if (b.stalled && this.busy(b)) [b.paused, b.calmUntil] = [true, 0];
   if (b.queue.length) b.trainLeft = carried || this.trainTime(b, b.queue[0]);
 }
 
