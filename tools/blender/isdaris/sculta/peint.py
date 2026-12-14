@@ -8,7 +8,7 @@
 # - « lueur* » : fils lumineux courbes (méridiens d'un dôme), gardés tels que Sculta les colore.
 # Rendus : face, trois-quarts, profil et vue de planche (isométrie vraie, sud-est), contrôle sur image.
 import os, sys, math, bpy, numpy as np
-here = os.path.dirname(os.path.abspath(__file__)); isd = os.path.dirname(here); sys.path.insert(0, isd)
+here = os.path.dirname(os.path.abspath(__file__)); isd = os.path.dirname(here); sys.path.insert(0, isd); sys.path.insert(0, os.path.dirname(isd))
 import kit
 from kit import *
 
@@ -231,6 +231,7 @@ for k, v in (("Base Color", (0.45, 0.85, 1.0, 1)), ("Roughness", 0.04), ("IOR", 
 M2 = M.copy(); M2.name = "marbre_doux"            # pièces modelées dans Blender (nom « lisse ») : veines atténuées, comme sur les planches des unités
 for n in M2.node_tree.nodes:
     if n.type == "TEX_IMAGE": n.image = bpy.data.images.load(os.path.join(isd, "textures", "marbre-doux.jpg"))
+cuves = []
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
@@ -238,6 +239,8 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.data.materials.clear(); o.data.materials.append(oeil_mat()); bbox_uv(o); continue
     if o.name.startswith("fx_lentille") and "observatoire" in src:
         o.data.materials.clear(); o.data.materials.append(loupe_mat()); disque_uv(o); continue
+    if o.name.startswith("fx_cuve") and "concentrateur" in os.path.basename(src):
+        cuves.append(o); continue                  # cuve en couches (tools/blender/cuve.py), posée après la boucle
     if o.name.startswith("fx_cuve"):
         o.data.materials.clear(); o.data.materials.append(cuve_mat()); cyl_uv(o); continue
     if o.name.startswith("fx_rideau"):
@@ -253,6 +256,14 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.data.materials.append(B)
     else:
         o.data.materials.append(M2 if ("lisse" in o.name or "_rond" in o.name) else M); box_uv(o, tile=1.6)
+for o in cuves:                                    # verre fresnel, fluide en dégradé animé, ménisque, bagues et chapeau de marbre
+    import cuve
+    bb = [o.matrix_world @ __import__("mathutils").Vector(c) for c in o.bound_box]
+    x0, x1, z0, z1 = min(p.x for p in bb), max(p.x for p in bb), min(p.z for p in bb), max(p.z for p in bb)
+    cx, cy = (x0 + x1) / 2, (min(p.y for p in bb) + max(p.y for p in bb)) / 2
+    bpy.data.objects.remove(o)
+    for c in cuve.cuve((cx, cy), (x1 - x0) / 2, z0, z1 - z0, niveau=0.86, marbre=M, bleu=B):
+        if c.type == "MESH" and c.name.startswith("cuve_"): box_uv(c, tile=1.6)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
     if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil", "fx_loupe"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
