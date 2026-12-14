@@ -83,13 +83,13 @@ def halo_peint(cibles, sources, r=0.05, portee=0.3, pas=0.03):
             h = math.exp(-kd.find(M @ v.co)[2] / r); at.data[v.index].color = (h, h, h, 1)
 
 
-def avec_halo(m, adoucir=0.0):
+def avec_halo(m, adoucir=0.0, force=1.0):
     """Branche l'attribut « halo » dans un matériau : couleur tirée vers le cyan clair et émission cyan ; adoucir : marbre ramené vers le blanc."""
     nt = m.node_tree; n, L = nt.nodes, nt.links; p = n["Principled BSDF"]
     base = p.inputs["Base Color"].links[0].from_socket if p.inputs["Base Color"].links else None
     a = n.new("ShaderNodeVertexColor"); a.layer_name = "halo"
     mx = n.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[7].default_value = (0.5, 0.86, 1.0, 1)
-    f = n.new("ShaderNodeMath"); f.operation = "MULTIPLY"; f.inputs[1].default_value = 0.75; L.new(a.outputs["Color"], f.inputs[0])
+    f = n.new("ShaderNodeMath"); f.operation = "MULTIPLY"; f.inputs[1].default_value = 0.75 * force; L.new(a.outputs["Color"], f.inputs[0])
     L.new(f.outputs[0], mx.inputs[0])
     if base is not None and adoucir:
         w = n.new("ShaderNodeMix"); w.data_type = "RGBA"; w.inputs[0].default_value = adoucir; w.inputs[7].default_value = (0.86, 0.86, 0.87, 1)
@@ -98,8 +98,33 @@ def avec_halo(m, adoucir=0.0):
     else: mx.inputs[6].default_value = p.inputs["Base Color"].default_value
     L.new(mx.outputs[2], p.inputs["Base Color"])
     p.inputs["Emission Color"].default_value = (0.1, 0.65, 1.0, 1)
-    e = n.new("ShaderNodeMath"); e.operation = "MULTIPLY"; e.inputs[1].default_value = 1.0; L.new(a.outputs["Color"], e.inputs[0])
+    e = n.new("ShaderNodeMath"); e.operation = "MULTIPLY"; e.inputs[1].default_value = 1.0 * force; L.new(a.outputs["Color"], e.inputs[0])
     L.new(e.outputs[0], p.inputs["Emission Strength"])
+
+
+def rideau_mat():
+    """Rideau d'eau peint (textures/rideau-eau.png, régénérée ici) : filets verticaux ondulés plus clairs sur fond cyan, bords plus lumineux.
+    Image répétable en hauteur pour que le jeu la fasse défiler vers le bas."""
+    W, H = 128, 512
+    x = (np.arange(W) + 0.5) / W; y = (np.arange(H) + 0.5) / H; X, Y = np.meshgrid(x, y)
+    rng = np.random.default_rng(3); f = np.zeros_like(X)
+    for k in range(14):
+        c = rng.random(); a = 0.01 + 0.02 * rng.random(); ph = rng.random() * 6.3; n = rng.integers(2, 5)
+        cx = c + a * np.sin(2 * np.pi * n * Y + ph)
+        f += (0.4 + 0.6 * rng.random()) * np.exp(-((X - cx) / (0.006 + 0.01 * rng.random())) ** 2)
+    bord = np.exp(-(np.minimum(X, 1 - X) / 0.06) ** 2)
+    f = np.clip(f * 0.8 + bord * 0.7, 0, 1)
+    fond, clair = np.array((0.12, 0.62, 0.92)), np.array((0.8, 0.97, 1.0))
+    col = fond * (1 - f[..., None]) + clair * f[..., None]
+    i = bpy.data.images.new("rideau-eau.png", W, H, alpha=False)
+    i.pixels.foreach_set(np.dstack([col, np.ones((H, W))]).astype(np.float32).ravel())
+    i.filepath_raw = T("rideau-eau.png"); i.file_format = "PNG"; i.save()
+    def b(nt):
+        n, L = nt.nodes, nt.links; p = n["Principled BSDF"]
+        t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(T("rideau-eau.png"))
+        L.new(t.outputs["Color"], p.inputs["Base Color"]); L.new(t.outputs["Color"], p.inputs["Emission Color"])
+        p.inputs["Emission Strength"].default_value = 1.6
+    return kit._mat("fx_rideau", b)
 
 
 textures_trait()
@@ -111,6 +136,8 @@ M, B, TR = marble_img("marbre-v2.jpg"), blue(), trait_mat()
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
+    if o.name.startswith("fx_rideau"):
+        o.data.materials.clear(); o.data.materials.append(rideau_mat()); bbox_uv(o); continue
     if nm.startswith("fx_") or o.name.startswith("fx_") or nm.startswith("lueur"):
         continue                                   # fx_* : à part, animé en jeu ; lueur* : fil lumineux courbe, qu'une bande plate peinte ne peut pas suivre
     o.data.materials.clear()
@@ -120,7 +147,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         o.data.materials.append(B)
     else:
         o.data.materials.append(M); box_uv(o, tile=0.8)
-avec_halo(M, adoucir=0.3); avec_halo(B)
+avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 halo_peint([o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)],
            [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, B)])
