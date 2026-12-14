@@ -41,13 +41,14 @@ def trait_mat():
 
 
 def trait_uv(o):
-    """u en travers de la bande (sa largeur), v le long : le profil peint tombe juste quelle que soit l'orientation de la bande."""
-    me = o.data; co = np.array([(o.matrix_world @ v.co)[:] for v in me.vertices]); lo = co.min(0); ext = co.max(0) - lo   # monde : les bandes peuvent être des instances tournées
-    ax = np.argsort(ext); w, l = ax[1], ax[2]
+    """u en travers de la bande (sa largeur), v le long, sur les axes propres de la bande (ACP) : juste pour une bande tournée ou penchée."""
+    me = o.data; co = np.array([(o.matrix_world @ v.co)[:] for v in me.vertices]); c0 = co - co.mean(0)
+    ax = np.linalg.svd(c0, full_matrices=False)[2]             # axes du plus long au plus court
+    pu, pv = c0 @ ax[1], c0 @ ax[0]
     while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
     uv = me.uv_layers.new(name="UVMap")
     for lp in me.loops:
-        c = co[lp.vertex_index]; uv.data[lp.index].uv = ((c[w] - lo[w]) / (ext[w] or 1), (c[l] - lo[l]) / 0.5)
+        i = lp.vertex_index; uv.data[lp.index].uv = ((pu[i] - pu.min()) / (np.ptp(pu) or 1), (pv[i] - pv.min()) / 0.5)
 
 
 textures_trait()
