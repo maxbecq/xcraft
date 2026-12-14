@@ -4415,6 +4415,14 @@ export class EntityRenderer {
         v.clips!.get(CLIP.idle)!.time = 0;
         const cd = def.attack?.cooldown ?? 1;
         v.model.userData.since = Math.max(0, 1 - e.cooldown / ticks(cd)) * (cd / GAME_SPEED); // seconds since his last arrow
+      } else if (e.type === 'creature' && attacking && !moving && has(CLIP.attack)) {
+        // The Créature strikes with its fore claws (the user 09/12: « Elle doit attaquer avec ses pattes avant »): its attack
+        // clip (tools/meshy/quadruped.py) played along the blow, reared with the claws raised through the wind-up, struck
+        // down as the hit falls (0.7), then back on its feet. Range, damage and rate are the sim's, untouched.
+        // Before the generic attack below, which played it on a loop out of step with the blows.
+        play(v, CLIP.attack, 0);
+        const strike = v.clips!.get(CLIP.attack)!;
+        strike.time = strike.getClip().duration * creatureStrikeTime(blowPhase(e, creatureHold(e), tickAlpha));
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -4433,14 +4441,7 @@ export class EntityRenderer {
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
       // Sat down as on its board after 3 s still (the Sphinx: it sits down, then breathes), at once in stone, held still.
       else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
-      else if (e.type === 'creature' && attacking && !moving && has(CLIP.attack) && blowPhase(e, BITE_HOLD_MS)) {
-        // The Créature strikes with its fore claws (the user 09/12: « Elle doit attaquer avec ses pattes avant »): its attack
-        // clip (tools/meshy/quadruped.py) played along the blow, reared with the claws raised through the wind-up, struck
-        // down as the hit falls (0.7), then back on its feet. Range, damage and rate are the sim's, untouched.
-        play(v, CLIP.attack, 0);
-        const strike = v.clips!.get(CLIP.attack)!;
-        strike.time = strike.getClip().duration * creatureStrikeTime(blowPhase(e, BITE_HOLD_MS));
-      } else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
+      else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
         // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
         // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
         // first pose and held there, under the blow.
@@ -6794,12 +6795,13 @@ const STRIKE_HOLD_MS = 350;
  * A blow's phase from the sim's cooldown, for a fighter without a rig of its own: -1 fully wound up as its hit nears,
  * 1 the moment it lands (its shot leaves then, and the effects' sparks with it), eased back after; 0 at rest.
  */
-function blowPhase(e: Entity, holdMs = STRIKE_HOLD_MS): number {
+function blowPhase(e: Entity, holdMs = STRIKE_HOLD_MS, lead = 0): number {
   const a = (e.def as UnitDef).attack;
   const o = e.order?.kind;
   if (!a || e.cooldown <= 0 || (o !== 'attack' && o !== 'attackMove')) return 0;
-  const since = ((ticks(a.cooldown) - e.cooldown) / TICK_RATE) * 1000;
-  const left = (e.cooldown / TICK_RATE) * 1000;
+  const cd = Math.max(0, e.cooldown - lead); // `lead`: the way through the tick, for a blow moving on between ticks
+  const since = ((ticks(a.cooldown) - cd) / TICK_RATE) * 1000;
+  const left = (cd / TICK_RATE) * 1000;
   const wind = Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
   if (since < holdMs) {
     const u = since / holdMs;
@@ -6846,6 +6848,16 @@ const UP = new Vector3(0, 1, 0);
  * The Créature, which has no jaw of its own, pounces: its whole body thrown forward on the bite, then back.
  */
 const BITE_HOLD_MS = 520;
+/**
+ * The Créature's time after the hit, cut short so it ends where the next wind-up starts: at its 0.8 s rate the two
+ * overlapped (0.8 s at the game's speed), and the body sprang up from low to reared in one frame as the wind-up, already begun, took over.
+ */
+function creatureHold(e: Entity): number {
+  const a = (e.def as UnitDef).attack;
+  if (!a) return BITE_HOLD_MS;
+  // As blowPhase: the rate in ticks (the game's speed in it), the wind-up from the rate as written.
+  return Math.min(BITE_HOLD_MS, (ticks(a.cooldown) / TICK_RATE) * 1000 - Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45));
+}
 
 /**
  * Where the Créature's attack clip stands (0 to 1) at a point of the blow (blowPhase: -1 to 0 the wind-up, 1 to 0 after
@@ -6869,16 +6881,23 @@ export function creatureStrikeTime(k: number): number {
  * rears far higher (the hind legs, set against it, alike so they stay planted); the fore legs keep near the clip's swing.
  */
 const CREATURE_AMP: [string, number][] = [
-  ['spine', 2.4], ['bl_up', 2.4], ['br_up', 2.4], ['neck', 1.2],
+  ['spine', 2.4], ['bl_up', 2.4], ['br_up', 2.4], ['neck', 1.2], ['tail', 1],
   ['fl_up', 0.8], ['fl_low', 1], ['fr_up', 0.8], ['fr_low', 1],
 ];
+/**
+ * The bones held still after the hit: the clip jolts them twice there, which, widened and sampled at the sim's 20 Hz,
+ * made the body tremble low (the user 14/12: « un léger tremblement lorsqu'elle arrive en position basse »). They keep
+ * the hit's pose, then ease back to rest; the claws still slam one after the other in the clip.
+ */
+const CREATURE_SETTLED = new Set(['spine', 'bl_up', 'br_up', 'neck', 'tail']);
 const AMP_REST = new Quaternion();
 const AMP_Q = new Quaternion();
 /**
  * Widens a bone's turn away from its pose at the clip's start by `amp`, on top of what the clip gave it this frame. The
- * hind legs turn against the back in the clip: widened alike, they still stand straight in the ground.
+ * hind legs turn against the back in the clip: widened alike, they still stand straight in the ground. Given `settle`
+ * (1 to 0), the bone takes instead its turn at the hit (0.7 in the clip), widened alike, times `settle`.
  */
-function ampBone(bone: Object3D | undefined, clip: AnimationClip, amp: number): void {
+function ampBone(bone: Object3D | undefined, clip: AnimationClip, amp: number, settle?: number): void {
   if (!bone) return;
   const ud = bone.userData;
   // As swingBone: the mixer writes a bone only when its clip value changes, so a held pose is started again from its own.
@@ -6890,18 +6909,27 @@ function ampBone(bone: Object3D | undefined, clip: AnimationClip, amp: number): 
   const track = (ud.ampTrack ??= clip.tracks.find((t) => t.name === `${bone.name}.quaternion`) ?? null) as KeyframeTrack | null;
   if (!track) return;
   AMP_REST.fromArray(track.values, 0);
-  AMP_Q.copy(AMP_REST).invert().multiply(bone.quaternion); // the turn from the rest pose
+  if (settle === undefined) AMP_Q.copy(AMP_REST).invert().multiply(bone.quaternion); // the turn from the rest pose
+  else AMP_Q.copy(AMP_REST).invert().multiply((ud.ampHit ??= trackAt(track, 0.7 * clip.duration)) as Quaternion);
   if (AMP_Q.w < 0) AMP_Q.set(-AMP_Q.x, -AMP_Q.y, -AMP_Q.z, -AMP_Q.w);
-  const angle = 2 * Math.acos(Math.min(1, AMP_Q.w));
+  const angle = 2 * Math.acos(Math.min(1, AMP_Q.w)) * (settle ?? 1);
   const s = Math.sqrt(1 - AMP_Q.w * AMP_Q.w);
   if (s > 1e-5) {
     TURN_A.set(AMP_Q.x / s, AMP_Q.y / s, AMP_Q.z / s);
     bone.quaternion.copy(AMP_REST).multiply(AMP_Q.setFromAxisAngle(TURN_A, angle * amp));
-  }
+  } else if (settle !== undefined) bone.quaternion.copy(AMP_REST);
   (ud.amped ??= new Quaternion()).copy(bone.quaternion);
 }
+/** A quaternion track's value at time `t`, between its keys. */
+function trackAt(track: KeyframeTrack, t: number): Quaternion {
+  const ts = track.times;
+  let i = 0;
+  while (i < ts.length - 2 && ts[i + 1] <= t) i++;
+  const u = Math.min(1, Math.max(0, (t - ts[i]) / (ts[i + 1] - ts[i] || 1)));
+  return new Quaternion().fromArray(track.values, i * 4).slerp(new Quaternion().fromArray(track.values, i * 4 + 4), u);
+}
 function biteBlow(v: View, e: Entity): void {
-  const k = blowPhase(e, BITE_HOLD_MS);
+  const k = e.type === 'creature' ? blowPhase(e, creatureHold(e), tickAlpha) : blowPhase(e, BITE_HOLD_MS);
   const m = v.model;
   if (!k) {
     if (m.userData.pounced) m.position.x = m.position.z = m.userData.pounced = 0;
@@ -6914,7 +6942,9 @@ function biteBlow(v: View, e: Entity): void {
   // wider (the user 12/12: « amplifier le mouvement »): reared higher, claws raised further, slammed down harder.
   if (e.type === 'creature' && v.clips?.has(CLIP.attack)) {
     const clip = v.clips.get(CLIP.attack)!.getClip();
-    for (const [n, amp] of CREATURE_AMP) ampBone(m.getObjectByName(n), clip, amp);
+    // After the hit (k > 0), as creatureStrikeTime: the hit's first fifth held, then eased back to rest.
+    const settle = k > 0 ? 1 - smoothstep(Math.max(0, (1 - k - 0.2) / 0.8)) : undefined;
+    for (const [n, amp] of CREATURE_AMP) ampBone(m.getObjectByName(n), clip, amp, CREATURE_SETTLED.has(n) ? settle : undefined);
     return;
   }
   const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
