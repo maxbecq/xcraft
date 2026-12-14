@@ -247,7 +247,7 @@ def portal_glow(name="voile"):
 def shot(out, az_deg, target, scale, res=1536, el_deg=30, sun=2.1, amb=0.7):
     """Rendu ortho au cadrage d'une planche 2D : azimut, élévation, cible (centre de l'image), largeur vue en unités. Lumière : haut gauche."""
     sc = bpy.context.scene
-    sc.render.engine = "BLENDER_EEVEE"; sc.render.resolution_x = sc.render.resolution_y = res
+    sc.render.engine = os.environ.get("ENG","BLENDER_EEVEE"); sc.render.resolution_x = sc.render.resolution_y = res
     sc.view_settings.view_transform = "Standard"
     if not sc.world:
         w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
