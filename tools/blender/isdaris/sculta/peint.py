@@ -222,6 +222,8 @@ bpy.ops.import_scene.gltf(filepath=src)
 for o in bpy.data.objects:
     if o.type == "MESH" and o.data.users > 1: o.data = o.data.copy()   # une UV par bande
 M, B, TR = marble_img("marbre-v3.jpg"), blue(), trait_mat()
+_pb = B.node_tree.nodes.get("Principled BSDF")      # bleu roi saturé des planches 2D (le bleu de kit.blue rend un marine terne)
+if _pb: _pb.inputs["Base Color"].default_value = (0.006, 0.11, 0.62, 1); _pb.inputs["Roughness"].default_value = 0.3
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
