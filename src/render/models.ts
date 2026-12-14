@@ -3347,7 +3347,9 @@ function mergeBlender(scene: Object3D, kind: string, amount: number, rim: number
   scene.updateMatrixWorld(true);
   const into = scene.matrixWorld.clone().invert();
   const meshes: Mesh[] = [];
-  scene.traverse((o) => o instanceof Mesh && !o.children.length && plain(o.material) && !/^team|^tag$|^meshy$/.test(o.material.name) && meshes.push(o));
+  // Parts under a turning node (`spin_*`: the Discobole's wheel, the Drone protecteur's plates) keep moving on their own.
+  const turns = (o: Object3D | null): boolean => !!o && (/^spin_/.test(o.name) || turns(o.parent));
+  scene.traverse((o) => o instanceof Mesh && !o.children.length && plain(o.material) && !/^team|^tag$|^meshy$/.test(o.material.name) && !turns(o) && meshes.push(o));
   // One mesh per side: merged with single-sided parts, a double-sided one showed their back faces through a
   // see-through unit (a god under a Manteau).
   for (const side of new Set(meshes.map((o) => (o.material as Material).side))) {
