@@ -105,7 +105,7 @@ export const GLYPHS: Record<string, string> = {
   totem: 'M8 3h8v6H8zM7 9h10v6H7zM8 15h8v6H8zM10.5 6h.01M13.5 6h.01M10.5 12h.01M13.5 12h.01',
   autel: 'M4 13h16M6 13v7M18 13v7M3 20h18M12 10c-2.5-2-1-4.5 0-7 1.5 2.5 2.5 5 0 7z',
   pyramide: 'M12 3L2 20h20zM12 3v17M7 12h10',
-  observatoire: 'M3 20h18M5 20v-6a7 7 0 0 1 14 0v6M8.5 9l5-5M10.5 11l5-5',
+  observatoire: 'M3 19h18M5 19v-6a7 7 0 0 1 14 0v6M9.5 8l5-5M11.5 10l5-5',
   porte: 'M5 21V9a7 7 0 0 1 14 0v12M3 21h18M9 21v-8a3 3 0 0 1 6 0v8M12 2v2',
   concentrateur: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10M13 9l-3 4h4l-3 4',
   relais: 'M5 20l3-3M4 10a10 10 0 0 0 10 10zM9 15l6-6M15 7a2 2 0 1 0 0 4 2 2 0 1 0 0-4M18 2a6 6 0 0 1 4 4',
