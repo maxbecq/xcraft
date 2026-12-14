@@ -1,5 +1,5 @@
-"""The Assassin crouched as on its board C (the user, 14/12): legs deeply bent, back bent forward, hands down by the
-ground in front with the forearm blades along them. Replaces the packed model's `idle` (Meshy's "Combat Idel" stood
+"""The Assassin crouched as on its board C (the user, 14/12): thighs opened wide, knees out to the sides, back bent
+forward over them, hands down on the ground in front with the forearm blades along them (frog()). Replaces the packed model's `idle` (Meshy's "Combat Idel" stood
 up) with that pose, breathing, and lowers its `walk`: each leg bent in its own swing plane, the hips down by what the
 legs lose, the back leaning. `attack` and `die` are kept. Same bone tools as crouchpose.py.
 Usage: Blender -b --factory-startup -P tools/meshy/assassinpose.py -- <packed assassin>.glb out.glb [preview.png]
@@ -42,15 +42,17 @@ def turn(bone, deg, axis="X"):
     bpy.context.view_layer.update()
 
 
-def reach(side, target):
-    # Two-bone IK on bone heads (the importer's tails are absurd), as crouchpose.py.
+def ik(a, f, h, target, pole=None):
+    # Two-bone IK on bone heads (the importer's tails are absurd), as crouchpose.py; the middle joint bends toward
+    # `pole` (an armature-space direction), else the way it already bends.
+    a, f, h = pb[a], pb[f], pb[h]
     t = W.inverted() @ target
-    a, f, h = pb[f"{side}Arm"], pb[f"{side}ForeArm"], pb[f"{side}Hand"]
     S, E, Hd = a.head.copy(), f.head.copy(), h.head.copy()
     l1, l2 = (E - S).length, (Hd - E).length
     d = min((t - S).length, (l1 + l2) * 0.999)
     u = (t - S).normalized()
-    perp = (E - S) - u * (E - S).dot(u)
+    side = pole if pole is not None else (E - S)
+    perp = side - u * side.dot(u)
     perp = perp.normalized() if perp.length > 1e-6 else Vector((0, 0, -1))
     al = math.acos(max(-1, min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))))
     E2 = S + (u * math.cos(al) + perp * math.sin(al)) * l1
@@ -61,6 +63,10 @@ def reach(side, target):
     q = (Hd - E).rotation_difference(t - E)
     f.matrix = Matrix.Translation(E) @ q.to_matrix().to_4x4() @ Matrix.Translation(-E) @ f.matrix
     bpy.context.view_layer.update()
+
+
+def reach(side, target):
+    ik(f"{side}Arm", f"{side}ForeArm", f"{side}Hand", target)
 
 
 def crouch(A, back, hands, spread=0):
@@ -94,6 +100,41 @@ def crouch(A, back, hands, spread=0):
     return {b.name: b.matrix_basis.copy() for b in pb}, H
 
 
+def frog(hip_h, wide, knee_out, tilt, back, hand_fwd, hand_side):
+    """The board's crouch, seen from the front and at three-quarters (the user, 14/12: « les cuisses doivent être
+    écartées et le buste penché vers l'avant »): the hips low (`hip_h` of the standing height above the ground), the
+    feet `wide` apart each side and turned out, the knees pushed out to the sides (`knee_out`, 1 straight out), the
+    pelvis tipped forward by `tilt` and the back by `back` degrees over the thighs, the hands down on the ground in
+    front between the knees. Returns each bone's local matrix_basis, and the standing height."""
+    rest_pose()
+    feet = (world("LeftFoot") + world("RightFoot")) / 2
+    H = world("Head").z - feet.z
+    foot_rest = {s: pb[f"{s}Foot"].matrix.copy() for s in ("Left", "Right")}
+    hips = pb["Hips"]
+    hips.matrix = Matrix.Translation((-up * (world("Hips").z - feet.z - hip_h * H)) / arm.scale.x) @ hips.matrix
+    bpy.context.view_layer.update()
+    turn("Hips", tilt)
+    for side, s in (("Left", -1), ("Right", 1)):  # the left leg out to +X, the right to -X
+        target = Vector((feet.x, feet.y, feet.z)) + right * s * wide * H + fwd * 0.04 * H
+        pole = W.inverted().to_3x3() @ (right * s * knee_out + fwd * (1 - knee_out) + up * 0.2)
+        ik(f"{side}UpLeg", f"{side}Leg", f"{side}Foot", target, pole)
+        fb = pb[f"{side}Foot"]
+        m = foot_rest[side].copy(); m.translation = fb.head  # the foot flat on the ground as at rest
+        fb.matrix = m
+        bpy.context.view_layer.update()
+        turn(f"{side}Foot", -s * 25, "Z")  # toes turned out with the knees
+    for bone, share in (("Spine", 0.4), ("Spine01", 0.35), ("Spine02", 0.25)):
+        turn(bone, back * share)  # + : buste vers l'avant (-Y)
+    turn("neck", -(tilt + back) * 0.7)  # the head lifted to look ahead
+    turn("LeftArm", -55, "Z"); turn("RightArm", 55, "Z")
+    turn("LeftArm", 30); turn("RightArm", 30)
+    base = Vector((feet.x, feet.y, feet.z))
+    for _ in range(10):
+        for side, s in (("Left", -1), ("Right", 1)):
+            reach(side, base + fwd * hand_fwd * H + right * s * hand_side * H + up * 0.04 * H)
+    return {b.name: b.matrix_basis.copy() for b in pb}, H
+
+
 def key(bases, frame, act):
     for b in pb:
         loc, rot, sca = bases[b.name].decompose()
@@ -114,7 +155,7 @@ def new_action(name):
 
 
 # --- idle: the board's crouch, breathing (the hips sink a little and the back rounds at mid-loop)
-deep, H = crouch(66, 85, True, spread=20)
+deep, H = frog(0.24, 0.30, 1.0, 30, 60, 0.36, 0.16)
 low = dict(deep)
 low["Hips"] = Matrix.Translation((0, -0.012 * H / arm.scale.x, 0)) @ deep["Hips"]  # hips' local Y is the world's up
 idle, old_idle = new_action("idle")
