@@ -271,6 +271,8 @@ for o in bpy.data.objects:                         # fx et lueurs : émission re
         if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
         if p and o.data.materials[0].name.startswith("lueur_aile"):   # Dragon : trait cyan vif et net, peu de halo (retour du 14/12)
             p.inputs["Emission Strength"].default_value = 3.5; p.inputs["Emission Color"].default_value = (0.0, 0.55, 1.0, 1); p.inputs["Base Color"].default_value = (0.05, 0.7, 1.0, 1)
+        if p and o.data.materials[0].name.startswith(("lueur_meridien", "lueur_anneau")):   # fentes du dôme (Voyageur), cercle de la vasque (Relais) : turquoise de la planche, pas saturé au blanc (retour du 14/12)
+            p.inputs["Emission Strength"].default_value = 1.15; p.inputs["Emission Color"].default_value = (0.01, 0.8, 0.95, 1); p.inputs["Base Color"].default_value = (0.01, 0.75, 0.9, 1)
         if p and o.data.materials[0].name.startswith("fx_fente"):   # Porte : fentes des piliers, cœur net et très lumineux (annotation du 14/12)
             p.inputs["Emission Strength"].default_value = 5.0; p.inputs["Emission Color"].default_value = (0.3, 0.85, 1.0, 1); p.inputs["Base Color"].default_value = (0.7, 0.95, 1.0, 1)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
@@ -300,6 +302,14 @@ try:
 except TypeError:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_colors=True)
 avec_halo(M, adoucir=0.08); avec_halo(M2, adoucir=0.08); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
+if "chimere" in PIECE:                             # rayons qui tiennent le pod : faisceau peint « Thresh » (tools/blender/faisceau.py, retour du 14/12),
+    import faisceau                                # rendus et vidéos seulement ; le glb du jeu garde ses rayons simples
+    for o in [o for o in bpy.data.objects if o.name.startswith("fx_rayon")]:
+        bb = [o.matrix_world @ Vector(c) for c in o.bound_box]; lo = Vector([min(p[i] for p in bb) for i in range(3)]); hi = Vector([max(p[i] for p in bb) for i in range(3)])
+        c = (lo + hi) / 2; dx = (hi.x - lo.x) / 2
+        ext, inte = (Vector((hi.x, c.y, c.z)), Vector((lo.x, c.y, c.z))) if c.x > 0 else (Vector((lo.x, c.y, c.z)), Vector((hi.x, c.y, c.z)))
+        bpy.data.objects.remove(o)
+        faisceau.faisceau("fx_faisceau_" + ("d" if c.x > 0 else "g"), ext, inte, r0=0.035, vitesse=1.2)   # de l œil de la nacelle vers la capsule
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 
 # rendus de contrôle : face, 3/4, profil, et la vue de planche (isométrie vraie), en Cycles (Eevee sans écran rend mal les traits fins)

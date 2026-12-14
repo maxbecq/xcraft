@@ -1,6 +1,6 @@
 # blender -b --factory-startup -P chimere-video.py -- <dossier-images> [res_x] [samples] [images "a,b,c" pour un essai]
 # Vidéo de contrôle de la Chimère (Sculta), caméra fixe : aller-retour, longue marche de face, longue marche de 3/4,
-# attaques (rayon de lumière cyan, instantané, qui s'efface : render/effects.ts « chimere »), sort Téléportation
+# attaques (faisceau peint « Thresh », tools/blender/faisceau.py, à la place du rayon fin du jeu), sort Téléportation
 # (colonne de lumière au départ et à l'arrivée, éclair à l'arrivée : effects.ts, world.teleports).
 import bpy, sys, math, os
 from mathutils import Vector
@@ -104,21 +104,23 @@ a0, a1, _ = PLANS[3]
 for f, v in ((image(a0) - 1, True), (image(a0), False), (image(a1), True)):
     cb.hide_render = v; cb.keyframe_insert("hide_render", frame=f)
 
-# --- attaques : rayon cyan et cœur blanc, instantanés, qui s'effacent en 0,22 s ; gerbe d'étincelles à l'impact
-def bout(nom, A, B, r, rgb, force):
-    v = B - A; bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=v.length, vertices=12, location=(A + B) / 2)
-    o = bpy.context.object; o.name = nom; o.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
-    m, fac = mat_em(nom, rgb, force); o.data.materials.append(m); return o, fac
+# --- attaques : faisceau peint « Thresh » (tools/blender/faisceau.py, retour du 14/12) : large et clair à la bouche, effilé
+# jusqu'à la cible, tenu 0,45 s puis éteint en 0,2 s ; ellipse d'impact au sol qui tourne ; quelques grains à l'impact
+sys.path.insert(0, os.path.join(SC, "..", ".."))
+import faisceau
 yaw = math.atan2(v_att.y, v_att.x) + math.pi / 2
 bouche = Vector((P_ATT.x, P_ATT.y, H)) + Vector((0.55 * math.sin(yaw), -0.55 * math.cos(yaw), 0))
 import random; random.seed(3)
+TIENT, ETEINT = int(0.45 * FPS), int(0.2 * FPS)
 for k in range(4):
-    f0 = image(a0 + 0.6 + 1.4 * k)
-    for nom, r, rgb, force in (("rayon", 0.05, (0.15, 0.8, 1.0), 14.0), ("coeur", 0.018, (0.9, 1.0, 1.0), 25.0)):
-        o, fac = bout(f"{nom}_{k}", bouche, CIBLE_H, r, rgb, force)
-        cle(fac, 1, 0.0); cle(fac, f0 - 1, 0.0); cle(fac, f0, 1.0); cle(fac, f0 + int(0.22 * FPS), 0.0); visible(o, f0, f0 + int(0.22 * FPS))
+    f0 = image(a0 + 0.6 + 1.4 * k); f1 = f0 + TIENT + ETEINT
+    for o in faisceau.faisceau(f"tir_{k}", bouche, CIBLE_H, r0=0.16) + [faisceau.impact(f"impact_{k}", (CIBLE.x, CIBLE.y, 0.0), r=0.6)]:
+        v = faisceau.visibilite(o)
+        cle(v, 1, 0.0); cle(v, f0 - 1, 0.0); cle(v, f0 + 2, 1.0); cle(v, f0 + TIENT, 1.0); cle(v, f1, 0.0); visible(o, f0, f1)
+        if o.name.startswith("impact"):
+            o.rotation_euler.z = 0; o.keyframe_insert("rotation_euler", frame=f0); o.rotation_euler.z = 2.0; o.keyframe_insert("rotation_euler", frame=f1)
     for j in range(8):
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.035, segments=8, ring_count=6, location=CIBLE_H); e = bpy.context.object
+        bpy.ops.mesh.primitive_ico_sphere_add(radius=0.022, subdivisions=1, location=CIBLE_H); e = bpy.context.object
         m, fac = mat_em(f"etincelle_{k}_{j}", (0.3, 0.9, 1.0) if j % 2 else (1, 1, 1), 18.0); e.data.materials.append(m)
         dv = Vector((random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(0.3, 1.2))).normalized() * 0.8
         e.location = CIBLE_H; e.keyframe_insert("location", frame=f0)
