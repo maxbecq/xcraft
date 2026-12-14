@@ -6863,9 +6863,15 @@ export function creatureStrikeTime(k: number): number {
   const v = 1 - k; // blowPhase holds the hit's first moment (k = 1): the claws stay planted, a beat of impact
   return v < 0.2 ? 0.7 + v / 2 : 0.8 + 0.2 * smoothstep((v - 0.2) / 0.8);
 }
-/** The Créature's bones whose attack swings are widened: the back and neck, the fore legs, the hind legs set against the back. */
-const CREATURE_AMPLIFIED = ['spine', 'neck', 'fl_up', 'fl_low', 'fr_up', 'fr_low', 'bl_up', 'br_up'];
-const CREATURE_AMP = 1.6;
+/**
+ * How much the Créature's attack swings are widened, by bone. The user 14/12: « Ses bras vont trop en arrière, ce n'est
+ * pas tellement sur eux qu'il faut jouer. Il faut surtout qu'il se redresse davantage, avant de s'abattre. » The back
+ * rears far higher (the hind legs, set against it, alike so they stay planted); the fore legs keep near the clip's swing.
+ */
+const CREATURE_AMP: [string, number][] = [
+  ['spine', 2.4], ['bl_up', 2.4], ['br_up', 2.4], ['neck', 1.2],
+  ['fl_up', 0.8], ['fl_low', 1], ['fr_up', 0.8], ['fr_low', 1],
+];
 const AMP_REST = new Quaternion();
 const AMP_Q = new Quaternion();
 /**
@@ -6908,7 +6914,7 @@ function biteBlow(v: View, e: Entity): void {
   // wider (the user 12/12: « amplifier le mouvement »): reared higher, claws raised further, slammed down harder.
   if (e.type === 'creature' && v.clips?.has(CLIP.attack)) {
     const clip = v.clips.get(CLIP.attack)!.getClip();
-    for (const n of CREATURE_AMPLIFIED) ampBone(m.getObjectByName(n), clip, CREATURE_AMP);
+    for (const [n, amp] of CREATURE_AMP) ampBone(m.getObjectByName(n), clip, amp);
     return;
   }
   const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
