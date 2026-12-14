@@ -224,6 +224,9 @@ for o in bpy.data.objects:
 M, B, TR = marble_img("marbre-v3.jpg"), blue(), trait_mat()
 _pb = B.node_tree.nodes.get("Principled BSDF")      # bleu roi saturé des planches 2D (le bleu de kit.blue rend un marine terne)
 if _pb: _pb.inputs["Base Color"].default_value = (0.006, 0.11, 0.62, 1); _pb.inputs["Roughness"].default_value = 0.3
+M2 = M.copy(); M2.name = "marbre_doux"            # pièces modelées dans Blender (nom « lisse ») : veines atténuées, comme sur les planches des unités
+for n in M2.node_tree.nodes:
+    if n.type == "TEX_IMAGE": n.image = bpy.data.images.load(os.path.join(isd, "textures", "marbre-doux.jpg"))
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
@@ -243,7 +246,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     elif nm.startswith("bleu"):
         o.data.materials.append(B)
     else:
-        o.data.materials.append(M); box_uv(o, tile=1.6)
+        o.data.materials.append(M2 if "lisse" in o.name else M); box_uv(o, tile=1.6)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
     if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil", "fx_loupe"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
@@ -251,9 +254,10 @@ for o in bpy.data.objects:                         # fx et lueurs : émission re
         if p and o.data.materials[0].name.startswith("fx_fente"):   # Porte : fentes des piliers, cœur net et très lumineux (annotation du 14/12)
             p.inputs["Emission Strength"].default_value = 5.0; p.inputs["Emission Color"].default_value = (0.3, 0.85, 1.0, 1); p.inputs["Base Color"].default_value = (0.7, 0.95, 1.0, 1)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)]
-halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, B)])
+cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, M2, B)]
+halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)])
 for o in meshes:
+    if "lisse" in o.name: continue                 # pièces modelées dans Blender (volumes arrondis) : lissage gardé
     for p in o.data.polygons: p.use_smooth = False
 # glb du jeu : le halo part en couleur de sommet COLOR_0 (« teinte » : blanc loin des lueurs, cyan clair tout près), que glTF
 # multiplie à la couleur de base ; les matériaux sont exportés sans le montage du halo (sinon l'émission partirait en constante).
@@ -267,7 +271,7 @@ try:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_vertex_color="ACTIVE")
 except TypeError:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_colors=True)
-avec_halo(M, adoucir=0.08); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
+avec_halo(M, adoucir=0.08); avec_halo(M2, adoucir=0.08); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 
 # rendus de contrôle : face, 3/4, profil, et la vue de planche (isométrie vraie), en Cycles (Eevee sans écran rend mal les traits fins)

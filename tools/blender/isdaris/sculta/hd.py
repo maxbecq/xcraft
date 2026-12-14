@@ -14,6 +14,7 @@ right = Vector((math.cos(az), math.sin(az), 0)); up = d.cross(right).normalized(
 pts = [o.matrix_world @ Vector(c) for o in obs for c in o.bound_box]
 u = [p.dot(right) for p in pts]; v = [p.dot(up) for p in pts]; w = [p.dot(d) for p in pts]
 tgt = right * (min(u) + max(u)) / 2 + up * (min(v) + max(v)) / 2 + d * (min(w) + max(w)) / 2
-scale = max(max(u) - min(u), max(v) - min(v)) * 1.12
+scale = max(max(u) - min(u), max(v) - min(v)) * 1.12 * float(os.environ.get("MARGE", "1"))   # MARGE > 1 : pièce plus petite dans le cadre (même échelle que la planche)
+tgt = tgt + up * scale * float(os.environ.get("DECAL", "0"))   # DECAL > 0 : pièce plus bas dans le cadre
 os.environ["ENG"] = "CYCLES"
 kit.shot(out, AZ, tuple(tgt), scale, res=res, el_deg=EL)
