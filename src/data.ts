@@ -278,8 +278,9 @@ export interface UpgradeDef {
    * lost with it; what it unlocks there (units, research, a power) is that building's only.
    */
   host?: string;
-  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES). */
-  module?: { type: string; at: [number, number] };
+  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES); or, on
+   * the grid of point 321, at a `place` of it, the tiles worked out from the host's size. */
+  module?: { type: string; at?: [number, number]; place?: 3 | 7 | 9 };
 }
 
 /**
@@ -830,9 +831,9 @@ const BASE: Record<string, object> = {
   manteau: isd('Manteau', 'O', "Le Voyageur rend invisibles les unités qui l'entourent.", { totem: 1 }),
   feucirculaire: isd('Feu circulaire', 'F', `Baliste plasma et Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
   couloir: isd('Couloir temporel', 'C', "Des Observateurs font passer des unités jusqu'à un autre Observateur.", { totem: 1 }),
-  autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', at: gridAt(9, 3) }),
-  pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, et recherches avancées.', 'orbecommandement', { type: 'modpyramide', at: gridAt(7, 3) }),
-  observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', at: gridAt(3, 3) }),
+  autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', place: 9 }),
+  pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, Béhémoth (avec la Balise et le Trône), et recherches avancées.', 'orbecommandement', { type: 'modpyramide', place: 7 }),
+  observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', place: 3 }),
   ...upgrades('bouclier', 'Bouclier psychique', 'B', undefined, 'isdaris'),
   robots: isd('Robots améliorés', 'R', `Robots moissonneurs : +${BALANCE.rules.upgrades.robots} attaque, +${BALANCE.rules.upgrades.robots} armure.`),
   ...upgrades('cercle', "Cercle d'énergie", 'K', undefined, 'isdaris', 2),
@@ -844,9 +845,9 @@ const BASE: Record<string, object> = {
   dephasage: isd('Module déphasant', 'D', 'Le Béhémoth se déphase : invulnérable, sans attaquer.', { pyramide: 1, totem: 1 }),
   renvoi: isd('Sphère de renvoi', 'S', 'Le Voyageur protège un allié qui renvoie une part des dégâts.', { pyramide: 1, totem: 1 }),
   omniscience: isd('Omniscience', 'N', `Observateurs (anciens Espions) : vision +${BALANCE.rules.upgrades.omniscience}.`, { pyramide: 1, totem: 1 }),
-  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', at: gridAt(9, 4) }),
-  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', at: gridAt(7, 4) }),
-  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', at: gridAt(3, 4) }),
+  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', place: 9 }),
+  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', place: 7 }),
+  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', place: 3 }),
 
   // ---------------------------------------------------------------- Z (Z.doc, 2010): a nest of metal insects
   // Drones merge into the buildings they raise. The Intelligence centrale (and Suprême), the Pod (2 round it) and the
@@ -1190,7 +1191,7 @@ for (const [ext, d] of Object.entries(DEFS)) {
   if (d.kind !== 'upgrade' || !up.module || !up.host) continue;
   const host = DEFS[up.host] as BuildingDef;
   Object.assign(DEFS[up.module.type], { cls: host.cls, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
-  (MODULES[up.host] ??= []).push([ext, up.module.type, up.module.at]);
+  (MODULES[up.host] ??= []).push([ext, up.module.type, (up.module.at ??= gridAt(up.module.place!, host.size))]);
 }
 // Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.
 for (const t of ['pod', 'plateforme', 'tourelle']) (DEFS[t] as BuildingDef).power = BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS[t] as BuildingDef).size / 2 : 0);

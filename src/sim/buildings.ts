@@ -91,16 +91,17 @@ export function moduleOf(this: World, b: Entity, ext: string): Entity | undefine
 export function moduleRoom(this: World, b: Entity, ext: string): boolean {
   const m = (DEFS[ext] as UpgradeDef).module;
   if (!m) return true;
+  const at = m.at!; // set for every module once DEFS is built (data.ts, MODULES)
   const [g, size] = [this.grid, (DEFS[m.type] as BuildingDef).size];
   const level = g.flatLevel(b.tx, b.ty);
-  for (let y = b.ty + m.at[1]; y < b.ty + m.at[1] + size; y++) for (let x = b.tx + m.at[0]; x < b.tx + m.at[0] + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level) return false;
+  for (let y = b.ty + at[1]; y < b.ty + at[1] + size; y++) for (let x = b.tx + at[0]; x < b.tx + at[0] + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level) return false;
   return true;
 }
 
 /** An extension's research begun: its module's site beside the building, rising as the research goes (operate). */
 export function raiseModule(this: World, b: Entity, ext: string): void {
   const m = (DEFS[ext] as UpgradeDef).module;
-  if (m && this.moduleRoom(b, ext)) this.site(m.type, b.owner, b.tx + m.at[0], b.ty + m.at[1]).host = b.id;
+  if (m && this.moduleRoom(b, ext)) this.site(m.type, b.owner, b.tx + m.at![0], b.ty + m.at![1]).host = b.id;
 }
 
 /** Whether a mineral field lies within HQ_MINERAL_GAP tiles of this footprint (counted tile to tile, 1 next to it). */
@@ -369,12 +370,13 @@ export function rehook(this: World, b: Entity): void {
   }
 }
 
-/** A building and the modules hooked onto it (point 321, GRID_HOSTS), from any of them: one under a Bouclier de plasma
- * covers them all. Anything else: itself. */
+/** A building and the finished modules hooked onto it (point 321, GRID_HOSTS), from any of them: one under a Bouclier
+ * de plasma covers them all (the mail: « tous ses addons construits »; one still rising is left out). Anything else:
+ * itself. */
 export function moduleGroup(this: World, e: Entity): Entity[] {
   const host = (e.def as BuildingDef).moduleOf ? this.entities.get(e.host) : e;
   if (!host || !GRID_HOSTS.includes(host.type)) return [e];
-  return [host, ...[...this.entities.values()].filter((m) => m.host === host.id && (m.def as BuildingDef).moduleOf)];
+  return [host, ...[...this.entities.values()].filter((m) => m.host === host.id && (m.def as BuildingDef).moduleOf && m.buildLeft === 0)];
 }
 
 export function operate(this: World, b: Entity): void {

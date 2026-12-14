@@ -71,6 +71,8 @@ export interface View {
   ghost?: [Mesh, Material | Material[]][];
   /** Its lights and glows, hidden while a ghost. */
   dimmed?: Object3D[];
+  /** A Relais de canon orbital's beam to the sky (unitfx gridStep), beside its model: dark on its ruin and its ghost. */
+  gridBeam?: Object3D;
   /** Z walkers: where the gait was last stepped, its phase, and the ground covered by one cycle; with knees, the
    * ground speed (tiles a second, smoothed) and the stride it sets. */
   gait?: { x: number; z: number; phase: number; cycle: number; hip: number; crouch: number; speed: number; stride: number };
@@ -296,6 +298,7 @@ function grey(m: Material): Material {
 /** An enemy building gone out of sight: grey, and no longer updated (what was last seen, not what is there). */
 export function toGhost(v: View): void {
   unflash(v);
+  if (v.gridBeam) v.gridBeam.visible = false;
   v.ghost = [];
   v.dimmed = [];
   v.root.traverse((o) => {

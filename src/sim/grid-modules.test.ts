@@ -113,4 +113,14 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], name: 'bouclierplasma', x: porte.x, y: porte.y }]);
     expect([b.phased, porte.phased, relais.phased].every((p) => p > 0)).toBe(true);
   });
+
+  it('a module still rising is not in the group (« tous ses addons construits »)', () => {
+    const { w, b } = setup('trone');
+    raise(w, b, 'porte');
+    research(w, b.id, 'relais');
+    step(w, 2);
+    const [porte, relais] = [mod(w, 'modporte')!, mod(w, 'modrelais')!];
+    expect(relais.buildLeft).toBeGreaterThan(0);
+    expect(w.moduleGroup(porte).map((e) => e.id).sort()).toEqual([b.id, porte.id].sort());
+  });
 });

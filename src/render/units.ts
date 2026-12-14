@@ -2637,6 +2637,7 @@ export class EntityRenderer {
    */
   private ruinStart(v: View, id: number): Ruin {
     this.unwreck(v);
+    if (v.gridBeam) v.gridBeam.visible = false; // the Relais' beam: not over its rubble
     v.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(v.model);
     if (box.isEmpty()) box.setFromCenterAndSize(v.root.position, new Vector3(1, 1, 1));
@@ -3588,7 +3589,7 @@ export class EntityRenderer {
       if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
       v.fx?.update(dt, now / 1000);
-      if (e.type === 'modrelais' || e.type === 'modconcentrateur') gridStep(v.model, e, world, now / 1000);
+      if (e.type === 'modrelais' || e.type === 'modconcentrateur') gridStep(v, e, world, now / 1000);
       const wanted = weaponModule(e, world);
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {

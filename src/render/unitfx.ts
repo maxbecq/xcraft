@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { Entity, World } from '../sim/world';
 import { GRID_BEAMS, owned } from './models';
+import type { View } from './views';
 import { canvas2d } from './canvas';
 
 /** A drop for death bursts: deep red ringed with near black, so it shows on pale sand, ice and dark rock alike. */
@@ -1004,9 +1005,13 @@ export function centreFx(
  * Concentrateur's hanging tank (`fx_cuve_fluide`) breathing and flickering, provisional (the user seeks references for
  * it: replace here). Its Trône gone, the module idle: both dark.
  */
-export function gridStep(model: Object3D, e: Entity, world: World, t: number): void {
-  type Parts = { ray: Object3D | null; fluid: MeshStandardMaterial[]; base: number };
-  let p = model.userData.grid as Parts | undefined;
+type GridParts = { fluid: MeshStandardMaterial[]; base: number };
+/** Per model (not its userData: a ruin's copy goes through JSON there, Three objects and all). */
+const GRID_PARTS = new WeakMap<Object3D, GridParts>();
+
+export function gridStep(v: View, e: Entity, world: World, t: number): void {
+  const model = v.model;
+  let p = GRID_PARTS.get(model);
   if (!p) {
     const fluid: MeshStandardMaterial[] = [];
     model.getObjectByName('fx_cuve_fluide')?.traverse((o) => {
@@ -1020,11 +1025,14 @@ export function gridStep(model: Object3D, e: Entity, world: World, t: number): v
     if (beam && model.parent) {
       beam.applyMatrix4(model.matrix);
       model.parent.add(beam);
+      v.gridBeam = beam;
     }
-    p = model.userData.grid = { ray: beam, fluid, base: fluid[0]?.emissiveIntensity ?? 1 };
+    p = { fluid, base: fluid[0]?.emissiveIntensity ?? 1 };
+    GRID_PARTS.set(model, p);
   }
   const live = e.buildLeft === 0 && world.entities.has(e.host);
-  if (p.ray) p.ray.visible = live && world.strikes.some((s) => s.owner === e.owner);
+  // Never on a ghost (views.ts toGhost hid it): what was last seen.
+  if (v.gridBeam && !v.ghost) v.gridBeam.visible = live && world.strikes.some((s) => s.owner === e.owner);
   const k = live ? 0.8 + 0.2 * Math.sin(t * 2.1) + (Math.sin(t * 23.7) > 0.93 ? 0.35 : 0) : 0.15;
   for (const m of p.fluid) m.emissiveIntensity = p.base * k;
 }

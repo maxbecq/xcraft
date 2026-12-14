@@ -3884,6 +3884,7 @@ export class AI {
     const sx = ox === 0 ? (oy < 0 ? -1 : 1) : ox < 0 ? 1 : -1;
     const sy = oy === 0 ? (ox < 0 ? 1 : -1) : oy < 0 ? 1 : -1;
     let first: [number, number] | undefined; // fallback when no spread-out spot is left
+    let partial: [number, number, number] | undefined; // a building with modules: the spot with the most places open
     for (let r = near ? 1 : 4; r < 14; r++) {
       for (let i = -r; i <= r; i++) {
         for (const [dx, dy] of [[i, r], [r, i], [i, -r], [-r, i]]) {
@@ -3894,8 +3895,10 @@ export class AI {
           const ty = sy > 0 ? Math.floor(hy / 2) : Math.ceil(hy / 2);
           // Leave a one-tile corridor around every building.
           if (!this.clear(tx - 1, ty - 1, def.size + 2) || !w.canPlace(type, tx, ty, this.player) || !this.fresh(tx, ty, def.size)) continue;
-          // A building with modules (the Psycho-assembleur): their places too, or its extensions never rise (moduleRoom).
-          if (MODULES[type] && !this.moduleSpots(type, tx, ty)) continue;
+          // A building with modules: their places too, or its extensions never rise (moduleRoom). None with every place
+          // open (a full base): the spot with the most, even none, the rest of its checks passed (`partial`): the
+          // building itself still counts (a tech, its abilities).
+          const room = MODULES[type] ? this.moduleSpots(type, tx, ty) : 0;
           // Round the base, only on its own plateau: once it was full, a spot on the low ground outside passed.
           if ((!near || plateau) && !this.onPlateau(home, tx, ty, def.size)) continue;
           if (this.closeToResources(tx, ty, def.size) || this.closeToRamp(tx, ty, def.size)) continue;
@@ -3903,16 +3906,20 @@ export class AI {
           // The road is measured to the footprint's middle tile, taken toward the same corner (the same in the mirror).
           const mid = (t: number, s: number) => t + (s > 0 ? Math.floor(def.size / 2) : Math.ceil(def.size / 2) - 1);
           const [ax, ay] = [mid(tx, sx), mid(ty, sy)];
-          if (def.power && !def.morphOnly && first === undefined && this.walkable(home, ax, ay) && !(type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP }))) first = [tx, ty];
+          if (def.power && !def.morphOnly && first === undefined && room === (MODULES[type]?.length ?? 0) && this.walkable(home, ax, ay) && !(type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP }))) first = [tx, ty];
           if (def.power && this.crowdsField(tx + def.size / 2, ty + def.size / 2, def.power)) continue;
           if (!this.walkable(home, ax, ay)) continue;
           // A headquarters raised again away from its sites: not under an enemy's guns (its last drone died on the way).
           if (type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP })) continue;
+          if (MODULES[type] && room < MODULES[type].length) {
+            if (!partial || room > partial[2]) partial = [tx, ty, room];
+            continue;
+          }
           return [tx, ty];
         }
       }
     }
-    return first ?? null;
+    return first ?? (partial ? [partial[0], partial[1]] : null);
   }
 
   /** Per base, the tiles of its plateau: those at its level that its tile reaches without leaving that level. */
@@ -4035,17 +4042,18 @@ export class AI {
     return false;
   }
 
-  /** The places of a building's modules, were it set at (tx, ty): open, on its level, kept for no other (moduleRoom). */
-  private moduleSpots(type: string, tx: number, ty: number): boolean {
+  /** How many places of a building's modules, were it set at (tx, ty), are open, on its level, kept for no other (moduleRoom). */
+  private moduleSpots(type: string, tx: number, ty: number): number {
     const [w, g] = [this.world, this.world.grid];
     const [level, kept] = [g.flatLevel(tx, ty), w.reservedTiles()];
-    for (const [, m, [dx, dy]] of MODULES[type]) {
+    const fits = (m: string, dx: number, dy: number) => {
       const size = (DEFS[m] as BuildingDef).size;
       for (let y = ty + dy; y < ty + dy + size; y++) {
         for (let x = tx + dx; x < tx + dx + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level || kept.has(y * g.width + x)) return false;
       }
-    }
-    return true;
+      return true;
+    };
+    return MODULES[type].filter(([, m, [dx, dy]]) => fits(m, dx, dy)).length;
   }
 
   private clear(tx: number, ty: number, size: number): boolean {
