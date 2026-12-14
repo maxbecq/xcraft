@@ -273,12 +273,15 @@ for o in bpy.data.objects:                         # fx et lueurs : émission re
             p.inputs["Emission Strength"].default_value = 3.5; p.inputs["Emission Color"].default_value = (0.0, 0.55, 1.0, 1); p.inputs["Base Color"].default_value = (0.05, 0.7, 1.0, 1)
         if p and o.data.materials[0].name.startswith(("lueur_meridien", "lueur_anneau")):   # fentes du dôme (Voyageur), cercle de la vasque (Relais) : turquoise de la planche, pas saturé au blanc (retour du 14/12)
             p.inputs["Emission Strength"].default_value = 1.15; p.inputs["Emission Color"].default_value = (0.01, 0.8, 0.95, 1); p.inputs["Base Color"].default_value = (0.01, 0.75, 0.9, 1)
+        if p and o.data.materials[0].name.startswith("fx_pointe"):   # Pyramide : pointe moins auréolée (annotation du 14/12 au soir)
+            p.inputs["Emission Strength"].default_value = 1.1
         if p and o.data.materials[0].name.startswith("fx_fente"):   # Porte : fentes des piliers, cœur net et très lumineux (annotation du 14/12)
             p.inputs["Emission Strength"].default_value = 5.0; p.inputs["Emission Color"].default_value = (0.3, 0.85, 1.0, 1); p.inputs["Base Color"].default_value = (0.7, 0.95, 1.0, 1)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, M2, B)]
 PIECE = os.path.basename(src)
 HALO = 0.3 if ("observateur" in PIECE or "voyageur" in PIECE) else 1.0      # moins de halo autour des traits cyan (retours du 14/12)
+if "pyramide" in PIECE or "porte" in PIECE: HALO = 0.45   # « moins de halo » (annotations du 14/12 au soir)
 halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)], force=HALO, force_trait=0.3 if "relais" in PIECE else 1.0)   # Relais : traits verticaux à peine auréolés (retour du 14/12)
 for o in meshes:
     if "lisse" in o.name: continue
