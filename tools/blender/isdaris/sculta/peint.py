@@ -58,15 +58,16 @@ def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03):
     shortcut: halo en couleur de sommet, maillage densifié près des lueurs ; à cuire en texture si le poids pèse en jeu."""
     import bmesh, random
     from mathutils import kdtree
-    pts = []
+    pts, poids = [], []
     for o in sources:
-        me = o.data; M = o.matrix_world
+        me = o.data; M = o.matrix_world; w = 0.3 if me.materials and me.materials[0].name.startswith("lueur") else 1.0; n0 = len(pts)
         for p in me.polygons:
             vs = [M @ me.vertices[i].co for i in p.vertices]; pts += vs
             n = int(p.area * (M.median_scale ** 2) / pas ** 2 * 4) + 1
             for _ in range(min(n, 4000)):
                 a, b = sorted((random.random(), random.random()))
                 pts.append(vs[0] * a + vs[len(vs) // 2] * (b - a) + vs[-1] * (1 - b) if len(vs) > 2 else vs[0])
+        poids += [w] * (len(pts) - n0)
     kd = kdtree.KDTree(len(pts))
     for i, q in enumerate(pts): kd.insert(q, i)
     kd.balance()
@@ -80,7 +81,7 @@ def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03):
         bm.to_mesh(o.data); bm.free()
         at = o.data.color_attributes.new("halo", "FLOAT_COLOR", "POINT")
         for v in o.data.vertices:
-            h = math.exp(-(kd.find(M @ v.co)[2] / r) ** 2); at.data[v.index].color = (h, h, h, 1)
+            _, j, d = kd.find(M @ v.co); h = poids[j] * math.exp(-(d / r) ** 2); at.data[v.index].color = (h, h, h, 1)
 
 
 def avec_halo(m, adoucir=0.0, force=1.0):
