@@ -52,7 +52,7 @@ def trait_uv(o):
         i = lp.vertex_index; uv.data[lp.index].uv = ((pu[i] - pu.min()) / (np.ptp(pu) or 1), (pv[i] - pv.min()) / 0.5)
 
 
-def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03, force=1.0):
+def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03, force=1.0, force_trait=1.0):
     """Halo cyan peint sur le marbre et le bleu autour des traits et des parties lumineuses : attribut de sommet « halo » (0 à 1,
     exp(-(d/r)²)), lu par le matériau ; les faces proches des sources sont redécoupées (arêtes de « pas » au plus) pour que le dégradé tienne.
     shortcut: halo en couleur de sommet, maillage densifié près des lueurs ; à cuire en texture si le poids pèse en jeu."""
@@ -67,6 +67,7 @@ def halo_peint(cibles, sources, r=0.07, portee=0.3, pas=0.03, force=1.0):
             for _ in range(min(n, 4000)):
                 a, b = sorted((random.random(), random.random()))
                 pts.append(vs[0] * a + vs[len(vs) // 2] * (b - a) + vs[-1] * (1 - b) if len(vs) > 2 else vs[0])
+        if me.materials and me.materials[0].name.startswith("trait"): w *= force_trait
         poids += [w * force] * (len(pts) - n0)
     kd = kdtree.KDTree(len(pts))
     for i, q in enumerate(pts): kd.insert(q, i)
@@ -262,7 +263,7 @@ for o in cuves:                                    # verre fresnel, fluide en d�
     x0, x1, z0, z1 = min(p.x for p in bb), max(p.x for p in bb), min(p.z for p in bb), max(p.z for p in bb)
     cx, cy = (x0 + x1) / 2, (min(p.y for p in bb) + max(p.y for p in bb)) / 2
     bpy.data.objects.remove(o)
-    for c in cuve.cuve((cx, cy), (x1 - x0) / 2, z0, z1 - z0, niveau=1.0, marbre=M, bleu=B, fluide="electrique"):   # fluide électrique qui remplit la cuve (retour du 14/12)
+    for c in cuve.cuve((cx, cy), (x1 - x0) / 2, z0, z1 - z0, niveau=1.0, haut=(0.0, 0.8, 1.0), bas=(0.0, 0.25, 0.8), marbre=M, bleu=B, fluide="electrique"):   # cyan saturé de la planche (retour du 14/12)   # fluide électrique qui remplit la cuve (retour du 14/12)
         if c.type == "MESH" and c.name.startswith("cuve_"): box_uv(c, tile=1.6)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
     if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil", "fx_loupe"):
@@ -276,7 +277,7 @@ meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, M2, B)]
 PIECE = os.path.basename(src)
 HALO = 0.3 if ("observateur" in PIECE or "voyageur" in PIECE) else 1.0      # moins de halo autour des traits cyan (retours du 14/12)
-halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)], force=HALO)
+halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)], force=HALO, force_trait=0.3 if "relais" in PIECE else 1.0)   # Relais : traits verticaux à peine auréolés (retour du 14/12)
 for o in meshes:
     if "lisse" in o.name: continue
     if "_rond" in o.name:                          # pièces Sculta courbes (Voyageur) : lissées par angle, arêtes vives gardées

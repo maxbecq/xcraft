@@ -142,7 +142,7 @@ def mat_eclair(z0, h, haut=CLAIR, bas=PROFOND, vitesse=1.0):
     col.inputs["B"].default_value = (0.85, 0.98, 1, 1)
     lw = n.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
     k = _m(nt, "POWER", _m(nt, "SUBTRACT", 1.0, lw.outputs["Facing"]), 2.0)
-    st = _m(nt, "ADD", _m(nt, "MULTIPLY_ADD", k, 0.9, 0.55), _m(nt, "MULTIPLY", v, 8.0))   # fond doux, filaments très lumineux
+    st = _m(nt, "ADD", _m(nt, "ADD", _m(nt, "MULTIPLY_ADD", k, 1.1, 0.3), _m(nt, "MULTIPLY", hz, 0.5)), _m(nt, "MULTIPLY", v, 4.0))   # centre et haut plus clairs, bords plus sombres (planche)   # fond doux, filaments très lumineux
     em = n.new("ShaderNodeEmission"); L.new(col.outputs[2], em.inputs["Color"]); L.new(st, em.inputs["Strength"])
     L.new(em.outputs[0], n["Material Output"].inputs["Surface"])
     return m
