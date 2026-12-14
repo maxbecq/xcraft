@@ -127,6 +127,41 @@ def rideau_mat():
     return kit._mat("fx_rideau", b)
 
 
+def cuve_mat():
+    """Cuve d'énergie peinte (textures/cuve-energie.png, régénérée ici) : veines claires ramifiées sur fond cyan, raccord en u et en v."""
+    W = H = 256
+    u = np.arange(W) / W * 2 * np.pi; v = np.arange(H) / H * 2 * np.pi; U, V = np.meshgrid(u, v)
+    rng = np.random.default_rng(7); f = np.zeros_like(U)
+    for k in range(3, 13):
+        for _ in range(4):
+            a, b, ph = rng.integers(-k, k + 1), rng.integers(-k, k + 1), rng.random() * 6.3
+            f += np.sin(a * U + b * V + ph) / np.sqrt(k)
+    veine = np.exp(-(np.abs(f) / 0.18) ** 2)
+    fond, clair = np.array((0.05, 0.55, 0.95)), np.array((0.85, 0.98, 1.0))
+    col = fond * (1 - veine[..., None]) + clair * veine[..., None]
+    i = bpy.data.images.new("cuve-energie.png", W, H, alpha=False)
+    i.pixels.foreach_set(np.dstack([col, np.ones((H, W))]).astype(np.float32).ravel())
+    i.filepath_raw = T("cuve-energie.png"); i.file_format = "PNG"; i.save()
+    def b(nt):
+        n, L = nt.nodes, nt.links; p = n["Principled BSDF"]
+        t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(T("cuve-energie.png"))
+        L.new(t.outputs["Color"], p.inputs["Base Color"]); L.new(t.outputs["Color"], p.inputs["Emission Color"])
+        p.inputs["Emission Strength"].default_value = 1.6
+    return kit._mat("fx_cuve", b)
+
+
+def cyl_uv(o):
+    """UV cylindriques autour de l'axe z de l'objet : u = angle, v = hauteur sur un tour de périmètre."""
+    me = o.data
+    while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
+    uv = me.uv_layers.new(name="UVMap"); co = np.array([v.co[:] for v in me.vertices]); c = co.mean(0)
+    for p in me.polygons:
+        ang = [math.atan2(co[me.loops[li].vertex_index][1] - c[1], co[me.loops[li].vertex_index][0] - c[0]) for li in p.loop_indices]
+        if max(ang) - min(ang) > math.pi: ang = [a + 2 * math.pi if a < 0 else a for a in ang]
+        for li, a in zip(p.loop_indices, ang):
+            uv.data[li].uv = (a / (2 * math.pi), (co[me.loops[li].vertex_index][2] - c[2]) / 1.0)
+
+
 textures_trait()
 reset()
 bpy.ops.import_scene.gltf(filepath=src)
@@ -136,6 +171,8 @@ M, B, TR = marble_img("marbre-v2.jpg"), blue(), trait_mat()
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     names = [m.name for m in o.data.materials]
     nm = names[0] if names else "marbre"
+    if o.name.startswith("fx_cuve"):
+        o.data.materials.clear(); o.data.materials.append(cuve_mat()); cyl_uv(o); continue
     if o.name.startswith("fx_rideau"):
         o.data.materials.clear(); o.data.materials.append(rideau_mat()); bbox_uv(o); continue
     if nm.startswith("fx_") or o.name.startswith("fx_") or nm.startswith("lueur"):
@@ -148,7 +185,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     else:
         o.data.materials.append(M); box_uv(o, tile=0.8)
 for o in bpy.data.objects:                         # fx et lueurs : émission relevée, couleur gardée (lueur nette comme sur les planches)
-    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name != "fx_rideau":
+    if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
         if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
 avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)
