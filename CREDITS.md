@@ -18,3 +18,9 @@
   par Alexander Golubeff (alexgol). Source : https://alexgol.gumroad.com/l/greektemple
   Aucune licence écrite sur la page ni dans le fichier ; libre d'utilisation selon l'utilisateur (06/12/2026).
   Modifié : fût refait en cylindre lisse, base et chapiteau allégés, marbre veiné procédural (tools/meshy/primordial_ionic.py).
+
+## Icônes
+
+- Choc mental (Isdaris) : d'après « neurology » de Material Symbols par Google, licence Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+  Source : https://fonts.google.com/icons?icon.query=neurology (paquet @material-symbols/svg-400)
+  Modifié : redessiné au trait pour suivre les autres pictogrammes de commande (src/game/glyphs-camps.ts).
