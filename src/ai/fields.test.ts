@@ -29,6 +29,17 @@ it('a road\'s length kept by the AI is the one a new search gives, before and af
   g.changes++;
   check();
   expect(pairs.some((p) => ai.wayLength(...p) === Infinity)).toBe(true);
+  // Small squares blocked here and there (buildings put, backlog 152): the roads clear of them are kept, and still the
+  // ones a new search gives; then the wall opened again, all forgotten.
+  for (let k = 0; k < 40; k++) {
+    const [x0, y0] = [(k * 37) % (g.width - 3), (k * 53) % (g.height - 3)];
+    for (let dy = 0; dy < 2 + (k % 3); dy++) for (let dx = 0; dx < 2 + (k % 2); dx++) g.blocked[(y0 + dy) * g.width + x0 + dx]++;
+    g.changes++;
+    if (k % 8 === 7) check();
+  }
+  for (let x = 0; x < g.width; x++) g.blocked[y * g.width + x]--;
+  g.changes++;
+  check();
 });
 
 it('the field picked for a worker is the same asked twice in a thought, and the one a plain scan of the fields gives', () => {
