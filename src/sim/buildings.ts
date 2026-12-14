@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, DEFS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, GRID_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
@@ -352,6 +352,29 @@ export function trainTime(this: World, b: Entity, type: string): number {
 export function completed(this: World, b: Entity): void {
   // Équilibreur 26/11: the Orbe plasma, once there, floats free (slowly).
   if (b.type === 'orbe') this.transmute(b, 'orbemob');
+  if (GRID_HOSTS.includes(b.type)) this.rehook(b);
+}
+
+/**
+ * Point 321: an Orbe de commandement or a Trône raised where one of its type stood hooks onto the modules that outlived
+ * that one, its owner's, each at its place: its extensions work again.
+ */
+export function rehook(this: World, b: Entity): void {
+  for (const [ext, type, [dx, dy]] of MODULES[b.type] ?? []) {
+    for (const m of this.entities.values()) {
+      if (m.type !== type || m.owner !== b.owner || m.tx !== b.tx + dx || m.ty !== b.ty + dy || m.buildLeft > 0 || m.hp <= 0 || this.entities.has(m.host)) continue;
+      m.host = b.id;
+      if (!b.exts.includes(ext)) b.exts.push(ext);
+    }
+  }
+}
+
+/** A building and the modules hooked onto it (point 321, GRID_HOSTS), from any of them: one under a Bouclier de plasma
+ * covers them all. Anything else: itself. */
+export function moduleGroup(this: World, e: Entity): Entity[] {
+  const host = (e.def as BuildingDef).moduleOf ? this.entities.get(e.host) : e;
+  if (!host || !GRID_HOSTS.includes(host.type)) return [e];
+  return [host, ...[...this.entities.values()].filter((m) => m.host === host.id && (m.def as BuildingDef).moduleOf)];
 }
 
 export function operate(this: World, b: Entity): void {

@@ -125,7 +125,10 @@ export function parseReplay(text: string): Replay | string {
 // a foe out of its reach turns to a nearer one as urgent (point 354).
 //     Of a queue only what is being made counts in the supply, the next waiting for room to start (point 361).
 //     Units on a ramp are seen from the ground below it, all but those on its top tile (point 359).
-export const REPLAY_RULES = 31;
+// 32: the Orbe de commandement's and the Trône's extensions are modules at 3, 7 and 9 round them, outliving them idle
+//     and hooked again by the same type rebuilt in place; a Bouclier de plasma covers the group; the Béhémoth needs the
+//     Pyramide (point 321).
+export const REPLAY_RULES = 32;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

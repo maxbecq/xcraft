@@ -534,7 +534,8 @@ export function apply(this: World, c: Command): void {
         const at = c.x === undefined || c.y === undefined ? b : [...this.entities.values()].find((t) => t.owner === b.owner && t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - c.x!) <= ((t.def as BuildingDef).size * FP) / 2 && Math.abs(t.y - c.y!) <= ((t.def as BuildingDef).size * FP) / 2);
         if (!at || at.buildLeft > 0 || (at.def as BuildingDef).faction !== 'isdaris') return void this.say(c.player, 'Visez un bâtiment isdaris achevé.');
         if (!this.powered(c.player, at.x, at.y)) return void this.say(c.player, 'Hors de la zone de construction.');
-        at.phased = ticks(ab.duration);
+        // On an Orbe or a Trône, or one of their modules: the whole group (point 321).
+        for (const g of this.moduleGroup(at)) g.phased = ticks(ab.duration);
         b.plasmaCd = recharge('bouclierplasma', ab);
         this.casts.push({ kind: c.name, x: at.x, y: at.y });
         return;
