@@ -13,7 +13,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DEFS, isGod, LOOKS } from '../data';
+import { type BuildingDef, DEFS, GRID_HOSTS, isGod, LOOKS, MODULES } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { isLite } from './textures';
@@ -3453,6 +3453,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 /** A unit's or building's model; a god gets the trial's own light (render/godshine.ts, `?lueur=`). */
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
+  if ((DEFS[type] as BuildingDef | undefined)?.moduleOf) gridSeat(g, type);
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
   return g;
@@ -3816,6 +3817,67 @@ function placeholder(type: string, team: Material): Group {
     }
   }
   return g;
+}
+/**
+ * Point 321, a grid module drawn as part of its building (the user 14/12). Round the Trône, whose socle is turned an
+ * eighth to the tiles: « les orienter dans le même sens que le socle du bâtiment […] le socle des extensions colle le
+ * socle du bâtiment principal »; turned as it, and pulled in from its corner till the two socles touch (the corner's
+ * tiles stay the module's: the building's own corner, between them, is empty ground). Round the Orbe: « une liaison
+ * entre les socles et le socle du bâtiment. Cette liaison appartiendra aux extensions »: a marble slab from the module
+ * to the Orbe's, in its model, so it rises and falls with it.
+ */
+const SOCLE = new Map<string, number>();
+/** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
+function socleReach(host: string): number {
+  const known = SOCLE.get(host);
+  if (known !== undefined) return known;
+  const t = templates.get(host);
+  const box = t && new Box3().setFromObject(t);
+  if (!box || box.isEmpty()) return (DEFS[host] as BuildingDef).size / 2;
+  const r = (box.max.x - box.min.x) / 2;
+  SOCLE.set(host, r);
+  return r;
+}
+function gridSeat(g: Group, type: string): void {
+  const [host, at] = Object.entries(MODULES).flatMap(([h, list]) => list.filter(([, m]) => m === type).map(([, , a]) => [h, a] as const))[0] ?? [];
+  if (!host || !at || !GRID_HOSTS.includes(host)) return;
+  const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
+  // The building's middle seen from the module's, in tiles (x, then y as the world's z).
+  const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + ms / 2)];
+  const seat = new Group();
+  seat.name = 'grid_seat';
+  seat.add(...g.children);
+  g.add(seat);
+  const reach = socleReach(host);
+  if (host === 'trone') {
+    seat.rotation.y = Math.PI / 4;
+    seat.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(seat);
+    // Both socles diamonds on the tiles: touching when the middles are their two reaches apart, counted along x then y.
+    const d = (reach + (box.max.x - box.min.x) / 2) / 2;
+    seat.position.set(hx - Math.sign(hx) * d, 0, hz - Math.sign(hz) * d);
+    return;
+  }
+  // The module's slab carried on, its whole width, from its side facing the Orbe in under the Orbe's round socle; a
+  // cyan line along each edge, as round the slab.
+  const alongX = Math.abs(hx) > Math.abs(hz);
+  const [h, half] = [alongX ? hx : hz, (ms * 0.9) / 2];
+  const len = Math.abs(h) - half - 0.6;
+  const link = new Group();
+  const box = (w: number, y: number, d: number) => (alongX ? new BoxGeometry(d, y, w) : new BoxGeometry(w, y, d));
+  const mid = Math.sign(h) * (half + len / 2);
+  const parts: [BoxGeometry, Material, number, number][] = [
+    [box(ms * 0.9, 0.2, len), gridMarble, 0, 0.1],
+    ...[-1, 1].map((k): [BoxGeometry, Material, number, number] => [box(0.05, 0.03, len), gridLine, k * half * 0.92, 0.2]),
+  ];
+  for (const [geo, m, side, y] of parts) {
+    const o = new Mesh(geo, m);
+    o.position.set(alongX ? mid : side, y, alongX ? side : mid);
+    o.castShadow = o.receiveShadow = true;
+    link.add(o);
+  }
+  link.name = 'grid_liaison';
+  g.add(link);
 }
 /**
  * The Relais de canon orbital's beam to the sky (`fx_rayon`, some 40 high), taken out of its model: measured with it, the

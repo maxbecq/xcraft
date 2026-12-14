@@ -1023,7 +1023,10 @@ export function gridStep(v: View, e: Entity, world: World, t: number): void {
     // The beam beside the model, in its frame (models.ts liftBeam): not part of what the building measures.
     const beam = GRID_BEAMS.get(e.type)?.clone() ?? null;
     if (beam && model.parent) {
-      beam.applyMatrix4(model.matrix);
+      // in the model's frame, turned and pulled in with it (models.ts gridSeat)
+      const seat = model.getObjectByName('grid_seat');
+      seat?.updateMatrix();
+      beam.applyMatrix4(seat ? model.matrix.clone().multiply(seat.matrix) : model.matrix);
       model.parent.add(beam);
       v.gridBeam = beam;
     }

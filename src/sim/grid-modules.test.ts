@@ -36,9 +36,10 @@ const S = GRID_MODULE_SIZE;
 
 describe('the Orbe de commandement and the Trône: extensions on the grid (point 321)', () => {
   it.each([
-    ['orbecommandement', 'observatoire', 'modobservatoire', 3, -S, 600],
-    ['orbecommandement', 'pyramide', 'modpyramide', -S, 3, 800],
-    ['orbecommandement', 'autel', 'modautel', 3, 3, 800],
+    // The Orbe's at 2, 6 and 8 (the user 14/12), the half tile left over round the building the same way.
+    ['orbecommandement', 'observatoire', 'modobservatoire', 1, -S, 600],
+    ['orbecommandement', 'pyramide', 'modpyramide', 0, 3, 800],
+    ['orbecommandement', 'autel', 'modautel', 3, 1, 800],
     ['trone', 'concentrateur', 'modconcentrateur', 4, -S, 700],
     ['trone', 'porte', 'modporte', -S, 4, 700],
     ['trone', 'relais', 'modrelais', 4, 4, 700],
