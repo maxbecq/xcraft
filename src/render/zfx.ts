@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
 import { canvas2d } from './canvas';
 
 /**
@@ -527,23 +527,22 @@ export class Lcd {
   }
 }
 
-/** What a small LCD readout shows (Badges): the weight of a Gravité alourdie, a repair bar, the Patte's leg. */
-export type Readout = 'weight' | 'repair' | 'patte';
+/** What a small LCD readout shows (Badges): the weight of a Gravité alourdie, the Patte's leg. */
+export type Readout = 'weight' | 'patte';
 const BC = 16; // cells a side
 const BPX = 128;
 
 /**
  * Small LCD readouts hanging over a Z-touched unit (the user 07/12: « des choses plus en rapport avec l'électronique et
  * le LCD pour les machines »): a square screen of green cells, refreshed at an LCD's pace. Gravité alourdie: chevrons
- * running down, the weight on it; Kit auto-réparateur: a cross and a bar of its health filling segment by segment;
- * Kit Patte ultramécanique: a mechanical leg drawn joint by joint, arrows up and down for the cliffs. put() every
+ * running down, the weight on it; Kit Patte ultramécanique: a mechanical leg drawn joint by joint, arrows up and down for the cliffs. put() every
  * frame while it shows; it goes when put() stops.
  */
 export class Badges {
   private readonly live = new Map<string, { sprite: Sprite; ctx: CanvasRenderingContext2D; tex: CanvasTexture; age: number; seen: boolean; next: number; kind: Readout; f: number }>();
   constructor(private readonly scene: Scene) {}
 
-  /** f: the repair bar's fill (0..1). Returns how long it has shown (s). */
+  /** Returns how long it has shown (s). */
   put(key: string, kind: Readout, at: Vector3, f = 0): number {
     let b = this.live.get(key);
     if (!b) {
@@ -590,16 +589,6 @@ export class Badges {
       const cut = (x: number, y: number) => (lit[(y0 + y) * BC + x] = 0.12);
       for (let x = 5; x <= 10; x++) cut(x, 4), cut(x, 5); // the T's bar
       for (let y = 6; y <= 10; y++) cut(7, y), cut(8, y); // its stem
-    } else if (b.kind === 'repair') {
-      // a cross, blinking, and a bar of 12 segments, the last one being filled blinking
-      const blink = Math.floor(t * 3) % 2 ? 1 : 0.55;
-      for (let i = 0; i < 7; i++) set(7, 2 + i, blink), set(8, 2 + i, blink);
-      for (let i = 0; i < 7; i++) set(4 + i, 5, blink), set(4 + i, 6, blink);
-      const segs = Math.round(b.f * 12);
-      for (let s = 0; s < 12; s++) {
-        const v = s < segs ? (s === segs - 1 ? blink : 0.95) : 0.12;
-        set(2 + s, 12, v), set(2 + s, 13, v);
-      }
     } else {
       // the leg drawn hip to foot as it is fitted, joints blinking, arrows up and down for the cliffs
       const d = Math.min(1, t / 0.8);
@@ -725,58 +714,3 @@ export class GravityField {
   }
 }
 
-/**
- * The Kit Détection's radar over its socle (the user 07/12: « L'icône radar doit être en 3D comme les cercles de
- * sélection et avoir une animation radar/sonar »): a small scope laid flat in the air above it, drawn like the selection
- * circles, thin rings in the Z's LCD green: its rim and cross-hairs, a sweep turning round it, sonar rings running out
- * from its middle. put() every frame while the socle carries the kit.
- */
-export class Radars {
-  private readonly rim = new TorusGeometry(1, 0.045, 4, 48).rotateX(Math.PI / 2);
-  private readonly fine = new TorusGeometry(1, 0.025, 4, 48).rotateX(Math.PI / 2);
-  private readonly wedge = new CircleGeometry(1, 16, 0, 0.9).rotateX(-Math.PI / 2);
-  private readonly hair = new BoxGeometry(2, 0.01, 0.03);
-  private readonly live = new Map<number, { group: Group; sweep: Mesh; sonar: Mesh[]; mats: MeshBasicMaterial[]; age: number; seen: boolean }>();
-  constructor(private readonly scene: Scene) {}
-
-  put(id: number, at: Vector3, r: number): void {
-    let d = this.live.get(id);
-    if (!d) {
-      const mat = (o: number) => new MeshBasicMaterial({ color: 0x8cff5a, transparent: true, opacity: o, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
-      const mats = [mat(0.95), mat(0.5), mat(0.45), mat(0), mat(0)];
-      const group = new Group();
-      const sweep = new Mesh(this.wedge, mats[2]);
-      const sonar = [new Mesh(this.fine, mats[3]), new Mesh(this.fine, mats[4])];
-      const h1 = new Mesh(this.hair, mats[1]);
-      const h2 = new Mesh(this.hair, mats[1]);
-      h2.rotation.y = Math.PI / 2;
-      group.add(new Mesh(this.rim, mats[0]), h1, h2, sweep, ...sonar);
-      for (const c of group.children) c.renderOrder = 3;
-      this.scene.add(group);
-      d = { group, sweep, sonar, mats, age: 0, seen: true };
-      this.live.set(id, d);
-    }
-    d.seen = true;
-    d.group.position.copy(at);
-    d.group.scale.setScalar(r * Math.min(1, d.age / 0.3));
-    d.sweep.rotation.y = -d.age * 3;
-    d.sonar.forEach((m, i) => {
-      const k = (d!.age / 1.4 + i / 2) % 1;
-      m.scale.setScalar(0.08 + k * 0.92);
-      d!.mats[3 + i].opacity = 0.9 * (1 - k);
-    });
-  }
-
-  step(dt: number): void {
-    for (const [id, d] of this.live) {
-      if (d.seen) {
-        d.age += dt;
-        d.seen = false;
-        continue;
-      }
-      this.scene.remove(d.group);
-      for (const m of d.mats) m.dispose();
-      this.live.delete(id);
-    }
-  }
-}

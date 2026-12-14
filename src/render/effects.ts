@@ -17,7 +17,7 @@ import { RaiseCircles } from './risecircle';
 import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
-import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Radars, Stasis } from './zfx';
+import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -447,7 +447,6 @@ export class Effects {
   private readonly nanites: Nanites;
   private readonly field: GravityField;
   private readonly lcd: Lcd;
-  private readonly radars: Radars;
   /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
   private later: { t: number; fn: () => void }[] = [];
   /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
@@ -656,7 +655,6 @@ export class Effects {
     this.nanites = new Nanites(scene);
     this.field = new GravityField(scene);
     this.lcd = new Lcd(scene);
-    this.radars = new Radars(scene);
     this.badges = new Badges(scene);
     this.owls = new Owls(scene);
     this.crests = new Crests(scene);
@@ -2132,16 +2130,9 @@ export class Effects {
         if (k && chance(20)) this.streaks.spawn(0x8cff5a, this.at(k.x, k.y, 2), foot.clone().setY(foot.y + tall), 0, 0.15, 0, 0.05, 0.8);
       }
       // (Kit d'invisibilité: no sparkles, the user 07/12; its LCD skeleton as it takes hold: render/units.ts lcdSkeleton.)
-      // Kit Détection: its radar scope over it, turning (render/zfx.ts Radars).
-      // (« l'animation ne doit commencer que lorsque le kit est tombé »)
-      const landed = (kit: string) => (KIT_LANDS.get(`${e.id}:${kit}`) ?? 0) <= performance.now() / 1000;
-      if (e.support & KIT.detection && landed('kitdetection')) this.radars.put(e.id, foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.55), 0.5);
-      // Kit auto-réparateur: an LCD repair bar over the socle while it mends, once its kit has landed (render/zfx.ts
-      // Badges; the user 07/12: « OK pour l'icône … puis l'icône apparaît »).
-      if (e.support & KIT.reparateur && e.hp < e.maxHp && landed('kitreparateur')) this.badges.put(`${e.id}:repair`, 'repair', foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.7), e.hp / e.maxHp);
+      // (Kits Détection and auto-réparateur: no icon floating over the socle, it hid the view: the balancer, 13/12.)
     }
     this.nanites.step(dt);
-    this.radars.step(dt);
     this.badges.step(dt);
     this.field.step(dt);
     // Balise de révélation (a Z player's scans): a radar sweep turning over the zone, thin and soft (the user, 04/12:

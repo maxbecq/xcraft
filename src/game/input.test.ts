@@ -437,6 +437,21 @@ describe('a click with the option army, round the gods (the user, 05/12)', () =>
     input.pick(nain, false, false);
     expect([...input.selected].sort()).toEqual([2, 3]);
   });
+
+  it('a click on a foe’s soldier picks it alone', () => {
+    const foe = { ...nain2, owner: 1 } as Entity;
+    const input = clicking();
+    input.world.entities.set(3, foe);
+    input.pick(foe, false, false);
+    expect([...input.selected]).toEqual([3]);
+  });
+
+  it('watching (spectator, replay), a click on a soldier picks it alone', () => {
+    const input = clicking();
+    input.spectator = true;
+    input.pick(nain, false, false);
+    expect([...input.selected]).toEqual([2]);
+  });
 });
 
 describe('the selection study of 05/12 (R1, R4, R6)', () => {
