@@ -211,13 +211,25 @@ for o in bpy.data.objects:                         # fx et lueurs : émission re
     if o.type == "MESH" and o.data.materials and o.data.materials[0].name.startswith(("fx_", "lueur")) and o.data.materials[0].name not in ("fx_rideau", "fx_cuve", "fx_oeil"):
         p = o.data.materials[0].node_tree.nodes.get("Principled BSDF")
         if p: p.inputs["Emission Strength"].default_value = 1.8; p.inputs["Emission Color"].default_value = (0.08, 0.62, 1.0, 1); p.inputs["Base Color"].default_value = (0.2, 0.75, 1.0, 1)
-avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-halo_peint([o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)],
-           [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, B)])
+cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, B)]
+halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, B)])
 for o in meshes:
     for p in o.data.polygons: p.use_smooth = False
-export(dst)
+# glb du jeu : le halo part en couleur de sommet COLOR_0 (« teinte » : blanc loin des lueurs, cyan clair tout près), que glTF
+# multiplie à la couleur de base ; les matériaux sont exportés sans le montage du halo (sinon l'émission partirait en constante).
+for o in cibles:
+    h = o.data.color_attributes["halo"]; t = o.data.color_attributes.new("teinte", "FLOAT_COLOR", "POINT")
+    for i, c in enumerate(h.data):
+        k = 0.75 * c.color[0]; t.data[i].color = (1 - 0.5 * k, 1 - 0.14 * k, 1, 1)
+    o.data.color_attributes.active_color = t
+bpy.ops.object.select_all(action="SELECT")
+try:
+    bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_vertex_color="ACTIVE")
+except TypeError:
+    bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_colors=True)
+avec_halo(M, adoucir=0.3); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 
 # rendus de contrôle : face, 3/4, profil, et la vue de planche (isométrie vraie), en Cycles (Eevee sans écran rend mal les traits fins)
 os.environ["ENG"] = "CYCLES"; bpy.context.scene.cycles.samples = 64
