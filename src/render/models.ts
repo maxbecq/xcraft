@@ -152,6 +152,9 @@ const wood = mat(0x7a5634);
 export const ore = mat(0xffc070, { emissive: 0xa0400c, roughness: 0.5 }); // a lump of glowing geode
 const wellGlow = mat(0x9b5cff, { emissive: 0x5a20c0, roughness: 0.3 });
 const toxic = mat(0x9aff4a, { emissive: 0x3a9a10, roughness: 0.35 }); // the chemical mine's charge
+// The grid modules still waiting for their validated model (point 321): marble and a line of cyan light.
+const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the models' marble (fableLights: 0.58)
+const gridLine = mat(0x5ae0ff, { emissive: 0x1a6a9a, roughness: 0.4 });
 /** Models built by tools/blender/models.py, by entity type. */
 export const templates = new Map<string, Group>();
 /**
@@ -417,6 +420,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // and Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts), the
   // Béhémoth's lens of piste C v2 (the user, 07/12)
   'discobole', 'droneprotecteur', 'behemoth',
+  // the Trône's grid modules validated by the user (point 321, 14/12): DA Isdaris's Sculta models (tools/meshy/extgrid.sh);
+  // the Orbe's and the Porte de déphasage wait for theirs (placeholder below)
+  'modrelais', 'modconcentrateur',
   // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture); their red team
   // cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'immortel', 'pretresse', 'fantome',
@@ -1400,7 +1406,7 @@ function fableLights(scene: Object3D): void {
   scene.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const m = o.material as MeshStandardMaterial;
-    if (o.name.startsWith('fx_cuve') && !m.userData.boil) {
+    if (o.name === 'fx_cuve' && !m.userData.boil) { // the Réserve psy's vat (not the Concentrateur's fx_cuve_*: unitfx gridFx)
       m.userData.boil = true;
       boil(m);
     } else if (m.name === 'deflecteur_voile' && !m.userData.veil) {
@@ -2649,6 +2655,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (GEODE[type]) geodeGlow(gltf.scene, GEODE[type]);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
+          if (type === 'modrelais') liftBeam(gltf.scene);
           // after fableLights, which would light its leaves
           if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
           if (type.startsWith('furieux')) furieuxEyes(gltf.scene);
@@ -3771,6 +3778,32 @@ function placeholder(type: string, team: Material): Group {
       }
       break;
     }
+    case 'modpyramide':
+    case 'modporte':
+    case 'modobservatoire':
+    case 'modautel': {
+      // Point 321, provisional till their models are validated: a marble slab on the module's 2 tiles, a cyan line round
+      // it, and the shape the piece is known by (its Sculta model: tools/blender/isdaris/sculta/<name>.sculta).
+      const w = (DEFS[type] as { size: number }).size * 0.9;
+      add(new BoxGeometry(w, 0.18, w), gridMarble, 0, 0.09, 0);
+      add(new BoxGeometry(w * 0.92, 0.03, w * 0.92), gridLine, 0, 0.17, 0);
+      add(new BoxGeometry(w * 0.86, 0.06, w * 0.86), gridMarble, 0, 0.2, 0);
+      if (type === 'modpyramide') add(new ConeGeometry(w * 0.52, 1.1, 4), gridMarble, 0, 0.78, 0).rotation.y = Math.PI / 4;
+      if (type === 'modporte') {
+        for (const x of [-0.42, 0.42]) add(new BoxGeometry(0.26, 1.3, 0.3), gridMarble, x * w * 0.6, 0.88, 0);
+        add(new BoxGeometry(w * 0.72, 0.18, 0.34), gridMarble, 0, 1.6, 0);
+        add(new BoxGeometry(w * 0.42, 1.2, 0.04), gridLine, 0, 0.84, 0);
+      }
+      if (type === 'modobservatoire') {
+        add(new CylinderGeometry(0.22, 0.38, 1.5, 6), gridMarble, 0, 0.98, 0);
+        add(new SphereGeometry(0.22, 16, 10), gridLine, 0, 1.86, 0.06);
+      }
+      if (type === 'modautel') {
+        for (const x of [-1, 1]) add(new BoxGeometry(0.16, 1.2, 0.5), gridMarble, x * w * 0.34, 0.83, 0).rotation.z = x * 0.22;
+        add(new TorusGeometry(0.34, 0.035, 8, 32), gridLine, 0, 0.95, 0);
+      }
+      break;
+    }
     default: {
       // New buildings without a model: a block of their footprint, team-coloured on top.
       const d = DEFS[type];
@@ -3783,6 +3816,21 @@ function placeholder(type: string, team: Material): Group {
     }
   }
   return g;
+}
+/**
+ * The Relais de canon orbital's beam to the sky (`fx_rayon`, some 40 high), taken out of its model: measured with it, the
+ * building's bars, wreck and materialising would reach the sky. Kept here in the model's frame; unitfx gridStep hangs
+ * a copy beside each Relais when the cannon fires.
+ */
+export const GRID_BEAMS = new Map<string, Object3D>();
+function liftBeam(scene: Object3D): void {
+  const ray = scene.getObjectByName('fx_rayon');
+  if (!ray) return;
+  scene.updateMatrixWorld(true);
+  const m = ray.matrixWorld.clone().premultiply(scene.matrixWorld.clone().invert());
+  ray.removeFromParent();
+  m.decompose(ray.position, ray.quaternion, ray.scale);
+  GRID_BEAMS.set('modrelais', share(ray)); // its geometry the template's: never freed with a view
 }
 /** Clip roles baked by tools/meshy/pack.py; only idle, walk and die are always there. */
 export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch', sit: 'sit', rest: 'rest' };
