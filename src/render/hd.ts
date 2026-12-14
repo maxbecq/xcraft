@@ -21,8 +21,9 @@ const HD_TYPES = [
   'mars', 'dead_tree',
   // the Humans' weapons
   'fusil', 'piqueur', 'scie',
-  // Isdaris: units, their staff and rifle, and the marble of every building and unit (models.ts marble())
-  'archer', 'assassin', 'chimere', 'creature', 'druide', 'baton', 'rayon', 'marbre-isdaris',
+  // Isdaris: units, their rifle, and the marble of every building and unit (models.ts marble()); the Assassin, the
+  // Druide and its staff redone from their v3 boards (14/12) have no 2K source yet
+  'archer', 'chimere', 'creature', 'rayon', 'marbre-isdaris',
   // Z: the three with a source above the shipped texture (1024 px, twice the 512 shipped)
   'barge', 'tourelle', 'zespion',
   // Z buildings repainted from their painted picture: the 2048 px image the shipped 1024 one was cut from
