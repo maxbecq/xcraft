@@ -1,0 +1,257 @@
+"""Athena of board B3 (the user, 14/12), Meshy t2.5 smart topology (some 20 000 faces) and meshy-n1 2K texture from her
+face view without cape, spear or shield (xcraft-revues/dieux/athena/3d-1512/face.png), made ready for the game after
+Thor's method (thorarmure.py, xcraft-revues/dieux/methode-thor.md):
+- welded, fitted to 3.6 high (her height in the game before) with the feet on the ground, the torso on x = 0, y = 0;
+- matte, painted: no metal, roughness 1, no normal map; her only light of her own the cyan of her eyes and of the
+  meander band at her hem (an emissive map limited to them);
+- her helmet's crest made anew: Meshy's came out a thin blade, edge on from the side where the board shows a broad
+  fan. The new one is the hull of the two views, its outline in profile the profile's red, its breadth at each height
+  the face view's, the profile painted on its sides;
+- her hair cut off behind below the shoulder blades: its long thick fall stood out behind the back, where her cape
+  (athena-cape.py) lies;
+- the marks for godrig.ts procRig: the arms `_arm` (beyond |x| 0.33 above the belt, the pauldrons included), the
+  bracers and hands `_fore`, the gown and the torso's plates `_robe`.
+Usage: Blender -b --factory-startup -P athena-prep.py -- essai1.glb out.glb face.png profil.png"""
+import sys, bpy, bmesh, numpy as np
+
+src, dst, FACE, PROF = sys.argv[sys.argv.index("--") + 1:][:4]
+TOP = 3.6
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+for o in meshes: o.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+if len(meshes) > 1: bpy.ops.object.join()
+o = bpy.context.view_layer.objects.active
+o.parent = None
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.mesh.remove_doubles(threshold=1e-4); bpy.ops.object.mode_set(mode="OBJECT")
+o.name = "corps"
+me = o.data
+me.materials[0].name = "meshy"
+co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+lo, hi = co.min(0), co.max(0)
+co = (co - [0, 0, lo[2]]) * (TOP / (hi[2] - lo[2]))
+chest = co[(co[:, 2] > 2.2) & (co[:, 2] < 2.6) & (np.abs(co[:, 0]) < 0.25)]
+co -= [chest[:, 0].mean(), chest[:, 1].mean(), 0]
+me.vertices.foreach_set("co", co.ravel()); me.update()
+
+mat = me.materials[0]
+nt = mat.node_tree
+bsdf = nt.nodes["Principled BSDF"]
+base = bsdf.inputs["Base Color"].links[0].from_node.image
+W, H = base.size
+px = np.empty(W * H * 4, np.float32); base.pixels.foreach_get(px); px = px.reshape(H, W, 4)
+
+
+def vcols():  # each vertex's mean texel
+    uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    vi = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", vi)
+    t = px[np.clip((uv[:, 1] * H).astype(int), 0, H - 1), np.clip((uv[:, 0] * W).astype(int), 0, W - 1), :3]
+    vc = np.zeros((len(me.vertices), 3)); n = np.zeros(len(me.vertices))
+    np.add.at(vc, vi, t); np.add.at(n, vi, 1)
+    return vc / np.maximum(n, 1)[:, None]
+
+
+vc = vcols()
+# (welded, Meshy's parts run together: each vertex judged by its own paint)
+# Meshy's crest: the red over the helmet
+crestv = (vc[:, 0] > 0.2) & (vc[:, 0] > 3 * vc[:, 1]) & (vc[:, 0] > 3 * vc[:, 2]) & (co[:, 2] > 3.3)
+# the hair: the near black behind, cut below the shoulder blades
+CUT = 2.3
+hairv = (vc.max(1) < 0.09) & (co[:, 2] < CUT) & (co[:, 1] > 0.0)
+drop = crestv | hairv
+print("crest vertices", int(crestv.sum()), "hair vertices", int(hairv.sum()), flush=True)
+bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if drop[v.index]], context="VERTS")
+bm.to_mesh(me); bm.free(); me.update()
+co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+
+
+# ------------------------------------------------------------------ the crest, the hull of the face and profile views
+def load(path):
+    im = bpy.data.images.load(path)
+    w, h = im.size
+    a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a)
+    return a.reshape(h, w, 4)[::-1, :, :3].copy()
+
+
+def figure(a):  # rows of the figure: from the crest's top to the soles
+    bg = np.median(np.concatenate([a[:6].reshape(-1, 3), a[-6:].reshape(-1, 3)]), 0)
+    m = np.abs(a - bg).sum(2) > 0.12
+    r = np.where(m.sum(1) > 2)[0]
+    return m, r.min(), r.max()
+
+
+def red(a):
+    return (a[..., 0] > 0.18) & (a[..., 0] > 2.8 * a[..., 1]) & (a[..., 0] > 2.8 * a[..., 2])  # (the gold's shadows not taken)
+
+
+F, P = load(FACE), load(PROF)
+fm, ft, fb = figure(F)
+pm, pt, pb = figure(P)
+fred, pred = red(F), red(P)
+# the scale from the soles to the helmet's top, where the crest sits (Meshy's crest stood higher than the board's: fitted
+# to its top, the head came out small against the board's and the new crest floated over it)
+fred[int(fb - 0.85 * (fb - ft)):] = False  # the crest only (no red below the helmet)
+pred[int(pb - 0.85 * (pb - pt)):] = False
+fx_c = int(round((np.where(fred.any(0))[0].min() + np.where(fred.any(0))[0].max()) / 2))
+r_hf = np.where(fred[:, fx_c - 3:fx_c + 4].any(1))[0].max()
+z_h = co[(np.abs(co[:, 0]) < 0.06) & (co[:, 2] > 3.0), 2].max()
+SF = z_h / (fb - r_hf)
+SP = SF * (fb - ft) / (pb - pt)
+fz = lambda r: (fb - r) * SF
+pz = lambda r: (pb - r) * SP
+print("helmet top", round(z_h, 3), "board crest top", round(fz(ft), 3), flush=True)
+# profile -> y: her face turned to +x of the image (front = -y); its nose's tip on the model's (at the nose's height)
+nose_z = (2.96, 3.06)
+nm = co[(co[:, 2] > nose_z[0]) & (co[:, 2] < nose_z[1]) & (np.abs(co[:, 0]) < 0.08)]
+y_nose = nm[:, 1].min()
+rows = [r for r in range(pt, pb) if nose_z[0] < pz(r) < nose_z[1]]
+px_nose = max(np.where(pm[r])[0].max() for r in rows)
+py_ = lambda c: y_nose + (px_nose - c) * SP
+# face -> x: the crest centred on the helmet (the model's head between its temples)
+head = co[(co[:, 2] > 3.0) & (co[:, 2] < 3.3)]
+x_mid = (head[:, 0].min() + head[:, 0].max()) / 2
+fcols = np.where(fred.any(0))[0]
+fx_mid = (fcols.min() + fcols.max()) / 2
+prow = np.where(pred.any(1))[0]
+r0, r1 = prow.min(), prow.max()
+print("crest: profile rows", r0, r1, "z", round(pz(r1), 3), round(pz(r0), 3), "px_nose", px_nose, "y_nose", round(y_nose, 3), flush=True)
+
+
+def run(mrow):  # the widest run of a mask row
+    xs = np.where(mrow)[0]
+    if not len(xs): return None
+    cuts = np.where(np.diff(xs) > 3)[0]
+    segs = np.split(xs, cuts + 1)
+    s = max(segs, key=len)
+    return s.min(), s.max() + 1
+
+
+# Column by column of the profile (front to back): each column's red from its top down to the helmet, the column's
+# foot run down into the helmet's dome (its own top there, read off the model) so the fan stands on it; its breadth
+# at each height the face view's at that height, thinning to its outer edge.
+hz = co[(np.abs(co[:, 0] - x_mid) < 0.08) & (co[:, 2] > 3.0)]
+def dome(y):  # the helmet's top at y
+    n = hz[np.abs(hz[:, 1] - y) < 0.03]
+    return n[:, 2].max() if len(n) else None
+pc = np.where(pred.any(0))[0]
+STEP, NZ = 3, 14
+cols = list(range(pc.min(), pc.max() + 1, STEP))
+crop_x0, crop_x1 = int(pc.min()) - 6, int(pc.max()) + 6
+prow = np.where(pred.any(1))[0]
+crop_y0, crop_y1 = int(prow.min()) - 6, int(prow.max()) + 6
+def fwidth0(z):
+    fr = int(round(fb - z / SF))
+    fw = run(fred[min(max(fr, 0), F.shape[0] - 1)])
+    return ((fw[1] - fw[0]) / 2 * SF) if fw else 0.0
+WMAX = max(fwidth0(pz(r)) for r in range(int(np.where(pred.any(1))[0].min()), int(np.where(pred.any(1))[0].max())))
+def fwidth(z):  # (low down the board's helmet and wings hide its foot: the fan kept at 0.7 of its width there)
+    return max(fwidth0(z), 0.7 * WMAX)
+grid = []
+for c in cols:
+    rs = np.where(pred[:, c])[0]
+    if not len(rs): continue
+    rs = np.split(rs, np.where(np.diff(rs) > 3)[0] + 1)[0]  # its red from the top down to the first break (a wing)
+    y = py_(c)
+    zt = pz(rs.min())
+    d = dome(y)
+    # its foot on the dome (the board's wings hide it), the red stretched down to it; past the helmet's back, on the
+    # dome's last height (the profile's tail down the hair is not in the back view)
+    zb = d  # (filled below)
+    grid.append((c, y, zt, zb, rs.min(), rs.max()))
+known = [k for k, g_ in enumerate(grid) if g_[3] is not None]
+for k, g_ in enumerate(grid):  # a column off the helmet (before its visor, past its back) on the nearest one's dome
+    if g_[3] is None:
+        n_ = grid[min(known, key=lambda q: abs(q - k))][3]
+        grid[k] = g_[:3] + (n_,) + g_[4:]
+# (no lower than 0.12 under the helmet's top: down the skull's back it covered the hair, which the back view shows)
+grid = [g_[:3] + (max(g_[3] - 0.03, z_h - 0.12 - 0.6 * max(0.0, g_[1] - 0.2)),) + g_[4:] for g_ in grid]  # (its tail let down behind)
+verts, uvs, faces = [], [], []
+idx = {}
+for i, (c, y, zt, zb, rt, rb) in enumerate(grid):
+    for j in range(NZ + 1):
+        t = j / NZ  # 0 the foot, 1 the top edge
+        z = zb + (zt - zb) * t
+        r = rb + (rt - rb) * t  # its paint the column's red, stretched
+        w = fwidth(z) * (1 - t ** 8) ** 0.5 * (0.5 + 0.5 * np.sin(np.pi * (i + 0.5) / len(grid)) ** 0.5)
+        uvv = ((c - crop_x0) / (crop_x1 - crop_x0), 1 - (r - crop_y0) / (crop_y1 - crop_y0))
+        for sd in (1, -1):
+            idx[i, j, sd] = len(verts)
+            verts.append((x_mid + sd * max(w, 0.004), y, z)); uvs.append(uvv)
+n = len(grid)
+for i in range(n - 1):
+    for j in range(NZ):
+        faces.append((idx[i, j, 1], idx[i + 1, j, 1], idx[i + 1, j + 1, 1], idx[i, j + 1, 1]))
+        faces.append((idx[i, j, -1], idx[i, j + 1, -1], idx[i + 1, j + 1, -1], idx[i + 1, j, -1]))
+    faces.append((idx[i, NZ, 1], idx[i + 1, NZ, 1], idx[i + 1, NZ, -1], idx[i, NZ, -1]))  # the top edge
+    faces.append((idx[i, 0, -1], idx[i + 1, 0, -1], idx[i + 1, 0, 1], idx[i, 0, 1]))  # the foot
+for i, flip in ((0, False), (n - 1, True)):  # its front and back ends
+    for j in range(NZ):
+        q = (idx[i, j, 1], idx[i, j + 1, 1], idx[i, j + 1, -1], idx[i, j, -1])
+        faces.append(q if flip else q[::-1])
+sec = grid
+cim = load(PROF)[crop_y0:crop_y1, crop_x0:crop_x1]
+# the crest's red run out over the board's grey round it (its edge texels the background's)
+keep = red(cim)
+col = cim * keep[..., None]; wgt = keep.astype(np.float32)
+for _ in range(400):
+    if wgt.min() > 0: break
+    sc_ = sum(np.roll(np.roll(col, a_, 0), b_, 1) for a_ in (-1, 0, 1) for b_ in (-1, 0, 1))
+    sw_ = sum(np.roll(np.roll(wgt, a_, 0), b_, 1) for a_ in (-1, 0, 1) for b_ in (-1, 0, 1))
+    g = (wgt == 0) & (sw_ > 0)
+    col[g] = sc_[g] / sw_[g][:, None]; wgt[g] = 1
+cim = np.where(keep[..., None], cim, col)
+ch, cw = cim.shape[:2]
+cimg = bpy.data.images.new("athena_cimier", cw, ch)
+cimg.pixels.foreach_set(np.concatenate([cim[::-1], np.ones((ch, cw, 1), np.float32)], 2).ravel()); cimg.pack()
+cm = bpy.data.materials.new("cimier"); cm.use_nodes = True
+cb = cm.node_tree.nodes["Principled BSDF"]
+cb.inputs["Metallic"].default_value = 0; cb.inputs["Roughness"].default_value = 1
+ct = cm.node_tree.nodes.new("ShaderNodeTexImage"); ct.image = cimg
+cm.node_tree.links.new(ct.outputs["Color"], cb.inputs["Base Color"])
+cme = bpy.data.meshes.new("cimier"); cme.from_pydata(verts, [], faces)
+cme.uv_layers.new().data.foreach_set("uv", np.array([uvs[i] for f in faces for i in f], np.float32).ravel())
+cme.materials.append(cm)
+for p in cme.polygons: p.use_smooth = True
+cme.validate(); cme.update()
+cob = bpy.data.objects.new("cimier", cme); bpy.context.scene.collection.objects.link(cob)
+print("crest: columns", len(sec), "verts", len(verts), "y", round(min(v[1] for v in verts), 3), round(max(v[1] for v in verts), 3),
+      "x", round(min(v[0] for v in verts), 3), round(max(v[0] for v in verts), 3), flush=True)
+
+# ------------------------------------------------------------------ matte, painted, the cyan its only light
+for n in list(nt.nodes):
+    if n.type == "NORMAL_MAP": nt.nodes.remove(n)
+bsdf.inputs["Metallic"].default_value = 0.0
+bsdf.inputs["Roughness"].default_value = 1.0
+for k in ("Metallic", "Roughness"):
+    for l in list(bsdf.inputs[k].links): nt.links.remove(l)
+rgb = px[..., :3]
+mx, mn = rgb.max(-1), rgb.min(-1)
+glowm = (rgb[..., 2] > 0.55) & (rgb[..., 2] > rgb[..., 0] + 0.2) & (mx - mn > 0.25)
+g = np.zeros_like(px); g[..., 3] = 1
+g[..., :3] = rgb * glowm[..., None] * 0.9
+gimg = bpy.data.images.new("athena_lueur", W, H); gimg.pixels.foreach_set(g.ravel()); gimg.pack()
+tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = gimg
+nt.links.new(tn.outputs["Color"], bsdf.inputs["Emission Color"])
+bsdf.inputs["Emission Strength"].default_value = 1.0
+nt.nodes.active = bsdf.inputs["Base Color"].links[0].from_node  # (the paint shown in the viewport, not the glow)
+print("glow texels", int(glowm.sum()), flush=True)
+
+# ------------------------------------------------------------------ the marks for the rig
+z, ax = co[:, 2], np.abs(co[:, 0])
+arm = ((ax > 0.33) & (z > 1.55) & (z < 2.85)).astype(np.float32)
+fore = ((ax > 0.5) & (z > 1.55) & (z < 2.25)).astype(np.float32)
+robe = ((arm == 0) & (z < 2.9)).astype(np.float32)
+for n_, a_ in (("_arm", arm), ("_fore", fore), ("_robe", robe)):
+    me.attributes.new(n_, "FLOAT", "POINT").data.foreach_set("value", a_)
+hands = co[fore > 0]
+for s in (-1, 1):
+    hs = hands[hands[:, 0] * s > 0]
+    lowh = hs[hs[:, 2] < hs[:, 2].min() + 0.12]
+    print("hand", s, "fist (x, z, -y)", np.round([lowh[:, 0].mean(), lowh[:, 2].mean(), -lowh[:, 1].mean()], 3).tolist(), flush=True)
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
+                          export_apply=True, export_attributes=True)
