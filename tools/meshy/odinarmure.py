@@ -2,7 +2,7 @@
 maximum peints », accessories modelled apart): Meshy t2.5 smart topology (20 000 faces) and meshy-n1 2K texture from
 a face view drawn without cape nor spear (xcraft-revues/dieux/odin-3d-1512/vues/face.png), then:
 - welded, fitted to TOP high with the feet on the ground, the torso on x = 0 and y = 0;
-- matte, painted: no metal, roughness 1, no normal map;
+- matte, painted: no metal, roughness 1, no normal map, Meshy's photographic sheens smoothed into painted masses;
 - the colours put back to the board's, by rank of brightness within each kind of texel (the pale skin and beard, the
   navy, the gold, the brown leather), so Meshy's shading stays; the table measured on the face view itself (written
   beside the output as board-lut.json);
@@ -11,14 +11,15 @@ a face view drawn without cape nor spear (xcraft-revues/dieux/odin-3d-1512/vues/
 - Gungnir, the spear already in game (odin_lance_v3.py), upright in his right fist, its foot on the ground, the node
   "lance" on materials of its own (matte, its runes lit);
 - the marks for godrig.ts procRig: `_arm` the arms whole (sleeves and fists), `_fore` past the elbow, `_robe` the
-  skirt and the torso's plates. The cape is put on after (thornouveau-cape.py).
+  skirt and the torso's plates, `_hair` the long hair at his back. The cape is put on after (odincape.py);
+- his right forearm turned forward as the Odin in game holds the spear, Gungnir upright through the fist, 1.173 of his height.
 Usage: Blender -b --factory-startup -P odinarmure.py -- in.glb out.glb face.png lance.glb [--top=4.0]"""
 import sys, json, os, colorsys, bpy, bmesh, numpy as np
 from mathutils import Vector
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 src, dst, facef, lancef = ARGS[:4]
 TOP = float(next((a.split("=", 1)[1] for a in ARGS if a.startswith("--top=")), 4.0))
-LANCE = 1.05  # the spear's length over his height (the E2 board's face: 1385 px against 1315)
+LANCE = 1.173  # the spear's length over his height, as the Odin in game (2.219 against 1.892; the board's 1.05 read short)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -39,6 +40,51 @@ chest = co[(co[:, 2] > 0.6 * TOP) & (co[:, 2] < 0.72 * TOP) & (np.abs(co[:, 0] -
 co -= [(co[:, 0].min() + co[:, 0].max()) / 2, chest[:, 1].mean(), 0]
 me.vertices.foreach_set("co", co.ravel()); me.update()
 V = co
+
+# --- the marks for godrig.ts procRig, by loose part (Meshy's smart topology): the arms beyond the chest
+bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+lab = -np.ones(len(V), dtype=np.int64); n = 0
+for v_ in bm.verts:
+    if lab[v_.index] >= 0: continue
+    st = [v_]; lab[v_.index] = n
+    while st:
+        x = st.pop()
+        for e in x.link_edges:
+            y = e.other_vert(x)
+            if lab[y.index] < 0: lab[y.index] = n; st.append(y)
+    n += 1
+bm.free()
+cen = np.stack([np.bincount(lab, V[:, j], n) for j in range(3)], -1) / np.bincount(lab, minlength=n)[:, None]
+pc = cen[lab]
+LIMB, SHOULDER, ELBOW, HIP = 0.5, 0.74 * TOP, 0.58 * TOP, 0.3 * TOP
+armv = (((np.abs(pc[:, 0]) > LIMB) | (np.abs(V[:, 0]) > LIMB + 0.1)) & (V[:, 2] > HIP + 0.05) & (V[:, 2] < SHOULDER)
+        & (np.abs(V[:, 0]) > LIMB - 0.1))
+fore = armv & (V[:, 2] < ELBOW)
+robe = ~armv & (V[:, 2] > HIP - 0.1) & (V[:, 2] < SHOULDER) & (np.abs(V[:, 0]) < LIMB + 0.05)
+me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", armv.astype(np.float32))
+me.attributes.new("_fore", "FLOAT", "POINT").data.foreach_set("value", fore.astype(np.float32))
+me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe.astype(np.float32))
+print("parts", n, "arm", int(armv.sum()), "fore", int(fore.sum()), "robe", int(robe.sum()), "of", len(V), flush=True)
+# --- his right arm bent as the Odin in game holds Gungnir (public/models/odin-meshy.glb at its idle's first frame, the
+# vigie 15/12: « Lance mal tenue. Reprendre les paramètres du modèle actuellement en jeu »): the upper arm left
+# hanging, the forearm turned at the elbow to point forward and out as there, the fist's grip then upright
+# shortcut: elbow and wrist read off this Meshy run (TOP 4) by cross-sections, scaled with TOP; measure again for a new run
+ELB = np.array([-0.77, 0.035, 2.38]) * TOP / 4
+WRI = np.array([-0.89, -0.08, 2.02]) * TOP / 4
+FORE_DIR = np.array([-0.442, -0.877, -0.188])  # in game: RightForeArm to RightHand, (-0.115, -0.228, -0.049) of 1.892
+UPPER = np.array([-0.6, 0.1, 2.88]) * TOP / 4
+up = (ELB - UPPER) / np.linalg.norm(ELB - UPPER)
+d1 = (WRI - ELB) / np.linalg.norm(WRI - ELB)
+Rm = np.array(Vector(d1.tolist()).rotation_difference(Vector(FORE_DIR.tolist())).to_matrix())
+t = (V - ELB) @ up  # along the upper arm, from the elbow down
+near = np.linalg.norm((V - ELB) - np.outer(t, up), axis=1) < 0.45 * TOP / 4
+sel = armv & (V[:, 0] < 0) & near & (t > -0.12 * TOP / 4)
+wgt = np.clip((t + 0.06 * TOP / 4) / (0.12 * TOP / 4), 0, 1); wgt = wgt * wgt * (3 - 2 * wgt) * sel
+fistv = sel & (V[:, 2] < WRI[2] - 0.04 * TOP / 4)
+V = V + wgt[:, None] * ((V - ELB) @ Rm.T + ELB - V)
+me.vertices.foreach_set("co", V.ravel()); me.update()
+fist = V[fistv].mean(0) + np.array([0.02, 0.04, 0]) * TOP / 4  # (the fist's mean lay at the fingers' front: the shaft showed over them, back into the curl)
+print("forearm turned", int(sel.sum()), "vertices; elbow", np.round(ELB, 3).tolist(), "fist (grip)", np.round(fist, 3).tolist(), flush=True)
 
 # --- the painted matte finish
 mat = me.materials[0]; mat.name = "meshy"
@@ -147,6 +193,32 @@ for k, m in kinds.items():
     col *= (nv / np.maximum(col.max(-1), 1e-3))[:, None]
     rgb[m] = np.clip(col, 0, 1)
     print(k, int(m.sum()), "texels, now", np.round(rgb[m].mean(0), 3).tolist(), flush=True)
+# Painted, not photographed (the vigie 15/12: « brillantes, plastiques et non peintes »): within each kind but the
+# gold, Meshy's fine shading smoothed into flat masses (a blur inside the kind's texels), some of its detail kept, its
+# bright sheens pressed down, the light laid on as a painter does (from above, the front and his right), a brush's grain
+def box(a, r):  # the mean over a (2r+1)^2 square
+    c = np.pad(a, ((r + 1, r), (r + 1, r)) + ((0, 0),) * (a.ndim - 2), mode="edge").cumsum(0).cumsum(1)
+    return (c[2 * r + 1:, 2 * r + 1:] - c[:-2 * r - 1, 2 * r + 1:] - c[2 * r + 1:, :-2 * r - 1] + c[:-2 * r - 1, :-2 * r - 1]) / (2 * r + 1) ** 2
+
+
+def mblur(a, m, r):
+    return box(a * m[..., None], r) / np.maximum(box(m.astype(np.float32), r), 1e-4)[..., None]
+
+
+rng = np.random.default_rng(11)
+grain = sum(box(np.kron(rng.random((n, n)), np.ones((w // n, w // n))), w // n // 2) - 0.5 for n in (32, 128))[:h, :w]
+Nn = N_ / np.maximum(np.linalg.norm(N_, axis=-1, keepdims=True), 1e-6)
+Lp = np.array([-0.45, -0.55, 0.7]); Lp /= np.linalg.norm(Lp)
+lamp = np.clip(Nn @ Lp, 0, 1)
+for k, keep, knee in (("navy", 0.3, 0.7), ("warm", 0.35, 0.75), ("pale", 0.6, 0.8)):
+    m = kinds[k]
+    flat = mblur(mblur(rgb, m, 4), m, 4)
+    rgb[m] = flat[m] + keep * (rgb[m] - flat[m])
+    v = rgb[m].max(-1); kv = np.quantile(v, knee)
+    rgb[m] *= (np.where(v > kv, kv + (v - kv) * 0.35, v) / np.maximum(v, 1e-4))[:, None]
+    rgb[m] *= (0.86 + 0.24 * lamp[m] + 0.12 * grain[m])[:, None]
+    rgb[m] = np.clip(rgb[m], 0, 1)
+    print("painted", k, int(m.sum()), "knee", round(float(kv), 3), flush=True)
 # Thor's gold read lemon under the game's sun and was taken to bronze, its shadows deepened by rank (10/12)
 g = kinds["gold"]
 # (Odin's helmet is the board's bright gold: Thor's full bronze turned it brown, 15/12; a lighter step of it)
@@ -161,11 +233,32 @@ Hd = (Ld + Vd) / np.linalg.norm(Ld + Vd)
 gg = g & (np.abs(N_).sum(-1) > 0.5)
 lam = np.clip(N_[gg] @ Ld, 0, 1); spec = np.clip(N_[gg] @ Hd, 0, 1)
 rgb[gg] = rgb[gg] * (0.62 + 0.55 * lam)[:, None]
-rgb[gg] = rgb[gg] + (spec ** 18 * 0.55)[:, None] * np.array([1.0, 0.86, 0.55]) + (spec ** 60 * 0.35)[:, None]
+# a warm painted streak, no white heart (it read as plastic, 15/12)
+rgb[gg] = rgb[gg] + (spec ** 14 * 0.4)[:, None] * np.array([1.0, 0.84, 0.5])
 rgb[gg] = np.clip(rgb[gg], 0, 1)
 print("gold shone", int(gg.sum()), flush=True)
 px[..., :3] = rgb
 
+# the hair (the pale texels above the chest) marked `_hair` for odincape.py: it lays the long hair over the cape
+uvs = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uvs); uvs = uvs.reshape(-1, 2)
+lvi = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get("vertex_index", lvi)
+onpale = kinds["pale"][np.clip((uvs[:, 1] * h).astype(int), 0, h - 1), np.clip((uvs[:, 0] * w).astype(int), 0, w - 1)]
+hairv = np.zeros(len(V), np.float32); hairv[np.unique(lvi[onpale])] = 1
+hairv *= V[:, 2] > 0.55 * TOP
+# grown four edges out within the head's back and shoulders: the shadows between the locks are darker texels, left
+# behind unmoved they tore through the cape (15/12)
+ed = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", ed); ed = ed.reshape(-1, 2)
+zone = (V[:, 2] > 0.6 * TOP) & (V[:, 1] > -0.1) & ~armv
+for _ in range(4):
+    g = hairv.copy(); np.maximum.at(g, ed[:, 0], hairv[ed[:, 1]]); np.maximum.at(g, ed[:, 1], hairv[ed[:, 0]])
+    hairv = np.where(zone, g, hairv)
+# but never the tunic and its gold trims (pushed out with the hair, its back came through the cape) nor the beard and the locks before
+# the shoulders (moved, they stretched against the beard, 15/12)
+onnavy = (kinds["navy"] | kinds["gold"])[np.clip((uvs[:, 1] * h).astype(int), 0, h - 1), np.clip((uvs[:, 0] * w).astype(int), 0, w - 1)]
+navyv = np.zeros(len(V), bool); navyv[np.unique(lvi[onnavy])] = True
+hairv *= ~navyv & (V[:, 1] > -0.02) & (V[:, 2] > 0.65 * TOP)  # (below, pale bits on the tunic back came out on the cape as specks)
+me.attributes.new("_hair", "FLOAT", "POINT").data.foreach_set("value", hairv)
+print("hair vertices", int(hairv.sum()), flush=True)
 # --- the eye and the chest rune: their own light, cyan (the cyan texels on the head's front and the chest)
 em = np.zeros_like(px); em[..., 3] = 1
 front = ~np.isnan(P_[..., 1]) & (np.nan_to_num(P_[..., 1]) < -0.15)
@@ -186,33 +279,8 @@ nt.links.new(tn.outputs["Color"], bsdf.inputs["Emission Color"])
 bsdf.inputs["Emission Strength"].default_value = 1.0
 nt.nodes.active = bsdf.inputs["Base Color"].links[0].from_node  # (the active image is what a solid view shows)
 
-# --- the marks for godrig.ts procRig, by loose part (Meshy's smart topology): the arms beyond the chest
-bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
-lab = -np.ones(len(V), dtype=np.int64); n = 0
-for v_ in bm.verts:
-    if lab[v_.index] >= 0: continue
-    st = [v_]; lab[v_.index] = n
-    while st:
-        x = st.pop()
-        for e in x.link_edges:
-            y = e.other_vert(x)
-            if lab[y.index] < 0: lab[y.index] = n; st.append(y)
-    n += 1
-bm.free()
-cen = np.stack([np.bincount(lab, V[:, j], n) for j in range(3)], -1) / np.bincount(lab, minlength=n)[:, None]
-pc = cen[lab]
-LIMB, SHOULDER, ELBOW, HIP = 0.5, 0.74 * TOP, 0.58 * TOP, 0.3 * TOP
-armv = (((np.abs(pc[:, 0]) > LIMB) | (np.abs(V[:, 0]) > LIMB + 0.1)) & (V[:, 2] > HIP + 0.05) & (V[:, 2] < SHOULDER)
-        & (np.abs(V[:, 0]) > LIMB - 0.1))
-fore = armv & (V[:, 2] < ELBOW)
-robe = ~armv & (V[:, 2] > HIP - 0.1) & (V[:, 2] < SHOULDER) & (np.abs(V[:, 0]) < LIMB + 0.05)
-me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", armv.astype(np.float32))
-me.attributes.new("_fore", "FLOAT", "POINT").data.foreach_set("value", fore.astype(np.float32))
-me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe.astype(np.float32))
-print("parts", n, "arm", int(armv.sum()), "fore", int(fore.sum()), "robe", int(robe.sum()), "of", len(V), flush=True)
 rf = V[(V[:, 0] < V[:, 0].min() + 0.14)]
 lf = V[(V[:, 0] > V[:, 0].max() - 0.14)]
-fist = rf.mean(0)
 print("right fist (Blender)", np.round(fist, 3).tolist(), "left hand", np.round(lf.mean(0), 3).tolist(), flush=True)
 for z0 in np.arange(0.2, TOP, 0.2):
     b = V[(V[:, 2] >= z0) & (V[:, 2] < z0 + 0.2)]
