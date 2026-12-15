@@ -373,7 +373,9 @@ export class Input {
   /** Ours that fight or cast: not workers or builders, nor what can do neither (transports, unarmed scouts). */
   private fighter(e: Entity): boolean {
     const d = e.def as UnitDef;
-    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.fightsWith(e) || this.world.abilitiesFor(e).length > 0);
+    // A Double énergétique goes with the army as the unit it copies (point 363: unarmed and powerless, it was left out).
+    const real = e.illusion ? { ...e, illusion: false } : e;
+    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.fightsWith(real) || this.world.abilitiesFor(real).length > 0);
   }
 
   /**
