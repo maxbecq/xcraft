@@ -65,30 +65,21 @@ for o in objs:
     o.data.transform(__import__("mathutils").Matrix.Translation((-cx, -cy, olo.z - nlo.z)))
     o.data.update()
 
-# Retouches demandées en jeu : les ailes de l'Observateur courbées vers l'arrière (l'utilisateur, 15/12). Pièces par
-# préfixe ; chaque sommet reculé (+y) de recul × t², t allant de 0 à la racine (x0) à 1 au bout (x1), en unités Sculta.
-AILES = {"espion": (("bas_", "dos_d", "dos_g", "td", "tg"), 0.06, 0.88, 0.6)}
-if TYPE in AILES:
-    pre, x0, x1, recul = AILES[TYPE]
-    for o in objs:
-        if not o.name.startswith(pre): continue
-        for v in o.data.vertices:
-            t = min(1, max(0, (abs(v.co.x) / k - x0) / (x1 - x0)))
-            v.co.y += recul * k * t * t
-        o.data.update()
-# Et son aileron du dessus courbé vers l'arrière comme un aileron de requin (l'utilisateur, 15/12) : même recul en t², t de
-# la racine (z0) à la pointe (z1).
-AILERON = {"espion": (("dessus", "dos_h", "ta"), 0.44, 1.39, 0.45)}
-if TYPE in AILERON:
-    pre, z0, z1, recul = AILERON[TYPE]
-    zb = olo.z - nlo.z  # le décalage vertical posé plus haut (unités du jeu)
+# Retouches demandées en jeu (l'utilisateur, 15/12) : l'aileron du dessus et les deux ailes du bas de l'Observateur
+# courbés vers l'arrière comme un aileron de requin, la courbe visible de profil. Pièces par préfixe ; chaque sommet
+# reculé (+y) de recul × t², t allant de 0 à la racine (z0) à 1 à la pointe (z1), selon sa hauteur, en unités Sculta.
+COURBES = {"espion": [
+    (("dessus", "dos_h", "ta"), 0.44, 1.39, 0.45),  # l'aileron, vers le haut
+    (("bas_", "dos_d", "dos_g", "td", "tg"), -0.40, -0.91, 0.55),  # les ailes, vers le bas
+]}
+zb = olo.z - nlo.z  # le décalage vertical posé plus haut (unités du jeu)
+for pre, z0, z1, recul in COURBES.get(TYPE, []):
     for o in objs:
         if not o.name.startswith(pre): continue
         for v in o.data.vertices:
             t = min(1, max(0, ((v.co.z - zb) / k - z0) / (z1 - z0)))
             v.co.y += recul * k * t * t
         o.data.update()
-
 
 def role(o):
     n = o.data.materials[0].name if o.data.materials else ""
