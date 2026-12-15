@@ -60,7 +60,8 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   archerscomposites: 'M7 3c5 3 5 15 0 18M7 3l-3 1M7 21l-3-1M7 3v18M7 12h12M16 9l3 3-3 3M21 9v6',
   canonorbital: 'M9 3h6v4H9zM4 5h5M15 5h5M12 7v10M8 17h8l-4 4z',
   // Équilibreur 24/11: the Druide's block, the Espion's mark, the shields' switch, and the passives' icons.
-  concentration: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M3 12h2M19 12h2',
+  // Its block as it stands in play (point 350; 14/12 « la forme des blocs réellement créés »): the low octagonal prism, an edge to the camera, seen at the game's 35°, its wall raised a little to read at the button's size.
+  concentration: 'M12 14.51L18.36 12.99L21 9.34L18.36 5.69L12 4.18L5.64 5.69L3 9.34L5.64 12.99zM3 9.34V14.66M5.64 12.99V18.31M12 14.51V19.82M18.36 12.99V18.31M21 9.34V14.66M3 14.66L5.64 18.31L12 19.82L18.36 18.31L21 14.66',
   ciblage: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 1v6M12 17v6M1 12h6M17 12h6M12 11v2',
   autorecharge: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM13 7l-3 5h4l-3 5',
   singularite: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 3c5 0 9 4 9 9M12 21c-5 0-9-4-9-9M5 5l3 3M19 19l-3-3',
@@ -69,7 +70,8 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   dansesoldat: 'M12 4a2 2 0 1 0 0 .01M12 7v6l-4 7M12 13l4 7M7 9l5-2 5 2',
   voiledeflecteur: 'M3 12c3-5 6-7 9-7s6 2 9 7M3 12c3 5 6 7 9 7s6-2 9-7M4 20L20 4',
   detecteurorbe: 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
-  chocmental: 'M8 21v-4a7 7 0 1 1 8-6l1 3h-2v3h-3v4M14 7l-2 3h3l-2 3',
+  // Choc mental: Material Symbols « neurology » (Google, Apache 2.0; CREDITS.md), redrawn as strokes (the user's pick, 14/12).
+  chocmental: 'M12 5.2C12.8 4.4 13.6 4 14.3 4C15.8 4 16.8 5 16.9 6.6C18.6 6.8 20.2 8.2 20.2 10.1C20.2 10.8 20 11.4 19.6 11.9C20 12.5 20.2 13.2 20.2 13.9C20.2 15.7 18.9 16.9 17.2 17.1C17 18.6 15.8 20 14.4 20C13.4 20 12.6 19.6 12 19M17.1 8.2C16.7 8.8 16.1 9.1 15.4 9.4M19.4 12C18.8 12.3 18 12.3 17.2 12.3M16.9 17.1C16.1 16.9 15 16.6 14.1 16M12 5.2C11.2 4.4 10.4 4 9.7 4C8.2 4 7.2 5 7.1 6.6C5.4 6.8 3.8 8.2 3.8 10.1C3.8 10.8 4 11.4 4.4 11.9C4 12.5 3.8 13.2 3.8 13.9C3.8 15.7 5.1 16.9 6.8 17.1C7 18.6 8.2 20 9.6 20C10.6 20 11.4 19.6 12 19M6.9 8.2C7.3 8.8 7.9 9.1 8.6 9.4M4.6 12C5.2 12.3 6 12.3 6.8 12.3M7.1 17.1C7.9 16.9 9 16.6 9.9 16M12 5.2V19',
   couloir: 'M3 19V8a3 3 0 0 1 6 0v11M15 19V8a3 3 0 0 1 6 0v11M8 13h8M13 10l3 3-3 3',
   deflagration: 'M2 20l9-9M5 22l7-7M2 17l7-7M12 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
   dephasage: 'M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M5 21c0-5 3-8 7-8s7 3 7 8M2 7h2M20 7h2M2 15h2M20 15h2',
@@ -84,7 +86,7 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   portedephasage: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 15a3 3 0 1 0-3-3M12 12h.01',
   rappel: 'M17 21V9l2-6 2 6v12M15 21h8M2 12h11M9 8l4 4-4 4',
   renvoi: 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M3 3l5 5M8 4v4H4M21 21l-5-5M16 20v-4h4',
-  silence: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM3 21L21 3',
+  silence: 'M12 5l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM3 21L21 3',
   teleport: 'M3 21h.01M6 18h.01M9 15h.01M12 12l8-8M14 4h6v6',
   teleportgroupe: 'M3 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M13 12h8M17 8l4 4-4 4',
   assembleurarmor: 'M12 4l6 2.5v5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8v-5zM9 11h6M12 8v6M4 21h16',
