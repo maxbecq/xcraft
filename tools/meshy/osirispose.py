@@ -14,7 +14,11 @@ godfist arguments; then godfist.py --side=right ... --radius=0.024, godfist_arm.
 (TRIM_AL=-1, sink gw-cut: its skin disc closes each cuff), the staffs set on each grip along its axis.
 The v8 stills (15/12), the wrists made over (the user on v7: « pas bien reliés aux avant bras »): as v7 but cut=0.16
 (the forearm cut where the fist's wrist begins, the old open cuff with it) and godfist_cuff.py in godfist_trim.py's
-place: a closed gold cuff over each join."""
+place: a closed gold cuff over each join.
+The v9 stills (15/12), the forearms straight (the user on v8: « les avant-bras soient droits ... les redresser entre le
+coude et la main »): the forearm turns rigidly (Rf carries W-E exactly onto W2-E2, it used to miss by 7-11 cm and the
+twist to the hand bent it back), as v8 with twf=0; godfist's --elbow/--wrist come from the posed forearm's own ring
+centroids. axe.py renders each forearm square to its axis, side and top."""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -148,7 +152,7 @@ GRAFT = {}
 R = 0.2
 out = V.copy(); total = np.zeros(len(V))
 moved = np.zeros_like(V)
-FIST = {}; MARK = {}; FORE = {}
+FIST = {}; MARK = {}; FORE = {}; RING = {}
 for sx, side in ((-1, "R"), (1, "L")):
     P = np.array([list(p) for p in J[side]]); S, E, W, K, T = P
     L = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(L)])
@@ -178,7 +182,7 @@ for sx, side in ((-1, "R"), (1, "L")):
     W2 = E2 + Lf * nz(Wt - E2)
     h0 = np.cross(E - S, FWD); h1 = np.cross(E2 - S, W2 - E2)
     Ru = frame(E2 - S, h1) @ frame(E - S, h0).T
-    Rf = frame(W2 - E2, h1) @ frame(W - E, Ru @ h0).T @ Ru
+    Rf = frame(W2 - E2, h1) @ frame(W - E, h0).T  # rigid: carries W-E exactly onto W2-E2 (v9)
     # The hand: its own frame measured on the mesh (wrist to fingertips, and the palm's normal, the hand's thinnest
     # axis), set straight on the forearm, turned so the fingers close round the staff: the staff runs along
     # d x p, the palm faces the body. The forearm takes that turn little by little from the elbow to the wrist.
@@ -219,10 +223,18 @@ for sx, side in ((-1, "R"), (1, "L")):
     # for godfist (mains=0): this arm's forearm end and hand marked, and the wrist where the gold cuff ends
     MARK[side] = near & (best_s > cum[2] - f("cut", 0.025))  # what godfist cuts: the hand (and, cut=gw, the cuff)
     FORE[side] = near & (best_s > cum[1])  # the forearm, for godfist_cuff.py's measures
-    print(side, "godfist --elbow=" + ",".join(f"{v:.3f}" for v in E2), "--wrist=" + ",".join(f"{v:.3f}" for v in W2 - d * f("gw", 0.07)),
-          "--axis=" + ",".join(f"{v:.3f}" for v in g), flush=True)
+    RING[side] = (near & (best_d < 0.09), best_s.copy(), cum.copy(), E2, W2 - d * f("gw", 0.07), g)
     print(side, "posed elbow", E2.round(3), "wrist", W2.round(3), "knuckles", K2.round(3), "tips", T2.round(3), flush=True)
 out = moved + V * (1 - total)[:, None]
+# godfist's arguments, from the posed forearm itself: its line through the middles of two of its rings (near the
+# elbow, at the cut), not the joints' polyline, which need not run down the mesh's middle
+for side, (nr, bs, cm, E2, Wg, g) in RING.items():
+    ring = lambda s0: out[nr & (np.abs(bs - s0) < 0.012)].mean(0)
+    cw, ce = ring(cm[2] - f("gw", 0.07)), ring(cm[1] + 0.06)
+    dm = nz(cw - ce)
+    print(side, "godfist --elbow=" + ",".join(f"{v:.3f}" for v in cw - dm * np.linalg.norm(Wg - E2)),
+          "--wrist=" + ",".join(f"{v:.3f}" for v in cw), "--axis=" + ",".join(f"{v:.3f}" for v in g),
+          "(polyline wrist off by", round(float(np.linalg.norm(cw - Wg)), 3), ")", flush=True)
 me.vertices.foreach_set("co", out.ravel()); me.update()
 if FISTMESH is None:  # godfist cuts only what `_arm` marks: one arm at a time (godfist_arm.py copies _armL to it)
     for side in "RL":
