@@ -3,6 +3,7 @@ import { DEFS, type UnitDef } from '../data';
 import { CLIFF_FOOT, type Dir, type GameMap } from '../map';
 import { FP } from './fixed';
 import { KEEP_OFF } from './grid';
+import { pathFor } from './movement';
 import { createMatch } from './setup';
 import { World } from './world';
 
@@ -101,6 +102,14 @@ describe('a goal out of every body\'s reach by a cliff (backlog 144)', () => {
     expect(g.pathCut).toBe(true);
     expect(g.findPathFrom([s], [t], 41, 49, 41, 35, false, undefined, undefined, 14 * full.length)).toEqual(full);
     expect(g.pathCut).toBe(false);
+    // Through pathFor: a way cut is neither lent nor kept as a failure; the whole way, long, is lent.
+    const u = w.spawn('serf', 0, 20.5 * FP, 24.5 * FP);
+    const [lent, failed] = [w.searched.length, w.regions.flatMap((r) => r.failed).length];
+    expect(pathFor.call(w, u, 20, 17, undefined, undefined, undefined, undefined, 3)).toEqual([]);
+    expect(g.pathCut).toBe(true);
+    expect([w.searched.length, w.regions.flatMap((r) => r.failed).length]).toEqual([lent, failed]);
+    expect(pathFor.call(w, u, 20, 17).length).toBeGreaterThan(20);
+    expect(w.searched.length).toBe(lent + 1);
   });
 
   it('on Origine, a Serf by the dead end at (91, 70) is not sent round the map', () => {

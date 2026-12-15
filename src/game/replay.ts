@@ -141,6 +141,8 @@ export function parseReplay(text: string): Replay | string {
 // tile (backlog 144).
 // 34: no step between two tiles whose cliff feet face each other across their shared edge (plateaux a knight's move
 //     apart), and the ties of a way from a tile to its own other half taken from the very points (point 148).
+//     A long way round given up for one in sight is searched no further than it is worth, and no longer lent to the
+//     units by it (backlog 144).
 export const REPLAY_RULES = 34;
 
 /** This build's version, written into the replays it saves. */
