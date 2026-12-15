@@ -181,6 +181,7 @@ cm.calc_loop_triangles()
 if np.mean([p.normal.y for p in cm.polygons]) < 0: cm.flip_normals()
 n_out = len(cm.polygons)
 sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.03; sol.offset = -1; sol.use_rim = True
+sol.thickness = 0.015; sol.use_quality_normals = True  # (v10: « ici un bug dans la cape »: 0.03 thick, its inner shell came through its outside where it wraps round her flank at the spear arm)
 bpy.context.view_layer.objects.active = cape
 bpy.ops.object.modifier_apply(modifier="epaisseur")
 cm.materials.append(mat)

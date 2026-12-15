@@ -12,7 +12,7 @@ Thor's method (thorarmure.py, xcraft-revues/dieux/methode-thor.md):
 - the marks for godrig.ts procRig: the arms `_arm` (beyond |x| 0.33 above the belt, the pauldrons included), the
   bracers and hands `_fore`, the gown and the torso's plates `_robe`.
 Usage: Blender -b --factory-startup -P athena-prep.py -- essai1.glb out.glb face.png profil.png"""
-import sys, bpy, bmesh, numpy as np
+import math, sys, bpy, bmesh, numpy as np
 
 src, dst, FACE, PROF = sys.argv[sys.argv.index("--") + 1:][:4]
 TOP = 3.6
@@ -117,8 +117,36 @@ if "--dome" in sys.argv:
     nv0 = len(bm.verts)
     res = bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1.0)
     sv = res["verts"]
-    bmesh.ops.delete(bm, geom=[v for v in sv if v.co.z < -1e-4], context="VERTS")
+    # (v10: « il y a encore un trou », the grey between the crest's tail and the dome's flat rim at her back: the dome
+    # let down there as a neck guard, a wall straight down from its rim, as the board's helmet is lower behind)
+    NECK = float(next((k.split("=")[1] for k in sys.argv if k.startswith("--neck=")), "0.12"))
+    # (flared back to the crest's tail, its inner edge read off the crest's mesh: Mint's helmet was deeper behind)
+    yin = None
+    if "--crest-glb" in " ".join(sys.argv):
+        cpath = next(k.split("=", 1)[1] for k in sys.argv if k.startswith("--crest-glb="))
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=cpath)
+        tmp = [o for o in bpy.data.objects if o not in before]
+        cq = np.concatenate([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in tmp if o.type == "MESH"])
+        for o in tmp: bpy.data.objects.remove(o, do_unlink=True)
+        cq = np.stack([cq[:, 0], cq[:, 1]], 1)  # (Sculta's frame: X = y, Y = z)
+        back = cq[cq[:, 0] > cy + 0.05]
+        zb_ = np.linspace(cz - NECK, cz, 9)
+        yin = np.array([back[np.abs(back[:, 1] - z_) < 0.015, 0].min() if (np.abs(back[:, 1] - z_) < 0.015).any() else cy + ry for z_ in zb_])
+        print("crest tail inner edge", np.round(yin, 3), flush=True)
+    bmesh.ops.delete(bm, geom=[v for v in sv if v.co.z < -1e-4 and (NECK <= 0 or v.co.y < 0.15)], context="VERTS")
     new = list(bm.verts)[nv0:]
+    for v in new:
+        if v.co.z < -1e-4:  # (its lower half's back: the rim's direction, down by the guard's depth there)
+            h_ = math.hypot(v.co.x, v.co.y); b_ = min(1.0, max(0.0, (v.co.y / max(h_, 1e-9) - 0.15) / 0.85)) ** 1.2
+            v.co.x, v.co.y = v.co.x / h_, v.co.y / h_
+            v.co.z = -NECK / rz * b_ * min(1.0, -v.co.z / 0.7)
+    for v in new:
+        if v.co.z < -1e-4 and yin is not None:  # (flared: at her back, out to just inside the crest's tail)
+            zz = cz + v.co.z * rz
+            want = (np.interp(zz, zb_, yin) - 0.006 - cy) / ry
+            h_ = math.hypot(v.co.x, v.co.y); b_ = max(0.0, v.co.y / max(h_, 1e-9)) ** 2
+            v.co.y *= 1 + max(0.0, want - 1) * b_
     for v in new: v.co = (cx + v.co.x * rx, cy + v.co.y * ry, cz + v.co.z * rz)
     ul = bm.loops.layers.uv.active
     newset = set(new)
@@ -126,8 +154,49 @@ if "--dome" in sys.argv:
         if f.verts[0] in newset:
             f.material_index = 0; f.smooth = True
             for l in f.loops: l[ul].uv = guv
+    # (v10: « reprendre la texture de l'original? »: the dome painted as her helmet's own gold, the visor's and wings'
+    # ochre with their shading, light at its top, darker to its rim, a dark fillet along the rim; its own map and image)
+    uc = bm.loops.layers.uv.new("casque")
+    for f in bm.faces:
+        if f.verts[0] in newset:
+            for l in f.loops:
+                q_ = l.vert.co
+                az = (math.atan2(q_.x - cx, -(q_.y - cy)) / (2 * math.pi)) % 1.0
+                l[uc].uv = (az, min(1.0, max(0.0, (q_.z - (cz - NECK)) / (rz + NECK))))
     bm.to_mesh(me); bm.free(); me.update()
+    me.uv_layers.active_index = 0; me.uv_layers[0].active_render = True  # (the atlas stays the one read after)
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+    hg = gold & (co[:len(vc), 2] > 3.0) & (np.abs(co[:len(vc), 1] - cy) < 0.5)  # (the visor's and wings' gold)
+    g50 = np.median(vc[hg], 0) if hg.sum() > 20 else vc[gold].mean(0)
+    TW, TH = 512, 256
+    vv = (np.arange(TH) + 0.5) / TH; uu = (np.arange(TW) + 0.5) / TW
+    rim = NECK / (rz + NECK)  # (the dome's rim's height on its map)
+    shade = 0.78 + 0.34 * np.clip((vv - rim) / (1 - rim), 0, 1) ** 0.8  # (light at its top)
+    shade = np.where(vv < rim, 0.72 + 0.12 * vv / max(rim, 1e-6), shade)  # (the guard, in her helmet's shadow)
+    rng = np.random.default_rng(7)
+    nz = rng.normal(0, 1, (TH // 16 + 2, TW // 16 + 2))
+    nz = np.kron(nz, np.ones((16, 16)))[:TH, :TW]
+    for _ in range(40): nz = (nz + np.roll(nz, 1, 0) + np.roll(nz, -1, 0) + np.roll(nz, 1, 1) + np.roll(nz, -1, 1)) / 5
+    tex = g50[None, None, :] * (shade[:, None] * (1 + 0.035 * nz / max(nz.std(), 1e-6)))[..., None]
+    fil = np.exp(-((vv - rim - 0.03) / 0.012) ** 2)  # (a fillet just over the rim, dark with a light edge above)
+    hil = np.exp(-((vv - rim - 0.06) / 0.012) ** 2)
+    tex = tex * (1 - 0.35 * fil)[:, None, None] * (1 + 0.18 * hil)[:, None, None]
+    edge = np.exp(-(vv / 0.02) ** 2)  # (the guard's lower edge darker)
+    tex = np.clip(tex * (1 - 0.3 * edge)[:, None, None], 0, 1)
+    gim = bpy.data.images.new("athena_casque", TW, TH)
+    gim.pixels.foreach_set(np.concatenate([tex, np.ones((TH, TW, 1))], 2).astype(np.float32).ravel()); gim.pack()
+    gm = me.materials[0].copy(); gm.name = "casque"; gnt = gm.node_tree
+    gtn = gnt.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node
+    gtn = gtn if gtn.type == "TEX_IMAGE" else gtn
+    gtn.image = gim; gtn.interpolation = "Linear"
+    gun = gnt.nodes.new("ShaderNodeUVMap"); gun.uv_map = "casque"; gnt.links.new(gun.outputs["UV"], gtn.inputs["Vector"])
+    me.materials.append(gm); gmi = len(me.materials) - 1
+    nf_ = len(me.polygons)
+    dm_ = np.zeros(nf_, bool); pv_ = np.empty(nf_, int); me.polygons.foreach_get("loop_start", pv_)
+    vix = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", vix)
+    dm_ = vix[pv_] >= nv0
+    for i in np.nonzero(dm_)[0]: me.polygons[int(i)].material_index = gmi
+    print("dome painted", np.round(g50, 3), "faces", int(dm_.sum()), flush=True)
 
 
 # ------------------------------------------------------------------ the face made symmetric (Meshy v3 hollowed her left

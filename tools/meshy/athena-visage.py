@@ -6,7 +6,7 @@ apply:  the front of her face given its own material, its UVs her front view in 
         eyes' glow stay Meshy's.
 Usage: Blender -b --factory-startup -P athena-visage.py -- render base.glb plat.png
        Blender -b --factory-startup -P athena-visage.py -- apply base.glb plat.png net.png out.glb"""
-import sys, bpy, numpy as np
+import os, sys, bpy, numpy as np
 
 args = sys.argv[sys.argv.index("--") + 1:]
 mode = args[0]
@@ -42,6 +42,26 @@ def load(p):
         ys = (np.arange(SIZE) * h / SIZE).astype(int); xs = (np.arange(SIZE) * w / SIZE).astype(int); a = a[ys][:, xs]
     return a
 plat, net = load(plat_p), load(net_p)
+MZ, SMILE_Z, SMILE_PX = 2.915, 0.0035, 10.0  # (her mouth's line; the corners' lift, in metres and in the paint's pixels)
+# (v10: the paint's mouth corners lifted as her lips are: each column of the mouth's box read lower down)
+mr_, mc_ = int((MZ - Z0) / FRAME["s"] * SIZE), int((FRAME["x"] - X0) / FRAME["s"] * SIZE)
+for c_ in range(mc_ - 160, mc_ + 161):
+    t_ = np.clip((abs(c_ - mc_) / SIZE * FRAME["s"] - 0.012) / 0.03, 0, 1) ** 2
+    if t_ == 0: continue
+    rows = np.arange(mr_ - 40, mr_ + 41)
+    sh = SMILE_PX * t_ * np.clip(1 - np.abs(rows - mr_) / 40, 0, 1)
+    src = rows - sh; i0 = np.floor(src).astype(int); f_ = (src - i0)[:, None]
+    net[rows, c_] = net[i0, c_] * (1 - f_) + net[i0 + 1, c_] * f_
+# (and her brows' inner ends raised a little, a frown no more)
+BZ, BROW_PX = 3.075, 6.0
+br_ = int((BZ - Z0) / FRAME["s"] * SIZE)
+for c_ in range(mc_ - 130, mc_ + 131):
+    t_ = np.clip(1 - (abs(c_ - mc_) / SIZE * FRAME["s"] - 0.015) / 0.07, 0, 1) ** 2
+    if t_ == 0: continue
+    rows = np.arange(br_ - 45, br_ + 46)
+    sh = BROW_PX * t_ * np.clip(1 - np.abs(rows - br_) / 45, 0, 1)
+    src = rows - sh; i0 = np.floor(src).astype(int); f_ = (src - i0)[:, None]
+    net[rows, c_] = net[i0, c_] * (1 - f_) + net[i0 + 1, c_] * f_
 me = body.data
 co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
 co = co @ np.array(body.matrix_world)[:3, :3].T + np.array(body.matrix_world)[:3, 3]
@@ -86,6 +106,14 @@ pglow = np.array([glow[s:s + t].any() for s, t in zip(ls, lt)])
 reg = inreg & pskin & ~pwhite & ~(eyebox & (pglow | (nrm[:, 1] >= -0.05)))
 reg &= ~((deye < 0.014) & (np.abs(cen[:, 0] - FRAME["x"]) > 0.075) & (cen[:, 2] > ez_))  # (her eyes' outer corners, over the lid, all Meshy's as in v8)
 ring = eyebox & ~reg & ~pwhite  # (held as they are by the smoothing)
+# (v10: « la lueur des yeux doit être unie », « cils mal faits », « glitch sur les sourcils »: her eyes one flat glow,
+# the rim over them one dark liner, the rest of the ring (Meshy's shards by her temples) her smoothed skin)
+pe_ = np.array([(glow | white)[s:s + t].mean() for s, t in zip(ls, lt)])
+peye = eyebox & (pe_ >= 0.5) & (cen[:, 1] < -0.08)
+liner = ring & ~peye & (deye < 0.006) & (cen[:, 2] > ez_ - 0.004)
+spare = ring & ~peye & ~liner & inreg
+eyes_ = (peye | ring | (eyebox & pwhite)) & (np.abs(cen[:, 0] - FRAME["x"]) < 0.12) & (cen[:, 1] < -0.05)  # (painted from the front: outline in the paint)
+reg |= spare | eyes_
 print("face polygons", int(reg.sum()), flush=True)
 # the blend: the repaint inside, the flat render at the rim and round the eyes (in the frame's pixels)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] + 0.5
@@ -117,10 +145,26 @@ for _ in range(60):
     col[g_] = sc_[g_] / sw_[g_][:, None]; wgt[g_] = 1
 net[..., :3] = col
 face = net[..., :3] * m[..., None] + plat[..., :3] * (1 - m[..., None])
+# (v10: her eyes painted: Meshy's whites, their outline smoothed, one glow; a dark liner over them)
+def blur(a_, k_, n_):
+    for _ in range(n_): a_ = sum(np.roll(np.roll(a_, i_, 0), j_, 1) for i_ in (-k_, 0, k_) for j_ in (-k_, 0, k_)) / 9
+    return a_
+ebox = (np.abs(fx - FRAME["x"]) < 0.12) & (fz > 2.975) & (fz < 3.07)
+E0 = (ebox & (plat[..., 3] > 0.5) & (plat[..., :3].min(-1) > 0.62)).astype(np.float32)
+E1 = blur(E0, 2, 6)
+Em = np.clip((E1 - 0.45) / 0.1, 0, 1)  # (a soft edge, one pixel or two)
+Em = np.maximum.reduce([np.roll(Em, -k_, 0) for k_ in range(0, 5)])  # (down over the lower rim's grey sliver)
+up = np.zeros_like(Em)
+for k_ in range(1, 8): up = np.maximum(up, np.roll(Em, k_, 0) * (1 - k_ / 9))
+Lm = np.clip(blur(np.clip(up - Em, 0, 1), 1, 2) * 1.6, 0, 1) * ebox
+glowc = np.median(plat[E0 > 0.5, :3], 0) if (E0 > 0.5).any() else np.array([0.85, 0.95, 1.0])
+print("eye glow", np.round(glowc, 3), "eye pixels", int(E0.sum()), flush=True)
+face = face * (1 - Lm[..., None]) + np.array([0.05, 0.034, 0.028]) * Lm[..., None]
+face = face * (1 - Em[..., None])  # (unlit: their glow alone, one colour)
 # (v9: the slanting sides by her eyes, projected from the front, stretched her eyeliner into dark slashes: they take the
 # right half, the same skin with its features smoothed away)
 lum = face.sum(-1)
-w_ = (lum > 0.85 * np.median(lum[~out])) & ~out & (face[..., 0] > face[..., 2] + 0.12)  # (skin only, not her eyes' white)
+w_ = (lum > 0.85 * np.median(lum[~out])) & (Em < 0.01) & (Lm < 0.01) & ~out & (face[..., 0] > face[..., 2] + 0.12)  # (skin only, not her eyes' white)
 sc_, sw_ = face * w_[..., None], w_.astype(np.float32)
 for _ in range(12):
     sc_ = sum(np.roll(np.roll(sc_, a_, 0), b_, 1) for a_ in (-4, 0, 4) for b_ in (-4, 0, 4)) / 9
@@ -142,6 +186,12 @@ nt.links.new(uvn.outputs["UV"], tn.inputs["Vector"])
 em = nt.nodes["Principled BSDF"].inputs["Emission Color"]
 for l in list(em.links): nt.links.remove(l)  # (no glow inside the region: the eyes are left out of it)
 em.default_value = (0, 0, 0, 1); nt.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0
+eimg = bpy.data.images.new("athena_yeux", 2 * SIZE, SIZE)
+ep_ = np.concatenate([glowc * Em[..., None], np.zeros((SIZE, SIZE, 3))], 1)
+eimg.pixels.foreach_set(np.concatenate([ep_, np.ones((SIZE, 2 * SIZE, 1))], 2).astype(np.float32).ravel()); eimg.pack()
+etn = nt.nodes.new("ShaderNodeTexImage"); etn.image = eimg; etn.interpolation = "Linear"
+nt.links.new(uvn.outputs["UV"], etn.inputs["Vector"]); nt.links.new(etn.outputs["Color"], em)
+nt.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.8  # (v9b's pale blue, not white)
 me.materials.append(mat); mi = len(me.materials) - 1
 # (v9: « taches », « bouton sur le nez »: Meshy's grain is in her mesh and its normals, not in the paint: her face's
 # skin smoothed, its rim, her lips and the whites of her eyes held, its normals renewed there)
@@ -154,7 +204,8 @@ psk = np.array([sk[s:s + t].all() for s, t in zip(ls, lt)])
 neck = psk & ~pglow & ~pwhite & ~zone & (np.abs(cen[:, 0] - FRAME["x"]) < 0.16) & (cen[:, 2] > 2.77) & (cen[:, 2] < 2.95) & (cen[:, 1] < 0.08)
 zone |= neck
 held[vil[~np.repeat(zone, lt) | white]] = True
-held[vil[np.repeat(mouth, lt)]] = True
+# (v10: « texture sale » round her mouth: the folds of her lips' seam smoothed with the rest, not held)
+held[vil[np.repeat(peye | (ring & ~spare & ~((cen[:, 2] < ez_ - 0.012) & ~pwhite)), lt)]] = True  # (under the eyes' outer corners free: a fold held there showed as a dark slash at 3/4)
 cn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3)
 # (her mesh is split at its seams: the copies of a point move as one)
 lo = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", lo); lo = lo.reshape(-1, 3)
@@ -168,17 +219,46 @@ deg = np.bincount(ge.ravel(), minlength=G).astype(float)
 gneck = np.zeros(G, bool); gneck[grp[vil[np.repeat(neck, lt)]]] = True
 pn0 = np.empty(len(me.polygons) * 3); me.polygons.foreach_get("normal", pn0); pn0 = pn0.reshape(-1, 3)
 gn0 = np.zeros((G, 3)); np.add.at(gn0, grp[vil], np.repeat(pn0, lt, 0)); gn0 /= np.maximum(np.linalg.norm(gn0, axis=1), 1e-9)[:, None]
+# (v10: « le nez est bizarrement aplati… c'est juste la petite pointe qu'il fallait raboter »: her nose kept out of it)
+gnose = (np.abs(gp[:, 0] - FRAME["x"]) < 0.03) & (gp[:, 2] > 2.925) & (gp[:, 2] < 3.0) & (gp[:, 1] < -0.14)
 for _ in range(6):
     acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
-    mv = ~gheld & (deg > 0)
+    mv = ~gheld & ~gnose & (deg > 0)
     dl = np.zeros((G, 3)); dl[mv] = 0.5 * (acc[mv] / deg[mv, None] - gp[mv])
     dl[gneck] -= (dl[gneck] * gn0[gneck]).sum(1)[:, None] * gn0[gneck]
     gp += dl
 # (« bouton sur le nez »: a knot of small faces on her bridge, smoothed further there alone)
-knot = ~gheld & (deg > 0) & (np.linalg.norm(gp - [FRAME["x"], -0.177, 2.965], axis=1) < 0.012)
-for _ in range(14):
+knot = ~gheld & (deg > 0) & (np.linalg.norm(gp - [FRAME["x"], -0.177, 2.965], axis=1) < 0.007)
+for _ in range(4):
     acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
     gp[knot] = 0.5 * gp[knot] + 0.5 * acc[knot] / deg[knot, None]
+# (v10: a fold under each eye's outer corner, a dark sliver at 3/4 and in profile: smoothed further there)
+cheek = ~gheld & (deg > 0) & (np.abs(np.abs(gp[:, 0] - FRAME["x"]) - 0.075) < 0.02) & (gp[:, 2] > 2.9) & (gp[:, 2] < 2.97) & (gp[:, 1] < -0.06)
+for _ in range(10):
+    acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
+    gp[cheek] = 0.5 * gp[cheek] + 0.5 * acc[cheek] / deg[cheek, None]
+print("cheek points", int(cheek.sum()), flush=True)
+# (v10: « glitch sur les sourcils »: Meshy's spikes by her temples, past her brows' ends, folded back to their neighbours)
+gw_ = np.zeros(G, bool); gw_[grp[vil[glow | white]]] = True
+gde = np.full(G, 9.0)
+for e in ev: gde = np.minimum(gde, np.linalg.norm(gp - e, axis=1))
+tz = (gde > 0.015) & (np.abs(gp[:, 0] - FRAME["x"]) > 0.075) & (np.abs(gp[:, 0] - FRAME["x"]) < 0.14) & (gp[:, 2] > 3.03) & (gp[:, 2] < 3.1) & (gp[:, 1] < -0.04) & ~gw_ & (deg > 0)
+nsp = 0
+for _ in range(6):
+    acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
+    lap = acc / np.maximum(deg, 1)[:, None] - gp
+    sp_ = tz & (np.linalg.norm(lap, axis=1) > 0.006)
+    nsp += int(sp_.sum()); gp[sp_] += 0.8 * lap[sp_]
+print("temple spikes", nsp, len(ev), flush=True)
+gm_ = np.zeros(G, bool); gm_[grp[vil[np.repeat(mouth, lt)]]] = True; gm_ &= ~gheld & (deg > 0)
+for _ in range(14):
+    acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
+    gp[gm_] = 0.5 * gp[gm_] + 0.5 * acc[gm_] / deg[gm_, None]
+# (v10: « une expression plus sereine, avec un très léger sourire »: her mouth's corners lifted a little)
+adx = np.abs(gp[:, 0] - FRAME["x"])
+wsm = np.clip((adx - 0.012) / 0.03, 0, 1) ** 2 * np.clip(1 - np.abs(gp[:, 2] - MZ) / 0.02, 0, 1) * (adx < 0.06) * (gp[:, 1] < -0.1) * ~gheld
+gp[:, 2] += SMILE_Z * wsm
+print("mouth points", int(gm_.sum()), "smile points", int((wsm > 0).sum()), flush=True)
 lo = gp[grp]; me.vertices.foreach_set("co", lo.astype(np.float32).ravel()); me.update()
 free = np.nonzero(~gheld)[0]
 pn = np.empty(len(me.polygons) * 3); me.polygons.foreach_get("normal", pn); pn = pn.reshape(-1, 3)
@@ -191,7 +271,8 @@ print("face vertices smoothed", len(free), flush=True)
 # (her paint projected from the smoothed face: projected first, her brows were bent with it)
 co = lo @ np.array(body.matrix_world)[:3, :3].T + np.array(body.matrix_world)[:3, 3]
 fu = np.stack([(co[vil, 0] - X0) / FRAME["s"] / 2, (co[vil, 2] - Z0) / FRAME["s"]], 1)
-side = (nrm[:, 1] > -0.55) & ~mouth & (np.abs(cen[:, 0] - FRAME["x"]) > 0.04)
+side = (((nrm[:, 1] > -0.55) & ~mouth & (np.abs(cen[:, 0] - FRAME["x"]) > 0.04))) & ~eyes_ & ~((spare | (deye < 0.012)) & (np.abs(cen[:, 0] - FRAME["x"]) < 0.075))  # (outer corners: the liner's wing stretched there)
+# (v10: her lids painted from the front, as her eyes)
 fu[np.repeat(side, lt), 0] += 0.5
 print("slanting polygons on the plain half", int((side & reg).sum()), flush=True)
 # (the other polygons keep a copy of their atlas UVs on this layer, unused by their material)
