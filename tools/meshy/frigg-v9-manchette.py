@@ -8,7 +8,7 @@ what of the forearm would come out through the band is drawn in under it
 (the user 15/12 on v7: « Les poings sont OK, mais pas bien reliés aux avant bras »).
 Usage: Blender -b --factory-startup -P godfist_cuff.py -- in.glb out.glb ex,ey,ez wx,wy,wz [ex,ey,ez wx,wy,wz]
   per fist: the elbow and the --wrist given to godfist (where the fist's wrist begins)."""
-import sys, math, bpy, bmesh, numpy as np
+import os, sys, math, bpy, bmesh, numpy as np
 a = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=a[0])
@@ -48,18 +48,21 @@ for k, side in zip(range(2, len(a), 2), "RL"):
     d = (W - E) / np.linalg.norm(W - E)
     rel = V - W; al = rel @ d; rad = np.linalg.norm(rel - np.outer(al, d), axis=1)
     fore = attr("_fore") & ~fist & ((V[:, 0] < 0) if side == "R" else (V[:, 0] > 0))
-    rf = float(np.percentile(rad[fore & (al > -0.05) & (al < 0.0)], 60))  # the forearm's cut end
+    # Frigg v10 : le bracelet couvre aussi la vieille manchette de Meshy (déchiquetée, trouée, vue de côté), de BACK au poing
+    BK = float(os.environ.get("BACK", -0.05))
+    rf = float(np.percentile(rad[fore & (al > BK) & (al < BK + 0.03)], 60))  # the forearm where the band begins
+    rc = float(np.percentile(rad[fore & (al > BK) & (al < 0.0) & (rad < 0.14)], 50))  # the old cuff under it (its flare drawn in)
     rh = float(np.percentile(rad[fist & (al > 0.0) & (al < 0.03)], 60))  # the fist's wrist
-    R = max(rf, rh) + 0.008
+    R = max(rf, rh, rc) + 0.008
     # what of the forearm (and the fist's wrist) would come out through the band, drawn in under it
-    sq = (fore | fist) & (al > -0.05) & (al < 0.033) & (rad > R - 0.005) & (rad < 0.14)
+    sq = (fore | fist) & (al > BK) & (al < 0.033) & (rad > R - 0.005) & (rad < 0.14)
     if sq.any():
         rel_s = rel[sq]; ax = np.outer(al[sq], d)
         V[sq] = W + ax + (rel_s - ax) * ((R - 0.005) / rad[sq])[:, None]
         bm.verts.ensure_lookup_table()  # (the first cuff's new vertices come after: old indices hold)
         for i in np.flatnonzero(sq): bm.verts[i].co = tuple(V[i] @ Mi[:3, :3].T + Mi[:3, 3])
     # the profile (along d, radius): in on the forearm, out, along the band, a lip, in on the fist's wrist
-    prof = [(-0.05, rf * 0.94), (-0.046, R - 0.004), (-0.04, R), (0.018, R * 1.04), (0.024, R * 1.04),
+    prof = [(BK, rf * 0.94), (BK + 0.004, R - 0.004), (BK + 0.01, R), (0.018, R * 1.04), (0.024, R * 1.04),
             (0.029, R * 1.04 - 0.005), (0.032, rh * 0.94)]
     e1 = np.cross(d, [0, 0, 1.0]); e1 /= np.linalg.norm(e1); e2 = np.cross(d, e1)
     NS = 40; rings = []

@@ -1,6 +1,6 @@
 # Rendus fixes orthographiques d'un ou plusieurs .glb (ou d'un .blend) : face, 3/4, profil strict, dos.
 #   Blender -b --factory-startup -P tools/meshy/frigg-vues.py -- <sortie.png> <a.glb|a.blend> [b.glb ...] [--vues=face,34,profil,dos] [--px=700] [--plat]
-# --haut=0.2 : gros plan sur le haut.
+# --haut=0.2 : gros plan sur le haut. Vue « aNN » : caméra tournée de NN degrés (face 0, profil 90, dos 180).
 # --moteur=cycles : rendu Cycles (Eevee dessine parfois le bâton par-dessus les doigts qui le serrent).
 # --plat : Workbench, couleur de texture sans éclairage (pour superposer à la planche) ;
 # sinon Eevee, soleil d'en haut-face-droite du dieu, comme la planche.
@@ -52,7 +52,7 @@ cam.data.type = 'ORTHO'; cam.data.ortho_scale = size
 
 tiles = []
 for v in VUES:
-    a = math.radians(ANG[v])
+    a = math.radians(ANG[v] if v in ANG else float(v[1:]))  # a106 : angle libre en degrés (axe de l'avant-bras)
     # le devant du modèle regarde -y ; 3/4 = caméra tournée vers la droite du dieu (gauche de l'image)
     d = Vector((-math.sin(a), -math.cos(a), 0))
     cam.location = ctr + d * size * 3

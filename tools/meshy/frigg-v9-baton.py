@@ -5,7 +5,7 @@ prise du poing commun (godfist.py), sans le refaire : sa forme et sa peinture so
 - placer : le bâton glissé pour que son axe passe par la prise (`grip` du json de godfist), le long de son `axis`.
 Usage : Blender -b --factory-startup -P frigg-v9-baton.py -- separer corps.glb corps-nu.glb baton.glb
         Blender -b --factory-startup -P frigg-v9-baton.py -- placer poing.glb poing.json baton.glb sortie.glb"""
-import sys, json, math, bpy, bmesh, numpy as np
+import os, sys, json, math, bpy, bmesh, numpy as np
 from mathutils import Vector
 
 A = sys.argv[sys.argv.index("--") + 1:]
@@ -97,7 +97,7 @@ else:
     bpy.ops.object.mode_set(mode="EDIT"); bm = bmesh.from_edit_mesh(me)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if FUT[0] < v.co.z < FUT[1]], context="VERTS")
     bmesh.update_edit_mesh(me); bpy.ops.object.mode_set(mode="OBJECT")
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.041,  # le trou du poing (Gungnir : 0.095 main × 0.432)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=float(os.environ.get("FUT_R", 0.041)),  # le trou du poing (Gungnir : 0.095 main × 0.432)
                                         depth=FUT[1] - FUT[0] + 0.1,
                                         location=(X0, Y0, (FUT[0] + FUT[1]) / 2))
     fut = bpy.context.active_object; fut.name = "fut"
