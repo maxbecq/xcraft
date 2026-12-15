@@ -92,12 +92,10 @@ Pf -= np.outer(Pf @ FORE_DIR, FORE_DIR)
 bore = np.linalg.svd(Pf, full_matrices=False)[2][0]
 if bore[2] < 0: bore = -bore
 # that bore crossed his body (56 degrees in, 15/12): the forearm turned on itself (a pronation, growing from the
-# elbow to the wrist) until the bore stands in his front-to-back plane
-# (v3 leaned it 20 forward and so 15 inward; the user on v3: « Vue de face, la lance doit être droite, et vue de profil,
-# elle peut être légèrement moins penchée »: upright seen from the front, leaning forward only as much as lying across
-# the forearm asks, about 12 degrees)
-A_ = np.arctan2(0.188, 0.877)
-want = np.array([0.0, -np.sin(A_), np.cos(A_)])
+# elbow to the wrist) until the bore leans forward 20 degrees and inward only as the forearm's line requires (the v3
+# wrist: the user on v4, « il ne fallait pas changer l'orientation du poignet »)
+A_ = np.radians(20)
+want = np.array([(0.877 * np.sin(A_) - 0.188 * np.cos(A_)) / 0.442, -np.sin(A_), np.cos(A_)])
 want -= (want @ FORE_DIR) * FORE_DIR; want /= np.linalg.norm(want)
 phi = np.arctan2(np.cross(bore, want) @ FORE_DIR, bore @ want)
 tf = np.clip(((V - ELB) @ FORE_DIR) / np.linalg.norm(WRI - ELB), 0, 1)
@@ -105,6 +103,22 @@ tw = wgt * tf * tf * (3 - 2 * tf)
 for i in np.flatnonzero(tw > 0):
     Rt = np.array(__import__("mathutils").Matrix.Rotation(phi * tw[i], 3, Vector(FORE_DIR.tolist())))
     V[i] = Rt @ (V[i] - ELB) + ELB
+want /= np.linalg.norm(want)
+# then the whole forearm, fist and wrist as they are, swung at the elbow until that bore stands upright seen from the
+# front and leans forward 12 degrees, as Gungnir in v4 (the user on v4: « Le poignet vu de face est légèrement de biais.
+# Il doit être droit, comme la lance vue de face »)
+A2 = np.arctan2(0.188, 0.877)
+up_ = np.array([0.0, -np.sin(A2), np.cos(A2)])
+# (not the shortest turn, which would be about the forearm itself, a twist again: first about his front-to-back axis
+# until it stands upright seen from the front, then about his side-to-side axis to the 12 degrees)
+M_ = __import__("mathutils").Matrix
+Ry = np.array(M_.Rotation(-np.arctan2(want[0], want[2]), 3, "Y"))
+w1 = Ry @ want
+Rs = np.array(M_.Rotation(np.arctan2(w1[1], w1[2]) - np.arctan2(up_[1], up_[2]), 3, "X")) @ Ry
+V = V + wgt[:, None] * ((V - ELB) @ Rs.T + ELB - V)
+print("forearm swung", round(float(np.degrees(np.arccos(np.clip(want @ up_, -1, 1)))), 1), "deg", flush=True)
+print("bore after swing", np.round(Rs @ want, 3).tolist(), "forearm", np.round(Rs @ FORE_DIR, 3).tolist(), flush=True)
+want = up_
 me.vertices.foreach_set("co", V.ravel()); me.update()
 fist = V[fistv].mean(0)  # (the shaft along the bore through the fist's middle)
 bore = want

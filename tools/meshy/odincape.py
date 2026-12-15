@@ -79,7 +79,7 @@ hair, fore = attr("_HAIR"), attr("_FORE")
 CY = 0.05  # the axis, Blender y (+y behind)
 NECK = float(opt("haut") or 3.12)  # nothing above this but the head
 ZH = 0.23  # the hem, a hand above the ground
-GAP = 0.07  # its outside this far off the body (0.022 K thick, laid inward)
+GAP = 0.045  # its outside this far off the body (0.022 K thick, laid inward)
 ROWS, COLS = 56, 112
 FOLDS = 5
 
@@ -119,8 +119,8 @@ cut = np.where(np.abs(TH) < 35, np.minimum(top, low - 0.03), top + 0.04)  # (cut
 # where the hair hangs lowest; elsewhere it lies on the shoulders and the locks are laid over it, below)
 for _ in range(10): cut = np.minimum(cut, (np.roll(cut, 2) + np.roll(cut, 1) + cut + np.roll(cut, -1) + np.roll(cut, -2)) / 5)  # (a clean edge, never higher; on the shoulders a little over their top: the armour's edges came through it as shards)
 print("hair locks in its way", int(hit.sum()), "of", len(H_), flush=True)
-SLOPE = 0.12  # its flare, outward per unit down
-SH = 0.35  # the shoulders: its top this far down follows the body, below it falls straight
+SLOPE = 0.15  # its flare, outward per unit down
+SH = 0.18  # the shoulders: its top this far down follows the body, below it falls straight
 
 
 def thmax(v):  # its reach round him: over the shoulders' front at the top, his sides lower down
@@ -142,14 +142,15 @@ for c in range(COLS + 1):
     rr = np.array([lookup(t, z) for t, z in zip(ths, zs)]) + GAP
     zt = zs[0]; zsh = zt - SH
     k0 = int(np.argmin(np.abs(zs - zsh)))
-    # a gentle flare (SLOPE), the line set out just far enough to pass every point below (the arms near under the
-    # shoulders made it flare to 3 wide, 15/12), the shoulders' rows eased out onto it
+    # a gentle flare (SLOPE) from the shoulders' own reach, set out only where a point below asks it (an arm, a hand)
+    # and never in again after (the user on v4, « La cape doit tomber plus tôt et s'écarter moins des épaules »: the
+    # whole fall had been set out as far as the hands needed, from the shoulders down)
     dz = zs[k0] - zs
-    rb = max(rr[:k0 + 1].max(), max(rr[k] - SLOPE * dz[k] for k in range(k0, ROWS + 1)))
+    rs = rr[:k0 + 1].max()
     for k in range(ROWS + 1):
-        if k <= k0:
-            t = k / max(k0, 1); rr[k] = max(rr[:k + 1].max(), rb * t * t * (3 - 2 * t) + rr[k] * (1 - t * t * (3 - 2 * t)))
-        else: rr[k] = rb + SLOPE * dz[k]
+        rr[k] = max(rr[:k + 1].max(), rs + SLOPE * max(dz[k], 0)) if k > k0 else max(rr[:k + 1].max(), rr[k])
+    for _ in range(6):  # (the bend where an arm sets it out eased down it, never in)
+        p_ = np.pad(rr, 1, mode="edge"); rr = np.maximum(rr, (p_[:-2] + 2 * rr + p_[2:]) / 4)
     grid[:, c, 2] = rr
 # across, the radii and slopes eased (no column standing out), never brought in
 rad = grid[:, :, 2]
