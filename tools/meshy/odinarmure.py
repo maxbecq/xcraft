@@ -115,14 +115,19 @@ M_ = __import__("mathutils").Matrix
 Ry = np.array(M_.Rotation(-np.arctan2(want[0], want[2]), 3, "Y"))
 w1 = Ry @ want
 Rs = np.array(M_.Rotation(np.arctan2(w1[1], w1[2]) - np.arctan2(up_[1], up_[2]), 3, "X")) @ Ry
-# and raised 10 degrees at the elbow, near level (the user on v5: « Redresser le poignet qui semble orienté de 10 ou 20
-# degrés vers le bas », « Abaisser l'angle du poignet de 10 degrés »); Gungnir keeps its 12 degrees (« L'orientation
-# de la lance est OK »)
-Rs = np.array(M_.Rotation(np.radians(-10), 3, "X")) @ Rs
+# and lowered 10 degrees at the elbow (the user on v5: « Abaisser l'angle du poignet de 10 degrés »; v6 raised it, on
+# v6: « Le poignet a été relevé au lieu d'être abaissé »); Gungnir keeps its 12 degrees (« L'orientation de la lance
+# est OK »)
+Rs = np.array(M_.Rotation(np.radians(10), 3, "X")) @ Rs
 V = V + wgt[:, None] * ((V - ELB) @ Rs.T + ELB - V)
 print("forearm swung", round(float(np.degrees(np.arccos(np.clip(want @ up_, -1, 1)))), 1), "deg", flush=True)
 print("bore after swing", np.round(Rs @ want, 3).tolist(), "forearm", np.round(Rs @ FORE_DIR, 3).tolist(), flush=True)
 want = up_
+# and the wrist turned a little clockwise as seen from the front, about the forearm, growing from the elbow to the fist
+# (the user on v6: « Faire tourner le poignet légèrement dans le sens des aiguilles d'une montre »)
+Fn = Rs @ FORE_DIR; Fn /= np.linalg.norm(Fn)
+for i in np.flatnonzero(tw > 0):
+    V[i] = np.array(M_.Rotation(np.radians(-10) * tw[i], 3, Vector(Fn.tolist()))) @ (V[i] - ELB) + ELB
 me.vertices.foreach_set("co", V.ravel()); me.update()
 fist = V[fistv].mean(0)  # (the shaft along the bore through the fist's middle)
 bore = want
@@ -263,6 +268,11 @@ for k, keep, knee in (("navy", 0.3, 0.7), ("warm", 0.35, 0.75), ("pale", 0.6, 0.
     rgb[m] *= (0.86 + 0.24 * lamp[m] + 0.12 * grain[m])[:, None]
     rgb[m] = np.clip(rgb[m], 0, 1)
     print("painted", k, int(m.sum()), "knee", round(float(kv), 3), flush=True)
+# his clothes a little livelier (the user on v6: « Aviver un peu les couleurs de ses vêtements »): the tunic's blue and
+# the skirt's brown more saturated and a step lighter
+for k in ("navy", "warm"):
+    m = kinds[k]; c = rgb[m]; gr = c.mean(-1, keepdims=True)
+    rgb[m] = np.clip((gr + (c - gr) * 1.35) * 1.12, 0, 1)
 # Thor's gold read lemon under the game's sun and was taken to bronze, its shadows deepened by rank (10/12)
 g = kinds["gold"]
 # (Odin's helmet is the board's bright gold: Thor's full bronze turned it brown, 15/12; a lighter step of it)
