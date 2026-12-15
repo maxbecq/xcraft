@@ -108,7 +108,14 @@ export interface RigSpec {
    * heel and toe: the sole's back and front (model z), on the ground. Hadès, the user 16/12: « il dépose le pied à plat
    * sur le sol, ce qui n'est pas très réaliste pour une marche ».
    */
-  foot?: { ankle: [number, number]; heel: number; toe: number };
+  foot?: { ankle: [number, number]; heel: number; toe: number; strike?: number; push?: number };
+  /** Walking, the chest and hips without their roll and turn from step to step (Hadès, the user 16/12: « Pas de
+   * balancement du torse »). */
+  steady?: boolean;
+  /** Walking, the cape below its middle joint held back off the legs this much more (rad, flutter), its top still
+   * hanging from the shoulders: the back foot went through it
+   * (Hadès, the user 16/12: « les pied transpercent la cape par l'arrière »). */
+  capeOff?: number;
   /** The arms are props of their own (tools/meshy/armsplit.py): none of the body goes with them, or its flank, where
    * the arm was cut off, stretched after the swinging arm (the Immortel, 04/12). */
   bare?: boolean;
@@ -297,9 +304,12 @@ export const RIGS: Record<string, RigSpec> = {
   // planted stride, heavy), on Hadès's own measures (hips, knees, shoulders, grip, elbows, hands). Then (the user 16/12:
   // « Diminuer la foulée, ne pas se pencher en avant. ») a shorter step (reach 0.5, Thor's 0.6) and the chest upright; then (« réduire le balancement des épaules ») half
   // Thor's turn on the planted foot (pivot 0.06), the chest turning with it. Then (« il dépose le pied à plat ») a
-  // foot that rolls, heel to toes (RigSpec.foot: his boot's ankle, heel and toe).
-  hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], pivot: 0.06, grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
-    foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22 },
+  // foot that rolls, heel to toes (RigSpec.foot: his boot's ankle, heel and toe). Then (16/12: « Pas de balancement du
+  // torse. Le pied doit attaquer la marche par le talon. », « les pied transpercent la cape par l'arrière ») no turn on
+  // the planted foot (pivot) nor roll (steady), the toes well up as the heel lands (strike 0.5) and less heel lifted
+  // behind (push 0.3), the cape held back off the heels (capeOff).
+  hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
+    foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.2,
     hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -1193,11 +1203,9 @@ const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + 
 
 /** RigSpec.foot: the foot's pitch (rad, + toes down) at a leg's stride angle `a`: toes up as it lands (a > 0, ahead),
  * flat under the hips, heel up as it pushes off (a < 0, behind). */
-const FOOT_STRIKE = 0.3;
-const FOOT_PUSH = 0.45;
 function footPitch(spec: RigSpec, a: number): number {
   const e = Math.max(-1, Math.min(1, a / (spec.reach ?? 0.45)));
-  return e > 0 ? -FOOT_STRIKE * smooth(0.35, 1, e) : FOOT_PUSH * smooth(0.35, 1, -e);
+  return e > 0 ? -(spec.foot!.strike ?? 0.3) * smooth(0.35, 1, e) : (spec.foot!.push ?? 0.45) * smooth(0.35, 1, -e);
 }
 /** How far the ankle rises for the foot at `pitch` to stand on its heel or toes, not sink into the ground. */
 function footRise(f: NonNullable<RigSpec['foot']>, pitch: number): number {
@@ -1305,7 +1313,7 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
-    const want = (i ? 0 : 0.03) + lift * k + step + wave + fight * f + droop;
+    const want = (i ? 0 : 0.03) + (i === 1 ? (r.spec.capeOff ?? 0) * k : 0) + lift * k + step + wave + fight * f + droop;
     c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4));
     c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k);
   });
@@ -1417,13 +1425,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     const pass = Math.abs(Math.cos(ph));
     const bob = (heavy ? Math.pow(pass, 0.5) - 0.7 : pass - 0.6) * s.hip * (heavy ? 0.09 : 0.07) * k;
     lift(hips, r.rest[0], bob + breathe * s.hip * 0.008 * (1 - k));
-    ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k + bank * 0.3 * k);
+    const rock = s.steady ? 0 : 1;
+    ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k * rock + bank * 0.3 * k);
     ease(hips, 'y', s.plant ? 0 : Math.sin(ph) * 0.08 * k); // a hip twist would drag a planted foot
     const forward = s.upright ? 0 : 1;
     ease(hips, 'x', (heavy ? 0.05 : 0.03) * k * forward);
-    ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
+    ease(torso, 'y', -Math.sin(ph) * 0.14 * k * rock);
     ease(torso, 'x', ((heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0)) * forward + breathe * 0.012 * (1 - k));
-    ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
+    ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k * rock);
     if (s.sway && !s.plant && s.kind === 'walk') {
       // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
       const side = Math.cos(ph) * s.sway * k;
