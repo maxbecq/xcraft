@@ -5756,8 +5756,8 @@ const EXT_LOOKS: Record<string, [number, number]> = {
 };
 
 /** Staff heads in a static model's own frame: Hadès's, his Rayon de mort leaves it (the user's ask, 2026-12-02). */
-// Hadès's bident (tools/meshy/hadesprep.py prints its tip): its two prongs' top, in his model's frame.
-const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.68, 3.08, 0.74] };
+// Hadès's bident: its two prongs' top, in his model's frame (v16, on the common fist's grip).
+const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.651, 3.073, 0.828] };
 
 /**
  * The Minotaure Roi's diadem (the user's ask, 2026-12-02: a diadem in the Minotaure's colours): a bronze-gold circlet
