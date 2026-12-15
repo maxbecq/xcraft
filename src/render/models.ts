@@ -3849,6 +3849,15 @@ const SOCLE = new Map<string, number>();
 const GRID_SCALE = 0.7;
 /** How far (tiles, on each axis) a Portail's modules are drawn in from their places towards it (gridSeat), set on images. */
 const PORTAIL_PULL = 0.8;
+/** The same, for a module on a side (4, 6): less, its socle facing the building's whole. */
+const PORTAIL_SIDE_PULL = 0.4;
+/** A Portail's module's pull (x, z) from the building's middle seen from it (`hx`, `hz`): a corner's on both axes, a side's on its own. */
+function portailPull(hx: number, hz: number): [number, number] {
+  const corner = Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6;
+  const [ax, az] = corner ? [1, 1] : Math.abs(hx) > Math.abs(hz) ? [1, 0] : [0, 1];
+  const k = corner ? PORTAIL_PULL : PORTAIL_SIDE_PULL;
+  return [Math.sign(hx) * k * ax, Math.sign(hz) * k * az];
+}
 /** How far a module is drawn off its tiles' middle (x, z in tiles), once its model is in: its selection ring follows (units.ts). */
 export const SEAT_SHIFT = new Map<string, [number, number]>();
 /** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
@@ -3895,15 +3904,39 @@ function gridSeat(g: Group, type: string): void {
     return;
   }
   if (host === 'portail') {
-    // Pulled in along its diagonal (the user 15/12: « trop loin du portail, il faut les rapprocher »), drawing only: its
-    // places stay 3, 7 and 9 of the grid.
-    const d = PORTAIL_PULL;
-    const [sx, sz] = [Math.sign(hx) * d, Math.sign(hz) * d];
+    // Pulled in towards it (the user 15/12: « trop loin du portail, il faut les rapprocher »), drawing only: a corner's
+    // along its diagonal, a side's straight in; its places stay those of the grid.
+    const [sx, sz] = portailPull(hx, hz);
     seat.position.set(sx, 0, sz);
     SEAT_SHIFT.set(type, [sx, sz]);
-    const link = gridLink(ms, hx - sx, hz - sz, k);
-    link.position.x += sx;
-    link.position.z += sz;
+    const own = gridLink(ms, hx - sx, hz - sz, k);
+    own.position.x += sx;
+    own.position.z += sz;
+    own.name = '';
+    const link = new Group().add(own);
+    link.name = 'grid_liaison';
+    // The places 3 and 6 on one platform (the user 15/12: « une grande plateforme commune 3 et 6 »): each module lays
+    // its half, from its far side to the middle between the two, so either one alone shows its own.
+    const other = MODULES[host].find(([, m, a]) => m !== type && a[0] === at[0] && Math.abs(a[1] - at[1]) <= ms + 1);
+    if (other) {
+      const [, oz] = portailPull(hs / 2 - (other[2][0] + ms / 2), hs / 2 - (other[2][1] + ms / 2));
+      const far = other[2][1] - at[1] + oz; // the other's middle from this one's tiles' middle, along z
+      const [w, top, edge] = [ms * 0.9 + 0.3, 0.12, ms * 0.45 + 0.15];
+      const [z0, z1] = [sz - Math.sign(far) * edge, (sz + far) / 2];
+      const [len, mid] = [Math.abs(z1 - z0), (z0 + z1) / 2];
+      const slab = new Mesh(new BoxGeometry(w, top, len), gridMarble);
+      slab.position.set(sx, top / 2, mid);
+      slab.castShadow = slab.receiveShadow = true;
+      link.add(slab);
+      for (const n of [-1, 1]) {
+        const line = new Mesh(new BoxGeometry(0.05, 0.03, len), gridLine);
+        line.position.set(sx + (n * w * 0.96) / 2, top, mid);
+        link.add(line);
+      }
+      const end = new Mesh(new BoxGeometry(w, 0.03, 0.05), gridLine);
+      end.position.set(sx, top, z0);
+      link.add(end);
+    }
     g.add(link);
     return;
   }

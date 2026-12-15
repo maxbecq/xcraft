@@ -145,7 +145,8 @@ export function parseReplay(text: string): Replay | string {
 //     units by it (backlog 144).
 // 35: the Portail's extensions as modules on its grid (point 321): its research in the Laboratoire, a module whose
 //     building fell does nothing.
-export const REPLAY_RULES = 35;
+// 36: the Portail's Miniportail at 4 of its grid and its Cuve génétique at 6 (the user 15/12), no longer at 7 and 9.
+export const REPLAY_RULES = 36;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

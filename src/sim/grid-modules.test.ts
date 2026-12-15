@@ -43,9 +43,9 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     ['trone', 'concentrateur', 'modconcentrateur', 4, -S, 700],
     ['trone', 'porte', 'modporte', -S, 4, 700],
     ['trone', 'relais', 'modrelais', 4, 4, 700],
-    // The Portail's (the mail): Miniportail at 7, Cuve génétique at 9, Laboratoire at 3.
-    ['portail', 'miniportail', 'modminiportail', -S, 3, 800],
-    ['portail', 'cuvegenetique', 'modcuvegenetique', 3, 3, 600],
+    // The Portail's (the user 15/12, off the mail's 7 and 9): Miniportail at 4, Cuve génétique at 6, Laboratoire at 3.
+    ['portail', 'miniportail', 'modminiportail', -S, 0, 800],
+    ['portail', 'cuvegenetique', 'modcuvegenetique', 3, 1, 600],
     ['portail', 'laboratoire', 'modlaboratoire', 3, -S, 800],
   ] as const)('%s: %s at its place, with the mail hit points and shield, nothing added to the building', (host, ext, type, dx, dy, hp) => {
     const { w, b } = setup(host);

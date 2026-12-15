@@ -280,7 +280,7 @@ export interface UpgradeDef {
   host?: string;
   /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES); or, on
    * the grid of point 321, at a `place` of it, the tiles worked out from the host's size. */
-  module?: { type: string; at?: [number, number]; place?: 2 | 3 | 6 | 7 | 8 | 9 };
+  module?: { type: string; at?: [number, number]; place?: 2 | 3 | 4 | 6 | 7 | 8 | 9 };
 }
 
 /**
@@ -616,20 +616,23 @@ const UPGRADE_REQUIRES: (Record<string, number> | undefined)[] = [undefined, und
  * Point 321 (équilibreur 12/12, « modif générales v3 »): an Orbe de commandement or a Trône stands at 5 of a tic-tac-toe
  * grid, its extensions' modules always at 3, 7 or 9. Provisional (the user has not settled them, 14/12): modules 2 by 2
  * tiles, 1-2-3 to the north (smaller y), 7-8-9 to the south, each module at its corner touching the building's. Change
- * them here. The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
+ * them here. The Portail's Miniportail at 4 and Cuve génétique at 6 (the user 15/12: the Cuves' « arc-boutant » on the 6,
+ * « une grande plateforme commune 3 et 6 », « le mini portail serait plus logique en 4 »), its Laboratoire at 3; a
+ * departure from the mail's 7 and 9. The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
  * emplacements 2, 6 et 8 »; a departure from the mail, as the Psycho-assembleur's); on a side longer than the module,
- * the half tile left over goes round the building the same way (north eastward, east southward, south westward).
+ * the half tile left over goes round the building the same way (north eastward, east southward, south westward, west northward).
  */
 export const GRID_MODULE_SIZE = 2;
 /** The hosts whose extensions sit on that grid: their modules outlive them, idle, and hook onto the same type rebuilt
  * in the same place (point 321); a Bouclier de plasma on one of the group covers all of it. */
 export const GRID_HOSTS = ['orbecommandement', 'trone', 'portail'];
 /** A grid place's module, from the host's first tile, for a host `hostSize` tiles wide. */
-function gridAt(place: 2 | 3 | 6 | 7 | 8 | 9, hostSize: number): [number, number] {
+function gridAt(place: 2 | 3 | 4 | 6 | 7 | 8 | 9, hostSize: number): [number, number] {
   const [lo, hi] = [Math.floor((hostSize - GRID_MODULE_SIZE) / 2), Math.ceil((hostSize - GRID_MODULE_SIZE) / 2)];
   if (place === 2) return [hi, -GRID_MODULE_SIZE];
   if (place === 6) return [hostSize, hi];
   if (place === 8) return [lo, hostSize];
+  if (place === 4) return [-GRID_MODULE_SIZE, lo];
   return [place === 7 ? -GRID_MODULE_SIZE : hostSize, place === 3 ? -GRID_MODULE_SIZE : hostSize];
 }
 /** A grid module (point 321): a building of its own at its place beside its host, raised by its extension. */
@@ -824,8 +827,8 @@ const BASE: Record<string, object> = {
   // Mod: « Chimère » (green Nano-assembleur), a flying hunter: ion blaster, 21 a second, air and ground.
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
   // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
-  miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', place: 7 }),
-  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', place: 9 }),
+  miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', place: 4 }),
+  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', place: 6 }),
   laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail', { type: 'modlaboratoire', place: 3 }),
   ...upgrades('portailatk', 'Attaque portail', 'K', { laboratoire: 1 }, 'isdaris'),
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
