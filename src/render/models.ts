@@ -3472,6 +3472,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if ((DEFS[type] as BuildingDef | undefined)?.moduleOf) gridSeat(g, type);
+  if (type === 'portail') g.add(portailPlinth());
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
   return g;
@@ -3847,6 +3848,35 @@ function placeholder(type: string, team: Material): Group {
 const SOCLE = new Map<string, number>();
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
+/** The modules' cyan edge's soft glow round it: drawing only. */
+const gridHalo = new MeshBasicMaterial({ color: 0x5ae0ff, transparent: true, opacity: 0.28, depthWrite: false });
+/**
+ * Proposal (the user 15/12: « plus de continuité entre les socles et celui du bâtiment principal […] reprendre sur le
+ * bâtiment principal le principe des bordures cyan avec halo »): a marble plinth over its tiles, as high as its modules'
+ * platforms, edged in cyan with a glow as their socles are; theirs lie on it.
+ */
+function portailPlinth(): Group {
+  const g = new Group();
+  g.name = 'portail_plinth';
+  const [r, top] = [1.5, 0.11];
+  const piece = (geo: BoxGeometry, m: Material, x: number, y: number, z: number) => {
+    const o = new Mesh(geo, m);
+    o.position.set(x, y, z);
+    o.receiveShadow = m === gridMarble;
+    if (m === gridHalo) o.renderOrder = 1;
+    g.add(o);
+  };
+  // As far back as its body and its modules (PORTAIL_BACK): its ramp runs down off it to the south.
+  const b = PORTAIL_BACK;
+  piece(new BoxGeometry(r * 2, top, r * 2), gridMarble, 0, top / 2, b);
+  for (const n of [-1, 1]) {
+    piece(new BoxGeometry(r * 2, 0.03, 0.06), gridLine, 0, top, b + n * (r - 0.03));
+    piece(new BoxGeometry(0.06, 0.03, r * 2), gridLine, n * (r - 0.03), top, b);
+    piece(new BoxGeometry(r * 2 + 0.3, 0.01, 0.3), gridHalo, 0, 0.02, b + n * r);
+    piece(new BoxGeometry(0.3, 0.01, r * 2 + 0.3), gridHalo, n * r, 0.02, b);
+  }
+  return g;
+}
 /** How far (tiles) a Portail's modules are drawn in from their places towards it (gridSeat, portailPull), set on images. */
 const PORTAIL_SIDE_PULL = 0.4;
 /**
@@ -3856,9 +3886,13 @@ const PORTAIL_SIDE_PULL = 0.4;
  * All of them PORTAIL_BACK to the north.
  */
 function portailPull(hx: number, hz: number): [number, number] {
-  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) return [Math.sign(hx) * PORTAIL_SIDE_PULL, Math.sign(hz) * 0.5 + PORTAIL_BACK];
-  return Math.abs(hx) > Math.abs(hz) ? [Math.sign(hx) * PORTAIL_SIDE_PULL, hz + PORTAIL_BACK] : [hx, Math.sign(hz) * PORTAIL_SIDE_PULL + PORTAIL_BACK];
+  // The east column (3 and 6) further in, the Cuve's arch on the Portail's body (the user 15/12: « vraiment arc-boutant »).
+  const pull = hx < 0 ? PORTAIL_ARCH_PULL : PORTAIL_SIDE_PULL;
+  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) return [Math.sign(hx) * pull, Math.sign(hz) * 0.5 + PORTAIL_BACK];
+  return Math.abs(hx) > Math.abs(hz) ? [Math.sign(hx) * pull, hz + PORTAIL_BACK] : [hx, Math.sign(hz) * pull + PORTAIL_BACK];
 }
+/** Its arch's tip 0.74 tile from the Cuve's middle, the body's side 0.9 from the Portail's: measured on their models. */
+const PORTAIL_ARCH_PULL = 0.86;
 /** The Portail's body and socle stand back from its tiles, its ramp ahead to the south: its modules drawn as far back
  * (tiles, along z), lined up with them (the user 15/12: « alignés avec le corps du bâtiment »); measured on its model. */
 const PORTAIL_BACK = -0.44;
