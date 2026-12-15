@@ -156,6 +156,10 @@ export interface RigSpec {
    * « Odin tremble lorsqu'il pose le pied »).
    */
   settle?: number;
+  /** Walking, the hips and chest kept upright, with no forward lean (the user 15/12, Odin: « Il ne faut pas qu'il se penche en avant en marchant »). */
+  upright?: boolean;
+  /** With `elbowSwing`, the props arm's forearm (`grasp`) bends with it too, the held prop with it (Odin, 15/12). */
+  flexGrasp?: boolean;
   /**
    * The sole's heel and toe (model z, rest pose), for a run (`stance`): the hips set so the shoe's lowest point, heel as
    * it lands and toe as it pushes off, is on the ground, the same plane as the sole flat; no hop between steps (the Nain,
@@ -235,7 +239,11 @@ export const RIGS: Record<string, RigSpec> = {
   // (his right hand, -x), through the fist at (-0.81, 1.85, 0.45), the forearm forward and down from the elbow at
   // (-0.66, 2.03, -0.03), its foot off the ground; the left arm hanging free. Skirt hem at 1.05, knees at 0.55; his
   // cloth cape on its chain (flutter).
-  odin: { kind: 'walk', hip: 1.05, top: 3.41, blend: 0.25, swing: 0.3, arms: [0.43, 2.5, 3.0], armZ: -0.08, armSwing: 0.15, freeSwing: 0.5, props: { lance: 1 }, grip: [-0.806, 1.846, 0.452], grasp: [-0.657, 2.03, -0.03],
+  odin: { kind: 'walk', hip: 1.05, top: 3.41, blend: 0.25, swing: 0.3, arms: [0.43, 2.5, 3.0], armZ: -0.08, armSwing: 0.25, freeSwing: 0.75, props: { lance: 1 }, grip: [-0.806, 1.846, 0.452], grasp: [-0.657, 2.03, -0.03],
+    // Upright, shoulders and elbows moving a little at each step (the user 15/12: « Il ne faut pas qu'il se penche en
+    // avant en marchant. Les épaules et les coudes doivent légèrement bouger lorsqu'il marche. »): the free left arm
+    // (+x) bent at its elbow on a forearm of its own, the spear arm's forearm with it.
+    upright: true, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.62, 2.12, -0.08], hand: [0.79, 1.5, 0.14] },
     hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 10, plant: true, reach: 0.42, knee: 0.55, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
@@ -1316,9 +1324,10 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     lift(hips, r.rest[0], bob + breathe * s.hip * 0.008 * (1 - k));
     ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k + bank * 0.3 * k);
     ease(hips, 'y', s.plant ? 0 : Math.sin(ph) * 0.08 * k); // a hip twist would drag a planted foot
-    ease(hips, 'x', (heavy ? 0.05 : 0.03) * k);
+    const forward = s.upright ? 0 : 1;
+    ease(hips, 'x', (heavy ? 0.05 : 0.03) * k * forward);
     ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
-    ease(torso, 'x', (heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0) + breathe * 0.012 * (1 - k));
+    ease(torso, 'x', ((heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0)) * forward + breathe * 0.012 * (1 - k));
     ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
     if (s.sway && !s.plant && s.kind === 'walk') {
       // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
@@ -1457,6 +1466,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm) + (s.foreRest ?? 0), 0, 0);
       const held = Object.values(s.props ?? {})[0];
       if (held !== undefined) r.elbowFlex = bend(held) * 0.5;
+      // A forearm of its own on the props arm and no hold of the view's to turn it (Odin): it bends there.
+      if (r.grasp && held !== undefined && s.flexGrasp) r.grasp.rotation.set(r.elbowFlex!, 0, 0);
     }
     r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
     return;
