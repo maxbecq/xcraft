@@ -5,11 +5,11 @@
  * in with it, models.ts moduleSeat), the future extension's sign on it in cyan. Drawing only.
  */
 import { BoxGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, SRGBColorSpace } from 'three';
-import { type BuildingDef, DEFS, GRID_HOSTS, MODULES } from '../data';
+import { type BuildingDef, DEFS, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
-import { gridLine, gridLink, gridMarble, moduleLink, moduleSeat } from './models';
+import { gridLine, gridMarble, moduleLink, moduleSeat } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -155,11 +155,9 @@ export class ModulePlaces {
         seat.position.y = 0; // on the ground, whatever the model's own lift
         seat.add(mark(size * 0.9, ext));
         g.add(seat);
-        // Linked to the building from the start, as the module will be (the user 15/12: « Les plates-formes doivent déjà
-        // être reliées au bâtiment principal », then « reliées en marbre »): the module's own link (the Orbe's), or one
-        // for the place alone (the Psycho-assembleur's, its modules standing apart); the Trône's touch its socle already.
-        const hs = (b.def as BuildingDef).size;
-        const link = moduleLink(type) ?? (GRID_HOSTS.includes(b.type) ? null : gridLink(size, hs / 2 - (dx + size / 2), hs / 2 - (dy + size / 2), 1, 0.145));
+        // Linked to the building from the start, as the module will be, by the module's own link (the user 15/12:
+        // « Les plates-formes doivent déjà être reliées au bâtiment principal », then « reliées en marbre »).
+        const link = moduleLink(type);
         if (link) g.add(link);
         this.scene.add(g);
         this.marks.set(key, g);

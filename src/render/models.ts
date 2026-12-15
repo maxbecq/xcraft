@@ -3842,10 +3842,15 @@ function socleReach(host: string): number {
 }
 function gridSeat(g: Group, type: string): void {
   const [host, at] = Object.entries(MODULES).flatMap(([h, list]) => list.filter(([, m]) => m === type).map(([, , a]) => [h, a] as const))[0] ?? [];
-  if (!host || !at || !GRID_HOSTS.includes(host)) return;
+  if (!host || !at) return;
   const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
   // The building's middle seen from the module's, in tiles (x, then y as the world's z).
   const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + ms / 2)];
+  // The Psycho-assembleur's modules, drawn as they are, linked to it in marble too (the user 15/12: « Oui »).
+  if (!GRID_HOSTS.includes(host)) {
+    g.add(gridLink(ms, hx, hz, 1, 0.145));
+    return;
+  }
   const seat = new Group();
   seat.name = 'grid_seat';
   seat.add(...g.children);
@@ -3859,6 +3864,10 @@ function gridSeat(g: Group, type: string): void {
     // Both socles diamonds on the tiles: touching when the middles are their two reaches apart, counted along x then y.
     const d = (reach + (box.max.x - box.min.x) / 2) / 2;
     seat.position.set(hx - Math.sign(hx) * d, 0, hz - Math.sign(hz) * d);
+    // Linked to the socle in marble as round the Orbe (the user 15/12: a thread of sand stayed between them): in the
+    // seat's turned, scaled frame, where the building's middle lies along one of its axes.
+    const [wx, wz, c] = [Math.sign(hx) * d, Math.sign(hz) * d, Math.SQRT1_2];
+    seat.add(gridLink(ms, ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
     return;
   }
   g.add(gridLink(ms, hx, hz, GRID_SCALE));
@@ -3866,7 +3875,7 @@ function gridSeat(g: Group, type: string): void {
 /**
  * A module's slab carried on, its whole width, from its side facing its building in under the building (`hx`, `hz`: the
  * building's middle from the module's, in tiles; `k`: the module's drawn scale); a cyan line along each edge, as round
- * the slab, `top` high. The Orbe's modules' own, and the places of the Psycho-assembleur's (module-places.ts).
+ * the slab, `top` high. Every module's own, and so its place's too (module-places.ts).
  */
 export function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
   const alongX = Math.abs(hx) > Math.abs(hz);
@@ -3902,9 +3911,14 @@ export function moduleSeat(type: string): Matrix4 {
 }
 /** A module's link to its building (gridSeat's `grid_liaison`, the Orbe's), its own geometry; none for the others. */
 export function moduleLink(type: string): Object3D | null {
-  const link = model(type, teamMaterials[0]).getObjectByName('grid_liaison');
-  link?.removeFromParent();
-  return link ?? null;
+  const g = model(type, teamMaterials[0]);
+  const link = g.getObjectByName('grid_liaison');
+  if (!link) return null;
+  // Out of the seat it may sit in (the Trône's), into the model's own frame.
+  g.updateMatrixWorld(true);
+  link.matrixWorld.decompose(link.position, link.quaternion, link.scale);
+  link.removeFromParent();
+  return link;
 }
 /**
  * The Relais de canon orbital's beam to the sky (`fx_rayon`, some 40 high), taken out of its model: measured with it, the
