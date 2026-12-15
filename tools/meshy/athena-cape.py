@@ -161,7 +161,7 @@ for _ in range(6):
     delta = np.where(np.abs(soft) > np.abs(delta), soft, delta)
 delta[:YOKE] = 0
 grid = start + delta
-print("cape points set off the robe", pushed, "after smoothing", push(), flush=True)
+print("cape points set off the robe", pushed, flush=True)  # (v16: no second push, bare, after the smoothing: it creased the cape open at her right hip; the robe is tucked under it below instead)
 
 bm = bmesh.new()
 vs = [[bm.verts.new(grid[r, c]) for c in range(COLS + 1)] for r in range(ROWS + 1)]
@@ -297,6 +297,32 @@ me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", mark)
 robe = np.zeros(len(me.vertices), np.float32); me.attributes["_ROBE"].data.foreach_get("value", robe)
 robe[n_body + n_cape:] = 1
 me.attributes["_ROBE"].data.foreach_set("value", robe)
+# (v16, « petit défaut dans la cape »: below the shoulders the robe came out through it at her hips, between its grid
+# points: the robe tucked forward under it there, a soft dent spread round each such point; the cape not moved)
+Wm = np.array(body.matrix_world); Wi = np.linalg.inv(Wm)
+P_ = np.array([v.co[:] for v in me.vertices]) @ Wm[:3, :3].T + Wm[:3, 3]
+cap_ = mark > 0.5
+ci_ = np.flatnonzero(cap_); ix_ = -np.ones(len(P_), int); ix_[ci_] = np.arange(len(ci_))
+ctree = BVHTree.FromPolygons([Vector(v) for v in P_[ci_]],
+                             [[int(ix_[i]) for i in p.vertices] for p in me.polygons if all(cap_[i] for i in p.vertices)])
+cand = np.flatnonzero(~cap_ & (robe > 0.5) & (P_[:, 2] > ZH) & (P_[:, 2] < 2.3) & (P_[:, 1] > 0.0))
+need = {}
+for i in cand:
+    h = ctree.ray_cast(Vector(P_[i]), Vector((0, -1, 0)), 0.3)  # the cape nearer the body than this point: it is out
+    if h[0] is not None: need[int(i)] = h[3] + 0.035  # (in under its inner face, and a little)
+if need:
+    src_ = np.array(list(need)); dep_ = np.array([need[i] for i in src_])
+    near_ = np.flatnonzero(~cap_ & (robe > 0.5) & (P_[:, 1] > -0.1))
+    dy = np.zeros(len(P_))
+    for i, d in zip(src_, dep_):
+        r = np.linalg.norm(P_[near_] - P_[i], axis=1)
+        dy[near_] = np.maximum(dy[near_], d * np.clip(1 - r / 0.07, 0, 1) ** 2 * (3 - 2 * np.clip(1 - r / 0.07, 0, 1)))
+    mv = np.flatnonzero(dy > 0)
+    for i in mv:
+        q = P_[i] - np.array([0, dy[i], 0])
+        me.vertices[int(i)].co = Vector((Wi[:3, :3] @ q + Wi[:3, 3]))
+    me.update()
+    print("robe tucked under the cape", len(need), "points out, moved", len(mv), "max", round(float(dep_.max()), 3), flush=True)
 print("cape vertices", int(mark.sum()), "of", len(mark), "top", ZT, "hem", ZH, "mid", round(float(mid), 3), flush=True)
 
 bpy.ops.object.select_all(action="SELECT")

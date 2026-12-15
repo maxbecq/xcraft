@@ -152,6 +152,9 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
     bpy.ops.object.select_all(action="DESELECT"); ho.select_set(True); bouc.select_set(True)
     bpy.context.view_layer.objects.active = bouc; bpy.ops.object.join()
     print("shield on the grip", np.round(gp_, 3), "face", np.round(n_, 3), flush=True)
+    def base_img(m_):  # (the image on its base colour: not the first one, its glow's, black)
+        l_ = m_.node_tree.nodes["Principled BSDF"].inputs["Base Color"].links
+        return l_[0].from_node.image if l_ and l_[0].from_node.type == "TEX_IMAGE" else None
     if OPTS.get("poignet"):  # (v13, « une jonction propre entre le brassard et la main ») a wrist of skin from inside
         # the bracer to the fist's base, painted from the fist's nearest skin (its UV, its material)
         pw = json.load(open(OPTS["poignet"])); E_, W0 = np.array(pw["elbow"]), np.array(pw["wrist"])
@@ -166,7 +169,7 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
         src = np.flatnonzero((al_ > 0.05) & (al_ < 0.09) & (rad_ < 0.07))  # (the fist's base: skin)
         RW0 = float(OPTS.get("rpoignet", "0.046"))
         src = np.array([j for j in src if int(j) in vuv])
-        im_ = next(n.image for n in me.materials[vmat[int(src[0])]].node_tree.nodes if n.type == "TEX_IMAGE" and n.image)
+        im_ = base_img(me.materials[vmat[int(src[0])]])
         px_ = np.array(im_.pixels[:]).reshape(im_.size[1], im_.size[0], -1)
         lum = np.array([px_[min(int(vuv[int(j)][1] * im_.size[1]), im_.size[1] - 1) % im_.size[1],
                             min(int(vuv[int(j)][0] * im_.size[0]), im_.size[0] - 1) % im_.size[0], :3].mean() for j in src])
@@ -188,6 +191,46 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
             for l_ in f_.loops: l_[uv_].uv = vuv[J0]  # (one texel of her skin: nearest-vertex UVs striped it across seams)
         bm_.to_mesh(me); bm_.free(); me.update()
         print("wrist sleeve", A0, A1, RW_, "from", len(src), "skin verts", flush=True)
+        # (v16, « faire faire le tour complet du poignet à la bordure du brassard »: Meshy's bracer rim stopped short
+        # round her wrist; a ring of its gold all round at its lower edge)
+        gold = []; uvl = me.uv_layers.active.data  # (anew: the sleeve's to_mesh)
+        for p_ in me.polygons:
+            for li in p_.loop_indices:
+                vi = me.loops[li].vertex_index
+                if vi < len(al_) and -0.12 < al_[vi] < 0.06 and rad_[vi] < 0.12: gold.append((vi, li, p_.material_index))
+        gc = []
+        for vi, li, mi_ in gold:
+            img_ = base_img(me.materials[mi_])
+            if img_ is None: continue
+            gc.append((vi, li, mi_, img_))
+        cache = {}
+        def texel(img_, u, v):
+            if img_.name not in cache: cache[img_.name] = np.array(img_.pixels[:]).reshape(img_.size[1], img_.size[0], -1)
+            a_ = cache[img_.name]; return a_[min(int(v * img_.size[1]), img_.size[1] - 1) % img_.size[1], min(int(u * img_.size[0]), img_.size[0] - 1) % img_.size[0], :3]
+        G_ = [(vi, li, mi_, texel(img_, *uvl[li].uv)) for vi, li, mi_, img_ in gc]
+        G_ = [g for g in G_ if g[3][0] > 0.5 and g[3][1] > 0.45 * g[3][0] and g[3][2] < 0.2 * g[3][0]]  # (gold, not skin: its blue near none)
+        gv = np.array(sorted({g[0] for g in G_}))
+        RIM = float(np.percentile(al_[gv], 97))  # (its lower edge, along the forearm)
+        RR = float(np.median(rad_[gv[al_[gv] > RIM - 0.02]]))
+        gcol = np.array([g[3] for g in G_]); gm_ = np.median(gcol, 0)
+        g0 = G_[int(np.argmin(np.linalg.norm(gcol - gm_, axis=1)))]
+        RT = float(OPTS.get("rbord", "0.007"))  # (its thickness out from the bracer; along the forearm a band LB wide)
+        LB = float(OPTS.get("lbord", "0.016"))
+        bm_ = bmesh.new(); bm_.from_mesh(me); uv_ = bm_.loops.layers.uv.active
+        SEG, RING = 32, 10
+        e1 = np.cross(F_, [0, 0, 1.0]); e1 /= np.linalg.norm(e1); e2 = np.cross(F_, e1)
+        C0 = W0 + F_ * (RIM - float(OPTS.get("reculbord", "0.012")))  # (back over the bracer's own lip, not past it)
+        ring = [[bm_.verts.new(Vector(inv @ Vector(C0 + (RR + 0.003 + RT * math.cos(b)) * (math.cos(a) * e1 + math.sin(a) * e2)
+                                                   + LB * math.sin(b) * F_)))
+                 for b in np.linspace(0, 2 * math.pi, RING, endpoint=False)] for a in np.linspace(0, 2 * math.pi, SEG, endpoint=False)]
+        for i in range(SEG):
+            for j in range(RING):
+                f_ = bm_.faces.new((ring[i][j], ring[(i + 1) % SEG][j], ring[(i + 1) % SEG][(j + 1) % RING], ring[i][(j + 1) % RING]))
+                f_.smooth = True; f_.material_index = g0[2]
+                for l_ in f_.loops: l_[uv_].uv = uvl[g0[1]].uv[:]
+        bmesh.ops.recalc_face_normals(bm_, faces=list({f for r_ in ring for v_ in r_ for f in v_.link_faces}))
+        bm_.normal_update(); bm_.to_mesh(me); bm_.free(); me.update()
+        print("bracer rim ring at", round(RIM, 3), "radius", round(RR, 3), "from", len(gv), "gold verts", np.round(g0[3], 2), flush=True)
 else:
     bouc = place(bouc_f, "bouclier", Matrix.Translation(c) @ Matrix.Rotation(TURN, 4, "Z") @ Matrix.Scale(D, 4))
 if FLEX and not PRISE and "--sans-bouclier" in sys.argv:
