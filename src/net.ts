@@ -314,6 +314,12 @@ export const HOST_LEAVES_MS = 250;
 const OWED_MS = 10_000;
 /** After a win by forfeit, the link is kept this long for the other side's answer (it may have been held up too). */
 const CLAIM_MS = 3000;
+/**
+ * The answer to a forfeit claim (the other side gone already) goes on the channel, our leaving through the introduction
+ * server (PeerJS's LEAVE, farewell): over a relayed channel the LEAVE may come first and close the channel on the
+ * claimant before the answer is read. The link is kept this long, so the answer is out first.
+ */
+const ANSWER_MS = 1000;
 /** A host that pings (every second) yet sent no go-ahead is still there: one silent this long has gone. */
 const HOST_SILENT_MS = 2500;
 
@@ -639,8 +645,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       // waiting as long, that the other may know it was no win either.
       if (status !== 'left' || forfeit) sendOn(conn, bye);
       // A desync must be known on both sides: the link is kept a while, should it have been cut, to say it again. A
-      // forfeit, a moment: the other side may answer it was held up too.
-      const hold = lock.desync !== null && status !== 'left' ? OWED_MS : forfeit && status !== 'left' ? CLAIM_MS : 0;
+      // forfeit, a moment: the other side may answer it was held up too. The answer itself, a moment (ANSWER_MS).
+      const hold = lock.desync !== null && status !== 'left' ? OWED_MS : forfeit ? (status !== 'left' ? CLAIM_MS : ANSWER_MS) : 0;
       if (hold && !owed && !final) {
         owed = bye;
         return void setTimeout(finish, hold);

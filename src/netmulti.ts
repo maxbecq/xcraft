@@ -1176,12 +1176,21 @@ export function openGroupLobby(
   print: string | null = null,
 ): { send: (page: string, m: GroupLobbyMessage) => void; close: () => void; print: Promise<string> } {
   // No Web Crypto (a page not served securely): neither the host's print nor the match's proofs can be made.
+  const NO_CRYPTO = 'Ce navigateur (ou cette adresse non sécurisée) ne permet pas le jeu à plusieurs.';
   if (!globalThis.crypto?.subtle) {
-    setTimeout(() => on.status('error', 'Ce navigateur (ou cette adresse non sécurisée) ne permet pas le jeu à plusieurs.'));
+    setTimeout(() => on.status('error', NO_CRYPTO));
     return { send: () => {}, close: () => {}, print: Promise.resolve('') };
   }
   const lobbyId = `xcraft-glob-${room}`;
-  const identity = host ? hostIdentity(room) : null;
+  // A key pair refused (Web Crypto there, ECDSA not): said, and the room closed, rather than a link never ready.
+  const identity = host
+    ? hostIdentity(room).catch(() => {
+        clearInterval(watch);
+        peer.destroy();
+        on.status('error', NO_CRYPTO);
+        return null;
+      })
+    : null;
   const peer = host ? new Peer(lobbyId) : new Peer();
   const began = performance.now();
   const conns = new Map<string, DataConnection>();
@@ -1218,7 +1227,10 @@ export function openGroupLobby(
     // One message after the other, the signature's check (asynchronous) included.
     let queue = Promise.resolve();
     let waiting = 0;
+    const rate = new Rate();
     c.on('data', (d) => {
+      // A flood: the channel goes (as in the match).
+      if (rate.over(performance.now())) return c.close();
       if (c !== conn || !isRecord(d) || bytes(d) >= MAX_MESSAGE || !groupLobbyOk(d)) return;
       if (++waiting > 64) return c.close();
       queue = queue.then(() => read(d)).catch(() => c.close()).finally(() => waiting--);
@@ -1253,18 +1265,21 @@ export function openGroupLobby(
     c.on('error', gone);
   };
   if (host) {
-    peer.on('open', () => on.status('waiting'));
+    peer.on('open', () => !peer.destroyed && on.status('waiting'));
     peer.on('connection', (c) => {
       let page = '';
       /** Its hello was read (one a channel: each costs a signature). */
       let greeted = false;
       const lapse = setTimeout(() => !page && c.close(), 8000);
+      const rate = new Rate();
       c.on('data', (d) => {
+        if (rate.over(performance.now())) return c.close();
         if (!isRecord(d) || bytes(d) >= MAX_MESSAGE || !groupLobbyOk(d)) return;
         if (page) return on.message(page, d);
         if (greeted || !('hi' in d)) return;
         greeted = true;
         void identity!.then(async (id) => {
+          if (!id) return;
           // Our build, and our signature of its challenge (a guest come by the link checks it against the link's print).
           const sig = d.n ? await id.sign(d.n, c.peer) : undefined;
           if (!c.open) return;
@@ -1302,7 +1317,7 @@ export function openGroupLobby(
   return {
     send: (page, m) => sendOn(host ? (conns.get(page) ?? null) : conn, m),
     /** The host's print, for its invitation link ('' on a guest's page). */
-    print: identity ? identity.then((id) => id.print) : Promise.resolve(''),
+    print: identity ? identity.then((id) => id?.print ?? '') : Promise.resolve(''),
     close: () => {
       clearInterval(watch);
       peer.destroy();
