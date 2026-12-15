@@ -78,7 +78,10 @@ FOLDS = 5
 mid = 0.0
 OUT, LIN = 440, 448
 CLASP = W - 64
-P = VO[~hair & (VO[:, 2] < NECK) & ~(fore & (VO[:, 0] < 0))]
+# (Frigg : les épaulières laissées hors du corps qu'elle épouse : elle passe dessous, comme sur la planche A3 ; posée
+# par-dessus, ses coins se dressaient en panneaux plats au-dessus des épaules, « la cape tombe mal sur les épaules »)
+PAUL = (np.abs(VO[:, 0]) > float(opt("epaulieres") or 0.3)) & (VO[:, 2] > 2.92)
+P = VO[~hair & ~PAUL & (VO[:, 2] < NECK) & ~(fore & (VO[:, 0] < 0))]
 pth = np.degrees(np.arctan2(P[:, 0], P[:, 1] - CY)); pr = np.hypot(P[:, 0], P[:, 1] - CY)
 TH = np.arange(-140, 141, 2.0); ZB = np.arange(0.0, NECK + 0.05, 0.05)
 hull = np.zeros((len(TH), len(ZB)))
@@ -87,6 +90,13 @@ for dt in (-2, -1, 0, 1, 2):  # (each point over a few degrees: none slips betwe
     np.maximum.at(hull, (np.clip(ti + dt, 0, len(TH) - 1), zi), pr)
 over = np.maximum.accumulate(hull[:, ::-1], axis=1)[:, ::-1]  # the furthest out of all above, from above
 top = np.array([ZB[np.flatnonzero(hull[i] > 0)].max() if (hull[i] > 0).any() else NECK for i in range(len(TH))])
+# (Frigg : sous les épaulières, son bord monte jusqu'à un peu sous leur dessus, caché par elles ; à la hauteur du
+# corps sans elles, il laissait le haut du dos nu à côté d'elles)
+Q = VO[PAUL & ~hair & (VO[:, 2] < NECK + 0.1)]
+qt = np.full(len(TH), -9.0)
+for dt in (-2, -1, 0, 1, 2):
+    np.maximum.at(qt, np.clip(np.rint((np.degrees(np.arctan2(Q[:, 0], Q[:, 1] - CY)) + 140) / 2).astype(int) + dt, 0, len(TH) - 1), Q[:, 2])
+top = np.maximum(top, qt - 0.12)
 lookup = lambda th, zz: np.interp(zz, ZB, over[int(np.clip(round((th + 140) / 2), 0, len(TH) - 1))])
 # its top edge: the shoulders' top, or just under the locks it would run into (those lying within its layer: the
 # bulk of the hair stands further out and lies over it; counting every lock, it left the tunic bare by the hair)
