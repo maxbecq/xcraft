@@ -10,10 +10,16 @@ round its joint so the skin bends instead of tearing:
   rod stands upright, thumb on top;
 - the left elbow a little bent (ELBOW_L), the hand open by his thigh.
 Writes out.glb and out.json: the grip's middle, its axis and the rod's radius, where apollonb-assemble.py puts the bow.
-Usage: Blender -b --factory-startup -P apollonb-pose.py -- in.glb out.glb"""
+Usage: Blender -b --factory-startup -P apollonb-pose.py -- in.glb out.glb [--godfist]
+  --godfist: the right hand left as it is, only the arm posed; out.json then gives godfist.py its elbow, wrist (just
+  inside the bracer's end) and hand length, and the common fist is set on after (godfist.py, --axis=0,0,1)."""
 import sys, json, math, bpy, numpy as np
 
-src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+src, dst = ARGS[:2]
+# --godfist: the right hand left as Meshy made it (godfist.py cuts it off at the bracer's end and sets the gods'
+# common fist there, the user 15/12: « A refaire avec le poing validé »); only the arm posed, its marks written out
+GODFIST = "--godfist" in ARGS
 ARM_DOWN = 10.0  # degrees off the vertical, both arms
 ELBOW_R, ELBOW_L = 78.0, 14.0  # the elbows' bend, forward
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -64,7 +70,7 @@ for side, s in (("right", -1), ("left", 1)):
     print(side, "shoulder", np.round(S, 3).tolist(), "tip", np.round(tip, 3).tolist(), "length", round(L, 3),
           "off vertical", round(math.degrees(math.acos(-d[2])), 1), flush=True)
     track = np.zeros((0, 3))
-    if s < 0:
+    if s < 0 and not GODFIST:
         # 0. the fist, closed in the A pose, before the arm moves (the user on v8, 15/12: « il faut que l'arc soit dans
         # la paume, les quatre doigts repliés, le pouce en pince en opposition. S'inspirer d'Odin ou de Seth »), Seth's
         # way (sethouas-grip.mjs). The hand's frame: dh its length (the bracer's end, the wrist, to the fingertips), Nh
@@ -176,7 +182,15 @@ for side, s in (("right", -1), ("left", 1)):
     if len(track): track = rot(track, E, kb, np.full(3, bend), np.ones(3))
     Wr = rot(Wr[None], E, kb, np.array([bend]), np.array([1.0]))[0]
     tip = rot(tip[None], E, kb, np.array([bend]), np.array([1.0]))[0]
-    if s < 0:
+    if s < 0 and GODFIST:
+        # the bracer's end along the forearm (the wrist, where the common fist goes), the hand's length past it
+        f = (Wr - E) / np.linalg.norm(Wr - E)
+        Wb = E + f * float(np.percentile((P[BR] - E) @ f, 99))
+        hand = float((tip - Wb) @ f)
+        Wb = Wb - f * 0.05  # (the fist's cuff into the bracer: seen from above, no gap between them)
+        out = {"elbow": E.tolist(), "wrist": Wb.tolist(), "hand": hand, "radius": 0.03}
+        print("godfist marks", {k: np.round(v, 3).tolist() for k, v in out.items()}, flush=True)
+    if s < 0 and not GODFIST:
         # 3. the forearm turned about its length (from the elbow to the wrist) until the rod stands upright, the
         # thumb on top: the bow held upright at rest
         f = (Wr - E) / np.linalg.norm(Wr - E)
@@ -195,7 +209,8 @@ for side, s in (("right", -1), ("left", 1)):
             track = rot(track, Wr, kw, np.full(3, aw), np.ones(3))
             ax_ = (track[1] - track[0]) / np.linalg.norm(track[1] - track[0])
             print("wrist bent", round(math.degrees(aw), 1), flush=True)
-        out = {"grip": track[0].tolist(), "axis": ax_.tolist(), "forward": ((track[2] - track[0])).tolist(), "radius": RM}
+        out = {"grip": track[0].tolist(), "axis": ax_.tolist(), "forward": ((track[2] - track[0])).tolist(), "radius": RM,
+               "elbow": E.tolist(), "wrist": Wr.tolist(), "hand": float(HLh)}  # (for godfist.py, the common fist)
         print("forearm turned", round(math.degrees(phi_t), 1), "rod", np.round(ax_, 3).tolist(), "grip", np.round(track[0], 3).tolist(), flush=True)
     V[A] = P
 

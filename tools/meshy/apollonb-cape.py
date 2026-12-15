@@ -44,7 +44,13 @@ nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
 for o in parts:
     uv = o.data.uv_layers.active.data
     a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
-    a[:, 1] = BAND / NH + a[:, 1] * S
+    # only the corners on the atlas's own material: the key's strip and the common fist have images of their own
+    mi = np.empty(len(o.data.polygons), np.int64); o.data.polygons.foreach_get("material_index", mi)
+    on = np.array([o.data.materials[i] == mat if i < len(o.data.materials) else False for i in range(max(mi.max() + 1, 1))])
+    ls = np.empty(len(o.data.polygons), np.int64); o.data.polygons.foreach_get("loop_start", ls)
+    lt = np.empty(len(o.data.polygons), np.int64); o.data.polygons.foreach_get("loop_total", lt)
+    sel = np.repeat(on[mi], lt)
+    a[sel, 1] = BAND / NH + a[sel, 1] * S
     uv.foreach_set("uv", a.ravel())
 
 # --- the cape made to measure (the vigie 15/12 on v2: « la cape est trop derrière lui alors que sur l'image en deux
