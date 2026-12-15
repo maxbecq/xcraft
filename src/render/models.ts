@@ -3847,6 +3847,10 @@ function placeholder(type: string, team: Material): Group {
 const SOCLE = new Map<string, number>();
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
+/** How far (tiles, on each axis) a Portail's modules are drawn in from their places towards it (gridSeat), set on images. */
+const PORTAIL_PULL = 0.8;
+/** How far a module is drawn off its tiles' middle (x, z in tiles), once its model is in: its selection ring follows (units.ts). */
+export const SEAT_SHIFT = new Map<string, [number, number]>();
 /** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
 function socleReach(host: string): number {
   const known = SOCLE.get(host);
@@ -3888,6 +3892,19 @@ function gridSeat(g: Group, type: string): void {
     // seat's turned, scaled frame, where the building's middle lies along one of its axes.
     const [wx, wz, c] = [Math.sign(hx) * d, Math.sign(hz) * d, Math.SQRT1_2];
     seat.add(gridLink(ms, ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
+    return;
+  }
+  if (host === 'portail') {
+    // Pulled in along its diagonal (the user 15/12: « trop loin du portail, il faut les rapprocher »), drawing only: its
+    // places stay 3, 7 and 9 of the grid.
+    const d = PORTAIL_PULL;
+    const [sx, sz] = [Math.sign(hx) * d, Math.sign(hz) * d];
+    seat.position.set(sx, 0, sz);
+    SEAT_SHIFT.set(type, [sx, sz]);
+    const link = gridLink(ms, hx - sx, hz - sz, k);
+    link.position.x += sx;
+    link.position.z += sz;
+    g.add(link);
     return;
   }
   g.add(gridLink(ms, hx, hz, k));

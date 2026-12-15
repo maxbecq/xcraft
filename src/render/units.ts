@@ -25,7 +25,7 @@ import { type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, SEAT_SHIFT } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { vineGeometry, vineGrow } from './vine';
 import { liftCape } from './cape';
@@ -3576,7 +3576,7 @@ export class EntityRenderer {
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
         // strike, a flyer's inertia (QA 0.9.225, low 1).
         const [ox, oz] = this.shift(e.id);
-        const [kx, kz] = RING_OFFSET[e.type] ?? [0, 0];
+        const [kx, kz] = RING_OFFSET[e.type] ?? SEAT_SHIFT.get(e.type) ?? [0, 0];
         v.ring.position.x = ox + kx;
         v.ring.position.z = oz + kz;
         if (air) {
