@@ -403,6 +403,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
   // (tools/meshy/odincape.py --echelle=0.853; xcraft-revues/dieux/odin-3d-1512), rigged in game (godrig.ts RIGS.odin)
   'odin',
+  // Athéna B3 v18 of 16/12 as Thor: Meshy t2.5 body painted matte, her face repainted, crest, spear and shield made
+  // apart and set on her (tools/meshy/athena-*.py; xcraft-revues/dieux/athena/3d-1512), her cloth cape in the team
+  // colour, at the old Athéna's height (athena-jeu.py), rigged in game (godrig.ts RIGS.athena)
+  'athena',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -579,7 +583,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -2608,6 +2612,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
             if (type === 'odin' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => capeTeam(m, 2040 / 2560));
+            // Athéna's the same: her cape's band the atlas's last 512 rows (tools/meshy/athena-cape.py), her robe's blue her own.
+            if (type === 'athena' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => capeTeam(m, 2048 / 2560));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
               // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
               o.geometry.computeBoundingBox();

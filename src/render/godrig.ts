@@ -278,7 +278,17 @@ export const RIGS: Record<string, RigSpec> = {
   // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
   // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
-  athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
+  // Athéna B3 v18 of 16/12 (the user: « Athena validée »), made as Thor (tools/meshy/athena-*.py, athena-jeu.py at the
+  // old Athéna's height, 3.588 to her crest): her long robe to the ground, her cloth cape on its chain (flutter); the
+  // spear a part of its own, whole on arm 1 (her right hand, -x), through the fist at (-0.69, 2.05, 0.36), the forearm
+  // forward from the elbow at (-0.51, 2.24, 0); the shield a part of its own on her left forearm (arm 0's `fore`), its
+  // fist at (0.66, 2.03, 0.3), the forearm bent forward from the elbow at (0.47, 2.29, -0.05). Her walk her own, from
+  // Odin's validated one (the user 15/12: « Ne généralise pas la marche »): upright, shoulders and elbows moving a
+  // little at each step, a long stride at a slow pace, feet planted, a halt that steps in.
+  athena: { kind: 'walk', hip: 1.3, top: 3.588, blend: 0.45, swing: 0.3, arms: [0.35, 2.68, 3.1], armSwing: 0.25, freeSwing: 0.6, props: { lance: 1, bouclier: 0 },
+    grip: [-0.688, 2.048, 0.355], grasp: [-0.506, 2.241, 0], upright: true, swingBack: 0.4, elbowSwing: 0.25, flexGrasp: true,
+    fore: { arm: 0, elbow: [0.465, 2.293, -0.052], hand: [0.663, 2.027, 0.3] }, hands: [[1, -0.688, 2.048, 0.355, 0.15], [0, 0.663, 2.027, 0.3, 0.15]],
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -771,7 +781,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
       skinIndex.fill(0);
       skinWeight.fill(0);
       // The haft carries the held prop (the first) alone: the Walkyrie's arm, a prop too, stays on its arm.
-      const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : arms[prop[1]];
+      // A prop on the arm with the `fore` bone rides that forearm (Athéna's shield on her bent left forearm, 16/12).
+      const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : fore && spec.fore!.arm === prop[1] ? fore : arms[prop[1]];
       for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(bone), 255];
     }
     const tri = g.getIndex();
