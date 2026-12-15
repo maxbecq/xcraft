@@ -12,7 +12,7 @@ Two gold clasps hold it at the shoulders; its inside a lining of its own (`--dou
 none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width along the cape from the collar to the
 hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
 Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
-[--doublure=0.7,0.5,0.15] [--dos=0.4]"""
+[--doublure=0.7,0.5,0.15] [--dos=0.4] [--haut=3.05]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst = args[:2]
@@ -47,6 +47,7 @@ nbase, B = taller(base, [0.05, 0.1, 0.5, 1])
 nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
 for o in parts:
     if o.data.materials and o.data.materials[0].name == "marteau": continue  # (thorarmure.py: on an image of its own)
+    if o.name.startswith("lance"): continue  # (odinarmure.py: Gungnir on images of its own)
     uv = o.data.uv_layers.active.data
     a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
     a[:, 1] = BAND / NH + a[:, 1] * S
@@ -58,7 +59,7 @@ V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.resh
 arm = np.zeros(len(V), np.float32)
 if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
 torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > 0.45) & (V[:, 2] > 1.6) & (V[:, 2] < 3.1))]
-ZT, ZH = 3.22, 0.34  # from the collar to a hand above the ground
+ZT, ZH = float(opt("haut") or 3.22), 0.34  # from the collar to a hand above the ground (--haut: Odin's collar, lower)
 DROP = 0.16  # its top edge falling from the collar over the shoulders
 ROWS, COLS = 30, 44
 FOLDS = 3.5
@@ -104,7 +105,7 @@ for r in range(ROWS + 1):
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
 # starting behind them left their tops bare), resting on them; at the neck it stays at its back.
 YOKE = 4
-lid = torso[torso[:, 2] < 3.36]
+lid = torso[torso[:, 2] < ZT + 0.14]  # (3.36 for Thor)
 
 
 def surface(x, y):  # the body's top there

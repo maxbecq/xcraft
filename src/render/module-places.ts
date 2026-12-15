@@ -9,7 +9,7 @@ import { type BuildingDef, DEFS, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
-import { gridLine, gridMarble, moduleLink, moduleSeat } from './models';
+import { gridLine, gridMarble, moduleLink, moduleSeat, templates } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -143,7 +143,8 @@ export class ModulePlaces {
       for (const [ext, type, [dx, dy]] of mods) {
         // Raised or rising, or its place shut (a rock, an older building: the extension would be refused).
         if (world.moduleOf(b, ext) || !world.moduleRoom(b, ext)) continue;
-        const key = `${b.id}|${type}`;
+        // Laid out again once the module's model is in: until then its seat and link are the placeholder's.
+        const key = `${b.id}|${type}|${templates.has(type)}`;
         live.add(key);
         if (this.marks.has(key)) continue;
         const size = (DEFS[type] as BuildingDef).size;

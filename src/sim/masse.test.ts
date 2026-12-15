@@ -36,7 +36,8 @@ describe('mass: no foe pushes a god or an uprooted building back (point 355)', (
     }
   });
 
-  it('an ally walking through a god still pushes it aside as before', () => {
-    expect(melee(0, 'thor', 0).moved).toBeGreaterThan(0.2);
+  // Point 367 (Q16): allies walking past an idle god go round him, room enough on either side.
+  it('allies walking past an idle god go round him, never pushing him', () => {
+    expect(melee(0, 'thor', 0).moved).toBe(0);
   });
 });

@@ -520,6 +520,12 @@ describe('the selection study of 05/12 (R1, R4, R6)', () => {
     expect(input.orderTarget(100, 100, true)).toBe(nain);
   });
 
+  it('Alt + a spell or attack aimed on the god: it goes to the unit at his feet, as an order with Alt (point 189 b)', () => {
+    const input = zones({ rayHits: () => [] });
+    expect(input.aimTargetAt(100, 100)).toBe(thor);
+    expect(input.aimTargetAt(100, 100, true)).toBe(nain);
+  });
+
   it('the hover looks round the cursor once for both its picks, with the same result', () => {
     let looks = 0;
     const input = zones({
