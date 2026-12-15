@@ -185,12 +185,40 @@ KEY = np.array([[c == "#" for c in row] for row in (
     "########", "........", "#######.", "#.....#.", "#.###.#.", "#.#.#.#.", "#.#...#.", "#.#####.", "#.......", "########")], np.float32)
 kz = Z[key]; zlo, zhi = np.percentile(kz, 1), np.percentile(kz, 99); bh = zhi - zlo
 skin_src = K["warm"] & (box(key, 10) == 0)
-band = used & ~sun & ~eyes & (Z > zlo - 0.12 * bh) & (Z < zhi + 0.12 * bh) & (np.abs(X) < 0.62) & ~(skin_src & (Z < zlo))  # (within the rules every texel: Meshy's orange glow strokes there read as skin)
-R = float(np.median(np.hypot(X[band], Y[band])))
-ntile = max(8, int(round(2 * np.pi * R / (0.8 * bh))))
 th = np.arctan2(X, -Y)  # 0 at his front
-fu = ((th / (2 * np.pi) + 0.5) * ntile + 0.5) % 1 * 8  # (a tile centred on his front)
-fv = np.clip((zhi - Z) / bh, 0, 0.9999) * 10
+# The band follows the hem (the user on v6, 15/12: « ça ne suit pas la courbe de la jupe »; a level band between two
+# heights cut across it where the hem dips and rises): the skirt's lowest edge read angle by angle off its own texels
+# (its reds and Meshy's key, never his skin), eased round him, and the key laid at a height above it.
+NB = 90
+skirt = used & ~sun & ~eyes & (K["red"] | (box(key, 10) > 0)) & ~skin_src & (np.abs(X) < 0.62) & (Z > zlo - 0.4) & (Z < zhi + 0.1)
+bi = (((th[skirt] / (2 * np.pi) + 0.5) * NB).astype(int)) % NB
+zs = Z[skirt]
+hem_b = np.array([np.percentile(zs[bi == k], 1.5) if (bi == k).sum() > 50 else np.nan for k in range(NB)])
+ok_ = ~np.isnan(hem_b)
+hem_b = np.interp(np.arange(NB), np.flatnonzero(ok_), hem_b[ok_], period=NB)
+for _ in range(4): hem_b = (np.roll(hem_b, 1) + 2 * hem_b + np.roll(hem_b, -1)) / 4
+tf = (np.nan_to_num(th) / (2 * np.pi) + 0.5) * NB - 0.5
+k0 = np.floor(tf).astype(int); t_ = tf - k0
+hem_at = hem_b[k0 % NB] * (1 - t_) + hem_b[(k0 + 1) % NB] * t_
+print("hem round him", np.round(hem_b[::9], 3).tolist(), flush=True)
+MARGIN = 0.12 * bh  # the red below the lower rule, as on the board
+Zr = Z - hem_at
+band = used & ~sun & ~eyes & (Zr > -0.02) & (Zr < MARGIN + bh * 1.12) & (np.abs(X) < 0.62) & ~(skin_src & (Zr < MARGIN))
+# along it the tiles spaced by the hem's own length (it is wider at his sides than at his front: spaced by the angle
+# they came out narrow on his front and back, wide at his sides): its radius angle by angle, the length run round
+rad_ = np.hypot(X[band], Y[band]); bb_ = (((th[band] / (2 * np.pi) + 0.5) * NB).astype(int)) % NB
+R_b = np.array([np.median(rad_[bb_ == k]) if (bb_ == k).sum() > 50 else np.nan for k in range(NB)])
+ok_ = ~np.isnan(R_b); R_b = np.interp(np.arange(NB), np.flatnonzero(ok_), R_b[ok_], period=NB)
+for _ in range(4): R_b = (np.roll(R_b, 1) + 2 * R_b + np.roll(R_b, -1)) / 4
+dth = 2 * np.pi / NB
+seg = np.sqrt(R_b ** 2 + ((np.roll(R_b, -1) - R_b) / dth) ** 2) * dth  # (bin k to k+1)
+cum = np.r_[0, np.cumsum(seg)]; L_ = cum[-1]
+ntile = max(8, int(round(L_ / (0.8 * bh))))
+s_at = cum[k0 % NB] + seg[k0 % NB] * t_  # the length from his back's middle (bin 0 at -pi)
+s_front = np.interp(NB / 2 - 0.5, np.arange(NB + 1), cum)
+R = L_ / (2 * np.pi)
+fu = (((s_at - s_front) / L_ * ntile + 0.5) % 1) * 8  # (a tile centred on his front)
+fv = np.clip((MARGIN + bh - Zr) / bh, 0, 0.9999) * 10
 def key_at(fu, fv):  # the tile's cells read bilinearly, then sharpened: clean edges a texel or two wide
     u0 = np.floor(fu - 0.5); v0 = np.floor(fv - 0.5); tu = fu - 0.5 - u0; tv = fv - 0.5 - v0
     g = lambda u, v: KEY[np.clip(v, 0, 9).astype(int), (u.astype(int)) % 8]
@@ -198,13 +226,14 @@ def key_at(fu, fv):  # the tile's cells read bilinearly, then sharpened: clean e
     return np.clip((a - 0.5) * 3 + 0.5, 0, 1)
 kv = np.zeros((h, w), np.float32)
 kv[band] = key_at(fu[band], fv[band])
-inside = band & (Z >= zlo) & (Z <= zhi)
+inside = band & (Zr >= MARGIN) & (Zr <= MARGIN + bh)
 kv[band & ~inside] = 0
+zlo, zhi = float(hem_b.min()), float(hem_b.max())  # (for the print below: the hem's range)
 line = np.array([1.0, 0.82, 0.3]); red = np.array([0.42, 0.1, 0.05])
 rgb[band] = red * (1 - kv[band, None]) + line * kv[band, None]
 key = band & (kv > 0.5)
 glow = key | sun | eyes
-print("key redrawn:", ntile, "tiles round", round(R, 3), "between", round(float(zlo), 3), round(float(zhi), 3), "texels", int(band.sum()), flush=True)
+print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
 # The neck's skin evened out (« les veines du cou sont beaucoup trop marquées »): the rank mapping above stretches its
 # faint tendons to the board's whole range of skin; there each texel is drawn most of the way to its neighbourhood's
 # mean, fading in and out over the neck's height.
