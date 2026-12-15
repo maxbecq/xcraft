@@ -122,10 +122,13 @@ if "--dome" in sys.argv:
 
 # ------------------------------------------------------------------ the face made symmetric (Meshy v3 hollowed her left
 # mouth corner): its right half (-x), from the chin to under the mask, mirrored onto the left, paint included
-OPT_SMOOTH = next((k.split("=")[1] for k in sys.argv if k.startswith("--smooth=")), "6")
+OPT_SMOOTH = next((k.split("=")[1] for k in sys.argv if k.startswith("--smooth=")), "2")
+OPT_LIPS = next((k.split("=")[1] for k in sys.argv if k.startswith("--lips=")), "8")
 if "--sym-face" in sys.argv:
     fz0, fz1 = 2.8, 3.1
     nose = co[(co[:, 2] > 2.96) & (co[:, 2] < 3.06) & (np.abs(co[:, 0]) < 0.08)]
+    # (the plane through her nose tip: midway between her eyes, 1 cm to her right, the mirrored mouth came out narrow and
+    # the chin pointed, Meshy's face being askew)
     nx = nose[np.argmin(nose[:, 1]), 0]
     print("nose x", round(nx, 4), flush=True)
     vcf = vcols()
@@ -153,7 +156,47 @@ if "--sym-face" in sys.argv:
     inner = [v for v in bm.verts if 2.83 < v.co.z < 3.0 and abs(v.co.x - nx) < 0.09 and v.co.y < nose[:, 1].min() + 0.08]
     for _ in range(int(OPT_SMOOTH)):
         bmesh.ops.smooth_vert(bm, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.verts.index_update()
+    # the lips' pout (Meshy's) calmed, and the neck's veins (the user, 15/12): smoothed further, their paint blurred
+    ntip = nose[np.argmin(nose[:, 1])]
+    lips = [v for v in bm.verts if abs(v.co.x - nx) < 0.05 and ntip[2] - 0.09 < v.co.z < ntip[2] - 0.025 and v.co.y < ntip[1] + 0.07]
+    neck = [v for v in bm.verts if abs(v.co.x - nx) < 0.08 and 2.64 < v.co.z < 2.83 and v.co.y < ntip[1] + 0.16]
+    # (smoothing kept them parted, an open ring: they are laid on the face's surface round them, a quadric fitted to it)
+    z_lo, z_hi = ntip[2] - 0.09, ntip[2] - 0.025
+    ring = np.array([tuple(v.co) for v in bm.verts if abs(v.co.x - nx) < 0.08 and z_lo - 0.04 < v.co.z < z_hi + 0.03
+                     and v.co.y < ntip[1] + 0.09 and not (abs(v.co.x - nx) < 0.05 and z_lo < v.co.z < z_hi)])
+    if len(ring) > 12:
+        A_ = lambda q: np.stack([np.ones(len(q)), q[:, 0] - nx, q[:, 2], (q[:, 0] - nx) ** 2, q[:, 2] ** 2, (q[:, 0] - nx) * q[:, 2]], 1)
+        cf = np.linalg.lstsq(A_(ring), ring[:, 1], rcond=None)[0]
+        for v in lips:
+            q = np.array([tuple(v.co)])
+            ys = (A_(q) @ cf)[0] - 0.004  # (a hint of the lips standing out)
+            t = min(1.0, (0.05 - abs(v.co.x - nx)) / 0.015, (v.co.z - z_lo) / 0.012, (z_hi - v.co.z) / 0.012)
+            v.co.y = v.co.y + (ys - v.co.y) * max(0.0, t)
+    for _ in range(int(OPT_LIPS)):
+        bmesh.ops.smooth_vert(bm, verts=lips, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=neck, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    soft = [(set(v.index for v in lips), int(OPT_LIPS) // 2), (set(v.index for v in neck), 4)]
     bm.to_mesh(me); bm.free(); me.update()
+    uvl = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uvl); uvl = uvl.reshape(-1, 2)
+    vil = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", vil)
+    for vs, passes in soft:
+        if not vs: continue
+        lu = uvl[np.isin(vil, list(vs))]
+        # (their loops' texels scattered over several islands of the atlas: blurred window by window round each one)
+        cen = {(int(u * W) // 4 * 4, int(v * H) // 4 * 4) for u, v in lu}
+        R = 6
+        # (blurred, the dark line spread into a ring: instead its dark texels lifted towards the window's own skin)
+        for cx_, cy_ in cen:
+            xa, xb, ya, yb = max(cx_ - R, 0), min(cx_ + R + 4, W), max(cy_ - R, 0), min(cy_ + R + 4, H)
+            blk = px[ya:yb, xa:xb, :3]
+            lum = blk.sum(2)
+            med = np.median(blk.reshape(-1, 3), 0)
+            dark = lum < 0.8 * med.sum()
+            blk[dark] = blk[dark] * 0.25 + med * 0.75
+        print("softened", len(vs), "vertices,", len(cen), "texel windows", flush=True)
+    base.pixels.foreach_set(px.ravel()); base.update()
     print("head mirrored above", ZC, "seam vertices", len(seam), flush=True)
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
 
@@ -260,7 +303,15 @@ grid = [g_[:3] + (max(g_[3] - 0.03, z_h - 0.12 - 0.6 * max(0.0, g_[1] - 0.2)),) 
 OPT = {k[2:].split("=")[0]: k.split("=", 1)[1] for k in sys.argv if k.startswith("--") and "=" in k}
 if "crest-json" in OPT:  # the profile's crest, model frame, for Sculta (athena-cimier.sculta): its top and foot per column
     import json
-    json.dump({"cols": [(round(g_[1], 4), round(g_[2], 4), round(g_[3], 4)) for g_ in grid], "x_mid": round(x_mid, 4),
+    # its foot: the board's lowest red in the column (the fan's broad end down the hair, its front sloping back over the
+    # visor); run down into the helmet only where that is near its dome (v4: an arc everywhere, it ended in a point)
+    feet = []
+    for g_ in grid:
+        rr = np.where(pred[:, g_[0]])[0]
+        zr = pz(rr.max())
+        d = dome(g_[1])
+        feet.append(round(d - 0.03, 4) if d is not None and zr - d < 0.1 else round(zr, 4))
+    json.dump({"cols": [(round(g_[1], 4), round(g_[2], 4), f_) for g_, f_ in zip(grid, feet)], "x_mid": round(x_mid, 4),
                "wmax": round(WMAX, 4)}, open(OPT["crest-json"], "w"))
 verts, uvs, faces = [], [], []
 idx = {}
@@ -334,6 +385,19 @@ cme.validate(); cme.update()
 cob = bpy.data.objects.new("cimier", cme); bpy.context.scene.collection.objects.link(cob)
 print("crest: columns", len(sec), "verts", len(verts), "y", round(min(v[1] for v in verts), 3), round(max(v[1] for v in verts), 3),
       "x", round(min(v[0] for v in verts), 3), round(max(v[0] for v in verts), 3), flush=True)
+
+if "overlay" in OPT:  # the model's profile laid over the board's (body green, crest yellow), to judge the crest by eye
+    ov = P.copy()
+    def dots(cv_, col_):
+        cc = np.round(px_nose - (cv_[:, 1] - y_nose) / SP).astype(int); rr = np.round(pb - cv_[:, 2] / SP).astype(int)
+        ok = (cc >= 0) & (cc < ov.shape[1]) & (rr >= 0) & (rr < ov.shape[0])
+        ov[rr[ok], cc[ok]] = col_
+    dots(co, (0.1, 0.9, 0.2))
+    cvv = np.empty(len(cme.vertices) * 3); cme.vertices.foreach_get("co", cvv); cvv = cvv.reshape(-1, 3)
+    print("overlay crest", len(cvv), np.round(cvv.min(0), 3), np.round(cvv.max(0), 3), flush=True); dots(cvv, (1.0, 0.9, 0.0))
+    oi = bpy.data.images.new("overlay", ov.shape[1], ov.shape[0])
+    oi.pixels.foreach_set(np.concatenate([ov[::-1], np.ones(ov.shape[:2] + (1,), np.float32)], 2).ravel())
+    oi.filepath_raw = OPT["overlay"]; oi.file_format = "PNG"; oi.save()
 
 # ------------------------------------------------------------------ matte, painted, the cyan its only light
 for n in list(nt.nodes):
