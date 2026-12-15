@@ -9,7 +9,10 @@ son articulation (épaule, coude, poignet), comme odinarmure.py plie l'avant-bra
 - le poignet cassé vers le haut de WRIST degrés.
 Le bâton passe par le creux de la main, perpendiculaire à l'axe de la main, la pointe penchée vers l'avant : sa prise
 (point et direction) est écrite à côté de la sortie (.json), frigg-assemble.py la lit.
-Usage : Blender -b --factory-startup -P frigg-pose.py -- corps.glb corps-pose.glb [--flex=75] [--haut=12] [--poignet=15]"""
+v5 (tirage Meshy 7.1) : la main de Meshy gardée, tournée pour que le bâton passe en travers de la paume, ses doigts
+enroulés autour de lui et le pouce en sens inverse (le poing modélisé de la v4 est retiré).
+Usage : Blender -b --factory-startup -P frigg-pose.py -- corps.glb corps-pose.glb [--flex=75] [--haut=12] [--poignet=15]
+  v5 : --epaule=-0.42,0.05,3.22 --coude=-0.49,-0.06,2.72 --poignet-pos=-0.67,-0.22,2.26 --zmin=1.85 --serre=5.0"""
 import sys, json, bpy, numpy as np
 from mathutils import Vector, Matrix
 
@@ -17,23 +20,29 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 src, dst = ARGS[:2]
 opt = lambda k, d: float(next((a.split("=", 1)[1] for a in ARGS if a.startswith(f"--{k}=")), d))
 FLEX, UPPER, WRIST = opt("flex", 75), opt("haut", 12), opt("poignet", 15)
+vec = lambda k, d: np.array([float(t) for t in next((a.split("=", 1)[1] for a in ARGS if a.startswith(f"--{k}=")), d).split(",")])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 body = bpy.data.objects["corps"]; me = body.data
 V = np.array([v.co[:] for v in me.vertices])
 
-# shortcut: articulations lues sur ce tirage Meshy (TOP 4) par coupes horizontales ; à remesurer pour un autre tirage
-SH = np.array([-0.46, 0.01, 3.22])  # l'épaule
-EL = np.array([-0.55, -0.02, 2.50])  # le coude
-WR = np.array([-0.62, -0.10, 2.12])  # le poignet (au-dessus de la manchette)
+# shortcut: articulations lues à l'image sur chaque tirage Meshy (TOP 4) ; défauts : tirage t2.5 (v1-v4), --epaule etc. pour un autre
+SH = vec("epaule", "-0.46,0.01,3.22")  # l'épaule
+EL = vec("coude", "-0.55,-0.02,2.50")  # le coude
+WR = vec("poignet-pos", "-0.62,-0.10,2.12")  # le poignet (au-dessus de la manchette)
+ZMIN = opt("zmin", 1.76)  # le bout des doigts
 
 # le bras : sous le coude, tout ce qui est au-delà de x -0.44 (un vide le sépare de la robe) ; au-dessus, à moins de
 # 0.1 de l'axe épaule-coude et hors du buste (pas de croissance sur les arêtes : la manchette est une pièce à part)
 def seg_dist(P, a, b):
     d = b - a; t = np.clip(((P - a) @ d) / (d @ d), 0, 1)
     return np.linalg.norm(P - (a + t[:, None] * d), axis=1)
-arm = (V[:, 2] > 1.76) & (((V[:, 2] < 2.62) & (V[:, 0] < -0.44))
-                          | ((V[:, 2] >= 2.62) & (seg_dist(V, SH, EL) < 0.1) & (V[:, 0] < -0.4)))
+if "--epaule=" in " ".join(ARGS):  # tirage 7.1 : le bras près du buste et de la basque, pris par distance aux os
+    arm = (V[:, 2] > ZMIN) & (((seg_dist(V, SH, EL) < 0.1) & (V[:, 0] < SH[0] + 0.05)) | (seg_dist(V, EL, WR) < 0.1)
+                              | ((V[:, 2] < WR[2]) & (np.linalg.norm(V - WR, axis=1) < 0.42) & (V[:, 0] < WR[0] + 0.12)))
+else:
+    arm = (V[:, 2] > ZMIN) & (((V[:, 2] < 2.62) & (V[:, 0] < -0.44))
+                              | ((V[:, 2] >= 2.62) & (seg_dist(V, SH, EL) < 0.1) & (V[:, 0] < -0.4)))
 print("bras", int(arm.sum()), "sommets, z", round(float(V[arm, 2].min()), 2), "..", round(float(V[arm, 2].max()), 2), flush=True)
 
 
@@ -75,122 +84,92 @@ w3 = arm * ramp(V, WR2, F, 0.04)
 V = turn(V, w3, R3, WR2)
 me.vertices.foreach_set("co", V.ravel()); me.update()
 h = F @ R3.T  # l'axe de la main
+Rtot = R3 @ R2 @ R1
 
-# la prise : le bâton perpendiculaire à l'axe de la main, dans le plan vertical qui le contient, pointe en haut
-spear = np.array([0, 0, 1.0]) - h[2] * h; spear /= np.linalg.norm(spear)
-hand = arm & (((V - WR2) @ h) > 0.03)
-# la main de Meshy, ouverte, laissait le bâton passer entre ses doigts (l'utilisateur 15/12 : « on voit que son bâton
-# passe à travers ») : remplacée par un poing modélisé refermé sur lui (plus bas) ; le bâton passe à mi-longueur de la
-# main, au creux des doigts repliés
-HL = float((((V[hand] - WR2) @ h)).max())  # la longueur de la main, du poignet au bout des doigts
-grip = WR2 + h * 0.55 * HL
-# hors de la robe : penché vers l'avant, son bas traversait la jupe évasée ; tourné autour de l'axe de la main (il y
-# reste perpendiculaire) du plus petit angle qui tient tout son bas à CLEAR du corps
+# la main de Meshy gardée (l'utilisateur 15/12 sur la v4 : « la main est mal faite » ; le poing modélisé est retiré) :
+# ses axes par ACP (longueur h, largeur b le long des jointures, épaisseur n côté paume), tournée autour de l'avant-bras
+# pour que le bâton passe en travers de la paume, puis ses doigts enroulés autour de lui
+RS = 0.05  # le rayon du bâton à la prise (sa bague dorée ; le fût 0.045)
+U0 = opt("phalange", 0.5)  # la ligne des jointures, en part de la longueur de la main
+FTH = opt("doigt", 0.035)  # l'épaisseur d'un doigt
+
+
+def hand_axes(V, h):
+    hand = arm & (((V - WR2) @ h) > 0.0)
+    P = V[hand] - WR2
+    HL = float((P @ h).max())
+    Pf = P[(P @ h) > U0 * HL]  # les doigts seuls : le pouce écarté fausse l'ACP de la main entière
+    ev = np.linalg.svd(Pf - Pf.mean(0), full_matrices=False)[2]
+    n = ev[2]
+    n -= (n @ h) * h; n /= np.linalg.norm(n)
+    if n @ (np.array([opt("paume", 1.0), 0, 0]) @ Rtot.T) < 0: n = -n  # au repos la paume regarde la cuisse (+x)
+    print("  axes : n", np.round(n, 2).tolist(), "b", np.round(np.cross(h, n), 2).tolist(), "h", np.round(h, 2).tolist(), flush=True)
+    return hand, n, np.cross(h, n), HL
+
+
+hand, n_, b_, HL = hand_axes(V, h)
+# le bâton : perpendiculaire à l'axe de la main, pointe en haut ; tourné autour de la main du plus petit angle qui tient
+# tout son bas à CLEAR du corps (penché vers l'avant, il traversait la jupe évasée)
 from mathutils.kdtree import KDTree
 rest = np.flatnonzero(~arm)
 kd = KDTree(len(rest))
 for j, i in enumerate(rest): kd.insert(Vector(V[i]), j)
 kd.balance()
 CLEAR = 0.06
-def clearance(d):
-    ts = np.linspace(0.25, grip[2] / d[2], 40)  # du dessous de la main jusqu'au sol
-    return min(kd.find(Vector((grip - t * d).tolist()))[2] for t in ts)
+grip = WR2 + h * U0 * HL + n_ * (RS + FTH)
+def clearance(d, g):
+    ts = np.linspace(0.25, g[2] / d[2], 40)  # du dessous de la main jusqu'au sol
+    return min(kd.find(Vector((g - t * d).tolist()))[2] for t in ts)
+spear = np.array([0, 0, 1.0]) - h[2] * h; spear /= np.linalg.norm(spear)
 base_dir = spear
 for psi in sorted(np.arange(-40, 41, 1.0), key=abs):
     d = base_dir @ rot(h, psi).T
-    if clearance(d) > CLEAR: spear = d; break
-print("bâton tourné autour de la main", psi, "° ; écart à la robe", round(clearance(spear), 3), flush=True)
+    if clearance(d, grip) > CLEAR: spear = d; break
+# la main tournée (pronation, fondue le long de l'avant-bras) pour que sa largeur b suive le bâton
+sg = lambda u, v, ax: float(np.degrees(np.arctan2(np.cross(u, v) @ ax, u @ v)))
+phi = min((sg(b_, s * spear, h) for s in (1, -1)), key=abs)
+tw = arm * np.clip(((V - EL1) @ F) / np.linalg.norm(WR2 - EL1), 0, 1) ** 1.5
+ax, th = h / np.linalg.norm(h), np.radians(phi) * tw
+Q = V - WR2; c_, s_ = np.cos(th)[:, None], np.sin(th)[:, None]
+V = WR2 + Q * c_ + np.cross(ax, Q) * s_ + ax * (Q @ ax)[:, None] * (1 - c_)  # Rodrigues, angle par sommet
+hand, n_, b_, HL = hand_axes(V, h)
+spear = b_ if b_[2] > 0 else -b_
+print("bâton", np.round(spear, 2).tolist(), "main tournée de", round(phi, 1), "° ; bâton penché vers l'avant", round(float(np.degrees(np.arctan2(-spear[1], spear[2]))), 1), "°", flush=True)
+# les doigts : au-delà de la ligne des jointures, chaque point roulé sur un cylindre autour du bâton (la distance le long
+# du doigt devient un angle) ; le dessous des doigts serre le bâton, leur bout revient vers la paume
+P0 = WR2 + h * U0 * HL
+u = (V - WR2) @ h
+pn = (V - P0) @ n_
+# le pouce de Meshy pend côté paume, parallèle aux doigts : à part (sinon il passe dans le bâton), enroulé en sens inverse
+thumb = hand & (u > 0.25 * HL) & (pn > opt("pouce", 0.03))
+fing = hand & (u > U0 * HL) & ~thumb
+dm = float(np.median(pn[fing]))  # le plan moyen des doigts
+R = RS + FTH / 2
+C = P0 + n_ * (dm + R)  # l'axe du bâton passe là, le long de b
+Lf = u[fing] - U0 * HL
+K = max(1.0, opt("serre", 4.4) * R / float(Lf.max()))
+d = (V[fing] - P0) @ n_ - dm
+r = R - d; t = K * Lf / R
+V[fing] = C + np.outer((V[fing] - P0) @ b_, b_) + r[:, None] * (-np.outer(np.cos(t), n_) + np.outer(np.sin(t), h))
+# le pouce : roulé autour du bâton depuis le côté paume, vers l'avant puis vers les doigts (le sens opposé)
+ut0 = float(np.percentile(u[thumb], 10))
+Lt = u[thumb] - ut0
+dt = float(np.median(pn[thumb]))
+rt0 = max(dt - (dm + R), RS + FTH / 2)
+rt = rt0 + (pn[thumb] - dt)
+tt = np.clip(Lt, 0, None) * opt("pouce-serre", 1.3) / rt0
+Vt = C + np.outer((V[thumb] - C) @ b_, b_) + rt[:, None] * (np.outer(np.cos(tt), n_) + np.outer(np.sin(tt), h))
+V[thumb] = Vt
+print("  pouce", int(thumb.sum()), "sommets ; plan", round(dt, 3), "rayon", round(rt0, 3), "jusqu'à", round(float(np.degrees(tt.max())), 0), "°", flush=True)
+Wf = V[fing] - C; Wf -= np.outer(Wf @ b_, b_); rad = np.linalg.norm(Wf, axis=1)
+print("  P0", np.round(P0, 3).tolist(), "C", np.round(C, 3).tolist(), "paume x", np.round(np.percentile(V[hand & ~fing, 0], [5, 50, 95]), 3).tolist()); print("  rayon des doigts au bâton", np.round(np.percentile(rad, [5, 50, 95]), 3).tolist(), "R", round(R, 3), "dm", round(dm, 3), "K", round(K, 2), flush=True)
+me.vertices.foreach_set("co", V.ravel()); me.update()
+grip = C
+print("doigts", int(fing.sum()), "sommets ; main", round(HL, 3), "; enroulés jusqu'à", round(float(np.degrees(t.max())), 0), "° ; écart à la robe",
+      round(clearance(spear, grip), 3), "; prise", np.round(grip, 3).tolist(), flush=True)
 angle = lambda u, v: round(float(np.degrees(np.arccos(np.clip(u @ v, -1, 1)))), 1)
-print("coude : angle intérieur", angle(a, F), "° ; avant-bras sous l'horizontale", round(float(np.degrees(-np.arcsin(F[2]))), 1),
-      "° ; main", round(float(np.degrees(np.arcsin(h[2]))), 1), "° ; bâton penché vers l'avant", round(float(np.degrees(np.arctan2(-spear[1], spear[2]))), 1),
-      "° ; prise", np.round(grip, 3).tolist(), flush=True)
+print("coude : angle intérieur", angle(a, F), "° ; avant-bras sous l'horizontale", round(float(np.degrees(-np.arcsin(F[2]))), 1), "°", flush=True)
 json.dump({"grip": grip.tolist(), "dir": spear.tolist()}, open(dst[:-4] + ".json", "w"))
-
-# --- le poing : la main de Meshy retirée au-delà du poignet (sa manchette dorée cache la coupe), à sa place une paume
-# du poignet au bâton, quatre doigts en anneaux refermés autour du bâton, empilés le long de lui, et le pouce par-dessus
-# l'index ; peint d'un seul texel de peau de la main (l'éclairage fait le modelé), marqué bras et avant-bras pour godrig.ts
-import bmesh
-RS = 0.05  # le rayon du bâton à la prise (sa bague dorée ; le fût 0.045)
-cut = arm & (((V - WR2) @ h) > 0.035)
-# la couleur : l'UV d'un sommet de peau de la main
-uvl_ = me.uv_layers.active.data
-lu = np.empty(len(uvl_) * 2); uvl_.foreach_get("uv", lu); lu = lu.reshape(-1, 2)
-lv = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", lv)
-img = me.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
-IW, IH = img.size; PXI = np.array(img.pixels[:], np.float32).reshape(IH, IW, 4)
-cl = PXI[(lu[:, 1] * (IH - 1)).astype(int).clip(0, IH - 1), (lu[:, 0] * (IW - 1)).astype(int).clip(0, IW - 1), :3]
-okl = cut[lv] & (cl[:, 0] > 0.6) & (cl[:, 1] > 0.4) & (cl[:, 2] > 0.3)
-skin_uv = lu[okl][np.argmin(np.abs(cl[okl].sum(1) - np.percentile(cl[okl].sum(1), 80)))]  # (la médiane, trop orangée à côté du bras)
-print("main retirée", int(cut.sum()), "sommets ; peau", np.round(cl[okl].mean(0), 2).tolist(), flush=True)
-bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
-bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.flatnonzero(cut)], context="VERTS")
-d_ = spear; n_ = np.cross(d_, h); n_ /= np.linalg.norm(n_); hh = np.cross(n_, d_)  # hh : du bâton vers... la main, en travers
-uvlay = bm.loops.layers.uv.active
-new = []
-
-
-def quads(rows):  # une grille de sommets (liste de rangées) en faces
-    vs = [[bm.verts.new(Vector(p.tolist())) for p in row] for row in rows]
-    new.extend(v for row in vs for v in row)
-    for i in range(len(vs) - 1):
-        for j in range(len(vs[0]) - 1):
-            f = bm.faces.new((vs[i][j], vs[i][j + 1], vs[i + 1][j + 1], vs[i + 1][j]))
-            f.smooth = True
-            for lp in f.loops: lp[uvlay].uv = skin_uv
-
-
-def ring(c, ax, e1, R, rr, a0, a1, n=18, m=8):  # un tore (ou son arc a0..a1) autour de ax, centré en c
-    e2 = np.cross(ax, e1)
-    rows = []
-    for k in range(n + 1):
-        t = a0 + (a1 - a0) * k / n
-        rad = np.cos(t) * e1 + np.sin(t) * e2
-        rows.append([c + rad * (R + rr * np.cos(u)) + ax * rr * np.sin(u) for u in np.linspace(0, 2 * np.pi, m + 1)])
-    quads(rows)
-
-
-def capsule(a, b, rr, n=8, m=10):  # un fuseau arrondi de a à b
-    ax = (b - a) / np.linalg.norm(b - a); e1 = np.cross(ax, [0.3, 0.5, 0.8]); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
-    rows = []
-    for k in range(m + 1):
-        t = k / m; s_ = np.sin(np.pi * t) ** 0.35  # bouts arrondis
-        c = a + (b - a) * t
-        rows.append([c + rr * s_ * (np.cos(u) * e1 + np.sin(u) * e2) for u in np.linspace(0, 2 * np.pi, n + 1)])
-    quads(rows)
-
-
-FT = 0.04  # l'épaisseur d'un doigt
-FW = FT * 0.8  # leur pas le long du bâton : serrés, ils se touchent (écartés, le poing se lisait comme un ressort)
-toward = -h  # du bâton vers le poignet
-
-
-def blob(c, ex, ey, ez, ax, ay, az, p=2.6, n=16, m=12):  # un pavé arrondi (superellipsoïde) de demi-axes ax, ay, az
-    sg = lambda x, e: np.sign(x) * np.abs(x) ** e
-    rows = []
-    for i in range(m + 1):
-        th = -np.pi / 2 + np.pi * i / m
-        rows.append([c + ex * ax * sg(np.cos(th), 2 / p) * sg(np.cos(ph), 2 / p) + ey * ay * sg(np.cos(th), 2 / p) * sg(np.sin(ph), 2 / p)
-                     + ez * az * sg(np.sin(th), 2 / p) for ph in np.linspace(0, 2 * np.pi, n + 1)])
-    quads(rows)
-
-
-# les quatre doigts : l'index en haut, l'auriculaire en bas, un peu plus fin, refermés autour du bâton
-for k, sc_ in enumerate((1.0, 1.0, 0.95, 0.85)):
-    off = (1.5 - k) * FW
-    ring(grip + d_ * off, d_, toward, RS + FT * 0.5 * sc_, FT * 0.5 * sc_, -0.6, 2 * np.pi + 0.6, n=24)
-# la paume et le dos de la main : un pavé arrondi plein du poignet jusqu'aux doigts
-L0 = float((grip - WR2) @ h) - RS * 0.4
-blob(WR2 + h * (L0 / 2 + 0.005) + d_ * 0.2 * FW, h, n_, d_, L0 / 2 + 0.02, RS + FT * 0.75, 2.1 * FW + FT * 0.35)
-# le pouce : de la base de la paume, côté index, refermé par-dessus l'index autour du bâton
-ring(grip + d_ * (1.5 * FW + FT * 0.75), d_, toward, RS + FT * 0.42, FT * 0.42, -0.4, 2.0)
-capsule(WR2 + h * 0.3 * L0 + d_ * 1.6 * FW + n_ * (RS * 0.5), grip + d_ * (1.5 * FW + FT * 0.75) + toward * (RS + FT * 0.42), FT * 0.48)
-bm.to_mesh(me); bm.free(); me.update()
-nv = len(me.vertices)
-fist = np.zeros(nv, bool); fist[nv - len(new):] = True
-for nm in ("_ARM", "_FORE"):
-    a_ = np.zeros(nv, np.float32); me.attributes[nm].data.foreach_get("value", a_); a_[fist] = 1
-    me.attributes[nm].data.foreach_set("value", a_)
-print("poing", int(fist.sum()), "sommets ; doigt", round(FT, 3), flush=True)
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=95,
                           export_apply=True, export_attributes=True)

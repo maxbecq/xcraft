@@ -1,6 +1,7 @@
 # Rendus fixes orthographiques d'un ou plusieurs .glb (ou d'un .blend) : face, 3/4, profil strict, dos.
 #   Blender -b --factory-startup -P tools/meshy/frigg-vues.py -- <sortie.png> <a.glb|a.blend> [b.glb ...] [--vues=face,34,profil,dos] [--px=700] [--plat]
 # --haut=0.2 : gros plan sur le haut.
+# --moteur=cycles : rendu Cycles (Eevee dessine parfois le bâton par-dessus les doigts qui le serrent).
 # --plat : Workbench, couleur de texture sans éclairage (pour superposer à la planche) ;
 # sinon Eevee, soleil d'en haut-face-droite du dieu, comme la planche.
 import bpy, sys, math, os
@@ -44,6 +45,8 @@ else:
     sun.data.energy = 3.2; sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-20))
 sc.render.resolution_x = PX; sc.render.resolution_y = int(PX * (hi.z - lo.z) * 1.08 / size) if hi.z - lo.z > 0.6 * size else PX
 sc.render.film_transparent = False
+if opt.get('moteur') == 'cycles':
+    sc.render.engine = 'CYCLES'; sc.cycles.samples = 32; sc.cycles.device = 'CPU'
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.type = 'ORTHO'; cam.data.ortho_scale = size
 
