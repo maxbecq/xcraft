@@ -249,7 +249,7 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   // Lent and borrowed by the points in half tiles: within 2 tiles of the start, 3 of the goal, as by tiles before, and
   // half a tile more from an edge (Codex 122a review 3: floor's tile lent at two turns of four).
   const [px, py] = [half(e.x), half(e.y)];
-  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y]);
+  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y], at);
   // A climber (Patte ultramécanique) takes its own road over the cliffs, neither lent nor borrowed.
   if (climbs(e)) return search(true);
   if (this.searched.some((s) => s.changes !== g.changes || this.tick - s.at > LENT)) this.searched = this.searched.filter((s) => s.changes === g.changes && this.tick - s.at <= LENT);
