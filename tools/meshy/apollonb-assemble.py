@@ -1,11 +1,11 @@
 """Apollon B put together (the user, 15/12: the accessories « modéliser à part et ensuite les réassocier au corps avec
 Blender »): the body with its cape (apollonb.py, apollonb-cape.py) and his three pieces made apart from their own sheets
 (tools/blender/dieux/apollon_b_pieces.py), each a node of its own:
-- "arc-jeu": the bow of the Apollon in game (apollonb-jeu.py; the user on v1, 15/12: « enlever l'arc, reprendre celui
-  du modèle existant »), upright in his right fist (-x), its grip's middle in the fist;
+- "arc-jeu": the bow of the Apollon in game (apollonb-jeu.py; the user on v1 and v5, 15/12: « reprendre celui du modèle
+  existant »), painted as the game draws it (models.ts leatherBow), upright in his right hand (-x), its grip in the palm;
 - "carquois": the quiver on his back over the cape, its top leaning over his left shoulder (+x) as on the board;
 - "disque-jeu": the sun shield of the Apollon in game (« de même pour le disque solaire »), on his back behind his
-  head where the board has its sun disc. No wreath (« sans les lauriers »).
+  head where the board has its sun disc, painted as the board's halo. No wreath (« sans les lauriers »).
 Writes out.glb and out.blend (the editable source).
 Usage: Blender -b --factory-startup -P apollonb-assemble.py -- corps-cape.glb pieces_dir out.glb"""
 import sys, math, os, bpy, numpy as np
@@ -39,14 +39,50 @@ def place(o, M):
     o.data.transform(M); o.data.update()
 
 
-# The right fist: his hand's lowest points out at -x, their middle (the fist closed round the bow's grip)
+# The right hand: his hand's points out at -x, above the knees; its lowest the fingertips (Meshy 7.1's v5 hands are open),
+# the bow's grip in his palm above them
 hand = B_[(B_[:, 0] < -0.5) & (B_[:, 2] > 1.0) & (B_[:, 2] < 1.9)]  # (above the knees: a few stray points lie at the ground)
 zlo = hand[:, 2].min()
-fist = hand[hand[:, 2] < zlo + 0.18].mean(0)
-print("right fist", np.round(fist, 3).tolist(), flush=True)
+fist = hand[(hand[:, 2] > zlo + 0.07) & (hand[:, 2] < zlo + 0.2)].mean(0)
+print("right palm", np.round(fist, 3).tolist(), flush=True)
 arc = piece("arc-jeu")
-# (its middle, its grip, through the fist's middle)
-place(arc, Matrix.Translation(Vector((fist[0], fist[1], fist[2] + 0.03))))
+
+
+def bow_paint(o):
+    """The bow as it is in the game (models.ts leatherBow; the user on v5, 15/12: « Retirer l'arc et reprendre le modèle
+    d'arc utilisé actuellement en jeu »): a leather strip wound round its limbs, a tighter darker grip, gold at both tips
+    and a ring at each end of the grip; painted in a strip of its own along its length (u tip to tip)."""
+    P = np.array([v.co[:] for v in o.data.vertices]); ax = int(np.argmax(np.ptp(P, 0)))
+    lo, hi = P[:, ax].min(), P[:, ax].max()
+    uv = o.data.uv_layers.new(name="UVMap")
+    for lp in o.data.loops:
+        uv.data[lp.index].uv = ((P[lp.vertex_index, ax] - lo) / (hi - lo), 0.5)
+    N = 2048; bt = (np.arange(N) + 0.5) / N * 2 - 1
+    rng = np.random.default_rng(3); grain = rng.random(N)
+    wind = np.clip((np.abs((bt * 34) % 1 - 0.5) - 0.32) / 0.12, 0, 1)
+    col = (np.array([0.30, 0.16, 0.07]) + (np.array([0.42, 0.24, 0.11]) - np.array([0.30, 0.16, 0.07])) * (grain * 0.5)[:, None]) * (1 - 0.35 * wind)[:, None]
+    grip = 1 - np.clip((np.abs(bt) - 0.1) / 0.03, 0, 1)
+    gw = np.clip((np.abs((bt * 90) % 1 - 0.5) - 0.38) / 0.08, 0, 1)
+    col = col * (1 - grip[:, None]) + (np.array([0.18, 0.09, 0.04]) * (1 - 0.4 * gw)[:, None] * (0.9 + 0.2 * grain)[:, None]) * grip[:, None]
+    gold = np.clip(np.clip((np.abs(bt) - 0.84) / 0.02, 0, 1) + np.clip(1 - np.abs(np.abs(bt) - 0.14) / 0.012, 0, 1), 0, 1)
+    col = col * (1 - gold[:, None]) + np.array([1.0, 0.72, 0.25]) * gold[:, None]
+    img = bpy.data.images.new("arc", N, 4); px = np.ones((4, N, 4), np.float32); px[..., :3] = col[None]
+    img.pixels.foreach_set(px.ravel()); img.pack()
+    m = o.data.materials[0]; nt = m.node_tree; bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img; nt.links.new(tx.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Metallic"].default_value = 0.0; bsdf.inputs["Roughness"].default_value = 0.62
+
+
+bow_paint(arc)
+# Turned a quarter about the vertical (the board shows its curve from the front, the game's lay edge on), its limbs
+# bowing out from him, its grip through his palm
+place(arc, Matrix.Rotation(math.radians(90), 4, "Z"))
+A_ = np.array([v.co[:] for v in arc.data.vertices]); zc = (A_[:, 2].min() + A_[:, 2].max()) / 2
+gx = A_[np.abs(A_[:, 2] - zc) < 0.05, 0].mean(); lx = A_[np.abs(np.abs(A_[:, 2] - zc) - 0.5) < 0.05, 0].mean()
+if lx > gx: place(arc, Matrix.Rotation(math.pi, 4, "Z"))  # (the limbs out at -x, away from him)
+A_ = np.array([v.co[:] for v in arc.data.vertices])
+g_ = A_[np.abs(A_[:, 2] - zc) < 0.05].mean(0)
+place(arc, Matrix.Translation(Vector((fist[0] - g_[0], fist[1] - g_[1], fist[2] - g_[2]))))
 
 # The quiver: on his back over the cape, its top over his left shoulder
 car = piece("carquois")
@@ -62,16 +98,42 @@ Q = np.array([v.co[:] for v in car.data.vertices])
 print("quiver on the back at y", round(float(back), 3), "its top at x", round(float(Q[Q[:, 2].argmax(), 0]), 3), flush=True)
 
 # The sun disc: his shield from the game (apollonb-jeu.py), upright on his back behind his head as the disc on the board
-# (its middle at his neck's height, on his axis; the board's 0.83 across, the game's 0.87), its sun facing out behind
-# him, past the quiver and the cape it hangs behind
+# (its middle at his chin's height, on his axis; the board's 0.83 across, the game's 0.87), past the quiver and the cape
+# it hangs behind; painted as the board's halo (the user on v5, 15/12: « Peindre le halo comme sur l'image 2D »): a
+# radiant gold, lightest round its middle, soft rays fanning out, a bright rim, glowing a little (its own material
+# "halo": the game's "bouclier" look, bronze and cyan, no longer applies)
 sun = piece("disque-jeu")
-DZ = 2.97
+DZ = 3.05
 S_ = np.array([v.co[:] for v in sun.data.vertices]); half = np.ptp(S_[:, 0]) / 2
 behind = np.r_[B_, C_, Q]
 behind = behind[(np.abs(behind[:, 0]) < half) & (np.abs(behind[:, 2] - DZ) < half)]
 dy = behind[:, 1].max() - S_[:, 1].min() + 0.02
 place(sun, Matrix.Translation(Vector((0.0, dy, DZ))))
 print("sun disc at y", round(float(dy), 3), flush=True)
+S_ = np.array([v.co[:] for v in sun.data.vertices]); cx, cz = S_[:, 0].mean(), DZ
+uvs = sun.data.uv_layers.active.data
+for lp in sun.data.loops:
+    x, _y, z = S_[lp.vertex_index]
+    uvs[lp.index].uv = ((x - cx) / (2 * half) + 0.5, (z - cz) / (2 * half) + 0.5)
+N = 1024; yy, xx = (np.mgrid[0:N, 0:N] + 0.5) / N - 0.5
+r = np.hypot(xx, yy) * 2; th = np.arctan2(yy, xx)
+rays = 0.5 + 0.5 * np.cos(24 * th)
+lum = np.clip(1.0 - 0.38 * r ** 1.4 + 0.07 * (rays - 0.5) * np.clip(r * 2, 0, 1), 0, 1)
+inner = np.array([1.0, 0.86, 0.45]); outer = np.array([0.96, 0.58, 0.14])
+col = inner + (outer - inner) * np.clip(r, 0, 1)[..., None] ** 1.2
+col = col * lum[..., None]
+rim = np.clip(1 - np.abs(r - 0.955) / 0.03, 0, 1)
+col = col * (1 - 0.6 * rim[..., None]) + np.array([1.0, 0.9, 0.55]) * 0.6 * rim[..., None]
+img = bpy.data.images.new("halo", N, N); px = np.ones((N, N, 4), np.float32); px[..., :3] = np.clip(col, 0, 1)
+img.pixels.foreach_set(px.ravel()); img.pack()
+em = bpy.data.images.new("halo_lueur", N, N); pe = np.ones((N, N, 4), np.float32); pe[..., :3] = np.clip(col * 0.35, 0, 1)
+em.pixels.foreach_set(pe.ravel()); em.pack()
+hm = bpy.data.materials.new("halo"); hm.use_nodes = True; nt = hm.node_tree
+bsdf = nt.nodes["Principled BSDF"]; bsdf.inputs["Roughness"].default_value = 1.0; bsdf.inputs["Metallic"].default_value = 0.0
+t1 = nt.nodes.new("ShaderNodeTexImage"); t1.image = img; nt.links.new(t1.outputs["Color"], bsdf.inputs["Base Color"])
+t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = em; nt.links.new(t2.outputs["Color"], bsdf.inputs["Emission Color"])
+bsdf.inputs["Emission Strength"].default_value = 1.0
+sun.data.materials.clear(); sun.data.materials.append(hm)
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 bpy.ops.object.select_all(action="SELECT")

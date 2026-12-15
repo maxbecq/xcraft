@@ -1,18 +1,14 @@
-"""Apollon B's cape (apollonb.py's body): Thor's cloth cape (thornouveau-cape.py, the method the user asked for on 15/12:
-« les capes … les modéliser à part et ensuite les réassocier au corps avec Blender ») sized to Apollon (3.5 high
-against Thor's 4.18: every height and width x 0.837), royal blue as on board B and so in the team colour (models.ts
-teamSkin), falling to his ankles; no clasps of its own: his gold fibula is on the body's right shoulder.
-Its paint is the team blue (models.ts teamSkin: blue texels take the team colour, their lightness kept), so the cape
-comes in each player's colour as the apron does. The atlas is lengthened (2048 x 2560): the old one kept as it was on
-top, every UV brought into it, the cape painted in the new band below (the glow map lengthened the same, dark there).
-Marked `_cape` (1): godrig.ts procRig hangs it on a chain of three bones down the back (RigSpec.flutter), the arms
-take none of it.
-Runs on the game's model (thornouveau.py's output); the result goes to public/models as it is (not compress.sh).
-Two gold clasps hold it at the shoulders; its inside a lining of its own (`--doublure=r,g,b`, the outside's blue if
-none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width along the cape from the collar to the
-hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
+"""Apollon B's cape (apollonb.py's body), v6: Odin's cape (claude/odin-3d-1512 tools/meshy/odincape.py, after
+Hadès's hadescape.py; the user on v5, 15/12: « drapé de la cape à affiner en s'inspirant du travail fait avec Odin »)
+made to his measure: over the shoulders' fronts and falling straight from them, five broad folds and twelve fine ones,
+narrow crests, a waving hem, painted as made, in the team blue (models.ts teamSkin) with no lighter hem band (board B
+has none). His arms hang clear of his sides in the A pose: they are left out of the body it follows below the
+shoulders and its sides stop behind them (thmax), so it frames him from behind as on board B. No clasps of its own:
+his gold fibula is on the body's right shoulder. No hair laid over it (his curls stop above the collar).
+The atlas is lengthened (W x H+512): the old one on top, every UV brought into it, the cape painted in the band below
+(the glow map lengthened the same, dark there). Marked `_cape` (1) for godrig.ts procRig (RigSpec.flutter).
 Usage: Blender -b --factory-startup -P apollonb-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
-[--doublure=0.7,0.5,0.15] [--dos=0.4]"""
+[--doublure=0.7,0.5,0.15] [--haut=2.95] [--taille=3.5]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst = args[:2]
@@ -46,124 +42,120 @@ def taller(img, fill):
 nbase, B = taller(base, [0.05, 0.1, 0.5, 1])
 nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
 for o in parts:
-    if o.data.materials and o.data.materials[0].name == "marteau": continue  # (thorarmure.py: on an image of its own)
     uv = o.data.uv_layers.active.data
     a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
     a[:, 1] = BAND / NH + a[:, 1] * S
     uv.foreach_set("uv", a.ravel())
 
-# --- the body's back, read off the mesh (Blender frame: z up, -y the front, +y behind)
+# --- the cape made to measure (the vigie 15/12 on v2: « la cape est trop derrière lui alors que sur l'image en deux
+# dimensions, elle recouvre pleinement ses épaules et ses bras », « Ce rebond n'est pas très beau. Il faudrait que la
+# cape tombe d'un coup », cut where it met the hair, the armour through it). Each column hangs about a vertical axis
+# behind his chest at an angle th (0 straight behind, +-90 his sides): from its top edge, on the shoulders or just
+# under the hair, it follows the body as seen from above (the furthest out of everything above it, the arms
+# included, the right forearm held forward with the spear left out), then falls in one straight line to the hem,
+# never nearer than GAP; at the top it reaches over the shoulders' fronts, where the clasps hold it.
+from mathutils import Vector
 me = body.data
-V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
-arm = np.zeros(len(V), np.float32)
-if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
-ARMS = (np.abs(V[:, 0]) > 0.5) & (V[:, 2] > 1.2) & (V[:, 2] < 2.6)  # (his arms and fists, hanging clear in the A pose; past the chest broadened by apollonb-proportions.py)
-torso = V[(arm < 0.5) & ~ARMS]
-ZT, ZH = 2.85, 0.22  # (from the neck's base: lower, his trapezius showed above it from behind)  # from the collar to a hand above the ground
-DROP = 0.13  # its top edge falling from the collar over the shoulders
-ROWS, COLS = 30, 44
-FOLDS = 3.5
-# the band's rows: the outside, then the lining and the clasps' gold side by side
+K = float(opt("taille") or 3.5) / 2.95  # (the clasps' size and the lining's test, made at Hadès's)
+VO = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", VO); VO = VO.reshape(-1, 3)
+def attr(n):
+    a_ = np.zeros(len(VO), np.float32)
+    if n in me.attributes: me.attributes[n].data.foreach_get("value", a_)
+    return a_ > 0.5
+hair, fore, arm = attr("_HAIR"), attr("_FORE"), attr("_ARM")
+CY = 0.05  # the axis, Blender y (+y behind)
+NECK = float(opt("haut") or 2.95)  # nothing above this but the head
+ZH = 0.23  # the hem, a hand above the ground
+GAP = 0.045  # its outside this far off the body (0.022 K thick, laid inward)
+ROWS, COLS = 56, 112
+FOLDS = 5
+
+
+def drape(u, v):
+    """Its folds across it (u 0..1) down it (v 0..1), 0..1 (the user on v3: « ça manque de finesse et de drapé et
+    d'ondulation »): five broad folds and twelve fine ones between, narrow crests and broad hollows as cloth falls,
+    their line wavering a little down it."""
+    w = u + 0.006 * np.sin(2 * np.pi * (0.8 * v + 2 * u))  # (a faster, wider waver read as painted squiggles)
+    g = lambda x: (0.5 + 0.5 * np.cos(x)) ** 1.6
+    return 0.62 * g(2 * np.pi * FOLDS * w) + 0.38 * g(2 * np.pi * 12 * w + 1.3)
+
+
+def amp_main(v): return np.clip((v - 0.08) / 0.92, 0, 1) ** 1.1
+mid = 0.0
 OUT, LIN = 440, 448
 CLASP = W - 64
-mid = np.median(torso[(torso[:, 2] > 0.8) & (torso[:, 2] < 1.6), 0])
-# (--dos=0.4) how far out from the spine the back sets the cape's clearance and its yoke rests on the body: on the
-# armour of board 5 the pauldrons' backs held it off the back as a panel, and its yoke climbing over them tore its top
-# edge (the vigie, 10/12); beyond, the cape tucks under them, its sides kept off the body by the push below
-DOS = float(opt("dos") or 9)
+ARMS = (arm | fore | (np.abs(VO[:, 0]) > 0.5)) & (VO[:, 2] < NECK - 0.3)  # (his arms below the shoulders: hanging clear, the cape behind them)
+P = VO[~hair & (VO[:, 2] < NECK) & ~ARMS]
+pth = np.degrees(np.arctan2(P[:, 0], P[:, 1] - CY)); pr = np.hypot(P[:, 0], P[:, 1] - CY)
+TH = np.arange(-140, 141, 2.0); ZB = np.arange(0.0, NECK + 0.05, 0.05)
+hull = np.zeros((len(TH), len(ZB)))
+ti = np.clip(np.rint((pth + 140) / 2).astype(int), 0, len(TH) - 1); zi = np.clip(np.rint(P[:, 2] / 0.05).astype(int), 0, len(ZB) - 1)
+for dt in (-2, -1, 0, 1, 2):  # (each point over a few degrees: none slips between two columns)
+    np.maximum.at(hull, (np.clip(ti + dt, 0, len(TH) - 1), zi), pr)
+over = np.maximum.accumulate(hull[:, ::-1], axis=1)[:, ::-1]  # the furthest out of all above, from above
+top = np.array([ZB[np.flatnonzero(hull[i] > 0)].max() if (hull[i] > 0).any() else NECK for i in range(len(TH))])
+lookup = lambda th, zz: np.interp(zz, ZB, over[int(np.clip(round((th + 140) / 2), 0, len(TH) - 1))])
+# its top edge: the shoulders' top, or just under the locks it would run into (those lying within its layer: the
+# bulk of the hair stands further out and lies over it; counting every lock, it left the tunic bare by the hair)
+H_ = VO[hair]
+hth = np.degrees(np.arctan2(H_[:, 0], H_[:, 1] - CY)); hr = np.hypot(H_[:, 0], H_[:, 1] - CY)
+hit = np.array([hr[i] < lookup(hth[i], H_[i, 2]) + GAP + 0.03 for i in range(len(H_))], bool)
+low = np.full(len(TH), 9.0)
+for d_ in (-2, -1, 0, 1, 2):
+    np.minimum.at(low, np.clip(np.rint((hth[hit] + 140) / 2).astype(int) + d_, 0, len(TH) - 1), H_[hit, 2])
+cut = np.where(np.abs(TH) < 35, np.minimum(top, low - 0.03), top + 0.04)  # (cut under the locks only down the back's middle,
+# where the hair hangs lowest; elsewhere it lies on the shoulders and the locks are laid over it, below)
+for _ in range(10): cut = np.minimum(cut, (np.roll(cut, 2) + np.roll(cut, 1) + cut + np.roll(cut, -1) + np.roll(cut, -2)) / 5)  # (a clean edge, never higher; on the shoulders a little over their top: the armour's edges came through it as shards)
+print("hair locks in its way", int(hit.sum()), "of", len(H_), flush=True)
+SLOPE = 0.07  # its flare, outward per unit down (Odin's 0.15 stood far behind him in profile)
+SH = 0.18  # the shoulders: its top this far down follows the body, below it falls straight
 
 
-def half(v):  # half its width: the shoulders' breadth, flaring to the hem
-    return 0.42 + 0.4 * v ** 0.8  # (on the broader body, apollonb-proportions.py: wider at the top, as narrow lower down, clear of his elbows; framing him to the ankles as on board B, behind his arms; at its top on the shoulders, not past them)
-
-
-def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z
-    sel = torso[(np.abs(torso[:, 2] - z) < 0.08) & (torso[:, 0] > x0) & (torso[:, 0] < x1)]
-    return sel[:, 1].max() if len(sel) else None
+def thmax(v):  # its reach round him: over the shoulders' front at the top, his sides lower down
+    t = min(1.0, v / 0.14); return 72 + 40 * (1 - t * t * (3 - 2 * t))  # (Odin's 92 below: through Apollon's arms)
 
 
 grid = np.zeros((ROWS + 1, COLS + 1, 3))
-clear = -1e9
-for r in range(ROWS + 1):
-    v = r / ROWS
-    z = ZT + (ZH - ZT) * v
-    hw = half(v)
-    b = behind(z, mid - min(hw, DOS), mid + min(hw, DOS))
-    clear = max(clear - 0.012, b if b is not None else clear)  # never coming back in much further down
-    for c in range(COLS + 1):
-        u = c / COLS
-        X = (u - 0.5) * 2
-        x = mid + X * hw
-        zt = ZT - DROP * X * X
-        z = zt + (ZH - zt) * v
-        fold = math.cos(2 * math.pi * FOLDS * u) * (0.025 + 0.13 * v ** 1.1)
-        y = clear + 0.035 + 0.06 * v - 0.26 * X * X * (0.35 + 0.65 * v) + fold  # (closer than Thor's: no pauldrons to clear, it stood 0.15 off his back)
-        near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
-        if near is not None: y = max(y, near + 0.075)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
-        grid[r, c] = (x, y, z)
-
-# Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
-# starting behind them left their tops bare), resting on them; at the neck it stays at its back.
-YOKE = 4
-lid = torso[torso[:, 2] < 2.81]
-
-
-def surface(x, y):  # the body's top there
-    sel = lid[(np.abs(lid[:, 0] - x) < 0.07) & (np.abs(lid[:, 1] - y) < 0.07)]
-    return sel[:, 2].max() if len(sel) else None
-
-
-yoke = np.zeros((YOKE, COLS + 1, 3))
 for c in range(COLS + 1):
-    x0, y0, z0 = grid[0, c]
-    side = min(1.0, max(0.0, (abs(x0 - mid) - 0.18) / 0.23))
-    # (at the neck it comes up to it too: the robe's white collar showed in a jagged line over its edge)
-    yf = y0 - (y0 - 0.2) * side * side * (3 - 2 * side) - 0.05 - 0.1 * (1 - side)  # (not as far forward as Thor's: its corners came through his deltoids)
-    for k in range(YOKE):
-        t = (YOKE - k) / YOKE  # the first row the furthest forward
-        y = y0 + (yf - y0) * t
-        top = surface(x0, y) if abs(x0 - mid) < DOS else None
-        z = max(z0, top + 0.035) if top is not None else z0
-        yoke[k, c] = (x0, y, z)
-if DOS < 9:  # its top edge clean (the vigie, 10/12: resting on the armour's collar it came out torn): smoothed across
-    for _ in range(8):
-        p = np.pad(yoke, ((0, 0), (1, 1), (0, 0)), mode="edge")
-        yoke[:, :, 1:] = (p[:, :-2, 1:] + 2 * yoke[:, :, 1:] + p[:, 2:, 1:]) / 4
-grid = np.concatenate([yoke, grid])
-ROWS += YOKE
-
-# Its sides nowhere closer to the robe than its thickness and a little (the vigie, 10/12: in 3/4 back a column of the robe's
-# white showed through its side, as buttons): each point below the yoke too near the body (arms apart), or inside it,
-# set out along the body's surface normal.
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-keep = (arm < 0.5) & ~ARMS  # (the arms and fists out: the sides were pushed round the fists in waves)
-idx = np.cumsum(keep) - 1
-tris = [[int(idx[i]) for i in p.vertices] for p in me.polygons if all(keep[i] for i in p.vertices)]
-tree = BVHTree.FromPolygons([Vector(v) for v in V[keep]], tris)
-GAP = 0.065  # the cape 0.03 thick, laid inward of these points
-def push():
-    n = 0
-    for r in range(YOKE, ROWS + 1):
-        for c in range(COLS + 1):
-            if abs(grid[r, c][0] - mid) < 0.29: continue  # its back clear already (pushed there, it dented)
-            q = Vector(grid[r, c])
-            loc, nrm, _i, d = tree.find_nearest(q)
-            if loc is None: continue
-            if nrm.dot(q - loc) < 0 or d < GAP:
-                grid[r, c] = loc + nrm * GAP; n += 1
-    return n
-# pushed point by point it dented: the push spread over its neighbours (a soft swell), then pushed again to be sure
-start = grid.copy()
-pushed = push()
-delta = grid - start
-for _ in range(6):
-    p = np.pad(delta, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    soft = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 2 * delta) / 6
-    delta = np.where(np.abs(soft) > np.abs(delta), soft, delta)
-delta[:YOKE] = 0
-grid = start + delta
-print("cape points set off the robe", pushed, "after smoothing", push(), flush=True)
+    U = c / COLS * 2 - 1
+    for r in range(ROWS + 1):
+        v = r / ROWS
+        th = U * thmax(v)
+        zt = float(np.interp(th, TH, cut))
+        z = zt + (ZH - zt) * v
+        grid[r, c] = (th, z, 0)
+# the radius: on the shoulders as the body above, then a straight fall no nearer than the body anywhere below
+for c in range(COLS + 1):
+    ths, zs = grid[:, c, 0], grid[:, c, 1]
+    rr = np.array([lookup(t, z) for t, z in zip(ths, zs)]) + GAP
+    zt = zs[0]; zsh = zt - SH
+    k0 = int(np.argmin(np.abs(zs - zsh)))
+    # a gentle flare (SLOPE) from the shoulders' own reach, set out only where a point below asks it (an arm, a hand)
+    # and never in again after (the user on v4, « La cape doit tomber plus tôt et s'écarter moins des épaules »: the
+    # whole fall had been set out as far as the hands needed, from the shoulders down)
+    dz = zs[k0] - zs
+    rs = rr[:k0 + 1].max()
+    for k in range(ROWS + 1):
+        rr[k] = max(rr[:k + 1].max(), rs + SLOPE * max(dz[k], 0)) if k > k0 else max(rr[:k + 1].max(), rr[k])
+    for _ in range(6):  # (the bend where an arm sets it out eased down it, never in)
+        p_ = np.pad(rr, 1, mode="edge"); rr = np.maximum(rr, (p_[:-2] + 2 * rr + p_[2:]) / 4)
+    grid[:, c, 2] = rr
+# across, the radii and slopes eased (no column standing out), never brought in
+rad = grid[:, :, 2]
+for _ in range(8):
+    p_ = np.pad(rad, ((0, 0), (1, 1)), mode="edge"); rad = np.maximum(rad, (p_[:, :-2] + 2 * rad + p_[:, 2:]) / 4)
+# broad vertical folds, outward only, deepening down it
+vv = (np.arange(ROWS + 1) / ROWS)[:, None]; uu = (np.arange(COLS + 1) / COLS)[None, :]
+deep = np.clip((vv - 0.15) / 0.85, 0, 1) ** 1.1
+UU, VV = np.broadcast_arrays(uu, vv)
+rad = rad + drape(UU, VV) * (0.012 + 0.16 * amp_main(VV)) * (VV > 0.05)
+# the hem waving with the folds: their crests a little lower, their hollows higher
+hem = np.clip((VV - 0.9) / 0.1, 0, 1) ** 2
+grid[:, :, 1] = grid[:, :, 1] - hem * 0.1 * (drape(UU, VV) - 0.5)
+TT = np.radians(grid[:, :, 0])
+grid = np.stack([rad * np.sin(TT), CY + rad * np.cos(TT), grid[:, :, 1]], -1)
+print("cape made to measure: top at the back", round(float(np.interp(0, TH, cut)), 3), "at the shoulders",
+      round(float(np.interp(80, TH, cut)), 3), "hem radius", round(float(rad[-1].min()), 3), "..", round(float(rad[-1].max()), 3), flush=True)
 
 bm = bmesh.new()
 vs = [[bm.verts.new(grid[r, c]) for c in range(COLS + 1)] for r in range(ROWS + 1)]
@@ -171,18 +163,22 @@ uvl = bm.loops.layers.uv.new("UVMap")
 for r in range(ROWS):
     for c in range(COLS):
         f = bm.faces.new((vs[r][c], vs[r][c + 1], vs[r + 1][c + 1], vs[r + 1][c]))
-        for loop, (rr, cc) in zip(f.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
+        for loop, (rr_, cc) in zip(f.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
             # the band lies along the cape: its length across the atlas, its width up the band
-            loop[uvl].uv = ((rr / ROWS) * 0.998 + 0.001, (2 + (OUT - 4) * cc / COLS) / NH)
+            loop[uvl].uv = ((rr_ / ROWS) * 0.998 + 0.001, (2 + (OUT - 4) * cc / COLS) / NH)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 cm = bpy.data.meshes.new("cape"); bm.to_mesh(cm); bm.free()
 cape = bpy.data.objects.new("cape", cm); bpy.context.scene.collection.objects.link(cape)
 for p in cm.polygons: p.use_smooth = True
-# facing out behind him
-cm.calc_loop_triangles()
-if np.mean([p.normal.y for p in cm.polygons]) < 0: cm.flip_normals()
+# facing out, away from the axis
+if np.mean([p.normal.x * p.center.x + p.normal.y * (p.center.y - CY) for p in cm.polygons]) < 0: cm.flip_normals()
 n_out = len(cm.polygons)
-sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.03; sol.offset = -1; sol.use_rim = True
+
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+under = np.zeros((ROWS + 1, COLS + 1), bool)  # (no hair laid over it)
+
+sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.022 * K; sol.offset = -1; sol.use_rim = True
 bpy.context.view_layer.objects.active = cape
 bpy.ops.object.modifier_apply(modifier="epaisseur")
 cm.materials.append(mat)
@@ -190,9 +186,9 @@ cm.materials.append(mat)
 # collar, its outside faces away)
 uvd = cm.uv_layers.active.data
 for p in cm.polygons:
-    # (the solidified copy and its rim, after the outside's own faces: judged by their normals as Thor's were, its
-    # wrapped sides flickered between outside and lining in dark steps)
-    if p.index < n_out: continue
+    c = p.center
+    away = c.x * p.normal.x + (c.y - CY) * p.normal.y  # (its outside faces away from the axis)
+    if away > 0 and abs(p.normal.length) > 0: continue
     for li in p.loop_indices:
         u, v = uvd[li].uv
         uvd[li].uv = (min(u, (CLASP - 8) / W), (LIN + 2 + (v * NH - 2) / (OUT - 4) * (BAND - LIN - 4)) / NH)
@@ -200,21 +196,22 @@ for p in cm.polygons:
 
 def clasp(x, y, z, tilt):  # a gold disc with a boss, lying on the shoulder
     bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=0.085, radius2=0.075, depth=0.035)
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=0.045, radius2=0.03, depth=0.03, matrix=__import__("mathutils").Matrix.Translation((0, 0, 0.03)))
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=0.06, radius2=0.053, depth=0.025)
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=0.032, radius2=0.021, depth=0.021, matrix=__import__("mathutils").Matrix.Translation((0, 0, 0.021)))
     uvc = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         for loop in f.loops:
             co = loop.vert.co
-            loop[uvc].uv = ((CLASP + 32 + co.x / 0.09 * 28) / W, (LIN + 32 + co.y / 0.09 * 28) / NH)
+            loop[uvc].uv = ((CLASP + 32 + co.x / 0.064 * 28) / W, (LIN + 32 + co.y / 0.064 * 28) / NH)
     m = bpy.data.meshes.new("fermoir"); bm.to_mesh(m); bm.free()
     o = bpy.data.objects.new("fermoir", m); bpy.context.scene.collection.objects.link(o)
-    o.location = (x, y, z); o.rotation_euler = tilt
+    o.location = (x, y, z); o.rotation_euler = tilt; o.scale = (K, K, K)
     m.materials.append(mat)
     for p in m.polygons: p.use_smooth = True
     return o
 
 
+# where the yoke's front edge rests on each shoulder
 clasps = []  # (his fibula is the body's own)
 
 # --- its paint: team blue, the folds' lights and shadows, a lighter band along the hem
@@ -236,31 +233,39 @@ def soft(nx, ny, amp):  # brush strokes running down it: coarse noise, stretched
     return (top * (1 - fy) + bot * fy - 0.5) * amp
 
 
-ridge = np.cos(2 * np.pi * FOLDS * AA - 0.55)  # lit on the flank turned to the light
+# lit as its folds are made (drape): crests lighter, the flank turned to the light lit, the other in shadow
+Fd = drape(AA, SS); dF = np.gradient(Fd, axis=0) * A
 depth = 0.25 + 0.75 * SS ** 1.1  # the folds deepen down it
-shade = 0.5 + 0.4 * ridge * depth
+shade = 0.5 + (0.24 * (Fd - 0.45) + 0.16 * np.tanh(-dF * 0.5)) * depth
 shade -= 0.25 * (1 - np.clip(SS / 0.15, 0, 1))  # in the shoulders' shadow at the top
 shade -= 0.12 * np.clip((np.abs(AA - 0.5) - 0.42) / 0.08, 0, 1)  # its sides turning away
 shade += soft(10, 14, 0.12) + soft(40, 30, 0.05)
 shade = np.clip(shade, 0, 1)
-deep = np.array([0.02, 0.045, 0.27]); light = np.array([0.2, 0.37, 0.95])
+deep = np.array([0.02, 0.045, 0.27]); light = np.array([0.2, 0.37, 0.95])  # the team blue (Thor's; models.ts teamSkin)
 col = deep + (light - deep) * shade[..., None]
 HEM0 = 0.955  # the hem band: a lighter cloth, a dark seam above it
 band = SS > HEM0
 seam = (SS > HEM0 - 0.006) & ~band
-trim = np.array([0.36, 0.55, 1.0]) * (0.9 + 0.1 * ridge[..., None])
-col = np.where(band[..., None], trim, col)
-col = np.where(seam[..., None], deep * 0.8, col)
+
 over = opt("motif")
 if over:
     o = bpy.data.images.load(over); O = np.array(o.pixels[:], np.float32).reshape(o.size[1], o.size[0], 4)[:A, :L]
     col = col * (1 - O[..., 3:]) + O[..., :3] * O[..., 3:]
+uw = under.astype(np.float64)  # softened, sampled between the grid's points (cell by cell it came out as steps)
+for _ in range(2):
+    p_ = np.pad(uw, 1, mode="edge"); uw = (p_[:-2, 1:-1] + p_[2:, 1:-1] + p_[1:-1, :-2] + p_[1:-1, 2:] + 2 * uw) / 6
+fr, fc = np.clip(SS * ROWS, 0, ROWS - 1e-6), np.clip(AA * COLS, 0, COLS - 1e-6)
+r0, c0 = fr.astype(int), fc.astype(int); tr, tc = fr - r0, fc - c0
+uwt = (uw[r0, c0] * (1 - tr) * (1 - tc) + uw[r0 + 1, c0] * tr * (1 - tc) + uw[r0, c0 + 1] * (1 - tr) * tc
+       + uw[r0 + 1, c0 + 1] * tr * tc)
+k_ = np.clip((uwt - 0.3) * 2.5, 0, 1)[..., None]
+col = col * (1 - k_) + deep * 1.3 * k_  # the hair's cast shadow, a deep blue (a grey patch read as a stain)
 B[:A, :, :3] = col
 lining = opt("doublure")
 lin = np.array([float(t) for t in lining.split(",")]) if lining else None
 # the lining: its own colour, or the outside's blue a little darker, its folds' shading kept
 fold_l = 0.75 + 0.25 * np.cos(2 * np.pi * FOLDS * (np.arange(BAND - LIN) + 0.5) / (BAND - LIN))[:, None]
-B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else deep + (light - deep) * 0.4) * fold_l[..., None]
+B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else deep * 1.6) * fold_l[..., None]  # (a deep lining: lighter, it showed through the hair's gaps)
 # the clasps' gold: bright in its middle, a dark ring, a lit rim
 cy, cx = np.mgrid[0:64, 0:64]; rr = np.hypot(cx - 32, cy - 32) / 28
 gold = np.array([0.95, 0.74, 0.28]) * (1.05 - 0.45 * np.clip(rr, 0, 1))[..., None]
@@ -298,7 +303,8 @@ me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", mark)
 robe = np.zeros(len(me.vertices), np.float32); me.attributes["_ROBE"].data.foreach_get("value", robe)
 robe[n_body + n_cape:] = 1
 me.attributes["_ROBE"].data.foreach_set("value", robe)
-print("cape vertices", int(mark.sum()), "of", len(mark), "top", ZT, "hem", ZH, "mid", round(float(mid), 3), flush=True)
+if "_HAIR" in me.attributes: me.attributes.remove(me.attributes["_HAIR"])  # (its work done: the game reads no such mark)
+print("cape vertices", int(mark.sum()), "of", len(mark), "hem", ZH, flush=True)
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,

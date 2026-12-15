@@ -172,6 +172,39 @@ ground = used & ~glow & (box(key, 30) > 0) & (Z > 0.415 * TOP) & (Z < 0.52 * TOP
 v_ = gv[ground]; r_ = np.argsort(np.argsort(v_)) / max(1, len(v_) - 1)
 rgb[ground] = np.array([0.42, 0.11, 0.06]) * (0.7 + 0.5 * r_)[:, None]
 print("key ground texels", int(ground.sum()), flush=True)
+# Livelier (the user on v5, 15/12: « Couleurs un peu terne »): every colour pulled away from its grey and a little
+# lighter, the board's saturated reds and golds
+for lv, k_ in ((used & ~glow & ~K["warm"], 1.35), (used & ~glow & K["warm"], 1.1)):  # (the skin less: at 1.35 its lights went yellow in patches)
+    mu = rgb[lv].mean(-1, keepdims=True)
+    rgb[lv] = np.clip((mu + k_ * (rgb[lv] - mu)) * 1.06, 0, 1)
+# The key round the skirt's hem drawn anew (« Les clefs du bas de la jupe sont à refaire plus précisément »): Meshy's
+# blurred one replaced by the board's running key, a square spiral a tile between two rules, glowing yellow on the dark
+# red, laid round him by each texel's place on the mesh (its angle about his axis, its height) between the rules Meshy
+# painted. Not on his skin (the thighs under the skirt, away from the key's islands in the atlas) nor his hands.
+KEY = np.array([[c == "#" for c in row] for row in (
+    "########", "........", "#######.", "#.....#.", "#.###.#.", "#.#.#.#.", "#.#...#.", "#.#####.", "#.......", "########")], np.float32)
+kz = Z[key]; zlo, zhi = np.percentile(kz, 1), np.percentile(kz, 99); bh = zhi - zlo
+skin_src = K["warm"] & (box(key, 10) == 0)
+band = used & ~sun & ~eyes & (Z > zlo - 0.12 * bh) & (Z < zhi + 0.12 * bh) & (np.abs(X) < 0.62) & ~(skin_src & (Z < zlo))  # (within the rules every texel: Meshy's orange glow strokes there read as skin)
+R = float(np.median(np.hypot(X[band], Y[band])))
+ntile = max(8, int(round(2 * np.pi * R / (0.8 * bh))))
+th = np.arctan2(X, -Y)  # 0 at his front
+fu = ((th / (2 * np.pi) + 0.5) * ntile + 0.5) % 1 * 8  # (a tile centred on his front)
+fv = np.clip((zhi - Z) / bh, 0, 0.9999) * 10
+def key_at(fu, fv):  # the tile's cells read bilinearly, then sharpened: clean edges a texel or two wide
+    u0 = np.floor(fu - 0.5); v0 = np.floor(fv - 0.5); tu = fu - 0.5 - u0; tv = fv - 0.5 - v0
+    g = lambda u, v: KEY[np.clip(v, 0, 9).astype(int), (u.astype(int)) % 8]
+    a = (g(u0, v0) * (1 - tu) * (1 - tv) + g(u0 + 1, v0) * tu * (1 - tv) + g(u0, v0 + 1) * (1 - tu) * tv + g(u0 + 1, v0 + 1) * tu * tv)
+    return np.clip((a - 0.5) * 3 + 0.5, 0, 1)
+kv = np.zeros((h, w), np.float32)
+kv[band] = key_at(fu[band], fv[band])
+inside = band & (Z >= zlo) & (Z <= zhi)
+kv[band & ~inside] = 0
+line = np.array([1.0, 0.82, 0.3]); red = np.array([0.42, 0.1, 0.05])
+rgb[band] = red * (1 - kv[band, None]) + line * kv[band, None]
+key = band & (kv > 0.5)
+glow = key | sun | eyes
+print("key redrawn:", ntile, "tiles round", round(R, 3), "between", round(float(zlo), 3), round(float(zhi), 3), "texels", int(band.sum()), flush=True)
 # The neck's skin evened out (« les veines du cou sont beaucoup trop marquées »): the rank mapping above stretches its
 # faint tendons to the board's whole range of skin; there each texel is drawn most of the way to its neighbourhood's
 # mean, fading in and out over the neck's height.
@@ -184,7 +217,7 @@ if nk.any():
     rgb[nk] = rgb[nk] * (1 - a) + low[nk] * a
     print("neck texels evened", int(nk.sum()), flush=True)
 # the glows: the board's bright yellow, a little deeper at their edges
-rgb[glow] = np.clip(src_rgb[glow] * np.array([1.0, 0.92, 0.7]), 0, 1)
+rgb[sun | eyes] = np.clip(src_rgb[sun | eyes] * np.array([1.0, 0.92, 0.7]), 0, 1)  # (the key painted above)
 px[..., :3] = rgb
 img.pixels.foreach_set(px.ravel()); img.pack()
 em = np.zeros_like(px); em[..., 3] = 1
