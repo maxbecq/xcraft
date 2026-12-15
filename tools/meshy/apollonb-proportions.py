@@ -13,11 +13,11 @@ import sys, bpy, bmesh, numpy as np
 
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
 TOP = 3.5
-TORSO = [(1.45, 1.0), (1.85, 1.0), (2.2, 1.1), (2.45, 1.24), (2.73, 1.17), (2.97, 1.12), (3.06, 1.0)]  # (z, width)
+TORSO = [(1.45, 1.0), (1.85, 1.0), (2.2, 1.03), (2.45, 1.09), (2.73, 1.06), (2.97, 1.05), (3.06, 1.0)]  # (z, width) (v2 at 1.24 on the chest: « beaucoup trop mastoc »)
 DEPTH = 0.6  # the torso's depth widened by this share of its width's gain
-ARM, ARM_OUT = 1.25, 0.06  # arm thickness, its move out (the shoulder's gain at |x| 0.4)
-LEG, HEM = 1.16, 1.5  # leg thickness, below the skirt's hem
-HEAD, NECK = 0.93, 3.08
+ARM, ARM_OUT = 1.1, 0.025  # arm thickness, its move out (the shoulder's gain at |x| 0.4)
+LEG, HEM = 1.06, 1.5  # leg thickness, below the skirt's hem
+HEAD, NECK = 1.0, 3.08  # (v2 at 0.93: « la tête est ridiculement petite »)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
