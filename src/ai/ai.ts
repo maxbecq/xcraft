@@ -431,8 +431,10 @@ export class AI {
 
   think(): Command[] {
     const w = this.world;
-    // Every AI on the same tick: offset by seat, the second one always saw the first one's moves a tick older than its own.
-    if (w.tick % THINK_EVERY !== 0 || w.winner !== null || w.players[this.player].resigned) return [];
+    // Each seat on its own tick, spread over THINK_EVERY: all on the same one, six AIs' thoughts and the step made one
+    // tick of 50 ms (backlog 152). The same on every peer (the seat and the number of seats). Each sees the others'
+    // moves a few ticks old, as each one did of the seats after it when they were offset by one tick.
+    if ((w.tick - Math.floor((this.player * THINK_EVERY) / w.players.length)) % THINK_EVERY !== 0 || w.winner !== null || w.players[this.player].resigned) return [];
     const mine = [...w.entities.values()].filter((e) => e.owner === this.player);
     if (this.lost(mine)) return [{ player: this.player, kind: 'resign', ids: [] }];
     // The headquarters, else another base still standing (the Dieux' Antre, its Porte lost): from there it raises a
@@ -3750,25 +3752,56 @@ export class AI {
   private wayLength(sx: number, sy: number, fx: number, fy: number, counted = false): number {
     if (sx === fx && sy === fy) return 0;
     const g = this.world.grid;
-    if (this.waysAt !== g.changes || this.ways.size > 50_000) {
-      this.waysAt = g.changes;
-      this.ways.clear();
-    }
+    this.keepWays();
     const n = g.width * g.height;
     const key = (sy * g.width + sx) * n + fy * g.width + fx;
-    let d = this.ways.get(key);
-    if (d === undefined) {
+    let way = this.ways.get(key);
+    // One kept over a change of the grid counts against the thought's searches as the search it saves would have
+    // (the same roads searched, and given up, in a thought as before: only their cost is spared).
+    if (!way || way.at !== g.changes) {
       if (counted && this.roadsLeft <= 0) return NaN;
-      const path = g.findPath(sx, sy, fx, fy);
-      // A road that ends short of the field (no way there) counts as none.
-      d = path.length && path[path.length - 1] === fy * g.width + fx ? path.length : Infinity;
-      this.ways.set(key, d);
-      if (counted) this.roadsLeft = d > LONG_ROAD ? 0 : this.roadsLeft - 1;
+      if (!way) {
+        const path = g.findPath(sx, sy, fx, fy);
+        // A road that ends short of the field (no way there) counts as none.
+        const ok = path.length > 0 && path[path.length - 1] === fy * g.width + fx;
+        way = { d: ok ? path.length : Infinity, at: g.changes, tiles: ok ? path : undefined };
+        this.ways.set(key, way);
+      }
+      way.at = g.changes;
+      if (counted) this.roadsLeft = way.d > LONG_ROAD ? 0 : this.roadsLeft - 1;
     }
-    return d;
+    return way.d;
   }
-  private readonly ways = new Map<number, number>();
+  /**
+   * The roads known still hold after the grid changed when tiles were only blocked, none on a road nor next to one
+   * (a diagonal step passes between two tiles next to both its ends): the search finds the same road again, its
+   * other tiles reached no sooner. A tile opened (a building gone) may give any field a shorter road: all are forgotten.
+   * No road (Infinity) stays none while tiles are only blocked. Backlog 152: forgotten at every building put, the
+   * roads were searched again by every AI at once, 62 % of the worst tick at six.
+   */
+  private keepWays(): void {
+    const g = this.world.grid;
+    if (this.waysAt === g.changes && this.ways.size <= 50_000) return;
+    const was = this.waysGrid;
+    const now = g.blocked;
+    this.waysAt = g.changes;
+    this.waysGrid = now.slice();
+    if (!was || this.ways.size > 50_000) return this.ways.clear();
+    const w = g.width;
+    let near: Uint8Array | undefined;
+    for (let i = 0; i < now.length; i++) {
+      if ((now[i] === 0) === (was[i] === 0)) continue;
+      if (now[i] === 0) return this.ways.clear();
+      near ??= new Uint8Array(now.length);
+      const [x, y] = [i % w, Math.floor(i / w)];
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) if (g.inside(x + dx, y + dy)) near[(y + dy) * w + x + dx] = 1;
+    }
+    if (near) for (const [key, way] of this.ways) if (way.tiles?.some((t) => near![t])) this.ways.delete(key);
+  }
+  private readonly ways = new Map<number, { d: number; at: number; tiles: number[] | undefined }>();
   private waysAt = -1;
+  private waysGrid: Uint8Array | undefined;
 
   private nearest(from: Entity, test: (e: Entity) => boolean): Entity | undefined {
     let best: Entity | undefined;
