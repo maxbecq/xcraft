@@ -239,8 +239,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Odin E2 of 15/12 (the user: « Odin validé »), made as Thor (tools/meshy/odinarmure.py, odincape.py --echelle=0.853):
   // 3.41 high, Gungnir's point at 3.96; shoulders at 2.5, arms beyond |x| 0.43; Gungnir a part of its own, whole on arm 1
   // (his right hand, -x), through the fist at (-0.81, 1.85, 0.45), the forearm forward and down from the elbow at
-  // (-0.66, 2.03, -0.03), its foot off the ground; the left arm hanging free. Skirt hem at 1.05, knees at 0.55; his
-  // cloth cape on its chain (flutter).
+  // (-0.66, 2.03, -0.03), its foot off the ground; the left arm hanging free. Skirt hem at 1.05, knees at 0.8, just
+  // under it (at 0.55, mid-calf, the leg bent there, the user 15/12: « la jambe n'est pas censée plier en plein milieu du
+  // molet »); his cloth cape on its chain (flutter).
   odin: { kind: 'walk', hip: 1.05, top: 3.41, blend: 0.25, swing: 0.3, arms: [0.43, 2.5, 3.0], armZ: -0.08, armSwing: 0.25, freeSwing: 0.75, props: { lance: 1 }, grip: [-0.806, 1.846, 0.452], grasp: [-0.657, 2.03, -0.03],
     // Upright, shoulders and elbows moving a little at each step (the user 15/12: « Il ne faut pas qu'il se penche en
     // avant en marchant. Les épaules et les coudes doivent légèrement bouger lorsqu'il marche. »): the free left arm
@@ -248,7 +249,7 @@ export const RIGS: Record<string, RigSpec> = {
     // A longer stride, so slower steps at the same pace (the user 15/12: « il faut augmenter un peu la foulée pour que
     // l'animation soit plus lente. Là, il donne l'impression de faire des tout petits pas. », then « Ralentir encore l'animation de marche. »): reach 0.42 to 0.65.
     upright: true, swingBack: 0.4, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.62, 2.12, -0.08], hand: [0.79, 1.5, 0.14] },
-    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 6, plant: true, reach: 0.65, knee: 0.55, heavy: true, flutter: true, skirt: true },
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 6, plant: true, reach: 0.65, knee: 0.8, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
