@@ -191,6 +191,55 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
             for l_ in f_.loops: l_[uv_].uv = vuv[J0]  # (one texel of her skin: nearest-vertex UVs striped it across seams)
         bm_.to_mesh(me); bm_.free(); me.update()
         print("wrist sleeve", A0, A1, RW_, "from", len(src), "skin verts", flush=True)
+        if "--mainnette" in sys.argv:  # (v18, « nettoyer les taches sur le dos de la main »: Meshy's smudges and patches
+            # on the fist_f; its skin painted with the sleeve's one texel, its form left to the light)
+            uvm = me.uv_layers.active.data; P2 = np.array([body.matrix_world @ v.co for v in me.vertices]) - W0
+            a2 = P2 @ F_; d2 = np.linalg.norm(P2, axis=1); cache2 = {}; fist_f = []
+            sl_uv = tuple(round(x, 6) for x in vuv[J0])
+            for p_ in me.polygons:
+                vs_ = list(p_.vertices)
+                if not (a2[vs_].min() > -0.035 and d2[vs_].max() < 0.22): continue
+                im3 = base_img(me.materials[p_.material_index])
+                if im3 is None: continue
+                if im3.name not in cache2: cache2[im3.name] = np.array(im3.pixels[:]).reshape(im3.size[1], im3.size[0], -1)
+                a3 = cache2[im3.name]
+                c3 = np.mean([a3[min(int(uvm[li].uv[1] * im3.size[1]), im3.size[1] - 1) % im3.size[1],
+                                 min(int(uvm[li].uv[0] * im3.size[0]), im3.size[0] - 1) % im3.size[0], :3] for li in p_.loop_indices], 0)
+                if not (c3[0] > c3[1] > c3[2] and c3[2] > 0.22 * c3[0]): continue  # (skin, its shadows too: not her gold (b < 0.2 r), not the leather)
+                fist_f.append((p_.index, c3, p_.loop_indices[0]))
+            # its tone: the fist_f's own (the sleeve's darker texel made it brown)
+            cs3 = np.array([f[1] for f in fist_f]); lu3 = cs3.mean(1)
+            print("fist tones", [np.round(cs3[np.argsort(lu3)[int(len(lu3) * q)]], 2).tolist() for q in (0.1, 0.3, 0.5, 0.7, 0.9, 0.99)], flush=True)
+            med = cs3[np.argsort(lu3)[int(len(lu3) * 0.8)]]  # (a light tone: lit, the median read brown beside her right hand)
+            best = (9.0, None, None)  # (a texel inside a patch of that tone: on an island's edge the texture's
+            # mipmaps blended it with its dark surroundings, and at the game's distance it read brown)
+            blur = {}
+            def boxed(nm_, a3, R=10):
+                if nm_ not in blur:
+                    c_ = np.cumsum(np.cumsum(np.pad(a3[..., :3], ((1, 0), (1, 0), (0, 0))), 0), 1)
+                    h_, w_ = a3.shape[:2]; y0, y1 = np.clip(np.arange(h_) - R, 0, h_), np.clip(np.arange(h_) + R + 1, 0, h_)
+                    x0, x1 = np.clip(np.arange(w_) - R, 0, w_), np.clip(np.arange(w_) + R + 1, 0, w_)
+                    sm = c_[y1][:, x1] - c_[y0][:, x1] - c_[y1][:, x0] + c_[y0][:, x0]
+                    blur[nm_] = sm / ((y1 - y0)[:, None, None] * (x1 - x0)[None, :, None])
+                return blur[nm_]
+            for fi_, _c, _l in fist_f:
+                p_ = me.polygons[fi_]; im3 = base_img(me.materials[p_.material_index]); a3 = cache2[im3.name]
+                b3 = boxed(im3.name, a3)
+                for li in p_.loop_indices:
+                    u_, v_ = uvm[li].uv
+                    yy, xx = min(int(v_ * im3.size[1]), im3.size[1] - 1) % im3.size[1], min(int(u_ * im3.size[0]), im3.size[0] - 1) % im3.size[0]
+                    e3 = float(np.linalg.norm(b3[yy, xx] - med) + np.linalg.norm(a3[yy, xx, :3] - med))
+                    if e3 < best[0]: best = (e3, p_.material_index, (u_, v_))
+            mat3, uv3 = best[1], best[2]
+            nm = 0
+            for p_ in me.polygons:
+                is_sl = all(tuple(round(x, 6) for x in uvm[li].uv) == sl_uv for li in p_.loop_indices)
+                if p_.index in {f[0] for f in fist_f} or is_sl:
+                    p_.material_index = mat3
+                    for li in p_.loop_indices: uvm[li].uv = uv3
+                    nm += 1
+            print("fist and sleeve tone", np.round(cs3[np.argmin(np.linalg.norm(cs3 - med, axis=1))], 3), flush=True)
+            me.update(); print("fist repainted one skin", nm, "faces", flush=True)
         # (v16, « faire faire le tour complet du poignet à la bordure du brassard »: Meshy's bracer rim stopped short
         # round her wrist; a ring of its gold all round at its lower edge)
         gold = []; uvl = me.uv_layers.active.data  # (anew: the sleeve's to_mesh)
@@ -264,6 +313,22 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
         rec = float(OPTS.get("reculbord", "-0.002"))  # (negative: just over the lip)
         FB = float(OPTS.get("fbord", "0"))  # (v17, « une large bande, comme la main côté droit »: a wide cuff over the
         # wrist from the bracer's lip, flaring by FB at its front, closing most of the gap to the hand)
+        if "--pardessus" in sys.argv:  # (v18, « petite encoche en triangle »: the back of her hand came out through
+            # the cuff's front edge; the cuff widened, sector by sector, over whatever is under it, smoothly)
+            bm_.verts.ensure_lookup_table()
+            Q_ = np.array([mw_ @ v.co for v in bm_.verts]) - W0; aq = Q_ @ F_
+            fr = np.array([edge[i] - rec for i in range(SEG)])
+            rq_ = np.linalg.norm(Q_ - np.outer(aq, F_), axis=1); angq = np.arctan2(Q_ @ e2, Q_ @ e1)
+            need_ = rads.copy()
+            for i, a in enumerate(AS):
+                k = (np.abs((angq - a + math.pi) % (2 * math.pi) - math.pi) < 1.5 * math.pi / SEG) & (aq > fr[i] - LB) & (aq < fr[i] + 0.004) & (rq_ < 0.12)
+                if k.any(): need_[i] = max(rads[i], float(rq_[k].max()) + 0.002 - FB * 0.5)
+            grow = need_ - rads
+            grow = np.max([np.roll(grow, k) for k in (-2, -1, 0, 1, 2)], 0)
+            for _ in range(3): grow = (np.roll(grow, 1) + 2 * grow + np.roll(grow, -1)) / 4
+            grow = np.maximum(grow, need_ - rads)
+            print("cuff widened over her hand, max", round(float(grow.max()), 4), "in", int((grow > 0.001).sum()), "sectors", flush=True)
+            rads = rads + grow
         ring = [[bm_.verts.new(Vector(inv @ Vector(W0 + F_ * (edge[i] - rec - LB / 2 + LB / 2 * math.sin(b))
                                                    + (rads[i] + 0.001 + RT * (1 + math.cos(b)) / 2 + FB * (1 + math.sin(b)) / 2)
                                                    * (math.cos(a) * e1 + math.sin(a) * e2))))
