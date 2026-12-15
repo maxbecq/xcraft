@@ -112,6 +112,9 @@ export class Paving {
   private readonly was = new Map<number, string>();
   /** Each Caserne volante where it was built: its paving, kept there whatever it does after. */
   private readonly home = new Map<number, Entity>();
+  /** Each player's paving, and what it was made from. */
+  private readonly towns = new Map<number, { key: string; mesh: Mesh }>();
+  private sample: Mesh | null = null;
 
   constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean) {
     scene.add(this.root);
@@ -127,21 +130,42 @@ export class Paving {
     const built = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && (e.def as BuildingDef).faction === 'humains' && !this.was.has(e.id) && !this.home.has(e.id) && sees(e));
     for (const h of this.home.values()) if (sees(h)) built.push(h);
     const share = new Map<number, number>();
-    const key = built.map((e) => `${e.id}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
+    const key = built.map((e) => `${e.id}:${e.type}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
     if (key === this.key) return;
     this.key = key;
-    for (const m of this.root.children) (m as Mesh).geometry.dispose();
-    this.root.clear();
-    for (const owner of new Set(built.map((e) => e.owner))) this.build(built.filter((e) => e.owner === owner), share);
+    if (this.sample) {
+      this.sample.geometry.dispose();
+      this.sample.removeFromParent();
+      this.sample = null;
+    }
+    // Only the players whose town changed are paved again (one building seen, built or lost redid every town).
+    const owners = new Set(built.map((e) => e.owner));
+    for (const [owner, town] of this.towns) {
+      if (owners.has(owner)) continue;
+      town.mesh.geometry.dispose();
+      town.mesh.removeFromParent();
+      this.towns.delete(owner);
+    }
+    for (const owner of owners) {
+      const own = built.filter((e) => e.owner === owner);
+      const ownKey = own.map((e) => `${e.id}:${e.type}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
+      const town = this.towns.get(owner);
+      if (town?.key === ownKey) continue;
+      if (town) {
+        town.mesh.geometry.dispose();
+        town.mesh.removeFromParent();
+      }
+      this.towns.set(owner, { key: ownKey, mesh: this.build(own, share) });
+    }
   }
 
   /** With Humans in the match: the cobbles' texture drawn now, behind the loading screen (its 512 x 512 stones took
    * 0.4 s of the first frame a Human building was seen in, more on a slow machine), and a hidden mesh of them for the
    * warm-up to compile their program; gone at the first real paving. */
   warm(): void {
-    const sample = new Mesh(new PlaneGeometry(0.01, 0.01), this.paving());
-    sample.visible = false;
-    this.root.add(sample);
+    this.sample = new Mesh(new PlaneGeometry(0.01, 0.01), this.paving());
+    this.sample.visible = false;
+    this.root.add(this.sample);
   }
 
   /** Made on the first Human building (or by warm), so matches without Humans never pay for the texture. */
@@ -163,63 +187,8 @@ export class Paving {
     return (this.material = m);
   }
 
-  private build(own: Entity[], share: Map<number, number>): void {
-    const pos = (e: Entity) => [e.x / FP, e.y / FP] as const;
-    const reach = (e: Entity) => ((e.def as BuildingDef).size / 2 + PLAZA) * (share.get(e.id) ?? 1);
-    // Streets: each building to the nearest one already linked, starting from the town hall.
-    const hall = own.find((e) => (e.def as BuildingDef).dropoff) ?? own[0];
-    const linked = [hall, ...own.filter((e) => e !== hall)];
-    const streets: [number, number, number, number][] = [];
-    for (let i = 1; i < linked.length; i++) {
-      const e = linked[i];
-      const n = linked.slice(0, i).reduce((a, b) => (Math.hypot(b.x - e.x, b.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? b : a));
-      // A paving still spreading or shrinking has no street yet, or no longer.
-      if (Math.hypot(n.x - e.x, n.y - e.y) / FP < 22 && (share.get(e.id) ?? 1) >= 1 && (share.get(n.id) ?? 1) >= 1) streets.push([...pos(e), ...pos(n)]);
-    }
-    let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const e of own) {
-      const [x, z] = pos(e);
-      const r = reach(e) + 1;
-      [x0, z0, x1, z1] = [Math.min(x0, x - r), Math.min(z0, z - r), Math.max(x1, x + r), Math.max(z1, z + r)];
-    }
-    const step = 0.5;
-    const nx = Math.ceil((x1 - x0) / step) + 1;
-    const nz = Math.ceil((z1 - z0) / step) + 1;
-    const p = new Float32Array(nx * nz * 3);
-    const uv = new Float32Array(nx * nz * 2);
-    const cov = new Float32Array(nx * nz);
-    const segDist = (x: number, z: number, [ax, az, bx, bz]: [number, number, number, number]) => {
-      const dx = bx - ax;
-      const dz = bz - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      return Math.hypot(x - ax - dx * t, z - az - dz * t);
-    };
-    for (let j = 0; j < nz; j++)
-      for (let i = 0; i < nx; i++) {
-        const k = j * nx + i;
-        const x = x0 + i * step;
-        const z = z0 + j * step;
-        p.set([x, heightAt(this.map, x, z) + 0.03, z], k * 3);
-        uv.set([x / TILE, -z / TILE], k * 2);
-        const wobble = (vnoise(x * 0.6, z * 0.6, 1e6, 3) - 0.5) * 2 * NOISE + (vnoise(x * 1.7, z * 1.7, 1e6, 4) - 0.5) * NOISE;
-        let c = 0;
-        for (const e of own) {
-          const [ex, ez] = pos(e);
-          c = Math.max(c, (reach(e) - Math.hypot(x - ex, z - ez)) / FRAY);
-        }
-        for (const s of streets) c = Math.max(c, (STREET - segDist(x, z, s)) / FRAY);
-        cov[k] = Math.max(0, Math.min(1, c + wobble));
-      }
-    const index: number[] = [];
-    for (let j = 0; j < nz - 1; j++)
-      for (let i = 0; i < nx - 1; i++) {
-        const a = j * nx + i;
-        const q = [a, a + 1, a + nx, a + nx + 1];
-        if (q.every((v) => cov[v] <= 0)) continue;
-        const ys = q.map((v) => p[v * 3 + 1]);
-        if (Math.max(...ys) - Math.min(...ys) > 0.6) continue; // not draped down a cliff
-        index.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
-      }
+  private build(own: Entity[], share: Map<number, number>): Mesh {
+    const { p, uv, cov, index } = pave(this.map, own, share);
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(p, 3));
     geo.setAttribute('uv', new BufferAttribute(uv, 2));
@@ -230,5 +199,88 @@ export class Paving {
     mesh.receiveShadow = true;
     mesh.renderOrder = 1;
     this.root.add(mesh);
+    return mesh;
   }
+}
+
+/**
+ * One player's paving as a draped grid: positions, texture coordinates, each vertex's coverage, and the triangles kept.
+ * Each building and street only touches the vertices it can cover (its square, the street's box): a town's whole grid
+ * against every building and street, at each change, held a frame 49 to 117 ms (backlog 152 b). Same numbers as that.
+ */
+export function pave(map: GameMap, own: Entity[], share: Map<number, number>): { p: Float32Array; uv: Float32Array; cov: Float32Array; index: number[] } {
+  const pos = (e: Entity) => [e.x / FP, e.y / FP] as const;
+  const reach = (e: Entity) => ((e.def as BuildingDef).size / 2 + PLAZA) * (share.get(e.id) ?? 1);
+  // Streets: each building to the nearest one already linked, starting from the town hall.
+  const hall = own.find((e) => (e.def as BuildingDef).dropoff) ?? own[0];
+  const linked = [hall, ...own.filter((e) => e !== hall)];
+  const streets: [number, number, number, number][] = [];
+  for (let i = 1; i < linked.length; i++) {
+    const e = linked[i];
+    const n = linked.slice(0, i).reduce((a, b) => (Math.hypot(b.x - e.x, b.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? b : a));
+    // A paving still spreading or shrinking has no street yet, or no longer.
+    if (Math.hypot(n.x - e.x, n.y - e.y) / FP < 22 && (share.get(e.id) ?? 1) >= 1 && (share.get(n.id) ?? 1) >= 1) streets.push([...pos(e), ...pos(n)]);
+  }
+  let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const e of own) {
+    const [x, z] = pos(e);
+    const r = reach(e) + 1;
+    [x0, z0, x1, z1] = [Math.min(x0, x - r), Math.min(z0, z - r), Math.max(x1, x + r), Math.max(z1, z + r)];
+  }
+  const step = 0.5;
+  const nx = Math.ceil((x1 - x0) / step) + 1;
+  const nz = Math.ceil((z1 - z0) / step) + 1;
+  const p = new Float32Array(nx * nz * 3);
+  const uv = new Float32Array(nx * nz * 2);
+  const cov = new Float32Array(nx * nz);
+  const segDist = (x: number, z: number, [ax, az, bx, bz]: [number, number, number, number]) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - ax - dx * t, z - az - dz * t);
+  };
+  // The coverage before the wobble: 0 where nothing reaches (a building or street only raises it where it is positive).
+  const c = new Float64Array(nx * nz);
+  // The grid's columns i0..i1 and rows j0..j1 within [xa, xb] x [za, zb], a little wider so no covered vertex is missed.
+  const stamp = (xa: number, za: number, xb: number, zb: number, at: (x: number, z: number) => number) => {
+    const i0 = Math.max(0, Math.floor((xa - x0) / step) - 1);
+    const i1 = Math.min(nx - 1, Math.ceil((xb - x0) / step) + 1);
+    const j0 = Math.max(0, Math.floor((za - z0) / step) - 1);
+    const j1 = Math.min(nz - 1, Math.ceil((zb - z0) / step) + 1);
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const k = j * nx + i;
+        c[k] = Math.max(c[k], at(x0 + i * step, z0 + j * step));
+      }
+  };
+  for (const e of own) {
+    const [ex, ez] = pos(e);
+    const r = reach(e);
+    stamp(ex - r, ez - r, ex + r, ez + r, (x, z) => (r - Math.hypot(x - ex, z - ez)) / FRAY);
+  }
+  for (const s of streets) stamp(Math.min(s[0], s[2]) - STREET, Math.min(s[1], s[3]) - STREET, Math.max(s[0], s[2]) + STREET, Math.max(s[1], s[3]) + STREET, (x, z) => (STREET - segDist(x, z, s)) / FRAY);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      const x = x0 + i * step;
+      const z = z0 + j * step;
+      p[k * 3] = x;
+      p[k * 3 + 1] = heightAt(map, x, z) + 0.03;
+      p[k * 3 + 2] = z;
+      uv[k * 2] = x / TILE;
+      uv[k * 2 + 1] = -z / TILE;
+      const wobble = (vnoise(x * 0.6, z * 0.6, 1e6, 3) - 0.5) * 2 * NOISE + (vnoise(x * 1.7, z * 1.7, 1e6, 4) - 0.5) * NOISE;
+      cov[k] = Math.max(0, Math.min(1, c[k] + wobble));
+    }
+  const index: number[] = [];
+  for (let j = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i;
+      const [b, d, e] = [a + 1, a + nx, a + nx + 1];
+      if (cov[a] <= 0 && cov[b] <= 0 && cov[d] <= 0 && cov[e] <= 0) continue;
+      const [ya, yb, yd, ye] = [p[a * 3 + 1], p[b * 3 + 1], p[d * 3 + 1], p[e * 3 + 1]];
+      if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.6) continue; // not draped down a cliff
+      index.push(a, d, b, b, d, e);
+    }
+  return { p, uv, cov, index };
 }
