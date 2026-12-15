@@ -2,7 +2,8 @@
 ailleurs, elle n'est pas très bien faite, et épouse mal son corps »): Odin's cape made to measure (odincape.py, branch
 claude/odin-3d-1512, itself Hadès's v3 cape rebuilt) as it is, in the team blue, on Hadès (no hair to lay over it), his
 right forearm held forward with the bident left out of the body it follows.
-Usage: Blender -b --factory-startup -P hadescape.py -- in.glb out.glb --haut=2.45 --taille=2.95
+Usage: Blender -b --factory-startup -P hadescape.py -- in.glb out.glb --haut=2.48 --taille=2.95 --col=2.42
+[--sh=0.25 --avant=-10 --epaulieres=2.1,0.35 --chute=0.4]  (v5: the pauldrons over it, its top sloping off the shoulders)
 What follows is Odin's cape's own account.
 Odin E2's cape (programme 3D des dieux 15/12; the vigie: « La cape est mal faite, elle s'arrête droit sur les
 cheveux longs d'Odin », Hadès's the one cape made well so far): hadescape.py as it is, the body read at Hadès's size
@@ -103,7 +104,9 @@ def amp_main(v): return np.clip((v - 0.08) / 0.92, 0, 1) ** 1.1
 mid = 0.0
 OUT, LIN = 440, 448
 CLASP = W - 64
-P = VO[~hair & (VO[:, 2] < NECK) & ~fore]  # (Hadès: both forearms left out, the left hanging one no longer flaring it into a bell)
+EP = opt("epaulieres")  # Hadès v5: the pauldrons (above z, beyond |x|) left out, laid over it: it falls from under them, not over their tips
+pad = (VO[:, 2] > float(EP.split(",")[0])) & (np.abs(VO[:, 0]) > float(EP.split(",")[1])) if EP else np.zeros(len(VO), bool)
+P = VO[~hair & (VO[:, 2] < NECK) & ~fore & ~pad]  # (Hadès: both forearms left out, the left hanging one no longer flaring it into a bell)
 pth = np.degrees(np.arctan2(P[:, 0], P[:, 1] - CY)); pr = np.hypot(P[:, 0], P[:, 1] - CY)
 TH = np.arange(-140, 141, 2.0); ZB = np.arange(0.0, NECK + 0.05, 0.05)
 hull = np.zeros((len(TH), len(ZB)))
@@ -129,13 +132,15 @@ cut = np.where(np.abs(TH) < 35, np.minimum(top, low - 0.03), top + 0.04)  # (cut
 for _ in range(10): cut = np.minimum(cut, (np.roll(cut, 2) + np.roll(cut, 1) + cut + np.roll(cut, -1) + np.roll(cut, -2)) / 5)  # (a clean edge, never higher; on the shoulders a little over their top: the armour's edges came through it as shards)
 COL = opt("col")  # Hadès: its collar no lower than this across his back (the hood's foot), not dipping to the shoulder blades
 if COL: cut = np.where(np.abs(TH) <= 100, np.maximum(cut, float(COL)), cut)
+CH = float(opt("chute") or 0)  # Hadès v5: its top edge sloping down over the shoulders' sides (0 flat): it leaves them sooner
+cut = cut - CH * np.clip((np.abs(TH) - 40) / 50, 0, 1) ** 2
 print("hair locks in its way", int(hit.sum()), "of", len(H_), flush=True)
 SLOPE = 0.12  # its flare, outward per unit down
-SH = 0.35  # the shoulders: its top this far down follows the body, below it falls straight
+SH = float(opt("sh") or 0.35)  # the shoulders: its top this far down follows the body, below it falls straight (Hadès v5, the user: « Les épaules sont trop marquées sur le côté, la cape doit tomber avant »: less)
 
 
 def thmax(v):  # its reach round him: over the shoulders' front at the top, his sides lower down
-    t = min(1.0, v / 0.14); return 92 + 20 * (1 - t * t * (3 - 2 * t))
+    t = min(1.0, v / 0.14); return 92 + float(opt("avant") or 20) * (1 - t * t * (3 - 2 * t))
 
 
 grid = np.zeros((ROWS + 1, COLS + 1, 3))
