@@ -1,6 +1,6 @@
 /** Building placement: the ghost and the grid under the cursor, and on a touch screen the pinned footprint with ✓ and ✕. */
 import { Vector3 } from 'three';
-import { ABILITIES, type BuildingDef, DEFS, OBSERVATION, raises, spell, type UnitDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, MODULES, OBSERVATION, raises, spell, type UnitDef } from '../data';
 import { heightAt } from '../map';
 import { addonSlots } from '../sim/buildings';
 import { FP, TICK_RATE } from '../sim/fixed';
@@ -216,7 +216,9 @@ export function updateGhost(h: Hud): void {
   placeHint(h, placing, spot, reason);
   const cx = spot[0] + size / 2;
   const cz = spot[1] + size / 2;
-  h.ghost.show(placing, cx, heightAt(h.map, cx, cz), cz, ok, performance.now());
+  // Its modules whose place is taken: orange, the building itself may still stand (the user 15/12).
+  const shut = new Set((MODULES[placing] ?? []).filter(([ext]) => !h.world.moduleRoomAt(spot[0], spot[1], ext)).map(([, m]) => m));
+  h.ghost.show(placing, cx, heightAt(h.map, cx, cz), cz, ok, performance.now(), shut);
 }
 
 /** An aimed spell's cursor: its zone's size and shape under it (the balancer, 2026-11-22), a circle of its radius. */

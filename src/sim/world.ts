@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, GRID_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -596,9 +596,12 @@ export class World {
     const host = ext ? this.entities.get(e.host) : undefined;
     if (host && ext) this.unhook(host, ext);
     else if (MODULES[e.type]) {
-      // The building gone: its modules with it, each among the tick's dead (point 298).
+      // The building gone: its modules with it, each among the tick's dead (point 298). An Orbe's or a Trône's (point
+      // 321): only those still rising; the finished ones stay, idle, out of every requirement (hasExt looks at their
+      // host), till the same type is raised in the same place (rehook).
+      const keep = GRID_HOSTS.includes(e.type);
       for (const m of [...this.entities.values()]) {
-        if (m.host !== e.id || !(m.def as BuildingDef).moduleOf) continue;
+        if (m.host !== e.id || !(m.def as BuildingDef).moduleOf || (keep && m.buildLeft === 0)) continue;
         this.deaths.push({ id: m.id, x: m.x, y: m.y, type: m.type, owner: m.owner, air: false, hitBy: m.lastHitBy });
         this.remove(m);
       }

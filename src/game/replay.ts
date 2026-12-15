@@ -131,6 +131,9 @@ export function parseReplay(text: string): Replay | string {
 // attack-move, a foe lost from view with no straight way to it is left be a while, and a second given up so walks it on
 // calm (point 364). A goal in the other half of a tile two plateaux pinch is sought there, by the way round (point 148).
 //     each AI thinks on its own tick, spread by seat over ten (backlog 152).
+//     the Orbe de commandement's and the Trône's extensions are modules at 3, 7 and 9 round them, outliving them idle
+//     and hooked again by the same type rebuilt in place; a Bouclier de plasma covers the group; the Béhémoth needs the
+//     Pyramide (point 321).
 export const REPLAY_RULES = 32;
 
 /** This build's version, written into the replays it saves. */

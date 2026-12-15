@@ -42,7 +42,7 @@ import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, pla
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
 
@@ -2657,6 +2657,7 @@ export class EntityRenderer {
    */
   private ruinStart(v: View, id: number): Ruin {
     this.unwreck(v);
+    if (v.gridBeam) v.gridBeam.visible = false; // the Relais' beam: not over its rubble
     v.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(v.model);
     if (box.isEmpty()) box.setFromCenterAndSize(v.root.position, new Vector3(1, 1, 1));
@@ -3608,6 +3609,7 @@ export class EntityRenderer {
       if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
       v.fx?.update(dt, now / 1000);
+      if (e.type === 'modrelais' || e.type === 'modconcentrateur') gridStep(v, e, world, now / 1000);
       const wanted = weaponModule(e, world);
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {

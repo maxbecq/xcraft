@@ -428,6 +428,12 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const d = DEFS[t] as UpgradeDef;
     // An extension: on the selected buildings that do not carry it yet (it is theirs alone).
     const free = d.host ? same.filter((o) => o.buildLeft === 0 && h.world.researchable(h.player, t, o)) : same;
+    // Its module's place taken round every one of them (point 321): shown greyed, the order still told why (commands.ts).
+    const shut = d.module && !free.length ? same.filter((o) => o.buildLeft === 0 && !o.exts.includes(t) && !o.queue.includes(t) && !h.world.moduleRoom(o, t)) : [];
+    if (shut.length) {
+      list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: 'Pas de place à côté du bâtiment pour cette extension.', action: () => cmd({ kind: 'train', ids: shut.map((x) => x.id), type: t }) });
+      continue;
+    }
     if (!free.length || !h.world.researchable(h.player, t, d.host ? free[0] : undefined)) continue;
     // Research behind an extension (on one of these buildings) or another research not done yet stays out of the card;
     // behind another building's extension (the Autel, the Pyramide: équilibreur 05/12), it shows greyed.

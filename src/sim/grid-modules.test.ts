@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { type BuildingDef, DEFS, GRID_MODULE_SIZE, MODULES } from '../data';
+import { FP } from './fixed';
+import { createMatch } from './setup';
+import type { Entity, World } from './world';
+
+// Point 321 (équilibreur 12/12): the Orbe de commandement's and the Trône's extensions as modules at 3, 7 and 9 of a
+// tic-tac-toe grid round them (1-2-3 north, modules 2 by 2: provisional, data.ts GRID_MODULE_SIZE).
+const setup = (type = 'orbecommandement') => {
+  const w = createMatch(['isdaris', 'humains']);
+  w.players[0].minerals = w.players[0].energy = 99999;
+  // A spot whose module places are all open ground on its level (the map has rocks and cliffs about).
+  const g = w.grid;
+  const size = (DEFS[type] as BuildingDef).size;
+  const fits = (tx: number, ty: number) =>
+    w.canPlace(type, tx, ty) &&
+    MODULES[type].every(([, m, [dx, dy]]) => {
+      for (let y = ty + dy; y < ty + dy + S; y++) for (let x = tx + dx; x < tx + dx + S; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== g.flatLevel(tx, ty) || !(DEFS[m] as BuildingDef).moduleOf) return false;
+      return true;
+    });
+  let at: [number, number] | undefined;
+  for (let ty = 20; !at && ty < g.height - 20; ty++) for (let tx = 20; !at && tx < g.width - 20 - size; tx++) if (fits(tx, ty) && fits(tx + 10, ty)) at = [tx, ty];
+  const b = w.spawn(type, 0, at![0] * FP, at![1] * FP);
+  return { w, b };
+};
+const step = (w: World, n: number) => {
+  for (let i = 0; i < n; i++) w.step([]);
+};
+const mod = (w: World, type: string) => [...w.entities.values()].find((e) => e.type === type);
+const research = (w: World, id: number, type: string) => w.step([{ player: 0, kind: 'train', ids: [id], type }]);
+const raise = (w: World, b: Entity, ext: string) => {
+  research(w, b.id, ext);
+  step(w, w.trainTime(b, ext) + 2);
+};
+const S = GRID_MODULE_SIZE;
+
+describe('the Orbe de commandement and the Trône: extensions on the grid (point 321)', () => {
+  it.each([
+    // The Orbe's at 2, 6 and 8 (the user 14/12), the half tile left over round the building the same way.
+    ['orbecommandement', 'observatoire', 'modobservatoire', 1, -S, 600],
+    ['orbecommandement', 'pyramide', 'modpyramide', 0, 3, 800],
+    ['orbecommandement', 'autel', 'modautel', 3, 1, 800],
+    ['trone', 'concentrateur', 'modconcentrateur', 4, -S, 700],
+    ['trone', 'porte', 'modporte', -S, 4, 700],
+    ['trone', 'relais', 'modrelais', 4, 4, 700],
+  ] as const)('%s: %s at its place, with the mail hit points and shield, nothing added to the building', (host, ext, type, dx, dy, hp) => {
+    const { w, b } = setup(host);
+    const [bhp, bshield] = [b.maxHp, b.maxShield];
+    raise(w, b, ext);
+    const m = mod(w, type)!;
+    expect([m.tx, m.ty, m.host]).toEqual([b.tx + dx, b.ty + dy, b.id]);
+    expect([m.buildLeft, m.maxHp, m.maxShield, m.hp, m.shield]).toEqual([0, hp, hp, hp, hp]);
+    expect(b.exts).toEqual([ext]);
+    expect([b.maxHp, b.maxShield]).toEqual([bhp, bshield]);
+    expect(MODULES[host].map(([e]) => e)).toContain(ext);
+  });
+
+  it('the Béhémoth needs the Balise, the Pyramide and the Trône', () => {
+    const { w } = setup();
+    expect(w.lacks(0, 'behemoth')).toContain('Pyramide');
+  });
+
+  it('the building destroyed: its finished modules stay, idle and out of the requirements; the rising one goes', () => {
+    const { w, b } = setup();
+    raise(w, b, 'pyramide');
+    research(w, b.id, 'observatoire');
+    const pyr = mod(w, 'modpyramide')!;
+    expect(w.hasExt(0, 'pyramide')).toBe(true);
+    b.hp = 0;
+    step(w, 2);
+    expect(w.entities.has(pyr.id)).toBe(true);
+    expect(mod(w, 'modobservatoire')).toBeUndefined();
+    expect(w.hasExt(0, 'pyramide')).toBe(false);
+    expect(w.lacks(0, 'dragon')).toContain('Pyramide');
+  });
+
+  it('the same type raised in the same place hooks onto its modules again; elsewhere, not', () => {
+    const { w, b } = setup();
+    raise(w, b, 'pyramide');
+    const [tx, ty] = [b.tx, b.ty];
+    const pyr = mod(w, 'modpyramide')!;
+    b.hp = 0;
+    step(w, 2);
+    const hurry = (e: Entity) => (w as unknown as { hurry(e: Entity): void }).hurry(e);
+    const away = w.site('orbecommandement', 0, tx + 10, ty);
+    hurry(away);
+    expect(away.exts).toEqual([]);
+    const again = w.site('orbecommandement', 0, tx, ty);
+    expect(again.exts).toEqual([]); // not while rising
+    hurry(again);
+    expect([again.exts, pyr.host]).toEqual([['pyramide'], again.id]);
+    expect(w.hasExt(0, 'pyramide')).toBe(true);
+  });
+
+  it.each(['orbecommandement', 'trone'])('%s: its module places shut to other buildings as soon as its site is laid (Adrien, Discord 14/12)', (type) => {
+    const { w, b } = setup(type);
+    const [tx, ty] = [b.tx + 10, b.ty];
+    const free = MODULES[type].map(([, , [dx, dy]]) => w.canPlace('emetteur', tx + dx, ty + dy));
+    expect(free.every(Boolean)).toBe(true);
+    const site = w.site(type, 0, tx, ty);
+    expect(site.buildLeft).toBeGreaterThan(0);
+    for (const [, , [dx, dy]] of MODULES[type]) expect(w.canPlace('emetteur', tx + dx, ty + dy)).toBe(false);
+  });
+
+  it('a module place taken refuses the extension, with a message', () => {
+    const { w, b } = setup('trone');
+    w.spawn('emetteur', 1, (b.tx + 4) * FP, (b.ty + 4) * FP);
+    research(w, b.id, 'relais');
+    expect(b.queue).toEqual([]);
+    expect(mod(w, 'modrelais')).toBeUndefined();
+    expect(w.events.some((e) => e.player === 0 && e.text.includes('Pas de place'))).toBe(true);
+  });
+
+  it('a Bouclier de plasma on a module covers the building and all its modules', () => {
+    const { w, b } = setup('trone');
+    raise(w, b, 'porte');
+    raise(w, b, 'relais');
+    const [porte, relais] = [mod(w, 'modporte')!, mod(w, 'modrelais')!];
+    const group = w.moduleGroup(porte).map((e) => e.id).sort();
+    expect(group).toEqual([b.id, porte.id, relais.id].sort());
+    expect(w.moduleGroup(b).map((e) => e.id).sort()).toEqual(group);
+    // Cast on the Porte by an Obélisque whose zone holds it: all three phased.
+    const ob = w.spawn('obelisque', 0, porte.x - 6 * FP, porte.y);
+    w.step([{ player: 0, kind: 'ability', ids: [ob.id], name: 'bouclierplasma', x: porte.x, y: porte.y }]);
+    expect([b.phased, porte.phased, relais.phased].every((p) => p > 0)).toBe(true);
+  });
+
+  it('a module still rising is not in the group (« tous ses addons construits »)', () => {
+    const { w, b } = setup('trone');
+    raise(w, b, 'porte');
+    research(w, b.id, 'relais');
+    step(w, 2);
+    const [porte, relais] = [mod(w, 'modporte')!, mod(w, 'modrelais')!];
+    expect(relais.buildLeft).toBeGreaterThan(0);
+    expect(w.moduleGroup(porte).map((e) => e.id).sort()).toEqual([b.id, porte.id].sort());
+  });
+});

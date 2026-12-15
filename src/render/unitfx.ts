@@ -2,8 +2,9 @@ import {
   Sprite, SpriteMaterial, AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
-import type { Entity } from '../sim/world';
-import { owned } from './models';
+import type { Entity, World } from '../sim/world';
+import { GRID_BEAMS, owned } from './models';
+import type { View } from './views';
 import { canvas2d } from './canvas';
 
 /** A drop for death bursts: deep red ringed with near black, so it shows on pale sand, ice and dark rock alike. */
@@ -996,4 +997,45 @@ export function centreFx(
       }
     },
   };
+}
+
+/**
+ * Point 321, the Trône's grid modules: the Relais de canon orbital's beam to the sky (`fx_rayon`) lit only while a Canon
+ * orbital shot of its side is on its way (the user 14/12: « Rayon ne s'allume que si le canon est utilisé »); the
+ * Concentrateur's hanging tank (`fx_cuve_fluide`) breathing and flickering, provisional (the user seeks references for
+ * it: replace here). Its Trône gone, the module idle: both dark.
+ */
+type GridParts = { fluid: MeshStandardMaterial[]; base: number };
+/** Per model (not its userData: a ruin's copy goes through JSON there, Three objects and all). */
+const GRID_PARTS = new WeakMap<Object3D, GridParts>();
+
+export function gridStep(v: View, e: Entity, world: World, t: number): void {
+  const model = v.model;
+  let p = GRID_PARTS.get(model);
+  if (!p) {
+    const fluid: MeshStandardMaterial[] = [];
+    model.getObjectByName('fx_cuve_fluide')?.traverse((o) => {
+      if (!(o as Mesh).isMesh) return;
+      const c = owned(((o as Mesh).material as MeshStandardMaterial).clone()); // its own, so only this one pulses
+      (o as Mesh).material = c;
+      fluid.push(c);
+    });
+    // The beam beside the model, in its frame (models.ts liftBeam): not part of what the building measures.
+    const beam = GRID_BEAMS.get(e.type)?.clone() ?? null;
+    if (beam && model.parent) {
+      // in the model's frame, turned and pulled in with it (models.ts gridSeat)
+      const seat = model.getObjectByName('grid_seat');
+      seat?.updateMatrix();
+      beam.applyMatrix4(seat ? model.matrix.clone().multiply(seat.matrix) : model.matrix);
+      model.parent.add(beam);
+      v.gridBeam = beam;
+    }
+    p = { fluid, base: fluid[0]?.emissiveIntensity ?? 1 };
+    GRID_PARTS.set(model, p);
+  }
+  const live = e.buildLeft === 0 && world.entities.has(e.host);
+  // Never on a ghost (views.ts toGhost hid it): what was last seen.
+  if (v.gridBeam && !v.ghost) v.gridBeam.visible = live && world.strikes.some((s) => s.owner === e.owner);
+  const k = live ? 0.8 + 0.2 * Math.sin(t * 2.1) + (Math.sin(t * 23.7) > 0.93 ? 0.35 : 0) : 0.15;
+  for (const m of p.fluid) m.emissiveIntensity = p.base * k;
 }

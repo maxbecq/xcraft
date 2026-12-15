@@ -17,6 +17,7 @@ import { Effects, FX_STYLE } from './render/effects';
 import { Marks } from './render/marks';
 import { Post } from './render/post';
 import { Paving } from './render/paving';
+import { ModulePlaces } from './render/module-places';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
@@ -579,6 +580,7 @@ overlay.player = SPECTATE ? -1 : PLAYER;
 overlay.thick = TOUCH;
 const power = new PowerNet(scene, map, fog);
 const paving = new Paving(scene, map, fog, QUALITY_LEVEL !== 'basse');
+const modulePlaces = new ModulePlaces(scene, map);
 const footprints = new Footprints(scene, map, biome.id, QUALITY_LEVEL !== 'basse');
 document.body.insertBefore(overlay.canvas, renderer.domElement.nextSibling);
 
@@ -1248,6 +1250,7 @@ function start(): void {
     power.update(world, sees, placed ? 'placing' : [...input.selected].some((id) => !!(world.entities.get(id)?.def as BuildingDef | undefined)?.power) ? 'selected' : false, (o) => !SPECTATE && world.hostile(o, PLAYER));
     lap('power');
     paving.update(world, sees);
+    modulePlaces.update(world, sees);
     lap('paving');
     audio.frame();
     lap('audio');

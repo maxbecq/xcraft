@@ -278,8 +278,9 @@ export interface UpgradeDef {
    * lost with it; what it unlocks there (units, research, a power) is that building's only.
    */
   host?: string;
-  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES). */
-  module?: { type: string; at: [number, number] };
+  /** Its module: the building it raises beside its host, at so many tiles from the host's first tile (MODULES); or, on
+   * the grid of point 321, at a `place` of it, the tiles worked out from the host's size. */
+  module?: { type: string; at?: [number, number]; place?: 2 | 3 | 6 | 7 | 8 | 9 };
 }
 
 /**
@@ -611,6 +612,31 @@ export const STIM_HP = BALANCE.rules.stimulantHp;
 const UPGRADE_REQUIRES: (Record<string, number> | undefined)[] = [undefined, undefined, undefined];
 
 /** What each thing is; its numbers come from balance.json (merged into DEFS below). */
+/**
+ * Point 321 (équilibreur 12/12, « modif générales v3 »): an Orbe de commandement or a Trône stands at 5 of a tic-tac-toe
+ * grid, its extensions' modules always at 3, 7 or 9. Provisional (the user has not settled them, 14/12): modules 2 by 2
+ * tiles, 1-2-3 to the north (smaller y), 7-8-9 to the south, each module at its corner touching the building's. Change
+ * them here. The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
+ * emplacements 2, 6 et 8 »; a departure from the mail, as the Psycho-assembleur's); on a side longer than the module,
+ * the half tile left over goes round the building the same way (north eastward, east southward, south westward).
+ */
+export const GRID_MODULE_SIZE = 2;
+/** The hosts whose extensions sit on that grid: their modules outlive them, idle, and hook onto the same type rebuilt
+ * in the same place (point 321); a Bouclier de plasma on one of the group covers all of it. */
+export const GRID_HOSTS = ['orbecommandement', 'trone'];
+/** A grid place's module, from the host's first tile, for a host `hostSize` tiles wide. */
+function gridAt(place: 2 | 3 | 6 | 7 | 8 | 9, hostSize: number): [number, number] {
+  const [lo, hi] = [Math.floor((hostSize - GRID_MODULE_SIZE) / 2), Math.ceil((hostSize - GRID_MODULE_SIZE) / 2)];
+  if (place === 2) return [hi, -GRID_MODULE_SIZE];
+  if (place === 6) return [hostSize, hi];
+  if (place === 8) return [lo, hostSize];
+  return [place === 7 ? -GRID_MODULE_SIZE : hostSize, place === 3 ? -GRID_MODULE_SIZE : hostSize];
+}
+/** A grid module (point 321): a building of its own at its place beside its host, raised by its extension. */
+function gridModule(name: string, ext: string): object {
+  return { kind: 'building', name, size: GRID_MODULE_SIZE, warp: true, morphOnly: true, moduleOf: ext, faction: 'isdaris', hotkey: '' };
+}
+
 const BASE: Record<string, object> = {
   serf: { kind: 'unit', name: 'Serf', radius: 0.375, worker: true, faction: 'humains', hotkey: 'S' },
   auxiliaire: { kind: 'unit', name: 'Auxiliaire', radius: 0.375, faction: 'humains', hotkey: 'A' },
@@ -751,6 +777,13 @@ const BASE: Record<string, object> = {
   modassembleur: { kind: 'building', name: 'Assembleur inférieur', size: 2, warp: true, morphOnly: true, moduleOf: 'assembleur', faction: 'isdaris', hotkey: '' },
   modbalise: { kind: 'building', name: 'Balise', size: 1, warp: true, morphOnly: true, moduleOf: 'balise', faction: 'isdaris', hotkey: '' },
   modtotem: { kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '' },
+  // The Orbe de commandement's and the Trône's extensions as modules on their grid (point 321, GRID_HOSTS).
+  modobservatoire: gridModule('Observatoire', 'observatoire'),
+  modpyramide: gridModule('Pyramide', 'pyramide'),
+  modautel: gridModule('Autel', 'autel'),
+  modconcentrateur: gridModule('Concentrateur énergétique', 'concentrateur'),
+  modporte: gridModule('Porte de déphasage', 'porte'),
+  modrelais: gridModule('Relais de canon orbital', 'relais'),
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
     kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['droneprotecteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
@@ -779,7 +812,7 @@ const BASE: Record<string, object> = {
   // Notice: « Voyageur », an unarmed flying generator: detects, recharges shields, cloaks, teleports, reflects.
   voyageur: { kind: 'unit', name: 'Voyageur', radius: 0.7, flying: true, mechanical: true, requires: { totem: 1 }, abilities: ['manteau', 'teleportgroupe', 'renvoi', 'autorecharge'], faction: 'isdaris', hotkey: 'V' },
   // Notice: « Béhémoth », a flying fortress with a building's shield and unmatched firepower; it can phase out.
-  behemoth: { kind: 'unit', name: 'Béhémoth', radius: 1.1, flying: true, mechanical: true, requires: { balise: 1, trone: 1 }, ability: 'dephasage', faction: 'isdaris', hotkey: 'H' },
+  behemoth: { kind: 'unit', name: 'Béhémoth', radius: 1.1, flying: true, mechanical: true, requires: { balise: 1, pyramide: 1, trone: 1 }, ability: 'dephasage', faction: 'isdaris', hotkey: 'H' },
 
   // Équilibreur 24/11 (Isdaris.doc): unarmed, it shields the allies round it; drawn as a small Baliste for now.
   droneprotecteur: { kind: 'unit', name: 'Drone protecteur', radius: 0.4, mechanical: true, passives: ['protection'], faction: 'isdaris', hotkey: 'P' },
@@ -804,9 +837,9 @@ const BASE: Record<string, object> = {
   manteau: isd('Manteau', 'O', "Le Voyageur rend invisibles les unités qui l'entourent.", { totem: 1 }),
   feucirculaire: isd('Feu circulaire', 'F', `Baliste plasma et Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
   couloir: isd('Couloir temporel', 'C', "Des Observateurs font passer des unités jusqu'à un autre Observateur.", { totem: 1 }),
-  autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement'),
-  pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, et recherches avancées.', 'orbecommandement'),
-  observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement'),
+  autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', place: 6 }),
+  pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, Béhémoth (avec la Balise et le Trône), et recherches avancées.', 'orbecommandement', { type: 'modpyramide', place: 8 }),
+  observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', place: 2 }),
   ...upgrades('bouclier', 'Bouclier psychique', 'B', undefined, 'isdaris'),
   robots: isd('Robots améliorés', 'R', `Robots moissonneurs : +${BALANCE.rules.upgrades.robots} attaque, +${BALANCE.rules.upgrades.robots} armure.`),
   ...upgrades('cercle', "Cercle d'énergie", 'K', undefined, 'isdaris', 2),
@@ -818,9 +851,9 @@ const BASE: Record<string, object> = {
   dephasage: isd('Module déphasant', 'D', 'Le Béhémoth se déphase : invulnérable, sans attaquer.', { pyramide: 1, totem: 1 }),
   renvoi: isd('Sphère de renvoi', 'S', 'Le Voyageur protège un allié qui renvoie une part des dégâts.', { pyramide: 1, totem: 1 }),
   omniscience: isd('Omniscience', 'N', `Observateurs (anciens Espions) : vision +${BALANCE.rules.upgrades.omniscience}.`, { pyramide: 1, totem: 1 }),
-  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone'),
-  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone'),
-  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone'),
+  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', place: 9 }),
+  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', place: 7 }),
+  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', place: 3 }),
 
   // ---------------------------------------------------------------- Z (Z.doc, 2010): a nest of metal insects
   // Drones merge into the buildings they raise. The Intelligence centrale (and Suprême), the Pod (2 round it) and the
@@ -1164,7 +1197,7 @@ for (const [ext, d] of Object.entries(DEFS)) {
   if (d.kind !== 'upgrade' || !up.module || !up.host) continue;
   const host = DEFS[up.host] as BuildingDef;
   Object.assign(DEFS[up.module.type], { cls: host.cls, armor: host.armor, sight: host.sight, supply: 0, cost: { minerals: 0, energy: 0 }, buildTime: up.buildTime });
-  (MODULES[up.host] ??= []).push([ext, up.module.type, up.module.at]);
+  (MODULES[up.host] ??= []).push([ext, up.module.type, (up.module.at ??= gridAt(up.module.place!, host.size))]);
 }
 // Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.
 for (const t of ['pod', 'plateforme', 'tourelle']) (DEFS[t] as BuildingDef).power = BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS[t] as BuildingDef).size / 2 : 0);

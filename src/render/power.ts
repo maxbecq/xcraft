@@ -539,6 +539,9 @@ export class PowerNet {
       if (b.def.kind !== 'building' || !(b.def as BuildingDef).warp || b.buildLeft <= 0 || !sees(b)) continue;
       // Beamed down by a robot out of the zone: no shaft from an Obélisque (équilibreur 24/11).
       if (b.byRobot) continue;
+      // A module (an extension's) rises without one either (Adrien, Discord 14/12: « la construction d'un addon ne
+      // génère pas l'émission d'un faisceau depuis le sommet d'un Obélisque »).
+      if ((b.def as BuildingDef).moduleOf) continue;
       let source: Entity | undefined;
       let best = Infinity;
       for (const o of world.entities.values()) {

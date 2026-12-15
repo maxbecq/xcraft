@@ -25,6 +25,8 @@ describe('AI building spots', () => {
           if (!MODULES[type]) expect([map, type, b], 'mirrored').toEqual([map, type, a && [W - a[0] - def.size, W - a[1] - def.size]]);
           // Its modules' places are free on its level, or its extensions never rise (moduleRoom).
           for (const [p, s] of [[0, a], [1, b]] as const) {
+            // On an empty base it finds one (a null spot passed the loop below unseen).
+            if (MODULES[type]) expect([map, type, p, s !== null]).toEqual([map, type, p, true]);
             for (const [ext] of (s && MODULES[type]) || []) expect([map, type, p, ext, w.moduleRoom({ tx: s![0], ty: s![1] } as never, ext)]).toEqual([map, type, p, ext, true]);
           }
           // An outpost goes to an expansion site, off the base by design.
@@ -33,4 +35,46 @@ describe('AI building spots', () => {
       }
     });
   }
+});
+
+/**
+ * Review of point 321: a base filled the AI's way, the Orbe de commandement and the Trône still get a spot whenever the
+ * building alone fits, the one with the most module places open (their extensions rise where there is room).
+ */
+describe('AI spots for the hosts of the grid (point 321)', () => {
+  for (const map of ['ville-nuit', 'sanctuaire-six']) {
+    it(`a full base on ${map}: the modules never take the spot away`, () => {
+      const w = createMatch(['isdaris', 'isdaris'], undefined, map);
+      const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.isdaris.hq)!;
+      const ai = new AI(w, 0) as unknown as { spot: (t: string, h: unknown) => [number, number] | null };
+      // Fill the plateau with the faction's other buildings in turn, as many as the AI's own spots take.
+      const kinds = ['emetteur', 'reservepsy', 'recepteur', 'obelisque', 'nanoassembleur', 'emetteur', 'recepteur'];
+      for (let n = 0, misses = 0; n < 80 && misses < kinds.length; n++) {
+        const t = kinds[n % kinds.length];
+        const s = ai.spot(t, hq);
+        misses = s ? 0 : misses + 1;
+        if (!s) continue;
+        w.site(t, 0, s[0], s[1]);
+        for (const type of ['orbecommandement', 'trone']) {
+          const bare = MODULES[type];
+          delete MODULES[type];
+          const alone = ai.spot(type, hq);
+          MODULES[type] = bare;
+          expect([map, n, type, ai.spot(type, hq) !== null]).toEqual([map, n, type, alone !== null]);
+        }
+      }
+    });
+  }
+
+  it('no spot with every module place open: the one with the most, not none', () => {
+    const w = createMatch(['isdaris', 'isdaris'], undefined, 'ville-nuit');
+    const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.isdaris.hq)!;
+    const ai = new AI(w, 0) as unknown as { spot: (t: string, h: unknown) => [number, number] | null; moduleSpots: (t: string, x: number, y: number) => number };
+    const full = ai.spot('trone', hq);
+    // Every spot one place short, the one at (full) two short: the first of the others wins.
+    ai.moduleSpots = (_t, x, y) => (full && x === full[0] && y === full[1] ? 1 : 2);
+    const s = ai.spot('trone', hq);
+    expect(s).not.toBeNull();
+    expect(s).not.toEqual(full);
+  });
 });

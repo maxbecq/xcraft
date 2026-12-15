@@ -6,11 +6,13 @@
  * solid gold ring (PlaceGrid.zone). One ghost, rebuilt only when the type changes; nothing here touches the simulation.
  */
 import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, NormalBlending, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
-import { type BuildingDef, DEFS, LOOK_SCALE } from '../data';
+import { type BuildingDef, DEFS, LOOK_SCALE, MODULES } from '../data';
 import { haloShape, model, teamMaterials } from './models';
 
 const OK = new Color(0x55ff66);
 const NO = new Color(0xff4444);
+/** A module whose place is taken (the user 15/12: « On pourrait les passer en orange »): the building may still stand. */
+const SHUT = new Color(0xff9a1a);
 /** The sight disc's colour: a pale sky blue, far from the gold of the weapon's ring and the grid's green and red. */
 const SIGHT = new Color(0xa8dcff);
 /** World units the halo's shell stands out from the walls (as the old hover halo). */
@@ -21,7 +23,7 @@ const pulse = { value: 0.3 };
 const brightness = { value: 1 };
 
 /** The model itself: see-through, brightest at its silhouette, in the tint. */
-const body = new ShaderMaterial({
+const bodyMaterial = (tint: { value: Color }) => new ShaderMaterial({
   uniforms: { tint, brightness },
   vertexShader: `#include <common>
 #include <skinning_pars_vertex>
@@ -48,7 +50,7 @@ void main() {
 });
 
 /** The hover halo of old, in the tint, gently pulsing. */
-const haloMaterial = (additive: boolean) => new ShaderMaterial({
+const haloMaterial = (additive: boolean, tint: { value: Color }) => new ShaderMaterial({
   uniforms: { tint, strength: pulse },
   vertexShader: `varying vec3 vNormal;
 void main() {
@@ -72,9 +74,13 @@ void main() {
   blending: additive ? AdditiveBlending : NormalBlending,
 });
 
-const halo = haloMaterial(true);
+const body = bodyMaterial(tint);
+const shut = { value: SHUT };
+const shutBody = bodyMaterial(shut);
+const shutHalo = haloMaterial(true, shut);
+const halo = haloMaterial(true, tint);
 // Alpha blending keeps overlapping Z shells from building up to a glare.
-const zHalo = haloMaterial(false);
+const zHalo = haloMaterial(false, tint);
 
 /** The sight's disc, radius 1 (scaled to the sight): a faint fill, deeper towards the rim, and a dashed rim that turns. */
 const sight = new ShaderMaterial({
@@ -107,6 +113,9 @@ void main() {
 export class PlaceGhost {
   private type: string | null = null;
   private shape: Group | null = null;
+  /** The ghost's modules, by type, and whether each is drawn as shut. */
+  private mods = new Map<string, { g: Group; shut: boolean }>();
+  private shell: ShaderMaterial = halo;
   private readonly disc = new Mesh(new RingGeometry(0, 1, 96, 1).rotateX(-Math.PI / 2), sight);
 
   constructor(private readonly scene: Scene) {
@@ -116,8 +125,9 @@ export class PlaceGhost {
     scene.add(this.disc);
   }
 
-  /** The ghost of `type` standing at (x, y, z) (its footprint's centre), green or red, its sight round it. */
-  show(type: string, x: number, y: number, z: number, ok: boolean, now: number): void {
+  /** The ghost of `type` standing at (x, y, z) (its footprint's centre), green or red, its sight round it; its modules
+   * whose place is taken (`shut`, by module type) in orange. */
+  show(type: string, x: number, y: number, z: number, ok: boolean, now: number, shut: ReadonlySet<string> = new Set()): void {
     const def = DEFS[type] as BuildingDef;
     const isZ = def.faction === 'z';
     if (type !== this.type) this.build(type, isZ ? zHalo : halo);
@@ -125,6 +135,14 @@ export class PlaceGhost {
     g.visible = true;
     g.position.set(x, y, z);
     tint.value.copy(ok ? OK : NO);
+    for (const [m, v] of this.mods) {
+      const off = shut.has(m);
+      if (off === v.shut) continue;
+      v.shut = off;
+      v.g.traverse((o) => {
+        if ((o as Mesh).isMesh) (o as Mesh).material = o.userData.shell ? (off ? shutHalo : this.shell) : off ? shutBody : body;
+      });
+    }
     pulse.value = 0.22 * (1 + 0.3 * Math.sin((now / 1000) * Math.PI * 2));
     brightness.value = isZ ? 0.65 : 1;
     const r = def.sight;
@@ -146,8 +164,22 @@ export class PlaceGhost {
   private build(type: string, shellMaterial: ShaderMaterial): void {
     this.shape?.removeFromParent(); // its geometries are the shared templates': nothing to free, the materials are shared
     this.type = type;
+    this.shell = shellMaterial;
+    this.mods.clear();
     const g = model(type, teamMaterials[0]);
     g.scale.multiplyScalar(LOOK_SCALE[type] ?? 1);
+    // Its modules, always at the same places, lit as it is (Adrien, Discord 14/12: « les futurs addons apparaissent en
+    // surbrillance au même titre que le bâtiment principal »).
+    const hs = (DEFS[type] as BuildingDef).size;
+    for (const [, m, [dx, dy]] of MODULES[type] ?? []) {
+      const ms = (DEFS[m] as BuildingDef).size;
+      const k = g.scale.x;
+      const mg = model(m, teamMaterials[0]);
+      mg.scale.multiplyScalar((LOOK_SCALE[m] ?? 1) / k);
+      mg.position.set((dx + ms / 2 - hs / 2) / k, 0, (dy + ms / 2 - hs / 2) / k);
+      g.add(mg);
+      this.mods.set(m, { g: mg, shut: false });
+    }
     const shells: [Mesh, Mesh][] = [];
     g.traverse((o) => {
       const m = o as Mesh;
@@ -162,6 +194,7 @@ export class PlaceGhost {
       const shell = new Mesh(haloShape(m.geometry), shellMaterial);
       shell.renderOrder = 3;
       shell.userData.noPick = true;
+      shell.userData.shell = true;
       shells.push([m, shell]);
     });
     for (const [m, shell] of shells) m.add(shell); // after the walk, which they would join
