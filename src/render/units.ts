@@ -436,6 +436,13 @@ function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
 const [HAND_R, HAND_L, HAND_S, HAND_P] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 /** How much of its attack clip's nod the Sphinx keeps as it spits (the user 07/12: « atténuer le hochement »). */
 const SPIT_NOD = 0.35;
+/** The Sphinx's bow round a turn (bendIntoTurn): each bone's turn about the up axis, in turns of its bend, over its
+ * parent's: hips back the other way (its hindquarters on the arc), spine on to lead with its front, neck and head
+ * further, the tail swung out. */
+const TURN_BEND: [string, number][] = [['hips', -0.35], ['spine', 0.85], ['neck', 0.4], ['head', 0.3], ['tail0', 0.7], ['tail1', 0.35], ['tail2', 0.2]];
+const BEND_P = new Quaternion();
+const BEND_Q = new Quaternion();
+const BEND_R = new Quaternion();
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
@@ -750,6 +757,34 @@ export class EntityRenderer {
     if (v.playing === v.clips!.get(CLIP.rest)) return play(v, CLIP.rest, 1);
     if (v.playing !== sit) return play(v, CLIP.sit, 1);
     if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, 1);
+  }
+
+  /**
+   * The Sphinx turning as a cat does (backlog 228, the user 15/12: « tourner de façon réaliste »): not one stiff block
+   * but its body bowed round the turn, as fast as it turns: its front leading, its head further still, its hindquarters
+   * following on the arc and its tail swung out behind. About the world's up on each bone, laid over its clip and put
+   * back before the next frame's (ud.unlean: the mixer rewrites only the bones whose clip value changed). Render only.
+   */
+  private bendIntoTurn(v: View, dt: number): void {
+    const ud = v.model.userData;
+    const was = (ud.turnWas as number | undefined) ?? v.heading;
+    ud.turnWas = v.heading;
+    const rate = dt > 0 ? Math.atan2(Math.sin(v.heading - was), Math.cos(v.heading - was)) / dt : 0;
+    // eased, so the bend comes and goes over a few frames rather than snapping with each step of its heading
+    const w = (ud.turnRate = ((ud.turnRate as number | undefined) ?? 0) + (rate - ((ud.turnRate as number | undefined) ?? 0)) * Math.min(1, dt * 5));
+    const a = MathUtils.clamp(w * 0.3, -0.4, 0.4);
+    if (Math.abs(a) < 1e-3 || !this.inView(v.root.position.x, v.root.position.z)) return;
+    const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
+    v.model.updateMatrixWorld(true);
+    // each bone's own share of the bow (its parent's share already carried), tools/meshy/lion.py's chain
+    for (const [name, k] of TURN_BEND) {
+      const b = v.model.getObjectByName(name);
+      if (!b?.parent) continue;
+      if (!undo.some(([u]) => u === b)) undo.push([b, b.quaternion.clone()]);
+      const parent = b.parent.getWorldQuaternion(BEND_P);
+      b.quaternion.premultiply(BEND_Q.copy(parent).invert().multiply(BEND_R.setFromAxisAngle(Y_AXIS, a * k)).multiply(parent));
+      b.updateMatrixWorld(true);
+    }
   }
 
   /**
@@ -4292,6 +4327,7 @@ export class EntityRenderer {
       for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
       this.pose(v, dt);
       if (CHARACTERS[e.type]?.grip === 'staff') standStaff(v);
+      if (e.type === 'sphinx') this.bendIntoTurn(v, dt);
       if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
