@@ -2771,12 +2771,30 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
         if (leaves) gltf.scene.add(leaves);
+        if (type === 'puits') flatten(gltf.scene);
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
         // keep the placeholder
       }
     })(), todo.length, type)),
   );
+}
+
+/**
+ * A static model's meshes straight under its root, each placed as its nodes placed it: the empty nodes the file wraps
+ * them in were walked each frame on each copy (a well's one, 24 wells on a map; backlog 152). For a model nothing
+ * looks into by name and whose nodes are plain moves, turns and sizes (no shear to lose).
+ */
+function flatten(root: Object3D): void {
+  root.updateMatrixWorld(true);
+  const into = root.matrixWorld.clone().invert();
+  const meshes: Mesh[] = [];
+  root.traverse((o) => o instanceof Mesh && meshes.push(o));
+  for (const m of meshes) {
+    m.matrix.multiplyMatrices(into, m.matrixWorld).decompose(m.position, m.quaternion, m.scale);
+    root.add(m);
+  }
+  root.remove(...root.children.filter((o) => !(o instanceof Mesh)));
 }
 
 const inCargo = (o: Object3D | null): boolean => !!o && (/^cargo/.test(o.name) || inCargo(o.parent));
