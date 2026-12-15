@@ -3853,11 +3853,15 @@ const PORTAIL_SIDE_PULL = 0.4;
  * A Portail's module's shift (x, z) from its tiles' middle, from the building's middle seen from it (`hx`, `hz`). A side's
  * straight in and centred on the building's side (the user 15/12: the Cuves « à cheval sur 6 et 9, mais pas en 6 »: a
  * 2-tile module on a 3-tile side lies half a tile off). The corner 3 in one column with the 6, half a tile in towards it.
+ * All of them PORTAIL_BACK to the north.
  */
 function portailPull(hx: number, hz: number): [number, number] {
-  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) return [Math.sign(hx) * PORTAIL_SIDE_PULL, Math.sign(hz) * 0.5];
-  return Math.abs(hx) > Math.abs(hz) ? [Math.sign(hx) * PORTAIL_SIDE_PULL, hz] : [hx, Math.sign(hz) * PORTAIL_SIDE_PULL];
+  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) return [Math.sign(hx) * PORTAIL_SIDE_PULL, Math.sign(hz) * 0.5 + PORTAIL_BACK];
+  return Math.abs(hx) > Math.abs(hz) ? [Math.sign(hx) * PORTAIL_SIDE_PULL, hz + PORTAIL_BACK] : [hx, Math.sign(hz) * PORTAIL_SIDE_PULL + PORTAIL_BACK];
 }
+/** The Portail's body and socle stand back from its tiles, its ramp ahead to the south: its modules drawn as far back
+ * (tiles, along z), lined up with them (the user 15/12: « alignés avec le corps du bâtiment »); measured on its model. */
+const PORTAIL_BACK = -0.44;
 /** How far a module is drawn off its tiles' middle (x, z in tiles), once its model is in: its selection ring follows (units.ts). */
 export const SEAT_SHIFT = new Map<string, [number, number]>();
 /** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
