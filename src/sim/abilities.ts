@@ -388,6 +388,8 @@ export function rockSkinTarget(this: World, owner: number, id: number): Entity |
 /**
  * Plans both the passengers and their permitted arrivals, without moving them. `ahead`: asked before the tick's step
  * (the AI), so the walls that step ends before its commands are already open.
+ * shortcut: only the walls are foreseen; a redeploy or a recall landing at the start of that step can still have the
+ * command refused (nothing spent, the next think sees it). Foresee them if refusals show up in the QA logs.
  */
 export function teleportArrivals(this: World, e: Entity, name: 'teleportgaia' | 'teleportgroupe', x: number, y: number, ahead = false) {
   const ending = ahead ? this.walls.filter((m) => m.left === 1).flatMap((m) => m.tiles) : [];
