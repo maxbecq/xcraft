@@ -4200,10 +4200,22 @@ export class AI {
   /** Armed soldiers manning a building (a Fortin's crew shoots from inside). */
   private crew(b: Entity): Entity[] {
     if (!(b.def as BuildingDef).bunker) return [];
-    const out: Entity[] = [];
-    for (const u of this.world.entities.values()) if (u.inside === b.id && !(u.def as UnitDef).worker && (this.world.fightsWith(u)?.range ?? 0) > 1) out.push(u);
-    return out;
+    // Every crew of the tick sorted out in one look through the entities (the world does not move while the AI thinks),
+    // not one look a building: asked for every building seen, at every thought (backlog 152).
+    const w = this.world;
+    if (this.crews.tick !== w.tick) {
+      const by = new Map<number, Entity[]>();
+      for (const u of w.entities.values()) {
+        if (!u.inside || (u.def as UnitDef).worker || (w.fightsWith(u)?.range ?? 0) <= 1) continue;
+        const list = by.get(u.inside);
+        if (list) list.push(u);
+        else by.set(u.inside, [u]);
+      }
+      this.crews = { tick: w.tick, by };
+    }
+    return this.crews.by.get(b.id) ?? [];
   }
+  private crews: { tick: number; by: Map<number, Entity[]> } = { tick: -1, by: new Map() };
 
   /** A point (a field, a site) an enemy building would shoot at a worker by. */
   private underFire(e: { x: number; y: number }): boolean {
