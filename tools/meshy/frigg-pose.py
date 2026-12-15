@@ -13,7 +13,9 @@ v5 (tirage Meshy 7.1) : la main de Meshy gardée, tournée pour que le bâton pa
 enroulés autour de lui et le pouce en sens inverse (le poing modélisé de la v4 est retiré).
 Usage : Blender -b --factory-startup -P frigg-pose.py -- corps.glb corps-pose.glb [--flex=75] [--haut=12] [--poignet=15]
   v5 : --epaule=-0.42,0.05,3.22 --coude=-0.49,-0.06,2.72 --poignet-pos=-0.67,-0.22,2.26 --zmin=1.85 --serre=5.0
-  v7 (main greffée par frigg-main.py) : idem v5 avec --zmin=1.6 --greffe --serre=2.1 --pouce-angle=55 --pouce-sens=-1 --ecart=0"""
+  v7 (main greffée par frigg-main.py) : idem v5 avec --zmin=1.6 --greffe --serre=2.1 --pouce-angle=55 --pouce-sens=-1 --ecart=0
+  v8 (main agrandie, frigg-main --longueur=1.1 --enfonce=0.05 --effile=0.25) : --zmin=1.6 --greffe --serre=3.6 --pouce-sens=1
+      --serrage=0.7 --bouts=0.1 --auriculaire=8"""
 import sys, json, bpy, numpy as np
 from mathutils import Vector, Matrix
 
@@ -176,13 +178,34 @@ if "--greffe" in ARGS:
     rootsu = [float(u[c].min()) for k, c in enumerate(isl) if k != ti]
     U0 = float(np.median(rootsu)) / HL
     P0 = WR2 + h * U0 * HL; pn = (V - P0) @ n_
-    # les doigts resserrés : chacun tourné autour de n à sa racine pour que son axe revienne vers h (part --ecart gardée)
-    for k, c in enumerate(isl):
-        if k == ti: continue
-        r0 = V[c][np.argmin(u[c])]
-        ax_ = V[c].mean(0) - r0; ax_ -= (ax_ @ n_) * n_; ax_ /= np.linalg.norm(ax_)
-        ang = (1 - opt("ecart", 0.2)) * sg(ax_, h, n_)
-        V[c] = (V[c] - r0) @ rot(n_, ang).T + r0
+    # les quatre doigts resserrés (l'utilisateur 15/12 : « les quatre doigts principaux doivent être serrés ») : vus
+    # depuis le poignet ils s'ouvrent en éventail ; chaque doigt, repéré par les trous entre les angles de ses sommets
+    # près des bouts, est tourné d'un bloc dans le plan de la main jusqu'à toucher son voisin, en fondu à sa racine
+    bc = (V - WR2) @ b_
+    al = np.arctan2(bc, u)
+    FB = opt("fondu-bas", 0.02)  # le fondu commence sous la ligne des jointures (l'auriculaire s'écarte plus bas)
+    zone = hand & ~thumb & (u > U0 * HL - FB)
+    umax = float(u[zone].max())
+    tips = np.sort(al[zone & (u > U0 * HL + opt("bouts", 0.45) * (umax - U0 * HL))])
+    # quatre doigts par k-moyennes sur l'angle (deux doigts se touchent : pas de trou entre eux)
+    cen = np.percentile(tips, [12, 37, 63, 88])
+    for _ in range(30):
+        lab_ = np.argmin(np.abs(tips[:, None] - cen[None]), 1)
+        cen = np.array([tips[lab_ == g].mean() if (lab_ == g).any() else cen[g] for g in range(4)])
+    lo = np.array([tips[lab_ == g].min() for g in range(4)]); hi = np.array([tips[lab_ == g].max() for g in range(4)])
+    edges = np.concatenate([[-np.inf], (cen[:-1] + cen[1:]) / 2, [np.inf]])
+    w_ = (hi - lo) * opt("serrage", 0.92)  # un peu moins que leur largeur : les doigts se touchent
+    start = (lo[0] + hi[-1]) / 2 - w_.sum() / 2
+    target = start + np.cumsum(w_) - w_ / 2
+    # l'auriculaire (le groupe le plus loin du pouce) ramené d'autant en plus : il s'écarte dès sa racine
+    target[0 if float(bc[thumb].mean()) > float(bc[zone].mean()) else -1] += np.radians(opt("auriculaire", 0)) * (1 if float(bc[thumb].mean()) > float(bc[zone].mean()) else -1)
+    k_ = np.searchsorted(edges, al) - 1
+    print("  groupes", [(int(((k_ == g) & zone).sum()), round(float(bc[(k_ == g) & zone].mean()), 3), round(float(np.degrees((lo[g] + hi[g]) / 2)), 1)) for g in range(len(lo))], "pouce b", round(float(bc[thumb].mean()), 3), flush=True)
+    rr = np.hypot(bc, u)
+    fade = np.clip((u - (U0 * HL - FB)) / (FB + 0.03), 0, 1); fade = fade * fade * (3 - 2 * fade)
+    a2 = al + zone * fade * (target - (lo + hi) / 2)[np.clip(k_, 0, len(lo) - 1)]
+    V += np.outer(rr * np.sin(a2) - bc, b_) + np.outer(rr * np.cos(a2) - u, h)
+    print("  doigts resserrés :", len(lo), "groupes, écarts", np.round(np.degrees(target - (lo + hi) / 2), 1).tolist(), "°", flush=True)
     u = (V - WR2) @ h
     print("  greffe : coupe", round(cut, 3), "îles", [len(c) for c in isl], "pouce", len(isl[ti]), "jointures U0", round(U0, 3), flush=True)
 else:
@@ -194,6 +217,9 @@ C = P0 + n_ * (dm + R)  # l'axe du bâton passe là, le long de b
 Lf = u[fing] - U0 * HL
 K = max(1.0, opt("serre", 4.4) * R / float(Lf.max()))
 d = (V[fing] - P0) @ n_ - dm
+if "--greffe" in ARGS:  # doigts au repos déjà fléchis : l'épaisseur comptée depuis l'axe du doigt à chaque hauteur, pas depuis un plan
+    nb = np.minimum((Lf / max(float(Lf.max()), 1e-6) * 16).astype(int), 15)
+    d = d - np.array([np.median(d[nb == k]) if (nb == k).any() else 0 for k in range(16)])[nb]
 r = R - d; t = K * Lf / R
 V[fing] = C + np.outer((V[fing] - P0) @ b_, b_) + r[:, None] * (-np.outer(np.cos(t), n_) + np.outer(np.sin(t), h))
 # le pouce : roulé autour du bâton depuis le côté paume, vers l'avant puis vers les doigts (le sens opposé)
@@ -204,15 +230,31 @@ dt = float(np.median(pn[thumb])) if thumb.any() else 0.0
 rt0 = max(dt - (dm + R), RS + FTH / 2)
 rt = rt0 + (pn[thumb] - dt)
 tt = np.clip(Lt, 0, None) * opt("pouce-serre", 1.3) / rt0
-if "--greffe" in ARGS:  # pouce de la main greffée : tourné autour de l'axe du bâton depuis sa place, sans saut à sa racine
-    tt = np.clip(Lt, 0, None) / max(float(Lt.max()), 1e-6) * np.radians(opt("pouce-angle", 60))
-    Q = V[thumb] - C; ax = b_ * opt("pouce-sens", 1.0)
-    c_, s_ = np.cos(tt)[:, None], np.sin(tt)[:, None]
-    Vt = C + Q * c_ + np.cross(ax, Q) * s_ + np.outer(Q @ ax, ax) * (1 - c_)
-    Wt = Vt - C; Wt -= np.outer(Wt @ b_, b_); rw = np.linalg.norm(Wt, axis=1)
-    Vt += Wt * (np.maximum(rw, RS + 0.015) / np.maximum(rw, 1e-6) - 1)[:, None]  # jamais dans le bâton
+if "--greffe" in ARGS:
+    # pouce de la main greffée : il part le long du bâton (pouce levé) ; l'utilisateur 15/12 : « Le pouce à l'opposé
+    # forme une pince et tient la lance par l'autre côté. » Il est plié à sa racine pour passer en travers du bâton
+    # (tangent à lui, dans le sens opposé aux doigts), puis roulé autour, collé à sa surface
+    P_ = V[thumb]
+    r0 = P_[Lt <= np.percentile(Lt, 8)].mean(0)
+    tip = P_[np.argmax(Lt)]
+    rho = (r0 - C) - ((r0 - C) @ b_) * b_
+    e_r = rho / np.linalg.norm(rho)
+    rr = max(float(np.linalg.norm(rho)), RS + opt("pouce-epais", 0.016))
+    e_t = opt("pouce-sens", 1.0) * np.cross(b_, e_r)
+    d0 = (tip - r0) / np.linalg.norm(tip - r0)
+    Rb = np.array(Vector(d0.tolist()).rotation_difference(Vector(e_t.tolist())).to_matrix())
+    fadeT = np.clip(Lt / (0.2 * float(Lt.max())), 0, 1)
+    P_ = P_ + fadeT[:, None] * ((P_ - r0) @ Rb.T + r0 - P_)
+    q = (P_ - r0) @ e_r; s2 = (P_ - r0) @ e_t; z = (P_ - C) @ b_
+    th_ = np.clip(s2, 0, None) / rr * opt("pouce-serre", 1.0)
+    rad_ = np.maximum(rr + q, RS + 0.006)
+    Vt = C + np.outer(z, b_) + rad_[:, None] * (np.outer(np.cos(th_), e_r) + np.outer(np.sin(th_), e_t))
+    keep = s2 <= 0  # le bas de la racine, du côté opposé : laissé plié sans roulis
+    Vt[keep] = P_[keep]
+    tt = th_
 else:
     Vt = C + np.outer((V[thumb] - C) @ b_, b_) + rt[:, None] * (np.outer(np.cos(tt), n_) + np.outer(np.sin(tt), h))
+print("  bout du pouce avant", np.round(V[thumb][np.argmax(Lt)], 3).tolist(), "après", np.round(Vt[np.argmax(Lt)], 3).tolist(), "C", np.round(C, 3).tolist(), flush=True)
 V[thumb] = Vt
 print("  pouce", int(thumb.sum()), "sommets ; plan", round(dt, 3), "rayon", round(rt0, 3), "jusqu'à", round(float(np.degrees(tt.max())) if thumb.any() else 0, 0), "°", flush=True)
 Wf = V[fing] - C; Wf -= np.outer(Wf @ b_, b_); rad = np.linalg.norm(Wf, axis=1)

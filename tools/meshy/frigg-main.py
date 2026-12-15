@@ -6,7 +6,8 @@ La main est posée sur le repère de la main de Meshy : son poignet à la coupe 
 paume sur ceux de Meshy (ACP), sa longueur à celle de Meshy ; peinte d'un texel de peau de la main d'origine ; marquée
 bras et avant-bras pour godrig.ts.
 Usage : Blender -b --factory-startup -P frigg-main.py -- corps.glb main-femme-n1.glb corps-main.glb
-        [--epaule=..] [--coude=..] [--poignet-pos=..] (défauts : corps v4, comme frigg-pose.py) [--longueur=1.0]"""
+        [--epaule=..] [--coude=..] [--poignet-pos=..] (défauts : corps v4, comme frigg-pose.py) [--longueur=1.0] [--effile=0.0]
+  v8 : --coupe=-0.075 --enfonce=0.05 --longueur=1.1 --effile=0.25"""
 import sys, bpy, bmesh, numpy as np
 from mathutils import Vector
 
@@ -69,6 +70,14 @@ ring = np.array([v.co[:] for v in hb.verts if v.is_boundary])
 c_l = ring.mean(0)
 ax_l, n_l, L_l = frame(HV - c_l, np.array([1.0, 0, 0]))  # à gauche du corps de Blender Studio, paume vers la cuisse : +x
 s = float(opt("longueur", "1.0")) * L_f / L_l
+# le bord du poignet effilé (l'utilisateur 15/12 : « travailler la jonction entre la main et le corps ») : la coupe
+# ouverte rentrée dans la manchette, resserrée vers l'axe en fondu sur EFT de la longueur, pour qu'aucune lèvre de peau
+# ne dépasse
+EFF, EFT = float(opt("effile", "0.0")), float(opt("effile-long", "0.22"))
+tl = (HV - c_l) @ ax_l
+w_e = np.clip(1 - tl / (EFT * L_l), 0, 1) ** 2 * EFF
+rad_l = (HV - c_l) - np.outer(tl, ax_l)
+HV = HV - w_e[:, None] * rad_l
 B_l = np.stack([ax_l, n_l, np.cross(ax_l, n_l)]); B_f = np.stack([ax_f, n_f, np.cross(ax_f, n_f)])
 Rm = B_f.T @ B_l  # repère libre -> repère Meshy
 newV = (HV - c_l) @ Rm.T * s + cut0 - f * SINK
