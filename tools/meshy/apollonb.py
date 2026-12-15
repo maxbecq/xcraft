@@ -77,10 +77,11 @@ for _ in range(40):
     th_v = np.arctan2(co[:, 0], -co[:, 1]); rv = np.hypot(co[:, 0], co[:, 1]); ai = (th_v + np.pi) / (2 * np.pi) * NA - 0.5
     r_fit = np.interp(ai, idx, r0, period=NA) + np.interp(ai, idx, slope, period=NA) * (co[:, 2] - zm)
     co[:, :2] *= (1 + wgt * (r_fit / np.maximum(rv, 1e-6) - 1))[:, None]
-# His thighs' outer sides slimmed (the user on v9d, 16/12: « Diminuer le côté des cuisses, qui est exagérément
-# gonflé »): under the skirt, each thigh's outer half drawn in toward its middle line, most at mid thigh, easing out
-# toward the knee, and on up under the skirt (its own cloth left as it is)
-SLIM = 0.45
+# His thighs' outer sides slimmed at their top only (the user on v9d, 16/12: « Diminuer le côté des cuisses, qui est
+# exagérément gonflé »; on v9e: « tu as trop creusé cette partie de la cuisse, c'était la partie plus haute que je
+# trouve trop gonflée [...] atténue le gonflement de la cuisse au niveau de la jupe »): each thigh's outer half drawn
+# in toward its middle line just under the skirt's hem and up beneath it, mid thigh and below left as Meshy made them
+SLIM = 0.55
 zt = np.arange(0.96, 1.48, 0.02)
 for sd in (-1, 1):
     cx = []
@@ -90,7 +91,7 @@ for sd in (-1, 1):
     cx = np.array(cx); ok_c = ~np.isnan(cx); cx = np.interp(zt, zt[ok_c], cx[ok_c])
     c_at = np.interp(co[:, 2], zt, cx)
     off = co[:, 0] * sd - c_at
-    wz = np.clip((co[:, 2] - 1.0) / 0.1, 0, 1) * np.clip((1.52 - co[:, 2]) / 0.05, 0, 1)
+    wz = np.clip((co[:, 2] - 1.26) / 0.1, 0, 1) * np.clip((1.54 - co[:, 2]) / 0.05, 0, 1)
     sel = (co[:, 0] * sd > 0) & (off > 0) & (np.abs(co[:, 0]) < 0.5)
     sel &= (co[:, 2] < 1.38) | (np.hypot(co[:, 0], co[:, 1]) < r_fit - 0.06)  # (up under the skirt: his thigh, not its cloth)
     co[sel, 0] = sd * (c_at[sel] + off[sel] * (1 - SLIM * wz[sel]))
@@ -316,6 +317,27 @@ for c_ in range(3):
     rgb[..., c_][stain & ~far] = bmean(rgb[..., c_], clean, 12)[stain & ~far]
     rgb[..., c_][far] = bmean(rgb[..., c_], clean, 40)[far]
 print("skirt stains repainted", int(stain.sum()), "texels", flush=True)
+# The skirt painted as a cloth one can see (the user on v9e, 16/12: « Est il possible d'améliorer la texture de la jupe,
+# soit sous forme de velours ou de tissu un peu plus visible? »): a velvet, by paint (« on se repose davantage sur la
+# peinture que sur le rendu 3D des matériaux »): its pile lighter where the pleats turn away (velvet catches the light
+# on its edges), crushed in soft patches, and a fine twill read on it, laid by each texel's place round him (its
+# length along the hem, its height), so that the key's strip below carries on the same weave
+def weave(s, z):
+    """The cloth's paint factor at a length s round him and a height z (metres, his 3.5 tall)."""
+    tw = ((s + z) / 0.02) % 1  # the twill's diagonal ribs, 2 cm apart
+    rib = 1 - np.abs(tw * 2 - 1)
+    thread = 0.5 + 0.5 * np.sin(2 * np.pi * (s - z) / 0.005)  # the weft across them
+    crush = sum(np.sin(a * s + b * z + c) for a, b, c in ((23.0, 9.0, 0.3), (-11.0, 31.0, 1.7), (37.0, -17.0, 4.1), (7.0, 47.0, 2.2))) / 4
+    return 0.8 + 0.22 * rib + 0.05 * thread + 0.1 * crush
+vel = cloth | (K["red"] & used & ~glow & ~band & (Zr > MARGIN + bh) & (Z < 0.585 * TOP) & (np.abs(X) < 0.62))
+rad_v = np.stack([X, Y], -1); rad_v /= np.maximum(np.linalg.norm(rad_v, axis=-1, keepdims=True), 1e-6)
+facing = np.abs((N_[..., :2] * rad_v).sum(-1))  # (1 where the cloth faces straight out, 0 on a pleat's turn)
+sheen = np.clip(1 - facing, 0, 1) ** 1.5
+fac = weave(np.nan_to_num(s_at), np.nan_to_num(Z))
+pile = np.array([1.0, 0.55, 0.5])  # (velvet's sheen: its red going pinker and lighter)
+rgb_cloth = rgb.copy()  # (the cloth before its weave: the key's strip reads it, and lays the weave on in its own place)
+rgb[vel] = np.clip(rgb[vel] * fac[vel, None] * (0.88 + 0.12 * facing[vel, None]) + pile * (0.45 * sheen[vel, None]) * rgb[vel].max(-1, keepdims=True), 0, 1)
+print("skirt painted as velvet", int(vel.sum()), "texels", flush=True)
 key = band & (kv > 0.5)
 glow = key | sun | eyes
 print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
@@ -419,7 +441,7 @@ cc = np.zeros((CH, CW, 3), np.float32)
 for i_ in range(CH):
     for j_ in range(CW):
         _, n_, _d = kd.find((math.sin(cth[i_, j_]) * cr[i_, j_], -math.cos(cth[i_, j_]) * cr[i_, j_], cq[i_, j_]))
-        cc[i_, j_] = rgb[sy[n_], sx[n_]]
+        cc[i_, j_] = rgb_cloth[sy[n_], sx[n_]]
 up_c = np.repeat(np.repeat(cc, 4, 0), 4, 1)
 up_ = np.clip((Zr_t - (MARGIN + bh + 0.004)) / 0.025, 0, 1)[..., None]  # (the cloth from just over the upper rule)
 px2[..., :3] = px2[..., :3] * (1 - up_) + up_c * up_
@@ -429,6 +451,7 @@ px2[..., :3] = px2[..., :3] * (1 - up_) + up_c * up_
 def sblur(a, rx, ry):  # box blur, wrapping round him (the strip's ends meet at his back)
     c = np.cumsum(np.concatenate([a[:, -rx - 1:], a, a[:, :rx]], 1), 1); a = (c[:, 2 * rx + 1:] - c[:, :-2 * rx - 1]) / (2 * rx + 1)
     c = np.cumsum(np.pad(a, ((ry + 1, ry), (0, 0)), mode="edge"), 0); return (c[2 * ry + 1:] - c[:-2 * ry - 1]) / (2 * ry + 1)
+px2[..., :3] = np.clip(px2[..., :3] * weave(s_t, z_t)[..., None], 0, 1)  # (the skirt's velvet weave on, its lines painted over it below)
 halo = np.clip(sblur(sblur(kv_t, 14, 24), 14, 24) * 2.0, 0, 1) * (1 - kv_t)
 core = np.clip((sblur(kv_t, 4, 7) - 0.8) / 0.2, 0, 1) * kv_t
 line_c = np.array([1.0, 0.7, 0.08]) * (1 - core[..., None]) + np.array([1.0, 0.9, 0.35]) * core[..., None]
