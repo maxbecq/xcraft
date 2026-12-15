@@ -238,6 +238,15 @@ export interface RigSpec {
 /** Share of a planted gait's cycle a foot stays on the ground. */
 const STANCE = 0.6;
 
+/**
+ * The humanoid gods' walk, Odin's of 15/12 (v8, the user: « OK »), shared: the hips on the feet (`grounded`), eased
+ * before the knees are set; the feet planted, a step reaching 0.55 rad, each foot down 0.52 of the cycle so the back
+ * foot leaves as the front one lands, its heel rising 0.08 of `hip` at the push-off; at a halt the feet stay planted,
+ * then step in under the hips one at a time, 0.3 s each. The knee is each model's own (measured on it), and the pace
+ * on the ground is the sim's: none of this changes how fast a god goes.
+ */
+export const GOD_WALK = { grounded: true, plant: true, reach: 0.55, duty: 0.52, heel: 0.08, halt: 0.3 } satisfies Partial<RigSpec>;
+
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
   // Feet planted on all but Gaïa (the user, 03/12: they slid, the body going on while a foot was down).
@@ -249,7 +258,7 @@ export const RIGS: Record<string, RigSpec> = {
   // -x): the shaft upright in his fist at (-0.86, 2.39, 0.59), held out before him, the forearm level back to the
   // elbow at (-0.8, 2.42, -0.04); the left hand open by the thigh, out from it and forward, its elbow at (0.82, 2.42,
   // -0.02) (the armour's gauntlets, measured on thorarmure.py's model). Hips and knees as before.
-  thor: { kind: 'walk', hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 0.8, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.8, 2.42, -0.04], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
+  thor: { kind: 'walk', hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 0.8, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.8, 2.42, -0.04], pivot: 0.12, ...GOD_WALK, knee: 0.62,
     // the free arm in against the body, its hand let down, its elbow bending through the walk (no stiff stick, 10/12)
     hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, heavy: true, flutter: true, skirt: true },
@@ -268,7 +277,7 @@ export const RIGS: Record<string, RigSpec> = {
     // at his pace, from reach 0.55 and each foot down 0.52 of it (duty), so the back foot leaves as the front one lands and
     // the leg he stands on stays straight (« La jambe se tord bizarrement lorsque le pied se pose », 15/12); heel 0.08.
     upright: true, swingBack: 0.4, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.62, 2.12, -0.08], hand: [0.79, 1.5, 0.14] },
-    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true },
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], ...GOD_WALK, knee: 0.8, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
@@ -278,9 +287,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
   // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
-  athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
-  isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
-  hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
+  athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, ...GOD_WALK, arms: [0.48, 2.2], ring: true },
+  isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, ...GOD_WALK, arms: [0.5, 2.25], ring: true },
+  hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, ...GOD_WALK, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
@@ -1485,7 +1494,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
             still[i] = h.from[i] * (1 - e * e * (3 - 2 * e));
             // Lifted clear of the ground on its way, its knee bent by the solve below.
             up[i] = Math.abs(h.from[i]) > 0.02 ? Math.sin(Math.PI * e) * s.hip * 0.06 : 0;
-            r.shins[i].rotation.x = 0;
+            // (no shins on a god without knees: the robed ones, their legs straight under the robe)
+            if (r.shins[i]) r.shins[i].rotation.x = 0;
           });
           ground(r, still, 1, dt, up);
         } else {
