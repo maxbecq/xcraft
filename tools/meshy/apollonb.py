@@ -1,0 +1,235 @@
+"""Apollon of board B (validated in 2D the 14/12, xcraft-revues/dieux/nuit-1312/apollon-B.png), made the way Thor's armour
+was (tools/meshy/thorarmure.py, xcraft-revues/dieux/methode-thor.md): Meshy t2.5 smart topology (20 000 faces) and
+meshy-n1 2K paint from the face view without his accessories (xcraft-revues/dieux/apollon/b-3d-1512/vues/face.png: no
+cape, no bow, no quiver, no wreath, no sun disc); those are made apart (tools/blender/dieux/apollon_b_pieces.py,
+apollonb-cape.py) and put back on him after (apollonb-assemble.py). Made ready for the game:
+- welded, 3.5 high with the feet on the ground, the torso on x = 0 and y = 0;
+- matte, painted: no metal, roughness 1, no normal map;
+- the colours put back to the board's, kind by kind (the reds, the warm skin and leather, the gold, the rest), each
+  texel by its rank of brightness within its kind, so its shading stays; the table measured on the face view itself;
+- the board's shine painted on the gold (lit from above, front and his right: a pale streak where a curve faces it);
+- his only lights of his own: the glowing greek key round the skirt's hem, the sun on his belt and his eyes;
+- the marks for godrig.ts procRig: the arms' skin `_arm`, the bracers `_fore`, the skirt and the cuirass `_robe`.
+Usage: Blender -b --factory-startup -P apollonb.py -- in.glb out.glb face.png"""
+import sys, bpy, bmesh, numpy as np
+
+src, dst, facef = sys.argv[sys.argv.index("--") + 1:][:3]
+TOP = 3.5
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+for o in meshes: o.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+if len(meshes) > 1: bpy.ops.object.join()
+o = bpy.context.view_layer.objects.active
+o.parent = None
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.mesh.remove_doubles(threshold=1e-4); bpy.ops.object.mode_set(mode="OBJECT")
+o.name = "corps"
+me = o.data
+co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+lo, hi = co.min(0), co.max(0)
+co = (co - [0, 0, lo[2]]) * (TOP / (hi[2] - lo[2]))
+chest = co[(co[:, 2] > 0.62 * TOP) & (co[:, 2] < 0.72 * TOP) & (np.abs(co[:, 0] - co[:, 0].mean()) < 0.25)]
+co -= [chest[:, 0].mean(), chest[:, 1].mean(), 0]
+me.vertices.foreach_set("co", co.ravel()); me.update()
+print("size", np.round(co.max(0) - co.min(0), 3).tolist(), "faces", len(me.polygons), flush=True)
+
+mat = o.data.materials[0]
+mat.name = "meshy"
+nt = mat.node_tree
+bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+for name in ("Normal", "Metallic", "Roughness"):
+    for l in list(bsdf.inputs[name].links): nt.links.remove(l)
+bsdf.inputs["Metallic"].default_value = 0.0
+bsdf.inputs["Roughness"].default_value = 1.0
+img = bsdf.inputs["Base Color"].links[0].from_node.image
+w, h = img.size
+px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+
+
+def raster(ob, keep, at=None, nrm=None):
+    """The texels under the UV triangles of `ob`'s faces where keep(face centre) holds, a texel and a half wider all
+    round; `at` (h, w, 3), if given, takes each texel's place on the mesh, `nrm` its smooth normal (thorarmure.py)."""
+    m = np.zeros((h, w), dtype=bool)
+    vs = ob.data.vertices
+    uvl = ob.data.uv_layers.active.data
+    for f in ob.data.polygons:
+        if not keep(f.center): continue
+        t = np.array([uvl[i].uv[:] for i in f.loop_indices]) * [w, h]
+        vi = [ob.data.loops[i].vertex_index for i in f.loop_indices]
+        for k in range(1, len(t) - 1):
+            a, b_, c = t[0], t[k], t[k + 1]
+            x0, x1 = int(max(0, min(a[0], b_[0], c[0]) - 2)), int(min(w - 1, max(a[0], b_[0], c[0]) + 2))
+            y0, y1 = int(max(0, min(a[1], b_[1], c[1]) - 2)), int(min(h - 1, max(a[1], b_[1], c[1]) + 2))
+            if x1 < x0 or y1 < y0: continue
+            yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1] + 0.5
+            d = (b_[1] - c[1]) * (a[0] - c[0]) + (c[0] - b_[0]) * (a[1] - c[1])
+            if abs(d) < 1e-9: continue
+            l1 = ((b_[1] - c[1]) * (xx - c[0]) + (c[0] - b_[0]) * (yy - c[1])) / d
+            l2 = ((c[1] - a[1]) * (xx - c[0]) + (a[0] - c[0]) * (yy - c[1])) / d
+            e = 1.5 / max(1.0, np.ptp(t[:, 0]), np.ptp(t[:, 1]))
+            inside = (l1 > -e) & (l2 > -e) & (1 - l1 - l2 > -e)
+            m[y0:y1 + 1, x0:x1 + 1] |= inside
+            tri = (0, k, k + 1)
+            if at is not None:
+                pa, pb, pc = (np.array(vs[vi[j]].co[:]) for j in tri)
+                at[y0:y1 + 1, x0:x1 + 1][inside] = (l1[..., None] * pa + l2[..., None] * pb + (1 - l1 - l2)[..., None] * pc)[inside]
+            if nrm is not None:
+                na, nb, nc = (np.array(vs[vi[j]].normal[:]) for j in tri)
+                nrm[y0:y1 + 1, x0:x1 + 1][inside] = (l1[..., None] * na + l2[..., None] * nb + (1 - l1 - l2)[..., None] * nc)[inside]
+    return m
+
+
+def hsv(a):
+    mx, mn = a.max(-1), a.min(-1); d = mx - mn + 1e-9
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    hh = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    return hh, (mx - mn) / np.maximum(mx, 1e-6), mx
+
+
+def kinds_of(a):
+    hh, s, v = hsv(a)
+    return {
+        "red": (s >= 0.3) & ((hh < 14) | (hh >= 330)),
+        "warm": (s >= 0.3) & (hh >= 14) & (hh < 31) & (v >= 0.6),
+        # (the bracers', belt's and strap's brown leather apart from the skin: mapped with it, it came out tan)
+        "leather": (s >= 0.3) & (hh >= 14) & (hh < 31) & (v < 0.6),
+        "gold": (s >= 0.3) & (hh >= 31) & (hh < 70),
+        "neutral": (s < 0.3) | ((hh >= 70) & (hh < 330)),
+    }
+
+
+# The board's table, kind by kind: its brightness at each percentile, its mean colour at each of 32 brightnesses.
+fim = bpy.data.images.load(facef); fw, fh = fim.size
+F = np.array(fim.pixels[:], np.float32).reshape(fh, fw, 4)[..., :3]
+fh_, fs_, fv_ = hsv(F)
+fg = (fs_ > 0.15) | (np.abs(fv_ - np.median(F[:20, :20].mean(-1))) > 0.08)
+lut = {}
+for k, m in kinds_of(F).items():
+    m = m & fg
+    v = fv_[m]
+    if len(v) < 200: continue
+    bins = np.minimum((v * 32).astype(int), 31)
+    lut[k] = {"q": np.percentile(v, np.arange(101)), "lut": [F[m][bins == b].mean(0) if (bins == b).sum() > 20 else None for b in range(32)]}
+    print("board", k, int(m.sum()), "px, v median", round(float(np.median(v)), 2), flush=True)
+
+used = raster(o, lambda c: True)
+P_ = np.full((h, w, 3), np.nan, dtype=np.float32); N_ = np.zeros((h, w, 3), dtype=np.float32)
+raster(o, lambda c: True, P_, N_)
+N_ /= np.maximum(np.linalg.norm(N_, axis=-1, keepdims=True), 1e-6)
+rgb = px[..., :3].copy()
+src_rgb = rgb.copy()
+# His glows, read off Meshy's own paint before it changes: the brightest yellow, on the skirt's hem, the belt's sun and
+# the eyes (by their place: his gold hair and greaves are bright too)
+gh, gs, gv = hsv(src_rgb)
+Z = P_[..., 2]; X = P_[..., 0]; Y = P_[..., 1]
+hot = used & (gv > 0.9) & (gs > 0.35) & (gh > 30) & (gh < 62)
+key = hot & (Z > 0.41 * TOP) & (Z < 0.53 * TOP) & (gh >= 42)  # (its lines yellow; its ground, orange under Meshy's glow, below)
+sun = hot & (Z > 0.58 * TOP) & (Z < 0.71 * TOP) & (np.abs(X) < 0.28) & (N_[..., 1] < -0.3)
+face_front = np.nanmin(np.where(used & (Z > 0.9 * TOP) & (Z < 0.95 * TOP), Y, np.nan))
+eyes = hot & (Z > 0.915 * TOP) & (Z < 0.945 * TOP) & (np.abs(X) < 0.1) & (N_[..., 1] < -0.5) & (Y < face_front + 0.08)
+glow = key | sun | eyes
+print("glow texels: key", int(key.sum()), "sun", int(sun.sum()), "eyes", int(eyes.sum()), flush=True)
+
+K = kinds_of(src_rgb)
+for k, m in K.items():
+    m = m & used & ~glow
+    if k not in lut or not m.any(): continue
+    L = lut[k]
+    v = gv[m]
+    r = np.argsort(np.argsort(v)) / max(1, len(v) - 1)
+    nv = np.interp(r, np.linspace(0, 1, 101), L["q"])
+    bins = np.array([c if c is not None else [np.nan] * 3 for c in L["lut"]], dtype=np.float64)
+    ok = ~np.isnan(bins[:, 0]); centre = (np.arange(32) + 0.5) / 32
+    col = np.stack([np.interp(nv, centre[ok], bins[ok, j]) for j in range(3)], -1)
+    col *= (nv / np.maximum(col.max(-1), 1e-3))[:, None]
+    rgb[m] = np.clip(col, 0, 1)
+    print(k, int(m.sum()), "texels, after", np.round(rgb[m].mean(0), 3).tolist(), flush=True)
+# The board's gold is an orange gold, deep in its shadows (its greaves and curls); the table gave a pale lemon (most of
+# the board's gold-hued pixels are its highlights, its mid golds fall with the warm skin): taken to orange, its shadows
+# deepened by rank as the board paints them.
+gk = K["gold"] & used & ~glow
+v_ = rgb[gk].max(-1); r_ = np.argsort(np.argsort(v_)) / max(1, len(v_) - 1)
+rgb[gk] = np.clip(rgb[gk] * np.array([0.97, 0.8, 0.55]) * (0.5 + 0.5 * r_ ** 0.7)[:, None], 0, 1)
+# The board's shine on the gold: lit as the board is (from above, front and his right), a pale streak where a curve
+# faces the light, its far side toward bronze.
+Ld = np.array([-0.45, -0.55, 0.7]); Ld /= np.linalg.norm(Ld)
+Vd = np.array([0.0, -0.75, 0.66]); Vd /= np.linalg.norm(Vd)
+Hd = (Ld + Vd) / np.linalg.norm(Ld + Vd)
+lam = np.clip(N_ @ Ld, 0, 1); spec = np.clip(N_ @ Hd, 0, 1)
+g = K["gold"] & used & ~glow & (np.abs(N_).sum(-1) > 0.5) & (Z < 0.88 * TOP)  # (not his hair: its curls are painted)
+rgb[g] = rgb[g] * (0.72 + 0.4 * lam[g])[:, None]
+rgb[g] = rgb[g] + (spec[g] ** 18 * 0.35)[:, None] * np.array([1.0, 0.88, 0.6])
+rgb[g] = np.clip(rgb[g], 0, 1)
+# The key's ground the board's dark red (Meshy painted it orange, its glow spread over it): the texels round the key's
+# lines in the atlas, not lit themselves, warm or gold, taken to the skirt's red by their rank
+def box(m, rad):
+    c = np.pad(m.astype(np.float32), rad + 1).cumsum(0).cumsum(1); n_ = 2 * rad + 1
+    return (c[n_:, n_:] - c[:-n_, n_:] - c[n_:, :-n_] + c[:-n_, :-n_])[:h, :w] / n_ / n_
+ground = used & ~glow & (box(key, 30) > 0) & (Z > 0.415 * TOP) & (Z < 0.52 * TOP) & (np.abs(X) < 0.5) & (gh < 42) & (gs > 0.45)
+v_ = gv[ground]; r_ = np.argsort(np.argsort(v_)) / max(1, len(v_) - 1)
+rgb[ground] = np.array([0.42, 0.11, 0.06]) * (0.7 + 0.5 * r_)[:, None]
+print("key ground texels", int(ground.sum()), flush=True)
+# the glows: the board's bright yellow, a little deeper at their edges
+rgb[glow] = np.clip(src_rgb[glow] * np.array([1.0, 0.92, 0.7]), 0, 1)
+px[..., :3] = rgb
+img.pixels.foreach_set(px.ravel()); img.pack()
+em = np.zeros_like(px); em[..., 3] = 1
+em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9
+em[eyes, :3] = np.array([1.0, 0.85, 0.45]) * 1.2
+ei = bpy.data.images.new("apollon_lueurs", w, h); ei.pixels.foreach_set(em.ravel()); ei.pack()
+tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = ei
+uvn = bsdf.inputs["Base Color"].links[0].from_node.inputs["Vector"].links
+if uvn: nt.links.new(uvn[0].from_socket, tn.inputs["Vector"])
+nt.links.new(tn.outputs["Color"], bsdf.inputs["Emission Color"])
+bsdf.inputs["Emission Strength"].default_value = 1.0
+
+# The body's marks (godrig.ts procRig), as Thor's: the arms' skin whole on them, the bracers on the forearms, the skirt
+# and cuirass kept off the arms. The arms by their parts' place (Meshy's smart topology comes in loose parts).
+V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
+uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+lv = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get("vertex_index", lv)
+li = (np.clip((uv[:, 1] * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1))
+def per_vertex(mask):
+    out = np.zeros(len(V), dtype=bool); out[lv[mask]] = True; return out
+for z0 in np.arange(0.2, TOP, 0.2):
+    b = V[(V[:, 2] >= z0) & (V[:, 2] < z0 + 0.2)]
+    print("band", round(float(z0), 1), "x", np.round(np.percentile(b[:, 0], [0, 100]), 2).tolist() if len(b) else None, flush=True)
+skin = per_vertex(K["warm"][li])  # (the bracers' leather apart: "leather")
+SH = 0.76 * TOP  # the shoulders
+ELBOW = 0.6 * TOP
+bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+lab = -np.ones(len(V), dtype=np.int64); n = 0
+for v in bm.verts:
+    if lab[v.index] >= 0: continue
+    st = [v]; lab[v.index] = n
+    while st:
+        x = st.pop()
+        for e in x.link_edges:
+            y = e.other_vert(x)
+            if lab[y.index] < 0: lab[y.index] = n; st.append(y)
+    n += 1
+bm.free()
+cen = np.stack([np.bincount(lab, V[:, j], n) for j in range(3)], -1) / np.bincount(lab, minlength=n)[:, None]
+pc = cen[lab]
+# (one piece, the arms off the torso by their place: the A pose holds them clear of it; the torso and the flared skirt
+# within |x| 0.48 below the belt, 0.44 at the ribs, the shoulders' deltoids beyond 0.38)
+z_ = V[:, 2]
+lim = np.where(z_ < 0.57 * TOP, 0.5, np.where(z_ < 0.7 * TOP, 0.44, 0.38))
+region = (np.abs(V[:, 0]) > lim) & (z_ > 0.35 * TOP) & (z_ < SH + 0.1)
+arm = (region & skin).astype(np.float32)
+fore = (region & (z_ < ELBOW) & ~skin).astype(np.float32)
+robe = (~region & (z_ > 0.4 * TOP) & (z_ < SH) & ~skin).astype(np.float32)
+me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe)
+me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", arm)
+me.attributes.new("_fore", "FLOAT", "POINT").data.foreach_set("value", fore)
+print("parts", n, "robe", int(robe.sum()), "arm", int(arm.sum()), "fore", int(fore.sum()), "of", len(V), flush=True)
+def at(sel): P = V[sel]; return np.round([P[:, 0].mean(), P[:, 2].mean(), -P[:, 1].mean()], 2).tolist() if sel.any() else None
+hand = (np.abs(V[:, 0]) > 0.5) & (V[:, 2] < 0.45 * TOP) & (V[:, 2] > 0.3 * TOP)
+print("right fist (game frame)", at(hand & (V[:, 0] < 0)), "left hand", at(hand & (V[:, 0] > 0)), flush=True)
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
+                          export_apply=True, export_attributes=True)
+print("->", dst)

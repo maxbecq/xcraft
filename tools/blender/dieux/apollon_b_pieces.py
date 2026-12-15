@@ -426,7 +426,7 @@ def laurier():
         for i in range(7):
             t = i / 6
             w = W * math.sin(math.pi * min(1.0, t * 1.05)) ** 0.8 * (1 - 0.15 * t)
-            c = base + along * L * t + out * (0.25 * L * t * t)
+            c = base + along * L * t + out * (0.08 * L * t * t)
             rows.append([c - across * w, c + out * 0.006, c + across * w])
         T = 0.004
         for i in range(6):
@@ -447,8 +447,8 @@ def laurier():
             tang = (q - p) / np.linalg.norm(q - p)
             radial = np.array([sg * math.sin(th), -math.cos(th), 0.0])
             up = np.array([0, 0, 1.0])
-            L = 0.15 - 0.06 * i / (N - 1); W = L * 0.3
-            for k_, lift in enumerate((0.6, -0.3)):
+            L = 0.12 - 0.05 * i / (N - 1); W = L * 0.3
+            for k_, lift in enumerate((1.0, -0.12)):  # (upper ones steep as on the sheet: flatter, they stuck out as horns)
                 d = tang * math.cos(lift) + up * math.sin(lift); d /= np.linalg.norm(d)
                 o_ = radial - d * float(radial @ d); o_ /= np.linalg.norm(o_)
                 base = p + up * (0.004 if lift > 0 else -0.004) + tang * (0.01 * k_) + radial * 0.006
