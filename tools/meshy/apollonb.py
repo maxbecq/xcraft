@@ -77,25 +77,34 @@ for _ in range(40):
     th_v = np.arctan2(co[:, 0], -co[:, 1]); rv = np.hypot(co[:, 0], co[:, 1]); ai = (th_v + np.pi) / (2 * np.pi) * NA - 0.5
     r_fit = np.interp(ai, idx, r0, period=NA) + np.interp(ai, idx, slope, period=NA) * (co[:, 2] - zm)
     co[:, :2] *= (1 + wgt * (r_fit / np.maximum(rv, 1e-6) - 1))[:, None]
-# His thighs' outer sides slimmed at their top only (the user on v9d, 16/12: « Diminuer le côté des cuisses, qui est
-# exagérément gonflé »; on v9e: « tu as trop creusé cette partie de la cuisse, c'était la partie plus haute que je
-# trouve trop gonflée [...] atténue le gonflement de la cuisse au niveau de la jupe »): each thigh's outer half drawn
-# in toward its middle line just under the skirt's hem and up beneath it, mid thigh and below left as Meshy made them
-SLIM = 0.55
-zt = np.arange(0.96, 1.48, 0.02)
+# His thighs' tops slimmed just under the skirt (the user on v9d, 16/12: « Diminuer le côté des cuisses, qui est
+# exagérément gonflé »; on v9e: « tu as trop creusé [...] c'était la partie plus haute que je trouve trop gonflée »; on
+# v9f, the spot circled: « C'est précisément ici qu'il faut amincir la cuisse, en repartant de la v9d »): Meshy joined
+# each thigh's outer side to the hem's edge by a slope flaring out under it. Mid thigh and below are left as in v9d; from
+# 1.30 up to under the hem, whatever stands out past the thigh's own outer line (read lower down, 1.18 to 1.30) is drawn
+# back onto it, the hem's own edge left where it is: the slope turns into the skirt's underside, out of sight
 for sd in (-1, 1):
-    cx = []
-    for z in zt:
-        q = co[(np.abs(co[:, 2] - z) < 0.03) & (co[:, 0] * sd > 0) & (np.abs(co[:, 0]) < 0.5), 0] * sd
-        cx.append(0.5 * (np.percentile(q, 5) + np.percentile(q, 95)) if len(q) > 8 else np.nan)
-    cx = np.array(cx); ok_c = ~np.isnan(cx); cx = np.interp(zt, zt[ok_c], cx[ok_c])
-    c_at = np.interp(co[:, 2], zt, cx)
-    off = co[:, 0] * sd - c_at
-    wz = np.clip((co[:, 2] - 1.26) / 0.1, 0, 1) * np.clip((1.54 - co[:, 2]) / 0.05, 0, 1)
-    sel = (co[:, 0] * sd > 0) & (off > 0) & (np.abs(co[:, 0]) < 0.5)
-    sel &= (co[:, 2] < 1.38) | (np.hypot(co[:, 0], co[:, 1]) < r_fit - 0.06)  # (up under the skirt: his thigh, not its cloth)
-    co[sel, 0] = sd * (c_at[sel] + off[sel] * (1 - SLIM * wz[sel]))
-    print("thigh", sd, "slimmed", int((sel & (wz > 0)).sum()), "vertices, middle", np.round(cx[::5], 3).tolist(), flush=True)
+    ref = co[(co[:, 2] > 1.18) & (co[:, 2] < 1.30) & (co[:, 0] * sd > 0.2) & (np.abs(co[:, 0]) < 0.5), 0] * sd
+    xr = float(np.percentile(ref, 95))
+    wz = np.clip((co[:, 2] - 1.28) / 0.06, 0, 1) * np.clip((1.52 - co[:, 2]) / 0.02, 0, 1)
+    sel = (co[:, 0] * sd > xr) & (np.abs(co[:, 0]) < 0.55) & (wz > 0)
+    sel &= np.hypot(co[:, 0], co[:, 1]) < r_fit - 0.02  # (not the hem's edge: it is on the skirt's face)
+    xs = co[sel, 0] * sd
+    co[sel, 0] = sd * (xs - (xs - xr) * 0.85 * wz[sel])
+    # Meshy's mesh is coarse there: one long face runs from the thigh's last points straight up to the hem's edge, the
+    # flaring slope itself. The thigh's points joined to the hem's edge are lifted to just under it, on the thigh's
+    # line, so that face lies flat under the skirt
+    rimv = (np.hypot(co[:, 0], co[:, 1]) >= r_fit - 0.02) & (co[:, 2] > 1.38) & (co[:, 2] < 1.56)
+    th_ = (co[:, 0] * sd > 0.25) & (np.abs(co[:, 0]) < 0.55) & (co[:, 2] > 1.2) & (co[:, 2] < 1.47) & ~rimv
+    a_, b_ = ed[:, 0], ed[:, 1]
+    lift = np.full(len(co), np.inf)
+    for u_, v_ in ((a_, b_), (b_, a_)):
+        m_ = th_[u_] & rimv[v_]
+        np.minimum.at(lift, u_[m_], co[v_[m_], 2] - 0.012)
+    up_ = np.isfinite(lift) & (lift > co[:, 2])
+    co[up_, 2] = lift[up_]
+    co[up_, 0] = sd * np.minimum(co[up_, 0] * sd, xr)
+    print("thigh", sd, "top drawn in onto", round(xr, 3), ":", int(sel.sum()), "vertices,", int(up_.sum()), "lifted under the hem", flush=True)
 me.vertices.foreach_set("co", co.ravel()); me.update()
 print("hem band rebuilt from the cloth above:", int(outer.sum()), "vertices, rays", int(okf.sum()), "of", NA, flush=True)
 
@@ -240,6 +249,12 @@ print("key ground texels", int(ground.sum()), flush=True)
 for lv, k_ in ((used & ~glow & ~K["warm"], 1.35), (used & ~glow & K["warm"], 1.1)):  # (the skin less: at 1.35 its lights went yellow in patches)
     mu = rgb[lv].mean(-1, keepdims=True)
     rgb[lv] = np.clip((mu + k_ * (rgb[lv] - mu)) * 1.06, 0, 1)
+# His skin less orange (the user on v9f, 16/12: « Rendre la peau moins orangée. »): a fifth of its colour taken away
+# toward its own grey, then a little of the orange turned toward a rosier warm (more blue, less green)
+sk_ = used & ~glow & K["warm"]
+mu = rgb[sk_].mean(-1, keepdims=True)
+rgb[sk_] = np.clip((mu + 0.8 * (rgb[sk_] - mu)) * np.array([1.0, 0.98, 1.05]), 0, 1)
+print("skin less orange", int(sk_.sum()), "texels", flush=True)
 # The key round the skirt's hem drawn anew (« Les clefs du bas de la jupe sont à refaire plus précisément »): Meshy's
 # blurred one replaced by the board's running key, a square spiral a tile between two rules, glowing yellow on the dark
 # red, laid round him by each texel's place on the mesh (its angle about his axis, its height) between the rules Meshy
