@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import type { Faction } from '../data';
+import { parseReplay, type Replay } from '../game/replay';
 import { MAPS } from '../maps';
 import { ticks } from './fixed';
 import { fingerprint } from './fingerprint';
@@ -40,9 +41,14 @@ function play(factions: Faction[], teams: number[] | undefined, map: string, sec
   return { record, marks, world };
 }
 
-/** The same match from its recorded orders alone, through JSON as a saved replay file goes; `shuffle` reorders each tick's orders. */
+/**
+ * The same match from its recorded orders alone, read back as a saved replay file is (parseReplay: every order the AIs
+ * gave must pass the check a replay or the network puts it through); `shuffle` reorders each tick's orders.
+ */
 function replay(factions: Faction[], teams: number[] | undefined, map: string, p: Played, shuffle?: (c: Command[]) => Command[]): Map<number, number> {
-  const orders = new Map<number, Command[]>(JSON.parse(JSON.stringify(p.record)));
+  const file = parseReplay(JSON.stringify({ v: 1, map, factions, teams, biome: '', handicap: factions.map(() => 100), ticks: p.record }));
+  if (typeof file === 'string') throw new Error(file);
+  const orders = new Map<number, Command[]>((file as Replay).ticks);
   const world = createMatch(factions, teams, map);
   const marks = new Map<number, number>();
   const end = Math.max(...p.marks.keys());
@@ -69,7 +75,8 @@ describe('replays checked every 30 s of play', () => {
     // Taken over from sim/replay.test.ts (backlog 174): a mirror of another faction, and a duel past 5 minutes.
     ['Isdaris against Isdaris', ['isdaris', 'isdaris'], undefined, 'origine', 360],
     ['three players, two against one, Dieux among them', ['dieux', 'z', 'humains'], [0, 1, 0], 'carrefour', 360],
-    ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 360],
+    // 8 minutes: also the length of game/replay.test.ts's check of every AI order, taken over here (backlog 174).
+    ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 480],
   ];
   for (const [name, factions, teams, map, seconds] of cases)
     // The 6-minute Isdaris mirror: at night only (nightly.yml), the push CI keeps the shorter ones.
