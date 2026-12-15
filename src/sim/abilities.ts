@@ -426,9 +426,11 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  if (this.hushedAim(e, name, x, y) || e.illusion) return false;
+  this.castHushed = false;
+  if (e.illusion) return false;
+  if (this.hushedAim(e, name, x, y)) return (this.castHushed = true), false;
   // Check the resolved recipient or landing position before applying the effect.
-  const targetHushed = (t: { x: number; y: number }) => this.hushed(e, ab, name, t.x, t.y);
+  const targetHushed = (t: { x: number; y: number }) => (this.castHushed = this.hushed(e, ab, name, t.x, t.y));
   if (ab.ultimate) {
     // A unit the map forbids is not called, and the charge is kept (Codex, 2026-11-26: emptied for nothing).
     if (name === 'jormungand' && banned(this, e.owner, 'jormungandr')) {
@@ -639,7 +641,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
   } else if (name === 'voyage' || name === 'teleport') {
     const arrival = this.placement(e, x, y);
-    if (this.hushed(e, ab, name, ...arrival)) return false;
+    if (targetHushed({ x: arrival[0], y: arrival[1] })) return false;
     this.placeAt(e, ...arrival);
   } else if (name === 'foudre') {
     const t = near((t) => this.hostile(t.owner, e.owner))[0];
