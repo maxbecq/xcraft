@@ -5069,11 +5069,12 @@ export class EntityRenderer {
     if (on > 1e-3 && at) {
       const target = skin.local(at);
       // his chest: to his foe to nock, side on at full draw; his head back on his foe; his lean to his foe's height
-      const chest = skin.on(r.neck ?? r.torso, BOW_ANCHOR_B);
-      const pitch = Math.atan2(target.y - chest.y, Math.hypot(target.x - chest.x, target.z - chest.z));
-      const lean = Math.max(-SHOT_LEAN_MAX, Math.min(SHOT_LEAN_MAX, pitch * SHOT_LEAN_SHARE));
-      r.torso.rotation.set(-lean * on, (open - 0.5) * SHOT_OPEN * on, 0, 'YXZ');
+      // his chest upright, never leaning to his foe (regles-posture-dieux.md; the vigie, 16/12: « buste droit »)
+      const twist = (open - 0.5) * SHOT_OPEN * on;
+      r.torso.rotation.set(0, twist, 0);
       r.neck?.rotation.set(0, -open * SHOT_OPEN * SHOT_HEAD * on, 0);
+      // his cape stays behind him as his chest turns (it stood out to his side like a plank, the vigie 16/12)
+      if (r.capes?.[0]) r.capes[0].rotation.y = -twist;
       r.root.updateMatrixWorld(true);
       const shoulder = (i: number) => new Vector3((i ? -1 : 1) * sp.arms![0], sp.arms![1], sp.armZ ?? 0);
       const bowRest: [Vector3, Vector3] = [new Vector3(...sp.grasp), new Vector3(...sp.grip)];
@@ -5085,6 +5086,12 @@ export class EntityRenderer {
       const front = new Vector3(0, 0, 1).applyAxisAngle(UP, (open - 0.5) * SHOT_OPEN);
       anchor.addScaledVector(across.dot(front) < 0 ? across.negate() : across, SHOT_CLEAR * 0.6);
       const aim = target.clone().sub(anchor).normalize();
+      // at a foe close by his feet, his bow tilts SHOT_DOWN_MAX at most, the arrow's flight takes the rest (it lay flat,
+      // the string hand above his shoulder: the vigie, 16/12)
+      if (aim.y < -Math.sin(SHOT_DOWN_MAX)) {
+        const flat = new Vector3(aim.x, 0, aim.z).normalize();
+        aim.copy(flat.multiplyScalar(Math.cos(SHOT_DOWN_MAX))).addScaledVector(UP, -Math.sin(SHOT_DOWN_MAX));
+      }
       const sb = bowArm.getWorldPosition(new Vector3());
       const w = anchor.clone().sub(sb);
       const wa = w.dot(aim);
@@ -5102,7 +5109,8 @@ export class EntityRenderer {
       // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
       const nock = anchor.clone().lerp(held, SHOT_NOCK);
       const full = anchor.clone().addScaledVector(aim, -SHOT_BACK);
-      const loose = full.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
+      // flung straight back at the loose, level, not up over his shoulder when he shoots down
+      const loose = full.clone().addScaledVector(new Vector3(aim.x, 0, aim.z).normalize(), -SHOT_LOOSE).addScaledVector(side, -0.08);
       const hold = tt < d0 ? full.clone().lerp(loose, ease(tt / d0)) : tt < d1 ? loose.clone().lerp(nock, ease((tt - d0) / (d1 - d0))) : tt < d2 ? nock.clone().lerp(full, ease((tt - d1) / (d2 - d1))) : full;
       reachArm(handArm, handFore, shoulder(1 - bowI), handRest[0], handRest[1], hold, aim.clone().negate().addScaledVector(UP, -0.7), on);
       r.root.updateMatrixWorld(true);
@@ -5114,6 +5122,7 @@ export class EntityRenderer {
       ud.tip = skin.world(held);
       return;
     }
+    if (r.capes?.[0]) r.capes[0].rotation.y = 0;
     const [top, bottom] = nocksAt();
     skin.string(top, undefined, bottom);
     skin.arrow(undefined, undefined);
@@ -7230,6 +7239,8 @@ const SHOT_HEAD = 0.5;
  * the arrow (an archer's form); his arms take the rest. */
 const SHOT_LEAN_SHARE = 0.4;
 const SHOT_LEAN_MAX = 0.4;
+/** Apollon B (bowShotRig): how far below level his bow arm and arrow point at most (rad); a foe closer by his feet takes the arrow's flight. */
+const SHOT_DOWN_MAX = Math.PI / 4;
 /** Head, bow arm, string arm (Meshy's rig). */
 const SHOT_BONES = ['Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand'];
 /** His string hand, seconds after an arrow: flung back by (SHOT_LOOSE back from his chin), at the string by the bow
@@ -7338,7 +7349,8 @@ function twoBone(arm: Object3D, fore: Object3D, hand: Object3D, target: Vector3,
  * (tools/meshy/apollonprep.py) in his left, drawn by his right (BOW_ANCHOR). */
 const BOW_NOCKS: [number, number, number][] = [[-0.49, 3.19, 0.24], [-0.49, 0.93, 0.24]];
 const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
-const BOW_ANCHOR_B: [number, number, number] = [0.05, 3.12, 0.1];
+/** Apollon B: his string hand drawn to his jaw (at 3.12, by his eyes, it rose over his shoulder: the vigie, 16/12). */
+const BOW_ANCHOR_B: [number, number, number] = [0.05, 2.9, 0.12];
 const ARROW_LENGTH = 1.15;
 const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
 // The nocked arrow as bright as the one in flight (the user 08/12): its white-gold core unlit, an additive gold halo
