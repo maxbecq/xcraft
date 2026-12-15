@@ -63,7 +63,7 @@ Le script coupe le poing au poignet, recale la ligne du manche au milieu du poin
 ## Ce qui est conservé
 
 - Les marques de procRig (`_arm`, `_fore`, …) et les poids des groupes de sommets : le poing les reprend de l'ancienne main. godrig.ts le fait donc bouger comme avant.
-- Le poing a son propre matériau, nommé « poing », avec la texture d'Odin reteintée.
+- Le poing a son propre matériau, nommé « poing », avec la texture d'Odin reteintée d'une seule teinte (son ombre et sa lumière gardées), et les normales lisses d'Odin v7 tournées avec le poing.
 
 ## Limites connues
 

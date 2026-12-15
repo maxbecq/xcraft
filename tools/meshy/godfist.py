@@ -51,7 +51,12 @@ fist = next(o for o in bpy.data.objects if o not in before and o.type == "MESH")
 info = json.loads(fist.data.get("godfist") or fist.get("godfist"))
 fm = fist.data
 FV = np.empty(len(fm.vertices) * 3); fm.vertices.foreach_get("co", FV); FV = FV.reshape(-1, 3)
-FV = FV @ np.array(fist.matrix_world)[:3, :3].T  # (glTF's y-up undone: the mould's own frame)
+G = np.array(fist.matrix_world)[:3, :3]
+FV = FV @ G.T  # (glTF's y-up undone: the mould's own frame)
+# Odin's smooth normals, per vertex: glTF's are stored as they are, they would not turn with the fist
+FN = np.empty(len(fm.loops) * 3); fm.corner_normals.foreach_get("vector", FN); FN = FN.reshape(-1, 3)
+LV = np.empty(len(fm.loops), np.int64); fm.loops.foreach_get("vertex_index", LV)
+VN = np.zeros((len(fm.vertices), 3)); np.add.at(VN, LV, FN)
 fist.matrix_world.identity()
 wrist_t, fore_t = np.array(info["wrist"]), np.array(info["forearm"])
 # widened round the shaft if this one is thicker than Gungnir in Odin's fist
@@ -74,6 +79,12 @@ grip = WRIST - B @ wrist_l
 FVW = loc @ B.T + grip
 fm.vertices.foreach_set("co", (FVW @ Mi[:3, :3].T + Mi[:3, 3]).ravel())
 if SIDE != "right": fm.flip_normals()
+A = Mi[:3, :3] @ B @ np.diag([L * k, L * k, L]) @ G  # (the mould's coordinates to the body's)
+VN = VN @ np.linalg.inv(A)  # (normals by the inverse transpose: scaled, widened, mirrored alike)
+VN /= np.maximum(np.linalg.norm(VN, axis=1, keepdims=True), 1e-9)
+fm.update(); GN = np.empty(len(fm.vertices) * 3); fm.vertices.foreach_get("normal", GN)
+VN *= np.sign(np.sum(VN * GN.reshape(-1, 3))) or 1  # (outward, as the faces: the frame may be a mirror)
+fm.normals_split_custom_set_from_vertices([tuple(n) for n in VN])
 fm.update()
 fist.matrix_world = body.matrix_world
 
@@ -145,7 +156,9 @@ else:
     skin = gone & (along > 0.15 * L)  # (the hand itself, past the cuff's edge)
     target = lit(me, gimg, skin) if gimg and me.uv_layers and skin.any() else ref
 px = pixels(fimg)
-px[..., :3] = np.clip(px[..., :3] * (target / np.maximum(ref, 1e-3)), 0, 1)
+# one even tint: the texture's light and shade only (its own hues would leave patches), carried to the target
+Y = np.array([0.3, 0.59, 0.11])
+px[..., :3] = np.clip((px[..., :3] @ Y / max(float(ref @ Y), 1e-3))[..., None] * target, 0, 1)
 fimg.pixels.foreach_set(px.ravel()); fimg.update(); fimg.pack()
 fm.materials[0].name = "poing"
 print("godfist colour", np.round(target, 3).tolist(), "from", np.round(ref, 3).tolist(), flush=True)
