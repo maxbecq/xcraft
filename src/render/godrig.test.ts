@@ -123,42 +123,12 @@ function walkThor(speed: number, seconds: number) {
     const z = speed * i * dt;
     root.position.z = z;
     stepRig(r, 0, z, dt, i * dt, true, 0, false);
-    // On the ground for the first `duty` of each leg's cycle (0.6, STANCE, without it), the legs half a cycle apart.
+    // On the ground for the first 0.6 (STANCE) of each leg's cycle, the legs half a cycle apart.
     const u = (o: number) => (((r.phase / (Math.PI * 2) + o) % 1) + 1) % 1;
-    const down = spec.duty ?? 0.6;
-    frames.push({ feet: shins.map((sh) => sh.localToWorld(new Vector3(0, -spec.knee!, 0))), planted: [u(0) < down, u(0.5) < down], hips: hips.position.y, knees: shins.map((sh) => sh.rotation.x) });
+    frames.push({ feet: shins.map((sh) => sh.localToWorld(new Vector3(0, -spec.knee!, 0))), planted: [u(0) < 0.6, u(0.5) < 0.6], hips: hips.position.y, knees: shins.map((sh) => sh.rotation.x) });
   }
   return frames.slice(Math.round(3 / dt));
 }
-
-describe('the gods\' common walk (GOD_WALK)', () => {
-  it('halts a god with no knees (the robed ones: Athéna, Isis, Hadès) without a shin to straighten', () => {
-    const spec = RIGS.athena;
-    const root = new Object3D();
-    const hips = new Object3D();
-    hips.position.y = spec.hip;
-    root.add(hips);
-    const torso = new Object3D();
-    hips.add(torso);
-    const legs = [1, -1].map((s) => {
-      const l = new Object3D();
-      l.position.x = s * spec.blend!;
-      hips.add(l);
-      return l;
-    });
-    const arms = [1, -1].map(() => torso.add(new Object3D()) && torso.children.at(-1)!);
-    const r: Rig = { spec, root, hips, torso, legs, shins: [], arms, wings: [], segs: [], tents: [], rest: [spec.hip, 0], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
-    const dt = 1 / 60;
-    expect(() => {
-      for (let i = 0; i < 240; i++) {
-        const walking = i < 120;
-        root.position.z = 0.9 * Math.min(i, 120) * dt;
-        stepRig(r, 0, root.position.z, dt, i * dt, walking, 0, false);
-      }
-    }).not.toThrow();
-    expect(r.halt).toBeDefined();
-  });
-});
 
 describe('Thor walking (godrig)', () => {
   for (const speed of [0.9, 1.5]) {
@@ -180,11 +150,8 @@ describe('Thor walking (godrig)', () => {
     it(`moves the body smoothly at ${speed} units/s: no drop as a foot lands, no hop as one lifts (0.9.222)`, () => {
       const frames = walkThor(speed, 8);
       const ys = frames.map((f) => f.hips);
-      // Nor a knee snapping bent or straight as a foot lands or lifts. With a heel (the gods' walk, Odin's v8 of 15/12,
-      // validated as it is), the knee turns faster where the swinging leg passes under the hips (ground(): its room
-      // there changes form): Odin 0.104 a frame at 0.9 and 0.100 at 1.5, Thor 0.108 and 0.156. To be looked at.
-      const snap = RIGS.thor.heel ? (speed < 1 ? 0.12 : 0.17) : 0.1;
-      for (let i = 1; i < frames.length; i++) for (const leg of [0, 1]) expect(Math.abs(frames[i].knees[leg] - frames[i - 1].knees[leg])).toBeLessThan(snap);
+      // Nor a knee snapping bent or straight as a foot lands or lifts.
+      for (let i = 1; i < frames.length; i++) for (const leg of [0, 1]) expect(Math.abs(frames[i].knees[leg] - frames[i - 1].knees[leg])).toBeLessThan(0.1);
       // At 120 frames/s; 0.9.222 dropped 0.07 in one frame as each foot landed.
       for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i] - ys[i - 1])).toBeLessThan(0.02);
       // The rise and fall of straight legs: at his in-game pace (about 0.9 units/s) under 6 % of the legs' length.
