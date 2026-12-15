@@ -214,15 +214,57 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
         RR = float(np.median(rad_[gv[al_[gv] > RIM - 0.02]]))
         gcol = np.array([g[3] for g in G_]); gm_ = np.median(gcol, 0)
         g0 = G_[int(np.argmin(np.linalg.norm(gcol - gm_, axis=1)))]
-        RT = float(OPTS.get("rbord", "0.007"))  # (its thickness out from the bracer; along the forearm a band LB wide)
-        LB = float(OPTS.get("lbord", "0.016"))
+        RT = float(OPTS.get("rbord", "0.004"))  # (its thickness out from the bracer; along the forearm a band LB wide)
+        LB = float(OPTS.get("lbord", "0.014"))
         bm_ = bmesh.new(); bm_.from_mesh(me); uv_ = bm_.loops.layers.uv.active
-        SEG, RING = 32, 10
+        SEG, RING = 48, 10
         e1 = np.cross(F_, [0, 0, 1.0]); e1 /= np.linalg.norm(e1); e2 = np.cross(F_, e1)
-        C0 = W0 + F_ * (RIM - float(OPTS.get("reculbord", "0.012")))  # (back over the bracer's own lip, not past it)
-        ring = [[bm_.verts.new(Vector(inv @ Vector(C0 + (RR + 0.003 + RT * math.cos(b)) * (math.cos(a) * e1 + math.sin(a) * e2)
-                                                   + LB * math.sin(b) * F_)))
-                 for b in np.linspace(0, 2 * math.pi, RING, endpoint=False)] for a in np.linspace(0, 2 * math.pi, SEG, endpoint=False)]
+        # (v16b: the bracer's opening is tilted and not round; its lip read sector by sector, so the band is that lip
+        # itself, flush to it and in its plane, not a round ring floating ahead of it)
+        from mathutils.bvhtree import BVHTree
+        bm_.faces.ensure_lookup_table(); bvh_ = BVHTree.FromBMesh(bm_); mw_ = body.matrix_world; i3 = inv.to_3x3()
+        AS = np.linspace(-math.pi, math.pi, SEG, endpoint=False); ALS = np.linspace(-0.12, 0.03, 76)
+        edge, rads = np.full(SEG, np.nan), np.full(SEG, np.nan)
+        for i, a in enumerate(AS):  # (rays in from outside the forearm: where its cloth (gold, b < 0.3 r) still is)
+            d_ = math.cos(a) * e1 + math.sin(a) * e2; hits = []
+            for t in ALS:
+                o_, dl_ = inv @ Vector(W0 + F_ * t + 0.16 * d_), (i3 @ Vector(-d_)).normalized()
+                for _k in range(6):  # (through whatever is outside it first: her robe, her side)
+                    loc, _n, fi, _d = bvh_.ray_cast(o_, dl_)
+                    if loc is None: break
+                    q = np.array(mw_ @ loc) - W0; rq = np.linalg.norm(q - (q @ F_) * F_)
+                    if rq < 0.03: break
+                    f_ = bm_.faces[fi]; l_ = min(f_.loops, key=lambda l: (l.vert.co - loc).length)
+                    img_ = base_img(me.materials[f_.material_index])
+                    c_ = texel(img_, *l_[uv_].uv) if img_ else np.ones(3)
+                    if 0.042 < rq < 0.11 and c_[2] < 0.3 * c_[0]: hits.append((t, rq)); break
+                    if rq < 0.11 and c_[0] > c_[1] > c_[2]: break  # (her skin: the sleeve, the fist)
+                    o_ = loc + dl_ * 1e-4
+            if hits: edge[i] = hits[-1][0]; rads[i] = float(np.median([h[1] for h in hits[-3:]]))
+        ok = ~np.isnan(edge); ok &= ~(edge < np.nanmedian(edge) - 0.02)  # (a sector that saw only her upper forearm)
+        for arr in (edge, rads):  # (sectors with no gold: between their neighbours, round the circle)
+            arr[~ok] = np.interp(AS[~ok], AS[ok], arr[ok], period=2 * math.pi)
+            arr[:] = np.median([np.roll(arr, k) for k in (-2, -1, 0, 1, 2)], 0)  # (a lone sector off: its neighbours')
+            for _ in range(2): arr[:] = (np.roll(arr, 1) + 2 * arr + np.roll(arr, -1)) / 4
+        M_ = np.stack([np.ones(SEG), np.cos(AS), np.sin(AS)], 1)  # (its opening is one plane: the lip fitted to it)
+        edge = M_ @ np.linalg.lstsq(M_[ok], edge[ok], rcond=None)[0]
+        print("bracer lip from", int(ok.sum()), "of", SEG, "sectors, along", np.round([edge.min(), edge.max()], 3),
+              "radius", np.round([rads.min(), rads.max()], 3), flush=True)
+        RIM, RR = float(edge.mean()), float(rads.mean())
+        pl_ = np.linalg.lstsq(M_[ok], M_[ok] @ np.linalg.lstsq(M_[ok], edge[ok], rcond=None)[0], rcond=None)[0]
+        bm_.verts.ensure_lookup_table(); nfl = 0
+        for vi in np.flatnonzero((al_ > -0.06) & (al_ < 0.03) & (rad_ > 0.042) & (rad_ < 0.11)):
+            if int(vi) not in vuv or int(vi) >= len(bm_.verts): continue
+            im2 = base_img(me.materials[vmat[int(vi)]]); c_ = texel(im2, *vuv[int(vi)]) if im2 else np.ones(3)
+            if not c_[2] < 0.3 * c_[0]: continue
+            a_ = math.atan2(r_[vi] @ e2, r_[vi] @ e1); lim = pl_[0] + pl_[1] * math.cos(a_) + pl_[2] * math.sin(a_) - 0.001
+            if al_[vi] > lim:  # (Meshy's flap past her bracer's opening: back to it, under the rim)
+                bm_.verts[int(vi)].co = inv @ Vector(Wv[vi] - F_ * (al_[vi] - lim)); nfl += 1
+        print("bracer flap points back to its opening", nfl, flush=True)
+        rec = float(OPTS.get("reculbord", "-0.002"))  # (negative: just over the lip)
+        ring = [[bm_.verts.new(Vector(inv @ Vector(W0 + F_ * (edge[i] - rec - LB / 2 + LB / 2 * math.sin(b))
+                                                   + (rads[i] + 0.001 + RT * (1 + math.cos(b)) / 2) * (math.cos(a) * e1 + math.sin(a) * e2))))
+                 for b in np.linspace(0, 2 * math.pi, RING, endpoint=False)] for i, a in enumerate(AS)]
         for i in range(SEG):
             for j in range(RING):
                 f_ = bm_.faces.new((ring[i][j], ring[(i + 1) % SEG][j], ring[(i + 1) % SEG][(j + 1) % RING], ring[i][(j + 1) % RING]))
