@@ -262,8 +262,11 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
                 bm_.verts[int(vi)].co = inv @ Vector(Wv[vi] - F_ * (al_[vi] - lim)); nfl += 1
         print("bracer flap points back to its opening", nfl, flush=True)
         rec = float(OPTS.get("reculbord", "-0.002"))  # (negative: just over the lip)
+        FB = float(OPTS.get("fbord", "0"))  # (v17, « une large bande, comme la main côté droit »: a wide cuff over the
+        # wrist from the bracer's lip, flaring by FB at its front, closing most of the gap to the hand)
         ring = [[bm_.verts.new(Vector(inv @ Vector(W0 + F_ * (edge[i] - rec - LB / 2 + LB / 2 * math.sin(b))
-                                                   + (rads[i] + 0.001 + RT * (1 + math.cos(b)) / 2) * (math.cos(a) * e1 + math.sin(a) * e2))))
+                                                   + (rads[i] + 0.001 + RT * (1 + math.cos(b)) / 2 + FB * (1 + math.sin(b)) / 2)
+                                                   * (math.cos(a) * e1 + math.sin(a) * e2))))
                  for b in np.linspace(0, 2 * math.pi, RING, endpoint=False)] for i, a in enumerate(AS)]
         for i in range(SEG):
             for j in range(RING):

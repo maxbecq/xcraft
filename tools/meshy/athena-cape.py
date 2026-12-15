@@ -55,6 +55,14 @@ DROP = 0.12  # its top edge falling from the collar over the shoulders
 ROUND = 0.2  # and curving down at its corners, round as a shoulder
 ROWS, COLS = 30, 44
 FOLDS = 3.5
+# (v17, « fluidifier un peu ses drapés »: --fluide, a finer grid, folds of uneven widths swaying gently down it, the
+# robe kept off softly and the whole smoothed; its paint's folds follow the same sway)
+FLUIDE = "--fluide" in args
+if FLUIDE: ROWS, COLS = 60, 88
+def phase(u, v):  # a fold's phase across it (u) at v down it
+    if not FLUIDE: return 2 * np.pi * FOLDS * u
+    w = u + 0.035 * np.sin(2 * np.pi * 1.5 * u + 0.7) + 0.02 * np.sin(2 * np.pi * 2.6 * u + 2.1)  # widths uneven
+    return 2 * np.pi * FOLDS * w + 1.3 * np.sin(2 * np.pi * 0.7 * v + 1.2) * (0.3 + 0.7 * v)  # swaying, more below
 # the band's rows: the outside, then the lining and the clasps' gold side by side
 OUT, LIN = 440, 448
 CLASP = W - 64
@@ -75,13 +83,22 @@ def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z
 
 
 grid = np.zeros((ROWS + 1, COLS + 1, 3))
-clear = -1e9
+clear = -1e9; clears = []
 for r in range(ROWS + 1):
     v = r / ROWS
     z = ZT + (ZH - ZT) * v
     hw = half(v)
     b = behind(z, mid - min(hw, DOS), mid + min(hw, DOS))
-    clear = max(clear - 0.012, b if b is not None else clear)  # never coming back in much further down
+    clear = max(clear - 0.012 * 30 / ROWS, b if b is not None else clear)  # never coming back in much further down
+    clears.append(clear)
+if FLUIDE:  # its fall down the back one smooth curve, not a step at each row (still nowhere nearer than the body)
+    cl = np.array(clears)
+    for _ in range(12): cl = np.maximum(cl, np.convolve(np.pad(cl, 2, mode="edge"), np.ones(5) / 5, "valid"))
+    clears = cl.tolist()
+for r in range(ROWS + 1):
+    v = r / ROWS
+    z = ZT + (ZH - ZT) * v
+    hw = half(v); clear = clears[r]
     for c in range(COLS + 1):
         u = c / COLS
         X = (u - 0.5) * 2
@@ -89,10 +106,12 @@ for r in range(ROWS + 1):
         t_ = min(1.0, max(0.0, (abs(X) - 0.55) / 0.45))
         zt = ZT - DROP * X * X - ROUND * (1 - math.sqrt(1 - t_ * t_))  # (v9b, fiche §3: its corners rounded over the shoulders, not square)
         z = zt + (ZH - zt) * v
-        fold = math.cos(2 * math.pi * FOLDS * u) * (0.025 + 0.13 * v ** 1.1)
+        fold = math.cos(phase(u, v)) * ((0.035 + 0.15 * v ** 0.9) if FLUIDE else (0.025 + 0.13 * v ** 1.1))  # (fluide: rounder, from higher up)
         y = clear + 0.05 + 0.1 * v - 0.26 * X * X * (0.35 + 0.65 * v) + fold
         near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
-        if near is not None: y = max(y, near + 0.075)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
+        if near is not None and FLUIDE:  # (a soft max: the robe's bumps not printed on it as kinks)
+            k_ = 0.04; y = 0.5 * (y + near + 0.075 + math.sqrt((y - near - 0.075) ** 2 + k_ * k_))
+        elif near is not None: y = max(y, near + 0.075)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
         grid[r, c] = (x, y, z)
 
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
@@ -151,11 +170,16 @@ def push():
             if nrm.dot(q - loc) < 0 or d < GAP:
                 grid[r, c] = loc + nrm * GAP; n += 1
     return n
+if FLUIDE:  # smoothed below the yoke, across and down (its outline kept: y only)
+    for _ in range(4):
+        g = grid[YOKE + 2:]
+        p = np.pad(g, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        g[1:-1, 1:-1, 1] = (p[:-2, 1:-1, 1] + p[2:, 1:-1, 1] + p[1:-1, :-2, 1] + p[1:-1, 2:, 1] + 4 * g[:, :, 1])[1:-1, 1:-1] / 8
 # pushed point by point it dented: the push spread over its neighbours (a soft swell), then pushed again to be sure
 start = grid.copy()
-pushed = push()
+pushed = push() if not FLUIDE else 0  # (fluide: no push, it creased the cloth at her right hip; the robe tucked under it below instead)
 delta = grid - start
-for _ in range(6):
+for _ in range(12 if FLUIDE else 6):  # (its grid twice as fine: spread as far)
     p = np.pad(delta, ((1, 1), (1, 1), (0, 0)), mode="edge")
     soft = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 2 * delta) / 6
     delta = np.where(np.abs(soft) > np.abs(delta), soft, delta)
@@ -235,7 +259,7 @@ def soft(nx, ny, amp):  # brush strokes running down it: coarse noise, stretched
     return (top * (1 - fy) + bot * fy - 0.5) * amp
 
 
-ridge = np.cos(2 * np.pi * FOLDS * AA - 0.55)  # lit on the flank turned to the light
+ridge = np.cos(phase(AA, SS) - 0.55)  # lit on the flank turned to the light
 depth = 0.25 + 0.75 * SS ** 1.1  # the folds deepen down it
 shade = 0.5 + 0.4 * ridge * depth
 shade -= 0.25 * (1 - np.clip(SS / 0.15, 0, 1))  # in the shoulders' shadow at the top
