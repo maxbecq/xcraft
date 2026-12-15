@@ -243,8 +243,10 @@ export const RIGS: Record<string, RigSpec> = {
     // Upright, shoulders and elbows moving a little at each step (the user 15/12: « Il ne faut pas qu'il se penche en
     // avant en marchant. Les épaules et les coudes doivent légèrement bouger lorsqu'il marche. »): the free left arm
     // (+x) bent at its elbow on a forearm of its own, the spear arm's forearm with it.
+    // A longer stride, so slower steps at the same pace (the user 15/12: « il faut augmenter un peu la foulée pour que
+    // l'animation soit plus lente. Là, il donne l'impression de faire des tout petits pas. »): reach 0.42 to 0.55.
     upright: true, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.62, 2.12, -0.08], hand: [0.79, 1.5, 0.14] },
-    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 10, plant: true, reach: 0.42, knee: 0.55, heavy: true, flutter: true, skirt: true },
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 10, plant: true, reach: 0.55, knee: 0.55, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
