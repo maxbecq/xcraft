@@ -285,10 +285,11 @@ export const RIGS: Record<string, RigSpec> = {
   // crook (crosse) in his right fist (-x, arm 1) and the flail (fleau) in his left, each whole on its arm. His arms
   // found by their marks (`_arm`, shoulder to fist), none by |x| (0.62, beyond him), turning at the shoulders (2.2,
   // z -0.05); the apron before his legs and the gold tail behind them on the skirt's panels (`_robe`). Skirt hem at
-  // 1.05, knees at 0.58. His own walk (the user 15/12: « Ne généralise pas la marche »): upright, his fists swung a
-  // little with each step, a long stride at a slow beat.
-  osiris: { kind: 'walk', hip: 1.2, blend: 0.2, swing: 0.3, arms: [0.62, 2.2, 2.2], armZ: -0.05, armSwing: 0.12, props: { crosse: 1, fleau: 0 },
-    upright: true, swingBack: 0.6, grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.58, heavy: true, skirt: true },
+  // 1.05, knees at 0.58. Thor's walk (the user 16/12 on walk v1: « Reprendre plutôt la marche de Thor. »): his
+  // settings copied here, Thor's own entry untouched; his free arm's, forearm's and cape's (freeSwing, elbowSwing,
+  // armsDown, foreRest, fore, hands, flutter) left out, Osiris's arms crossed before him with no cape.
+  osiris: { kind: 'walk', hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.62, 2.2, 2.2], armZ: -0.05, armSwing: 0.4, props: { crosse: 1, fleau: 0 },
+    pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.58, heavy: true, skirt: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
   // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
