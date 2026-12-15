@@ -275,6 +275,12 @@ if "--sym-face" in sys.argv:
                     for l in f.loops: l[uvk].uv = src
             print("mouth inside removed", len(inside), "rim", len(rim), "open edges left", len(left), "filled", len(newf), flush=True)
         lips = [v for v in bm.verts if abs(v.co.x - nx) < 0.05 and z_lo < v.co.z < z_hi and v.co.y < ntip[1] + 0.07]
+        if inside:  # (v8: the welded lips stayed ragged, « fendues »: laid once more on the surface round them)
+            for v in lips:
+                q = np.array([tuple(v.co)])
+                ys = (A_(q) @ cf)[0] - 0.003
+                t = min(1.0, (0.05 - abs(v.co.x - nx)) / 0.012, (v.co.z - z_lo) / 0.01, (z_hi - v.co.z) / 0.01)
+                v.co.y = v.co.y + (ys - v.co.y) * max(0.0, t)
     for _ in range(int(OPT_LIPS)):
         bmesh.ops.smooth_vert(bm, verts=lips, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     for _ in range(3):
@@ -519,6 +525,43 @@ cme.validate(); cme.update()
 cob = bpy.data.objects.new("cimier", cme); bpy.context.scene.collection.objects.link(cob)
 print("crest: columns", len(sec), "verts", len(verts), "y", round(min(v[1] for v in verts), 3), round(max(v[1] for v in verts), 3),
       "x", round(min(v[0] for v in verts), 3), round(max(v[0] for v in verts), 3), flush=True)
+
+# the crest's holder (the user, 15/12: « combler l'espace entre le casque et le cimier avec une pièce de métal, comme
+# sur la version 2D »): a gold band under the crest, from the helmet's top up into the crest's foot, slice by slice
+# along it, wherever the crest stands clear of the helmet
+if "--support" in sys.argv and "--dome" in sys.argv:
+    ccv = np.empty(len(cme.vertices) * 3); cme.vertices.foreach_get("co", ccv); ccv = ccv.reshape(-1, 3)
+    HW = 0.034
+    bm = bmesh.new(); bm.from_mesh(me); ul = bm.loops.layers.uv.active
+    runs, run = [], []
+    for ys in np.arange(ccv[:, 1].min(), ccv[:, 1].max(), 0.008):
+        near_ = ccv[np.abs(ccv[:, 1] - ys) < 0.005]
+        # (the dome's own surface, not the model's top: the wings stand above it)
+        q_ = 1 - ((ys - cy) / ry) ** 2
+        d = cz + rz * np.sqrt(q_) if q_ > 0.05 else None
+        if len(near_) and d is not None and near_[:, 2].min() - d > 0.003:
+            run.append((ys, d - 0.02, near_[:, 2].min() + 0.012)); miss = 0
+        elif run:
+            miss = miss + 1 if run else 0
+            if miss > 3: runs.append(run); run = []  # (a slice or three missed, the band carried over them)
+    if run: runs.append(run)
+    nf, allf = 0, []
+    for run in runs:
+        if len(run) < 2: continue
+        sl = [[bm.verts.new((x_mid + sx * HW, ys, z)) for sx, z in ((-1, lo), (1, lo), (1, hi), (-1, hi))] for ys, lo, hi in run]
+        fs = []
+        for a, b in zip(sl, sl[1:]):
+            for i in range(4):
+                fs.append(bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i])))
+        fs.append(bm.faces.new(sl[0][::-1])); fs.append(bm.faces.new(sl[-1]))
+        for f in fs:
+            f.material_index = 0
+            for l in f.loops: l[ul].uv = guv
+        nf += len(fs); allf += fs
+    bmesh.ops.recalc_face_normals(bm, faces=allf)
+    bm.to_mesh(me); bm.free(); me.update()
+    print("crest holder", len(runs), "runs,", nf, "faces", flush=True)
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
 
 if "overlay" in OPT:  # the model's profile laid over the board's (body green, crest yellow), to judge the crest by eye
     ov = P.copy()
