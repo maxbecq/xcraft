@@ -3827,6 +3827,8 @@ function placeholder(type: string, team: Material): Group {
  * to the Orbe's, in its model, so it rises and falls with it.
  */
 const SOCLE = new Map<string, number>();
+/** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
+const GRID_SCALE = 0.7;
 /** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
 function socleReach(host: string): number {
   const known = SOCLE.get(host);
@@ -3847,6 +3849,7 @@ function gridSeat(g: Group, type: string): void {
   const seat = new Group();
   seat.name = 'grid_seat';
   seat.add(...g.children);
+  seat.scale.setScalar(GRID_SCALE);
   g.add(seat);
   const reach = socleReach(host);
   if (host === 'trone') {
@@ -3861,14 +3864,14 @@ function gridSeat(g: Group, type: string): void {
   // The module's slab carried on, its whole width, from its side facing the Orbe in under the Orbe's round socle; a
   // cyan line along each edge, as round the slab.
   const alongX = Math.abs(hx) > Math.abs(hz);
-  const [h, half] = [alongX ? hx : hz, (ms * 0.9) / 2];
+  const [h, half, y0] = [alongX ? hx : hz, (ms * 0.9 * GRID_SCALE) / 2, GRID_SCALE];
   const len = Math.abs(h) - half - 0.6;
   const link = new Group();
   const box = (w: number, y: number, d: number) => (alongX ? new BoxGeometry(d, y, w) : new BoxGeometry(w, y, d));
   const mid = Math.sign(h) * (half + len / 2);
   const parts: [BoxGeometry, Material, number, number][] = [
-    [box(ms * 0.9, 0.2, len), gridMarble, 0, 0.1],
-    ...[-1, 1].map((k): [BoxGeometry, Material, number, number] => [box(0.05, 0.03, len), gridLine, k * half * 0.92, 0.2]),
+    [box(half * 2, 0.2 * y0, len), gridMarble, 0, 0.1 * y0],
+    ...[-1, 1].map((k): [BoxGeometry, Material, number, number] => [box(0.05, 0.03, len), gridLine, k * half * 0.92, 0.2 * y0]),
   ];
   for (const [geo, m, side, y] of parts) {
     const o = new Mesh(geo, m);
