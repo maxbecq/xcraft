@@ -1,0 +1,17 @@
+#!/bin/bash
+# Frigg v9 en 3D, d'après la planche 2D v9 validée le 15/12 (xcraft-revues/dieux/frigg/2d-1512/v9.png) :
+# tirage Meshy 7.1 multi-vues (face, 3/4, profil, dos ; texture meshy-7 2K) -> réduit -> corps peint -> bâton séparé ->
+# poing commun (godfist.py, v3d ca7e7502) sur la main du bâton -> joint du poignet fermé -> bâton remis sur la prise.
+# usage : frigg-v9.sh <dossier> <dossier des outils godfist> ; le dossier contient meshy-v9.glb et face.png
+set -e
+V=$1; G=$2; T=$(cd "$(dirname "$0")" && pwd); B=/Applications/Blender.app/Contents/MacOS/Blender
+E=-0.43,0.0,2.38; W=-0.534,-0.352,2.398  # coude et poignet droits relevés à l'image (TOP 4), le poing enfoncé de 5 cm dans la manchette
+run() { $B -b --factory-startup -P "$@" 2>&1 | grep -E "texels|saturé|lueurs|bâton|fût|forearm|or de|déplacé|Error|line [0-9]" || true; }
+run $T/frigg-reduire.py -- $V/meshy-v9.glb $V/reduit.glb 60000 30000 30
+run $T/frigg-corps.py -- $V/reduit.glb $V/corps.glb $V/face.png --or-sat=${OR_SAT:-1.2}
+run $T/frigg-v9-baton.py -- separer $V/corps.glb $V/corps-nu.glb $V/baton.glb
+run $G/godfist.py -- $V/corps-nu.glb $V/poing.glb --side=right --elbow=$E --wrist=$W --axis=0,0,1 --radius=0.041 --mould=$G/godfist-odin.glb
+run $T/frigg-v9-manchette.py -- $V/poing.glb $V/poing-m.glb $E $W
+cp $V/poing.json $V/poing-m.json
+run $T/frigg-v9-baton.py -- placer $V/poing-m.glb $V/poing-m.json $V/baton.glb $V/frigg-v9.glb
+grep -E "bend|shaft_out" $V/poing.json

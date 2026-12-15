@@ -8,7 +8,7 @@ thornouveau-cape.py) et réassociés par frigg-assemble.py.
   luminosité prend celle de la vue de face au même rang, la teinte de Meshy gardée (l'ombrage reste) ;
 - seules lueurs : les yeux cyan, l'emblème du buste et les trois runes du tabard, lavande ;
 - marques pour godrig.ts procRig : `_arm` (manches et mains), `_fore` (avant-bras), `_robe` (jupe et tabard).
-Usage : Blender -b --factory-startup -P frigg-corps.py -- essai1.glb corps.glb face.png"""
+Usage : Blender -b --factory-startup -P frigg-corps.py -- essai1.glb corps.glb face.png [--or-sat=1.6]"""
 import sys, bpy, bmesh, colorsys, numpy as np
 
 src, dst, facef = sys.argv[sys.argv.index("--") + 1:][:3]
@@ -105,10 +105,12 @@ def kinds(rgb, used):
     lav = used & (hue >= 250) & (hue < 300) & (sat > 0.3) & (val > 0.62)  # runes et emblème qui brillent
     cyan = used & (hue >= 165) & (hue < 205) & (sat > 0.25) & (val > 0.6)
     return {
-        "violet": used & (sat >= 0.2) & (hue >= 230) & (hue < 335) & ~lav,
-        "or": used & (sat >= 0.4) & (hue >= 33) & (hue < 62) & (val > 0.35),
-        "chaud": used & (sat >= 0.2) & ((hue < 33) | (hue >= 335) | ((hue < 62) & (val <= 0.35))),
-        "neutre": used & ((sat < 0.2) | ((hue >= 62) & (hue < 230))) & ~cyan,
+        "violet": used & (sat >= 0.2) & (hue >= 255) & (hue < 335) & ~lav,
+        "bleu": used & (sat >= 0.2) & (hue >= 205) & (hue < 255) & ~lav & ~cyan,  # la cape (v9 : elle tombe avec le corps)
+        # v9 : l'or de Meshy 7.1 est à 23-35° (peau 16-21°, cheveux 20-22°) : il commence à 24°
+        "or": used & (sat >= 0.35) & (hue >= 24) & (hue < 62) & (val > 0.45),
+        "chaud": used & (sat >= 0.2) & ((hue < 24) | (hue >= 335) | ((hue < 62) & (val <= 0.45))),
+        "neutre": used & ((sat < 0.2) | ((hue >= 62) & (hue < 205))) & ~cyan,
     }, lav, cyan
 
 
@@ -140,6 +142,14 @@ for k, m in TK.items():
     rgb[m] = np.clip(0.75 * col + 0.25 * mine, 0, 1)
     print(k, int(m.sum()), "texels", np.round(before, 3).tolist(), "->", np.round(rgb[m].mean(0), 3).tolist(),
           "planche", np.round(F[FK[k]].mean(0), 3).tolist(), flush=True)
+
+# --- l'or peint plus vif (v9, règle du 15/12 : « on se repose davantage sur la peinture que sur le rendu des matériaux ») :
+# sa saturation poussée de OR_SAT, sa luminosité gardée ; rendu mat, il sortait beige à côté de l'or orangé de la planche
+OR_SAT = float(next((x.split("=")[1] for x in sys.argv if x.startswith("--or-sat=")), 1.0))
+if OR_SAT != 1.0:
+    m = TK["or"]; c = rgb[m]; mx = c.max(-1, keepdims=True)
+    rgb[m] = np.clip(mx - (mx - c) * OR_SAT, 0, 1)
+    print("or saturé ×", OR_SAT, np.round(rgb[m].mean(0), 3).tolist(), flush=True)
 
 # --- lueurs : runes et emblème lavande ; yeux cyan (seulement sur le visage, à sa hauteur, devant)
 at = np.full((h, w, 3), np.nan, np.float32)
