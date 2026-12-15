@@ -3,6 +3,7 @@ import { AI } from '../ai/ai';
 import type { Faction } from '../data';
 import { parseReplay, type Replay } from '../game/replay';
 import { MAPS } from '../maps';
+import { commandOk } from '../net';
 import { ticks } from './fixed';
 import { fingerprint } from './fingerprint';
 import { SLOW_OFF } from '../slow-tests';
@@ -47,7 +48,8 @@ function play(factions: Faction[], teams: number[] | undefined, map: string, sec
  */
 function replay(factions: Faction[], teams: number[] | undefined, map: string, p: Played, shuffle?: (c: Command[]) => Command[]): Map<number, number> {
   const file = parseReplay(JSON.stringify({ v: 1, map, factions, teams, biome: '', handicap: factions.map(() => 100), ticks: p.record }));
-  if (typeof file === 'string') throw new Error(file);
+  // The first orders refused, to see what is wrong with them.
+  if (typeof file === 'string') throw new Error(`${file} ${JSON.stringify(p.record.flatMap(([, c]) => c).filter((c) => !commandOk(JSON.parse(JSON.stringify(c)), false, true)).slice(0, 3))}`);
   const orders = new Map<number, Command[]>((file as Replay).ticks);
   const world = createMatch(factions, teams, map);
   const marks = new Map<number, number>();
@@ -75,12 +77,13 @@ describe('replays checked every 30 s of play', () => {
     // Taken over from sim/replay.test.ts (backlog 174): a mirror of another faction, and a duel past 5 minutes.
     ['Isdaris against Isdaris', ['isdaris', 'isdaris'], undefined, 'origine', 360],
     ['three players, two against one, Dieux among them', ['dieux', 'z', 'humains'], [0, 1, 0], 'carrefour', 360],
-    // 8 minutes: also the length of game/replay.test.ts's check of every AI order, taken over here (backlog 174).
-    ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 480],
+    ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 360],
+    // Taken over from game/replay.test.ts (backlog 174): every order of an 8-minute free-for-all passes a replay's check.
+    ['four players, each for themselves', ['humains', 'z', 'dieux', 'isdaris'], [0, 1, 2, 3], 'origine', 480],
   ];
   for (const [name, factions, teams, map, seconds] of cases)
-    // The 6-minute Isdaris mirror: at night only (nightly.yml), the push CI keeps the shorter ones.
-    it.skipIf(SLOW_OFF && name === 'Isdaris against Isdaris')(`match at every checkpoint ${name}`, () => {
+    // The 6-minute Isdaris mirror and the 8-minute free-for-all: at night only (nightly.yml), the push CI keeps the shorter ones.
+    it.skipIf(SLOW_OFF && (name === 'Isdaris against Isdaris' || name === 'four players, each for themselves'))(`match at every checkpoint ${name}`, () => {
       const live = play(factions, teams, map, seconds);
       expect(live.record.length).toBeGreaterThan(20); // the AIs did play
       expect(parting(live.marks, replay(factions, teams, map, live))).toBeNull();

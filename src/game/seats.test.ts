@@ -39,6 +39,7 @@ describe('from the menu to the end of the match', () => {
   /** Takes every building of these players off the map, as if destroyed, and lets the match judge (it does every 20 ticks). */
   const ruin = (w: World, players: number[]) => {
     for (const e of [...w.entities.values()]) if (players.includes(e.owner) && e.def.kind === 'building') w.entities.delete(e.id);
+    w.unlist(); // the lists kept of the entities (power fields among them) follow
     for (let i = 0; i < 20; i++) w.step([]);
   };
   /** The banner's rule (hud.ts, end of the match): a victory when the winner is on the local player's team. */
