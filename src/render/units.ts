@@ -5949,10 +5949,15 @@ const CROWN_M = new Matrix4();
  * the model's units), and their colour: Seth v1's cyan slits (tools/meshy/sethrigpack.py), Osiris v2's green-cyan eyes
  * (tools/meshy/osirisrigpack.py). Not from the bone's inverse bind matrix: compress.sh's quantisation folds the mesh's
  * scale into it. */
-const EYES: Record<string, { at: [number, number, number][]; color: number }> = {
-  seth: { at: [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]], color: 0x3ff0ff },
+const EYES: Record<string, { at: [number, number, number][]; color: number; halo?: EyeHalo }> = {
+  // a faint halo: his eyes themselves glow (their emissive map, tools/meshy/setheyes.mjs), their tapered shape seen
+  // through it (the user 15/12: « Ne pas lui mettre des boules de lumière devant les yeux »)
+  seth: { at: [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]], color: 0x3ff0ff, halo: { size: 9, swell: 2, opacity: 0.1, pulse: 0.1 } },
   osiris: { at: [[4.45, 14.06, 12.32], [-3.67, 13.49, 13.04]], color: 0x5affd8 },
 };
+/** A halo's size (centimetres, the Head bone's frame) and opacity, at rest and how far they breathe. */
+type EyeHalo = { size: number; swell: number; opacity: number; pulse: number };
+const EYE_HALO: EyeHalo = { size: 6, swell: 2, opacity: 0.6, pulse: 0.35 };
 /**
  * A halo on each of a rigged god's eyes, their own colour, breathing a little (the user 09/12, Seth: « un effet de halo
  * sur ses yeux en jeu »; Osiris the same): on the Head bone, so they follow it through every clip.
@@ -5973,10 +5978,10 @@ function eyeHalo(v: View, t: number, look: (typeof EYES)[string]): void {
     }
     head.add(eyes);
   }
-  const b = 0.5 + 0.5 * Math.sin(t * 2.4);
+  const b = 0.5 + 0.5 * Math.sin(t * 2.4), h = look.halo ?? EYE_HALO;
   for (const s of eyes.children) {
-    s.scale.setScalar(6 + 2 * b); // 0.06 to 0.08 of the model's units, the bone's frame in centimetres
-    ((s as Sprite).material as SpriteMaterial).opacity = 0.6 + 0.35 * b;
+    s.scale.setScalar(h.size + h.swell * b); // 0.06 to 0.08 of the model's units at most, the bone's frame in centimetres
+    ((s as Sprite).material as SpriteMaterial).opacity = h.opacity + h.pulse * b;
   }
 }
 const CROWN_P = new Vector3();
