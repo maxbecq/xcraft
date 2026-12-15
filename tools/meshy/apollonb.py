@@ -11,7 +11,7 @@ apollonb-cape.py) and put back on him after (apollonb-assemble.py). Made ready f
 - his only lights of his own: the glowing greek key round the skirt's hem, the sun on his belt and his eyes;
 - the marks for godrig.ts procRig: the arms' skin `_arm`, the bracers `_fore`, the skirt and the cuirass `_robe`.
 Usage: Blender -b --factory-startup -P apollonb.py -- in.glb out.glb face.png"""
-import sys, bpy, bmesh, numpy as np
+import sys, math, bpy, bmesh, numpy as np
 
 src, dst, facef = sys.argv[sys.argv.index("--") + 1:][:3]
 TOP = 3.5
@@ -35,24 +35,50 @@ chest = co[(co[:, 2] > 0.62 * TOP) & (co[:, 2] < 0.72 * TOP) & (np.abs(co[:, 0] 
 co -= [chest[:, 0].mean(), chest[:, 1].mean(), 0]
 me.vertices.foreach_set("co", co.ravel()); me.update()
 print("size", np.round(co.max(0) - co.min(0), 3).tolist(), "faces", len(me.polygons), flush=True)
-# Meshy's own key sculpted in relief round the skirt's hem smoothed away (the user on v7, 15/12: « on sent qu'il y a
-# l'ancien motif qui reste un peu inscrit en relief »; the key is painted anew below): a Taubin low pass (no shrinking)
-# over the hem's band, fading at its top and bottom; its relief is a few cm, the pleats a hand apart, so they stay.
+# Meshy's own key sculpted in relief round the skirt's hem taken off (the user on v7, 15/12: « on sent qu'il y a
+# l'ancien motif qui reste un peu inscrit en relief »; on v9: « Pourquoi reste-t-il comme une trace de l'ancien motif
+# derrière le nouveau motif? »; the key is painted anew below). Smoothing it (v8, v9) only softened it: the hem's band is
+# rebuilt from the plain cloth above it. Its outer face read angle by angle (a ray toward his axis every half degree,
+# at four heights over the band), a straight line in height fitted at each angle (its pleat and its flare) and carried
+# down over the band; each point of the band's outer face put on it, at its own angle and height, eased in at the top.
+from mathutils.bvhtree import BVHTree
+from mathutils import Vector
+polys = [tuple(p.vertices) for p in me.polygons]
+bvh = BVHTree.FromPolygons([tuple(c) for c in co], polys)
+NA = 720; ang = (np.arange(NA) + 0.5) / NA * 2 * np.pi - np.pi  # (0 his front, -y; + toward his left, +x)
+ZF = np.array([1.68, 1.72, 1.76, 1.80])
+rf = np.full((NA, len(ZF)), np.nan)
+for a_i, a in enumerate(ang):
+    dv = Vector((-math.sin(a), math.cos(a), 0.0))
+    for z_i, z in enumerate(ZF):
+        hit = bvh.ray_cast(Vector((math.sin(a) * 0.7, -math.cos(a) * 0.7, z)), dv)
+        if hit[0] is not None: rf[a_i, z_i] = math.hypot(hit[0].x, hit[0].y)
+okf = ~np.isnan(rf).any(1)
+zm = ZF.mean(); slope = np.full(NA, np.nan); r0 = np.full(NA, np.nan)
+slope[okf] = ((rf[okf] - rf[okf].mean(1, keepdims=True)) * (ZF - zm)).sum(1) / ((ZF - zm) ** 2).sum()
+r0[okf] = rf[okf].mean(1)
+idx = np.arange(NA)
+slope = np.interp(idx, idx[okf], slope[okf], period=NA); r0 = np.interp(idx, idx[okf], r0[okf], period=NA)
+slope = np.minimum(slope, 0.0)  # (never narrowing toward the hem)
+th_v = np.arctan2(co[:, 0], -co[:, 1]); rv = np.hypot(co[:, 0], co[:, 1])
+ai = (th_v + np.pi) / (2 * np.pi) * NA - 0.5
+r_fit = np.interp(ai, idx, r0, period=NA) + np.interp(ai, idx, slope, period=NA) * (co[:, 2] - zm)
+outer = (co[:, 2] > 1.33) & (co[:, 2] < 1.70) & (rv > r_fit - 0.075) & (rv < r_fit + 0.05) & (rv > 0.15)  # (the key's grooves sink up to 6 cm; his thighs lie further in)
+ease = 1 - np.clip((co[:, 2] - 1.64) / 0.06, 0, 1)
+wgt = outer * ease
+co[:, :2] *= (1 + wgt * (r_fit / np.maximum(rv, 1e-6) - 1))[:, None]
+# then untangled over that face (the relief's folds stood on as creases once pressed flat): its points eased toward
+# their neighbours' middle and put back on the face, again and again (its paint is laid after, by each texel's place)
 ed = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", ed); ed = ed.reshape(-1, 2)
-deg = np.bincount(ed.ravel(), minlength=len(co)).astype(np.float64)
-zb = co[:, 2]
-wk = np.clip(np.minimum(zb - 1.33, 1.85 - zb) / 0.06, 0, 1) * (np.abs(co[:, 0]) < 0.5)
-# Moved along the surface's normal only (v8 moved them freely: the cloth slid under its paint, the key smeared and
-# pale streaks rose over it, « c'est même pire qu'avant »): the bumps flattened, every point kept its place on the cloth.
-nrm = np.empty(len(co) * 3); me.vertices.foreach_get("normal", nrm); nrm = nrm.reshape(-1, 3)
-for _ in range(14):
-    for lam in (0.5, -0.53):
-        acc = np.zeros_like(co)
-        np.add.at(acc, ed[:, 0], co[ed[:, 1]]); np.add.at(acc, ed[:, 1], co[ed[:, 0]])
-        dl = acc / np.maximum(deg, 1)[:, None] - co
-        co = co + (lam * wk * np.einsum("ij,ij->i", dl, nrm))[:, None] * nrm
+deg = np.maximum(np.bincount(ed.ravel(), minlength=len(co)), 1).astype(np.float64)
+for _ in range(40):
+    acc = np.zeros_like(co); np.add.at(acc, ed[:, 0], co[ed[:, 1]]); np.add.at(acc, ed[:, 1], co[ed[:, 0]])
+    co = co + (0.6 * wgt)[:, None] * (acc / deg[:, None] - co)
+    th_v = np.arctan2(co[:, 0], -co[:, 1]); rv = np.hypot(co[:, 0], co[:, 1]); ai = (th_v + np.pi) / (2 * np.pi) * NA - 0.5
+    r_fit = np.interp(ai, idx, r0, period=NA) + np.interp(ai, idx, slope, period=NA) * (co[:, 2] - zm)
+    co[:, :2] *= (1 + wgt * (r_fit / np.maximum(rv, 1e-6) - 1))[:, None]
 me.vertices.foreach_set("co", co.ravel()); me.update()
-print("hem relief smoothed on", int((wk > 0).sum()), "vertices", flush=True)
+print("hem band rebuilt from the cloth above:", int(outer.sum()), "vertices, rays", int(okf.sum()), "of", NA, flush=True)
 
 mat = o.data.materials[0]
 mat.name = "meshy"
@@ -256,6 +282,22 @@ sk_red = K["red"] & used & ~glow & (Zr > MARGIN + 1.3 * bh) & (Zr < MARGIN + 2.5
 if old.any() and sk_red.any():
     rgb[old] = np.median(rgb[sk_red], 0)
 print("old key texels repainted", int(old.sum()), flush=True)
+# Meshy's dark red stains on the skirt's cloth (« Il y a aussi une tâche rouge sombre un peu plus haut »): the texels
+# speckled darker than their close neighbourhood, where such specks crowd (the pleats' broad shadows left alone:
+# taking those too lit them in pale wedges), given their neighbourhood's colour
+cloth = K["red"] & used & ~glow & ~band & (Zr > MARGIN + 1.15 * bh) & (Z < 0.585 * TOP) & (np.abs(X) < 0.62)
+lum = rgb.mean(-1)
+def bmean(v, m, rad): return box(v * m, rad) / np.maximum(box(m.astype(np.float32), rad), 1e-6)
+loc = bmean(lum, cloth, 20)
+speck = cloth & (lum < 0.8 * bmean(lum, cloth, 4))
+stain = cloth & (box(speck, 6) > 0.2) & (lum < 0.92 * loc)
+stain = (box(stain, 2) > 0) & cloth
+clean = cloth & ~stain
+far = stain & (box(clean, 12) < 0.05)  # (a stain's heart, no clean texel near: read further out)
+for c_ in range(3):
+    rgb[..., c_][stain & ~far] = bmean(rgb[..., c_], clean, 12)[stain & ~far]
+    rgb[..., c_][far] = bmean(rgb[..., c_], clean, 40)[far]
+print("skirt stains repainted", int(stain.sum()), "texels", flush=True)
 key = band & (kv > 0.5)
 glow = key | sun | eyes
 print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
@@ -280,17 +322,95 @@ rgb[eyes] = np.array([1.0, 0.93, 0.45])
 rgb[ring] = np.array([1.0, 0.72, 0.15])
 eyes = eyes | ring
 glow = key | sun | eyes
-px[..., :3] = rgb
-img.pixels.foreach_set(px.ravel()); img.pack()
 em = np.zeros_like(px); em[..., 3] = 1
 em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9
 em[eyes, :3] = np.array([1.0, 0.85, 0.35]) * 1.6
+# Both paints bled a few texels past their islands' edges (the hem's band, pressed flat, now spans long thin triangles
+# whose texture is read up to their islands' borders: Meshy's old paint there showed as pale claws over the key)
+fill = used.copy()
+for _ in range(6):
+    ring_ = (box(fill, 1) > 0) & ~fill
+    if not ring_.any(): break
+    for c_ in range(3):
+        rgb[..., c_][ring_] = (box(rgb[..., c_] * fill, 1) / np.maximum(box(fill, 1), 1e-6))[ring_]
+        em[..., c_][ring_] = (box(em[..., c_] * fill, 1) / np.maximum(box(fill, 1), 1e-6))[ring_]
+    fill |= ring_
+TOPR = MARGIN + 1.45 * bh  # (the key's strip below reaches up to here, past the upper rule into the plain cloth)
+from mathutils.kdtree import KDTree
+px[..., :3] = rgb
+img.pixels.foreach_set(px.ravel()); img.pack()
 ei = bpy.data.images.new("apollon_lueurs", w, h); ei.pixels.foreach_set(em.ravel()); ei.pack()
 tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = ei
 uvn = bsdf.inputs["Base Color"].links[0].from_node.inputs["Vector"].links
 if uvn: nt.links.new(uvn[0].from_socket, tn.inputs["Vector"])
 nt.links.new(tn.outputs["Color"], bsdf.inputs["Emission Color"])
 bsdf.inputs["Emission Strength"].default_value = 1.0
+# The hem's band given a paint of its own (the user on v9: « Pourquoi reste-t-il comme une trace de l'ancien motif
+# derrière le nouveau motif? ... Refaire la texture? »): pressed flat, its faces span Meshy's atlas in long thin slivers
+# read across its islands' edges (pale patches, hairy fringes over the key). Its outer faces unwrapped on a strip of
+# their own, u the length round the hem (the same length the tiles are spaced by), v the height, and the same key
+# painted there, its rules and glow, at full sharpness.
+ZB, ZT = 1.30, 1.80
+WI = 4096; HI = int(2 ** round(math.log2(WI * (ZT - ZB) / L_)))
+def s_of(theta):
+    tf_ = (theta / (2 * np.pi) + 0.5) * NB - 0.5; k_ = np.floor(tf_).astype(int); t2 = tf_ - k_
+    return cum[k_ % NB] + seg[k_ % NB] * t2 + np.where(k_ < 0, -L_, 0.0)
+Vb = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", Vb); Vb = Vb.reshape(-1, 3)
+uv_s = s_of(np.arctan2(Vb[:, 0], -Vb[:, 1])) / L_
+uv_v = (Vb[:, 2] - ZB) / (ZT - ZB)
+mat2 = mat.copy(); mat2.name = "meshy_cle"; me.materials.append(mat2)
+uvl = me.uv_layers.active.data
+nb_ = 0
+# (up past the upper rule into the plain cloth, so the strip's edge falls on plain red, not across the rule)
+th_b = np.arctan2(Vb[:, 0], -Vb[:, 1]); tf_b = (th_b / (2 * np.pi) + 0.5) * NB - 0.5
+Zr_v = Vb[:, 2] - np.interp(tf_b % NB, np.arange(NB + 1), np.r_[hem_b, hem_b[0]])
+rv_b = np.hypot(Vb[:, 0], Vb[:, 1])
+r_fb = np.interp((th_b + np.pi) / (2 * np.pi) * NA - 0.5, idx, r0, period=NA) + np.interp((th_b + np.pi) / (2 * np.pi) * NA - 0.5, idx, slope, period=NA) * (Vb[:, 2] - zm)
+instrip = (wgt > 0) | ((Vb[:, 2] > 1.33) & (Zr_v < TOPR) & (rv_b > r_fb - 0.05) & (rv_b < r_fb + 0.05) & (np.abs(Vb[:, 0]) < 0.62))
+for f in me.polygons:
+    if not all(instrip[v] for v in f.vertices): continue
+    us = np.array([uv_s[me.loops[i].vertex_index] for i in f.loop_indices])
+    if us.max() - us.min() > 0.5: us = np.where(us < 0.5, us + 1, us)  # (across his back's seam)
+    for i, u_ in zip(f.loop_indices, us): uvl[i].uv = (u_, uv_v[me.loops[i].vertex_index])
+    f.material_index = 1; nb_ += 1
+jj, ii = np.meshgrid(np.arange(WI), np.arange(HI))
+s_t = (jj + 0.5) / WI * L_; z_t = ZB + (ii + 0.5) / HI * (ZT - ZB)
+tf_t = np.interp(s_t, cum, np.arange(NB + 1))
+Zr_t = z_t - np.interp(tf_t, np.arange(NB + 1), np.r_[hem_b, hem_b[0]])
+fu_t = (((s_t - s_front) / L_ * ntile + 0.5) % 1) * 8
+fv_t = np.clip((MARGIN + bh - Zr_t) / bh, 0, 0.9999) * 10
+kv_t = key_at(fu_t, fv_t) * ((Zr_t >= MARGIN) & (Zr_t <= MARGIN + bh))
+px2 = np.ones((HI, WI, 4), np.float32); px2[..., :3] = red * (1 - kv_t[..., None]) + line * kv_t[..., None]
+# above the upper rule, the cloth's own paint as the atlas has it at the same place (its pleats' shading goes on across
+# the strip's edge), read on a coarser grid at the nearest atlas texel
+from mathutils.kdtree import KDTree
+src_ = used & ~band & ~sun & ~eyes & ~K["warm"] & (np.abs(X) < 0.62) & (Zr > TOPR + 0.0) & (Zr < TOPR + 0.15)
+sy, sx = np.nonzero(src_); sy, sx = sy[::3], sx[::3]
+kd = KDTree(len(sy))
+for n_, (y_, x_) in enumerate(zip(sy, sx)): kd.insert(P_[y_, x_], n_)
+kd.balance()
+CW, CH = WI // 4, HI // 4
+cj, ci = np.meshgrid(np.arange(CW), np.arange(CH))
+cs = (cj + 0.5) / CW * L_; cz = ZB + (ci + 0.5) / CH * (ZT - ZB)
+ctf = np.interp(cs, cum, np.arange(NB + 1)); cth = (ctf + 0.5) / NB * 2 * np.pi - np.pi
+cai = (cth + np.pi) / (2 * np.pi) * NA - 0.5
+cr = np.interp(cai, idx, r0, period=NA) + np.interp(cai, idx, slope, period=NA) * (cz - zm)
+# (read from over Meshy's dark border above its old key, straight above: the pleats run down)
+cq = np.maximum(cz, np.interp(ctf, np.arange(NB + 1), np.r_[hem_b, hem_b[0]]) + TOPR + 0.03)
+cc = np.zeros((CH, CW, 3), np.float32)
+for i_ in range(CH):
+    for j_ in range(CW):
+        _, n_, _d = kd.find((math.sin(cth[i_, j_]) * cr[i_, j_], -math.cos(cth[i_, j_]) * cr[i_, j_], cq[i_, j_]))
+        cc[i_, j_] = rgb[sy[n_], sx[n_]]
+up_c = np.repeat(np.repeat(cc, 4, 0), 4, 1)
+up_ = np.clip((Zr_t - (MARGIN + bh + 0.004)) / 0.025, 0, 1)[..., None]  # (the cloth from just over the upper rule)
+px2[..., :3] = px2[..., :3] * (1 - up_) + up_c * up_
+em2 = np.zeros((HI, WI, 4), np.float32); em2[..., 3] = 1; em2[kv_t > 0.5, :3] = np.array([1.0, 0.72, 0.25]) * 0.9
+img2 = bpy.data.images.new("apollon_cle", WI, HI); img2.pixels.foreach_set(px2.ravel()); img2.pack()
+ei2 = bpy.data.images.new("apollon_cle_lueurs", WI, HI); ei2.pixels.foreach_set(em2.ravel()); ei2.pack()
+for n in mat2.node_tree.nodes:
+    if n.type == "TEX_IMAGE": n.image = img2 if n.image == img else ei2
+print("hem band on its own strip:", nb_, "faces,", WI, "x", HI, "texels", flush=True)
 
 # The body's marks (godrig.ts procRig), as Thor's: the arms' skin whole on them, the bracers on the forearms, the skirt
 # and cuirass kept off the arms. The arms by their parts' place (Meshy's smart topology comes in loose parts).

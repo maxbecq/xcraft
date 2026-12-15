@@ -82,18 +82,38 @@ for side, s in (("right", -1), ("left", 1)):
         t_, w_, n_ = (hp - W0) @ dh, (hp - W0) @ Wh, (hp - W0) @ Nh
         HLh = float(t_.max()); KN = 0.52 * HLh  # the knuckles (Meshy's fingers part there)
         near = t_ < 0.62 * HLh
+        # the palm shortened by a quarter (« vue de profil, la main est étirée alors que le poing devrait être fermé »):
+        # everything past the wrist drawn back along the hand, the fingers keeping their length
+        PALM = 0.75
+        sh = (np.clip(t_, 0.03, KN) - 0.03) * (PALM - 1)
+        hp = hp + np.outer(sh, dh); t_ = t_ + sh
+        KN = 0.03 + (KN - 0.03) * PALM
         if np.percentile(w_[near], 99.5) < -np.percentile(w_[near], 0.5): Wh, w_ = -Wh, -w_  # (the thumb on +Wh)
         edge = float(np.percentile(w_[t_ > 0.75 * HLh], 98))  # the index's outer side
         mw = smooth(w_, edge - 0.015, edge + 0.01) * near * smooth(t_, 0.03, 0.07)  # the thumb (not the wrist's edge)
         fing = (t_ > KN) & (mw < 0.5)
-        RM = float((t_[fing].max() - KN) / (1.35 * math.pi))  # the fingers round a turn and a third
+        # each finger's middle line (Meshy's fingers lie fanned at several depths: their spread is not their
+        # thickness), by its column across the hand and its length
+        fi = np.flatnonzero(fing); n_mid = n_.copy()
+        near_ = (np.abs(t_[fi][:, None] - t_[fi][None]) < 0.012) & (np.abs(w_[fi][:, None] - w_[fi][None]) < 0.008)
+        nn = np.where(near_, n_[fi][None], np.nan)
+        n_mid[fi] = (np.nanmax(nn, 1) + np.nanmin(nn, 1)) / 2  # (halfway between its back and its pad)
+        for _ in range(3):  # (eased along its length)
+            n_mid[fi] = np.array([n_mid[fi][row].mean() for row in near_])
+        HT = float(np.percentile(np.abs(n_ - n_mid)[fing], 90))  # a finger's half thickness
+        RM = 0.03  # the bow's grip, held tight (v9's 0.042, a wide loose ring: « la main ne serre pas assez »)
         n_pf = float(np.percentile(n_[(t_ > 0.3 * KN) & (t_ < KN) & (w_ < edge)], 95))  # the palm's face
         n_c = n_pf + RM
         C3 = W0 + dh * KN + Nh * n_c  # the rod's middle line, along Wh through it
         def at(phi, r): return C3 + np.outer(r * -np.cos(phi), Nh) + np.outer(r * np.sin(phi), dh)
         new = hp.copy()
-        r = np.maximum(n_c - n_[fing], 0.6 * RM); th = (t_[fing] - KN) / RM
-        new[fing] = at(th, r) + np.outer(w_[fing], Wh)
+        # bent about its middle line at RM + HT, so it keeps its length (v9 bent every depth by the rod's radius: the
+        # finger's back, far out, stretched to three times its length, « les doigts sont étirés »)
+        rc = RM + HT
+        r = np.maximum(rc + (n_mid - n_)[fing], 0.7 * RM)
+        th = np.minimum((t_[fing] - KN) / rc, 1.5 * math.pi)
+        kb_ = smooth(t_[fing], KN, KN + 0.025)[:, None]  # (eased in over the knuckles: Meshy's fingers lie a little off the palm's plane)
+        new[fing] = hp[fing] * (1 - kb_) + (at(th, r) + np.outer(w_[fing], Wh)) * kb_
         # the thumb: its base where it leaves the palm's edge, its length from there; rolled the other way round the
         # rod (by the wrist's side, then the far side), its radius from where it starts down to just over the curled
         # fingertips, drawn over the index's end
@@ -133,7 +153,7 @@ for side, s in (("right", -1), ("left", 1)):
         bw = w1[:, None]
         P[np.flatnonzero(Hm)] = new
         track = np.array([C3, C3 + Wh, C3 + dh])
-        print("fist: knuckles", round(KN, 3), "of", round(HLh, 3), "rod radius", round(RM, 3), "thumb", int(thb.sum()),
+        print("fist: knuckles", round(KN, 3), "finger half", round(HT, 3), "of", round(HLh, 3), "rod radius", round(RM, 3), "thumb", int(thb.sum()),
               "long", round(Lt, 3), "from", round(math.degrees(phiB), 1), "to", round(math.degrees(PHI_END), 1),
               "radius", round(rB, 3), "to", round(r_end, 3), "thick", round(TH_HALF, 3), flush=True)
     # 1. lowered at the shoulder
