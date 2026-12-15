@@ -1,0 +1,21 @@
+# Pyramide (extension 7 de l'Orbe), d'après xcraft-revues/isdaris/nuit-1312/v3/pyramide.png : socle carré 2,4 sur la grille,
+# pyramide lisse à pans plats, pointe lumineuse à part (fx_pointe, lueur qui oscille en jeu), filet bleu et trait cyan peint (le trait intérieur retiré, annotation du 15/12 : « simplifier le motif »), arêtes chanfreinées.
+units("m")
+socle = box(2.4,2.4,0.26,z0=0) | bevel(all,0.025,segs=2) | mat("marbre",color=(0.86,0.86,0.85))
+dalle = box(2.3,2.3,0.04,z0=0.26) | bevel(top_rim,0.012) | mat("marbre",color=(0.86,0.86,0.85))
+pyr = loft([(0.33,[(-0.9,-0.9),(0.9,-0.9),(0.9,0.9),(-0.9,0.9)]),(1.48,[(-0.1,-0.1),(0.1,-0.1),(0.1,0.1),(-0.1,0.1)])]) | bevel(sharp,0.008) | mat("marbre",color=(0.86,0.86,0.85))
+pied = box(1.88,1.88,0.03,z0=0.3) | bevel(top_rim,0.008) | mat("marbre",color=(0.86,0.86,0.85))
+# Bandes coupées à 45° aux angles (annotation du 14/12 : « jonctions propres aux angles ») : cadre de demi-côté a (axe de la bande), largeur w.
+def mb(a,w,z,h) = extrude2d([(-a-w/2,-a-w/2),(a+w/2,-a-w/2),(a-w/2,-a+w/2),(-a+w/2,-a+w/2)],z,z+h)
+def mh(a,w,z,h) = extrude2d([(-a+w/2,a-w/2),(a-w/2,a-w/2),(a+w/2,a+w/2),(-a-w/2,a+w/2)],z,z+h)
+def mg(a,w,z,h) = extrude2d([(-a-w/2,-a-w/2),(-a+w/2,-a+w/2),(-a+w/2,a-w/2),(-a-w/2,a+w/2)],z,z+h)
+def md(a,w,z,h) = extrude2d([(a+w/2,-a-w/2),(a+w/2,a+w/2),(a-w/2,a-w/2),(a-w/2,-a+w/2)],z,z+h)
+t5 = mb(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
+t6 = mh(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
+t7 = mg(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
+t8 = md(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
+f1 = mb(1.06,0.016,0.3,0.003) | mat("bleu",color=(0.05,0.15,0.45))
+f2 = mh(1.06,0.016,0.3,0.003) | mat("bleu",color=(0.05,0.15,0.45))
+f3 = mg(1.06,0.016,0.3,0.003) | mat("bleu",color=(0.05,0.15,0.45))
+f4 = md(1.06,0.016,0.3,0.003) | mat("bleu",color=(0.05,0.15,0.45))
+fx_pointe = loft([(1.48,[(-0.1,-0.1),(0.1,-0.1),(0.1,0.1),(-0.1,0.1)]),(1.6,[(-0.004,-0.004),(0.004,-0.004),(0.004,0.004),(-0.004,0.004)])]) | mat("fx_pointe",color=(0.55,0.92,1),emissive=(0.45,0.9,1))

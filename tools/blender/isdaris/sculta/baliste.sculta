@@ -1,0 +1,32 @@
+# Baliste plasma (unité Isdaris), design A retenu le 14/12 (retour à l ancienne piste) : xcraft-revues/isdaris/nuit-1312/v3/baliste-retenue.png.
+# Coque en nacelle à pans coupés : quille bleue, bandeau de marbre ; deux flancs de marbre chanfreinés à trait cyan peint, qui forment
+# un couloir ; bloc arrière et sa bande bleue ; culasse étagée (marbre, bleu) ; canon lisse horizontal, deux bagues, filet lumineux, bouche lumineuse à part.
+# Avant vers -y.
+units("m")
+def hp(s,t) = [(-0.5*s,-1.55*t),(0.5*s,-1.55*t),(0.95*s,-0.95*t),(0.95*s,1.05*t),(0.55*s,1.6*t),(-0.55*s,1.6*t),(-0.95*s,1.05*t),(-0.95*s,-0.95*t)]
+quille = loft([(-0.32,hp(0.55,0.8)),(0.02,hp(1.0,1.0))]) | bevel(all,0.015) | mat("bleu",color=(0.05,0.15,0.45))
+bandeau = loft([(0.02,hp(1.0,1.0)),(0.22,hp(1.0,1.0))]) | bevel(all,0.015) | mat("bleu",color=(0.05,0.15,0.45))
+flanc_d = loft([(0.22,[(0.3,-1.15),(0.52,-1.5),(0.95,-0.95),(0.95,1.05),(0.6,1.55),(0.3,1.55)]),(0.6,[(0.3,-1.15),(0.52,-1.5),(0.95,-0.95),(0.95,1.05),(0.6,1.55),(0.3,1.55)]),(0.74,[(0.38,-1.0),(0.55,-1.28),(0.84,-0.9),(0.84,1.0),(0.57,1.42),(0.38,1.42)])]) | bevel(all,0.02) | mat("marbre",color=(0.86,0.86,0.85))
+flanc_g = loft([(0.22,[(0.3,-1.15),(0.52,-1.5),(0.95,-0.95),(0.95,1.05),(0.6,1.55),(0.3,1.55)]),(0.6,[(0.3,-1.15),(0.52,-1.5),(0.95,-0.95),(0.95,1.05),(0.6,1.55),(0.3,1.55)]),(0.74,[(0.38,-1.0),(0.55,-1.28),(0.84,-0.9),(0.84,1.0),(0.57,1.42),(0.38,1.42)])]) | bevel(all,0.02) | scale(-1,1,1) | mat("marbre",color=(0.86,0.86,0.85))
+def trait_f(s) = box(0.05,1.5,0.004,at=(s*0.61,-0.05,0.742),z0=0.742) | mat("trait",color=(0.4,0.85,1))
+tf_d = trait_f(1)
+tf_g = trait_f(-1)
+def trait_c(s) = box(0.004,0.8,0.035,at=(s*0.953,0.35,0.1),z0=0.1) | mat("trait",color=(0.4,0.85,1))
+tc_d = trait_c(1)
+tc_g = trait_c(-1)
+arriere = loft([(0.22,[(-0.32,0.95),(0.32,0.95),(0.32,1.55),(-0.32,1.55)]),(0.78,[(-0.32,0.95),(0.32,0.95),(0.32,1.55),(-0.32,1.55)]),(0.86,[(-0.26,1.0),(0.26,1.0),(0.26,1.48),(-0.26,1.48)])]) | bevel(all,0.02) | mat("marbre",color=(0.86,0.86,0.85))
+bande_ar = box(0.53,0.16,0.03,at=(0,1.24,0.85),z0=0.85) | mat("bleu",color=(0.05,0.15,0.45))
+fond = box(0.62,2.6,0.05,at=(0,-0.2,0.22),z0=0.22) | mat("bleu",color=(0.05,0.15,0.45))
+def anneau(r,l,py) = cyl(r,l,segs=48,axis="y",at=(0,py,0.6))
+c1 = anneau(0.42,0.2,0.85) | bevel(all,0.02) | mat("marbre",color=(0.86,0.86,0.85))
+c2 = anneau(0.37,0.12,0.69) | mat("bleu",color=(0.05,0.15,0.45))
+c3 = anneau(0.33,0.14,0.56) | bevel(all,0.015) | mat("marbre",color=(0.86,0.86,0.85))
+c4 = anneau(0.28,0.1,0.44) | mat("bleu",color=(0.05,0.15,0.45))
+fut = anneau(0.16,2.9,-0.96) | mat("marbre",color=(0.86,0.86,0.85))
+bague1 = anneau(0.2,0.16,-0.75) | bevel(all,0.015) | mat("marbre",color=(0.86,0.86,0.85))
+bague2 = anneau(0.2,0.16,-1.75) | bevel(all,0.015) | mat("marbre",color=(0.86,0.86,0.85))
+bouche = anneau(0.22,0.24,-2.4) | bevel(all,0.02) | mat("marbre",color=(0.86,0.86,0.85))
+creux = anneau(0.15,0.02,-2.521) | mat("bleu",color=(0.05,0.15,0.45))
+fx_bouche = torus(0.12,0.022,segs=48) | rot(90,0,0) | move(0,-2.53,0.6) | mat("fx_bouche",color=(0.4,0.88,1),emissive=(0.3,0.85,1))
+lueur_canon = cyl(0.013,2.3,segs=12,axis=y,at=(0.115,-1.15,0.715)) | mat("lueur_canon",color=(0.4,0.88,1),emissive=(0.3,0.85,1))
+fx_dessous = cyl(0.6,0.02,segs=32,at=(0,0.05,-0.34)) | mat("fx_dessous",color=(0.4,0.88,1),emissive=(0.3,0.85,1))
