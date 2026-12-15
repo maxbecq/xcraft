@@ -265,6 +265,14 @@ sk_ = used & ~glow & K["warm"]
 mu = rgb[sk_].mean(-1, keepdims=True)
 rgb[sk_] = np.clip((mu + 0.8 * (rgb[sk_] - mu)) * np.array([1.0, 0.98, 1.05]), 0, 1)
 print("skin less orange", int(sk_.sum()), "texels", flush=True)
+# (a trial, under APOLLON_PEAU=marbre: yellow going to white, marbled with gold, apollonb_marbre.py; the light and shade
+# kept, Meshy's own, about the skin's middle)
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import apollonb_marbre
+if apollonb_marbre.ON:
+    lum = rgb[sk_] @ np.array([0.3, 0.59, 0.11])
+    rgb[sk_] = apollonb_marbre.marble(P_[sk_], lum / np.median(lum))
+    print("skin marbled", int(sk_.sum()), "texels", flush=True)
 # The key round the skirt's hem drawn anew (« Les clefs du bas de la jupe sont à refaire plus précisément »): Meshy's
 # blurred one replaced by the board's running key, a square spiral a tile between two rules, glowing yellow on the dark
 # red, laid round him by each texel's place on the mesh (its angle about his axis, its height) between the rules Meshy
