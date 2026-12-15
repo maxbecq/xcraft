@@ -3861,17 +3861,23 @@ function gridSeat(g: Group, type: string): void {
     seat.position.set(hx - Math.sign(hx) * d, 0, hz - Math.sign(hz) * d);
     return;
   }
-  // The module's slab carried on, its whole width, from its side facing the Orbe in under the Orbe's round socle; a
-  // cyan line along each edge, as round the slab.
+  g.add(gridLink(ms, hx, hz, GRID_SCALE));
+}
+/**
+ * A module's slab carried on, its whole width, from its side facing its building in under the building (`hx`, `hz`: the
+ * building's middle from the module's, in tiles; `k`: the module's drawn scale); a cyan line along each edge, as round
+ * the slab, `top` high. The Orbe's modules' own, and the places of the Psycho-assembleur's (module-places.ts).
+ */
+export function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
   const alongX = Math.abs(hx) > Math.abs(hz);
-  const [h, half, y0] = [alongX ? hx : hz, (ms * 0.9 * GRID_SCALE) / 2, GRID_SCALE];
+  const [h, half] = [alongX ? hx : hz, (ms * 0.9 * k) / 2];
   const len = Math.abs(h) - half - 0.6;
   const link = new Group();
   const box = (w: number, y: number, d: number) => (alongX ? new BoxGeometry(d, y, w) : new BoxGeometry(w, y, d));
   const mid = Math.sign(h) * (half + len / 2);
   const parts: [BoxGeometry, Material, number, number][] = [
-    [box(half * 2, 0.2 * y0, len), gridMarble, 0, 0.1 * y0],
-    ...[-1, 1].map((k): [BoxGeometry, Material, number, number] => [box(0.05, 0.03, len), gridLine, k * half * 0.92, 0.2 * y0]),
+    [box(half * 2, top, len), gridMarble, 0, top / 2],
+    ...[-1, 1].map((n): [BoxGeometry, Material, number, number] => [box(0.05, 0.03, len), gridLine, n * half * 0.92, top]),
   ];
   for (const [geo, m, side, y] of parts) {
     const o = new Mesh(geo, m);
@@ -3880,7 +3886,7 @@ function gridSeat(g: Group, type: string): void {
     link.add(o);
   }
   link.name = 'grid_liaison';
-  g.add(link);
+  return link;
 }
 const SEATS = new Map<string, Matrix4>();
 /** Where a module is drawn in its own frame (its tiles' middle): gridSeat's turn, pull and scale, or none. Once its
