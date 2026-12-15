@@ -3882,6 +3882,18 @@ function gridSeat(g: Group, type: string): void {
   link.name = 'grid_liaison';
   g.add(link);
 }
+const SEATS = new Map<string, Matrix4>();
+/** Where a module is drawn in its own frame (its tiles' middle): gridSeat's turn, pull and scale, or none. Once its
+ * model is loaded; the ground marks of the places not yet raised follow it (module-places.ts). */
+export function moduleSeat(type: string): Matrix4 {
+  const known = SEATS.get(type);
+  if (known) return known;
+  const seat = model(type, teamMaterials[0]).getObjectByName('grid_seat');
+  seat?.updateMatrix();
+  const m = seat ? seat.matrix.clone() : new Matrix4();
+  if (templates.has(type)) SEATS.set(type, m);
+  return m;
+}
 /**
  * The Relais de canon orbital's beam to the sky (`fx_rayon`, some 40 high), taken out of its model: measured with it, the
  * building's bars, wreck and materialising would reach the sky. Kept here in the model's frame; unitfx gridStep hangs

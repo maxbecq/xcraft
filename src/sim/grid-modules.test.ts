@@ -92,6 +92,16 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(w.hasExt(0, 'pyramide')).toBe(true);
   });
 
+  it.each(['orbecommandement', 'trone'])('%s: its module places shut to other buildings as soon as its site is laid (Adrien, Discord 14/12)', (type) => {
+    const { w, b } = setup(type);
+    const [tx, ty] = [b.tx + 10, b.ty];
+    const free = MODULES[type].map(([, , [dx, dy]]) => w.canPlace('emetteur', tx + dx, ty + dy));
+    expect(free.every(Boolean)).toBe(true);
+    const site = w.site(type, 0, tx, ty);
+    expect(site.buildLeft).toBeGreaterThan(0);
+    for (const [, , [dx, dy]] of MODULES[type]) expect(w.canPlace('emetteur', tx + dx, ty + dy)).toBe(false);
+  });
+
   it('a module place taken refuses the extension, with a message', () => {
     const { w, b } = setup('trone');
     w.spawn('emetteur', 1, (b.tx + 4) * FP, (b.ty + 4) * FP);
