@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FuseImpact } from './combat';
+import { TIED_HOSTILE_HIT, type FuseImpact } from './combat';
 import { FP, ticks, toFp } from './fixed';
 import { createMatch, startSite } from './setup';
 import type { Command } from './world';
@@ -275,6 +275,24 @@ describe('simultaneous blasts', () => {
       results.push(victim.lastHitBy === owner);
     }
     expect(results[0]).toBe(results[1]);
+  });
+
+  it('ties equal blasts mirrored across the victim\'s home axis, whichever side each comes from (point 363, 3 sides)', () => {
+    const credit: number[] = [];
+    for (const swap of [false, true]) {
+      const w = createMatch(['humains', 'humains', 'humains'], undefined, 'trois-contre-trois');
+      const [hx0, hy0] = startSite(w, 0)!;
+      const hx = hx0 + 2 - w.map.width / 2;
+      const hy = hy0 + 2 - w.map.height / 2;
+      const victim = w.spawn('auxiliaire', 0, 30.5 * FP, 40.5 * FP);
+      const [left, right] = swap ? [2, 1] : [1, 2];
+      w.spawn('cuve', left, victim.x - hy * 16, victim.y + hx * 16).fuse = 1;
+      w.spawn('cuve', right, victim.x + hy * 16, victim.y - hx * 16).fuse = 1;
+      w.step([]);
+      expect(w.entities.has(victim.id)).toBe(false);
+      credit.push(victim.lastHitBy);
+    }
+    expect(credit).toEqual([TIED_HOSTILE_HIT, TIED_HOSTILE_HIT]);
   });
 
   it('returns equal damage to coincident mines when reflection has an odd budget', () => {
