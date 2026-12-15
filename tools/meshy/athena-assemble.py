@@ -146,6 +146,38 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
     bpy.ops.object.select_all(action="DESELECT"); ho.select_set(True); bouc.select_set(True)
     bpy.context.view_layer.objects.active = bouc; bpy.ops.object.join()
     print("shield on the grip", np.round(gp_, 3), "face", np.round(n_, 3), flush=True)
+    if OPTS.get("poignet"):  # (v13, « une jonction propre entre le brassard et la main ») a wrist of skin from inside
+        # the bracer to the fist's base, painted from the fist's nearest skin (its UV, its material)
+        pw = json.load(open(OPTS["poignet"])); E_, W0 = np.array(pw["elbow"]), np.array(pw["wrist"])
+        F_ = (W0 - E_) / np.linalg.norm(W0 - E_)
+        me = body.data; inv = body.matrix_world.inverted()
+        Wv = np.array([body.matrix_world @ v.co for v in me.vertices]); r_ = Wv - W0; al_ = r_ @ F_
+        rad_ = np.linalg.norm(r_ - np.outer(al_, F_), axis=1)
+        uvl = me.uv_layers.active.data; vuv, vmat = {}, {}
+        for p_ in me.polygons:
+            for li in p_.loop_indices:
+                vi = me.loops[li].vertex_index; vuv.setdefault(vi, uvl[li].uv[:]); vmat.setdefault(vi, p_.material_index)
+        src = np.flatnonzero((al_ > 0.05) & (al_ < 0.09) & (rad_ < 0.07))  # (the fist's base: skin)
+        RW0 = float(OPTS.get("rpoignet", "0.043"))
+        src = np.array([j for j in src if int(j) in vuv])
+        im_ = next(n.image for n in me.materials[vmat[int(src[0])]].node_tree.nodes if n.type == "TEX_IMAGE" and n.image)
+        px_ = np.array(im_.pixels[:]).reshape(im_.size[1], im_.size[0], -1)
+        lum = np.array([px_[min(int(vuv[int(j)][1] * im_.size[1]), im_.size[1] - 1) % im_.size[1],
+                            min(int(vuv[int(j)][0] * im_.size[0]), im_.size[0] - 1) % im_.size[0], :3].mean() for j in src])
+        J0 = int(src[np.argsort(lum)[int(len(lum) * 0.6)]])  # (a texel of the fist's own skin, a little above its median tone)
+        import bmesh
+        bm_ = bmesh.new(); bm_.from_mesh(me); uv_ = bm_.loops.layers.uv.active
+        A0, A1, RW_ = -0.03, 0.075, float(OPTS.get("rpoignet", "0.043"))
+        res_ = bmesh.ops.create_cone(bm_, cap_ends=False, segments=16, radius1=RW_, radius2=RW_ * 0.95, depth=A1 - A0)
+        rot = Vector(F_).to_track_quat("Z", "Y").to_matrix().to_4x4()
+        bmesh.ops.transform(bm_, matrix=inv @ Matrix.Translation(Vector(W0 + F_ * (A0 + A1) / 2)) @ rot, verts=res_["verts"])
+        new = set(res_["verts"]); bm_.verts.ensure_lookup_table()
+        for f_ in {f for v in new for f in v.link_faces}:
+            f_.smooth = True
+            f_.material_index = vmat[J0]
+            for l_ in f_.loops: l_[uv_].uv = vuv[J0]  # (one texel of her skin: nearest-vertex UVs striped it across seams)
+        bm_.to_mesh(me); bm_.free(); me.update()
+        print("wrist sleeve", A0, A1, RW_, "from", len(src), "skin verts", flush=True)
 else:
     bouc = place(bouc_f, "bouclier", Matrix.Translation(c) @ Matrix.Rotation(TURN, 4, "Z") @ Matrix.Scale(D, 4))
 if FLEX and not PRISE and "--sans-bouclier" in sys.argv:
