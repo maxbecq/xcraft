@@ -35,3 +35,6 @@ grep -E "bend|shaft_out" $V/poing.json
 #   (godfist de v12) puis frigg-v13-descente.py poing.glb poing.json poing-d.glb poing-d.json --d=0.025
 #   frigg-v10-poignet.py poing-d.glb poing-p.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 --r=0.08 --f=0.62
 #   FUT_R=0.0285 frigg-v9-baton.py placer poing-p.glb poing-d.json baton.glb frigg-v13.glb
+# v14 (d'après v13 ; l'utilisateur 16/12 : « nettoye la jonction entre la manche et la main ») : à la place de frigg-v10-poignet.py
+#   frigg-v14-jonction.py poing-d.glb poing-j.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 0.025 --al=-0.022 --kf=1.02
+#   FUT_R=0.0285 frigg-v9-baton.py placer poing-j.glb poing-d.json baton.glb frigg-v14.glb
