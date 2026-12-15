@@ -156,6 +156,17 @@ export interface RigSpec {
    * « Odin tremble lorsqu'il pose le pied »).
    */
   settle?: number;
+  /**
+   * With `grounded`, the back foot's heel lifted at the end of its step by up to this much of `hip`, its leg straight:
+   * the hips stay higher through both feet's step and the front knee does not fold (Odin, the user 15/12: « La jambe se
+   * tord bizarrement lorsque le pied se pose »).
+   */
+  heel?: number;
+  /**
+   * A walk's share of the cycle each foot is on the ground (default 0.6), not a run's (`stance`). Near 0.5 the back foot
+   * is at the end of its step as the front one lands, both legs straight together (Odin, 15/12).
+   */
+  duty?: number;
   /** Walking, the hips and chest kept upright, with no forward lean (the user 15/12, Odin: « Il ne faut pas qu'il se penche en avant en marchant »). */
   upright?: boolean;
   /** The arms' swing behind the body scaled by this, the forward swing whole: an elbow swung back pierced Odin's cape (15/12). */
@@ -247,9 +258,11 @@ export const RIGS: Record<string, RigSpec> = {
     // avant en marchant. Les épaules et les coudes doivent légèrement bouger lorsqu'il marche. »): the free left arm
     // (+x) bent at its elbow on a forearm of its own, the spear arm's forearm with it.
     // A longer stride, so slower steps at the same pace (the user 15/12: « il faut augmenter un peu la foulée pour que
-    // l'animation soit plus lente. Là, il donne l'impression de faire des tout petits pas. », then « Ralentir encore l'animation de marche. »): reach 0.42 to 0.65.
+    // l'animation soit plus lente. Là, il donne l'impression de faire des tout petits pas. », then « Ralentir encore l'animation de marche. »): 2.8 a cycle
+    // at his pace, from reach 0.55 and each foot down 0.52 of it (duty), so the back foot leaves as the front one lands and
+    // the leg he stands on stays straight (« La jambe se tord bizarrement lorsque le pied se pose », 15/12); heel 0.08.
     upright: true, swingBack: 0.4, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.62, 2.12, -0.08], hand: [0.79, 1.5, 0.14] },
-    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 6, plant: true, reach: 0.65, knee: 0.8, heavy: true, flutter: true, skirt: true },
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, heel: 0.08, duty: 0.52, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
@@ -1138,7 +1151,7 @@ const X_AXIS = new Vector3(1, 0, 0);
 /** The lower of a and b, rounded over a width w where they meet: never above either. */
 const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
 
-function ground(r: Rig, lean: number[], k: number): void {
+function ground(r: Rig, lean: number[], k: number, dt: number): void {
   const { hips, spec } = r;
   HIPS_Q.copy(hips.quaternion).invert();
   const planted: number[] = [];
@@ -1152,12 +1165,22 @@ function ground(r: Rig, lean: number[], k: number): void {
     // A swinging leg counts too, with room to spare that is gone as it lands and as it lifts: the hips come down
     // ahead of the landing and rise after the push-off, not in one frame (Thor trembled and hopped, 0.9.222).
     JOINT.copy(l.position).applyQuaternion(hips.quaternion);
-    const room = bend ? spec.hip * 0.12 * (bend / 0.75) ** 2 : 0;
-    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room, spec.hip * 0.015);
+    // With a heel (Odin), the room opens at once as the back foot lifts, so the hips rise over the leg they stand on;
+    // it still closes slowly ahead of the landing.
+    const room = bend ? (spec.heel && lean[i] < 0 ? spec.hip * 0.3 * (bend / 0.75) : spec.hip * 0.12 * (bend / 0.75) ** 2) : 0;
+    // The back foot's heel let rise at the push-off (RigSpec.heel), so the hips need not drop to it and the front knee
+    // need not fold under them.
+    const behind = Math.max(0, -lean[i] * k) / (spec.reach ?? 0.45);
+    const heel = spec.heel ? spec.hip * spec.heel * behind * behind : 0;
+    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room + heel, spec.hip * 0.015);
     if (!bend) planted.push(i);
   });
   if (y === Infinity) return;
   hips.position.y += (y - hips.position.y) * k;
+  // Eased (RigSpec.settle) before the knees are set: eased after, the hips rose off the knees' solution and the
+  // landing foot hung above the ground, its thigh thrown forward (Odin, the user 15/12: « La jambe se tord
+  // bizarrement lorsque le pied se pose »).
+  if (spec.settle) hips.position.y = r.settled = r.settled === undefined ? hips.position.y : r.settled + (hips.position.y - r.settled) * Math.min(1, dt * spec.settle);
   if (!spec.knee) return;
   // Both feet down, the hips at the lower leg's height: the other knee bends so its foot stays on the ground too. A
   // swinging leg eases into that pose as it lands and out of it as it lifts, so the knee does not snap (0.9.222).
@@ -1309,7 +1332,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   const stride = (s.stride ?? s.hip * (s.heavy ? 2.2 : 2.6)) * r.scale;
   let cycle = Math.min(stride, Math.max(0.05, r.speed) * (s.heavy ? 1.6 : 1.25));
   // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
-  const stance = s.stance ?? (s.kind === 'quad' ? 0.7 : STANCE);
+  const stance = s.stance ?? s.duty ?? (s.kind === 'quad' ? 0.7 : STANCE);
   if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
   const ph = r.phase;
@@ -1437,8 +1460,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         torso.rotation.y = yaw * 1.4;
       }
       if (s.grounded && !s.stance) {
-        ground(r, lean, k);
-        if (s.settle) hips.position.y = r.settled = r.settled === undefined ? hips.position.y : r.settled + (hips.position.y - r.settled) * Math.min(1, dt * s.settle);
+        ground(r, lean, k, dt);
       }
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);
