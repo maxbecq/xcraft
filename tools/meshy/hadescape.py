@@ -4,6 +4,7 @@ claude/odin-3d-1512, itself Hadès's v3 cape rebuilt) as it is, in the team blue
 right forearm held forward with the bident left out of the body it follows.
 Usage: Blender -b --factory-startup -P hadescape.py -- in.glb out.glb --haut=2.48 --taille=2.95 --col=2.42
 [--sh=0.25 --avant=-10 --epaulieres=2.1,0.35 --chute=0.4]  (v5: the pauldrons over it, its top sloping off the shoulders)
+v6: --sh=0.25 --epaulieres=2.1,0.35 --avant=-15 --chute=0.5 --ecart=0.05 --evase=0.1 --sans_fermoirs=1
 What follows is Odin's cape's own account.
 Odin E2's cape (programme 3D des dieux 15/12; the vigie: « La cape est mal faite, elle s'arrête droit sur les
 cheveux longs d'Odin », Hadès's the one cape made well so far): hadescape.py as it is, the body read at Hadès's size
@@ -86,7 +87,8 @@ hair, fore = attr("_HAIR"), attr("_FORE")
 CY = 0.05  # the axis, Blender y (+y behind)
 NECK = float(opt("haut") or 3.12)  # nothing above this but the head
 ZH = 0.23  # the hem, a hand above the ground
-GAP = 0.07  # its outside this far off the body (0.022 K thick, laid inward)
+GAP = float(opt("ecart") or 0.07)  # (Hadès v6: less, « l'écart entre le bras et la cape … pourrait être moins prononcé »)
+# its outside this far off the body (0.022 K thick, laid inward)
 ROWS, COLS = 56, 112
 FOLDS = 5
 
@@ -106,6 +108,7 @@ OUT, LIN = 440, 448
 CLASP = W - 64
 EP = opt("epaulieres")  # Hadès v5: the pauldrons (above z, beyond |x|) left out, laid over it: it falls from under them, not over their tips
 pad = (VO[:, 2] > float(EP.split(",")[0])) & (np.abs(VO[:, 0]) > float(EP.split(",")[1])) if EP else np.zeros(len(VO), bool)
+if opt("main_gauche"): fore = fore & (VO[:, 0] < 0)  # Hadès v6: the left forearm kept in (narrower, its hand came out past its edge); only the bident's held forward out
 P = VO[~hair & (VO[:, 2] < NECK) & ~fore & ~pad]  # (Hadès: both forearms left out, the left hanging one no longer flaring it into a bell)
 pth = np.degrees(np.arctan2(P[:, 0], P[:, 1] - CY)); pr = np.hypot(P[:, 0], P[:, 1] - CY)
 TH = np.arange(-140, 141, 2.0); ZB = np.arange(0.0, NECK + 0.05, 0.05)
@@ -135,7 +138,8 @@ if COL: cut = np.where(np.abs(TH) <= 100, np.maximum(cut, float(COL)), cut)
 CH = float(opt("chute") or 0)  # Hadès v5: its top edge sloping down over the shoulders' sides (0 flat): it leaves them sooner
 cut = cut - CH * np.clip((np.abs(TH) - 40) / 50, 0, 1) ** 2
 print("hair locks in its way", int(hit.sum()), "of", len(H_), flush=True)
-SLOPE = 0.12  # its flare, outward per unit down
+SLOPE = float(opt("evase") or 0.12)  # (Hadès v6: less, « un peu moins large de dos »)
+# its flare, outward per unit down
 SH = float(opt("sh") or 0.35)  # the shoulders: its top this far down follows the body, below it falls straight (Hadès v5, the user: « Les épaules sont trop marquées sur le côté, la cape doit tomber avant »: less)
 
 
@@ -292,7 +296,7 @@ def clasp(x, y, z, tilt):  # a gold disc with a boss, lying on the shoulder
 
 # where the yoke's front edge rests on each shoulder
 clasps = []
-for sgn in (-1, 1):
+for sgn in (() if opt("sans_fermoirs") else (-1, 1)):  # (Hadès v6: none, under his pauldrons only their gold specks showed)
     c = 1 if sgn < 0 else COLS - 1  # at its front corners, on the shoulders' front
     x, y, z = grid[1, c]
     clasps.append(clasp(x, y - 0.007 * K, z + 0.014 * K, (-0.55, sgn * 0.25, 0)))
