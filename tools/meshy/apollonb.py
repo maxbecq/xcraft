@@ -42,11 +42,15 @@ ed = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", ed)
 deg = np.bincount(ed.ravel(), minlength=len(co)).astype(np.float64)
 zb = co[:, 2]
 wk = np.clip(np.minimum(zb - 1.33, 1.85 - zb) / 0.06, 0, 1) * (np.abs(co[:, 0]) < 0.5)
+# Moved along the surface's normal only (v8 moved them freely: the cloth slid under its paint, the key smeared and
+# pale streaks rose over it, « c'est même pire qu'avant »): the bumps flattened, every point kept its place on the cloth.
+nrm = np.empty(len(co) * 3); me.vertices.foreach_get("normal", nrm); nrm = nrm.reshape(-1, 3)
 for _ in range(14):
     for lam in (0.5, -0.53):
         acc = np.zeros_like(co)
         np.add.at(acc, ed[:, 0], co[ed[:, 1]]); np.add.at(acc, ed[:, 1], co[ed[:, 0]])
-        co = co + (lam * wk)[:, None] * (acc / np.maximum(deg, 1)[:, None] - co)
+        dl = acc / np.maximum(deg, 1)[:, None] - co
+        co = co + (lam * wk * np.einsum("ij,ij->i", dl, nrm))[:, None] * nrm
 me.vertices.foreach_set("co", co.ravel()); me.update()
 print("hem relief smoothed on", int((wk > 0).sum()), "vertices", flush=True)
 

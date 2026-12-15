@@ -35,6 +35,9 @@ def piece(name):
     return o
 
 
+def smooth_(t, a, b): x = np.clip((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
+
+
 def place(o, M):
     o.data.transform(M); o.data.update()
 
@@ -85,10 +88,27 @@ A_ = np.array([v.co[:] for v in arc.data.vertices])
 g_ = A_[np.abs(A_[:, 2] - zc) < 0.05].mean(0)
 # his fist at rest (apollonb-pose.py): the grip it closed round, written beside the body
 gj = os.path.splitext(src.replace("-cape", ""))[0] + ".json"
+gax = None
 if os.path.exists(gj):
-    fist = np.array(json.load(open(gj))["grip"])
+    gd = json.load(open(gj)); fist = np.array(gd["grip"])
     print("grip from the pose", np.round(fist, 3).tolist(), flush=True)
-place(arc, Matrix.Translation(Vector((fist[0] - g_[0], fist[1] - g_[1], fist[2] - g_[2]))))
+    if "radius" in gd:
+        # the grip thickened to the fist's hole (the fingers closed round a rod of that radius; the game's bow is
+        # thinner there), over the dark leather's length, eased into the limbs
+        gax = Vector(gd["axis"]); rad = 0.92 * gd["radius"]
+        A_ = np.array([v.co[:] for v in arc.data.vertices]); dz = A_[:, 2] - g_[2]
+        ctr = A_[np.abs(dz) < 0.02].mean(0)
+        k = 1 - smooth_(np.abs(dz), 0.1, 0.17)
+        rxy = np.linalg.norm(A_[:, :2] - ctr[:2], axis=1)
+        half = np.maximum(np.ptp(A_[np.abs(dz) < 0.02][:, :2], 0).max() / 2, 1e-3)
+        sc = 1 + k * (rad / half - 1)
+        A_[:, :2] = ctr[:2] + (A_[:, :2] - ctr[:2]) * sc[:, None]
+        for v, p in zip(arc.data.vertices, A_): v.co = p
+        arc.data.update()
+        print("bow grip thickened from", round(half, 3), "to", round(rad, 3), flush=True)
+place(arc, Matrix.Translation(Vector((-g_[0], -g_[1], -g_[2]))))
+if gax is not None: place(arc, Vector((0, 0, 1)).rotation_difference(gax).to_matrix().to_4x4())  # (along the fist's rod)
+place(arc, Matrix.Translation(Vector(fist.tolist())))
 
 # The quiver: on his back over the cape, its top over his left shoulder
 car = piece("carquois")

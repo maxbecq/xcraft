@@ -3,11 +3,13 @@ une posture de repos plus naturelle »): Meshy's A pose bent, no rig, by turning
 read off the mesh (apollonb.py's marks `_arm`, `_fore`, and the hands beyond them), each turn blended over a few cm
 round its joint so the skin bends instead of tearing:
 - both arms lowered at the shoulder, from about 32 degrees off his side to ARM_DOWN;
-- the right forearm raised forward at the elbow (ELBOW_R) as board B holds it, the fist before his hip, thumb up;
-- its fingers curled round a vertical grip in the palm (a bend about an axis at the grip, their length laid round it),
-  the thumb left over them;
+- the right hand first closed in the A pose, Seth's way (sethouas-grip.mjs): a rod across the palm, the four fingers
+  rolled round it past the knuckles, the thumb turned at its base and middle joint round it the other way, its pad on
+  the bow and its tip meeting the fingertips (the pinch);
+- the right forearm raised forward at the elbow (ELBOW_R) as board B holds it, then turned about its length until the
+  rod stands upright, thumb on top;
 - the left elbow a little bent (ELBOW_L), the hand open by his thigh.
-Writes out.glb and out.json: the grip's middle and its axis, where apollonb-assemble.py puts the bow.
+Writes out.glb and out.json: the grip's middle, its axis and the rod's radius, where apollonb-assemble.py puts the bow.
 Usage: Blender -b --factory-startup -P apollonb-pose.py -- in.glb out.glb"""
 import sys, json, math, bpy, numpy as np
 
@@ -61,12 +63,86 @@ for side, s in (("right", -1), ("left", 1)):
     E = S + d * 0.42 * L; Wr = S + d * 0.72 * L  # elbow and wrist along it (the bracer starts at 0.5)
     print(side, "shoulder", np.round(S, 3).tolist(), "tip", np.round(tip, 3).tolist(), "length", round(L, 3),
           "off vertical", round(math.degrees(math.acos(-d[2])), 1), flush=True)
+    track = np.zeros((0, 3))
+    if s < 0:
+        # 0. the fist, closed in the A pose, before the arm moves (the user on v8, 15/12: « il faut que l'arc soit dans
+        # la paume, les quatre doigts repliés, le pouce en pince en opposition. S'inspirer d'Odin ou de Seth »), Seth's
+        # way (sethouas-grip.mjs). The hand's frame: dh its length (the bracer's end, the wrist, to the fingertips), Nh
+        # its palm's side (toward his thigh), Wh across it toward the thumb. A rod across the palm along Wh, before the
+        # knuckles: the four fingers past them rolled round it by their length (their backs outside), the thumb rolled
+        # round it the other way, by the wrist's side, its pad onto the fingertips over the index: the pinch.
+        Bc = P[BR].mean(0); dh = (tip - Bc) / np.linalg.norm(tip - Bc)
+        W0 = Bc + dh * np.percentile((P[BR] - Bc) @ dh, 99)
+        Hm = ((P - W0) @ dh > -0.02) & (np.linalg.norm(P - W0, axis=1) < 0.45)
+        hp = P[Hm]
+        Nh = np.linalg.eigh(np.cov((hp - hp.mean(0)).T))[1][:, 0]
+        Nh = Nh - dh * (Nh @ dh); Nh /= np.linalg.norm(Nh)
+        if Nh[0] * -s < 0: Nh = -Nh  # (the palm toward his thigh)
+        Wh = np.cross(dh, Nh)
+        t_, w_, n_ = (hp - W0) @ dh, (hp - W0) @ Wh, (hp - W0) @ Nh
+        HLh = float(t_.max()); KN = 0.52 * HLh  # the knuckles (Meshy's fingers part there)
+        near = t_ < 0.62 * HLh
+        if np.percentile(w_[near], 99.5) < -np.percentile(w_[near], 0.5): Wh, w_ = -Wh, -w_  # (the thumb on +Wh)
+        edge = float(np.percentile(w_[t_ > 0.75 * HLh], 98))  # the index's outer side
+        mw = smooth(w_, edge - 0.015, edge + 0.01) * near * smooth(t_, 0.03, 0.07)  # the thumb (not the wrist's edge)
+        fing = (t_ > KN) & (mw < 0.5)
+        RM = float((t_[fing].max() - KN) / (1.35 * math.pi))  # the fingers round a turn and a third
+        n_pf = float(np.percentile(n_[(t_ > 0.3 * KN) & (t_ < KN) & (w_ < edge)], 95))  # the palm's face
+        n_c = n_pf + RM
+        C3 = W0 + dh * KN + Nh * n_c  # the rod's middle line, along Wh through it
+        def at(phi, r): return C3 + np.outer(r * -np.cos(phi), Nh) + np.outer(r * np.sin(phi), dh)
+        new = hp.copy()
+        r = np.maximum(n_c - n_[fing], 0.6 * RM); th = (t_[fing] - KN) / RM
+        new[fing] = at(th, r) + np.outer(w_[fing], Wh)
+        # the thumb: its base where it leaves the palm's edge, its length from there; rolled the other way round the
+        # rod (by the wrist's side, then the far side), its radius from where it starts down to just over the curled
+        # fingertips, drawn over the index's end
+        thb = mw > 0.5
+        B = hp[thb & (w_ < edge + 0.02)].mean(0); Tt = hp[thb][np.argmax(w_[thb])]
+        A0 = (Tt - B) / np.linalg.norm(Tt - B)
+        sl = (hp - B) @ A0; Lt = float(sl[thb].max())
+        e1 = Nh - A0 * (Nh @ A0); e1 /= np.linalg.norm(e1); e2 = np.cross(A0, e1)
+        rel = B - C3; phiB = math.atan2(rel @ dh, -(rel @ Nh)); rB = math.hypot(rel @ dh, rel @ Nh)
+        c1 = (hp - B - np.outer(sl, A0)) @ e1; c2 = (hp - B - np.outer(sl, A0)) @ e2
+        TH_HALF = float(np.percentile(np.abs(c1[thb & (sl > 0.3 * Lt)]), 90))  # the thumb's half thickness
+        r_end = 0.92 * RM + TH_HALF  # its pad on the bow's grip
+        wB = float((B - W0) @ Wh); w_end = edge + 0.3 * TH_HALF  # just over the index
+        sm_ = np.clip(sl / Lt, 0, 1)
+        rr = rB + (r_end - rB) * smooth(sm_, 0.0, 0.55)
+        # round by its own length (not stretched): its tip then meets the fingertips from the other side
+        ds = Lt / 200; ss = np.arange(201) * ds
+        ph_tab = phiB - np.r_[0, np.cumsum(ds / (rB + (r_end - rB) * smooth(ss[1:] / Lt, 0.0, 0.55)))]
+        PHI_END = float(ph_tab[-1])
+        phi = np.interp(np.clip(sl, 0, Lt), ss, ph_tab)
+        # bent as a thumb bends, not remapped point by point (that tore its skin into flaps): turned whole at its base
+        # toward the curve's middle, then its end half turned at its middle joint toward the curve's end
+        def Q(x):
+            ph = float(np.interp(x, ss, ph_tab)); r_ = rB + (r_end - rB) * smooth(x / Lt, 0.0, 0.55)
+            return C3 + (-math.cos(ph) * Nh + math.sin(ph) * dh) * r_ + Wh * (wB + (w_end - wB) * x / Lt)
+        def turn(P_, c, a, b, w):
+            k = np.cross(a, b); sn = np.linalg.norm(k)
+            if sn < 1e-9: return P_
+            return rot(P_, c, k, np.full(len(P_), math.atan2(sn, a @ b)), w)
+        J1 = B; J2 = B + A0 * 0.5 * Lt
+        w1 = mw * smooth(sl, -0.005, 0.03); w2 = mw * smooth(sl, 0.42 * Lt, 0.58 * Lt)
+        d1 = (Q(0.5 * Lt) - J1); d1 /= np.linalg.norm(d1)
+        th1 = turn(new, J1, A0, d1, w1)
+        J2n = turn(J2[None], J1, A0, d1, np.ones(1))[0]
+        d2 = Q(Lt) - J2n; d2 /= np.linalg.norm(d2)
+        new = turn(th1, J2n, d1, d2, w2)
+        bw = w1[:, None]
+        P[np.flatnonzero(Hm)] = new
+        track = np.array([C3, C3 + Wh, C3 + dh])
+        print("fist: knuckles", round(KN, 3), "of", round(HLh, 3), "rod radius", round(RM, 3), "thumb", int(thb.sum()),
+              "long", round(Lt, 3), "from", round(math.degrees(phiB), 1), "to", round(math.degrees(PHI_END), 1),
+              "radius", round(rB, 3), "to", round(r_end, 3), "thick", round(TH_HALF, 3), flush=True)
     # 1. lowered at the shoulder
     target = np.array([s * math.sin(math.radians(ARM_DOWN)), 0.0, -math.cos(math.radians(ARM_DOWN))])
     kax = np.cross(d, target); ang = math.asin(min(1.0, np.linalg.norm(kax)))
     t = (P - S) @ d
     w = smooth(t, -0.06, 0.12)
     P = rot(P, S, kax, np.full(len(P), ang), w)
+    if len(track): track = rot(track, S, kax, np.full(3, ang), np.ones(3))
     E = rot(E[None], S, kax, np.array([ang]), np.array([1.0]))[0]
     Wr = rot(Wr[None], S, kax, np.array([ang]), np.array([1.0]))[0]
     tip = rot(tip[None], S, kax, np.array([ang]), np.array([1.0]))[0]
@@ -77,69 +153,21 @@ for side, s in (("right", -1), ("left", 1)):
     t2 = (P - E) @ d
     w2 = smooth(t2, -0.05, 0.06)
     P = rot(P, E, kb, np.full(len(P), bend), w2)
+    if len(track): track = rot(track, E, kb, np.full(3, bend), np.ones(3))
     Wr = rot(Wr[None], E, kb, np.array([bend]), np.array([1.0]))[0]
     tip = rot(tip[None], E, kb, np.array([bend]), np.array([1.0]))[0]
     if s < 0:
-        # 3. the fist: the fingers curled round a vertical grip in the palm. The hand's frame: f its length (wrist to
-        # fingertips, forward now), n its palm's side, v the thumb's side. Meshy's hand had its palm down once the
-        # forearm was raised (its fingers then curled downward, round a level grip): the forearm first turned about
-        # its own length, from the elbow to the wrist, until the palm faces his body (+x), the thumb up.
-        f = (tip - Wr) / np.linalg.norm(tip - Wr)
-        H = (P - Wr) @ f > -0.02
-        HL = float(((P[H] - Wr) @ f).max())
-        palm = P[H & ((P - Wr) @ f < 0.5 * HL)]
-        c_ = palm.mean(0); ev, evec = np.linalg.eigh(np.cov((palm - c_).T))
-        n0 = evec[:, 0]; n0 = n0 - f * (n0 @ f); n0 /= np.linalg.norm(n0)
-        tipsP = P[H & ((P - Wr) @ f > 0.85 * HL)]
-        if ((tipsP - c_) @ n0).mean() < 0: n0 = -n0  # (Meshy's relaxed fingers bend a little toward the palm)
-        want = np.array([1.0, 0.0, 0.0]); want = want - f * (want @ f); want /= np.linalg.norm(want)
-        phi = math.atan2(np.cross(n0, want) @ f, n0 @ want)
-        tw = smooth((P - E) @ f, 0.0, float((Wr - E) @ f))  # (the forearm twists along its length)
-        P = rot(P, Wr, f, np.full(len(P), phi), tw)
-        print("forearm turned", round(math.degrees(phi), 1), "degrees: palm to +x", flush=True)
-        n = want
-        v = np.cross(f, n)
-        if v[2] < 0: v = -v
-        # the knuckles: the wrist where the bracer ends (its leather carries `_fore`), the palm 0.55 of the hand from
-        # there (from 0.5 of the whole length they bent the palm too, and the back of the hand swept a wide arc ahead)
-        wa = float(np.percentile(((P[BR] - Wr) @ f)[((P[BR] - Wr) @ f) > -0.3], 99)) if BR.any() else 0.0
-        hl = HL - wa
-        K = Wr + f * (wa + 0.55 * hl)
-        hp = P[H]
-        p_ = (hp - K) @ n; q_ = (hp - K) @ v; a_ = (hp - K) @ f
-        # the thumb: of the hand's top and bottom edges past the knuckles, the one reaching less far (the palm's side
-        # read off its PCA came out wrong: the thumb down, the palm turned out, the index taken for the thumb)
-        fin = a_ > -0.03
-        top_, bot_ = fin & (q_ > np.percentile(q_[fin], 85)), fin & (q_ < np.percentile(q_[fin], 15))
-        if a_[bot_].max() < a_[top_].max():  # the thumb below: the hand turned a half turn more about its length
-            P = rot(P, Wr, f, np.full(len(P), math.pi), tw)
-            hp = P[H]
-            p_ = (hp - K) @ n; q_ = (hp - K) @ v; a_ = (hp - K) @ f
-            print("hand turned a half turn more: thumb up", flush=True)
-        mid_p = np.median(p_[(a_ > 0) & (a_ < 0.04)]) if ((a_ > 0) & (a_ < 0.04)).any() else 0.0
-        R = 0.05  # the bow's grip (0.035 across its half) and a finger's half thickness
-        fin = a_ > 0
-        thumb = fin & (q_ > np.percentile(q_[fin], 85)) & (a_ < 0.07)  # (its top edge near the knuckles: the thumb, left lying over the fist; further out on that edge, the index, curled)
-        cur = fin & ~thumb
-        pp = np.clip(p_ - mid_p, -0.025, 0.025)  # (the hand leans a little: its fingers lay at several depths, the
-        # furthest swept round wide and stood out past the grip; each brought to a finger's thickness about the tube)
-        th = np.minimum(a_ / R, 1.15 * math.pi)  # (no further round than the palm)
-        # bent about the vertical line at K + n (mid_p + R): radius R - pp from it
-        newp = (mid_p + R) - (R - pp) * np.cos(th)
-        newa = (R - pp) * np.sin(th)
-        hp2 = hp.copy()
-        hp2[cur] = (K + np.outer(newp[cur], n) + np.outer(q_[cur], v) + np.outer(newa[cur], f))
-        # (a few stray points of the lower fingers, outside the clamp, still stood out ahead of the fist as a spike:
-        # nothing but the thumb past the tube's front)
-        ah = (hp2 - K) @ f
-        over = ~thumb & (ah > R + 0.02)
-        hp2[over] -= np.outer(ah[over] - (R + 0.02), f)
-        print("curl moved", round(float(np.linalg.norm(hp2 - hp, axis=1).max()), 3), "pulled in", int(over.sum()), flush=True)
-        P[np.flatnonzero(H)] = hp2
-        G = K + n * (mid_p + R)
-        out = {"grip": G.tolist(), "axis": v.tolist(), "forward": f.tolist()}
-        print("curl", int(cur.sum()), "of", len(hp), "a", np.round([a_.min(), a_.max()], 3).tolist(), "p", np.round([p_.min(), p_.max(), mid_p], 3).tolist(), "q", np.round([q_.min(), q_.max()], 3).tolist(), "f", np.round(f, 2).tolist(), "v", np.round(v, 2).tolist(), flush=True)
-        print("fist: wrist at", round(wa, 3), "hand", round(HL, 3), "grip radius", round(R, 3), "grip at", np.round(G, 3).tolist(), flush=True)
+        # 3. the forearm turned about its length (from the elbow to the wrist) until the rod stands upright, the
+        # thumb on top: the bow held upright at rest
+        f = (Wr - E) / np.linalg.norm(Wr - E)
+        Wd = track[1] - track[0]; Wp = Wd - f * (Wd @ f); zp = np.array([0, 0, 1.0]) - f * f[2]
+        phi_t = math.atan2(np.cross(Wp, zp) @ f, Wp @ zp)
+        tw = smooth((P - E) @ f, 0.0, float((Wr - E) @ f))
+        P = rot(P, Wr, f, np.full(len(P), phi_t), tw)
+        track = rot(track, Wr, f, np.full(3, phi_t), np.ones(3))
+        ax_ = (track[1] - track[0]) / np.linalg.norm(track[1] - track[0])
+        out = {"grip": track[0].tolist(), "axis": ax_.tolist(), "forward": ((track[2] - track[0])).tolist(), "radius": RM}
+        print("forearm turned", round(math.degrees(phi_t), 1), "rod", np.round(ax_, 3).tolist(), "grip", np.round(track[0], 3).tolist(), flush=True)
     V[A] = P
 
 me.vertices.foreach_set("co", V.ravel()); me.update()
