@@ -77,6 +77,24 @@ for _ in range(40):
     th_v = np.arctan2(co[:, 0], -co[:, 1]); rv = np.hypot(co[:, 0], co[:, 1]); ai = (th_v + np.pi) / (2 * np.pi) * NA - 0.5
     r_fit = np.interp(ai, idx, r0, period=NA) + np.interp(ai, idx, slope, period=NA) * (co[:, 2] - zm)
     co[:, :2] *= (1 + wgt * (r_fit / np.maximum(rv, 1e-6) - 1))[:, None]
+# His thighs' outer sides slimmed (the user on v9d, 16/12: « Diminuer le côté des cuisses, qui est exagérément
+# gonflé »): under the skirt, each thigh's outer half drawn in toward its middle line, most at mid thigh, easing out
+# toward the knee, and on up under the skirt (its own cloth left as it is)
+SLIM = 0.45
+zt = np.arange(0.96, 1.48, 0.02)
+for sd in (-1, 1):
+    cx = []
+    for z in zt:
+        q = co[(np.abs(co[:, 2] - z) < 0.03) & (co[:, 0] * sd > 0) & (np.abs(co[:, 0]) < 0.5), 0] * sd
+        cx.append(0.5 * (np.percentile(q, 5) + np.percentile(q, 95)) if len(q) > 8 else np.nan)
+    cx = np.array(cx); ok_c = ~np.isnan(cx); cx = np.interp(zt, zt[ok_c], cx[ok_c])
+    c_at = np.interp(co[:, 2], zt, cx)
+    off = co[:, 0] * sd - c_at
+    wz = np.clip((co[:, 2] - 1.0) / 0.1, 0, 1) * np.clip((1.52 - co[:, 2]) / 0.05, 0, 1)
+    sel = (co[:, 0] * sd > 0) & (off > 0) & (np.abs(co[:, 0]) < 0.5)
+    sel &= (co[:, 2] < 1.38) | (np.hypot(co[:, 0], co[:, 1]) < r_fit - 0.06)  # (up under the skirt: his thigh, not its cloth)
+    co[sel, 0] = sd * (c_at[sel] + off[sel] * (1 - SLIM * wz[sel]))
+    print("thigh", sd, "slimmed", int((sel & (wz > 0)).sum()), "vertices, middle", np.round(cx[::5], 3).tolist(), flush=True)
 me.vertices.foreach_set("co", co.ravel()); me.update()
 print("hem band rebuilt from the cloth above:", int(outer.sum()), "vertices, rays", int(okf.sum()), "of", NA, flush=True)
 
@@ -405,7 +423,21 @@ for i_ in range(CH):
 up_c = np.repeat(np.repeat(cc, 4, 0), 4, 1)
 up_ = np.clip((Zr_t - (MARGIN + bh + 0.004)) / 0.025, 0, 1)[..., None]  # (the cloth from just over the upper rule)
 px2[..., :3] = px2[..., :3] * (1 - up_) + up_c * up_
-em2 = np.zeros((HI, WI, 4), np.float32); em2[..., 3] = 1; em2[kv_t > 0.5, :3] = np.array([1.0, 0.72, 0.25]) * 0.9
+# The key painted bright, with its halo (the user on v9d, 16/12: « Rendre le jaune plus brillant, avec halo. Faire une
+# belle peinture : rappel : on se repose davantage sur la peinture que sur le rendu 3D des matériaux. »): its lines a
+# hot pale yellow at their hearts going to gold at their edges, an orange glow painted over the red round them
+def sblur(a, rx, ry):  # box blur, wrapping round him (the strip's ends meet at his back)
+    c = np.cumsum(np.concatenate([a[:, -rx - 1:], a, a[:, :rx]], 1), 1); a = (c[:, 2 * rx + 1:] - c[:, :-2 * rx - 1]) / (2 * rx + 1)
+    c = np.cumsum(np.pad(a, ((ry + 1, ry), (0, 0)), mode="edge"), 0); return (c[2 * ry + 1:] - c[:-2 * ry - 1]) / (2 * ry + 1)
+halo = np.clip(sblur(sblur(kv_t, 14, 24), 14, 24) * 2.0, 0, 1) * (1 - kv_t)
+core = np.clip((sblur(kv_t, 4, 7) - 0.8) / 0.2, 0, 1) * kv_t
+line_c = np.array([1.0, 0.7, 0.08]) * (1 - core[..., None]) + np.array([1.0, 0.9, 0.35]) * core[..., None]
+hal_c = np.array([1.0, 0.42, 0.04])
+px2[..., :3] = px2[..., :3] * (1 - 0.85 * halo[..., None]) + hal_c * (0.85 * halo[..., None])
+px2[..., :3] = px2[..., :3] * (1 - kv_t[..., None]) + line_c * kv_t[..., None]
+em2 = np.zeros((HI, WI, 4), np.float32); em2[..., 3] = 1
+em2[..., :3] = np.array([1.0, 0.8, 0.35])[None, None] * kv_t[..., None] + hal_c * (0.35 * halo[..., None])
+print("key painted bright: halo over", int((halo > 0.1).sum()), "texels", flush=True)
 img2 = bpy.data.images.new("apollon_cle", WI, HI); img2.pixels.foreach_set(px2.ravel()); img2.pack()
 ei2 = bpy.data.images.new("apollon_cle_lueurs", WI, HI); ei2.pixels.foreach_set(em2.ravel()); ei2.pack()
 for n in mat2.node_tree.nodes:

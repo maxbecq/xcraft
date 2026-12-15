@@ -13,7 +13,7 @@ fists: « Il ne ressemble pas au poing d'Odin. Reprend le. »), the mould godfis
 The new vertices take the marks (`_arm`, `_fore`, ...) and vertex-group weights of the old hand's nearest vertex, so
 godrig.ts procRig and skinned rigs move them as before; the fist has a material of its own, "poing".
 Usage: Blender -b --factory-startup -P godfist.py -- in.glb out.glb --side=right --elbow=x,y,z --wrist=x,y,z
-         --axis=x,y,z --radius=r [--hand=L] [--object=name] [--colour=r,g,b] [--mould=godfist-odin.glb]
+         --axis=x,y,z --radius=r [--hand=L] [--object=name] [--colour=r,g,b] [--mould=godfist-odin.glb] [--keep=mark]
   Blender coordinates (z up, the god facing -y, his right at -x). --wrist: where his sleeve or bracer ends; --axis:
   the shaft's way toward the thumb's end; --hand: his open hand's length (default 0.108 of his height). Writes out.json
   beside out.glb: the grip's middle (where the shaft goes), the shaft's axis, the fingers' way, the scale."""
@@ -119,6 +119,10 @@ gone |= (along > -0.2 * L) & (along <= 0) & (radial > 1.15 * RW) & (radial < 0.5
 arm = next((a for a in me.attributes if a.name.lower() == "_arm" and a.domain == "POINT"), None)
 if arm:  # (marked arms: nothing else goes, the skirt or the torso near the fist)
     av = np.empty(len(me.vertices), np.float32); arm.data.foreach_get("value", av); gone &= av > 0.5
+if "keep" in opt:  # (--keep=_FORE: a mark never cut, the bracer or sleeve whole with its rim; the fist comes out of it)
+    kp = next((a for a in me.attributes if a.name.lower() == opt["keep"].lower() and a.domain == "POINT"), None)
+    if kp:
+        kv_ = np.empty(len(me.vertices), np.float32); kp.data.foreach_get("value", kv_); gone &= kv_ <= 0.5
 hand_idx = np.flatnonzero(gone)
 kd = KDTree(len(hand_idx))
 for j, i in enumerate(hand_idx): kd.insert(Vector(VW[i]), j)

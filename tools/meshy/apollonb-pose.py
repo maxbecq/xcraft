@@ -187,7 +187,7 @@ for side, s in (("right", -1), ("left", 1)):
         f = (Wr - E) / np.linalg.norm(Wr - E)
         Wb = E + f * float(np.percentile((P[BR] - E) @ f, 99))
         hand = float((tip - Wb) @ f)
-        Wb = Wb - f * 0.05  # (the fist's cuff into the bracer: seen from above, no gap between them)
+        Wb = Wb - f * 0.045  # (the fist's cuff inside the bracer, kept whole: godfist.py --keep=_FORE)
         out = {"elbow": E.tolist(), "wrist": Wb.tolist(), "hand": hand, "radius": 0.03}
         print("godfist marks", {k: np.round(v, 3).tolist() for k, v in out.items()}, flush=True)
     if s < 0 and not GODFIST:
