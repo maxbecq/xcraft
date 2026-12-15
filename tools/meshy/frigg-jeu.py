@@ -61,6 +61,24 @@ for vv, a in ((arm, aa), (fore, fa), (robe, ra)):
 me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", cape.astype(np.float32))
 print("cape", int(cape.sum()), "sommets ; bras", int((arm > 0.5).sum()), "avant-bras", int((fore > 0.5).sum()), "robe", int((robe > 0.5).sum()), flush=True)
 
+# --- l'avant-bras gauche détaché de la hanche (16/12, « un bout de la manche … s'étire lorsque le bras va vers
+# l'avant ») : les faces à cheval entre bras (1) et corps (0) sous le coude, coupées du reste et données au bras
+import bmesh
+bm = bmesh.new(); bm.from_mesh(me)
+fl = bm.verts.layers.float; la, lf, lr = (next(fl[k] for k in fl.keys() if k.lower() == n) for n in ("_arm", "_fore", "_robe"))
+ZC = float(opt.get("coude", 2.44))  # sous le coude gauche (2,384 en jeu / 0,9 ≈ 2,65), au-dessus de la hanche
+pont = [f for f in bm.faces if len({v[la] > 0.5 for v in f.verts}) == 2
+        and all(v.co.x > 0.22 and v.co.z < ZC for v in f.verts)]
+neuf = [g for g in bmesh.ops.split(bm, geom=pont, use_only_faces=True)["geom"] if isinstance(g, bmesh.types.BMFace)]
+fo = [max(v[lf] for v in f.verts if v[la] > 0.5) for f in neuf]
+for f, k in zip(neuf, fo):
+    for v in f.verts:
+        v[la], v[lf], v[lr] = 1.0, k, 0.0
+print("pont bras gauche-hanche :", len(pont), "faces détachées", flush=True)
+bm.to_mesh(me); bm.free()
+V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3); V = V @ Mw[:3, :3].T + Mw[:3, 3]
+arm, _ = mark("_arm"); cape, _ = mark("_cape"); cape = cape > 0.5
+
 # --- mesures (avant l'échelle, puis passées au jeu : (x, z, -y) × K)
 g = lambda p: [round(float(p[0]) * K, 3), round(float(p[2]) * K, 3), round(float(-p[1]) * K, 3)]
 ab = arm > 0.5

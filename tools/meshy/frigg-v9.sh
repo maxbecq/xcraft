@@ -39,4 +39,5 @@ grep -E "bend|shaft_out" $V/poing.json
 #   frigg-v14-jonction.py poing-d.glb poing-j.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 0.025 --al=-0.022 --kf=1.02
 #   FUT_R=0.0285 frigg-v9-baton.py placer poing-j.glb poing-d.json baton.glb frigg-v14.glb
 # En jeu (16/12, « OK pour Frigg. Fais l'animation de marche. ») : marques et taille du jeu, sans toucher forme ni peinture
-#   frigg-jeu.py frigg-v14.glb public/models/frigg-meshy.glb poing-d.json --echelle=0.9   (puis godrig.ts RIGS.frigg)
+#   frigg-jeu.py frigg-v14.glb public/models/frigg-meshy.glb poing-d.json --echelle=0.9   (puis godrig.ts RIGS.frigg) ;
+#   marche v2 : le même appel détache aussi l'avant-bras gauche de la hanche (`--coude`, 2,44 par défaut)
