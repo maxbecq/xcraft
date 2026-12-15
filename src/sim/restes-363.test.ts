@@ -20,5 +20,8 @@ describe('point 363', () => {
     expect(said).toContain('Silence des ions : impossible ici.');
     expect(said).not.toContain('Foudre puissante : rien à viser ici.');
     expect(odin.mana).toBe(1 << 30);
+    // The next refusal for want of a target, away from the Silence, says that again.
+    expect(w.castAt(odin, 'foudre', 80 * FP, 20 * FP)).toBe(false);
+    expect(w.castHushed).toBe(false);
   });
 });

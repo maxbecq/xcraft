@@ -1308,7 +1308,7 @@ export class World {
         const namedAlly = o.ability === 'peauderoc' && o.target !== undefined;
         const ally = namedAlly ? this.rockSkinTarget(e.owner, o.target!) : undefined;
         if (namedAlly && (!ally || this.hushed(e, ab, o.ability, ally.x, ally.y))) {
-          this.say(e.owner, `${ab.name} : rien à viser ici.`);
+          this.say(e.owner, ally ? 'Silence des ions : impossible ici.' : `${ab.name} : rien à viser ici.`);
           return this.setOrder(e, null);
         }
         const [x, y] = ally ? [ally.x, ally.y] : [o.x, o.y];

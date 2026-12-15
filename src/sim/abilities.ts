@@ -416,9 +416,12 @@ function teleportPlan(this: World, e: Entity, name: 'teleportgaia' | 'teleportgr
   const [xBeside, yBeside] = solo ? [mid(b.x, mx), mid(b.y + side * (half + e.radius + FP / 2), my)] : [b.x, b.y + half + FP];
   const arrivals = group.map((unit) => ({ unit, position: this.placement(unit, xBeside, yBeside) }));
   if (arrivals.length && arrivals.every(({ position }) => !this.hushed(e, ab, name, ...position))) return arrivals;
+  // For castAt's message: refused for an arrival inside a Silence des ions, not for want of a place.
+  if (arrivals.length) this.castHushed = true;
 }
 
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
+  this.castHushed = false;
   // Sheltered in a shelter fallen as this tick's commands began (point 349): nothing, let out since or not.
   if (this.stranded.has(e.id)) return false;
   let made: number | undefined; // the Double énergétique's copy, for its cast's effect (render)
@@ -428,7 +431,6 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     [...this.entities.values()]
       .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-  this.castHushed = false;
   if (e.illusion) return false;
   if (this.hushedAim(e, name, x, y)) return (this.castHushed = true), false;
   // Check the resolved recipient or landing position before applying the effect.
