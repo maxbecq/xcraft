@@ -61,7 +61,9 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
     const k = e.order?.kind;
     const paused = e.paused && e.queue.length > 0;
     const state = busy ? 'busy' : paused && !k ? 'paused' : k === 'attack' || k === 'attackMove' || k === 'cast' || e.cooldown > 0 ? 'fight' : !k && !e.queue.length ? 'idle' : 'move';
-    const label = busy ? w.busyWith(e) : state === 'fight' ? 'combat' : state === 'idle' ? 'inactif' : paused ? 'en pause' : '';
+    // Its next waits for room in the supply (commands.ts mayResume): « logistique », not « en pause ».
+    const supply = paused && e.stalled && !w.roomFor(player, e.queue[0]);
+    const label = busy ? w.busyWith(e) : state === 'fight' ? 'combat' : state === 'idle' ? 'inactif' : supply ? 'logistique' : paused ? 'en pause' : '';
     const spells = w.abilitiesFor(e).filter((ab) => ab !== 'autosoin').map((ab) => {
       const a = ABILITIES[ab];
       const ready = w.canUseAbilities(e, ab) && !w.hushed(e, spell(ab, e.lvl), ab) && w.ready(e, ab) && !w.needs(player, a.research) && (!a.ultimate || w.ultimateReady(player, a.ultimate));

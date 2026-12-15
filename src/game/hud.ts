@@ -591,6 +591,22 @@ export class Hud {
   private shownTick = -1;
   /** The selection's ids, joined once a frame for all that depends on it. */
   selKey = '';
+  /** The selection last picked had a building of ours in it. */
+  private pickedBuilding = false;
+
+  /**
+   * A new selection opens on its base commands, never on a sub-menu left open by a building (Unités, Recherches, a socle's
+   * weapons, Matérialiser's or Construire's list), even when the same building is picked again (point 366, Discord 14/12).
+   * A worker's open tree is not a building's: it stays as it was.
+   */
+  toBase(): void {
+    this.subMenu = null;
+    this.weaponMenu = null;
+    const building = this.input.own().some((e) => e.def.kind === 'building');
+    if ((building || this.pickedBuilding) && !this.placing) this.buildMenu = false;
+    this.pickedBuilding = building;
+  }
+
   /** What the selection panel last showed (tick, selection, active kind). */
   panelKey = '';
 
@@ -600,6 +616,7 @@ export class Hud {
     const sel = [...this.input.selected].join();
     const picked = sel !== this.selKey;
     this.selKey = sel;
+    if (picked) this.toBase();
     // A spectator's bar follows the side picked, at once (a paused replay has no tick to wait for).
     if (fresh || (picked && this.spectator)) {
       updateBar(this);

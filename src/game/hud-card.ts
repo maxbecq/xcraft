@@ -270,7 +270,8 @@ export function buttonsFor(h: Hud): Button[] {
     const summoning = units.find((u) => u.queue.length);
     if (summoning) list.push({ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [summoning.id] }) });
     // A god's summoning paused by a move or an attack: taken up again at once, where it stands (balance designer, 2026-11-28).
-    const paused = units.filter((u) => u.paused && u.queue.length);
+    // Not one waiting for room in the supply: Reprise would only repeat the message (point 365).
+    const paused = units.filter((u) => u.paused && u.queue.length && !(u.stalled && !h.world.roomFor(u.owner, u.queue[0])));
     if (paused.length) list.push({ label: 'Reprise de la production', key: 'Z', action: () => cmd({ kind: 'resume', ids: paused.map((u) => u.id) }) });
     const move = list.find((b) => b.cmd === 'bouger');
     if (move && list.some((b) => b !== move && b.key === 'M')) move.key = '';
