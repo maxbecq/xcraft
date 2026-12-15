@@ -4,7 +4,7 @@ the crook in his right fist (-x) rising to his left shoulder, the flail in his l
 in front where they cross. The Meshy body has no rig: each arm gets a chain of bones (upper arm, forearm, hand, fingers)
 weighted along the arm's own axis, posed (law of cosines, elbow out), the fingers curled shut, blended on the mesh.
 Usage: Blender -b --factory-startup -P osirispose.py -- osiriscorps-out.glb out.glb [name=value ...]
-The v4 stills (15/12), fists from the Blender Studio pack: wy=-0.34 wz=1.70 lean=3 wx=0.22 dy=0.03 bk=0.04 kn=0.45 flip=1 cut=0.05 ins=0.03 hs=1.25"""
+The v5 stills (15/12), fists from the Blender Studio pack: wy=-0.34 wz=1.70 lean=3 wx=0.16 dy=0.03 bk=0.04 kn=0.45 flip=1 cut=0.05 ins=0.03 hs=1.25 gc=0.22 gf=0.22"""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -94,7 +94,13 @@ def build_fist():
     for o in obs.values(): bpy.data.objects.remove(o)
     verts = np.array(verts)
     wr = verts[:len(BM["hand"].verts)]; wr = wr[wr[:, 0] < 0.08].mean(0)  # the wrist's centre, on the forearm's axis
-    verts[:, 1:] -= wr[1:]; hole = hole - [0, *wr[1:]]
+    verts[:, 1:] -= wr[1:]
+    # the hole: the centre of the circle the four curled fingers wrap round (least squares, in the X-Y plane)
+    nf = len(BM["hand"].verts)
+    q = verts[nf:nf + sum(len(BM[n].verts) for n in names[1:5])][:, :2]
+    Aq = np.column_stack([2 * q, np.ones(len(q))]); cx, cy, cc = np.linalg.lstsq(Aq, (q ** 2).sum(1), rcond=None)[0]
+    best = math.sqrt(cc + cx * cx + cy * cy); hole = np.array([cx, cy, np.median(verts[nf:, 2])])
+    print("fist hole", np.round(hole, 3), "radius", round(best, 3), flush=True)
     return verts, faces, hole
 
 
