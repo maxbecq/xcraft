@@ -58,7 +58,7 @@ Seulement si le poing d'Odin change :
 blender -b --factory-startup -P tools/meshy/godfist_gabarit.py -- odin-v7.glb tools/meshy/godfist-odin.glb
 ```
 
-Le script coupe le poing au poignet, recale la ligne du manche au milieu du poing, cuit la texture sur ses UV, puis range le tout en unités de main.
+Le script coupe le poing au poignet, recale la ligne du manche au milieu du poing, cuit la texture sur ses UV, puis range le tout en unités de main. Il décale aussi le petit doigt vers le dos de la main et le remonte contre l'annulaire, comme l'a demandé l'utilisateur le 15/12 : le manche ne le traverse plus, et une poignée fine ne se voit plus entre les deux doigts.
 
 ## Ce qui est conservé
 

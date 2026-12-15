@@ -143,6 +143,12 @@ G0 = G0 + e1 * best[0] + e2 * best[1]
 B = np.stack([D, N, A], 0)
 P = np.array([body.matrix_world @ v.co for v in me.vertices])
 loc = (P - G0) @ B.T / L
+# the little finger a little toward the back of the hand (the user, 15/12: « Il faut décaler légèrement le petit
+# doigt vers la gauche. La lance le traverse encore. »): the lowest finger moved whole, eased in at the crease above
+# it and toward the wrist, so that it closes over the shaft's edge, and up against the ring finger: no gap
+# between them for a thin grip (Apollon's bow) to show through
+def ease(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+loc += np.outer(ease(-0.17, -0.26, loc[:, 2]) * ease(-0.45, -0.30, loc[:, 0]), [0.025, 0.06, 0.035])
 body.matrix_world.identity()
 me.vertices.foreach_set("co", loc.ravel()); me.update()
 wring = loc[(P - G_skin) @ F < wr + 0.03]  # (the cut ring at the cuff)
