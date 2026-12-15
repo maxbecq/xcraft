@@ -92,19 +92,29 @@ for sd in (-1, 1):
     xs = co[sel, 0] * sd
     co[sel, 0] = sd * (xs - (xs - xr) * 0.85 * wz[sel])
     # Meshy's mesh is coarse there: one long face runs from the thigh's last points straight up to the hem's edge, the
-    # flaring slope itself. The thigh's points joined to the hem's edge are lifted to just under it, on the thigh's
-    # line, so that face lies flat under the skirt
+    # flaring slope itself. The thigh's points joined to the hem's edge are lifted on the thigh's line to 2 cm above
+    # it, into the skirt: that face goes up behind the cloth, the thigh straight up into the skirt (lifted to just under
+    # the hem, on v9g, it lay as a shelf, its corner seen under the hem at his side: « Il faut maintenant couper cette
+    # partie également. »)
     rimv = (np.hypot(co[:, 0], co[:, 1]) >= r_fit - 0.02) & (co[:, 2] > 1.38) & (co[:, 2] < 1.56)
+    # (the hem's edge at his side hung lower than the rest in a corner, the slope's end below it: « Il faut maintenant
+    # couper cette partie également. », on v9g; that corner taken up to the hem's line about it)
+    low = rimv & (co[:, 0] * sd > 0.40) & (np.abs(co[:, 1]) < 0.12) & (co[:, 2] < 1.51)
+    co[low, 2] = 1.512
     th_ = (co[:, 0] * sd > 0.25) & (np.abs(co[:, 0]) < 0.55) & (co[:, 2] > 1.2) & (co[:, 2] < 1.47) & ~rimv
     a_, b_ = ed[:, 0], ed[:, 1]
     lift = np.full(len(co), np.inf)
     for u_, v_ in ((a_, b_), (b_, a_)):
         m_ = th_[u_] & rimv[v_]
-        np.minimum.at(lift, u_[m_], co[v_[m_], 2] - 0.012)
+        np.minimum.at(lift, u_[m_], co[v_[m_], 2] + 0.02)
     up_ = np.isfinite(lift) & (lift > co[:, 2])
     co[up_, 2] = lift[up_]
     co[up_, 0] = sd * np.minimum(co[up_, 0] * sd, xr)
-    print("thigh", sd, "top drawn in onto", round(xr, 3), ":", int(sel.sum()), "vertices,", int(up_.sum()), "lifted under the hem", flush=True)
+    # (and the thigh's last points hanging there just under the hem, toward his front, that held a dark wedge from them
+    # to the hem: up into the skirt too)
+    hang = ~rimv & (co[:, 0] * sd > 0.33) & (np.abs(co[:, 1]) < 0.13) & (co[:, 2] > 1.47) & (co[:, 2] < 1.512)
+    co[hang, 2] = 1.525
+    print("thigh", sd, "top drawn in onto", round(xr, 3), ":", int(sel.sum()), "vertices,", int(up_.sum()), "lifted under the hem,", int(low.sum()), "of its corner taken up,", int(hang.sum()), "hanging taken up", flush=True)
 me.vertices.foreach_set("co", co.ravel()); me.update()
 print("hem band rebuilt from the cloth above:", int(outer.sum()), "vertices, rays", int(okf.sum()), "of", NA, flush=True)
 
