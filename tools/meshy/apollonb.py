@@ -391,13 +391,15 @@ rgb[sun] = np.clip(src_rgb[sun] * np.array([1.0, 0.92, 0.7]), 0, 1)  # (the key 
 # 2D »): Meshy's pale yellow irises a little wider (their texels' neighbours on the face's front, not his skin's darks),
 # a hot yellow core fading to gold at their rims
 ring = (box(eyes, 3) > 0) & ~eyes & used & (Z > 0.915 * TOP) & (Z < 0.945 * TOP) & (np.abs(X) < 0.1) & (N_[..., 1] < -0.5) & (gv > 0.45)
-rgb[eyes] = np.array([1.0, 0.93, 0.45])
-rgb[ring] = np.array([1.0, 0.72, 0.15])
+rgb[eyes] = np.array([1.0, 1.0, 0.82])  # (v9k, the user: « un jaune plus vif pour les yeux, ils doivent être comme
+rgb[ring] = np.array([1.0, 0.82, 0.05])  # des lampes »: a near-white hot core, a vivid yellow rim, both lit strongly)
 eyes = eyes | ring
 glow = key | sun | eyes
 em = np.zeros_like(px); em[..., 3] = 1
-em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9
-em[eyes, :3] = np.array([1.0, 0.85, 0.35]) * 1.6
+EK = 2.5  # the emission's strength; the key and sun's own glow divided by it, his eyes alone lit past 1 (« comme des lampes »)
+em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK
+em[eyes, :3] = np.array([1.0, 0.97, 0.7])  # (the map is 8-bit: full, the brightest it holds, times EK)
+em[ring, :3] = np.array([1.0, 0.82, 0.12])
 # Both paints bled a few texels past their islands' edges (the hem's band, pressed flat, now spans long thin triangles
 # whose texture is read up to their islands' borders: Meshy's old paint there showed as pale claws over the key)
 fill = used.copy()
@@ -417,7 +419,7 @@ tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = ei
 uvn = bsdf.inputs["Base Color"].links[0].from_node.inputs["Vector"].links
 if uvn: nt.links.new(uvn[0].from_socket, tn.inputs["Vector"])
 nt.links.new(tn.outputs["Color"], bsdf.inputs["Emission Color"])
-bsdf.inputs["Emission Strength"].default_value = 1.0
+bsdf.inputs["Emission Strength"].default_value = EK
 # The hem's band given a paint of its own (the user on v9: « Pourquoi reste-t-il comme une trace de l'ancien motif
 # derrière le nouveau motif? ... Refaire la texture? »): pressed flat, its faces span Meshy's atlas in long thin slivers
 # read across its islands' edges (pale patches, hairy fringes over the key). Its outer faces unwrapped on a strip of
@@ -432,6 +434,7 @@ Vb = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", Vb); Vb = Vb.
 uv_s = s_of(np.arctan2(Vb[:, 0], -Vb[:, 1])) / L_
 uv_v = (Vb[:, 2] - ZB) / (ZT - ZB)
 mat2 = mat.copy(); mat2.name = "meshy_cle"; me.materials.append(mat2)
+next(n for n in mat2.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Emission Strength"].default_value = 1.0  # (only his eyes past 1)
 uvl = me.uv_layers.active.data
 nb_ = 0
 # (up past the upper rule into the plain cloth, so the strip's edge falls on plain red, not across the rule)

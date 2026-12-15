@@ -8,9 +8,10 @@ import os
 import numpy as np
 
 ON = os.environ.get("APOLLON_PEAU") == "marbre"
-IVORY = np.array([1.0, 0.86, 0.68])   # cream white (v9j; v9i's [1, 0.9, 0.62] read « un jaune verdâtre », the user
-# wanting « un blanc crème, jaune qui tire sur la peau »)
-CLOUD = np.array([0.96, 0.72, 0.54])  # broad clouds in it, of skin
+IVORY = np.array([1.0, 0.85, 0.76])   # cream white (v9j; v9i's [1, 0.9, 0.62] read « un jaune verdâtre », the user
+# wanting « un blanc crème, jaune qui tire sur la peau »; v9k warmer, toward pink: « encore trop proche du vert et
+# pas suffisamment vers le rose »)
+CLOUD = np.array([0.98, 0.72, 0.64])  # broad clouds in it, of skin
 GOLD = np.array([0.86, 0.58, 0.20])   # the veins
 
 
@@ -37,7 +38,7 @@ def marble(P, shade):
     v = np.clip(np.maximum(v1, v2), 0, 1)[:, None]
     col = col + (GOLD - col) * v
     s = np.clip(np.asarray(shade, np.float64), 0.72, 1.1) ** 0.6  # (Meshy's shade softened: darker, the yellow went olive)
-    return np.clip(col * s[:, None] ** np.array([0.85, 1.0, 1.05]), 0, 1)  # (shade warm: kept red, a yellow darkened
+    return np.clip(col * s[:, None] ** np.array([0.8, 1.0, 1.0]), 0, 1)  # (shade warm: kept red, a yellow darkened
     # evenly goes olive)
 
 
