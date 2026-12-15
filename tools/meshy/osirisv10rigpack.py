@@ -1,8 +1,8 @@
 """Osiris v10 rigged by Meshy (meshy_rig, its free walk) packed for the game's clip path (models.ts CHARACTERS), as
 osirisrigpack.py packed Osiris v2: the user 16/12 on the walk v2 « mettre une animation de marche générique », « B, Meshy ».
 The rig's walk named 'walk'; his rest a still hold of the rig's own pose (arms crossed as modelled, crook and flail in
-his fists), a faint breath in his chest, named 'idle'. Prints the walk's stride (units.ts CLIP_STRIDE) and how far the
-fists move through the walk (crossed arms: Meshy's walk swings them).
+his fists), a faint breath in his chest, named 'idle'. The arms held still in the walk (STILL). Prints how far the fists
+move through the walk; the stride for units.ts CLIP_STRIDE comes from tools/meshy/foulee.py (k 1, drawn 3.29 × UNIT_SCALE).
 Usage: blender -b --factory-startup --disable-autoexec --python osirisv10rigpack.py -- osiris-rig.glb osiris-marche.glb out.glb
 then: cp out.glb public/models/osiris-meshy.glb && SIZE=2048 bash tools/meshy/compress.sh public/models/osiris-meshy.glb"""
 import bpy, sys, math
@@ -47,6 +47,19 @@ if sp:
     base = sp.rotation_quaternion.copy()
     sp.rotation_quaternion = base @ Quaternion((1, 0, 0), math.radians(BREATH)); sp.keyframe_insert('rotation_quaternion', frame=30)
     sp.rotation_quaternion = base
+# the arms still through the walk (the user 16/12 on walk v3: « Les bras doivent rester immobile »): every key of the
+# shoulders', arms', forearms' and hands' bones (fingers too) set to the rest pose, the fists crossed as modelled
+STILL = ('Shoulder', 'Arm', 'ForeArm', 'Hand')
+def still(name): return any(name.startswith(s) and name[len(s):] in STILL or name.startswith(s + 'Hand') for s in ('Left', 'Right'))
+for l in walk.layers:
+    for st in l.strips:
+        for cb in st.channelbags:
+            for fc in cb.fcurves:
+                n = fc.data_path.split('"')[1] if fc.data_path.startswith('pose.bones') else ''
+                if not still(n): continue
+                rest = (1, 0, 0, 0)[fc.array_index] if fc.data_path.endswith('rotation_quaternion') else 1 if fc.data_path.endswith('scale') else 0
+                for kp in fc.keyframe_points: kp.co.y = kp.handle_left.y = kp.handle_right.y = rest
+                fc.update()
 use(walk); fw = {n: [] for n in ('LeftFoot', 'RightFoot')}; hips = []; fists = {n: [] for n in ('LeftHand', 'RightHand')}
 for f in span(walk):
     sc.frame_set(f); bpy.context.view_layer.update()
