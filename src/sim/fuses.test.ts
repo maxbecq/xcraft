@@ -52,6 +52,29 @@ describe('expiring fuses', () => {
     expect(blast).toBe(true);
   });
 
+  it('loses a Réservoir aboard a transport shot down, lit or not, without a blast (point 363)', () => {
+    for (const lit of [false, true]) {
+      const w = createMatch(['humains', 'humains']);
+      const carrier = w.spawn('dirigeable', 0, 30.5 * FP, 40.5 * FP);
+      const cuve = w.spawn('cuve', 0, carrier.x, carrier.y);
+      const foe = w.spawn('auxiliaire', 1, carrier.x + FP, carrier.y);
+      foe.held = ticks(10);
+      if (lit) w.step([{ player: 0, kind: 'ability', ids: [cuve.id], name: 'explosioncuve' }]);
+      w.step([{ player: 0, kind: 'smart', ids: [cuve.id], x: carrier.x, y: carrier.y, target: carrier.id }]);
+      expect(cuve.inside).toBe(carrier.id);
+      carrier.hp = 0;
+      let blast = false;
+      for (let i = 0; i < ticks(5); i++) {
+        w.step([]);
+        blast ||= w.casts.some((c) => c.kind === 'explosioncuve');
+      }
+      expect(w.entities.has(carrier.id)).toBe(false);
+      expect(w.entities.has(cuve.id)).toBe(false);
+      expect(blast).toBe(false);
+      expect(foe.hp).toBe(foe.maxHp);
+    }
+  });
+
   it.each(['outside', 'embarked', 'shot'] as const)('expires an alchemical mine (%s)', (state) => {
     const w = createMatch(['humains', 'humains']);
     const mine = w.spawn('minealchimique', 0, 30.5 * FP, 40.5 * FP);
