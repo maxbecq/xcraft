@@ -241,8 +241,9 @@ const CROWD = FP / 2;
  * `goals`: the tiles that will do (a point on a tile's edge, both), (tx, ty) in half tiles the point that settles ties,
  * `at` the goal's very point.
  */
-export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = [gy * this.grid.width + gx], tx = 2 * gx + 1, ty = 2 * gy + 1, at?: readonly [number, number]): number[] {
+export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = [gy * this.grid.width + gx], tx = 2 * gx + 1, ty = 2 * gy + 1, at?: readonly [number, number], limit = Infinity): number[] {
   const g = this.grid;
+  g.pathCut = false;
   const w = g.width;
   // From every tile the body's point touches, at once (point 122a): on a tile's edge, floor took the one after it, so a
   // scene and its turn started from either side, on a cliff's edge one on top and one at the foot. One search still;
@@ -255,7 +256,8 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   // from elsewhere its tile is reached as before, by either half: sought by its half, a goal there out of reach from a
   // region flooded it at every plan (Fable review: 100 chasers of a foe across one, 60 ms ticks).
   const across = goals.some((t) => starts.includes(t) && g.pinched(t));
-  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y], across ? at : undefined);
+  // `limit`: at most that many tiles wanted; a search sure to find more gives up early (pathCut), a step costing 14 at most.
+  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y], across ? at : undefined, 14 * limit);
   // A climber (Patte ultramécanique) takes its own road over the cliffs, neither lent nor borrowed.
   if (climbs(e)) return search(true);
   if (this.searched.some((s) => s.changes !== g.changes || this.tick - s.at > LENT)) this.searched = this.searched.filter((s) => s.changes === g.changes && this.tick - s.at <= LENT);
@@ -299,9 +301,11 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
         if (!b || (i >= 0 && a[i] < b[i])) near = [t, kk];
       }
       if (near) {
-        const way = this.pathFor(e, to % w, Math.floor(to / w));
+        // The long way searched no further than the one in sight is worth (a whole search each, per unit and per plan).
         const t = near[0];
-        if (way.length <= ROUND_BY + idiv(dist(e.x, e.y, (t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2), FP)) return way;
+        const most = ROUND_BY + idiv(dist(e.x, e.y, (t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2), FP);
+        const way = this.pathFor(e, to % w, Math.floor(to / w), undefined, undefined, undefined, undefined, most);
+        if (!g.pathCut && way.length <= most) return way;
         to = t;
       }
     }
@@ -379,6 +383,8 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     }
   }
   const tiles = search();
+  // Given up past its limit: the caller goes another way; nothing learnt about the goal, nothing lent.
+  if (g.pathCut) return tiles;
   if (across && !g.pathReached) this.unreached.push({ key: memo, at: this.tick, changes: g.changes });
   // Only a path that reached its goal is lent: one that fell short ended on the nearest tile it could. Counted from
   // floor's tile, as before: on an edge, from the cheaper side, it may be shorter (Codex 122a reviews 2, 3 and 5).

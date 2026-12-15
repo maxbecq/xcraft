@@ -89,6 +89,20 @@ describe('a goal out of every body\'s reach by a cliff (backlog 144)', () => {
     expect(r).toEqual(run(0));
   });
 
+  it('a search with a limit gives up only when every way to the goal costs more, else finds the same way', () => {
+    const w = new World(ground(0, (x, y) => y < 21 && !(x === 20 && y >= 18), true), 2);
+    const g = w.grid;
+    const full = g.findPath(20, 24, 20, 17);
+    expect(g.pathCut).toBe(false);
+    expect(full.length).toBeGreaterThan(20);
+    const [s, t] = [24 * g.width + 20, 17 * g.width + 20];
+    // Each step costs 10 or 14: dearer than 10 a tile short of its length, the way is cut; at 14 a tile, never.
+    expect(g.findPathFrom([s], [t], 41, 49, 41, 35, false, undefined, undefined, 10 * full.length - 1)).toEqual([]);
+    expect(g.pathCut).toBe(true);
+    expect(g.findPathFrom([s], [t], 41, 49, 41, 35, false, undefined, undefined, 14 * full.length)).toEqual(full);
+    expect(g.pathCut).toBe(false);
+  });
+
   it('on Origine, a Serf by the dead end at (91, 70) is not sent round the map', () => {
     const w = createMatch(['humains', 'humains'], undefined, 'origine');
     const u = w.spawn('serf', 0, 95232, 71168);

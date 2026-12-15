@@ -518,6 +518,8 @@ export class Grid {
   pathStart = 0;
   /** Whether the last findPathFrom got to a goal, in the goal point's half of a pinched tile (false: as near as it went). */
   pathReached = false;
+  /** Whether the last findPathFrom gave up past its `limit`: every way to the goal costs more (its path is []). */
+  pathCut = false;
 
   /**
    * The search nodes of tile `s` for point `p` (findPathFrom): itself, or for a pinched tile the half `p` lies in (n
@@ -538,8 +540,9 @@ export class Grid {
    * two or four tiles a point on a tile's edge or corner touches, searched at once (point 122a). The way from
    * (ox, oy) to (tx, ty), in half tiles, settles equal costs; the start it leaves from is then `pathStart`.
    */
-  findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false, at?: readonly [number, number], to?: readonly [number, number]): number[] {
+  findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false, at?: readonly [number, number], to?: readonly [number, number], limit = Infinity): number[] {
     const w = this.width;
+    this.pathCut = false;
     if (!starts.length) return [];
     // Buffers kept between searches: a tile's cost counts only if it was set in this search (stamp).
     const n = w * this.height;
@@ -606,6 +609,11 @@ export class Grid {
       if (done[cur] === run) continue;
       done[cur] = run;
       const hc = h(cur);
+      // Cheapest left dearer than the limit (h never overestimates): so is any way to the goal (backlog 144).
+      if (g[cur] + hc > limit) {
+        this.pathCut = true;
+        return [];
+      }
       if (best < 0 || hc < bestH) {
         best = cur;
         bestH = hc;
