@@ -415,7 +415,7 @@ export interface Rig {
   settled?: number;
   /** Each leg's lean as last walked (RigSpec.halt), and how long since it stopped (s). */
   strode?: number[];
-  halt?: { from: number[]; t: number };
+  halt?: { from: number[]; t: number; still?: number[]; up?: number[]; back?: number };
   at: [number, number] | undefined;
   speed: number;
   scale: number;
@@ -1484,6 +1484,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         if (s.halt && !moving && r.strode && r.walk < 0.999) {
           // Halted: each foot where it last stood, then the one further out stepped in under the hips (the hips stay higher
           // over the nearer one, the stepping knee folds less), then the other.
+          if (r.halt?.back !== undefined) r.halt = undefined;
           const h = (r.halt ??= { from: r.strode, t: 0 });
           h.t += dt;
           const order = [0, 1].sort((a, b) => Math.abs(h.from[b]) - Math.abs(h.from[a]));
@@ -1497,7 +1498,21 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
             // (no shins on a god without knees: the robed ones, their legs straight under the robe)
             if (r.shins[i]) r.shins[i].rotation.x = 0;
           });
+          h.still = still;
+          h.up = up;
           ground(r, still, 1, dt, up);
+        } else if (moving && r.halt?.still) {
+          // Walking on before the halt was over: from the halted legs into the stride in 0.2 s, not in one frame.
+          const h = r.halt;
+          h.back = (h.back ?? 0) + dt;
+          const e = Math.min(1, h.back / 0.2);
+          const m = e * e * (3 - 2 * e);
+          const legs = lean.map((a, i) => h.still![i] * (1 - m) + a * k * m);
+          // The swinging knee too, which the halt had straightened.
+          r.shins.forEach((sh) => (sh.rotation.x *= m));
+          ground(r, legs.map((a) => a / Math.max(k, 1e-3)), k, dt, h.up!.map((u) => u * (1 - m)));
+          r.strode = legs;
+          if (e >= 1) r.halt = undefined;
         } else {
           if (moving) r.halt = undefined;
           ground(r, lean, k, dt);
