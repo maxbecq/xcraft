@@ -618,3 +618,14 @@ describe('idle producers', () => {
     expect(input.idleProducers().map((e: Entity) => e.id)).toEqual([1, 2]);
   });
 });
+
+it('a Double énergétique goes with the army as the unit it copies (point 363)', async () => {
+  const { createMatch } = await import('../sim/setup');
+  const w = createMatch(['isdaris', 'isdaris']);
+  const input = bare({ player: 0, world: w });
+  for (const type of ['druide', 'archer']) {
+    const copy = w.spawn(type, 0, 20 * FP, 20 * FP);
+    copy.illusion = true;
+    expect(input.fighter(copy)).toBe(true);
+  }
+});

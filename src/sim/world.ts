@@ -497,6 +497,8 @@ export class World {
   /** Those sheltered, as this tick's commands begin, in a shelter at 0 hit points (point 349): no spell from them this
    * tick, by command, order or on their own, whether an unload or a change of side lets them out first. Rebuilt each tick, not state. */
   stranded = new Set<number>();
+  /** The last castAt refused for a Silence des ions (at the caster, the point or the resolved recipient), for its message only. Not state. */
+  castHushed = false;
   /** Tempêtes de sable (Seth): zones where the owner's enemies cannot shoot, until a tick. */
   storms: { owner: number; x: number; y: number; r: number; until: number }[] = [];
   /** Explosifs toxiques: clouds that hurt every enemy unit in them, once a second, `hits` more times from tick `next`. */
@@ -1309,7 +1311,7 @@ export class World {
         const namedAlly = o.ability === 'peauderoc' && o.target !== undefined;
         const ally = namedAlly ? this.rockSkinTarget(e.owner, o.target!) : undefined;
         if (namedAlly && (!ally || this.hushed(e, ab, o.ability, ally.x, ally.y))) {
-          this.say(e.owner, `${ab.name} : rien à viser ici.`);
+          this.say(e.owner, ally ? 'Silence des ions : impossible ici.' : `${ab.name} : rien à viser ici.`);
           return this.setOrder(e, null);
         }
         const [x, y] = ally ? [ally.x, ally.y] : [o.x, o.y];
@@ -1320,7 +1322,7 @@ export class World {
           if (this.goTo(e, x, y)) this.setOrder(e, null);
           return;
         }
-        if (!this.castAt(e, o.ability, x, y, o.target)) this.say(e.owner, `${ab.name} : rien à viser ici.`);
+        if (!this.castAt(e, o.ability, x, y, o.target)) this.say(e.owner, this.castHushed ? 'Silence des ions : impossible ici.' : `${ab.name} : rien à viser ici.`);
         return this.setOrder(e, null);
       }
       case 'attack':

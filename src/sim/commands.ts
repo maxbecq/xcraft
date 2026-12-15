@@ -497,7 +497,7 @@ export function apply(this: World, c: Command): void {
           const shelter = this.entities.get(e.inside)!;
           const edge = shelter.def.kind === 'building' ? ((shelter.def as BuildingDef).size * FP) / 2 : shelter.radius;
           if (dist(e.x, e.y, x, y) > toFp(spell(c.name, e.lvl).range ?? 0) + edge) return void this.say(c.player, `${ab.name} : hors de portée de l'abri.`);
-          if (!this.castAt(e, c.name, x, y, target)) this.say(c.player, `${ab.name} : rien à viser ici.`);
+          if (!this.castAt(e, c.name, x, y, target)) this.say(c.player, this.castHushed ? 'Silence des ions : impossible ici.' : `${ab.name} : rien à viser ici.`);
           return;
         }
         // A god summoning casts nothing (balance designer 2026-11-22): said, not dropped silently.

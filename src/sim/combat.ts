@@ -397,7 +397,8 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
     const hy = (home ? (home[1] + 2) * FP : target.y) - my;
     const dx = source.x - target.x;
     const dy = source.y - target.y;
-    return [dx * dx + dy * dy, dx * hx + dy * hy, dx * hy - dy * hx] as const;
+    // Unsigned: two blows mirrored across that axis tie (point 363: at 3 sides and more, the left one always went first).
+    return [dx * dx + dy * dy, dx * hx + dy * hy, Math.abs(dx * hy - dy * hx)] as const;
   };
   // Compare impacts only on the same target. Equal keys share the protection budgets and attribution.
   const groups = <T extends FuseImpact>(hits: T[], strength: (hit: T) => number): T[][] => {
