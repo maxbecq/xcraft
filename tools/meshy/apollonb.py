@@ -172,6 +172,17 @@ ground = used & ~glow & (box(key, 30) > 0) & (Z > 0.415 * TOP) & (Z < 0.52 * TOP
 v_ = gv[ground]; r_ = np.argsort(np.argsort(v_)) / max(1, len(v_) - 1)
 rgb[ground] = np.array([0.42, 0.11, 0.06]) * (0.7 + 0.5 * r_)[:, None]
 print("key ground texels", int(ground.sum()), flush=True)
+# The neck's skin evened out (« les veines du cou sont beaucoup trop marquées »): the rank mapping above stretches its
+# faint tendons to the board's whole range of skin; there each texel is drawn most of the way to its neighbourhood's
+# mean, fading in and out over the neck's height.
+nk = (K["warm"] | K["leather"]) & used & ~glow & (Z > 0.80 * TOP) & (Z < 0.90 * TOP)
+if nk.any():
+    fade = np.clip(np.minimum(Z - 0.80 * TOP, 0.90 * TOP - Z) / (0.02 * TOP), 0, 1)
+    den = box(nk, 24)
+    low = np.stack([box(np.where(nk, rgb[..., j], 0), 24) for j in range(3)], -1) / np.maximum(den, 1e-6)[..., None]
+    a = (0.75 * fade)[nk][:, None]
+    rgb[nk] = rgb[nk] * (1 - a) + low[nk] * a
+    print("neck texels evened", int(nk.sum()), flush=True)
 # the glows: the board's bright yellow, a little deeper at their edges
 rgb[glow] = np.clip(src_rgb[glow] * np.array([1.0, 0.92, 0.7]), 0, 1)
 px[..., :3] = rgb
