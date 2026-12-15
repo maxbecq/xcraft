@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserOptions, loadPlaywright } from '../film/browser.mjs';
+import { browserOptions, devServer, loadPlaywright } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const opts = {};
@@ -31,22 +31,6 @@ const rounds = Number(opts.tours ?? 12);
 const mouse = !!opts.souris;
 const [W, H] = String(opts.taille ?? (mouse ? '1280x800' : '402x812')).split('x').map(Number);
 
-async function devServer() {
-  if (opts.url) return { url: String(opts.url), stop() {} };
-  const port = 5190 + Math.floor(Math.random() * 300);
-  const vite = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  vite.stderr.on('data', (d) => (log += d));
-  const url = await new Promise((ok, ko) => {
-    const timer = setTimeout(() => ko(new Error('vite ne démarre pas :\n' + log)), 60000);
-    vite.stdout.on('data', (d) => {
-      log += d;
-      const m = log.replace(/\x1b\[[0-9;]*m/g, '').match(/Local:\s+(http\S+)/);
-      if (m) (clearTimeout(timer), ok(m[1]));
-    });
-  });
-  return { url, stop: () => vite.kill() };
-}
 
 // Avant tout script de la page : pas de rechargement par le serveur de dev, un hasard figé, un téléphone reconnu, et
 // les mesures d'événements gardées dès le début.
@@ -73,7 +57,7 @@ function initScript({ touch }) {
 }
 
 const pw = loadPlaywright(ROOT);
-const server = await devServer();
+const server = await devServer(ROOT, opts.url);
 const browser = await pw.chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required'] });
 const out = {};
 try {

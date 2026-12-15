@@ -13,11 +13,11 @@
  * Limite : Chrome ou WebKit sur Mac ne sont pas un iPhone ; les chiffres comparent un avant et un après.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPlaywright } from '../film/browser.mjs';
+import { browserOptions as chromiumOptions, devServer, loadPlaywright } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const opts = {};
@@ -32,35 +32,14 @@ const [W, H] = String(opts.taille ?? '402x812').split('x').map(Number);
 const engine = opts.navigateur === 'webkit' ? 'webkit' : 'chromium';
 
 function browserOptions() {
+  if (engine !== 'webkit') return chromiumOptions();
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  if (engine === 'webkit') {
-    const d = readdirSync(cache).filter((d) => /^webkit-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1])[0];
-    return d ? { executablePath: join(cache, d, 'pw_run.sh') } : {};
-  }
-  const found = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1]);
-  for (const d of found) {
-    const exe = join(cache, d, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium');
-    if (existsSync(exe)) return { executablePath: exe };
-  }
-  return { channel: 'chrome' };
+  const d = readdirSync(cache).filter((d) => /^webkit-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1])[0];
+  return d ? { executablePath: join(cache, d, 'pw_run.sh') } : {};
 }
-async function devServer() {
-  if (opts.url) return { url: String(opts.url), stop() {} };
-  if (opts.prod) return prodServer();
-  const port = 5490 + Math.floor(Math.random() * 300);
-  const vite = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  vite.stderr.on('data', (d) => (log += d));
-  const url = await new Promise((ok, ko) => {
-    const timer = setTimeout(() => ko(new Error('vite ne démarre pas :\n' + log)), 30000);
-    vite.stdout.on('data', (d) => {
-      log += d;
-      const m = log.match(/Local:\s+(http\S+)/);
-      if (m) (clearTimeout(timer), ok(m[1].replace(/\x1b\[[0-9;]*m/g, '')));
-    });
-    vite.on('exit', (c) => ko(new Error(`vite s'est arrêté (${c}) :\n${log}`)));
-  });
-  return { url, stop: () => vite.kill() };
+async function startServer() {
+  if (opts.prod && !opts.url) return prodServer();
+  return devServer(ROOT, opts.url);
 }
 /** `--prod`: the game bundled as it is online (but with its dev hooks: --mode development), served by vite preview. */
 async function prodServer() {
@@ -111,7 +90,7 @@ function initScript() {
 }
 
 const pw = loadPlaywright(ROOT);
-const server = await devServer();
+const server = await startServer();
 const args = engine === 'chromium' ? ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--disable-gpu-shader-disk-cache', '--autoplay-policy=user-gesture-required'] : [];
 const browser = await pw[engine].launch({ ...browserOptions(), args });
 try {
