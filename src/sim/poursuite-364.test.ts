@@ -53,3 +53,59 @@ describe('attack-move past two foes behind long walls (point 364)', () => {
     });
   }
 });
+
+describe('point 364, what it leaves alone (Fable review)', () => {
+  it('a foe within reach on a ledge, out of view a moment, is fought on', () => {
+    const n = 40;
+    const level = new Uint8Array(n * n);
+    for (let y = 0; y <= 10; y++) for (let x = 0; x < n; x++) level[y * n + x] = 1;
+    const w = new World({ width: n, height: n, level, ramp: new Array<Dir | null>(n * n).fill(null), rampStep: new Uint8Array(n * n) }, 2);
+    const big = { hp: 1e6, maxHp: 1e6 };
+    const u = Object.assign(w.spawn('auxiliaire', 0, 20.5 * FP, 12.5 * FP), big);
+    // An ally on the ledge lends its view, taken away for 20 ticks.
+    const v = Object.assign(w.spawn('auxiliaire', 0, 18.5 * FP, 8.5 * FP), big);
+    const b = Object.assign(w.spawn('auxiliaire', 1, 20.5 * FP, 9.5 * FP), big);
+    w.step([
+      { player: 0, kind: 'attack', ids: [u.id], x: 30 * FP, y: 12.5 * FP },
+      { player: 0, kind: 'hold', ids: [v.id] },
+      { player: 1, kind: 'hold', ids: [b.id] },
+    ]);
+    for (let t = 0; t < 400; t++) {
+      if (t === 40) [v.x, v.y] = [2 * FP, 38 * FP];
+      if (t === 60) [v.x, v.y] = [18.5 * FP, 8.5 * FP];
+      w.step([]);
+    }
+    const hp = b.hp;
+    for (let t = 0; t < 40; t++) w.step([]);
+    expect(b.hp).toBeLessThan(hp);
+    expect(u.x).toBeLessThan(26 * FP);
+  });
+
+  it('two foes fled in view do not lead it past the next ones', () => {
+    const n = 80;
+    const w = new World({ width: n, height: n, level: new Uint8Array(n * n), ramp: new Array<Dir | null>(n * n).fill(null), rampStep: new Uint8Array(n * n) }, 2);
+    const big = { hp: 1e6, maxHp: 1e6 };
+    const u = Object.assign(w.spawn('auxiliaire', 0, 10.5 * FP, 40.5 * FP), big);
+    const v = Object.assign(w.spawn('auxiliaire', 0, 20.5 * FP, 10.5 * FP), big);
+    const a = Object.assign(w.spawn('serf', 1, 15.5 * FP, 40.5 * FP), big);
+    const b = Object.assign(w.spawn('serf', 1, 22.5 * FP, 40.5 * FP), big);
+    const next = [0, 1, 2, 3, 4, 5].map((i) => Object.assign(w.spawn('serf', 1, (27.5 + 2 * i) * FP, 41.5 * FP), big));
+    w.step([
+      { player: 0, kind: 'attack', ids: [u.id], x: 60 * FP, y: 40.5 * FP },
+      { player: 0, kind: 'hold', ids: [v.id] },
+    ]);
+    let [fledA, fledB, hit] = [false, false, -1];
+    for (let t = 0; t < 300 && u.order && hit < 0; t++) {
+      if (next.some((c) => c.hp < big.hp)) hit = t;
+      const tg = (u.order as { target?: number }).target;
+      // Each hit once, then gone far off, still in view.
+      if (!fledA && tg === a.id && a.hp < big.hp) [a.x, a.y, fledA] = [20.5 * FP, 13.5 * FP, true];
+      if (fledA && !fledB && tg === b.id && b.hp < big.hp) [b.x, b.y, fledB] = [21.5 * FP, 13.5 * FP, true];
+      w.step([]);
+    }
+    expect(fledB).toBe(true);
+    // At once, not once a calm of 10 s is over.
+    expect(hit).toBeGreaterThan(0);
+    expect(hit).toBeLessThan(120);
+  });
+});
