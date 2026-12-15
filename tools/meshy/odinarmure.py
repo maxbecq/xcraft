@@ -92,9 +92,12 @@ Pf -= np.outer(Pf @ FORE_DIR, FORE_DIR)
 bore = np.linalg.svd(Pf, full_matrices=False)[2][0]
 if bore[2] < 0: bore = -bore
 # that bore crossed his body (56 degrees in, 15/12): the forearm turned on itself (a pronation, growing from the
-# elbow to the wrist) until the bore leans forward 20 degrees and inward only as the forearm's line requires
-A_ = np.radians(20)
-want = np.array([(0.877 * np.sin(A_) - 0.188 * np.cos(A_)) / 0.442, -np.sin(A_), np.cos(A_)])
+# elbow to the wrist) until the bore stands in his front-to-back plane
+# (v3 leaned it 20 forward and so 15 inward; the user on v3: « Vue de face, la lance doit être droite, et vue de profil,
+# elle peut être légèrement moins penchée »: upright seen from the front, leaning forward only as much as lying across
+# the forearm asks, about 12 degrees)
+A_ = np.arctan2(0.188, 0.877)
+want = np.array([0.0, -np.sin(A_), np.cos(A_)])
 want -= (want @ FORE_DIR) * FORE_DIR; want /= np.linalg.norm(want)
 phi = np.arctan2(np.cross(bore, want) @ FORE_DIR, bore @ want)
 tf = np.clip(((V - ELB) @ FORE_DIR) / np.linalg.norm(WRI - ELB), 0, 1)

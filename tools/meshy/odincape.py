@@ -80,8 +80,20 @@ CY = 0.05  # the axis, Blender y (+y behind)
 NECK = float(opt("haut") or 3.12)  # nothing above this but the head
 ZH = 0.23  # the hem, a hand above the ground
 GAP = 0.07  # its outside this far off the body (0.022 K thick, laid inward)
-ROWS, COLS = 40, 48
+ROWS, COLS = 56, 112
 FOLDS = 5
+
+
+def drape(u, v):
+    """Its folds across it (u 0..1) down it (v 0..1), 0..1 (the user on v3: « ça manque de finesse et de drapé et
+    d'ondulation »): five broad folds and twelve fine ones between, narrow crests and broad hollows as cloth falls,
+    their line wavering a little down it."""
+    w = u + 0.006 * np.sin(2 * np.pi * (0.8 * v + 2 * u))  # (a faster, wider waver read as painted squiggles)
+    g = lambda x: (0.5 + 0.5 * np.cos(x)) ** 1.6
+    return 0.62 * g(2 * np.pi * FOLDS * w) + 0.38 * g(2 * np.pi * 12 * w + 1.3)
+
+
+def amp_main(v): return np.clip((v - 0.08) / 0.92, 0, 1) ** 1.1
 mid = 0.0
 OUT, LIN = 440, 448
 CLASP = W - 64
@@ -146,7 +158,11 @@ for _ in range(8):
 # broad vertical folds, outward only, deepening down it
 vv = (np.arange(ROWS + 1) / ROWS)[:, None]; uu = (np.arange(COLS + 1) / COLS)[None, :]
 deep = np.clip((vv - 0.15) / 0.85, 0, 1) ** 1.1
-rad = rad + (0.5 + 0.5 * np.cos(2 * np.pi * FOLDS * uu)) * (0.015 + 0.11 * deep) * (vv > 0.08)
+UU, VV = np.broadcast_arrays(uu, vv)
+rad = rad + drape(UU, VV) * (0.012 + 0.16 * amp_main(VV)) * (VV > 0.05)
+# the hem waving with the folds: their crests a little lower, their hollows higher
+hem = np.clip((VV - 0.9) / 0.1, 0, 1) ** 2
+grid[:, :, 1] = grid[:, :, 1] - hem * 0.1 * (drape(UU, VV) - 0.5)
 TT = np.radians(grid[:, :, 0])
 grid = np.stack([rad * np.sin(TT), CY + rad * np.cos(TT), grid[:, :, 1]], -1)
 print("cape made to measure: top at the back", round(float(np.interp(0, TH, cut)), 3), "at the shoulders",
@@ -281,9 +297,10 @@ def soft(nx, ny, amp):  # brush strokes running down it: coarse noise, stretched
     return (top * (1 - fy) + bot * fy - 0.5) * amp
 
 
-ridge = np.cos(2 * np.pi * FOLDS * AA - 0.55)  # lit on the flank turned to the light
+# lit as its folds are made (drape): crests lighter, the flank turned to the light lit, the other in shadow
+Fd = drape(AA, SS); dF = np.gradient(Fd, axis=0) * A
 depth = 0.25 + 0.75 * SS ** 1.1  # the folds deepen down it
-shade = 0.5 + 0.4 * ridge * depth
+shade = 0.5 + (0.24 * (Fd - 0.45) + 0.16 * np.tanh(-dF * 0.5)) * depth
 shade -= 0.25 * (1 - np.clip(SS / 0.15, 0, 1))  # in the shoulders' shadow at the top
 shade -= 0.12 * np.clip((np.abs(AA - 0.5) - 0.42) / 0.08, 0, 1)  # its sides turning away
 shade += soft(10, 14, 0.12) + soft(40, 30, 0.05)
