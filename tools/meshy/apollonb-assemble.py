@@ -8,7 +8,7 @@ Blender »): the body with its cape (apollonb.py, apollonb-cape.py) and his thre
   head where the board has its sun disc, painted as the board's halo. No wreath (« sans les lauriers »).
 Writes out.glb and out.blend (the editable source).
 Usage: Blender -b --factory-startup -P apollonb-assemble.py -- corps-cape.glb pieces_dir out.glb"""
-import sys, math, os, bpy, numpy as np
+import sys, math, os, json, bpy, numpy as np
 from mathutils import Vector, Matrix, Euler
 
 src, pieces, dst = sys.argv[sys.argv.index("--") + 1:][:3]
@@ -42,9 +42,10 @@ def place(o, M):
 # The right hand: his hand's points out at -x, above the knees; its lowest the fingertips (Meshy 7.1's v5 hands are open),
 # the bow's grip in his palm above them
 hand = B_[(B_[:, 0] < -0.5) & (B_[:, 2] > 1.0) & (B_[:, 2] < 1.9)]  # (above the knees: a few stray points lie at the ground)
-zlo = hand[:, 2].min()
-fist = hand[(hand[:, 2] > zlo + 0.07) & (hand[:, 2] < zlo + 0.2)].mean(0)
-print("right palm", np.round(fist, 3).tolist(), flush=True)
+if len(hand):  # (the A pose; at rest, apollonb-pose.py gives the grip below)
+    zlo = hand[:, 2].min()
+    fist = hand[(hand[:, 2] > zlo + 0.07) & (hand[:, 2] < zlo + 0.2)].mean(0)
+    print("right palm", np.round(fist, 3).tolist(), flush=True)
 arc = piece("arc-jeu")
 
 
@@ -82,6 +83,11 @@ gx = A_[np.abs(A_[:, 2] - zc) < 0.05, 0].mean(); lx = A_[np.abs(np.abs(A_[:, 2] 
 if lx > gx: place(arc, Matrix.Rotation(math.pi, 4, "Z"))  # (the limbs out at -x, away from him)
 A_ = np.array([v.co[:] for v in arc.data.vertices])
 g_ = A_[np.abs(A_[:, 2] - zc) < 0.05].mean(0)
+# his fist at rest (apollonb-pose.py): the grip it closed round, written beside the body
+gj = os.path.splitext(src.replace("-cape", ""))[0] + ".json"
+if os.path.exists(gj):
+    fist = np.array(json.load(open(gj))["grip"])
+    print("grip from the pose", np.round(fist, 3).tolist(), flush=True)
 place(arc, Matrix.Translation(Vector((fist[0] - g_[0], fist[1] - g_[1], fist[2] - g_[2]))))
 
 # The quiver: on his back over the cape, its top over his left shoulder

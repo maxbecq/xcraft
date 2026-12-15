@@ -35,6 +35,20 @@ chest = co[(co[:, 2] > 0.62 * TOP) & (co[:, 2] < 0.72 * TOP) & (np.abs(co[:, 0] 
 co -= [chest[:, 0].mean(), chest[:, 1].mean(), 0]
 me.vertices.foreach_set("co", co.ravel()); me.update()
 print("size", np.round(co.max(0) - co.min(0), 3).tolist(), "faces", len(me.polygons), flush=True)
+# Meshy's own key sculpted in relief round the skirt's hem smoothed away (the user on v7, 15/12: « on sent qu'il y a
+# l'ancien motif qui reste un peu inscrit en relief »; the key is painted anew below): a Taubin low pass (no shrinking)
+# over the hem's band, fading at its top and bottom; its relief is a few cm, the pleats a hand apart, so they stay.
+ed = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", ed); ed = ed.reshape(-1, 2)
+deg = np.bincount(ed.ravel(), minlength=len(co)).astype(np.float64)
+zb = co[:, 2]
+wk = np.clip(np.minimum(zb - 1.33, 1.85 - zb) / 0.06, 0, 1) * (np.abs(co[:, 0]) < 0.5)
+for _ in range(14):
+    for lam in (0.5, -0.53):
+        acc = np.zeros_like(co)
+        np.add.at(acc, ed[:, 0], co[ed[:, 1]]); np.add.at(acc, ed[:, 1], co[ed[:, 0]])
+        co = co + (lam * wk)[:, None] * (acc / np.maximum(deg, 1)[:, None] - co)
+me.vertices.foreach_set("co", co.ravel()); me.update()
+print("hem relief smoothed on", int((wk > 0).sum()), "vertices", flush=True)
 
 mat = o.data.materials[0]
 mat.name = "meshy"
@@ -231,6 +245,13 @@ kv[band & ~inside] = 0
 zlo, zhi = float(hem_b.min()), float(hem_b.max())  # (for the print below: the hem's range)
 line = np.array([1.0, 0.82, 0.3]); red = np.array([0.42, 0.1, 0.05])
 rgb[band] = red * (1 - kv[band, None]) + line * kv[band, None]
+# Meshy's old key's paint left past the new band (pale streaks over its top rule and at its sides once the hem's relief
+# was smoothed, v8): its texels about the hem, outside the band, given the skirt's own red there
+old = (box(key, 3) > 0) & used & ~band & (Zr > -0.05) & (Zr < MARGIN + 2.2 * bh) & (np.abs(X) < 0.62) & ~skin_src
+sk_red = K["red"] & used & ~glow & (Zr > MARGIN + 1.3 * bh) & (Zr < MARGIN + 2.5 * bh) & (np.abs(X) < 0.5)
+if old.any() and sk_red.any():
+    rgb[old] = np.median(rgb[sk_red], 0)
+print("old key texels repainted", int(old.sum()), flush=True)
 key = band & (kv > 0.5)
 glow = key | sun | eyes
 print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
@@ -246,12 +267,20 @@ if nk.any():
     rgb[nk] = rgb[nk] * (1 - a) + low[nk] * a
     print("neck texels evened", int(nk.sum()), flush=True)
 # the glows: the board's bright yellow, a little deeper at their edges
-rgb[sun | eyes] = np.clip(src_rgb[sun | eyes] * np.array([1.0, 0.92, 0.7]), 0, 1)  # (the key painted above)
+rgb[sun] = np.clip(src_rgb[sun] * np.array([1.0, 0.92, 0.7]), 0, 1)  # (the key painted above)
+# His eyes a bright gold glow as on board B (the user on v7, 15/12: « donne un éclat jaune à ses yeux, comme sur l'image
+# 2D »): Meshy's pale yellow irises a little wider (their texels' neighbours on the face's front, not his skin's darks),
+# a hot yellow core fading to gold at their rims
+ring = (box(eyes, 3) > 0) & ~eyes & used & (Z > 0.915 * TOP) & (Z < 0.945 * TOP) & (np.abs(X) < 0.1) & (N_[..., 1] < -0.5) & (gv > 0.45)
+rgb[eyes] = np.array([1.0, 0.93, 0.45])
+rgb[ring] = np.array([1.0, 0.72, 0.15])
+eyes = eyes | ring
+glow = key | sun | eyes
 px[..., :3] = rgb
 img.pixels.foreach_set(px.ravel()); img.pack()
 em = np.zeros_like(px); em[..., 3] = 1
 em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9
-em[eyes, :3] = np.array([1.0, 0.85, 0.45]) * 1.2
+em[eyes, :3] = np.array([1.0, 0.85, 0.35]) * 1.6
 ei = bpy.data.images.new("apollon_lueurs", w, h); ei.pixels.foreach_set(em.ravel()); ei.pack()
 tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = ei
 uvn = bsdf.inputs["Base Color"].links[0].from_node.inputs["Vector"].links
