@@ -1936,13 +1936,7 @@ export class Effects {
       const putrid = e.type === 'osiris' || (e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0);
       const lasting = putrid || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit';
       if (!lasting) continue;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const z = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
-      const r = e.radius / FP;
-      const tall = 0.9 + r * 0.8;
-      const seed = e.id * 7.31;
-      const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
+      const { foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Peau de roc: stones floating a little off the body, drifting slowly round it and bobbing (the user, 07/12).
       if (e.skin > 0 && !this.awaiting.has(e.id)) {
         for (let i = 0; i < 16 && rocks < MAX_ROCKS; i++) {
@@ -2069,6 +2063,19 @@ export class Effects {
   }
 
 
+  /** Where a unit or building stands between two ticks, for the effects drawn on it: its foot, girth, height, a seed for
+   * its own phase, and a point on its body at an angle and a fraction of its height. */
+  private frame(e: Entity, alpha: number) {
+    const x = (e.px + (e.x - e.px) * alpha) / FP;
+    const z = (e.py + (e.y - e.py) * alpha) / FP;
+    const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
+    const building = e.def.kind === 'building';
+    const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
+    const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
+    const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
+    return { x, z, foot, building, r, tall, seed: e.id * 7.31, onBody };
+  }
+
   /**
    * The Z's lasting spells drawn their own way (the user's picks, 2026-11-23): Gravité alourdie's rings crushing down
    * on a slowed enemy, the Nuage de nanites' swarm round the machines it covers, a frozen grid turning round a building
@@ -2083,15 +2090,9 @@ export class Effects {
     const cones = world.cones > 0 ? [...world.entities.values()].filter((c) => c.cone > 0 && c.hp > 0) : [];
     const R = BALANCE.abilities.cone.radius * FP;
     for (const e of world.entities.values()) {
-      const z = e.heavy > 0 || e.gravity > 0 || e.frozen > 0 || e.type === 'vacarme' || e.seizedLeft > 0 || HELD_BY.get(e.id) === 'impulsion' || (e.support & (KIT.detection | KIT.invisibilite | KIT.reparateur)) !== 0 || cones.length > 0;
-      if (!z || e.inside || e.hp <= 0 || !sees(e)) continue;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const zz = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, zz) + (soars(e) ? airLift(this.map, x, zz) : 0), zz);
-      const building = e.def.kind === 'building';
-      const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
-      const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
-      const seed = e.id * 7.31;
+      const zfx = e.heavy > 0 || e.gravity > 0 || e.frozen > 0 || e.type === 'vacarme' || e.seizedLeft > 0 || HELD_BY.get(e.id) === 'impulsion' || (e.support & (KIT.detection | KIT.invisibilite | KIT.reparateur)) !== 0 || cones.length > 0;
+      if (!zfx || e.inside || e.hp <= 0 || !sees(e)) continue;
+      const { foot, building, r, tall, seed } = this.frame(e, alpha);
       // Gravité alourdie (the user 07/12: electronics and LCD for the machines, no dot rings): an LCD readout of the
       // weight over a slowed enemy, and the field round the socle drawn in dashes (render/zfx.ts Badges, GravityField).
       const over = () => foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.7);
@@ -2169,14 +2170,7 @@ export class Effects {
       const fire = (e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
       const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.veil > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const z = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
-      const building = e.def.kind === 'building';
-      const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
-      const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
-      const seed = e.id * 7.31;
-      const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
+      const { x, z, foot, building, r, tall, seed, onBody } = this.frame(e, alpha);
       // Bouclier protecteur: a slow ring of pale blue motes on the ground at the drone's reach (its centre's distance).
       // Feu circulaire: a flickering ring of embers at 1.5 from the machine's edge (World.gap), as the sim measures it.
       if (guard || fire) {
@@ -2377,14 +2371,7 @@ export class Effects {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const z = (e.py + (e.y - e.py) * alpha) / FP;
-      const foot = new Vector3(x, heightAt(this.map, x, z) + (soars(e) ? airLift(this.map, x, z) : 0), z);
-      const building = e.def.kind === 'building';
-      const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
-      const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
-      const seed = e.id * 7.31;
-      const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
+      const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
       // cercle. Les icônes suffisent »): no ring at their reach; a small sign of light on the ground at the feet of
       // each unit they cover, a gold sword for the war aura, a blue shield for the protection.
