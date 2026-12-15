@@ -12,7 +12,8 @@ Le bâton passe par le creux de la main, perpendiculaire à l'axe de la main, la
 v5 (tirage Meshy 7.1) : la main de Meshy gardée, tournée pour que le bâton passe en travers de la paume, ses doigts
 enroulés autour de lui et le pouce en sens inverse (le poing modélisé de la v4 est retiré).
 Usage : Blender -b --factory-startup -P frigg-pose.py -- corps.glb corps-pose.glb [--flex=75] [--haut=12] [--poignet=15]
-  v5 : --epaule=-0.42,0.05,3.22 --coude=-0.49,-0.06,2.72 --poignet-pos=-0.67,-0.22,2.26 --zmin=1.85 --serre=5.0"""
+  v5 : --epaule=-0.42,0.05,3.22 --coude=-0.49,-0.06,2.72 --poignet-pos=-0.67,-0.22,2.26 --zmin=1.85 --serre=5.0
+  v7 (main greffée par frigg-main.py) : idem v5 avec --zmin=1.6 --greffe --serre=2.1 --pouce-angle=55 --pouce-sens=-1 --ecart=0"""
 import sys, json, bpy, numpy as np
 from mathutils import Vector, Matrix
 
@@ -94,8 +95,23 @@ U0 = opt("phalange", 0.5)  # la ligne des jointures, en part de la longueur de l
 FTH = opt("doigt", 0.035)  # l'épaisseur d'un doigt
 
 
+E = np.array([e.vertices[:] for e in me.edges])
+def islands(mask):
+    par = np.arange(len(V))
+    def f(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    for a_, b2 in E[mask[E[:, 0]] & mask[E[:, 1]]]:
+        ra, rb = f(a_), f(b2)
+        if ra != rb: par[ra] = rb
+    roots = np.array([f(i) for i in np.flatnonzero(mask)])
+    return [np.flatnonzero(mask)[roots == r] for r in np.unique(roots)]
+
+
 def hand_axes(V, h):
     hand = arm & (((V - WR2) @ h) > 0.0)
+    if "--greffe" in ARGS:  # des bouts épars de manche faussent la longueur : l'île la plus grande seule
+        hand = np.zeros(len(V), bool); hand[max(islands(arm & (((V - WR2) @ h) > 0.0)), key=len)] = True
     P = V[hand] - WR2
     HL = float((P @ h).max())
     Pf = P[(P @ h) > U0 * HL]  # les doigts seuls : le pouce écarté fausse l'ACP de la main entière
@@ -141,7 +157,36 @@ P0 = WR2 + h * U0 * HL
 u = (V - WR2) @ h
 pn = (V - P0) @ n_
 # le pouce de Meshy pend côté paume, parallèle aux doigts : à part (sinon il passe dans le bâton), enroulé en sens inverse
-thumb = hand & (u > 0.25 * HL) & (pn > opt("pouce", 0.03))
+if "--greffe" in ARGS:
+    # main greffée (frigg-main.py) : doigts écartés, pouce détaché ; chaque doigt est une île du maillage au-delà d'une
+    # coupe en travers de la main, le pouce celle qui pousse le plus côté paume ; la ligne des jointures = la racine
+    # médiane des quatre doigts
+    scan = [(cut, [c for c in islands(hand & (u > cut * HL)) if len(c) > 15]) for cut in np.arange(0.85, 0.2, -0.025)]
+    best = max(len(i) for _, i in scan)
+    cut, isl = [ci for ci in scan if len(ci[1]) == best][-1]  # la coupe la plus basse où les doigts restent séparés
+    isl = sorted(isl, key=len, reverse=True)[:5]
+    ti = min(range(len(isl)), key=lambda k: float(u[isl[k]].max()))  # le pouce : le bout le moins loin
+    others = np.concatenate([c for k, c in enumerate(isl) if k != ti])
+    tcol = isl[ti]
+    for c2 in np.arange(cut - 0.025, 0.0, -0.025):  # le pouce suivi vers sa racine tant qu'il ne rejoint pas les doigts
+        grown = next(c for c in islands(hand & (u > c2 * HL)) if isl[ti][0] in c)
+        if np.isin(others, grown).any(): break
+        tcol = grown
+    thumb = np.zeros(len(V), bool); thumb[tcol] = True
+    rootsu = [float(u[c].min()) for k, c in enumerate(isl) if k != ti]
+    U0 = float(np.median(rootsu)) / HL
+    P0 = WR2 + h * U0 * HL; pn = (V - P0) @ n_
+    # les doigts resserrés : chacun tourné autour de n à sa racine pour que son axe revienne vers h (part --ecart gardée)
+    for k, c in enumerate(isl):
+        if k == ti: continue
+        r0 = V[c][np.argmin(u[c])]
+        ax_ = V[c].mean(0) - r0; ax_ -= (ax_ @ n_) * n_; ax_ /= np.linalg.norm(ax_)
+        ang = (1 - opt("ecart", 0.2)) * sg(ax_, h, n_)
+        V[c] = (V[c] - r0) @ rot(n_, ang).T + r0
+    u = (V - WR2) @ h
+    print("  greffe : coupe", round(cut, 3), "îles", [len(c) for c in isl], "pouce", len(isl[ti]), "jointures U0", round(U0, 3), flush=True)
+else:
+    thumb = hand & (u > 0.25 * HL) & (pn > opt("pouce", 0.03))
 fing = hand & (u > U0 * HL) & ~thumb
 dm = float(np.median(pn[fing]))  # le plan moyen des doigts
 R = RS + FTH / 2
@@ -152,15 +197,24 @@ d = (V[fing] - P0) @ n_ - dm
 r = R - d; t = K * Lf / R
 V[fing] = C + np.outer((V[fing] - P0) @ b_, b_) + r[:, None] * (-np.outer(np.cos(t), n_) + np.outer(np.sin(t), h))
 # le pouce : roulé autour du bâton depuis le côté paume, vers l'avant puis vers les doigts (le sens opposé)
-ut0 = float(np.percentile(u[thumb], 10))
+if thumb.sum() < 20: thumb[:] = False  # pas de pouce distinct : tout se replie avec les doigts
+ut0 = float(np.percentile(u[thumb], 10)) if thumb.any() else 0.0
 Lt = u[thumb] - ut0
-dt = float(np.median(pn[thumb]))
+dt = float(np.median(pn[thumb])) if thumb.any() else 0.0
 rt0 = max(dt - (dm + R), RS + FTH / 2)
 rt = rt0 + (pn[thumb] - dt)
 tt = np.clip(Lt, 0, None) * opt("pouce-serre", 1.3) / rt0
-Vt = C + np.outer((V[thumb] - C) @ b_, b_) + rt[:, None] * (np.outer(np.cos(tt), n_) + np.outer(np.sin(tt), h))
+if "--greffe" in ARGS:  # pouce de la main greffée : tourné autour de l'axe du bâton depuis sa place, sans saut à sa racine
+    tt = np.clip(Lt, 0, None) / max(float(Lt.max()), 1e-6) * np.radians(opt("pouce-angle", 60))
+    Q = V[thumb] - C; ax = b_ * opt("pouce-sens", 1.0)
+    c_, s_ = np.cos(tt)[:, None], np.sin(tt)[:, None]
+    Vt = C + Q * c_ + np.cross(ax, Q) * s_ + np.outer(Q @ ax, ax) * (1 - c_)
+    Wt = Vt - C; Wt -= np.outer(Wt @ b_, b_); rw = np.linalg.norm(Wt, axis=1)
+    Vt += Wt * (np.maximum(rw, RS + 0.015) / np.maximum(rw, 1e-6) - 1)[:, None]  # jamais dans le bâton
+else:
+    Vt = C + np.outer((V[thumb] - C) @ b_, b_) + rt[:, None] * (np.outer(np.cos(tt), n_) + np.outer(np.sin(tt), h))
 V[thumb] = Vt
-print("  pouce", int(thumb.sum()), "sommets ; plan", round(dt, 3), "rayon", round(rt0, 3), "jusqu'à", round(float(np.degrees(tt.max())), 0), "°", flush=True)
+print("  pouce", int(thumb.sum()), "sommets ; plan", round(dt, 3), "rayon", round(rt0, 3), "jusqu'à", round(float(np.degrees(tt.max())) if thumb.any() else 0, 0), "°", flush=True)
 Wf = V[fing] - C; Wf -= np.outer(Wf @ b_, b_); rad = np.linalg.norm(Wf, axis=1)
 print("  P0", np.round(P0, 3).tolist(), "C", np.round(C, 3).tolist(), "paume x", np.round(np.percentile(V[hand & ~fing, 0], [5, 50, 95]), 3).tolist()); print("  rayon des doigts au bâton", np.round(np.percentile(rad, [5, 50, 95]), 3).tolist(), "R", round(R, 3), "dm", round(dm, 3), "K", round(K, 2), flush=True)
 me.vertices.foreach_set("co", V.ravel()); me.update()
