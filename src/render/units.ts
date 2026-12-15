@@ -6613,7 +6613,10 @@ const STRIKES: Record<string, Strike> = {
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
   // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth and Osiris strike in their
   // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
-  athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  // Athéna v18 (16/12, the user: « Athena reste droite. Elle lève sa lance et l'abat sur le sol. »): the chest upright,
+  // no lunge; her spear raised in her right fist, then brought down at the ground before her foe (Odin's blow, her own
+  // values: no lean nor twist, her cape stays behind); `tip`, her spear's point in her model.
+  athena: { arms: [1], up: -1.9, down: 0.25, lean: 0, twist: 0, aim: 2.4, sweep: 0.45, tip: [-0.687, 3.516, 0.355] },
   // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).

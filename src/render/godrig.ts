@@ -70,6 +70,9 @@ export interface RigSpec {
   head?: [number, number, number];
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
+  /** Up to this height the robe's hem is shared alike by both legs: its printed band (Athéna's Greek key, 16/12: « les
+   * motifs en clef en bas de jupe se distendent trop ») no longer stretched from one leg to the other. */
+  hem?: number;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
   depth?: number;
   /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
@@ -288,7 +291,7 @@ export const RIGS: Record<string, RigSpec> = {
   athena: { kind: 'walk', hip: 1.3, top: 3.588, blend: 0.45, swing: 0.3, arms: [0.35, 2.68, 3.1], armSwing: 0.25, freeSwing: 0.6, props: { lance: 1, bouclier: 0 },
     grip: [-0.688, 2.048, 0.355], grasp: [-0.506, 2.241, 0], upright: true, swingBack: 0.4, elbowSwing: 0.25, flexGrasp: true,
     fore: { arm: 0, elbow: [0.465, 2.293, -0.052], hand: [0.663, 2.027, 0.3] }, hands: [[1, -0.688, 2.048, 0.355, 0.15], [0, 0.663, 2.027, 0.3, 0.15]],
-    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true },
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.5 },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -1051,7 +1054,9 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   // Below the hips: the legs (or the trailing hem); above: the hips, then the chest.
   const leg = spec.kind === 'fly' ? 0 : (1 - smooth(hip * 0.75, hip * 1.05, p.y)) * (spec.depth ? 1 - smooth(spec.depth, spec.depth * 1.5, Math.abs(p.z)) : 1);
   if (leg > 0) {
-    const s = smooth(-b.blend, b.blend, p.x);
+    // RigSpec.hem: low on the robe, both legs alike, so its band does not spread where the legs part
+    const s0 = smooth(-b.blend, b.blend, p.x);
+    const s = spec.hem ? s0 + (0.5 - s0) * (1 - smooth(spec.hem * 0.5, spec.hem, p.y)) : s0;
     if (spec.kind === 'walk') {
       w[b.index(b.legs[0])] = leg * s;
       w[b.index(b.legs[1])] = leg * (1 - s);
