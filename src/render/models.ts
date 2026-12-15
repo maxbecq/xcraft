@@ -66,6 +66,16 @@ const VEIN_PULSE = `float veinPulse(mat4 model, vec3 p, float t) {
   float y = (model * vec4(p, 1.0)).y;
   return 0.78 + 0.22 * sin(t * (1.1 + h * 0.8) - y * 5.0 + h * 6.28) + 0.12 * sin(t * 0.37 + h * 17.0) + 0.05 * sin(t * 9.0 + h * 40.0);
 }`;
+/** A flat glow's vertex shader: its uv and the vein pulse (VEIN_PULSE) where it stands. */
+const VEIN_UV_VERTEX = `uniform float veinTime;
+varying vec2 vUv;
+varying float vVein;
+${VEIN_PULSE}
+void main() {
+  vUv = uv;
+  vVein = veinPulse(modelMatrix, position, veinTime);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
 /** Soft halo around a vein: a shell pushed out along the normals, densest where it faces the eye, added to the scene's light. */
 const veinHalo = TEAM_COLORS.map(
   (c) =>
@@ -1526,15 +1536,7 @@ function glowCard(scene: Object3D, light: Object3D, pad: number): void {
   const size = box.getSize(new Vector3());
   cardMaterial ??= new ShaderMaterial({
     uniforms: { veinTime },
-    vertexShader: `uniform float veinTime;
-      varying vec2 vUv;
-      varying float vVein;
-      ${VEIN_PULSE}
-      void main() {
-        vUv = uv;
-        vVein = veinPulse(modelMatrix, position, veinTime);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
+    vertexShader: VEIN_UV_VERTEX,
     fragmentShader: `varying vec2 vUv;
       varying float vVein;
       void main() {
@@ -1617,15 +1619,7 @@ let footMaterial: ShaderMaterial | undefined;
 function glowSquare(): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { veinTime },
-    vertexShader: `uniform float veinTime;
-      varying vec2 vUv;
-      varying float vVein;
-      ${VEIN_PULSE}
-      void main() {
-        vUv = uv;
-        vVein = veinPulse(modelMatrix, position, veinTime);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
+    vertexShader: VEIN_UV_VERTEX,
     fragmentShader: `varying vec2 vUv;
       varying float vVein;
       void main() {
@@ -1648,15 +1642,7 @@ let behemothGround: ShaderMaterial | undefined;
 function groundGlow(): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { veinTime },
-    vertexShader: `uniform float veinTime;
-      varying vec2 vUv;
-      varying float vVein;
-      ${VEIN_PULSE}
-      void main() {
-        vUv = uv;
-        vVein = veinPulse(modelMatrix, position, veinTime);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
+    vertexShader: VEIN_UV_VERTEX,
     fragmentShader: `varying vec2 vUv;
       varying float vVein;
       void main() {
@@ -1673,15 +1659,7 @@ function groundGlow(): ShaderMaterial {
 function fableHalo(color = new Color(0.1, 0.65, 1.0)): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { color: { value: color }, veinTime },
-    vertexShader: `uniform float veinTime;
-      varying vec2 vUv;
-      varying float vVein;
-      ${VEIN_PULSE}
-      void main() {
-        vUv = uv;
-        vVein = veinPulse(modelMatrix, position, veinTime);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
+    vertexShader: VEIN_UV_VERTEX,
     fragmentShader: `uniform vec3 color;
       varying vec2 vUv;
       varying float vVein;
