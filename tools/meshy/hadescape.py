@@ -6,6 +6,7 @@ Usage: Blender -b --factory-startup -P hadescape.py -- in.glb out.glb --haut=2.4
 [--sh=0.25 --avant=-10 --epaulieres=2.1,0.35 --chute=0.4]  (v5: the pauldrons over it, its top sloping off the shoulders)
 v6: --sh=0.25 --epaulieres=2.1,0.35 --avant=-15 --chute=0.5 --ecart=0.05 --evase=0.1 --sans_fermoirs=1
 v7: as v6 with --ecart=0.035 --sh_bras=1.5 --main_gauche=1 (it rests on his arms)
+v8: as v7 with --evase=0.001 --sh_bras=1.0 --plis=0.06 --couronne=0.8,0.045,0.035 (straight falls, the crown smaller and higher)
 What follows is Odin's cape's own account.
 Odin E2's cape (programme 3D des dieux 15/12; the vigie: « La cape est mal faite, elle s'arrête droit sur les
 cheveux longs d'Odin », Hadès's the one cape made well so far): hadescape.py as it is, the body read at Hadès's size
@@ -182,7 +183,8 @@ for _ in range(8):
 vv = (np.arange(ROWS + 1) / ROWS)[:, None]; uu = (np.arange(COLS + 1) / COLS)[None, :]
 deep = np.clip((vv - 0.15) / 0.85, 0, 1) ** 1.1
 UU, VV = np.broadcast_arrays(uu, vv)
-rad = rad + drape(UU, VV) * (0.012 + 0.16 * amp_main(VV)) * (VV > 0.05)
+PL = float(opt("plis") or 0.16)  # the folds' depth at the hem (Hadès v8: less, its sides « Trop élargi ici, ça devrait tomber droit »)
+rad = rad + drape(UU, VV) * (0.012 + PL * amp_main(VV)) * (VV > 0.05)
 # the hem waving with the folds: their crests a little lower, their hollows higher
 hem = np.clip((VV - 0.9) / 0.1, 0, 1) ** 2
 grid[:, :, 1] = grid[:, :, 1] - hem * 0.1 * (drape(UU, VV) - 0.5)
@@ -395,6 +397,18 @@ robe[n_body + n_cape:] = 1
 me.attributes["_ROBE"].data.foreach_set("value", robe)
 if "_HAIR" in me.attributes: me.attributes.remove(me.attributes["_HAIR"])  # (its work done: the game reads no such mark)
 print("cape vertices", int(mark.sum()), "of", len(mark), "hem", ZH, flush=True)
+
+CR = opt("couronne")  # Hadès v8, the user: « La couronne est trop grande et trop basse sur la tête »: scale,raise[,forward] (scaled about its band's foot, then raised, brought forward over the hood's front point)
+if CR and "couronne" in bpy.data.objects:
+    cr = bpy.data.objects["couronne"]
+    assert cr.matrix_world.is_identity, "crown expected with its transform applied"
+    cv = np.empty(len(cr.data.vertices) * 3); cr.data.vertices.foreach_get("co", cv); cv = cv.reshape(-1, 3)
+    z0 = cv[:, 2].min(); c0 = np.array([(cv[:, 0].min() + cv[:, 0].max()) / 2, (cv[:, 1].min() + cv[:, 1].max()) / 2, z0])
+    cs, cz, cf = ([float(t) for t in CR.split(",")] + [0.0])[:3]
+    cv = c0 + (cv - c0) * cs
+    cv[:, 2] += cz; cv[:, 1] -= cf
+    cr.data.vertices.foreach_set("co", cv.ravel()); cr.data.update()
+    print("crown scaled", cs, "raised", cz, "band foot at", round(float(z0 + cz), 3), "top", round(float(cv[:, 2].max()), 3), flush=True)
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
