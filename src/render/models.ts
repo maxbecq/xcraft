@@ -417,6 +417,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // and Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts), the
   // Béhémoth's lens of piste C v2 (the user, 07/12)
   'discobole', 'droneprotecteur', 'behemoth',
+  // and the Isdaris units cut in Sculta from their boards and validated by the user (14/12: Baliste, Dragon, Observateur,
+  // Voyageur, Chimère; claude/isdaris-sculta-1412), lightened for the game by tools/blender/isdaris/sculta-jeu.py: their
+  // marble, team blue and cyan lines named for fableLights, the old Blender ones kept as <type>.glb
+  'baliste', 'dragon', 'espion', 'voyageur',
   // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture); their red team
   // cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'immortel', 'pretresse', 'fantome',
@@ -563,7 +567,7 @@ const OWN_PAINT = new Set<string>();
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
 const DRESSED = ['caserne', 'grenier', 'mine', 'forge', 'metallurgie'];
 /** Turn (radians) to face +Z, for static Meshy models that came out facing another way. */
-const STATIC_YAW: Record<string, number> = { chimere: Math.PI / 2, bourdon: -Math.PI / 2, dirigeable: -Math.PI / 2 };
+const STATIC_YAW: Record<string, number> = { bourdon: -Math.PI / 2, dirigeable: -Math.PI / 2 };
 export const rigged = new Map<string, { scene: Group; clips: AnimationClip[]; skins: MeshStandardMaterial[]; shields?: MeshStandardMaterial[] }>();
 /** Team-coloured materials of the static Meshy models, by type. */
 const meshySkins = new Map<string, MeshStandardMaterial[]>();
