@@ -6,7 +6,7 @@ Outil commun à toutes les sessions 3D des dieux, pour toute main qui tient un a
 
 `godfist.py` coupe la main du dieu au poignet et la remplace par **le poing d'Odin v7 lui-même** : son maillage et sa texture, tirés du modèle validé. On ne construit plus de poing par script.
 
-Le poing est rangé dans `tools/meshy/godfist-odin.glb`, appelé le gabarit. L'outil :
+Le poing est rangé dans `tools/meshy/godfist-odin.glb`, appelé le gabarit. C'est le poing **v3d, validé par l'utilisateur le 15/12** (commit ca7e7502) : le poing de référence de tous les dieux. Ne pas le régénérer ni le retoucher pour un dieu en particulier. L'outil :
 
 1. l'oriente sur le manche du dieu ;
 2. le met à l'échelle de la main du dieu ;
