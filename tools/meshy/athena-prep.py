@@ -144,10 +144,10 @@ if "--dome" in sys.argv:
     for v in new:
         if yin is not None and v.co.y > 0:  # (flared: at her back, out to just inside the crest's tail and arc)
             zz = cz + v.co.z * rz
-            want = (np.interp(zz, zb_, yin) - 0.006 - cy) / ry
+            want = (np.interp(zz, zb_, yin) + 0.015 - cy) / ry  # (v12: « il y a encore un espace »: in under the crest's arc, not short of it)
             hz_ = math.sqrt(max(1e-6, 1 - v.co.z ** 2)) if v.co.z > 0 else 1.0  # (the dome's own reach back at that height)
             h_ = math.hypot(v.co.x, v.co.y); b_ = max(0.0, v.co.y / max(h_, 1e-9)) ** 2
-            v.co.y *= 1 + max(0.0, want / hz_ - 1) * b_ * (1 - max(0.0, v.co.z) ** 6)  # (not its very top, under the crest)
+            v.co.y *= 1 + max(0.0, want / hz_ - 1) * b_ * (1 - max(0.0, v.co.z) ** 16)  # (not its very top, under the crest)
     for v in new: v.co = (cx + v.co.x * rx, cy + v.co.y * ry, cz + v.co.z * rz)
     ul = bm.loops.layers.uv.active
     newset = set(new)

@@ -4,7 +4,7 @@ height on the board); the shield on her left forearm (+x), 0.8 across (0.23 of h
 and out. Each stays a node of its own (`lance`, `bouclier`) on its own image, for godrig.ts to hang on an arm.
 Prints the fist and the forearm in the game's frame (x, z, -y) for RIGS.athena.
 Usage: Blender -b --factory-startup -P athena-assemble.py -- body.glb athena-lance.glb athena-bouclier.glb out.glb"""
-import sys, math, bpy, numpy as np
+import sys, math, json, bpy, numpy as np
 from mathutils import Vector, Matrix
 
 body_f, lance_f, bouc_f, dst = sys.argv[sys.argv.index("--") + 1:][:4]
@@ -16,6 +16,11 @@ TOP = max((o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == "MESH
 if "_CAPE" in body.data.attributes:  # the cape's sides flare out by the hands: off
     cape = np.zeros(len(V), np.float32); body.data.attributes["_CAPE"].data.foreach_get("value", cape)
     V = V[cape < 0.5]
+
+
+OPTS = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" in a)
+FLEX = float(OPTS.get("flechi", "0"))  # (v12) the left forearm bent forward at the elbow, degrees
+PRISE = OPTS.get("prise")  # (v12) the fist's json (godfist.py --side=left): the shield set on its grip, nothing else done
 
 
 def hand(side):  # the hand's middle: its lowest 0.14, out beyond the gown, at the arm's end
@@ -39,15 +44,45 @@ def place(path, name, M):
     return ob
 
 
+ELBOW = np.array([0.45, 0.05, 2.22])  # (her left elbow, read off the v3 body: just over her bracer's top)
+WRIST0 = np.array([0.632, -0.03, 1.875])  # (her left bracer's lower end, read off its gold)
+if FLEX and not PRISE:
+    # (v12, the user: « Athéna doit mieux tenir son bouclier en le tenant avec le poing et l'avant bras légèrement
+    # fléchi vers l'avant. »): her left forearm and hand turned forward about the elbow, blended over its crease
+    me = body.data; inv = body.matrix_world.inverted()
+    W_ = np.array([body.matrix_world @ v.co for v in me.vertices])
+    def mark(n):
+        a_ = np.zeros(len(W_), np.float32)
+        if n in me.attributes: me.attributes[n].data.foreach_get("value", a_)
+        return a_
+    sel = (mark("_ARM") > 0.5) & (mark("_CAPE") < 0.5) & (W_[:, 0] > 0.3) & (W_[:, 2] < ELBOW[2] + 0.02)
+    w = np.clip((ELBOW[2] + 0.02 - W_[:, 2]) / 0.1, 0, 1) ** 1.5
+    a = -np.radians(FLEX) * w
+    ry, rz = W_[:, 1] - ELBOW[1], W_[:, 2] - ELBOW[2]
+    ny = ELBOW[1] + ry * np.cos(a) - rz * np.sin(a); nz = ELBOW[2] + ry * np.sin(a) + rz * np.cos(a)
+    for i in np.nonzero(sel)[0]: me.vertices[int(i)].co = inv @ Vector((W_[i, 0], ny[i], nz[i]))
+    me.update()
+    t = -np.radians(FLEX); r_ = WRIST0 - ELBOW
+    wrist = ELBOW + np.array([r_[0], r_[1] * np.cos(t) - r_[2] * np.sin(t), r_[1] * np.sin(t) + r_[2] * np.cos(t)])
+    F_ = (wrist - ELBOW) / np.linalg.norm(wrist - ELBOW)
+    up = np.array([0, 0, 1.0]); ax = up - (up @ F_) * F_; ax /= np.linalg.norm(ax)  # (the handle across her fist, thumb up)
+    wrist = wrist - F_ * 0.025  # (the fist starts 2.5 cm inside the bracer: no gap at its rim; deeper tears the bracer)
+    json.dump({"elbow": ELBOW.round(4).tolist(), "wrist": wrist.round(4).tolist(), "axis": ax.round(4).tolist()},
+              open(dst.rsplit(".", 1)[0] + "-bras.json", "w"))
+    print("left forearm bent", FLEX, "verts", int(sel.sum()), "wrist", np.round(wrist, 3), "axis", np.round(ax, 3), flush=True)
+V = np.array([body.matrix_world @ v.co for v in body.data.vertices])
+if "_CAPE" in body.data.attributes:
+    cape = np.zeros(len(V), np.float32); body.data.attributes["_CAPE"].data.foreach_get("value", cape)
+    V = V[cape < 0.5]
 # the spear: 1 long along +z from its butt; upright through the right fist, its butt on the ground
 fist, _ = hand(-1)
 L = 0.98 * TOP
-lance = place(lance_f, "lance", Matrix.Translation((fist[0], fist[1], 0)) @ Matrix.Scale(L, 4))
+lance = None if PRISE else place(lance_f, "lance", Matrix.Translation((fist[0], fist[1], 0)) @ Matrix.Scale(L, 4))
 # (v9b, fiche §1: her thumb stood up beside the shaft, apart; bent round its front, across from her fingers, in pinch)
-lv = np.array([lance.matrix_world @ v.co for v in lance.data.vertices])
+lv = np.array([lance.matrix_world @ v.co for v in lance.data.vertices]) if lance else np.zeros((0, 3))
 ring_ = lv[np.abs(lv[:, 2] - fist[2] - 0.08) < 0.04]
 RS = float(np.median(np.hypot(ring_[:, 0] - fist[0], ring_[:, 1] - fist[1]))) if len(ring_) else 0.03
-THUMB = float(next((a.split("=")[1] for a in sys.argv if a.startswith("--pouce=")), "60"))
+THUMB = 0.0 if PRISE else float(next((a.split("=")[1] for a in sys.argv if a.startswith("--pouce=")), "60"))
 if THUMB:
     me = body.data; inv = body.matrix_world.inverted()
     W_ = np.array([body.matrix_world @ v.co for v in me.vertices])
@@ -83,7 +118,38 @@ fc = fore.mean(0)
 D = 0.8
 TURN = math.radians(30)  # its face turned out to her left, as the board shows it
 c = Vector((fc[0] + 0.06, fc[1] - 0.12, fc[2]))
-bouc = place(bouc_f, "bouclier", Matrix.Translation(c) @ Matrix.Rotation(TURN, 4, "Z") @ Matrix.Scale(D, 4))
+if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the shield's face out to her left and forward
+    pj = json.load(open(PRISE))
+    gp_, Wa = np.array(pj["grip"]), np.array(pj["axis"]) / np.linalg.norm(pj["axis"])
+    TF = math.radians(float(OPTS.get("face", "35")))  # (its face forward, turned out to her left by TF)
+    n_ = np.array([math.sin(TF), -math.cos(TF), 0.0]); n_ -= (n_ @ Wa) * Wa; n_ /= np.linalg.norm(n_)
+    X_ = np.cross(-n_, Wa)
+    R3 = Matrix([list(X_), list(-n_), list(Wa)]).transposed()  # (its local x, y (back), z to these)
+    GAP = 0.11 * D / 0.8 + 0.07  # (its back, and the fingers' depth round the handle)
+    c = Vector(gp_ + n_ * GAP)
+    bouc = place(bouc_f, "bouclier", Matrix.Translation(c) @ R3.to_4x4() @ Matrix.Scale(D, 4))
+    # the handle: a leather bar through the fist, two posts to the shield's back
+    import bmesh
+    bm_ = bmesh.new(); HL = 0.16
+    for a0, b0, rr in ((gp_ - Wa * HL / 2, gp_ + Wa * HL / 2, 0.022), (gp_ - Wa * HL / 2, gp_ - Wa * HL / 2 + n_ * GAP, 0.018),
+                       (gp_ + Wa * HL / 2, gp_ + Wa * HL / 2 + n_ * GAP, 0.018)):
+        ax_ = Vector(b0 - a0); ln = ax_.length
+        res_ = bmesh.ops.create_cone(bm_, cap_ends=True, segments=12, radius1=rr, radius2=rr, depth=ln)
+        rot = ax_.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        bmesh.ops.transform(bm_, matrix=Matrix.Translation(Vector((a0 + b0) / 2)) @ rot, verts=res_["verts"])
+    hm = bpy.data.meshes.new("anse"); bm_.to_mesh(hm); bm_.free()
+    hmat = bpy.data.materials.new("anse"); hmat.use_nodes = True
+    hmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.16, 0.08, 0.035, 1)
+    hm.materials.append(hmat)
+    for p_ in hm.polygons: p_.use_smooth = True
+    ho = bpy.data.objects.new("anse", hm); bpy.context.scene.collection.objects.link(ho)
+    bpy.ops.object.select_all(action="DESELECT"); ho.select_set(True); bouc.select_set(True)
+    bpy.context.view_layer.objects.active = bouc; bpy.ops.object.join()
+    print("shield on the grip", np.round(gp_, 3), "face", np.round(n_, 3), flush=True)
+else:
+    bouc = place(bouc_f, "bouclier", Matrix.Translation(c) @ Matrix.Rotation(TURN, 4, "Z") @ Matrix.Scale(D, 4))
+if FLEX and not PRISE and "--sans-bouclier" in sys.argv:
+    bpy.data.objects.remove(bouc, do_unlink=True)
 g = lambda p: np.round([p[0], p[2], -p[1]], 3).tolist()
 print("height", round(TOP, 3), "spear", round(L, 3), "fist (game x, y, z)", g(fist), "left hand", g(lh), "forearm", g(fc), "shield centre", g(c), flush=True)
 bpy.ops.object.select_all(action="SELECT")

@@ -1,6 +1,6 @@
 """Still renders of a model for judging it against its 2D views (face, 3/4, strict profile, back), orthographic, its
 paint shown flat (workbench) or under a sun like the game's (--lit, EEVEE). Facing the camera at -y (glTF's front).
-Usage: Blender -b --factory-startup -P athena-rendus.py -- model.glb out_prefix [--lit] [--size=1200] [--head] [--at=x,y,z,H]"""
+Usage: Blender -b --factory-startup -P athena-rendus.py -- model.glb out_prefix [--lit] [--size=1200] [--head] [--at=x,y,z,H] [--vues=nom:deg,...]"""
 import sys, math, bpy, mathutils
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -46,7 +46,9 @@ sc.collection.objects.link(cam)
 sc.camera = cam
 cam.data.type = "ORTHO"
 cam.data.ortho_scale = H * 1.08
-for view, yaw in (("face", 0), ("34", -45), ("profil", -90), ("dos", 180)):
+VUES = next((a.split("=")[1] for a in args if a.startswith("--vues=")), None)  # (--vues=nom:deg,..., e.g. gauche:90)
+VUES = [(v.split(":")[0], float(v.split(":")[1])) for v in VUES.split(",")] if VUES else (("face", 0), ("34", -45), ("profil", -90), ("dos", 180))
+for view, yaw in VUES:
     t = math.radians(yaw)
     cam.location = (mid.x + 10 * math.sin(t), mid.y - 10 * math.cos(t), mid.z)
     cam.rotation_euler = (math.pi / 2, 0, t)
