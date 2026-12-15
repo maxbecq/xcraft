@@ -192,7 +192,7 @@ for j, src_i in zip(new, near_b):
         o.vertex_groups[ge.group].add([int(j)], ge.weight, "REPLACE")
 print("bracer edge: a clean ring of", len(new), "vertices", flush=True)
 
-# (the trial skin, APOLLON_PEAU=marbre: the fist's own image marbled as his skin, by each texel's place on it)
+# (his skin since v9k, APOLLON_PEAU=meshy for Meshy's: the fist's own image marbled as his skin, by each texel's place on it)
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import apollonb_marbre
 if apollonb_marbre.ON:

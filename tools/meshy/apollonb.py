@@ -265,7 +265,7 @@ sk_ = used & ~glow & K["warm"]
 mu = rgb[sk_].mean(-1, keepdims=True)
 rgb[sk_] = np.clip((mu + 0.8 * (rgb[sk_] - mu)) * np.array([1.0, 0.98, 1.05]), 0, 1)
 print("skin less orange", int(sk_.sum()), "texels", flush=True)
-# (a trial, under APOLLON_PEAU=marbre: yellow going to white, marbled with gold, apollonb_marbre.py; the light and shade
+# (his skin since v9k, APOLLON_PEAU=meshy for Meshy's: cream going pink, marbled with gold, apollonb_marbre.py; the light and shade
 # kept, Meshy's own, about the skin's middle)
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import apollonb_marbre

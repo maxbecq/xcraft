@@ -1,13 +1,14 @@
-"""Apollon B: a trial skin, cream white leaning to skin, marbled with gold (the user on v9h, 16/12: « Serait-ce possible de
+"""Apollon B: his skin (a trial at first), cream white going pink leaning to skin, marbled with gold (the user on v9h, 16/12: « Serait-ce possible de
 tenter un jaune tirant vers le blanc et marbré or pour sa peau? »). Painted in the texture, matte: each texel's colour
 from its place on the mesh (veins through the body, not along the atlas's islands) and the light and shade Meshy baked
-there. Used by apollonb.py (the body's atlas) and apollonb-poignet.py (the common fist's own image), both under
-APOLLON_PEAU=marbre; without it, nothing changes.
+there. Used by apollonb.py (the body's atlas) and apollonb-poignet.py (the common fist's own image),
+by default since v9k (« Pour Apollon on garde le marbre »); APOLLON_PEAU=meshy gives back Meshy's skin.
 """
 import os
 import numpy as np
 
-ON = os.environ.get("APOLLON_PEAU") == "marbre"
+ON = os.environ.get("APOLLON_PEAU") != "meshy"  # (kept, the user on v9k, 16/12: « Pour Apollon on garde le marbre »;
+# APOLLON_PEAU=meshy gives back Meshy's skin)
 IVORY = np.array([1.0, 0.85, 0.76])   # cream white (v9j; v9i's [1, 0.9, 0.62] read « un jaune verdâtre », the user
 # wanting « un blanc crème, jaune qui tire sur la peau »; v9k warmer, toward pink: « encore trop proche du vert et
 # pas suffisamment vers le rose »)
