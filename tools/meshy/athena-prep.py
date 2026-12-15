@@ -131,7 +131,7 @@ if "--dome" in sys.argv:
         for o in tmp: bpy.data.objects.remove(o, do_unlink=True)
         cq = np.stack([cq[:, 0], cq[:, 1]], 1)  # (Sculta's frame: X = y, Y = z)
         back = cq[cq[:, 0] > cy + 0.05]
-        zb_ = np.linspace(cz - NECK, cz, 9)
+        zb_ = np.linspace(cz - NECK, cz + rz, 17)  # (v11: up its back too, « il y a un trou ici » between it and the crest's arc)
         yin = np.array([back[np.abs(back[:, 1] - z_) < 0.015, 0].min() if (np.abs(back[:, 1] - z_) < 0.015).any() else cy + ry for z_ in zb_])
         print("crest tail inner edge", np.round(yin, 3), flush=True)
     bmesh.ops.delete(bm, geom=[v for v in sv if v.co.z < -1e-4 and (NECK <= 0 or v.co.y < 0.15)], context="VERTS")
@@ -142,11 +142,12 @@ if "--dome" in sys.argv:
             v.co.x, v.co.y = v.co.x / h_, v.co.y / h_
             v.co.z = -NECK / rz * b_ * min(1.0, -v.co.z / 0.7)
     for v in new:
-        if v.co.z < -1e-4 and yin is not None:  # (flared: at her back, out to just inside the crest's tail)
+        if yin is not None and v.co.y > 0:  # (flared: at her back, out to just inside the crest's tail and arc)
             zz = cz + v.co.z * rz
             want = (np.interp(zz, zb_, yin) - 0.006 - cy) / ry
+            hz_ = math.sqrt(max(1e-6, 1 - v.co.z ** 2)) if v.co.z > 0 else 1.0  # (the dome's own reach back at that height)
             h_ = math.hypot(v.co.x, v.co.y); b_ = max(0.0, v.co.y / max(h_, 1e-9)) ** 2
-            v.co.y *= 1 + max(0.0, want - 1) * b_
+            v.co.y *= 1 + max(0.0, want / hz_ - 1) * b_ * (1 - max(0.0, v.co.z) ** 6)  # (not its very top, under the crest)
     for v in new: v.co = (cx + v.co.x * rx, cy + v.co.y * ry, cz + v.co.z * rz)
     ul = bm.loops.layers.uv.active
     newset = set(new)
@@ -583,7 +584,11 @@ if "crest-glb" in OPT:  # the crest modelled in Sculta (built in the model's fra
     if len(sob) > 1: bpy.ops.object.join()
     sob = bpy.context.view_layer.objects.active; sob.parent = None
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    cme = sob.data; cme.materials.clear(); bpy.data.objects.remove(sob)
+    # (v11: « refaire la texture du cimier. Réutiliser la texture du modèle original de cimier? »: with --crest-paint=mint
+    # the crest keeps Mint's own paint, its UVs and its maps, instead of the board's profile projected onto it)
+    MINT = OPT.get("crest-paint") == "mint"
+    cme = sob.data; cmat = cme.materials[0] if (MINT and len(cme.materials)) else None
+    cme.materials.clear(); bpy.data.objects.remove(sob)
     cv = np.empty(len(cme.vertices) * 3); cme.vertices.foreach_get("co", cv); cv = cv.reshape(-1, 3)
     print("sculta crest bbox", np.round(cv.min(0), 3), np.round(cv.max(0), 3), flush=True)
     cv = np.stack([x_mid + cv[:, 2], cv[:, 0], cv[:, 1]], 1)  # (Sculta: X = y, Y = z, Z = x - x_mid)
@@ -593,12 +598,13 @@ if "crest-glb" in OPT:  # the crest modelled in Sculta (built in the model's fra
     lc = px_nose - (cv[li, 1] - y_nose) / SP
     lr = pb - cv[li, 2] / SP
     luv = np.stack([(lc - crop_x0) / (crop_x1 - crop_x0), 1 - (lr - crop_y0) / (crop_y1 - crop_y0)], 1)
-    if not cme.uv_layers: cme.uv_layers.new()
-    cme.uv_layers.active.data.foreach_set("uv", np.clip(luv, 0.002, 0.998).astype(np.float32).ravel())
+    if not MINT:
+        if not cme.uv_layers: cme.uv_layers.new()
+        cme.uv_layers.active.data.foreach_set("uv", np.clip(luv, 0.002, 0.998).astype(np.float32).ravel())
 else:
     cme = bpy.data.meshes.new("cimier"); cme.from_pydata(verts, [], faces)
     cme.uv_layers.new().data.foreach_set("uv", np.array([uvs[i] for f in faces for i in f], np.float32).ravel())
-cme.materials.append(cm)
+cme.materials.append(cmat if ("crest-glb" in OPT and MINT and cmat is not None) else cm)
 for p in cme.polygons: p.use_smooth = True
 cme.validate(); cme.update()
 cob = bpy.data.objects.new("cimier", cme); bpy.context.scene.collection.objects.link(cob)

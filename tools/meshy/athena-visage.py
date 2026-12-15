@@ -104,7 +104,9 @@ eyebox = deye < 0.022
 ez_ = np.median(ev[:, 2]) if len(ev) else 3.0  # (her eyes' middle height)
 pglow = np.array([glow[s:s + t].any() for s, t in zip(ls, lt)])
 reg = inreg & pskin & ~pwhite & ~(eyebox & (pglow | (nrm[:, 1] >= -0.05)))
-reg &= ~((deye < 0.014) & (np.abs(cen[:, 0] - FRAME["x"]) > 0.075) & (cen[:, 2] > ez_))  # (her eyes' outer corners, over the lid, all Meshy's as in v8)
+reg &= ~((deye < 0.014) & (np.abs(cen[:, 0] - FRAME["x"]) > 0.075) & (cen[:, 2] > ez_))
+# (v11: the run of her brows to her temples painted too, not Meshy's)
+reg |= pskin & (np.abs(cen[:, 0] - FRAME["x"]) > 0.06) & (np.abs(cen[:, 0] - FRAME["x"]) < 0.13) & (cen[:, 2] > 3.02) & (cen[:, 2] < 3.09) & (cen[:, 1] < -0.04) & (deye > 0.014) & seen  # (her eyes' outer corners, over the lid, all Meshy's as in v8)
 ring = eyebox & ~reg & ~pwhite  # (held as they are by the smoothing)
 # (v10: « la lueur des yeux doit être unie », « cils mal faits », « glitch sur les sourcils »: her eyes one flat glow,
 # the rim over them one dark liner, the rest of the ring (Meshy's shards by her temples) her smoothed skin)
@@ -170,6 +172,45 @@ for _ in range(12):
     sc_ = sum(np.roll(np.roll(sc_, a_, 0), b_, 1) for a_ in (-4, 0, 4) for b_ in (-4, 0, 4)) / 9
     sw_ = sum(np.roll(np.roll(sw_, a_, 0), b_, 1) for a_ in (-4, 0, 4) for b_ in (-4, 0, 4)) / 9
 plain = np.where(sw_[..., None] > 1e-3, sc_ / np.maximum(sw_, 1e-3)[..., None], face)
+# (v11: « compléter les sourcils ici, et faire la même chose sur l'autre oeil »: each brow ran out short of her temple.
+# Each carried on outward along its own line, tapering and bending down a little, on both halves of the paint)
+PXM = SIZE / FRAME["s"]  # (pixels a metre)
+sk_l = face.sum(-1)[(~out) & (face[..., 0] > face[..., 2] + 0.12)]
+dark = face.sum(-1) < 0.5 * np.median(sk_l)
+bbox = (np.abs(fx - FRAME["x"]) > 0.015) & (np.abs(fx - FRAME["x"]) < 0.1) & (fz > 3.025) & (fz < 3.1) & (Em < 0.01) & (Lm < 0.01)
+Bm = dark & bbox & (face[..., 0] > face[..., 2] + 0.01)  # (brown, not her blue-black hair)
+bcol = np.median(face[Bm], 0) if Bm.sum() > 50 else np.array([0.12, 0.09, 0.08])
+# (the brows themselves on the plain half too: the slanting faces at their outer ends take that half, brows blurred out)
+bw = blur(Bm.astype(np.float32), 1, 2)
+bw = np.clip(bw * 2.5, 0, 1)[..., None] * bbox[..., None]
+plain = plain * (1 - bw) + face * bw
+BEXT = 0.026  # (how far each brow is carried on, metres)
+for sgn in (-1, 1):
+    cols = [c_ for c_ in range(SIZE) if sgn * (fx[0, c_] - FRAME["x"]) > 0.015 and Bm[:, c_].any()]
+    if len(cols) < 20: continue
+    cols = sorted(cols, key=lambda c_: sgn * (fx[0, c_] - FRAME["x"]))
+    run_ = [cols[0]]
+    for c_ in cols[1:]:  # (the brow itself: its columns unbroken from its inner end)
+        if abs(c_ - run_[-1]) > 3: break
+        run_.append(c_)
+    cols = run_
+    tail = cols[-int(0.012 * PXM):]  # (its last 12 mm)
+    cz_ = np.array([np.nonzero(Bm[:, c_])[0].mean() for c_ in tail]); th_ = np.array([Bm[:, c_].sum() for c_ in tail])
+    a_, b_ = np.polyfit(np.array(tail, float), cz_, 1)
+    c0, r0, t0 = tail[-1], cz_[-1], max(2.0, np.median(th_[-6:]))
+    n_ = int(BEXT * PXM)
+    for k_ in range(1, n_ + 1):
+        c_ = c0 + sgn * k_
+        if not (0 <= c_ < SIZE): break
+        f_ = k_ / n_
+        rc = r0 + a_ * sgn * k_ - 0.25 * (k_ ** 2) / n_  # (its line, bending down towards her temple)
+        th = t0 * (1 - f_) ** 0.8 + 0.6
+        rows = np.arange(int(rc - th - 2), int(rc + th + 3))
+        rows = rows[(rows >= 0) & (rows < SIZE)]
+        w_b = np.clip(th / 2 + 0.6 - np.abs(rows - rc), 0, 1)[:, None] * 0.95
+        for img_ in (face, plain):
+            img_[rows, c_] = img_[rows, c_] * (1 - w_b) + bcol * w_b
+    print("brow carried on", "left" if sgn < 0 else "right", n_, "px from", c0, flush=True)
 both = np.concatenate([face, plain], 1)
 img = bpy.data.images.new("athena_visage", 2 * SIZE, SIZE)
 img.pixels.foreach_set(np.concatenate([both, np.ones((SIZE, 2 * SIZE, 1))], 2).astype(np.float32).ravel()); img.pack()
@@ -250,6 +291,19 @@ for _ in range(6):
     sp_ = tz & (np.linalg.norm(lap, axis=1) > 0.006)
     nsp += int(sp_.sum()); gp[sp_] += 0.8 * lap[sp_]
 print("temple spikes", nsp, len(ev), flush=True)
+# (v11: « avancer cette pointe, mais reculer celle qui est juste au dessus »: in profile her tip (z 2.953) the most
+# forward point, the knot over it (z 2.966) set back, as a real nose's tip over its supratip)
+NTIP, NSUP = (2.953, 0.006, 0.006), (2.967, 0.0035, 0.007)  # (height, how far, its spread)
+ndx = gp[:, 0] - FRAME["x"]
+nsel = (np.abs(ndx) < 0.03) & (gp[:, 1] < -0.14) & (gp[:, 2] > 2.93) & (gp[:, 2] < 2.99)
+wx = np.exp(-(ndx / 0.013) ** 2)
+ndy = -NTIP[1] * np.exp(-((gp[:, 2] - NTIP[0]) / NTIP[2]) ** 2) + NSUP[1] * np.exp(-((gp[:, 2] - NSUP[0]) / NSUP[2]) ** 2)
+gp[nsel, 1] += (ndy * wx)[nsel]
+nsm = nsel & ~gheld & (deg > 0) & (wx > 0.2)
+for _ in range(3):  # (its tip rounded, not a point)
+    acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
+    gp[nsm] = 0.6 * gp[nsm] + 0.4 * acc[nsm] / deg[nsm, None]
+print("nose reshaped", int(nsel.sum()), flush=True)
 gm_ = np.zeros(G, bool); gm_[grp[vil[np.repeat(mouth, lt)]]] = True; gm_ &= ~gheld & (deg > 0)
 for _ in range(14):
     acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
