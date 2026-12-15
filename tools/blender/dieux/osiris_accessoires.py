@@ -13,9 +13,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 
 # palette: one row per paint, dark to light along u
 ROWS = {
-    'or': [(0.30, 0.17, 0.05), (0.55, 0.36, 0.10), (0.80, 0.58, 0.20), (0.95, 0.78, 0.36), (1.0, 0.92, 0.62)],
-    'turquoise': [(0.10, 0.32, 0.30), (0.22, 0.55, 0.50), (0.42, 0.78, 0.70), (0.62, 0.90, 0.82)],
-    'cyan': [(0.05, 0.75, 0.80), (0.20, 0.95, 0.98), (0.55, 1.0, 1.0)],
+    # warmer and more vivid than v4, sampled on the sheets (the user found v4 a little dull)
+    'or': [(0.38, 0.22, 0.06), (0.64, 0.42, 0.13), (0.86, 0.61, 0.21), (0.98, 0.77, 0.32), (1.0, 0.90, 0.52)],
+    'turquoise': [(0.06, 0.38, 0.32), (0.14, 0.62, 0.52), (0.30, 0.82, 0.68), (0.55, 0.95, 0.84)],
+    'cyan': [(0.02, 0.78, 0.84), (0.15, 0.96, 0.98), (0.55, 1.0, 1.0)],
 }
 W, RH = 256, 8
 img = bpy.data.images.new('osiris_accessoires', W, RH * len(ROWS))
@@ -77,13 +78,13 @@ def tube(bm, pts, r, n=8):
     fs.append(bm.faces.new(vs_prev))
     return fs
 
-def bar(bm, c, L, h, d, bev):
-    """a faceted bar along x centred on c: long box, its ends and long edges chamfered (the board's gold frames)."""
-    c = Vector(c); x, z, y = L / 2, h / 2, d / 2
+def bar(bm, c, L, h, d, bev, tip=None):
+    """a faceted bar along x centred on c: long box, its long edges chamfered by bev, its ends pointed over tip."""
+    c = Vector(c); x, z, y = L / 2, h / 2, d / 2; tip = bev if tip is None else tip
     # cross-section: octagon (chamfered rectangle) in y-z, ends pointed in x by bev
     sec = [(-y + bev, -z), (y - bev, -z), (y, -z + bev), (y, z - bev), (y - bev, z), (-y + bev, z), (-y, z - bev), (-y, -z + bev)]
-    A = [bm.verts.new(c + Vector((-x + bev, sy, sz))) for sy, sz in sec]
-    B = [bm.verts.new(c + Vector((x - bev, sy, sz))) for sy, sz in sec]
+    A = [bm.verts.new(c + Vector((-x + tip, sy, sz))) for sy, sz in sec]
+    B = [bm.verts.new(c + Vector((x - tip, sy, sz))) for sy, sz in sec]
     tipA = bm.verts.new(c + Vector((-x, 0, 0))); tipB = bm.verts.new(c + Vector((x, 0, 0)))
     fs = []
     for i in range(8):
@@ -143,20 +144,26 @@ for k, x in enumerate((347, 320, 293, 265)):  # four strands, outermost curls wi
     prism(bm, (xb, 0, zb - 0.025), (xb, 0, P(0, 512)[1]), rs * 2.2, r1=0.001, n=6)
 fleau = finish('fleau', bm, paints)
 
-# --- djed: from the C board itself (0.00215 / px): 4 bars each side of the head, a spine behind it
-s = 0.00215
+# --- djed: redone from the sheet's front view (accessoire-djed.png), bar by bar: the lower bars longer and closer
+# to the spine, the spine taller than the bars and pointed. 1 sheet px = 0.00144 (lowest bar's outer end as in v4).
+k = 0.00144
+Z = lambda y: (582 - y) * k  # lowest bar's centre at 0
 bm = bmesh.new(); paints = {}
-L, Hh, Dd, half = 0.31, 0.065, 0.06, 0.23
-zs = [(440 - y) * s for y in (230, 300, 370, 440)]  # bar centres, from the lowest at 0
-for i, z in enumerate(zs):
-    Li = L * (1 + 0.035 * (3 - i))  # the lower ones a little longer, as on the sheet
+D = 0.085  # bars' depth: in the sheet's side view they stand out behind the spine, a little deeper than high
+YS = -D / 2 + 0.012  # the spine's centre, at the bars' front (towards his head)
+for gi, go, y, h in ((122, 350, 285, 54), (120, 360, 381, 54), (108, 374, 480, 60), (98, 396, 582, 60)):  # sheet px
+    Li, z, hh = (go - gi) * k, Z(y), h * k
     for sx in (-1, 1):
-        c = (sx * (half + Li / 2), 0, z)
-        bar(bm, c, Li, Hh, Dd, 0.016)
-        for f in bar(bm, (c[0], -Dd / 2 - 0.001, z), Li - 0.05, Hh * 0.6, 0.012, 0.012): paints[f] = 'cyan'  # inlay, front
-        for f in bar(bm, (c[0], Dd / 2 + 0.001, z), Li - 0.05, Hh * 0.6, 0.012, 0.012): paints[f] = 'cyan'  # and back
-        prism(bm, (sx * half, 0.0, z), (sx * 0.02, 0.07, z), 0.008, n=6)  # rod to the spine, behind the head
-prism(bm, (0, 0.08, zs[-1] - 0.1), (0, 0.08, zs[0] + 0.12), 0.03, n=6)  # spine (pilier djed), behind the head
+        cx = sx * (gi + go) / 2 * k
+        bar(bm, (cx, 0, z), Li, hh, D, 0.016, tip=30 * k)
+        for yy in (-D / 2 - 0.002, D / 2 + 0.002):  # cyan inlay, front and back, as long as the frame less its points
+            for f in bar(bm, (cx, yy, z), Li - 64 * k, 26 * k, 0.008, 0.003, tip=15 * k): paints[f] = 'cyan'
+        prism(bm, (sx * 20 * k, YS, z), (sx * gi * k, YS, z), 0.006, n=6)  # rod to the spine
+f0 = len(bm.faces)
+bar(bm, (0, 0, 0), (732 - 150) * k, 44 * k, 30 * k, 0.01, tip=22 * k)  # spine, built along x then stood up
+sp = list(set(v for f in list(bm.faces)[f0:] for v in f.verts))
+bmesh.ops.rotate(bm, verts=sp, cent=Vector((0, 0, 0)), matrix=Matrix.Rotation(math.radians(90), 3, 'Y'))
+bmesh.ops.translate(bm, verts=sp, vec=Vector((0, YS, Z((732 + 150) / 2))))
 djed = finish('djed', bm, paints)
 
 # side by side for the renders; exported at the origin each (bound later on his body)
