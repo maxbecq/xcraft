@@ -268,9 +268,10 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v2's 2.77
  * (two steps of 0.80, drawn 3.29; tools/meshy/osirisrigpack.py).
  * The Assassin and the Druide walk on their rigs' own Meshy walk, not a run (the user 15/12: « ils ont une animation de
- * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 0.86 and 0.90 (tools/meshy/foulee.py
- * at k 1, which prints these). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 0.86, druide: 0.9 };
+ * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
+ * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
+ * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en

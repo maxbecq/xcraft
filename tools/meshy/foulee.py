@@ -3,6 +3,7 @@ clip widened by `k` about each bone's average turn over the loop, so one loop co
 slower for the same speed with the feet still keeping pace (units.ts CLIP_STRIDE). Prints the ground one loop covers
 for the unit's drawn height (two steps: twice the feet's reach along the hips): that is its CLIP_STRIDE.
 Usage: Blender -b --factory-startup -P tools/meshy/foulee.py -- in.glb out.glb k drawn_height
+(drawn_height: the unit's height on the map, its CHARACTERS height × UNIT_SCALE × LOOK_SCALE)
 """
 import sys
 
