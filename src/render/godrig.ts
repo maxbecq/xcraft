@@ -236,7 +236,12 @@ export const RIGS: Record<string, RigSpec> = {
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
   athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
-  hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
+  // Hadès « fiche v3 » (Meshy t2.5, tools/meshy/hadesprep.py, 15/12), 2.95 to the hood: shoulders at 2.2, arms beyond
+  // |x| 0.42; his bident a part of its own, whole on arm 1 (his right hand, -x), its grip in the fist at
+  // (-0.79, 1.48, -0.04); knees at 0.8 under the robe, the robe on its skirt bones, his cloth cape on its chain
+  // (flutter, tools/meshy/hadescape.py).
+  hades: { kind: 'walk', depth: 0.4, hip: 1.35, blend: 0.35, swing: 0.22, plant: true, reach: 0.6, knee: 0.8, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.6,
+    props: { bident: 1 }, grip: [-0.79, 1.48, -0.04], hands: [[1, -0.79, 1.48, -0.04, 0.14]], flutter: true, skirt: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the

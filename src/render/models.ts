@@ -403,6 +403,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // anthracite (tools/meshy/thorarmure.py; xcraft-revues/dieux/thor/tenues-1012/roi-armure), the robe in its light
   // paint kept as thor-clair.glb (?alt=clair)
   'thor',
+  // Hadès « fiche v3 » (validated 14/12, programme 3D des dieux 15/12), méthode Thor: Meshy t2.5 from the face view
+  // without cape, crown or bident (xcraft-revues/dieux/hades/3d-1512), 2.95 to the hood, painted to the sheet
+  // (tools/meshy/hadesprep.py); his crown and bident made apart in Blender (hadesprops.py), his crimson cloth cape
+  // (hadescape.py); the old Blender Hadès stays as hades.glb (?proc)
+  'hades',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -577,9 +582,9 @@ const OWN_METAL = new Set<string>();
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
 const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'nain', 'gaia']);
-/** Models that keep their own paint, with no team colour. None now: the Assimilateur's Blender model (08/12) takes the
- * team colour on its blue windows. */
-const OWN_PAINT = new Set<string>();
+/** Models that keep their own paint, with no team colour (the Assimilateur's Blender model, 08/12, takes the team colour
+ * on its blue windows): Hadès's night-blue robe would all have turned the team's colour, his sheet's crimson cape not. */
+const OWN_PAINT = new Set<string>(['hades']);
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
