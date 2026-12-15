@@ -3013,8 +3013,14 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
   character.updateMatrixWorld(true);
   weapon.position.copy(right.getWorldPosition(new Vector3()));
   const fore = character.getObjectByName('RightForeArm');
-  // staff: in the palm, a hand's breadth on from the wrist along the forearm, not at the wrist joint
-  if (grip === 'staff' && fore) weapon.position.add(weapon.position.clone().sub(fore.getWorldPosition(new Vector3())).normalize().multiplyScalar(0.07 * character.scale.x));
+  // staff: in the palm, a hand's breadth on from the wrist along the forearm, not at the wrist joint, and against the palm,
+  // which faces in toward the body (its arm held at a right angle, tools/meshy/druidebras.py; the user 15/12)
+  if (grip === 'staff' && fore) {
+    const along = weapon.position.clone().sub(fore.getWorldPosition(new Vector3())).normalize();
+    const inward = along.clone().cross(new Vector3(0, 1, 0)).normalize();
+    if (inward.dot(character.getWorldPosition(new Vector3()).sub(weapon.position)) < 0) inward.negate();
+    weapon.position.addScaledVector(along, 0.07 * character.scale.x).addScaledVector(inward, 0.03 * character.scale.x);
+  }
   weapon.scale.setScalar(character.scale.x);
   const aim = { rifle: left.getWorldPosition(new Vector3()), hast: left.getWorldPosition(new Vector3()), pole: weapon.position.clone().add(new Vector3(0, 1, 0.45)), staff: weapon.position.clone().add(new Vector3(0, 1, 0.06)), drill: weapon.position.clone().add(new Vector3(0, -1, 0.35)) };
   // Its point along +Z (prop.py), in its own units, measured while it is only moved and scaled: a drilling Serf puts it
