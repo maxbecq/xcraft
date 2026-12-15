@@ -143,12 +143,20 @@ G0 = G0 + e1 * best[0] + e2 * best[1]
 B = np.stack([D, N, A], 0)
 P = np.array([body.matrix_world @ v.co for v in me.vertices])
 loc = (P - G0) @ B.T / L
-# the little finger a little toward the back of the hand (the user, 15/12: « Il faut décaler légèrement le petit
-# doigt vers la gauche. La lance le traverse encore. »): the lowest finger moved whole, eased in at the crease above
-# it and toward the wrist, so that it closes over the shaft's edge, and up against the ring finger: no gap
-# between them for a thin grip (Apollon's bow) to show through
+# the little finger squeezed a little less (the user, 15/12: « Il ne fallait pas reculer vers l'arrière l'articulation
+# du doigt, mais serrer moins le doigt. »): what of it bites into the shaft is let out to the shaft's skin, the
+# neighbours following, so that it goes round the shaft without going through it; its knuckle, outside, stays
 def ease(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-loc += np.outer(ease(-0.17, -0.26, loc[:, 2]) * ease(-0.45, -0.30, loc[:, 0]), [0.025, 0.06, 0.035])
+Rs = 1.05 * 0.041 / L
+r = np.hypot(loc[:, 0], loc[:, 1]); wz = ease(-0.13, -0.20, loc[:, 2])
+need = np.where(r < Rs, Rs - r, 0.0) * wz; push = need.copy()
+Eg = np.array([e.vertices[:] for e in me.edges]); cnt = np.zeros(len(loc))
+np.add.at(cnt, Eg[:, 0], 1); np.add.at(cnt, Eg[:, 1], 1)
+for _ in range(10):
+    acc = np.zeros(len(loc)); np.add.at(acc, Eg[:, 0], push[Eg[:, 1]]); np.add.at(acc, Eg[:, 1], push[Eg[:, 0]])
+    push = np.maximum(need, 0.5 * push + 0.5 * acc / np.maximum(cnt, 1)) * wz
+loc[:, :2] += loc[:, :2] / np.maximum(r, 1e-6)[:, None] * push[:, None]
+print("little finger let out:", int((push > 1e-4).sum()), "points, at most", round(float(push.max()), 4), flush=True)
 body.matrix_world.identity()
 me.vertices.foreach_set("co", loc.ravel()); me.update()
 wring = loc[(P - G_skin) @ F < wr + 0.03]  # (the cut ring at the cuff)
