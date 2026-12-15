@@ -11,7 +11,8 @@
 //    FORE_OFF of its line along his forearm, moved to his fist and slid up through it as far as the ground lets it.
 // 4. With sceptre.webp: its texture replaced (the old one, its hand-coloured texels baked off the body's atlas repainted
 //    gold, else they stretch into dark streaks along the lengthened shaft).
-// Usage: EXT=0.75 SLIDE=0.9 FORE_OFF=0.6 node tools/meshy/sethouas-grip.mjs public/models/seth-meshy.glb [sceptre.webp]
+// Usage: EXT=0.75 SLIDE=0.9 FORE_OFF=0.6 node tools/meshy/sethouas-grip.mjs public/models/seth-meshy.glb [sceptre.webp] [body.webp]
+//   (body.webp: the body atlas, the light arc on the back of his right hand painted out; xcraft-revues/dieux/seth/3d-1512/accessoires)
 //   then: node tools/meshy/sethouas-head.mjs (TOP=2.30+EXT) for the head on its new top.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -19,14 +20,19 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { readFileSync } from 'node:fs';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
-const [target, tex] = process.argv.slice(2);
-if (!target) throw new Error('usage: sethouas-grip.mjs <seth-meshy.glb> [sceptre.webp]');
+const [target, tex, bodyTex] = process.argv.slice(2);
+if (!target) throw new Error('usage: sethouas-grip.mjs <seth-meshy.glb> [sceptre.webp] [body.webp]');
 const EXT = +(process.env.EXT ?? 0.75), SLIDE = +(process.env.SLIDE ?? 0.9), FORE_OFF = +(process.env.FORE_OFF ?? 0.6);
 // his forearm at rest and walking (glTF: +x his left, +y up, +z his front): forward and out to his right, his fist beside him
 const FORE = new Vector3(...(process.env.FORE ?? '-0.6,-0.2,0.8').split(',').map(Number));
 // the old sceptre, mesh-local (glTF frame): shaft (fork to top), fork's tip, the fist's place, the top's end
 const U = new Vector3(0.123, 0.839, -0.529).normalize(), TIP = new Vector3(-0.09, -0.978, 0.608), GRIP = 2.061, TOP = 2.342;
-const STRETCH = 2.2; // above this its vertices move up EXT: a plain stretch of shaft between the fist and the top
+// above this its vertices move up EXT: the shaft's long faces (none of its vertices lies between 0.65 and 1.85)
+// stretched whole (cut higher, through the old fist's lumps, some stretched and some not: thin parallel slivers)
+const STRETCH = 1.8;
+// the lumps of the old fist baked on the sceptre round its grip (1.85 up, off the shaft's axis): dropped, the shaft
+// bare where the hand now holds it
+const LUMPS = 1.85, LUMP_R = 0.048, AXIS0 = [0.012, -0.006], AXIS_SLOPE = [-0.037 / 1.7, -0.006 / 1.7];
 // his right hand in the body's mesh space (bind pose; from its vertices weighted to RightHand, PCA): the wrist, the
 // fingers' way, the back of the hand (the palm is on -N), across the knuckles; the knuckles' line along D; the thumb's
 // side of the fingers; the rod across his palm (its centre on N), the curl's middle radius
@@ -37,7 +43,7 @@ const KNUCKLE = 0.115, THUMB = -0.053, ROD_N = -0.045, ROD_W = -0.005, RM = 0.03
 // at (outside the fingertips) and where it ends across (over the index)
 const env = (k, d) => (process.env[k] ?? d).split(',').map(Number);
 const TH_AX = env('TH_AX', '1,-0.08'), TH_B = env('TH_B', '0.05,-0.07,-0.012');
-const [TH_LEN, TH_BLEND, TH_R, TH_W] = env('TH', '0.13,0.03,0.056,-0.05');
+const [TH_LEN, TH_BLEND, TH_R, TH_W] = env('TH', '0.13,0.05,0.046,-0.045');
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -95,6 +101,7 @@ for (let i = 0; i < P.getCount(); i++) {
   curled++;
 }
 bp.setAttribute('POSITION', acc('VEC3', pos)).setAttribute('NORMAL', acc('VEC3', nor));
+if (bodyTex) bp.getMaterial().getBaseColorTexture().setImage(readFileSync(bodyTex)).setMimeType('image/webp');
 // the fist's hole, on the hand bone: its centre and its way
 const ibm = new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(hi, []));
 const HOLE = C.clone().applyMatrix4(ibm);
@@ -103,6 +110,21 @@ const HOLE = C.clone().applyMatrix4(ibm);
 const sp = node('sceptre'), spp = sp.getMesh().listPrimitives()[0], SP = spp.getAttribute('POSITION');
 const sv = floats(SP);
 let stretched = 0;
+{
+  const X = new Vector3(1, 0, 0).projectOnPlane(U).normalize(), Y = U.clone().cross(X);
+  const lump = (i) => {
+    const p = new Vector3(...SP.getElement(i, [])).sub(TIP), t = p.dot(U);
+    return t > LUMPS && Math.hypot(p.dot(X) - AXIS0[0] - AXIS_SLOPE[0] * (t - 0.6), p.dot(Y) - AXIS0[1] - AXIS_SLOPE[1] * (t - 0.6)) > LUMP_R;
+  };
+  const above = (i) => new Vector3(...SP.getElement(i, [])).sub(TIP).dot(U) > LUMPS;
+  const SI = spp.getIndices(), keep = [];
+  for (let k = 0; k < SI.getCount(); k += 3) {
+    const t = [0, 1, 2].map((q) => SI.getScalar(k + q));
+    if (!(t.every(above) && t.some(lump))) keep.push(...t);
+  }
+  console.log(`dropped ${(SI.getCount() - keep.length) / 3} lump faces`);
+  spp.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(keep)).setBuffer(buf));
+}
 for (let i = 0; i < SP.getCount(); i++) {
   const v = new Vector3(...SP.getElement(i, []));
   if (v.clone().sub(TIP).dot(U) > STRETCH) { sv.set(v.addScaledVector(U, EXT).toArray(), i * 3); stretched++; }
@@ -148,6 +170,7 @@ for (const anim of root.listAnimations()) {
   const name = anim.getName(), K = clipOf(anim);
   const out = { hand: new Float32Array(K.n * 4), fore: new Float32Array(K.n * 4), bt: new Float32Array(K.n * 3), br: new Float32Array(K.n * 4) };
   let worst = Infinity;
+  const frames = [];
   for (let i = 0; i < K.n; i++) {
     K.over.clear();
     const old = K.world(sp, i), scale = new Vector3().setFromMatrixScale(old).x;
@@ -199,14 +222,23 @@ for (const anim of root.listAnimations()) {
       for (let k = 0; k < 30; k++) { const m = (lo + hi2) / 2; if (lowest(at(m)) >= FLOOR) lo = m; else hi2 = m; }
       g = lo;
     }
+    frames.push({ i, at, g, qh: K.over.get(hand).clone(), qf: K.over.get(fore)?.clone() });
+  }
+  // at rest and walking the staff moves with his fist, gripped where it is all the clip (the user 15/12: « Il faut que
+  // le bâton suive les mouvements légers verticaux de la main quand Seth marche, sinon la main donne l'impression de
+  // glisser le long du bâton. »): gripped at the clip's median, its fork a few centimetres in the sand when his fist
+  // is lowest, as much off it when it rises
+  const gs = frames.map((f) => f.g).sort((x, y) => x - y), G = name === 'attack' ? null : gs[gs.length >> 1];
+  for (const { i, at, g: gi, qh, qf } of frames) {
+    const g = G ?? gi;
     worst = Math.min(worst, TOP + EXT - g);
     const Ms = at(g);
     const B = K.world(parentOf.get(bone), i).invert().multiply(Ms).multiply(K.local(sp, i).invert());
     const t = new Vector3(), q = new Quaternion(), s = new Vector3();
     B.decompose(t, q, s);
     out.bt.set(t.toArray(), i * 3); out.br.set(q.toArray(), i * 4);
-    out.hand.set(K.over.get(hand).toArray(), i * 4);
-    out.fore.set((K.over.get(fore) ?? new Quaternion(...K.ch.get('RightForeArm/rotation').getSampler().getOutput().getElement(i, []))).toArray(), i * 4);
+    out.hand.set(qh.toArray(), i * 4);
+    out.fore.set((qf ?? new Quaternion(...K.ch.get('RightForeArm/rotation').getSampler().getOutput().getElement(i, []))).toArray(), i * 4);
   }
   K.ch.get('Sceptre/translation').getSampler().setOutput(acc('VEC3', out.bt));
   K.ch.get('Sceptre/rotation').getSampler().setOutput(acc('VEC4', out.br));
