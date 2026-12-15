@@ -20,7 +20,7 @@ export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
   if (pod) {
     if (!spot) return;
     const slot = addonSlots(pod.tx, pod.ty, (pod.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).findIndex(([x, y]) => x === spot[0] && y === spot[1]);
-    if (!h.world.canPlace(h.placing, spot[0], spot[1], h.player)) return void h.notify([{ player: h.player, kind: 'error', text: 'Emplacement occupé.' }]);
+    if (!h.world.canPlace(h.placing, spot[0], spot[1], h.player, freeAsKnown(h))) return void h.notify([{ player: h.player, kind: 'error', text: 'Emplacement occupé.' }]);
     h.issue({ player: h.player, kind: 'train', ids: [pod.id], type: h.placing, slot });
     // Équilibreur 01/12: one add-on at a time, so nothing more to place on this Pod.
     h.placing = null;
