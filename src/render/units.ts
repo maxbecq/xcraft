@@ -265,14 +265,16 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * 09/12: « ralentir son animation de marche »). Odin E2's covers 2.62 (two steps of 0.72 at 1.9 high, his spear's 2.2
  * drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). The Créature bounds
  * (tools/meshy/quadruped.py walk): one long leap a cycle, at a slower beat than the 1.1 of the walkers (the user 09/12).
- * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v10's 4.72
- * (tools/meshy/foulee.py at k 1, drawn 3.29 × UNIT_SCALE: at 2.89, without UNIT_SCALE, his feet slid, the user 16/12:
- * « Ralentir fortement l'animation pour éviter les pieds qui glissent »).
+ * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v10's 3.6
+ * at his drawn 3.29 × UNIT_SCALE, found on the bench (a fixed close shot of his feet in profile, the planted heel's
+ * place frame by frame at 4.72, 4.2, 3.6 and 3.4: forward 3 px a frame at 4.2, back 1.2 at 3.4, within a pixel at
+ * 3.6; the user 16/12 on 4.72: « Les pieds glissent légèrement : accélérer légèrement l'animation »); at 2.89 they
+ * slid far.
  * The Assassin and the Druide walk on their rigs' own Meshy walk, not a run (the user 15/12: « ils ont une animation de
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
  * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 4.72, assassin: 1.42, druide: 1.48 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
