@@ -4,7 +4,7 @@ the crook in his right fist (-x) rising to his left shoulder, the flail in his l
 in front where they cross. The Meshy body has no rig: each arm gets a chain of bones (upper arm, forearm, hand, fingers)
 weighted along the arm's own axis, posed (law of cosines, elbow out), the fingers curled shut, blended on the mesh.
 Usage: Blender -b --factory-startup -P osirispose.py -- osiriscorps-out.glb out.glb [name=value ...]
-The v2 stills (15/12): wy=-0.34 wz=1.70 lean=3 curl=155 wx=0.24 gx=0.04 dy=0.03"""
+The v3 stills (15/12): wy=-0.34 wz=1.70 lean=3 wx=0.24 gx=0.07 dy=0.03 bk=0.04 kn=0.45 curl=130 flip=1"""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -29,7 +29,7 @@ def chain(sx):
     S = c[-1] - d * ((2.2 - c[-1][2]) / -d[2])  # the axis up to the shoulder's height
     W = c[-1] + d * ((1.46 - c[-1][2]) / d[2])
     E = S + (W - S) * 0.52
-    K = W + (tip - W) * 0.5
+    K = W + (tip - W) * float(A.get("kn", 0.5))
     return [Vector(x) for x in (S, E, W, K, tip)]
 
 
@@ -66,7 +66,7 @@ for sx, side in ((-1, "R"), (1, "L")):
     near = (best_d < R) & (sx * V[:, 0] > 0) & (V[:, 2] > 1.0)
     ws = np.clip((best_s + 0.06) / 0.14, 0, 1) * near  # the shoulder: none 0.06 above the joint, all 0.08 below
     seg = np.zeros((len(V), 4)); lo = np.zeros(len(V))
-    for i, bl in enumerate((0.07, 0.035, 0.02)):
+    for i, bl in enumerate((0.07, f("bw", 0.035), f("bk", 0.02))):
         u = np.clip((best_s - cum[i + 1]) / bl + 0.5, 0, 1)
         seg[:, i] = (1 - u) - lo; lo = 1 - u
     seg[:, 3] = 1 - lo
@@ -84,12 +84,30 @@ for sx, side in ((-1, "R"), (1, "L")):
     h0 = np.cross(E - S, FWD); h1 = np.cross(E2 - S, W2 - E2)
     Ru = frame(E2 - S, h1) @ frame(E - S, h0).T
     Rf = frame(W2 - E2, h1) @ frame(W - E, Ru @ h0).T @ Ru
-    Rf = rot(W2 - E2, f("tw", 0) * sx) @ Rf  # forearm twist
-    Rh = rot(Rf @ np.cross(W - E, h0), f("bend", 0) * sx) @ Rf  # wrist bend
+    # The hand: its own frame measured on the mesh (wrist to fingertips, and the palm's normal, the hand's thinnest
+    # axis), set straight on the forearm, turned so the fingers close round the staff: the staff runs along
+    # d x p, the palm faces the body. The forearm takes that turn little by little from the elbow to the wrist.
+    hv = V[(seg[:, 2] + seg[:, 3]) > 0.5]
+    ah = nz(T - W)
+    ev = np.linalg.eigh(np.cov((hv - hv.mean(0)).T))[1][:, 0]
+    nh = nz(ev - ah * (ev @ ah))
+    # the eigenvector's sign is arbitrary: the right palm's (flip to turn it) mirrored for the left
+    nh = nh * f("flip", 1) * np.sign(nh[1] or 1) if side == "R" else np.sign(PALM @ nh) * nh
+    if side == "R": PALM = nh * [-1, 1, 1]
+    g = np.array(Matrix.Rotation(math.radians(-f("lean", 7)), 3, "X") @ Matrix.Rotation(math.radians(-sx * f("tilt", 37)), 3, "Y") @ Vector((0, 0, 1)))
+    d = nz(W2 - E2)
+    pp = nz(np.cross(g, d))
+    if pp[1] < 0: pp = -pp  # palm to the body, the back of the hand forward
+    Rh = frame(d, pp) @ frame(ah, nh).T
     K2 = W2 + Rh @ (K - W)
-    Rc = rot(Rh @ nz(np.cross(K - W, h0)), f("curl", 90) * sx) @ Rh  # fingers shut
-    xf = [(Ru, S, S), (Rf, E, E2), (Rh, W, W2), (Rc, K, K2)]
-    for i, (Rm, p0, p1) in enumerate(xf):
+    Rc = rot(np.cross(d, pp), f("curl", 90)) @ Rh
+    qf, qh = Matrix(Rf.tolist()).to_quaternion(), Matrix(Rh.tolist()).to_quaternion()
+    sf = np.clip((best_s - cum[1]) / L[1], 0, 1)  # how far down the forearm
+    for q in range(11):
+        m = (np.abs(sf * 10 - q) <= 0.5) if q else (sf * 10 <= 0.5)
+        Rq = np.array(qf.slerp(qh, f("twf", 0.8) * q / 10).to_matrix())
+        moved[m] += seg[m, 1:2] * ((V[m] - E) @ Rq.T + E2)
+    for i, (Rm, p0, p1) in ((0, (Ru, S, S)), (2, (Rh, W, W2)), (3, (Rc, K, K2))):
         moved += seg[:, i:i + 1] * ((V - p0) @ Rm.T + p1)
     total += ws
     T2 = K2 + Rc @ (T - K)
@@ -100,7 +118,7 @@ me.vertices.foreach_set("co", out.ravel()); me.update()
 
 # The staffs through the fists, crossed: each tilted toward the other shoulder, its top leaning back a little;
 # the crook in front where they cross. A staff's origin is its foot; the fist grips it `grip` up from there.
-for name, side, tilt, grip in (("crosse", "R", f("tc", 37), f("gc", 0.33)), ("fleau", "L", -f("tf", 37), f("gf", 0.33))):
+for name, side, tilt, grip in (("crosse", "R", f("tilt", 37), f("gc", 0.33)), ("fleau", "L", -f("tilt", 37), f("gf", 0.33))):
     p = bpy.data.objects[name]
     rm = Matrix.Rotation(math.radians(-f("lean", 7)), 3, "X") @ Matrix.Rotation(math.radians(tilt), 3, "Y")
     p.rotation_mode = "QUATERNION"; p.rotation_quaternion = rm.to_quaternion()
