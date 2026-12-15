@@ -4,7 +4,9 @@ the crook in his right fist (-x) rising to his left shoulder, the flail in his l
 in front where they cross. The Meshy body has no rig: each arm gets a chain of bones (upper arm, forearm, hand, fingers)
 weighted along the arm's own axis, posed (law of cosines, elbow out), the fingers curled shut, blended on the mesh.
 Usage: Blender -b --factory-startup -P osirispose.py -- osiriscorps-out.glb out.glb [name=value ...]
-The v5 stills (15/12), fists from the Blender Studio pack: wy=-0.34 wz=1.70 lean=3 wx=0.16 dy=0.03 bk=0.04 kn=0.45 flip=1 cut=0.05 ins=0.03 hs=1.25 gc=0.22 gf=0.22"""
+The v5 stills (15/12), fists from the Blender Studio pack: wy=-0.34 wz=1.70 lean=3 wx=0.16 dy=0.03 bk=0.04 kn=0.45 flip=1 cut=0.05 ins=0.03 hs=1.25 gc=0.22 gf=0.22
+The v6 stills (15/12), fingers rolled round the staff Seth-style, thumb opposite: the v5 ones and fz=0.7 fth=1.6
+kc=-0.12 ths=1.6 thr=0.2 cl=0.04 (no fist vertex inside a staff)"""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -52,10 +54,13 @@ LIB = A.get("lib", "/Users/keub/Documents/INFORMATIQUE/xcraft-revues/dieux/frigg
                    "human-base-meshes-bundle-v1.4.1/human_base_meshes_bundle.blend")
 
 
-def build_fist():
-    """The Blender Studio primitive male right hand (Human Base Meshes v1.4.1, CC0), each finger an object of its own
-    hinged at its knuckle: every finger bent at three joints, the thumb folded over them, a fist. Returned in the hand
-    frame (X wrist to fingertips, Y the palm's side, Z = X x Y, wrist at 0, length 1), with the hole's centre."""
+def build_fist(rs):
+    """The Blender Studio primitive male right hand (Human Base Meshes v1.4.1, CC0), closed round a staff of radius
+    rs (in hand lengths) as Seth's hand is (tools/meshy/sethouas-grip.mjs): past the knuckles each finger rolls round a
+    rod lying across the palm, by as much as it lies along the finger, so the fingers wrap the rod and never cross it;
+    the thumb rolls round it the other way, from the wrist's side, its tip over the index's: a pinch. Returned in the hand
+    frame (X wrist to fingertips, Y the palm's side, Z = X x Y, wrist at 0, length 1), with the rod's centre (the staff
+    runs along Z through it)."""
     import bmesh
     names = ["hand", "finger_index", "finger_middle", "finger_ring", "finger_pinky", "thumb"]
     with bpy.data.libraries.load(LIB) as (lsrc, ldst):
@@ -73,38 +78,60 @@ def build_fist():
     Lh = float(np.linalg.norm(tip - wrist)); X = (tip - wrist) / Lh
     Vh = np.array([v.co[:] for v in BM["hand"].verts])
     ev = np.linalg.svd(Vh - Vh.mean(0), full_matrices=False)[2][2]
-    Y = nz(ev - X * (ev @ X)) * f("hflip", 1)  # checked on stills: the fingers close to this side with the thumb
+    Y = nz(ev - X * (ev @ X)) * f("hflip", 1)  # checked on stills: the palm's side
     Bf = np.stack([X, Y, np.cross(X, Y)])
-    verts, faces, hole = [], [], None
+    P = {n: (np.array([v.co[:] for v in BM[n].verts]) - wrist) @ Bf.T / Lh for n in names}
+    O = {n: (np.array(obs[n].matrix_world.translation) - wrist) @ Bf.T / Lh for n in names}
+    # the wrist's centre on the forearm's axis
+    wr = P["hand"][P["hand"][:, 0] < 0.08].mean(0)
+    for n in names: P[n][:, 1:] -= wr[1:]; O[n][1:] -= wr[1:]
+    fingers = names[1:5]
+    for n in fingers:  # as thick as his
+        o = O[n]; a = nz(P[n][np.argmax(np.linalg.norm(P[n] - o, axis=1))] - o); u = (P[n] - o) @ a
+        P[n] = o + np.outer(u, a) + ((P[n] - o) - np.outer(u, a)) * f("fth", 1.45)
+    zc = float(np.mean([O[n][2] for n in fingers]))  # drawn together side by side, no gaps between them
+    for n in fingers:
+        dz = (O[n][2] - zc) * (f("fz", 0.8) - 1); P[n][:, 2] += dz; O[n][2] += dz
+    K0 = float(np.mean([O[n][0] for n in fingers]))  # the knuckles' line
+    K = K0 + f("kc", 0.0)  # where the fingers start to bend: kc < 0 puts the staff back into the palm
+    # the rod's centre: the fingers' own thickness plus the staff's radius off their middle line, palm side, so they
+    # close on it tightly
+    root = np.concatenate([P[n][(P[n][:, 0] > K0) & (P[n][:, 0] < K0 + 0.1)] for n in fingers])
+    fr = float(np.median([np.ptp(P[n][(P[n][:, 0] > K0) & (P[n][:, 0] < K0 + 0.1)][:, 1]) for n in fingers])) / 2
+    C = np.array([K, float(np.median(root[:, 1])) + rs + fr + f("cl", 0.0), 0.0])  # cl: room between rod and palm
+    # the curl: N the back of the hand (-Y), D the fingers' way (X); angle th = length past the knuckles / RM
+    RM = (rs + fr) * f("rm", 0.7)  # tighter than the fingers' middle line: they close round about 270 degrees
+    for n in fingers:
+        V_ = P[n]; m = V_[:, 0] > K
+        # each finger's tip stops at thmax: a long finger rolls more slowly, none closes into a ring
+        th = (V_[m, 0] - K) / max(RM, (V_[m, 0].max() - K) / math.radians(f("thmax", 250))); r = C[1] - V_[m, 1]
+        V_[m, 0] = K + r * np.sin(th); V_[m, 1] = C[1] - r * np.cos(th)
+    # the thumb: past its base it rolls round the rod the other way, from the wrist's side round the palm's side to
+    # the fingertips, outside them, its tip over the index; its width along the rod kept
+    T_ = P["thumb"]; tb = O["thumb"]
+    ta = nz(T_[np.argmax(np.linalg.norm(T_ - tb, axis=1))] - tb)
+    tl = nz(np.array([0, 0, 1.0]) - ta * ta[2])
+    sv = (T_ - tb) @ ta; lv = (T_ - tb) @ tl; hv = -(T_[:, 1] - tb[1])
+    phi0 = math.atan2(tb[0] - K, C[1] - tb[1]); r0 = math.hypot(tb[0] - K, C[1] - tb[1])
+    TL = float(sv.max()); thr = f("thr", 0.0) or (rs + 3 * fr); zi = O["finger_index"][2]
+    for i in np.flatnonzero(sv > 0):
+        k = min(1, sv[i] / TL); wt = min(1, sv[i] / f("thb", 0.08)); bl = wt * wt * (3 - 2 * wt)
+        Rr = r0 + (thr - r0) * k; ph = phi0 - sv[i] / Rr * f("ths", 1.6)
+        z = tb[2] + (zi + f("tz", 0.0) - tb[2]) * k + lv[i]
+        q = np.array([K + (Rr + hv[i]) * math.sin(ph), C[1] - (Rr + hv[i]) * math.cos(ph), z])
+        T_[i] = T_[i] * (1 - bl) + q * bl
+    print("in the rod:", {n: int((np.hypot(P[n][:, 0] - C[0], P[n][:, 1] - C[1]) < rs).sum()) for n in names}, flush=True)
+    verts, faces = [], []
     for n in names:
-        bm = BM[n]; Vn = (np.array([v.co[:] for v in bm.verts]) - wrist) @ Bf.T / Lh
-        o = (np.array(obs[n].matrix_world.translation) - wrist) @ Bf.T / Lh  # its knuckle
-        if n.startswith("finger"):
-            a = Vn[np.argmax(np.linalg.norm(Vn - o, axis=1))] - o; L = np.linalg.norm(a); a /= L
-            c = nz(np.cross(a, [0, 1, 0])); u = (Vn - o) @ a; ti = int(np.argmax(u))
-            Vn = o + np.outer(u, a) + ((Vn - o) - np.outer(u, a)) * f("fth", 1.35)  # fingers as thick as his
-            for j, ang in reversed([(0.0, f("k0", 90)), (f("j1", 0.45) * L, f("k1", 100)), (f("j2", 0.72) * L, f("k2", 80))]):
-                pj = o + a * j; m = u > j
-                Vn[m] = (Vn[m] - pj) @ rot(c, ang).T + pj
-            if n == "finger_middle": hole = (o + Vn[ti]) / 2  # halfway from the knuckle to the curled tip
-        if n == "thumb":
-            Vn = (Vn - o) @ rot([1, 0, 0], f("t0", 70)).T @ rot([0, 1, 0], f("t1", -60)).T + o  # under the fingers
-        base = len(verts); verts += Vn.tolist()
-        faces += [[base + v.index for v in fc.verts] for fc in bm.faces]
+        base = len(verts); verts += P[n].tolist()
+        faces += [[base + v.index for v in fc.verts] for fc in BM[n].faces]
     for o in obs.values(): bpy.data.objects.remove(o)
-    verts = np.array(verts)
-    wr = verts[:len(BM["hand"].verts)]; wr = wr[wr[:, 0] < 0.08].mean(0)  # the wrist's centre, on the forearm's axis
-    verts[:, 1:] -= wr[1:]
-    # the hole: the centre of the circle the four curled fingers wrap round (least squares, in the X-Y plane)
-    nf = len(BM["hand"].verts)
-    q = verts[nf:nf + sum(len(BM[n].verts) for n in names[1:5])][:, :2]
-    Aq = np.column_stack([2 * q, np.ones(len(q))]); cx, cy, cc = np.linalg.lstsq(Aq, (q ** 2).sum(1), rcond=None)[0]
-    best = math.sqrt(cc + cx * cx + cy * cy); hole = np.array([cx, cy, np.median(verts[nf:, 2])])
-    print("fist hole", np.round(hole, 3), "radius", round(best, 3), flush=True)
-    return verts, faces, hole
+    print("fist rod", np.round(C, 3), "rs", round(rs, 3), "finger r", round(fr, 3), "knuckles", round(K, 3), flush=True)
+    return np.array(verts), faces, C
 
 
-FISTMESH = build_fist() if A.get("mains", "1") == "1" else None
+HL = float(np.linalg.norm(np.array(J["R"][4]) - np.array(J["R"][2]))) * f("hs", 1.0)  # the fist's length
+FISTMESH = build_fist(f("staff", 0.027) / HL) if A.get("mains", "1") == "1" else None
 GRAFT = {}
 
 
@@ -212,6 +239,7 @@ if FISTMESH is not None:
         o1 = ring - d * f("ins", 0.03)
         FIST[side] = FIST[side] + Vector(o1 - o0); o0 = o1
         nv = [bm.verts.new(o0 + M @ p) for p in fv]
+        GRAFT[side] = GRAFT[side] + ([list(v.co) for v in nv],)
         for fc in ff:
             q = [nv[i] for i in fc]
             if side == "L": q = q[::-1]  # mirrored: the faces turned over
@@ -228,6 +256,11 @@ for name, side, tilt, grip in (("crosse", "R", f("tilt", 37), f("gc", 0.33)), ("
     rm = Matrix.Rotation(math.radians(-f("lean", 7)), 3, "X") @ Matrix.Rotation(math.radians(tilt), 3, "Y")
     p.rotation_mode = "QUATERNION"; p.rotation_quaternion = rm.to_quaternion()
     p.location = FIST[side] + Vector(((-1 if side == "R" else 1) * f("gx", 0), f("gy", 0), 0)) - rm @ Vector((0, 0, grip))
+    if FISTMESH is not None:  # check: the fist's vertices against the staff's axis
+        gg = np.array(rm @ Vector((0, 0, 1))); c0 = np.array(FIST[side]); FV = np.array(GRAFT[side][5])
+        dd = FV - c0; dl = np.linalg.norm(dd - np.outer(dd @ gg, gg), axis=1); near_ = np.abs(dd @ gg) < 0.12
+        print(name, "fist to staff axis: min", round(float(dl[near_].min()), 4), "staff r", f("staff", 0.027),
+              "within r", int((dl[near_] < f("staff", 0.027)).sum()), flush=True)
     print(name, "foot", [round(v, 3) for v in p.location], "top", [round(v, 3) for v in p.location + rm @ Vector((0, 0, p.dimensions.z))], flush=True)
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=88,
