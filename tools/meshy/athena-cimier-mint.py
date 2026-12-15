@@ -6,11 +6,15 @@ at that place; both are laid into the profile's own columns (cimier-profil.json,
 Its breadth set to WIDTH, seen edge on from the front and back.
 Written in Sculta's frame (X = y, Y = z, Z = x - x_mid), the one athena-prep.py --crest-glb reads and paints from the
 profile.
-Usage: Blender -b --factory-startup -P athena-cimier-mint.py -- casque.glb cimier-profil.json out.glb"""
+With --native (the user, 15/12: « Prend la forme propre »): Mint's crest as it is, its longer arc and its tail down the
+back, only scaled and set on her helmet: Mint's skull, as broad as her dome (DOME), its top on the dome's top.
+Usage: Blender -b --factory-startup -P athena-cimier-mint.py -- casque.glb cimier-profil.json out.glb [--native]"""
 import sys, json, bpy, bmesh, numpy as np
 
 src, cols_path, dst = sys.argv[sys.argv.index("--") + 1:][:3]
 WIDTH = 0.12
+NATIVE = "--native" in sys.argv
+DOME = dict(y=0.037, top=3.1 + 0.166 * 1.04, width=2 * 0.173 * 1.04)  # (athena-prep.py --dome: its centre and radii)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 ob = next(o for o in bpy.context.scene.objects if o.type == "MESH")
@@ -28,6 +32,7 @@ red = []
 for f in bm.faces:
     c = lc[[l.index for l in f.loops]].mean(0)
     if not (c[0] > 0.2 and c[0] > 2 * c[1] and c[0] > 2 * c[2]): red.append(f)
+metal = np.array([tuple(v.co) for f in red for v in f.verts])
 bmesh.ops.delete(bm, geom=red, context="FACES")
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)  # (its faces came apart at their UV seams)
 # (bits of red elsewhere on the helmet, if any: only its largest piece kept)
@@ -48,6 +53,18 @@ print("pieces", [len(p) for p in parts[-5:]], flush=True)
 bmesh.ops.delete(bm, geom=[v for p in parts[:-1] for v in p], context="VERTS")
 print("mint crest", len(bm.verts), "verts, pieces dropped", len(parts) - 1, flush=True)
 co = np.array([tuple(v.co) for v in bm.verts])
+if NATIVE:
+    sc = DOME["width"] / (metal[:, 0].max() - metal[:, 0].min())
+    top = metal[metal[:, 2] > metal[:, 2].max() - 0.02]
+    p0 = np.array([(metal[:, 0].max() + metal[:, 0].min()) / 2, top[:, 1].mean(), metal[:, 2].max()])
+    q = (co - p0) * sc + [0, DOME["y"], DOME["top"]]
+    for v, p in zip(bm.verts, np.stack([q[:, 1], q[:, 2], q[:, 0]], 1)): v.co = p  # Sculta's frame
+    bm.to_mesh(me); bm.free(); ob.matrix_world.identity(); me.update()
+    print("native crest scale", round(sc, 3), "y", q[:, 1].min().round(3), q[:, 1].max().round(3), "z", q[:, 2].min().round(3),
+          q[:, 2].max().round(3), "x", q[:, 0].min().round(3), q[:, 0].max().round(3), flush=True)
+    bpy.ops.object.select_all(action="DESELECT"); ob.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", use_selection=True)
+    sys.exit(0)
 # Both crests are fans: each read in turns about a point under it (0 behind, 90 up, 180 in front), Mint's vertices
 # keeping their turn and their depth between the fan's inner and outer edge at that turn. (Read in columns of y, Mint's
 # long tail piled into the board's last columns and came out a hook.)
