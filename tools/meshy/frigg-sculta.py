@@ -31,24 +31,11 @@ CUIR = "mat('cuir', color=(0.33,0.18,0.12), roughness=0.7)"
 OR = "mat('or', color=(0.85,0.58,0.22), metallic=0.8, roughness=0.35)"
 
 out = []
-# la tête : menton en avant, joues, pommettes, yeux, front, crâne (z, cx, cy, a, devant, derrière)
 # calage sur Athéna v8 (l'utilisateur 15/12 : « On cale sur Athéna, y compris en largeur. ») : ses mesures, crâne estimé
 # sous le casque à 3.228, mises à l'échelle 4.0 / 3.228 = 1.239 ; tête 0.452 (1/8,85), taille (ceinture) à 2.60
-def head_z(t): return 3.548 + (t - 3.43) * (4.0 - 3.548) / (4.0 - 3.43)
-HW = 0.86  # la tête moins large d'autant (Athéna : visage étroit)
-out.append(lo("tete", [(head_z(z), cx, cy * 0.8, a * HW, f * HW * 0.95, (b if b is not None else f) * HW * 0.95)
-                       for z, cx, cy, a, f, *b in [
-    (3.43, 0, -0.10, 0.035, 0.035),
-    (3.47, 0, -0.07, 0.085, 0.085, 0.07),
-    (3.53, 0, -0.04, 0.125, 0.13, 0.11),
-    (3.61, 0, -0.02, 0.150, 0.17, 0.15),
-    (3.70, 0, 0.00, 0.163, 0.19, 0.18),
-    (3.79, 0, 0.01, 0.168, 0.195, 0.205),
-    (3.87, 0, 0.02, 0.165, 0.19, 0.215),
-    (3.93, 0, 0.03, 0.150, 0.17, 0.20),
-    (3.975, 0, 0.035, 0.115, 0.13, 0.155),
-    (4.0, 0, 0.04, 0.05, 0.06, 0.07),
-] for b in [b[0] if b else None]], f" | smooth() | {SKIN}"))
+# la tête : frigg_sculta_tete.py (étape 2), cuite à part avec le portrait (tete-texture.py)
+import frigg_sculta_tete as tete
+out += tete.lines(SKIN)
 out.append(lo("cou", [(3.30, 0, 0.03, 0.08, 0.075), (3.45, 0, 0.025, 0.065, 0.062), (3.62, 0, 0.02, 0.065, 0.065)], f" | smooth() | {SKIN}"))
 # le buste (corsage) jusqu'aux hanches, puis la jupe jusqu'à l'ourlet (largeurs d'Athéna)
 out.append(lo("buste", [
