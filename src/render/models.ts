@@ -153,8 +153,8 @@ export const ore = mat(0xffc070, { emissive: 0xa0400c, roughness: 0.5 }); // a l
 const wellGlow = mat(0x9b5cff, { emissive: 0x5a20c0, roughness: 0.3 });
 const toxic = mat(0x9aff4a, { emissive: 0x3a9a10, roughness: 0.35 }); // the chemical mine's charge
 // The grid modules still waiting for their validated model (point 321): marble and a line of cyan light.
-const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the models' marble (fableLights: 0.58)
-const gridLine = mat(0x5ae0ff, { emissive: 0x1a6a9a, roughness: 0.4 });
+export const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the models' marble (fableLights: 0.58)
+export const gridLine = mat(0x5ae0ff, { emissive: 0x1a6a9a, roughness: 0.4 });
 /** Models built by tools/blender/models.py, by entity type. */
 export const templates = new Map<string, Group>();
 /**
@@ -3893,6 +3893,12 @@ export function moduleSeat(type: string): Matrix4 {
   const m = seat ? seat.matrix.clone() : new Matrix4();
   if (templates.has(type)) SEATS.set(type, m);
   return m;
+}
+/** A module's link to its building (gridSeat's `grid_liaison`, the Orbe's), its own geometry; none for the others. */
+export function moduleLink(type: string): Object3D | null {
+  const link = model(type, teamMaterials[0]).getObjectByName('grid_liaison');
+  link?.removeFromParent();
+  return link ?? null;
 }
 /**
  * The Relais de canon orbital's beam to the sky (`fx_rayon`, some 40 high), taken out of its model: measured with it, the
