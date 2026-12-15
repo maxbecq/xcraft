@@ -701,8 +701,15 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
     }
     if (!t || t.hp <= 0 || !this.sees(e.owner, t) || this.gap(e, t) > (def.sight + 2) * FP) {
       // Lost to distance while still in view (fled, or the path to it winds away round a cliff): leave it be for a
-      // while, else the unit walks back to its goal, sees it again and turns round, for ever.
-      if (t && t.hp > 0 && this.sees(e.owner, t)) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(10)];
+      // while, else the unit walks back to its goal, sees it again and turns round, for ever. So too one lost from view
+      // with no straight way to it (behind a wall the chase was going round, point 364).
+      if (t && t.hp > 0 && (this.sees(e.owner, t) || (!soars(e) && !this.grid.lineWalkable(e.x, e.y, t.x, t.y, !!(e.support & KIT.patte))))) {
+        // A second foe given up while the first is still left be (each behind its own long wall, the way round one
+        // leading toward the other, point 364: from one to the other for ever): on toward its point, picking no fight by
+        // sight a while (it still answers a shot).
+        if (e.ignore && e.ignore !== t.id && this.tick < e.ignoreUntil) e.calmUntil = this.tick + ticks(10);
+        [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(10)];
+      }
       t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP, false, this.weapon(e), true) : undefined;
       // A target just lost: the shortcut weighed again from where the chase left it (Fable review of 7984caf0).
       if (!t && o.target && o.via) {
