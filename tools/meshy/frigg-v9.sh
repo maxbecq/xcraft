@@ -21,3 +21,8 @@ grep -E "bend|shaft_out" $V/poing.json
 #   godfist.py corps-nu.glb poing.glb --side=right --elbow=-0.43,0.0,2.38 --wrist=-0.518,-0.300,2.40 --axis=0,0,1 --radius=0.0285 --hand=0.30
 #   frigg-v10-poignet.py poing.glb poing-p.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 --r=0.075 --f=0.62
 #   FUT_R=0.0285 frigg-v9-baton.py placer poing-p.glb poing.json baton.glb frigg-v10b.glb
+# v11 (retenue, d'après B ; l'utilisateur 15/12 : « légèrement descendre la main puis faire la jonction propre avec l'avant bras ») :
+#   frigg-v11-avantbras.py corps-nu.glb corps-bras.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 --angle=12   (poignet → corps-bras.json)
+#   godfist.py corps-bras.glb poing.glb --side=right --elbow=-0.43,0.0,2.38 --wrist=-0.5172,-0.2974,2.3346 --axis=0,0,1 --radius=0.0285 --hand=0.30
+#   frigg-v10-poignet.py poing.glb poing-p.glb -0.43,0.0,2.38 -0.5172,-0.2974,2.3346 --r=0.075 --f=0.62
+#   FUT_R=0.0285 frigg-v9-baton.py placer poing-p.glb poing.json baton.glb frigg-v11.glb
