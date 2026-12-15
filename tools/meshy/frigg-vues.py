@@ -29,6 +29,9 @@ ctr = (lo + hi) / 2; size = max(hi.z - lo.z, hi.x - lo.x, hi.y - lo.y) * 1.08
 if 'haut' in opt:  # --haut=0.2 : cadre sur le haut (tête), cette part de la hauteur
     fr = float(opt['haut']); size = (hi.z - lo.z) * fr * 1.08; ctr.z = hi.z - (hi.z - lo.z) * fr / 2
     lo = Vector((lo.x, lo.y, hi.z - (hi.z - lo.z) * fr))
+if 'zone' in opt:  # --zone=x,z,taille : cadre sur ce point (la main)
+    zx, zz, zs = (float(t) for t in opt['zone'].split(','))
+    ctr = Vector((zx, ctr.y, zz)); size = zs; lo = Vector((lo.x, lo.y, zz - zs / 2))
 
 if opt.get('plat'):
     sc.render.engine = 'BLENDER_WORKBENCH'

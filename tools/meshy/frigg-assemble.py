@@ -4,18 +4,22 @@ Cotes lues sur la planche A3 (frigg-A3-validee.png, figure de gauche : 875 px de
 - bâton : 935 px de haut, pied au sol, tenu dans la main droite du dieu (-x) ;
 - clés : 120 px, anneau à la ceinture, côté gauche (+x), devant la robe ;
 - ailes : 75 px de haut, nées du bandeau aux tempes, pointes au-dessus de la tête.
-Usage : Blender -b --factory-startup -P frigg-assemble.py -- corps-cape.glb <dossier accessoires 3d> sortie.glb"""
+Usage : Blender -b --factory-startup -P frigg-assemble.py -- corps-cape.glb <dossier accessoires 3d> sortie.glb
+[--prise=corps-pose.json]"""
 import sys, bpy, numpy as np
 from mathutils import Vector
 
-src, acc, dst = sys.argv[sys.argv.index("--") + 1:][:3]
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+src, acc, dst = ARGS[:3]
+PRISE = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--prise=")), None)  # (frigg-pose.py : le bras plié)
 PX = 4.0 / 875  # unités par pixel de la planche
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 body = bpy.data.objects["corps"]
 V = np.array([body.matrix_world @ v.co for v in body.data.vertices])
 fore = np.zeros(len(V), np.float32); body.data.attributes["_FORE"].data.foreach_get("value", fore)
-cape = np.zeros(len(V), np.float32); body.data.attributes["_CAPE"].data.foreach_get("value", cape)
+cape = np.zeros(len(V), np.float32)
+if "_CAPE" in body.data.attributes: body.data.attributes["_CAPE"].data.foreach_get("value", cape)
 B = V[cape < 0.5]
 TOP = B[:, 2].max()
 
@@ -47,6 +51,14 @@ hand = hand[hand[:, 2] < hand[:, 2].min() + 0.18]
 hc = hand.mean(0)
 baton = load("baton")
 fit(baton, 935 * PX, np.array([hc[0], hc[1], 0.0]))
+if PRISE:  # le bâton passé dans la main pliée, le long de la direction de prise, son pied au sol
+    import json
+    pr = json.load(open(PRISE)); g, d = np.array(pr["grip"]), np.array(pr["dir"])
+    Rb = Vector((0, 0, 1)).rotation_difference(Vector(d.tolist())).to_matrix()
+    foot = g - d * (g[2] / d[2])  # là où la ligne de prise touche le sol
+    for v in baton.data.vertices:
+        v.co = Rb @ (v.co - Vector((hc[0], hc[1], 0.0))) + Vector(foot.tolist())
+    hc = g
 print("main droite", np.round(hc, 3).tolist(), "bâton", round(935 * PX, 2), flush=True)
 
 # --- clés : anneau à la ceinture, côté gauche, devant
