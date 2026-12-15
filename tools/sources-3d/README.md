@@ -1,0 +1,75 @@
+# Sources des modèles 3D (point 296)
+
+Inventaire du 15/12/2026, sur 0.9.277 (d8ed5c5b) : les 241 fichiers .glb de `public/models`.
+
+## Fichiers
+
+- `manifeste.tsv` : une ligne par modèle. Colonnes :
+  - `modele`, `camp` et `role`. Le rôle vaut « en jeu », « repli (?proc) » (modèle Blender chargé avec `?proc`), « variante ?alt » ou « pièce » (arme, ornement -dress, module de socle).
+  - `outil` : l'outil de fabrication. Il est tiré des messages de commit ; la mention « indice git » le signale.
+  - `etat_source` : « script » quand un script du dépôt reconstruit le modèle seul ; « recréée » quand un .blend a été refait depuis le .glb.
+  - `source_editable` : le script, le .blend recréé, et le script partiel quand il en existe un (« entrées hors dépôt » : il lit des fichiers rangés hors du dépôt).
+  - `taches_meshy` : identifiants des tâches Meshy, tirés de `tools/meshy/out/*.json`.
+  - `traces_generation` : sorties brutes retrouvées (Rodin, TRELLIS, Meshy, Fable…), au plus 4.
+  - `etat_2d` et `sketch_2d_valide` : la planche 2D validée.
+    - « trouvée » : une mémoire ou un commit la désigne.
+    - « probable » : choisie d'après le nom, le dossier ou l'image d'entrée de la génération ; à confirmer.
+    - « sans objet » : décor ou modèle fait sans planche.
+    - « introuvable ».
+  - `copie_2d_archive` : copie de la planche dans l'archive (voir plus bas).
+  - `preuve_2d` et `etat`.
+- `archive-sha256.txt` : empreinte de chaque fichier de l'archive. Elle permet de vérifier une copie de sauvegarde.
+
+## Outils
+
+- `tools/blender/glb2blend-decode.mjs` décode le meshopt d'un .glb du jeu ; le modèle en jeu n'est pas modifié.
+- `tools/blender/glb2blend.py` importe le résultat dans Blender, embarque les textures et enregistre un `.blend` autonome. Pour contrôle, il affiche le nombre de triangles et d'animations.
+- `tools/blender/glbstats.py` lit les mêmes chiffres dans le .glb.
+
+Contrôle du 15/12 sur les 144 .blend :
+- 125 ont le même nombre de triangles que leur .glb.
+- Les 19 modèles riggés en ont 80 de plus. Ce sont l'icosphère que l'import glTF de Blender ajoute pour afficher les os, pas de la géométrie du modèle.
+- Le nombre d'animations est le même partout.
+
+```bash
+node tools/blender/glb2blend-decode.mjs /tmp/dec public/models/<nom>.glb
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/blender/glb2blend.py -- <dossier .blend> /tmp/dec/<nom>.glb
+```
+
+Les scripts Blender de Fable pour les bâtiments Isdaris vivaient seulement dans `recherches-visuelles/isdaris-batiments/3d/blender-fable/`, hors dépôt. Ils sont copiés dans `tools/blender/isdaris/fable/`. Leurs textures et le .glb du bâtiment restent dans ce dossier. Les versions de `portailc.py`, `psychoassembleur.py`, `nanoext.py` et `nanoext-texture.py` déjà présentes dans `tools/blender/isdaris` sont plus récentes : elles n'ont pas été remplacées.
+
+## Archive hors dépôt
+
+`/Users/keub/Documents/INFORMATIQUE/xcraft-sources-3d/` :
+
+| Contenu | Fichiers | Taille |
+|---|---|---|
+| `blend/` : .blend recréés | 144 | 73 Mo |
+| `2d/<modele>/` : copies des planches validées | 378 | 433 Mo |
+| Total | 522 | 507 Mo |
+
+Rien n'a été déplacé ni supprimé dans `xcraft-revues` ni dans `recherches-visuelles`. Ce sont des copies.
+
+## Stockage des gros fichiers : tailles mesurées le 15/12
+
+| Où | Taille | Dans git |
+|---|---|---|
+| `public/models` (les .glb du jeu) | 51 Mo | oui |
+| `.git` du dépôt | 469 Mo | |
+| archive `xcraft-sources-3d` | 507 Mo | non |
+| `tools/meshy/out` (sorties brutes Meshy, du checkout principal) | 1,1 Go | non (ignoré) |
+| `recherches-visuelles` (dont 1,8 Go pour `blender-fable`) | 5,5 Go | non |
+| notes partagées des sessions (dont les planches finales Humains `refonte-humains/`) | 4,9 Go | non |
+| `xcraft-revues` | 27 Go | non |
+
+Disque : 283 Go libres sur 3,6 To (93 % occupés). Time Machine sauvegarde sur le NAS (réseau). Le dépôt, `xcraft-revues` et `Application Support/Claude` n'en sont pas exclus.
+
+Proposition, sans frais et sans compte nouveau :
+1. Dans git, seulement le petit : scripts, `manifeste.tsv` et `archive-sha256.txt`. Le manifeste dit où est chaque gros fichier, les empreintes disent s'il est intact.
+2. Les gros fichiers (.blend, planches 2D) dans `xcraft-sources-3d/`, hors dépôt. Ce dossier est hors de `Application Support`, qui peut être vidé avec les sessions. Ne rien garder de validé seulement dans les notes de session.
+3. Sauvegarde : Time Machine couvre déjà ce dossier. Pour une seconde copie, ajouter un `rsync` hebdomadaire vers un disque externe ou un partage du NAS, puis `shasum -c archive-sha256.txt` sur la copie.
+4. Pour chaque nouveau modèle : son .blend ou son script, et sa planche, dans `xcraft-sources-3d`, et une ligne au manifeste dans le même commit.
+
+Écarté, sauf décision de l'utilisateur :
+- Git LFS sur GitHub : quota gratuit de 1 Go de stockage et 1 Go de transfert par mois. L'archive y entre à peine et chaque clone ou CI le consomme ; au-delà, c'est payant.
+- iCloud Drive : actif, 1,1 Go déjà utilisé. Le forfait n'est pas connu ; si la place manque, il faut payer.
