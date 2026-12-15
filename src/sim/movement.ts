@@ -7,6 +7,8 @@ import { startSite } from './setup';
 import { soars, type Entity, type World } from './world';
 
 const REACH = FP / 4;
+/** Tiles more than the straight way a walk round to a goal's nearest tile may take, out of sight (pathFor, backlog 144). */
+const ROUND_BY = 6;
 
 /** A socle with the Patte ultramécanique (équilibreur 22/11): walks over cliffs, up or down. */
 export const climbs = (e: Entity): boolean => !!(e.support & KIT.patte);
@@ -281,6 +283,27 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
       const kk = k(t);
       const i = kk.findIndex((v, n) => v !== kt[n]);
       if (i >= 0 && kk[i] < kt[i]) [to, kt] = [t, kk];
+    }
+    // Out of the body's straight sight (across a cliff): of those as near the goal within a tile, one in sight, the
+    // nearest the body, when the way to the nearest goes a long way round (backlog 144: a Serf on Origine sent into a
+    // notch a tile off went round the map to its other side, 0.6 tile nearer).
+    const inSight = (t: number) => this.grid.lineWalkable(e.x, e.y, (t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2);
+    if (!inSight(to)) {
+      let near: [number, number[]] | null = null;
+      for (const t of r.edge) {
+        const kk = k(t);
+        if (Math.sqrt(kk[0]) > Math.sqrt(kt[0]) + 2 || !inSight(t)) continue;
+        // The body's distance first, then the goal's, then as before.
+        const [a, b] = [[kk[1], kk[0], kk[2], kk[3]], near && [near[1][1], near[1][0], near[1][2], near[1][3]]];
+        const i = b ? a.findIndex((v, n) => v !== b[n]) : 0;
+        if (!b || (i >= 0 && a[i] < b[i])) near = [t, kk];
+      }
+      if (near) {
+        const way = this.pathFor(e, to % w, Math.floor(to / w));
+        const t = near[0];
+        if (way.length <= ROUND_BY + idiv(dist(e.x, e.y, (t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2), FP)) return way;
+        to = t;
+      }
     }
     return this.pathFor(e, to % w, Math.floor(to / w));
   };
