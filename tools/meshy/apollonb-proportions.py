@@ -17,7 +17,8 @@ TORSO = [(1.45, 1.0), (1.85, 1.0), (2.2, 1.03), (2.45, 1.09), (2.73, 1.06), (2.9
 DEPTH = 0.6  # the torso's depth widened by this share of its width's gain
 ARM, ARM_OUT = 1.1, 0.025  # arm thickness, its move out (the shoulder's gain at |x| 0.4)
 LEG, HEM = 1.06, 1.5  # leg thickness, below the skirt's hem
-HEAD, NECK = 1.0, 3.08  # (v2 at 0.93: « la tête est ridiculement petite »)
+HEAD, NECK = 1.12, 3.08  # (v2 at 0.93: « la tête est ridiculement petite »; v3 at 1.0: « encore trop petite »)
+SOFT = 12  # the head's smoothing passes (v3: « trop anguleuse »: face, jaw, curls)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -94,6 +95,17 @@ _, grp = np.unique(np.round(V, 5), axis=0, return_inverse=True); grp = grp.ravel
 cnt = np.bincount(grp)
 D = np.stack([np.bincount(grp, D[:, i]) / cnt for i in range(3)], 1)[grp]
 N = V + D
+# the head softened (Taubin: smooths the facets and the jaw's edges without shrinking it), fading in over the neck
+G = np.stack([np.bincount(grp, N[:, i]) / cnt for i in range(3)], 1)  # one point per place
+gz = np.bincount(grp, V[:, 2]) / cnt
+w = np.clip((gz - (NECK - 0.04)) / 0.08, 0, 1)
+GE = np.unique(np.sort(grp[E], 1), axis=0); GE = GE[GE[:, 0] != GE[:, 1]]
+gdeg = np.bincount(GE.ravel(), minlength=len(G)).astype(float)
+for _ in range(SOFT):
+    for lam in (0.5, -0.53):
+        acc = np.zeros_like(G); np.add.at(acc, GE[:, 0], G[GE[:, 1]]); np.add.at(acc, GE[:, 1], G[GE[:, 0]])
+        G += (lam * w)[:, None] * (acc / np.maximum(gdeg, 1)[:, None] - G)
+N = G[grp]
 N *= TOP / (N[:, 2].max() - N[:, 2].min()); N[:, 2] -= N[:, 2].min()
 me.vertices.foreach_set("co", N.ravel()); me.update()
 if me.has_custom_normals:
