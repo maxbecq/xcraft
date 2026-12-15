@@ -1,8 +1,7 @@
 """Frigg refaite dans Sculta (l'utilisateur 15/12 : « refais complètement le modèle en entier, via Sculta ») :
 générateur du fichier .sculta. Chaque volume est un loft de sections (z, cx, cy, demi-largeur, demi-profondeur devant,
 demi-profondeur derrière, exposant de superellipse) ; devant = -y, z en haut, sol à 0, sommet du crâne à 4.0.
-Proportions corrigées (l'utilisateur 15/12 : « la tête est petite par rapport au corps, et on a l'impression qu'elle est
-sur des échasses ») : tête 0.57 (1/7 de la hauteur), taille à 2.62.
+Proportions calées sur Athéna v8 (voir plus bas).
 Usage : python3 gen.py > frigg.sculta"""
 import math
 
@@ -33,7 +32,12 @@ OR = "mat('or', color=(0.85,0.58,0.22), metallic=0.8, roughness=0.35)"
 
 out = []
 # la tête : menton en avant, joues, pommettes, yeux, front, crâne (z, cx, cy, a, devant, derrière)
-out.append(lo("tete", [
+# calage sur Athéna v8 (l'utilisateur 15/12 : « On cale sur Athéna, y compris en largeur. ») : ses mesures, crâne estimé
+# sous le casque à 3.228, mises à l'échelle 4.0 / 3.228 = 1.239 ; tête 0.452 (1/8,85), taille (ceinture) à 2.60
+def head_z(t): return 3.548 + (t - 3.43) * (4.0 - 3.548) / (4.0 - 3.43)
+HW = 0.86  # la tête moins large d'autant (Athéna : visage étroit)
+out.append(lo("tete", [(head_z(z), cx, cy * 0.8, a * HW, f * HW * 0.95, (b if b is not None else f) * HW * 0.95)
+                       for z, cx, cy, a, f, *b in [
     (3.43, 0, -0.10, 0.035, 0.035),
     (3.47, 0, -0.07, 0.085, 0.085, 0.07),
     (3.53, 0, -0.04, 0.125, 0.13, 0.11),
@@ -44,37 +48,37 @@ out.append(lo("tete", [
     (3.93, 0, 0.03, 0.150, 0.17, 0.20),
     (3.975, 0, 0.035, 0.115, 0.13, 0.155),
     (4.0, 0, 0.04, 0.05, 0.06, 0.07),
-], f" | smooth() | {SKIN}"))
-out.append(lo("cou", [(3.25, 0, 0.03, 0.075, 0.07), (3.40, 0, 0.03, 0.068, 0.065), (3.55, 0, 0.02, 0.07, 0.07)], f" | smooth() | {SKIN}"))
-# le buste (corsage) jusqu'aux hanches, puis la jupe jusqu'à l'ourlet
+] for b in [b[0] if b else None]], f" | smooth() | {SKIN}"))
+out.append(lo("cou", [(3.30, 0, 0.03, 0.08, 0.075), (3.45, 0, 0.025, 0.065, 0.062), (3.62, 0, 0.02, 0.065, 0.065)], f" | smooth() | {SKIN}"))
+# le buste (corsage) jusqu'aux hanches, puis la jupe jusqu'à l'ourlet (largeurs d'Athéna)
 out.append(lo("buste", [
-    (2.40, 0, 0.02, 0.27, 0.17, 0.19),
-    (2.52, 0, 0.02, 0.23, 0.15, 0.16),
-    (2.64, 0, 0.01, 0.195, 0.13, 0.14),
-    (2.76, 0, 0.0, 0.205, 0.14, 0.13),
-    (2.88, 0, -0.01, 0.235, 0.19, 0.13),
-    (2.98, 0, -0.01, 0.255, 0.20, 0.13),
-    (3.08, 0, 0.0, 0.28, 0.15, 0.13, 2.6),
-    (3.16, 0, 0.02, 0.33, 0.11, 0.12, 3.2),
-    (3.215, 0, 0.03, 0.29, 0.09, 0.10, 3.0),
-    (3.26, 0, 0.03, 0.15, 0.08, 0.08),
-    (3.29, 0, 0.03, 0.08, 0.072, 0.072),
+    (2.35, 0, 0.02, 0.385, 0.30, 0.33),
+    (2.48, 0, 0.02, 0.33, 0.25, 0.27),
+    (2.60, 0, 0.01, 0.27, 0.19, 0.21),
+    (2.78, 0, 0.0, 0.255, 0.17, 0.18),
+    (2.88, 0, -0.01, 0.27, 0.22, 0.17),
+    (2.97, 0, -0.01, 0.28, 0.26, 0.17),
+    (3.08, 0, 0.0, 0.29, 0.20, 0.17, 2.6),
+    (3.20, 0, 0.02, 0.385, 0.13, 0.15, 3.2),
+    (3.27, 0, 0.03, 0.33, 0.11, 0.12, 3.0),
+    (3.32, 0, 0.03, 0.17, 0.09, 0.09),
+    (3.36, 0, 0.03, 0.085, 0.08, 0.08),
 ], f" | smooth() | {ROBE}"))
 out.append(lo("jupe", [
-    (0.07, 0, 0.12, 0.76, 0.50, 0.56),
-    (0.40, 0, 0.10, 0.70, 0.47, 0.50),
-    (1.00, 0, 0.07, 0.58, 0.40, 0.42),
-    (1.60, 0, 0.05, 0.45, 0.31, 0.33),
-    (2.10, 0, 0.03, 0.34, 0.23, 0.25),
-    (2.45, 0, 0.02, 0.265, 0.165, 0.185),
+    (0.05, 0, 0.10, 0.605, 0.61, 0.62),
+    (0.50, 0, 0.06, 0.55, 0.53, 0.55),
+    (1.00, 0, 0.0, 0.48, 0.45, 0.45),
+    (1.60, 0, 0.0, 0.43, 0.42, 0.41),
+    (2.00, 0, 0.01, 0.40, 0.34, 0.35),
+    (2.40, 0, 0.02, 0.36, 0.28, 0.30),
 ], f" | smooth() | {ROBE}"))
 # les bras en pose A : épaule, coude, poignet ; manchette, main provisoire (la main CC0 revient à l'étape 4)
-SH, EL, WR = (0.30, 0.02, 3.15), (0.43, 0.04, 2.68), (0.53, 0.0, 2.27)
+SH, EL, WR = (0.33, 0.02, 3.18), (0.46, 0.04, 2.70), (0.56, 0.0, 2.28)
 def lerp(p, q, t): return tuple(a + (b - a) * t for a, b in zip(p, q))
 arm = [SH, lerp(SH, EL, 0.5), EL, lerp(EL, WR, 0.5), WR]
 out.append(f"bras_g = tube({[tuple(round(v, 3) for v in p) for p in arm]}, r=0.055) | {ROBE}")
 out.append(f"bras_d = tube({[tuple(round(v * (-1 if i == 0 else 1), 3) for i, v in enumerate(p)) for p in arm]}, r=0.055) | {ROBE}")
 for s, nm in ((1, "g"), (-1, "d")):
-    out.append(f"main_{nm} = sphere(0.06) | scale(0.7,1.1,1.9) | move({s*0.565:.3f},0.0,2.13) | {SKIN}")
+    out.append(f"main_{nm} = sphere(0.06) | scale(0.7,1.1,1.9) | move({s*0.585:.3f},0.0,2.14) | {SKIN}")
 out.append(f"pieds = union([box(0.11,0.26,0.05, at=(sx*0.12,-0.05,0.025)) for sx in [-1,1]]) | {CUIR}")
 print("\n".join(out))
