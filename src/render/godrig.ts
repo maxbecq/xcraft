@@ -167,6 +167,12 @@ export interface RigSpec {
    * is at the end of its step as the front one lands, both legs straight together (Odin, 15/12).
    */
   duty?: number;
+  /**
+   * With `grounded`, coming to a halt: both feet stay where they are, then each steps in under the hips in turn, the one
+   * further out first, lifted, over this many seconds a step (Odin, the user 15/12: « L'animation d'arrêt doit être améliorée :
+   * le pied d'appui final glisse actuellement en arrière »). Without it the legs ease to rest and the feet slide.
+   */
+  halt?: number;
   /** Walking, the hips and chest kept upright, with no forward lean (the user 15/12, Odin: « Il ne faut pas qu'il se penche en avant en marchant »). */
   upright?: boolean;
   /** The arms' swing behind the body scaled by this, the forward swing whole: an elbow swung back pierced Odin's cape (15/12). */
@@ -262,7 +268,7 @@ export const RIGS: Record<string, RigSpec> = {
     // at his pace, from reach 0.55 and each foot down 0.52 of it (duty), so the back foot leaves as the front one lands and
     // the leg he stands on stays straight (« La jambe se tord bizarrement lorsque le pied se pose », 15/12); heel 0.08.
     upright: true, swingBack: 0.4, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.62, 2.12, -0.08], hand: [0.79, 1.5, 0.14] },
-    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, heel: 0.08, duty: 0.52, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true },
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
@@ -398,6 +404,9 @@ export interface Rig {
   capeDroop?: number;
   /** The hips' eased height (RigSpec.settle). */
   settled?: number;
+  /** Each leg's lean as last walked (RigSpec.halt), and how long since it stopped (s). */
+  strode?: number[];
+  halt?: { from: number[]; t: number };
   at: [number, number] | undefined;
   speed: number;
   scale: number;
@@ -1151,7 +1160,7 @@ const X_AXIS = new Vector3(1, 0, 0);
 /** The lower of a and b, rounded over a width w where they meet: never above either. */
 const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
 
-function ground(r: Rig, lean: number[], k: number, dt: number): void {
+function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]): void {
   const { hips, spec } = r;
   HIPS_Q.copy(hips.quaternion).invert();
   const planted: number[] = [];
@@ -1171,8 +1180,10 @@ function ground(r: Rig, lean: number[], k: number, dt: number): void {
     // The back foot's heel let rise at the push-off (RigSpec.heel), so the hips need not drop to it and the front knee
     // need not fold under them.
     const behind = Math.max(0, -lean[i] * k) / (spec.reach ?? 0.45);
-    const heel = spec.heel ? spec.hip * spec.heel * behind * behind : 0;
-    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room + heel, spec.hip * 0.015);
+    const heel = spec.heel && !lift ? spec.hip * spec.heel * behind * behind : 0;
+    // Rounded where the legs swap; less at a halt, where a short thigh (Odin's, under his skirt) folded at its knee for
+    // the least drop as he stood.
+    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room + heel + (lift?.[i] ?? 0), spec.hip * (lift ? 0.003 : 0.015));
     if (!bend) planted.push(i);
   });
   if (y === Infinity) return;
@@ -1187,7 +1198,8 @@ function ground(r: Rig, lean: number[], k: number, dt: number): void {
   const [l1, l2] = [spec.hip - spec.knee, spec.knee];
   r.legs.forEach((l, i) => {
     JOINT.copy(l.position).applyQuaternion(hips.quaternion);
-    const v = hips.position.y + JOINT.y - (r.rest[0] + l.position.y - spec.hip);
+    // A foot stepped in at a halt (RigSpec.halt) that much off the ground.
+    const v = hips.position.y + JOINT.y - (r.rest[0] + l.position.y - spec.hip) - (lift?.[i] ?? 0);
     const d = spec.hip * Math.sin(lean[i] * k);
     const reach = Math.min(spec.hip, Math.hypot(d, v));
     let knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
@@ -1460,7 +1472,27 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         torso.rotation.y = yaw * 1.4;
       }
       if (s.grounded && !s.stance) {
-        ground(r, lean, k, dt);
+        if (s.halt && !moving && r.strode && r.walk < 0.999) {
+          // Halted: each foot where it last stood, then the one further out stepped in under the hips (the hips stay higher
+          // over the nearer one, the stepping knee folds less), then the other.
+          const h = (r.halt ??= { from: r.strode, t: 0 });
+          h.t += dt;
+          const order = [0, 1].sort((a, b) => Math.abs(h.from[b]) - Math.abs(h.from[a]));
+          const still: number[] = [];
+          const up: number[] = [];
+          order.forEach((i, j) => {
+            const e = Math.max(0, Math.min(1, h.t / s.halt! - j));
+            still[i] = h.from[i] * (1 - e * e * (3 - 2 * e));
+            // Lifted clear of the ground on its way, its knee bent by the solve below.
+            up[i] = Math.abs(h.from[i]) > 0.02 ? Math.sin(Math.PI * e) * s.hip * 0.06 : 0;
+            r.shins[i].rotation.x = 0;
+          });
+          ground(r, still, 1, dt, up);
+        } else {
+          if (moving) r.halt = undefined;
+          ground(r, lean, k, dt);
+          if (s.halt && moving) r.strode = lean.map((a) => a * k);
+        }
       }
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);
