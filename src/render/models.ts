@@ -3903,9 +3903,12 @@ const SEATS = new Map<string, Matrix4>();
 export function moduleSeat(type: string): Matrix4 {
   const known = SEATS.get(type);
   if (known) return known;
-  const seat = model(type, teamMaterials[0]).getObjectByName('grid_seat');
+  const g = model(type, teamMaterials[0]);
+  const seat = g.getObjectByName('grid_seat');
   seat?.updateMatrix();
   const m = seat ? seat.matrix.clone() : new Matrix4();
+  free(g); // only measured: its own link and placeholder parts go
+  // Kept once its own model is in, measured on it; until then (or if its load is given up) the placeholder's, asked again.
   if (templates.has(type)) SEATS.set(type, m);
   return m;
 }
@@ -3918,6 +3921,7 @@ export function moduleLink(type: string): Object3D | null {
   g.updateMatrixWorld(true);
   link.matrixWorld.decompose(link.position, link.quaternion, link.scale);
   link.removeFromParent();
+  free(g); // the rest only measured: its placeholder parts go
   return link;
 }
 /**

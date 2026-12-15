@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { ABILITIES, type BuildingDef, DEFS, MODULES, OBSERVATION, raises, spell, type UnitDef } from '../data';
 import { heightAt } from '../map';
-import { addonSlots } from '../sim/buildings';
+import { addonSlots, type FreeTiles } from '../sim/buildings';
 import { FP, TICK_RATE } from '../sim/fixed';
 import { UNSEEN } from '../sim/vision';
 import { GRID_REACH } from '../render/placegrid';
@@ -110,7 +110,7 @@ export function spotAt(h: Hud, type: string, ground: Vector3): [number, number] 
     let best: Entity | undefined;
     let bestD = 4 * FP;
     for (const w of h.world.entities.values()) {
-      if (w.type !== 'puits' || !foundWell(h, w)) continue; // a well never found draws no ghost
+      if (w.type !== 'puits' || !found(h, w)) continue; // a well never found draws no ghost
       const d = Math.hypot(w.x - ground.x * FP, w.y - ground.z * FP);
       if (d < bestD) [best, bestD] = [w, d];
     }
@@ -155,19 +155,71 @@ export function takenAsSeen(h: Hud): Map<number, boolean> {
   return m.taken;
 }
 
-/** Has the player found this well (explored its tile, as the minimap and the models have it)? */
-function foundWell(h: Hud, w: Entity): boolean {
+/** Per HUD, the other players' buildings it has seen once (a building seen, then lost in the fog, counts as seen). */
+const seenBuildings = new WeakMap<Hud, { tick: number; all: boolean; seen: Set<number>; hidden: Set<number>; kept: Set<number> }>();
+
+/**
+ * The tiles of the buildings standing where the player has never seen them (an enemy's under the fog), and of the mineral
+ * fields and wells never found: open as far as the player knows, so the ghost and its grid do not show them (points 370
+ * and 371). Brought up to date once a tick.
+ */
+export function unseenTiles(h: Hud): Set<number> {
+  return knownGround(h).hidden;
+}
+
+/** The ghost's FreeTiles (sim/buildings.ts): unseenTiles, and the module places kept by the hosts never seen alone. */
+export function freeAsKnown(h: Hud): FreeTiles {
+  const { hidden, kept } = knownGround(h);
+  return (x, y, k) => (k ? kept : hidden).has(y * h.map.width + x);
+}
+
+function knownGround(h: Hud): { hidden: Set<number>; kept: Set<number> } {
+  const w = h.world;
+  const all = h.spectator || !!w.players[h.player]?.reveal;
+  let m = seenBuildings.get(h);
+  if (!m) seenBuildings.set(h, (m = { tick: -1, all, seen: new Set(), hidden: new Set(), kept: new Set() }));
+  if (m.tick === w.tick && m.all === all) return m;
+  [m.tick, m.all] = [w.tick, all];
+  m.hidden.clear();
+  m.kept.clear();
+  for (const e of w.entities.values()) {
+    if (all) break;
+    // A mineral field or a well never found (the models hide it too): its tiles open as well.
+    const unfound = e.def.kind === 'resource' && !found(h, e);
+    if (!unfound && (e.def.kind !== 'building' || e.owner === h.player)) continue;
+    if (!unfound && w.sees(h.player, e)) m.seen.add(e.id);
+    // Seen once, or not blocking its tiles (in the air, phased): nothing to hide.
+    if (m.seen.has(e.id) || e.airborne || e.phased > 0) continue;
+    const size = (e.def as BuildingDef).size;
+    for (let y = e.ty; y < e.ty + size; y++) for (let x = e.tx; x < e.tx + size; x++) m.hidden.add(y * w.map.width + x);
+  }
+  // The module places (reservedTiles) of the hosts never seen, but those another host keeps too.
+  const shown = new Set<number>();
+  for (const e of all ? [] : w.entities.values()) {
+    const into = e.owner !== h.player && !m.seen.has(e.id) ? m.kept : shown;
+    for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
+      const size = (DEFS[type] as BuildingDef).size;
+      for (let y = e.ty + dy; y < e.ty + dy + size; y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) into.add(y * w.map.width + x);
+    }
+  }
+  for (const i of shown) m.kept.delete(i);
+  return m;
+}
+
+/** Has the player found this well or field (explored its tile, as the minimap and the models have it)? */
+function found(h: Hud, w: Entity): boolean {
   return h.spectator || !!h.world.players[h.player]?.reveal || h.world.vision[h.player].tiles[w.ty * h.world.map.width + w.tx] !== UNSEEN;
 }
 
 /** A well the player has found and last saw free: lit on the placement grid. */
 export function freeAsSeen(h: Hud, w: Entity): boolean {
-  return foundWell(h, w) && !takenAsSeen(h).get(w.id);
+  return found(h, w) && !takenAsSeen(h).get(w.id);
 }
 
 export function updateGhost(h: Hud): void {
   h.pose?.update(h.world); // absent from the tests' reduced HUDs
   takenAsSeen(h);
+  unseenTiles(h); // its sightings kept up to date, placing or not
   zoneCursor(h);
   // A Caserne volante about to land: the grid and footprint of where it would settle (the balancer, 2026-11-22).
   const placing = h.placing ?? (h.targeting && h.aimed === 'atterrissage' ? 'casernevolante' : null);
@@ -203,7 +255,8 @@ export function updateGhost(h: Hud): void {
   const room = addonRoom(h, placing, spot);
   // An extractor's ghost: as the player last saw its well (the simulation knows an enemy one under the fog).
   const well = def.energyRate ? [...h.world.entities.values()].find((w) => w.type === 'puits' && w.tx === spot[0] && w.ty === spot[1]) : undefined;
-  const ok = (well ? freeAsSeen(h, well) : h.world.canPlace(placing, spot[0], spot[1], h.player)) && room !== null;
+  const open = freeAsKnown(h);
+  const ok = (well ? freeAsSeen(h, well) : h.world.canPlace(placing, spot[0], spot[1], h.player, open)) && room !== null;
   let addon: { tx: number; ty: number; size: number; ok: boolean } | null = null;
   if (room !== undefined) {
     // The add-on's room: where it would go, or (none free) against the east side, in red.
@@ -212,12 +265,12 @@ export function updateGhost(h: Hud): void {
     addon = { tx, ty, size: big, ok: room !== null };
   }
   h.grid.footprint(spot[0], spot[1], size, ok, addon);
-  const reason = ok ? '' : well ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player);
+  const reason = ok ? '' : well ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player, open);
   placeHint(h, placing, spot, reason);
   const cx = spot[0] + size / 2;
   const cz = spot[1] + size / 2;
-  // Its modules whose place is taken: orange, the building itself may still stand (the user 15/12).
-  const shut = new Set((MODULES[placing] ?? []).filter(([ext]) => !h.world.moduleRoomAt(spot[0], spot[1], ext)).map(([, m]) => m));
+  // Its modules whose place is taken, as the player knows it: orange, the building itself may still stand (the user 15/12).
+  const shut = new Set((MODULES[placing] ?? []).filter(([ext]) => !h.world.moduleRoomAt(spot[0], spot[1], ext, open)).map(([, m]) => m));
   h.ghost.show(placing, cx, heightAt(h.map, cx, cz), cz, ok, performance.now(), shut);
 }
 
@@ -248,7 +301,8 @@ function updateGrid(h: Hud, type: string, at: Vector3): void {
   }
   const def = DEFS[type] as BuildingDef;
   const net = h.world.powerNetwork(h.player);
-  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net);
+  const open = freeAsKnown(h);
+  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open);
   const wells: [number, number][] = [];
   if (def.energyRate) {
     // Extractors: the free wells light up, every other tile is red.
