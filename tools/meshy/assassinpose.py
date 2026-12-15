@@ -211,7 +211,7 @@ idle, old_idle = new_action("idle")
 key(deep, 0, idle); key(low, 20, idle); key(deep, 40, idle)
 
 # --- walk: Meshy's walk with every frame bent low (each leg's delta in its own frame, so the stride is kept)
-delta, _ = crouch(20, 20, False)  # over Meshy's run (assassin-3d/run.glb, the rig's own, no credits): a little lower
+delta, _ = crouch(20, 20, False)  # over Meshy's own walk (assassin-packed.glb; not its run, the user 15/12): a little lower
 walk_src = acts["walk"]
 frames = range(int(walk_src.frame_range[0]), int(walk_src.frame_range[1]) + 1)
 poses = []

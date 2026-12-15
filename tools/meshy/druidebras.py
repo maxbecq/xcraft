@@ -1,9 +1,11 @@
 """The Druide's staff arm held still at a right angle (the user, 15/12: « le bras qui tient le bâton doit toujours faire un
 angle à 90° pour que la main puisse saisir le bâton en laissant celui-ci vertical »): the upper arm hanging by the side,
 a little out, the forearm straight ahead and level, the hand in line with it (its palm then faces in, thumb up); set again at
-every key of every clip but the death, so the chest's sway never tips it. The game stands the staff upright in that hand (units.ts standStaff).
+every key of every clip but the death, so the chest's sway never tips it. The game stands the staff upright in that hand (units.ts standStaff);
+its fingers are closed round it (fist).
 Usage: Blender -b --factory-startup -P tools/meshy/druidebras.py -- in.glb out.glb [out]
 """
+import math
 import sys
 
 import bpy
@@ -44,6 +46,48 @@ def hold():
 
 NAMES = ("RightArm", "RightForeArm", "RightHand")
 held = hold()
+
+
+def fist(reach=0.07, inward=0.03, rc=0.028):
+    """Close the right hand round the staff (the user 15/12: « que la main soit refermée dessus »): the rig has no finger
+    bones, so the fingers are bent in the mesh itself, in the rest pose, wrapped round a cylinder across the hand where the
+    game holds the staff (models.ts arm, grip staff: `reach` on from the wrist, `inward` toward the palm)."""
+    import bmesh
+    hb = pb["RightHand"]
+    P = arm.matrix_world @ hb.matrix                     # held pose
+    R = arm.matrix_world @ hb.bone.matrix_local          # rest
+    back = R.to_3x3() @ P.to_3x3().inverted()           # held-pose directions to rest ones
+    a = (R.to_3x3() @ Vector((0, 1, 0))).normalized()  # wrist to fingertips, rest
+    n = (back @ -out).normalized()                       # the palm's way (it faces in when held), rest
+    n = (n - a * n.dot(a)).normalized()
+    w = a.cross(n)
+    wrist = R.translation
+    k = wrist + a * reach                                 # where the fingers start to bend
+    C = k + n * (inward + 0.0)                            # the staff's axis
+    curled = 0
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and o.parent == arm]:
+        g = {x.index for x in o.vertex_groups if x.name == "RightHand"}
+        if not g:
+            continue
+        M = o.matrix_world; Mi = M.inverted()
+        bm = bmesh.new(); bm.from_mesh(o.data); dl = bm.verts.layers.deform.active
+        for v in bm.verts:
+            wt = sum(x for i, x in v[dl].items() if i in g)
+            if wt < 0.5:
+                continue
+            p = M @ v.co; d = p - k; t = d.dot(a)
+            if t <= 0:
+                continue
+            rho = (C - p).dot(n)                              # distance from the staff's axis, across the hand
+            th = min(t / max(rho, 0.012), 3.6)
+            q = C - n * rho * math.cos(th) + a * rho * math.sin(th) + w * d.dot(w)
+            v.co = Mi @ q
+            curled += 1
+        bm.to_mesh(o.data); bm.free()
+    print("FINGER VERTICES CURLED", curled)
+
+
+fist()
 print("ELBOW %.1f deg" % (180 - pb["RightArm"].matrix.col[1].xyz.angle(pb["RightForeArm"].matrix.col[1].xyz) * 57.2958))
 sc = bpy.context.scene
 arm.animation_data_create()
