@@ -12,7 +12,8 @@ import sys, json, bpy, numpy as np
 
 src, pj, dst = sys.argv[sys.argv.index("--") + 1:][:3]
 INSIDE = 0.045  # (apollonb-pose.py: the wrist given to godfist.py, this far inside the bracer's end)
-BAND = 0.05     # the bracer's length made round, back from its end
+BAND = 0.1      # the bracer's length made round, back from its end
+EASE = 0.07    # the bracer's own shape eased into the tube over this, behind it
 RIM = 0.012     # its rim, the last of it, a little proud
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -37,11 +38,13 @@ rad = np.linalg.norm(q, axis=1); dirn = q / np.maximum(rad, 1e-9)[:, None]
 near = rad < 0.14
 br = near & ~fist & (fo > 0.5) & (al > END - BAND) & (al < END + 0.06)
 R = float(np.median(rad[br & (al < END - RIM)]))
-br |= near & ~fist & (al > END - 0.03) & (al < END + 0.06) & (rad < 0.12)  # (bits of the old hand left at its rim)
-# the tube: round, eased in from the bracer's own shape over its first centimetre, the rim proud by 6 mm
-w = np.clip((al - (END - BAND)) / 0.01, 0, 1)
+br |= near & ~fist & (al > END - BAND - EASE) & (al < END + 0.06) & (rad < 0.12)  # (bits of the old hand left at its rim; and
+# unmarked points of the bracer, a dart standing out of the tube 4 cm back)
+# the tube: round, eased in from the bracer's own shape over the 7 cm behind it, the rim proud by 6 mm
+w = np.clip((al - (END - BAND - EASE)) / EASE, 0, 1)  # (eased in over 1 cm, the long faces across it folded: a dart)
 target = R + 0.006 * (al > END - RIM)
 nr = rad + (target - rad) * w
+nr = np.where(al > END - BAND, np.minimum(nr, R + 0.003 + 0.003 * (al > END - RIM)), nr)  # (none proud of it where it eases in: a dart stood out there)
 na = np.minimum(al, END)
 V[br] = E + np.outer(na[br], f) + dirn[br] * nr[br][:, None]
 # the fist, where it is inside the bracer, drawn in within the tube: each slice of it across the forearm scaled whole
@@ -116,6 +119,79 @@ for k in range(len(me.polygons)):
         # long faces' gold edge went in teeth)
 me.polygons.foreach_set("material_index", mi); uvl.foreach_set("uv", uv.ravel()); me.update()
 print("bracer painted anew:", n_, "red from", int(hue.sum()), "of", len(cb), "faces; red", np.round(red, 2).tolist(), "gold", np.round(gold, 2).tolist(), flush=True)
+# The fist where it comes out of the ring smoothed (« Enlever cette pointe », on v9i: its squeezed cuff met its own
+# shape in skin points): each point drawn toward its neighbours' middle, a few passes, the points Meshy's UV seams
+# split welded first (smoothed apart, they tore)
+key_ = np.round(V / 1e-5).astype(np.int64)
+_, wid, winv = np.unique(key_, axis=0, return_index=True, return_inverse=True)
+winv = winv.ravel()
+U = V[wid].copy()
+ed_ = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", ed_); ed_ = winv[ed_.reshape(-1, 2)]
+ed_ = ed_[ed_[:, 0] != ed_[:, 1]]
+alU = (U - E) @ f
+zoneU = np.zeros(len(U), bool); zoneU[winv[fist & (al > END - 0.012) & (al < END + 0.05) & (rad < 0.25)]] = True
+wU = np.clip(np.minimum(alU - (END - 0.012), END + 0.05 - alU) / 0.015, 0, 1)
+for _ in range(16):
+    acc = np.zeros_like(U); cnt = np.zeros(len(U))
+    np.add.at(acc, ed_[:, 0], U[ed_[:, 1]]); np.add.at(acc, ed_[:, 1], U[ed_[:, 0]])
+    np.add.at(cnt, ed_[:, 0], 1); np.add.at(cnt, ed_[:, 1], 1)
+    mU = acc / np.maximum(cnt, 1)[:, None]
+    U[zoneU] += (mU[zoneU] - U[zoneU]) * (0.5 * wU[zoneU])[:, None]
+sm = fist & zoneU[winv]
+V[sm] = U[winv[sm]]
+# (and none of it, inside the tube, pushed back out through it by the smoothing: a dart showed on the bracer)
+al2 = (V - E) @ f; q2 = (V - E) - np.outer(al2, f); r2 = np.linalg.norm(q2, axis=1)
+lim = 0.82 * R + np.clip((al2 - END) / 0.012, 0, 1) * 0.07
+out_ = fist & (al2 < END + 0.012) & (r2 > lim) & (rad < 0.25)
+V[out_] = E + np.outer(al2[out_], f) + q2[out_] * (lim[out_] / r2[out_])[:, None]
+me.vertices.foreach_set("co", (V @ Mi[:3, :3].T + Mi[:3, 3]).ravel()); me.update()
+print("fist out of the bracer smoothed:", int(sm.sum()), "points", flush=True)
+
+# A clean edge (the user on v9i, 16/12: « Lisser tout le bord de la manche », « faire une bordure de manche nette et
+# droite, sans pointes de triangle »): Meshy's coarse triangles, rounded, still left points along the rim, seen from
+# above. A ring of our own is laid over it, true round in 48 steps: its outside a little proud of the tube from 3.5 cm
+# back to 1.3 cm past the tube's end, rolled over and down inside, so the old rim, the tube's end and the fist's cuff are all within
+# it. Painted as the tube (by its length), its marks and weights each its nearest bracer vertex's.
+import bmesh
+from mathutils.kdtree import KDTree
+NR = 48
+upv = np.cross(f, [0, 0, 1.0]); upv /= np.linalg.norm(upv); sdv = np.cross(f, upv)
+X_ = 0.013  # (the ring past the tube's end, over the fist's eased cuff: its edge showed in skin points between them)
+prof = [(END - BAND - 0.003, R + 0.0015), (END - 0.03, R + 0.004),  # (from the tube's start: holes in the tube showed as a dark dart)
+         (END - 0.004, R + 0.008), (END + X_ - 0.003, R + 0.009), (END + X_, R + 0.007),
+        (END + X_ + 0.0015, R + 0.002), (END + X_ + 0.001, R - 0.004), (END + X_ - 0.002, R - 0.008), (END - 0.012, R - 0.009)]
+th = np.arange(NR) * 2 * np.pi / NR
+ring = np.array([[E + a_ * f + r_ * (np.cos(t) * upv + np.sin(t) * sdv) for t in th] for a_, r_ in prof])  # (P, NR, 3)
+kd = KDTree(int(br.sum()))
+bidx = np.nonzero(br)[0]
+for k, i in enumerate(bidx): kd.insert(V[i].tolist(), k)
+kd.balance()
+bm = bmesh.new(); bm.from_mesh(me)
+uvL = bm.loops.layers.uv.active
+loc = ring.reshape(-1, 3) @ Mi[:3, :3].T + Mi[:3, 3]
+nv0 = len(bm.verts)
+vs_ = [bm.verts.new(c.tolist()) for c in loc]
+bm.verts.index_update(); bm.verts.ensure_lookup_table()
+vv_ = lambda pi_, ti: vs_[pi_ * NR + ti % NR]
+for pi_ in range(len(prof) - 1):
+    for ti in range(NR):
+        fc = bm.faces.new((vv_(pi_, ti), vv_(pi_ + 1, ti), vv_(pi_ + 1, ti + 1), vv_(pi_, ti + 1)))
+        fc.material_index = bi; fc.smooth = True
+        for lp in fc.loops:
+            k_ = lp.vert.index - nv0
+            lp[uvL].uv = (0.5, float(np.clip((min(prof[k_ // NR][0], END) - (END - SPAN)) / SPAN, 0.001, 0.9995)))
+bm.to_mesh(me); bm.free(); me.update()
+near_b = np.array([bidx[kd.find(c.tolist())[1]] for c in ring.reshape(-1, 3)])
+new = np.arange(nv0, nv0 + len(near_b))
+for at in me.attributes:
+    if at.domain == "POINT" and at.data_type == "FLOAT" and not at.name.startswith("."):
+        vals = np.empty(len(me.vertices), np.float32); at.data.foreach_get("value", vals)
+        vals[new] = vals[near_b]; at.data.foreach_set("value", vals)
+for j, src_i in zip(new, near_b):
+    for ge in me.vertices[int(src_i)].groups:
+        o.vertex_groups[ge.group].add([int(j)], ge.weight, "REPLACE")
+print("bracer edge: a clean ring of", len(new), "vertices", flush=True)
+
 # (the trial skin, APOLLON_PEAU=marbre: the fist's own image marbled as his skin, by each texel's place on it)
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import apollonb_marbre

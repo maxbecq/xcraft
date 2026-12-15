@@ -1,4 +1,4 @@
-"""Apollon B: a trial skin, pale yellow going to white, marbled with gold (the user on v9h, 16/12: « Serait-ce possible de
+"""Apollon B: a trial skin, cream white leaning to skin, marbled with gold (the user on v9h, 16/12: « Serait-ce possible de
 tenter un jaune tirant vers le blanc et marbré or pour sa peau? »). Painted in the texture, matte: each texel's colour
 from its place on the mesh (veins through the body, not along the atlas's islands) and the light and shade Meshy baked
 there. Used by apollonb.py (the body's atlas) and apollonb-poignet.py (the common fist's own image), both under
@@ -8,9 +8,10 @@ import os
 import numpy as np
 
 ON = os.environ.get("APOLLON_PEAU") == "marbre"
-IVORY = np.array([1.0, 0.90, 0.62])   # yellow going to white
-CLOUD = np.array([1.0, 0.78, 0.40])  # broad warm clouds in it
-GOLD = np.array([0.86, 0.60, 0.17])   # the veins
+IVORY = np.array([1.0, 0.86, 0.68])   # cream white (v9j; v9i's [1, 0.9, 0.62] read « un jaune verdâtre », the user
+# wanting « un blanc crème, jaune qui tire sur la peau »)
+CLOUD = np.array([0.96, 0.72, 0.54])  # broad clouds in it, of skin
+GOLD = np.array([0.86, 0.58, 0.20])   # the veins
 
 
 def _warp(P, seed):
@@ -36,7 +37,8 @@ def marble(P, shade):
     v = np.clip(np.maximum(v1, v2), 0, 1)[:, None]
     col = col + (GOLD - col) * v
     s = np.clip(np.asarray(shade, np.float64), 0.72, 1.1) ** 0.6  # (Meshy's shade softened: darker, the yellow went olive)
-    return np.clip(col * s[:, None], 0, 1)
+    return np.clip(col * s[:, None] ** np.array([0.85, 1.0, 1.05]), 0, 1)  # (shade warm: kept red, a yellow darkened
+    # evenly goes olive)
 
 
 def raster_places(mesh, polys, w, h, M=None):
