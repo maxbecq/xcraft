@@ -4,7 +4,7 @@ the crook in his right fist (-x) rising to his left shoulder, the flail in his l
 in front where they cross. The Meshy body has no rig: each arm gets a chain of bones (upper arm, forearm, hand, fingers)
 weighted along the arm's own axis, posed (law of cosines, elbow out), the fingers curled shut, blended on the mesh.
 Usage: Blender -b --factory-startup -P osirispose.py -- osiriscorps-out.glb out.glb [name=value ...]
-The v3 stills (15/12): wy=-0.34 wz=1.70 lean=3 wx=0.24 gx=0.07 dy=0.03 bk=0.04 kn=0.45 curl=130 flip=1"""
+The v4 stills (15/12), fists from the Blender Studio pack: wy=-0.34 wz=1.70 lean=3 wx=0.22 dy=0.03 bk=0.04 kn=0.45 flip=1 cut=0.05 ins=0.03 hs=1.25"""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -46,6 +46,60 @@ def rot(axis, deg):
 def frame(a, h):
     """rotation whose columns are a, h, a x h"""
     a = nz(a); h = nz(h - a * (h @ a)); return np.column_stack([a, h, np.cross(a, h)])
+
+
+LIB = A.get("lib", "/Users/keub/Documents/INFORMATIQUE/xcraft-revues/dieux/frigg/3d-1512/main-libre/dl/x/"
+                   "human-base-meshes-bundle-v1.4.1/human_base_meshes_bundle.blend")
+
+
+def build_fist():
+    """The Blender Studio primitive male right hand (Human Base Meshes v1.4.1, CC0), each finger an object of its own
+    hinged at its knuckle: every finger bent at three joints, the thumb folded over them, a fist. Returned in the hand
+    frame (X wrist to fingertips, Y the palm's side, Z = X x Y, wrist at 0, length 1), with the hole's centre."""
+    import bmesh
+    names = ["hand", "finger_index", "finger_middle", "finger_ring", "finger_pinky", "thumb"]
+    with bpy.data.libraries.load(LIB) as (lsrc, ldst):
+        ldst.objects = [f"GEO-{n}_male_primitive_realistic.R" for n in names]
+    obs = dict(zip(names, ldst.objects))
+    for o in obs.values(): bpy.context.scene.collection.objects.link(o)
+    dg = bpy.context.evaluated_depsgraph_get()
+    BM = {}
+    for n, o in obs.items():
+        e = o.evaluated_get(dg); m = e.to_mesh(); bm = bmesh.new(); bm.from_mesh(m); bm.transform(o.matrix_world)
+        e.to_mesh_clear(); BM[n] = bm
+    wrist = np.array(obs["hand"].matrix_world.translation)
+    mid = np.array([v.co[:] for v in BM["finger_middle"].verts])
+    tip = mid[np.argmax(np.linalg.norm(mid - wrist, axis=1))]
+    Lh = float(np.linalg.norm(tip - wrist)); X = (tip - wrist) / Lh
+    Vh = np.array([v.co[:] for v in BM["hand"].verts])
+    ev = np.linalg.svd(Vh - Vh.mean(0), full_matrices=False)[2][2]
+    Y = nz(ev - X * (ev @ X)) * f("hflip", 1)  # checked on stills: the fingers close to this side with the thumb
+    Bf = np.stack([X, Y, np.cross(X, Y)])
+    verts, faces, hole = [], [], None
+    for n in names:
+        bm = BM[n]; Vn = (np.array([v.co[:] for v in bm.verts]) - wrist) @ Bf.T / Lh
+        o = (np.array(obs[n].matrix_world.translation) - wrist) @ Bf.T / Lh  # its knuckle
+        if n.startswith("finger"):
+            a = Vn[np.argmax(np.linalg.norm(Vn - o, axis=1))] - o; L = np.linalg.norm(a); a /= L
+            c = nz(np.cross(a, [0, 1, 0])); u = (Vn - o) @ a; ti = int(np.argmax(u))
+            Vn = o + np.outer(u, a) + ((Vn - o) - np.outer(u, a)) * f("fth", 1.35)  # fingers as thick as his
+            for j, ang in reversed([(0.0, f("k0", 90)), (f("j1", 0.45) * L, f("k1", 100)), (f("j2", 0.72) * L, f("k2", 80))]):
+                pj = o + a * j; m = u > j
+                Vn[m] = (Vn[m] - pj) @ rot(c, ang).T + pj
+            if n == "finger_middle": hole = (o + Vn[ti]) / 2  # halfway from the knuckle to the curled tip
+        if n == "thumb":
+            Vn = (Vn - o) @ rot([1, 0, 0], f("t0", 70)).T @ rot([0, 1, 0], f("t1", -60)).T + o  # under the fingers
+        base = len(verts); verts += Vn.tolist()
+        faces += [[base + v.index for v in fc.verts] for fc in bm.faces]
+    for o in obs.values(): bpy.data.objects.remove(o)
+    verts = np.array(verts)
+    wr = verts[:len(BM["hand"].verts)]; wr = wr[wr[:, 0] < 0.08].mean(0)  # the wrist's centre, on the forearm's axis
+    verts[:, 1:] -= wr[1:]; hole = hole - [0, *wr[1:]]
+    return verts, faces, hole
+
+
+FISTMESH = build_fist() if A.get("mains", "1") == "1" else None
+GRAFT = {}
 
 
 # Weights: along each arm's polyline, a vertex near it (beyond the torso) belongs to the segment it projects on,
@@ -112,9 +166,54 @@ for sx, side in ((-1, "R"), (1, "L")):
     total += ws
     T2 = K2 + Rc @ (T - K)
     FIST[side] = Vector((K2 + (W2 + T2) / 2) / 2)
+    if FISTMESH is not None:
+        # the Meshy hand goes; the fist takes its place, its wrist sunk into the gold cuff, in the forearm's axis,
+        # palm to the body, its length the Meshy hand's; the left one the right one mirrored (Z turned over)
+        hs = float(np.linalg.norm(T - W)) * f("hs", 1.0)
+        Zf = np.cross(d, pp) if side == "R" else -np.cross(d, pp)
+        M = np.column_stack([d, pp, Zf]) * hs
+        o0 = W2 - d * f("sink", 0.03)
+        GRAFT[side] = (near & (best_s > cum[2] - f("cut", 0.0)), M, o0, near, d)
+        FIST[side] = Vector(o0 + M @ FISTMESH[2] + pp * f("hp", 0.0))  # the staff in the hole, not on the knuckles
     print(side, "posed elbow", E2.round(3), "wrist", W2.round(3), "knuckles", K2.round(3), "tips", T2.round(3), flush=True)
 out = moved + V * (1 - total)[:, None]
 me.vertices.foreach_set("co", out.ravel()); me.update()
+if FISTMESH is not None:
+    import bmesh
+    fv, ff, _ = FISTMESH
+    # the skin: the median of the Meshy hand's green texels
+    img = me.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
+    IW, IH = img.size; PX = np.array(img.pixels[:], np.float32).reshape(IH, IW, 4)
+    lu = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", lu); lu = lu.reshape(-1, 2)
+    lv = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", lv)
+    gone = GRAFT["R"][0] | GRAFT["L"][0]
+    cl = PX[(lu[:, 1] * (IH - 1)).astype(int), (lu[:, 0] * (IW - 1)).astype(int), :3][gone[lv]]
+    cl = cl[(cl[:, 1] > cl[:, 0]) & (cl[:, 1] > cl[:, 2])]
+    skin = np.median(cl, 0); print("skin", skin.round(3), flush=True)
+    skin = np.where(skin <= 0.04045, skin / 12.92, ((skin + 0.055) / 1.055) ** 2.4)  # the texture's sRGB to linear
+    pm = bpy.data.materials.new("peau"); pm.use_nodes = True
+    pb_ = pm.node_tree.nodes["Principled BSDF"]
+    pb_.inputs["Base Color"].default_value = (*skin, 1); pb_.inputs["Roughness"].default_value = 1.0
+    pb_.inputs["Metallic"].default_value = 0.0
+    me.materials.append(pm); mi = len(me.materials) - 1
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.flatnonzero(gone)], context="VERTS")
+    for side in "RL":
+        gone_s, M, o0, near_s, d = GRAFT[side]
+        # the fist's wrist set in the cut forearm's open end: on that end's centre, sunk `ins` into it
+        rem = out[near_s & ~gone_s]; pr = (rem - o0) @ d
+        ring = rem[pr > pr.max() - 0.03].mean(0)
+        o1 = ring - d * f("ins", 0.03)
+        FIST[side] = FIST[side] + Vector(o1 - o0); o0 = o1
+        nv = [bm.verts.new(o0 + M @ p) for p in fv]
+        for fc in ff:
+            q = [nv[i] for i in fc]
+            if side == "L": q = q[::-1]  # mirrored: the faces turned over
+            try: bm.faces.new(q).material_index = mi
+            except ValueError: pass
+    bm.normal_update(); bm.to_mesh(me); me.update()
+    for p in me.polygons:
+        if p.material_index == mi: p.use_smooth = True
 
 # The staffs through the fists, crossed: each tilted toward the other shoulder, its top leaning back a little;
 # the crook in front where they cross. A staff's origin is its foot; the fist grips it `grip` up from there.
