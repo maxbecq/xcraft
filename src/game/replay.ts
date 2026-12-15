@@ -125,7 +125,9 @@ export function parseReplay(text: string): Replay | string {
 // a foe out of its reach turns to a nearer one as urgent (point 354).
 //     Of a queue only what is being made counts in the supply, the next waiting for room to start (point 361).
 //     Units on a ramp are seen from the ground below it, all but those on its top tile (point 359).
-export const REPLAY_RULES = 31;
+// 32: a walker round a fixed body by the side the ground leaves room on, squeezing by where neither does, its count of
+// ticks held there started afresh out of the pushes; a god's troops out on its own plateau (point 189 a).
+export const REPLAY_RULES = 32;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

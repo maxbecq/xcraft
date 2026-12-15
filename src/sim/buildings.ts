@@ -716,7 +716,26 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
     // On its own level, unless it flies (no god does: Frigg only floats in the drawing): any level, and at a cliff's
     // edge one in four came out at its foot or on top (Fable review of claude/dieux-echelle).
     const level = soars(b) ? -1 : this.grid.level(tileOf(b.x), tileOf(b.y));
-    const [tx, ty] = this.grid.nearestOpen(...at, level, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
+    let [tx, ty] = this.grid.nearestOpen(...at, level, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
+    // Not on another plateau of its level across a gap from it (two plateaus near enough, backlog 189): the open tile of
+    // its level a walk from it the fewest steps away and clear of its body, of those the nearest that spot, a tie to the
+    // one left of the line from the god to it.
+    const g = this.grid;
+    const w = g.width;
+    const home = tileOf(b.y) * w + tileOf(b.x);
+    if (level >= 0 && !g.nearestDoors([home], (i) => i === ty * w + tx).length) {
+      const [ax, ay] = [at[0] * FP + FP / 2, at[1] * FP + FP / 2];
+      const found = g.nearestDoors([home], (i) => g.stands(i % w, Math.floor(i / w)) && g.level(i % w, Math.floor(i / w)) === level && dist((i % w) * FP + FP / 2, Math.floor(i / w) * FP + FP / 2, b.x, b.y) >= b.radius);
+      const key = (i: number): [number, number] => {
+        const [cx, cy] = [(i % w) * FP + FP / 2, Math.floor(i / w) * FP + FP / 2];
+        return [dist(cx, cy, ax, ay), (ax - b.x) * (cy - b.y) - (ay - b.y) * (cx - b.x) < 0 ? 0 : 1];
+      };
+      const best = found.reduce((p, i) => {
+        const [kp, ki] = [key(p), key(i)];
+        return ki[0] < kp[0] || (ki[0] === kp[0] && ki[1] < kp[1]) ? i : p;
+      }, found[0] ?? -1);
+      if (best >= 0) [tx, ty] = [best % w, Math.floor(best / w)];
+    }
     return this.spawn(type, b.owner, tx * FP + FP / 2, ty * FP + FP / 2);
   }
   // Linked Portails (équilibreur 05/12): out by the one of the chain nearest the rally point.
