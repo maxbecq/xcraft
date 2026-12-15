@@ -13,7 +13,7 @@ none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width
 hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
 Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
 [--doublure=0.7,0.5,0.15] [--dos=0.4] [--col=3.22] [--ourlet=0.34] [--largeur=0.56,0.34] [--bras=0.45,1.6,3.1]
-[--epaules=3.36] [--lisse=40] [--fermoirs=0]"""
+[--epaules=3.36] [--lisse=40] [--fermoirs=0] [--haut=3.05 : --col, Odin's lower collar]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst = args[:2]
@@ -48,6 +48,7 @@ nbase, B = taller(base, [0.05, 0.1, 0.5, 1])
 nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
 for o in parts:
     if o.data.materials and o.data.materials[0].name == "marteau": continue  # (thorarmure.py: on an image of its own)
+    if o.name.startswith("lance"): continue  # (odinarmure.py: Gungnir on images of its own)
     uv = o.data.uv_layers.active.data
     a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
     a[:, 1] = BAND / NH + a[:, 1] * S
@@ -58,11 +59,11 @@ me = body.data
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
 arm = np.zeros(len(V), np.float32)
 if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
-# (other gods: --bras=x,z0,z1 the arms' box left out, --col / --ourlet its top and hem, --largeur=a,b its half width
-# a + b v^0.85 down it, --epaules the shoulders' top for its yoke; Thor's by default)
+# (other gods: --bras=x,z0,z1 the arms' box left out, --col (or --haut) / --ourlet its top and hem, --largeur=a,b its
+# half width a + b v^0.85 down it, --epaules the shoulders' top for its yoke; Thor's by default)
 BX, BZ0, BZ1 = (float(t) for t in (opt("bras") or "0.45,1.6,3.1").split(","))
 torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > BX) & (V[:, 2] > BZ0) & (V[:, 2] < BZ1))]
-ZT, ZH = float(opt("col") or 3.22), float(opt("ourlet") or 0.34)  # from the collar to a hand above the ground
+ZT, ZH = float(opt("col") or opt("haut") or 3.22), float(opt("ourlet") or 0.34)  # from the collar to a hand above the ground
 HA, HB = (float(t) for t in (opt("largeur") or "0.56,0.34").split(","))
 DROP = 0.16  # its top edge falling from the collar over the shoulders
 ROWS, COLS = 30, 44
@@ -119,7 +120,7 @@ if opt("lisse"):
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
 # starting behind them left their tops bare), resting on them; at the neck it stays at its back.
 YOKE = 4
-lid = torso[torso[:, 2] < float(opt("epaules") or 3.36)]
+lid = torso[torso[:, 2] < float(opt("epaules") or ZT + 0.14)]  # (3.36 for Thor)
 
 
 def surface(x, y):  # the body's top there

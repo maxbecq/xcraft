@@ -267,7 +267,7 @@ export class Input {
         return;
       }
       const ground = this.groundAt(e.clientX, e.clientY);
-      if (this.hooks.click?.(e.button, ground, e.shiftKey, this.aimTargetAt(e.clientX, e.clientY))) return;
+      if (this.hooks.click?.(e.button, ground, e.shiftKey, this.aimTargetAt(e.clientX, e.clientY, e.altKey))) return;
       if (e.button === 2 && !this.own().length) {
         // Right button with none of ours selected (no order to give): it grabs and drags the map instead.
         this.grab = { x: e.clientX, y: e.clientY };
@@ -896,9 +896,9 @@ export class Input {
     return this.spectator || this.world.sees(this.player, e);
   }
 
-  /** The model under a spell or attack cursor. */
-  aimTargetAt(x: number, y: number): Entity | undefined {
-    return this.entityAt(x, y, false, true);
+  /** The model under a spell or attack cursor (`through`, Alt held: the plain unit under it, as an order with Alt; point 189 b). */
+  aimTargetAt(x: number, y: number, through = false): Entity | undefined {
+    return this.entityAt(x, y, false, true, through);
   }
 
   /**
