@@ -5,7 +5,7 @@ right forearm held forward with the bident left out of the body it follows.
 Usage: Blender -b --factory-startup -P hadescape.py -- in.glb out.glb --haut=2.48 --taille=2.95 --col=2.42
 [--sh=0.25 --avant=-10 --epaulieres=2.1,0.35 --chute=0.4]  (v5: the pauldrons over it, its top sloping off the shoulders)
 v6: --sh=0.25 --epaulieres=2.1,0.35 --avant=-15 --chute=0.5 --ecart=0.05 --evase=0.1 --sans_fermoirs=1
-v7: as v6 with --ecart=0.035 --sh_bras=1.0 (it rests on his arms)
+v7: as v6 with --ecart=0.035 --sh_bras=1.5 --main_gauche=1 (it rests on his arms)
 What follows is Odin's cape's own account.
 Odin E2's cape (programme 3D des dieux 15/12; the vigie: « La cape est mal faite, elle s'arrête droit sur les
 cheveux longs d'Odin », Hadès's the one cape made well so far): hadescape.py as it is, the body read at Hadès's size
