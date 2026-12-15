@@ -623,7 +623,7 @@ const UPGRADE_REQUIRES: (Record<string, number> | undefined)[] = [undefined, und
 export const GRID_MODULE_SIZE = 2;
 /** The hosts whose extensions sit on that grid: their modules outlive them, idle, and hook onto the same type rebuilt
  * in the same place (point 321); a Bouclier de plasma on one of the group covers all of it. */
-export const GRID_HOSTS = ['orbecommandement', 'trone'];
+export const GRID_HOSTS = ['orbecommandement', 'trone', 'portail'];
 /** A grid place's module, from the host's first tile, for a host `hostSize` tiles wide. */
 function gridAt(place: 2 | 3 | 6 | 7 | 8 | 9, hostSize: number): [number, number] {
   const [lo, hi] = [Math.floor((hostSize - GRID_MODULE_SIZE) / 2), Math.ceil((hostSize - GRID_MODULE_SIZE) / 2)];
@@ -760,7 +760,8 @@ const BASE: Record<string, object> = {
   reservepsy: { kind: 'building', name: 'Réserve psy', size: 2, warp: true, needsPower: true, abilities: ['autorecharge'], faction: 'isdaris', hotkey: 'P' },
   portail: {
     kind: 'building', name: 'Portail', size: 3, trains: ['archer', 'creature', 'druide', 'assassin'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'T',
-    researches: ['miniportail', 'cuvegenetique', 'laboratoire', 'portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'],
+    // Point 321 (équilibreur 12/12): its extensions only; its research is the Laboratoire's (modlaboratoire).
+    researches: ['miniportail', 'cuvegenetique', 'laboratoire'],
     ability: 'lierportail', // équilibreur 05/12
   },
   recepteur: { kind: 'building', name: 'Récepteur', size: 3, warp: true, morphs: ['recepteurarme'], faction: 'isdaris', hotkey: 'G' },
@@ -784,6 +785,10 @@ const BASE: Record<string, object> = {
   modconcentrateur: gridModule('Concentrateur énergétique', 'concentrateur'),
   modporte: gridModule('Porte de déphasage', 'porte'),
   modrelais: gridModule('Relais de canon orbital', 'relais'),
+  // The Portail's (point 321): the Laboratoire is where the Portail's research is done now (« c'est en son sein »).
+  modminiportail: gridModule('Miniportail', 'miniportail'),
+  modcuvegenetique: gridModule('Cuve génétique', 'cuvegenetique'),
+  modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire'), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
     kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['droneprotecteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
@@ -819,9 +824,9 @@ const BASE: Record<string, object> = {
   // Mod: « Chimère » (green Nano-assembleur), a flying hunter: ion blaster, 21 a second, air and ground.
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
   // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
-  miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail'),
-  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail'),
-  laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail'),
+  miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', place: 7 }),
+  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', place: 9 }),
+  laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail', { type: 'modlaboratoire', place: 3 }),
   ...upgrades('portailatk', 'Attaque portail', 'K', { laboratoire: 1 }, 'isdaris'),
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),

@@ -143,7 +143,9 @@ export function parseReplay(text: string): Replay | string {
 //     apart), and the ties of a way from a tile to its own other half taken from the very points (point 148).
 //     A long way round given up for one in sight is searched no further than it is worth, and no longer lent to the
 //     units by it (backlog 144).
-export const REPLAY_RULES = 34;
+// 35: the Portail's extensions as modules on its grid (point 321): its research in the Laboratoire, a module whose
+//     building fell does nothing.
+export const REPLAY_RULES = 35;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

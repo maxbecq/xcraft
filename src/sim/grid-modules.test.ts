@@ -43,6 +43,10 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     ['trone', 'concentrateur', 'modconcentrateur', 4, -S, 700],
     ['trone', 'porte', 'modporte', -S, 4, 700],
     ['trone', 'relais', 'modrelais', 4, 4, 700],
+    // The Portail's (the mail): Miniportail at 7, Cuve génétique at 9, Laboratoire at 3.
+    ['portail', 'miniportail', 'modminiportail', -S, 3, 800],
+    ['portail', 'cuvegenetique', 'modcuvegenetique', 3, 3, 600],
+    ['portail', 'laboratoire', 'modlaboratoire', 3, -S, 800],
   ] as const)('%s: %s at its place, with the mail hit points and shield, nothing added to the building', (host, ext, type, dx, dy, hp) => {
     const { w, b } = setup(host);
     const [bhp, bshield] = [b.maxHp, b.maxShield];
@@ -92,11 +96,12 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(w.hasExt(0, 'pyramide')).toBe(true);
   });
 
-  it.each(['orbecommandement', 'trone'])('%s: its module places shut to other buildings as soon as its site is laid (Adrien, Discord 14/12)', (type) => {
+  it.each(['orbecommandement', 'trone', 'portail'])('%s: its module places shut to other buildings as soon as its site is laid (Adrien, Discord 14/12)', (type) => {
     const { w, b } = setup(type);
     const [tx, ty] = [b.tx + 10, b.ty];
     const free = MODULES[type].map(([, , [dx, dy]]) => w.canPlace('emetteur', tx + dx, ty + dy));
-    expect(free.every(Boolean)).toBe(true);
+    // (A Portail's place may be shut beforehand by the ground about there: a cliff's foot, minerals.)
+    expect(type === 'portail' ? free.some(Boolean) : free.every(Boolean)).toBe(true);
     const site = w.site(type, 0, tx, ty);
     expect(site.buildLeft).toBeGreaterThan(0);
     for (const [, , [dx, dy]] of MODULES[type]) expect(w.canPlace('emetteur', tx + dx, ty + dy)).toBe(false);
@@ -123,6 +128,51 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     const ob = w.spawn('obelisque', 0, porte.x - 6 * FP, porte.y);
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], name: 'bouclierplasma', x: porte.x, y: porte.y }]);
     expect([b.phased, porte.phased, relais.phased].every((p) => p > 0)).toBe(true);
+  });
+
+  it('the Portail: its research in its Laboratoire, beside a unit; no Unités nor Recherches of its own (the mail)', () => {
+    const { w, b } = setup('portail');
+    expect((DEFS.portail as BuildingDef).researches).toEqual(['miniportail', 'cuvegenetique', 'laboratoire']);
+    raise(w, b, 'laboratoire');
+    const lab = mod(w, 'modlaboratoire')!;
+    expect(w.lacks(0, 'druide', undefined, b)).toBe('');
+    research(w, lab.id, 'portailatk1');
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'creature' }]);
+    expect([lab.queue, b.queue]).toEqual([['portailatk1'], ['creature']]);
+    step(w, w.trainTime(lab, 'portailatk1') + 2);
+    expect(w.level(0, 'portailatk')).toBe(1);
+  });
+
+  it('the Portail fallen: its Laboratoire keeps its research waiting, takes no more, and goes on once a Portail is back', () => {
+    const { w, b } = setup('portail');
+    raise(w, b, 'laboratoire');
+    const lab = mod(w, 'modlaboratoire')!;
+    const [tx, ty] = [b.tx, b.ty];
+    research(w, lab.id, 'portailatk1');
+    step(w, 5);
+    b.hp = 0;
+    step(w, 2);
+    const left = lab.trainLeft;
+    step(w, 20);
+    expect([lab.queue, lab.trainLeft]).toEqual([['portailatk1'], left]);
+    expect(w.lacks(0, 'portailarmor1', undefined, lab)).toContain('Laboratoire');
+    const again = w.site('portail', 0, tx, ty);
+    (w as unknown as { hurry(e: Entity): void }).hurry(again);
+    step(w, 2);
+    expect(lab.trainLeft).toBeLessThan(left);
+  });
+
+  it('a level waiting in a fallen Portail\'s Laboratoire neither blocks its line elsewhere nor brings it down', () => {
+    const { w, b } = setup('portail');
+    raise(w, b, 'laboratoire');
+    const lab = mod(w, 'modlaboratoire')!;
+    research(w, lab.id, 'portailatk1');
+    b.hp = 0;
+    step(w, 2);
+    expect(w.researchable(0, 'portailatk1')).toBe(true);
+    w.players[0].upgrades.portailatk = 2;
+    w.finish(lab, 'portailatk1');
+    expect(w.level(0, 'portailatk')).toBe(2);
   });
 
   it('a module still rising is not in the group (« tous ses addons construits »)', () => {

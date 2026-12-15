@@ -25,16 +25,18 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     expect(list.some((b) => b.type === 'chocmental' || b.type === 'omniscience')).toBe(false);
   });
 
-  it('the Portail with a Laboratoire: Choc mental and Boost génétique greyed till the Autel stands', () => {
+  // Point 321: the Portail's research in its Laboratoire, on the module's own card; none on the Portail's.
+  it('the Laboratoire: Choc mental and Boost génétique greyed till the Autel stands', () => {
     const w = createMatch(['isdaris', 'humains']);
     const gate = w.spawn('portail', 0, 40 * FP, 40 * FP);
-    expect(card(w, [gate], 'research').some((b) => b.type === 'chocmental')).toBe(false); // no Laboratoire: not shown
-    w.finish(gate, 'laboratoire');
-    const greyed = card(w, [gate], 'research').find((b) => b.type === 'chocmental')!;
+    expect(card(w, [gate]).some((b) => b.type === 'chocmental' || b.label === 'Recherches' || b.label === 'Unités')).toBe(false);
+    gate.exts.push('laboratoire');
+    const lab = Object.assign(w.spawn('modlaboratoire', 0, 43 * FP, 38 * FP), { host: gate.id });
+    const greyed = card(w, [lab]).find((b) => b.type === 'chocmental')!;
     expect(greyed.reason).toContain('Autel');
     const orbe = w.spawn('orbecommandement', 0, 60 * FP, 40 * FP);
     w.finish(orbe, 'autel');
-    expect(card(w, [gate], 'research').find((b) => b.type === 'boostgenetique')!.reason).toBeUndefined();
+    expect(card(w, [lab]).find((b) => b.type === 'boostgenetique')!.reason).toBeUndefined();
   });
 
   it('the Psycho-assembleur with a Totem: the Pyramide’s research greyed till it stands', () => {

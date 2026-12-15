@@ -95,7 +95,7 @@ describe('équilibreur 05/12, Isdaris: research moved off the Orbe de commandeme
     expect(orbe.filter((t) => !(DEFS[t] as UpgradeDef).host)).toEqual(['bouclier1', 'bouclier2', 'bouclier3', 'robots']);
     expect(DEFS.canonlourd).toBeUndefined();
     for (const t of ['chocmental', 'boostgenetique']) {
-      expect((DEFS.portail as BuildingDef).researches).toContain(t);
+      expect((DEFS.modlaboratoire as BuildingDef).researches).toContain(t);
       expect((DEFS[t] as UpgradeDef).requires).toEqual({ autel: 1, laboratoire: 1 });
     }
     for (const t of ['teleportrapide', 'dephasage', 'renvoi', 'omniscience']) {
@@ -106,11 +106,13 @@ describe('équilibreur 05/12, Isdaris: research moved off the Orbe de commandeme
     expect((DEFS.omniscience as UpgradeDef).effect).toContain('Observateurs');
   });
 
-  it('Choc mental at a Portail with a Laboratoire, once the Autel stands; not before, nor at another Portail', () => {
+  // In the Laboratoire itself since point 321.
+  it('Choc mental in a Portail\'s Laboratoire, once the Autel stands; not before, nor at another Portail', () => {
     const w = isd();
-    const lab = w.spawn('portail', 0, 40 * FP, 40 * FP);
+    const portail = w.spawn('portail', 0, 40 * FP, 40 * FP);
     const bare = w.spawn('portail', 0, 50 * FP, 40 * FP);
-    w.finish(lab, 'laboratoire');
+    portail.exts.push('laboratoire');
+    const lab = Object.assign(w.spawn('modlaboratoire', 0, 43 * FP, 38 * FP), { host: portail.id });
     expect(w.lacks(0, 'chocmental', undefined, lab)).toContain('Autel');
     const orbe = w.spawn('orbecommandement', 0, 60 * FP, 40 * FP);
     w.finish(orbe, 'autel');

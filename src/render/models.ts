@@ -363,7 +363,7 @@ const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', pr
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
 export const hasModel = (type: string): boolean => templates.has(type) || rigged.has(type);
-const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
+const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'modminiportail', 'modcuvegenetique', 'modlaboratoire', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
   // the Minotaure Roi « couronne labyrinthe » (board C, the user 07/12): Meshy 7.1 from its face, side and back views
@@ -3869,10 +3869,12 @@ function gridSeat(g: Group, type: string): void {
     g.add(gridLink(ms, hx, hz, 1, 0.145));
     return;
   }
+  // The Portail's modules, made at its scale on their 2x2 socles (ccf12778), drawn as they are.
+  const k = host === 'portail' ? 1 : GRID_SCALE;
   const seat = new Group();
   seat.name = 'grid_seat';
   seat.add(...g.children);
-  seat.scale.setScalar(GRID_SCALE);
+  seat.scale.setScalar(k);
   g.add(seat);
   const reach = socleReach(host);
   if (host === 'trone') {
@@ -3888,7 +3890,7 @@ function gridSeat(g: Group, type: string): void {
     seat.add(gridLink(ms, ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
     return;
   }
-  g.add(gridLink(ms, hx, hz, GRID_SCALE));
+  g.add(gridLink(ms, hx, hz, k));
 }
 /**
  * A module's slab carried on, its whole width, from its side facing its building in under the building (`hx`, `hz`: the
@@ -3896,6 +3898,13 @@ function gridSeat(g: Group, type: string): void {
  * the slab, `top` high. Every module's own, and so its place's too (module-places.ts).
  */
 export function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
+  // At a corner (the Portail's 3, 7 and 9: square socles touching by a corner), a slab along the diagonal, half as wide,
+  // from under the module to under the building: only the bit across the corners shows.
+  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) {
+    const link = gridLink(ms / 2, Math.hypot(hx, hz) + (ms * 0.9 * k) / 4, 0, k, top);
+    link.rotation.y = Math.atan2(-hz, hx);
+    return link;
+  }
   const alongX = Math.abs(hx) > Math.abs(hz);
   const [h, half] = [alongX ? hx : hz, (ms * 0.9 * k) / 2];
   const len = Math.abs(h) - half - 0.6;

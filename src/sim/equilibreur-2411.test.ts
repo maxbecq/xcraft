@@ -282,17 +282,18 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     for (const k of [0, 1]) expect(Math.abs(outs[1][k] - outs[0][k])).toBeLessThanOrEqual(1);
   });
 
-  it('Recharge de bouclier switches off and on; Laboratoire: a unit and a research at once', () => {
+  // The Portail's research is its Laboratoire's own now (point 321): the Totem keeps the rule.
+  it('Recharge de bouclier switches off and on; Totem: a unit and a research at once', () => {
     const w = isd();
     const r = w.spawn('reservepsy', 0, 30 * FP, 30 * FP);
     w.step([{ player: 0, kind: 'ability', ids: [r.id], name: 'autorecharge' }]);
     expect(r.autoOff).toBe(true);
-    const portail = w.spawn('portail', 0, 40 * FP, 30 * FP);
-    portail.exts.push('laboratoire');
-    portail.queue.push('creature', 'portailatk1');
-    portail.trainLeft = w.trainTime(portail, 'creature');
+    const psy = w.spawn('nanoassembleur', 0, 40 * FP, 30 * FP);
+    psy.exts.push('totem');
+    psy.queue.push('droneprotecteur', 'assembleuratk1');
+    psy.trainLeft = w.trainTime(psy, 'droneprotecteur');
     w.step([]);
-    expect(portail.trainLeft2).toBeGreaterThan(0);
+    expect(psy.trainLeft2).toBeGreaterThan(0);
   });
 });
 

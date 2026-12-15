@@ -78,7 +78,7 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(d.cost).toEqual({ minerals: 250, energy: 250 });
     expect(d.buildTime).toBe(60);
     expect(d.requires).toEqual({ laboratoire: 1 });
-    expect((DEFS.portail as BuildingDef).researches).toContain('archerscomposites');
+    expect((DEFS.modlaboratoire as BuildingDef).researches).toContain('archerscomposites'); // its module, point 321
     const w = createMatch(['isdaris', 'humains']);
     const portail = w.spawn('portail', 0, 20 * FP, 20 * FP);
     const archer = w.spawn('archer', 0, 30 * FP, 30 * FP);

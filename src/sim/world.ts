@@ -1123,7 +1123,8 @@ export class World {
     }
     let level = this.level(player, up.line);
     for (const b of this.entities.values()) {
-      if (b.owner === player) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level++;
+      // Not the queue of a module whose building fell (a Laboratoire's, point 321): it waits, the line free elsewhere.
+      if (b.owner === player && !((b.def as BuildingDef).moduleOf && !this.entities.has(b.host))) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level++;
     }
     return up.level === level + 1;
   }
@@ -1141,6 +1142,12 @@ export class World {
    */
   hasExt(player: number, ext: string, at?: Entity): boolean {
     const host = (DEFS[ext] as UpgradeDef).host;
+    // A module researching (the Laboratoire): its building's extensions, none once that building fell (point 321).
+    if (at && (at.def as BuildingDef).moduleOf) {
+      const h = this.entities.get(at.host);
+      if (!h || h.hp <= 0) return false;
+      at = h;
+    }
     // Its module fallen as this tick's commands begin, not yet buried: no longer (Codex 13/12).
     const up = (b: Entity) => b.exts.includes(ext) && (!(DEFS[ext] as UpgradeDef).module || !this.fallen.size || !this.fallen.has(this.moduleOf(b, ext)?.id ?? 0));
     if (at && at.type === host) return up(at);
