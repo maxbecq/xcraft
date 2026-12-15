@@ -46,6 +46,21 @@ def trait_mat():
     return m
 
 
+def sans_appui(o):
+    """Ôte la face de la bande collée à son support (même plan que lui) : à travers les bords transparents, le rayon s'y
+    arrêtait puis ratait le support, d'où des « plaques grises » (annotation du 15/12)."""
+    import bmesh
+    dg = bpy.context.evaluated_depsgraph_get(); sc = bpy.context.scene; M = o.matrix_world
+    bm = bmesh.new(); bm.from_mesh(o.data); gone = []
+    hide = o.hide_get(); o.hide_set(True); bpy.context.view_layer.update()
+    for f in bm.faces:
+        c = M @ f.calc_center_median(); nrm = (M.to_3x3() @ f.normal).normalized()
+        hit, loc, *_ = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), c - nrm * 0.0005, nrm, distance=0.002)
+        if hit: gone.append(f)
+    o.hide_set(hide)
+    bmesh.ops.delete(bm, geom=gone, context="FACES"); bm.to_mesh(o.data); bm.free()
+
+
 def trait_uv(o):
     """u en travers de la bande (sa largeur), v le long, sur les axes propres de la bande (ACP) : juste pour une bande tournée ou penchée."""
     me = o.data; co = np.array([(o.matrix_world @ v.co)[:] for v in me.vertices]); c0 = co - co.mean(0)
@@ -257,7 +272,7 @@ for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     if nm.startswith("cristal"):                   # cristal taillé (Relais) : verre cyan à facettes, faible lueur propre
         o.data.materials.append(CRI); continue
     if nm.startswith("trait"):
-        o.data.materials.append(TR); trait_uv(o)
+        o.data.materials.append(TR); sans_appui(o); trait_uv(o)
     elif nm.startswith("bleu"):
         o.data.materials.append(B)
     else:
