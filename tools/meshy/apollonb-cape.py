@@ -57,7 +57,7 @@ me = body.data
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
 arm = np.zeros(len(V), np.float32)
 if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
-ARMS = (np.abs(V[:, 0]) > 0.38) & (V[:, 2] > 1.2) & (V[:, 2] < 2.6)  # (his arms and fists, hanging clear in the A pose)
+ARMS = (np.abs(V[:, 0]) > 0.5) & (V[:, 2] > 1.2) & (V[:, 2] < 2.6)  # (his arms and fists, hanging clear in the A pose; past the chest broadened by apollonb-proportions.py)
 torso = V[(arm < 0.5) & ~ARMS]
 ZT, ZH = 2.85, 0.22  # (from the neck's base: lower, his trapezius showed above it from behind)  # from the collar to a hand above the ground
 DROP = 0.13  # its top edge falling from the collar over the shoulders
@@ -74,7 +74,7 @@ DOS = float(opt("dos") or 9)
 
 
 def half(v):  # half its width: the shoulders' breadth, flaring to the hem
-    return 0.4 + 0.42 * v ** 0.8  # (framing him to the ankles as on board B, behind his arms; at its top on the shoulders, not past them)
+    return 0.42 + 0.4 * v ** 0.8  # (on the broader body, apollonb-proportions.py: wider at the top, as narrow lower down, clear of his elbows; framing him to the ankles as on board B, behind his arms; at its top on the shoulders, not past them)
 
 
 def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z

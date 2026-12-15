@@ -1,10 +1,11 @@
 """Apollon B put together (the user, 15/12: the accessories « modéliser à part et ensuite les réassocier au corps avec
 Blender »): the body with its cape (apollonb.py, apollonb-cape.py) and his three pieces made apart from their own sheets
 (tools/blender/dieux/apollon_b_pieces.py), each a node of its own:
-- "arc": the lyre-bow upright in his right fist (-x), its grip's middle in the fist, its strings toward his body, its
-  face to the front as on board B;
+- "arc-jeu": the bow of the Apollon in game (apollonb-jeu.py; the user on v1, 15/12: « enlever l'arc, reprendre celui
+  du modèle existant »), upright in his right fist (-x), its grip's middle in the fist;
 - "carquois": the quiver on his back over the cape, its top leaning over his left shoulder (+x) as on the board;
-- "laurier": the wreath on his curls, its front on the brow, its back higher.
+- "disque-jeu": the sun shield of the Apollon in game (« de même pour le disque solaire »), on his back behind his
+  head where the board has its sun disc. No wreath (« sans les lauriers »).
 Writes out.glb and out.blend (the editable source).
 Usage: Blender -b --factory-startup -P apollonb-assemble.py -- corps-cape.glb pieces_dir out.glb"""
 import sys, math, os, bpy, numpy as np
@@ -43,9 +44,9 @@ hand = B_[(B_[:, 0] < -0.5) & (B_[:, 2] > 1.0) & (B_[:, 2] < 1.9)]  # (above the
 zlo = hand[:, 2].min()
 fist = hand[hand[:, 2] < zlo + 0.18].mean(0)
 print("right fist", np.round(fist, 3).tolist(), flush=True)
-arc = piece("arc")
-# (its grip through the fist's middle, a little toward the knuckles' side, in front)
-place(arc, Matrix.Translation(Vector((fist[0] + 0.01, fist[1] - 0.01, fist[2] + 0.03))))
+arc = piece("arc-jeu")
+# (its middle, its grip, through the fist's middle)
+place(arc, Matrix.Translation(Vector((fist[0], fist[1], fist[2] + 0.03))))
 
 # The quiver: on his back over the cape, its top over his left shoulder
 car = piece("carquois")
@@ -60,38 +61,17 @@ place(car, M)
 Q = np.array([v.co[:] for v in car.data.vertices])
 print("quiver on the back at y", round(float(back), 3), "its top at x", round(float(Q[Q[:, 2].argmax(), 0]), 3), flush=True)
 
-# The wreath: on his curls, its ring round the head a little out from the hair at the brow
-lau = piece("laurier")
-head = B_[B_[:, 2] > 3.05]
-hz = 3.34  # (the hairline over the brow: at 3.22 it sat on his eyes)
-band = head[np.abs(head[:, 2] - hz) < 0.05]
-cx, cy = band[:, 0].mean(), band[:, 1].mean()
-rad = np.percentile(np.hypot(band[:, 0] - cx, band[:, 1] - cy), 90)
-S = (rad + 0.012) / 0.24  # its ring was made 0.24 round (apollon_b_pieces.py)
-place(lau, Matrix.Translation(Vector((cx, cy, hz - 0.02))) @ Matrix.Scale(S, 4))
-# then fitted to his curls angle by angle (the head is longer than wide: a round ring stood off his brow and out of the
-# curls at the temples like horns): each point's distance from the head's axis scaled so that the ring lies on the hair
-# at its own angle and height
-HZ = np.arange(3.1, 3.62, 0.02); HA = np.radians(np.arange(-180, 181, 10))
-hr = np.zeros((len(HZ), len(HA)))
-ang = np.arctan2(head[:, 1] - cy, head[:, 0] - cx); rr_ = np.hypot(head[:, 0] - cx, head[:, 1] - cy)
-for i, z in enumerate(HZ):
-    for j, a in enumerate(HA):
-        d = np.abs((ang - a + np.pi) % (2 * np.pi) - np.pi)
-        sel = (np.abs(head[:, 2] - z) < 0.03) & (d < np.radians(12))
-        hr[i, j] = rr_[sel].max() if sel.any() else np.nan
-for i in range(len(HZ)):  # gaps (its crown's top) from the row below
-    if np.isnan(hr[i]).any(): hr[i] = np.where(np.isnan(hr[i]), hr[i - 1] if i else rad, hr[i])
-R0 = 0.24 * S
-lv = lau.data.vertices
-for v in lv:
-    x, y, z = v.co
-    a = math.atan2(y - cy, x - cx); r = math.hypot(x - cx, y - cy)
-    i = int(np.clip(round((z - HZ[0]) / 0.02), 0, len(HZ) - 1)); j = int(round((math.degrees(a) + 180) / 10))
-    k = (hr[i, j] + 0.012) / R0
-    v.co = Vector((cx + (x - cx) * k, cy + (y - cy) * k, z))
-lau.data.update()
-print("wreath at", np.round([cx, cy, hz], 3).tolist(), "head radius", round(float(rad), 3), "scale", round(S, 3), flush=True)
+# The sun disc: his shield from the game (apollonb-jeu.py), upright on his back behind his head as the disc on the board
+# (its middle at his neck's height, on his axis; the board's 0.83 across, the game's 0.87), its sun facing out behind
+# him, past the quiver and the cape it hangs behind
+sun = piece("disque-jeu")
+DZ = 2.97
+S_ = np.array([v.co[:] for v in sun.data.vertices]); half = np.ptp(S_[:, 0]) / 2
+behind = np.r_[B_, C_, Q]
+behind = behind[(np.abs(behind[:, 0]) < half) & (np.abs(behind[:, 2] - DZ) < half)]
+dy = behind[:, 1].max() - S_[:, 1].min() + 0.02
+place(sun, Matrix.Translation(Vector((0.0, dy, DZ))))
+print("sun disc at y", round(float(dy), 3), flush=True)
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 bpy.ops.object.select_all(action="SELECT")
