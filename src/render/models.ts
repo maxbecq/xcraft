@@ -292,10 +292,6 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // before him), his texture 2048 px as before; his forked sceptre off his mesh, cut from the old static model (04/12),
   // on a bone of its own keyed on his right fist, the fork down (tools/meshy/sethrigpack.py). 3.23 high as the old one.
   seth: { height: 3.23 },
-  // Osiris v2 (the user 09/12: « OK pour test en jeu et d'animations »): rigged and animated by Meshy as Seth (rest, walk,
-  // the same blow), no weapon for now (tools/meshy/osirisrigpack.py); his cyan lines and eyes in his texture, 2048 px.
-  // 3.29 high, the old Blender one's crown.
-  osiris: { height: 3.29 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
@@ -403,6 +399,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
   // (tools/meshy/odincape.py --echelle=0.853; xcraft-revues/dieux/odin-3d-1512), rigged in game (godrig.ts RIGS.odin)
   'odin',
+  // Osiris C of 15/12 (the user: « Validé », v10): arms crossed, the crook in his right fist and the flail in his left
+  // (the gods' common fist, tools/meshy/godfist*.py; osirispose.py), 3.29 high as the old one; his arms and apron
+  // marked for the game's rig (tools/meshy/osirisjeu.py), rigged in game (godrig.ts RIGS.osiris)
+  'osiris',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -579,7 +579,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'osiris', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,

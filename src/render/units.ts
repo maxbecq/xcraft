@@ -265,13 +265,12 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * 09/12: « ralentir son animation de marche »). Odin E2's covers 2.62 (two steps of 0.72 at 1.9 high, his spear's 2.2
  * drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). The Créature bounds
  * (tools/meshy/quadruped.py walk): one long leap a cycle, at a slower beat than the 1.1 of the walkers (the user 09/12).
- * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v2's 2.77
- * (two steps of 0.80, drawn 3.29; tools/meshy/osirisrigpack.py).
+ * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py).
  * The Assassin and the Druide walk on their rigs' own Meshy walk, not a run (the user 15/12: « ils ont une animation de
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
  * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -5974,7 +5973,6 @@ const CROWN_M = new Matrix4();
  * scale into it. */
 const EYES: Record<string, { at: [number, number, number][]; color: number }> = {
   seth: { at: [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]], color: 0x3ff0ff },
-  osiris: { at: [[4.45, 14.06, 12.32], [-3.67, 13.49, 13.04]], color: 0x5affd8 },
 };
 /**
  * A halo on each of a rigged god's eyes, their own colour, breathing a little (the user 09/12, Seth: « un effet de halo
@@ -6611,13 +6609,16 @@ const STRIKES: Record<string, Strike> = {
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
-  // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth and Osiris strike in their
-  // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth strikes in his own clip
+  // (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
   odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
+  // Osiris C of 15/12 (godrig.ts RIGS.osiris): both fists raised before him, crook and flail crossed, then brought down
+  // at his foe, the chest over them, seen all the way down (`sweep`).
+  osiris: { arms: [0, 1], up: -1.1, down: 0.3, lean: 0.3, twist: 0.15, sweep: 0.45 },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
@@ -6656,15 +6657,13 @@ const STRIKES: Record<string, Strike> = {
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
 // the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point;
-// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
-// (frame 33 of 84, tools/meshy/osirisrigpack.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.39 };
+// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
-// Osiris's the same (the user 09/12: « marche plus lente »), his feet slipping a quarter of the ground covered
 // The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)
 // The Druide's a touch slower on top of its stride (the user 15/12: « ralentir encore très légèrement la marche du druide »)
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8, osiris: 0.75, archer: 0.9, druide: 0.9 };
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, archer: 0.9, druide: 0.9 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;

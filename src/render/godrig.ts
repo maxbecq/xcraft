@@ -281,7 +281,14 @@ export const RIGS: Record<string, RigSpec> = {
   athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
-  osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
+  // Osiris C of 15/12 (the user: « Validé », v10; tools/meshy/osirisjeu.py): 3.29 high, his arms crossed before him, the
+  // crook (crosse) in his right fist (-x, arm 1) and the flail (fleau) in his left, each whole on its arm. His arms
+  // found by their marks (`_arm`, shoulder to fist), none by |x| (0.62, beyond him), turning at the shoulders (2.2,
+  // z -0.05); the apron before his legs and the gold tail behind them on the skirt's panels (`_robe`). Skirt hem at
+  // 1.05, knees at 0.58. His own walk (the user 15/12: « Ne généralise pas la marche »): upright, his fists swung a
+  // little with each step, a long stride at a slow beat.
+  osiris: { kind: 'walk', hip: 1.2, blend: 0.2, swing: 0.3, arms: [0.62, 2.2, 2.2], armZ: -0.05, armSwing: 0.12, props: { crosse: 1, fleau: 0 },
+    upright: true, swingBack: 0.6, grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.58, heavy: true, skirt: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
   // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
