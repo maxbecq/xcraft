@@ -1,0 +1,277 @@
+"""Cape de Frigg A3 (programme 3D des dieux 15/12), v2 : la cape d'Hadès (hadescape.py, la seule jugée réussie)
+portée à la taille de Frigg (4.0 au sommet ; Hadès 2.95) et au bleu d'équipe de Thor (models.ts teamSkin), sans
+fermoirs. v1 (thornouveau-cape.py) : panneau raide à bords en escalier, « cape mal ajustée » (l'utilisateur, 15/12).
+Même principe qu'Hadès : un empiècement posé sur les épaules, des plis larges, les côtés qui s'enroulent bas autour
+de la robe, chaque point trop près de la robe repoussé le long de sa normale puis lissé.
+Usage : Blender -b --factory-startup -P frigg-cape.py -- corps.glb corps-cape.glb"""
+import sys, math, bpy, bmesh, numpy as np
+args = sys.argv[sys.argv.index("--") + 1:]
+src, dst = args[:2]
+opt = lambda k: next((a.split("=", 1)[1] for a in args if a.startswith(f"--{k}=")), None)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+body = bpy.data.objects["corps"]
+parts = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+
+# --- the atlas lengthened: old pixels on top, a band of BAND rows below for the cape
+mat = body.data.materials[0]
+nt = mat.node_tree
+bsdf = nt.nodes["Principled BSDF"]
+base = bsdf.inputs["Base Color"].links[0].from_node.image
+glow = bsdf.inputs["Emission Color"].links[0].from_node.image if bsdf.inputs["Emission Color"].links else None
+W, H = base.size
+BAND = 512
+NH = H + BAND
+S = H / NH  # old v -> BAND/NH + v * S
+
+
+def taller(img, fill):
+    a = np.array(img.pixels[:], np.float32).reshape(H, W, 4)
+    b = np.empty((NH, W, 4), np.float32)
+    b[:BAND] = fill
+    b[BAND:] = a
+    out = bpy.data.images.new(img.name, W, NH)
+    return out, b
+
+
+nbase, B = taller(base, [0.05, 0.1, 0.5, 1])
+nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
+for o in parts:
+    if o.data.materials and o.data.materials[0].name in ("marteau", "couronne", "bident"): continue  # (thorarmure.py: on an image of its own)
+    uv = o.data.uv_layers.active.data
+    a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
+    a[:, 1] = BAND / NH + a[:, 1] * S
+    uv.foreach_set("uv", a.ravel())
+
+# --- the body's back, read off the mesh (Blender frame: z up, -y the front, +y behind)
+me = body.data
+V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
+arm = np.zeros(len(V), np.float32)
+if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
+K = 4.0 / 2.95  # Frigg / Hadès
+# la chevelure laissée hors du dos (la cape passe dessous) : sa longue natte la tenait loin des épaules ; repérée à sa
+# couleur (texels roux de la planche) derrière la nuque
+px = np.array(base.pixels[:], np.float32).reshape(H, W, 4)
+uvd0 = me.uv_layers.active.data
+lu = np.empty(len(uvd0) * 2); uvd0.foreach_get("uv", lu); lu = lu.reshape(-1, 2)
+lv = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", lv)
+vuv = np.zeros((len(V), 2)); vuv[lv] = lu
+vuv[:, 1] = (vuv[:, 1] - BAND / NH) / S  # (les UV déjà portées dans l'atlas allongé)
+tex = px[(vuv[:, 1] * (H - 1)).astype(int).clip(0, H - 1), (vuv[:, 0] * (W - 1)).astype(int).clip(0, W - 1), :3]
+hair = (tex[:, 0] > 1.5 * tex[:, 1]) & (tex[:, 1] > 1.4 * tex[:, 2]) & (V[:, 1] > 0.02) & (V[:, 2] > 1.9)
+print("chevelure", int(hair.sum()), flush=True)
+arm = np.maximum(arm, hair.astype(np.float32))
+torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > 0.45) & (V[:, 2] > 1.65) & (V[:, 2] < 3.3))]
+ZT, ZH = 3.2, 0.08  # from the collar to a hand above the ground
+DROP = 0.11 * K  # its top edge falling from the collar over the shoulders
+ROWS, COLS = 30, 44
+FOLDS = 3.5
+# the band's rows: the outside, then the lining and the clasps' gold side by side
+OUT, LIN = 440, 448
+CLASP = W - 64
+mid = np.median(torso[(torso[:, 2] > 0.8) & (torso[:, 2] < 1.6), 0])
+# (--dos=0.4) how far out from the spine the back sets the cape's clearance and its yoke rests on the body: on the
+# armour of board 5 the pauldrons' backs held it off the back as a panel, and its yoke climbing over them tore its top
+# edge (the vigie, 10/12); beyond, the cape tucks under them, its sides kept off the body by the push below
+DOS = float(opt("dos") or 9)
+
+
+def half(v):  # half its width: the shoulders' breadth, flaring to the hem
+    return 0.4 + 0.6 * v ** 1.4  # (Frigg : épaules 0.435 de demi-largeur, robe très évasée au sol)  # within the arms higher up (wider, its sides went through them)
+
+
+def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z
+    sel = torso[(np.abs(torso[:, 2] - z) < 0.08) & (torso[:, 0] > x0) & (torso[:, 0] < x1)]
+    return sel[:, 1].max() if len(sel) else None
+
+
+grid = np.zeros((ROWS + 1, COLS + 1, 3))
+clear = -1e9
+for r in range(ROWS + 1):
+    v = r / ROWS
+    z = ZT + (ZH - ZT) * v
+    hw = half(v)
+    b = behind(z, mid - min(hw, DOS), mid + min(hw, DOS))
+    clear = max(clear - 0.012, b if b is not None else clear)  # never coming back in much further down
+    for c in range(COLS + 1):
+        u = c / COLS
+        X = (u - 0.5) * 2
+        x = mid + X * hw
+        zt = ZT - DROP * X * X
+        z = zt + (ZH - zt) * v
+        fold = math.cos(2 * math.pi * FOLDS * u) * K * (0.018 + 0.09 * v ** 1.1) * (1 - 0.7 * X * X)  # (full at its sides they folded its edge back in)
+        y = clear + 0.05 + K * (0.22 * v ** 1.2 - 0.06 * X * X * (0.35 + 0.65 * v) - 0.34 * X ** 4 * v ** 1.3) + fold  # full as the sheet's, its edges wrapping round low down, clear of the robe
+        near = behind(z, x - 0.12, x + 0.12)  # its sides, wrapping round, kept off the robe
+        if near is not None: y = max(y, near + 0.06)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
+        grid[r, c] = (x, y, z)
+
+# Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
+# starting behind them left their tops bare), resting on them; at the neck it stays at its back.
+YOKE = 4
+lid = torso[torso[:, 2] < 3.42]
+
+
+def surface(x, y):  # the body's top there
+    sel = lid[(np.abs(lid[:, 0] - x) < 0.05) & (np.abs(lid[:, 1] - y) < 0.05)]
+    return sel[:, 2].max() if len(sel) else None
+
+
+yoke = np.zeros((YOKE, COLS + 1, 3))
+for c in range(COLS + 1):
+    x0, y0, z0 = grid[0, c]
+    side = min(1.0, max(0.0, (abs(x0 - mid) - 0.2) / 0.25))
+    # (at the neck it comes up to it too: the robe's white collar showed in a jagged line over its edge)
+    yf = y0 - (y0 - 0.07) * side * side * (3 - 2 * side) - 0.035 - 0.07 * (1 - side)
+    for k in range(YOKE):
+        t = (YOKE - k) / YOKE  # the first row the furthest forward
+        y = y0 + (yf - y0) * t
+        top = surface(x0, y) if abs(x0 - mid) < DOS else None
+        z = max(z0, top + 0.025) if top is not None else z0
+        yoke[k, c] = (x0, y, z)
+if DOS < 9:  # its top edge clean (the vigie, 10/12: resting on the armour's collar it came out torn): smoothed across
+    for _ in range(8):
+        p = np.pad(yoke, ((0, 0), (1, 1), (0, 0)), mode="edge")
+        yoke[:, :, 1:] = (p[:, :-2, 1:] + 2 * yoke[:, :, 1:] + p[:, 2:, 1:]) / 4
+grid = np.concatenate([yoke, grid])
+ROWS += YOKE
+
+# Its sides nowhere closer to the robe than its thickness and a little (the vigie, 10/12: in 3/4 back a column of the robe's
+# white showed through its side, as buttons): each point below the yoke too near the body (arms apart), or inside it,
+# set out along the body's surface normal.
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+keep = np.ones(len(V), bool) if not arm.any() else arm < 0.5
+idx = np.cumsum(keep) - 1
+tris = [[int(idx[i]) for i in p.vertices] for p in me.polygons if all(keep[i] for i in p.vertices)]
+tree = BVHTree.FromPolygons([Vector(v) for v in V[keep]], tris)
+GAP = 0.065  # the cape 0.03 thick, laid inward of these points
+def push():
+    n = 0
+    for r in range(YOKE, ROWS + 1):
+        for c in range(COLS + 1):
+            if abs(grid[r, c][0] - mid) < 0.33: continue  # its back clear already (pushed there, it dented)
+            q = Vector(grid[r, c])
+            bk = behind(q.z, q.x - 0.08, q.x + 0.08)  # (Hadès: already behind the robe there, left alone: Meshy's robe
+            if bk is None or q.y > bk + GAP: continue  # normals turned in pushed such points into notches)
+            loc, nrm, _i, d = tree.find_nearest(q)
+            if loc is None: continue
+            if nrm.dot(q - loc) < 0 or d < GAP:
+                grid[r, c] = loc + nrm * GAP; n += 1
+    return n
+# pushed point by point it dented: the push spread over its neighbours (a soft swell), then pushed again to be sure
+start = grid.copy()
+pushed = push()
+delta = grid - start
+for _ in range(14):  # (6 left Hadès's sides jagged where they wrap his robe)
+    p = np.pad(delta, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    soft = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 2 * delta) / 6
+    delta = np.where(np.abs(soft) > np.abs(delta), soft, delta)
+delta[:YOKE] = 0
+grid = start + delta
+print("cape points set off the robe", pushed, "after smoothing", push(), flush=True)
+
+bm = bmesh.new()
+vs = [[bm.verts.new(grid[r, c]) for c in range(COLS + 1)] for r in range(ROWS + 1)]
+uvl = bm.loops.layers.uv.new("UVMap")
+for r in range(ROWS):
+    for c in range(COLS):
+        f = bm.faces.new((vs[r][c], vs[r][c + 1], vs[r + 1][c + 1], vs[r + 1][c]))
+        for loop, (rr, cc) in zip(f.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
+            # the band lies along the cape: its length across the atlas, its width up the band
+            loop[uvl].uv = ((rr / ROWS) * 0.998 + 0.001, (2 + (OUT - 4) * cc / COLS) / NH)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+cm = bpy.data.meshes.new("cape"); bm.to_mesh(cm); bm.free()
+cape = bpy.data.objects.new("cape", cm); bpy.context.scene.collection.objects.link(cape)
+for p in cm.polygons: p.use_smooth = True
+# facing out behind him
+cm.calc_loop_triangles()
+if np.mean([p.normal.y for p in cm.polygons]) < 0: cm.flip_normals()
+n_out = len(cm.polygons)
+sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.022; sol.offset = -1; sol.use_rim = True
+bpy.context.view_layer.objects.active = cape
+bpy.ops.object.modifier_apply(modifier="epaisseur")
+cm.materials.append(mat)
+# its inside and its rim on the lining's rows: the faces turned towards the body (from a point inside it, under the
+# collar, its outside faces away)
+uvd = cm.uv_layers.active.data
+for p in cm.polygons:
+    c = p.center
+    away = (c.x - mid) * p.normal.x + (c.y - 0.04) * p.normal.y + (c.z - min(c.z, 2.8)) * p.normal.z
+    if away > 0 and abs(p.normal.length) > 0: continue
+    for li in p.loop_indices:
+        u, v = uvd[li].uv
+        uvd[li].uv = (min(u, (CLASP - 8) / W), (LIN + 2 + (v * NH - 2) / (OUT - 4) * (BAND - LIN - 4)) / NH)
+
+
+# --- its paint: team blue, the folds' lights and shadows, a lighter band along the hem
+L, A = W, OUT  # along its length (columns), across it (rows)
+s = (np.arange(L) + 0.5) / L
+a = (np.arange(A) + 0.5) / A
+SS, AA = np.meshgrid(s, a)
+rng = np.random.default_rng(7)
+
+
+def soft(nx, ny, amp):  # brush strokes running down it: coarse noise, stretched along the cape
+    g = rng.random((ny + 1, nx + 1))
+    xi = SS * nx; yi = AA * ny
+    x0 = np.floor(xi).astype(int).clip(0, nx - 1); y0 = np.floor(yi).astype(int).clip(0, ny - 1)
+    fx = xi - x0; fy = yi - y0
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy)
+    top = g[y0, x0] * (1 - fx) + g[y0, x0 + 1] * fx
+    bot = g[y0 + 1, x0] * (1 - fx) + g[y0 + 1, x0 + 1] * fx
+    return (top * (1 - fy) + bot * fy - 0.5) * amp
+
+
+ridge = np.cos(2 * np.pi * FOLDS * AA - 0.55)  # lit on the flank turned to the light
+depth = 0.25 + 0.75 * SS ** 1.1  # the folds deepen down it
+shade = 0.5 + 0.4 * ridge * depth
+shade -= 0.25 * (1 - np.clip(SS / 0.15, 0, 1))  # in the shoulders' shadow at the top
+shade -= 0.12 * np.clip((np.abs(AA - 0.5) - 0.42) / 0.08, 0, 1)  # its sides turning away
+shade += soft(10, 14, 0.12) + soft(40, 30, 0.05)
+shade = np.clip(shade, 0, 1)
+deep = np.array([0.02, 0.045, 0.27]); light = np.array([0.2, 0.37, 0.95])  # le bleu d'équipe (thornouveau-cape.py)
+col = deep + (light - deep) * shade[..., None]
+HEM0 = 0.955  # the hem band: a lighter cloth, a dark seam above it
+band = SS > HEM0
+seam = (SS > HEM0 - 0.006) & ~band
+
+over = opt("motif")
+if over:
+    o = bpy.data.images.load(over); O = np.array(o.pixels[:], np.float32).reshape(o.size[1], o.size[0], 4)[:A, :L]
+    col = col * (1 - O[..., 3:]) + O[..., :3] * O[..., 3:]
+B[:A, :, :3] = col
+lining = opt("doublure")
+lin = np.array([float(t) for t in lining.split(",")]) if lining else None
+# the lining: its own colour, or the outside's blue a little darker, its folds' shading kept
+fold_l = 0.75 + 0.25 * np.cos(2 * np.pi * FOLDS * (np.arange(BAND - LIN) + 0.5) / (BAND - LIN))[:, None]
+B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else deep + (light - deep) * 0.4) * fold_l[..., None]
+glow_over = opt("lueur")
+if glow_over and nglow:
+    o = bpy.data.images.load(glow_over); E = np.array(o.pixels[:], np.float32).reshape(o.size[1], o.size[0], 4)[:A, :L]
+    G[:A, :, :3] = E[..., :3] * E[..., 3:]
+nbase.pixels.foreach_set(B.ravel()); nbase.pack()
+bsdf.inputs["Base Color"].links[0].from_node.image = nbase
+if nglow:
+    nglow.pixels.foreach_set(G.ravel()); nglow.pack()
+    bsdf.inputs["Emission Color"].links[0].from_node.image = nglow
+for img in (base, glow):
+    if img: bpy.data.images.remove(img)
+for img in (nbase, nglow):
+    if img: img.name = img.name.split(".")[0]
+
+# --- joined to the body; marked `_cape` for the rig
+n_body = len(me.vertices)
+n_cape = len(cm.vertices)
+bpy.ops.object.select_all(action="DESELECT")
+cape.select_set(True); body.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
+me = body.data
+mark = np.zeros(len(me.vertices), np.float32); mark[n_body:n_body + n_cape] = 1
+me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", mark)
+print("cape vertices", int(mark.sum()), "of", len(mark), "top", ZT, "hem", ZH, "mid", round(float(mid), 3), flush=True)
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
+                          export_apply=True, export_attributes=True)
+print("->", dst)

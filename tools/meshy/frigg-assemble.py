@@ -65,10 +65,24 @@ head = B[np.abs(B[:, 2] - ZW) < 0.05]
 hw = np.abs(head[:, 0]).max(); hy = head[:, 1].mean()
 fit(ailes, 75 * PX * 1.35, np.array([0.0, hy, ZW - 0.06]))
 P = np.array([v.co[:] for v in ailes.data.vertices])
-for side in (-1, 1):  # chaque moitié poussée pour que sa racine touche la tempe
+# chaque moitié glissée vers la tête jusqu'à s'y enfoncer un peu (v1 : calée sur la largeur mesurée, elle restait
+# à quelques centimètres des cheveux, « ailes éloignées de la tête », l'utilisateur 15/12)
+from mathutils.bvhtree import BVHTree
+me = body.data
+keep = cape < 0.5
+idx = np.cumsum(keep) - 1
+tree = BVHTree.FromPolygons([Vector(v) for v in V[keep]],
+                            [[int(idx[i]) for i in p.vertices] for p in me.polygons if all(keep[i] for i in p.vertices)])
+SINK = 0.03
+for side in (-1, 1):
     m = P[:, 0] * side > 0
-    inner = np.abs(P[m, 0]).min()
-    P[m, 0] += side * (hw - 0.02 - inner)
+    root = P[m][P[m, 2] < P[m, 2].min() + 0.12]  # le pied de l'aile
+    for _ in range(8):  # en dedans jusqu'à toucher, puis enfoncée de SINK
+        gap = min((Vector(q) - tree.find_nearest(Vector(q))[0]).length for q in root)
+        if gap < 0.004: break
+        P[m, 0] -= side * gap; root[:, 0] -= side * gap
+    P[m, 0] -= side * SINK
+    print("aile", side, "écart restant", round(gap, 3), flush=True)
 for v, p in zip(ailes.data.vertices, P): v.co = Vector(p)
 print("ailes : tempe", round(float(hw), 3), "bandeau", round(float(ZW), 2), "pointes", round(float(P[:, 2].max()), 2), flush=True)
 
