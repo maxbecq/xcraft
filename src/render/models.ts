@@ -2583,6 +2583,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
+          if (type === 'portail') sinkPlate(gltf.scene);
           if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
@@ -3856,9 +3857,10 @@ const GRID_SCALE = 0.7;
 function portailPlinth(): Group {
   const g = new Group();
   g.name = 'portail_plinth';
-  // As far back as its body and its modules (PORTAIL_BACK), forward to its ramp's foot, over the model's own base plate.
+  // As far back as its body and its modules (PORTAIL_BACK); the model's own base plate before it sunk (sinkPlate).
   // Its east and west sides meet the platforms (gridSeat), edge to edge: no line there, the cyan only round the whole.
-  const [x, z0, z1] = [PORTAIL_PLINTH, PORTAIL_BACK - PORTAIL_PLATE, PORTAIL_FRONT];
+  // Its front at its socle's, its ramp off it (the user 15/12: « La rampe elle doit être hors dalle »), as its modules' platforms.
+  const [x, z0, z1] = [PORTAIL_PLINTH, PORTAIL_BACK - PORTAIL_PLATE, PORTAIL_BACK + PORTAIL_PLATE];
   gridPlate(g, -x, x, z0, z1, [[-x, z0, x, z0], [-x, z1, x, z1]]);
   // In tiles, as its modules' platforms: out of the Portail's drawn scale (LOOK_SCALE) it sits in.
   g.scale.setScalar(1 / (LOOK_SCALE.portail ?? 1));
@@ -3867,8 +3869,33 @@ function portailPlinth(): Group {
 /** A Portail's plinth's half width (tiles), and its platforms' half width round a module's middle (gridSeat). */
 const PORTAIL_PLINTH = 1.5;
 const PORTAIL_PLATE = 1.05;
-/** The plinth's front (tiles from the Portail's middle, to the south): just past its model's base plate, under its ramp's foot. */
-const PORTAIL_FRONT = 1.6;
+/**
+ * The Portail's model's own base plate before its socle, under its ramp (0.1 high, out to its ramp's foot): its plinth
+ * (portailPlinth) stops at the socle, and the plate showed past it with its own cyan line. Its front corners (wide of
+ * the ramp) pulled back under the plinth, the ramp's foot set down on the ground it then stands on. In the model's
+ * units (measured on portail-meshy.glb), kept within its quantised range: nothing below its lowest point.
+ */
+function sinkPlate(scene: Object3D): void {
+  const [PLATE_UNDER, SOCLE_FRONT, RAMP_HALF] = [0.1, 0.45, 0.8];
+  scene.updateMatrixWorld(true);
+  const v = new Vector3();
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const pos = o.geometry.getAttribute('position');
+    const inv = o.matrixWorld.clone().invert();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (v.y >= PLATE_UNDER || v.z <= SOCLE_FRONT) continue;
+      if (Math.abs(v.x) > RAMP_HALF) v.z = SOCLE_FRONT;
+      else v.y = 0;
+      v.applyMatrix4(inv);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true;
+    o.geometry.computeBoundingBox();
+    o.geometry.computeBoundingSphere();
+  });
+}
 /** Over the Portail's model's own base plate (0.1 of its 3.2, drawn at 1.18). */
 export const PLATE_TOP = 0.13;
 /** A marble plate from x0 to x1, z0 to z1, PLATE_TOP high, a cyan line along each of `edges` (x, z to x, z). */
@@ -3969,7 +3996,7 @@ function gridSeat(g: Group, type: string): void {
     const dir = -Math.sign(hx); // from the Portail out to this module, along x
     const xi = hx + dir * PORTAIL_PLINTH; // the plinth's side, in this module's frame
     const xo = sx + dir * PORTAIL_PLATE;
-    const [pz0, pz1] = [hz + PORTAIL_BACK - PORTAIL_PLATE, hz + PORTAIL_FRONT]; // the plinth's back and front
+    const [pz0, pz1] = [hz + PORTAIL_BACK - PORTAIL_PLATE, hz + PORTAIL_BACK + PORTAIL_PLATE]; // the plinth's back and front
     const other = MODULES[host].find(([, m, a]) => m !== type && a[0] === at[0] && Math.abs(a[1] - at[1]) <= ms + 1);
     let [zf, zm] = [sz - PORTAIL_PLATE, sz + PORTAIL_PLATE];
     if (other) {
