@@ -13,7 +13,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, GRID_HOSTS, isGod, LOOKS, MODULES } from '../data';
+import { type BuildingDef, DEFS, GRID_HOSTS, isGod, LOOK_SCALE, LOOKS, MODULES } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { isLite } from './textures';
@@ -3848,8 +3848,6 @@ function placeholder(type: string, team: Material): Group {
 const SOCLE = new Map<string, number>();
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
-/** The modules' cyan edge's soft glow round it: drawing only. */
-const gridHalo = new MeshBasicMaterial({ color: 0x5ae0ff, transparent: true, opacity: 0.28, depthWrite: false });
 /**
  * Proposal (the user 15/12: « plus de continuité entre les socles et celui du bâtiment principal […] reprendre sur le
  * bâtiment principal le principe des bordures cyan avec halo »): a marble plinth over its tiles, as high as its modules'
@@ -3858,24 +3856,38 @@ const gridHalo = new MeshBasicMaterial({ color: 0x5ae0ff, transparent: true, opa
 function portailPlinth(): Group {
   const g = new Group();
   g.name = 'portail_plinth';
-  const [r, top] = [1.5, 0.11];
-  const piece = (geo: BoxGeometry, m: Material, x: number, y: number, z: number) => {
-    const o = new Mesh(geo, m);
-    o.position.set(x, y, z);
-    o.receiveShadow = m === gridMarble;
-    if (m === gridHalo) o.renderOrder = 1;
-    g.add(o);
-  };
-  // As far back as its body and its modules (PORTAIL_BACK): its ramp runs down off it to the south.
-  const b = PORTAIL_BACK;
-  piece(new BoxGeometry(r * 2, top, r * 2), gridMarble, 0, top / 2, b);
-  for (const n of [-1, 1]) {
-    piece(new BoxGeometry(r * 2, 0.03, 0.06), gridLine, 0, top, b + n * (r - 0.03));
-    piece(new BoxGeometry(0.06, 0.03, r * 2), gridLine, n * (r - 0.03), top, b);
-    piece(new BoxGeometry(r * 2 + 0.3, 0.01, 0.3), gridHalo, 0, 0.02, b + n * r);
-    piece(new BoxGeometry(0.3, 0.01, r * 2 + 0.3), gridHalo, n * r, 0.02, b);
-  }
+  // As far back as its body and its modules (PORTAIL_BACK), forward to its ramp's foot, over the model's own base plate.
+  // Its east and west sides meet the platforms (gridSeat), edge to edge: no line there, the cyan only round the whole.
+  const [x, z0, z1] = [PORTAIL_PLINTH, PORTAIL_BACK - PORTAIL_PLATE, PORTAIL_FRONT];
+  gridPlate(g, -x, x, z0, z1, [[-x, z0, x, z0], [-x, z1, x, z1]]);
+  // In tiles, as its modules' platforms: out of the Portail's drawn scale (LOOK_SCALE) it sits in.
+  g.scale.setScalar(1 / (LOOK_SCALE.portail ?? 1));
   return g;
+}
+/** A Portail's plinth's half width (tiles), and its platforms' half width round a module's middle (gridSeat). */
+const PORTAIL_PLINTH = 1.5;
+const PORTAIL_PLATE = 1.05;
+/** The plinth's front (tiles from the Portail's middle, to the south): just past its model's base plate, under its ramp's foot. */
+const PORTAIL_FRONT = 1.6;
+/** Over the Portail's model's own base plate (0.1 of its 3.2, drawn at 1.18). */
+export const PLATE_TOP = 0.13;
+/** A marble plate from x0 to x1, z0 to z1, PLATE_TOP high, a cyan line along each of `edges` (x, z to x, z). */
+function gridPlate(parent: Object3D, x0: number, x1: number, z0: number, z1: number, edges: [number, number, number, number][]): void {
+  const add = (o: Mesh, x: number, y: number, z: number) => {
+    o.position.set(x, y, z);
+    parent.add(o);
+    return o;
+  };
+  const slab = add(new Mesh(new BoxGeometry(x1 - x0, PLATE_TOP, z1 - z0), gridMarble), (x0 + x1) / 2, PLATE_TOP / 2, (z0 + z1) / 2);
+  slab.castShadow = slab.receiveShadow = true;
+  for (const [ax, az, bx, bz] of edges) {
+    const [lx, lz] = [Math.abs(bx - ax), Math.abs(bz - az)];
+    if (lx + lz < 1e-3) continue;
+    const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+    // Drawn just inside the plate's edge, so two plates meeting show one straight line.
+    const [ix, iz] = [lz > lx ? Math.sign((x0 + x1) / 2 - mx) * 0.03 : 0, lx >= lz ? Math.sign((z0 + z1) / 2 - mz) * 0.03 : 0];
+    add(new Mesh(new BoxGeometry(Math.max(lx, 0.06), 0.03, Math.max(lz, 0.06)), gridLine), mx + ix, PLATE_TOP, mz + iz);
+  }
 }
 /** How far (tiles) a Portail's modules are drawn in from their places towards it (gridSeat, portailPull), set on images. */
 const PORTAIL_SIDE_PULL = 0.4;
@@ -3949,36 +3961,43 @@ function gridSeat(g: Group, type: string): void {
     SEAT_SHIFT.set(type, [sx, sz]);
     const link = new Group();
     link.name = 'grid_liaison';
-    // The places 3 and 6 on one socle (the user 15/12: « réellement unifié en un seul grand rectangle avec deux
-    // emplacements matérialisés »), against the building's: each module lays its half, from its far side to the middle
-    // between the two, with its own place outlined on it, so either one alone shows its own.
+    // Its platform, from its far side to the Portail's plinth (portailPlinth), edge to edge with it, as high, in the same
+    // marble: the cyan only round the whole (the user 15/12: « pas propre au niveau de la jonction sur les dalles »). The
+    // places 3 and 6 on one platform (« réellement unifié en un seul grand rectangle avec deux emplacements
+    // matérialisés »): each module lays its half, from its far end to the middle between the two, its own place outlined
+    // on it, so either one alone shows its own.
+    const dir = -Math.sign(hx); // from the Portail out to this module, along x
+    const xi = hx + dir * PORTAIL_PLINTH; // the plinth's side, in this module's frame
+    const xo = sx + dir * PORTAIL_PLATE;
+    const [pz0, pz1] = [hz + PORTAIL_BACK - PORTAIL_PLATE, hz + PORTAIL_FRONT]; // the plinth's back and front
     const other = MODULES[host].find(([, m, a]) => m !== type && a[0] === at[0] && Math.abs(a[1] - at[1]) <= ms + 1);
-    if (!other) {
-      const own = gridLink(ms, hx - sx, hz - sz, k);
-      own.position.x += sx;
-      own.position.z += sz;
-      own.name = '';
-      link.add(own);
-    } else {
+    let [zf, zm] = [sz - PORTAIL_PLATE, sz + PORTAIL_PLATE];
+    if (other) {
       const [, oz] = portailPull(hs / 2 - (other[2][0] + ms / 2), hs / 2 - (other[2][1] + ms / 2));
       const far = other[2][1] - at[1] + oz; // the other's middle from this one's tiles' middle, along z
-      const [w, top, edge] = [ms * 0.9 + 0.3, 0.12, ms * 0.45 + 0.15];
-      const [z0, z1] = [sz - Math.sign(far) * edge, (sz + far) / 2];
-      const [len, mid] = [Math.abs(z1 - z0), (z0 + z1) / 2];
-      const piece = (geo: BoxGeometry, m: Material, x: number, y: number, z: number) => {
-        const o = new Mesh(geo, m);
-        o.position.set(x, y, z);
-        o.castShadow = o.receiveShadow = m === gridMarble;
-        link.add(o);
-      };
-      piece(new BoxGeometry(w, top, len), gridMarble, sx, top / 2, mid);
-      for (const n of [-1, 1]) piece(new BoxGeometry(0.05, 0.03, len), gridLine, sx + (n * w * 0.96) / 2, top, mid);
-      piece(new BoxGeometry(w, 0.03, 0.05), gridLine, sx, top, z0);
+      [zf, zm] = [sz - Math.sign(far) * PORTAIL_PLATE, (sz + far) / 2];
+    }
+    let [za, zb] = [Math.min(zf, zm), Math.max(zf, zm)];
+    // Its front end beside the plinth carried on to the plinth's front: one straight line at the ramp's foot.
+    if ((!other || zf === zb) && zb > pz0 && zb < pz1) [zf, zb] = [zf === zb ? pz1 : zf, pz1];
+    const edges: [number, number, number, number][] = [[xo, za, xo, zb]];
+    // Its side against the Portail lined only where the plinth is not.
+    if (za < pz0) edges.push([xi, za, xi, Math.min(zb, pz0)]);
+    if (zb > pz1) edges.push([xi, Math.max(za, pz1), xi, zb]);
+    // Its ends: both alone, only the far one when it shares the platform.
+    for (const z of other ? [zf] : [za, zb]) edges.push([xi, z, xo, z]);
+    gridPlate(link, Math.min(xi, xo), Math.max(xi, xo), za, zb, edges);
+    if (other) {
       // Its place on it: a square of cyan a little wider than the module's socle.
       const sq = ms * 0.9 + 0.1;
+      const line = (w: number, d: number, x: number, z: number) => {
+        const o = new Mesh(new BoxGeometry(w, 0.03, d), gridLine);
+        o.position.set(x, PLATE_TOP + 0.005, z);
+        link.add(o);
+      };
       for (const n of [-1, 1]) {
-        piece(new BoxGeometry(sq, 0.03, 0.04), gridLine, sx, top + 0.005, sz + (n * sq) / 2);
-        piece(new BoxGeometry(0.04, 0.03, sq), gridLine, sx + (n * sq) / 2, top + 0.005, sz);
+        line(sq, 0.04, sx, sz + (n * sq) / 2);
+        line(0.04, sq, sx + (n * sq) / 2, sz);
       }
     }
     g.add(link);
