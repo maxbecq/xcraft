@@ -65,6 +65,18 @@ for o in objs:
     o.data.transform(__import__("mathutils").Matrix.Translation((-cx, -cy, olo.z - nlo.z)))
     o.data.update()
 
+# Retouches demandées en jeu : les ailes de l'Observateur courbées vers l'arrière (l'utilisateur, 15/12). Pièces par
+# préfixe ; chaque sommet reculé (+y) de recul × t², t allant de 0 à la racine (x0) à 1 au bout (x1), en unités Sculta.
+AILES = {"espion": (("bas_", "dos_", "td", "tg"), 0.06, 0.88, 0.6)}
+if TYPE in AILES:
+    pre, x0, x1, recul = AILES[TYPE]
+    for o in objs:
+        if not o.name.startswith(pre): continue
+        for v in o.data.vertices:
+            t = min(1, max(0, (abs(v.co.x) / k - x0) / (x1 - x0)))
+            v.co.y += recul * k * t * t
+        o.data.update()
+
 
 def role(o):
     n = o.data.materials[0].name if o.data.materials else ""
