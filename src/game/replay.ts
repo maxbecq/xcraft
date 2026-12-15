@@ -139,7 +139,9 @@ export function parseReplay(text: string): Replay | string {
 // standing on the spot a fight leads to) (point 367, Q16).
 //     a goal out of reach whose nearest tile lies out of sight, a long way round, ends at one in sight as near within a
 // tile (backlog 144).
-export const REPLAY_RULES = 33;
+// 34: no step between two tiles whose cliff feet face each other across their shared edge (plateaux a knight's move
+//     apart), and the ties of a way from a tile to its own other half taken from the very points (point 148).
+export const REPLAY_RULES = 34;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

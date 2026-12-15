@@ -372,6 +372,13 @@ export class Grid {
       const t = throughBuildings;
       return this.terrainStep(ax, ay, bx, ay, t) && this.terrainStep(bx, ay, bx, by, t) && this.terrainStep(ax, ay, ax, by, t) && this.terrainStep(ax, by, bx, by, t);
     }
+    // Feet on opposite sides of the two tiles (plateaux a knight's move apart): keepOff holds the body half a tile and
+    // more off each, the same line from both sides, so it never crosses their shared edge (point 148: plateaux (7,9) and
+    // (5,10), a path south from (6,9) where the Serf stood stuck with its order, the road of one side of the mirror).
+    // Out of a narrow tile as before: a body caught there walks out.
+    const fa = this.feet[ay * this.width + ax];
+    const fb = this.feet[by * this.width + bx];
+    if (!this.narrow(ax, ay) && (dx === 0 ? ((fa & 2) && (fb & 8)) || ((fa & 8) && (fb & 2)) : ((fa & 1) && (fb & 4)) || ((fa & 4) && (fb & 1)))) return false;
     // Tiles connect when the corners along their shared edge are at the same level.
     const a = (ay * this.width + ax) * 4;
     const b = (by * this.width + bx) * 4;
@@ -560,7 +567,9 @@ export class Grid {
     // Equal costs are settled by the tiles' place relative to the line from start to goal (nearest it, then on its
     // left, then furthest along): the same for a map turned round, where the order of the eight directions was not,
     // and a unit took another road from the mirror of its spot.
-    const [lx, ly] = [tx - ox, ty - oy];
+    // From a tile's middle to its own (across a pinched tile, point 148) no line: the way from the body's very point to
+    // the goal's instead, in FP, else every tie fell to the directions' order and a half turn took the other road.
+    const [lx, ly] = tx === ox && ty === oy && at && to ? [to[0] - at[0], to[1] - at[1]] : [tx - ox, ty - oy];
     const tie = (i: number) => {
       if (i >= n) i -= n;
       const rx = 2 * (i % w) + 1 - ox;
