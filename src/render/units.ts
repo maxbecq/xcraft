@@ -265,12 +265,13 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * 09/12: « ralentir son animation de marche »). Odin E2's covers 2.62 (two steps of 0.72 at 1.9 high, his spear's 2.2
  * drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). The Créature bounds
  * (tools/meshy/quadruped.py walk): one long leap a cycle, at a slower beat than the 1.1 of the walkers (the user 09/12).
- * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py).
+ * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v10's 2.89
+ * (two steps of 0.834 at 1.9 high, drawn 3.29; tools/meshy/osirisv10rigpack.py).
  * The Assassin and the Druide walk on their rigs' own Meshy walk, not a run (the user 15/12: « ils ont une animation de
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
  * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, assassin: 1.42, druide: 1.48 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 2.89, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -6616,9 +6617,6 @@ const STRIKES: Record<string, Strike> = {
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
   odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
-  // Osiris C of 15/12 (godrig.ts RIGS.osiris): both fists raised before him, crook and flail crossed, then brought down
-  // at his foe, the chest over them, seen all the way down (`sweep`).
-  osiris: { arms: [0, 1], up: -1.1, down: 0.3, lean: 0.3, twist: 0.15, sweep: 0.45 },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },

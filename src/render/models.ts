@@ -292,6 +292,10 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // before him), his texture 2048 px as before; his forked sceptre off his mesh, cut from the old static model (04/12),
   // on a bone of its own keyed on his right fist, the fork down (tools/meshy/sethrigpack.py). 3.23 high as the old one.
   seth: { height: 3.23 },
+  // Osiris C v10 (the user 16/12 on the walk v2: « mettre une animation de marche générique », « B, Meshy »): the
+  // validated model rigged by Meshy as it is, his arms crossed, crook and flail in his fists; Meshy's walk and a still
+  // rest (tools/meshy/osirisv10rigpack.py). 3.29 high as before.
+  osiris: { height: 3.29 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
@@ -399,10 +403,6 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
   // (tools/meshy/odincape.py --echelle=0.853; xcraft-revues/dieux/odin-3d-1512), rigged in game (godrig.ts RIGS.odin)
   'odin',
-  // Osiris C of 15/12 (the user: « Validé », v10): arms crossed, the crook in his right fist and the flail in his left
-  // (the gods' common fist, tools/meshy/godfist*.py; osirispose.py), 3.29 high as the old one; his arms and apron
-  // marked for the game's rig (tools/meshy/osirisjeu.py), rigged in game (godrig.ts RIGS.osiris)
-  'osiris',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -2688,7 +2688,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           centerHips(gltf.scene, gltf.animations);
           let skin: MeshStandardMaterial | undefined;
           gltf.scene.traverse((o) => {
-            if (o instanceof SkinnedMesh) skin = o.material as MeshStandardMaterial;
+            // the body's own material ('meshy') when there are several: Osiris v10's fists, cuffs and staves keep theirs
+            if (o instanceof SkinnedMesh && (!skin || (o.material as Material).name === 'meshy')) skin = o.material as MeshStandardMaterial;
             // Seth's sceptre, polished gold (tools/meshy/sethrigpack.py): the sky's reflections on it, and its own gold lit
             // a little from within, or bare metal under a dark sky reads brown, not shining (the user, 04/12).
             if (type === 'seth' && o instanceof Mesh && !(o instanceof SkinnedMesh) && o.material.name === 'sceptre') {
@@ -2697,6 +2698,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               m.emissive.setRGB(1, 0.85, 0.55);
             }
           });
+          if (skin) gltf.scene.traverse((o) => o instanceof SkinnedMesh && o.material !== skin && (o.userData.ownPaint = true));
           if (skin && type === 'apollon') apollonLook(gltf.scene);
           if (skin && character.weapon) {
             const weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
@@ -3502,7 +3504,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     character.traverse((o) => {
       if (o instanceof Mesh && o.userData.shield && r.shields) o.material = r.shields[k] ?? r.shields[0];
       if (!(o instanceof SkinnedMesh)) return;
-      o.material = r.skins[k] ?? r.skins[0];
+      if (!o.userData.ownPaint) o.material = r.skins[k] ?? r.skins[0];
       o.castShadow = true;
       o.receiveShadow = true;
     });
