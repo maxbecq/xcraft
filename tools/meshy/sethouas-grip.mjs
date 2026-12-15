@@ -2,16 +2,16 @@
 // rallonger un peu le manche au dessus du poing. Il faut modifier la position de la main, qui doit entourer le bâton et
 // les doigts être refermés sur lui. En mode d'attaque, lorsque le bras est levé, la main doit aussi entourer le bâton. »).
 // 1. His fingers curled in the body's bind pose (his rig has no finger bones): past the knuckles each finger's vertex
-//    rolls round a rod across his palm, as far as it lies along the finger; the thumb (off the fingers' width) from
-//    its own base and less far, closing over them.
+//    rolls round a rod across his palm, as far as it lies along the finger; the thumb rolls round it the other way,
+//    by the wrist's side, its tip on the fingertips (a pinch).
 // 2. The sceptre's shaft lengthened EXT (its mesh's units) above where the old one ended; the fork and the grip stay.
-// 3. Every frame of every clip, his hand turned on its wrist so that its fist's hole lies along the staff, and the staff
-//    slid through it. At rest and walking (as on board A) his elbow is bent, forearm forward, and the staff stands
-//    upright in his fist, its fork on the ground; striking, the estoc's staff keeps its line (sethrigpack.py), only
-//    moved to his fist and slid up through it (the fork farther out) as far as the ground lets it, SLIDE at most.
+// 3. Every frame of every clip, his hand in line with his forearm and the staff square to it through his fist, slid
+//    along. At rest and walking (as on board A) his elbow is bent, forearm forward, his palm to his body, and the staff
+//    stands in his fist leaning a little forward, its fork on the ground; striking, the estoc's staff keeps its way less
+//    FORE_OFF of its line along his forearm, moved to his fist and slid up through it as far as the ground lets it.
 // 4. With sceptre.webp: its texture replaced (the old one, its hand-coloured texels baked off the body's atlas repainted
 //    gold, else they stretch into dark streaks along the lengthened shaft).
-// Usage: EXT=0.75 SLIDE=0.9 node tools/meshy/sethouas-grip.mjs public/models/seth-meshy.glb [sceptre.webp]
+// Usage: EXT=0.75 SLIDE=0.9 FORE_OFF=0.6 node tools/meshy/sethouas-grip.mjs public/models/seth-meshy.glb [sceptre.webp]
 //   then: node tools/meshy/sethouas-head.mjs (TOP=2.30+EXT) for the head on its new top.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -21,7 +21,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 
 const [target, tex] = process.argv.slice(2);
 if (!target) throw new Error('usage: sethouas-grip.mjs <seth-meshy.glb> [sceptre.webp]');
-const EXT = +(process.env.EXT ?? 0.75), SLIDE = +(process.env.SLIDE ?? 0.9);
+const EXT = +(process.env.EXT ?? 0.75), SLIDE = +(process.env.SLIDE ?? 0.9), FORE_OFF = +(process.env.FORE_OFF ?? 0.6);
 // his forearm at rest and walking (glTF: +x his left, +y up, +z his front): forward and out to his right, his fist beside him
 const FORE = new Vector3(...(process.env.FORE ?? '-0.6,-0.2,0.8').split(',').map(Number));
 // the old sceptre, mesh-local (glTF frame): shaft (fork to top), fork's tip, the fist's place, the top's end
@@ -32,7 +32,12 @@ const STRETCH = 2.2; // above this its vertices move up EXT: a plain stretch of 
 // side of the fingers; the rod across his palm (its centre on N), the curl's middle radius
 const WRIST = new Vector3(-0.59, 0.07, -0.01), D = new Vector3(-0.607, -0.777, 0.165).normalize();
 const N = new Vector3(-0.766, 0.628, 0.136).normalize(), W = D.clone().cross(N).normalize();
-const KNUCKLE = 0.115, THUMB = -0.038, THUMB_BASE = +(process.env.THUMB_BASE ?? 0.07), THUMB_CURL = +(process.env.THUMB_CURL ?? 0.6), ROD_N = -0.045, ROD_W = -0.005, RM = 0.037;
+const KNUCKLE = 0.115, THUMB = -0.053, ROD_N = -0.045, ROD_W = -0.005, RM = 0.037;
+// the thumb: its way and its base (t along D, across W, up N), its length, its blend off the palm, the radius it wraps
+// at (outside the fingertips) and where it ends across (over the index)
+const env = (k, d) => (process.env[k] ?? d).split(',').map(Number);
+const TH_AX = env('TH_AX', '1,-0.08'), TH_B = env('TH_B', '0.05,-0.07,-0.012');
+const [TH_LEN, TH_BLEND, TH_R, TH_W] = env('TH', '0.13,0.03,0.056,-0.05');
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -51,15 +56,37 @@ const P = bp.getAttribute('POSITION'), NM = bp.getAttribute('NORMAL'), J = bp.ge
 const pos = floats(P), nor = floats(NM);
 const C = WRIST.clone().addScaledVector(D, KNUCKLE).addScaledVector(N, ROD_N).addScaledVector(W, ROD_W); // the rod's centre
 let curled = 0;
+// the thumb (the user 15/12: « Son pouce devrait être de l'autre côté du bâton et former une pince avec les autres
+// doigts »): past its base it rolls round the rod the other way from the fingers, by the wrist's side to the far side,
+// its tip on the fingertips, over the index; its width along the rod, its thickness outwards
+const TA = new Vector3().addScaledVector(D, TH_AX[0]).addScaledVector(W, TH_AX[1]).normalize(), TL = W.clone().addScaledVector(TA, -W.dot(TA)).normalize();
+const TB = WRIST.clone().addScaledVector(D, TH_B[0]).addScaledVector(W, TH_B[1]).addScaledVector(N, TH_B[2]);
+const PHI0 = Math.atan2(TH_B[0] - KNUCKLE, TH_B[2] - ROD_N), R0 = Math.hypot(TH_B[0] - KNUCKLE, TH_B[2] - ROD_N);
+function pinch(i, p) {
+  const q0 = p.clone().add(WRIST).sub(TB), s = q0.dot(TA);
+  if (s <= 0) return false;
+  const l = q0.dot(TL), h = q0.dot(N), k = Math.min(1, s / TH_LEN), wt = Math.min(1, s / TH_BLEND), b = wt * wt * (3 - 2 * wt);
+  const R = R0 + (TH_R - R0) * k, phi = PHI0 - s / R;
+  const rad = N.clone().multiplyScalar(Math.cos(phi)).addScaledVector(D, Math.sin(phi));
+  const tan = N.clone().multiplyScalar(Math.sin(phi)).addScaledVector(D, -Math.cos(phi));
+  const w = TH_B[1] + (TH_W - TH_B[1]) * k;
+  // its width mirrored along the rod: (along, across, up) is left-handed, (tan, W, rad) right-handed
+  const m = C.clone().addScaledVector(W, w - ROD_W).addScaledVector(rad, R + h).addScaledVector(W, -l);
+  const o = p.clone().add(WRIST);
+  pos.set(o.lerp(m, b).toArray(), i * 3);
+  const v = new Vector3(...NM.getElement(i, [])), nv = tan.multiplyScalar(v.dot(TA)).addScaledVector(W, -v.dot(TL)).addScaledVector(rad, v.dot(N));
+  nor.set(v.lerp(nv, b).normalize().toArray(), i * 3);
+  return true;
+}
 for (let i = 0; i < P.getCount(); i++) {
   const j = J.getElement(i, []), w = WT.getElement(i, []);
   const onHand = j.reduce((s, x, k) => s + (x === hi ? w[k] : 0), 0);
   if (onHand < 0.5) continue;
   const p = new Vector3(...P.getElement(i, [])).sub(WRIST);
   const t = p.dot(D), across = p.dot(W);
-  const thumb = across < THUMB, k0 = thumb ? THUMB_BASE : KNUCKLE;
-  if (t <= k0) continue;
-  const th = ((t - k0) / RM) * (thumb ? THUMB_CURL : 1), r = p.dot(N) - ROD_N, c = Math.cos(th), s = Math.sin(th);
+  if (across < THUMB) { if (pinch(i, p)) curled++; continue; }
+  if (t <= KNUCKLE) continue;
+  const th = (t - KNUCKLE) / RM, r = p.dot(N) - ROD_N, c = Math.cos(th), s = Math.sin(th);
   const q = C.clone().addScaledVector(N, r * c).addScaledVector(D, r * s).addScaledVector(W, across - ROD_W);
   pos.set(q.toArray(), i * 3);
   const v = new Vector3(...NM.getElement(i, [])), vd = v.dot(D), vn = v.dot(N), vw = v.dot(W);
@@ -70,7 +97,7 @@ for (let i = 0; i < P.getCount(); i++) {
 bp.setAttribute('POSITION', acc('VEC3', pos)).setAttribute('NORMAL', acc('VEC3', nor));
 // the fist's hole, on the hand bone: its centre and its way
 const ibm = new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(hi, []));
-const HOLE = C.clone().applyMatrix4(ibm), HOLE_AX = W.clone().transformDirection(ibm);
+const HOLE = C.clone().applyMatrix4(ibm);
 
 // 2. the shaft
 const sp = node('sceptre'), spp = sp.getMesh().listPrimitives()[0], SP = spp.getAttribute('POSITION');
@@ -124,23 +151,42 @@ for (const anim of root.listAnimations()) {
   for (let i = 0; i < K.n; i++) {
     K.over.clear();
     const old = K.world(sp, i), scale = new Vector3().setFromMatrixScale(old).x;
-    let axis, R;
+    // (the user 15/12: « Il faut que le bâton soit dans un axe légèrement plus proche de l'horizontal, afin qu'il ne
+    // soit pas dans le même angle que l'avant bras et que les doigts de la main puissent s'enrouler autour. » « La main
+    // doit faire le tour par l'autre côté de la lance, paume vers le corps. ») His hand in line with his forearm, the
+    // staff square to them through his fist.
+    let axis, R, Dt, Wt;
+    const fw = () => new Vector3().setFromMatrixPosition(K.world(hand, i)).sub(new Vector3().setFromMatrixPosition(K.world(fore, i))).normalize();
     if (name === 'attack') {
-      R = new Matrix4().extractRotation(old);
-      axis = U.clone().transformDirection(old);
+      // the estoc's staff, its line along his forearm taken off (FORE_OFF of it), the rest of its way kept
+      const s0 = U.clone().transformDirection(old), f = fw();
+      axis = s0.clone().addScaledVector(f, -FORE_OFF * s0.dot(f)).normalize();
+      R = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(s0, axis)).multiply(new Matrix4().extractRotation(old));
+      Dt = f.addScaledVector(axis, -f.dot(axis)).normalize();
+      // the thumb's side of his fist towards whichever end it already nearer faces
+      const cur = W.clone().transformDirection(ibm).transformDirection(K.world(hand, i));
+      Wt = cur.dot(axis) >= 0 ? axis.clone() : axis.clone().negate();
     } else {
       // elbow bent: the forearm forward, a little down and out to his right
       const e = new Vector3().setFromMatrixPosition(K.world(fore, i)), h = new Vector3().setFromMatrixPosition(K.world(hand, i));
       K.turn(fore, i, h.clone().sub(e), FORE);
-      axis = new Vector3(0, 1, 0);
+      Dt = FORE.clone().normalize();
+      // the back of his hand out to his right (-x), his palm to his body; the thumb's side up the staff
+      const out = new Vector3(-1, 0, 0).addScaledVector(Dt, Dt.x).normalize();
+      Wt = Dt.clone().cross(out);
+      axis = Wt.clone().negate();
       // its roll: the old staff's own x square to the shaft towards his front
       const X = new Vector3(1, 0, 0).projectOnPlane(U).normalize(), Y = U.clone().cross(X);
       const fx = new Vector3(0, 0, 1).projectOnPlane(axis).normalize();
       R = new Matrix4().makeBasis(fx, axis, axis.clone().cross(fx)).multiply(new Matrix4().makeBasis(X, U, Y).transpose());
     }
-    // the hand turned on its wrist: its hole along the staff, whichever way is nearer
-    const hw = K.world(hand, i), a = HOLE_AX.clone().transformDirection(hw);
-    K.turn(hand, i, a, a.dot(axis) >= 0 ? axis : axis.clone().negate());
+    // the hand set on its wrist: its fingers' way Dt, its fist's hole (W) along Wt
+    const Nt = Wt.clone().cross(Dt);
+    const Bm = new Matrix4().makeBasis(D, W.clone().cross(D), W), Bt = new Matrix4().makeBasis(Dt, Nt, Wt);
+    const Rib = new Matrix4().extractRotation(ibm);
+    const qh = new Quaternion().setFromRotationMatrix(Bt.multiply(Bm.transpose()).multiply(Rib.transpose()));
+    const pr = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(K.world(parentOf.get(hand), i)));
+    K.over.set(hand, pr.invert().multiply(qh).normalize());
     const hole = HOLE.clone().applyMatrix4(K.world(hand, i));
     // the staff through the hole: at rest its fork on the ground, striking slid up as far as the ground lets it
     const at = (g) => { const M = R.clone().scale(new Vector3(scale, scale, scale)); M.setPosition(hole.clone().sub(TIP.clone().addScaledVector(U, g).applyMatrix4(M))); return M; };
