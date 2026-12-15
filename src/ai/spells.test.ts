@@ -58,6 +58,21 @@ describe('AI spells, each in a scene made for it', () => {
     expect(cast(scene([50]), 'silence')).toBe(true);
   });
 
+  it('counts enemy Doubles for the Silence des ions until a detector shows them (point 363)', () => {
+    const scene = (detect: boolean) => {
+      const { w, ai, at } = arena(['isdaris', 'humains']);
+      w.players[0].upgrades.silence = 1;
+      const druide = at('druide', 0, 0, 0);
+      const casters = crowd(at, 'soigneur', 3, 4, 0);
+      for (let tick = 0; tick < 4; tick++) w.step([]);
+      for (const e of casters) Object.assign(e, { mana: toFp(49), illusion: true });
+      if (detect) for (const e of casters) w.detected[0].add(e.id);
+      return ai['tactics']([druide]);
+    };
+    expect(cast(scene(false), 'silence')).toBe(true);
+    expect(cast(scene(true), 'silence')).toBe(false);
+  });
+
   it('counts only newly silenced casters for a partially overlapping Silence des ions', () => {
     const { w, ai, at } = arena(['isdaris', 'humains']);
     w.players[0].upgrades.silence = 1;
