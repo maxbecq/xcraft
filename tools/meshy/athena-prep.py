@@ -258,21 +258,22 @@ if "--sym-face" in sys.argv:
         def behind(v):
             return v.co.y - (A_(np.array([tuple(v.co)])) @ cf)[0]
         inside = [v for v in bm.verts if abs(v.co.x - nx) < 0.05 and z_lo + 0.024 < v.co.z < z_hi
-                  and v.co.y < ntip[1] + 0.15 and behind(v) > 0.004]
-        bmesh.ops.delete(bm, geom=inside, context="VERTS")
-        rim = [v for v in bm.verts if v.is_boundary and abs(v.co.x - nx) < 0.055 and z_lo + 0.02 < v.co.z < z_hi + 0.005]
-        bmesh.ops.remove_doubles(bm, verts=rim, dist=0.012)
-        left = [e for e in bm.edges if e.is_boundary and all(abs(v.co.x - nx) < 0.06 and z_lo + 0.015 < v.co.z < z_hi + 0.01 for v in e.verts)]
-        # what the weld left open filled, its faces painted with one texel of the lips round them (their own UVs would
-        # span the atlas)
-        uvk = bm.loops.layers.uv.active
-        newf = bmesh.ops.holes_fill(bm, edges=left, sides=0)["faces"]
-        for f in newf:
-            v0 = f.verts[0]
-            src = next((l[uvk].uv.copy() for l in v0.link_loops if l.face not in newf), None)
-            if src is not None:
-                for l in f.loops: l[uvk].uv = src
-        print("mouth inside removed", len(inside), "rim", len(rim), "open edges left", len(left), "filled", len(newf), flush=True)
+                  and v.co.y < ntip[1] + 0.15 and behind(v) > 0.004] if "--paint-mouth" in sys.argv else []
+        if inside:  # (--paint-mouth only: without it the v6 mouth)
+            bmesh.ops.delete(bm, geom=inside, context="VERTS")
+            rim = [v for v in bm.verts if v.is_boundary and abs(v.co.x - nx) < 0.055 and z_lo + 0.02 < v.co.z < z_hi + 0.005]
+            bmesh.ops.remove_doubles(bm, verts=rim, dist=0.012)
+            left = [e for e in bm.edges if e.is_boundary and all(abs(v.co.x - nx) < 0.06 and z_lo + 0.015 < v.co.z < z_hi + 0.01 for v in e.verts)]
+            # what the weld left open filled, its faces painted with one texel of the lips round them (their own UVs would
+            # span the atlas)
+            uvk = bm.loops.layers.uv.active
+            newf = bmesh.ops.holes_fill(bm, edges=left, sides=0)["faces"]
+            for f in newf:
+                v0 = f.verts[0]
+                src = next((l[uvk].uv.copy() for l in v0.link_loops if l.face not in newf), None)
+                if src is not None:
+                    for l in f.loops: l[uvk].uv = src
+            print("mouth inside removed", len(inside), "rim", len(rim), "open edges left", len(left), "filled", len(newf), flush=True)
         lips = [v for v in bm.verts if abs(v.co.x - nx) < 0.05 and z_lo < v.co.z < z_hi and v.co.y < ntip[1] + 0.07]
     for _ in range(int(OPT_LIPS)):
         bmesh.ops.smooth_vert(bm, verts=lips, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
@@ -323,7 +324,7 @@ if "--sym-face" in sys.argv:
     print("head mirrored above", ZC, "seam vertices", len(seam), flush=True)
     # (Meshy's own normals, carried through the edits, still shaded the old pout and lumps: the face's corners given
     # the normals of its new surface)
-    if me.has_custom_normals:
+    if me.has_custom_normals and "--paint-mouth" in sys.argv:
         cn = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3)
         vn = np.empty(len(me.vertices) * 3); me.vertex_normals.foreach_get("vector", vn); vn = vn.reshape(-1, 3)
         cv_ = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", cv_); cv_ = cv_.reshape(-1, 3)
