@@ -134,7 +134,12 @@ export function parseReplay(text: string): Replay | string {
 //     the Orbe de commandement's and the Trône's extensions are modules at 3, 7 and 9 round them, outliving them idle
 //     and hooked again by the same type rebuilt in place; a Bouclier de plasma covers the group; the Béhémoth needs the
 //     Pyramide (point 321).
-export const REPLAY_RULES = 32;
+// 33: no unit is pushed by a foe, a god included: a walker is sent back from one standing, and goes round it; an ally
+// standing is gone round, and pushed only once it bars the walk outright (no room past it, a second with no headway, or
+// standing on the spot a fight leads to) (point 367, Q16).
+//     a goal out of reach whose nearest tile lies out of sight, a long way round, ends at one in sight as near within a
+// tile (backlog 144).
+export const REPLAY_RULES = 33;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
