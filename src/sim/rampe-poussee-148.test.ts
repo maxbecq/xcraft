@@ -31,7 +31,7 @@ function scene(q: number, push: [number, number] | null, fresh: boolean) {
   const [gx, gy] = turn(48.5 * FP, 34 * FP, q);
   w.step([{ player: 0, kind: 'move', ids: [u.id], x: gx, y: gy }]);
   // Down the plateau to the ramp's top, then pushed aside.
-  while (turn(u.x, u.y, (4 - q) % 4)[1] < 19.4 * FP) w.step([]);
+  for (let t = 0; t < 400 && turn(u.x, u.y, (4 - q) % 4)[1] < 19.4 * FP; t++) w.step([]);
   if (push) [u.x, u.y] = turn(Math.round(push[0] * FP), Math.round(push[1] * FP), q);
   if (fresh) w.step([{ player: 0, kind: 'move', ids: [u.id], x: gx, y: gy }]);
   let [t, walked, lx, ly] = [0, 0, u.x, u.y];
@@ -52,9 +52,8 @@ describe('a walker pushed aside at a ramp (point 148)', () => {
     [51.5, 22.5],
   ] as [number, number][])('from %f,%f walks no more than planned afresh, the same from the four turns', (x, y) => {
     const runs = [0, 1, 2, 3].map((q) => scene(q, [x, y], false));
-    const fresh = scene(0, [x, y], true);
     expect(runs[0].t).toBeLessThan(600);
-    expect(runs[0].walked).toBeLessThanOrEqual(fresh.walked + 3 * FP);
+    [0, 1, 2, 3].forEach((q) => expect(runs[q].walked).toBeLessThanOrEqual(scene(q, [x, y], true).walked + FP));
     for (const r of runs.slice(1)) expect(r).toEqual(runs[0]);
   });
 });

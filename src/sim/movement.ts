@@ -249,7 +249,11 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   // Lent and borrowed by the points in half tiles: within 2 tiles of the start, 3 of the goal, as by tiles before, and
   // half a tile more from an edge (Codex 122a review 3: floor's tile lent at two turns of four).
   const [px, py] = [half(e.x), half(e.y)];
-  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y], at);
+  // The goal's half of a pinched tile asked only from that very tile (point 148: from its other half, the way round);
+  // from elsewhere its tile is reached as before, by either half: sought by its half, a goal there out of reach from a
+  // region flooded it at every plan (Fable review: 100 chasers of a foe across one, 60 ms ticks).
+  const across = goals.some((t) => starts.includes(t) && g.pinched(t));
+  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y], across ? at : undefined);
   // A climber (Patte ultramécanique) takes its own road over the cliffs, neither lent nor borrowed.
   if (climbs(e)) return search(true);
   if (this.searched.some((s) => s.changes !== g.changes || this.tick - s.at > LENT)) this.searched = this.searched.filter((s) => s.changes === g.changes && this.tick - s.at <= LENT);
@@ -321,8 +325,9 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
       lent = [...way, ...lent];
     }
     const last = lent[lent.length - 1];
-    if (goals.includes(last)) return lent.slice();
+    // Never into a pinched tile: the lender's half may not be the goal's (Fable review of point 148).
     if (g.pinched(last)) continue;
+    if (goals.includes(last)) return lent.slice();
     // On to the goal tile nearest its end, of two as near the one on the left of the way on to the goal's point:
     // unchanged by a turn (Codex 122a review 4: a goal on two tiles borrowed nothing).
     const [lx, ly] = [2 * (last % w) + 1, 2 * Math.floor(last / w) + 1];
@@ -340,7 +345,18 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     if (goal === undefined) continue;
     return [...lent, goal];
   }
+  // From one half of its goal's pinched tile to the other, no way round found of late: there as before, without
+  // flooding its region again at every plan (Fable review of point 148: 100 chasers of a foe across one, 60 ms ticks).
+  const memo = across ? `${starts.flatMap((s) => g.halvesOf(s, [e.x, e.y])).join()}|${key}` : '';
+  if (across) {
+    if (this.unreached.some((u) => u.changes !== g.changes || this.tick - u.at > LENT)) this.unreached = this.unreached.filter((u) => u.changes === g.changes && this.tick - u.at <= LENT);
+    if (this.unreached.some((u) => u.key === memo)) {
+      g.pathStart = goals.find((t) => starts.includes(t))!;
+      return [];
+    }
+  }
   const tiles = search();
+  if (across && !g.pathReached) this.unreached.push({ key: memo, at: this.tick, changes: g.changes });
   // Only a path that reached its goal is lent: one that fell short ended on the nearest tile it could. Counted from
   // floor's tile, as before: on an edge, from the cheaper side, it may be shorter (Codex 122a reviews 2, 3 and 5).
   const edge = e.x % FP === 0 || e.y % FP === 0;
@@ -349,11 +365,13 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   const first = tiles[0];
   const steps = (t: number) => Math.abs((t % w) - (first % w)) <= 1 && Math.abs(Math.floor(t / w) - Math.floor(first / w)) <= 1 && t !== first;
   const from = edge && tiles.length ? starts.filter((t) => steps(t) && g.canStep(t % w, Math.floor(t / w), first % w, Math.floor(first / w))) : [];
-  if (long && goals.includes(tiles[tiles.length - 1])) this.searched.push({ px, py, tx, ty, tiles, from, at: this.tick, changes: g.changes });
+  // Reached (in the goal's half of a pinched tile): its last tile alone does not tell (Fable review of point 148).
+  const reached = g.pathReached;
+  if (long && reached) this.searched.push({ px, py, tx, ty, tiles, from, at: this.tick, changes: g.changes });
   // Short of its goal (an empty way from a goal tile itself got there: pathStart, Codex review 1): the region it searched
   // kept (keepRegion), found once more breadth-first since the search does not tell its tiles, or the one it is known
   // by. Then on as the next units go, to that edge's tile nearest the goal (above), where the search fell short as near.
-  if (!goals.includes(tiles.length ? tiles[tiles.length - 1] : g.pathStart)) {
+  if (!reached) {
     let r = within;
     // From a pinched tile or a blocked one (under an ore field), none: never in a region, and a blocked tile on its edge
     // would be the next units' end (Codex review 2).
@@ -1050,7 +1068,9 @@ export function flank(this: World, m: Entity, body: Entity, s: number, hx: numbe
   if (soars(m) || climbs(m)) return 0;
   const reach = body.radius + m.radius;
   const g = this.grid;
-  const level = g.flatLevel(tileOf(m.x), tileOf(m.y));
+  // On a tile's edge, the level of the tiles it touches if they share one (Fable review: floor's tile turned with the map).
+  const levels = [...new Set(standsOn(m.x, m.y).filter(([x, y]) => g.inside(x, y)).map(([x, y]) => g.flatLevel(x, y)))];
+  const level = levels.length === 1 ? levels[0] : -1;
   let worst = 0;
   // Abreast of the body, and 30° before and behind that (one spot alone fell beside a building's corner it then met).
   for (const [a, b] of ARC) {
@@ -1091,14 +1111,14 @@ export function detour(this: World, e: Entity, body: Entity): boolean {
       if (g.inside(tx, ty) && !own.includes(ty * w + tx) && dist(tx * FP + FP / 2, ty * FP + FP / 2, body.x, body.y) <= reach) tiles.push(ty * w + tx);
   const [goal, path, wn, wayAt, blocked] = [e.goal!, e.path, e.wn, e.wayAt, e.blockedTicks];
   // The ways lent and regions kept set aside, not wiped (Fable review), and the lines apart.
-  const [searched, regions] = [this.searched, this.regions];
-  [this.searched, this.regions] = [[], []];
+  const [searched, regions, unreached] = [this.searched, this.regions, this.unreached];
+  [this.searched, this.regions, this.unreached] = [[], [], []];
   for (const t of tiles) g.blocked[t]++;
   try {
     g.apart(() => this.plan(e, goal.x, goal.y));
   } finally {
     for (const t of tiles) g.blocked[t]--;
-    [this.searched, this.regions] = [searched, regions];
+    [this.searched, this.regions, this.unreached] = [searched, regions, unreached];
   }
   const n = e.path.length;
   // No way round: as it was. A way round: its progress counted afresh (follow).

@@ -1239,6 +1239,8 @@ export class World {
    * grid's state. Lasting: in the fingerprint.
    */
   regions: { tiles: Set<number>; list: number[]; edge: number[]; failed: string[]; at: number; changes: number }[] = [];
+  /** Bodies in one half of a pinched tile whose goal in its other half no way led to of late (movement.ts pathFor). */
+  unreached: { key: string; at: number; changes: number }[] = [];
   /**
    * The ways goTo planned this tick (movement.ts): for all, by player (owner + 1), for the units that waited longest
    * (`late`); the wait that makes one of those (`bar`) and the longest wait met (`most`), which sets the next tick's

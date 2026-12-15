@@ -726,13 +726,14 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
     if (level >= 0 && !g.nearestDoors([home], (i) => i === ty * w + tx).length) {
       const [ax, ay] = [at[0] * FP + FP / 2, at[1] * FP + FP / 2];
       const found = g.nearestDoors([home], (i) => g.stands(i % w, Math.floor(i / w)) && g.level(i % w, Math.floor(i / w)) === level && dist((i % w) * FP + FP / 2, Math.floor(i / w) * FP + FP / 2, b.x, b.y) >= b.radius);
-      const key = (i: number): [number, number] => {
+      const key = (i: number): [number, number, number] => {
         const [cx, cy] = [(i % w) * FP + FP / 2, Math.floor(i / w) * FP + FP / 2];
-        return [dist(cx, cy, ax, ay), (ax - b.x) * (cy - b.y) - (ay - b.y) * (cx - b.x) < 0 ? 0 : 1];
+        // Then nearer the god: two as near the spot and on the same side are one tile (Fable review: the scan's order).
+        return [dist(cx, cy, ax, ay), (ax - b.x) * (cy - b.y) - (ay - b.y) * (cx - b.x) < 0 ? 0 : 1, dist(cx, cy, b.x, b.y)];
       };
       const best = found.reduce((p, i) => {
         const [kp, ki] = [key(p), key(i)];
-        return ki[0] < kp[0] || (ki[0] === kp[0] && ki[1] < kp[1]) ? i : p;
+        return ki[0] < kp[0] || (ki[0] === kp[0] && (ki[1] < kp[1] || (ki[1] === kp[1] && ki[2] < kp[2]))) ? i : p;
       }, found[0] ?? -1);
       if (best >= 0) [tx, ty] = [best % w, Math.floor(best / w)];
     }
