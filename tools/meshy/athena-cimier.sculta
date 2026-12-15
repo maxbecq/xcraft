@@ -1,0 +1,14 @@
+# Athena's crest (B3, 15/12), from the 2D profile only: its top edge read off vues-v3/profil.png by
+# athena-prep.py --crest-json, its foot a smooth arc buried in the helmet; flat sides grooved as a fan of horsehair.
+# Frame: X = model y, Y = model z, Z = model x - x_mid. Built in Sculta, exported to cimier-sculta.glb,
+# then placed and painted from the profile by athena-prep.py --crest-glb=cimier-sculta.glb.
+TOP = [(0.4223, 3.177), (0.4072, 3.273), (0.392, 3.3033), (0.3768, 3.3413), (0.3617, 3.364), (0.3465, 3.3842), (0.3314, 3.4044), (0.3162, 3.4221), (0.301, 3.4398), (0.2859, 3.4525), (0.2707, 3.4651), (0.2555, 3.4777), (0.2404, 3.4878), (0.2252, 3.498), (0.21, 3.5081), (0.1949, 3.5131), (0.1797, 3.5207), (0.1645, 3.5258), (0.1494, 3.5308), (0.1342, 3.5359), (0.119, 3.5409), (0.1039, 3.5434), (0.0887, 3.546), (0.0736, 3.5485), (0.0584, 3.5495), (0.0432, 3.5505), (0.0281, 3.5515), (0.0129, 3.5525), (-0.0023, 3.5536), (-0.0174, 3.5536), (-0.0326, 3.551), (-0.0478, 3.551), (-0.0629, 3.546), (-0.0781, 3.5434), (-0.0933, 3.5384), (-0.1084, 3.5359), (-0.1236, 3.5308), (-0.1387, 3.5232), (-0.1539, 3.5156), (-0.1691, 3.5055), (-0.1842, 3.4929)]
+YS = [-0.1842, -0.15, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.4223]
+FOOT = [(y, 3.27 - 1.6*(y - 0.05)*(y - 0.05)) for y in YS]
+W = 0.13
+G = [(25 + k*13) for k in range(11)]
+crest = extrude2d(TOP + FOOT, -W/2, W/2)
+gl = [box(0.32, 0.016, 0.03, at=(0.12 + 0.27*cos(a*pi/180), 3.05 + 0.27*sin(a*pi/180), W/2), rot=(0, 0, a)) for a in G]
+gr = [box(0.32, 0.016, 0.03, at=(0.12 + 0.27*cos(a*pi/180), 3.05 + 0.27*sin(a*pi/180), -W/2), rot=(0, 0, a)) for a in G]
+crest = crest | cut(union(gl + gr)) | mat("cimier", color=(0.7, 0.1, 0.08), roughness=1)
+crest

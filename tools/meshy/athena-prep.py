@@ -120,6 +120,43 @@ if "--dome" in sys.argv:
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
 
 
+# ------------------------------------------------------------------ the face made symmetric (Meshy v3 hollowed her left
+# mouth corner): its right half (-x), from the chin to under the mask, mirrored onto the left, paint included
+OPT_SMOOTH = next((k.split("=")[1] for k in sys.argv if k.startswith("--smooth=")), "6")
+if "--sym-face" in sys.argv:
+    fz0, fz1 = 2.8, 3.1
+    nose = co[(co[:, 2] > 2.96) & (co[:, 2] < 3.06) & (np.abs(co[:, 0]) < 0.08)]
+    nx = nose[np.argmin(nose[:, 1]), 0]
+    print("nose x", round(nx, 4), flush=True)
+    vcf = vcols()
+    skin = (vcf.max(1) > 0.3) & (vcf[:, 2] > 0.3 * vcf[:, 0]) & (vcf[:, 0] > vcf[:, 2])  # (not the hair, the mask's gold or its glow)
+    sel = (co[:, 2] > fz0) & (co[:, 2] < fz1) & (np.abs(co[:, 0] - nx) < 0.12) & (co[:, 1] < nose[:, 1].min() + 0.1) & skin
+    # The head (above the neck, ZC) taken from a mirrored copy of the whole model (her right half onto her left, paint
+    # included), the body below kept as it is; welded at the cut. (A partial symmetrize tore the eye and lips; the face
+    # as a relief, its depth copied across, broke them too.)
+    ZC = 2.76
+    tmp = me.copy()
+    b2 = bmesh.new(); b2.from_mesh(tmp)
+    for v in b2.verts: v.co.x -= nx
+    bmesh.ops.symmetrize(b2, input=list(b2.verts) + list(b2.edges) + list(b2.faces), direction="-X", dist=1e-4)
+    for v in b2.verts: v.co.x += nx
+    g2 = list(b2.verts) + list(b2.edges) + list(b2.faces)
+    bmesh.ops.bisect_plane(b2, geom=g2, plane_co=(0, 0, ZC), plane_no=(0, 0, 1), clear_inner=True)
+    b2.to_mesh(tmp); b2.free()
+    bm = bmesh.new(); bm.from_mesh(me)
+    g1 = list(bm.verts) + list(bm.edges) + list(bm.faces)
+    bmesh.ops.bisect_plane(bm, geom=g1, plane_co=(0, 0, ZC), plane_no=(0, 0, 1), clear_outer=True)
+    bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
+    seam = [v for v in bm.verts if abs(v.co.z - ZC) < 1e-3]
+    bmesh.ops.remove_doubles(bm, verts=seam, dist=0.008)
+    # its lumps smoothed (cheeks, the pouting lips), the region's rim held
+    inner = [v for v in bm.verts if 2.83 < v.co.z < 3.0 and abs(v.co.x - nx) < 0.09 and v.co.y < nose[:, 1].min() + 0.08]
+    for _ in range(int(OPT_SMOOTH)):
+        bmesh.ops.smooth_vert(bm, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(me); bm.free(); me.update()
+    print("head mirrored above", ZC, "seam vertices", len(seam), flush=True)
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+
 # ------------------------------------------------------------------ the crest, the hull of the face and profile views
 def load(path):
     im = bpy.data.images.load(path)
@@ -220,6 +257,11 @@ for k, g_ in enumerate(grid):  # a column off the helmet (before its visor, past
         grid[k] = g_[:3] + (n_,) + g_[4:]
 # (no lower than 0.12 under the helmet's top: down the skull's back it covered the hair, which the back view shows)
 grid = [g_[:3] + (max(g_[3] - 0.03, z_h - 0.12 - 0.6 * max(0.0, g_[1] - 0.2)),) + g_[4:] for g_ in grid]  # (its tail let down behind)
+OPT = {k[2:].split("=")[0]: k.split("=", 1)[1] for k in sys.argv if k.startswith("--") and "=" in k}
+if "crest-json" in OPT:  # the profile's crest, model frame, for Sculta (athena-cimier.sculta): its top and foot per column
+    import json
+    json.dump({"cols": [(round(g_[1], 4), round(g_[2], 4), round(g_[3], 4)) for g_ in grid], "x_mid": round(x_mid, 4),
+               "wmax": round(WMAX, 4)}, open(OPT["crest-json"], "w"))
 verts, uvs, faces = [], [], []
 idx = {}
 for i, (c, y, zt, zb, rt, rb) in enumerate(grid):
@@ -263,8 +305,29 @@ cb = cm.node_tree.nodes["Principled BSDF"]
 cb.inputs["Metallic"].default_value = 0; cb.inputs["Roughness"].default_value = 1
 ct = cm.node_tree.nodes.new("ShaderNodeTexImage"); ct.image = cimg
 cm.node_tree.links.new(ct.outputs["Color"], cb.inputs["Base Color"])
-cme = bpy.data.meshes.new("cimier"); cme.from_pydata(verts, [], faces)
-cme.uv_layers.new().data.foreach_set("uv", np.array([uvs[i] for f in faces for i in f], np.float32).ravel())
+if "crest-glb" in OPT:  # the crest modelled in Sculta (built in the model's frame): painted by projecting the profile onto it
+    bpy.ops.import_scene.gltf(filepath=OPT["crest-glb"])
+    sob = [ob for ob in bpy.context.selected_objects if ob.type == "MESH"]
+    for ob in sob: ob.select_set(True)
+    bpy.context.view_layer.objects.active = sob[0]
+    if len(sob) > 1: bpy.ops.object.join()
+    sob = bpy.context.view_layer.objects.active; sob.parent = None
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    cme = sob.data; cme.materials.clear(); bpy.data.objects.remove(sob)
+    cv = np.empty(len(cme.vertices) * 3); cme.vertices.foreach_get("co", cv); cv = cv.reshape(-1, 3)
+    print("sculta crest bbox", np.round(cv.min(0), 3), np.round(cv.max(0), 3), flush=True)
+    cv = np.stack([x_mid + cv[:, 2], cv[:, 0], cv[:, 1]], 1)  # (Sculta: X = y, Y = z, Z = x - x_mid)
+    cme.vertices.foreach_set("co", cv.ravel()); cme.update()
+    verts = [tuple(v) for v in cv]
+    li = np.empty(len(cme.loops), int); cme.loops.foreach_get("vertex_index", li)
+    lc = px_nose - (cv[li, 1] - y_nose) / SP
+    lr = pb - cv[li, 2] / SP
+    luv = np.stack([(lc - crop_x0) / (crop_x1 - crop_x0), 1 - (lr - crop_y0) / (crop_y1 - crop_y0)], 1)
+    if not cme.uv_layers: cme.uv_layers.new()
+    cme.uv_layers.active.data.foreach_set("uv", np.clip(luv, 0.002, 0.998).astype(np.float32).ravel())
+else:
+    cme = bpy.data.meshes.new("cimier"); cme.from_pydata(verts, [], faces)
+    cme.uv_layers.new().data.foreach_set("uv", np.array([uvs[i] for f in faces for i in f], np.float32).ravel())
 cme.materials.append(cm)
 for p in cme.polygons: p.use_smooth = True
 cme.validate(); cme.update()
