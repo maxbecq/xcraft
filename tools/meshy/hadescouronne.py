@@ -1,6 +1,7 @@
 """Hadès crown about its band's foot centre: scaled (sx,sy,sz) then moved (dy,dz).
 v13: 0.92 0.92 1.1 0 0 (« un tout petit peu plus étroite et haute »), from the v11 glb.
 v14: 1 1.2 1 0.02 0.06 on v13 (« doit faire tout le tour de la tête »): deeper and set back onto the hood.
+v15: 0.9 1 1 0 0 on v14 (« Réduit un peu sa largeur »).
 Usage: Blender -b --factory-startup -P hadescouronne.py -- in.glb out.glb sx sy sz dy dz"""
 import bpy,sys,numpy as np
 from mathutils import Vector
