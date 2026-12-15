@@ -115,6 +115,10 @@ M_ = __import__("mathutils").Matrix
 Ry = np.array(M_.Rotation(-np.arctan2(want[0], want[2]), 3, "Y"))
 w1 = Ry @ want
 Rs = np.array(M_.Rotation(np.arctan2(w1[1], w1[2]) - np.arctan2(up_[1], up_[2]), 3, "X")) @ Ry
+# and raised 10 degrees at the elbow, near level (the user on v5: « Redresser le poignet qui semble orienté de 10 ou 20
+# degrés vers le bas », « Abaisser l'angle du poignet de 10 degrés »); Gungnir keeps its 12 degrees (« L'orientation
+# de la lance est OK »)
+Rs = np.array(M_.Rotation(np.radians(-10), 3, "X")) @ Rs
 V = V + wgt[:, None] * ((V - ELB) @ Rs.T + ELB - V)
 print("forearm swung", round(float(np.degrees(np.arccos(np.clip(want @ up_, -1, 1)))), 1), "deg", flush=True)
 print("bore after swing", np.round(Rs @ want, 3).tolist(), "forearm", np.round(Rs @ FORE_DIR, 3).tolist(), flush=True)
