@@ -86,6 +86,19 @@ describe('pushes (point 367, Q16)', () => {
     expect(r).toEqual(scene(0, o));
   });
 
+  it.each([0, 1, 2, 3])('two foes set standing one in the other (an unload, an exit) are split apart as before (turn %i)', (q) => {
+    const run = (q: number) => {
+      const w = new World(ground(q), 2);
+      const a = w.spawn('serf', 0, ...turn(20 * FP, 24 * FP, q));
+      const b = w.spawn('serf', 1, ...turn(20 * FP + 100, 24 * FP + 40, q));
+      for (let t = 0; t < 10; t++) w.step([]);
+      return [turn(a.x, a.y, (4 - q) % 4), turn(b.x, b.y, (4 - q) % 4), Math.hypot(a.x - b.x, a.y - b.y) >= a.radius + b.radius - FP / 16];
+    };
+    const r = run(q);
+    expect(r[2]).toBe(true);
+    expect(r).toEqual(run(0));
+  });
+
   it.each([0, 1, 2, 3])('an idle foe in the open is never pushed: the walker goes round it (turn %i)', (q) => {
     const r = scene(q, { walker: 'legionnaire', stand: 'serf', owner: 1, spots: [20] });
     expect(r.moved).toBe(0);

@@ -456,8 +456,8 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // quarter round no longer ending the same).
   // A chase's mark goes with it: set again by chase when it is its plan, kept by follow's replan to the same goal
   // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
-  // Its way round a body chosen afresh too (roundBody).
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall, e.detourAt, e.squeeze, e.round] = [-1, false, 0, 0, 0, 0, 0];
+  // Its way round a body chosen afresh too (roundBody), and the allies it pushed aside as barred stand again (point 367).
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall, e.detourAt, e.squeeze, e.round, e.barredUntil] = [-1, false, 0, 0, 0, 0, 0, 0];
   // Planned again after its steps were refused a while (follow, goNear): its lines kept to where its body may stand.
   // At 10 too: a blocked replan refused its turn sets it back to 10, and the still-replan may come first (Fable review).
   const held = e.blockedTicks >= 10;
@@ -1027,16 +1027,18 @@ const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels &
 /** A god, or a building uprooted to walk (the Orbe plasma, the Yggdrasill): never pushed back by a foe (équilibreur 13/12, point 355). */
 const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');
 
-/** On its way: a goal and a way there (a fight's chase too), not standing at a fight or idle. */
+/** On its way: a goal and a way there (a fight's chase too), not standing at a fight or idle. goNear's last straight step counts as standing: as a walk, 1 unit in 800 on Carrefour never got to its slot (Fable review). */
 const walks = (e: Entity) => !!e.goal && e.path.length > 0;
 /** Goes round an ally standing in its way rather than pushing it (point 367): on the ground, by the way found tile by tile. */
 const roundsAllies = (e: Entity) => walks(e) && !soars(e) && !climbs(e);
 /**
- * `e` not pushed by `m` (point 367, Q16): by a foe, while it stands (and a god or an uprooted building walking by any
- * other walking, point 355); by an ally walking round it, while it stands, unless it bars that ally's way outright.
+ * `e` not pushed by `m` (point 367, Q16): by a foe walking, while it stands; a god or an uprooted building by any other
+ * foe (point 355), but when it walks into one standing. Two foes standing one in the other (set there by an unload or
+ * an exit) split as before (Fable review). By an ally walking round it, while it stands, unless it bars that ally's
+ * way outright.
  */
 const stands = (w: World, e: Entity, m: Entity, foes: boolean) =>
-  foes ? !walks(e) || (massive(e) && !massive(m) && walks(m)) : !walks(e) && roundsAllies(m) && w.tick >= m.barredUntil;
+  foes ? (walks(m) && !walks(e)) || (massive(e) && !massive(m) && !(walks(e) && !walks(m))) : !walks(e) && roundsAllies(m) && w.tick >= m.barredUntil;
 
 export function pushApart(this: World, a: Entity, b: Entity): void {
   let dx = b.x - a.x;
@@ -1172,11 +1174,11 @@ export function detour(this: World, e: Entity, body: Entity): boolean {
   const own = startTiles(g, e);
   const tiles: number[] = [];
   // With the others not pushed by it beside that one (two or three held across a narrow way, point 367): a way between
-  // them is none.
+  // them is none. Not one its goal lies against, nor one out of the pushes (gathering, fallen, stranded): Fable review.
   const near = body.radius + 2 * FP + e.radius;
   const bodies = [body];
   for (const u of this.entities.values())
-    if (u !== body && u !== e && u.def.kind === 'unit' && u.hp > 0 && !u.inside && !soars(u) && dist(u.x, u.y, body.x, body.y) <= near + u.radius && (fixedInPlace(u) || stands(this, u, e, this.hostile(u.owner, e.owner)))) bodies.push(u);
+    if (u !== body && u !== e && u.def.kind === 'unit' && u.hp > 0 && !u.inside && !soars(u) && u.order?.kind !== 'gather' && !this.fallen.has(u.id) && !this.stranded.has(u.id) && dist(u.x, u.y, body.x, body.y) <= near + u.radius && dist(e.goal!.x, e.goal!.y, u.x, u.y) > u.radius + e.radius && (fixedInPlace(u) || stands(this, u, e, this.hostile(u.owner, e.owner)))) bodies.push(u);
   for (const b of bodies) {
     const reach = b.radius + e.radius;
     for (let ty = tileOf(b.y - reach); ty <= tileOf(b.y + reach); ty++)
