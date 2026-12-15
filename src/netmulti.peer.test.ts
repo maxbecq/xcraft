@@ -20,7 +20,7 @@ vi.mock('peerjs', () => {
     send(m: unknown) {
       const o = this.other;
       const copy = JSON.parse(JSON.stringify(m));
-      setTimeout(() => o.open && o.emit('data', copy), 1);
+      setTimeout(() => o.open && o.emit('data', copy), net.lag);
     }
     close() {
       if (this.dataChannel.readyState === 'closed') return;
@@ -31,8 +31,12 @@ vi.mock('peerjs', () => {
     }
   }
   const all = new Map<string, Peer>();
-  /** How long a call takes to open (ms); `hidden`: peers the introduction server does not find for now. */
-  const net = { delay: 2, hidden: new Set<string>() };
+  /**
+   * How long a call takes to open (ms); `hidden`: peers the introduction server does not find for now; `lag`: how long
+   * a message takes on a channel; `leaves`: the server passes on a page's LEAVE at once (PeerJS closes the channel then,
+   * whatever is still on its way), as it may outrun a relayed channel.
+   */
+  const net = { delay: 2, hidden: new Set<string>(), lag: 1, leaves: false };
   class Peer extends Emitter {
     open = false;
     disconnected = false;
@@ -76,6 +80,12 @@ vi.mock('peerjs', () => {
       return a;
     }
     reconnect() {}
+    readonly socket = {
+      send: (m: { type?: string; dst?: string }) => {
+        if (!net.leaves || m.type !== 'LEAVE') return;
+        for (const c of all.get(m.dst ?? '')?.conns ?? []) if (c.peer === this.id) c.close();
+      },
+    };
     /** The page killed: nothing more from it, not even its channels' closing; the server no longer knows it. */
     vanish() {
       this.destroyed = true;
@@ -93,7 +103,7 @@ vi.mock('peerjs', () => {
 
 const { connectGroup, newKey, openGroupLobby } = await import('./netmulti');
 const { connect } = await import('./net');
-const mock = (await import('peerjs')) as unknown as { default: new (id?: string) => { on: (e: string, f: (...a: unknown[]) => void) => void; destroy: () => void }; net: { delay: number; hidden: Set<string> }; all: Map<string, { id: string; conns: { close: () => void }[]; vanish: () => void }> };
+const mock = (await import('peerjs')) as unknown as { default: new (id?: string) => { on: (e: string, f: (...a: unknown[]) => void) => void; destroy: () => void }; net: { delay: number; hidden: Set<string>; lag: number; leaves: boolean }; all: Map<string, { id: string; conns: { close: () => void }[]; vanish: () => void }> };
 /** Kills, without a word, every page but those named (as a tab killed: no goodbye, no closing seen by the others). */
 function killOthers(...keep: string[]): void {
   for (const [id, p] of [...mock.all]) if (!keep.includes(id)) p.vanish();
@@ -113,7 +123,10 @@ describe('group game connections', () => {
   afterEach(() => {
     vi.useRealTimers();
     mock.net.delay = 2;
+    mock.net.lag = 1;
+    mock.net.leaves = false;
     mock.net.hidden.clear();
+    vi.unstubAllGlobals();
   });
 
   it('a page squatting the code never gets the seat’s key, nor any proof made with it, nor is taken for the host', async () => {
@@ -337,6 +350,52 @@ describe('group game connections', () => {
     await run(100);
     expect(guest.lock.claimed).toBe(true);
     await run(5000);
+  });
+
+  it('a waiting room on a page without Web Crypto (served over http, an old browser) says why at once, and opens nothing', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a });
+    const seen: string[] = [];
+    const before = mock.all.size;
+    const lobby = openGroupLobby('CDEFG8', true, { status: (s, d) => seen.push(`${s}:${d}`), message: () => {} });
+    await run(100);
+    expect(seen).toEqual(['error:Ce navigateur (ou cette adresse non sécurisée) ne permet pas le jeu à plusieurs.']);
+    expect(mock.all.size).toBe(before);
+    expect(await lobby.print).toBe('');
+    lobby.close();
+  });
+
+  it('duel: a page flooding the host before its hello has its channel closed, the host still waiting for its guest', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'VWXYZ9', (s) => seen.push(s));
+    await run(100);
+    const flood = new mock.default() as unknown as { connect: (id: string) => { open: boolean; on: (e: string, f: () => void) => void; send: (m: unknown) => void } };
+    await run(100);
+    const c = flood.connect('xcraft-game-VWXYZ9');
+    let closed = false;
+    c.on('close', () => (closed = true));
+    await run(100);
+    for (let i = 0; i < 450; i++) c.send({ p: i, a: 0 });
+    await run(100);
+    expect(closed).toBe(true);
+    expect(seen).not.toContain('connected');
+    host.leave();
+  });
+
+  it('duel: the answer to a forfeit claim is read before the LEAVE that follows it closes the channel (Fable 03/12, review 6)', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'TVWXY8', () => {});
+    const guest = connect(1, 'TVWXY8', (s) => seen.push(s));
+    await run(2000);
+    // A relayed channel: its messages slower than the introduction server's word.
+    mock.net.lag = 150;
+    mock.net.leaves = true;
+    guest.leave(true);
+    await run(300);
+    expect(host.lock.claimed).toBe(true);
+    host.leave(true); // already told the guest left: answers, then goes
+    await run(5000);
+    expect(guest.lock.claimed).toBe(true);
+    expect(seen).toContain('left');
   });
 
   it('duel rematch: a host that gave up (its word lost) and is still there keeps the guest where it is', async () => {
