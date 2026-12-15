@@ -9,8 +9,12 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
 // footprint: the widest side, in tiles; yaw: degrees about +Y to bring the façade to +Z.
 const MODELS = {
-  // The Portail redone 10/12 from its board C (« Monolithe fendu »), its Miniportail (`ext_miniportail`) floating over its pad
+  // The Portail redone 10/12 from its board C (« Monolithe fendu »); alone on its 3 tiles since 14/12, its pad and extensions gone to modules
   portail: { footprint: 2.76, file: 'portailc' }, // as the Meshy one it replaces (size 3)
+  // Its extensions as modules on the 3×3 grid (14/12): each on its own 2×2 socle, at the Portail's scale (tools/blender/isdaris/portail_modules.py)
+  modminiportail: { footprint: 1.84 },
+  modcuvegenetique: { footprint: 1.84 },
+  modlaboratoire: { footprint: 1.84 },
   trone: { footprint: 3.9, yaw: -45 }, // modelled turned 45° for its board's three-quarter view; size 4
   obelisque: { footprint: 4.7 }, // its own terrace now, as wide as the plaza it stood on (size 4)
   orbe: { footprint: 1.6 }, // the Orbe plasma, a unit now (orbemob, drawn with orbe's model); 2.0 high, the old one 1.73
