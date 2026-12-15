@@ -101,7 +101,7 @@ for r in range(ROWS + 1):
         zt = ZT - DROP * X * X
         z = zt + (ZH - zt) * v
         fold = math.cos(2 * math.pi * FOLDS * u) * (0.018 + 0.09 * v ** 1.1) * (1 - 0.7 * X * X)  # (full at its sides they folded its edge back in)
-        y = clear + 0.05 + 0.08 * v - 0.06 * X * X * (0.35 + 0.65 * v) + fold
+        y = clear + 0.05 + 0.22 * v ** 1.2 - 0.06 * X * X * (0.35 + 0.65 * v) - 0.34 * X ** 4 * v ** 1.3 + fold  # full as the sheet's, its edges wrapping round low down, clear of the robe
         near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
         if near is not None: y = max(y, near + 0.06)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
         grid[r, c] = (x, y, z)
@@ -269,7 +269,7 @@ lining = opt("doublure")
 lin = np.array([float(t) for t in lining.split(",")]) if lining else None
 # the lining: its own colour, or the outside's blue a little darker, its folds' shading kept
 fold_l = 0.75 + 0.25 * np.cos(2 * np.pi * FOLDS * (np.arange(BAND - LIN) + 0.5) / (BAND - LIN))[:, None]
-B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else np.array([0.07, 0.006, 0.01])) * fold_l[..., None]
+B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else np.array([0.2, 0.012, 0.02])) * fold_l[..., None]
 # the clasps' gold: bright in its middle, a dark ring, a lit rim
 cy, cx = np.mgrid[0:64, 0:64]; rr = np.hypot(cx - 32, cy - 32) / 28
 gold = np.array([0.95, 0.74, 0.28]) * (1.05 - 0.45 * np.clip(rr, 0, 1))[..., None]
