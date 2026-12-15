@@ -1,5 +1,5 @@
 # Pyramide (extension 7 de l'Orbe), d'après xcraft-revues/isdaris/nuit-1312/v3/pyramide.png : socle carré 2,4 sur la grille,
-# pyramide lisse à pans plats, pointe lumineuse à part (fx_pointe, lueur qui oscille en jeu), double trait cyan peint, filet bleu entre les deux, arêtes chanfreinées.
+# pyramide lisse à pans plats, pointe lumineuse à part (fx_pointe, lueur qui oscille en jeu), filet bleu et trait cyan peint (le trait intérieur retiré, annotation du 15/12 : « simplifier le motif »), arêtes chanfreinées.
 units("m")
 socle = box(2.4,2.4,0.26,z0=0) | bevel(all,0.025,segs=2) | mat("marbre",color=(0.86,0.86,0.85))
 dalle = box(2.3,2.3,0.04,z0=0.26) | bevel(top_rim,0.012) | mat("marbre",color=(0.86,0.86,0.85))
@@ -10,10 +10,6 @@ def mb(a,w,z,h) = extrude2d([(-a-w/2,-a-w/2),(a+w/2,-a-w/2),(a-w/2,-a+w/2),(-a+w
 def mh(a,w,z,h) = extrude2d([(-a+w/2,a-w/2),(a-w/2,a-w/2),(a+w/2,a+w/2),(-a-w/2,a+w/2)],z,z+h)
 def mg(a,w,z,h) = extrude2d([(-a-w/2,-a-w/2),(-a+w/2,-a+w/2),(-a+w/2,a-w/2),(-a-w/2,a+w/2)],z,z+h)
 def md(a,w,z,h) = extrude2d([(a+w/2,-a-w/2),(a+w/2,a+w/2),(a-w/2,a-w/2),(a-w/2,-a+w/2)],z,z+h)
-t1 = mb(1.0,0.1,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
-t2 = mh(1.0,0.1,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
-t3 = mg(1.0,0.1,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
-t4 = md(1.0,0.1,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
 t5 = mb(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
 t6 = mh(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))
 t7 = mg(1.12,0.05,0.3,0.004) | mat("trait",color=(0.4,0.85,1))

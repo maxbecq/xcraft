@@ -17,18 +17,19 @@ T = lambda f: os.path.join(isd, "textures", f)
 
 
 def textures_trait():
-    """Profil d'un trait peint, en travers de la bande (u) : marbre au bord, halo cyan doux, cœur cyan clair net au milieu."""
+    """Profil d'un trait peint, en travers de la bande (u) : halo cyan doux, cœur cyan net, fil clair au milieu ; bords transparents
+    (alpha) : le marbre et son halo peint passent dessous, sans liseré gris (annotations du 15/12 : « bandes sombres » autour des traits)."""
     W, H = 256, 8
     u = (np.arange(W) + 0.5) / W - 0.5
     halo = np.exp(-(u / 0.2) ** 2); coeur = np.clip(1 - np.abs(u) / 0.2, 0, 1) ** 0.4; fil = np.clip(1 - np.abs(u) / 0.035, 0, 1)
-    marbre, cyan, blanc = np.array((0.80, 0.80, 0.80)), np.array((0.05, 0.62, 0.95)), np.array((0.80, 0.97, 1.0))
-    col = marbre * (1 - 0.8 * halo[:, None]) + cyan * 0.8 * halo[:, None]
-    col = col * (1 - coeur[:, None]) + cyan * coeur[:, None]
+    clair, cyan, blanc = np.array((0.5, 0.86, 1.0)), np.array((0.05, 0.62, 0.95)), np.array((0.80, 0.97, 1.0))
+    col = clair * (1 - coeur[:, None]) + cyan * coeur[:, None]
     col = col * (1 - fil[:, None]) + blanc * fil[:, None]
     lum = cyan * (0.5 * halo[:, None] + 0.6 * coeur[:, None]) + blanc * 0.5 * fil[:, None]
-    for f, a in (("trait-peint.png", col), ("trait-lueur.png", lum)):
-        i = bpy.data.images.new(f, W, H, alpha=False)
-        px = np.dstack([np.tile(np.clip(a, 0, 1)[None], (H, 1, 1)), np.ones((H, W))]).astype(np.float32)
+    alpha = np.clip(halo / 0.37, 0, 1) ** 1.5
+    for f, a, al in (("trait-peint.png", col, alpha), ("trait-lueur.png", lum, np.ones(W))):
+        i = bpy.data.images.new(f, W, H, alpha=True)
+        px = np.dstack([np.tile(np.clip(a, 0, 1)[None], (H, 1, 1)), np.tile(al[None], (H, 1))]).astype(np.float32)
         i.pixels.foreach_set(px.ravel()); i.filepath_raw = T(f); i.file_format = "PNG"; i.save()
 
 
@@ -36,9 +37,13 @@ def trait_mat():
     def b(nt):
         n, L = nt.nodes, nt.links; p = n["Principled BSDF"]; p.inputs["Roughness"].default_value = 0.75; p.inputs["Specular IOR Level"].default_value = 0.0
         t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(T("trait-peint.png")); L.new(t.outputs["Color"], p.inputs["Base Color"])
+        L.new(t.outputs["Alpha"], p.inputs["Alpha"])
         e = n.new("ShaderNodeTexImage"); e.image = bpy.data.images.load(T("trait-lueur.png")); L.new(e.outputs["Color"], p.inputs["Emission Color"])
         p.inputs["Emission Strength"].default_value = 1.5
-    return kit._mat("trait", b)
+    m = kit._mat("trait", b)
+    if hasattr(m, "surface_render_method"): m.surface_render_method = "BLENDED"
+    else: m.blend_method = "BLEND"
+    return m
 
 
 def trait_uv(o):
@@ -282,6 +287,7 @@ cibles = [o for o in meshes if o.data.materials and o.data.materials[0] in (M, M
 PIECE = os.path.basename(src)
 HALO = 0.3 if ("observateur" in PIECE or "voyageur" in PIECE) else 1.0      # moins de halo autour des traits cyan (retours du 14/12)
 if "pyramide" in PIECE or "porte" in PIECE: HALO = 0.45   # « moins de halo » (annotations du 14/12 au soir)
+if "observatoire" in PIECE: HALO = 0.45   # « halo trop fort » (annotation du 15/12)
 halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)], force=HALO, force_trait=0.3 if "relais" in PIECE else 1.0)   # Relais : traits verticaux à peine auréolés (retour du 14/12)
 for o in meshes:
     if "lisse" in o.name: continue
