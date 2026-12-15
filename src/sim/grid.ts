@@ -509,28 +509,50 @@ export class Grid {
 
   /** The start tile the last findPathFrom's path leaves from (one of its `starts`); -1 once a caller lends a path. */
   pathStart = 0;
+  /** Whether the last findPathFrom got to a goal, in the goal point's half of a pinched tile (false: as near as it went). */
+  pathReached = false;
+
+  /**
+   * The search nodes of tile `s` for point `p` (findPathFrom): itself, or for a pinched tile the half `p` lies in (n
+   * more for the second), both on the line between, with no point, a point off the tile, or for a climber.
+   */
+  halvesOf(s: number, p?: readonly [number, number], climb = false): number[] {
+    const n = this.width * this.height;
+    if (!this.anyPinch || climb || !this.pinch[s]) return [s];
+    if (!p || this.pinch[s] === 3) return [s, s + n];
+    const [rx, ry] = [p[0] - (s % this.width) * FP, p[1] - Math.floor(s / this.width) * FP];
+    if (rx < 0 || ry < 0 || rx > FP || ry > FP) return [s, s + n];
+    const v = this.pinch[s] === 1 ? rx + ry - FP : rx - ry;
+    return v < 0 ? [s] : v > 0 ? [s + n] : [s, s + n];
+  }
 
   /**
    * findPath from any of `starts` (all at cost 0) to the first of `goals` reached, or toward the nearest of them: the
    * two or four tiles a point on a tile's edge or corner touches, searched at once (point 122a). The way from
    * (ox, oy) to (tx, ty), in half tiles, settles equal costs; the start it leaves from is then `pathStart`.
    */
-  findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false, at?: readonly [number, number]): number[] {
+  findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false, at?: readonly [number, number], to?: readonly [number, number]): number[] {
     const w = this.width;
     if (!starts.length) return [];
-    for (const s of starts)
-      if (goals.includes(s)) {
-        this.pathStart = s;
-        return [];
-      }
     // Buffers kept between searches: a tile's cost counts only if it was set in this search (stamp).
     const n = w * this.height;
+    // Most maps have a few pinched tiles, some none: their checks skipped then, and for a climber.
+    const pinched = this.anyPinch && !climb;
+    const pinch = this.pinch;
+    const halvesAt = (s: number, p?: readonly [number, number]) => this.halvesOf(s, p, climb);
+    // The goal's own half of a pinched tile it lies in (`to`): the other half is another place, its way round long
+    // perhaps, never there already (point 148: a Serf sent across a tile two plateaux pinch gave up a tile short).
+    const ends = new Set(goals.flatMap((t) => halvesAt(t, to)));
+    for (const s of starts)
+      if (halvesAt(s, at).some((v) => ends.has(v))) {
+        [this.pathStart, this.pathReached] = [s, true];
+        return [];
+      }
     // A node a tile, or its second half for a pinched one (n more): the half it was come into by (see pinch).
     if (this.cost.length !== 2 * n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n)];
     const run = ++this.search;
-    const { cost: g, from, seen, done, pinch } = this;
-    // Most maps have a few pinched tiles, some none: their checks skipped then, and for a climber.
-    const pinched = this.anyPinch && !climb;
+    this.pathReached = false;
+    const { cost: g, from, seen, done } = this;
     const heap = this.heap;
     heap.clear();
     const { blocked } = this;
@@ -563,15 +585,8 @@ export class Grid {
     let best = -1;
     let bestH = 0;
     // A pinched start from the half the body stands in (`at`), both when it is on the line between or not given.
-    const halves = (s: number): number[] => {
-      if (!pinched || !pinch[s]) return [s];
-      if (!at || pinch[s] === 3) return [s, s + n];
-      const [rx, ry] = [at[0] - (s % w) * FP, at[1] - Math.floor(s / w) * FP];
-      const v = pinch[s] === 1 ? rx + ry - FP : rx - ry;
-      return v < 0 ? [s] : v > 0 ? [s + n] : [s, s + n];
-    };
     for (const s of starts)
-      for (const v of halves(s)) {
+      for (const v of halvesAt(s, at)) {
         g[v] = 0;
         seen[v] = run;
         from[v] = -1;
@@ -587,7 +602,11 @@ export class Grid {
         bestH = hc;
       }
       const ct = cur >= n ? cur - n : cur;
-      if (hc === 0 && goals.includes(ct)) break;
+      if (hc === 0 && ends.has(cur)) {
+        // The goal's half, the other half of the start's tile perhaps (as near by tiles, found first).
+        [best, this.pathReached] = [cur, true];
+        break;
+      }
       const cx = ct % w;
       const cy = Math.floor(ct / w);
       const open = steps[ct];

@@ -126,6 +126,10 @@ export function parseReplay(text: string): Replay | string {
 //     Of a queue only what is being made counts in the supply, the next waiting for room to start (point 361).
 //     Units on a ramp are seen from the ground below it, all but those on its top tile (point 359).
 // 32: blasts mirrored across the victim's home axis tie, whichever side they come from (point 363).
+//     a walker round a fixed body by the side the ground leaves room on, squeezing by where neither does, its count of
+// ticks held there started afresh out of the pushes; a god's troops out on its own plateau (point 189 a). Along an
+// attack-move, a foe lost from view with no straight way to it is left be a while, and a second given up so walks it on
+// calm (point 364). A goal in the other half of a tile two plateaux pinch is sought there, by the way round (point 148).
 export const REPLAY_RULES = 32;
 
 /** This build's version, written into the replays it saves. */
