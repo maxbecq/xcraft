@@ -288,10 +288,6 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The Titan as a hoplite (piste A, the user 08/12): Meshy's rig posed and animated in Blender (rest, walk, an overhand
   // spear thrust, a fall backwards), his crested helmet, spear and shield bound to its bones; 2.4 drawn with LOOK_SCALE.
   titan: { height: 1.78 },
-  // Odin E2 (the user 09/12: rest and walk grip v9, short strike v12): Meshy's rig posed and animated in Blender, Gungnir
-  // on a bone of its own (tools/blender/dieux/odin_rig.py): upright in his right fist, turned point down to strike the
-  // ground before him. 4.0 with the spear (his helmet at about 3.45, as the old model's).
-  odin: { height: 4.0 },
   // Seth v1 (the user 09/12): rigged and animated by Meshy (rest, walk, a one-handed blow brought down to the ground
   // before him), his texture 2048 px as before; his forked sceptre off his mesh, cut from the old static model (04/12),
   // on a bone of its own keyed on his right fist, the fork down (tools/meshy/sethrigpack.py). 3.23 high as the old one.
@@ -403,6 +399,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // anthracite (tools/meshy/thorarmure.py; xcraft-revues/dieux/thor/tenues-1012/roi-armure), the robe in its light
   // paint kept as thor-clair.glb (?alt=clair)
   'thor',
+  // Odin E2 of 15/12 as Thor: Meshy t2.5 from the E2 face view, painted matte to the board (tools/meshy/odinarmure.py),
+  // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
+  // (tools/meshy/odincape.py --echelle=0.853; xcraft-revues/dieux/odin-3d-1512), rigged in game (godrig.ts RIGS.odin)
+  'odin',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -554,6 +554,20 @@ function flatBand(m: MeshStandardMaterial): void {
         #include <opaque_fragment>`);
   };
 }
+/**
+ * The team colour on a cape alone, in the atlas's band below its painted body (from `band` of its height down: Odin of
+ * 15/12, tools/meshy/odincape.py): his navy tunic passed teamSkin's blue test and turned bright team blue in game.
+ */
+function capeTeam(m: MeshStandardMaterial, band: number): void {
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}capeteam`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));', `$&
+        teamMask *= step(${band.toFixed(4)}, vMapUv.y);`);
+  };
+}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
@@ -565,7 +579,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -2593,6 +2607,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
+            if (type === 'odin' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => capeTeam(m, 2040 / 2560));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
               // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
               o.geometry.computeBoundingBox();

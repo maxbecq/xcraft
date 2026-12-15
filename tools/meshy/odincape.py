@@ -18,7 +18,7 @@ Runs on the game's model (thornouveau.py's output); the result goes to public/mo
 Two gold clasps hold it at the shoulders; its inside a lining of its own (`--doublure=r,g,b`, the outside's blue if
 none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width along the cape from the collar to the
 hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
-Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
+Usage: Blender -b --factory-startup -P odincape.py -- in.glb out.glb [--haut=neck] [--echelle=k]
 [--doublure=0.7,0.5,0.15] [--dos=0.4] [--haut=2.95] [--taille=4.0]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -371,6 +371,13 @@ me.attributes["_ROBE"].data.foreach_set("value", robe)
 if "_HAIR" in me.attributes: me.attributes.remove(me.attributes["_HAIR"])  # (its work done: the game reads no such mark)
 print("cape vertices", int(mark.sum()), "of", len(mark), "hem", ZH, flush=True)
 
+# at the game's size (`--echelle=k`, about the feet): the old Odin's, Gungnir's point at 4.0
+k_ = float(opt("echelle") or 1)
+if k_ != 1:
+    for o in bpy.context.scene.objects:
+        if o.parent is None: o.scale *= k_; o.location *= k_
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
                           export_apply=True, export_attributes=True)

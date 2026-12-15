@@ -224,7 +224,13 @@ export const RIGS: Record<string, RigSpec> = {
     // the free arm in against the body, its hand let down, its elbow bending through the walk (no stiff stick, 10/12)
     hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, heavy: true, flutter: true, skirt: true },
-  odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
+  // Odin E2 of 15/12 (the user: « Odin validé »), made as Thor (tools/meshy/odinarmure.py, odincape.py --echelle=0.853):
+  // 3.41 high, Gungnir's point at 3.96; shoulders at 2.5, arms beyond |x| 0.43; Gungnir a part of its own, whole on arm 1
+  // (his right hand, -x), through the fist at (-0.81, 1.85, 0.45), the forearm forward and down from the elbow at
+  // (-0.66, 2.03, -0.03), its foot off the ground; the left arm hanging free. Skirt hem at 1.05, knees at 0.55; his
+  // cloth cape on its chain (flutter).
+  odin: { kind: 'walk', hip: 1.05, top: 3.41, blend: 0.25, swing: 0.3, arms: [0.43, 2.5, 3.0], armZ: -0.08, armSwing: 0.15, freeSwing: 0.5, props: { lance: 1 }, grip: [-0.806, 1.846, 0.452], grasp: [-0.657, 2.03, -0.03],
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, plant: true, reach: 0.6, knee: 0.55, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
