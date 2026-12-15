@@ -151,8 +151,9 @@ describe('a goal no way reaches, searched once for the region (night review 01/1
     // replan once the region went unused for two seconds (LENT). A block as tight as it would gather into keeps its
     // formation (magic box, 05/12): its slots spread over the plateau, 3 short of 51 searches (2 of 61 in a block).
     expect(short).toBeLessThanOrEqual(gap === 1 ? 3 : 2);
-    // 51 searches in formation, 89 spread out (from further, over 40 tiles by 20).
-    expect(all).toBeLessThan(gap === 1 ? 80 : 100);
+    // 51 searches in formation, 89 spread out (from further, over 40 tiles by 20). 82 and 107 since point 367: the
+    // first there stand, those after go round them, and one held a second plans again (the worst tick unchanged).
+    expect(all).toBeLessThan(gap === 1 ? 90 : 115);
     expect(u.filter((e) => e.order).length).toBe(0);
     // At the plateau's foot: within 8.1 tiles in formation, each sent to its own slot over the plateau (3.7 in a block
     // round its middle).

@@ -6,8 +6,8 @@
  * solid gold ring (PlaceGrid.zone). One ghost, rebuilt only when the type changes; nothing here touches the simulation.
  */
 import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, NormalBlending, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
-import { type BuildingDef, DEFS, LOOK_SCALE, MODULES } from '../data';
-import { haloShape, model, teamMaterials } from './models';
+import { type BuildingDef, DEFS, LOOK_SCALE, LOOKS, MODULES } from '../data';
+import { free, haloShape, hasModel, model, SHARED, teamMaterials } from './models';
 
 const OK = new Color(0x55ff66);
 const NO = new Color(0xff4444);
@@ -112,10 +112,14 @@ void main() {
 
 export class PlaceGhost {
   private type: string | null = null;
+  /** Which of its models (itself, then its modules) were in when it was built: rebuilt as each comes in. */
+  private loaded = '';
   private shape: Group | null = null;
   /** The ghost's modules, by type, and whether each is drawn as shut. */
   private mods = new Map<string, { g: Group; shut: boolean }>();
   private shell: ShaderMaterial = halo;
+  /** The model's own materials, swapped out for the ghost's: freed with it. */
+  private own: Material[] = [];
   private readonly disc = new Mesh(new RingGeometry(0, 1, 96, 1).rotateX(-Math.PI / 2), sight);
 
   constructor(private readonly scene: Scene) {
@@ -130,7 +134,12 @@ export class PlaceGhost {
   show(type: string, x: number, y: number, z: number, ok: boolean, now: number, shut: ReadonlySet<string> = new Set()): void {
     const def = DEFS[type] as BuildingDef;
     const isZ = def.faction === 'z';
-    if (type !== this.type) this.build(type, isZ ? zHalo : halo);
+    // Built again once a model it was drawn without (a placeholder) comes in.
+    const loaded = [type, ...(MODULES[type] ?? []).map(([, m]) => m)].map((t) => +(hasModel(t) || (!!LOOKS[t] && hasModel(LOOKS[t])))).join('');
+    if (type !== this.type || loaded !== this.loaded) {
+      this.loaded = loaded;
+      this.build(type, isZ ? zHalo : halo);
+    }
     const g = this.shape!;
     g.visible = true;
     g.position.set(x, y, z);
@@ -162,7 +171,13 @@ export class PlaceGhost {
 
   /** The model of `type` again, its materials swapped for the ghost's, its halo shells added; the old one dropped. */
   private build(type: string, shellMaterial: ShaderMaterial): void {
-    this.shape?.removeFromParent(); // its geometries are the shared templates': nothing to free, the materials are shared
+    if (this.shape) {
+      this.shape.removeFromParent();
+      // Its own geometries (a module's marble link, a placeholder) and their halo shells, kept by haloShape as shared.
+      this.shape.traverse((o) => o.userData.shell && !SHARED.has((o.parent as Mesh).geometry) && (o as Mesh).geometry.dispose());
+      free(this.shape, this.own);
+    }
+    this.own = [];
     this.type = type;
     this.shell = shellMaterial;
     this.mods.clear();
@@ -186,6 +201,7 @@ export class PlaceGhost {
       // Its lights, sprites and sparks stay out: the ghost is its shape alone.
       if ((o as { isLight?: boolean; isSprite?: boolean; isPoints?: boolean }).isLight || (o as { isSprite?: boolean }).isSprite || (o as { isPoints?: boolean }).isPoints) o.visible = false;
       if (!m.isMesh) return;
+      this.own.push(...[m.material].flat());
       m.material = body as Material;
       m.castShadow = m.receiveShadow = false;
       m.renderOrder = 3;

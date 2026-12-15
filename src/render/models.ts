@@ -288,10 +288,6 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The Titan as a hoplite (piste A, the user 08/12): Meshy's rig posed and animated in Blender (rest, walk, an overhand
   // spear thrust, a fall backwards), his crested helmet, spear and shield bound to its bones; 2.4 drawn with LOOK_SCALE.
   titan: { height: 1.78 },
-  // Odin E2 (the user 09/12: rest and walk grip v9, short strike v12): Meshy's rig posed and animated in Blender, Gungnir
-  // on a bone of its own (tools/blender/dieux/odin_rig.py): upright in his right fist, turned point down to strike the
-  // ground before him. 4.0 with the spear (his helmet at about 3.45, as the old model's).
-  odin: { height: 4.0 },
   // Seth v1 (the user 09/12): rigged and animated by Meshy (rest, walk, a one-handed blow brought down to the ground
   // before him), his texture 2048 px as before; his forked sceptre off his mesh, cut from the old static model (04/12),
   // on a bone of its own keyed on his right fist, the fork down (tools/meshy/sethrigpack.py). 3.23 high as the old one.
@@ -403,6 +399,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // anthracite (tools/meshy/thorarmure.py; xcraft-revues/dieux/thor/tenues-1012/roi-armure), the robe in its light
   // paint kept as thor-clair.glb (?alt=clair)
   'thor',
+  // Odin E2 of 15/12 as Thor: Meshy t2.5 from the E2 face view, painted matte to the board (tools/meshy/odinarmure.py),
+  // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
+  // (tools/meshy/odincape.py --echelle=0.853; xcraft-revues/dieux/odin-3d-1512), rigged in game (godrig.ts RIGS.odin)
+  'odin',
   // Hadès « fiche v3 » (validated 14/12, programme 3D des dieux 15/12), méthode Thor: Meshy t2.5 from the face view
   // without cape, crown or bident (xcraft-revues/dieux/hades/3d-1512), 2.95 to the hood, painted to the sheet
   // (tools/meshy/hadesprep.py); his crown and bident made apart in Blender (hadesprops.py), his crimson cloth cape
@@ -559,6 +559,20 @@ function flatBand(m: MeshStandardMaterial): void {
         #include <opaque_fragment>`);
   };
 }
+/**
+ * The team colour on a cape alone, in the atlas's band below its painted body (from `band` of its height down: Odin of
+ * 15/12, tools/meshy/odincape.py): his navy tunic passed teamSkin's blue test and turned bright team blue in game.
+ */
+function capeTeam(m: MeshStandardMaterial, band: number): void {
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}capeteam`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));', `$&
+        teamMask *= step(${band.toFixed(4)}, vMapUv.y);`);
+  };
+}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
@@ -570,7 +584,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -2612,6 +2626,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
+            if (type === 'odin' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => capeTeam(m, 2040 / 2560));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
               // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
               o.geometry.computeBoundingBox();
@@ -2790,12 +2805,30 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
         if (leaves) gltf.scene.add(leaves);
+        if (type === 'puits') flatten(gltf.scene);
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
         // keep the placeholder
       }
     })(), todo.length, type)),
   );
+}
+
+/**
+ * A static model's meshes straight under its root, each placed as its nodes placed it: the empty nodes the file wraps
+ * them in were walked each frame on each copy (a well's one, 24 wells on a map; backlog 152). For a model nothing
+ * looks into by name and whose nodes are plain moves, turns and sizes (no shear to lose).
+ */
+function flatten(root: Object3D): void {
+  root.updateMatrixWorld(true);
+  const into = root.matrixWorld.clone().invert();
+  const meshes: Mesh[] = [];
+  root.traverse((o) => o instanceof Mesh && meshes.push(o));
+  for (const m of meshes) {
+    m.matrix.multiplyMatrices(into, m.matrixWorld).decompose(m.position, m.quaternion, m.scale);
+    root.add(m);
+  }
+  root.remove(...root.children.filter((o) => !(o instanceof Mesh)));
 }
 
 const inCargo = (o: Object3D | null): boolean => !!o && (/^cargo/.test(o.name) || inCargo(o.parent));
@@ -3922,9 +3955,12 @@ const SEATS = new Map<string, Matrix4>();
 export function moduleSeat(type: string): Matrix4 {
   const known = SEATS.get(type);
   if (known) return known;
-  const seat = model(type, teamMaterials[0]).getObjectByName('grid_seat');
+  const g = model(type, teamMaterials[0]);
+  const seat = g.getObjectByName('grid_seat');
   seat?.updateMatrix();
   const m = seat ? seat.matrix.clone() : new Matrix4();
+  free(g); // only measured: its own link and placeholder parts go
+  // Kept once its own model is in, measured on it; until then (or if its load is given up) the placeholder's, asked again.
   if (templates.has(type)) SEATS.set(type, m);
   return m;
 }
@@ -3937,6 +3973,7 @@ export function moduleLink(type: string): Object3D | null {
   g.updateMatrixWorld(true);
   link.matrixWorld.decompose(link.position, link.quaternion, link.scale);
   link.removeFromParent();
+  free(g); // the rest only measured: its placeholder parts go
   return link;
 }
 /**

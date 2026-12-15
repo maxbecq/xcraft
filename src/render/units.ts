@@ -271,7 +271,7 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
  * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -991,6 +991,7 @@ export class EntityRenderer {
   clear(): void {
     for (const v of this.views.values()) {
       this.scene.remove(v.root);
+      if (!v.ring.parent) v.root.add(v.ring); // its geometries freed with the rest
       const own: Object3D[] = [];
       v.root.traverse((o) => void (o.userData.ownMaterials && own.push(o)));
       own.forEach((o) => free(o));
@@ -2279,7 +2280,26 @@ export class EntityRenderer {
     };
   }
 
+  /**
+   * Shows or hides a view's selection ring. Hidden, it is taken off its view: four nodes fewer for three.js to walk
+   * each frame on each of hundreds of views, most of them never selected (backlog 152). Kept on (keepRings) while the
+   * warm-up compiles the scene's programs, as it did when they stayed.
+   */
+  private showRing(v: View, on: boolean): void {
+    v.ring.visible = on;
+    if (on || this.ringsKept) {
+      if (v.ring.parent !== v.root) v.root.add(v.ring);
+    } else v.ring.removeFromParent();
+  }
+  private ringsKept = false;
+  /** The warm-up's (render/prewarm.ts): every ring on its view, hidden ones too, for its compiles; then off again. */
+  keepRings(on: boolean): void {
+    this.ringsKept = on;
+    for (const v of this.views.values()) this.showRing(v, v.ring.visible);
+  }
+
   private release(v: View): void {
+    if (!v.ring.parent) v.root.add(v.ring); // freed with it
     this.unwreck(v);
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);
@@ -2899,7 +2919,7 @@ export class EntityRenderer {
         // (a Golem of its side just made beside it, not drawn yet: the casts of a tick between two frames are not seen)
         const fusion = v.unit && v.root.visible && ELEM_FORMS.includes(v.type) ? [...world.entities.values()].find((g) => g.type === 'golem' && g.owner === v.owner && !this.views.has(g.id) && Math.hypot(g.x / FP - v.root.position.x, g.y / FP - v.root.position.z) < 3) : undefined;
         if (fusion) {
-          v.ring.visible = false;
+          this.showRing(v, false);
           this.fusing.push(this.fuseStart(v, new Vector3(fusion.x / FP, v.root.position.y, fusion.y / FP)));
           continue;
         }
@@ -2907,11 +2927,11 @@ export class EntityRenderer {
         const into = v.unit && [...world.entities.values()].find((b) => b.absorbed === id);
         if (into && v.root.visible) {
           // A Z drone merging into the building it raised: it folds and sinks into it, it does not die.
-          v.ring.visible = false;
+          this.showRing(v, false);
           this.merging.push({ v, age: 0, building: into.id, to: new Vector3(into.x / FP, heightAt(this.map, into.x / FP, into.y / FP), into.y / FP), from: v.root.position.clone() });
         } else if (v.unit && v.root.visible) {
           // Out of the fight at once: no ring, a quick fall (a quarter of a second), a dark corpse and a burst.
-          v.ring.visible = false;
+          this.showRing(v, false);
           this.unwarp(v); // killed as it came in: whole again, to die as any other
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
@@ -2960,7 +2980,7 @@ export class EntityRenderer {
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
           // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinStart).
-          v.ring.visible = false;
+          this.showRing(v, false);
           unflash(v);
           unxray(v.model);
           this.ruins.push(this.ruinStart(v, id));
@@ -3519,7 +3539,7 @@ export class EntityRenderer {
       const shot = this.targeted.get(e.id);
       if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
       const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
-      v.ring.visible = picked || hover || lit > 0;
+      this.showRing(v, picked || hover || lit > 0);
       if (!v.ring.visible) (u.picked = u.hover = u.replaying = false), (u.crown = 0); // its state follows while hidden too
       if (v.ring.visible) {
         const dial = v.ring.userData.dial as Mesh;
@@ -4898,7 +4918,9 @@ export class EntityRenderer {
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
       if (out) arm.rotation.z = (i ? -1 : 1) * out * Math.abs(k);
     });
-    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * Math.min(1, Math.abs(k) * 2);
+    // Through a sweep the haft keeps its aim (eased by |k|, it stood upright in the fist halfway down, Odin 15/12).
+    const swung = !!s.sweep && !tail && held < STRIKE_HOLD_MS * s.sweep;
+    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * (swung ? 1 : Math.min(1, Math.abs(k) * 2));
     const side = s.alternate && blow % 2 ? -1 : 1;
     r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
@@ -5414,16 +5436,17 @@ export class EntityRenderer {
     ring.add(dial);
     ring.userData.dial = dial;
     ring.traverse((o) => (o.userData.noPick = true));
-    root.add(ring);
+    if (this.ringsKept) root.add(ring); // else on its view only while shown (showRing)
     let pools: Object3D | undefined;
     if (POOLS[e.type]) {
-      pools = new Group();
-      for (const [x, z, r, c] of POOLS[e.type]) {
+      const list = POOLS[e.type].map(([x, z, r, c]) => {
         const p = pool(r, c);
         p.userData.noPick = true;
         p.position.set(x, 0.05, z);
-        pools.add(p);
-      }
+        return p;
+      });
+      // A lone pool (a mineral field's, a well's) without a group round it: one node less on each.
+      pools = list.length === 1 ? list[0] : new Group().add(...list);
       root.add(pools);
     }
     if (PLAZAS[e.type]) {
@@ -6589,9 +6612,13 @@ const STRIKES: Record<string, Strike> = {
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
-  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin, Seth and Osiris strike in their
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth and Osiris strike in their
   // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
+  // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
+  // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
+  odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
@@ -6630,17 +6657,15 @@ const STRIKES: Record<string, Strike> = {
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
 // the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point;
-// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py); Seth's fork at its
-// farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
+// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
 // (frame 33 of 84, tools/meshy/osirisrigpack.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, odin: 0.46, seth: 0.39, osiris: 0.39 };
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
-// Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers;
 // Osiris's the same (the user 09/12: « marche plus lente »), his feet slipping a quarter of the ground covered
 // The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)
 // The Druide's a touch slower on top of its stride (the user 15/12: « ralentir encore très légèrement la marche du druide »)
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75, osiris: 0.75, archer: 0.9, druide: 0.9 };
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, osiris: 0.75, archer: 0.9, druide: 0.9 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
