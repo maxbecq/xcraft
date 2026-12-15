@@ -66,6 +66,9 @@ if FLEX and not PRISE:
     wrist = ELBOW + np.array([r_[0], r_[1] * np.cos(t) - r_[2] * np.sin(t), r_[1] * np.sin(t) + r_[2] * np.cos(t)])
     F_ = (wrist - ELBOW) / np.linalg.norm(wrist - ELBOW)
     up = np.array([0, 0, 1.0]); ax = up - (up @ F_) * F_; ax /= np.linalg.norm(ax)  # (the handle across her fist, thumb up)
+    RED = math.radians(float(OPTS.get("redresse", "0")))  # (v14, « redresser un peu le poignet (et le bouclier) »:
+    if RED:  # the handle turned toward the upright by RED, the wrist bent back that much, the shield less tipped forward)
+        ax = ax * math.cos(RED) + np.cross(np.cross(ax, up), ax) / np.linalg.norm(np.cross(ax, up)) * math.sin(RED)
     wrist = wrist - F_ * 0.025  # (the fist starts 2.5 cm inside the bracer: no gap at its rim; deeper tears the bracer)
     json.dump({"elbow": ELBOW.round(4).tolist(), "wrist": wrist.round(4).tolist(), "axis": ax.round(4).tolist()},
               open(dst.rsplit(".", 1)[0] + "-bras.json", "w"))
@@ -158,17 +161,21 @@ if PRISE:  # (v12) its back on her fist's grip: a handle across the fist, the sh
             for li in p_.loop_indices:
                 vi = me.loops[li].vertex_index; vuv.setdefault(vi, uvl[li].uv[:]); vmat.setdefault(vi, p_.material_index)
         src = np.flatnonzero((al_ > 0.05) & (al_ < 0.09) & (rad_ < 0.07))  # (the fist's base: skin)
-        RW0 = float(OPTS.get("rpoignet", "0.043"))
+        RW0 = float(OPTS.get("rpoignet", "0.046"))
         src = np.array([j for j in src if int(j) in vuv])
         im_ = next(n.image for n in me.materials[vmat[int(src[0])]].node_tree.nodes if n.type == "TEX_IMAGE" and n.image)
         px_ = np.array(im_.pixels[:]).reshape(im_.size[1], im_.size[0], -1)
         lum = np.array([px_[min(int(vuv[int(j)][1] * im_.size[1]), im_.size[1] - 1) % im_.size[1],
                             min(int(vuv[int(j)][0] * im_.size[0]), im_.size[0] - 1) % im_.size[0], :3].mean() for j in src])
-        J0 = int(src[np.argsort(lum)[int(len(lum) * 0.6)]])  # (a texel of the fist's own skin, a little above its median tone)
+        col = np.array([px_[min(int(vuv[int(j)][1] * im_.size[1]), im_.size[1] - 1) % im_.size[1],
+                            min(int(vuv[int(j)][0] * im_.size[0]), im_.size[0] - 1) % im_.size[0], :3] for j in src])
+        sk_ = (col[:, 0] > col[:, 1]) & (col[:, 1] > col[:, 2]) & (col[:, 0] > 0.45) & (col[:, 0] - col[:, 2] > 0.2)
+        cs = col[sk_] if sk_.sum() >= 5 else col  # (v14: skin only, not the bracer's gold nor the handle's leather)
+        J0 = int(src[sk_][np.argsort(cs.mean(1))[int(len(cs) * 0.75)]] if sk_.sum() >= 5 else src[np.argsort(lum)[int(len(lum) * 0.6)]])
         import bmesh
         bm_ = bmesh.new(); bm_.from_mesh(me); uv_ = bm_.loops.layers.uv.active
-        A0, A1, RW_ = -0.03, 0.075, float(OPTS.get("rpoignet", "0.043"))
-        res_ = bmesh.ops.create_cone(bm_, cap_ends=False, segments=16, radius1=RW_, radius2=RW_ * 0.95, depth=A1 - A0)
+        A0, A1, RW_ = -0.03, float(OPTS.get("lpoignet", "0.095")), float(OPTS.get("rpoignet", "0.046"))
+        res_ = bmesh.ops.create_cone(bm_, cap_ends=False, segments=16, radius1=RW_, radius2=RW_ * float(OPTS.get("fpoignet", "0.85")), depth=A1 - A0)
         rot = Vector(F_).to_track_quat("Z", "Y").to_matrix().to_4x4()
         bmesh.ops.transform(bm_, matrix=inv @ Matrix.Translation(Vector(W0 + F_ * (A0 + A1) / 2)) @ rot, verts=res_["verts"])
         new = set(res_["verts"]); bm_.verts.ensure_lookup_table()
