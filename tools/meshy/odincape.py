@@ -60,144 +60,117 @@ for o in parts:
     a[:, 1] = BAND / NH + a[:, 1] * S
     uv.foreach_set("uv", a.ravel())
 
-# --- the body's back, read off the mesh (Blender frame: z up, -y the front, +y behind)
+# --- the cape made to measure (the vigie 15/12 on v2: « la cape est trop derrière lui alors que sur l'image en deux
+# dimensions, elle recouvre pleinement ses épaules et ses bras », « Ce rebond n'est pas très beau. Il faudrait que la
+# cape tombe d'un coup », cut where it met the hair, the armour through it). Each column hangs about a vertical axis
+# behind his chest at an angle th (0 straight behind, +-90 his sides): from its top edge, on the shoulders or just
+# under the hair, it follows the body as seen from above (the furthest out of everything above it, the arms
+# included, the right forearm held forward with the spear left out), then falls in one straight line to the hem,
+# never nearer than GAP; at the top it reaches over the shoulders' fronts, where the clasps hold it.
+from mathutils import Vector
 me = body.data
-K = float(opt("taille") or 4.0) / 2.95  # his height over Hadès's: the body read at Hadès's size, the cape scaled back
+K = float(opt("taille") or 4.0) / 2.95  # (the clasps' size and the lining's test, made at Hadès's)
 VO = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", VO); VO = VO.reshape(-1, 3)
-V = VO / K
-arm = np.zeros(len(V), np.float32)
-if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
-hair = np.zeros(len(V), np.float32)
-if "_HAIR" in me.attributes: me.attributes["_HAIR"].data.foreach_get("value", hair)
-torso = V[(arm < 0.5) & (hair < 0.5) & ~((np.abs(V[:, 0]) > 0.42) & (V[:, 2] > 1.0) & (V[:, 2] < 2.4))]
-ZT, ZH = float(opt("haut") or 2.95) / K, 0.17  # from the collar (--haut, his own units) to a hand above the ground
-DROP = 0.11  # its top edge falling from the collar over the shoulders
-ROWS, COLS = 30, 44
-FOLDS = 3.5
-# the band's rows: the outside, then the lining and the clasps' gold side by side
+def attr(n):
+    a_ = np.zeros(len(VO), np.float32)
+    if n in me.attributes: me.attributes[n].data.foreach_get("value", a_)
+    return a_ > 0.5
+hair, fore = attr("_HAIR"), attr("_FORE")
+CY = 0.05  # the axis, Blender y (+y behind)
+NECK = float(opt("haut") or 3.12)  # nothing above this but the head
+ZH = 0.23  # the hem, a hand above the ground
+GAP = 0.07  # its outside this far off the body (0.022 K thick, laid inward)
+ROWS, COLS = 40, 48
+FOLDS = 5
+mid = 0.0
 OUT, LIN = 440, 448
 CLASP = W - 64
-mid = np.median(torso[(torso[:, 2] > 0.6) & (torso[:, 2] < 1.2), 0])
-# (--dos=0.4) how far out from the spine the back sets the cape's clearance and its yoke rests on the body: on the
-# armour of board 5 the pauldrons' backs held it off the back as a panel, and its yoke climbing over them tore its top
-# edge (the vigie, 10/12); beyond, the cape tucks under them, its sides kept off the body by the push below
-DOS = float(opt("dos") or 9)
+P = VO[~hair & (VO[:, 2] < NECK) & ~(fore & (VO[:, 0] < 0))]
+pth = np.degrees(np.arctan2(P[:, 0], P[:, 1] - CY)); pr = np.hypot(P[:, 0], P[:, 1] - CY)
+TH = np.arange(-140, 141, 2.0); ZB = np.arange(0.0, NECK + 0.05, 0.05)
+hull = np.zeros((len(TH), len(ZB)))
+ti = np.clip(np.rint((pth + 140) / 2).astype(int), 0, len(TH) - 1); zi = np.clip(np.rint(P[:, 2] / 0.05).astype(int), 0, len(ZB) - 1)
+for dt in (-2, -1, 0, 1, 2):  # (each point over a few degrees: none slips between two columns)
+    np.maximum.at(hull, (np.clip(ti + dt, 0, len(TH) - 1), zi), pr)
+over = np.maximum.accumulate(hull[:, ::-1], axis=1)[:, ::-1]  # the furthest out of all above, from above
+top = np.array([ZB[np.flatnonzero(hull[i] > 0)].max() if (hull[i] > 0).any() else NECK for i in range(len(TH))])
+lookup = lambda th, zz: np.interp(zz, ZB, over[int(np.clip(round((th + 140) / 2), 0, len(TH) - 1))])
+# its top edge: the shoulders' top, or just under the locks it would run into (those lying within its layer: the
+# bulk of the hair stands further out and lies over it; counting every lock, it left the tunic bare by the hair)
+H_ = VO[hair]
+hth = np.degrees(np.arctan2(H_[:, 0], H_[:, 1] - CY)); hr = np.hypot(H_[:, 0], H_[:, 1] - CY)
+hit = np.array([hr[i] < lookup(hth[i], H_[i, 2]) + GAP + 0.03 for i in range(len(H_))], bool)
+low = np.full(len(TH), 9.0)
+for d_ in (-2, -1, 0, 1, 2):
+    np.minimum.at(low, np.clip(np.rint((hth[hit] + 140) / 2).astype(int) + d_, 0, len(TH) - 1), H_[hit, 2])
+cut = np.where(np.abs(TH) < 35, np.minimum(top, low - 0.03), top + 0.04)  # (cut under the locks only down the back's middle,
+# where the hair hangs lowest; elsewhere it lies on the shoulders and the locks are laid over it, below)
+for _ in range(10): cut = np.minimum(cut, (np.roll(cut, 2) + np.roll(cut, 1) + cut + np.roll(cut, -1) + np.roll(cut, -2)) / 5)  # (a clean edge, never higher; on the shoulders a little over their top: the armour's edges came through it as shards)
+print("hair locks in its way", int(hit.sum()), "of", len(H_), flush=True)
+SLOPE = 0.12  # its flare, outward per unit down
+SH = 0.35  # the shoulders: its top this far down follows the body, below it falls straight
 
 
-def half(v):  # half its width: the shoulders' breadth, flaring to the hem
-    return 0.4 + 0.32 * v ** 1.5  # within the arms higher up (wider, its sides went through them)
-
-
-def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z
-    sel = torso[(np.abs(torso[:, 2] - z) < 0.08) & (torso[:, 0] > x0) & (torso[:, 0] < x1)]
-    return sel[:, 1].max() if len(sel) else None
+def thmax(v):  # its reach round him: over the shoulders' front at the top, his sides lower down
+    t = min(1.0, v / 0.14); return 92 + 20 * (1 - t * t * (3 - 2 * t))
 
 
 grid = np.zeros((ROWS + 1, COLS + 1, 3))
-clear = -1e9
-for r in range(ROWS + 1):
-    v = r / ROWS
-    z = ZT + (ZH - ZT) * v
-    hw = half(v)
-    b = behind(z, mid - min(hw, DOS), mid + min(hw, DOS))
-    clear = max(clear - 0.012, b if b is not None else clear)  # never coming back in much further down
-    for c in range(COLS + 1):
-        u = c / COLS
-        X = (u - 0.5) * 2
-        x = mid + X * hw
-        zt = ZT - DROP * X * X
-        z = zt + (ZH - zt) * v
-        fold = math.cos(2 * math.pi * FOLDS * u) * (0.018 + 0.09 * v ** 1.1) * (1 - 0.7 * X * X)  # (full at its sides they folded its edge back in)
-        # (0.065: at Hadès's 0.05 bits of Odin's tunic back showed through it, 15/12)
-        y = clear + 0.065 + 0.22 * v ** 1.2 - 0.06 * X * X * (0.35 + 0.65 * v) - 0.34 * X ** 4 * v ** 1.3 + fold  # full as the sheet's, its edges wrapping round low down, clear of the robe
-        near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
-        if near is not None: y = max(y, near + 0.06)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
-        grid[r, c] = (x, y, z)
-
-# Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
-# starting behind them left their tops bare), resting on them; at the neck it stays at its back.
-YOKE = 4
-lid = torso[torso[:, 2] < 2.42]
-
-
-def surface(x, y):  # the body's top there
-    sel = lid[(np.abs(lid[:, 0] - x) < 0.05) & (np.abs(lid[:, 1] - y) < 0.05)]
-    return sel[:, 2].max() if len(sel) else None
-
-
-yoke = np.zeros((YOKE, COLS + 1, 3))
 for c in range(COLS + 1):
-    x0, y0, z0 = grid[0, c]
-    side = min(1.0, max(0.0, (abs(x0 - mid) - 0.16) / 0.2))
-    # (at the neck it comes up to it too: the robe's white collar showed in a jagged line over its edge)
-    yf = y0 - (y0 - 0.07) * side * side * (3 - 2 * side) - 0.035 - 0.07 * (1 - side)
-    for k in range(YOKE):
-        t = (YOKE - k) / YOKE  # the first row the furthest forward
-        y = y0 + (yf - y0) * t
-        top = surface(x0, y) if abs(x0 - mid) < DOS else None
-        z = max(z0, top + 0.025) if top is not None else z0
-        yoke[k, c] = (x0, y, z)
-if DOS < 9:  # its top edge clean (the vigie, 10/12: resting on the armour's collar it came out torn): smoothed across
-    for _ in range(8):
-        p = np.pad(yoke, ((0, 0), (1, 1), (0, 0)), mode="edge")
-        yoke[:, :, 1:] = (p[:, :-2, 1:] + 2 * yoke[:, :, 1:] + p[:, 2:, 1:]) / 4
-grid = np.concatenate([yoke, grid])
-ROWS += YOKE
+    U = c / COLS * 2 - 1
+    for r in range(ROWS + 1):
+        v = r / ROWS
+        th = U * thmax(v)
+        zt = float(np.interp(th, TH, cut))
+        z = zt + (ZH - zt) * v
+        grid[r, c] = (th, z, 0)
+# the radius: on the shoulders as the body above, then a straight fall no nearer than the body anywhere below
+for c in range(COLS + 1):
+    ths, zs = grid[:, c, 0], grid[:, c, 1]
+    rr = np.array([lookup(t, z) for t, z in zip(ths, zs)]) + GAP
+    zt = zs[0]; zsh = zt - SH
+    k0 = int(np.argmin(np.abs(zs - zsh)))
+    # a gentle flare (SLOPE), the line set out just far enough to pass every point below (the arms near under the
+    # shoulders made it flare to 3 wide, 15/12), the shoulders' rows eased out onto it
+    dz = zs[k0] - zs
+    rb = max(rr[:k0 + 1].max(), max(rr[k] - SLOPE * dz[k] for k in range(k0, ROWS + 1)))
+    for k in range(ROWS + 1):
+        if k <= k0:
+            t = k / max(k0, 1); rr[k] = max(rr[:k + 1].max(), rb * t * t * (3 - 2 * t) + rr[k] * (1 - t * t * (3 - 2 * t)))
+        else: rr[k] = rb + SLOPE * dz[k]
+    grid[:, c, 2] = rr
+# across, the radii and slopes eased (no column standing out), never brought in
+rad = grid[:, :, 2]
+for _ in range(8):
+    p_ = np.pad(rad, ((0, 0), (1, 1)), mode="edge"); rad = np.maximum(rad, (p_[:, :-2] + 2 * rad + p_[:, 2:]) / 4)
+# broad vertical folds, outward only, deepening down it
+vv = (np.arange(ROWS + 1) / ROWS)[:, None]; uu = (np.arange(COLS + 1) / COLS)[None, :]
+deep = np.clip((vv - 0.15) / 0.85, 0, 1) ** 1.1
+rad = rad + (0.5 + 0.5 * np.cos(2 * np.pi * FOLDS * uu)) * (0.015 + 0.11 * deep) * (vv > 0.08)
+TT = np.radians(grid[:, :, 0])
+grid = np.stack([rad * np.sin(TT), CY + rad * np.cos(TT), grid[:, :, 1]], -1)
+print("cape made to measure: top at the back", round(float(np.interp(0, TH, cut)), 3), "at the shoulders",
+      round(float(np.interp(80, TH, cut)), 3), "hem radius", round(float(rad[-1].min()), 3), "..", round(float(rad[-1].max()), 3), flush=True)
 
-# Its sides nowhere closer to the robe than its thickness and a little (the vigie, 10/12: in 3/4 back a column of the robe's
-# white showed through its side, as buttons): each point below the yoke too near the body (arms apart), or inside it,
-# set out along the body's surface normal.
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-keep = (np.ones(len(V), bool) if not arm.any() else arm < 0.5) & (hair < 0.5)
-idx = np.cumsum(keep) - 1
-tris = [[int(idx[i]) for i in p.vertices] for p in me.polygons if all(keep[i] for i in p.vertices)]
-tree = BVHTree.FromPolygons([Vector(v) for v in V[keep]], tris)
-GAP = 0.065  # the cape 0.03 thick, laid inward of these points
-def push():
-    n = 0
-    for r in range(YOKE, ROWS + 1):
-        for c in range(COLS + 1):
-            if abs(grid[r, c][0] - mid) < 0.25: continue  # its back clear already (pushed there, it dented)
-            q = Vector(grid[r, c])
-            bk = behind(q.z, q.x - 0.08, q.x + 0.08)  # (Hadès: already behind the robe there, left alone: Meshy's robe
-            if bk is None or q.y > bk + GAP: continue  # normals turned in pushed such points into notches)
-            loc, nrm, _i, d = tree.find_nearest(q)
-            if loc is None: continue
-            if nrm.dot(q - loc) < 0 or d < GAP:
-                grid[r, c] = loc + nrm * GAP; n += 1
-    return n
-# pushed point by point it dented: the push spread over its neighbours (a soft swell), then pushed again to be sure
-start = grid.copy()
-pushed = push()
-delta = grid - start
-for _ in range(14):  # (6 left Hadès's sides jagged where they wrap his robe)
-    p = np.pad(delta, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    soft = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 2 * delta) / 6
-    delta = np.where(np.abs(soft) > np.abs(delta), soft, delta)
-delta[:YOKE] = 0
-grid = start + delta
-print("cape points set off the robe", pushed, "after smoothing", push(), flush=True)
-
-grid *= K  # back to his size
 bm = bmesh.new()
 vs = [[bm.verts.new(grid[r, c]) for c in range(COLS + 1)] for r in range(ROWS + 1)]
 uvl = bm.loops.layers.uv.new("UVMap")
 for r in range(ROWS):
     for c in range(COLS):
         f = bm.faces.new((vs[r][c], vs[r][c + 1], vs[r + 1][c + 1], vs[r + 1][c]))
-        for loop, (rr, cc) in zip(f.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
+        for loop, (rr_, cc) in zip(f.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
             # the band lies along the cape: its length across the atlas, its width up the band
-            loop[uvl].uv = ((rr / ROWS) * 0.998 + 0.001, (2 + (OUT - 4) * cc / COLS) / NH)
+            loop[uvl].uv = ((rr_ / ROWS) * 0.998 + 0.001, (2 + (OUT - 4) * cc / COLS) / NH)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 cm = bpy.data.meshes.new("cape"); bm.to_mesh(cm); bm.free()
 cape = bpy.data.objects.new("cape", cm); bpy.context.scene.collection.objects.link(cape)
 for p in cm.polygons: p.use_smooth = True
-# facing out behind him
-cm.calc_loop_triangles()
-if np.mean([p.normal.y for p in cm.polygons]) < 0: cm.flip_normals()
+# facing out, away from the axis
+if np.mean([p.normal.x * p.center.x + p.normal.y * (p.center.y - CY) for p in cm.polygons]) < 0: cm.flip_normals()
 n_out = len(cm.polygons)
 
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 # His long hair laid over the cape's outside: each hair vertex within reach of it, in front of it or inside it, set out
 # along its normal to HG beyond it, the shift spread over the hair's neighbours (else the locks tore at its edge)
 HG = 0.04
@@ -207,13 +180,12 @@ delta = np.zeros_like(VO)
 for i in np.flatnonzero(hair > 0.5):
     loc, nrm, _i, d = ctree.find_nearest(Vector(VO[i]))
     if loc is None or d > 0.3: continue
-    if nrm.y < 0: nrm = -nrm  # its outside faces back
+    if nrm.x * loc.x + nrm.y * (loc.y - CY) < 0: nrm = -nrm  # its outside faces away from the axis
     dv = Vector(VO[i]) - loc; sd = dv.dot(nrm)
     if d > 0.01 and abs(sd) / d < 0.9: continue  # past its edge (above its collar, on the head): left as it is
     if sd < HG: delta[i] = np.array(nrm * (HG - sd))
 # the hair moved whole (its locks are loose parts, thick: pushed vertex by vertex, the outer ones stayed and the cape
 # came through them): each hair vertex takes the largest push near it, fading with distance (into the head above)
-from mathutils.kdtree import KDTree
 need = np.flatnonzero(np.linalg.norm(delta, axis=1) > 1e-5)
 kd = KDTree(len(need))
 for j, i in enumerate(need): kd.insert(Vector(VO[i]), j)
@@ -234,11 +206,22 @@ kh = KDTree(len(laid))
 for j, i in enumerate(laid): kh.insert(Vector(VO[i]), j)
 kh.balance()
 under = np.array([[kh.find(Vector(grid[r, c]))[2] < 0.08 for c in range(COLS + 1)] for r in range(ROWS + 1)])
-# and its collar's middle, under the hair's top, where the locks lie past its edge and none was laid on it
-under[:YOKE + 3] |= np.abs(grid[:YOKE + 3, :, 0] - mid * K) < 0.32 * K
 me.vertices.foreach_set("co", VO.ravel()); me.update()
+# the faces torn long between a lock laid out and a neighbour left in (dark shards standing off the shoulders, 15/12)
+# dropped: the cape is under them
+V0 = VO - delta
+bm2 = bmesh.new(); bm2.from_mesh(me); bm2.faces.ensure_lookup_table()
+torn = []
+for f in bm2.faces:
+    ids = [v.index for v in f.verts]
+    a0 = max(np.linalg.norm(V0[ids[i]] - V0[ids[i - 1]]) for i in range(len(ids)))
+    a1 = max(np.linalg.norm(VO[ids[i]] - VO[ids[i - 1]]) for i in range(len(ids)))
+    if a1 > 0.05 and a1 > 2.5 * a0: torn.append(f)
+bmesh.ops.delete(bm2, geom=torn, context="FACES_ONLY"); bm2.to_mesh(me); bm2.free(); me.update()
+print("torn faces dropped", len(torn), flush=True)
 print("hair laid over the cape", int((np.linalg.norm(delta, axis=1) > 1e-4).sum()), "vertices, most",
       round(float(np.linalg.norm(delta, axis=1).max()), 3), flush=True)
+
 sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.022 * K; sol.offset = -1; sol.use_rim = True
 bpy.context.view_layer.objects.active = cape
 bpy.ops.object.modifier_apply(modifier="epaisseur")
@@ -248,7 +231,7 @@ cm.materials.append(mat)
 uvd = cm.uv_layers.active.data
 for p in cm.polygons:
     c = p.center
-    away = (c.x - mid * K) * p.normal.x + (c.y - 0.04 * K) * p.normal.y + (c.z - min(c.z, 2.05 * K)) * p.normal.z
+    away = c.x * p.normal.x + (c.y - CY) * p.normal.y  # (its outside faces away from the axis)
     if away > 0 and abs(p.normal.length) > 0: continue
     for li in p.loop_indices:
         u, v = uvd[li].uv
@@ -275,8 +258,8 @@ def clasp(x, y, z, tilt):  # a gold disc with a boss, lying on the shoulder
 # where the yoke's front edge rests on each shoulder
 clasps = []
 for sgn in (-1, 1):
-    c = int(round((0.5 + sgn * 0.33) * COLS))
-    x, y, z = grid[0, c]
+    c = 1 if sgn < 0 else COLS - 1  # at its front corners, on the shoulders' front
+    x, y, z = grid[1, c]
     clasps.append(clasp(x, y - 0.007 * K, z + 0.014 * K, (-0.55, sgn * 0.25, 0)))
 
 # --- its paint: team blue, the folds' lights and shadows, a lighter band along the hem
@@ -368,7 +351,7 @@ robe = np.zeros(len(me.vertices), np.float32); me.attributes["_ROBE"].data.forea
 robe[n_body + n_cape:] = 1
 me.attributes["_ROBE"].data.foreach_set("value", robe)
 if "_HAIR" in me.attributes: me.attributes.remove(me.attributes["_HAIR"])  # (its work done: the game reads no such mark)
-print("cape vertices", int(mark.sum()), "of", len(mark), "top", round(ZT * K, 3), "hem", round(ZH * K, 3), "mid", round(float(mid * K), 3), flush=True)
+print("cape vertices", int(mark.sum()), "of", len(mark), "hem", ZH, flush=True)
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,

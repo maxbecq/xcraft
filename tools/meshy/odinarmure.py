@@ -12,7 +12,8 @@ a face view drawn without cape nor spear (xcraft-revues/dieux/odin-3d-1512/vues/
   "lance" on materials of its own (matte, its runes lit);
 - the marks for godrig.ts procRig: `_arm` the arms whole (sleeves and fists), `_fore` past the elbow, `_robe` the
   skirt and the torso's plates, `_hair` the long hair at his back. The cape is put on after (odincape.py);
-- his right forearm turned forward as the Odin in game holds the spear, Gungnir upright through the fist, 1.173 of his height.
+- his right forearm turned forward as the Odin in game holds the spear, Gungnir through the fist along its bore (its
+  point forward), 1.173 of his height.
 Usage: Blender -b --factory-startup -P odinarmure.py -- in.glb out.glb face.png lance.glb [--top=4.0]"""
 import sys, json, os, colorsys, bpy, bmesh, numpy as np
 from mathutils import Vector
@@ -84,6 +85,28 @@ fistv = sel & (V[:, 2] < WRI[2] - 0.04 * TOP / 4)
 V = V + wgt[:, None] * ((V - ELB) @ Rm.T + ELB - V)
 me.vertices.foreach_set("co", V.ravel()); me.update()
 fist = V[fistv].mean(0) + np.array([0.02, 0.04, 0]) * TOP / 4  # (the fist's mean lay at the fingers' front: the shaft showed over them, back into the curl)
+# the fist's bore, where the shaft goes: its knuckles' row, the fist's longest reach across the forearm (the vigie
+# 15/12: « Si la main est orientée comme ça, alors il faut que la lance soit de la pointe vers l'avant »)
+Pf = V[fistv] - V[fistv].mean(0)
+Pf -= np.outer(Pf @ FORE_DIR, FORE_DIR)
+bore = np.linalg.svd(Pf, full_matrices=False)[2][0]
+if bore[2] < 0: bore = -bore
+# that bore crossed his body (56 degrees in, 15/12): the forearm turned on itself (a pronation, growing from the
+# elbow to the wrist) until the bore leans forward 20 degrees and inward only as the forearm's line requires
+A_ = np.radians(20)
+want = np.array([(0.877 * np.sin(A_) - 0.188 * np.cos(A_)) / 0.442, -np.sin(A_), np.cos(A_)])
+want -= (want @ FORE_DIR) * FORE_DIR; want /= np.linalg.norm(want)
+phi = np.arctan2(np.cross(bore, want) @ FORE_DIR, bore @ want)
+tf = np.clip(((V - ELB) @ FORE_DIR) / np.linalg.norm(WRI - ELB), 0, 1)
+tw = wgt * tf * tf * (3 - 2 * tf)
+for i in np.flatnonzero(tw > 0):
+    Rt = np.array(__import__("mathutils").Matrix.Rotation(phi * tw[i], 3, Vector(FORE_DIR.tolist())))
+    V[i] = Rt @ (V[i] - ELB) + ELB
+me.vertices.foreach_set("co", V.ravel()); me.update()
+fist = V[fistv].mean(0)  # (the shaft along the bore through the fist's middle)
+bore = want
+print("forearm twisted", round(float(np.degrees(phi)), 1), "deg", flush=True)
+print("fist bore", np.round(bore, 3).tolist(), "tilt", round(float(np.degrees(np.arccos(bore[2]))), 1), "deg", flush=True)
 print("forearm turned", int(sel.sum()), "vertices; elbow", np.round(ELB, 3).tolist(), "fist (grip)", np.round(fist, 3).tolist(), flush=True)
 
 # --- the painted matte finish
@@ -306,6 +329,10 @@ foot = S[S[:, 2] < S[:, 2].min() + 0.3].mean(0)
 for v in sp.data.vertices:
     p = (np.array(v.co[:]) - [foot[0], foot[1], S[:, 2].min()]) * k_
     v.co = Vector((p[0] + fist[0], p[1] + fist[1], p[2]))
+# then turned about the grip into the fist's bore, its point forward (its foot off the ground behind)
+Rb = Vector((0, 0, 1)).rotation_difference(Vector(bore.tolist())).to_matrix()
+for v in sp.data.vertices:
+    v.co = Rb @ (v.co - Vector(fist.tolist())) + Vector(fist.tolist())
 print("spear scaled", round(float(k_), 3), "to", round(LANCE * TOP, 2), "at", np.round(fist[:2], 3).tolist(), flush=True)
 for m in sp.data.materials:
     b = next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None) if m and m.use_nodes else None
