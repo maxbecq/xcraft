@@ -254,7 +254,9 @@ export function powered(this: World, player: number, x: number, y: number): bool
  * zones touch, step by step. An emitter cut off from it powers nothing.
  */
 export function powerNetwork(this: World, player: number): Entity[] {
-  const nodes = [...this.entities.values()].filter((b) => b.owner === player && (b.def as BuildingDef).power && b.buildLeft === 0 && b.hp > 0);
+  // From the listed power buildings (World.listed, kept until an entity comes, goes or changes type): looking through
+  // every entity at each call was a good share of a tick's time, asked for every site the AI weighs (backlog 152).
+  const nodes = this.listed().powers.filter((b) => b.owner === player && b.buildLeft === 0 && b.hp > 0);
   // Z (Z.doc): each Intelligence and Pod supérieur spreads its own creep, linked or not; a Pod's add-on while its Pod
   // stands (équilibreur 05/12, proposition: its creep goes with the Pod it belongs to).
   if (this.players[player]?.faction === 'z') return nodes.filter((b) => !(b.def as BuildingDef).addon || (this.entities.get(b.host)?.hp ?? 0) > 0);

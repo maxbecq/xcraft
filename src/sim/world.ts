@@ -451,6 +451,8 @@ interface Lists {
   /** Drones protecteurs (équilibreur 24/11). */
   guards: Entity[];
   shielded: Entity[];
+  /** Everything with a power field (buildings.ts powerNetwork), illusions included, in the entities' order. */
+  powers: Entity[];
 }
 
 export class World {
@@ -1187,9 +1189,10 @@ export class World {
   private lists: Lists | null = null;
   listed(): Lists {
     if (this.lists) return this.lists;
-    const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], shielded: [] };
+    const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], shielded: [], powers: [] };
     for (const e of this.entities.values()) {
       if ((e.def as BuildingDef).dropoff) l.dropoffs.push(e);
+      if ((e.def as BuildingDef).power) l.powers.push(e);
       // A Double énergétique's auras (Drone protecteur, Odin, Athéna) do nothing (équilibreur 11/12, Q2 B).
       if (e.illusion) {
         if (e.maxShield > 0) l.shielded.push(e);

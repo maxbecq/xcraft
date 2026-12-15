@@ -690,6 +690,7 @@ export function pace(this: World, e: Entity): number {
  * its mirror started from different tiles.
  */
 export function standsOn(x: number, y: number): [number, number][] {
+  if (x % FP !== 0 && y % FP !== 0) return [[tileOf(x), tileOf(y)]]; // off every edge (nearly always): one tile
   const xs = x % FP === 0 ? [x / FP - 1, x / FP] : [tileOf(x)];
   const ys = y % FP === 0 ? [y / FP - 1, y / FP] : [tileOf(y)];
   return xs.flatMap((tx) => ys.map((ty): [number, number] => [tx, ty]));
@@ -697,6 +698,8 @@ export function standsOn(x: number, y: number): [number, number][] {
 
 /** On no open tile: caught under a building (or on closed ground). A point on an edge is free if a tile it touches is. */
 export function caught(this: World, e: Entity): boolean {
+  // Off every edge (nearly always, for every unit at every tick): its one tile, without the lists.
+  if (e.x % FP !== 0 && e.y % FP !== 0) return !this.grid.open(tileOf(e.x), tileOf(e.y));
   return !standsOn(e.x, e.y).some(([x, y]) => this.grid.open(x, y));
 }
 
