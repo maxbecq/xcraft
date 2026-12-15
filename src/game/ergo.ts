@@ -5,6 +5,7 @@
  */
 import { type BuildingDef, DEFS, HQ_MINERAL_GAP, HQ_TYPES, MYTHS, type UnitDef, isGod } from '../data';
 import { FP, dist } from '../sim/fixed';
+import type { FreeTiles } from '../sim/buildings';
 import type { Entity, World } from '../sim/world';
 
 /** Two presses this close are one double press (as for groups and units). */
@@ -88,8 +89,8 @@ export function reachOf(type: string): number | undefined {
 }
 
 /** Why `type` cannot go at (tx, ty) for `player`, in a few words (canPlace's checks, in its order); '' if it can. */
-export function whyNot(world: World, type: string, tx: number, ty: number, player: number): string {
-  if (world.canPlace(type, tx, ty, player)) return '';
+export function whyNot(world: World, type: string, tx: number, ty: number, player: number, free?: FreeTiles): string {
+  if (world.canPlace(type, tx, ty, player, free)) return '';
   const def = DEFS[type] as BuildingDef;
   const cx = tx * FP + (def.size * FP) / 2;
   const cy = ty * FP + (def.size * FP) / 2;
@@ -99,13 +100,13 @@ export function whyNot(world: World, type: string, tx: number, ty: number, playe
   }
   if (def.needsPower && !world.powered(player, cx, cy)) return def.faction === 'z' ? 'Hors du creep' : 'Pas de courant : hors d’un champ d’énergie';
   if (def.power && !def.dropoff && def.faction !== 'z' && !world.powerNetwork(player).some((b) => dist(b.x, b.y, cx, cy) <= (def.power! + (b.def as BuildingDef).power!) * FP)) return 'Trop loin du réseau d’énergie';
-  if ((HQ_TYPES.includes(type) || def.dropoff) && world.nearMinerals(tx, ty, def.size)) return `Minerai trop proche (${HQ_MINERAL_GAP} cases au moins)`;
-  if (world.sharesModulePlace(type, tx, ty)) return 'Place d’extension déjà réservée par un autre bâtiment';
+  if ((HQ_TYPES.includes(type) || def.dropoff) && world.nearMinerals(tx, ty, def.size, free)) return `Minerai trop proche (${HQ_MINERAL_GAP} cases au moins)`;
+  if (world.sharesModulePlace(type, tx, ty, free)) return 'Place d’extension déjà réservée par un autre bâtiment';
   const g = world.grid;
   let level = -2;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
-      if (!g.open(x, y)) return g.inside(x, y) && g.blocked[y * g.width + x] ? 'Emplacement occupé' : 'Terrain impraticable';
+      if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y)))) return g.inside(x, y) && g.blocked[y * g.width + x] ? 'Emplacement occupé' : 'Terrain impraticable';
       const l = g.flatLevel(x, y);
       if (l < 0 || (level !== -2 && l !== level)) return 'Terrain en pente';
       level = l;

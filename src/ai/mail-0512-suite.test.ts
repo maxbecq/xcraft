@@ -58,7 +58,8 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     const cmds = orders(w, ai, 30);
     expect(cmds.filter((c) => c.kind === 'ability' && c.name === 'decollage').length).toBeGreaterThanOrEqual(3);
     expect(chars.some((u) => !u.airborne && near(u, base, 7))).toBe(true);
-    expect(cmds.some((c) => c.kind === 'attack' && near(c, base, 1))).toBe(true);
+    // Sent at it by the AI, or at it already of themselves once landed (their walks end sooner since point 367).
+    expect(cmds.some((c) => c.kind === 'attack' && near(c, base, 1)) || chars.some((u) => u.order?.kind === 'attack' && u.order.target === base.id)).toBe(true);
   });
 
   it('the Caserne volante flies forward behind a wave near its target, and home once the wave is gone', () => {

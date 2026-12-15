@@ -1,4 +1,4 @@
-import { type Camera, type Material, type Mesh, type Object3D, type OrthographicCamera, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { type Camera, type Line, type Material, type Mesh, type Object3D, type OrthographicCamera, type Points, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { inkPass } from './ink';
@@ -108,11 +108,16 @@ export class Post {
       drawOver(r, m, t, color, alpha);
       scene.matrixWorldAutoUpdate = auto;
     };
-    const hideLines = ao._overrideVisibility.bind(ao);
     const normal = this.ao.normalMaterial;
+    // One walk through the scene, with three's own (points and lines hidden) folded in: two walks were 6 to 8 % of a
+    // frame's sampled time with 8 500 objects, 4 % after (backlog 152 c).
     ao._overrideVisibility = () => {
-      hideLines();
       scene.traverse((o) => {
+        if (o.visible && ((o as Points).isPoints || (o as Line).isLine || (o as { isLine2?: boolean }).isLine2)) {
+          o.visible = false;
+          ao._visibilityCache.push(o);
+          return;
+        }
         const m = (o as Mesh).material as Material | undefined;
         // So does a painted scenery (render/painted.ts): its shading and its lines are in the picture already; and an
         // Isdaris building materialising (render/materialise.ts), cut at its front, which this pass would draw whole.

@@ -125,7 +125,9 @@ describe('invisibility and detection', () => {
       const aux = Array.from({ length: n }, (_, i) => w.spawn('auxiliaire', 0, ...at(40 + (i % 2), 59 + (i >> 1))));
       w.spawn('tour', 0, 36 * FP, 60 * FP);
       const sin = w.spawn('assassin', 1, ...at(42, 60)); // already in contact
-      w.step([{ player: 1, kind: 'attack', ids: [sin.id], x: aux[0].x, y: aux[0].y, target: aux[0].id }]);
+      // At the one it touches: no foe is pushed (point 367), and one behind the others is out of its reach.
+      const near = aux.reduce((a, b) => (Math.hypot(b.x - sin.x, b.y - sin.y) < Math.hypot(a.x - sin.x, a.y - sin.y) ? b : a));
+      w.step([{ player: 1, kind: 'attack', ids: [sin.id], x: near.x, y: near.y, target: near.id }]);
       for (let i = 0; i < ticks(40) && w.entities.has(sin.id) && aux.some((a) => w.entities.has(a.id)); i++) w.step([]);
       return w.entities.has(sin.id);
     };
