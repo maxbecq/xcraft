@@ -1485,7 +1485,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
             still[i] = h.from[i] * (1 - e * e * (3 - 2 * e));
             // Lifted clear of the ground on its way, its knee bent by the solve below.
             up[i] = Math.abs(h.from[i]) > 0.02 ? Math.sin(Math.PI * e) * s.hip * 0.06 : 0;
-            r.shins[i].rotation.x = 0;
+            // (no shins on a god without knees, should one be given a halt: nothing to straighten)
+            if (r.shins[i]) r.shins[i].rotation.x = 0;
           });
           ground(r, still, 1, dt, up);
         } else {
