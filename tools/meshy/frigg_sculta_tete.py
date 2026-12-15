@@ -25,6 +25,25 @@ ROWS = [
 def g(x, s): return math.exp(-0.5 * (x / s) ** 2)
 
 
+# (py, avance px sur l'axe, demi-largeur px) : de la glabelle au menton
+NEZ = [(290, 0, 40), (305, 7, 32), (325, 6, 18), (345, 11, 11), (375, 14, 10), (405, 12, 13), (422, 4, 15),
+       (433, -2, 16), (446, 16, 11), (457, 31, 9), (472, 26, 14), (490, 15, 26), (510, 8, 28), (530, 5, 28),
+       (555, 1, 30), (575, -7, 30), (595, 0, 30)]
+
+
+def interp(T, py):
+    """valeurs de la table T à la hauteur py, courbe cubique à pentes centrées (pas de palier à chaque relevé)"""
+    if py <= T[0][0] or py >= T[-1][0]: return 0.0, 1.0
+    n = len(T)
+    i = max(k for k in range(n - 1) if T[k][0] <= py)
+    def m(k, j):
+        a, b = max(0, k - 1), min(n - 1, k + 1)
+        return (T[b][j] - T[a][j]) / (T[b][0] - T[a][0])
+    h = T[i + 1][0] - T[i][0]; t = (py - T[i][0]) / h
+    h00, h10, h01, h11 = 2*t**3 - 3*t**2 + 1, t**3 - 2*t**2 + t, -2*t**3 + 3*t**2, t**3 - t**2
+    return tuple(h00 * T[i][j] + h10 * h * m(i, j) + h01 * T[i + 1][j] + h11 * h * m(i + 1, j) for j in (1, 2))
+
+
 def relief(xp, py):
     """relief vers l'avant (px) au point de largeur xp (px depuis l'axe) et de hauteur py"""
     ax = abs(xp)
@@ -35,17 +54,23 @@ def relief(xp, py):
             h = 5 + 62 * ((py - 315) / 113) ** 1.4
             s = 11 + 10 * ((py - 315) / 113) ** 2
         else:
-            u = min(1.0, (py - 428) / 30)
-            h = 67 * (1 - u * u * (3 - 2 * u)) + 6 * u
+            # descente sous la pointe jusqu'à 0 à 470 px, pente raccordée à celle de l'arête (pas de pli en travers)
+            u = (py - 428) / 42; m0 = 62 * 1.4 / 113 * 42
+            h = 67 * (2*u**3 - 3*u**2 + 1) + m0 * (u**3 - 2*u**2 + u)
             s = 21 - 6 * u
         d += h * g(ax, s)
-    d += 22 * g(ax - 30, 11) * g(py - 448, 10)         # ailes du nez
+    d += 28 * g(ax - 29, 10) * g(py - 449, 9)          # ailes du nez
     d -= 20 * g(ax - 90, 30) * g(py - 335, 22)        # orbites
     d += 6 * g(ax - 93, 22) * g(py - 337, 9)          # paupières / globe
     d += 10 * g(ax - 75, 45) * g(py - 290, 14)        # arcades
     d += 10 * g(ax, 16) * g(py - 424, 13)             # boule du nez
+    d += 10 * g(ax, 19) * g(py - 443, 9)              # la pointe arrondie vers le bas (profil A3)
     d += 12 * g(ax - 122, 32) * g(py - 392, 32)       # pommettes
     d -= 14 * g(ax - 112, 28) * g(py - 470, 30)        # creux sous les pommettes
+    # nez affiné (l'utilisateur 15/12 : « le nez est à affiner ») : écart du profil A3 mesuré ligne par ligne sur
+    # l'axe du visage, rattrapé avec la largeur du nez à cette hauteur (arête plus haute et droite, dessous rempli)
+    c, w = interp(NEZ, py)
+    d += c * g(ax, w)
     d += 17 * g(ax, 34) * g(py - 489, 11)             # lèvre du haut
     d += 16 * g(ax, 30) * g(py - 520, 11)             # lèvre du bas
     d -= 5 * g(ax, 60) * g(py - 506, 3)               # la fente de la bouche

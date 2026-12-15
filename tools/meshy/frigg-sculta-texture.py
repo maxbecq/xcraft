@@ -18,6 +18,27 @@ obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 bpy.ops.object.select_all(action="DESELECT")
 for o in obs: o.select_set(True)
 bpy.context.view_layer.objects.active = obs[0]
+# chaque objet est marqué avant la jointure : la tête dépliée en cylindre (couture unique à l'arrière du crâne, sous les
+# cheveux), les oreilles dans une bande à part en bas de la texture
+import math as m
+for ob in obs:
+    ob.data.uv_layers.new(name="UVMap") if not ob.data.uv_layers else None
+    mw = ob.matrix_world; ear = ob.name.startswith("oreilles"); uv = ob.data.uv_layers[0].data
+    for poly in ob.data.polygons:
+        for li in poly.loop_indices:
+            p = mw @ ob.data.vertices[ob.data.loops[li].vertex_index].co
+            if ear:  # vue de côté de chaque oreille, gauche et droite côte à côte
+                u = 0.25 + (0.5 if p.x > 0 else 0) + (p.y - 0.0) * 0.6 * (1 if p.x > 0 else -1)
+                v = 0.06 + (p.z - 3.70) * 0.3
+            else:
+                a = m.atan2(p.x, -p.y)  # 0 devant, ±pi derrière
+                u = 0.5 + a / (2 * m.pi) * 0.98
+                v = 0.14 + (p.z - 3.54) / 0.47 * 0.85
+            uv[li].uv = (u, v)
+        us = [uv[li].uv[0] for li in poly.loop_indices]
+        if not ear and max(us) - min(us) > 0.5:  # la face qui chevauche la couture : son bord gauche passe à droite
+            for li in poly.loop_indices:
+                if uv[li].uv[0] < 0.5: uv[li].uv = (uv[li].uv[0] + 0.98, uv[li].uv[1])
 bpy.ops.object.join()
 o = bpy.context.view_layer.objects.active; o.name = o.data.name = "tete"
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -25,9 +46,6 @@ bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
 # normales recalculées (celles du loft rayent le visage de bandes) : sommets soudés, lissage simple
 bpy.ops.mesh.remove_doubles(threshold=1e-5)
 bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.mesh.customdata_custom_splitnormals_clear(); bpy.ops.object.shade_smooth()
-bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004)
-bpy.ops.object.mode_set(mode="OBJECT")
 
 img = bpy.data.images.new("tete-peau", SIZE, SIZE); img.colorspace_settings.name = "sRGB"
 mat = bpy.data.materials.new("peau"); mat.use_nodes = True; nt = mat.node_tree; N = nt.nodes; L = nt.links
@@ -56,7 +74,7 @@ em = N.new("ShaderNodeEmission"); L.new(mix.outputs["Result"], em.inputs[0]); L.
 bake = N.new("ShaderNodeTexImage"); bake.image = img; N.active = bake
 
 sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 4
-sc.render.bake.margin = 8
+sc.render.bake.margin = 16
 bpy.ops.object.bake(type="EMIT")
 img.filepath_raw = out[:-4] + "-peau.png"; img.file_format = "PNG"; img.save()
 
