@@ -92,14 +92,15 @@ export function moduleRoom(this: World, b: Entity, ext: string): boolean {
   return this.moduleRoomAt(b.tx, b.ty, ext);
 }
 
-/** moduleRoom for a building put at (tx, ty), there or not yet (the placement ghost, hud-place.ts). */
-export function moduleRoomAt(this: World, tx: number, ty: number, ext: string): boolean {
+/** moduleRoom for a building put at (tx, ty), there or not yet (the placement ghost, hud-place.ts); `free`: blocked tiles
+ * to count as open (those of the buildings the player has never seen). */
+export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, free?: (x: number, y: number) => boolean): boolean {
   const m = (DEFS[ext] as UpgradeDef).module;
   if (!m) return true;
   const at = m.at!; // set for every module once DEFS is built (data.ts, MODULES)
   const [g, size] = [this.grid, (DEFS[m.type] as BuildingDef).size];
   const level = g.flatLevel(tx, ty);
-  for (let y = ty + at[1]; y < ty + at[1] + size; y++) for (let x = tx + at[0]; x < tx + at[0] + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level) return false;
+  for (let y = ty + at[1]; y < ty + at[1] + size; y++) for (let x = tx + at[0]; x < tx + at[0] + size; x++) if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y))) || g.flatLevel(x, y) !== level) return false;
   return true;
 }
 

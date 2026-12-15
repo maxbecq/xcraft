@@ -50,3 +50,37 @@ describe('free wells as the player knows them', () => {
     expect(takenAsSeen(hud as never).get(far.id)).toBe(true); // as last seen
   });
 });
+
+describe('a ghost module place taken, as the player knows it (point 370)', () => {
+  it('an enemy building never seen leaves the place open; once seen, it shuts it, and still does under the fog', async () => {
+    const { unseenTiles } = await import('./hud-place');
+    const { MODULES } = await import('../data');
+    const w = createMatch(['isdaris', 'humains']);
+    const hud = { world: w, player: 0, spectator: false };
+    const look = () => { for (let i = 0; i < 4; i++) w.step([]); }; // vision: every 4 ticks
+    look();
+    const type = 'orbecommandement';
+    const [ext, , [dx, dy]] = MODULES[type][0];
+    // A spot out of the player's sight whose first module place is open.
+    let at: [number, number] | undefined;
+    for (let ty = w.map.height - 30; !at && ty > 20; ty--) for (let tx = w.map.width - 30; !at && tx > 20; tx--) {
+      if (w.vision[0].tiles[(ty + dy) * w.map.width + tx + dx] !== 0 || !w.moduleRoomAt(tx, ty, ext)) continue;
+      at = [tx, ty];
+    }
+    expect(at).toBeDefined();
+    const [tx, ty] = at!;
+    const enemy = w.spawn('emetteur', 1, (tx + dx + 1) * FP, (ty + dy + 1) * FP);
+    look();
+    const known = () => w.moduleRoomAt(tx, ty, ext, (x, y) => unseenTiles(hud as never).has(y * w.map.width + x));
+    expect(w.sees(0, enemy)).toBe(false);
+    expect(w.moduleRoomAt(tx, ty, ext)).toBe(false); // the simulation knows
+    expect(known()).toBe(true); // the player does not: no orange
+    const scout = w.spawn('moissonneur', 0, enemy.x, enemy.y);
+    look();
+    expect(known()).toBe(false);
+    w.remove(scout);
+    look();
+    expect(w.sees(0, enemy)).toBe(false);
+    expect(known()).toBe(false); // seen once: still counts
+  });
+});

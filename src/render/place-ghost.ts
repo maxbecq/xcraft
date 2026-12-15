@@ -7,7 +7,7 @@
  */
 import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, NormalBlending, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
 import { type BuildingDef, DEFS, LOOK_SCALE, MODULES } from '../data';
-import { haloShape, model, teamMaterials } from './models';
+import { free, haloShape, model, SHARED, teamMaterials } from './models';
 
 const OK = new Color(0x55ff66);
 const NO = new Color(0xff4444);
@@ -116,6 +116,8 @@ export class PlaceGhost {
   /** The ghost's modules, by type, and whether each is drawn as shut. */
   private mods = new Map<string, { g: Group; shut: boolean }>();
   private shell: ShaderMaterial = halo;
+  /** The model's own materials, swapped out for the ghost's: freed with it. */
+  private own: Material[] = [];
   private readonly disc = new Mesh(new RingGeometry(0, 1, 96, 1).rotateX(-Math.PI / 2), sight);
 
   constructor(private readonly scene: Scene) {
@@ -162,7 +164,13 @@ export class PlaceGhost {
 
   /** The model of `type` again, its materials swapped for the ghost's, its halo shells added; the old one dropped. */
   private build(type: string, shellMaterial: ShaderMaterial): void {
-    this.shape?.removeFromParent(); // its geometries are the shared templates': nothing to free, the materials are shared
+    if (this.shape) {
+      this.shape.removeFromParent();
+      // Its own geometries (a module's marble link, a placeholder) and their halo shells, kept by haloShape as shared.
+      this.shape.traverse((o) => o.userData.shell && !SHARED.has((o.parent as Mesh).geometry) && (o as Mesh).geometry.dispose());
+      free(this.shape, this.own);
+    }
+    this.own = [];
     this.type = type;
     this.shell = shellMaterial;
     this.mods.clear();
@@ -186,6 +194,7 @@ export class PlaceGhost {
       // Its lights, sprites and sparks stay out: the ghost is its shape alone.
       if ((o as { isLight?: boolean; isSprite?: boolean; isPoints?: boolean }).isLight || (o as { isSprite?: boolean }).isSprite || (o as { isPoints?: boolean }).isPoints) o.visible = false;
       if (!m.isMesh) return;
+      this.own.push(...[m.material].flat());
       m.material = body as Material;
       m.castShadow = m.receiveShadow = false;
       m.renderOrder = 3;

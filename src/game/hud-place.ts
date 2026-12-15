@@ -155,6 +155,32 @@ export function takenAsSeen(h: Hud): Map<number, boolean> {
   return m.taken;
 }
 
+/** Per HUD, the other players' buildings it has seen once (a building seen, then lost in the fog, counts as seen). */
+const seenBuildings = new WeakMap<Hud, { tick: number; all: boolean; seen: Set<number>; hidden: Set<number> }>();
+
+/**
+ * The tiles of the buildings standing where the player has never seen them (an enemy's under the fog): open as far as
+ * the player knows, so a ghost's module place they take is not drawn shut (point 370). Brought up to date once a tick.
+ */
+export function unseenTiles(h: Hud): Set<number> {
+  const w = h.world;
+  const all = h.spectator || !!w.players[h.player]?.reveal;
+  let m = seenBuildings.get(h);
+  if (!m) seenBuildings.set(h, (m = { tick: -1, all, seen: new Set(), hidden: new Set() }));
+  if (m.tick === w.tick && m.all === all) return m.hidden;
+  [m.tick, m.all] = [w.tick, all];
+  m.hidden.clear();
+  for (const e of w.entities.values()) {
+    if (e.def.kind !== 'building' || e.owner === h.player || all) continue;
+    if (w.sees(h.player, e)) m.seen.add(e.id);
+    // Seen once, or not blocking its tiles (in the air, phased): nothing to hide.
+    if (m.seen.has(e.id) || e.airborne || e.phased > 0) continue;
+    const size = (e.def as BuildingDef).size;
+    for (let y = e.ty; y < e.ty + size; y++) for (let x = e.tx; x < e.tx + size; x++) m.hidden.add(y * w.map.width + x);
+  }
+  return m.hidden;
+}
+
 /** Has the player found this well (explored its tile, as the minimap and the models have it)? */
 function foundWell(h: Hud, w: Entity): boolean {
   return h.spectator || !!h.world.players[h.player]?.reveal || h.world.vision[h.player].tiles[w.ty * h.world.map.width + w.tx] !== UNSEEN;
@@ -168,6 +194,7 @@ export function freeAsSeen(h: Hud, w: Entity): boolean {
 export function updateGhost(h: Hud): void {
   h.pose?.update(h.world); // absent from the tests' reduced HUDs
   takenAsSeen(h);
+  const hidden = unseenTiles(h);
   zoneCursor(h);
   // A Caserne volante about to land: the grid and footprint of where it would settle (the balancer, 2026-11-22).
   const placing = h.placing ?? (h.targeting && h.aimed === 'atterrissage' ? 'casernevolante' : null);
@@ -216,8 +243,8 @@ export function updateGhost(h: Hud): void {
   placeHint(h, placing, spot, reason);
   const cx = spot[0] + size / 2;
   const cz = spot[1] + size / 2;
-  // Its modules whose place is taken: orange, the building itself may still stand (the user 15/12).
-  const shut = new Set((MODULES[placing] ?? []).filter(([ext]) => !h.world.moduleRoomAt(spot[0], spot[1], ext)).map(([, m]) => m));
+  // Its modules whose place is taken, as the player knows it: orange, the building itself may still stand (the user 15/12).
+  const shut = new Set((MODULES[placing] ?? []).filter(([ext]) => !h.world.moduleRoomAt(spot[0], spot[1], ext, (x, y) => hidden.has(y * h.map.width + x))).map(([, m]) => m));
   h.ghost.show(placing, cx, heightAt(h.map, cx, cz), cz, ok, performance.now(), shut);
 }
 
