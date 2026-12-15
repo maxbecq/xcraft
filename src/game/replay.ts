@@ -134,7 +134,9 @@ export function parseReplay(text: string): Replay | string {
 //     the Orbe de commandement's and the Trône's extensions are modules at 3, 7 and 9 round them, outliving them idle
 //     and hooked again by the same type rebuilt in place; a Bouclier de plasma covers the group; the Béhémoth needs the
 //     Pyramide (point 321).
-export const REPLAY_RULES = 32;
+// 34: no step between two tiles whose cliff feet face each other across their shared edge (plateaux a knight's move
+//     apart), and the ties of a way from a tile to its own other half taken from the very points (point 148).
+export const REPLAY_RULES = 34;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
