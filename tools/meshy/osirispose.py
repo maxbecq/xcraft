@@ -6,7 +6,12 @@ weighted along the arm's own axis, posed (law of cosines, elbow out), the finger
 Usage: Blender -b --factory-startup -P osirispose.py -- osiriscorps-out.glb out.glb [name=value ...]
 The v5 stills (15/12), fists from the Blender Studio pack: wy=-0.34 wz=1.70 lean=3 wx=0.16 dy=0.03 bk=0.04 kn=0.45 flip=1 cut=0.05 ins=0.03 hs=1.25 gc=0.22 gf=0.22
 The v6 stills (15/12), fingers rolled round the staff Seth-style, thumb opposite: the v5 ones and fz=0.7 fth=1.6
-kc=-0.12 ths=1.6 thr=0.2 cl=0.04 (no fist vertex inside a staff)"""
+kc=-0.12 ths=1.6 thr=0.2 cl=0.04 (no fist vertex inside a staff)
+The v7 stills (15/12), the gods' common fist (godfist.py, Odin v7's) instead of a built one: the v5 pose with
+wx=0.16 wz=1.62 (the wrist bends 3 and 8 degrees off Odin's) mains=0 cut=0.04 gw=0.16, which prints each arm's
+godfist arguments; then godfist.py --side=right ... --radius=0.024, godfist_arm.py L, godfist.py --side=left ...
+--radius=0.021 (both --hand=0.24 --colour=0.365,0.463,0.224 --object=corps), godfist_trim.py with no trim
+(TRIM_AL=-1, sink gw-cut: its skin disc closes each cuff), the staffs set on each grip along its axis."""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -140,7 +145,7 @@ GRAFT = {}
 R = 0.2
 out = V.copy(); total = np.zeros(len(V))
 moved = np.zeros_like(V)
-FIST = {}
+FIST = {}; MARK = {}
 for sx, side in ((-1, "R"), (1, "L")):
     P = np.array([list(p) for p in J[side]]); S, E, W, K, T = P
     L = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(L)])
@@ -208,9 +213,17 @@ for sx, side in ((-1, "R"), (1, "L")):
         o0 = W2 - d * f("sink", 0.03)
         GRAFT[side] = (near & (best_s > cum[2] - f("cut", 0.0)), M, o0, near, d)
         FIST[side] = Vector(o0 + M @ FISTMESH[2] + pp * f("hp", 0.0))  # the staff in the hole, not on the knuckles
+    # for godfist (mains=0): this arm's forearm end and hand marked, and the wrist where the gold cuff ends
+    MARK[side] = near & (best_s > cum[2] - f("cut", 0.025))  # the hand only: the gold cuff stays
+    print(side, "godfist --elbow=" + ",".join(f"{v:.3f}" for v in E2), "--wrist=" + ",".join(f"{v:.3f}" for v in W2 - d * f("gw", 0.07)),
+          "--axis=" + ",".join(f"{v:.3f}" for v in g), flush=True)
     print(side, "posed elbow", E2.round(3), "wrist", W2.round(3), "knuckles", K2.round(3), "tips", T2.round(3), flush=True)
 out = moved + V * (1 - total)[:, None]
 me.vertices.foreach_set("co", out.ravel()); me.update()
+if FISTMESH is None:  # godfist cuts only what `_arm` marks: one arm at a time (godfist_arm.py copies _armL to it)
+    for side in "RL":
+        me.attributes.new("_arm" + side, "FLOAT", "POINT").data.foreach_set("value", MARK[side].astype(np.float32))
+    me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", MARK["R"].astype(np.float32))
 if FISTMESH is not None:
     import bmesh
     fv, ff, _ = FISTMESH
