@@ -6,8 +6,8 @@
  * solid gold ring (PlaceGrid.zone). One ghost, rebuilt only when the type changes; nothing here touches the simulation.
  */
 import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, NormalBlending, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
-import { type BuildingDef, DEFS, LOOK_SCALE, MODULES } from '../data';
-import { free, haloShape, model, SHARED, teamMaterials } from './models';
+import { type BuildingDef, DEFS, LOOK_SCALE, LOOKS, MODULES } from '../data';
+import { free, haloShape, hasModel, model, SHARED, teamMaterials } from './models';
 
 const OK = new Color(0x55ff66);
 const NO = new Color(0xff4444);
@@ -112,6 +112,8 @@ void main() {
 
 export class PlaceGhost {
   private type: string | null = null;
+  /** Which of its models (itself, then its modules) were in when it was built: rebuilt as each comes in. */
+  private loaded = '';
   private shape: Group | null = null;
   /** The ghost's modules, by type, and whether each is drawn as shut. */
   private mods = new Map<string, { g: Group; shut: boolean }>();
@@ -132,7 +134,12 @@ export class PlaceGhost {
   show(type: string, x: number, y: number, z: number, ok: boolean, now: number, shut: ReadonlySet<string> = new Set()): void {
     const def = DEFS[type] as BuildingDef;
     const isZ = def.faction === 'z';
-    if (type !== this.type) this.build(type, isZ ? zHalo : halo);
+    // Built again once a model it was drawn without (a placeholder) comes in.
+    const loaded = [type, ...(MODULES[type] ?? []).map(([, m]) => m)].map((t) => +(hasModel(t) || (!!LOOKS[t] && hasModel(LOOKS[t])))).join('');
+    if (type !== this.type || loaded !== this.loaded) {
+      this.loaded = loaded;
+      this.build(type, isZ ? zHalo : halo);
+    }
     const g = this.shape!;
     g.visible = true;
     g.position.set(x, y, z);

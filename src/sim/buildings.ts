@@ -6,8 +6,12 @@ import { hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
 import { flies, soars, type Entity, type World } from './world';
 
-/** Can `player` put this building here? (Without a player, the power field is not checked.) */
-export function canPlace(this: World, type: string, tx: number, ty: number, player = -1): boolean {
+/** Which tiles to count as open (blocked), or as not kept (`kept`): the placement ghost's, for what the player has
+ * never seen (hud-place.ts unseenTiles). No simulation caller passes one. */
+export type FreeTiles = (x: number, y: number, kept?: boolean) => boolean;
+
+/** Can `player` put this building here? (Without a player, the power field is not checked.) `free`: see FreeTiles. */
+export function canPlace(this: World, type: string, tx: number, ty: number, player = -1, free?: FreeTiles): boolean {
   const def = DEFS[type] as BuildingDef;
   const g = this.grid;
   if (def.energyRate) {
@@ -29,14 +33,14 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
   if (def.power && !def.dropoff && def.faction !== 'z' && player >= 0 && !this.powerNetwork(player).some((b) => dist(b.x, b.y, cx, cy) <= (def.power! + (b.def as BuildingDef).power!) * FP)) return false;
   // A main building (the balancer, 2026-11-22), any harvesting one (équilibreur 03/12: the Antre too): not within
   // HQ_MINERAL_GAP tiles of a mineral field.
-  if ((HQ_TYPES.includes(type) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return false;
+  if ((HQ_TYPES.includes(type) || def.dropoff) && this.nearMinerals(tx, ty, def.size, free)) return false;
   let level = -2;
   // The places kept for the modules of the buildings standing (reservedTiles): nothing else goes there.
   const kept = def.moduleOf ? undefined : this.reservedTiles();
-  if (this.sharesModulePlace(type, tx, ty)) return false;
+  if (this.sharesModulePlace(type, tx, ty, free)) return false;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
-      if (!g.open(x, y) || kept?.has(y * g.width + x)) return false;
+      if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y))) || (kept?.has(y * g.width + x) && !free?.(x, y, true))) return false;
       const l = g.flatLevel(x, y);
       if (l < 0 || (level !== -2 && l !== level)) return false;
       level = l;
@@ -68,13 +72,13 @@ export function reservedTiles(this: World): Set<number> {
 
 /** Whether a building that takes modules, put at (tx, ty), would keep a module place another one already keeps: two
  * hosts never aim at the same place (point 298). */
-export function sharesModulePlace(this: World, type: string, tx: number, ty: number): boolean {
+export function sharesModulePlace(this: World, type: string, tx: number, ty: number, free?: FreeTiles): boolean {
   const mods = MODULES[type];
   if (!mods) return false;
   const kept = this.reservedTiles();
   for (const [, m, [dx, dy]] of mods) {
     const size = (DEFS[m] as BuildingDef).size;
-    for (let y = ty + dy; y < ty + dy + size; y++) for (let x = tx + dx; x < tx + dx + size; x++) if (this.grid.inside(x, y) && kept.has(y * this.grid.width + x)) return true;
+    for (let y = ty + dy; y < ty + dy + size; y++) for (let x = tx + dx; x < tx + dx + size; x++) if (this.grid.inside(x, y) && kept.has(y * this.grid.width + x) && !free?.(x, y, true)) return true;
   }
   return false;
 }
@@ -94,7 +98,7 @@ export function moduleRoom(this: World, b: Entity, ext: string): boolean {
 
 /** moduleRoom for a building put at (tx, ty), there or not yet (the placement ghost, hud-place.ts); `free`: blocked tiles
  * to count as open (those of the buildings the player has never seen). */
-export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, free?: (x: number, y: number) => boolean): boolean {
+export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, free?: FreeTiles): boolean {
   const m = (DEFS[ext] as UpgradeDef).module;
   if (!m) return true;
   const at = m.at!; // set for every module once DEFS is built (data.ts, MODULES)
@@ -110,10 +114,11 @@ export function raiseModule(this: World, b: Entity, ext: string): void {
   if (m && this.moduleRoom(b, ext)) this.site(m.type, b.owner, b.tx + m.at![0], b.ty + m.at![1]).host = b.id;
 }
 
-/** Whether a mineral field lies within HQ_MINERAL_GAP tiles of this footprint (counted tile to tile, 1 next to it). */
-export function nearMinerals(this: World, tx: number, ty: number, size: number): boolean {
+/** Whether a mineral field lies within HQ_MINERAL_GAP tiles of this footprint (counted tile to tile, 1 next to it);
+ * `free`: see FreeTiles. */
+export function nearMinerals(this: World, tx: number, ty: number, size: number, free?: FreeTiles): boolean {
   for (const m of this.entities.values()) {
-    if (m.type !== 'minerai') continue;
+    if (m.type !== 'minerai' || free?.(m.tx, m.ty)) continue;
     const gx = Math.max(tx - m.tx, m.tx - (tx + size - 1), 0);
     const gy = Math.max(ty - m.ty, m.ty - (ty + size - 1), 0);
     if (Math.max(gx, gy) < HQ_MINERAL_GAP) return true;
@@ -228,9 +233,9 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
  * power field or on the creep where it must be. (The whole footprint also needs one level, away from a cliff, and an
  * emitter must join the network: canPlace checks those for the building as a whole.)
  */
-export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player)): boolean {
+export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles): boolean {
   const def = DEFS[type] as BuildingDef;
-  if (!this.grid.open(x, y) || this.grid.flatLevel(x, y) < 0 || this.reservedTiles().has(y * this.grid.width + x)) return false;
+  if (!(this.grid.open(x, y) || (free?.(x, y) && this.grid.inside(x, y))) || this.grid.flatLevel(x, y) < 0 || (this.reservedTiles().has(y * this.grid.width + x) && !free?.(x, y, true))) return false;
   // `net`: the player's power network, worked out once for a whole grid of tiles. canPlace wants the building's
   // centre in the field: this tile counts if it lies within reach of a centre that is (half the footprint's diagonal).
   const slack = Math.ceil((def.size - 1) * FP * Math.SQRT1_2);
