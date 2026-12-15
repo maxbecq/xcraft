@@ -403,6 +403,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the spear in game (Gungnir) in his right fist, his cloth cape made to his measure in the team colour
   // (tools/meshy/odincape.py --echelle=0.853; xcraft-revues/dieux/odin-3d-1512), rigged in game (godrig.ts RIGS.odin)
   'odin',
+  // Frigg v14 of 16/12 (the user: « OK pour Frigg »): Meshy 7.1 from the four views of her 2D v9, painted to the board,
+  // her staff in the gods' common fist (tools/meshy/frigg-*.py; xcraft-revues/dieux/frigg/3d-v14), at the old Frigg's
+  // size (frigg-jeu.py --echelle=0.9), rigged in game (godrig.ts RIGS.frigg); her blue cape in the team colour as Thor's
+  'frigg',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -579,7 +583,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,

@@ -1,0 +1,84 @@
+"""Frigg v14 (validée le 16/12 : « OK pour Frigg ») mise au format du jeu, comme Odin (odincape.py), sans rien changer à
+sa forme ni à sa peinture :
+- sa cape (celle de Meshy, soudée au dos) marquée `_cape` d'après ses texels bleus derrière le corps, pour la chaîne de
+  godrig.ts (RigSpec.flutter) ; retirée des marques `_arm`, `_fore` et `_robe` de frigg-corps.py (la découpe des bras
+  par |x| en prenait les bords : la cape reste derrière les bras) ;
+- à la taille de l'ancienne Frigg en jeu (`--echelle`, autour des pieds) ; le bâton nommé `baton` (RigSpec.props) ;
+- les mesures du rig imprimées dans le repère du jeu (x, y en haut, z devant) : épaules, coudes, prise, main libre.
+Usage : Blender -b --factory-startup -P frigg-jeu.py -- frigg-v14.glb frigg-meshy.glb poing.json [--echelle=0.9]"""
+import sys, json, colorsys, bpy, numpy as np
+
+A = sys.argv[sys.argv.index("--") + 1:]
+src, dst, js = A[:3]
+opt = dict(a[2:].split("=", 1) for a in A[3:] if a.startswith("--"))
+K = float(opt.get("echelle", 0.9))
+TOP = 4.0  # (frigg-corps.py)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+body = bpy.data.objects["corps"]; me = body.data
+bat = next(o for o in bpy.data.objects if o.type == "MESH" and o is not body); bat.name = "baton"; bat.data.name = "baton"
+V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
+Mw = np.array(body.matrix_world); V = V @ Mw[:3, :3].T + Mw[:3, 3]
+
+
+def mark(nm):
+    a = next((x for x in me.attributes if x.name.lower() == nm), None)
+    v = np.zeros(len(V), np.float32)
+    if a: a.data.foreach_get("value", v)
+    return v, a
+
+
+# --- la couleur de chaque sommet (matériau « meshy » : l'image de Base Color)
+mat = next(m for m in me.materials if m.name == "meshy")
+mi = list(me.materials).index(mat)
+img = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
+w, h = img.size; px = np.array(img.pixels[:], np.float32).reshape(h, w, 4)
+uv = me.uv_layers.active.data
+LI = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", LI)
+UV = np.empty(len(me.loops) * 2); uv.foreach_get("uv", UV); UV = UV.reshape(-1, 2)
+PM = np.empty(len(me.polygons), np.int64); me.polygons.foreach_get("material_index", PM)
+PS = np.empty(len(me.polygons), np.int64); me.polygons.foreach_get("loop_start", PS)
+PT = np.empty(len(me.polygons), np.int64); me.polygons.foreach_get("loop_total", PT)
+lm = np.repeat(PM, PT) == mi  # (les coins de chaque face, dans l'ordre des faces)
+col = np.full((len(V), 3), np.nan, np.float32)
+u = np.clip((UV[lm, 0] % 1) * w, 0, w - 1).astype(int); v = np.clip((UV[lm, 1] % 1) * h, 0, h - 1).astype(int)
+col[LI[lm]] = px[v, u, :3]
+hsv = np.array([colorsys.rgb_to_hsv(*c) if not np.isnan(c[0]) else (np.nan, 0, 0) for c in col])
+hue = hsv[:, 0] * 360
+# la cape : le bleu (frigg-corps.py, famille « bleu » 205-255), derrière le devant du buste, sous les épaules
+cape = (hue >= 205) & (hue < 255) & (hsv[:, 1] > 0.25) & (V[:, 1] > -0.12) & (V[:, 2] < 0.84 * TOP)
+# ses trous comblés : deux passes de voisinage (un sommet entouré de cape en est)
+E = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", E); E = E.reshape(-1, 2)
+for _ in range(2):
+    n = np.zeros(len(V)); c = np.zeros(len(V))
+    np.add.at(n, E[:, 0], 1); np.add.at(n, E[:, 1], 1)
+    np.add.at(c, E[:, 0], cape[E[:, 1]]); np.add.at(c, E[:, 1], cape[E[:, 0]])
+    cape = cape | ((c / np.maximum(n, 1)) > 0.6)
+arm, aa = mark("_arm"); fore, fa = mark("_fore"); robe, ra = mark("_robe")
+for vv, a in ((arm, aa), (fore, fa), (robe, ra)):
+    vv[cape] = 0
+    a.data.foreach_set("value", vv)
+me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", cape.astype(np.float32))
+print("cape", int(cape.sum()), "sommets ; bras", int((arm > 0.5).sum()), "avant-bras", int((fore > 0.5).sum()), "robe", int((robe > 0.5).sum()), flush=True)
+
+# --- mesures (avant l'échelle, puis passées au jeu : (x, z, -y) × K)
+g = lambda p: [round(float(p[0]) * K, 3), round(float(p[2]) * K, 3), round(float(-p[1]) * K, 3)]
+ab = arm > 0.5
+SH = 0.80 * TOP
+torso = V[(V[:, 2] > 0.60 * TOP) & (V[:, 2] < SH) & (np.abs(V[:, 0]) < 0.12 * TOP) & ~cape]
+half = float(np.percentile(np.abs(torso[:, 0]), 98))
+L = V[ab & (V[:, 0] > 0)]  # le bras gauche, libre (+x)
+hand = L[L[:, 2] < np.percentile(L[:, 2], 3)].mean(0)
+elb = L[np.abs(L[:, 2] - 0.66 * TOP) < 0.04].mean(0)
+pr = json.load(open(js))
+print("jeu : épaules |x| >", round(half * K + 0.02 * K, 3), "à", round(SH * K, 3), "; prise", g(pr["grip"]),
+      "; coude droit", g([-0.43, 0.0, 2.38]), "; main gauche", g(hand), "coude gauche", g(elb), "; haut", round(V[:, 2].max() * K, 3), flush=True)
+
+# --- à la taille du jeu, autour des pieds
+for o in (body, bat):
+    o.scale = (K, K, K); o.location = (o.location[0] * K, o.location[1] * K, o.location[2] * K)
+    bpy.context.view_layer.objects.active = o; o.select_set(True)
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
+                          export_attributes=True)
+print("sortie", dst, flush=True)
