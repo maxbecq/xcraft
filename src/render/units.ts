@@ -4905,6 +4905,7 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
+    if (s.bow && r.spec.bowTurn !== undefined) return this.bowShotRig(v, e, engaged && e.x === e.px && e.y === e.py, since / 1000, dt);
     if (s.bow) return this.drawBow(v, e, k, engaged, dt);
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
@@ -4951,22 +4952,38 @@ export class EntityRenderer {
     const draw = k < 0 ? ease(Math.max(0, (-k - 0.4) / 0.6)) : 0; // the string from the chest to the mouth
     const slide = k > 0 ? ease(Math.min(1, (1 - k) / 0.3)) : 0; // loosed, the hand back along the cheek
     const nocked = k < -0.25;
-    const turn = (-0.5 + -0.7 * raise) * on; // side on, his left shoulder at the foe
+    // The bow's arm (its props'), and which way is out on its side: Apollon B holds it in his right hand (-x), the
+    // old one in his left; the draw mirrored.
+    const bowI = Object.values(r.spec.props ?? {})[0] ?? 0;
+    const m = bowI ? -1 : 1;
+    const turn = m * (-0.5 + -0.7 * raise) * on; // side on, his bow shoulder at the foe
     r.hips.rotation.y = turn * 0.3;
     r.legs.forEach((l) => (l.rotation.y = -turn * 0.3)); // the feet stay where they are
     r.torso.rotation.set(0, turn * 0.7, 0);
     r.hips.position.z = 0;
     r.neck?.rotation.set(((ud.bowAim as number[] | undefined)?.[0] ?? 0) * 0.5 * raise, -turn, 0); // his eyes on the foe
     r.root.updateMatrixWorld(true);
-    const [bowArm, handArm] = r.arms;
-    const [bowFore, handFore] = r.elbows ?? [];
+    const bowArm = r.arms[bowI];
+    const handArm = r.arms[1 - bowI];
+    // Each arm's forearm bone, and its elbow and palm at rest (model frame): both on `elbows` (mirrored), or the bow's
+    // on `grasp` (elbow) and `grip` (fist), the other's on `fore`.
     const el = r.spec.elbows;
-    if (skin && bowArm && handArm && bowFore && handFore && el && on > 0.001) {
-      const rest = (i: number, p: [number, number, number]) => new Vector3((i ? -1 : 1) * p[0], p[1], p[2]);
+    const bowFore = r.elbows?.[bowI] ?? r.grasp;
+    const handFore = r.elbows?.[1 - bowI] ?? r.fore;
+    const restOf = (i: number): [Vector3, Vector3] | undefined => {
+      const k = i ? -1 : 1;
+      if (el) return [new Vector3(k * el.elbow[0], el.elbow[1], el.elbow[2]), new Vector3(k * el.hand[0], el.hand[1], el.hand[2])];
+      if (i === bowI && r.spec.grasp && r.spec.grip) return [new Vector3(...r.spec.grasp), new Vector3(...r.spec.grip)];
+      if (r.spec.fore?.arm === i) return [new Vector3(...r.spec.fore.elbow), new Vector3(...r.spec.fore.hand)];
+      return undefined;
+    };
+    const bowRest = restOf(bowI);
+    const handRest = restOf(1 - bowI);
+    if (skin && bowArm && handArm && bowFore && handFore && bowRest && handRest && on > 0.001) {
       const shoulder = (i: number) => new Vector3((i ? -1 : 1) * r.spec.arms![0], r.spec.arms![1], r.spec.armZ ?? 0);
-      // Where his right hand draws to: by the right corner of his mouth (model frame at rest), carried by his head.
-      const anchor = skin.on(r.neck ?? r.torso, BOW_ANCHOR);
-      const reach = shoulder(0).distanceTo(rest(0, el.elbow)) + rest(0, el.elbow).distanceTo(rest(0, el.hand));
+      // Where his string hand draws to: by that side's corner of his mouth (model frame at rest), carried by his head.
+      const anchor = skin.on(r.neck ?? r.torso, bowI ? BOW_ANCHOR_B : BOW_ANCHOR);
+      const reach = shoulder(bowI).distanceTo(bowRest[0]) + bowRest[0].distanceTo(bowRest[1]);
       const sb = bowArm.getWorldPosition(new Vector3());
       // Bow hand: out level before his mouth, the arm all but straight; on guard low and a little ahead.
       // On the line from his mouth to his foe (model frame), as far out as the arm reaches.
@@ -4975,11 +4992,12 @@ export class EntityRenderer {
       const rel = anchor.clone().sub(sb);
       const b = dir.dot(rel);
       const up = anchor.clone().add(dir.clone().multiplyScalar(-b + Math.sqrt(Math.max(0, b * b - rel.lengthSq() + (reach * 0.97) ** 2))));
-      const low = sb.clone().add(new Vector3(0.12, -0.92, 0.32).normalize().multiplyScalar(reach * 0.96));
-      reachArm(bowArm, bowFore, shoulder(0), rest(0, el.elbow), rest(0, el.hand), low.lerp(up, raise), new Vector3(1, -0.4, -0.6 * (1 - raise)), on);
+      const low = sb.clone().add(new Vector3(0.12 * m, -0.92, 0.32).normalize().multiplyScalar(reach * 0.96));
+      reachArm(bowArm, bowFore, shoulder(bowI), bowRest[0], bowRest[1], low.lerp(up, raise), new Vector3(m, -0.4, -0.6 * (1 - raise)), on);
       r.root.updateMatrixWorld(true);
-      // The bow upright whatever the arm, its belly at the foe (its rest pose in the model), square to the arrow raised.
-      const square = new Quaternion().slerp(new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')), raise);
+      // The bow upright whatever the arm, its belly at the foe (its rest pose in the model, turned by bowTurn), square
+      // to the arrow raised.
+      const square = new Quaternion().slerp(new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')).multiply(new Quaternion().setFromAxisAngle(UP, r.spec.bowTurn ?? 0)), raise);
       if (r.grip) r.grip.quaternion.copy(r.grip.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(square));
       r.root.updateMatrixWorld(true);
       const grip = skin.on(r.haft ?? r.grip!, r.spec.grip!);
@@ -4991,9 +5009,9 @@ export class EntityRenderer {
       const nock = string.clone().sub(line.clone().multiplyScalar(0.12));
       const hand = nock.lerp(anchor, draw);
       if (k > 0) hand.copy(anchor).add(line.clone().multiplyScalar(-0.3 * slide)).add(new Vector3(0, 0.04 * slide, 0));
-      reachArm(handArm, handFore, shoulder(1), rest(1, el.elbow), rest(1, el.hand), hand, new Vector3(-0.7, 0.9 * raise - 0.3, -1), on * raise);
+      reachArm(handArm, handFore, shoulder(1 - bowI), handRest[0], handRest[1], hand, new Vector3(-0.7 * m, 0.9 * raise - 0.3, -1), on * raise);
       r.root.updateMatrixWorld(true);
-      const palm = skin.on(handFore, rest(1, el.hand));
+      const palm = skin.on(handFore, handRest[1]);
       const held = nocked ? palm.clone().add(line.clone().multiplyScalar(0.06)) : string;
       skin.string(top, held, bottom);
       skin.arrow(nocked ? held : undefined, line);
@@ -5008,6 +5026,98 @@ export class EntityRenderer {
       skin.arrow(undefined, undefined);
       v.model.userData.tip = skin.world(skin.on(r.haft ?? r.grip, r.spec.grip!));
     }
+  }
+
+  /**
+   * Apollon B's shot (16/12, the user: « reprendre l'attaque actuelle »): v5's (bowShot) on his rig. Side on to his foe,
+   * his legs halfway round, his chest the rest as he draws (SHOT_OPEN), leaning part of the way to his foe's height; his
+   * arms set each frame on one line from his chin to his foe's middle (0.6 of its height, a flyer's where it flies), at
+   * any height, a small one at his feet too: the bow hand out along it, the bow upright across it with its belly at
+   * the foe, the string hand at the string by the bow, drawn to his chin, flung back as the arrow goes (SHOT_DRAW, `t`
+   * seconds since his last arrow). The arrow leaves the middle of his bow (`tip`) for there (`bowAt`).
+   */
+  private bowShotRig(v: View, e: Entity, shooting: boolean, t: number, dt: number): void {
+    const r = v.rig!;
+    const ud = v.model.userData;
+    const skin = bowParts(v);
+    const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
+    const bowI = Object.values(r.spec.props ?? {})[0] ?? 1;
+    const [bowArm, handArm, bowFore, handFore] = [r.arms[bowI], r.arms[1 - bowI], r.grasp, r.fore];
+    const sp = r.spec;
+    if (!skin || !bowArm || !handArm || !bowFore || !handFore || !r.grip || !sp.grasp || !sp.grip || !sp.fore || !sp.arms) return;
+    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    if (foe) {
+      ud.shotYaw = Math.atan2(foe.root.position.x - v.root.position.x, foe.root.position.z - v.root.position.z);
+      // Its height above its root, measured once (a skinned body's box is costly).
+      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
+      ud.bowAt = new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z);
+    }
+    const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
+    const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
+    v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest
+    v.model.updateMatrixWorld(true);
+    const [d0, d1, d2] = SHOT_DRAW;
+    const tt = shooting ? t : 9;
+    const open = tt < d0 ? 1 : tt < d1 ? 1 - ease((tt - d0) / (d1 - d0)) : tt < d2 ? ease((tt - d1) / (d2 - d1)) : 1;
+    const at = ud.bowAt as Vector3 | undefined;
+    // The rest pose: the bow upright in his fist, its string straight (the walk has the arms).
+    r.torso.rotation.set(0, 0, 0);
+    r.neck?.rotation.set(0, 0, 0);
+    r.grip.quaternion.copy(r.grip.parent!.getWorldQuaternion(new Quaternion()).invert());
+    r.root.updateMatrixWorld(true);
+    const nocksAt = () => [skin.on(r.haft ?? r.grip!, BOW_NOCKS[0]), skin.on(r.haft ?? r.grip!, BOW_NOCKS[1])];
+    if (on > 1e-3 && at) {
+      const target = skin.local(at);
+      // his chest: to his foe to nock, side on at full draw; his head back on his foe; his lean to his foe's height
+      const chest = skin.on(r.neck ?? r.torso, BOW_ANCHOR_B);
+      const pitch = Math.atan2(target.y - chest.y, Math.hypot(target.x - chest.x, target.z - chest.z));
+      const lean = Math.max(-SHOT_LEAN_MAX, Math.min(SHOT_LEAN_MAX, pitch * SHOT_LEAN_SHARE));
+      r.torso.rotation.set(-lean * on, (open - 0.5) * SHOT_OPEN * on, 0, 'YXZ');
+      r.neck?.rotation.set(0, -open * SHOT_OPEN * SHOT_HEAD * on, 0);
+      r.root.updateMatrixWorld(true);
+      const shoulder = (i: number) => new Vector3((i ? -1 : 1) * sp.arms![0], sp.arms![1], sp.armZ ?? 0);
+      const bowRest: [Vector3, Vector3] = [new Vector3(...sp.grasp), new Vector3(...sp.grip)];
+      const handRest: [Vector3, Vector3] = [new Vector3(...sp.fore.elbow), new Vector3(...sp.fore.hand)];
+      const reach = (shoulder(bowI).distanceTo(bowRest[0]) + bowRest[0].distanceTo(bowRest[1])) * 0.92;
+      // the line from his chin, clear of his chest and face, to his foe
+      const anchor = skin.on(r.neck ?? r.torso, BOW_ANCHOR_B);
+      const across = target.clone().sub(anchor).cross(UP).normalize();
+      const front = new Vector3(0, 0, 1).applyAxisAngle(UP, (open - 0.5) * SHOT_OPEN);
+      anchor.addScaledVector(across.dot(front) < 0 ? across.negate() : across, SHOT_CLEAR * 0.6);
+      const aim = target.clone().sub(anchor).normalize();
+      const sb = bowArm.getWorldPosition(new Vector3());
+      const w = anchor.clone().sub(sb);
+      const wa = w.dot(aim);
+      const grip = anchor.clone().addScaledVector(aim, -wa + Math.sqrt(Math.max(0, wa * wa - w.lengthSq() + reach * reach)));
+      const side = aim.clone().cross(UP).normalize(); // to his bow side, away from his chest
+      reachArm(bowArm, bowFore, shoulder(bowI), bowRest[0], bowRest[1], grip, new Vector3(0, -1, 0).addScaledVector(side, 0.6), on);
+      r.root.updateMatrixWorld(true);
+      // the bow upright across the line, its belly to the foe (at rest it faces out to his right: bowTurn)
+      const up = UP.clone().addScaledVector(aim, -aim.y).normalize();
+      const want = basis(up, aim).multiply(basis(UP, new Vector3(0, 0, 1).applyAxisAngle(UP, -(sp.bowTurn ?? 0))).invert());
+      const rest = r.grip.parent!.getWorldQuaternion(new Quaternion()).invert();
+      r.grip.quaternion.copy(rest.clone().slerp(rest.clone().multiply(want), on));
+      r.root.updateMatrixWorld(true);
+      const held = skin.on(r.haft ?? r.grip, sp.grip);
+      // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
+      const nock = anchor.clone().lerp(held, SHOT_NOCK);
+      const full = anchor.clone().addScaledVector(aim, -SHOT_BACK);
+      const loose = full.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
+      const hold = tt < d0 ? full.clone().lerp(loose, ease(tt / d0)) : tt < d1 ? loose.clone().lerp(nock, ease((tt - d0) / (d1 - d0))) : tt < d2 ? nock.clone().lerp(full, ease((tt - d1) / (d2 - d1))) : full;
+      reachArm(handArm, handFore, shoulder(1 - bowI), handRest[0], handRest[1], hold, aim.clone().negate().addScaledVector(UP, -0.7), on);
+      r.root.updateMatrixWorld(true);
+      const [top, bottom] = nocksAt();
+      // his string in his fingers from the nocking to the loose, the arrow on it resting on his bow by his fist
+      const fingers = shooting && on > 0.5 && tt >= d1 ? skin.on(handFore, handRest[1]) : undefined;
+      skin.string(top, fingers, bottom);
+      skin.arrow(fingers, aim, fingers && held.clone().addScaledVector(aim, ARROW_PAST));
+      ud.tip = skin.world(held);
+      return;
+    }
+    const [top, bottom] = nocksAt();
+    skin.string(top, undefined, bottom);
+    skin.arrow(undefined, undefined);
+    ud.tip = skin.world(skin.on(r.haft ?? r.grip, sp.grip));
   }
 
   /**
@@ -7223,9 +7333,12 @@ function twoBone(arm: Object3D, fore: Object3D, hand: Object3D, target: Vector3,
   turn(fore, new Quaternion().setFromUnitVectors(h2.sub(e2).normalize(), s.addScaledVector(dir, d).sub(e2).normalize()));
 }
 
-/** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
-const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
+/** Apollon's bow (model frame at rest): its nocks, and where his string hand draws to. Apollon B's (16/12,
+ * tools/meshy/apollonb*.py), in his right fist, drawn by his left hand to the left corner of his mouth; the old one's
+ * (tools/meshy/apollonprep.py) in his left, drawn by his right (BOW_ANCHOR). */
+const BOW_NOCKS: [number, number, number][] = [[-0.49, 3.19, 0.24], [-0.49, 0.93, 0.24]];
 const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
+const BOW_ANCHOR_B: [number, number, number] = [0.05, 3.12, 0.1];
 const ARROW_LENGTH = 1.15;
 const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
 // The nocked arrow as bright as the one in flight (the user 08/12): its white-gold core unlit, an additive gold halo

@@ -128,6 +128,9 @@ export interface RigSpec {
    * frame; arm 1 mirrored in x). Each forearm and hand on a bone of its own (`elbows`), the props' grip on arm 0's.
    */
   elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
+  /** A bow held in the props hand (units.ts drawBow): how far it turns about the vertical, raised at the foe, to show
+   * its belly there (rad): Apollon B's faces out to his right at rest (π/2). */
+  bowTurn?: number;
   /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike; only
    * the free ones (holding no props) when it has props. */
   armsDown?: number;
@@ -225,12 +228,16 @@ export const RIGS: Record<string, RigSpec> = {
     hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, heavy: true, flutter: true, skirt: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
-  // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
-  // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
-  // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
-  // forearm, its grip in his palm; knees at 1.0, the legs within 0.3 of z = 0, the cape past it with the hips.
-  apollon: { kind: 'walk', depth: 0.3, hip: 1.6, blend: 0.2, swing: 0.32, plant: true, reach: 0.6, knee: 1.0, arms: [0.42, 2.6], armBack: -0.25, armSwing: 0.4,
-    limb: [0.48, 2.55, -0.2, 0.7, 1.4, -0.14, 0.12], elbows: { elbow: [0.63, 2.11, -0.19], hand: [0.7, 1.54, -0.14] }, props: { arc: 0 }, grip: [0.7, 1.54, -0.14], head: [2.95, -0.1, 0.21], ring: true },
+  // Apollon B of 16/12 (the user: « Pour Apollon on garde le marbre »), made as Thor and Odin (tools/meshy/apollonb*.py):
+  // 3.5 high; shoulders at 2.72, arms beyond |x| 0.39, behind z -0.3 his cape, quiver and sun disc stay with his back;
+  // his bow a part of its own, whole on arm 1 (his right hand, -x), upright through the fist at (-0.613, 2.058, 0.239),
+  // the forearm level and forward from the elbow at (-0.628, 2.09, -0.107); his left arm hanging, bent at the elbow
+  // (fore), its hand by his thigh. Skirt hem at 1.45, knees at 1.0; his cloth cape on its chain (flutter). His head on a
+  // bone of its own (his eyes on his foe as he draws: units.ts drawBow).
+  apollon: { kind: 'walk', hip: 1.45, top: 3.5, blend: 0.25, swing: 0.3, arms: [0.39, 2.72, 2.95], armZ: -0.12, armBack: -0.3, armSwing: 0.15, freeSwing: 0.5,
+    props: { arc: 1 }, grip: [-0.613, 2.058, 0.239], grasp: [-0.628, 2.09, -0.107], hands: [[1, -0.62, 2.05, 0.2, 0.2]],
+    fore: { arm: 0, elbow: [0.51, 2.16, -0.15], hand: [0.69, 1.58, 0] }, elbowSwing: 0.3, bowTurn: Math.PI / 2,
+    head: [2.97, -0.07, 0.25], grounded: true, plant: true, reach: 0.6, knee: 1.0, heavy: true, flutter: true, skirt: true, ring: true },
   // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
   // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
