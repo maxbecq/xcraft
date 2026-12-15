@@ -102,6 +102,13 @@ export interface RigSpec {
   /** Knee height (model units): each leg's shin below it on a bone of its own, bent as the foot swings through (Thor,
    * the user, 04/12: "plier les genoux pendant la marche"). */
   knee?: number;
+  /**
+   * With `knee` and `grounded`, a foot on a bone of its own below the shin, at the ankle (model y, z), that rolls through
+   * the step: the heel down first, toes up, as it lands; flat under the hips; the heel up as it pushes off from its toes.
+   * heel and toe: the sole's back and front (model z), on the ground. Hadès, the user 16/12: « il dépose le pied à plat
+   * sur le sol, ce qui n'est pas très réaliste pour une marche ».
+   */
+  foot?: { ankle: [number, number]; heel: number; toe: number };
   /** The arms are props of their own (tools/meshy/armsplit.py): none of the body goes with them, or its flank, where
    * the arm was cut off, stretched after the swinging arm (the Immortel, 04/12). */
   bare?: boolean;
@@ -289,8 +296,10 @@ export const RIGS: Record<string, RigSpec> = {
   // copied (blend, swing, the arms' and elbows' swing, the free arm let down and its forearm, pivot, the grounded and
   // planted stride, heavy), on Hadès's own measures (hips, knees, shoulders, grip, elbows, hands). Then (the user 16/12:
   // « Diminuer la foulée, ne pas se pencher en avant. ») a shorter step (reach 0.5, Thor's 0.6) and the chest upright; then (« réduire le balancement des épaules ») half
-  // Thor's turn on the planted foot (pivot 0.06), the chest turning with it.
+  // Thor's turn on the planted foot (pivot 0.06), the chest turning with it. Then (« il dépose le pied à plat ») a
+  // foot that rolls, heel to toes (RigSpec.foot: his boot's ankle, heel and toe).
   hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], pivot: 0.06, grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
+    foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22 },
     hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -390,6 +399,8 @@ export interface Rig {
   legs: Object3D[];
   /** Each leg's shin (RigSpec.knee), or none. */
   shins: Object3D[];
+  /** Each shin's foot (RigSpec.foot), or none. */
+  feet?: Object3D[];
   arms: Object3D[];
   wings: Object3D[];
   segs: Object3D[];
@@ -474,6 +485,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const blend = spec.blend ?? half * 0.2;
   if (spec.kind === 'walk') for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * blend, spec.hip));
   const shins = spec.knee ? legs.map((l, i) => node(`shin_${i}`, l, (i ? -1 : 1) * blend, spec.knee!)) : [];
+  const feet = spec.foot ? shins.map((sh, i) => node(`foot_${i}`, sh, (i ? -1 : 1) * blend, ...spec.foot!.ankle)) : [];
   if (spec.kind === 'float') legs.push(node('leg_0', hips, 0, spec.hip));
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
   const fl = spec.flight;
@@ -550,7 +562,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       const top = node(`skirt_${skirt.length}`, hips, 0, spec.hip);
       skirt.push(top, node(`skirt_${skirt.length + 1}`, top, 0, spec.knee));
     }
-  bones.push(...capes, ...skirt, ...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
+  bones.push(...capes, ...skirt, ...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...feet, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -647,6 +659,13 @@ export function procRig(scene: Group, spec: RigSpec): void {
         const l = index(legs[i]);
         w[index(sh)] += w[l] * f;
         w[l] *= 1 - f;
+      });
+      // The shin's weight below the ankle goes to its foot.
+      feet.forEach((ft, i) => {
+        const f = 1 - smooth(spec.foot!.ankle[0] - 0.03, spec.foot!.ankle[0] + 0.03, p.y);
+        const sh = index(shins[i]);
+        w[index(ft)] += w[sh] * f;
+        w[sh] *= 1 - f;
       });
       // The robe's middle, between the legs, onto its panels: off the legs (and shins), on the hips' bone of its panel
       // down to the knee, its knee's below.
@@ -1157,7 +1176,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
     return { bone, rest: bone.position.clone(), out, axis, pace: (0.5 + 0.5 * rnd(8)) * (rnd(9) < 0.5 ? -1 : 1),
       angle: 0, wobble: wobble.normalize(), ph: rnd(4) * Math.PI * 2, lift, held: !!bone.userData.held };
   });
-  return { spec, root, hips, torso, tail, neck, capes: all('cape'), skirt: all('skirt'), paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, tail, neck, capes: all('cape'), skirt: all('skirt'), paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), feet: all('foot'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -1172,8 +1191,26 @@ const X_AXIS = new Vector3(1, 0, 0);
 /** The lower of a and b, rounded over a width w where they meet: never above either. */
 const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
 
+/** RigSpec.foot: the foot's pitch (rad, + toes down) at a leg's stride angle `a`: toes up as it lands (a > 0, ahead),
+ * flat under the hips, heel up as it pushes off (a < 0, behind). */
+const FOOT_STRIKE = 0.3;
+const FOOT_PUSH = 0.45;
+function footPitch(spec: RigSpec, a: number): number {
+  const e = Math.max(-1, Math.min(1, a / (spec.reach ?? 0.45)));
+  return e > 0 ? -FOOT_STRIKE * smooth(0.35, 1, e) : FOOT_PUSH * smooth(0.35, 1, -e);
+}
+/** How far the ankle rises for the foot at `pitch` to stand on its heel or toes, not sink into the ground. */
+function footRise(f: NonNullable<RigSpec['foot']>, pitch: number): number {
+  const [h, z] = f.ankle;
+  return h * Math.cos(pitch) + Math.max((f.heel - z) * Math.sin(pitch), (f.toe - z) * Math.sin(pitch)) - h;
+}
+const FOOT_V = new Vector3();
+const FOOT_Q = new Quaternion();
+
 function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]): void {
   const { hips, spec } = r;
+  const pitch = r.feet?.length ? lean.map((a) => footPitch(spec, a * k)) : undefined;
+  const rise = pitch?.map((p) => footRise(spec.foot!, p)) ?? [];
   HIPS_Q.copy(hips.quaternion).invert();
   const planted: number[] = [];
   let y = Infinity;
@@ -1195,7 +1232,7 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
     const heel = spec.heel && !lift ? spec.hip * spec.heel * behind * behind : 0;
     // Rounded where the legs swap; less at a halt, where a short thigh (Odin's, under his skirt) folded at its knee for
     // the least drop as he stood.
-    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room + heel + (lift?.[i] ?? 0), spec.hip * (lift ? 0.003 : 0.015));
+    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room + heel + (lift?.[i] ?? 0) + (rise[i] ?? 0), spec.hip * (lift ? 0.003 : 0.015));
     if (!bend) planted.push(i);
   });
   if (y === Infinity) return;
@@ -1211,7 +1248,7 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
   r.legs.forEach((l, i) => {
     JOINT.copy(l.position).applyQuaternion(hips.quaternion);
     // A foot stepped in at a halt (RigSpec.halt) that much off the ground.
-    const v = hips.position.y + JOINT.y - (r.rest[0] + l.position.y - spec.hip) - (lift?.[i] ?? 0);
+    const v = hips.position.y + JOINT.y - (r.rest[0] + l.position.y - spec.hip) - (lift?.[i] ?? 0) - (rise[i] ?? 0);
     const d = spec.hip * Math.sin(lean[i] * k);
     const reach = Math.min(spec.hip, Math.hypot(d, v));
     let knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
@@ -1226,6 +1263,12 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
     LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
     l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
     r.shins[i].rotation.x = knee;
+  });
+  // Each foot turned against its shin to its pitch on the ground.
+  pitch?.forEach((p, i) => {
+    FOOT_Q.copy(hips.quaternion).multiply(r.legs[i].quaternion).multiply(r.shins[i].quaternion);
+    FOOT_V.set(0, 0, 1).applyQuaternion(FOOT_Q);
+    r.feet![i].rotation.x = p - Math.atan2(-FOOT_V.y, FOOT_V.z);
   });
 }
 
