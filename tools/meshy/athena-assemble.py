@@ -69,6 +69,9 @@ if FLEX and not PRISE:
     RED = math.radians(float(OPTS.get("redresse", "0")))  # (v14, « redresser un peu le poignet (et le bouclier) »:
     if RED:  # the handle turned toward the upright by RED, the wrist bent back that much, the shield less tipped forward)
         ax = ax * math.cos(RED) + np.cross(np.cross(ax, up), ax) / np.linalg.norm(np.cross(ax, up)) * math.sin(RED)
+    TOUR = math.radians(float(OPTS.get("tourne", "0")))  # (v15, « une légère rotation vers l'intérieur »: the fist turned
+    if TOUR:  # round the forearm's axis, the handle with it)
+        ax = ax * math.cos(TOUR) + np.cross(F_, ax) * math.sin(TOUR); ax /= np.linalg.norm(ax)
     wrist = wrist - F_ * 0.025  # (the fist starts 2.5 cm inside the bracer: no gap at its rim; deeper tears the bracer)
     json.dump({"elbow": ELBOW.round(4).tolist(), "wrist": wrist.round(4).tolist(), "axis": ax.round(4).tolist()},
               open(dst.rsplit(".", 1)[0] + "-bras.json", "w"))
@@ -189,6 +192,13 @@ else:
     bouc = place(bouc_f, "bouclier", Matrix.Translation(c) @ Matrix.Rotation(TURN, 4, "Z") @ Matrix.Scale(D, 4))
 if FLEX and not PRISE and "--sans-bouclier" in sys.argv:
     bpy.data.objects.remove(bouc, do_unlink=True)
+if "--mat" in sys.argv:  # (v15, « mettre un rendu mat »: Mint's crest kept a metal/roughness map, the handle a sheen)
+    for m_ in bpy.data.materials:
+        b_ = m_.node_tree and m_.node_tree.nodes.get("Principled BSDF")
+        if not b_: continue
+        for k_, v_ in (("Metallic", 0.0), ("Roughness", 1.0)):
+            for l_ in list(b_.inputs[k_].links): m_.node_tree.links.remove(l_)
+            b_.inputs[k_].default_value = v_
 g = lambda p: np.round([p[0], p[2], -p[1]], 3).tolist()
 print("height", round(TOP, 3), "spear", round(L, 3), "fist (game x, y, z)", g(fist), "left hand", g(lh), "forearm", g(fc), "shield centre", g(c), flush=True)
 bpy.ops.object.select_all(action="SELECT")
