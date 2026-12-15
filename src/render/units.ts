@@ -457,7 +457,8 @@ const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'podsup']
 const RAISE_REACH = 14;
 const RISE_S = 1.2;
 
-/** Flyers that keep level as they go, no nose-down lean (the Chimère, the user 15/12: « ne pas pencher le vaisseau lorsqu'il avance »). */
+/** Flyers that keep level as they go, no nose-down lean nor bank in turns (the Chimère, the user 15/12: « ne pas pencher le
+ * vaisseau lorsqu'il avance », then « elle doit rester à plat »). */
 const LEVEL = new Set(['chimere']);
 /** Unrigged models with weight: their drift rate (drift; the Chimère, the user 15/12: « ajouter de l'inertie »). */
 const WEIGHTY: Record<string, number> = { chimere: 2.5 };
@@ -4456,7 +4457,7 @@ export class EntityRenderer {
     if (moving && TRACKED.has(e.type) && !flying) body.rotation.x += Math.sin(t * 4.5 + e.id) * 0.03 * 0.4; // rocking fore and aft
     // Flyers bank into their turns instead of swaying.
     const turn = Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading));
-    ease(body, 'z', flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
+    ease(body, 'z', LEVEL.has(e.type) ? 0 : flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
     // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands. Not the
     // Minotaure either: the whole body turning swung his planted feet round with it (the user, 04/12); his chest turns
     // alone (STRIKES twist).
