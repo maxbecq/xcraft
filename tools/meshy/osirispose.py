@@ -11,7 +11,10 @@ The v7 stills (15/12), the gods' common fist (godfist.py, Odin v7's) instead of 
 wx=0.16 wz=1.62 (the wrist bends 3 and 8 degrees off Odin's) mains=0 cut=0.04 gw=0.16, which prints each arm's
 godfist arguments; then godfist.py --side=right ... --radius=0.024, godfist_arm.py L, godfist.py --side=left ...
 --radius=0.021 (both --hand=0.24 --colour=0.365,0.463,0.224 --object=corps), godfist_trim.py with no trim
-(TRIM_AL=-1, sink gw-cut: its skin disc closes each cuff), the staffs set on each grip along its axis."""
+(TRIM_AL=-1, sink gw-cut: its skin disc closes each cuff), the staffs set on each grip along its axis.
+The v8 stills (15/12), the wrists made over (the user on v7: « pas bien reliés aux avant bras »): as v7 but cut=0.16
+(the forearm cut where the fist's wrist begins, the old open cuff with it) and godfist_cuff.py in godfist_trim.py's
+place: a closed gold cuff over each join."""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
@@ -145,7 +148,7 @@ GRAFT = {}
 R = 0.2
 out = V.copy(); total = np.zeros(len(V))
 moved = np.zeros_like(V)
-FIST = {}; MARK = {}
+FIST = {}; MARK = {}; FORE = {}
 for sx, side in ((-1, "R"), (1, "L")):
     P = np.array([list(p) for p in J[side]]); S, E, W, K, T = P
     L = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(L)])
@@ -214,7 +217,8 @@ for sx, side in ((-1, "R"), (1, "L")):
         GRAFT[side] = (near & (best_s > cum[2] - f("cut", 0.0)), M, o0, near, d)
         FIST[side] = Vector(o0 + M @ FISTMESH[2] + pp * f("hp", 0.0))  # the staff in the hole, not on the knuckles
     # for godfist (mains=0): this arm's forearm end and hand marked, and the wrist where the gold cuff ends
-    MARK[side] = near & (best_s > cum[2] - f("cut", 0.025))  # the hand only: the gold cuff stays
+    MARK[side] = near & (best_s > cum[2] - f("cut", 0.025))  # what godfist cuts: the hand (and, cut=gw, the cuff)
+    FORE[side] = near & (best_s > cum[1])  # the forearm, for godfist_cuff.py's measures
     print(side, "godfist --elbow=" + ",".join(f"{v:.3f}" for v in E2), "--wrist=" + ",".join(f"{v:.3f}" for v in W2 - d * f("gw", 0.07)),
           "--axis=" + ",".join(f"{v:.3f}" for v in g), flush=True)
     print(side, "posed elbow", E2.round(3), "wrist", W2.round(3), "knuckles", K2.round(3), "tips", T2.round(3), flush=True)
@@ -223,6 +227,7 @@ me.vertices.foreach_set("co", out.ravel()); me.update()
 if FISTMESH is None:  # godfist cuts only what `_arm` marks: one arm at a time (godfist_arm.py copies _armL to it)
     for side in "RL":
         me.attributes.new("_arm" + side, "FLOAT", "POINT").data.foreach_set("value", MARK[side].astype(np.float32))
+        me.attributes.new("_fore" + side, "FLOAT", "POINT").data.foreach_set("value", FORE[side].astype(np.float32))
     me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", MARK["R"].astype(np.float32))
 if FISTMESH is not None:
     import bmesh
