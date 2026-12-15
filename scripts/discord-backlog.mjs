@@ -36,8 +36,9 @@ export function parseBacklog(md) {
   return items.filter(Boolean);
 }
 
-/** Status emoji from the bracketed note: in progress, waiting, on hold, to launch; else not started. */
+/** Status emoji from the bracketed note: done awaiting push, in progress, waiting, on hold, to launch; else not started. */
 export const STATUS = [
+  [/\[[^\]]*fait[^\]]*en attente de push[^\]]*\]/i, '📦', 'fait, en attente de mise en ligne'], // before « en attente »
   [/\[[^\]]*en cours[^\]]*\]/i, '🔨', 'en cours'],
   [/\[[^\]]*en attente[^\]]*\]/i, '⏳', 'en attente d’une réponse'],
   [/\[[^\]]*en suspens[^\]]*\]/i, '⏸️', 'en suspens'],

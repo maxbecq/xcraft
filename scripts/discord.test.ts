@@ -47,6 +47,7 @@ describe('backlog public', () => {
     expect(statusEmoji('Curseur trop petit [À lancer]')).toBe('🆕');
     expect(statusEmoji('Ville Druillet [En suspens]')).toBe('⏸️');
     expect(statusEmoji('Redesign des dieux restants [En attente]')).toBe('⏳');
+    expect(statusEmoji('Départs lents [Fait, en attente de push : branche x]')).toBe('📦');
     expect(statusEmoji('Duel : défaut (29/11)')).toBe('⚪');
     expect(cleanTitle('Cases pincées : refonte, branche claude/x abandonnée')).toBe('Cases pincées : refonte');
   });
