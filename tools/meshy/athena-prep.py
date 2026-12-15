@@ -123,6 +123,7 @@ if "--dome" in sys.argv:
 # ------------------------------------------------------------------ the face made symmetric (Meshy v3 hollowed her left
 # mouth corner): its right half (-x), from the chin to under the mask, mirrored onto the left, paint included
 OPT_SMOOTH = next((k.split("=")[1] for k in sys.argv if k.startswith("--smooth=")), "2")
+OPT_SHARP = float(next((k.split("=")[1] for k in sys.argv if k.startswith("--sharp=")), "1.2"))
 OPT_LIPS = next((k.split("=")[1] for k in sys.argv if k.startswith("--lips=")), "8")
 if "--sym-face" in sys.argv:
     fz0, fz1 = 2.8, 3.1
@@ -152,6 +153,10 @@ if "--sym-face" in sys.argv:
     bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
     seam = [v for v in bm.verts if abs(v.co.z - ZC) < 1e-3]
     bmesh.ops.remove_doubles(bm, verts=seam, dist=0.008)
+    # (what the weld left open at the throat showed as a dark triangle: the seam's holes filled)
+    edge_open = [e for e in bm.edges if e.is_boundary and all(abs(v.co.z - ZC) < 0.02 for v in e.verts)]
+    hf = bmesh.ops.holes_fill(bm, edges=edge_open, sides=12)
+    print("seam holes filled", len(hf["faces"]), flush=True)
     # its lumps smoothed (cheeks, the pouting lips), the region's rim held
     inner = [v for v in bm.verts if 2.83 < v.co.z < 3.0 and abs(v.co.x - nx) < 0.09 and v.co.y < nose[:, 1].min() + 0.08]
     for _ in range(int(OPT_SMOOTH)):
@@ -177,7 +182,9 @@ if "--sym-face" in sys.argv:
         bmesh.ops.smooth_vert(bm, verts=lips, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     for _ in range(3):
         bmesh.ops.smooth_vert(bm, verts=neck, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    soft = [(set(v.index for v in lips), int(OPT_LIPS) // 2), (set(v.index for v in neck), 4)]
+    # and the marks under her eyes (the user: « détails étranges »): the cheeks under them, from the eyes down to the nose
+    cheeks = [v for v in bm.verts if 0.025 < abs(v.co.x - nx) < 0.12 and ntip[2] - 0.03 < v.co.z < ntip[2] + 0.035 and v.co.y < ntip[1] + 0.1]
+    soft = [(set(v.index for v in lips), int(OPT_LIPS) // 2), (set(v.index for v in neck), 4), (set(v.index for v in cheeks), 1)]
     bm.to_mesh(me); bm.free(); me.update()
     uvl = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uvl); uvl = uvl.reshape(-1, 2)
     vil = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", vil)
@@ -196,6 +203,23 @@ if "--sym-face" in sys.argv:
             dark = lum < 0.8 * med.sum()
             blk[dark] = blk[dark] * 0.25 + med * 0.75
         print("softened", len(vs), "vertices,", len(cen), "texel windows", flush=True)
+    # the face sharpened (the user, 15/12: « Améliore la netteté du visage »): an unsharp mask on its texels, the eyes'
+    # glow left alone
+    fset = [v.index for v in me.vertices if 2.8 < v.co.z < 3.12 and abs(v.co.x - nx) < 0.13 and v.co.y < ntip[1] + 0.1]
+    fu = uvl[np.isin(vil, fset)]
+    fcen = {(int(u * W) // 4 * 4, int(v * H) // 4 * 4) for u, v in fu}
+    sharp = px.copy()
+    def box3(a_):
+        return sum(np.roll(np.roll(a_, i_, 0), j_, 1) for i_ in (-1, 0, 1) for j_ in (-1, 0, 1)) / 9
+    done = np.zeros((H, W), bool)
+    for cx_, cy_ in fcen:
+        done[max(cy_ - 2, 0):cy_ + 6, max(cx_ - 2, 0):cx_ + 6] = True
+    blur = box3(box3(px[..., :3]))
+    sharp[..., :3] = np.clip(px[..., :3] + OPT_SHARP * (px[..., :3] - blur), 0, 1)
+    glowt = (px[..., 2] > 0.55) & (px[..., 2] > px[..., 0] + 0.2)
+    m_ = done & ~glowt
+    px[m_] = sharp[m_]
+    print("face sharpened over", int(m_.sum()), "texels", flush=True)
     base.pixels.foreach_set(px.ravel()); base.update()
     print("head mirrored above", ZC, "seam vertices", len(seam), flush=True)
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
