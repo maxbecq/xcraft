@@ -75,16 +75,17 @@ pskin = np.array([hair[s:s + t].mean() < 0.5 and glow[s:s + t].mean() < 0.5 for 
 # (v9: the whites of her eyes keep Meshy's paint and glow: projected from the front, their jagged rims drew spikes)
 white = (lc.min(1) > 0.7) & (co[vil, 2] > 2.99)  # (not the light on her nose: a held point there made a notch)
 pwhite = np.array([white[s:s + t].any() for s, t in zip(ls, lt)])
-# (and the ring round them, folded into her eye: Meshy's eyeliner there)
-_, vg = np.unique(np.round(co, 5), axis=0, return_inverse=True); vg = vg.ravel()
-wg = np.zeros(vg.max() + 1, bool); wg[vg[vil[np.repeat(pwhite, lt)]]] = True
-ring = np.array([wg[vg[vil[s:s + t]]].any() for s, t in zip(ls, lt)]) & ~pwhite
-# (below her eyes, Meshy's ring is a dark smudge: plain skin there)
-wz = cen[pwhite & (cen[:, 1] < -0.1), 2]; ez_ = np.median(wz) if len(wz) else 3.0
-rg = np.zeros_like(wg); rg[vg[vil[np.repeat(ring, lt)]]] = True  # (two rings: her eyeliner's tail drew a slash there)
-ring2 = np.array([rg[vg[vil[s:s + t]]].any() for s, t in zip(ls, lt)]) & ~pwhite & ~ring
-lower = (ring | ring2) & (cen[:, 2] < ez_)
-reg = inreg & pskin & ~pwhite & ~(ring & ~lower)
+# (v9b: round her eyes, v8's rule: only the faces turned to the front are repainted, the rims folded into her eyes
+# keep Meshy's lashes and eyeliner; projected, they drew spikes)
+ev = co[vil[(glow | white) & (co[vil, 2] > 2.98) & (co[vil, 2] < 3.06) & (co[vil, 1] < -0.08) & (np.abs(co[vil, 0] - FRAME["x"]) < 0.12)]]
+deye = np.full(len(cen), 9.0)
+for e in ev[:: max(1, len(ev) // 600)]: deye = np.minimum(deye, np.linalg.norm(cen - e, axis=1))
+eyebox = deye < 0.022
+ez_ = np.median(ev[:, 2]) if len(ev) else 3.0  # (her eyes' middle height)
+pglow = np.array([glow[s:s + t].any() for s, t in zip(ls, lt)])
+reg = inreg & pskin & ~pwhite & ~(eyebox & (pglow | (nrm[:, 1] >= -0.05)))
+reg &= ~((deye < 0.014) & (np.abs(cen[:, 0] - FRAME["x"]) > 0.075) & (cen[:, 2] > ez_))  # (her eyes' outer corners, over the lid, all Meshy's as in v8)
+ring = eyebox & ~reg & ~pwhite  # (held as they are by the smoothing)
 print("face polygons", int(reg.sum()), flush=True)
 # the blend: the repaint inside, the flat render at the rim and round the eyes (in the frame's pixels)
 yy, xx = np.mgrid[0:SIZE, 0:SIZE] + 0.5
@@ -95,7 +96,7 @@ gv = co[np.unique(vil[np.repeat(glow, 1)])] if glow.any() else np.zeros((0, 3))
 gv = gv[(np.abs(gv[:, 0] - FRAME["x"]) < 0.12) & (gv[:, 2] > 2.9) & (gv[:, 2] < 3.1) & (gv[:, 1] < -0.1)]
 for e in gv[:: max(1, len(gv) // 400)]:
     d = np.hypot(fx - e[0], fz - e[2])
-    m = np.minimum(m, np.clip((d - 0.001) / 0.003, 0, 1))
+    m = np.minimum(m, np.clip((d - 0.002) / 0.004, 0, 1))  # (v8's: Meshy's paint by her eyes, as on the rims)
 alpha = plat[..., 3:4]
 # the repaint's skin brought to Meshy's tone (the seam with the rest of her head)
 sk_ = (r < 0.8) & (alpha[..., 0] > 0.5) & (plat[..., 0] > plat[..., 2] + 0.08) & (net[..., 0] > net[..., 2] + 0.08)
@@ -142,20 +143,16 @@ em = nt.nodes["Principled BSDF"].inputs["Emission Color"]
 for l in list(em.links): nt.links.remove(l)  # (no glow inside the region: the eyes are left out of it)
 em.default_value = (0, 0, 0, 1); nt.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0
 me.materials.append(mat); mi = len(me.materials) - 1
-fu = np.stack([(co[vil, 0] - X0) / FRAME["s"] / 2, (co[vil, 2] - Z0) / FRAME["s"]], 1)
-side = (nrm[:, 1] > -0.55) & ~mouth & (np.abs(cen[:, 0] - FRAME["x"]) > 0.04)
-side |= lower
-fu[np.repeat(side, lt), 0] += 0.5
-print("slanting polygons on the plain half", int((side & reg).sum()), flush=True)
-# (the other polygons keep a copy of their atlas UVs on this layer, unused by their material)
-lreg = np.repeat(reg, lt)
-uvf.data.foreach_set("uv", np.where(lreg[:, None], fu, uvl).astype(np.float32).ravel())
-for i in np.nonzero(reg)[0]: me.polygons[int(i)].material_index = mi
 # (v9: « taches », « bouton sur le nez »: Meshy's grain is in her mesh and its normals, not in the paint: her face's
 # skin smoothed, its rim, her lips and the whites of her eyes held, its normals renewed there)
 held = np.zeros(len(co), bool)
 # (and the skin round it, to her cheeks' sides: a fold there showed as a slash)
-zone = reg | (pskin & ~pwhite & ~ring & (np.abs(cen[:, 0] - FRAME["x"]) < 0.15) & (cen[:, 2] > 2.85) & (cen[:, 2] < 3.06) & (cen[:, 1] < -0.02))
+zone = reg | (pskin & ~pwhite & ~pglow & (np.abs(cen[:, 0] - FRAME["x"]) < 0.15) & (cen[:, 2] > 2.85) & (cen[:, 2] < 3.06) & (cen[:, 1] < -0.02))
+# (v9b: and her jaw and neck, their facets seen at 3/4 under her ear: skin only, not the collar)
+sk = (lc[:, 0] > lc[:, 2] + 0.12) & (lc.max(1) > 0.3)
+psk = np.array([sk[s:s + t].all() for s, t in zip(ls, lt)])
+neck = psk & ~pglow & ~pwhite & ~zone & (np.abs(cen[:, 0] - FRAME["x"]) < 0.16) & (cen[:, 2] > 2.77) & (cen[:, 2] < 2.95) & (cen[:, 1] < 0.08)
+zone |= neck
 held[vil[~np.repeat(zone, lt) | white]] = True
 held[vil[np.repeat(mouth, lt)]] = True
 cn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3)
@@ -167,10 +164,16 @@ ed = np.empty(len(me.edges) * 2, int); me.edges.foreach_get("vertices", ed); ge 
 ge = ge[ge[:, 0] != ge[:, 1]]
 gp = np.zeros((G, 3)); np.add.at(gp, grp, lo); gp /= np.bincount(grp, minlength=G)[:, None]
 deg = np.bincount(ge.ravel(), minlength=G).astype(float)
+# (her neck smoothed along its skin only: shrunk, the collar's inside showed through)
+gneck = np.zeros(G, bool); gneck[grp[vil[np.repeat(neck, lt)]]] = True
+pn0 = np.empty(len(me.polygons) * 3); me.polygons.foreach_get("normal", pn0); pn0 = pn0.reshape(-1, 3)
+gn0 = np.zeros((G, 3)); np.add.at(gn0, grp[vil], np.repeat(pn0, lt, 0)); gn0 /= np.maximum(np.linalg.norm(gn0, axis=1), 1e-9)[:, None]
 for _ in range(6):
     acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
     mv = ~gheld & (deg > 0)
-    gp[mv] = 0.5 * gp[mv] + 0.5 * acc[mv] / deg[mv, None]
+    dl = np.zeros((G, 3)); dl[mv] = 0.5 * (acc[mv] / deg[mv, None] - gp[mv])
+    dl[gneck] -= (dl[gneck] * gn0[gneck]).sum(1)[:, None] * gn0[gneck]
+    gp += dl
 # (« bouton sur le nez »: a knot of small faces on her bridge, smoothed further there alone)
 knot = ~gheld & (deg > 0) & (np.linalg.norm(gp - [FRAME["x"], -0.177, 2.965], axis=1) < 0.012)
 for _ in range(14):
@@ -185,6 +188,16 @@ gn /= np.maximum(np.linalg.norm(gn, axis=1), 1e-9)[:, None]; vn = gn[grp]
 lr = np.repeat(zone, lt); cn[lr] = vn[vil[lr]]
 me.normals_split_custom_set(cn.tolist())
 print("face vertices smoothed", len(free), flush=True)
+# (her paint projected from the smoothed face: projected first, her brows were bent with it)
+co = lo @ np.array(body.matrix_world)[:3, :3].T + np.array(body.matrix_world)[:3, 3]
+fu = np.stack([(co[vil, 0] - X0) / FRAME["s"] / 2, (co[vil, 2] - Z0) / FRAME["s"]], 1)
+side = (nrm[:, 1] > -0.55) & ~mouth & (np.abs(cen[:, 0] - FRAME["x"]) > 0.04)
+fu[np.repeat(side, lt), 0] += 0.5
+print("slanting polygons on the plain half", int((side & reg).sum()), flush=True)
+# (the other polygons keep a copy of their atlas UVs on this layer, unused by their material)
+lreg = np.repeat(reg, lt)
+uvf.data.foreach_set("uv", np.where(lreg[:, None], fu, uvl).astype(np.float32).ravel())
+for i in np.nonzero(reg)[0]: me.polygons[int(i)].material_index = mi
 me.update()
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=92,

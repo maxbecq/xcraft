@@ -43,6 +43,39 @@ def place(path, name, M):
 fist, _ = hand(-1)
 L = 0.98 * TOP
 lance = place(lance_f, "lance", Matrix.Translation((fist[0], fist[1], 0)) @ Matrix.Scale(L, 4))
+# (v9b, fiche §1: her thumb stood up beside the shaft, apart; bent round its front, across from her fingers, in pinch)
+lv = np.array([lance.matrix_world @ v.co for v in lance.data.vertices])
+ring_ = lv[np.abs(lv[:, 2] - fist[2] - 0.08) < 0.04]
+RS = float(np.median(np.hypot(ring_[:, 0] - fist[0], ring_[:, 1] - fist[1]))) if len(ring_) else 0.03
+THUMB = float(next((a.split("=")[1] for a in sys.argv if a.startswith("--pouce=")), "60"))
+if THUMB:
+    me = body.data; inv = body.matrix_world.inverted()
+    W_ = np.array([body.matrix_world @ v.co for v in me.vertices])
+    dx, dz, dy = W_[:, 0] - fist[0], W_[:, 2], W_[:, 1] - fist[1]
+    z0 = fist[2] + 0.03
+    th = (dx > RS * 0.3) & (dx < RS + 0.04) & (dz > z0) & (dz < z0 + 0.1) & (dy > -0.07) & (dy < 0.05)
+    w = np.clip((dz - z0) / 0.05, 0, 1) ** 1.5
+    a = np.radians(THUMB) * w
+    px_, pz_ = fist[0] + RS + 0.012, z0
+    rx, rz = W_[:, 0] - px_, W_[:, 2] - pz_
+    nx = px_ + rx * np.cos(a) - rz * np.sin(a); nz = pz_ + rx * np.sin(a) + rz * np.cos(a)
+    ny = W_[:, 1] - 0.05 * np.sqrt(w)  # (in front of the shaft)
+    for i in np.nonzero(th)[0]:
+        me.vertices[int(i)].co = inv @ Vector((nx[i], ny[i], nz[i]))
+    me.update()
+    # (bent, its tip folded in creases: smoothed, the copies of a point along the seams moving as one)
+    lo = np.array([v.co[:] for v in me.vertices])
+    _, grp = np.unique(np.round(lo / 5e-4), axis=0, return_inverse=True); grp = grp.ravel(); G = grp.max() + 1
+    gm = np.zeros(G, bool); gm[grp[th & (w > 0.5)]] = True
+    ed = np.array([e.vertices[:] for e in me.edges]); ge = grp[ed]; ge = ge[ge[:, 0] != ge[:, 1]]
+    gp = np.zeros((G, 3)); np.add.at(gp, grp, lo); gp /= np.bincount(grp, minlength=G)[:, None]
+    deg = np.bincount(ge.ravel(), minlength=G).astype(float)
+    for _ in range(2):
+        acc = np.zeros((G, 3)); np.add.at(acc, ge[:, 0], gp[ge[:, 1]]); np.add.at(acc, ge[:, 1], gp[ge[:, 0]])
+        mv = gm & (deg > 0); gp[mv] = 0.5 * gp[mv] + 0.5 * acc[mv] / deg[mv, None]
+    for i in np.nonzero(gm[grp])[0]: me.vertices[int(i)].co = Vector(gp[grp[i]])
+    me.update()
+    print("thumb bent", int(th.sum()), "shaft radius", round(RS, 3), flush=True)
 # the shield: 1 across, face to -y; on the left forearm, between the elbow and the hand, in front of it
 lh, arm = hand(1)
 fore = arm[(arm[:, 2] > lh[2]) & (arm[:, 2] < lh[2] + 0.5)]

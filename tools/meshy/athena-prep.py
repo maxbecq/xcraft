@@ -103,6 +103,16 @@ if "--dome" in sys.argv:
     ry = (mid[:, 1].max() - mid[:, 1].min()) / 2 * 1.04
     rz = (mid[:, 2].max() - cz) * 1.04
     print("dome centre", np.round([cx, cy, cz], 3), "radii", np.round([rx, ry, rz], 3), "gold uv", np.round(guv, 3), flush=True)
+    # (v9b: her hair stood through the dome, dark spots and holes at its rim: what of it is over the dome's foot and out
+    # of it, pulled in under its shell)
+    q = ((co[:, 0] - cx) / rx) ** 2 + ((co[:, 1] - cy) / ry) ** 2 + ((co[:, 2] - cz) / rz) ** 2
+    hairv = (vc.max(1) < 0.2) & (co[:, 2] > cz - 0.02) & (q > 0.94 ** 2) & (q < 1.6 ** 2)
+    k = np.where(hairv, 0.94 / np.sqrt(np.maximum(q, 1e-9)), 1.0)
+    c0 = np.array([cx, cy, cz])
+    co = np.where(hairv[:, None], c0 + (co - c0) * k[:, None], co)
+    co[hairv, 2] = np.maximum(co[hairv, 2], cz - 0.02)
+    me.vertices.foreach_set("co", co.astype(np.float32).ravel()); me.update()
+    print("hair pulled under the dome", int(hairv.sum()), flush=True)
     bm = bmesh.new(); bm.from_mesh(me)
     nv0 = len(bm.verts)
     res = bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1.0)

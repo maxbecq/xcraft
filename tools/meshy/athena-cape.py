@@ -52,6 +52,7 @@ if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
 ZT, ZH = 2.6, 0.16  # (v3 body: its shoulders lower) from the collar to a hand above the ground
 torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > 0.33) & (V[:, 2] > 1.55) & (V[:, 2] < 2.85)) & (V[:, 2] < ZT + 0.12)]  # (v3: not the hair over the nape, which held it up as a collar)
 DROP = 0.12  # its top edge falling from the collar over the shoulders
+ROUND = 0.2  # and curving down at its corners, round as a shoulder
 ROWS, COLS = 30, 44
 FOLDS = 3.5
 # the band's rows: the outside, then the lining and the clasps' gold side by side
@@ -85,7 +86,8 @@ for r in range(ROWS + 1):
         u = c / COLS
         X = (u - 0.5) * 2
         x = mid + X * hw
-        zt = ZT - DROP * X * X
+        t_ = min(1.0, max(0.0, (abs(X) - 0.55) / 0.45))
+        zt = ZT - DROP * X * X - ROUND * (1 - math.sqrt(1 - t_ * t_))  # (v9b, fiche §3: its corners rounded over the shoulders, not square)
         z = zt + (ZH - zt) * v
         fold = math.cos(2 * math.pi * FOLDS * u) * (0.025 + 0.13 * v ** 1.1)
         y = clear + 0.05 + 0.1 * v - 0.26 * X * X * (0.35 + 0.65 * v) + fold
@@ -113,7 +115,7 @@ for c in range(COLS + 1):
     for k in range(YOKE):
         t = (YOKE - k) / YOKE  # the first row the furthest forward
         y = y0 + (yf - y0) * t
-        top = surface(x0, y) if abs(x0 - mid) < DOS else None
+        top = surface(x0, y) if abs(x0 - mid) < DOS and abs(x0 - mid) < 0.55 * half(0) else None  # (v9b: its corners not lifted onto the pauldrons, square there: they round under them)
         z = max(z0, top + 0.035) if top is not None else z0
         yoke[k, c] = (x0, y, z)
 if DOS < 9:  # its top edge clean (the vigie, 10/12: resting on the armour's collar it came out torn): smoothed across
@@ -122,6 +124,11 @@ if DOS < 9:  # its top edge clean (the vigie, 10/12: resting on the armour's col
         yoke[:, :, 1:] = (p[:, :-2, 1:] + 2 * yoke[:, :, 1:] + p[:, 2:, 1:]) / 4
 grid = np.concatenate([yoke, grid])
 ROWS += YOKE
+# (v9b, fiche §3: seen from the side, its top met its back at a right angle, a rigid box: the rows from the yoke's
+# middle to a few below rounded across, each column on its own)
+for _ in range(10):
+    g = grid[1:YOKE + 6]
+    grid[2:YOKE + 5, :, 1:] = (g[:-2, :, 1:] + 2 * g[1:-1, :, 1:] + g[2:, :, 1:]) / 4
 
 # Its sides nowhere closer to the robe than its thickness and a little (the vigie, 10/12: in 3/4 back a column of the robe's
 # white showed through its side, as buttons): each point below the yoke too near the body (arms apart), or inside it,
