@@ -18,7 +18,9 @@ place: a closed gold cuff over each join.
 The v9 stills (15/12), the forearms straight (the user on v8: « les avant-bras soient droits ... les redresser entre le
 coude et la main »): the forearm turns rigidly (Rf carries W-E exactly onto W2-E2, it used to miss by 7-11 cm and the
 twist to the hand bent it back), as v8 with twf=0; godfist's --elbow/--wrist come from the posed forearm's own ring
-centroids. axe.py renders each forearm square to its axis, side and top."""
+centroids. axe.py renders each forearm square to its axis, side and top.
+The v10 stills (15/12), the v9 model and godfist_veines.py (its defaults): the fists' skin cleaned, the face's gold
+veins drawn on them."""
 import sys, math, bpy, numpy as np
 from mathutils import Vector, Matrix
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
