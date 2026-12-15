@@ -26,3 +26,8 @@ grep -E "bend|shaft_out" $V/poing.json
 #   godfist.py corps-bras.glb poing.glb --side=right --elbow=-0.43,0.0,2.38 --wrist=-0.5172,-0.2974,2.3346 --axis=0,0,1 --radius=0.0285 --hand=0.30
 #   frigg-v10-poignet.py poing.glb poing-p.glb -0.43,0.0,2.38 -0.5172,-0.2974,2.3346 --r=0.075 --f=0.62
 #   FUT_R=0.0285 frigg-v9-baton.py placer poing-p.glb poing.json baton.glb frigg-v11.glb
+# v12 (d'après v10 B, avant-bras à sa place ; l'utilisateur 16/12 : « baisser la main […] par rapport au poignet, pour mieux l'aligner ») :
+#   la main pliée de 8° vers le bas au poignet = l'axe du poing (et du bâton) couché de 8° autour de cross(avant-bras, z) ; wrist_bend 12,2 → 4,2
+#   godfist.py corps-nu.glb poing.glb --side=right --elbow=-0.43,0.0,2.38 --wrist=-0.518,-0.300,2.40 --axis=0.03917,0.13355,0.99027 --radius=0.0285 --hand=0.30
+#   frigg-v10-poignet.py poing.glb poing-p.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 --r=0.08 --f=0.62
+#   FUT_R=0.0285 frigg-v9-baton.py placer poing-p.glb poing.json baton.glb frigg-v12.glb   (le bâton couché sur l'axe du poing)

@@ -108,8 +108,11 @@ else:
     bpy.ops.object.select_all(action="DESELECT"); fut.select_set(True); b.select_set(True)
     bpy.context.view_layer.objects.active = b; bpy.ops.object.join()
     print("fût : couleur", np.round(col, 3).tolist(), "sur", len(cols), "faces", flush=True)
-    # le bâton reste vertical (axe du tirage) : son axe ramené sur la prise
-    off = Vector((g[0] - X0, g[1] - Y0, 0.0))
-    for v in b.data.vertices: v.co += off
-    print("bâton déplacé de", np.round(list(off), 3).tolist(), "axe du poing", np.round(pr.get("axis", [0, 0, 1]), 3).tolist(), flush=True)
+    # l'axe du tirage (vertical) ramené sur la prise et couché sur l'axe du poing (v12 : la main pliée au poignet incline le bâton)
+    ax = np.array(pr.get("axis", [0, 0, 1.0])); ax /= np.linalg.norm(ax)
+    R = np.array(Vector((0, 0, 1)).rotation_difference(Vector(ax)).to_matrix())
+    P = np.empty(len(b.data.vertices) * 3); b.data.vertices.foreach_get("co", P)
+    P = (P.reshape(-1, 3) - [X0, Y0, g[2]]) @ R.T + g
+    b.data.vertices.foreach_set("co", P.ravel()); b.data.update()
+    print("bâton sur la prise", np.round(g, 3).tolist(), "axe du poing", np.round(ax, 3).tolist(), flush=True)
     export([x for x in bpy.context.scene.objects if x.type == "MESH"], dst)
