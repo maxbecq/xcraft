@@ -1,5 +1,6 @@
 # Rendus fixes orthographiques d'un ou plusieurs .glb (ou d'un .blend) : face, 3/4, profil strict, dos.
 #   Blender -b --factory-startup -P tools/meshy/frigg-vues.py -- <sortie.png> <a.glb|a.blend> [b.glb ...] [--vues=face,34,profil,dos] [--px=700] [--plat]
+# --haut=0.2 : gros plan sur le haut.
 # --plat : Workbench, couleur de texture sans éclairage (pour superposer à la planche) ;
 # sinon Eevee, soleil d'en haut-face-droite du dieu, comme la planche.
 import bpy, sys, math, os
@@ -25,6 +26,9 @@ sc = bpy.context.scene
 pts = [o.matrix_world @ Vector(c) for o in sc.objects if o.type == 'MESH' and o.visible_get() for c in o.bound_box]
 lo = Vector([min(p[i] for p in pts) for i in range(3)]); hi = Vector([max(p[i] for p in pts) for i in range(3)])
 ctr = (lo + hi) / 2; size = max(hi.z - lo.z, hi.x - lo.x, hi.y - lo.y) * 1.08
+if 'haut' in opt:  # --haut=0.2 : cadre sur le haut (tête), cette part de la hauteur
+    fr = float(opt['haut']); size = (hi.z - lo.z) * fr * 1.08; ctr.z = hi.z - (hi.z - lo.z) * fr / 2
+    lo = Vector((lo.x, lo.y, hi.z - (hi.z - lo.z) * fr))
 
 if opt.get('plat'):
     sc.render.engine = 'BLENDER_WORKBENCH'
