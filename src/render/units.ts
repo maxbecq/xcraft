@@ -477,6 +477,11 @@ const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'podsup']
 const RAISE_REACH = 14;
 const RISE_S = 1.2;
 
+/** Flyers that keep level as they go, no nose-down lean nor bank in turns (the Chimère, the user 15/12: « ne pas pencher le
+ * vaisseau lorsqu'il avance », then « elle doit rester à plat »). */
+const LEVEL = new Set(['chimere']);
+/** Unrigged models with weight: their drift rate (drift; the Chimère, the user 15/12: « ajouter de l'inertie »). */
+const WEIGHTY: Record<string, number> = { chimere: 2.5 };
 /** How far a drifting body may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
 const DRIFT_MAX = 0.6;
 const DRIFT_SNAP = 3;
@@ -4484,12 +4489,12 @@ export class EntityRenderer {
     const heavy = e.type === 'mastodonte' ? 1 : 0;
     // A walker on knees rides its legs: a slight nose-down, rocking with each step the legs take, not a set lean.
     const legged = !!v.limbs.insect?.[0]?.ik;
-    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee ? 0.06 : 0, mining ? 0.5 : 0.15);
+    ease(body, 'x', mining ? 0.22 + Math.sin(t * 53 + e.id) * 0.02 : moving && !v.rig && !LEVEL.has(e.type) ? (rolling ? 0.04 : legged ? 0.035 + Math.sin(phase * 2) * 0.025 : 0.14) : fighting && !melee ? 0.06 : 0, mining ? 0.5 : 0.15);
     if (heavy && flying) body.rotation.x += (Math.sin(t * 0.6 + e.id * 2) * 0.035 - (moving ? 0.06 : 0)) * 0.15; // nose down as it flies off
     if (moving && TRACKED.has(e.type) && !flying) body.rotation.x += Math.sin(t * 4.5 + e.id) * 0.03 * 0.4; // rocking fore and aft
     // Flyers bank into their turns instead of swaying.
     const turn = Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading));
-    ease(body, 'z', flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
+    ease(body, 'z', LEVEL.has(e.type) ? 0 : flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
     // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands. Not the
     // Minotaure either: the whole body turning swung his planted feet round with it (the user, 04/12); his chest turns
     // alone (STRIKES twist).
@@ -4498,6 +4503,7 @@ export class EntityRenderer {
     const kick = fighting && !melee && fired > 0.8 ? (fired - 0.8) * 0.3 : 0;
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
+    if (WEIGHTY[e.type] && this.inView(v.root.position.x, v.root.position.z)) drift(v, WEIGHTY[e.type], dt);
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
