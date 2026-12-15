@@ -151,6 +151,12 @@ export interface RigSpec {
    */
   grounded?: boolean;
   /**
+   * With `grounded`, the hips' height eased towards where the feet set it at this rate (1/s), not taken each frame: the
+   * landing foot's knee and the other's push-off gave Odin's short legs a shake as each foot came down (the user 15/12:
+   * « Odin tremble lorsqu'il pose le pied »).
+   */
+  settle?: number;
+  /**
    * The sole's heel and toe (model z, rest pose), for a run (`stance`): the hips set so the shoe's lowest point, heel as
    * it lands and toe as it pushes off, is on the ground, the same plane as the sole flat; no hop between steps (the Nain,
    * backlog 171, the user, 04/12: "la semelle à plat doit être au même niveau que le talon lors de la pose du pied").
@@ -230,7 +236,7 @@ export const RIGS: Record<string, RigSpec> = {
   // (-0.66, 2.03, -0.03), its foot off the ground; the left arm hanging free. Skirt hem at 1.05, knees at 0.55; his
   // cloth cape on its chain (flutter).
   odin: { kind: 'walk', hip: 1.05, top: 3.41, blend: 0.25, swing: 0.3, arms: [0.43, 2.5, 3.0], armZ: -0.08, armSwing: 0.15, freeSwing: 0.5, props: { lance: 1 }, grip: [-0.806, 1.846, 0.452], grasp: [-0.657, 2.03, -0.03],
-    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, plant: true, reach: 0.6, knee: 0.55, heavy: true, flutter: true, skirt: true },
+    hands: [[1, -0.806, 1.846, 0.441, 0.2]], grounded: true, settle: 10, plant: true, reach: 0.42, knee: 0.55, heavy: true, flutter: true, skirt: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
   // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
@@ -364,6 +370,8 @@ export interface Rig {
   capeFight?: number;
   /** How far forward the chest leans in a pose of the view's own (units.ts hammer): the cape falls back from it. */
   capeDroop?: number;
+  /** The hips' eased height (RigSpec.settle). */
+  settled?: number;
   at: [number, number] | undefined;
   speed: number;
   scale: number;
@@ -1414,7 +1422,10 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         // The chest turns further than the hips (Thor, the user, 04/12: more swing to the chest): it carries no foot.
         torso.rotation.y = yaw * 1.4;
       }
-      if (s.grounded && !s.stance) ground(r, lean, k);
+      if (s.grounded && !s.stance) {
+        ground(r, lean, k);
+        if (s.settle) hips.position.y = r.settled = r.settled === undefined ? hips.position.y : r.settled + (hips.position.y - r.settled) * Math.min(1, dt * s.settle);
+      }
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);
       ease(r.legs[1], 'x', -Math.sin(ph) * swing * k, 18);

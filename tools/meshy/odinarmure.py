@@ -311,6 +311,12 @@ for _ in range(4):
 onnavy = (kinds["navy"] | kinds["gold"])[np.clip((uvs[:, 1] * h).astype(int), 0, h - 1), np.clip((uvs[:, 0] * w).astype(int), 0, w - 1)]
 navyv = np.zeros(len(V), bool); navyv[np.unique(lvi[onnavy])] = True
 hairv *= ~navyv & (V[:, 1] > -0.02) & (V[:, 2] > 0.65 * TOP)  # (below, pale bits on the tunic back came out on the cape as specks)
+# nor the dark armour of his shoulders (grown into, its plates were laid out over the cape as dark shards, the user 15/12:
+# « des bouts de son armure qui passent à travers la cape derrière son épaule »)
+tx = px[np.clip((uvs[:, 1] * h).astype(int), 0, h - 1), np.clip((uvs[:, 0] * w).astype(int), 0, w - 1), :3]
+ondark = (tx.max(-1) < 0.3) & (tx[:, 0] - tx[:, 2] < 0.05)
+darkv = np.zeros(len(V), bool); darkv[np.unique(lvi[ondark])] = True
+hairv *= ~darkv
 me.attributes.new("_hair", "FLOAT", "POINT").data.foreach_set("value", hairv)
 print("hair vertices", int(hairv.sum()), flush=True)
 # --- the eye and the chest rune: their own light, cyan (the cyan texels on the head's front and the chest)

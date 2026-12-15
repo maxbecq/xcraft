@@ -4918,7 +4918,9 @@ export class EntityRenderer {
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
       if (out) arm.rotation.z = (i ? -1 : 1) * out * Math.abs(k);
     });
-    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * Math.min(1, Math.abs(k) * 2);
+    // Through a sweep the haft keeps its aim (eased by |k|, it stood upright in the fist halfway down, Odin 15/12).
+    const swung = !!s.sweep && !tail && held < STRIKE_HOLD_MS * s.sweep;
+    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * (swung ? 1 : Math.min(1, Math.abs(k) * 2));
     const side = s.alternate && blow % 2 ? -1 : 1;
     r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
@@ -6613,8 +6615,9 @@ const STRIKES: Record<string, Strike> = {
   // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
-  // before his foe, the chest thrown over it; his bolts leave its point (`tip`, the model's).
-  odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, tip: [-0.806, 3.959, 0.872] },
+  // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
+  // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
+  odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },

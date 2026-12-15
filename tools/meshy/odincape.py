@@ -194,6 +194,10 @@ HG = 0.04
 ctree = BVHTree.FromPolygons([Vector(p) for p in grid.reshape(-1, 3)],
                              [[int(f.vertices[j]) for j in range(4)] for f in cm.polygons])
 delta = np.zeros_like(VO)
+# (the mass of it down his back only: the stray locks on his shoulders, laid out, stood off it as dark slivers; they go
+# under it with the armour, below)
+thv = np.degrees(np.arctan2(VO[:, 0], VO[:, 1] - CY))
+hair = hair & (np.abs(thv) < 45)
 for i in np.flatnonzero(hair > 0.5):
     loc, nrm, _i, d = ctree.find_nearest(Vector(VO[i]))
     if loc is None or d > 0.3: continue
@@ -216,9 +220,23 @@ for i in np.flatnonzero(hair > 0.5):
         if np.linalg.norm(cand) > np.linalg.norm(best): best = cand
     moved[i] = best
 delta = moved
+# and the armour under it kept AG inside it on his back and shoulders, where it moves (the arms swing, the cape hangs
+# on its own chain): its shoulder pieces came through it behind his shoulders in game (the user 15/12: « des bouts de
+# son armure qui passent à travers la cape derrière son épaule »)
+AG = 0.07
+tucked = 0
+for i in np.flatnonzero(~hair & (VO[:, 2] > 2.3) & (VO[:, 2] < NECK) & ~(fore & (VO[:, 0] < 0))):
+    if abs(math.degrees(math.atan2(VO[i, 0], VO[i, 1] - CY))) > 100: continue  # (its front: the cape's edges)
+    # out from the axis through it: the cape this far beyond it (inside), or just behind it (come through)
+    out_ = Vector((VO[i, 0], VO[i, 1] - CY, 0)).normalized()
+    hit = ctree.ray_cast(Vector(VO[i]), out_, AG)
+    back = ctree.ray_cast(Vector(VO[i]), -out_, 0.3) if hit[0] is None else (None,) * 4
+    gap = hit[3] if hit[0] is not None else -back[3] if back[0] is not None else None
+    if gap is not None and gap < AG: delta[i] = np.array(-out_ * (AG - gap)); tucked += 1
+print("armour tucked under the cape", tucked, flush=True)
 VO += delta
 # under the hair the cape painted in its shadow: through the gaps between the locks its blue showed in patches
-laid = np.flatnonzero(np.linalg.norm(delta, axis=1) > 1e-4)  # (only the hair laid on it: what stayed under is hidden)
+laid = np.flatnonzero((np.linalg.norm(delta, axis=1) > 1e-4) & hair)  # (only the hair laid on it: what stayed under is hidden)
 kh = KDTree(len(laid))
 for j, i in enumerate(laid): kh.insert(Vector(VO[i]), j)
 kh.balance()
