@@ -6,14 +6,14 @@
 - matte, painted: no metal, roughness 1, no normal map; the colours put back to the sheet's (hades-face-v3.png) kind by
   kind (the night blues, the gold), by rank of brightness within the kind, so Meshy's shading stays;
 - the eyes the only light of their own (an emissive map on their red texels);
-- the crown and the bident made apart in Blender (tools/meshy/hadesprops.py), the crown set on the hood, the bident
-  in the right fist (its node "bident", for godrig.ts props);
+- the crown and the bident made apart in Blender (tools/meshy/hadesprops.py), the crown set on the hood, the right
+  forearm brought forward and the bident along the fist's bore (its node "bident", for godrig.ts props);
 - the marks for godrig.ts procRig: the arms `_arm`, the forearms and fists `_fore`, the robe and torso `_robe`.
 The cloth cape comes after (thornouveau-cape.py).
 Usage: Blender -b --factory-startup -P hadesprep.py -- body.glb out.glb sheet.png props-dir
 """
 import sys, bpy, bmesh, numpy as np, colorsys
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 src, dst, sheet, props = sys.argv[sys.argv.index("--") + 1:][:4]
 TOP = 2.95
@@ -149,6 +149,42 @@ def at(sel):
 # the right fist (-x, the sheet's left): its middle, where the bident's grip goes
 rfist = (V[:, 0] < -0.7) & (V[:, 2] > 1.25) & (V[:, 2] < 1.6)
 fist = at(rfist)
+# His right forearm brought forward at the elbow and the fist's bore stood upright (the user, 15/12: « Comme pour Frigg,
+# Hadès ne tient pas très bien sa lance »: hanging, the fist's bore ran across, the shaft only passed by it). As Odin's
+# (odinarmure.py): the upper arm left hanging, the forearm turned to point forward, a little out and down, then turned
+# on itself until the bore lies in his front-to-back plane, leaning forward only as lying across the forearm asks.
+# shortcut: elbow, wrist and shoulder read off this Meshy run by eye on ortho views; measure again for a new run
+ELB = np.array([-0.56, 0.06, 1.93])
+WRI = np.array([-0.74, 0.05, 1.66])
+UPPER = np.array([-0.42, 0.06, 2.2])
+FORE_DIR = np.array([-0.2, -0.95, -0.24]); FORE_DIR /= np.linalg.norm(FORE_DIR)
+up = (ELB - UPPER) / np.linalg.norm(ELB - UPPER)
+d1 = (WRI - ELB) / np.linalg.norm(WRI - ELB)
+Rm = np.array(Vector(d1.tolist()).rotation_difference(Vector(FORE_DIR.tolist())).to_matrix())
+t = (V - ELB) @ up
+near = np.linalg.norm((V - ELB) - np.outer(t, up), axis=1) < 0.4
+sel = arm & (V[:, 0] < 0) & near & (t > -0.09)
+wgt = np.clip((t + 0.045) / 0.09, 0, 1); wgt = wgt * wgt * (3 - 2 * wgt) * sel
+fistv = sel & (V[:, 2] < WRI[2] - 0.03)
+V = V + wgt[:, None] * ((V - ELB) @ Rm.T + ELB - V)
+Pf = V[fistv] - V[fistv].mean(0)
+Pf -= np.outer(Pf @ FORE_DIR, FORE_DIR)
+bore = np.linalg.svd(Pf, full_matrices=False)[2][0]
+if bore[2] < 0: bore = -bore
+A_ = np.arctan2(-FORE_DIR[2], -FORE_DIR[1])
+want = np.array([0.0, -np.sin(A_), np.cos(A_)])
+want -= (want @ FORE_DIR) * FORE_DIR; want /= np.linalg.norm(want)
+phi = np.arctan2(np.cross(bore, want) @ FORE_DIR, bore @ want)
+tf = np.clip(((V - ELB) @ FORE_DIR) / np.linalg.norm(WRI - ELB), 0, 1)
+tw = wgt * tf * tf * (3 - 2 * tf)
+for i in np.flatnonzero(tw > 0):
+    Rt = np.array(Matrix.Rotation(phi * tw[i], 3, Vector(FORE_DIR.tolist())))
+    V[i] = Rt @ (V[i] - ELB) + ELB
+me.vertices.foreach_set("co", V.ravel()); me.update()
+fist = V[fistv].mean(0)
+bore = want
+print("forearm turned", int(sel.sum()), "vertices, twisted", round(float(np.degrees(phi)), 1), "deg; fist (grip)",
+      np.round(fist, 3).tolist(), "bore", np.round(bore, 3).tolist(), "tilt", round(float(np.degrees(np.arccos(bore[2]))), 1), flush=True)
 print("right fist", np.round(fist, 3).tolist(), "left hand", np.round(at((V[:, 0] > 0.7) & (V[:, 2] < 1.6)), 3).tolist(),
       "right elbow", np.round(at((V[:, 0] < -LIMB) & (np.abs(V[:, 2] - ELBOW) < 0.05)), 3).tolist(), flush=True)
 
@@ -184,7 +220,12 @@ off = Vector((0, float((hood[:, 1].min() + hood[:, 1].max()) / 2), float(zc - 0.
 for v in cr.data.vertices: v.co += off
 print("crown band at", round(zc, 3), "crown top", round(max(v.co.z for v in cr.data.vertices), 3), flush=True)
 bd = bring(f"{props}/hades-bident.glb", "bident")
-for v in bd.data.vertices: v.co += Vector(fist.tolist())
+# along the fist's bore through its middle, slid down it until its foot is just off the ground (the sheet's)
+Rb = Vector((0, 0, 1)).rotation_difference(Vector(bore.tolist())).to_matrix()
+for v in bd.data.vertices: v.co = Rb @ v.co + Vector(fist.tolist())
+slide = (min(v.co.z for v in bd.data.vertices) - 0.02) / bore[2]
+for v in bd.data.vertices: v.co -= Vector((bore * slide).tolist())
+print("bident slid", round(float(slide), 3), "down its bore", flush=True)
 print("bident tip", np.round(max((v.co[:] for v in bd.data.vertices), key=lambda c: c[2]), 3).tolist(),
       "foot", round(min(v.co.z for v in bd.data.vertices), 3), flush=True)
 

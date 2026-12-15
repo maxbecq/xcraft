@@ -64,27 +64,58 @@ def prism(bm, z0, z1, r0, r1, sides=8, rot=0.0, cx=0.0, cy=0.0):
     bm.faces.new(b)
 
 
+def ring(bm, prof, n=20, ry=0.92):
+    """A closed band from a profile [(radius, z), ...] swept round an ellipse (y squeezed by ry), faceted."""
+    rows = [[bm.verts.new((math.cos(2 * math.pi * i / n) * r, math.sin(2 * math.pi * i / n) * r * ry, z)) for i in range(n)] for r, z in prof]
+    for a, b in zip(rows, rows[1:] + rows[:1]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+
+
+def blade(bm, c, out, w, d, h, flare, lean):
+    """A crown blade: a diamond section (w along the band, d out from it, its ridge outside), narrowing through a
+    waist bent outward to its point: 8 faceted faces, each painted one colour."""
+    out = Vector(out).normalized()
+    tan = Vector((0, 0, 1)).cross(out)
+    sec = lambda k: [tan * -w * k, out * d * k, tan * w * k, out * -d * 0.35 * k]
+    mid = c + Vector((0, 0, h * 0.42)) + out * flare * 0.35 + tan * lean * 0.3
+    base = [bm.verts.new(c + v) for v in sec(1.0)]
+    waist = [bm.verts.new(mid + v) for v in sec(0.62)]
+    tip = bm.verts.new(c + Vector((0, 0, h)) + out * flare + tan * lean)
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((base[i], base[j], waist[j], waist[i]))
+        bm.faces.new((waist[i], waist[j], tip))
+    bm.faces.new(list(reversed(base)))
+
+
 def crown():
+    """After the isolated crown (accessoires/couronne.png): a stout band with a lip above and below, and blades standing
+    close along it, broad at the foot, their ridge outside, flaring a little outward; tallest at the front centre, a
+    small blade between each two, lower round the back. (v1 was flat triangles on a bare band: the user, 15/12,
+    « La couronne n'est pas très bien faite ».)"""
     bm = bmesh.new()
-    r = px(88)            # band half width on the sheet
-    band = px(30)
+    r = px(88)
+    band = px(34)
+    ring(bm, [(r * 1.04, -px(3)), (r * 1.07, px(3)), (r * 1.03, px(8)), (r * 1.05, band - px(6)), (r * 1.09, band),
+              (r * 1.06, band + px(5)), (r * 0.95, band + px(5)), (r * 0.94, 0)])
     n = 10
-    ring_lo = [bm.verts.new((math.cos(2 * math.pi * i / n) * r, math.sin(2 * math.pi * i / n) * r * 0.92, 0)) for i in range(n)]
-    ring_hi = [bm.verts.new((math.cos(2 * math.pi * i / n) * r * 1.04, math.sin(2 * math.pi * i / n) * r * 0.96, band)) for i in range(n)]
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((ring_lo[i], ring_lo[j], ring_hi[j], ring_hi[i]))
-    # spikes around the band, tallest at the front centre (-y), irregular as on the sheet
-    heights = {0: 148, 1: 104, -1: 98, 2: 78, -2: 84, 3: 56, -3: 60, 4: 46, -4: 48, 5: 42}
-    widths = {0: 34, 1: 26, -1: 26, 2: 22, -2: 22}
-    for k, hgt in heights.items():
+    heights = {0: 150, 1: 108, -1: 102, 2: 82, -2: 86, 3: 62, -3: 64, 4: 50, -4: 52, 5: 46}
+    widths = {0: 30, 1: 24, -1: 24, 2: 21, -2: 21}
+    for k in range(-4, 6):
         a = -math.pi / 2 + 2 * math.pi * k / n
-        c = Vector((math.cos(a) * r * 1.02, math.sin(a) * r * 0.94, band * 0.5))
-        w = px(widths.get(k, 20))
-        tip = c + Vector((0, 0, px(hgt)))
-        tan = Vector((-math.sin(a), math.cos(a), 0))
-        lean = Vector((math.cos(a), math.sin(a), 0)) * px(10) + tan * (math.copysign(px(16), k) if k else 0)
-        spike(bm, c, w, px(14), tip + lean, sides=4, tan=tan)
+        out = Vector((math.cos(a), math.sin(a) * 0.92, 0))
+        c = Vector((math.cos(a) * r * 1.03, math.sin(a) * r * 0.92 * 1.03, band * 0.45))
+        side = math.copysign(1, k) if k else 0
+        blade(bm, c, out, px(widths.get(k, 18)), px(17), px(heights[k]), px(14), px(10) * side)
+        if k >= 3 or k <= -3: continue  # (round the back the blades stand low and apart)
+        # the small blade between this one and the next
+        a2 = a + math.pi / n
+        out2 = Vector((math.cos(a2), math.sin(a2) * 0.92, 0))
+        c2 = Vector((math.cos(a2) * r * 1.04, math.sin(a2) * r * 0.92 * 1.04, band * 0.55))
+        h2 = 0.42 * min(heights[k], heights[k + 1 if k < 5 else -4])
+        blade(bm, c2, out2, px(12), px(9), px(h2), px(9), 0)
     bm.normal_update()
     return obj_from_bm(bm, 'couronne')
 
@@ -127,7 +158,7 @@ def paint(ob, size=256, night_below=None):
     for i, f in enumerate(faces):
         cx, cy = i % cells, i // cells
         n = f.normal
-        lit = 0.5 + 0.5 * n.dot(LIGHT)
+        lit = max(0.0, min(1.0, 0.5 + 0.75 * n.dot(LIGHT)))  # (a stronger lit/shaded split: the facets read apart, as on the sheet)
         hz = (f.calc_center_median().z - zmin) / max(1e-6, zmax - zmin)
         night = night_below is not None and f.calc_center_median().z < night_below
         col = ramp(NIGHT if night else GOLD, lit * 0.85 + hz * 0.15)
