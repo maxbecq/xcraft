@@ -69,6 +69,10 @@ def shoot(path, d, centre, scale, px, colour):
 for name, d in VIEWS.items():
     for colour in (True, False):
         shoot(f"{outd}/poing-{name}-{'couleur' if colour else 'gris'}.png", d, G.tolist(), 1.3 * L, 600, colour)
+# and from the palm's side and from the thumb's end down the shaft, in grey: does anything of the shaft come out?
+BK = np.array(g["back"])
+for name, d in (("paume", (-BK + 0.3 * AX).tolist()), ("dessus", (AX + 0.25 * FW).tolist())):
+    shoot(f"{outd}/poing-{name}-gris.png", d, G.tolist(), 1.3 * L, 600, False)
 # the god at about his size in game, and the same at full size to read it by
 whole = [G[0] * 0.5, G[1] * 0.5, H / 2]
 shoot(f"{outd}/jeu-petit.png", VIEWS["34"], whole, 1.15 * H, GAME_PX, True)
