@@ -6,8 +6,8 @@ Outil commun à toutes les sessions 3D des dieux, pour toute main qui tient un a
 
 `godfist.py` coupe la main du dieu au poignet et la remplace par un poing construit par script, fermé sur le manche. C'est la prise de Seth, reconstruite :
 
-- Quatre doigts courts et séparés (pas de moufle), enroulés phalange par phalange autour du manche.
-- Pouce enroulé dans l'autre sens, en pince sur l'index.
+- La forme du poing d'Odin v7 (validée par l'utilisateur le 15/12) : massive, quatre doigts courts en bandes épaisses serrées l'une contre l'autre (sillons entre elles, pas de moufle), enroulés phalange par phalange autour du manche ; dos de la main plat.
+- Pouce épais, enroulé dans l'autre sens, en pince sur l'index.
 - Paume contre le manche, dos de la main vers l'extérieur.
 - Rien du poing n'entre dans le manche.
 

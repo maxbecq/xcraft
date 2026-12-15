@@ -1,7 +1,8 @@
 """The gods' common fist (règles de posture des dieux, xcraft-revues/dieux/regles-posture-dieux.md, part 1): a god's
 hand, whatever Meshy made of it (open, fused fingers, a solid fist with no hole, a mitten), cut off at the wrist and
-replaced by one built fist closed round the accessory's grip, Seth's validated grip (sethouas-grip.mjs) rebuilt whole:
-- four short fingers, each its own part, rolled round the rod across the palm by their phalanges (chords on a circle
+replaced by one built fist closed round the accessory's grip, Seth's validated grip (sethouas-grip.mjs) rebuilt whole in
+the shape of Odin's v7 fist (massive, the user 15/12):
+- four short fingers, thick square bands each its own part, pressed one on the next, rolled round the rod across the palm by their phalanges (chords on a circle
   touching the rod), the middle one longest; past 250 degrees they stop, their tips against the palm;
 - the thumb rolled round the rod the other way, from the wrist's side, its tip over the index's middle phalanx: the
   pinch;
@@ -20,7 +21,7 @@ Usage: Blender -b --factory-startup -P godfist.py -- in.glb out.glb --side=right
   height). Writes out.json beside out.glb: the grip's middle, the rod's axis, the fingers' way, the radius, the wrist's
   bend and what is left of the axis's error (degrees)."""
 import sys, json, math, bpy, bmesh, numpy as np
-from mathutils import Vector, Quaternion
+from mathutils import Vector, Quaternion, Matrix
 from mathutils.kdtree import KDTree
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
@@ -70,20 +71,24 @@ RW = float(np.percentile(radial[ring], 70)) if ring.sum() > 8 else 0.17 * L
 
 # --- the fist in its own frame (x along D, y along N, z along W; the rod along z through the origin), in metaballs:
 # one family per finger (so the fingers stay apart: no mitten), the palm and the thumb each another
-ht = 0.05 * L                     # a finger's half thickness
-pitch = 0.105 * L                 # one finger to the next across the palm
+# Odin's fist (v7, the user 15/12 on v1 of this one: « Prend plutôt exemple sur le poing d'Odin »): massive, the
+# four fingers thick square bands pressed one on the next (creases between them, no gaps), short, the back of the
+# hand flat, the thumb thick and pressed along the index
+ht = 0.062 * L                    # a finger's half thickness
+pitch = 0.11 * L                  # one finger to the next across the palm (a band each, touching)
 rc = R + ht                       # the fingers' middle line round the rod
-TP = 0.135 * L                    # the palm's thickness
+TP = 0.17 * L                     # the palm's thickness
 back = rc + ht                    # the back of the hand (y), the knuckles' top
 ymid = back - TP / 2
-FING = [  # z, knuckle's offset along x, length from the knuckle, radius (index to little finger)
-    (1.5 * pitch, 0.000 * L, 0.40 * L, 0.050 * L),
-    (0.5 * pitch, 0.012 * L, 0.45 * L, 0.052 * L),
-    (-0.5 * pitch, -0.004 * L, 0.42 * L, 0.049 * L),
-    (-1.5 * pitch, -0.030 * L, 0.33 * L, 0.044 * L),
+FING = [  # z, knuckle's offset along x, length from the knuckle, half width (index to little finger)
+    (1.5 * pitch, 0.000 * L, 0.36 * L, 0.56 * pitch),
+    (0.5 * pitch, 0.010 * L, 0.40 * L, 0.56 * pitch),
+    (-0.5 * pitch, -0.004 * L, 0.37 * L, 0.55 * pitch),
+    (-1.5 * pitch, -0.025 * L, 0.30 * L, 0.50 * pitch),
 ]
 PHAL = (0.46, 0.30, 0.24)
 THETA_MAX = math.radians(250)
+ROUND = 0.03 * L                  # the bands' rounded edges
 
 def arc(theta, r): return np.array([r * math.sin(theta), r * math.cos(theta)])
 
@@ -96,67 +101,67 @@ def chain(theta0, lengths, radius_of):
         pts.append(th)
     return pts
 
-parts = []  # (family, [(p0, p1, radius)])
-for i, (z, dx, ln, fr) in enumerate(FING):
+parts = []  # (family, [(p0, p1, radius[, half thickness, half width]: a rounded box)])
+for i, (z, dx, ln, hw) in enumerate(FING):
     th0 = math.asin(np.clip(dx / rc, -1, 1))
     ths = chain(th0, [ln * p for p in PHAL], lambda s: rc)
     P = [np.r_[arc(t, rc), z] for t in ths]
-    segs = [(P[k], P[k + 1], fr * (1 - 0.06 * k)) for k in range(3)]
-    # the knuckle joined back to the palm's end
-    segs.insert(0, (np.array([-0.06 * L, ymid + 0.01 * L, z * 0.95]), P[0], fr * 1.05))
+    segs = [(P[k], P[k + 1], ROUND, ht * (1 - 0.07 * k), hw * (1 - 0.06 * k)) for k in range(3)]
+    # the knuckle: the first band reaching back into the palm's end
+    segs.insert(0, (np.array([-0.08 * L, ymid + 0.01 * L, z]), P[0], ROUND, ht * 1.05, hw))
     parts.append((f"Doigt{i}", segs))
-# the palm: four metacarpals from the wrist to the knuckles, a pad under them
-palm = []
-for z, dx, _, fr in FING:
-    k0 = np.array([-0.5 * L, ymid, z * 0.55 + 0.02 * L])
-    k1 = np.array([dx - 0.04 * L, ymid + 0.005 * L, z])
-    palm.append((k0, k1, TP / 2 * 0.95))
+# the palm: one block from the wrist to the knuckles, flat on the back
+palm = [(np.array([-0.5 * L, ymid, 0.02 * L]), np.array([-0.06 * L, ymid, 0.0]), ROUND * 1.3, TP / 2, 2.05 * pitch)]
 # the wrist, filling the sleeve or bracer it comes out of
-palm.append((np.array([-0.62 * L, ymid, 0.02 * L]), np.array([-0.45 * L, ymid, 0.02 * L]), 0.17 * L))
+palm.append((np.array([-0.62 * L, ymid, 0.02 * L]), np.array([-0.45 * L, ymid, 0.02 * L]), 0.18 * L))
 palm.append((np.array([-0.95 * L, ymid, 0.02 * L]), np.array([-0.72 * L, ymid, 0.02 * L]), 0.97 * min(RW, 0.26 * L)))
-# the thumb: its base on the wrist's side by the index, rolled the other way round the rod over the fingers' middle
-th_r = 0.062 * L
-zb, ze = 1.5 * pitch + ht + 0.5 * th_r, 0.7 * pitch
-r0, r1 = R + th_r, rc + ht + th_r * 0.8
-base = np.array([-0.30 * L, ymid - 0.04 * L, 0.2 * L])
-TH_LEN = (0.2 * L, 0.17 * L)
-thumb, th, prev = [], -math.pi / 2, None
+# the thumb: its base on the palm's side by the index, rolled the other way round the rod, pressed on the index
+th_r = 0.075 * L
+zb, ze = 1.5 * pitch + 0.56 * pitch + 0.5 * th_r, 1.35 * pitch
+r0, r1 = R + th_r, rc + ht + th_r * 0.45
+base = np.array([-0.30 * L, ymid - 0.04 * L, 0.21 * L])
+TH_LEN = (0.16 * L, 0.13 * L)
+# from the palm's side under the rod, round to the front, its tip on the index's middle band
+thumb, th = [], math.radians(-140)
 start = np.r_[arc(th, r0), zb]
 # its metacarpal, the thenar, one mass with the palm (not a stick off it)
-palm.append((base, start, th_r * 1.25))
-palm.append((np.array([-0.42 * L, ymid - 0.02 * L, 0.1 * L]), base, th_r * 1.4))
+palm.append((base, start, th_r * 1.2))
+palm.append((np.array([-0.42 * L, ymid - 0.02 * L, 0.12 * L]), base, th_r * 1.4))
 parts.append(("Paume", palm))
-s, prev = 0.0, start
+s_, prev = 0.0, start
 for k, c in enumerate(TH_LEN):
-    s += c; f = s / sum(TH_LEN)
+    s_ += c; f = s_ / sum(TH_LEN)
     r = r0 + (r1 - r0) * f
     th -= 2 * math.asin(min(1.0, c / (2 * r)))
     p = np.r_[arc(th, r), zb + (ze - zb) * f]
-    thumb.append((prev, p, th_r * (1 - 0.08 * k))); prev = p
+    thumb.append((prev, p, th_r * (1 - 0.06 * k))); prev = p
 parts.append(("Pouce", thumb))
 
 # metaball radius to its surface: measured once on a single ball
 def metaball(name, segs, res):
     mb = bpy.data.metaballs.new(name); mb.resolution = mb.render_resolution = res; mb.threshold = 0.6
     ob = bpy.data.objects.new(name, mb); bpy.context.scene.collection.objects.link(ob)
-    for p0, p1, r in segs:
+    for p0, p1, r, *box in segs:
         p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
         d = p1 - p0; ln = float(np.linalg.norm(d))
-        el = mb.elements.new(type="CAPSULE" if ln > 1e-6 else "BALL")
-        el.co = Vector(((p0 + p1) / 2).tolist()); el.radius = r; el.stiffness = 2.0
+        el = mb.elements.new(type="CUBE" if box else "CAPSULE" if ln > 1e-6 else "BALL")
+        el.co = Vector(((p0 + p1) / 2).tolist()); el.radius = r / KR; el.stiffness = 2.0
         if ln > 1e-6:
+            x = d / ln; z_ = np.array([0, 0, 1.0]) - x[2] * x; z_ /= np.linalg.norm(z_); y = np.cross(z_, x)
+            el.rotation = Matrix(np.stack([x, y, z_], 1).tolist()).to_quaternion()
             el.size_x = ln / 2
-            el.rotation = Vector((1, 0, 0)).rotation_difference(Vector((d / ln).tolist()))
+            if box: el.size_y, el.size_z = max(box[0] - r, 1e-4), max(box[1] - r, 1e-4)
     return ob
 
 RES = L / 70
+KR = 1.0
 cal = metaball("Cal", [((0, 0, 0), (0, 0, 0), 1.0)], 0.05)
 bpy.context.view_layer.update()
 dg = bpy.context.evaluated_depsgraph_get()
 cm = cal.evaluated_get(dg).to_mesh()
 KR = max(v.co.length for v in cm.vertices); cal.evaluated_get(dg).to_mesh_clear()
 bpy.data.objects.remove(cal)
-fams = [metaball(n, [(p0, p1, r / KR) for p0, p1, r in segs], RES) for n, segs in parts]
+fams = [metaball(n, segs, RES) for n, segs in parts]
 bpy.ops.object.select_all(action="DESELECT")
 for o in fams: o.select_set(True)
 bpy.context.view_layer.objects.active = fams[0]
@@ -169,10 +174,10 @@ bpy.ops.object.join()
 fist = bpy.context.view_layer.objects.active; fist.name = "poing"
 # one closed skin (the fingers touching their neighbours, each still its own shape), eased, lightened
 rm = fist.modifiers.new("r", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = L / 90
-sm = fist.modifiers.new("s", "CORRECTIVE_SMOOTH"); sm.iterations = 6; sm.factor = 0.5; sm.smooth_type = "LENGTH_WEIGHTED"
+sm = fist.modifiers.new("s", "CORRECTIVE_SMOOTH"); sm.iterations = 3; sm.factor = 0.5; sm.smooth_type = "LENGTH_WEIGHTED"
 dc = fist.modifiers.new("d", "DECIMATE"); dc.ratio = 1.0
 bpy.ops.object.modifier_apply(modifier="r"); bpy.ops.object.modifier_apply(modifier="s")
-dc.ratio = min(1.0, 3000 / max(1, len(fist.data.polygons)))
+dc.ratio = min(1.0, 2200 / max(1, len(fist.data.polygons)))
 bpy.ops.object.modifier_apply(modifier="d")
 fm = fist.data
 FV = np.empty(len(fm.vertices) * 3); fm.vertices.foreach_get("co", FV); FV = FV.reshape(-1, 3)
