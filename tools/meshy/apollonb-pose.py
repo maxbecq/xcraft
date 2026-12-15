@@ -110,7 +110,7 @@ for side, s in (("right", -1), ("left", 1)):
         # bent about its middle line at RM + HT, so it keeps its length (v9 bent every depth by the rod's radius: the
         # finger's back, far out, stretched to three times its length, « les doigts sont étirés »)
         rc = RM + HT
-        r = np.maximum(rc + (n_mid - n_)[fing], 0.7 * RM)
+        r = np.maximum(rc + (n_mid - n_)[fing], RM)  # the flesh pressed onto the rod, never into it
         th = np.minimum((t_[fing] - KN) / rc, 1.5 * math.pi)
         kb_ = smooth(t_[fing], KN, KN + 0.025)[:, None]  # (eased in over the knuckles: Meshy's fingers lie a little off the palm's plane)
         new[fing] = hp[fing] * (1 - kb_) + (at(th, r) + np.outer(w_[fing], Wh)) * kb_
@@ -186,6 +186,15 @@ for side, s in (("right", -1), ("left", 1)):
         P = rot(P, Wr, f, np.full(len(P), phi_t), tw)
         track = rot(track, Wr, f, np.full(3, phi_t), np.ones(3))
         ax_ = (track[1] - track[0]) / np.linalg.norm(track[1] - track[0])
+        # 4. what the twist cannot reach (the rod leaning forward, as the planche holds it upright in profile too):
+        # the hand bent at the wrist until the rod stands straight up
+        kw = np.cross(ax_, np.array([0, 0, 1.0])); aw = math.asin(min(1.0, np.linalg.norm(kw)))
+        if aw > 1e-4:
+            ww = smooth((P - Wr) @ f, -0.02, 0.03)
+            P = rot(P, Wr, kw, np.full(len(P), aw), ww)
+            track = rot(track, Wr, kw, np.full(3, aw), np.ones(3))
+            ax_ = (track[1] - track[0]) / np.linalg.norm(track[1] - track[0])
+            print("wrist bent", round(math.degrees(aw), 1), flush=True)
         out = {"grip": track[0].tolist(), "axis": ax_.tolist(), "forward": ((track[2] - track[0])).tolist(), "radius": RM}
         print("forearm turned", round(math.degrees(phi_t), 1), "rod", np.round(ax_, 3).tolist(), "grip", np.round(track[0], 3).tolist(), flush=True)
     V[A] = P
