@@ -127,6 +127,7 @@ describe('group game connections', () => {
     mock.net.leaves = false;
     mock.net.hidden.clear();
     vi.unstubAllGlobals();
+    mock.all.clear();
   });
 
   it('a page squatting the code never gets the seat’s key, nor any proof made with it, nor is taken for the host', async () => {
@@ -361,6 +362,17 @@ describe('group game connections', () => {
     expect(seen).toEqual(['error:Ce navigateur (ou cette adresse non sécurisée) ne permet pas le jeu à plusieurs.']);
     expect(mock.all.size).toBe(before);
     expect(await lobby.print).toBe('');
+    lobby.close();
+  });
+
+  it('a host page whose browser refuses the key pair says why and closes its waiting room, rather than a link never ready', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a, subtle: { generateKey: () => Promise.reject(new Error('no ECDSA')) } });
+    const seen: string[] = [];
+    const lobby = openGroupLobby('DEFGH9', true, { status: (s, d) => seen.push(d ? `${s}:${d}` : s), message: () => {} });
+    expect(await lobby.print).toBe('');
+    await run(1000);
+    expect(seen).toEqual(['error:Ce navigateur (ou cette adresse non sécurisée) ne permet pas le jeu à plusieurs.']);
+    expect(mock.all.has('xcraft-glob-DEFGH9')).toBe(false);
     lobby.close();
   });
 
