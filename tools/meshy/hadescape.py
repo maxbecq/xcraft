@@ -8,6 +8,7 @@ v6: --sh=0.25 --epaulieres=2.1,0.35 --avant=-15 --chute=0.5 --ecart=0.05 --evase
 v7: as v6 with --ecart=0.035 --sh_bras=1.5 --main_gauche=1 (it rests on his arms)
 v8: as v7 with --evase=0.001 --sh_bras=1.0 --plis=0.06 --couronne=0.8,0.045,0.035 (straight falls, the crown smaller and higher)
 v9: as v8 with --droit=0.6 and no --sh_bras (a curtain behind the arms, its sides plumb under the pauldrons to the hem)
+v10: as v9 with --droit=0.6,0.65 (its top corners rounded over the pauldrons)
 What follows is Odin's cape's own account.
 Odin E2's cape (programme 3D des dieux 15/12; the vigie: « La cape est mal faite, elle s'arrête droit sur les
 cheveux longs d'Odin », Hadès's the one cape made well so far): hadescape.py as it is, the body read at Hadès's size
@@ -196,22 +197,30 @@ if opt("droit"):  # Hadès v9, the user on v8: « elle ne tombe pas droit du tou
     # keeping its x (its sides plumb under the shoulders to the hem, seen from behind) and set back just behind
     # whatever of him stands below (the arms hang in front of it, the fists out past its edges as on the sheet),
     # one depth all the way down (plumb from the side too), its folds laid on backward
-    XS = float(opt("droit"))  # its half-width: the pauldrons' outer edge (Hadès: 0.6)
+    XS, RS = ([float(t) for t in opt("droit").split(",")] + [0.0])[:2]  # its half-width (the pauldrons' outer edge, Hadès 0.6), and its corners at the top rounded over this radius
+    # (Hadès v10, the user: « adoucir la forme de la cape aux épaules »: seen from behind its top was a stiff rectangle)
+    ZT = float(grid[0, :, 2].max()) + 0.12  # (a little over its collar: from the shoulders' edge the curve hid under the pauldrons, from the collar itself it pinched it into slits)
+    def lim(z):  # the half-width allowed at z: a quarter circle of radius RS down from ZT, then XS
+        d = np.clip(z - (ZT - RS), 0, RS) if RS > 0 else np.zeros_like(z)
+        return XS - RS + np.sqrt(np.maximum(RS * RS - d * d, 0)) if RS > 0 else np.full_like(z, XS)
+    CL = np.zeros(grid.shape[:2], bool)  # the points brought in
     Q = VO[~hair & ~fore & (VO[:, 2] < NECK)]
     fold = drape(UU, VV) * (0.012 + PL * amp_main(VV)) * (VV > 0.05)
     for c in range(COLS + 1):
         k0 = K0[c]
-        xs = np.abs(grid[: k0 + 1, c, 0]) > XS
-        grid[: k0 + 1, c, 0] = np.clip(grid[: k0 + 1, c, 0], -XS, XS)  # (no wider than the pauldrons' outer edges, its top too)
+        L = lim(grid[: k0 + 1, c, 2])
+        xs = np.abs(grid[: k0 + 1, c, 0]) > L; CL[: k0 + 1, c] = xs
+        grid[: k0 + 1, c, 0] = np.clip(grid[: k0 + 1, c, 0], -L, L)  # (no wider than the pauldrons' outer edges, its top too)
         x0, y0, z0 = grid[k0, c]
         fw = 0.0 if xs.any() else 1.0  # (the columns brought in make its side: no folds there, they tore it)
         near = Q[(np.abs(Q[:, 0] - x0) < 0.06) & (Q[:, 2] < z0)]
         yb = max(y0, float(near[:, 1].max()) + GAP if len(near) else y0)
+        CL[k0 + 1:, c] = xs.any()
         for k in range(k0 + 1, ROWS + 1):
             t = min(1.0, (k - k0) / 4)  # (eased over a few rows off the shoulder)
-            grid[k, c, 0] = x0
+            grid[k, c, 0] = np.sign(x0) * min(abs(x0) if not xs.any() else XS, float(lim(np.array(grid[k, c, 2]))))
             grid[k, c, 1] = y0 + (yb - y0) * t * t * (3 - 2 * t) + fw * (fold[k, c] - fold[k0, c])
-    inner = np.abs(grid[:, :, 0]) < XS - 1e-6  # (across, its depth eased, never brought in: a column dipping under its neighbours showed its lining as a slit)
+    inner = ~CL  # (across, its depth eased, never brought in: a column dipping under its neighbours showed its lining as a slit)
     for _ in range(6):
         y_ = grid[:, :, 1]; p_ = np.pad(y_, ((0, 0), (1, 1)), mode="edge")
         grid[:, :, 1] = np.where(inner, np.maximum(y_, (p_[:, :-2] + 2 * y_ + p_[:, 2:]) / 4), y_)
@@ -220,7 +229,7 @@ if opt("droit"):  # Hadès v9, the user on v8: « elle ne tombe pas droit du tou
         for cs_ in (range(COLS // 2 + 1, COLS + 1), range(COLS // 2 - 1, -1, -1)):
             for c in cs_:
                 p_ = c - 1 if c > COLS // 2 else c + 1
-                if abs(grid[k, c, 0]) >= XS - 1e-6: grid[k, c, 1] = min(grid[k, c, 1], grid[k, p_, 1] - 1e-3)
+                if CL[k, c]: grid[k, c, 1] = min(grid[k, c, 1], grid[k, p_, 1] - 1e-3)
     w = np.abs(grid[:, :, 0]).max(1)
     print("curtain: half-width at the shoulders", round(float(w[K0.min()]), 3), "at the hem", round(float(w[-1]), 3), flush=True)
 print("cape made to measure: top at the back", round(float(np.interp(0, TH, cut)), 3), "at the shoulders",
