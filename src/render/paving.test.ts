@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { type BuildingDef, DEFS } from '../data';
+import { heightAt } from '../map';
+import { FP } from '../sim/fixed';
+import { createMatch } from '../sim/setup';
+import type { Entity } from '../sim/world';
+import { pave } from './paving';
+
+describe('paving', () => {
+  it('covers each vertex as the whole grid against every building and street did', () => {
+    const w = createMatch(['humains', 'humains']);
+    const types = Object.keys(DEFS).filter((t) => DEFS[t].kind === 'building' && (DEFS[t] as BuildingDef).faction === 'humains');
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    for (let town = 0; town < 6; town++) {
+      const [cx, cz] = [20 + rnd() * (w.map.width - 40), 20 + rnd() * (w.map.height - 40)];
+      const own = Array.from({ length: 1 + Math.floor(rnd() * 14) }, (_, i) => {
+        const type = types[Math.floor(rnd() * types.length)];
+        return { id: i + 1, type, def: DEFS[type], x: Math.round((cx + (rnd() - 0.5) * 30) * FP), y: Math.round((cz + (rnd() - 0.5) * 30) * FP) } as unknown as Entity;
+      });
+      const got = pave(w.map, own, new Map());
+      const want = reference(w.map, own);
+      expect(got.cov).toEqual(want.cov);
+      expect(got.p).toEqual(want.p);
+      expect(got.uv).toEqual(want.uv);
+      expect(got.index).toEqual(want.index);
+    }
+  });
+});
+
+/** The paving as it was made before (0.9.278), every vertex against every building and street. */
+function reference(map: Parameters<typeof pave>[0], own: Entity[]) {
+  const [PLAZA, FRAY, STREET, NOISE, TILE] = [2, 1.6, 0.9, 0.55, 5];
+  const hash = (a: number, b: number, c = 0) => {
+    const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const vnoise = (x: number, y: number, per: number, seed: number) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const sx = (x - xi) * (x - xi) * (3 - 2 * (x - xi));
+    const sy = (y - yi) * (y - yi) * (3 - 2 * (y - yi));
+    const h = (i: number, j: number) => hash(((i % per) + per) % per, ((j % per) + per) % per, seed);
+    return (h(xi, yi) * (1 - sx) + h(xi + 1, yi) * sx) * (1 - sy) + (h(xi, yi + 1) * (1 - sx) + h(xi + 1, yi + 1) * sx) * sy;
+  };
+  const pos = (e: Entity) => [e.x / FP, e.y / FP] as const;
+  const reach = (e: Entity) => (e.def as BuildingDef).size / 2 + PLAZA;
+  const hall = own.find((e) => (e.def as BuildingDef).dropoff) ?? own[0];
+  const linked = [hall, ...own.filter((e) => e !== hall)];
+  const streets: [number, number, number, number][] = [];
+  for (let i = 1; i < linked.length; i++) {
+    const e = linked[i];
+    const n = linked.slice(0, i).reduce((a, b) => (Math.hypot(b.x - e.x, b.y - e.y) < Math.hypot(a.x - e.x, a.y - e.y) ? b : a));
+    if (Math.hypot(n.x - e.x, n.y - e.y) / FP < 22) streets.push([...pos(e), ...pos(n)]);
+  }
+  let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const e of own) {
+    const [x, z] = pos(e);
+    const r = reach(e) + 1;
+    [x0, z0, x1, z1] = [Math.min(x0, x - r), Math.min(z0, z - r), Math.max(x1, x + r), Math.max(z1, z + r)];
+  }
+  const step = 0.5;
+  const nx = Math.ceil((x1 - x0) / step) + 1;
+  const nz = Math.ceil((z1 - z0) / step) + 1;
+  const p = new Float32Array(nx * nz * 3);
+  const uv = new Float32Array(nx * nz * 2);
+  const cov = new Float32Array(nx * nz);
+  const segDist = (x: number, z: number, [ax, az, bx, bz]: [number, number, number, number]) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - ax - dx * t, z - az - dz * t);
+  };
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      const x = x0 + i * step;
+      const z = z0 + j * step;
+      p.set([x, heightAt(map, x, z) + 0.03, z], k * 3);
+      uv.set([x / TILE, -z / TILE], k * 2);
+      const wobble = (vnoise(x * 0.6, z * 0.6, 1e6, 3) - 0.5) * 2 * NOISE + (vnoise(x * 1.7, z * 1.7, 1e6, 4) - 0.5) * NOISE;
+      let c = 0;
+      for (const e of own) {
+        const [ex, ez] = pos(e);
+        c = Math.max(c, (reach(e) - Math.hypot(x - ex, z - ez)) / FRAY);
+      }
+      for (const s of streets) c = Math.max(c, (STREET - segDist(x, z, s)) / FRAY);
+      cov[k] = Math.max(0, Math.min(1, c + wobble));
+    }
+  const index: number[] = [];
+  for (let j = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i;
+      const q = [a, a + 1, a + nx, a + nx + 1];
+      if (q.every((v) => cov[v] <= 0)) continue;
+      const ys = q.map((v) => p[v * 3 + 1]);
+      if (Math.max(...ys) - Math.min(...ys) > 0.6) continue;
+      index.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
+    }
+  return { p, uv, cov, index };
+}
