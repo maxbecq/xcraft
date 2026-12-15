@@ -17,3 +17,7 @@ BACK=${BACK:--0.15} run $T/frigg-v9-manchette.py -- $V/poing.glb $V/poing-m.glb 
 cp $V/poing.json $V/poing-m.json
 FUT_R=$R run $T/frigg-v9-baton.py -- placer $V/poing-m.glb $V/poing-m.json $V/baton.glb $V/frigg-v9.glb
 grep -E "bend|shaft_out" $V/poing.json
+# Version B (main d'Athéna v14), après la chaîne ci-dessus :
+#   godfist.py corps-nu.glb poing.glb --side=right --elbow=-0.43,0.0,2.38 --wrist=-0.518,-0.300,2.40 --axis=0,0,1 --radius=0.0285 --hand=0.30
+#   frigg-v10-poignet.py poing.glb poing-p.glb -0.43,0.0,2.38 -0.518,-0.300,2.40 --r=0.075 --f=0.62
+#   FUT_R=0.0285 frigg-v9-baton.py placer poing-p.glb poing.json baton.glb frigg-v10b.glb
