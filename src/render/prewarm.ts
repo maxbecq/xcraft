@@ -56,6 +56,16 @@ const SHARE = { views: 0.05, catalogue: 0.15, linked: 0.45, uploaded: 0.65, comp
  * shadowed) are built too.
  */
 export async function compileScene(m: Prewarm, catalog: [string, number][]): Promise<void> {
+  // The selection rings, hidden, are off their views (units.ts showRing): on them for the warm-up, as they stayed before.
+  m.units.keepRings(true);
+  try {
+    await warm(m, catalog);
+  } finally {
+    m.units.keepRings(false);
+  }
+}
+
+async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   const { renderer, scene, world, units, rig, post } = m;
   const map = world.map;
   if (m.stop?.()) return;
@@ -76,6 +86,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   }
   if (m.stop?.()) return;
   const shapes = new EntityRenderer(scene, map);
+  shapes.keepRings(true);
   try {
     shapes.sync(spare, 0, new Set(), m.player, () => true, () => true);
   } catch (e) {
@@ -98,6 +109,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   const drop = () => {
     if (dropped) return;
     dropped = true;
+    units.keepRings(false);
     keepPrograms(renderer); // before the catalogue's own materials go: their programs stay
     shapes.clear();
     for (const b of bursts) {
@@ -466,6 +478,7 @@ export class LateWarm {
     this.scene.fog = m.scene.fog;
     this.scene.environment = m.scene.environment;
     this.shapes = new EntityRenderer(this.scene, map);
+    this.shapes.keepRings(true);
     try {
       this.shapes.sync(spare, 0, new Set(), m.player, () => true, () => true);
     } catch {

@@ -991,6 +991,7 @@ export class EntityRenderer {
   clear(): void {
     for (const v of this.views.values()) {
       this.scene.remove(v.root);
+      if (!v.ring.parent) v.root.add(v.ring); // its geometries freed with the rest
       const own: Object3D[] = [];
       v.root.traverse((o) => void (o.userData.ownMaterials && own.push(o)));
       own.forEach((o) => free(o));
@@ -2279,7 +2280,26 @@ export class EntityRenderer {
     };
   }
 
+  /**
+   * Shows or hides a view's selection ring. Hidden, it is taken off its view: four nodes fewer for three.js to walk
+   * each frame on each of hundreds of views, most of them never selected (backlog 152). Kept on (keepRings) while the
+   * warm-up compiles the scene's programs, as it did when they stayed.
+   */
+  private showRing(v: View, on: boolean): void {
+    v.ring.visible = on;
+    if (on || this.ringsKept) {
+      if (v.ring.parent !== v.root) v.root.add(v.ring);
+    } else v.ring.removeFromParent();
+  }
+  private ringsKept = false;
+  /** The warm-up's (render/prewarm.ts): every ring on its view, hidden ones too, for its compiles; then off again. */
+  keepRings(on: boolean): void {
+    this.ringsKept = on;
+    for (const v of this.views.values()) this.showRing(v, v.ring.visible);
+  }
+
   private release(v: View): void {
+    if (!v.ring.parent) v.root.add(v.ring); // freed with it
     this.unwreck(v);
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);
@@ -2899,7 +2919,7 @@ export class EntityRenderer {
         // (a Golem of its side just made beside it, not drawn yet: the casts of a tick between two frames are not seen)
         const fusion = v.unit && v.root.visible && ELEM_FORMS.includes(v.type) ? [...world.entities.values()].find((g) => g.type === 'golem' && g.owner === v.owner && !this.views.has(g.id) && Math.hypot(g.x / FP - v.root.position.x, g.y / FP - v.root.position.z) < 3) : undefined;
         if (fusion) {
-          v.ring.visible = false;
+          this.showRing(v, false);
           this.fusing.push(this.fuseStart(v, new Vector3(fusion.x / FP, v.root.position.y, fusion.y / FP)));
           continue;
         }
@@ -2907,11 +2927,11 @@ export class EntityRenderer {
         const into = v.unit && [...world.entities.values()].find((b) => b.absorbed === id);
         if (into && v.root.visible) {
           // A Z drone merging into the building it raised: it folds and sinks into it, it does not die.
-          v.ring.visible = false;
+          this.showRing(v, false);
           this.merging.push({ v, age: 0, building: into.id, to: new Vector3(into.x / FP, heightAt(this.map, into.x / FP, into.y / FP), into.y / FP), from: v.root.position.clone() });
         } else if (v.unit && v.root.visible) {
           // Out of the fight at once: no ring, a quick fall (a quarter of a second), a dark corpse and a burst.
-          v.ring.visible = false;
+          this.showRing(v, false);
           this.unwarp(v); // killed as it came in: whole again, to die as any other
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
@@ -2960,7 +2980,7 @@ export class EntityRenderer {
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
           // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinStart).
-          v.ring.visible = false;
+          this.showRing(v, false);
           unflash(v);
           unxray(v.model);
           this.ruins.push(this.ruinStart(v, id));
@@ -3519,7 +3539,7 @@ export class EntityRenderer {
       const shot = this.targeted.get(e.id);
       if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
       const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
-      v.ring.visible = picked || hover || lit > 0;
+      this.showRing(v, picked || hover || lit > 0);
       if (!v.ring.visible) (u.picked = u.hover = u.replaying = false), (u.crown = 0); // its state follows while hidden too
       if (v.ring.visible) {
         const dial = v.ring.userData.dial as Mesh;
@@ -5414,16 +5434,17 @@ export class EntityRenderer {
     ring.add(dial);
     ring.userData.dial = dial;
     ring.traverse((o) => (o.userData.noPick = true));
-    root.add(ring);
+    if (this.ringsKept) root.add(ring); // else on its view only while shown (showRing)
     let pools: Object3D | undefined;
     if (POOLS[e.type]) {
-      pools = new Group();
-      for (const [x, z, r, c] of POOLS[e.type]) {
+      const list = POOLS[e.type].map(([x, z, r, c]) => {
         const p = pool(r, c);
         p.userData.noPick = true;
         p.position.set(x, 0.05, z);
-        pools.add(p);
-      }
+        return p;
+      });
+      // A lone pool (a mineral field's, a well's) without a group round it: one node less on each.
+      pools = list.length === 1 ? list[0] : new Group().add(...list);
       root.add(pools);
     }
     if (PLAZAS[e.type]) {
