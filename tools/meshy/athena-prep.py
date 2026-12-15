@@ -57,16 +57,67 @@ def vcols():  # each vertex's mean texel
 vc = vcols()
 # (welded, Meshy's parts run together: each vertex judged by its own paint)
 # Meshy's crest: the red over the helmet
-crestv = (vc[:, 0] > 0.2) & (vc[:, 0] > 3 * vc[:, 1]) & (vc[:, 0] > 3 * vc[:, 2]) & (co[:, 2] > 3.3)
+# (v3: Meshy drew it as a tail hanging down the back, so the red is taken down to the shoulders)
+tailz = (co[:, 2] > 3.3) | ((co[:, 2] > 2.4) & (co[:, 1] > 0.05) & (np.abs(co[:, 0]) < 0.15))  # over the helmet, or down the back
+crestv = (vc[:, 0] > 0.15) & (vc[:, 0] > 2.2 * vc[:, 1]) & (vc[:, 0] > 2.2 * vc[:, 2]) & tailz
 # the hair: the near black behind, cut below the shoulder blades
-CUT = 2.3
+CUT = 2.62  # (v3: the cape lies on the back from the shoulders, the hair under it cut)
 hairv = (vc.max(1) < 0.09) & (co[:, 2] < CUT) & (co[:, 1] > 0.0)
 drop = crestv | hairv
 print("crest vertices", int(crestv.sum()), "hair vertices", int(hairv.sum()), flush=True)
 bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if drop[v.index]], context="VERTS")
+# what the cut leaves floating (the tail's gold rings, the crest's base): islands under 2 % of the body
+bm.verts.ensure_lookup_table()
+seen = set(); small = []
+for v0 in bm.verts:
+    if v0.index in seen: continue
+    isl = [v0]; seen.add(v0.index); i = 0
+    while i < len(isl):
+        for e in isl[i].link_edges:
+            w = e.other_vert(isl[i])
+            if w.index not in seen: seen.add(w.index); isl.append(w)
+        i += 1
+    if len(isl) < 0.02 * len(bm.verts) and min(v.co.z for v in isl) > 2.4 and sum(v.co.y for v in isl) / len(isl) > 0.2: small += isl  # (well behind the head: not the eyes, studs or the helmet dome)
+print("floating islands removed", len(small), flush=True)
+bmesh.ops.delete(bm, geom=small, context="VERTS")
 bm.to_mesh(me); bm.free(); me.update()
 co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+
+# ------------------------------------------------------------------ the helmet's dome (B3: gold over the skull; Meshy v3
+# left the skull's top in hair): a half ellipsoid over the head, painted with one of the model's own gold texels
+if "--dome" in sys.argv:
+    vc = vcols()
+    gold = (vc[:, 0] > 0.6) & (vc[:, 1] > 0.35 * vc[:, 0]) & (vc[:, 1] < 0.75 * vc[:, 0]) & (vc[:, 2] < 0.25 * vc[:, 0])
+    uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    vi = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", vi)
+    sel = gold[vi] & (co[vi, 2] > 2.4) & (co[vi, 2] < 2.8)  # (the pauldrons' gold)
+    gl, lum = uv[sel], vc[vi[sel]].sum(1)
+    guv = gl[np.argsort(lum)[int(0.8 * len(lum))]]  # (a real gold texel, a lit one: not a median between islands)
+    sk = co[(vc.max(1) < 0.12) & (co[:, 2] > 3.05) & (np.abs(co[:, 0]) < 0.2)]  # the skull's hair (not the mask or wings)
+    cx = (sk[:, 0].min() + sk[:, 0].max()) / 2
+    mid = sk[np.abs(sk[:, 0] - cx) < 0.06]
+    cy = (mid[:, 1].min() + mid[:, 1].max()) / 2
+    cz = 3.1
+    rx = (sk[:, 0].max() - sk[:, 0].min()) / 2 * 1.04
+    ry = (mid[:, 1].max() - mid[:, 1].min()) / 2 * 1.04
+    rz = (mid[:, 2].max() - cz) * 1.04
+    print("dome centre", np.round([cx, cy, cz], 3), "radii", np.round([rx, ry, rz], 3), "gold uv", np.round(guv, 3), flush=True)
+    bm = bmesh.new(); bm.from_mesh(me)
+    nv0 = len(bm.verts)
+    res = bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1.0)
+    sv = res["verts"]
+    bmesh.ops.delete(bm, geom=[v for v in sv if v.co.z < -1e-4], context="VERTS")
+    new = list(bm.verts)[nv0:]
+    for v in new: v.co = (cx + v.co.x * rx, cy + v.co.y * ry, cz + v.co.z * rz)
+    ul = bm.loops.layers.uv.active
+    newset = set(new)
+    for f in bm.faces:
+        if f.verts[0] in newset:
+            f.material_index = 0; f.smooth = True
+            for l in f.loops: l[ul].uv = guv
+    bm.to_mesh(me); bm.free(); me.update()
+    co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
 
 
 # ------------------------------------------------------------------ the crest, the hull of the face and profile views

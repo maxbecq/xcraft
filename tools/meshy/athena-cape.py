@@ -49,8 +49,8 @@ me = body.data
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
 arm = np.zeros(len(V), np.float32)
 if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
-torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > 0.33) & (V[:, 2] > 1.55) & (V[:, 2] < 2.85)) & (V[:, 2] < 2.95)]
-ZT, ZH = 2.72, 0.16  # from the collar to a hand above the ground
+ZT, ZH = 2.6, 0.16  # (v3 body: its shoulders lower) from the collar to a hand above the ground
+torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > 0.33) & (V[:, 2] > 1.55) & (V[:, 2] < 2.85)) & (V[:, 2] < ZT + 0.12)]  # (v3: not the hair over the nape, which held it up as a collar)
 DROP = 0.12  # its top edge falling from the collar over the shoulders
 ROWS, COLS = 30, 44
 FOLDS = 3.5
@@ -96,7 +96,7 @@ for r in range(ROWS + 1):
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
 # starting behind them left their tops bare), resting on them; at the neck it stays at its back.
 YOKE = 4
-lid = torso[torso[:, 2] < 2.95]
+lid = torso
 
 
 def surface(x, y):  # the body's top there
