@@ -89,12 +89,17 @@ export function moduleOf(this: World, b: Entity, ext: string): Entity | undefine
 /** Whether this extension's module has its place free beside this building: open ground on the building's level. An
  * extension without a module: always. */
 export function moduleRoom(this: World, b: Entity, ext: string): boolean {
+  return this.moduleRoomAt(b.tx, b.ty, ext);
+}
+
+/** moduleRoom for a building put at (tx, ty), there or not yet (the placement ghost, hud-place.ts). */
+export function moduleRoomAt(this: World, tx: number, ty: number, ext: string): boolean {
   const m = (DEFS[ext] as UpgradeDef).module;
   if (!m) return true;
   const at = m.at!; // set for every module once DEFS is built (data.ts, MODULES)
   const [g, size] = [this.grid, (DEFS[m.type] as BuildingDef).size];
-  const level = g.flatLevel(b.tx, b.ty);
-  for (let y = b.ty + at[1]; y < b.ty + at[1] + size; y++) for (let x = b.tx + at[0]; x < b.tx + at[0] + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level) return false;
+  const level = g.flatLevel(tx, ty);
+  for (let y = ty + at[1]; y < ty + at[1] + size; y++) for (let x = tx + at[0]; x < tx + at[0] + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level) return false;
   return true;
 }
 
