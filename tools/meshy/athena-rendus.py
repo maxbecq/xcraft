@@ -1,6 +1,6 @@
 """Still renders of a model for judging it against its 2D views (face, 3/4, strict profile, back), orthographic, its
 paint shown flat (workbench) or under a sun like the game's (--lit, EEVEE). Facing the camera at -y (glTF's front).
-Usage: Blender -b --factory-startup -P athena-rendus.py -- model.glb out_prefix [--lit] [--size=1200]"""
+Usage: Blender -b --factory-startup -P athena-rendus.py -- model.glb out_prefix [--lit] [--size=1200] [--head]"""
 import sys, math, bpy, mathutils
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -18,6 +18,8 @@ lo = mathutils.Vector([min(p[i] for p in pts) for i in range(3)])
 hi = mathutils.Vector([max(p[i] for p in pts) for i in range(3)])
 mid = (lo + hi) / 2
 H = hi.z - lo.z
+if "--head" in args:  # a close-up of her face (Athena's frame: head about z 2.97)
+    mid, H = mathutils.Vector((0.01, mid.y, 2.95)), 0.5
 sc = bpy.context.scene
 sc.render.resolution_x = sc.render.resolution_y = size
 sc.world = bpy.data.worlds.new("w")

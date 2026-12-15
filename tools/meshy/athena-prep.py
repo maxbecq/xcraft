@@ -125,6 +125,81 @@ if "--dome" in sys.argv:
 OPT_SMOOTH = next((k.split("=")[1] for k in sys.argv if k.startswith("--smooth=")), "2")
 OPT_SHARP = float(next((k.split("=")[1] for k in sys.argv if k.startswith("--sharp=")), "1.2"))
 OPT_LIPS = next((k.split("=")[1] for k in sys.argv if k.startswith("--lips=")), "8")
+OPT_MZ = float(next((k.split("=")[1] for k in sys.argv if k.startswith("--mouth-z=")), "-0.045"))
+OPT_MW = float(next((k.split("=")[1] for k in sys.argv if k.startswith("--mouth-w=")), "0.027"))
+
+
+def paint_mouth(me, px, uvl, nx, ntip):
+    """The mouth repainted (the user, 15/12: « la bouche ne doit plus faire la moue »): Meshy's puckered lips covered
+    with her skin and a calm closed mouth painted over, wider, by each texel's place on the face (its triangle's
+    barycentre), so the line stays sharp across the atlas' islands."""
+    H_, W_ = px.shape[:2]
+    cv = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", cv); cv = cv.reshape(-1, 3)
+    zm = ntip[2] + OPT_MZ
+    near = (np.abs(cv[:, 0] - nx) < 0.075) & (np.abs(cv[:, 2] - zm) < 0.055) & (cv[:, 1] < ntip[1] + np.where(np.abs(cv[:, 2] - zm) < 0.015, 0.13, 0.08))  # (deeper at the slit between her lips)
+    vil = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", vil)
+    # her skin: the texels of the cheeks either side of the mouth
+    ring = near & (np.abs(cv[:, 0] - nx) > 0.045) & (np.abs(cv[:, 2] - zm) < 0.03)
+    su = uvl[ring[vil]]
+    skin = np.median(px[(su[:, 1] * H_).astype(int).clip(0, H_ - 1), (su[:, 0] * W_).astype(int).clip(0, W_ - 1), :3], 0)
+    print("mouth skin", skin.round(3), flush=True)
+    lip = skin * np.array([0.86, 0.55, 0.53])
+    line = np.array([0.32, 0.17, 0.15])
+    n_tex = 0
+    px0 = px[..., :3].copy()
+    # (two passes: each triangle's texels and those a texel round it, then its own again, so a neighbour's margin
+    # does not overwrite them)
+    for strict in (False, True):
+     for p in me.polygons:
+        li = list(range(p.loop_start, p.loop_start + p.loop_total))
+        if not near[vil[li]].any(): continue
+        for k in range(1, len(li) - 1):
+            tri = [li[0], li[k], li[k + 1]]
+            uv = uvl[tri] * (W_, H_)
+            P = cv[vil[tri]]
+            x0, y0 = np.floor(uv.min(0)).astype(int) - 1; x1, y1 = np.ceil(uv.max(0)).astype(int) + 1
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+            q = np.stack([gx.ravel() + 0.5, gy.ravel() + 0.5], 1)
+            T = np.array([uv[1] - uv[0], uv[2] - uv[0]]).T
+            if abs(np.linalg.det(T)) < 0.05:  # (flattened in the atlas: the texels round its corners, each its corner's)
+                off = np.array([(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+                q = np.concatenate([np.floor(c_) + off for c_ in uv])
+                bc = np.repeat(np.eye(3), len(off), 0)
+            else:
+                l12 = np.linalg.solve(T, (q - uv[0]).T).T
+                bc = np.column_stack([1 - l12.sum(1), l12])
+                # (Meshy's lips are triangles smaller than a texel: those within a texel of the triangle taken too, at
+                # its nearest point)
+                tol = 0.02 if strict else 2.0 / np.sqrt(max(abs(np.linalg.det(T)) / 2, 1e-6))
+                ins = (bc > -tol).all(1)
+                q, bc = q[ins], np.clip(bc[ins], 0, None)
+                bc /= bc.sum(1, keepdims=True)
+            q = q.astype(int)
+            ok = (q[:, 0] >= 0) & (q[:, 0] < W_) & (q[:, 1] >= 0) & (q[:, 1] < H_)
+            q, bc = q[ok], bc[ok]
+            if not len(q): continue
+            p3 = bc @ P
+            dx, dz = p3[:, 0] - nx, p3[:, 2] - zm
+            c = px0[q[:, 1], q[:, 0]]
+            # Meshy's lips covered with skin, an ellipse fading at its rim
+            r = np.sqrt((dx / 0.046) ** 2 + (dz / np.where(dz > 0, 0.015, 0.026)) ** 2)  # (short above: her nose)
+            wf = np.clip((1 - r) / 0.3, 0, 1)[:, None]
+            c = c * (1 - wf) + skin * wf
+            u = np.clip(np.abs(dx) / OPT_MW, 0, 1.5)
+            fade = np.clip((1.0 - u) / 0.15, 0, 1)
+            top = 0.0075 * np.sqrt(np.clip(1 - u ** 2, 0, 1)) * (1 - 0.25 * np.exp(-(dx / 0.004) ** 2))  # (her cupid's bow)
+            bot = -0.0105 * np.clip(1 - u ** 2, 0, 1) ** 0.6
+            wu = np.clip((top - dz) / 0.0018, 0, 1) * np.clip(dz / 0.0012 + 1, 0, 1) * fade
+            wl = np.clip((dz - bot) / 0.003, 0, 1) * np.clip(-dz / 0.0012 + 1, 0, 1) * fade
+            c = c * (1 - 0.75 * wu[:, None]) + lip * 0.85 * 0.75 * wu[:, None]
+            c = c * (1 - 0.45 * wl[:, None]) + lip * 0.45 * wl[:, None]
+            wln = np.exp(-((dz + 0.0012 * u ** 2) / 0.0014) ** 2 / 2) * np.clip((1.04 - u) / 0.12, 0, 1)
+            c = c * (1 - 0.85 * wln[:, None]) + line * 0.85 * wln[:, None]
+            px[q[:, 1], q[:, 0], :3] = c
+            n_tex += len(q)
+    print("mouth painted over", n_tex, "texels at z", round(zm, 4), flush=True)
+
+
 if "--sym-face" in sys.argv:
     fz0, fz1 = 2.8, 3.1
     nose = co[(co[:, 2] > 2.96) & (co[:, 2] < 3.06) & (np.abs(co[:, 0]) < 0.08)]
@@ -178,12 +253,34 @@ if "--sym-face" in sys.argv:
             ys = (A_(q) @ cf)[0] - 0.004  # (a hint of the lips standing out)
             t = min(1.0, (0.05 - abs(v.co.x - nx)) / 0.015, (v.co.z - z_lo) / 0.012, (z_hi - v.co.z) / 0.012)
             v.co.y = v.co.y + (ys - v.co.y) * max(0.0, t)
+        # (the slit between her lips still showed, lit, as a gap: the mouth's inside, behind that surface, taken out and
+        # the lips' rims welded shut)
+        def behind(v):
+            return v.co.y - (A_(np.array([tuple(v.co)])) @ cf)[0]
+        inside = [v for v in bm.verts if abs(v.co.x - nx) < 0.05 and z_lo + 0.024 < v.co.z < z_hi
+                  and v.co.y < ntip[1] + 0.15 and behind(v) > 0.004]
+        bmesh.ops.delete(bm, geom=inside, context="VERTS")
+        rim = [v for v in bm.verts if v.is_boundary and abs(v.co.x - nx) < 0.055 and z_lo + 0.02 < v.co.z < z_hi + 0.005]
+        bmesh.ops.remove_doubles(bm, verts=rim, dist=0.012)
+        left = [e for e in bm.edges if e.is_boundary and all(abs(v.co.x - nx) < 0.06 and z_lo + 0.015 < v.co.z < z_hi + 0.01 for v in e.verts)]
+        # what the weld left open filled, its faces painted with one texel of the lips round them (their own UVs would
+        # span the atlas)
+        uvk = bm.loops.layers.uv.active
+        newf = bmesh.ops.holes_fill(bm, edges=left, sides=0)["faces"]
+        for f in newf:
+            v0 = f.verts[0]
+            src = next((l[uvk].uv.copy() for l in v0.link_loops if l.face not in newf), None)
+            if src is not None:
+                for l in f.loops: l[uvk].uv = src
+        print("mouth inside removed", len(inside), "rim", len(rim), "open edges left", len(left), "filled", len(newf), flush=True)
+        lips = [v for v in bm.verts if abs(v.co.x - nx) < 0.05 and z_lo < v.co.z < z_hi and v.co.y < ntip[1] + 0.07]
     for _ in range(int(OPT_LIPS)):
         bmesh.ops.smooth_vert(bm, verts=lips, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     for _ in range(3):
         bmesh.ops.smooth_vert(bm, verts=neck, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     # and the marks under her eyes (the user: « détails étranges »): the cheeks under them, from the eyes down to the nose
     cheeks = [v for v in bm.verts if 0.025 < abs(v.co.x - nx) < 0.12 and ntip[2] - 0.03 < v.co.z < ntip[2] + 0.035 and v.co.y < ntip[1] + 0.1]
+    bm.verts.index_update()
     soft = [(set(v.index for v in lips), int(OPT_LIPS) // 2), (set(v.index for v in neck), 4), (set(v.index for v in cheeks), 1)]
     bm.to_mesh(me); bm.free(); me.update()
     uvl = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uvl); uvl = uvl.reshape(-1, 2)
@@ -220,8 +317,20 @@ if "--sym-face" in sys.argv:
     m_ = done & ~glowt
     px[m_] = sharp[m_]
     print("face sharpened over", int(m_.sum()), "texels", flush=True)
+    if "--paint-mouth" in sys.argv:
+        paint_mouth(me, px, uvl, nx, ntip)
     base.pixels.foreach_set(px.ravel()); base.update()
     print("head mirrored above", ZC, "seam vertices", len(seam), flush=True)
+    # (Meshy's own normals, carried through the edits, still shaded the old pout and lumps: the face's corners given
+    # the normals of its new surface)
+    if me.has_custom_normals:
+        cn = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get("vector", cn); cn = cn.reshape(-1, 3)
+        vn = np.empty(len(me.vertices) * 3); me.vertex_normals.foreach_get("vector", vn); vn = vn.reshape(-1, 3)
+        cv_ = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", cv_); cv_ = cv_.reshape(-1, 3)
+        hd = (cv_[vil, 2] > 2.62) & (cv_[vil, 2] < 3.12) & (np.abs(cv_[vil, 0] - nx) < 0.16)
+        cn[hd] = vn[vil[hd]]
+        me.normals_split_custom_set(cn.tolist())
+        print("face normals renewed on", int(hd.sum()), "corners", flush=True)
     co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
 
 # ------------------------------------------------------------------ the crest, the hull of the face and profile views
