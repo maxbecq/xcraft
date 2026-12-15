@@ -285,12 +285,12 @@ export const RIGS: Record<string, RigSpec> = {
   // own, whole on arm 1 (his right hand, -x), through the gods' common fist at (-0.593, 1.811, 0.51), the forearm
   // forward from the elbow at (-0.571, 1.848, 0.131); the left arm hanging free, bent at its elbow (0.621, 1.742,
   // -0.093). Knees at 0.8 under the robe, the robe on its skirt bones, his cloth cape on its chain (flutter).
-  // His own walk (the user 15/12: « Ne généralise pas la marche »), to the gods' posture sheet: upright, shoulders and
-  // elbows moving a little at each step, the elbows swung less behind (the cape), a long stride at a slow beat (reach
-  // 0.55, each foot down 0.52 of the cycle), the hips eased as each foot lands (heel), the feet stepping in at a halt.
-  hades: { kind: 'walk', depth: 0.4, hip: 1.35, blend: 0.35, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.25, freeSwing: 0.6, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131],
-    upright: true, swingBack: 0.4, elbowSwing: 0.3, flexGrasp: true, fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] },
-    hands: [[1, -0.593, 1.811, 0.51, 0.16]], grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true },
+  // His walk is Thor's (the user 15/12, on Hadès's own walk: « Reprendre la marche de Thor. »): Thor's walk settings,
+  // copied (blend, swing, the arms' and elbows' swing, the free arm let down and its forearm, pivot, the grounded and
+  // planted stride, heavy), on Hadès's own measures (hips, knees, shoulders, grip, elbows, hands).
+  hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.8,
+    hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
+    fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
