@@ -329,7 +329,9 @@ export const RIGS: Record<string, RigSpec> = {
   // ankle's rise at each heel strike jolted them), the hood raised on a bone of its own (head, headUp), the cape flowing.
   // Then (16/12, a try, v7 c81bc76f kept as the fallback: « je tenterais bien de reprendre celle d'Osiris ») Osiris's walk as
   // Apollon B took it (gait: OSIRIS_GAIT, his ankles' path and his hips' rise), the foot still rolling heel to toes.
-  hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
+  // Then (16/12 on v8: « faire bouger également l'épaule gauche pour donner de la mobilité à la partie haute du bras »)
+  // his free left arm swung more from the shoulder (freeSwing 1.4, was Thor's 0.8).
+  hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 1.4, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
     foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.3,
     settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
     hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,

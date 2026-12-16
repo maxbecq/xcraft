@@ -6625,7 +6625,9 @@ const STRIKES: Record<string, Strike> = {
   // bident lifted before him as he holds it, then struck down on its foot (on the ground at rest: down 0), the shot
   // on the stroke (`release`: brought down over the wind-up's last 35 %, seen all the way); his bolt leaves its prongs
   // (`tip`, followed on the haft the bident is bound to: tipOnHaft). The chest upright, a little into the stroke.
-  hades: { arms: [1], up: -0.45, down: 0, lean: 0.1, twist: 0.2, aim: 0, release: 0.35, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
+  // Then (16/12 on v8: « Le coup sur le sol doit être plus énergique ») lifted higher, struck down faster (the last
+  // 22 %), the chest thrown into it.
+  hades: { arms: [1], up: -0.8, down: 0, lean: 0.25, twist: 0.25, aim: 0, release: 0.22, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
