@@ -337,10 +337,11 @@ export const RIGS: Record<string, RigSpec> = {
   // Then (16/12 on v10: « Encore moins de mouvement de l'avant bras ») elbowSwing 0.05.
   // Then (16/12 on v11: « Il doit y avoir un peu de jeu au niveau du coude, de manière à ce que le bras ne donne pas
   // l'impression d'être un long bâton ») the forearm left a little bent (foreRest 0.2, was 0.4) and elbowSwing 0.08.
+  // Then (16/12 on v12: « Le coude gauche doit légèrement se plier pendant la marche ») elbowSwing 0.2, the bend seen with the step.
   hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 1.4, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
     foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.3,
     settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
-    hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.08, armsDown: 0.3, swingBack: 0.5, foreRest: 0.2,
+    hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.2, armsDown: 0.3, swingBack: 0.5, foreRest: 0.2,
     fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true, gait: OSIRIS_GAIT },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
