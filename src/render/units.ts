@@ -712,6 +712,32 @@ export class EntityRenderer {
   }
 
   /**
+   * Where a point of a rigged unit's skin is as posed now (world): the vertex of its `material` part nearest `near` (the
+   * part's own position values, found once), skinned as the GPU skins it: the heads of Osiris's crook and flail, crossed
+   * in both fists. None if not drawn or no such part.
+   */
+  skinAt(id: number, material: string, near: [number, number, number]): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v?.root.visible) return undefined;
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (o.material as Material).name === material && (skin = o)));
+    if (!skin) return undefined;
+    const found = (skin.userData.nearest ??= new Map<string, number>()) as Map<string, number>;
+    let i = found.get(near.join());
+    if (i === undefined) {
+      const pos = skin.geometry.attributes.position;
+      let best = Infinity;
+      for (let k = 0; k < pos.count; k++) {
+        const d = (pos.getX(k) - near[0]) ** 2 + (pos.getY(k) - near[1]) ** 2 + (pos.getZ(k) - near[2]) ** 2;
+        if (d < best) (best = d), (i = k);
+      }
+      found.set(near.join(), i!);
+    }
+    v.root.updateWorldMatrix(true, true);
+    return skin.localToWorld(skin.getVertexPosition(i!, new Vector3()));
+  }
+
+  /**
    * The highest point of a unit's own body as it is posed (world): the point of Odin's lance, held upright (its bolt
    * to the sky, render/effects.ts). Its halo, circle and other effects are not its body. None if not drawn.
    */

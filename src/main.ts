@@ -537,6 +537,7 @@ effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radi
 effects.mouthDir = (id) => units.mouthDir(id);
 effects.foeAt = (id) => units.foeAt(id);
 effects.bone = (id, name) => units.boneAt(id, name);
+effects.skin = (id, material, near) => units.skinAt(id, material, near);
 effects.player = PLAYER;
 effects.allSeeing = units.allSeeing = SPECTATE;
 effects.hammer = (id) => units.hammerAt(id);
