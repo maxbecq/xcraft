@@ -202,6 +202,9 @@ export interface RigSpec {
   swingBack?: number;
   /** With `elbowSwing`, the props arm's forearm (`grasp`) bends with it too, the held prop with it (Odin, 15/12). */
   flexGrasp?: boolean;
+  /** With `elbowSwing`, the props arm's elbow bends this share of the free forearm's bend (default 0.5): Hadès's free
+   * elbow bent more than his bident's (16/12). */
+  heldFlex?: number;
   /**
    * The sole's heel and toe (model z, rest pose), for a run (`stance`): the hips set so the shoe's lowest point, heel as
    * it lands and toe as it pushes off, is on the ground, the same plane as the sole flat; no hop between steps (the Nain,
@@ -338,10 +341,12 @@ export const RIGS: Record<string, RigSpec> = {
   // Then (16/12 on v11: « Il doit y avoir un peu de jeu au niveau du coude, de manière à ce que le bras ne donne pas
   // l'impression d'être un long bâton ») the forearm left a little bent (foreRest 0.2, was 0.4) and elbowSwing 0.08.
   // Then (16/12 on v12: « Le coude gauche doit légèrement se plier pendant la marche ») elbowSwing 0.2, the bend seen with the step.
+  // Then (16/12 on v13: « Il faut que l'angle du coude change davantage, là ça c'est imperceptible ») elbowSwing 0.6, the
+  // bident's elbow kept as in v13 (heldFlex 0.17: 0.6 × 0.17 ≈ 0.2 × 0.5).
   hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 1.4, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
     foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.3,
     settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
-    hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.2, armsDown: 0.3, swingBack: 0.5, foreRest: 0.2,
+    hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.6, heldFlex: 0.17, armsDown: 0.3, swingBack: 0.5, foreRest: 0.2,
     fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true, gait: OSIRIS_GAIT },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
@@ -1675,7 +1680,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       const bend = (i: number) => -s.elbowSwing! * (0.5 + 0.5 * (i ? 1 : -1) * -Math.sin(ph - 0.9)) * k;
       if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm) + (s.foreRest ?? 0), 0, 0);
       const held = Object.values(s.props ?? {})[0];
-      if (held !== undefined) r.elbowFlex = bend(held) * 0.5;
+      if (held !== undefined) r.elbowFlex = bend(held) * (s.heldFlex ?? 0.5);
       // A forearm of its own on the props arm and no hold of the view's to turn it (Odin): it bends there.
       if (r.grasp && held !== undefined && s.flexGrasp) r.grasp.rotation.set(r.elbowFlex!, 0, 0);
     }
