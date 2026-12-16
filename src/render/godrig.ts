@@ -669,8 +669,11 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // them its folds spread on the ground at each step (Frigg, 16/12, « elle doit retomber calmement derrière »).
       // The robe's back, behind the legs, as both legs between (half each): on its own leg its hem flared out behind
       // under the cape at each step (Frigg, 16/12); its front and sides still on their own legs, the steps seen.
-      if (robe > 0 && !skirt.length && feet.length === 2 && p.z < 0.05) {
-        const f = robe * smooth(0.05, -0.1, p.z);
+      // Its hem near the ground likewise further forward: the back leg carried it through the cape's hem, dark spots
+      // on the cape (Frigg, 16/12, « des tâches sombres … qui ne correspondent pas à des ombres de drapé »).
+      const hem = 1 - smooth(HEM_Y0, HEM_Y1, p.y);
+      if (robe > 0 && !skirt.length && feet.length === 2 && p.z < 0.05 + HEM_Z * hem) {
+        const f = robe * Math.max(smooth(0.05, -0.1, p.z), hem * smooth(0.05 + HEM_Z, HEM_Z - 0.1, p.z));
         for (const [a, b] of [[legs[0], legs[1]], [shins[0], shins[1]], [feet[0], feet[1]]]) {
           const ia = index(a);
           const ib = index(b);
@@ -1211,6 +1214,10 @@ const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + 
 
 /** RigSpec.foot: the foot's pitch (rad, + toes down) at a leg's stride angle `a`: toes up as it lands (a > 0, ahead),
  * flat under the hips, heel up as it pushes off (a < 0, behind). */
+/** A robe on walking feet: its hem, below HEM_Y0 (fading out at HEM_Y1), averaged between the legs HEM_Z further forward. */
+const HEM_Y0 = 0.35;
+const HEM_Y1 = 0.7;
+const HEM_Z = 0.25;
 const FOOT_STRIKE = 0.3;
 const FOOT_PUSH = 0.45;
 function footPitch(spec: RigSpec, a: number): number {

@@ -87,6 +87,19 @@ bm.to_mesh(me); bm.free()
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3); V = V @ Mw[:3, :3].T + Mw[:3, 3]
 arm, _ = mark("_arm"); cape, _ = mark("_cape"); cape = cape > 0.5
 
+# --- l'ourlet de la cape sans taches (16/12, « des tâches sombres … qui ne correspondent pas à des ombres de drapé ») :
+# le bas du dos de la robe (derrière le milieu du corps), sous la cape, n'en suivait pas les plis (robe moyennée entre les jambes, cape sur les
+# hanches) et la perçait près du sol ; derrière le corps et sous les genoux, il est marqué cape et la suit
+ZH = float(opt.get("ourlet", 1.3)); YB = float(opt.get("dos", 0.0))
+dos = ~cape & (V[:, 2] < ZH) & (V[:, 1] > YB)
+fore, fa = mark("_fore"); robe, ra = mark("_robe"); arm, aa = mark("_arm"); ca = next(x for x in me.attributes if x.name.lower() == "_cape")
+cape = cape | dos
+for vv, a in ((arm, aa), (fore, fa), (robe, ra)):
+    vv[dos] = 0
+    a.data.foreach_set("value", vv)
+ca.data.foreach_set("value", cape.astype(np.float32))
+print("dos de la robe sous l'ourlet, marqué cape :", int(dos.sum()), "sommets", flush=True)
+
 # --- mesures (avant l'échelle, puis passées au jeu : (x, z, -y) × K)
 g = lambda p: [round(float(p[0]) * K, 3), round(float(p[2]) * K, 3), round(float(-p[1]) * K, 3)]
 ab = arm > 0.5
