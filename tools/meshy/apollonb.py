@@ -484,6 +484,7 @@ def _belt():
         on = np.zeros_like(bz); on[bz] = dd < hw
         s_ = np.zeros(bz.shape, np.float32); s_[bz] = np.clip(dd / hw, 0, 1)
         v_ = (0.8 + 0.2 * (1 - s_ ** 2)) * np.where(s_ > 0.8, 0.82, 1.0)
+        if hw == HWL: v_[:] = 1 / 1.05  # (v9t, « c'est le dessus du cerclage qu'il faut dorer uniformément »: the lower rim of one gold, its edges' darker lines read as a dark streak along its top from his side)
         rgb[on] = np.clip(v_[on, None] * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
         gA = gA | on
     # (v9q, the user: « Mettre la couleur cuir sur le vêtement qui est sous l'arceau », « tout ce qui n'est pas l'arceau
@@ -650,6 +651,15 @@ def _belt():
     sl_[bz] |= (qy < yl - 2) & (dl < HWL + 3) & (qx > 355) & (qx <= 392) & (qr > 0.242)  # (its left edge, standing over the rim)
     sl_ &= ~sun
     rgb[sl_] = LEA; gA = gA & ~sl_; jkeep = jkeep & ~sl_; jpart = jpart & ~sl_
+    # (v9t, « le dessus du cerclage qu'il faut dorer uniformément »: by his sides, under the rim's line on the map, a face
+    # mostly the rim's or the fold's gold is the cerclage's whole: its other texels, Meshy's dark orange, gold too)
+    rim_g = (on | fj) & ~sl_
+    zf = bz & (FI_ >= 0) & (my_ > np.interp(mx_, LWR[:, 0], LWR[:, 1])) & (((mx_ > 500) & (mx_ < 590)) | ((mx_ > 285) & (mx_ < 374)))  # (by the V, from his front, faces there spilt gold teeth on the red)
+    fid = FI_[zf]; nf = np.bincount(fid, minlength=len(FC_)); ng = np.bincount(fid, rim_g[zf].astype(np.float64), minlength=len(FC_))
+    fg = (nf > 0) & (ng > 0.5 * nf) & (fr_ > 0.212)  # (the skirt's faces deep under it, painted gold by their place on the map, left out)
+    cg = zf & fg[np.maximum(FI_, 0)] & ~rim_g & ~sun
+    rgb[cg] = np.array([1.0, 0.76, 0.32]); gA = gA | cg; jkeep = jkeep | cg; jpart = jpart & ~cg
+    print("cerclage's faces made whole gold:", int(fg.sum()), "faces,", int(cg.sum()), "texels", flush=True)
     print("belt under the lower moulding, to leather:", int(sl_.sum()), flush=True)
     print("flaps meeting the belt redrawn:", int(J.sum()), "texels, rims", int(gj.sum()), "fold", int(fj.sum()), flush=True)
     print("under the lower rim: to the flaps' leather", int(tofl.sum()), "to the skirt's red", int(skirt_fix.sum()), flush=True)
