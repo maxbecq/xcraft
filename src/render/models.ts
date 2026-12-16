@@ -1820,16 +1820,7 @@ function apollonLook(scene: Object3D): void {
       }
       return;
     }
-    if (o.material.name === 'bouclier') {
-      // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12): polished bronze (the user, 06/12: "doit
-      // être brillant (bronze), avec une animation"), the sky's reflections on it and a glint sweeping across it.
-      const m = o.material as MeshStandardMaterial;
-      Object.assign(m, { roughness: 0.22, metalness: 0.9, envMapIntensity: 3, side: DoubleSide });
-      m.color.setRGB(SHIELD_BRONZE[0], SHIELD_BRONZE[1], SHIELD_BRONZE[2]);
-      sweepGlint(m, o.geometry);
-      godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
-      return;
-    }
+    if (o.material.name === 'bouclier') return sunShield(o);
     if (o.material.name !== 'arc') return;
     leatherBow(o.material as MeshStandardMaterial, o.geometry);
   });
@@ -1838,6 +1829,19 @@ function apollonLook(scene: Object3D): void {
     scene.updateMatrixWorld(true);
     head.add(apollonEyes(scene, head), apollonHalo(scene, head));
   }
+}
+
+/**
+ * His sun shield, a rigid plate of its own in relief (the pick A3, 05/12): polished bronze (the user, 06/12: "doit
+ * être brillant (bronze), avec une animation"), the sky's reflections on it and a glint sweeping across it. Apollon B's
+ * too (tools/meshy/apollonb-assemble.py keeps it; the user 16/12: « Reprendre le disque solaire de l'actuel Apollon »).
+ */
+function sunShield(o: Mesh): void {
+  const m = o.material as MeshStandardMaterial;
+  Object.assign(m, { roughness: 0.22, metalness: 0.9, envMapIntensity: 3, side: DoubleSide });
+  m.color.setRGB(SHIELD_BRONZE[0], SHIELD_BRONZE[1], SHIELD_BRONZE[2]);
+  sweepGlint(m, o.geometry);
+  godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
 }
 
 const SHIELD_BRONZE = [0.85, 0.6, 0.4];
@@ -2652,6 +2656,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type.startsWith('protecteur')) runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
           if (type === 'thor') hammerHead(gltf.scene);
+          if (type === 'apollon') gltf.scene.traverse((o) => o instanceof Mesh && (o.material as Material).name === 'bouclier' && sunShield(o));
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);

@@ -235,6 +235,11 @@ for k, m in K.items():
 gk = K["gold"] & used & ~glow
 v_ = rgb[gk].max(-1); r_ = np.argsort(np.argsort(v_)) / max(1, len(v_) - 1)
 rgb[gk] = np.clip(rgb[gk] * np.array([0.97, 0.8, 0.55]) * (0.5 + 0.5 * r_ ** 0.7)[:, None], 0, 1)
+# ...but his armour's gold a true gold, not orange (the user 16/12: « Ses accessoires dorées (jambières) apparaissent
+# oranges et pas en bronze ou en or »): below his hair, its hue brought to a yellow gold, kept from the liveliness below
+gA = gk & (Z < 0.88 * TOP)
+lum_ = rgb[gA].max(-1, keepdims=True)
+rgb[gA] = np.clip(lum_ * np.array([1.0, 0.79, 0.38]) * 1.05, 0, 1)
 # The board's shine on the gold: lit as the board is (from above, front and his right), a pale streak where a curve
 # faces the light, its far side toward bronze.
 Ld = np.array([-0.45, -0.55, 0.7]); Ld /= np.linalg.norm(Ld)
@@ -256,7 +261,7 @@ rgb[ground] = np.array([0.42, 0.11, 0.06]) * (0.7 + 0.5 * r_)[:, None]
 print("key ground texels", int(ground.sum()), flush=True)
 # Livelier (the user on v5, 15/12: « Couleurs un peu terne »): every colour pulled away from its grey and a little
 # lighter, the board's saturated reds and golds
-for lv, k_ in ((used & ~glow & ~K["warm"], 1.35), (used & ~glow & K["warm"], 1.1)):  # (the skin less: at 1.35 its lights went yellow in patches)
+for lv, k_ in ((used & ~glow & ~K["warm"] & ~gA, 1.35), (used & ~glow & K["warm"] & ~gA, 1.1)):  # (the skin less: at 1.35 its lights went yellow in patches)
     mu = rgb[lv].mean(-1, keepdims=True)
     rgb[lv] = np.clip((mu + k_ * (rgb[lv] - mu)) * 1.06, 0, 1)
 # His skin less orange (the user on v9f, 16/12: « Rendre la peau moins orangée. »): a fifth of its colour taken away
@@ -391,15 +396,17 @@ rgb[sun] = np.clip(src_rgb[sun] * np.array([1.0, 0.92, 0.7]), 0, 1)  # (the key 
 # 2D »): Meshy's pale yellow irises a little wider (their texels' neighbours on the face's front, not his skin's darks),
 # a hot yellow core fading to gold at their rims
 ring = (box(eyes, 3) > 0) & ~eyes & used & (Z > 0.915 * TOP) & (Z < 0.945 * TOP) & (np.abs(X) < 0.1) & (N_[..., 1] < -0.5) & (gv > 0.45)
-rgb[eyes] = np.array([1.0, 1.0, 0.82])  # (v9k, the user: « un jaune plus vif pour les yeux, ils doivent être comme
-rgb[ring] = np.array([1.0, 0.82, 0.05])  # des lampes »: a near-white hot core, a vivid yellow rim, both lit strongly)
+# v9l cyan (the user 16/12 on the game's video: « Mettre les yeux cyan, on ne distingue pas »; the old Apollon's
+# were cyan too, models.ts irisTexture), still lit as lamps (v9k: « comme des lampes »): a near-white core, a cyan rim
+rgb[eyes] = np.array([0.85, 1.0, 1.0])
+rgb[ring] = np.array([0.05, 0.85, 1.0])
 eyes = eyes | ring
 glow = key | sun | eyes
 em = np.zeros_like(px); em[..., 3] = 1
 EK = 2.5  # the emission's strength; the key and sun's own glow divided by it, his eyes alone lit past 1 (« comme des lampes »)
 em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK
-em[eyes, :3] = np.array([1.0, 0.97, 0.7])  # (the map is 8-bit: full, the brightest it holds, times EK)
-em[ring, :3] = np.array([1.0, 0.82, 0.12])
+em[eyes, :3] = np.array([0.75, 1.0, 1.0])  # (the map is 8-bit: full, the brightest it holds, times EK)
+em[ring, :3] = np.array([0.1, 0.8, 1.0])
 # Both paints bled a few texels past their islands' edges (the hem's band, pressed flat, now spans long thin triangles
 # whose texture is read up to their islands' borders: Meshy's old paint there showed as pale claws over the key)
 fill = used.copy()

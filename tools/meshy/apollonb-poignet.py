@@ -89,7 +89,8 @@ behind = near & ~fist & (fo > 0.5) & (al > END - PAINT - 0.04) & (al < END - PAI
 cb = sample(behind[lv]); hue = (cb[:, 0] > 2.5 * cb[:, 1])  # (the red alone, not its gold)
 # (its median, Meshy's shading in it: its lit half, the red parted from Meshy's in steps)
 red = np.median(cb[hue], 0) if hue.sum() > 20 else np.array([0.55, 0.12, 0.08])
-gold = np.array([0.95, 0.62, 0.15])  # (the board's bracer gold; read off the atlas it took the skin's yellow)
+gold = np.array([1.0, 0.8, 0.36])  # (a true gold, as his greaves since v9l, the user 16/12: « oranges et pas en bronze ou en
+# or »; v9k's board gold [0.95, 0.62, 0.15] read orange; read off the atlas it took the skin's yellow)
 SPAN = 0.3  # (the texture's height, metres back from the bracer's end: every face painted within it, no wrap)
 NV = 2048; vv = (np.arange(NV) + 0.5) / NV; x_ = vv * SPAN - (SPAN - PAINT)
 g0 = PAINT - GOLD

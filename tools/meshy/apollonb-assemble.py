@@ -137,8 +137,12 @@ dy = behind[:, 1].max() - S_[:, 1].min() + 0.02
 place(sun, Matrix.Translation(Vector((0.0, dy, DZ))))
 print("sun disc at y", round(float(dy), 3), flush=True)
 S_ = np.array([v.co[:] for v in sun.data.vertices]); cx, cz = S_[:, 0].mean(), DZ
+# v9l: the game's own disc as it is, its bronze and cyan meander kept with its UVs, material "bouclier" (models.ts dresses
+# it as the old Apollon's: polished bronze, the LED meander, the glint; the user 16/12: « Reprendre le disque solaire de
+# l'actuel Apollon »); APOLLON_DISQUE=halo paints the board's halo as v5 to v9k
+HALO = os.environ.get("APOLLON_DISQUE") == "halo"
 uvs = sun.data.uv_layers.active.data
-for lp in sun.data.loops:
+for lp in (sun.data.loops if HALO else []):
     x, _y, z = S_[lp.vertex_index]
     uvs[lp.index].uv = ((x - cx) / (2 * half) + 0.5, (z - cz) / (2 * half) + 0.5)
 N = 1024; yy, xx = (np.mgrid[0:N, 0:N] + 0.5) / N - 0.5
@@ -159,7 +163,7 @@ bsdf = nt.nodes["Principled BSDF"]; bsdf.inputs["Roughness"].default_value = 1.0
 t1 = nt.nodes.new("ShaderNodeTexImage"); t1.image = img; nt.links.new(t1.outputs["Color"], bsdf.inputs["Base Color"])
 t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = em; nt.links.new(t2.outputs["Color"], bsdf.inputs["Emission Color"])
 bsdf.inputs["Emission Strength"].default_value = 1.0
-sun.data.materials.clear(); sun.data.materials.append(hm)
+if HALO: sun.data.materials.clear(); sun.data.materials.append(hm)
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.splitext(dst)[0] + ".blend")
 bpy.ops.object.select_all(action="SELECT")

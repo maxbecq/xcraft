@@ -5071,8 +5071,13 @@ export class EntityRenderer {
       // his chest: to his foe to nock, side on at full draw; his head back on his foe; his lean to his foe's height
       // his chest upright, never leaning to his foe (regles-posture-dieux.md; the vigie, 16/12: « buste droit »)
       const twist = (open - 0.5) * SHOT_OPEN * on;
-      r.torso.rotation.set(0, twist, 0);
-      r.neck?.rotation.set(0, -open * SHOT_OPEN * SHOT_HEAD * on, 0);
+      // ...but bowed a little, head and chest, over a foe close by his feet (the user 16/12: « le buste et la tête se
+      // penchent légèrement en cas d'attaque proche »): from SHOT_CLOSE below level, at most SHOT_BOW
+      const chest = skin.on(r.neck ?? r.torso, BOW_ANCHOR_B);
+      const pitch = Math.atan2(target.y - chest.y, Math.hypot(target.x - chest.x, target.z - chest.z));
+      const bow = Math.min(SHOT_BOW, Math.max(0, -pitch - SHOT_CLOSE) * 1.2) * on;
+      r.torso.rotation.set(bow, twist, 0, 'YXZ');
+      r.neck?.rotation.set(bow * 0.8, -open * SHOT_OPEN * SHOT_HEAD * on, 0, 'YXZ');
       // his cape stays behind him as his chest turns (it stood out to his side like a plank, the vigie 16/12)
       if (r.capes?.[0]) r.capes[0].rotation.y = -twist;
       r.root.updateMatrixWorld(true);
@@ -7241,6 +7246,10 @@ const SHOT_LEAN_SHARE = 0.4;
 const SHOT_LEAN_MAX = 0.4;
 /** Apollon B (bowShotRig): how far below level his bow arm and arrow point at most (rad); a foe closer by his feet takes the arrow's flight. */
 const SHOT_DOWN_MAX = Math.PI / 4;
+/** Apollon B bows over a foe this far below level (rad, from his jaw to its middle) and closer: at most SHOT_BOW (rad).
+ * Measured on the bench: 0.94 at 2.2 tiles (no bow), 1.14 at his feet (all of it). */
+const SHOT_CLOSE = 1.0;
+const SHOT_BOW = 0.18;
 /** Head, bow arm, string arm (Meshy's rig). */
 const SHOT_BONES = ['Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand'];
 /** His string hand, seconds after an arrow: flung back by (SHOT_LOOSE back from his chin), at the string by the bow

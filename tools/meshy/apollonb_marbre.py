@@ -9,11 +9,13 @@ import numpy as np
 
 ON = os.environ.get("APOLLON_PEAU") != "meshy"  # (kept, the user on v9k, 16/12: « Pour Apollon on garde le marbre »;
 # APOLLON_PEAU=meshy gives back Meshy's skin)
-IVORY = np.array([1.0, 0.85, 0.76])   # cream white (v9j; v9i's [1, 0.9, 0.62] read « un jaune verdâtre », the user
+IVORY = np.array([0.86, 0.71, 0.63])   # cream white (v9j; v9i's [1, 0.9, 0.62] read « un jaune verdâtre », the user
 # wanting « un blanc crème, jaune qui tire sur la peau »; v9k warmer, toward pink: « encore trop proche du vert et
 # pas suffisamment vers le rose »)
-CLOUD = np.array([0.98, 0.72, 0.64])  # broad clouds in it, of skin
-GOLD = np.array([0.86, 0.58, 0.20])   # the veins
+CLOUD = np.array([0.80, 0.57, 0.50])  # broad clouds in it, of skin
+# (v9l both darker, the veins deeper and wider: « Le marbre est trop éblouissant, on ne voit pas ses motifs », the user
+# 16/12 on the game's video; near white, the game's light burnt it out)
+GOLD = np.array([0.70, 0.42, 0.12])   # the veins
 
 
 def _warp(P, seed):
@@ -30,10 +32,10 @@ def marble(P, shade):
     P = np.asarray(P, np.float64)
     a = np.array([0.35, 0.25, 0.9]); a /= np.linalg.norm(a)
     t = P @ a * 22.0 + 2.6 * _warp(P, 7)                                  # the main veins, slanting
-    v1 = np.clip(1 - np.abs(np.sin(t)) / 0.10, 0, 1) ** 1.5
+    v1 = np.clip(1 - np.abs(np.sin(t)) / 0.15, 0, 1) ** 1.3
     b = np.array([-0.8, 0.3, 0.5]); b /= np.linalg.norm(b)
     t2 = P @ b * 47.0 + 3.0 * _warp(P * 1.7, 11)                          # finer ones, fainter
-    v2 = np.clip(1 - np.abs(np.sin(t2)) / 0.06, 0, 1) ** 2 * 0.55
+    v2 = np.clip(1 - np.abs(np.sin(t2)) / 0.08, 0, 1) ** 2 * 0.7
     cl = np.clip(0.5 + 0.5 * _warp(P * 0.7, 3), 0, 1) ** 2 * 0.6          # the clouds
     col = IVORY + (CLOUD - IVORY) * cl[:, None]
     v = np.clip(np.maximum(v1, v2), 0, 1)[:, None]

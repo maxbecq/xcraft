@@ -197,7 +197,10 @@ for p in cm.polygons:
     if away > 0 and abs(p.normal.length) > 0: continue
     for li in p.loop_indices:
         u, v = uvd[li].uv
-        uvd[li].uv = (min(u, (CLASP - 8) / W), (LIN + 2 + (v * NH - 2) / (OUT - 4) * (BAND - LIN - 4)) / NH)
+        # (its whole length on the lining's rows, 16 px in from their edges: clamped against the clasp's gold at its
+        # hem and 2 px from the body's red at its sides, the game's smaller mip levels ran them into it, brown streaks
+        # inside at the bottom and along its border, the user 16/12)
+        uvd[li].uv = (0.004 + 0.992 * u, (LIN + 16 + (v * NH - 2) / (OUT - 4) * (BAND - LIN - 32)) / NH)
 
 
 def clasp(x, y, z, tilt):  # a gold disc with a boss, lying on the shoulder
@@ -270,13 +273,14 @@ B[:A, :, :3] = col
 lining = opt("doublure")
 lin = np.array([float(t) for t in lining.split(",")]) if lining else None
 # the lining: its own colour, or the outside's blue a little darker, its folds' shading kept
-fold_l = 0.75 + 0.25 * np.cos(2 * np.pi * FOLDS * (np.arange(BAND - LIN) + 0.5) / (BAND - LIN))[:, None]
-B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else deep * 1.6) * fold_l[..., None]  # (a deep lining: lighter, it showed through the hair's gaps)
+fold_l = 0.75 + 0.25 * np.cos(2 * np.pi * FOLDS * (np.arange(BAND - LIN) + 0.5 - 16) / (BAND - LIN - 32))[:, None]  # (its folds over the rows it maps)
+B[OUT:BAND, :, :3] = (lin if lin is not None else deep * 1.6) * np.r_[np.ones(LIN - OUT), fold_l[:, 0]][:, None, None]  # (a deep lining: lighter, it showed
+# through the hair's gaps; the whole width and the gap above it, no clasps to share it)
 # the clasps' gold: bright in its middle, a dark ring, a lit rim
 cy, cx = np.mgrid[0:64, 0:64]; rr = np.hypot(cx - 32, cy - 32) / 28
 gold = np.array([0.95, 0.74, 0.28]) * (1.05 - 0.45 * np.clip(rr, 0, 1))[..., None]
 gold = np.where(((rr > 0.55) & (rr < 0.68))[..., None], np.array([0.45, 0.28, 0.06]), gold)
-B[LIN:LIN + 64, CLASP:, :3] = np.clip(gold, 0, 1)
+if clasps: B[LIN:LIN + 64, CLASP:, :3] = np.clip(gold, 0, 1)
 glow_over = opt("lueur")
 if glow_over and nglow:
     o = bpy.data.images.load(glow_over); E = np.array(o.pixels[:], np.float32).reshape(o.size[1], o.size[0], 4)[:A, :L]
