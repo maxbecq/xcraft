@@ -6642,8 +6642,10 @@ const STRIKES: Record<string, Strike> = {
   // 16/12 on v4 (« L'attaque n'est pas suffisamment énergique. Elle doit prendre plus d'élan et s'abaisser un peu plus au
   // moment de l'impact »): a longer wind-up (`wind`), the spear higher and further back, the chest drawn back (`back`);
   // brought down faster and faster (`snap`), held a moment on the impact (`stay`), the chest over it and the knees bent
-  // (`dip`). Wind-up and blow 1.2 s, within her 1.25 s between blows.
-  athena: { arms: [1], up: -1.8, down: 0.5, lean: 0.25, twist: 0, aim: 2.4, sweep: 0.3, rise: 0.5, ease: true, hold: 600, wind: 600, back: 0.22, snap: true, stay: 0.15, dip: 0.12, tip: [-0.687, 3.516, 0.355] },
+  // (`dip`). Wind-up and blow 1.2 s, within her 1.25 s between blows. 16/12 on v5 (« Tenter un geste encore plus
+  // énergique »): raised higher, drawn further back, down in 130 ms instead of 180, lower on the impact, held there
+  // longer; her cyan mark where the spear strikes the ground (render/effects.ts matterBlow, ATHENA_IMPACT).
+  athena: { arms: [1], up: -2.1, down: 0.55, lean: 0.28, twist: 0, aim: 2.4, sweep: 0.22, rise: 0.5, ease: true, hold: 600, wind: 600, back: 0.3, snap: true, stay: 0.2, dip: 0.17, tip: [-0.687, 3.516, 0.355] },
   // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
