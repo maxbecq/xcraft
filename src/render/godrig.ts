@@ -300,14 +300,15 @@ export const RIGS: Record<string, RigSpec> = {
   // pas marcher »), her feet rolled (RigSpec.foot, Hadès's of 16/12), her Meshy cape (`_cape`, its blue behind her) on its chain.
   // Her own walk (« Ne généralise pas la marche »): Hadès's of 16/12 on her measures, so the user's notes on the gods'
   // walks hold from the start: upright, a moderate stride (reach 0.5), the shoulders turned little on the planted foot
-  // (pivot 0.06); the arms swung less than his (Odin's 0.25, the free one 0.6), her left arm already hanging (no
+  // (pivot 0.06); the arms swung less than his (Odin's 0.25, the free one 0.3), her left arm already hanging (no
   // armsDown nor foreRest).
-  frigg: { kind: 'walk', hip: 1.6, blend: 0.4, depth: 0.35, swing: 0.3, arms: [0.44, 2.88], armSwing: 0.25, freeSwing: 0.6, props: { baton: 1 }, grip: [-0.475, 2.16, 0.372], grasp: [-0.387, 2.142, 0], pivot: 0.06, grounded: true, plant: true, reach: 0.5, knee: 0.95, upright: true,
-    hands: [[1, -0.475, 2.16, 0.372, 0.16]], elbowSwing: 0.3, fore: { arm: 0, elbow: [0.474, 2.384, 0.008], hand: [0.487, 1.515, 0.12] }, heavy: true,
+  frigg: { kind: 'walk', hip: 1.6, blend: 0.4, depth: 0.35, swing: 0.3, arms: [0.44, 2.88], armSwing: 0.25, freeSwing: 0.3, props: { baton: 1 }, grip: [-0.475, 2.16, 0.372], grasp: [-0.387, 2.142, 0], pivot: 0.06, grounded: true, plant: true, reach: 0.5, knee: 0.95, upright: true,
+    hands: [[1, -0.475, 2.16, 0.372, 0.16]], elbowSwing: 0.15, fore: { arm: 0, elbow: [0.474, 2.384, 0.008], hand: [0.487, 1.515, 0.12] }, heavy: true,
     foot: { ankle: [0.14, 0.05], heel: -0.12, toe: 0.38 },
     // (the user 16/12: « moins de balancement de torse », « Moins d'acoup lorsqu'elle pose le pied »: the hips dropped to
-    // the landing foot and sprang off it in a thirtieth of a second, now eased)
-    rock: 0.5, settle: 6 },
+    // the landing foot and sprang off it in a thirtieth of a second, now eased; then « Encore moins de balancement. Moins
+    // de mouvement du bras gauche »: the roll a quarter, the free left arm's swing and both elbows' bend halved)
+    rock: 0.25, settle: 6 },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
   // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
   // part sways. Weighty (the user 04/12): she gathers way, halts and sweeps through her turns slowly (inertia, turn, lag).
