@@ -3266,8 +3266,9 @@ export class Effects {
         // un impact magique, mais … éviter les boules de lumière »; on v2: « Le rayon doit partir du sommet du bâton. Et
         // j'avais dit que je ne voulais pas un simple cercle au sol, mais de la fumée comme d'une explosion magique »): her
         // Soumission's stream of painted mist (godfx Tethers), from her staff's top as it thrusts (render/units.ts
-        // STRIKES.frigg onHaft, which handAt answers) to her foe, following it while it holds; where it lands Osiris's blast (osirisJet) in violet:
-        // a shock ring, violet smoke thrown out round her foe, a crescent of light, crackles and sparks. No glows.
+        // STRIKES.frigg onHaft, which handAt answers) to her foe, following it while it holds; where it lands Osiris's
+        // blast (osirisJet) in violet, without his rings (on v3: « peux tu retirer le cercle au sol qui ressemble à un
+        // cercle de sélection »): violet smoke thrown out round her foe, crackles and sparks. No glows, no circle.
         const HOLD = 0.45; // (s) how long it holds, then it fades out within a tenth of a second
         const STEP = 1 / 90; // (s) asked for each frame while it holds (Tethers.put)
         const key = `frigg${e.id}`;
@@ -3276,9 +3277,6 @@ export class Effects {
         this.later.push({
           t: 0.18,
           fn: () => {
-            this.groundFx.burst('ering', ground, 4.6, 0xc890ff, 0.45, 0.85);
-            this.groundFx.burst('bind', ground, 3.2, 0xc890ff, HOLD + 0.5, 0.95);
-            this.groundFx.burst('crescent', to.clone().setY(ground.y + 0.7), 1.9, 0xe4c8ff, 0.55, 1);
             this.matterBlow('frigg', from, to);
             for (let i = 0; i < 16; i++) {
               const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
