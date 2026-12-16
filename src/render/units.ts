@@ -4872,7 +4872,7 @@ export class EntityRenderer {
     const since = (ud.struck = ((ud.struck as number | undefined) ?? 1e9) + dt * 1000);
     const engaged = e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
     const hold = s.hold ?? STRIKE_HOLD_MS;
-    const wind = Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
+    const wind = Math.min(s.wind ?? STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
     const left = (e.cooldown / TICK_RATE) * 1000;
     // 0 at rest, -1 fully wound up, 1 on the impact.
     let k = 0;
@@ -4891,7 +4891,9 @@ export class EntityRenderer {
       const u = held / hold;
       // A blade (trail) or a throw (`sweep`) goes from its raised pose through its arc over the first part, so it is seen.
       const w = s.sweep ?? (s.trail ? 0.35 : 0);
-      k = w ? (u < w ? -1 + 2 * (s.ease ? smoothstep(u / w) : u / w) : 1 - (s.ease ? smoothstep((u - w) / (1 - w)) : (u - w) / (1 - w))) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
+      // `snap`: down faster and faster to the impact; `stay`: held there that share of the blow before coming back.
+      const q = s.stay ?? 0;
+      k = w ? (u < w ? -1 + 2 * (s.snap ? (u / w) ** 2 : s.ease ? smoothstep(u / w) : u / w) : u < w + q ? 1 : 1 - (s.ease ? smoothstep((u - w - q) / (1 - w - q)) : (u - w - q) / (1 - w - q))) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
     } else if (engaged && left + lag >= 0 && left + lag < wind) {
       // Not once the blow begun ahead (`pre`) is over: u past 1 made k infinite and the torso NaN, gone from view
       // between two throws (the Golem, 08/12).
@@ -4927,7 +4929,18 @@ export class EntityRenderer {
     // brusquement s'abattre quasi verticalement »).
     if (s.rise !== undefined && s.aim !== undefined && r.haft) r.haft.rotation.x = swung ? s.rise + ((s.aim - s.rise) * (k + 1)) / 2 - x : k < 0 ? (s.rise - x) * -k : (s.aim - x) * k;
     const side = s.alternate && blow % 2 ? -1 : 1;
-    r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
+    r.torso.rotation.x = k < 0 ? k * (s.back ?? s.lean * 0.5) : k * s.lean;
+    // `dip`: the hips that share of `hip` lower at the impact, the knees bent under them, the feet where they are.
+    if (s.dip && k > 0 && r.shins.length === r.legs.length) {
+      const { hip, knee } = r.spec;
+      const [l1, l2, R] = [hip - knee!, knee!, hip * (1 - s.dip * k)];
+      const bend = Math.acos(Math.min(1, (R * R - l1 * l1 - l2 * l2) / (2 * l1 * l2)));
+      const thigh = Math.acos(Math.min(1, (l1 * l1 + R * R - l2 * l2) / (2 * l1 * R)));
+      r.hips.position.y -= hip - R;
+      r.legs.forEach((l, i) => ((l.rotation.x -= thigh), (r.shins[i].rotation.x += bend)));
+      // the robe's middle panels as the legs (godrig.ts stepRig)
+      if (r.skirt?.length === 4) [r.skirt[0], r.skirt[2], r.skirt[1], r.skirt[3]].forEach((b, i) => (b.rotation.x += i < 2 ? -thigh : bend));
+    }
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
@@ -6608,7 +6621,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  * where the bolts leave: handAt). */
 /** `rise`: the haft's angle (as `aim`) when wound up, turned to `aim` all the way down; `ease`: wind-up, blow and way back
  * eased in and out; `hold`: the blow and its way back (ms, default STRIKE_HOLD_MS). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; rise?: number; ease?: boolean; hold?: number }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; rise?: number; ease?: boolean; hold?: number; wind?: number; back?: number; snap?: boolean; stay?: number; dip?: number }
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
@@ -6626,7 +6639,11 @@ const STRIKES: Record<string, Strike> = {
   // frappe »: a slight lean); `tip`, her spear's point in her model. 16/12 on v3 (« la lance semble changer de direction,
   // se lever, pour brusquement s'abattre quasi verticalement, ce qui doit provoquer un acoup »): raised less high, tipped
   // to `rise` as it goes up, then down to `aim` in one arc over a longer blow (`hold`), eased each way (`ease`).
-  athena: { arms: [1], up: -1.4, down: 0.25, lean: 0.12, twist: 0, aim: 2.4, sweep: 0.5, rise: 1.2, ease: true, hold: 500, tip: [-0.687, 3.516, 0.355] },
+  // 16/12 on v4 (« L'attaque n'est pas suffisamment énergique. Elle doit prendre plus d'élan et s'abaisser un peu plus au
+  // moment de l'impact »): a longer wind-up (`wind`), the spear higher and further back, the chest drawn back (`back`);
+  // brought down faster and faster (`snap`), held a moment on the impact (`stay`), the chest over it and the knees bent
+  // (`dip`). Wind-up and blow 1.2 s, within her 1.25 s between blows.
+  athena: { arms: [1], up: -1.8, down: 0.5, lean: 0.25, twist: 0, aim: 2.4, sweep: 0.3, rise: 0.5, ease: true, hold: 600, wind: 600, back: 0.22, snap: true, stay: 0.15, dip: 0.12, tip: [-0.687, 3.516, 0.355] },
   // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).

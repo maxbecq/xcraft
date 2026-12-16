@@ -14,6 +14,10 @@ const GOD_HUE: Record<string, number> = {
   athena: 0xe8dcae, isis: 0x4fe6dc, frigg: 0xa6e6ff, hades: 0xa07aff, osiris: 0x3fd69a,
 };
 
+/** Gods without the faint edge: Athéna's beige one lit the sides of her navy robe's folds as they opened in her walk
+ * (the user, 16/12: « Ça crée juste des reflets étranges ici »). */
+const NO_EDGE = new Set(['athena']);
+
 const bodyLit = new Map<string, Map<Material, Material>>();
 /** The body's lit copy of a material, one per god and material (its program shared by every copy). */
 function lit(m: Material, type: string, time: { value: number }): Material {
@@ -34,11 +38,11 @@ function lit(m: Material, type: string, time: { value: number }): Material {
   float b = 0.5 + 0.5 * sin(godT * 1.2);
   vec3 godV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
   float f = pow(1.0 - clamp(abs(dot(normal, godV)), 0.0, 1.0), 2.5);
-  totalEmissiveRadiance += godHue * 0.08 * f + diffuseColor.rgb * godHue * (0.2 + 0.16 * b);
+  totalEmissiveRadiance += godHue * ${NO_EDGE.has(type) ? '0.0' : '0.08'} * f + diffuseColor.rgb * godHue * (0.2 + 0.16 * b);
 }`,
     )}`;
   };
-  c.customProgramCacheKey = () => `${m.customProgramCacheKey()}godshine`;
+  c.customProgramCacheKey = () => `${m.customProgramCacheKey()}godshine${NO_EDGE.has(type) ? 'noedge' : ''}`;
   byType.set(m, c);
   return c;
 }
