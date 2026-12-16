@@ -200,6 +200,22 @@ for k, m in kinds_of(F).items():
 used = raster(o, lambda c: True)
 P_ = np.full((h, w, 3), np.nan, dtype=np.float32); N_ = np.zeros((h, w, 3), dtype=np.float32)
 raster(o, lambda c: True, P_, N_)
+# (each texel's face, for choices made face by face: their edges follow the mesh's, not the atlas's steps)
+FI_ = np.full((h, w), -1, dtype=np.int64)
+for f in o.data.polygons:
+    t = np.array([o.data.uv_layers.active.data[i].uv[:] for i in f.loop_indices]) * [w, h]
+    for k in range(1, len(t) - 1):
+        a, b_, c = t[0], t[k], t[k + 1]
+        x0, x1 = int(max(0, min(a[0], b_[0], c[0]) - 1)), int(min(w - 1, max(a[0], b_[0], c[0]) + 1))
+        y0, y1 = int(max(0, min(a[1], b_[1], c[1]) - 1)), int(min(h - 1, max(a[1], b_[1], c[1]) + 1))
+        if x1 < x0 or y1 < y0: continue
+        yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1] + 0.5
+        d = (b_[1] - c[1]) * (a[0] - c[0]) + (c[0] - b_[0]) * (a[1] - c[1])
+        if abs(d) < 1e-9: continue
+        l1 = ((b_[1] - c[1]) * (xx - c[0]) + (c[0] - b_[0]) * (yy - c[1])) / d
+        l2 = ((c[1] - a[1]) * (xx - c[0]) + (a[0] - c[0]) * (yy - c[1])) / d
+        FI_[y0:y1 + 1, x0:x1 + 1][(l1 >= 0) & (l2 >= 0) & (1 - l1 - l2 >= 0)] = f.index
+FC_ = np.array([f.center[:] for f in o.data.polygons], np.float32); FN_ = np.array([f.normal[:] for f in o.data.polygons], np.float32)
 N_ /= np.maximum(np.linalg.norm(N_, axis=-1, keepdims=True), 1e-6)
 rgb = px[..., :3].copy()
 src_rgb = rgb.copy()
@@ -411,6 +427,14 @@ for c_ in range(3):
     rgb[..., c_][sl] = bmean_(rgb[..., c_], lsrc, 12)[sl]
 gA &= ~sl
 tk |= sl
+# (v9q, « Encore une tâche dorée ici »: the cuirass's top edge by the V's outer arm on his left, turned up, Meshy's dull
+# gold on it; the cuirass's leather)
+FN4 = FN_[np.maximum(FI_, 0)]  # (by faces: turned up, or to his left side, unseen from his front)
+up_ = used & ~glow & ~eyes & (mx_ > 470) & (mx_ < 525) & (cy_ > 312) & (cy_ < 352) & (FI_ >= 0) & (np.abs(X) < 0.42) \
+    & (((FN4[..., 2] > 0.45) & (FN4[..., 1] > -0.15)) | ((FN4[..., 0] > 0.5) & (mx_ < 505)))
+rgb[up_] = np.median(rgb[lsrc], 0)
+gA &= ~up_
+tk |= up_
 print("strap's stray gold taken off", int(tk.sum()), "texels, slivers", int(sl.sum()), flush=True)
 fz = used & ~glow & ~eyes & (Z > 0.66 * TOP) & (Z < 0.9 * TOP) & (box(K["warm"] & used, 8) < 0.6) & (mx_ > 290) & (mx_ < 630)
 qx, qy = mx_[fz], cy_[fz]; dmin = np.full(qx.shape, np.inf, np.float32)
@@ -462,6 +486,28 @@ def _belt():
         v_ = (0.8 + 0.2 * (1 - s_ ** 2)) * np.where(s_ > 0.8, 0.82, 1.0)
         rgb[on] = np.clip(v_[on, None] * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
         gA = gA | on
+    # (v9q, the user: « Mettre la couleur cuir sur le vêtement qui est sous l'arceau », « tout ce qui n'est pas l'arceau
+    # ne doit pas être doré »: the rims' gold painted, by their place on the map, on the surfaces beneath their mouldings
+    # too, the cuirass and the flaps' edges, seen from his side; there the leather: the rims on the outermost faces only)
+    # (face by face, their edges the mesh's: a face of the cuirass or a flap's edge under a moulding, by his front's
+    # sides, is one lying well within the moulding's faces about it on the map, or turned to his side across the belt)
+    fx_, fy_ = FC_[:, 0], FC_[:, 1]; fr_ = np.hypot(fx_, fy_)
+    fmx = (np.arctan2(fx_, -fy_) / np.pi + 1) * 450; fmy = (0.72 * TOP - FC_[:, 2]) / (0.32 * TOP) * 500
+    fdu, fdl = pdist(fmx, fmy, UPR), pdist(fmx, fmy, LWR)
+    fon = ((fdu < HWU + 2) | (fdl < HWL + 2)) & (np.abs(fx_) < 0.47) & (fr_ < 0.4) & (FC_[:, 2] > 0.55 * TOP) & (FC_[:, 2] < 0.72 * TOP)
+    fside = ((fmx > 460) & (fmx < 540)) | ((fmx > 360) & (fmx < 440))
+    fk = (np.floor(fmx / 8) * 1000 + (fdu < fdl)).astype(np.int64)  # (across, 8 on the map, all along each rim's width)
+    uk, ik = np.unique(fk[fon], return_inverse=True)
+    lo = np.full(len(uk), 9.0); np.minimum.at(lo, ik, fr_[fon]); hi = np.full(len(uk), -1.0); np.maximum.at(hi, ik, fr_[fon])
+    flo = np.full(len(fr_), 9.0); fhi = np.full(len(fr_), -1.0); flo[fon] = lo[ik]; fhi[fon] = hi[ik]
+    fnz, fnx, fny = FN_[:, 2], FN_[:, 0], FN_[:, 1]
+    fyu = np.interp(fmx, UPR[:, 0], UPR[:, 1])
+    fup = (fdu < fdl) & ((fmy < fyu - 6) | (np.abs(fnz) > 0.2))  # (not the upper moulding's own bevel above, from his front it bit into it)
+    fund = fon & fside & ~fup & (fnz > -0.3) & (((fr_ < fhi - 0.012) & (fnz < 0.3)) | ((np.abs(fnx) > 0.85) & (np.abs(fny) < 0.45) & (fdl < HWL + 2)))
+    ur = bz & (FI_ >= 0) & fund[np.maximum(FI_, 0)]
+    rgb[ur] = LEA
+    gA = gA & ~ur
+    print("under the rims' mouldings, to leather:", int(ur.sum()), flush=True)
     # the sun, on his front: across and up from its middle, in metres
     SC = np.array([-0.021, 2.205])
     inner = np.zeros_like(bz); inner[bz] = (qy > yu) & (qy < yl) & (du > HWU) & (dl > HWL)
@@ -565,12 +611,29 @@ def _belt():
     jgc = np.zeros_like(rgb); jgc[gj] = np.clip(vj[gj, None] * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
     rgb[gj] = jgc[gj] * aw[gj, None] + base_j[gj] * (1 - aw[gj, None])
     jaw = aw
-    rgb[fj] = np.array([1.0, 0.76, 0.32]) * 0.72  # (the rim's underside, a shade darker)
-    skirt_fix = (skirt_fix & ~J) | rj
+    # (« Ici c'est l'arceau, ça doit être uniformément doré »: the lower rim's underside, its faces turned down, all round
+    # under it, the rim's own gold)
+    FNb = FN_[np.maximum(FI_, 0)][bz]  # (the faces' own normals: the texels' smoothed ones left their edges red)
+    fa = np.zeros_like(bz); fa[bz] = jz & (FI_[bz] >= 0) & (dl < HWL + 12) & (FNb[:, 2] < -0.3) & (np.abs(FNb[:, 0]) > 0.4) & (FNb[:, 1] > -0.3)  # (turned to his side: from his front they showed as spikes)
+    fj = fj | fa
+    gj = gj & ~fj; lj = lj & ~fj; rj = rj & ~fj; tofl &= ~fj
+    rgb[fj] = np.array([1.0, 0.76, 0.32]) * 1.0
+    skirt_fix = ((skirt_fix & ~J) | rj) & ~fj
     gA = (gA & ~J) | gj | fj
     # (kept from the skirt's velvet below, Meshy painted them red; the rims' soft outer edges blended into it after)
     jpart = gj & ~ib & (aw < 0.999)
     jkeep = fj | lj | (gj & ~jpart)
+    # (the cuirass's shell under the upper moulding: lying no higher than the shell just over the rim, across the same
+    # place, where the moulding stands 0.01 and more proud of it)
+    qr = np.hypot(X, Y)[bz]
+    kb = np.floor(qx / 4).astype(np.int64)
+    ab = (qy < yu) & (du > HWU + 4) & (du < HWU + 16)
+    base = np.full(kb.max() + 2, np.nan)
+    for k_ in np.unique(kb[ab]): base[k_] = np.median(qr[ab & (kb == k_)])
+    bk = base[kb]
+    sh = np.zeros_like(bz); sh[bz] = (du < HWU + 3) & np.isfinite(bk) & (qr < bk + 0.006)
+    rgb[sh] = LEA; gA = gA & ~sh; jkeep = jkeep & ~sh; jpart = jpart & ~sh
+    print("cuirass under the upper moulding, to leather:", int(sh.sum()), flush=True)
     print("flaps meeting the belt redrawn:", int(J.sum()), "texels, rims", int(gj.sum()), "fold", int(fj.sum()), flush=True)
     print("under the lower rim: to the flaps' leather", int(tofl.sum()), "to the skirt's red", int(skirt_fix.sum()), flush=True)
     print("belt redrawn: between its rims", int(btw.sum()), "fringe", int(fu.sum()), "sun", int(sun.sum()), "texels", flush=True)
