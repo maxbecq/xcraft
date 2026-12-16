@@ -6658,8 +6658,9 @@ const STRIKES: Record<string, Strike> = {
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
 // the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point;
-// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39 };
+// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's crossed fists thrust
+// home at his foe (frame 65 of 72, tools/meshy/osirisattaque.py; the user 16/12: « Maintenant un geste d'attaque. »)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.9 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 // The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)
