@@ -654,9 +654,12 @@ def _belt():
     # (v9t, « le dessus du cerclage qu'il faut dorer uniformément »: by his sides, under the rim's line on the map, a face
     # mostly the rim's or the fold's gold is the cerclage's whole: its other texels, Meshy's dark orange, gold too)
     rim_g = (on | fj) & ~sl_
-    zf = bz & (FI_ >= 0) & (my_ > np.interp(mx_, LWR[:, 0], LWR[:, 1])) & (((mx_ > 500) & (mx_ < 590)) | ((mx_ > 285) & (mx_ < 374)))  # (by the V, from his front, faces there spilt gold teeth on the red)
+    zf = bz & (FI_ >= 0) & (my_ > np.interp(mx_, LWR[:, 0], LWR[:, 1])) & (((mx_ > 480) & (mx_ < 590)) | ((mx_ > 285) & (mx_ < 394)))  # (v9u, « Retirer cette tache rouge »: down to the V's sides; the teeth on the red there were the skirt's deep faces, left out below)
     fid = FI_[zf]; nf = np.bincount(fid, minlength=len(FC_)); ng = np.bincount(fid, rim_g[zf].astype(np.float64), minlength=len(FC_))
     fg = (nf > 0) & (ng > 0.5 * nf) & (fr_ > 0.212)  # (the skirt's faces deep under it, painted gold by their place on the map, left out)
+    # (v9u, « Retirer ces taches marrons »: under the rim by the flap, its underside's faces turned down, gold whole)
+    fzn = ((fmx > 480) & (fmx < 590)) | ((fmx > 285) & (fmx < 394))
+    fg |= fzn & (fnz < -0.5) & (fdl < HWL + 14) & (fr_ > 0.212) & (fmy > np.interp(fmx, LWR[:, 0], LWR[:, 1])) & (np.abs(fx_) < 0.47) & (FC_[:, 2] > 0.55 * TOP) & (FC_[:, 2] < 0.72 * TOP)
     cg = zf & fg[np.maximum(FI_, 0)] & ~rim_g & ~sun
     rgb[cg] = np.array([1.0, 0.76, 0.32]); gA = gA | cg; jkeep = jkeep | cg; jpart = jpart & ~cg
     print("cerclage's faces made whole gold:", int(fg.sum()), "faces,", int(cg.sum()), "texels", flush=True)
