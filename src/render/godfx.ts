@@ -633,7 +633,7 @@ void main() {
 #endif
 }`;
 
-type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean };
+type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean; hold: number };
 
 /**
  * Tethers: a stream of glowing mist from one body to another (Frigg's Soumission, the user 09/12 after a LoL hook, held
@@ -660,8 +660,8 @@ export class Tethers {
     return t;
   }
 
-  /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to). */
-  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number): void {
+  /** This frame (and the next `hold` seconds, asked for once): from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to). */
+  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number, hold = 0): void {
     let t = this.keyed.get(key);
     if (!t) {
       const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) }, uMist: { value: this.painted('fx-brume-bande.png') }, uErode: { value: this.painted('fx-brume-erosion.png') } };
@@ -686,7 +686,7 @@ export class Tethers {
         this.scene.add(mesh);
         return mesh;
       });
-      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true }));
+      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true, hold }));
     }
     // its ends set as soon as asked for: drawn before, it would stand from the world's origin (a stray upright stroke)
     (t.u.uA.value as Vector3).copy(from);
@@ -711,7 +711,7 @@ export class Tethers {
       t.u.uHead.value = Math.min(1, t.age / 0.22);
       (t.u.uTime.value as number) += dt;
       t.u.uK.value = MathUtils.smoothstep(t.k, 0, 1);
-      t.seen = false;
+      t.seen = (t.hold -= dt) > 0;
     }
   }
 }

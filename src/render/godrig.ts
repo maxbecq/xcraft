@@ -70,6 +70,10 @@ export interface RigSpec {
   head?: [number, number, number];
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
+  /** A walk taken from a clip (OSIRIS_GAIT): leg 0's foot, ahead and below its hip joint through the cycle, and the hips'
+   * rise, all in shares of the hip's height; leg 1 half a cycle later; the body's run each cycle, in the same shares.
+   * Each leg set by its thigh and knee to put its foot there: no plant nor ground of its own. */
+  gait?: { foot: number[][]; bob: number[]; stride: number };
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
   depth?: number;
   /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
@@ -257,6 +261,14 @@ export interface RigSpec {
 /** Share of a planted gait's cycle a foot stays on the ground. */
 const STANCE = 0.6;
 
+/**
+ * Osiris v10's validated walk (the user 16/12, walk v5: Meshy's walk on him, branch claude/osiris-3d-methode-thor
+ * ea52d49e), sampled for Apollon B (the user 16/12: « Reprendre la marche d'Osiris »): his left ankle ahead (+) and
+ * below his left hip joint, 24 samples a cycle, and his hip joint's rise, in shares of that joint's height over his
+ * planted ankle (0.765 of his 1.9); his body's run, 1.6 of it a cycle (CLIP_STRIDE 3.6 at his drawn height).
+ */
+const OSIRIS_GAIT = { stride: 1.6, foot: [[-0.0577,0.9114],[0.1232,0.983],[0.312,0.9942],[0.4679,0.9463],[0.561,0.8938],[0.5544,0.8975],[0.5,0.9282],[0.4348,0.9506],[0.3453,0.9507],[0.2599,0.9559],[0.183,0.9694],[0.1088,0.9911],[0.0322,1.0095],[-0.0476,1.0234],[-0.1272,1.0279],[-0.2069,1.0234],[-0.2881,1.0068],[-0.3675,0.9857],[-0.4495,0.9506],[-0.518,0.9106],[-0.5493,0.8471],[-0.5102,0.7816],[-0.4223,0.7521],[-0.3122,0.7777]], bob: [0.0425,0.0529,0.0458,0.0216,-0.008,-0.0281,-0.0396,-0.0441,-0.048,-0.0437,-0.0306,-0.0088,0.0122,0.0269,0.0315,0.0285,0.0162,-0.0011,-0.0227,-0.0378,-0.0463,-0.0383,-0.0237,-0.0011] };
+
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
   // Feet planted on all but Gaïa (the user, 03/12: they slid, the body going on while a foot was down).
@@ -315,11 +327,13 @@ export const RIGS: Record<string, RigSpec> = {
   // behind (push 0.3), the cape held back off the heels (capeOff). Then (16/12: « Eviter le petit tremblement à chaque
   // pas. Relever légèrement la tête. », « fluidifier le mouvement de la cape ») the hips' height eased (settle: the
   // ankle's rise at each heel strike jolted them), the hood raised on a bone of its own (head, headUp), the cape flowing.
+  // Then (16/12, a try, v7 c81bc76f kept as the fallback: « je tenterais bien de reprendre celle d'Osiris ») Osiris's walk as
+  // Apollon B took it (gait: OSIRIS_GAIT, his ankles' path and his hips' rise), the foot still rolling heel to toes.
   hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
-    foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.2,
+    foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.3,
     settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
     hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
-    fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true },
+    fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true, gait: OSIRIS_GAIT },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
@@ -1206,6 +1220,42 @@ const X_AXIS = new Vector3(1, 0, 0);
  * RigSpec.grounded: the legs set against the hips' turn so each leans only by its stride's angle (`lean`), and the hips
  * lowered so the lowest foot is on the ground: the planted foot neither lifts, sinks nor shifts sideways.
  */
+/**
+ * RigSpec.gait: the hips at the clip's height, each foot where the clip has it under the hips (leg 1 half a cycle
+ * later), set by thigh and knee; eased in from standing straight with the walk's blend `k`. With RigSpec.foot, each
+ * foot pitched by where it is: toes up ahead, heel up behind.
+ */
+function gaitLegs(r: Rig, ph: number, k: number, breathe: number): void {
+  const { spec: s, hips } = r;
+  const g = s.gait!;
+  const n = g.bob.length;
+  const L = s.hip;
+  const at = (u: number, f: (i: number) => number) => {
+    const x = ((((u % 1) + 1) % 1) * n);
+    const i = Math.floor(x) % n;
+    return f(i) + (f((i + 1) % n) - f(i)) * (x - Math.floor(x));
+  };
+  const u0 = ph / (Math.PI * 2);
+  hips.position.y = r.rest[0] + at(u0, (i) => g.bob[i]) * L * k + breathe * L * 0.008 * (1 - k);
+  const [l1, l2] = [L - (s.knee ?? L / 2), s.knee ?? L / 2];
+  HIPS_Q.copy(hips.quaternion).invert();
+  r.legs.forEach((l, i) => {
+    const u = u0 + i * 0.5;
+    const d = at(u, (j) => g.foot[j][0]) * L * k;
+    const v = L + (at(u, (j) => g.foot[j][1]) - 1) * L * k;
+    const reach = Math.min(l1 + l2 - 1e-4, Math.hypot(d, v));
+    const knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
+    const thigh = Math.atan2(d, v) + Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach))));
+    LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
+    l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
+    if (r.shins[i]) r.shins[i].rotation.x = knee;
+    if (!r.feet?.[i]) return;
+    FOOT_Q.copy(hips.quaternion).multiply(l.quaternion).multiply(r.shins[i].quaternion);
+    FOOT_V.set(0, 0, 1).applyQuaternion(FOOT_Q);
+    r.feet[i].rotation.x = footPitch(s, Math.atan2(d, v)) - Math.atan2(-FOOT_V.y, FOOT_V.z);
+  });
+}
+
 /** The lower of a and b, rounded over a width w where they meet: never above either. */
 const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
 
@@ -1419,6 +1469,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
   const stance = s.stance ?? s.duty ?? (s.kind === 'quad' ? 0.7 : STANCE);
   if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
+  if (s.gait) cycle = s.gait.stride * s.hip * r.scale;
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
   const ph = r.phase;
   const swing = s.swing ?? 0.4;
@@ -1461,7 +1512,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       ease(torso, 'y', -Math.sin(ph) * 0.22 * k);
     }
     let lean: number[] = [];
-    if (s.plant) {
+    if (s.gait) gaitLegs(r, ph, k, breathe);
+    else if (s.plant) {
       // On the ground for `stance` of the cycle, the foot goes from reach ahead to reach behind at the body's pace
       // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased. Four legs step in
       // a walk's order: hind left, fore left, hind right, fore right.

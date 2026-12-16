@@ -6621,11 +6621,11 @@ const STRIKES: Record<string, Strike> = {
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
   odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
-  // Hadès of 16/12 (the user: « Faire l'animation d'attaque »): the bident raised before him, all but upright, then
-  // pushed out at the foe, its prongs a little towards it, as his bolt of darkness leaves them (`tip`, followed on the
-  // haft the bident is bound to: tipOnHaft); tilted further, its foot went back through his robe and cape. The chest
-  // upright, only a little behind the push.
-  hades: { arms: [1], up: -0.6, down: -0.95, lean: 0.12, twist: 0.3, aim: 0.2, sweep: 0.35, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
+  // Hadès of 16/12 (the user on v7: « le rayon doit partir du haut du trident au moment où il le tape sur le sol »): the
+  // bident lifted before him as he holds it, then struck down on its foot (on the ground at rest: down 0), the shot
+  // on the stroke (`release`: brought down over the wind-up's last 35 %, seen all the way); his bolt leaves its prongs
+  // (`tip`, followed on the haft the bident is bound to: tipOnHaft). The chest upright, a little into the stroke.
+  hades: { arms: [1], up: -0.45, down: 0, lean: 0.1, twist: 0.2, aim: 0, release: 0.35, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
