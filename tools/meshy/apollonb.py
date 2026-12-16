@@ -582,8 +582,9 @@ def _belt():
         rmx[fc] = mx_r[inv_]
     deep = jz & (rq < rmx - 0.012)
     # (v9v, « la couture dorée entre la partie rouge et la partie cuir n'est pas très claire »: that test, texel by texel,
-    # bit small red teeth into the rim along the flap's edge; only broad stretches of it kept)
-    dF = np.zeros(bz.shape, np.float32); dF[bz] = deep; deep = jz & (box(dF, 5)[bz] > 0.7)
+    # bit small red teeth into the rim along the flap's edge; v9w, « Il faut enlever toute cette partie dorée, elle
+    # appartient au pan rouge »: the teeth taken into the red, the red pan's top below the flap's edge all red)
+    dF = np.zeros(bz.shape, np.float32); dF[bz] = deep; deep = jz & (box(dF, 4)[bz] > 0.2)
     inj0 = inj.copy(); inj &= ~deep
     hwj = np.where(inj, 4.0, 7.5)
     AA = 3.0  # (its edges soft over half a texel or so: the atlas is coarse there, a hard edge read as steps)
@@ -631,6 +632,11 @@ def _belt():
     gA = (gA & ~J) | gj | fj
     # (kept from the skirt's velvet below, Meshy painted them red; the rims' soft outer edges blended into it after)
     jpart = gj & ~ib & (aw < 0.999)
+    # (v9w: their soft edges, blended into the velvet's red after, showed as pale points along the red pan's top; there
+    # the edge hard, gold or the skirt's red)
+    hg = jpart & (aw >= 0.5); hr = jpart & (aw < 0.5)
+    rgb[hg] = jgc[hg]; rgb[hr] = np.array([0.42, 0.1, 0.05])
+    gA = gA & ~hr; skirt_fix = skirt_fix | hr; gj = gj & ~hr; jpart = np.zeros_like(jpart)
     jkeep = fj | lj | (gj & ~jpart)
     # (the cuirass's shell under the upper moulding: lying no higher than the shell just over the rim, across the same
     # place, where the moulding stands 0.01 and more proud of it)
@@ -654,6 +660,18 @@ def _belt():
     sl_[bz] |= (qy < yl - 2) & (dl < HWL + 3) & (qx > 355) & (qx <= 392) & (qr > 0.242)  # (its left edge, standing over the rim)
     sl_ &= ~sun
     rgb[sl_] = LEA; gA = gA & ~sl_; jkeep = jkeep & ~sl_; jpart = jpart & ~sl_
+    # (v9w, « Enlever ce dépassement de doré sur le pan de cuir avec des petites pointes »: below it likewise, by his sides,
+    # what lies deeper than the moulding's middle in the same place is the flap's leather or the skirt's red)
+    am_ = (dl < 4) & ~sun[bz]
+    basec = np.full(kb.max() + 2, np.nan)
+    for k_ in np.unique(kb[am_]): basec[k_] = np.median(qr[am_ & (kb == k_)])
+    bc = basec[kb]
+    sb = np.zeros_like(bz); sb[bz] = (qy > yl) & (dl < HWL + 3) & np.isfinite(bc) & (qr < bc - 0.006) & (((qx > 505) & (qx < 600)) | ((qx > 275) & (qx < 370)))
+    sb &= ~(fj | sun)
+    sbl = sb & ib; sbr = sb & ~ib
+    rgb[sbl] = LEA; rgb[sbr] = np.array([0.42, 0.1, 0.05])
+    gA = gA & ~sb; jkeep = (jkeep & ~sbr) | sbl; jpart = jpart & ~sb; skirt_fix = skirt_fix | sbr
+    print("under the lower moulding, by his sides, to leather", int(sbl.sum()), "to red", int(sbr.sum()), flush=True)
     # (v9t, « le dessus du cerclage qu'il faut dorer uniformément »: by his sides, under the rim's line on the map, a face
     # mostly the rim's or the fold's gold is the cerclage's whole: its other texels, Meshy's dark orange, gold too)
     rim_g = (on | fj) & ~sl_
@@ -670,7 +688,7 @@ def _belt():
     # skirt by his side: the skirt's faces deep within that corner, turned to his side, Meshy's brown and a pale fleck on
     # them, the skirt's red)
     dk = bz & (np.hypot(X, Y) < 0.2) & ~((fj | cg) & (FN_[np.maximum(FI_, 0)][..., 2] < -0.4)) & (my_ > np.interp(mx_, LWR[:, 0], LWR[:, 1])) & (my_ < np.interp(mx_, LWR[:, 0], LWR[:, 1]) + 40) \
-        & (((mx_ > 470) & (mx_ < 500)) | ((mx_ > 374) & (mx_ < 404))) & ~sun
+        & (((mx_ > 470) & (mx_ < 520)) | ((mx_ > 354) & (mx_ < 404))) & ~sun  # (v9w, « un pan de doré dépasse sur le pan rouge »: up to under the V's lower point)
     # (the rim's underside, turned down, kept gold)
     rgb[dk] = np.array([0.5, 0.12, 0.08]); gA = gA & ~dk; jkeep = jkeep | dk; jpart = jpart & ~dk; skirt_fix = skirt_fix & ~dk  # (kept from the velvet: its sheen, on faces turned to his side, made the pale fleck)
     # (« quelques petites taches marrons sur le rebord du cerclage », « la couture dorée ... n'est pas très claire »: the
@@ -680,12 +698,19 @@ def _belt():
     for _ in range(3):
         r_ = mg & ~acc & (box(acc, 1) > 0)
         if not r_.any(): break
-        for c_ in range(3): rgb[..., c_][r_] = (box(rgb[..., c_] * acc, 1) / np.maximum(box(acc, 1), 1e-6))[r_]
+        # (v9w: from the gold neighbours alone or the others alone, whichever more: their mean, gold and red, made orange points)
+        ag, ao = acc & gA, acc & ~gA
+        tg = r_ & (box(ag, 1) >= box(ao, 1)); to = r_ & ~tg
+        for c_ in range(3):
+            rgb[..., c_][tg] = (box(rgb[..., c_] * ag, 1) / np.maximum(box(ag, 1), 1e-6))[tg]
+            rgb[..., c_][to] = (box(rgb[..., c_] * ao, 1) / np.maximum(box(ao, 1), 1e-6))[to]
+        gA = gA | tg
         acc |= r_
     # (and their place in what follows with them: the skirt's velvet, painted after, took them back to red)
     mgd = mg & acc
     kf = box(jkeep & own, 3) / np.maximum(box(own, 3), 1e-6); gf = box(gA & own, 3) / np.maximum(box(own, 3), 1e-6)
-    jkeep = jkeep | (mgd & (kf > 0.5)); gA = gA | (mgd & (gf > 0.5)); jpart = jpart & ~(mgd & (kf > 0.5))
+    gl_ = mgd & (rgb[..., 1] > 0.6 * rgb[..., 0]) & (rgb[..., 2] < 0.5 * rgb[..., 0]) & (rgb[..., 0] > 0.6)  # (gold ones out of the velvet too: its sheen made them pale points)
+    jkeep = jkeep | (mgd & (kf > 0.5)) | gl_; gA = gA | (mgd & (gf > 0.5)) | gl_; jpart = jpart & ~((mgd & (kf > 0.5)) | gl_)
     print("corner's deep faces to red:", int(dk.sum()), "texels; faces' margins recoloured:", int((mg & acc).sum()), flush=True)
     print("belt under the lower moulding, to leather:", int(sl_.sum()), flush=True)
     print("flaps meeting the belt redrawn:", int(J.sum()), "texels, rims", int(gj.sum()), "fold", int(fj.sum()), flush=True)
@@ -858,6 +883,37 @@ rgb[jpart] = jgc[jpart] * jaw[jpart, None] + rgb[jpart] * (1 - jaw[jpart, None])
 # in teeth across the pleats, the user on v9m: « Taches présentes »)
 rgb_cloth[vel] = np.clip(rgb_cloth[vel] * (0.88 + 0.12 * facing[vel, None]) + pile * (0.45 * sheen[vel, None]) * rgb_cloth[vel].max(-1, keepdims=True), 0, 1)
 print("skirt painted as velvet", int(vel.sum()), "texels", flush=True)
+# (v9w: the red pan's top along the gold, repainted under the belt, its normals turned every way at the crease: the
+# velvet's sheen speckled it in pale points; there the velvet's colour about it, away from the gold)
+sm_ = skirt_fix & vel & (box(gA, 3) > 0)
+for c_ in range(3): rgb[..., c_][sm_] = bmean(rgb[..., c_], vel & ~sm_ & ~gA, 8)[sm_]
+print("red along the gold evened:", int(sm_.sum()), flush=True)
+# (v9w: the gold and the red there still met in a ragged edge, red flecks in the gold, pale ones in the red; each
+# texel takes its neighbourhood's majority, gold or red, and that side's colour about it)
+zj = used & (((mx_ > 295) & (mx_ < 390)) | ((mx_ > 485) & (mx_ < 580))) & (my_ > 165) & (my_ < 245) & (np.abs(X) < 0.47) & ~sun
+re_, ge_ = rgb[..., 0], rgb[..., 1]
+pk_ = zj & (re_ > 0.5) & (ge_ > 0.3) & (rgb[..., 2] > 0.6 * ge_)  # pale or pink flecks, neither gold nor red
+pr_ = zj & (re_ > 0.25) & (ge_ < 0.38 * re_)
+for c_ in range(3): rgb[..., c_][pk_] = bmean(rgb[..., c_], pr_, 5)[pk_]
+re_, ge_ = rgb[..., 0], rgb[..., 1]
+print("pale flecks to red:", int(pk_.sum()), flush=True)
+isg = zj & (re_ > 0.45) & (ge_ > 0.5 * re_)
+isr = zj & (re_ > 0.25) & (ge_ < 0.38 * re_)
+nflip = 0
+for _ in range(2):
+    ng, nr = box(isg.astype(np.float32), 2), box(isr.astype(np.float32), 2)
+    g3, r3 = box(isg.astype(np.float32), 3), box(isr.astype(np.float32), 3)
+    tg_ = isr & (ng > 1.6 * nr); tr_ = isg & ((nr > 1.6 * ng) | ((g3 < 0.36) & (r3 > g3)))  # (and gold threads two texels thin in the red)
+    for c_ in range(3):
+        cg_ = bmean(rgb[..., c_], isg & ~tg_ & ~tr_, 3); cr_ = bmean(rgb[..., c_], isr & ~tg_ & ~tr_, 3)
+        rgb[..., c_][tg_] = cg_[tg_]; rgb[..., c_][tr_] = cr_[tr_]
+    isg = (isg & ~tr_) | tg_; isr = (isr & ~tg_) | tr_; nflip += int(tg_.sum() + tr_.sum())
+for _ in range(3):  # red islands inside the gold rims (wider than a fleck): to the gold about them
+    ng, nr = box(isg.astype(np.float32), 5), box(isr.astype(np.float32), 5)
+    tg_ = isr & (ng > 2.2 * nr)
+    for c_ in range(3): rgb[..., c_][tg_] = bmean(rgb[..., c_], isg, 4)[tg_]
+    isg = isg | tg_; isr = isr & ~tg_; nflip += int(tg_.sum())
+print("gold/red edge flecks evened:", nflip, flush=True)
 key = band & (kv > 0.5)
 glow = key | sun | eyes
 print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
