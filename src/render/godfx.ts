@@ -747,6 +747,31 @@ void main() {
 }`;
 
 /**
+ * The Laser lourd's v3 sheet (13/12, not kept for it), drawn for Osiris's blow: a narrow sheet of pale green light from
+ * his fists to his foe, opening from its middle, seen where it cuts the painted smoke; its two sides a white-hot core in
+ * a green halo while they open; it fades from his fists out to its far rim.
+ */
+const SHEET_FRAG = /* glsl */ `uniform float uT; uniform sampler2D uSmoke; varying vec2 vPolar; varying vec3 vW;
+void main() {
+  float r = vPolar.x, s = abs(vPolar.y);
+  float sw = clamp(uT / 0.22, 0.0, 1.0);
+  if (s > sw + 0.08) discard;
+  float smoke = max(texture2D(uSmoke, vW.xz * 0.5 + vec2(0.0, uT * 0.2)).r, 0.8 * texture2D(uSmoke, vW.zy * 0.7 + vec2(0.37 + uT * 0.15, 0.61)).r);
+  float front = mix(-0.2, 1.05, smoothstep(0.3, 0.55, uT));
+  float body = smoothstep(front, front + 0.2, r) * smoothstep(0.0, 0.08, r);
+  float sheet = (0.2 + 1.2 * smoke) * body * step(s, sw);
+  float d = s - sw;
+  float turning = 1.0 - smoothstep(0.3, 0.55, uT);
+  float core = (1.0 - smoothstep(0.0, 0.05, abs(d))) * turning * body;
+  float halo = exp(-d * d / 0.02) * 0.55 * turning * body;
+  float rim = smoothstep(0.93, 0.96, r) * (1.0 - smoothstep(0.99, 1.0, r)) * (1.0 - smoothstep(0.45, 0.6, uT)) * step(s, sw);
+  vec3 col = mix(vec3(0.1, 0.75, 0.5), vec3(0.65, 1.0, 0.85), smoke) * sheet * 0.9 + vec3(0.4, 1.0, 0.75) * halo + vec3(0.92, 1.0, 0.96) * (core + rim);
+  float a = clamp(sheet * 0.35 + halo * 0.3 + (core + rim) * 0.8, 0.0, 0.9);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(col, a);
+}`;
+
+/**
  * The Laser lourd's sweep, the user's track B « Lame en éventail » (13/12: « la piste B est la plus cohérente avec le
  * nom du sort »): the shot splits into two thin bright blades pivoting out from it, each its 35°, from the gun's muzzle
  * (the user 13/12: « L'éventail doit provenir du laser initial… l'éventail doit provenir de l'arme et pas du pied de
@@ -772,8 +797,8 @@ export class Fans {
 
   constructor(private readonly scene: Scene) {}
 
-  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes. */
-  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void): void {
+  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes; `sheet`: drawn as Osiris's sheet (SHEET_FRAG). */
+  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void, sheet = false): void {
     const RS = 14, AS = 20;
     const pos: number[] = [], polar: number[] = [], index: number[] = [];
     const a0 = -left, a1 = right;
@@ -796,7 +821,7 @@ export class Fans {
     geo.setAttribute('aPolar', new Float32BufferAttribute(polar, 2));
     geo.setIndex(index);
     const t = { value: 0 };
-    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t, uSmoke: { value: Fans.smoke() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
+    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: sheet ? SHEET_FRAG : FAN_FRAG, uniforms: { uT: t, uSmoke: { value: Fans.smoke() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
     mesh.frustumCulled = false;
     mesh.renderOrder = 3;
     mesh.userData.noPick = true;
