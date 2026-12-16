@@ -146,6 +146,21 @@ for vv, a in ((arm, aa), (fore, fa), (robe, ra)):
 ca.data.foreach_set("value", cape.astype(np.float32))
 print("dos de la robe sous l'ourlet, marqué cape :", int(dos.sum()), "sommets", flush=True)
 
+# --- les pieds hors de la robe (16/12, « Les pieds ne doivent pas se déformer lorsqu'elle marche ») : marqués `_robe`
+# comme tout le bas du corps, godrig.ts les moyennait entre les deux jambes avec l'ourlet de la robe (HEM_*), et chaque
+# pied s'étirait vers l'autre ; ses sommets (peints chair et sandale, chauds, sous `--pieds`) ne sont plus robe
+YP = float(opt.get("pieds", 0.25)) / K
+UVc = np.clip(UVp.astype(int), 0, [w - 1, h - 1])
+lc = px[UVc[:, 1], UVc[:, 0], :3]
+cs = np.zeros((len(V), 3)); nb = np.zeros(len(V))
+lv = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", lv)
+np.add.at(cs, lv, lc); np.add.at(nb, lv, 1)
+cs /= np.maximum(nb, 1)[:, None]
+pied = ~cape & (V[:, 2] < YP) & (cs[:, 0] > cs[:, 1]) & (cs[:, 1] >= cs[:, 2] * 0.9)
+robe[pied] = 0
+ra.data.foreach_set("value", robe)
+print("pieds hors de la robe :", int(pied.sum()), "sommets", flush=True)
+
 # --- mesures (avant l'échelle, puis passées au jeu : (x, z, -y) × K)
 g = lambda p: [round(float(p[0]) * K, 3), round(float(p[2]) * K, 3), round(float(-p[1]) * K, 3)]
 ab = arm > 0.5

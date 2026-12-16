@@ -3260,15 +3260,17 @@ export class Effects {
         this.lobs.push({ ammo: 'rocher', from: from.clone().setY(from.y + 0.3), to: to.clone(), age: 0, flight: Math.max(0.6, dist * 0.09), arc: Math.max(1.5, dist * 0.28), chem: false, spill: 0, solid: rock });
         return true;
       }
-      case 'frigg': { // a frost bolt, glacier blue and white: ice shards shed along it, cold mist, frost where it hits
-        this.streaks.spawn(0x6ac8ff, from, to, flight * 1.3, 0.12, 1.4, 0.2, 1);
-        this.streaks.spawn(0xffffff, from, to, flight * 1.3, 0.08, 1, 0.07, 1);
-        const dir = to.clone().sub(from);
-        for (let k = 0; k < 10; k++) {
-          const at = from.clone().addScaledVector(dir, k / 10);
-          this.frost.push({ at, left: (k / 10) * flight * 1.3 });
-        }
-        this.frost.push({ at: to.clone(), left: flight * 1.3, impact: true });
+      case 'frigg': {
+        // The Laser lourd's track A « Faisceau Thresh » in her violet (the user 16/12 on her attack v1: « L'attaque doit
+        // partir du gemme en haut de son bâton et prendre plutôt la forme de l'attaque de Thresh … mais en violet. Ok pour
+        // un impact magique, mais … éviter les boules de lumière »): her Soumission's stream of painted mist (godfx
+        // Tethers), from the gem as her staff thrusts (render/units.ts STRIKES.frigg tip) to her foe, following the gem
+        // while it holds; under her foe her Soumission's ring, no glows.
+        const HOLD = 0.45; // (s) how long it holds, then it fades out within a tenth of a second
+        const STEP = 1 / 90; // (s) asked for each frame while it holds (Tethers.put)
+        const key = `frigg${e.id}`;
+        for (let t = 0; t < HOLD; t += STEP) this.later.push({ t, fn: () => this.tethers.put(key, this.muzzle(e.id) ?? from, to, 0xc890ff, 0.95, 1, false, 0.08) });
+        this.later.push({ t: 0.18, fn: () => this.groundFx.burst('bind', to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06), 2.2, 0xc890ff, HOLD + 0.35, 0.9) });
         return true;
       }
       case 'hades': // a bolt of darkness, smoke where it hits
