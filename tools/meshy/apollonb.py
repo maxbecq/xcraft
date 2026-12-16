@@ -367,15 +367,31 @@ fl2 &= ~fr & ~gA & (K["red"] | K["leather"] | K["neutral"])
 rgb[fl2] = np.clip(rgb[fl2].max(-1, keepdims=True) * np.array([0.55, 0.24, 0.13]), 0, 0.45)
 # and the belt's lower rim along its foot, where Meshy left a pale or dark fringe under it (« des petits glitches le long
 # du sertissage doré »): a band from 2 above the rim's foot to 5 below it, but the sun's plate
-fr |= used & ~glow & ~eyes & ~sun & (np.abs(X) < 0.49) & (my_ > yb - 2) & (my_ < yb + 5) & (box(K["warm"] & used, 8) < 0.6) & (box(sun, 6) == 0)
+# (v9o: the belt's lower rim drawn anew below, _belt; this band, along the old rim's foot, ran under its new point on his
+# front as a second gold border, the user: « Ici, la bordure dorée n'est pas claire »: there no more)
+fr |= used & ~glow & ~eyes & ~sun & (np.abs(X) < 0.49) & (my_ > yb - 2) & (my_ < yb + 5) & (box(K["warm"] & used, 8) < 0.6) & (box(sun, 6) == 0) & ((mx_ < 365) | (mx_ > 512))
 lg = np.maximum(rgb[fr].max(-1, keepdims=True), 0.7)
 rgb[fr] = np.clip(lg * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
 gA = gA | fr
 # The strap across his chest, its rims drawn whole (Meshy's were dashes: « Ce pan de ceinture est pas propre »): on a map
 # of his chest (angle across as the waist's, height down from 0.90 TOP, 0, to 0.66 TOP, 500), the brooch to the clasp
-# along both its edges, the clasp to his left side along its lower one, 6 wide
+# along both its edges, 6 wide
 cy_ = (0.90 * TOP - Z) / (0.24 * TOP) * 500
-SRIM = [((318, 205), (452, 305)), ((313, 227), (437, 337)), ((503, 353), (610, 413))]
+SRIM = [((318, 205), (452, 305)), ((313, 227), (437, 337))]
+# (the gold Meshy ran from the clasp down to his left side, drawn as a rim on v9n, taken off: « Tache dorée sur la
+# ceinture à enlever »; it and the specks past its end, round to his side, given the cuirass's leather about them)
+tz = used & ~glow & ~eyes & (Z > 0.66 * TOP) & (Z < 0.9 * TOP) & (mx_ > 465) & (mx_ < 725) & (np.abs(X) < 0.42)  # (not his arm)
+qx, qy = mx_[tz], cy_[tz]
+x0, y0, x1, y1 = 470, 343, 618, 420; ex, ey = x1 - x0, y1 - y0
+t = np.clip(((qx - x0) * ex + (qy - y0) * ey) / (ex * ex + ey * ey), 0, 1)
+tk = np.zeros_like(tz); tk[tz] = (np.hypot(qx - x0 - t * ex, qy - y0 - t * ey) < 12) | ((qx > 598) & (qx < 722) & (qy > 410) & (qy < 462))
+tk &= (gA | K["gold"] | K["neutral"] | K["warm"]) & (box(K["warm"] & used, 8) < 0.6)  # (its pale specks too, Meshy's warm highlights: not his skin)
+lsrc = lea & ~gA & ~tk & (Z > 0.66 * TOP) & (Z < 0.9 * TOP)
+tk &= box(lsrc, 12) > 0.05  # (only where the leather about it can be read)
+for c_ in range(3):
+    rgb[..., c_][tk] = bmean_(rgb[..., c_], lsrc, 12)[tk]
+gA &= ~tk
+print("strap's stray gold taken off", int(tk.sum()), "texels", flush=True)
 fz = used & ~glow & ~eyes & (Z > 0.66 * TOP) & (Z < 0.9 * TOP) & (box(K["warm"] & used, 8) < 0.6) & (mx_ > 290) & (mx_ < 630)
 qx, qy = mx_[fz], cy_[fz]; dmin = np.full(qx.shape, np.inf, np.float32)
 for (x0, y0), (x1, y1) in SRIM:
@@ -395,7 +411,7 @@ print("flap rims", int(fr.sum()), "texels, strap rims", int(sr.sum()), "pale to 
 # sun, a glowing ring about a deep orange disc and sixteen rays (long up, down and to the sides, shorter between), drawn
 # on his front (its height and across) at full sharpness.
 def _belt():
-    global gA, sun, sunw
+    global gA, sun, sunw, skirt_fix
     UPR = np.array([(0, 95), (100, 96), (180, 97), (220, 102), (260, 108), (300, 110), (330, 111), (352, 108), (437, 68),
                     (525, 106), (560, 108), (620, 107), (660, 103), (700, 101), (740, 98), (800, 98), (900, 95)], np.float32)
     LWR = np.array([(0, 153), (100, 154), (180, 155), (220, 159), (260, 162), (300, 164), (330, 166), (372, 170), (437, 214),
@@ -460,6 +476,24 @@ def _belt():
     rgb[ps] = np.clip(col[ps], 0, 1)
     sunw = np.zeros(bz.shape, np.float32); sunw[ps] = np.maximum(np.maximum(ring_, ray), 0.55 * disc)[ps]
     sun = sunw > 0.02
+    # Under the lower rim (« Ici, la bordure dorée n'est pas claire »): Meshy's gold and the old rim's gold left below the
+    # new one, as a second blurred border along its point and where the flaps meet it, taken to what lies there: the
+    # flaps' leather, the skirt's red (the red also up to the new rim, where the old one stood lower), the flaps' own
+    # gold rims kept
+    fq = np.full(qx.shape, np.inf, np.float32)
+    for (x0, y0), (x1, y1) in FRIM:
+        ex, ey = x1 - x0, y1 - y0
+        t = np.clip(((qx - x0) * ex + (qy - y0) * ey) / (ex * ex + ey * ey), 0, 1)
+        fq = np.minimum(fq, np.hypot(qx - x0 - t * ex, qy - y0 - t * ey))
+    flp = inpoly(qx, qy, FLAPS[0]) | inpoly(qx, qy, FLAPS[1])
+    ybq = np.interp(qx, BELT[:, 0], BELT[:, 1])
+    below = (qy > yl) & (dl >= HWL) & (fq > 9) & (np.abs(X[bz]) < 0.47)
+    goldish = (gA | K["gold"] | K["neutral"])[bz] & ~K["warm"][bz]
+    tofl = np.zeros_like(bz); tofl[bz] = below & flp & goldish & (dl < HWL + 14)
+    rgb[tofl] = LEA
+    skirt_fix = np.zeros_like(bz); skirt_fix[bz] = below & ~flp & ((goldish & (dl < HWL + 14)) | (qy < ybq + 6))
+    gA = gA & ~tofl & ~skirt_fix
+    print("under the lower rim: to the flaps' leather", int(tofl.sum()), "to the skirt's red", int(skirt_fix.sum()), flush=True)
     print("belt redrawn: between its rims", int(btw.sum()), "fringe", int(fu.sum()), "sun", int(sun.sum()), "texels", flush=True)
 _belt()
 # The bracers drawn anew (« Texture pas propre », « Limite haute du brassard pas nette », « Ici l'arceau doré qui fait le
@@ -560,11 +594,12 @@ s_front = np.interp(NB / 2 - 0.5, np.arange(NB + 1), cum)
 R = L_ / (2 * np.pi)
 fu = (((s_at - s_front) / L_ * ntile + 0.5) % 1) * 8  # (a tile centred on his front)
 fv = np.clip((MARGIN + bh - Zr) / bh, 0, 0.9999) * 10
-def key_at(fu, fv):  # the tile's cells read bilinearly, then sharpened: clean edges a texel or two wide
-    u0 = np.floor(fu - 0.5); v0 = np.floor(fv - 0.5); tu = fu - 0.5 - u0; tv = fv - 0.5 - v0
-    g = lambda u, v: KEY[np.clip(v, 0, 9).astype(int), (u.astype(int)) % 8]
-    a = (g(u0, v0) * (1 - tu) * (1 - tv) + g(u0 + 1, v0) * tu * (1 - tv) + g(u0, v0 + 1) * (1 - tu) * tv + g(u0 + 1, v0 + 1) * tu * tv)
-    return np.clip((a - 0.5) * 3 + 0.5, 0, 1)
+def key_at(fu, fv, aa=0.02):  # the tile's square cells, their edges smoothed over `aa` of a cell (about a texel)
+    # (v9o, the user: « Rendre le dessin des clefs plus preci »: read bilinearly and sharpened threefold, its edges
+    # spread over a third of a cell and its corners came out rounded; now each cell square, read at 3 x 3 points)
+    g = lambda u, v: KEY[np.clip(np.floor(v), 0, 9).astype(int), np.floor(u).astype(int) % 8]
+    o = (-aa, 0.0, aa)
+    return sum(g(fu + a, fv + b) for a in o for b in o) / 9.0
 kv = np.zeros((h, w), np.float32)
 kv[band] = key_at(fu[band], fv[band])
 inside = band & (Zr >= MARGIN) & (Zr <= MARGIN + bh)
@@ -616,6 +651,7 @@ pile = np.array([1.0, 0.55, 0.5])  # (velvet's sheen: its red going pinker and l
 # (its paint evened out first, the user on v9m: « Taches présentes »: Meshy's darker patches, cut square by its
 # atlas, still showed above the key; the cloth one red, a little darker where a pleat turns away, its own paint a trace)
 vel |= used & ~glow & (Zr > MARGIN + bh + 0.004) & ~lea & ~gA & ~K["gold"] & ~K["warm"] & (np.abs(X) < 0.47) & under & (Z < 0.62 * TOP)  # (its dark shadows painted in, of no kind, and the band's plain red above the key's upper rule, on faces left out of the strip)
+vel |= skirt_fix  # (and the skirt's top under the belt's new lower rim, _belt)
 fl_ = np.median(rgb[vel], 0) * (0.86 + 0.14 * facing[vel, None])
 rgb[vel] = np.clip(0.85 * fl_ + 0.15 * rgb[vel], 0, 1)
 rgb_cloth = rgb.copy()  # (the cloth before its weave: the key's strip reads it, and lays the weave on in its own place)
