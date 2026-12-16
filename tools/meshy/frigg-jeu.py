@@ -62,18 +62,26 @@ me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", cape.asty
 print("cape", int(cape.sum()), "sommets ; bras", int((arm > 0.5).sum()), "avant-bras", int((fore > 0.5).sum()), "robe", int((robe > 0.5).sum()), flush=True)
 
 # --- l'avant-bras gauche détaché de la hanche (16/12, « un bout de la manche … s'étire lorsque le bras va vers
-# l'avant ») : les faces à cheval entre bras (1) et corps (0) sous le coude, coupées du reste et données au bras
+# l'avant ») : les faces à cheval entre bras (1) et corps (0) sous la taille, coupées du bras et laissées à la robe.
+# D'abord, à hauteur de main (sous la manchette d'or), le violet marqué bras : c'est la hanche, pas la main (peau et or)
+ZM = float(opt.get("main", 2.1))
+viol = (hue >= 255) & (hue < 330) & (hsv[:, 1] > 0.2)
+hanche = (arm > 0.5) & (V[:, 0] > 0.22) & (V[:, 2] < ZM) & viol
+print("violet de hanche marqué bras, rendu au corps :", int(hanche.sum()), "sommets", flush=True)
+# (marqué robe : godrig.ts donne au bras tout ce qui en est proche, sauf la robe et la cape)
+arm[hanche] = 0; fore[hanche] = 0; robe[hanche] = 1
+for vv, a in ((arm, aa), (fore, fa), (robe, ra)): a.data.foreach_set("value", vv)
 import bmesh
 bm = bmesh.new(); bm.from_mesh(me)
 fl = bm.verts.layers.float; la, lf, lr = (next(fl[k] for k in fl.keys() if k.lower() == n) for n in ("_arm", "_fore", "_robe"))
-ZC = float(opt.get("coude", 2.44))  # sous le coude gauche (2,384 en jeu / 0,9 ≈ 2,65), au-dessus de la hanche
+ZC = float(opt.get("coude", 2.2))  # sous la taille (2,0 en jeu) : plus haut, la coupe prenait la tresse
 pont = [f for f in bm.faces if len({v[la] > 0.5 for v in f.verts}) == 2
         and all(v.co.x > 0.22 and v.co.z < ZC for v in f.verts)]
 neuf = [g for g in bmesh.ops.split(bm, geom=pont, use_only_faces=True)["geom"] if isinstance(g, bmesh.types.BMFace)]
-fo = [max(v[lf] for v in f.verts if v[la] > 0.5) for f in neuf]
-for f, k in zip(neuf, fo):
+# à la robe, pas au bras : données au bras, elles s'en écartaient en éclat flottant près de la main (vigie, 16/12)
+for f in neuf:
     for v in f.verts:
-        v[la], v[lf], v[lr] = 1.0, k, 0.0
+        v[la], v[lf], v[lr] = 0.0, 0.0, 1.0
 print("pont bras gauche-hanche :", len(pont), "faces détachées", flush=True)
 bm.to_mesh(me); bm.free()
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3); V = V @ Mw[:3, :3].T + Mw[:3, 3]

@@ -665,6 +665,26 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(ft)] += w[sh] * f;
         w[sh] *= 1 - f;
       });
+      // A cape off its chain (no flutter) and over walking feet (RigSpec.foot) goes with the hips, not each leg: on
+      // them its folds spread on the ground at each step (Frigg, 16/12, « elle doit retomber calmement derrière »).
+      // The robe's back, behind the legs, as both legs between (half each): on its own leg its hem flared out behind
+      // under the cape at each step (Frigg, 16/12); its front and sides still on their own legs, the steps seen.
+      if (robe > 0 && !skirt.length && feet.length === 2 && p.z < 0.05) {
+        const f = robe * smooth(0.05, -0.1, p.z);
+        for (const [a, b] of [[legs[0], legs[1]], [shins[0], shins[1]], [feet[0], feet[1]]]) {
+          const ia = index(a);
+          const ib = index(b);
+          const av = (w[ia] + w[ib]) / 2;
+          w[ia] += (av - w[ia]) * f;
+          w[ib] += (av - w[ib]) * f;
+        }
+      }
+      if (c > 0 && !capeAt && feet.length)
+        for (const b of [...legs, ...shins, ...feet]) {
+          const k = index(b);
+          w[index(hips)] += w[k] * c;
+          w[k] *= 1 - c;
+        }
       // The robe's middle, between the legs, onto its panels: off the legs (and shins), on the hips' bone of its panel
       // down to the knee, its knee's below.
       if (skirt.length && robe > 0 && p.y < spec.hip + 0.05) {
