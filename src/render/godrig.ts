@@ -163,6 +163,9 @@ export interface RigSpec {
    * « Odin tremble lorsqu'il pose le pied »).
    */
   settle?: number;
+  /** A walk's side roll of the hips and chest and turn of the chest, this fraction (1 by default; Frigg 16/12, « moins
+   * de balancement de torse »). */
+  rock?: number;
   /**
    * With `grounded`, the back foot's heel lifted at the end of its step by up to this much of `hip`, its leg straight:
    * the hips stay higher through both feet's step and the front knee does not fold (Odin, the user 15/12: « La jambe se
@@ -301,7 +304,10 @@ export const RIGS: Record<string, RigSpec> = {
   // armsDown nor foreRest).
   frigg: { kind: 'walk', hip: 1.6, blend: 0.4, depth: 0.35, swing: 0.3, arms: [0.44, 2.88], armSwing: 0.25, freeSwing: 0.6, props: { baton: 1 }, grip: [-0.475, 2.16, 0.372], grasp: [-0.387, 2.142, 0], pivot: 0.06, grounded: true, plant: true, reach: 0.5, knee: 0.95, upright: true,
     hands: [[1, -0.475, 2.16, 0.372, 0.16]], elbowSwing: 0.3, fore: { arm: 0, elbow: [0.474, 2.384, 0.008], hand: [0.487, 1.515, 0.12] }, heavy: true,
-    foot: { ankle: [0.14, 0.05], heel: -0.12, toe: 0.38 } },
+    foot: { ankle: [0.14, 0.05], heel: -0.12, toe: 0.38 },
+    // (the user 16/12: « moins de balancement de torse », « Moins d'acoup lorsqu'elle pose le pied »: the hips dropped to
+    // the landing foot and sprang off it in a thirtieth of a second, now eased)
+    rock: 0.5, settle: 6 },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
   // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
   // part sways. Weighty (the user 04/12): she gathers way, halts and sweeps through her turns slowly (inertia, turn, lag).
@@ -1442,13 +1448,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     const pass = Math.abs(Math.cos(ph));
     const bob = (heavy ? Math.pow(pass, 0.5) - 0.7 : pass - 0.6) * s.hip * (heavy ? 0.09 : 0.07) * k;
     lift(hips, r.rest[0], bob + breathe * s.hip * 0.008 * (1 - k));
-    ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k + bank * 0.3 * k);
+    const rock = s.rock ?? 1;
+    ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * rock * k + bank * 0.3 * k);
     ease(hips, 'y', s.plant ? 0 : Math.sin(ph) * 0.08 * k); // a hip twist would drag a planted foot
     const forward = s.upright ? 0 : 1;
     ease(hips, 'x', (heavy ? 0.05 : 0.03) * k * forward);
-    ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
+    ease(torso, 'y', -Math.sin(ph) * 0.14 * rock * k);
     ease(torso, 'x', ((heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0)) * forward + breathe * 0.012 * (1 - k));
-    ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
+    ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * rock * k);
     if (s.sway && !s.plant && s.kind === 'walk') {
       // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
       const side = Math.cos(ph) * s.sway * k;
@@ -1549,7 +1556,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         hips.position.z = b * Math.sin(yaw);
         r.legs.forEach((l) => (l.rotation.y = -yaw));
         // The chest turns further than the hips (Thor, the user, 04/12: more swing to the chest): it carries no foot.
-        torso.rotation.y = yaw * 1.4;
+        torso.rotation.y = yaw * 1.4 * rock;
       }
       if (s.grounded && !s.stance) {
         if (s.halt && !moving && r.strode && r.walk < 0.999) {
