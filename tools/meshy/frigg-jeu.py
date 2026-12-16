@@ -87,6 +87,52 @@ bm.to_mesh(me); bm.free()
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3); V = V @ Mw[:3, :3].T + Mw[:3, 3]
 arm, _ = mark("_arm"); cape, _ = mark("_cape"); cape = cape > 0.5
 
+# --- la cape sans plaques sombres (16/12, « des tâches sombres … qui ne correspondent pas à des ombres de drapé ») :
+# Meshy y a peint de larges ombres (son éclairage, figé dans la texture) qui ne suivent plus les plis en jeu. Leur part
+# large (moyenne sur la cape à `--plaque` texels) remontée vers le bleu médian de la cape (`--eclair`) ; le détail fin
+# (les ombres des plis) gardé. Sur la cape d'avant le marquage du dos de la robe ci-dessous (qui reste violet, caché).
+cv = cape.astype(np.float32)
+msk = np.zeros((h, w), bool)
+UVp = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", UVp); UVp = UVp.reshape(-1, 2) * [w, h]
+for p in me.polygons:
+    if p.material_index != mi: continue
+    vs = list(p.vertices)
+    if cv[vs].mean() < 0.5: continue
+    T = UVp[list(p.loop_indices)]
+    for k in range(1, len(T) - 1):
+        a, b, c = T[0], T[k], T[k + 1]
+        lo = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int), 0)
+        hi = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int), [w - 1, h - 1])
+        d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if hi[0] < lo[0] or hi[1] < lo[1] or abs(d) < 1e-12: continue
+        X, Y = np.meshgrid(np.arange(lo[0], hi[0] + 1) + 0.5, np.arange(lo[1], hi[1] + 1) + 0.5)
+        l1 = ((b[1] - c[1]) * (X - c[0]) + (c[0] - b[0]) * (Y - c[1])) / d
+        l2 = ((c[1] - a[1]) * (X - c[0]) + (a[0] - c[0]) * (Y - c[1])) / d
+        msk[lo[1]:hi[1] + 1, lo[0]:hi[0] + 1] |= (l1 >= -0.02) & (l2 >= -0.02) & (1 - l1 - l2 >= -0.02)
+P = px[..., :3].copy(); lum = P @ np.array([0.3, 0.59, 0.11], np.float32)
+
+
+def flou(x, m, rr):
+    """La moyenne de x sur la cape (m) dans un carré de côté 2rr+1 (sommes cumulées, séparable)."""
+    def box(a):
+        for ax in (0, 1):
+            c = np.cumsum(np.pad(a, [(rr + 1, rr) if i == ax else (0, 0) for i in range(2)]), ax)
+            a = np.take(c, np.arange(2 * rr + 1, c.shape[ax]), ax) - np.take(c, np.arange(0, c.shape[ax] - 2 * rr - 1), ax)
+        return a
+    return box(x * m) / np.maximum(box(m.astype(np.float32)), 1)
+
+
+RB = int(opt.get("plaque", 24)); KB = float(opt.get("eclair", 0.85))
+fm = msk.astype(np.float32)
+bas = flou(lum, fm, RB)  # l'ombre large, peinte par Meshy (les plaques) ; le détail fin (les plis) = lum - bas
+med = float(np.median(lum[msk]))
+cible = np.where(bas < med, bas + (med - bas) * KB, bas)
+gain = np.where(msk, np.clip((lum - bas + cible) / np.maximum(lum, 1e-3), 1, 4), 1)
+P = np.clip(P * gain[..., None], 0, 1)
+px[..., :3] = P
+img.pixels = px.ravel()
+print("cape : texels", int(msk.sum()), "; plaques éclaircies", int((msk & (bas < med)).sum()), "; médiane", round(med, 3), flush=True)
+
 # --- l'ourlet de la cape sans taches (16/12, « des tâches sombres … qui ne correspondent pas à des ombres de drapé ») :
 # le bas du dos de la robe (derrière le milieu du corps), sous la cape, n'en suivait pas les plis (robe moyennée entre les jambes, cape sur les
 # hanches) et la perçait près du sol ; derrière le corps et sous les genoux, il est marqué cape et la suit
