@@ -86,9 +86,9 @@ def sample(m_):
     t = uv[m_]; return atl[np.clip((t[:, 1] % 1) * ha, 0, ha - 1).astype(int), np.clip((t[:, 0] % 1) * wa, 0, wa - 1).astype(int), :3]
 lit_ = lambda c: np.median(c[c @ [0.3, 0.59, 0.11] >= np.percentile(c @ [0.3, 0.59, 0.11], 50)], 0)
 behind = near & ~fist & (fo > 0.5) & (al > END - PAINT - 0.04) & (al < END - PAINT + 0.03)
-cb = sample(behind[lv]); hue = (cb[:, 0] > 2.5 * cb[:, 1])  # (the red alone, not its gold)
+cb = sample(behind[lv]); hue = (cb[:, 0] > 1.8 * cb[:, 1])  # (the red alone, not its gold; since v9m his leather red-brown, r/g about 2.3)
 # (its median, Meshy's shading in it: its lit half, the red parted from Meshy's in steps)
-red = np.median(cb[hue], 0) if hue.sum() > 20 else np.array([0.55, 0.12, 0.08])
+red = np.median(cb[hue], 0) if hue.sum() > 20 else np.array([0.38, 0.17, 0.09])
 gold = np.array([1.0, 0.8, 0.36])  # (a true gold, as his greaves since v9l, the user 16/12: « oranges et pas en bronze ou en
 # or »; v9k's board gold [0.95, 0.62, 0.15] read orange; read off the atlas it took the skin's yellow)
 SPAN = 0.3  # (the texture's height, metres back from the bracer's end: every face painted within it, no wrap)

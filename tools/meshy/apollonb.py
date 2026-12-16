@@ -278,6 +278,41 @@ if apollonb_marbre.ON:
     lum = rgb[sk_] @ np.array([0.3, 0.59, 0.11])
     rgb[sk_] = apollonb_marbre.marble(P_[sk_], lum / np.median(lum))
     print("skin marbled", int(sk_.sum()), "texels", flush=True)
+# His clothes as Athena's read (the user 16/12, on the analysis beside her: « Vas-y pour les quatre propositions A. B. C. D »):
+# A the red smoothed: Meshy's fine noise (the pleats' thin stripes, specks, wear) taken off, its broad shading kept, a deeper red
+red_ = (K["red"] | K["leather"]) & used & ~glow & (Z > 0.35 * TOP) & (Z < 0.85 * TOP)  # (the belt's and bracers' rusty paint is Meshy's "leather")
+red_ &= ~(K["leather"] & (np.abs(X) < 0.62) & (Z > 0.8 * TOP))  # (not his neck's shadows)
+def bmean_(v, m, rad): return box(v * m, rad) / np.maximum(box(m.astype(np.float32), rad), 1e-6)
+RS = max(4, w // 400)
+for c_ in range(3):
+    rgb[..., c_][red_] = (0.15 * rgb[..., c_] + 0.85 * bmean_(rgb[..., c_], red_, RS))[red_]
+rgb[red_] = np.clip(rgb[red_] * np.array([0.92, 0.8, 0.8]), 0, 1)
+# C two values: the cuirass, its strap, the belt and the bracers a dark red-brown leather (above the skirt, or out on his
+# arms), the skirt a lighter red, as Athena's dark brown and blue
+lea = red_ & ((Z > 0.585 * TOP) | (np.abs(X) > 0.62))
+lv_ = rgb[lea].max(-1, keepdims=True)
+rgb[lea] = np.clip(lv_ * np.array([0.55, 0.24, 0.13]), 0, 1)
+print("red smoothed", int(red_.sum()), "texels, leather", int(lea.sum()), flush=True)
+# D the gold rims thick and clean: the cuirass's and belt's gold spread a few texels over the leather beside it, and its
+# wear (darker specks) brought up to its neighbourhood
+# (the belt's and cuirass's rims are worn to a pale grey, Meshy's "neutral": taken back to gold, the sun's plate apart)
+hh_, ss_, vv_ = hsv(rgb)
+pale = K["neutral"] & used & ~glow & (vv_ > 0.35) & (Z > 0.5 * TOP) & (Z < 0.8 * TOP) & (np.abs(X) < 0.62) & (box(sun, 40) == 0) & ~sk_
+rgb[pale] = np.clip(vv_[pale, None] * np.array([1.0, 0.79, 0.38]) * 1.05, 0, 1)
+gA = gA | pale
+rim = gA & (Z > 0.5 * TOP) & (Z < 0.8 * TOP) & (np.abs(X) < 0.62)
+GW = max(3, w // 700)
+grow = (box(rim, GW) > 0) & lea
+src_g = rim | grow
+for c_ in range(3):
+    gm = bmean_(rgb[..., c_], rim, GW + 3)
+    rgb[..., c_][grow] = gm[grow]
+    rgb[..., c_][rim] = (0.3 * rgb[..., c_] + 0.7 * np.maximum(rgb[..., c_], bmean_(rgb[..., c_], rim, 4)))[rim]
+gA = gA | grow
+rg = rim | grow  # (one clean gold, no pale grey left: its light kept, never below a mid gold)
+lg = np.maximum(rgb[rg].max(-1, keepdims=True), 0.6)
+rgb[rg] = np.clip(lg * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
+print("gold rims", int(rim.sum()), "texels, widened by", int(grow.sum()), flush=True)
 # The key round the skirt's hem drawn anew (« Les clefs du bas de la jupe sont à refaire plus précisément »): Meshy's
 # blurred one replaced by the board's running key, a square spiral a tile between two rules, glowing yellow on the dark
 # red, laid round him by each texel's place on the mesh (its angle about his axis, its height) between the rules Meshy
@@ -366,7 +401,7 @@ def weave(s, z):
     rib = 1 - np.abs(tw * 2 - 1)
     thread = 0.5 + 0.5 * np.sin(2 * np.pi * (s - z) / 0.005)  # the weft across them
     crush = sum(np.sin(a * s + b * z + c) for a, b, c in ((23.0, 9.0, 0.3), (-11.0, 31.0, 1.7), (37.0, -17.0, 4.1), (7.0, 47.0, 2.2))) / 4
-    return 0.8 + 0.22 * rib + 0.05 * thread + 0.1 * crush
+    return 0.9 + 0.1 * rib + 0.02 * thread + 0.08 * crush  # (v9m, A: finer ribs fainter, they flickered from afar)
 vel = cloth | (K["red"] & used & ~glow & ~band & (Zr > MARGIN + bh) & (Z < 0.585 * TOP) & (np.abs(X) < 0.62))
 rad_v = np.stack([X, Y], -1); rad_v /= np.maximum(np.linalg.norm(rad_v, axis=-1, keepdims=True), 1e-6)
 facing = np.abs((N_[..., :2] * rad_v).sum(-1))  # (1 where the cloth faces straight out, 0 on a pleat's turn)
@@ -404,7 +439,8 @@ eyes = eyes | ring
 glow = key | sun | eyes
 em = np.zeros_like(px); em[..., 3] = 1
 EK = 2.5  # the emission's strength; the key and sun's own glow divided by it, his eyes alone lit past 1 (« comme des lampes »)
-em[key | sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK
+em[sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK
+em[key, :3] = np.array([1.0, 0.72, 0.25]) * 0.45 / EK  # (v9m, B: the key's lines alone, half lit)
 em[eyes, :3] = np.array([0.75, 1.0, 1.0])  # (the map is 8-bit: full, the brightest it holds, times EK)
 em[ring, :3] = np.array([0.1, 0.8, 1.0])
 # Both paints bled a few texels past their islands' edges (the hem's band, pressed flat, now spans long thin triangles
@@ -497,12 +533,13 @@ def sblur(a, rx, ry):  # box blur, wrapping round him (the strip's ends meet at 
 px2[..., :3] = np.clip(px2[..., :3] * weave(s_t, z_t)[..., None], 0, 1)  # (the skirt's velvet weave on, its lines painted over it below)
 halo = np.clip(sblur(sblur(kv_t, 14, 24), 14, 24) * 2.0, 0, 1) * (1 - kv_t)
 core = np.clip((sblur(kv_t, 4, 7) - 0.8) / 0.2, 0, 1) * kv_t
-line_c = np.array([1.0, 0.7, 0.08]) * (1 - core[..., None]) + np.array([1.0, 0.9, 0.35]) * core[..., None]
+line_c = np.array([0.92, 0.58, 0.08]) * (1 - core[..., None]) + np.array([1.0, 0.8, 0.28]) * core[..., None]  # (v9m, B: a gold, not white-hot)
 hal_c = np.array([1.0, 0.42, 0.04])
-px2[..., :3] = px2[..., :3] * (1 - 0.85 * halo[..., None]) + hal_c * (0.85 * halo[..., None])
+# (v9m, B: « seules les lignes brillent » — the painted halo over the red faint, none of it lit)
+px2[..., :3] = px2[..., :3] * (1 - 0.25 * halo[..., None]) + hal_c * (0.25 * halo[..., None])
 px2[..., :3] = px2[..., :3] * (1 - kv_t[..., None]) + line_c * kv_t[..., None]
 em2 = np.zeros((HI, WI, 4), np.float32); em2[..., 3] = 1
-em2[..., :3] = np.array([1.0, 0.8, 0.35])[None, None] * kv_t[..., None] + hal_c * (0.35 * halo[..., None])
+em2[..., :3] = np.array([1.0, 0.8, 0.35])[None, None] * kv_t[..., None] * 0.5
 print("key painted bright: halo over", int((halo > 0.1).sum()), "texels", flush=True)
 img2 = bpy.data.images.new("apollon_cle", WI, HI); img2.pixels.foreach_set(px2.ravel()); img2.pack()
 ei2 = bpy.data.images.new("apollon_cle_lueurs", WI, HI); ei2.pixels.foreach_set(em2.ravel()); ei2.pack()
