@@ -615,6 +615,11 @@ def _belt():
     # under it, the rim's own gold)
     FNb = FN_[np.maximum(FI_, 0)][bz]  # (the faces' own normals: the texels' smoothed ones left their edges red)
     fa = np.zeros_like(bz); fa[bz] = jz & (FI_[bz] >= 0) & (dl < HWL + 12) & (FNb[:, 2] < -0.3) & (np.abs(FNb[:, 0]) > 0.4) & (FNb[:, 1] > -0.3)  # (turned to his side: from his front they showed as spikes)
+    # (v9s, « Ici tout doit être doré sur le cerclage »: those faces whole, by their own centres, red was left at their edges)
+    fyl = np.interp(fmx, LWR[:, 0], LWR[:, 1])
+    FA = (np.abs(fx_) < 0.47) & (fr_ < 0.4) & (FC_[:, 2] > 0.55 * TOP) & (FC_[:, 2] < 0.72 * TOP) & (fdl < HWL + 14) & (fmy > fyl) & (((fmx > 455) & (fmx < 590)) | ((fmx > 285) & (fmx < 445))) \
+        & (fnz < -0.3) & (np.abs(fnx) > 0.4) & (fny > -0.3)
+    fa = fa | (bz & (FI_ >= 0) & FA[np.maximum(FI_, 0)])
     fj = fj | fa
     gj = gj & ~fj; lj = lj & ~fj; rj = rj & ~fj; tofl &= ~fj
     rgb[fj] = np.array([1.0, 0.76, 0.32]) * 1.0
@@ -634,6 +639,18 @@ def _belt():
     sh = np.zeros_like(bz); sh[bz] = (du < HWU + 3) & np.isfinite(bk) & (qr < bk + 0.006)
     rgb[sh] = LEA; gA = gA & ~sh; jkeep = jkeep & ~sh; jpart = jpart & ~sh
     print("cuirass under the upper moulding, to leather:", int(sh.sum()), flush=True)
+    # (v9s, « Rendre plus propre cette ligne dorée entre la partie en cuir et la partie rouge »: the lower rim likewise, over
+    # its middle the belt's leather wherever no moulding stands proud of the belt just over it)
+    al = (qy < yl) & (dl > HWL + 4) & (dl < HWL + 16) & ~sun[bz]
+    basel = np.full(kb.max() + 2, np.nan)
+    for k_ in np.unique(kb[al]): basel[k_] = np.median(qr[al & (kb == k_)])
+    bl = basel[kb]
+    sl_ = np.zeros_like(bz); sl_[bz] = (qy < yl) & (dl < HWL + 3) & np.isfinite(bl) & (qr < bl + 0.006) & ~jz
+    sl_[bz] |= (qy < yl) & (dl < HWL + 3) & (qx > 392) & (qx < 519) & (qr > 0.222)  # (the sun's plate: the rim goes under it)
+    sl_[bz] |= (qy < yl - 2) & (dl < HWL + 3) & (qx > 355) & (qx <= 392) & (qr > 0.242)  # (its left edge, standing over the rim)
+    sl_ &= ~sun
+    rgb[sl_] = LEA; gA = gA & ~sl_; jkeep = jkeep & ~sl_; jpart = jpart & ~sl_
+    print("belt under the lower moulding, to leather:", int(sl_.sum()), flush=True)
     print("flaps meeting the belt redrawn:", int(J.sum()), "texels, rims", int(gj.sum()), "fold", int(fj.sum()), flush=True)
     print("under the lower rim: to the flaps' leather", int(tofl.sum()), "to the skirt's red", int(skirt_fix.sum()), flush=True)
     print("belt redrawn: between its rims", int(btw.sum()), "fringe", int(fu.sum()), "sun", int(sun.sum()), "texels", flush=True)
