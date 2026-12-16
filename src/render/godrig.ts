@@ -230,6 +230,12 @@ export interface RigSpec {
    * down to the ground (the user, 11/12: « la robe reste trop droite lorsque Thor se penche pour frapper »).
    */
   skirt?: boolean;
+  /** The robe's share of each shin eased over a band this far above and below the knee (default 0.1), not creased there. */
+  flow?: number;
+  /** How much of the shins' share the robe gives up (0 to 1): its folds run straight from the hips to the hem as the
+   * knees bend, the whole skirt swung as one (Athéna, 16/12: « plus de fluidité dans le mouvement de la jupe … des
+   * distorsions un peu étranges en milieu de jupe »). */
+  flowCut?: number;
   /**
    * A body of loose stones (the Golem D3, the user 06/12: "pierres taillées" that roll as it walks): each stone, its
    * vertices marked by the model (`_stone`, its number from 1, tools/blender/dieux/golem_d3.py), bound whole to a
@@ -299,7 +305,7 @@ export const RIGS: Record<string, RigSpec> = {
   athena: { kind: 'walk', hip: 1.3, top: 3.588, blend: 0.45, swing: 0.3, arms: [0.35, 2.68, 3.1], armSwing: 0.25, freeSwing: 0.6, props: { lance: 1, bouclier: 0 },
     grip: [-0.688, 2.048, 0.355], grasp: [-0.506, 2.241, 0], upright: true, swingBack: 0.4, elbowSwing: 0.25, flexGrasp: true,
     fore: { arm: 0, elbow: [0.465, 2.293, -0.052], hand: [0.663, 2.027, 0.3] }, hands: [[1, -0.688, 2.048, 0.355, 0.15], [0, 0.663, 2.027, 0.3, 0.15]],
-    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, armLow: 2.2, armR: 0.16 },
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, armLow: 2.2, armR: 0.16, settle: 10, flow: 0.4, flowCut: 0.7 },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -659,8 +665,10 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[b] += (m - w[b]) * f;
       }
       // The leg's weight below the knee goes to its shin, eased over a band round it.
+      // The robe (RigSpec.flow) over a wider band: its middle curves where the knee bends, not creased across.
+      const band = 0.1 + ((spec.flow ?? 0.1) - 0.1) * robe;
       shins.forEach((sh, i) => {
-        const f = 1 - smooth(spec.knee! - 0.1, spec.knee! + 0.1, p.y);
+        const f = (1 - smooth(spec.knee! - band, spec.knee! + band, p.y)) * (1 - (spec.flowCut ?? 0) * robe);
         const l = index(legs[i]);
         w[index(sh)] += w[l] * f;
         w[l] *= 1 - f;
