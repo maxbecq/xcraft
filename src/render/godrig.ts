@@ -70,8 +70,9 @@ export interface RigSpec {
   head?: [number, number, number];
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
-  /** Up to this height the robe's hem is shared alike by both legs: its printed band (Athéna's Greek key, 16/12: « les
-   * motifs en clef en bas de jupe se distendent trop ») no longer stretched from one leg to the other. */
+  /** How much of the legs' split the robe (`_robe`) evens out at the ground, easing from none at the hips: the whole
+   * robe stretched less between the legs, its hem with it (Athéna, 16/12: « les motifs en clef en bas de jupe se
+   * distendent trop », then « pas seulement l'ourlet … toute la robe »). */
   hem?: number;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
   depth?: number;
@@ -215,6 +216,13 @@ export interface RigSpec {
    * (Thor, the user, 06/12: « une cape qui flotte »).
    */
   flutter?: boolean;
+  /** The cape's sway and wave (flutter) this many times the common one: a supple cloth (Athéna, 16/12: « rendre la
+   * cape un peu moins rigide »). */
+  capeSway?: number;
+  /** The forearms' whole bindings (`grasp` elbow to fist, default 0.3; `fore` elbow to hand, default 0.17) this far round
+   * their line: with `armLow` under the elbows, the armour at the hip beside the fist stays on the body (Athéna, 16/12:
+   * « son armure est attachée à l'avant-bras et se distord »). */
+  armR?: number;
   /**
    * The robe's middle panels, before and behind, between the legs (`_robe`, below the hips): each on two bones, at the
    * hips and at the knees. Walking they go as the legs between them did (half each); as Thor kneels to strike
@@ -291,7 +299,7 @@ export const RIGS: Record<string, RigSpec> = {
   athena: { kind: 'walk', hip: 1.3, top: 3.588, blend: 0.45, swing: 0.3, arms: [0.35, 2.68, 3.1], armSwing: 0.25, freeSwing: 0.6, props: { lance: 1, bouclier: 0 },
     grip: [-0.688, 2.048, 0.355], grasp: [-0.506, 2.241, 0], upright: true, swingBack: 0.4, elbowSwing: 0.25, flexGrasp: true,
     fore: { arm: 0, elbow: [0.465, 2.293, -0.052], hand: [0.663, 2.027, 0.3] }, hands: [[1, -0.688, 2.048, 0.355, 0.15], [0, 0.663, 2.027, 0.3, 0.15]],
-    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.5 },
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, armLow: 2.2, armR: 0.16 },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -642,6 +650,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
           if (u > 0) w[index(capes[j + 1])] += f * u;
         }
       }
+      // RigSpec.hem: the robe's share of each leg evened out towards the ground, more the lower.
+      if (spec.hem && robe > 0 && legs.length === 2) {
+        const f = robe * spec.hem * smooth(spec.hip, 0, p.y);
+        const [a, b] = [index(legs[0]), index(legs[1])];
+        const m = (w[a] + w[b]) / 2;
+        w[a] += (m - w[a]) * f;
+        w[b] += (m - w[b]) * f;
+      }
       // The leg's weight below the knee goes to its shin, eased over a band round it.
       shins.forEach((sh, i) => {
         const f = 1 - smooth(spec.knee! - 0.1, spec.knee! + 0.1, p.y);
@@ -691,8 +707,10 @@ export function procRig(scene: Group, spec: RigSpec): void {
       }
       // The reaching arm whole, shoulder to elbow to hand (its cut at |x| > arms[0] leaves the inner side behind).
       if (fore && shoulder && elbow) {
-        const d = Math.min(toSegment(p, shoulder, elbow), toSegment(p, elbow, q.set(...spec.fore!.hand)));
-        const f = (1 - smooth(0.17, 0.24, d)) * (1 - Math.max(c, robe)); // nor the cape behind the arm: dragged as he struck (the user, 08/12)
+        // its forearm narrower with RigSpec.armR (the armour at her hip beside it, Athéna 16/12)
+        const fr = spec.armR ?? 0.17;
+        const near = Math.max(1 - smooth(0.17, 0.24, toSegment(p, shoulder, elbow)), 1 - smooth(fr, fr + 0.07, toSegment(p, elbow, q.set(...spec.fore!.hand))));
+        const f = near * (1 - Math.max(c, robe)); // nor the cape behind the arm: dragged as he struck (the user, 08/12)
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(arms[spec.fore!.arm])] += f;
@@ -715,7 +733,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       });
       // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
       if (grasp && graspAt && graspTo && graspCut && c < 0.5 && robe < 0.5) {
-        const f = (1 - smooth(0.3, 0.38, toSegment(p, graspAt, graspTo))) * smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut!));
+        const f = (1 - smooth(spec.armR ?? 0.3, (spec.armR ?? 0.3) + 0.08, toSegment(p, graspAt, graspTo))) * smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut!));
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(grasp)] += f;
@@ -1054,9 +1072,7 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   // Below the hips: the legs (or the trailing hem); above: the hips, then the chest.
   const leg = spec.kind === 'fly' ? 0 : (1 - smooth(hip * 0.75, hip * 1.05, p.y)) * (spec.depth ? 1 - smooth(spec.depth, spec.depth * 1.5, Math.abs(p.z)) : 1);
   if (leg > 0) {
-    // RigSpec.hem: low on the robe, both legs alike, so its band does not spread where the legs part
-    const s0 = smooth(-b.blend, b.blend, p.x);
-    const s = spec.hem ? s0 + (0.5 - s0) * (1 - smooth(spec.hem * 0.5, spec.hem, p.y)) : s0;
+    const s = smooth(-b.blend, b.blend, p.x);
     if (spec.kind === 'walk') {
       w[b.index(b.legs[0])] = leg * s;
       w[b.index(b.legs[1])] = leg * (1 - s);
@@ -1260,15 +1276,16 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const k = r.walk;
   const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
-    const step = Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k;
-    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k);
+    const sway = r.spec.capeSway ?? 1;
+    const step = Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k * sway;
+    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k) * sway;
     const lift = [0.07, 0.04, -0.05][i] ?? 0;
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
     const want = (i ? 0 : 0.03) + lift * k + step + wave + fight * f + droop;
     c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4));
-    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k);
+    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k) * sway;
   });
 }
 
