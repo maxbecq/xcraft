@@ -605,7 +605,12 @@ void main() {
   // the heart: vivid violet, a real rise of light in its middle (Thresh's cyan heart), brighter where a surge runs
   float hm = mist(L, 0.75, y, 0.5);
   float heart = exp(-y * y * 6.0) * smoothstep(0.1, 0.8, hm) * ends * comet * (0.75 + 0.6 * surge);
+#ifdef GREEN
+  // (Osiris's blow, the user 16/12: his fluorescent green, its heart white-hot)
+  vec3 c = vec3(0.2, 1.0, 0.6) * heart * 0.8 + vec3(0.9, 1.0, 0.95) * pow(heart, 3.0) * 0.9;
+#else
   vec3 c = vec3(0.55, 0.18, 1.0) * heart * 0.8 + vec3(0.95, 0.8, 1.0) * pow(heart, 3.0) * 0.75;
+#endif
   gl_FragColor = vec4(c * uK, 1.0);
 #else
   float e = erode(L, 0.45, y);
@@ -620,7 +625,11 @@ void main() {
   float edge = edgeM * smoothstep(th, th + 0.2, e) * soft;
   float rim = (smoothstep(th, th + 0.05, e) - smoothstep(th + 0.05, th + 0.12, e)) * soft * edgeM;
   // deep, saturated violets that stand out on pale sand (the v6 came out milky pink on it), one hue throughout
+#ifdef GREEN
+  vec3 deep = vec3(0.02, 0.36, 0.22), violet = vec3(0.1, 0.72, 0.45), bright = vec3(0.6, 1.0, 0.8);
+#else
   vec3 deep = vec3(0.24, 0.04, 0.55), violet = vec3(0.46, 0.12, 0.88), bright = vec3(0.72, 0.42, 1.0);
+#endif
   vec3 c = mix(deep, violet, body);
   c = mix(c, bright, clamp(rim * 1.4 + 0.4 * surge * body, 0.0, 1.0) * 0.55);
   // a wide, faint haze of deep violet round it all, slow (the halo that makes it stand out on the sand)
@@ -633,7 +642,7 @@ void main() {
 #endif
 }`;
 
-type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean };
+type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean; fade: number };
 
 /**
  * Tethers: a stream of glowing mist from one body to another (Frigg's Soumission, the user 09/12 after a LoL hook, held
@@ -660,8 +669,8 @@ export class Tethers {
     return t;
   }
 
-  /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to). */
-  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number): void {
+  /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to over `fade` s); `green`: Osiris's green in place of Frigg's violet. */
+  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number, green = false, fade = 0.4): void {
     let t = this.keyed.get(key);
     if (!t) {
       const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) }, uMist: { value: this.painted('fx-brume-bande.png') }, uErode: { value: this.painted('fx-brume-erosion.png') } };
@@ -671,7 +680,7 @@ export class Tethers {
           new ShaderMaterial({
             vertexShader: TETHER_VERT,
             fragmentShader: TETHER_FRAG,
-            defines: core ? { CORE: '' } : {},
+            defines: { ...(core ? { CORE: '' } : {}), ...(green ? { GREEN: '' } : {}) },
             uniforms: u,
             transparent: true,
             blending: core ? AdditiveBlending : NormalBlending,
@@ -686,7 +695,7 @@ export class Tethers {
         this.scene.add(mesh);
         return mesh;
       });
-      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true }));
+      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true, fade }));
     }
     // its ends set as soon as asked for: drawn before, it would stand from the world's origin (a stray upright stroke)
     (t.u.uA.value as Vector3).copy(from);
@@ -698,7 +707,7 @@ export class Tethers {
   step(dt: number): void {
     for (const [key, t] of this.keyed) {
       const want = t.seen ? t.alpha : 0;
-      t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / 0.4);
+      t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / t.fade);
       t.age += dt;
       if (!t.seen && t.k <= 0) {
         for (const m of t.meshes) {
@@ -747,31 +756,6 @@ void main() {
 }`;
 
 /**
- * The Laser lourd's v3 sheet (13/12, not kept for it), drawn for Osiris's blow: a narrow sheet of pale green light from
- * his fists to his foe, opening from its middle, seen where it cuts the painted smoke; its two sides a white-hot core in
- * a green halo while they open; it fades from his fists out to its far rim.
- */
-const SHEET_FRAG = /* glsl */ `uniform float uT; uniform sampler2D uSmoke; varying vec2 vPolar; varying vec3 vW;
-void main() {
-  float r = vPolar.x, s = abs(vPolar.y);
-  float sw = clamp(uT / 0.22, 0.0, 1.0);
-  if (s > sw + 0.08) discard;
-  float smoke = max(texture2D(uSmoke, vW.xz * 0.5 + vec2(0.0, uT * 0.2)).r, 0.8 * texture2D(uSmoke, vW.zy * 0.7 + vec2(0.37 + uT * 0.15, 0.61)).r);
-  float front = mix(-0.2, 1.05, smoothstep(0.3, 0.55, uT));
-  float body = smoothstep(front, front + 0.2, r) * smoothstep(0.0, 0.08, r);
-  float sheet = (0.2 + 1.2 * smoke) * body * step(s, sw);
-  float d = s - sw;
-  float turning = 1.0 - smoothstep(0.3, 0.55, uT);
-  float core = (1.0 - smoothstep(0.0, 0.05, abs(d))) * turning * body;
-  float halo = exp(-d * d / 0.02) * 0.55 * turning * body;
-  float rim = smoothstep(0.93, 0.96, r) * (1.0 - smoothstep(0.99, 1.0, r)) * (1.0 - smoothstep(0.45, 0.6, uT)) * step(s, sw);
-  vec3 col = mix(vec3(0.1, 0.75, 0.5), vec3(0.65, 1.0, 0.85), smoke) * sheet * 0.9 + vec3(0.4, 1.0, 0.75) * halo + vec3(0.92, 1.0, 0.96) * (core + rim);
-  float a = clamp(sheet * 0.35 + halo * 0.3 + (core + rim) * 0.8, 0.0, 0.9);
-  if (a < 0.01) discard;
-  gl_FragColor = vec4(col, a);
-}`;
-
-/**
  * The Laser lourd's sweep, the user's track B « Lame en éventail » (13/12: « la piste B est la plus cohérente avec le
  * nom du sort »): the shot splits into two thin bright blades pivoting out from it, each its 35°, from the gun's muzzle
  * (the user 13/12: « L'éventail doit provenir du laser initial… l'éventail doit provenir de l'arme et pas du pied de
@@ -797,8 +781,8 @@ export class Fans {
 
   constructor(private readonly scene: Scene) {}
 
-  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes; `sheet`: drawn as Osiris's sheet (SHEET_FRAG). */
-  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void, sheet = false): void {
+  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes. */
+  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void): void {
     const RS = 14, AS = 20;
     const pos: number[] = [], polar: number[] = [], index: number[] = [];
     const a0 = -left, a1 = right;
@@ -821,7 +805,7 @@ export class Fans {
     geo.setAttribute('aPolar', new Float32BufferAttribute(polar, 2));
     geo.setIndex(index);
     const t = { value: 0 };
-    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: sheet ? SHEET_FRAG : FAN_FRAG, uniforms: { uT: t, uSmoke: { value: Fans.smoke() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
+    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t, uSmoke: { value: Fans.smoke() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
     mesh.frustumCulled = false;
     mesh.renderOrder = 3;
     mesh.userData.noPick = true;

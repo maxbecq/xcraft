@@ -237,11 +237,8 @@ const REPAIR_HOLD = 1.15;
 const SLIT_TINT = [0x1a5cff, 0x5a9cff, 0xd0e4ff];
 const UP = new Vector3(0, 1, 0);
 /** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
-/** Osiris's green smoke, and its brighter, faintly fluorescent wisps (his blow's jet, his Aura putride's cloud). */
-const OSIRIS_SMOKE = 0x3fd69a;
+/** Osiris's fluorescent green (his blow's beam, his Aura putride's cloud). */
 const OSIRIS_GLOW = 0x9affc8;
-/** Osiris's blow, which of two looks (osirisJet): the user chooses (16/12). */
-const OSIRIS_JET: 'runes' | 'nappe' = 'runes';
 const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
 /** Human blows at arm's length with their own matter where they land (Effects.matterBlow). */
 const HUMAN_BLOWS = new Set(['serf', 'cadavre', 'legionnaire', 'allosaure', 'ankylosaure']);
@@ -3529,70 +3526,29 @@ export class Effects {
   /**
    * Osiris's blow (the user 16/12: « une animation, comme un jet de fumée [très] concentré venant des accessoires et se
    * dirigeant vers la cible »; on v3: « Il faut que le jet de vapeur ressemble davantage au laser lourd qu'on a pas
-   * retenu pour les Z »; on v4: « C'était la piste à Thresh réservée exclue »). Two of the Laser lourd's tracks not kept
-   * for it, in his green, for the user to choose (OSIRIS_JET): 'runes', track C « Arc runique », a ray whose dark core
-   * is sheathed by two bright lines, signs of light running along it to his foe, a ring of signs lit under his foe;
-   * 'nappe', its v3 (13/12), a narrow sheet of light from his fists to his foe cutting smoke, its sides white-hot while
-   * it opens. Both start where his fists are as he thrusts them (his clip's blow, render/units.ts CLIP_IMPACT); where it
+   * retenu pour les Z »; on v4: « C'était la piste à Thresh réservée exclue »): the Laser lourd's track A « Faisceau
+   * Thresh », kept aside 13/12 for a future spell, this one. A stream of painted mist drawn out to a point, streaming
+   * fast to his foe, a white-hot heart in it and a haze round it (the way Frigg's Soumission is drawn, godfx Tethers), in
+   * his green, from his fists as he thrusts them (his clip's blow, render/units.ts CLIP_IMPACT), following them while it
+   * holds; under his foe a ring, its rim thin and sharp, its inside darkened, bands of light turning in it; where it
    * lands, his sand bursts and short green crackles leap off his foe.
    */
   private osirisJet(id: number, from0: Vector3, to: Vector3): void {
-    const FLIGHT = 0.1; // (s) the ray's head from his fists to his foe
-    const fists = () => {
-      const l = this.bone(id, 'LeftHand');
-      const r = this.bone(id, 'RightHand');
-      return l && r ? l.add(r).multiplyScalar(0.5) : from0.clone();
-    };
-    if (OSIRIS_JET === 'nappe') {
-      const at = fists();
-      const line = to.clone().sub(at);
-      // it opens across the view, whatever the angle it is seen from
-      const view = this.eye ? this.eye.position.clone().sub(at) : new Vector3(0, 1, 0);
-      const side = line.clone().cross(view).normalize().multiplyScalar(0.55);
-      this.streaks.spawn(OSIRIS_GLOW, at, to, 0, 0.14, 0, 0.16, 0.7);
-      this.streaks.spawn(0xffffff, at, to, 0, 0.12, 0, 0.045, 1);
-      this.later.push({ t: 0.05, fn: () => this.fans.spawn(at, (a) => to.clone().addScaledVector(side, a), 1, 1, 1, undefined, true) });
-      // the smoke it cuts, lit pale: a few slow puffs of matter in it, not glows
-      for (let i = 0; i < 8; i++) {
-        const p = at.clone().lerp(to, 0.25 + Math.random() * 0.75).addScaledVector(side, (Math.random() - 0.5) * 1.2);
-        this.later.push({ t: 0.05 + 0.15 * Math.random(), fn: () => this.spawn(this.tex.smoke, 0xa8e8c8, p, rnd(0.15).setY(0.25), 1.1 + Math.random() * 0.5, 0.3, 0.9, 0.18, 0, false) });
-      }
-    } else {
-      const POUR = 0.4; // (s) how long it holds
-      const STEP = 0.03;
-      const BEAM = 0.07; // (s) each stroke lingers, overlapping the next: never a frame without it
-      const waves = Math.ceil(POUR / STEP);
-      for (let w = 0; w < waves; w++)
-        this.later.push({
-          t: w * STEP,
-          fn: () => {
-            const at = fists();
-            const line = to.clone().sub(at);
-            const len = line.length();
-            const dir = line.clone().divideScalar(len);
-            // its two lines apart across the view, whatever the angle it is seen from
-            const view = this.eye ? this.eye.position.clone().sub(at) : new Vector3(0, 1, 0);
-            const off = dir.clone().cross(view).normalize().multiplyScalar(0.085);
-            const reach = Math.min(1, (w * STEP) / FLIGHT);
-            const head = at.clone().addScaledVector(line, reach);
-            const k = w < waves - 4 ? 1 : (waves - w) / 4; // thinning out at its end
-            this.streaks.spawn(OSIRIS_SMOKE, at, head, 0, BEAM, 0, 0.5 * k, 0.45);
-            this.streaks.spawn(0x1fae6a, at, head, 0, BEAM, 0, 0.2 * k, 0.6);
-            for (const sgn of [1, -1]) this.streaks.spawn(0x5effb4, at.clone().addScaledVector(off, sgn), head.clone().addScaledVector(off, sgn), 0, BEAM, 0, 0.045 * k, 1);
-            // its signs: small chevrons of light between the lines, each its own way round, running out to his foe
-            for (let i = 0; i < 8; i++) {
-              const u = ((i / 8 + w * STEP * 1.6) % 1) * reach;
-              const c = at.clone().addScaledVector(line, u);
-              const flip = i % 2 ? 1 : -1;
-              const tip = c.clone().addScaledVector(dir, 0.04 * flip);
-              for (const sgn of [1, -1]) this.streaks.spawn(0xe8fff4, c.clone().addScaledVector(dir, -0.03 * flip).addScaledVector(off, 0.55 * sgn), tip, 0, BEAM, 0, 0.03 * k, 1);
-            }
-          },
-        });
-      this.later.push({ t: FLIGHT, fn: () => this.groundFx.burst('hiero', to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06), 2, OSIRIS_GLOW, POUR + 0.5) });
-    }
+    const HOLD = 0.45; // (s) how long it holds, then it fades out within a tenth of a second
+    const STEP = 1 / 90; // (s) asked for each frame while it holds (Tethers.put)
+    const key = `osiris${id}`;
+    for (let t = 0; t < HOLD; t += STEP)
+      this.later.push({
+        t,
+        fn: () => {
+          const l = this.bone(id, 'LeftHand');
+          const r = this.bone(id, 'RightHand');
+          this.tethers.put(key, l && r ? l.add(r).multiplyScalar(0.5) : from0, to, OSIRIS_GLOW, 0.95, 1, true, 0.08);
+        },
+      });
+    this.later.push({ t: 0.18, fn: () => this.groundFx.burst('bind', to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06), 2.2, OSIRIS_GLOW, HOLD + 0.35, 0.9) });
     this.later.push({
-      t: FLIGHT,
+      t: 0.2,
       fn: () => {
         this.matterBlow('osiris', from0, to);
         for (let i = 0; i < 4; i++) {
@@ -3602,6 +3558,7 @@ export class Effects {
       },
     });
   }
+
 
 
   /**
