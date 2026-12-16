@@ -3,8 +3,9 @@ packed Meshy rig (tools/meshy/osirisv10rigpack.py's output) as an 'attack' clip,
 packed model by tools/meshy/glbaddanim.py (his idle and validated walk untouched). Arms crossed as modelled, crook and flail in his fists: the crossed fists raised before his chest, his chest drawn
 back and turned (wind-up), then thrust forward at his foe, his chest over them (the blow), held, then back to rest.
 One loop covers the sim's whole cooldown (units.ts CLIP_IMPACT: the blow lands at IMPACT of it).
-Usage: blender -b --factory-startup --python osirisattaque.py -- packed.glb attack.glb [render_dir]
-then: python3 tools/meshy/glbaddanim.py packed.glb attack.glb out.glb && cp out.glb public/models/osiris-meshy.glb && SIZE=2048 bash tools/meshy/compress.sh public/models/osiris-meshy.glb"""
+Usage: python3 tools/meshy/osirismains.py packed.glb packed-hands.glb (his fists, crook and flail bound to his hands)
+then: blender -b --factory-startup --python osirisattaque.py -- packed-hands.glb attack.glb [render_dir]
+then: python3 tools/meshy/glbaddanim.py packed-hands.glb attack.glb out.glb && cp out.glb public/models/osiris-meshy.glb && SIZE=2048 bash tools/meshy/compress.sh public/models/osiris-meshy.glb"""
 import bpy, sys, math, os
 from mathutils import Matrix, Quaternion, Vector
 a = sys.argv[sys.argv.index('--') + 1:]
