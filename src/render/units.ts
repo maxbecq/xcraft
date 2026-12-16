@@ -900,7 +900,8 @@ export class EntityRenderer {
     if (turret && Array.isArray(turret.userData.tip)) return turret.localToWorld(new Vector3().fromArray(turret.userData.tip as number[]));
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
     const tip = v && STAFF_TIPS[v.type];
-    if (tip) return v.model.localToWorld(new Vector3(...tip));
+    // its head where the strike last followed it (rigStrike: Hadès's bident, which moves as he thrusts it), else at rest
+    if (tip) return (v.model.userData.tip as Vector3 | undefined)?.clone() ?? v.model.localToWorld(new Vector3(...tip));
     // The Ankylosaure's catapult: its cup (tools/meshy/ankylocatapulte.py).
     const cup = v?.model.getObjectByName('catapulte_cuiller');
     if (cup) return cup.getWorldPosition(new Vector3());
@@ -4901,7 +4902,8 @@ export class EntityRenderer {
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
     ud.striking = k !== 0;
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    const tipBone = s.tipOnHaft ? (r.haft ?? r.arms[s.arms[0]]) : r.arms[s.arms[0]];
+    if (s.tip) this.followTip(v, tipBone, s.tip);
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
@@ -4926,7 +4928,7 @@ export class EntityRenderer {
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.tip) this.followTip(v, tipBone, s.tip);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
   }
@@ -6602,7 +6604,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; tipOnHaft?: boolean }
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
@@ -6619,6 +6621,11 @@ const STRIKES: Record<string, Strike> = {
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
   odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
+  // Hadès of 16/12 (the user: « Faire l'animation d'attaque »): the bident raised before him, all but upright, then
+  // pushed out at the foe, its prongs a little towards it, as his bolt of darkness leaves them (`tip`, followed on the
+  // haft the bident is bound to: tipOnHaft); tilted further, its foot went back through his robe and cape. The chest
+  // upright, only a little behind the push.
+  hades: { arms: [1], up: -0.6, down: -0.95, lean: 0.12, twist: 0.3, aim: 0.2, sweep: 0.35, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },

@@ -116,6 +116,11 @@ export interface RigSpec {
    * hanging from the shoulders: the back foot went through it
    * (Hadès, the user 16/12: « les pied transpercent la cape par l'arrière »). */
   capeOff?: number;
+  /** Walking, the cape's sway runs down it as a slow wave, wider towards the hem, each joint eased more softly: the cape
+   * flows rather than flaps (Hadès, the user 16/12: « fluidifier le mouvement de la cape dans la marche »). */
+  capeFlow?: boolean;
+  /** The head (`head`'s bone) held raised this much (rad) (Hadès, the user 16/12: « Relever légèrement la tête »). */
+  headUp?: number;
   /** The arms are props of their own (tools/meshy/armsplit.py): none of the body goes with them, or its flank, where
    * the arm was cut off, stretched after the swinging arm (the Immortel, 04/12). */
   bare?: boolean;
@@ -307,9 +312,12 @@ export const RIGS: Record<string, RigSpec> = {
   // foot that rolls, heel to toes (RigSpec.foot: his boot's ankle, heel and toe). Then (16/12: « Pas de balancement du
   // torse. Le pied doit attaquer la marche par le talon. », « les pied transpercent la cape par l'arrière ») no turn on
   // the planted foot (pivot) nor roll (steady), the toes well up as the heel lands (strike 0.5) and less heel lifted
-  // behind (push 0.3), the cape held back off the heels (capeOff).
+  // behind (push 0.3), the cape held back off the heels (capeOff). Then (16/12: « Eviter le petit tremblement à chaque
+  // pas. Relever légèrement la tête. », « fluidifier le mouvement de la cape ») the hips' height eased (settle: the
+  // ankle's rise at each heel strike jolted them), the hood raised on a bone of its own (head, headUp), the cape flowing.
   hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 0.8, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
     foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.2,
+    settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
     hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -1287,6 +1295,7 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
 export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
   pose(r, x, z, dt, t, moving, turn, fighting);
   if (r.capes?.length) flutter(r, dt, t, fighting);
+  if (r.neck && r.spec.headUp) r.neck.rotation.x = -r.spec.headUp;
   // the robe's middle panels as the legs between them (RigSpec.skirt); units.ts hammer poses them as he kneels
   if (r.skirt?.length === 4) {
     const between = (r.legs[0].rotation.x + r.legs[1].rotation.x) / 2;
@@ -1307,14 +1316,15 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const k = r.walk;
   const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
-    const step = Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k;
+    const flow = !!r.spec.capeFlow;
+    const step = flow ? Math.sin(r.phase * 2 - i * 1.3) * (0.02 + i * 0.015) * k : Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k;
     const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k);
     const lift = [0.07, 0.04, -0.05][i] ?? 0;
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
     const want = (i ? 0 : 0.03) + (i === 1 ? (r.spec.capeOff ?? 0) * k : 0) + lift * k + step + wave + fight * f + droop;
-    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4));
+    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (flow ? 2.6 - i * 0.6 : 5 - i * 1.4));
     c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k);
   });
 }
