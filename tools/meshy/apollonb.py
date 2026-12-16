@@ -581,6 +581,9 @@ def _belt():
         u_, inv_ = np.unique(kb[fc], return_inverse=True); mx_r = np.full(len(u_), -1.0); np.maximum.at(mx_r, inv_, rq[fc])
         rmx[fc] = mx_r[inv_]
     deep = jz & (rq < rmx - 0.012)
+    # (v9v, « la couture dorée entre la partie rouge et la partie cuir n'est pas très claire »: that test, texel by texel,
+    # bit small red teeth into the rim along the flap's edge; only broad stretches of it kept)
+    dF = np.zeros(bz.shape, np.float32); dF[bz] = deep; deep = jz & (box(dF, 5)[bz] > 0.7)
     inj0 = inj.copy(); inj &= ~deep
     hwj = np.where(inj, 4.0, 7.5)
     AA = 3.0  # (its edges soft over half a texel or so: the atlas is coarse there, a hard edge read as steps)
@@ -663,6 +666,27 @@ def _belt():
     cg = zf & fg[np.maximum(FI_, 0)] & ~rim_g & ~sun
     rgb[cg] = np.array([1.0, 0.76, 0.32]); gA = gA | cg; jkeep = jkeep | cg; jpart = jpart & ~cg
     print("cerclage's faces made whole gold:", int(fg.sum()), "faces,", int(cg.sum()), "texels", flush=True)
+    # (v9v, « une petite tache marron et une petite tache ... qui déborde », in the corner between the cerclage and the red
+    # skirt by his side: the skirt's faces deep within that corner, turned to his side, Meshy's brown and a pale fleck on
+    # them, the skirt's red)
+    dk = bz & (np.hypot(X, Y) < 0.2) & ~((fj | cg) & (FN_[np.maximum(FI_, 0)][..., 2] < -0.4)) & (my_ > np.interp(mx_, LWR[:, 0], LWR[:, 1])) & (my_ < np.interp(mx_, LWR[:, 0], LWR[:, 1]) + 40) \
+        & (((mx_ > 470) & (mx_ < 500)) | ((mx_ > 374) & (mx_ < 404))) & ~sun
+    # (the rim's underside, turned down, kept gold)
+    rgb[dk] = np.array([0.5, 0.12, 0.08]); gA = gA & ~dk; jkeep = jkeep | dk; jpart = jpart & ~dk; skirt_fix = skirt_fix & ~dk  # (kept from the velvet: its sheen, on faces turned to his side, made the pale fleck)
+    # (« quelques petites taches marrons sur le rebord du cerclage », « la couture dorée ... n'est pas très claire »: the
+    # texels just past each face's own, read when the map is sampled at its edges, kept Meshy's paint where the faces were
+    # repainted whole: there each takes its neighbours' new colour)
+    own = used & (FI_ >= 0); mg = bz & used & ~own; acc = own.copy()
+    for _ in range(3):
+        r_ = mg & ~acc & (box(acc, 1) > 0)
+        if not r_.any(): break
+        for c_ in range(3): rgb[..., c_][r_] = (box(rgb[..., c_] * acc, 1) / np.maximum(box(acc, 1), 1e-6))[r_]
+        acc |= r_
+    # (and their place in what follows with them: the skirt's velvet, painted after, took them back to red)
+    mgd = mg & acc
+    kf = box(jkeep & own, 3) / np.maximum(box(own, 3), 1e-6); gf = box(gA & own, 3) / np.maximum(box(own, 3), 1e-6)
+    jkeep = jkeep | (mgd & (kf > 0.5)); gA = gA | (mgd & (gf > 0.5)); jpart = jpart & ~(mgd & (kf > 0.5))
+    print("corner's deep faces to red:", int(dk.sum()), "texels; faces' margins recoloured:", int((mg & acc).sum()), flush=True)
     print("belt under the lower moulding, to leather:", int(sl_.sum()), flush=True)
     print("flaps meeting the belt redrawn:", int(J.sum()), "texels, rims", int(gj.sum()), "fold", int(fj.sum()), flush=True)
     print("under the lower rim: to the flaps' leather", int(tofl.sum()), "to the skirt's red", int(skirt_fix.sum()), flush=True)
