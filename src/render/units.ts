@@ -6618,6 +6618,10 @@ const STRIKES: Record<string, Strike> = {
   // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
   // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
   odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
+  // Frigg of 16/12 (godrig.ts RIGS.frigg; the user: « Passer aux animations d'attaque »): her staff, whole on arm 1,
+  // lifted before her as the cast nears, its crystal high, then thrust out at her foe as the frost bolt leaves it
+  // (`tip`, the crystal's middle, the model's), the chest upright, barely leaning or turning (her walk's calm).
+  frigg: { arms: [1], up: -1.2, down: -0.55, lean: 0.12, twist: 0.2, sweep: 0.3, aim: 0.45, tip: [-0.437, 3.389, 0.208] },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
