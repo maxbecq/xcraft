@@ -248,8 +248,10 @@ export const RIGS: Record<string, RigSpec> = {
   // the forearm level and forward from the elbow at (-0.628, 2.09, -0.107); his left arm hanging, bent at the elbow
   // (fore), its hand by his thigh. Skirt hem at 1.45, knees at 1.0; his cloth cape on its chain (flutter). His head on a
   // bone of its own (his eyes on his foe as he draws: units.ts drawBow). Arms and elbows swinging with the walk (the user
-  // 16/12: « Animer les épaules et les coudes pour accompagner la marche »).
-  apollon: { kind: 'walk', hip: 1.45, top: 3.5, blend: 0.25, swing: 0.3, arms: [0.39, 2.72, 2.95], armZ: -0.12, armBack: -0.3, armSwing: 0.2, freeSwing: 0.45, gait: OSIRIS_GAIT,
+  // 16/12: « Animer les épaules et les coudes pour accompagner la marche »), his left one more (« plus de mouvement du
+  // bras gauche »). No arm weight below 1.95 (armLow; his left forearm by `fore`, his fist by `hands`): the skirt's side
+  // flaps there, past |x| 0.39, went with the bow arm (the user: « Une texture de la jupe est attachée à l'arc »).
+  apollon: { kind: 'walk', hip: 1.45, top: 3.5, blend: 0.25, swing: 0.3, arms: [0.39, 2.72, 2.95], armZ: -0.12, armBack: -0.3, armSwing: 0.2, freeSwing: 0.7, gait: OSIRIS_GAIT, armLow: 1.95,
     props: { arc: 1 }, grip: [-0.613, 2.058, 0.239], grasp: [-0.628, 2.09, -0.107], hands: [[1, -0.62, 2.05, 0.2, 0.2]],
     fore: { arm: 0, elbow: [0.51, 2.16, -0.15], hand: [0.69, 1.58, 0] }, elbowSwing: 0.25, bowTurn: Math.PI / 2,
     head: [2.97, -0.07, 0.25], grounded: true, plant: true, reach: 0.6, knee: 1.0, heavy: true, flutter: true, cloth: 2.2, skirt: true, ring: true },
@@ -1355,12 +1357,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     const pass = Math.abs(Math.cos(ph));
     const bob = (heavy ? Math.pow(pass, 0.5) - 0.7 : pass - 0.6) * s.hip * (heavy ? 0.09 : 0.07) * k;
     lift(hips, r.rest[0], bob + breathe * s.hip * 0.008 * (1 - k));
-    // A sampled gait's chest sways a third as much (Apollon, the user 16/12: « Moins balancer le torse »).
+    // A sampled gait's chest sways a third as much (Apollon, the user 16/12: « Moins balancer le torse »), but turns with
+    // the step near as much as before (then: « un peu trop raide. Un peu plus de rotation du torse »).
     const calm = s.gait ? 0.35 : 1;
+    const turn = s.gait ? 0.75 : 1;
     ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k * calm + bank * 0.3 * k);
     ease(hips, 'y', s.plant ? 0 : Math.sin(ph) * 0.08 * k); // a hip twist would drag a planted foot
     ease(hips, 'x', (heavy ? 0.05 : 0.03) * k);
-    ease(torso, 'y', -Math.sin(ph) * 0.14 * k * calm);
+    ease(torso, 'y', -Math.sin(ph) * 0.14 * k * turn);
     ease(torso, 'x', (heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0) + breathe * 0.012 * (1 - k));
     ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k * calm);
     if (s.sway && !s.plant && s.kind === 'walk') {
