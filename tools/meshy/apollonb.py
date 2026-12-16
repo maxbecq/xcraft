@@ -387,6 +387,137 @@ lg = np.maximum(rgb[sr].max(-1, keepdims=True), 0.7)
 rgb[sr] = np.clip(lg * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
 gA = gA | sr
 print("flap rims", int(fr.sum()), "texels, strap rims", int(sr.sum()), "pale to gold", int(pale.sum()), "to leather", int(lpale.sum()), flush=True)
+# The belt drawn anew (the user on v9n, 16/12: « Refaire la ceinture : ses lignes dorées ne sont pas délimitées
+# proprement », « Le motif en étoile et son fond gris ne sont pas non plus bien définis »), as board B has it: its two
+# gold rims clean bands of one width along lines read off Meshy's (on the waist's map), the upper one rising to a peak
+# and the lower one falling to a point over his front, the plate's diamond framed by them; between them the belt's
+# leather of one colour (the plate's grey disc gone: the board's plate is the belt's leather); on the plate the board's
+# sun, a glowing ring about a deep orange disc and sixteen rays (long up, down and to the sides, shorter between), drawn
+# on his front (its height and across) at full sharpness.
+def _belt():
+    global gA, sun, sunw
+    UPR = np.array([(0, 95), (100, 96), (180, 97), (220, 102), (260, 108), (300, 110), (330, 111), (352, 108), (437, 68),
+                    (525, 106), (560, 108), (620, 107), (660, 103), (700, 101), (740, 98), (800, 98), (900, 95)], np.float32)
+    LWR = np.array([(0, 153), (100, 154), (180, 155), (220, 159), (260, 162), (300, 164), (330, 166), (372, 170), (437, 214),
+                    (505, 170), (560, 166), (620, 160), (660, 158), (720, 156), (780, 154), (900, 153)], np.float32)
+    HWU, HWL = 9.0, 10.0  # their half widths on the map (the mouldings Meshy made them on)
+    KX = 0.75  # across the map against down it, in length (his waist's radius about 0.24)
+    bz = used & ~eyes & (np.abs(X) < 0.47) & (Z > 0.55 * TOP) & (Z < 0.72 * TOP) & (np.hypot(X, Y) < 0.4)
+    def pdist(qx, qy, line):  # the distance to a broken line, on the map made even
+        dm = np.full(qx.shape, np.inf, np.float32)
+        for (x0, y0), (x1, y1) in zip(line[:-1], line[1:]):
+            ex, ey = (x1 - x0) * KX, y1 - y0
+            t = np.clip(((qx - x0) * KX * ex + (qy - y0) * ey) / (ex * ex + ey * ey), 0, 1)
+            dm = np.minimum(dm, np.hypot((qx - x0) * KX - t * ex, qy - y0 - t * ey))
+        return dm
+    qx, qy = mx_[bz], my_[bz]
+    du, dl = pdist(qx, qy, UPR), pdist(qx, qy, LWR)
+    yu, yl = np.interp(qx, UPR[:, 0], UPR[:, 1]), np.interp(qx, LWR[:, 0], LWR[:, 1])
+    LEA = np.median(rgb[lea & bz], 0)
+    btw = np.zeros_like(bz); btw[bz] = (qy > yu) & (qy < yl)
+    rgb[btw] = LEA
+    # (the fringe just over the upper rim, on the cuirass: pale or gold specks there taken to its leather)
+    fu = np.zeros_like(bz); fu[bz] = (qy < yu) & (du < HWU + 8)
+    fu &= np.abs(rgb - LEA).max(-1) > 0.12  # (Meshy's red there too: a red stripe showed over the rim)
+    rgb[fu] = LEA
+    # the rims, bevelled: lightest along their middles, a darker line at each edge
+    for dd, hw in ((du, HWU), (dl, HWL)):
+        on = np.zeros_like(bz); on[bz] = dd < hw
+        s_ = np.zeros(bz.shape, np.float32); s_[bz] = np.clip(dd / hw, 0, 1)
+        v_ = (0.8 + 0.2 * (1 - s_ ** 2)) * np.where(s_ > 0.8, 0.82, 1.0)
+        rgb[on] = np.clip(v_[on, None] * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
+        gA = gA | on
+    # the sun, on his front: across and up from its middle, in metres
+    SC = np.array([-0.021, 2.205])
+    inner = np.zeros_like(bz); inner[bz] = (qy > yu) & (qy < yl) & (du > HWU) & (dl > HWL)
+    ps = inner & (N_[..., 1] < -0.2) & (Y < -0.08)
+    sx_, sz_ = X - SC[0], Z - SC[1]
+    rr_ = np.hypot(sx_, sz_); an_ = np.arctan2(sx_, sz_)  # 0 straight up
+    FE = 0.0012  # the edges' softness
+    def cov(d): return np.clip(0.5 - d / FE, 0, 1)  # inside where d < 0
+    R0, R1, R2 = 0.033, 0.047, 0.052  # the disc, the ring's outer edge, the rays' feet
+    disc = cov(rr_ - R0)
+    ring_ = np.clip(cov(rr_ - R1) - disc, 0, 1)
+    ray = np.zeros_like(rr_); rcore = np.zeros_like(rr_)
+    for i in range(16):
+        L, W0 = ((0.128, 0.014) if i % 4 == 0 else (0.098, 0.011) if i % 2 == 0 else (0.075, 0.008))
+        a0 = i * np.pi / 8
+        al = (an_ - a0 + np.pi) % (2 * np.pi) - np.pi
+        along, acr = rr_ * np.cos(al), np.abs(rr_ * np.sin(al))
+        f = np.clip((along - R2) / (L - R2), 0, 1)
+        wd = W0 * (1 - f)  # a spike from its foot to its tip
+        c_ = cov(acr - wd) * cov(R2 - along) * cov(along - L)
+        ray = np.maximum(ray, c_)
+        rcore = np.maximum(rcore, c_ * np.clip(1 - acr / np.maximum(wd, 1e-6), 0, 1))
+    ray *= (1 - cov(rr_ - R1))
+    base = rgb.copy()
+    col = base * 1.0
+    ringc = np.array([1.0, 0.86, 0.42]) * (1 - np.abs(rr_ - (R0 + R1) / 2)[..., None] / ((R1 - R0) / 2) * 0.3)
+    discc = np.array([0.92, 0.42, 0.06]) * (0.8 + 0.2 * np.clip(rr_ / R0, 0, 1))[..., None]
+    rayc = np.array([1.0, 0.62, 0.12]) * (1 - rcore[..., None]) + np.array([1.0, 0.9, 0.5]) * rcore[..., None]
+    for wgt, c_ in ((disc, discc), (ring_, ringc), (ray, rayc)):
+        col = col * (1 - wgt[..., None]) + c_ * wgt[..., None]
+    rgb[ps] = np.clip(col[ps], 0, 1)
+    sunw = np.zeros(bz.shape, np.float32); sunw[ps] = np.maximum(np.maximum(ring_, ray), 0.55 * disc)[ps]
+    sun = sunw > 0.02
+    print("belt redrawn: between its rims", int(btw.sum()), "fringe", int(fu.sum()), "sun", int(sun.sum()), "texels", flush=True)
+_belt()
+# The bracers drawn anew (« Texture pas propre », « Limite haute du brassard pas nette », « Ici l'arceau doré qui fait le
+# tour du bras doit être mieux dessiné »): read about each forearm's own line, the angle round it and the length along
+# it, the bracer's top where Meshy's skin gives way to its leather and the gold hoop where its gold runs, each smoothed into a
+# clean ring (two harmonics round the arm); below the top the leather of one colour down to the wrist's cuff, a darker
+# edge at the lip, the skin over it, the hoop a bevelled gold band of one width.
+def _bracers():
+    global gA
+    def fourier(a, v):
+        A = np.stack([np.ones_like(a), np.cos(a), np.sin(a), np.cos(2 * a), np.sin(2 * a)], -1)
+        return np.linalg.lstsq(A, v, rcond=None)[0]
+    def four_at(cf, a): return cf[0] + cf[1] * np.cos(a) + cf[2] * np.sin(a) + cf[3] * np.cos(2 * a) + cf[4] * np.sin(2 * a)
+    for sg in (1, -1):
+        am = used & (X * sg > 0.5) & (Z > 1.55) & (Z < 2.45)
+        Q = P_[am]; c0 = Q.mean(0); ax = np.linalg.svd(Q - c0, full_matrices=False)[2][0]
+        if ax[2] < 0: ax = -ax
+        e1 = np.array([0, -1, 0.]) - ax * -ax[1]; e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
+        t_ = (Q - c0) @ ax; Rr = Q - c0 - np.outer(t_, ax)
+        a_ = np.arctan2(Rr @ e2, Rr @ e1); r_ = np.linalg.norm(Rr, axis=1)
+        g_ = gA[am]; na = N_[am] @ ax
+        bins = ((a_ + np.pi) / (2 * np.pi) * 36).astype(int) % 36
+        la, lt, ba, bt = [], [], [], []
+        w_ = K["warm"][am]
+        for b in range(36):  # (going down the arm, the first height where Meshy's skin gives way to its leather for good)
+            sb = bins == b
+            steps = np.arange(0.42, 0.10, -0.005)
+            fw = np.array([w_[sb & (t_ < u) & (t_ >= u - 0.01)].mean() if (sb & (t_ < u) & (t_ >= u - 0.01)).sum() > 4 else 1.0 for u in steps])
+            low_ = fw < 0.4
+            k = next((i for i in range(len(steps) - 3) if low_[i:i + 4].all()), None)
+            if k is not None: la.append(np.median(a_[sb])); lt.append(steps[k])
+        cl = fourier(np.array(la), np.array(lt))
+        tl = four_at(cl, a_)
+        for b in range(36):
+            s = (bins == b) & g_ & (t_ > 0.04) & (t_ < tl - 0.02)
+            if s.sum() > 10: ba.append(np.median(a_[s])); bt.append(np.median(t_[s]))
+        cb = fourier(np.array(ba), np.array(bt))
+        tb = four_at(cb, a_)
+        print("bracer", sg, "lip", np.round(cl, 3).tolist(), "hoop", np.round(cb, 3).tolist(), flush=True)
+        LEAa = np.median(rgb[am][(t_ < tl - 0.02) & (t_ > -0.04) & ~g_ & lea[am]], 0)
+        SKa = np.median(rgb[am][(t_ > tl + 0.03) & K["warm"][am]], 0)
+        out = rgb[am]
+        brc = (t_ < tl) & (t_ > -0.04) & ~(g_ & (t_ < 0.0))
+        out[brc] = LEAa
+        edge = (t_ < tl) & (t_ > tl - 0.006)
+        out[edge] = LEAa * 0.7
+        # (the skin just over the lip: Meshy's pale or leather fringe taken to the skin's own colour about it)
+        over = (t_ >= tl) & (t_ < tl + 0.03) & ~edge & (np.abs(out - SKa).max(-1) > 0.15)
+        out[over] = SKa
+        d_ = np.abs(t_ - tb); HB = 0.009
+        hoop = d_ < HB
+        s_ = np.clip(d_ / HB, 0, 1)
+        v_ = (0.8 + 0.2 * (1 - s_ ** 2)) * np.where(s_ > 0.8, 0.82, 1.0)
+        out[hoop] = np.clip(v_[hoop, None] * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
+        rgb[am] = out
+        gq = gA[am]; gq[brc & ~hoop] = False; gq[hoop] = True; gA[am] = gq
+        print("bracer", sg, "leather", int(brc.sum()), "lip", int(edge.sum()), "skin over", int(over.sum()), "hoop", int(hoop.sum()), flush=True)
+_bracers()
 # The key round the skirt's hem drawn anew (« Les clefs du bas de la jupe sont à refaire plus précisément »): Meshy's
 # blurred one replaced by the board's running key, a square spiral a tile between two rules, glowing yellow on the dark
 # red, laid round him by each texel's place on the mesh (its angle about his axis, its height) between the rules Meshy
@@ -508,7 +639,7 @@ if nk.any():
     rgb[nk] = rgb[nk] * (1 - a) + low[nk] * a
     print("neck texels evened", int(nk.sum()), flush=True)
 # the glows: the board's bright yellow, a little deeper at their edges
-rgb[sun] = np.clip(src_rgb[sun] * np.array([1.0, 0.92, 0.7]), 0, 1)  # (the key painted above)
+# (the key and the belt's sun painted above)
 # His eyes a bright gold glow as on board B (the user on v7, 15/12: « donne un éclat jaune à ses yeux, comme sur l'image
 # 2D »): Meshy's pale yellow irises a little wider (their texels' neighbours on the face's front, not his skin's darks),
 # a hot yellow core fading to gold at their rims
@@ -521,7 +652,7 @@ eyes = eyes | ring
 glow = key | sun | eyes
 em = np.zeros_like(px); em[..., 3] = 1
 EK = 2.5  # the emission's strength; the key and sun's own glow divided by it, his eyes alone lit past 1 (« comme des lampes »)
-em[sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK
+em[sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK * sunw[sun, None]
 em[key, :3] = np.array([1.0, 0.72, 0.25]) * 0.45 / EK  # (v9m, B: the key's lines alone, half lit)
 em[eyes, :3] = np.array([0.75, 1.0, 1.0])  # (the map is 8-bit: full, the brightest it holds, times EK)
 em[ring, :3] = np.array([0.1, 0.8, 1.0])
