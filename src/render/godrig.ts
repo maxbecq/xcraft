@@ -610,6 +610,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     const fores = g.getAttribute('_fore');
     // The robe and its gold (`_robe`) never on the arms; the arms' skin (`_arm`) whole on them (tools/meshy/thor0812.py).
     const robes = g.getAttribute('_robe');
+    const footSides = g.getAttribute('_foot');
     const armSkin = g.getAttribute('_arm');
     const n = pos.count;
     // Bytes: a few bones, weights to 1/255.
@@ -672,6 +673,16 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(ft)] += w[sh] * f;
         w[sh] *= 1 - f;
       });
+      // A foot marked by the model (`_foot`: +1 the left, +x; -1 the right; tools/meshy/frigg-jeu.py) all on that foot,
+      // its instep above the ankle too (Frigg, 16/12, « Les pieds de Frigg sont toujours tordus »): a third of it was on
+      // the other leg (her wide `blend`), its toes past `depth` on the hips, its instep on the shin, its pieces near
+      // x = 0 split between both, left behind or sheared as the foot went and rolled.
+      const side = footSides ? footSides.getX(i) : 0;
+      if (side && feet.length === 2) {
+        const f = 1 - smooth(spec.foot!.ankle[0] + 0.05, spec.foot!.ankle[0] + 0.15, p.y);
+        for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+        w[index(feet[side > 0 ? 0 : 1])] += f;
+      }
       // A cape off its chain (no flutter) and over walking feet (RigSpec.foot) goes with the hips, not each leg: on
       // them its folds spread on the ground at each step (Frigg, 16/12, « elle doit retomber calmement derrière »).
       // The robe's back, behind the legs, as both legs between (half each): on its own leg its hem flared out behind

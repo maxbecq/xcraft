@@ -4901,7 +4901,7 @@ export class EntityRenderer {
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
     ud.striking = k !== 0;
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip, s.onHaft ? r.haft : undefined);
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
@@ -4926,7 +4926,7 @@ export class EntityRenderer {
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip, s.onHaft ? r.haft : undefined);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
   }
@@ -5196,9 +5196,27 @@ export class EntityRenderer {
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
-  private followTip(v: View, arm: Object3D | undefined, rest: [number, number, number]): void {
-    const p = arm && this.boneWorld(v, arm, rest);
+  private followTip(v: View, arm: Object3D | undefined, rest: [number, number, number], haft?: Object3D): void {
+    const p = (haft && this.haftTop(v, haft)) || (arm && this.boneWorld(v, arm, rest));
     if (p) v.model.userData.tip = p;
+  }
+
+  /**
+   * The top of the staff on a rig's `haft` (Strike.onHaft), skinned as the GPU skins it: the highest vertex of the part
+   * on that bone, found once. Frigg's staff, tilted in her fist by `aim` (the user 16/12: « Le rayon doit partir du
+   * sommet du bâton »).
+   */
+  private haftTop(v: View, haft: Object3D): Vector3 | undefined {
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.skeleton.bones.includes(haft as never) && (skin = o)));
+    if (!skin) return undefined;
+    if (skin.userData.top === undefined) {
+      const pos = skin.geometry.attributes.position;
+      let best = -Infinity;
+      for (let k = 0; k < pos.count; k++) if (pos.getY(k) > best) (best = pos.getY(k)), (skin.userData.top = k);
+    }
+    skin.updateWorldMatrix(true, false);
+    return skin.localToWorld(skin.getVertexPosition(skin.userData.top as number, new Vector3()));
   }
 
   /** A point carried by one of a rigged model's bones (model frame, at rest), where it is now in the world. */
@@ -6601,7 +6619,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; onHaft?: boolean; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
@@ -6620,8 +6638,10 @@ const STRIKES: Record<string, Strike> = {
   odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
   // Frigg of 16/12 (godrig.ts RIGS.frigg; the user: « Passer aux animations d'attaque »): her staff, whole on arm 1,
   // lifted before her as the cast nears, its crystal high, then thrust out at her foe as the frost bolt leaves it
-  // (`tip`, the crystal's middle, the model's), the chest upright, barely leaning or turning (her walk's calm).
-  frigg: { arms: [1], up: -1.2, down: -0.55, lean: 0.12, twist: 0.2, sweep: 0.3, aim: 0.45, tip: [-0.437, 3.389, 0.208] },
+  // (`onHaft`: the staff's top, above its crystal, on the staff's own bone, tilted by `aim`: « Le rayon doit partir du
+  // sommet du bâton »; `tip`, the crystal's middle, if that fails), the chest upright, barely leaning or turning (her
+  // walk's calm).
+  frigg: { arms: [1], up: -1.2, down: -0.55, lean: 0.12, twist: 0.2, sweep: 0.3, aim: 0.45, tip: [-0.437, 3.389, 0.208], onHaft: true },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },

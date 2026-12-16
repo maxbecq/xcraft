@@ -156,9 +156,32 @@ cs = np.zeros((len(V), 3)); nb = np.zeros(len(V))
 lv = np.empty(len(me.loops), int); me.loops.foreach_get("vertex_index", lv)
 np.add.at(cs, lv, lc); np.add.at(nb, lv, 1)
 cs /= np.maximum(nb, 1)[:, None]
-pied = ~cape & (V[:, 2] < YP) & (cs[:, 0] > cs[:, 1]) & (cs[:, 1] >= cs[:, 2] * 0.9)
+# puis (« Les pieds de Frigg sont toujours tordus ») : le bas doré du pan de devant (chaud lui aussi) passait sur une
+# jambe et s'étirait en planche orange à chaque pas, les orteils roses et les talons pris dans la cape restaient robe ou
+# cape ; un pied est un îlot du maillage (Meshy en fait des morceaux séparés) qui touche le sol, bas (lanières jusqu'à
+# deux fois `--pieds`), surtout chaud (rouge > bleu, la robe et la cape violettes et bleues), entre les jambes : tout
+# lui, ni cape ni robe
+E = np.empty(len(me.edges) * 2, np.int64); me.edges.foreach_get("vertices", E); E = E.reshape(-1, 2)
+ilot = np.arange(len(V))
+while True:  # chaque sommet prend le plus petit numéro de ses voisins, jusqu'à ce que rien ne bouge
+    m = np.minimum(ilot[E[:, 0]], ilot[E[:, 1]])
+    nouv = ilot.copy(); np.minimum.at(nouv, E[:, 0], m); np.minimum.at(nouv, E[:, 1], m); nouv = nouv[nouv]
+    if (nouv == ilot).all(): break
+    ilot = nouv
+nb = np.bincount(ilot, minlength=len(V)); haut = np.zeros(len(V)); np.maximum.at(haut, ilot, V[:, 2])
+bas = np.full(len(V), np.inf); np.minimum.at(bas, ilot, V[:, 2])
+x = np.zeros(len(V)); np.maximum.at(x, ilot, np.abs(V[:, 0]))
+ch = np.bincount(ilot, cs[:, 0] > cs[:, 2], minlength=len(V)) / np.maximum(nb, 1)  # chaud, sombre compris (lanières)
+pied = ((bas < YP) & (haut < 2 * YP) & (x < 0.35 / K) & (ch > 0.5))[ilot]
 robe[pied] = 0
+cape[pied] = False
 ra.data.foreach_set("value", robe)
+ca.data.foreach_set("value", cape.astype(np.float32))
+# et son côté, d'après le milieu de son îlot (`_foot`, +1 le pied gauche, +x ; -1 le droit) : partagés sommet par
+# sommet en x = 0, les bords intérieurs des semelles s'étiraient d'un pied à l'autre en baguette
+mx = (np.bincount(ilot, V[:, 0], minlength=len(V)) / np.maximum(nb, 1))[ilot]
+fa = next((a for a in me.attributes if a.name.lower() == "_foot"), None) or me.attributes.new("_foot", "FLOAT", "POINT")
+fa.data.foreach_set("value", (pied * np.where(mx > 0, 1, -1)).astype(np.float32))
 print("pieds hors de la robe :", int(pied.sum()), "sommets", flush=True)
 
 # --- mesures (avant l'échelle, puis passées au jeu : (x, z, -y) × K)
