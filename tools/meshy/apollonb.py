@@ -768,10 +768,12 @@ def _bracers():
         hoop = d_ < HB
         s_ = np.clip(d_ / HB, 0, 1)
         v_ = (0.8 + 0.2 * (1 - s_ ** 2)) * np.where(s_ > 0.8, 0.82, 1.0)
-        out[hoop] = np.clip(v_[hoop, None] * np.array([1.0, 0.76, 0.32]) * 1.05, 0, 1)
+        out[hoop] = LEAa  # (v9y: the hoop is cut in the mesh further on, gold faces of their own; painted, it blurred)
         rgb[am] = out
-        gq = gA[am]; gq[brc & ~hoop] = False; gq[hoop] = True; gA[am] = gq
+        gq = gA[am]; gq[brc] = False; gA[am] = gq
         print("bracer", sg, "leather", int(brc.sum()), "lip", int(edge.sum()), "skin over", int(over.sum()), "hoop", int(hoop.sum()), flush=True)
+        BR_.append((c0, ax, e1, e2, cb, float(np.median(r_)), HB, float(np.median(tl))))
+BR_ = []
 _bracers()
 # The key round the skirt's hem drawn anew (« Les clefs du bas de la jupe sont à refaire plus précisément »): Meshy's
 # blurred one replaced by the board's running key, a square spiral a tile between two rules, glowing yellow on the dark
@@ -977,16 +979,108 @@ for _ in range(2):
     nre += len(new)
 print("edges by their neighbours in space:", nre, "texels of", len(cand), "texel", round(dtx * 1000, 2), "mm", flush=True)
 km = np.full((h, w), -1, np.int8); km[zy, zx] = kz
-# the edges between gold, red and leather softened over one texel (drawn texel by texel they showed as teeth, close up)
-fL = box((km == 2).astype(np.float32), 1)  # (only against the leather: gold and red blended read pale, lit)
-edg = (fL > 0) & (fL < 0.999)
-edg &= zb_ & (km >= 0)
-uz = (zb_ & (km >= 0)).astype(np.float32)
-fG = box((km == 0).astype(np.float32), 2); fL2 = box((km == 2).astype(np.float32), 2)
-edg = edg | ((fG > 0) & (fL2 > 0) & zb_ & (km >= 0))  # (gold against leather over two texels: its steps read as teeth)
-for _ in range(2):
-    for c_ in range(3): rgb[..., c_][edg] = (box(rgb[..., c_] * uz, 1) / np.maximum(box(uz, 1), 1e-6))[edg]
-print("edges softened:", int(edg.sum()), flush=True)
+# v9y, the gold on the belt's mouldings and the flaps' rims by the mesh's own faces (the user on v9x: « le doré
+# strictement limité au relief du cerclage et des coutures, frontières nettes qui suivent l'arête »; painted on the map,
+# its edge was a texel's steps, teeth, or blurred, a smear): the faces under the belt grouped in patches bounded by the
+# mesh's sharp edges (the mouldings' arêtes), a patch mostly painted gold all gold in a flat gold of its own, the
+# others keep no gold paint (their gold texels their own patch's red or leather)
+import bmesh as _bm
+NFc = len(me.polygons)
+fin = np.zeros(NFc, bool); fbelt = np.zeros(NFc, bool)
+for f in me.polygons:
+    c = f.center; myf = (0.72 * TOP - c.z) / (0.32 * TOP) * 500
+    fbelt[f.index] = (80 < myf < 265) and math.hypot(c.x, c.y) < 0.38 and abs(c.x) < 0.5
+    fin[f.index] = ((80 < myf < 265) and math.hypot(c.x, c.y) < 0.38 and abs(c.x) < 0.5) or (abs(c.x) > 0.45 and 0.41 * TOP < c.z < 0.62 * TOP)  # (and the bracers' rings, v9x: « flous »)
+kt = _cls(rgb); vt = used & (FI_ >= 0)
+fiv = FI_[vt]; ktv = kt[vt]
+fcnt = np.stack([np.bincount(fiv, (ktv == k_).astype(np.float64), NFc) for k_ in range(4)], 1)
+fsun = np.bincount(FI_[vt & (sun | glow)], minlength=NFc) > 0.5 * np.maximum(np.bincount(fiv, minlength=NFc), 1)  # (faces mostly of the sun's disc or the glows; its halo reached the V's moulding)
+fin &= ~fsun
+farea = np.array([f.area for f in me.polygons])
+bmx = _bm.new(); bmx.from_mesh(me); bmx.faces.ensure_lookup_table()
+plab = -np.ones(NFc, int); npc = 0
+for f0 in bmx.faces:
+    if not fin[f0.index] or plab[f0.index] >= 0: continue
+    st = [f0]; plab[f0.index] = npc
+    while st:
+        f = st.pop()
+        for e in f.edges:
+            if len(e.link_faces) != 2 or math.degrees(e.calc_face_angle(0)) > 30: continue
+            for g in e.link_faces:
+                if fin[g.index] and plab[g.index] < 0: plab[g.index] = npc; st.append(g)
+    npc += 1
+bmx.free()
+ftot = np.maximum(fcnt[:, :3].sum(1), 1)
+pgf = np.bincount(plab[fin], (farea * fcnt[:, 0] / ftot)[fin], npc) / np.maximum(np.bincount(plab[fin], farea[fin], npc), 1e-12)
+gface = fin & (plab >= 0) & (pgf[np.maximum(plab, 0)] > 0.5)
+gtex = vt & gface[np.maximum(FI_, 0)]
+GOLDC = np.median(rgb[gtex & (kt == 0)], 0)
+# the gold paint on the other faces: their patch's own red or leather (the more of the two in it)
+ofc = fin & ~gface
+prl = np.stack([np.bincount(plab[ofc], (farea * fcnt[:, k_] / ftot)[ofc], npc) for k_ in (1, 2)], 1)
+pcol = np.zeros((npc, 2, 3))
+for k_, kk in enumerate((1, 2)):
+    m_ = vt & (kt == kk) & ofc[np.maximum(FI_, 0)]
+    pl_ = plab[FI_[m_]]
+    n_ = np.bincount(pl_, minlength=npc)
+    for c_ in range(3): pcol[:, k_, c_] = np.bincount(pl_, rgb[m_][:, c_], npc) / np.maximum(n_, 1)
+    pcol[n_ == 0, k_] = np.array([0.5, 0.12, 0.08]) if kk == 1 else np.array([0.2, 0.09, 0.05])
+pcl = np.bincount(plab[ofc], (farea * (fcnt[:, 1] + fcnt[:, 2]) / np.maximum(fcnt.sum(1), 1))[ofc], npc) / np.maximum(np.bincount(plab[ofc], farea[ofc], npc), 1e-12)
+_r, _g, _b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+rp = vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (_r > 0.4) & (_g > 0.3 * _r) & (_b < 0.75 * _g) & ~(sun | glow)  # (gold, and its pale or orange edges) & (pcl[np.maximum(plab[np.maximum(FI_, 0)], 0)] > 0.6)  # (cloth or leather patches only: his skin keeps its gold veins)
+pl_ = plab[FI_[rp]]; ch = (prl[pl_, 1] > prl[pl_, 0]).astype(int)
+rgb[rp] = pcol[pl_, ch]
+# along the gold faces, the cloth and leather faces' own colour, even (their rows of texels next to the gold, darker or
+# paler, showed as teeth against its straight edge)
+cnd_ = vt & (ofc & fbelt)[np.maximum(FI_, 0)] & ~(sun | glow) & np.isfinite(P_[..., 0])
+gy_, gx_ = np.nonzero(gtex & np.isfinite(P_[..., 0])); kdg = _KD(len(gy_))
+for n_, (y_, x_) in enumerate(zip(gy_, gx_)): kdg.insert(P_[y_, x_], n_)
+kdg.balance()
+cy_, cx_ = np.nonzero(cnd_); near_ = np.array([kdg.find(P_[y_, x_])[2] < 0.004 for y_, x_ in zip(cy_, cx_)], bool)
+bnd = np.zeros_like(cnd_); bnd[cy_[near_], cx_[near_]] = True  # (by their place on him: the gold face next to them may lie on another island of the map)
+# (each takes the mean of the nearest cloth or leather texels beyond the rows, on him: the patch's flat mean, lighter or
+# darker than the grain about it, drew a toothed line of its own where the rows ended)
+oy_, ox_ = np.nonzero(cnd_ & ~bnd & (kt != 0)); kdo = _KD(len(oy_))
+for n_, (y_, x_) in enumerate(zip(oy_, ox_)): kdo.insert(P_[y_, x_], n_)
+kdo.balance()
+by_, bx_ = np.nonzero(bnd); src_ = rgb[oy_, ox_].copy()
+rgb[by_, bx_] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(by_, bx_)])
+# the gold faces' own texels by the others (their paint unseen now, the faces flat gold) likewise: read across the
+# edge by the texture's filtering, they drew a fine toothed line of gold on the leather or red face beside
+gb_ = gtex & (box((vt & ofc[np.maximum(FI_, 0)]).astype(np.float32), 3) > 0) & np.isfinite(P_[..., 0])
+by_, bx_ = np.nonzero(gb_)
+rgb[by_, bx_] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(by_, bx_)])
+# the pale texels of the sun's halo on the faces beside the gold ones their neighbours' colour (a pale wedge where the
+# V's moulding meets a ray);
+# lone pale texels of the sun's mask on the leather or red faces their neighbours' colour (a pale speck)
+_l = rgb.mean(-1)
+fsn = vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (sun | glow) & (_l > 0.55) & np.isfinite(P_[..., 0])
+sy_, sx_ = np.nonzero(fsn); nsg = np.array([kdg.find(P_[y_, x_])[2] < 0.003 for y_, x_ in zip(sy_, sx_)], bool)
+if nsg.any(): rgb[sy_[nsg], sx_[nsg]] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(sy_[nsg], sx_[nsg])])
+lone = vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (sun | glow) & np.isfinite(P_[..., 0]) & ((box((sun | glow).astype(np.float32), 1) < 2.5 / 9) | ((kt == 0) & (box((kt == 0).astype(np.float32), 2) < 4 / 25)))
+# (and the sun's texels on the leather or red faces more than 4 mm from its own faces: strays of its mask)
+sy2, sx2 = np.nonzero(vt & fsun[np.maximum(FI_, 0)] & np.isfinite(P_[..., 0])); kds = _KD(len(sy2))
+for n_, (y_, x_) in enumerate(zip(sy2, sx2)): kds.insert(P_[y_, x_], n_)
+kds.balance()
+oy2, ox2 = np.nonzero(vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (sun | glow) & np.isfinite(P_[..., 0]))
+far_ = np.array([kds.find(P_[y_, x_])[2] > 0.004 for y_, x_ in zip(oy2, ox2)], bool)
+lone[oy2[far_], ox2[far_]] = True
+ly_, lx_ = np.nonzero(lone)
+if len(ly_): rgb[ly_, lx_] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(ly_, lx_)])
+# the sun's faces against the V's moulding, all gold paint: gold faces too (painted gold, beside the gold of the
+# moulding's own material, they showed as a paler wedge where it meets a ray)
+fg_ = np.bincount(FI_[vt & (kt == 0)], minlength=NFc) / np.maximum(np.bincount(FI_[vt], minlength=NFc), 1)
+for f_ in np.nonzero(fsun & fbelt & ~gface & (fg_ > 0.85))[0]:
+    if min(kdg.find(me.vertices[v_].co)[2] for v_ in me.polygons[f_].vertices) < 0.002: gface[f_] = True
+# and the sun's glow off there: off its lone specks, and within 3 mm of the gold faces (lit past the moulding's own gold,
+# it made the pale wedge where the moulding meets a ray)
+sunoff = np.zeros_like(sun); sunoff[ly_, lx_] = True
+qy_, qx_ = np.nonzero(sun & vt & np.isfinite(P_[..., 0]))
+nq_ = np.array([kdg.find(P_[y_, x_])[2] < 0.003 for y_, x_ in zip(qy_, qx_)], bool)
+sunoff[qy_[nq_], qx_[nq_]] = True
+print("sun's pale texels by the gold", int(nsg.sum()), "; lone specks", len(ly_), "; its glow off by the gold", int(nq_.sum()), flush=True)
+print("edge rows evened", int(bnd.sum()), "+", int(gb_.sum()), flush=True)
+print("gold by the faces:", int(gface.sum()), "faces in", npc, "patches, gold", np.round(GOLDC, 3), "; gold paint off the others", int(rp.sum()), "texels", flush=True)
 key = band & (kv > 0.5)
 glow = key | sun | eyes
 print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
@@ -1016,6 +1110,7 @@ glow = key | sun | eyes
 em = np.zeros_like(px); em[..., 3] = 1
 EK = 2.5  # the emission's strength; the key and sun's own glow divided by it, his eyes alone lit past 1 (« comme des lampes »)
 em[sun, :3] = np.array([1.0, 0.72, 0.25]) * 0.9 / EK * sunw[sun, None]
+em[sunoff, :3] = 0
 em[key, :3] = np.array([1.0, 0.8, 0.4]) * 0.85 / EK  # (v9q: lit as the strip, Athéna's glow)
 em[eyes, :3] = np.array([0.75, 1.0, 1.0])  # (the map is 8-bit: full, the brightest it holds, times EK)
 em[ring, :3] = np.array([0.1, 0.8, 1.0])
@@ -1068,6 +1163,36 @@ for f in me.polygons:
     if us.max() - us.min() > 0.5: us = np.where(us < 0.5, us + 1, us)  # (across his back's seam)
     for i, u_ in zip(f.loop_indices, us): uvl[i].uv = (u_, uv_v[me.loops[i].vertex_index])
     f.material_index = 1; nb_ += 1
+gmat = bpy.data.materials.new("meshy_or"); gmat.use_nodes = True
+_gb = gmat.node_tree.nodes["Principled BSDF"]; _sb = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+for _k in ("Metallic", "Roughness", "Specular IOR Level"):
+    if _k in _sb.inputs and not _sb.inputs[_k].is_linked: _gb.inputs[_k].default_value = _sb.inputs[_k].default_value
+_gb.inputs["Base Color"].default_value = (*(np.clip(GOLDC, 0, 1) ** 2.2), 1)  # (the atlas is sRGB, a colour here linear)
+me.materials.append(gmat); _gi = len(me.materials) - 1; ng_ = 0
+for f in me.polygons:
+    if gface[f.index] and f.material_index == 0: f.material_index = _gi; ng_ += 1
+print("gold faces on their own material:", ng_, flush=True)
+# The bracers' hoops cut into the mesh (the user on v9x: « les bouts de l'anneau entourant le bras sont flous »: painted,
+# read aslant the map blurred it): two planes along each hoop's edges (its fit round the arm is a tilted ring, the plane
+# of its first harmonic), the faces between them on the bracer gold, the cut their edge
+bmh = bmesh.new(); bmh.from_mesh(me); nh_ = 0
+for (c0_, ax_, e1_, e2_, cb_, R_, HB_, tl_) in BR_:
+    nrm = ax_ - (cb_[1] / R_) * e1_ - (cb_[2] / R_) * e2_; L_n = np.linalg.norm(nrm); nrm = nrm / L_n
+    off = cb_[0] / L_n  # (the plane: (p - c0) . nrm = off)
+    def _near(f):
+        q = np.array(f.calc_center_median()) - c0_
+        return f.material_index == 0 and abs(q @ nrm - off) < 0.05 and abs(q @ ax_) < 0.5 and np.linalg.norm(q - (q @ ax_) * ax_) < R_ * 1.6
+    for d_off in (-HB_, HB_):
+        fs = [f for f in bmh.faces if _near(f)]
+        es = list({e for f in fs for e in f.edges})
+        bmesh.ops.bisect_plane(bmh, geom=fs + es + list({v for f in fs for v in f.verts}), plane_co=Vector(c0_ + nrm * (off + d_off)), plane_no=Vector(nrm))
+    for f in bmh.faces:
+        if f.material_index != 0: continue
+        q = np.array(f.calc_center_median()) - c0_
+        tq = q @ ax_
+        if abs(q @ nrm - off) < HB_ and tq < tl_ and np.linalg.norm(q - tq * ax_) < R_ * 1.6: f.material_index = _gi; nh_ += 1
+bmh.to_mesh(me); bmh.free(); me.update()
+print("bracers' hoops cut in the mesh:", nh_, "faces gold", flush=True)
 jj, ii = np.meshgrid(np.arange(WI), np.arange(HI))
 s_t = (jj + 0.5) / WI * L_; z_t = ZB + (ii + 0.5) / HI * (ZT - ZB)
 tf_t = np.interp(s_t, cum, np.arange(NB + 1))
@@ -1172,6 +1297,10 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
                           export_apply=True, export_attributes=True)
 print("->", dst)
+
+
+
+
 
 
 
