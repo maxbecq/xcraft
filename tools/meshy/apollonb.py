@@ -986,9 +986,10 @@ km = np.full((h, w), -1, np.int8); km[zy, zx] = kz
 # others keep no gold paint (their gold texels their own patch's red or leather)
 import bmesh as _bm
 NFc = len(me.polygons)
-fin = np.zeros(NFc, bool); fbelt = np.zeros(NFc, bool)
+fin = np.zeros(NFc, bool); fbelt = np.zeros(NFc, bool); myF = np.zeros(NFc)
 for f in me.polygons:
     c = f.center; myf = (0.72 * TOP - c.z) / (0.32 * TOP) * 500
+    myF[f.index] = myf
     fbelt[f.index] = (80 < myf < 265) and math.hypot(c.x, c.y) < 0.38 and abs(c.x) < 0.5
     fin[f.index] = ((80 < myf < 265) and math.hypot(c.x, c.y) < 0.38 and abs(c.x) < 0.5) or (abs(c.x) > 0.45 and 0.41 * TOP < c.z < 0.62 * TOP)  # (and the bracers' rings, v9x: « flous »)
 kt = _cls(rgb); vt = used & (FI_ >= 0)
@@ -1012,6 +1013,10 @@ for f0 in bmx.faces:
 bmx.free()
 ftot = np.maximum(fcnt[:, :3].sum(1), 1)
 pgf = np.bincount(plab[fin], (farea * fcnt[:, 0] / ftot)[fin], npc) / np.maximum(np.bincount(plab[fin], farea[fin], npc), 1e-12)
+# (v9z: the belt's top rim, above the sun, left to its paint as in v9x, the whole of each of its patches: its mesh there
+# a saw's teeth)
+topp = np.unique(plab[fin & (plab >= 0) & (myF < 108)]); topp = topp[pgf[topp] > 0.5]  # (its gold patches only: the leather's own reach up to it too)
+ftop = fin & np.isin(plab, topp); fin &= ~ftop; fbelt &= ~ftop
 gface = fin & (plab >= 0) & (pgf[np.maximum(plab, 0)] > 0.5)
 gtex = vt & gface[np.maximum(FI_, 0)]
 GOLDC = np.median(rgb[gtex & (kt == 0)], 0)
@@ -1054,7 +1059,7 @@ rgb[by_, bx_] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].
 # V's moulding meets a ray);
 # lone pale texels of the sun's mask on the leather or red faces their neighbours' colour (a pale speck)
 _l = rgb.mean(-1)
-fsn = vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (sun | glow) & (_l > 0.55) & np.isfinite(P_[..., 0])
+fsn = vt & (ofc & fbelt & ~fsun)[np.maximum(FI_, 0)] & (_l > 0.55) & np.isfinite(P_[..., 0])  # (v9z: any pale texel there, of the halo or not)
 sy_, sx_ = np.nonzero(fsn); nsg = np.array([kdg.find(P_[y_, x_])[2] < 0.003 for y_, x_ in zip(sy_, sx_)], bool)
 if nsg.any(): rgb[sy_[nsg], sx_[nsg]] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(sy_[nsg], sx_[nsg])])
 lone = vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (sun | glow) & np.isfinite(P_[..., 0]) & ((box((sun | glow).astype(np.float32), 1) < 2.5 / 9) | ((kt == 0) & (box((kt == 0).astype(np.float32), 2) < 4 / 25)))
@@ -1063,14 +1068,15 @@ sy2, sx2 = np.nonzero(vt & fsun[np.maximum(FI_, 0)] & np.isfinite(P_[..., 0])); 
 for n_, (y_, x_) in enumerate(zip(sy2, sx2)): kds.insert(P_[y_, x_], n_)
 kds.balance()
 oy2, ox2 = np.nonzero(vt & (ofc & fbelt)[np.maximum(FI_, 0)] & (sun | glow) & np.isfinite(P_[..., 0]))
-far_ = np.array([kds.find(P_[y_, x_])[2] > 0.004 for y_, x_ in zip(oy2, ox2)], bool)
+far_ = np.array([kds.find(P_[y_, x_])[2] > 0.004 for y_, x_ in zip(oy2, ox2)], bool) & (box((sun | glow).astype(np.float32), 3)[oy2, ox2] < 0.15)  # (v9z: small strays only: the rays' tips crossing the leather's faces kept)
 lone[oy2[far_], ox2[far_]] = True
 ly_, lx_ = np.nonzero(lone)
 if len(ly_): rgb[ly_, lx_] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(ly_, lx_)])
 # the sun's faces against the V's moulding, all gold paint: gold faces too (painted gold, beside the gold of the
 # moulding's own material, they showed as a paler wedge where it meets a ray)
 fg_ = np.bincount(FI_[vt & (kt == 0)], minlength=NFc) / np.maximum(np.bincount(FI_[vt], minlength=NFc), 1)
-for f_ in np.nonzero(fsun & fbelt & ~gface & (fg_ > 0.85))[0]:
+fsr_ = np.bincount(FI_[vt & sun], minlength=NFc) / np.maximum(np.bincount(FI_[vt], minlength=NFc), 1)
+for f_ in np.nonzero(fsun & fbelt & ~gface & (fg_ > 0.85) & ((fsr_ < 0.2) | (myF > 150)))[0]:  # (v9z: the halo's faces, and the lower rays' tips lying on the V's moulding, gold on its gold; not the rays' own faces above: their paint sharper)
     if min(kdg.find(me.vertices[v_].co)[2] for v_ in me.polygons[f_].vertices) < 0.002: gface[f_] = True
 # and the sun's glow off there: off its lone specks, and within 3 mm of the gold faces (lit past the moulding's own gold,
 # it made the pale wedge where the moulding meets a ray)
@@ -1078,6 +1084,13 @@ sunoff = np.zeros_like(sun); sunoff[ly_, lx_] = True
 qy_, qx_ = np.nonzero(sun & vt & np.isfinite(P_[..., 0]))
 nq_ = np.array([kdg.find(P_[y_, x_])[2] < 0.003 for y_, x_ in zip(qy_, qx_)], bool)
 sunoff[qy_[nq_], qx_[nq_]] = True
+sunoff |= sun & vt & ~fsun[np.maximum(FI_, 0)] & fbelt[np.maximum(FI_, 0)] & (rgb.mean(-1) < 0.3)  # (v9z: its glow off the leather repainted under it: a pale dot by the V)
+# (v9z: and a lone gold texel left on the leather or red faces, gold or pale round it none: a pale dot by the V)
+k2_ = _cls(rgb); g1_ = (k2_ == 0) | (rgb.mean(-1) > 0.6)
+lg_ = vt & (ofc & fbelt & ~fsun)[np.maximum(FI_, 0)] & g1_ & (box(g1_.astype(np.float32), 1) < 3.5 / 9) & np.isfinite(P_[..., 0])
+gy3, gx3 = np.nonzero(lg_)
+if len(gy3): rgb[gy3, gx3] = np.array([src_[[i_ for _, i_, _ in kdo.find_n(P_[y_, x_], 12)]].mean(0) for y_, x_ in zip(gy3, gx3)])
+print("lone gold texels on the leather and red", len(gy3), flush=True)
 print("sun's pale texels by the gold", int(nsg.sum()), "; lone specks", len(ly_), "; its glow off by the gold", int(nq_.sum()), flush=True)
 print("edge rows evened", int(bnd.sum()), "+", int(gb_.sum()), flush=True)
 print("gold by the faces:", int(gface.sum()), "faces in", npc, "patches, gold", np.round(GOLDC, 3), "; gold paint off the others", int(rp.sum()), "texels", flush=True)
@@ -1172,6 +1185,28 @@ me.materials.append(gmat); _gi = len(me.materials) - 1; ng_ = 0
 for f in me.polygons:
     if gface[f.index] and f.material_index == 0: f.material_index = _gi; ng_ += 1
 print("gold faces on their own material:", ng_, flush=True)
+# the gold's edges smoothed along themselves (the user on v9y: the moulding's top « une courbe continue et pas avec plein
+# de petits à-coups »: the edge between the gold faces and the others ran along the mesh's triangles, steps and notches
+# of a millimetre or two): each vertex of that edge, between two others of it, moved towards their middle, a few times,
+# at most 5 mm in all; the belt's only, the bracers left
+bms = bmesh.new(); bms.from_mesh(me); bms.faces.ensure_lookup_table(); bms.verts.ensure_lookup_table()
+def _gl(f): return f.material_index == _gi
+ebd = [e for e in bms.edges if len(e.link_faces) == 2 and _gl(e.link_faces[0]) != _gl(e.link_faces[1])
+       and all(fbelt[f_.index] or gface[f_.index] for f_ in e.link_faces)
+       and all(abs(f_.calc_center_median().x) < 0.45 for f_ in e.link_faces)]
+nbv = {}
+for e in ebd:
+    a_, b_ = e.verts; nbv.setdefault(a_.index, []).append(b_.index); nbv.setdefault(b_.index, []).append(a_.index)
+ch_ = [v_ for v_, n_ in nbv.items() if len(n_) == 2]
+P0 = np.array([bms.verts[v_].co[:] for v_ in range(len(bms.verts))]); Pc = P0.copy()
+ia_ = np.array(ch_); na_ = np.array([nbv[v_][0] for v_ in ch_]); nb2 = np.array([nbv[v_][1] for v_ in ch_])
+for _ in range(30):
+    Pn = 0.5 * Pc[ia_] + 0.25 * (Pc[na_] + Pc[nb2])
+    dsm_ = Pn - P0[ia_]; Lsm_ = np.linalg.norm(dsm_, axis=1, keepdims=True)
+    Pc[ia_] = P0[ia_] + dsm_ * np.minimum(1, 0.005 / np.maximum(Lsm_, 1e-9))
+for v_ in ch_: bms.verts[v_].co = Vector(Pc[v_])
+bms.to_mesh(me); bms.free(); me.update()
+print("gold edges smoothed:", len(ebd), "edges,", len(ch_), "vertices, moved", round(float(np.linalg.norm(Pc - P0, axis=1).max()) * 1000, 2), "mm at most", flush=True)
 # The bracers' hoops cut into the mesh (the user on v9x: « les bouts de l'anneau entourant le bras sont flous »: painted,
 # read aslant the map blurred it): two planes along each hoop's edges (its fit round the arm is a tilted ring, the plane
 # of its first harmonic), the faces between them on the bracer gold, the cut their edge
@@ -1297,6 +1332,7 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
                           export_apply=True, export_attributes=True)
 print("->", dst)
+
 
 
 
