@@ -914,6 +914,79 @@ for _ in range(3):  # red islands inside the gold rims (wider than a fleck): to 
     for c_ in range(3): rgb[..., c_][tg_] = bmean(rgb[..., c_], isg, 4)[tg_]
     isg = isg | tg_; isr = isr & ~tg_; nflip += int(tg_.sum())
 print("gold/red edge flecks evened:", nflip, flush=True)
+# (v9x: still teeth and pale flecks where the gold meets the red or the leather, the map's islands cut there so a
+# texel's neighbours on the map are not its neighbours on him: each texel at such an edge takes the majority of the
+# texels about it in space, gold, red or leather, and that class's colour; pale or pink ones, of no class, likewise)
+from mathutils.kdtree import KDTree as _KD
+zb_ = used & ~sun & ~glow & np.isfinite(P_[..., 0]) & (my_ > 135) & (my_ < 265) & (np.abs(X) < 0.5) & (np.hypot(X, Y) < 0.33)
+def _cls(c):
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    k = np.full(r.shape, -1, np.int8)
+    k[(r > 0.45) & (g > 0.5 * r) & (b < 0.52 * g)] = 0  # gold
+    k[(r > 0.25) & (g < 0.3 * r)] = 1  # red
+    k[(r < 0.45) & (g >= 0.3 * r) & (g < 0.6 * r)] = 2  # leather
+    k[(r > 0.6) & (g > 0.35) & (b >= 0.52 * g)] = 3  # pale, pink: none
+    return k
+zy, zx = np.nonzero(zb_)
+kz = _cls(rgb[zy, zx]); PZ = P_[zy, zx]
+ok_ = np.abs(P_[zy, np.minimum(zx + 1, w - 1)] - PZ).sum(-1)
+dtx = float(np.median(np.linalg.norm(P_[zy, np.minimum(zx + 1, w - 1)] - PZ, axis=-1)[np.isfinite(ok_)]))
+km = np.full((h, w), -1, np.int8); km[zy, zx] = kz
+mix = np.zeros((h, w), bool)
+for k_ in range(3):
+    f_ = box((km == k_).astype(np.float32), 2); mix |= (f_ > 0) & (f_ < 0.999)
+# gold painted flat on the skirt (not on any rim's relief, the user: « elle appartient au pan rouge »): a gold texel lying
+# on the red surface next to it (within 1.5 mm of its plane, facing the same way) is red
+rI = np.nonzero(kz == 1)[0]; kdr = _KD(len(rI))
+for n_, i_ in enumerate(rI): kdr.insert(PZ[i_], n_)
+kdr.balance()
+NZ = N_[zy, zx]; nflat = 0; mxz, myz = mx_[zy, zx], my_[zy, zx]  # (under the belt, before him: elsewhere the gold lies flush on purpose)
+for _ in range(3):
+    flat = []
+    for i_ in np.nonzero((kz == 0) & ((NZ[:, 2] > -0.72) | (mxz < 440) | (mxz > 505)) & (mxz > 280) & (mxz < 600) & (myz > 172))[0]:  # (not the V tip's underside, gold all over)
+        q = kdr.find_n(PZ[i_], 6)
+        if not q or q[0][2] > 0.006: continue
+        js = rI[[j for (_, j, _) in q]]
+        nr_ = NZ[js].mean(0); nr_ /= max(np.linalg.norm(nr_), 1e-6)
+        if np.dot(NZ[i_], nr_) > 0.85 and abs(np.dot(PZ[i_] - PZ[js].mean(0), nr_)) < 0.0025: flat.append((i_, js))
+    for i_, js in flat: rgb[zy[i_], zx[i_]] = rgb[zy[js], zx[js]].mean(0); kz[i_] = 1
+    nflat += len(flat)
+    if not flat: break
+    rI = np.nonzero(kz == 1)[0]; kdr = _KD(len(rI))
+    for n_, i_ in enumerate(rI): kdr.insert(PZ[i_], n_)
+    kdr.balance()
+print("flat gold on the red:", nflat, flush=True)
+stray = (kz == 0) & ~gA[zy, zx]  # gold left of Meshy's own paint, outside every gold drawn here: of no class, voted like the pale
+print("stray gold outside the drawn gold:", int(stray.sum()), flush=True)
+kz[stray] = 3
+cand = np.nonzero((mix & zb_)[zy, zx] | (kz == 3))[0]
+kd3 = _KD(len(zy))
+for i_, p_ in enumerate(PZ): kd3.insert(p_, i_)
+kd3.balance()
+RAD = 3.2 * dtx; nre = 0
+for _ in range(2):
+    new = {}
+    for i_ in cand:
+        nb = [j for (_, j, _) in kd3.find_range(PZ[i_], RAD) if kz[j] in (0, 1, 2)]
+        if len(nb) < 4: continue
+        cnt = np.bincount(kz[nb], minlength=3); top = int(cnt.argmax())
+        if kz[i_] == 3 or cnt[kz[i_]] < 0.35 * len(nb):
+            sel = [j for j in nb if kz[j] == top]
+            new[i_] = (top, rgb[zy[sel], zx[sel]].mean(0))
+    for i_, (k_, c_) in new.items(): kz[i_] = k_; rgb[zy[i_], zx[i_]] = c_
+    nre += len(new)
+print("edges by their neighbours in space:", nre, "texels of", len(cand), "texel", round(dtx * 1000, 2), "mm", flush=True)
+km = np.full((h, w), -1, np.int8); km[zy, zx] = kz
+# the edges between gold, red and leather softened over one texel (drawn texel by texel they showed as teeth, close up)
+fL = box((km == 2).astype(np.float32), 1)  # (only against the leather: gold and red blended read pale, lit)
+edg = (fL > 0) & (fL < 0.999)
+edg &= zb_ & (km >= 0)
+uz = (zb_ & (km >= 0)).astype(np.float32)
+fG = box((km == 0).astype(np.float32), 2); fL2 = box((km == 2).astype(np.float32), 2)
+edg = edg | ((fG > 0) & (fL2 > 0) & zb_ & (km >= 0))  # (gold against leather over two texels: its steps read as teeth)
+for _ in range(2):
+    for c_ in range(3): rgb[..., c_][edg] = (box(rgb[..., c_] * uz, 1) / np.maximum(box(uz, 1), 1e-6))[edg]
+print("edges softened:", int(edg.sum()), flush=True)
 key = band & (kv > 0.5)
 glow = key | sun | eyes
 print("key redrawn:", ntile, "tiles round", round(R, 3), "hem from", round(zlo, 3), "to", round(zhi, 3), "texels", int(band.sum()), flush=True)
@@ -1099,3 +1172,6 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=90,
                           export_apply=True, export_attributes=True)
 print("->", dst)
+
+
+
