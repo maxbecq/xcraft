@@ -34,16 +34,10 @@ import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserOptions, devServer, loadPlaywright } from '../film/browser.mjs';
+import { browserOptions, cliOptions, devServer, frameName, loadPlaywright, selfTimes } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const opts = {};
-for (let i = 2; i < process.argv.length; i++) {
-  const a = process.argv[i];
-  if (!a.startsWith('--')) throw new Error(`argument inconnu : ${a}`);
-  const next = process.argv[i + 1];
-  opts[a.slice(2)] = next === undefined || next.startsWith('--') ? true : (i++, next);
-}
+const opts = cliOptions();
 const scenario = opts.scenario ?? 'longue';
 const army = scenario === 'armee';
 const minutes = Number(opts.minutes ?? (army ? 3 : 40));
@@ -189,28 +183,20 @@ try {
   let profile = null;
   if (opts.profil) {
     const { profile: p } = await cdp.send('Profiler.stop');
-    const self = new Map();
-    p.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + p.timeDeltas[i]));
-    const by = new Map();
-    for (const n of p.nodes) {
-      const k = `${n.callFrame.functionName || '(anonyme)'} ${n.callFrame.url.split('/').slice(-1)[0].split('?')[0]}:${n.callFrame.lineNumber + 1}`;
-      by.set(k, (by.get(k) ?? 0) + (self.get(n.id) ?? 0));
-    }
+    const { self, by } = selfTimes(p);
     const all = [...by.values()].reduce((a, v) => a + v, 0);
     profile = [...by].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, us]) => `${((100 * us) / all).toFixed(1)} % ${k}`);
     console.log(profile.join('\n'));
     // Le même temps, rendu à la fonction du jeu la plus proche dans la pile (le temps passé dans three compté à qui l'appelle).
     const parent = new Map();
     for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n);
-    const byId = new Map(p.nodes.map((n) => [n.id, n]));
     const ours = new Map();
     for (const n of p.nodes) {
       let a = n;
       while (a && !a.callFrame.url.includes('/src/')) a = parent.get(a.id);
-      const k = a ? `${a.callFrame.functionName || '(anonyme)'} ${a.callFrame.url.split('/').slice(-1)[0].split('?')[0]}:${a.callFrame.lineNumber + 1}` : '(hors du jeu)';
+      const k = a ? frameName(a.callFrame) : '(hors du jeu)';
       ours.set(k, (ours.get(k) ?? 0) + (self.get(n.id) ?? 0));
     }
-    void byId;
     const mine = [...ours].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, us]) => `${((100 * us) / all).toFixed(1)} % ${k}`);
     console.log('--- par fonction du jeu, three compris ---\n' + mine.join('\n'));
     profile = { self: profile, mine };

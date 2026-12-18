@@ -16,16 +16,10 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserOptions, devServer, loadPlaywright } from '../film/browser.mjs';
+import { browserOptions, cliOptions, devServer, loadPlaywright } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const opts = {};
-for (let i = 2; i < process.argv.length; i++) {
-  const a = process.argv[i];
-  if (!a.startsWith('--')) throw new Error(`argument inconnu : ${a}`);
-  const next = process.argv[i + 1];
-  opts[a.slice(2)] = next === undefined || next.startsWith('--') ? true : (i++, next);
-}
+const opts = cliOptions();
 const cpu = Number(opts.cpu ?? 4);
 const rounds = Number(opts.tours ?? 12);
 const mouse = !!opts.souris;

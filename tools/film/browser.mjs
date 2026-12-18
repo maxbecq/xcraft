@@ -1,6 +1,6 @@
 /*
  * Ce que partagent le banc de tournage (film.mjs) et les bancs de performance (tools/perf) : playwright et un Chromium
- * trouvés sans rien télécharger, et le serveur de dev du jeu.
+ * trouvés sans rien télécharger, et le serveur de dev du jeu ; et, pour les bancs, leurs options et leur profil CPU.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -51,4 +51,28 @@ export async function devServer(root, url) {
     vite.on('exit', (c) => ko(new Error(`vite s'est arrêté (${c}) :\n${log}`)));
   });
   return { url: local, stop: () => vite.kill() };
+}
+
+/** Les options `--nom valeur` (ou `--nom` seul : true) de la ligne de commande ; tout autre argument est une erreur. */
+export function cliOptions() {
+  const opts = {};
+  for (let i = 2; i < process.argv.length; i++) {
+    const a = process.argv[i];
+    if (!a.startsWith('--')) throw new Error(`argument inconnu : ${a}`);
+    const next = process.argv[i + 1];
+    opts[a.slice(2)] = next === undefined || next.startsWith('--') ? true : (i++, next);
+  }
+  return opts;
+}
+
+/** Une fonction d'un profil CPU de Chrome : son nom, son fichier et sa ligne. */
+export const frameName = (f) => `${f.functionName || '(anonyme)'} ${f.url.split('/').slice(-1)[0].split('?')[0]}:${f.lineNumber + 1}`;
+
+/** Un profil CPU de Chrome (Profiler.stop) : le temps propre de chaque nœud (`self`, par id, µs) et de chaque fonction (`by`). */
+export function selfTimes(p) {
+  const self = new Map();
+  p.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + p.timeDeltas[i]));
+  const by = new Map();
+  for (const n of p.nodes) by.set(frameName(n.callFrame), (by.get(frameName(n.callFrame)) ?? 0) + (self.get(n.id) ?? 0));
+  return { self, by };
 }

@@ -17,7 +17,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserOptions as chromiumOptions, devServer, loadPlaywright } from '../film/browser.mjs';
+import { browserOptions as chromiumOptions, devServer, loadPlaywright, selfTimes } from '../film/browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const opts = {};
@@ -141,13 +141,7 @@ try {
   let profile = null;
   if (cdp && opts.profil) {
     const { profile: p } = await cdp.send('Profiler.stop');
-    const self = new Map();
-    p.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + p.timeDeltas[i]));
-    const by = new Map();
-    for (const n of p.nodes) {
-      const k = `${n.callFrame.functionName || '(anonyme)'} ${n.callFrame.url.split('/').slice(-1)[0].split('?')[0]}:${n.callFrame.lineNumber + 1}`;
-      by.set(k, (by.get(k) ?? 0) + (self.get(n.id) ?? 0));
-    }
+    const { by } = selfTimes(p);
     profile = [...by].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, us]) => `${(us / 1000).toFixed(0)} ms ${k}`);
     console.log(profile.join('\n'));
   }
