@@ -39,11 +39,17 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     expect(card(w, [lab]).find((b) => b.type === 'boostgenetique')!.reason).toBeUndefined();
   });
 
-  it('the Psycho-assembleur with a Totem: the Pyramide’s research greyed till it stands', () => {
+  // Point 321: the Psycho-assembleur's research in its Totem, on the module's own card; no « Recherches » on the building's.
+  it('the Totem: the Pyramide’s research greyed till it stands; no « Recherches » left on the Psycho-assembleur', () => {
     const w = createMatch(['isdaris', 'humains']);
     const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
-    w.finish(nano, 'totem');
-    for (const t of ['teleportrapide', 'dephasage', 'renvoi', 'omniscience']) expect(card(w, [nano], 'research').find((b) => b.type === t)?.reason, t).toContain('Pyramide');
+    nano.exts.push('totem');
+    const totem = Object.assign(w.spawn('modtotem', 0, 42 * FP, 39 * FP), { host: nano.id });
+    for (const t of ['teleportrapide', 'dephasage', 'renvoi', 'omniscience']) expect(card(w, [totem]).find((b) => b.type === t)?.reason, t).toContain('Pyramide');
+    expect(card(w, [totem]).find((b) => b.type === 'assembleuratk1')?.reason).toBeUndefined();
+    const own = card(w, [nano]);
+    expect(own.some((b) => b.label === 'Recherches' || b.type === 'assembleuratk1')).toBe(false);
+    expect(own.some((b) => b.label === 'Unités')).toBe(true);
   });
 
   it('« Lier à un autre portail » once: gone from the Portail once bought', () => {

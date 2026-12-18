@@ -780,7 +780,12 @@ const BASE: Record<string, object> = {
   // figures: below (MODULES).
   modassembleur: { kind: 'building', name: 'Assembleur inférieur', size: 2, warp: true, morphOnly: true, moduleOf: 'assembleur', faction: 'isdaris', hotkey: '' },
   modbalise: { kind: 'building', name: 'Balise', size: 1, warp: true, morphOnly: true, moduleOf: 'balise', faction: 'isdaris', hotkey: '' },
-  modtotem: { kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '' },
+  // The Psycho-assembleur's research is done in its Totem now (point 321, équilibreur 12/12: « c'est en son sein que le joueur doit
+  // effectuer l'ensemble des recherches disponibles pour le psycho-assembleur : les mêmes que celles actuellement disponibles »).
+  modtotem: {
+    kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '',
+    researches: ['assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
+  },
   // The Orbe de commandement's and the Trône's extensions as modules on their grid (point 321, GRID_HOSTS).
   modobservatoire: gridModule('Observatoire', 'observatoire'),
   modpyramide: gridModule('Pyramide', 'pyramide'),
@@ -795,7 +800,8 @@ const BASE: Record<string, object> = {
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
     kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['droneprotecteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
-    researches: ['assembleur', 'balise', 'totem', 'assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
+    // Point 321 (équilibreur 12/12): its extensions only, its research in its Totem (modtotem); no « Recherches » tab left.
+    researches: ['assembleur', 'balise', 'totem'],
   },
   // Notice: « Orbe de commandement », the fourth major building, for large battles: shields research, and its extensions.
   orbecommandement: {

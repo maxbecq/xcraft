@@ -147,7 +147,9 @@ export function parseReplay(text: string): Replay | string {
 //     building fell does nothing.
 // 36: the Portail's Miniportail at 4 of its grid and its Cuve génétique at 6 (the user 15/12), no longer at 7 and 9.
 //     A level ending in a Laboratoire orphaned by its Portail, once had elsewhere, gives nothing twice; no level skipped.
-export const REPLAY_RULES = 36;
+// 37: the Psycho-assembleur's research in its Totem (point 321): none in the building, no unit and research at once in
+//     one queue.
+export const REPLAY_RULES = 37;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

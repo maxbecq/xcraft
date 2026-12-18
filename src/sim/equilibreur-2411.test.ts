@@ -282,18 +282,22 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     for (const k of [0, 1]) expect(Math.abs(outs[1][k] - outs[0][k])).toBeLessThanOrEqual(1);
   });
 
-  // The Portail's research is its Laboratoire's own now (point 321): the Totem keeps the rule.
-  it('Recharge de bouclier switches off and on; Totem: a unit and a research at once', () => {
+  // The Portail's research is its Laboratoire's own, the Psycho-assembleur's its Totem's (point 321): a unit and a
+  // research at once, each in its own building.
+  it('Recharge de bouclier switches off and on; a unit in the Psycho-assembleur while its Totem researches', () => {
     const w = isd();
     const r = w.spawn('reservepsy', 0, 30 * FP, 30 * FP);
     w.step([{ player: 0, kind: 'ability', ids: [r.id], name: 'autorecharge' }]);
     expect(r.autoOff).toBe(true);
     const psy = w.spawn('nanoassembleur', 0, 40 * FP, 30 * FP);
     psy.exts.push('totem');
-    psy.queue.push('droneprotecteur', 'assembleuratk1');
-    psy.trainLeft = w.trainTime(psy, 'droneprotecteur');
+    const totem = Object.assign(w.spawn('modtotem', 0, 42 * FP, 29 * FP), { host: psy.id });
+    w.players[0].minerals = w.players[0].energy = 9999;
+    w.step([{ player: 0, kind: 'train', ids: [psy.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [totem.id], type: 'assembleuratk1' }]);
     w.step([]);
-    expect(psy.trainLeft2).toBeGreaterThan(0);
+    expect([psy.queue, totem.queue]).toEqual([['droneprotecteur'], ['assembleuratk1']]);
+    expect(psy.trainLeft).toBeGreaterThan(0);
+    expect(totem.trainLeft).toBeGreaterThan(0);
   });
 });
 

@@ -143,16 +143,24 @@ describe("the Psycho-assembleur's modules", () => {
     expect(w.players[0].minerals).toBe(before + (DEFS.chimere as { cost: { minerals: number } }).cost.minerals);
   });
 
-  it('the Totem lost: its research under way stays (Codex 13/12)', () => {
+  // Point 321 (équilibreur 12/12): the research is the Totem's own, not the Psycho-assembleur's.
+  it('the Totem researches, the Psycho-assembleur trains alongside; the Totem lost takes its research with it', () => {
     const { w, b } = setup();
     research(w, b.id, 'totem');
     step(w, w.trainTime(b, 'totem') + 2);
+    const totem = mod(w, 'modtotem')!;
     research(w, b.id, 'assembleuratk1');
-    expect(b.queue).toEqual(['assembleuratk1']);
-    mod(w, 'modtotem')!.hp = 0;
+    expect(b.queue).toEqual([]); // not the building's any more
+    research(w, totem.id, 'assembleuratk1');
+    research(w, b.id, 'droneprotecteur');
+    expect([totem.queue, b.queue]).toEqual([['assembleuratk1'], ['droneprotecteur']]);
+    step(w, 5);
+    totem.hp = 0;
     step(w, 2);
     expect(b.exts).toEqual([]);
-    expect(b.queue).toEqual(['assembleuratk1']);
+    expect(b.queue).toEqual(['droneprotecteur']);
+    expect(w.level(0, 'assembleuratk')).toBe(0);
+    expect(w.researchable(0, 'assembleuratk1')).toBe(true);
   });
 
   it("a module place across the map edge is no other side's (Codex 13/12)", () => {
@@ -164,65 +172,30 @@ describe("the Psycho-assembleur's modules", () => {
     // One on the west edge whose Assembleur place (-1, 3) would wrap onto that column a row up.
     expect(w.sharesModulePlace('nanoassembleur', 0, east.ty - 2)).toBe(false);
   });
-  it('the Balise lost with a Chimère first: the research on the second line goes on with its time left (Codex 13/12)', () => {
-    const { w, b } = setup();
-    for (const ext of ['balise', 'totem']) {
-      research(w, b.id, ext);
-      step(w, w.trainTime(b, ext) + 2);
-    }
-    for (const type of ['chimere', 'assembleuratk1', 'assembleurarmor1']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
-    step(w, 60);
-    expect(b.trainLeft2).toBeGreaterThan(0);
-    const left = b.trainLeft2;
-    mod(w, 'modbalise')!.hp = 0;
-    w.step([]);
-    expect(b.queue.slice(0, 2)).toEqual(['assembleuratk1', 'assembleurarmor1']);
-    expect(b.trainLeft).toBeLessThanOrEqual(left);
-    expect(b.trainLeft).toBeGreaterThanOrEqual(left - 2);
-  });
-  it('the Balise and the Totem lost the same tick, in either order: the research keeps its time left (Codex 13/12)', () => {
-    const lefts = (['balise', 'totem'] as const).map((firstBuilt) => {
-      const { w, b } = setup();
-      for (const ext of firstBuilt === 'balise' ? ['balise', 'totem'] : ['totem', 'balise']) {
-        research(w, b.id, ext);
-        step(w, w.trainTime(b, ext) + 2);
-      }
-      for (const type of ['chimere', 'assembleuratk1', 'assembleurarmor1']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
-      step(w, 60);
-      const left = b.trainLeft2;
-      expect(left).toBeGreaterThan(0);
-      mod(w, 'modbalise')!.hp = 0;
-      mod(w, 'modtotem')!.hp = 0;
-      w.step([]);
-      expect(b.queue.slice(0, 2)).toEqual(['assembleuratk1', 'assembleurarmor1']);
-      return left - b.trainLeft;
-    });
-    expect(lefts[0]).toBe(lefts[1]);
-    expect(lefts[0]).toBeLessThanOrEqual(2);
-  });
-
-  it('the Totem lost under a unit: the research on the second line waits with its time left (Codex 13/12)', () => {
+  it('the Totem lost under a unit: the Psycho-assembleur trains on (Codex 13/12; its research is the Totem\'s since point 321)', () => {
     const { w, b } = setup();
     for (const ext of ['totem', 'assembleur']) {
       research(w, b.id, ext);
       step(w, w.trainTime(b, ext) + 2);
     }
-    for (const type of ['baliste', 'assembleuratk1']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
+    research(w, b.id, 'baliste');
+    research(w, mod(w, 'modtotem')!.id, 'assembleuratk1');
     step(w, 20);
+    const left = b.trainLeft;
     mod(w, 'modtotem')!.hp = 0;
     step(w, 2);
-    const left = b.trainLeft2;
-    expect(left).toBeGreaterThan(0);
-    step(w, 20);
-    expect(b.trainLeft2).toBe(left);
+    expect([b.queue, b.trainLeft]).toEqual([['baliste'], left - 2]);
+    expect(mod(w, 'modtotem')).toBeUndefined();
+    expect(w.researchable(0, 'assembleuratk1')).toBe(true);
   });
   it('a module fallen this tick, not yet buried: no research that needs it begins, nor is its own paid back (Codex 13/12)', () => {
     const { w, b } = setup();
     research(w, b.id, 'totem');
     step(w, w.trainTime(b, 'totem') + 2);
-    mod(w, 'modtotem')!.hp = 0;
-    research(w, b.id, 'assembleuratk1');
-    expect(b.queue).toEqual([]);
+    const totem = mod(w, 'modtotem')!;
+    totem.hp = 0;
+    research(w, totem.id, 'assembleuratk1');
+    expect(totem.queue).toEqual([]);
     research(w, b.id, 'balise');
     step(w, 3);
     const before = { ...w.players[0] };

@@ -99,7 +99,7 @@ describe('équilibreur 05/12, Isdaris: research moved off the Orbe de commandeme
       expect((DEFS[t] as UpgradeDef).requires).toEqual({ autel: 1, laboratoire: 1 });
     }
     for (const t of ['teleportrapide', 'dephasage', 'renvoi', 'omniscience']) {
-      expect((DEFS.nanoassembleur as BuildingDef).researches).toContain(t);
+      expect((DEFS.modtotem as BuildingDef).researches).toContain(t); // its Totem, point 321
       expect((DEFS[t] as UpgradeDef).requires).toEqual({ pyramide: 1, totem: 1 });
     }
     expect(DEFS.omniscience.name).toBe('Omniscience');
