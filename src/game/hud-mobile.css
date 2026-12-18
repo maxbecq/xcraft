@@ -612,3 +612,13 @@
    name shrinks with an ellipsis rather than run off the screen (every side, either way up). */
 :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar { display: flex !important; flex-wrap: nowrap; align-items: stretch; }
 :root body.mobile.mobile .hud-bar > .res.side { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 372 + 375 (Discord 17/12), upright: no × on the info sheet; the minimap pane and the sheet the same height (112 px) and both
+   lowered nearer the bottom edge. Isdaris' panes already include the safe area in their height and rest on the edge. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-panel > .deselect { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .map-slot { bottom: calc(3px + env(safe-area-inset-bottom)) !important; height: 112px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { bottom: calc(3px + env(safe-area-inset-bottom)) !important; height: 112px !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .map-slot { bottom: 0 !important; height: calc(112px + env(safe-area-inset-bottom)) !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { bottom: 0 !important; height: calc(112px + env(safe-area-inset-bottom)) !important; }
+}
