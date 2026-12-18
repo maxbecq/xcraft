@@ -3120,7 +3120,7 @@ export class EntityRenderer {
         yaw: fate === FAR ? (Math.random() - 0.5) * 3 : 0,
         teeter: role === DOME ? 0.35 : role === COLUMN ? 0.4 + 0.5 * Math.random() : 0,
         // an obelisk pushed over by the blast, a little, then falling under its own weight
-        ang: 0, spin: middle ? 0.3 : 0.5, len: Math.max(0.3, bound.max.y - bound.min.y), y0: pivot.y,
+        ang: 0, spin: middle ? 1.2 : 0.5, len: Math.max(0.3, bound.max.y - bound.min.y), y0: pivot.y,
         // blown to dust in the blast; a slice of the spire crumbled on reaching the foot
         // the great obelisk's foot crumbled once it has come down a little
         burst: foot ? delay + Math.sqrt((0.8 * (bound.max.y - bound.min.y)) / RUIN_CRUSH) : fate === VAPOUR ? delay + (atOnce ? 0.04 + 0.06 * Math.random() : 0.12 + 0.25 * Math.random()) : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
@@ -3154,7 +3154,7 @@ export class EntityRenderer {
       if (t >= p.gone) {
         o.visible = false;
         // no dust at the very end (the user 18/12: « pas de petit nuage gris final »)
-        if (p.dust && t < 3) CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * p.dust, soft: f.soft });
+        if (p.dust && (t < 3 || p.fate === TIMBER)) CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * p.dust, soft: f.soft });
         continue;
       }
       const s = t - p.delay;
@@ -3177,8 +3177,12 @@ export class EntityRenderer {
         RUIN_BOX.setFromObject(o, true);
         const k = RUIN_BOX;
         const floor = Math.min(...[[k.min.x, k.min.z], [k.min.x, k.max.z], [k.max.x, k.min.z], [k.max.x, k.max.z], [(k.min.x + k.max.x) / 2, (k.min.z + k.max.z) / 2]].map(([x, z]) => heightAt(this.map, x, z)));
-        // smashed on the ground, all along it (the user 18/12: « se pulvérise sur le sol »)
-        o.visible = false;
+        // down on the ground whole, smashed all along it (the user 18/12: « se pulvérise sur le sol »), lying there a
+        // moment before crumbling away, never gone while still in the air (« il doit tomber à terre complètement au
+        // lieu de disparaître d'un coup en étant en l'air »)
+        o.position.y += floor - k.min.y;
+        p.landed = t;
+        p.gone = t + 0.45;
         const along = k.getSize(RUIN_P);
         const wideX = along.x > along.z;
         for (const f of [-0.35, 0, 0.35]) CRASHES.push({ at: k.getCenter(new Vector3()).add(new Vector3(wideX ? along.x * f : 0, 0, wideX ? 0 : along.z * f)).setY(floor), size: r.size * 0.5 });
