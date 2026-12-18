@@ -2939,7 +2939,12 @@ export class EntityRenderer {
     const narrow = topAt < Infinity;
     // below which it stays, its footing
     let kept = footAt;
-    if (faction === 'dieux') {
+    // a tower, taller than wide (not an Isdaris one, broken its own way, nor one of those already settled), never split
+    // along its height either (the user 18/12: « une tour ne se divise jamais verticalement »): cut once across about
+    // its middle, its top tipping over whole and smashed on the ground, its foot coming down where it stands
+    const tower = h > wide * 1.3 && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
+    if (tower) split(footAt, top, 1, 6, FELL);
+    else if (faction === 'dieux') {
       split(footAt, ground + h * 0.78, 1, 12, COLUMN);
       split(ground + h * 0.78, top, 1, 8, LINTEL);
     } else if (faction === 'humains' && narrow) {
@@ -2977,6 +2982,7 @@ export class EntityRenderer {
       if (y < kept) return 0;
       const b = bands.findIndex((B) => y < B.to);
       if (bands[b].role === FELL) {
+        if (tower) return first[b] + (y < breakAt ? 0 : 1);
         if (y > ground + h * 0.45 || Math.hypot(x - cx0, z - cz0) < Math.max(girth * 1.15, wide * 0.25)) return first[b] + (y < breakAt ? 0 : 1);
         const q = (((Math.atan2(z - cz0, x - cx0) - corner + Math.PI / 4) % 6.2832) + 6.2832) % 6.2832;
         return first[b] + 2 + Math.min(3, Math.floor(q / (Math.PI / 2)));
@@ -3099,7 +3105,8 @@ export class EntityRenderer {
         role === LINTEL || role === SPIRE ? new Vector3((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5)
         : role === COLUMN ? dir.multiplyScalar(0.15 + 0.15 * Math.random())
         : fate === FAR ? dir.multiplyScalar(s * (2.6 + 1.2 * Math.random())).setY(4.5 + 1.5 * Math.random())
-        : fate === VAPOUR ? dir.multiplyScalar(s * (1.6 + 1 * Math.random())).setY(1.5 + 1.5 * Math.random())
+        // a big piece let go as dust kept near too, like any big one (the buildings already settled left as they are)
+        : fate === VAPOUR ? dir.multiplyScalar(s * (1.6 + 1 * Math.random()) * (big.has(c) && !SETTLED_RUINS.has(v.type) ? 0.35 : 1)).setY(1.5 + 1.5 * Math.random())
         : fate === TOPPLE ? dir.multiplyScalar(0.5 + 0.4 * Math.random())
         : fate === TIMBER ? new Vector3()
         : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? 0.5 : 1)).setY(0.6 + 1.2 * Math.random());
@@ -6934,6 +6941,8 @@ const RUIN_SOOT = new Color(0x1a1410);
 const RUIN_BOX = new Box3();
 /** How fast a destroyed building's pieces fall (world units/s²). */
 const RUIN_G = 9;
+// buildings whose destruction the user has settled (18/12: Conseil, Temple, Pod, Obélisque): kept as they are
+const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
 /** How fast a destroyed building's spire comes down on itself, held up a little as it crushes (world units/s²). */
 const RUIN_CRUSH = 5.5;
 /** How a destroyed building's piece goes: falling near, thrown far, blown to dust, coming down on itself (a spire), tipping over (a dome, a column), falling over under its own weight (an obelisk). */

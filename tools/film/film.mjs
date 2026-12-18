@@ -98,7 +98,11 @@ const [W, H] = String(opts.taille).split('x').map(Number);
 const DATA = readFileSync(join(ROOT, 'src/data.ts'), 'utf8');
 const facts = subjects.map((t) => {
   const at = DATA.search(new RegExp(`\\n  ${t}: \\{`));
-  if (at < 0) throw new Error(`Type inconnu dans src/data.ts : ${t}`);
+  if (at < 0) {
+    // the Isdaris grid modules are written `modporte: gridModule('…', 'porte')`: always an Isdaris building
+    if (new RegExp(`\\n  ${t}: gridModule\\(`).test(DATA)) return { kind: 'building', faction: 'isdaris' };
+    throw new Error(`Type inconnu dans src/data.ts : ${t}`);
+  }
   const tail = DATA.slice(at, at + 2000);
   return { kind: tail.match(/kind: '(\w+)'/)?.[1], faction: tail.match(/faction: '(\w+)'/)?.[1] };
 });
