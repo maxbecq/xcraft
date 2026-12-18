@@ -68,7 +68,7 @@ export function chatReaches(seat: number, from: number, to: ChatTo, teams: reado
 }
 
 /** A line typed in the box, read as a command or as a message. */
-export type ChatCommand =
+type ChatCommand =
   | { kind: 'say'; text: string; to?: ChatTo } // `to` set: for this line only
   | { kind: 'mode'; to: ChatTo } // the default recipients from now on
   | { kind: 'help' }

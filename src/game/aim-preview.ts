@@ -16,7 +16,7 @@ const NO_RING = 40;
 const GOLD = 0xffd860;
 const RED = 0xff4a3a;
 
-export interface AimInfo {
+interface AimInfo {
   /** The caster the order would go to (the ready one nearest the point, as World.apply picks it). */
   caster: Entity;
   /** Tiles; none when the whole map is in reach. */

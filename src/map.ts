@@ -227,7 +227,7 @@ function tileData(map: GameMap): { cut: Int8Array; cutHeight: Float64Array; corn
 const flyCache = new WeakMap<GameMap, number>();
 
 /** Flyers' cruising height over the map's highest ground (flyTop). */
-export const FLY_CRUISE = 5.7;
+const FLY_CRUISE = 5.7;
 
 /**
  * Flyers' cruising height (world height): one for the whole map, FLY_CRUISE over its highest ground, kept over every

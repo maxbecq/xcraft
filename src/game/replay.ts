@@ -169,7 +169,7 @@ export function withReplayBiome(params: URLSearchParams, r: Replay | null): URLS
 }
 
 /** Where a replay to play comes from: the last game kept on this browser, or a file just opened. */
-export type ReplaySource = 'last' | 'file';
+type ReplaySource = 'last' | 'file';
 
 /** A file opened, as read back from IndexedDB before the game's modules ran (see boot.ts). */
 let opened: string | null = null;

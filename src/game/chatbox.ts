@@ -2,7 +2,7 @@ import { uiScale } from '../access';
 import { CHAT_HELP, CHAT_MAX, CHAT_SEND, ChatRate, cleanChat, parseChat, type ChatTo } from '../chat';
 
 /** One chat line to show: who (in its colour), to whom, what. */
-export interface ChatLine {
+interface ChatLine {
   name: string;
   color: string;
   text: string;

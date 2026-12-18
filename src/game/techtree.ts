@@ -12,7 +12,7 @@
  */
 import { DEFS } from '../data';
 
-export type TreeKind = 'button' | 'morph' | 'addon' | 'unit';
+type TreeKind = 'button' | 'morph' | 'addon' | 'unit';
 
 export interface TreeNode {
   t: string;

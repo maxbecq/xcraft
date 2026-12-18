@@ -6,7 +6,7 @@ import { type GameMap, STEP, tileAt } from './map';
  * (the user, 12/12: « quand il y a un obstacle comme les portails immenses, alors il faut plutôt les contourner »).
  * Deterministic: tiles, sorts and square roots only (no Math.hypot, whose last bit may differ between engines).
  */
-export interface Gateway {
+interface Gateway {
   /** The stair's head it stands over: its middle, the way up, its half width, the level it leads to. */
   head: { x: number; z: number; dx: number; dy: number; half: number; top: number };
   round: boolean;
@@ -21,7 +21,7 @@ export interface Gateway {
 }
 
 /** Half the footprint of each gateway's model as it stands (tiles, along its lintel then across), measured in game. */
-export const GATEWAY_HALF = { round: [5.4, 1.95], portico: [4.75, 1.85] } as const;
+const GATEWAY_HALF = { round: [5.4, 1.95], portico: [4.75, 1.85] } as const;
 
 const hyp = (x: number, z: number) => Math.sqrt(x * x + z * z);
 

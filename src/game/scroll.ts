@@ -17,7 +17,7 @@ export function pressedEdge(x: number, y: number, w: number, h: number, touch: n
 }
 
 /** The camera's own controls: what scrolls it (arrow keys, screen edges, Space held), the wheel's zoom, saved views. */
-export interface CameraControls {
+interface CameraControls {
   /** The keys held down (also read for Alt and Shift). */
   keys: Set<string>;
   /** Where the keys and the screen's edges push the view this frame (-1..1 per axis); lights the edge it scrolls. */

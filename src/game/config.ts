@@ -32,7 +32,7 @@ if (REPLAY?.lostMap) alert(`Carte « ${REPLAY.lostMap} » inconnue de cette vers
 else if (REPLAY && versionNote(REPLAY)) alert(versionNote(REPLAY));
 export const SPECTATE = params.has('spectate') || ATTRACT || !!REPLAY;
 /** `?speed=4`: simulation speed multiplier. */
-export const SPEED = Math.min(16, Math.max(0.25, Number(params.get('speed')) || 1));
+const SPEED = Math.min(16, Math.max(0.25, Number(params.get('speed')) || 1));
 /** Alone against the AI, the game's speed is a setting (never online: both machines must step alike). */
 export const SOLO = (params.has('play') || SANDBOX) && !NET_ROLE;
 /** Phones and tablets: touch controls, lighter rendering. */

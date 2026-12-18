@@ -95,7 +95,7 @@ export function changed(): void {
 }
 
 /** What the view offers the panels (filled by main.ts). */
-export interface Actions {
+interface Actions {
   /** Keeps the file as it is now for « Annuler »; call before changing it. */
   snapshot(): void;
   undo(): void;

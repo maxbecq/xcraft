@@ -3478,7 +3478,7 @@ function gridSeat(g: Group, type: string): void {
  * building's middle from the module's, in tiles; `k`: the module's drawn scale); a cyan line along each edge, as round
  * the slab, `top` high. Every module's own, and so its place's too (module-places.ts).
  */
-export function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
+function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
   // At a corner (the Portail's 3, 7 and 9: square socles touching by a corner), a slab along the diagonal, half as wide,
   // from under the module to under the building: only the bit across the corners shows.
   if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) {

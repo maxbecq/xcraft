@@ -4,7 +4,7 @@ import type { Faction } from '../data';
 /** Control settings for this computer (Options, also from the pause menu): edge scrolling's speed, band width (1 = as
  * designed), speed-up while held (0 = none) and coasting on letting go (s); the held cursor's speed (one to one with the system cursor at 1)
  * (game/pointerlock.ts); the pointer held in the window; grid hotkeys; the game's speed against the AI. */
-export const SCROLL_KEY = 'xcraft.scroll';
+const SCROLL_KEY = 'xcraft.scroll';
 /** `tactile`: the trial touch controls (phones and tablets): a marking menu on a long press, quick actions at the bottom.
  * `tuck`: touch screens, the selection sheet and the commands slide away a moment after the last touch (on unless unticked).
  * `alt`: the alternative desktop interface (game/hud-alt.ts), « Gameplay expérimental »: no console; off on touch screens.
