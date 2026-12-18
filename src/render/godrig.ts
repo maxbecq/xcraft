@@ -11,9 +11,9 @@ import { smooth } from './gait';
  * Measures are in the model's own units (as loaded, facing +Z, feet at y = 0).
  */
 export interface RigSpec {
-  /** walk: two legs. quad: four. float: no legs, a hem that trails. fly: wings. serpent: a body that sways in rings.
+  /** walk: two legs. float: no legs, a hem that trails. fly: wings. serpent: a body that sways in rings.
    * roots: a tree crawling on its roots like an octopus (the uprooted Yggdrasill, the user, 04/12). */
-  kind: 'walk' | 'quad' | 'float' | 'fly' | 'serpent' | 'roots';
+  kind: 'walk' | 'float' | 'fly' | 'serpent' | 'roots';
   /** roots: how many roots, each found where the mesh below `hip` is densest round the trunk, on a chain of three bones. */
   /** roots: the trunk's radius at its foot; nearer the axis the mesh stays with the trunk, rigid (the user, 04/12). */
   trunk?: number;
@@ -43,8 +43,6 @@ export interface RigSpec {
   freeSwing?: number;
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
   wings?: [number, number, number?];
-  /** quad: shoulders and hips at |x| = [0], fore legs at z = [1], hind legs at z = [2] (a tail behind stays on the hips). */
-  paws?: [number, number, number];
   /** fly: a big flyer's wingbeat, wide and fast as it sets off, slow with glides on the way, steady in a hover. */
   glide?: boolean;
   /** Ground covered in one full cycle (two steps), at most. */
@@ -57,11 +55,6 @@ export interface RigSpec {
   reach?: number;
   /** A planted gait's share of the cycle a foot stays on the ground (0.6 by default): less, a run with both feet up between steps, its strides longer. */
   stance?: number;
-  /**
-   * fly, a dragon held like a bird in flight (the Drake, the user, 04/12): its fore and hind legs folded back under the
-   * belly, its neck brought forward and its tail held out in line. Each bone's root [y, z] (model frame).
-   */
-  flight?: { neck: [number, number]; tail: [number, number]; fore: [number, number]; hind: [number, number] };
   /**
    * A head on a bone of its own (the `neck`), for a walker that turns its chest away from where it looks (Apollon
    * drawing his bow, 04/12): the mesh above height [0] within [2] of the axis at z [1] (model frame), not the ornaments
@@ -98,12 +91,6 @@ export interface RigSpec {
    * arm stretched between them into a lump.
    */
   limb?: [number, number, number, number, number, number, number];
-  /** Triangles bridging an arm and a leg dropped: a fist modelled welded to the knee no longer stretches into a sheet
-   * when the arm swings (the Immortel, 03/12). */
-  cut?: boolean;
-  /** Below this height each vertex is wholly an arm's or wholly the body's, and triangles joining the two dropped: a
-   * fist hanging by the hem no longer drags shards of it when the arm strikes (the base and earth elementals, 03/12). */
-  cutArm?: number;
   /** Below this height only `limb` gives arm weight: a fist hanging by the thigh no longer took the thigh's outer side,
    * which slid along the ground with the blow (the Minotaure, 04/12). */
   armLow?: number;
@@ -543,16 +530,13 @@ export interface Rig {
   speed: number;
   scale: number;
   seed: number;
-  /** A flyer's tail (RigSpec.flight). */
-  tail?: Object3D;
   /** RigSpec.stones: each stone's bone, its rest place under its parent, the way it parts, its turn's axis and pace
    * (rad per rad of walk phase, signed), how far it has turned, its float's axis and phase, and the way it bobs. */
   stones?: { bone: Object3D; rest: Vector3; out: Vector3; axis: Vector3; pace: number; angle: number; wobble: Vector3; ph: number; lift: Vector3; held: boolean }[];
   /** The walk phase the stones last turned with. */
   stonePhase?: number;
-  /** A flyer's neck, and its fore and hind legs (RigSpec.flight). */
+  /** The head's bone (RigSpec.head). */
   neck?: Object3D;
-  paws?: Object3D[];
   /** A glide flyer's wingbeat: its phase, amplitude and pace, its burst on setting off, and whether it was moving. */
   flap?: { ph: number; amp: number; rate: number; boost: number; was: boolean };
   /** The cape's chain (RigSpec.flutter), shoulders to hem. */
@@ -596,11 +580,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const shins = spec.knee ? legs.map((l, i) => node(`shin_${i}`, l, (i ? -1 : 1) * blend, spec.knee!)) : [];
   const feet = spec.foot ? shins.map((sh, i) => node(`foot_${i}`, sh, (i ? -1 : 1) * blend, ...spec.foot!.ankle)) : [];
   if (spec.kind === 'float') legs.push(node('leg_0', hips, 0, spec.hip));
-  if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
-  const fl = spec.flight;
-  const tail = fl ? node('tail', hips, 0, ...fl.tail) : undefined;
-  const neck = fl ? node('neck', torso, 0, ...fl.neck) : spec.head ? node('neck', torso, 0, spec.head[0], spec.head[1]) : undefined;
-  const paws = fl ? [node('paw_0', hips, 0, ...fl.fore), node('paw_1', hips, 0, ...fl.hind)] : [];
+  const neck = spec.head ? node('neck', torso, 0, spec.head[0], spec.head[1]) : undefined;
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
   const segs: Object3D[] = [];
@@ -671,7 +651,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       const top = node(`skirt_${skirt.length}`, hips, 0, spec.hip);
       skirt.push(top, node(`skirt_${skirt.length + 1}`, top, 0, spec.knee));
     }
-  bones.push(...capes, ...skirt, ...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...feet, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
+  bones.push(...capes, ...skirt, ...(neck ? [neck] : []), ...legs, ...shins, ...feet, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -731,7 +711,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
-      weigh(spec, p, w, { root, hips, torso, tail, neck, paws, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
+      weigh(spec, p, w, { root, hips, torso, neck, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
       const robe = robes ? robes.getX(i) : 0;
@@ -915,17 +895,6 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(forearm)] += cuff;
         w[index(arms[held])] += mark - cuff;
       }
-      // Below cutArm a vertex is the arm's or the body's, not shared: a fist against the hem, half to each, stretched
-      // eighteen times its size as the arm struck (the base elemental, 03/12). The triangles between are cut below.
-      if (spec.cutArm !== undefined && p.y < spec.cutArm) {
-        const ai = arms.map(index);
-        const share = ai.reduce((s, i) => s + w[i], 0) / (w.reduce((s, v) => s + v, 0) || 1);
-        if (share >= 0.5) {
-          const top = ai.reduce((a, b) => (w[b] > w[a] ? b : a));
-          w.fill(0);
-          w[top] = 1;
-        } else for (const i of ai) w[i] = 0;
-      }
       // The four strongest, normalised.
       // (Picked in place, as a stable sort would order them: no arrays made a vertex, a good part of the rigging's time.)
       let nb = 0;
@@ -960,23 +929,6 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // A prop on the arm with the `fore` bone rides that forearm (Athéna's shield on her bent left forearm, 16/12).
       const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : fore && spec.fore!.arm === prop[1] ? fore : arms[prop[1]];
       for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(bone), 255];
-    }
-    const tri = g.getIndex();
-    if (spec.cut && tri) {
-      // Each corner's main bone, when it has most of the weight: an arm's or a leg's.
-      const limb = (i: number) => (skinWeight[i * 4] > 127 ? (arms.some((a) => index(a) === skinIndex[i * 4]) ? 1 : legs.some((l) => index(l) === skinIndex[i * 4]) ? 2 : 0) : 0);
-      const keep: number[] = [];
-      for (let t = 0; t < tri.count; t += 3) {
-        const k = [limb(tri.getX(t)), limb(tri.getX(t + 1)), limb(tri.getX(t + 2))];
-        const c = [tri.getX(t), tri.getX(t + 1), tri.getX(t + 2)];
-        if (k.includes(1) && k.includes(2)) continue;
-        if (spec.cutArm !== undefined && c.some((i) => pos.getY(i) < spec.cutArm!)) {
-          const share = c.map((i) => [0, 1, 2, 3].reduce((s, j) => s + (arms.some((a) => index(a) === skinIndex[i * 4 + j]) ? skinWeight[i * 4 + j] : 0), 0) / 255);
-          if (Math.max(...share) - Math.min(...share) > 0.5) continue;
-        }
-        keep.push(...c);
-      }
-      g.setIndex(keep);
     }
     mesh.parent!.remove(mesh);
     g.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
@@ -1159,9 +1111,7 @@ interface Parts {
   root: Object3D;
   hips: Object3D;
   torso: Object3D;
-  tail?: Object3D;
   neck?: Object3D;
-  paws: Object3D[];
   legs: Object3D[];
   arms: Object3D[];
   wings: Object3D[];
@@ -1231,15 +1181,6 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
     if (spec.kind === 'walk') {
       w[b.index(b.legs[0])] = leg * s;
       w[b.index(b.legs[1])] = leg * (1 - s);
-    } else if (spec.kind === 'quad') {
-      const [, fore, hind] = spec.paws!;
-      const mid = (fore + hind) / 2;
-      const f = smooth(mid - b.blend, mid + b.blend, p.z);
-      const tail = smooth(hind - 0.35, hind - 0.2, p.z);
-      w[b.index(b.legs[0])] = leg * s * f;
-      w[b.index(b.legs[1])] = leg * (1 - s) * f;
-      w[b.index(b.legs[2])] = leg * s * (1 - f) * tail;
-      w[b.index(b.legs[3])] = leg * (1 - s) * (1 - f) * tail;
     } else w[b.index(b.legs[0])] = leg;
   }
   let rest = 1 - leg;
@@ -1256,18 +1197,6 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   };
   limb(b.arms, spec.arms, b.top * 0.08);
   limb(b.wings, spec.wings, b.top * 0.3);
-  const fl = spec.flight;
-  if (fl && b.neck && b.tail) {
-    // Legs below their roots near their z; the tail behind its root; the neck and head before and above its own.
-    const part = (bone: Object3D, f: number) => {
-      const v = rest * f;
-      w[b.index(bone)] += v;
-      rest -= v;
-    };
-    for (const [k, [y, z]] of [fl.fore, fl.hind].entries()) part(b.paws[k], (1 - smooth(y - 0.04, y + 0.04, p.y)) * (1 - smooth(0.16, 0.24, Math.abs(p.z - z))));
-    part(b.tail, smooth(fl.tail[1] - 0.02, fl.tail[1] - 0.12, p.z));
-    part(b.neck, smooth(fl.neck[0] - 0.04, fl.neck[0] + 0.04, p.y) * smooth(fl.neck[1] - 0.04, fl.neck[1] + 0.04, p.z));
-  }
   if (spec.head && b.neck) {
     const [y, z, r] = spec.head;
     const v = rest * smooth(y, y + 0.1, p.y) * (1 - smooth(r, r + 0.05, Math.hypot(p.x, p.z - z)));
@@ -1303,7 +1232,6 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const haft = root.getObjectByName('grig_haft');
   const fore = root.getObjectByName('grig_fore');
   const grasp = root.getObjectByName('grig_grasp');
-  const tail = root.getObjectByName('grig_tail');
   const neck = root.getObjectByName('grig_neck');
   // Each stone parts away from its parent bone (sideways more than up) and, walking, turns slowly on an axis of its
   // own at a pace of its own, a quarter to half a turn a step; standing, it floats a little, at a moment of its own.
@@ -1332,7 +1260,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
     return { bone, rest: bone.position.clone(), out, axis, pace: (0.5 + 0.5 * rnd(8)) * (rnd(9) < 0.5 ? -1 : 1),
       angle: 0, wobble: wobble.normalize(), ph: rnd(4) * Math.PI * 2, lift, held: !!bone.userData.held };
   });
-  return { spec, root, hips, torso, tail, neck, capes: all('cape'), skirt: all('skirt'), paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), feet: all('foot'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, neck, capes: all('cape'), skirt: all('skirt'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), feet: all('foot'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -1597,7 +1525,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   const stride = (s.stride ?? s.hip * (s.heavy ? 2.2 : 2.6)) * r.scale;
   let cycle = Math.min(stride, Math.max(0.05, r.speed) * (s.heavy ? 1.6 : 1.25));
   // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
-  const stance = s.stance ?? s.duty ?? (s.kind === 'quad' ? 0.7 : STANCE);
+  const stance = s.stance ?? s.duty ?? STANCE;
   if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
   if (s.gait) cycle = s.gait.stride * s.hip * r.scale;
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
@@ -1610,7 +1538,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     if (o) o.rotation[axis] += (to - o.rotation[axis]) * Math.min(1, dt * rate);
   };
   const lift = (o: Object3D, rest: number, by: number) => (o.position.y = rest + by);
-  if (s.kind === 'walk' || s.kind === 'quad') {
+  if (s.kind === 'walk') {
     const heavy = s.heavy ? 1 : 0;
     // Highest as the legs pass under the body, lowest as a foot lands; a heavy one drops hard on each step.
     const pass = Math.abs(Math.cos(ph));
@@ -1628,7 +1556,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(torso, 'y', -Math.sin(ph) * 0.14 * k * turn);
     ease(torso, 'x', ((heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0)) * forward + breathe * 0.012 * (1 - k));
     ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k * calm);
-    if (s.sway && !s.plant && s.kind === 'walk') {
+    if (s.sway && !s.plant) {
       // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
       const side = Math.cos(ph) * s.sway * k;
       const turn = Math.sin(ph) * s.sway * k;
@@ -1649,10 +1577,9 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     if (s.gait) gaitLegs(r, ph, k, breathe);
     else if (s.plant) {
       // On the ground for `stance` of the cycle, the foot goes from reach ahead to reach behind at the body's pace
-      // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased. Four legs step in
-      // a walk's order: hind left, fore left, hind right, fore right.
+      // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased.
       const reach = (stance * cycle) / 2 / (s.hip * r.scale);
-      const order = s.kind === 'quad' ? [0.25, 0.75, 0, 0.5] : [0, 0.5];
+      const order = [0, 0.5];
       // A run (its own `stance`): the hips drop as the planted leg leans, so that foot stays on the ground, and rise
       // between steps; the swinging foot is lifted clear of the ground instead of grazing it.
       let drop = 0;
@@ -1850,13 +1777,6 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     r.wings.forEach((wg, i) => (wg.rotation.z = (i ? -1 : 1) * (flap + 0.1)));
     lift(hips, r.rest[0], -Math.cos(t * rate + r.seed) * s.hip * 0.06);
     ease(torso, 'x', 0.1 * k, 6);
-    if (s.flight) {
-      // Held like a bird: the body leant forward, the neck out ahead, the tail in line behind, the legs folded back.
-      ease(hips, 'x', 0.3, 6);
-      ease(r.neck, 'x', 0.55, 6);
-      ease(r.tail, 'x', -0.25 + Math.sin(t * rate * 0.5 + r.seed) * 0.05, 4);
-      r.paws?.forEach((p, i) => ease(p, 'x', i ? 1.25 : 1.6, 6));
-    }
     // A throw's arm back to rest after it (units.ts rigStrike poses it, and leaves it where the blow ended).
     r.arms.forEach((a) => (ease(a, 'x', 0, 6), ease(a, 'z', 0, 6)));
     return;
