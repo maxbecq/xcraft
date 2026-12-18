@@ -572,20 +572,6 @@ function flatBand(m: MeshStandardMaterial): void {
         #include <opaque_fragment>`);
   };
 }
-/**
- * The team colour on a cape alone, in the atlas's band below its painted body (from `band` of its height down: Odin of
- * 15/12, tools/meshy/odincape.py): his navy tunic passed teamSkin's blue test and turned bright team blue in game.
- */
-function capeTeam(m: MeshStandardMaterial, band: number): void {
-  const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${key}capeteam`;
-  const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (shader, r) => {
-    prev.call(m, shader, r);
-    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));', `$&
-        teamMask *= step(${band.toFixed(4)}, vMapUv.y);`);
-  };
-}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
@@ -612,7 +598,9 @@ const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur',
 /** Models whose team colour is held to their cape's band of the atlas (texture v past this, as glTF reads it): Hadès v4
  * (tools/meshy/hadescape.py, the cape painted below the Meshy texture), his night-blue robe would else have turned the
  * team's colour with it (the user, 15/12: « Il faut refaire la cape de Hadès en bleu »). */
-const TEAM_BAND: Record<string, number> = { hades: 0.8 };
+// Odin of 15/12 (tools/meshy/odincape.py): his navy tunic passed teamSkin's blue test and turned bright team blue in game.
+// Athéna's the same: her cape's band the atlas's last 512 rows (tools/meshy/athena-cape.py), her robe's blue her own.
+const TEAM_BAND: Record<string, number> = { hades: 0.8, odin: 2040 / 2560, athena: 2048 / 2560 };
 function teamBand(m: MeshStandardMaterial, v: number): void {
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}teamband${v}`;
@@ -621,7 +609,7 @@ function teamBand(m: MeshStandardMaterial, v: number): void {
     prev.call(m, shader, r);
     shader.fragmentShader = shader.fragmentShader.replace(
       'float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));',
-      `float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g)) * step(${v.toFixed(3)}, vMapUv.y);`,
+      `float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g)) * step(${v.toFixed(4)}, vMapUv.y);`,
     );
   };
 }
@@ -2644,9 +2632,6 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
-            if (type === 'odin' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => capeTeam(m, 2040 / 2560));
-            // Athéna's the same: her cape's band the atlas's last 512 rows (tools/meshy/athena-cape.py), her robe's blue her own.
-            if (type === 'athena' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => capeTeam(m, 2048 / 2560));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
               // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
               o.geometry.computeBoundingBox();
