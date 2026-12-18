@@ -272,12 +272,22 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
       const wobble = (vnoise(x * 0.6, z * 0.6, 1e6, 3) - 0.5) * 2 * NOISE + (vnoise(x * 1.7, z * 1.7, 1e6, 4) - 0.5) * NOISE;
       cov[k] = Math.max(0, Math.min(1, c[k] + wobble));
     }
+  // A vertex over the void (chasm tile): heightAt gives the ground's height there, so stones would float in space
+  // (point 373, asteroids: a Caserne volante's first paving far from the base stretches the grid over the void).
+  const chasm = map.chasm;
+  const overVoid = (k: number) => {
+    if (!chasm) return false;
+    const tx = Math.floor(p[k * 3]);
+    const tz = Math.floor(p[k * 3 + 2]);
+    return tx < 0 || tz < 0 || tx >= map.width || tz >= map.height || chasm[tz * map.width + tx] > 0;
+  };
   const index: number[] = [];
   for (let j = 0; j < nz - 1; j++)
     for (let i = 0; i < nx - 1; i++) {
       const a = j * nx + i;
       const [b, d, e] = [a + 1, a + nx, a + nx + 1];
       if (cov[a] <= 0 && cov[b] <= 0 && cov[d] <= 0 && cov[e] <= 0) continue;
+      if (overVoid(a) || overVoid(b) || overVoid(d) || overVoid(e)) continue;
       const [ya, yb, yd, ye] = [p[a * 3 + 1], p[b * 3 + 1], p[d * 3 + 1], p[e * 3 + 1]];
       if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.6) continue; // not draped down a cliff
       index.push(a, d, b, b, d, e);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS } from '../data';
 import { heightAt } from '../map';
+import { buildMap, mapFile } from '../maps';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
@@ -25,6 +26,20 @@ describe('paving', () => {
       expect(got.uv).toEqual(want.uv);
       expect(got.index).toEqual(want.index);
     }
+  });
+
+  it('lays no stone over the void (point 373: paving floating in space on the asteroids)', () => {
+    const map = buildMap(mapFile('asteroides'), 2, 'asteroides');
+    const chasm = map.chasm!;
+    const W = map.width;
+    // A ground tile with void 6 tiles east: a town astride the gap, as a Caserne volante's first paving far from the base.
+    const at = [...chasm.keys()].find((i) => !chasm[i] && chasm[i + 6] && !chasm[i + 12] && (i % W) + 12 < W)!;
+    expect(at).toBeDefined();
+    const [tx, ty] = [at % W, Math.floor(at / W)];
+    const own = [0, 12].map((dx, i) => ({ id: i + 1, type: 'caserne', def: DEFS.caserne, x: (tx + dx + 0.5) * FP, y: (ty + 0.5) * FP }) as unknown as Entity);
+    const { p, index } = pave(map, own, new Map());
+    expect(index.length).toBeGreaterThan(0);
+    for (const v of index) expect(chasm[Math.floor(p[v * 3 + 2]) * W + Math.floor(p[v * 3])]).toBe(0);
   });
 });
 
