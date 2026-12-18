@@ -607,3 +607,8 @@
   :root body.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .hud-bar > :first-child { margin-left: 0 !important; }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar { justify-content: center !important; padding-left: calc(30px + 40px + 14px + var(--inset-r)) !important; }
 }
+
+/* 371 (Discord 17/12): the top bar's fifth cell (« Isdaris · 1 ») wrapped onto a second grid row under the bar. One row, and the
+   name shrinks with an ellipsis rather than run off the screen (every side, either way up). */
+:root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar { display: flex !important; flex-wrap: nowrap; align-items: stretch; }
+:root body.mobile.mobile .hud-bar > .res.side { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
