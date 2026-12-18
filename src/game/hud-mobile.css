@@ -622,3 +622,9 @@
   :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .map-slot { bottom: 0 !important; height: calc(112px + env(safe-area-inset-bottom)) !important; }
   :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { bottom: 0 !important; height: calc(112px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* 374 (Discord 17/12), on its side: the info column slides left, toward the phone's island, its edge level with the minimap's. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.gaucher) .console > :is(.hud-panel, .map-slot) { left: calc(2px + var(--inset-l)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.gaucher:not(.attract):not(.x) .console > :is(.hud-panel, .map-slot) { right: calc(2px + var(--inset-r)) !important; left: auto !important; }
+}
