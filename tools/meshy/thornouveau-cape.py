@@ -12,7 +12,8 @@ Two gold clasps hold it at the shoulders; its inside a lining of its own (`--dou
 none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width along the cape from the collar to the
 hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
 Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
-[--doublure=0.7,0.5,0.15] [--dos=0.4]"""
+[--doublure=0.7,0.5,0.15] [--dos=0.4] [--col=3.22] [--ourlet=0.34] [--largeur=0.56,0.34] [--bras=0.45,1.6,3.1]
+[--epaules=3.36] [--lisse=40] [--fermoirs=0] [--haut=3.05 : --col, Odin's lower collar]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst = args[:2]
@@ -47,6 +48,7 @@ nbase, B = taller(base, [0.05, 0.1, 0.5, 1])
 nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
 for o in parts:
     if o.data.materials and o.data.materials[0].name == "marteau": continue  # (thorarmure.py: on an image of its own)
+    if o.name.startswith("lance"): continue  # (odinarmure.py: Gungnir on images of its own)
     uv = o.data.uv_layers.active.data
     a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
     a[:, 1] = BAND / NH + a[:, 1] * S
@@ -57,8 +59,12 @@ me = body.data
 V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
 arm = np.zeros(len(V), np.float32)
 if "_ARM" in me.attributes: me.attributes["_ARM"].data.foreach_get("value", arm)
-torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > 0.45) & (V[:, 2] > 1.6) & (V[:, 2] < 3.1))]
-ZT, ZH = 3.22, 0.34  # from the collar to a hand above the ground
+# (other gods: --bras=x,z0,z1 the arms' box left out, --col (or --haut) / --ourlet its top and hem, --largeur=a,b its
+# half width a + b v^0.85 down it, --epaules the shoulders' top for its yoke; Thor's by default)
+BX, BZ0, BZ1 = (float(t) for t in (opt("bras") or "0.45,1.6,3.1").split(","))
+torso = V[(arm < 0.5) & ~((np.abs(V[:, 0]) > BX) & (V[:, 2] > BZ0) & (V[:, 2] < BZ1))]
+ZT, ZH = float(opt("col") or opt("haut") or 3.22), float(opt("ourlet") or 0.34)  # from the collar to a hand above the ground
+HA, HB = (float(t) for t in (opt("largeur") or "0.56,0.34").split(","))
 DROP = 0.16  # its top edge falling from the collar over the shoulders
 ROWS, COLS = 30, 44
 FOLDS = 3.5
@@ -73,7 +79,7 @@ DOS = float(opt("dos") or 9)
 
 
 def half(v):  # half its width: the shoulders' breadth, flaring to the hem
-    return 0.56 + 0.34 * v ** 0.85
+    return HA + HB * v ** 0.85
 
 
 def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z
@@ -82,6 +88,7 @@ def behind(z, x0, x1):  # the body's furthest back within x0..x1 about height z
 
 
 grid = np.zeros((ROWS + 1, COLS + 1, 3))
+floor_ = np.full((ROWS + 1, COLS + 1), -1e9)  # the least y each point may take (off the robe)
 clear = -1e9
 for r in range(ROWS + 1):
     v = r / ROWS
@@ -98,13 +105,22 @@ for r in range(ROWS + 1):
         fold = math.cos(2 * math.pi * FOLDS * u) * (0.025 + 0.13 * v ** 1.1)
         y = clear + 0.05 + 0.1 * v - 0.26 * X * X * (0.35 + 0.65 * v) + fold
         near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
-        if near is not None: y = max(y, near + 0.075)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
+        if near is not None: y = max(y, near + 0.075); floor_[r, c] = near + 0.075  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
         grid[r, c] = (x, y, z)
+
+# (--lisse: a robe flaring wide behind and to the sides, Frigg's, set it out in steps column by column: its depth
+# smoothed down and across, never closer to the robe than above)
+if opt("lisse"):
+    Y = grid[..., 1]
+    for _ in range(int(opt("lisse"))):
+        p = np.pad(Y, 1, mode="edge")
+        Y = np.maximum((p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 4 * Y) / 8, floor_)
+    grid[..., 1] = Y
 
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
 # starting behind them left their tops bare), resting on them; at the neck it stays at its back.
 YOKE = 4
-lid = torso[torso[:, 2] < 3.36]
+lid = torso[torso[:, 2] < float(opt("epaules") or ZT + 0.14)]  # (3.36 for Thor)
 
 
 def surface(x, y):  # the body's top there
@@ -216,7 +232,7 @@ def clasp(x, y, z, tilt):  # a gold disc with a boss, lying on the shoulder
 
 # where the yoke's front edge rests on each shoulder
 clasps = []
-for sgn in (-1, 1):
+for sgn in (() if opt("fermoirs") == "0" else (-1, 1)):  # (--fermoirs=0 : sans, Frigg)
     c = int(round((0.5 + sgn * 0.33) * COLS))
     x, y, z = grid[0, c]
     clasps.append(clasp(x, y - 0.01, z + 0.02, (-0.55, sgn * 0.25, 0)))
@@ -291,10 +307,11 @@ bpy.ops.object.select_all(action="DESELECT")
 cape.select_set(True); body.select_set(True)
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
-bpy.ops.object.select_all(action="DESELECT")
-for c in clasps: c.select_set(True)
-body.select_set(True)
-bpy.ops.object.join()
+if clasps:
+    bpy.ops.object.select_all(action="DESELECT")
+    for c in clasps: c.select_set(True)
+    body.select_set(True)
+    bpy.ops.object.join()
 me = body.data
 mark = np.zeros(len(me.vertices), np.float32); mark[n_body:n_body + n_cape] = 1
 me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", mark)

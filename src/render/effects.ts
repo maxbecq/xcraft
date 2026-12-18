@@ -3260,15 +3260,36 @@ export class Effects {
         this.lobs.push({ ammo: 'rocher', from: from.clone().setY(from.y + 0.3), to: to.clone(), age: 0, flight: Math.max(0.6, dist * 0.09), arc: Math.max(1.5, dist * 0.28), chem: false, spill: 0, solid: rock });
         return true;
       }
-      case 'frigg': { // a frost bolt, glacier blue and white: ice shards shed along it, cold mist, frost where it hits
-        this.streaks.spawn(0x6ac8ff, from, to, flight * 1.3, 0.12, 1.4, 0.2, 1);
-        this.streaks.spawn(0xffffff, from, to, flight * 1.3, 0.08, 1, 0.07, 1);
-        const dir = to.clone().sub(from);
-        for (let k = 0; k < 10; k++) {
-          const at = from.clone().addScaledVector(dir, k / 10);
-          this.frost.push({ at, left: (k / 10) * flight * 1.3 });
-        }
-        this.frost.push({ at: to.clone(), left: flight * 1.3, impact: true });
+      case 'frigg': {
+        // The Laser lourd's track A « Faisceau Thresh » in her violet (the user 16/12 on her attack v1: « L'attaque doit
+        // partir du gemme en haut de son bâton et prendre plutôt la forme de l'attaque de Thresh … mais en violet. Ok pour
+        // un impact magique, mais … éviter les boules de lumière »; on v2: « Le rayon doit partir du sommet du bâton. Et
+        // j'avais dit que je ne voulais pas un simple cercle au sol, mais de la fumée comme d'une explosion magique »): her
+        // Soumission's stream of painted mist (godfx Tethers), from her staff's top as it thrusts (render/units.ts
+        // STRIKES.frigg onHaft, which handAt answers) to her foe, following it while it holds; where it lands Osiris's
+        // blast (osirisJet) in violet, without his rings (on v3: « peux tu retirer le cercle au sol qui ressemble à un
+        // cercle de sélection »): violet smoke thrown out round her foe, crackles and sparks. No glows, no circle.
+        const HOLD = 0.45; // (s) how long it holds, then it fades out within a tenth of a second
+        const STEP = 1 / 90; // (s) asked for each frame while it holds (Tethers.put)
+        const key = `frigg${e.id}`;
+        for (let t = 0; t < HOLD; t += STEP) this.later.push({ t, fn: () => this.tethers.put(key, this.hand(e.id, 1, 0, 0, 0) ?? from, to, 0xc890ff, 1.3, 1, false, 0.08) });
+        const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06);
+        this.later.push({
+          t: 0.18,
+          fn: () => {
+            this.matterBlow('frigg', from, to);
+            for (let i = 0; i < 16; i++) {
+              const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+              const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+              this.spawn(this.tex.smoke, i % 3 ? 0x5a3090 : 0x9a6ad0, ground.clone().addScaledVector(out, 0.3).setY(ground.y + 0.25), out.multiplyScalar(3.2 + Math.random() * 1.4).setY(0.4 + Math.random() * 0.5), 0.6 + Math.random() * 0.2, 0.5, 2, 0.85, 0, false);
+            }
+            for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x5a3090, to.clone().add(rnd(0.3)), rnd(0.8).setY(1.6 + Math.random() * 1.2), 0.7 + Math.random() * 0.3, 0.5, 1.6, 0.6, 0, false);
+            for (let i = 0; i < 6; i++) {
+              const a = Math.random() * Math.PI * 2;
+              this.bolt(to, to.clone().add(new Vector3(Math.cos(a), 0.2 + Math.random() * 0.9, Math.sin(a)).multiplyScalar(0.5 + Math.random() * 0.4)), 0xc890ff, 0.04, 0.18 + Math.random() * 0.08, 0.08);
+            }
+          },
+        });
         return true;
       }
       case 'hades': // a bolt of darkness, smoke where it hits
@@ -3555,6 +3576,11 @@ export class Effects {
         this.streaks.spawn(0xffffff, to.clone().addScaledVector(dir, -0.7), to.clone().addScaledVector(dir, 0.3), 0.08, 0.08, 0.5, 0.025, 1);
         sparks(c, 9, dir.clone().setY(0.35), 1.1);
         dust(0xb89a70, 6, 1.2, 0.25);
+        return;
+      }
+      case 'frigg': {
+        // Where her beam blows up on her foe (her strike, case 'frigg'): violet sparks flung all round.
+        sparks(0xc890ff, 12, new Vector3(0, 0.6, 0), 1.6);
         return;
       }
       case 'osiris': {

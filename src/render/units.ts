@@ -271,7 +271,7 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
  * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -4901,7 +4901,7 @@ export class EntityRenderer {
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
     ud.striking = k !== 0;
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip, s.onHaft ? r.haft : undefined);
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
@@ -4919,13 +4919,15 @@ export class EntityRenderer {
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
       if (out) arm.rotation.z = (i ? -1 : 1) * out * Math.abs(k);
     });
-    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * Math.min(1, Math.abs(k) * 2);
+    // Through a sweep the haft keeps its aim (eased by |k|, it stood upright in the fist halfway down, Odin 15/12).
+    const swung = !!s.sweep && !tail && held < STRIKE_HOLD_MS * s.sweep;
+    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * (swung ? 1 : Math.min(1, Math.abs(k) * 2));
     const side = s.alternate && blow % 2 ? -1 : 1;
     r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip, s.onHaft ? r.haft : undefined);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
   }
@@ -5318,9 +5320,27 @@ export class EntityRenderer {
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
-  private followTip(v: View, arm: Object3D | undefined, rest: [number, number, number]): void {
-    const p = arm && this.boneWorld(v, arm, rest);
+  private followTip(v: View, arm: Object3D | undefined, rest: [number, number, number], haft?: Object3D): void {
+    const p = (haft && this.haftTop(v, haft)) || (arm && this.boneWorld(v, arm, rest));
     if (p) v.model.userData.tip = p;
+  }
+
+  /**
+   * The top of the staff on a rig's `haft` (Strike.onHaft), skinned as the GPU skins it: the highest vertex of the part
+   * on that bone, found once. Frigg's staff, tilted in her fist by `aim` (the user 16/12: « Le rayon doit partir du
+   * sommet du bâton »).
+   */
+  private haftTop(v: View, haft: Object3D): Vector3 | undefined {
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.skeleton.bones.includes(haft as never) && (skin = o)));
+    if (!skin) return undefined;
+    if (skin.userData.top === undefined) {
+      const pos = skin.geometry.attributes.position;
+      let best = -Infinity;
+      for (let k = 0; k < pos.count; k++) if (pos.getY(k) > best) (best = pos.getY(k)), (skin.userData.top = k);
+    }
+    skin.updateWorldMatrix(true, false);
+    return skin.localToWorld(skin.getVertexPosition(skin.userData.top as number, new Vector3()));
   }
 
   /** A point carried by one of a rigged model's bones (model frame, at rest), where it is now in the world. */
@@ -6723,7 +6743,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; onHaft?: boolean; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
@@ -6733,9 +6753,19 @@ const STRIKES: Record<string, Strike> = {
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
-  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin, Seth and Osiris strike in their
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth and Osiris strike in their
   // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  // Odin of 15/12 (godrig.ts RIGS.odin): Gungnir raised before him in his right fist, then driven down at the ground
+  // before his foe, the chest thrown over it, seen all the way down (`sweep`; the user 15/12: « un saut brusque … entre le
+  // moment où il prend de l'élan, et l'impact »); his bolts leave its point (`tip`, the model's).
+  odin: { arms: [1], up: -1.9, down: 0.25, lean: 0.4, twist: 0.3, aim: 2.4, sweep: 0.45, tip: [-0.806, 3.959, 0.872] },
+  // Frigg of 16/12 (godrig.ts RIGS.frigg; the user: « Passer aux animations d'attaque »): her staff, whole on arm 1,
+  // lifted before her as the cast nears, its crystal high, then thrust out at her foe as the frost bolt leaves it
+  // (`onHaft`: the staff's top, above its crystal, on the staff's own bone, tilted by `aim`: « Le rayon doit partir du
+  // sommet du bâton »; `tip`, the crystal's middle, if that fails), the chest upright, barely leaning or turning (her
+  // walk's calm).
+  frigg: { arms: [1], up: -1.2, down: -0.55, lean: 0.12, twist: 0.2, sweep: 0.3, aim: 0.45, tip: [-0.437, 3.389, 0.208], onHaft: true },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
@@ -6774,17 +6804,15 @@ const STRIKES: Record<string, Strike> = {
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
 // the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point;
-// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py); Seth's fork at its
-// farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
+// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
 // (frame 33 of 84, tools/meshy/osirisrigpack.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, odin: 0.46, seth: 0.39, osiris: 0.39 };
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
-// Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers;
 // Osiris's the same (the user 09/12: « marche plus lente »), his feet slipping a quarter of the ground covered
 // The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)
 // The Druide's a touch slower on top of its stride (the user 15/12: « ralentir encore très légèrement la marche du druide »)
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75, osiris: 0.75, archer: 0.9, druide: 0.9 };
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, osiris: 0.75, archer: 0.9, druide: 0.9 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;

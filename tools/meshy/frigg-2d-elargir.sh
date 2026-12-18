@@ -1,0 +1,8 @@
+#!/bin/bash
+# usage: elargir.sh <source> <id> <pourcent> : élargit buste, taille, hanches et épaules de la planche 2D de Frigg (codex-imagegen), le reste inchangé
+O=/Users/keub/Documents/INFORMATIQUE/xcraft-revues/dieux/frigg/2d-1512
+SRC=$O/$1.png
+K=$3
+P="Image 1 ($SRC) is a 2048x768 four-view turnaround sheet of Frigg (front, three-quarter, side profile, back). Edit image 1 only, identically in all four views: she looks too thin, make her BODY clearly WIDER, by about $K percent: wider shoulders (in the front view the outer edges of the gold shoulder pads span about 164 px now, make them span about $((164*(100+K)/100)) px, centered on the same vertical axis), a fuller, broader chest and ribcage, a wider waist (about $((82*(100+K)/100)) px wide at the belt instead of 82 px) and wider hips, so she reads as a strong, mature, realistically built woman and not a thin doll; the dress and the cape widen with the body. In the side and back views widen her the same way (back view: broader back and shoulders). Arms follow the wider shoulders but keep exactly the same length and the same hand heights as in image 1. Keep everything else exactly identical to image 1: total height, head size, face and soft expression, neck, diadem, hair and braids, belt height (y=343), skirt length, staff, keys, colors, ground line, the position of each figure on the sheet, layout and background. Same hand-painted stylized World of Warcraft rendering, no text, no labels, no watermark."
+bash ~/.claude/skills/codex-imagegen/codex-imagegen.sh "$P" "$O/$2.png" "$SRC" </dev/null > "$O/$2.log" 2>&1
+echo done $2

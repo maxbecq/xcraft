@@ -605,7 +605,12 @@ void main() {
   // the heart: vivid violet, a real rise of light in its middle (Thresh's cyan heart), brighter where a surge runs
   float hm = mist(L, 0.75, y, 0.5);
   float heart = exp(-y * y * 6.0) * smoothstep(0.1, 0.8, hm) * ends * comet * (0.75 + 0.6 * surge);
+#ifdef GREEN
+  // (Osiris's blow, the user 16/12: his fluorescent green, its heart white-hot)
+  vec3 c = vec3(0.2, 1.0, 0.6) * heart * 0.8 + vec3(0.9, 1.0, 0.95) * pow(heart, 3.0) * 0.9;
+#else
   vec3 c = vec3(0.55, 0.18, 1.0) * heart * 0.8 + vec3(0.95, 0.8, 1.0) * pow(heart, 3.0) * 0.75;
+#endif
   gl_FragColor = vec4(c * uK, 1.0);
 #else
   float e = erode(L, 0.45, y);
@@ -620,7 +625,11 @@ void main() {
   float edge = edgeM * smoothstep(th, th + 0.2, e) * soft;
   float rim = (smoothstep(th, th + 0.05, e) - smoothstep(th + 0.05, th + 0.12, e)) * soft * edgeM;
   // deep, saturated violets that stand out on pale sand (the v6 came out milky pink on it), one hue throughout
+#ifdef GREEN
+  vec3 deep = vec3(0.02, 0.36, 0.22), violet = vec3(0.1, 0.72, 0.45), bright = vec3(0.6, 1.0, 0.8);
+#else
   vec3 deep = vec3(0.24, 0.04, 0.55), violet = vec3(0.46, 0.12, 0.88), bright = vec3(0.72, 0.42, 1.0);
+#endif
   vec3 c = mix(deep, violet, body);
   c = mix(c, bright, clamp(rim * 1.4 + 0.4 * surge * body, 0.0, 1.0) * 0.55);
   // a wide, faint haze of deep violet round it all, slow (the halo that makes it stand out on the sand)
@@ -633,7 +642,7 @@ void main() {
 #endif
 }`;
 
-type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean };
+type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean; fade: number };
 
 /**
  * Tethers: a stream of glowing mist from one body to another (Frigg's Soumission, the user 09/12 after a LoL hook, held
@@ -660,8 +669,8 @@ export class Tethers {
     return t;
   }
 
-  /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to). */
-  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number): void {
+  /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to over `fade` s); `green`: Osiris's green in place of Frigg's violet. */
+  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number, green = false, fade = 0.4): void {
     let t = this.keyed.get(key);
     if (!t) {
       const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) }, uMist: { value: this.painted('fx-brume-bande.png') }, uErode: { value: this.painted('fx-brume-erosion.png') } };
@@ -671,7 +680,7 @@ export class Tethers {
           new ShaderMaterial({
             vertexShader: TETHER_VERT,
             fragmentShader: TETHER_FRAG,
-            defines: core ? { CORE: '' } : {},
+            defines: { ...(core ? { CORE: '' } : {}), ...(green ? { GREEN: '' } : {}) },
             uniforms: u,
             transparent: true,
             blending: core ? AdditiveBlending : NormalBlending,
@@ -686,7 +695,7 @@ export class Tethers {
         this.scene.add(mesh);
         return mesh;
       });
-      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true }));
+      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true, fade }));
     }
     // its ends set as soon as asked for: drawn before, it would stand from the world's origin (a stray upright stroke)
     (t.u.uA.value as Vector3).copy(from);
@@ -698,7 +707,7 @@ export class Tethers {
   step(dt: number): void {
     for (const [key, t] of this.keyed) {
       const want = t.seen ? t.alpha : 0;
-      t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / 0.4);
+      t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / t.fade);
       t.age += dt;
       if (!t.seen && t.k <= 0) {
         for (const m of t.meshes) {
