@@ -270,7 +270,9 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
       uv[k * 2] = x / TILE;
       uv[k * 2 + 1] = -z / TILE;
       const wobble = (vnoise(x * 0.6, z * 0.6, 1e6, 3) - 0.5) * 2 * NOISE + (vnoise(x * 1.7, z * 1.7, 1e6, 4) - 0.5) * NOISE;
-      cov[k] = Math.max(0, Math.min(1, c[k] + wobble));
+      // Only where a building or street reaches: the wobble frays the rim, it scattered loose stones over the whole box
+      // between a base and its expansion before (point 373, annotation 18/12).
+      cov[k] = c[k] > 0 ? Math.max(0, Math.min(1, c[k] + wobble)) : 0;
     }
   // A vertex over the void (chasm tile): heightAt gives the ground's height there, so stones would float in space
   // (point 373, asteroids: a Caserne volante's first paving far from the base stretches the grid over the void).

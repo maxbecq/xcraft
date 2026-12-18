@@ -28,6 +28,13 @@ describe('paving', () => {
     }
   });
 
+  it('lays no loose stone between a base and a far expansion (point 373)', () => {
+    const w = createMatch(['humains', 'humains']);
+    const own = [20, 60].map((x, i) => ({ id: i + 1, type: 'caserne', def: DEFS.caserne, x: x * FP, y: 40 * FP }) as unknown as Entity);
+    const { p, cov } = pave(w.map, own, new Map());
+    for (let k = 0; k < cov.length; k++) if (Math.abs(p[k * 3] - 40) < 12) expect(cov[k]).toBe(0);
+  });
+
   it('lays no stone over the void (point 373: paving floating in space on the asteroids)', () => {
     const map = buildMap(mapFile('asteroides'), 2, 'asteroides');
     const chasm = map.chasm!;
@@ -43,7 +50,7 @@ describe('paving', () => {
   });
 });
 
-/** The paving as it was made before (0.9.278), every vertex against every building and street. */
+/** The paving as it was made before (0.9.278), every vertex against every building and street; nothing where none reaches (373). */
 function reference(map: Parameters<typeof pave>[0], own: Entity[]) {
   const [PLAZA, FRAY, STREET, NOISE, TILE] = [2, 1.6, 0.9, 0.55, 5];
   const hash = (a: number, b: number, c = 0) => {
@@ -100,7 +107,7 @@ function reference(map: Parameters<typeof pave>[0], own: Entity[]) {
         c = Math.max(c, (reach(e) - Math.hypot(x - ex, z - ez)) / FRAY);
       }
       for (const s of streets) c = Math.max(c, (STREET - segDist(x, z, s)) / FRAY);
-      cov[k] = Math.max(0, Math.min(1, c + wobble));
+      cov[k] = c > 0 ? Math.max(0, Math.min(1, c + wobble)) : 0;
     }
   const index: number[] = [];
   for (let j = 0; j < nz - 1; j++)
