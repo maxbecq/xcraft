@@ -2,7 +2,7 @@
 à sa taille (3.55 à la couronne ; l'ancienne Isis en jeu, 3.42) :
 - les marques de godrig.ts (procRig) : `_arm` sur les bras du corps (près de leur ligne épaule, coude, main), sur la
   main CC0 et sur son fond de manchette (entiers sur le bras droit, -x) ; `_robe` sur la robe sous la ceinture (ses
-  pans, RigSpec.skirt) ; `_cape` sur toute la cape (sa chaîne, RigSpec.flutter) ;
+  pans, RigSpec.skirt), hors des pieds, marqués `_foot` (+1 le gauche, -1 le droit, RigSpec.foot) ; `_cape` sur toute la cape (sa chaîne, RigSpec.flutter) ;
 - les ailes et l'ankh gardés en nœuds à part (`aile_d`, `aile_g`, `ankh` : RigSpec.props, chacun entier sur son bras) ;
 - les mesures du rig imprimées dans le repère du jeu (x, y en haut, z devant).
 Chaîne : isis-main-cc0.py poser (la main, sur le corps v27b) donne isis-cc0-v5.glb, puis ce script.
@@ -60,7 +60,13 @@ bas = np.full(len(G), np.inf); np.minimum.at(bas, ilot, G[:, 1]); haut = np.full
 pied = ((bas < 0.08) & (haut < float(opt.get("cheville", 0.4))))[ilot]
 robe &= ~pied
 marque(corps, "_robe", robe)
-print("pieds (îlots)", int(pied.sum()), "sommets", flush=True)
+# et le côté de chaque pied d'après le milieu de son îlot (`_foot`, +1 le gauche, +x ; -1 le droit, RigSpec.foot) :
+# partagé entre les deux jambes (leur `blend` large), le pied se tordait à chaque pas (18/12, « les pieds se tordent »)
+nb = np.bincount(ilot, minlength=len(G)); mx = (np.bincount(ilot, G[:, 0], minlength=len(G)) / np.maximum(nb, 1))[ilot]
+marque(corps, "_foot", pied * np.where(mx > 0, 1, -1))
+P = G[pied]
+print("pieds (îlots)", int(pied.sum()), "sommets ; talon z", round(float(P[:, 2].min()), 3), "orteils z", round(float(P[:, 2].max()), 3),
+      "; cheville y", round(float(np.percentile(P[:, 1], 95)), 3), flush=True)
 for n in ("main_cc0", "fond_manchette"):
     marque(O[n], "_arm", np.ones(len(O[n].data.vertices)))
 marque(O["cape"], "_cape", np.ones(len(O["cape"].data.vertices)))

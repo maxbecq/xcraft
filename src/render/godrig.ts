@@ -246,6 +246,9 @@ export interface RigSpec {
   /** The cape's sway and wave (flutter) this many times the common one: a supple cloth (Athéna, 16/12: « rendre la
    * cape un peu moins rigide »). */
   capeSway?: number;
+  /** The cape falls as one panel from its top joint: the joints below it kept straight, so no bend partway down (Isis,
+   * the user 18/12: « la cape fait une espèce de coude aux deux tiers de la hauteur au lieu de tomber en un pan unique »). */
+  capePan?: boolean;
   /** The forearms' whole bindings (`grasp` elbow to fist, default 0.3; `fore` elbow to hand, default 0.17) this far round
    * their line: with `armLow` under the elbows, the armour at the hip beside the fist stays on the body (Athéna, 16/12:
    * « son armure est attachée à l'avant-bras et se distord »). */
@@ -357,9 +360,13 @@ export const RIGS: Record<string, RigSpec> = {
   // shoulder and its elbow (`fore`, bound tight to the forearm by armR: « Rapprocher le bras gauche du corps, le faire
   // bouger un tout petit peu en articulant à la fois l'épaule et le coude »); the ankh's arm barely moving. No arms
   // raised as she starts to fight (fightRaise: « un mouvement de l'épaule avant le mouvement d'attaque »).
+  // Then (18/12 on v2: « La marche est OK mais les pieds se tordent », « la cape fait une espèce de coude aux deux tiers
+  // de la hauteur ») each foot whole on a foot bone of its own (`_foot`, RigSpec.foot: shared by both legs' wide blend,
+  // it twisted), and the cape one panel from its top joint (capePan).
   isis: { kind: 'walk', hip: 1.4, top: 3.55, blend: 0.45, swing: 0.3, arms: [0.36, 2.62], armSwing: 0.12, freeSwing: 0.25, props: { ankh: 1, aile_d: 1, aile_g: 0 }, worn: ['aile_d', 'aile_g'],
     upright: true, swingBack: 0.4, elbowSwing: 0.2, armsDown: 0.05, fore: { arm: 0, elbow: [0.46, 1.95, -0.11], hand: [0.53, 1.45, -0.03] }, armR: 0.08, fightRaise: 0,
-    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, settle: 10, flow: 0.4, flowCut: 0.7 },
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, capePan: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, settle: 10, flow: 0.4, flowCut: 0.7,
+    foot: { ankle: [0.12, 0], heel: -0.19, toe: 0.32 } },
   // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
   // hood: shoulders at 2.2, arms beyond |x| 0.42 (marked `_arm`, forearms and fists `_fore`); his bident a part of its
   // own, whole on arm 1 (his right hand, -x), through the gods' common fist at (-0.593, 1.811, 0.51), the forearm
@@ -1442,6 +1449,7 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const k = r.walk;
   const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
+    if (r.spec.capePan && i) return void c.rotation.set(0, 0, 0);
     const g = r.spec.cloth ?? 1;
     const sway = r.spec.capeSway ?? 1;
     const flow = !!r.spec.capeFlow;
