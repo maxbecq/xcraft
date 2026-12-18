@@ -3,11 +3,18 @@ name: Nightly
 # The whole suite, with the full AI games that ci.yml skips (src/slow-tests.ts).
 on:
   schedule:
-    - cron: '0 3 * * *'
+    # Off the round hour, when GitHub's scheduled runs crowd and start hours late.
+    - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      force_fail:
+        description: 'Fail on purpose, to try the alert below'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read # the check for a green night on the same commit
   issues: write # the alert below
 
 jobs:
@@ -15,13 +22,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      # A scheduled night on a commit that already had a green one does nothing; a run by hand always goes on.
+      - id: seen
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          if [ "$n" -gt 0 ]; then echo "green=true" >> "$GITHUB_OUTPUT"; echo "Already green on $GITHUB_SHA: skipped."; fi
+      - if: inputs.force_fail
+        run: |
+          echo "Failed on purpose (force_fail), to try the alert."
+          exit 1
+      - if: steps.seen.outputs.green != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: steps.seen.outputs.green != 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-      - run: npx -y npm@11.6.2 ci
-      - run: npm test
+      - if: steps.seen.outputs.green != 'true'
+        run: npx -y npm@11.6.2 ci
+      - if: steps.seen.outputs.green != 'true'
+        run: npm test
       # A failed night opens an issue (one per failing run), with the built-in token: no webhook, no secret.
       - if: failure()
         env:
