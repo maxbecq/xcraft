@@ -426,7 +426,7 @@ export function shard(seed: number, beam = false): BufferGeometry {
  * world space): each piece a geometry in world space with all the mesh's attributes and its material groups, so it
  * draws with the building's own materials (no new shader program, no clipping plane). A piece with no triangle is null.
  */
-export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number): (BufferGeometry | null)[] {
+export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number, cutY = Infinity): (BufferGeometry | null)[] {
   const index = geo.index;
   const total = index ? index.count : geo.getAttribute('position').count;
   const groups = geo.groups.length ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
@@ -435,30 +435,60 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
   const normalOf = new Matrix3().getNormalMatrix(toWorld);
   const cells = Array.from({ length: n }, () => ({ data: names.map(() => [] as number[]), groups: [] as { start: number; count: number; materialIndex: number }[], verts: 0 }));
   const v = new Vector3();
+  const u = new Vector3();
   const mid = new Vector3();
+  const world = [new Vector3(), new Vector3(), new Vector3()];
+  // a corner of a piece: between two of the mesh's vertices, w of the way from the first to the second
+  type Corner = [number, number, number];
+  const put = (tri: Corner[], at: Vector3[], materialIndex: number) => {
+    mid.set(0, 0, 0);
+    for (const p of at) mid.add(p);
+    mid.divideScalar(3);
+    const c = cells[Math.max(0, Math.min(n - 1, cellOf(mid.x, mid.y, mid.z)))];
+    const last = c.groups[c.groups.length - 1];
+    if (!last || last.materialIndex !== materialIndex) c.groups.push({ start: c.verts, count: 0, materialIndex });
+    c.groups[c.groups.length - 1].count += 3;
+    c.verts += 3;
+    names.forEach((name, a) => {
+      const at = geo.getAttribute(name);
+      for (const [i, j, w] of tri) {
+        if (name === 'position' || name === 'normal') {
+          v.fromBufferAttribute(at, i);
+          u.fromBufferAttribute(at, j);
+          if (name === 'position') v.applyMatrix4(toWorld).lerp(u.applyMatrix4(toWorld), w);
+          else v.applyMatrix3(normalOf).lerp(u.applyMatrix3(normalOf), w).normalize();
+          c.data[a].push(v.x, v.y, v.z);
+        } else for (let k = 0; k < at.itemSize; k++) c.data[a].push(at.getComponent(i, k) * (1 - w) + at.getComponent(j, k) * w);
+      }
+    });
+  };
   for (const g of groups) {
     const end = Math.min(total, g.start + g.count);
+    const materialIndex = g.materialIndex ?? 0;
     for (let t = g.start; t + 2 < end; t += 3) {
       const ids = [0, 1, 2].map((k) => (index ? index.getX(t + k) : t + k));
-      mid.set(0, 0, 0);
-      for (const i of ids) mid.add(v.fromBufferAttribute(pos, i).applyMatrix4(toWorld));
-      mid.divideScalar(3);
-      const c = cells[Math.max(0, Math.min(n - 1, cellOf(mid.x, mid.y, mid.z)))];
-      const last = c.groups[c.groups.length - 1];
-      if (!last || last.materialIndex !== (g.materialIndex ?? 0)) c.groups.push({ start: c.verts, count: 0, materialIndex: g.materialIndex ?? 0 });
-      c.groups[c.groups.length - 1].count += 3;
-      c.verts += 3;
-      names.forEach((name, a) => {
-        const at = geo.getAttribute(name);
-        for (const i of ids) {
-          if (name === 'position' || name === 'normal') {
-            v.fromBufferAttribute(at, i);
-            if (name === 'position') v.applyMatrix4(toWorld);
-            else v.applyMatrix3(normalOf).normalize();
-            c.data[a].push(v.x, v.y, v.z);
-          } else for (let k = 0; k < at.itemSize; k++) c.data[a].push(at.getComponent(i, k));
-        }
-      });
+      ids.forEach((i, k) => world[k].fromBufferAttribute(pos, i).applyMatrix4(toWorld));
+      const above = world.map((p) => p.y > cutY);
+      const alone = [0, 1, 2].find((k) => above[k] !== above[(k + 1) % 3] && above[k] !== above[(k + 2) % 3]);
+      if (alone === undefined) {
+        put(ids.map((i) => [i, i, 0] as Corner), world, materialIndex);
+        continue;
+      }
+      // cut where it crosses cutY (a tall face of a spire broken at its middle), in the same turning order: the one
+      // vertex alone on its side, then the two others
+      const [l, a, b] = [alone, (alone + 1) % 3, (alone + 2) % 3];
+      const wa = (cutY - world[l].y) / (world[a].y - world[l].y);
+      const wb = (cutY - world[l].y) / (world[b].y - world[l].y);
+      const L: Corner = [ids[l], ids[l], 0];
+      const A: Corner = [ids[a], ids[a], 0];
+      const B: Corner = [ids[b], ids[b], 0];
+      const LA: Corner = [ids[l], ids[a], wa];
+      const LB: Corner = [ids[l], ids[b], wb];
+      const la = world[l].clone().lerp(world[a], wa);
+      const lb = world[l].clone().lerp(world[b], wb);
+      put([L, LA, LB], [world[l], la, lb], materialIndex);
+      put([LA, A, B], [la, world[a], world[b]], materialIndex);
+      put([LA, B, LB], [la, world[b], lb], materialIndex);
     }
   }
   return cells.map((c) => {
