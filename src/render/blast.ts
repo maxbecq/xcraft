@@ -6,8 +6,12 @@ import { type BufferGeometry, type Camera, CustomBlending, CylinderGeometry, Ico
  * SC2 »), drawn with our own pictures only:
  *  - a fireball, a flipbook of a volume boiling up white-hot, cooling to orange and into smoke that breaks up
  *    (public/textures/fx-boule.png, computed by tools/fx/boule.py), drawn opaque, never as additive light;
- *  - big smoke puffs lit from above in the picture itself (fx-fumee-eclairee.png), turning and swelling slowly as they
- *    rise, warm underneath while the fire burns;
+ *  - big smoke puffs lit from above in the picture itself, each living out its life in a flipbook (fx-fumee-volute.png):
+ *    a dense billow torn into wisps and holes as it thins, never just fading (the user 18/12: « les fumées pourraient
+ *    être mieux rendues »; after Warcraft III's smoke, xcraft-revues/effets/wc3-analyse/), warm underneath while the
+ *    fire burns;
+ *  - small blasts running up the building after the first (Warcraft III's buildings go in three), and a skirt of dust
+ *    rolling out along the ground as it comes down (units.ts ruinStep: it collapses, it no longer vanishes);
  *  - a flash of light on the ground and a ring of embers running out along it (the shock);
  *  - then the fire that keeps burning on the heap, painted tongues glowing in soft gradients, variant 1 reworked
  *    (?feu=4 of the trials, kept by the user 15/12).
@@ -17,6 +21,8 @@ import { type BufferGeometry, type Camera, CustomBlending, CylinderGeometry, Ico
 
 /** A destroyed building's fire colours: 0 a normal fire (Humains, Z), 1 blue (Isdaris), 2 greenish (Dieux). */
 export type Camp = 0 | 1 | 2;
+/** Not a camp: the dust of a building coming down, its own colour, never glowing. */
+const DUST = 3;
 export const campOf = (faction?: string): Camp => (faction === 'isdaris' ? 1 : faction === 'dieux' ? 2 : 0);
 
 /** Each camp's fire, four stops from its dark rim to its heart (linear). */
@@ -24,15 +30,16 @@ const RAMPS: number[][][] = [
   [[0.45, 0.04, 0.01], [1, 0.28, 0.03], [1, 0.62, 0.14], [1, 0.9, 0.7]],
   [[0.03, 0.06, 0.42], [0.12, 0.38, 1], [0.45, 0.78, 1], [0.88, 0.97, 1]],
   [[0.05, 0.17, 0.04], [0.26, 0.5, 0.12], [0.6, 0.78, 0.36], [0.9, 0.96, 0.76]],
+  [[0.45, 0.04, 0.01], [1, 0.28, 0.03], [1, 0.62, 0.14], [1, 0.9, 0.7]],
 ];
-/** Each camp's smoke: warm dark grey, blue grey, green grey. */
-const SMOKES: number[][] = [[0.12, 0.105, 0.095], [0.11, 0.125, 0.155], [0.11, 0.13, 0.1]];
+/** Each camp's smoke: warm dark grey, blue grey, green grey; then the dust, light and earthy. */
+const SMOKES: number[][] = [[0.12, 0.105, 0.095], [0.11, 0.125, 0.155], [0.11, 0.13, 0.1], [0.27, 0.235, 0.19]];
 /** Each camp's embers and sparks (grains of matter). */
 export const SPARKS: [number, number][] = [[0xffb347, 0xff7a2a], [0x9fdcff, 0x5ab8ff], [0xd2ff8c, 0x6ad84a]];
 
 const COMMON = /* glsl */ `
-uniform vec3 uRamp[12];
-uniform vec3 uSmoke[3];
+uniform vec3 uRamp[16];
+uniform vec3 uSmoke[4];
 vec3 ramp(float k, int c) {
   vec3 col = mix(uRamp[c * 4], uRamp[c * 4 + 1], smoothstep(0.0, 0.35, k));
   col = mix(col, uRamp[c * 4 + 2], smoothstep(0.3, 0.7, k));
@@ -73,7 +80,7 @@ void main() {
 }`;
 
 const FRAG = /* glsl */ `
-uniform sampler2D uFlame, uBall, uPuff;
+uniform sampler2D uFlame, uBall, uVolute;
 uniform float uTime;
 varying vec2 vUv;
 varying vec4 vData;
@@ -113,11 +120,18 @@ void main() {
     vec3 smoke = uSmoke[camp] * (0.25 + 0.95 * s.g);
     vec3 fire = ramp(s.r * 0.92, camp) * (0.55 + 0.5 * s.r);
     c = mix(smoke, fire, smoothstep(0.02, 0.3, s.r));
-    a = s.a;
+    // its smoke thinner as it cools, the building seen coming down through it
+    a = s.a * (1.0 - 0.4 * smoothstep(0.35, 0.9, life));
   } else {
-    // a puff of smoke lit from above, one of four, fading in and out; warm underneath while the fire is under it
-    vec4 s = cell(uPuff, floor(fract(seed * 13.7) * 4.0), 2.0, uv);
-    a = s.a * smoothstep(0.0, 0.1, life) * (1.0 - smoothstep(0.5, 1.0, life)) * 0.92;
+    // a puff of smoke lit from above living out its life (torn into wisps as it thins), half of them mirrored;
+    // its frame's edge faded; warm underneath while the fire is under it
+    if (fract(seed * 5.3) < 0.5) uv.x = 1.0 - uv.x;
+    // each starting a little on in its life, not all alike
+    float f = clamp(life * 0.85 + fract(seed * 3.7) * 0.15, 0.0, 1.0) * 15.0;
+    float f0 = floor(f);
+    vec4 s = mix(cell(uVolute, f0, 4.0, uv), cell(uVolute, min(f0 + 1.0, 15.0), 4.0, uv), f - f0);
+    vec2 e = min(uv, 1.0 - uv);
+    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.55 : 0.94);
     c = uSmoke[camp] * (0.22 + 0.9 * s.g);
     c += ramp(0.45, camp) * 0.55 * heat * (1.0 - smoothstep(0.1, 0.45, life)) * (1.0 - s.g) * (1.0 - uv.y);
   }
@@ -163,7 +177,7 @@ const Q = new Quaternion();
 const S = new Vector3();
 
 /** A fireball or a puff in the air: where, how fast it rises, its life 0-1 over `span` s, size and growth. */
-type Shape = { kind: 1 | 2; camp: Camp; p: Vector3; v: Vector3; life: number; span: number; delay: number; size: number; grow: number; seed: number; heat: number };
+type Shape = { kind: 1 | 2; camp: number; p: Vector3; v: Vector3; life: number; span: number; delay: number; size: number; grow: number; seed: number; heat: number };
 type Ground = { mesh: Mesh; t: number };
 
 const hash = (n: number) => {
@@ -202,7 +216,7 @@ export class Blasts {
       uTime: this.time,
       uFlame: { value: load('fx-peint-flammes.png', true) },
       uBall: { value: load('fx-boule.png', false) },
-      uPuff: { value: load('fx-fumee-eclairee.png', false) },
+      uVolute: { value: load('fx-fumee-volute.png', false) },
       uRamp: { value: RAMPS.flat().map((c) => new Vector3(...c)) },
       uSmoke: { value: SMOKES.map((c) => new Vector3(...c)) },
     };
@@ -218,7 +232,7 @@ export class Blasts {
     scene.add(this.mesh);
   }
 
-  private quad(p: Vector3, w: number, h: number, seed: number, life: number, kind: number, camp: Camp, heat: number): void {
+  private quad(p: Vector3, w: number, h: number, seed: number, life: number, kind: number, camp: number, heat: number): void {
     if (this.n >= MAX) return;
     S.set(w, h, 1);
     this.mesh.setMatrixAt(this.n, M.compose(p, Q, S));
@@ -233,18 +247,30 @@ export class Blasts {
   }
 
   /**
-   * A building blowing up, at the foot of its heap, its size (tiles): a big fireball and two smaller ones a moment
-   * later, rising a little; puffs of smoke rolling off them and climbing for some seconds; the flash and the ring of
-   * the shock on the ground (its height there: `ground`).
+   * A building blowing up, at the foot of its heap, its size (tiles) and height `h`: a big fireball and two smaller ones
+   * a moment later, rising a little; small blasts running up the building; puffs of smoke rolling off them and
+   * climbing for some seconds; the flash and the ring of the shock on the ground (its height there: `ground`); a
+   * skirt of dust rolling out along the ground as the building comes down (units.ts ruinStep).
    */
-  blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp): void {
+  blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp, h = size): void {
     const s = size;
     // the main ball starts already swollen, to hide the building going (units.ts: not cut up, PLAIN_WRECKS)
     const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big, grow: 0.15, seed: Math.random(), heat: 1 });
-    ball(at.clone().setY(at.y + s * 0.45), s * 2.1, 0, 1.8, 0.07);
+    ball(at.clone().setY(at.y + s * 0.45), s * 1.55, 0, 1.8, 0.07);
     for (let i = 0; i < 2; i++) {
       const a = seed * 2.3 + i * 2.6;
-      ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.4, s * (0.25 + 0.2 * i), Math.sin(a) * s * 0.4)), s * (1.15 + 0.25 * i), 0.07 + 0.1 * i, 1.4);
+      ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.4, s * (0.25 + 0.2 * i), Math.sin(a) * s * 0.4)), s * (0.95 + 0.2 * i), 0.07 + 0.1 * i, 1.4);
+    }
+    // then the building giving way, blast after blast up its height, each smaller
+    for (let i = 0; i < 3; i++) {
+      const a = seed * 3.1 + i * 2.1, y = h * (0.35 + 0.25 * i);
+      ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.3, y, Math.sin(a) * s * 0.3)), Math.min(s * (0.95 - 0.15 * i), 0.5 + h * 0.4), 0.22 + 0.2 * i + 0.05 * hash(seed + i), 1.2);
+    }
+    // the dust of it coming down: low puffs rolling out along the ground, light and earthy, never glowing
+    for (let i = 0; i < 7; i++) {
+      const a = seed * 0.7 + (i / 7) * 6.283 + hash(seed + i * 11) * 0.5, o = s * (0.35 + 0.2 * hash(seed + i * 13));
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      this.shapes.push({ kind: 2, camp: DUST, p: new Vector3(at.x, ground + s * 0.18, at.z).addScaledVector(out, o), v: out.multiplyScalar(s * (0.7 + 0.4 * hash(seed + i * 17))).setY(s * 0.05), life: 0, span: 3.5 + 1.5 * hash(seed + i * 19), delay: 0.75 + 0.35 * hash(seed + i * 23), size: s * (0.35 + 0.3 * hash(seed + i * 29)), grow: 1.6, seed: Math.random(), heat: 0 });
     }
     // the smoke the fireballs leave, rolling up and spreading for a long while
     for (let i = 0; i < 9; i++) {
@@ -305,7 +331,7 @@ export class Blasts {
       }
       // rising, slowing; the smoke drifting with the wind
       f.p.addScaledVector(f.v, dt);
-      f.v.multiplyScalar(1 - dt * (f.kind === 1 ? 1.2 : 0.35));
+      f.v.multiplyScalar(1 - dt * (f.kind === 1 ? 1.2 : f.camp === DUST ? 1.4 : 0.35));
       if (f.kind === 2) f.p.x += 0.12 * dt;
       const s = f.size * (1 + f.grow * Math.sqrt(f.life));
       this.quad(f.p, s, s, f.seed, f.life, f.kind, f.camp, f.heat);

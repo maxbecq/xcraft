@@ -3,8 +3,10 @@ Our own explosion textures (backlog 203), rendered from a small volume simulatio
 StarCraft II (a fireball baked from a volume simulation into a flipbook that turns from fire into smoke; big smoke
 puffs lit from above in the picture itself). Nothing of theirs is used: everything here is computed.
 
-  public/textures/fx-boule.png   8x8 flipbook, 128 px a frame: a fireball boiling up then cooling into smoke.
-  public/textures/fx-fumee-eclairee.png   2x2 atlas, 256 px a puff: smoke puffs lit from above.
+  public/textures/fx-boule.png   8x8 flipbook, 192 px a frame: a fireball boiling up then cooling into smoke.
+  public/textures/fx-fumee-volute.png   4x4 flipbook, 256 px a frame: a puff living out its life, a dense billow
+    swelling, its edge torn into wisps, holes opening, thinning away (the user 18/12: « les fumées pourraient être
+    mieux rendues »; after Warcraft III's smoke, which breaks up rather than fades: xcraft-revues/effets/wc3-analyse/).
 
 Channels (the game tints them, render/blast.ts): R the fire's light (heat seen through the volume), G the smoke's light
 (lit from above, dark in its folds), A how much it covers.
@@ -82,7 +84,7 @@ def render(density, heat, light_k=5.0, step=1.0):
     return np.clip(fire, 0, 1), np.clip(smoke, 0, 1), np.clip(cover, 0, 1)
 
 
-def fireball_frame(t, n=128, nz=96):
+def fireball_frame(t, n=192, nz=144):
     """t from 0 to 1: the ball boiling up, burning white then orange, cooling into smoke that breaks up."""
     X, Y, az = grid(n, nz)
     X, Y, Z = X[:, :, None], Y[:, :, None], az[None, None, :]
@@ -118,27 +120,37 @@ def fireball_frame(t, n=128, nz=96):
     return render(dens * 6, heat, light_k=3.0)
 
 
-def puff(seed, n=256, nz=128):
-    """A smoke puff, still, lit from above: big rounded billows, crisp edges, deep folds."""
+def volute(t, n=256, nz=128):
+    """t from 0 to 1: one puff's life, lit from above; it swells, its billows tear into wisps and it thins away."""
     X, Y, az = grid(n, nz)
-    X, Y, Z = X[:, :, None], Y[:, :, None], az[None, None, :]
-    g = np.random.default_rng(seed)
+    # zoomed in: the puff fills its frame
+    X, Y, Z = X[:, :, None] * 0.74, Y[:, :, None] * 0.74, az[None, None, :] * 0.74
+    g = np.random.default_rng(77)
+    swell = 0.7 + 0.3 * (1 - np.exp(-t * 3.0))
+    q = 2.6
+    o = t * 1.4
+    # the space warped by curling noise, harder as it ages: the billows' edges drawn out into wisps
+    wk = 0.18 + 0.32 * t
+    Xw = X + (fbm(X * q + 4, Y * q - o, Z * q + 1, 4) - 0.5) * wk * 2
+    Yw = Y + (fbm(X * q + 13, Y * q - o + 7, Z * q + 5, 4) - 0.5) * wk * 2 - 0.1 * t
+    Zw = Z + (fbm(X * q + 21, Y * q - o + 2, Z * q + 9, 3) - 0.5) * wk
     density = np.full((n, n, nz), -1.0, np.float32)
-    # many billows of several sizes, filling the picture
-    for a, b, c, s in g.random((14, 4)):
+    for a, b, c, s in g.random((26, 4)):
         th = a * 6.283
-        reach = 0.1 + 0.42 * c
-        cx, cy, cz = np.cos(th) * reach, (b - 0.5) * 0.6, np.sin(th) * reach * 0.6
-        r = 0.2 + 0.18 * s
-        density = np.maximum(density, 1 - np.sqrt((X - cx) ** 2 + (Y - cy) ** 2 + (Z - cz) ** 2) / r)
-    o = seed * 3.7
-    q = 3.4
-    near = np.clip(density + 0.45, 0, 1)
-    curls = (fbm(X * q + o, Y * q + o, Z * q) - 0.5) * 0.9 + (fbm(X * q * 2.3 + o, Y * q * 2.3, Z * q * 2.3 + o, 3) - 0.5) * 0.4 + (noise(X * q * 6 + o, Y * q * 6, Z * q * 6) - 0.5) * 0.15
-    shape = density + curls * near
-    # a hard skin on the billows, thin wisps round the edge
-    dens = np.clip((shape - 0.1) * 4, 0, 1) ** 1.3
-    _, smoke, cover = render(dens * 7, np.zeros_like(dens), light_k=6.0)
+        reach = (0.05 + 0.5 * c ** 0.7) * swell
+        # wider than tall, heavier and rounder at its top where it is lit
+        cx, cy, cz = np.cos(th) * reach * (1 + 0.2 * t), (b - 0.45) * 0.75 * swell, np.sin(th) * reach * 0.55
+        r = (0.13 + 0.15 * s) * swell * (1.15 - 0.3 * c)
+        density = np.maximum(density, 1 - np.sqrt((Xw - cx) ** 2 + (Yw - cy) ** 2 + (Zw - cz) ** 2) / r)
+    # fine boiling on the billows' skin
+    det = (fbm(Xw * 7 + 3, Yw * 7 - o * 2, Zw * 7, 3) - 0.5) * (0.35 + 0.3 * t) + (noise(Xw * 16 + 5, Yw * 16 - o * 3, Zw * 16) - 0.5) * 0.16
+    shape = density + det * np.clip(density + 0.6, 0, 1)
+    # young: a hard skin; old: eaten from the edge inwards into wisps and holes, then gone
+    thin = 0.05 + 0.42 * t ** 1.4
+    soft = 2.6 - 1.4 * t
+    fade = max(0.0, 1 - max(0.0, (t - 0.82) / 0.18)) ** 0.8
+    dens = np.clip((shape - thin) * soft, 0, 1) ** (1.2 - 0.4 * t) * fade
+    _, smoke, cover = render(dens * (4.2 - 2.2 * t), np.zeros_like(dens), light_k=5.0)
     return smoke, cover
 
 
@@ -161,9 +173,18 @@ def to8(a):
 
 
 def main():
-    which = sys.argv[1:] or ['boule', 'fumee']
+    which = sys.argv[1:] or ['boule', 'volute']
+    if 'volute' in which:
+        C = 256
+        atlas = np.zeros((4 * C, 4 * C, 4), np.uint8)
+        for i in range(16):
+            smoke, cover = volute(i / 15, C)
+            r, c = divmod(i, 4)
+            atlas[r * C:(r + 1) * C, c * C:(c + 1) * C] = np.stack([to8(np.zeros_like(smoke)), to8(smoke), to8(np.zeros_like(smoke)), to8(cover)], -1)
+            print('volute', i, file=sys.stderr)
+        png(os.path.join(OUT, 'fx-fumee-volute.png'), atlas)
     if 'boule' in which:
-        F, C = 8, 128
+        F, C = 8, 192
         atlas = np.zeros((F * C, F * C, 4), np.uint8)
         for i in range(F * F):
             fire, smoke, cover = fireball_frame(i / (F * F - 1), C)
@@ -171,16 +192,6 @@ def main():
             atlas[r * C:(r + 1) * C, c * C:(c + 1) * C] = np.stack([to8(fire), to8(smoke), to8(np.zeros_like(fire)), to8(cover)], -1)
             print('boule', i, file=sys.stderr)
         png(os.path.join(OUT, 'fx-boule.png'), atlas)
-    if 'fumee' in which:
-        C = 256
-        atlas = np.zeros((2 * C, 2 * C, 4), np.uint8)
-        for i in range(4):
-            smoke, cover = puff(31 + i * 17, C)
-            r, c = divmod(i, 2)
-            atlas[r * C:(r + 1) * C, c * C:(c + 1) * C] = np.stack([to8(np.zeros_like(smoke)), to8(smoke), to8(np.zeros_like(smoke)), to8(cover)], -1)
-            print('fumee', i, file=sys.stderr)
-        png(os.path.join(OUT, 'fx-fumee-eclairee.png'), atlas)
-
 
 if __name__ == '__main__':
     main()

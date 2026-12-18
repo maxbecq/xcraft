@@ -109,7 +109,7 @@ export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
  * just fell (1 on its first frame), and their fire's colours (render/blast.ts). */
-export const RUINS: { at: Vector3; size: number; heat: number; fall: number; camp: Camp; seed: number }[] = [];
+export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours. */
 export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
@@ -2355,7 +2355,7 @@ export class Effects {
       const sparks = SPARKS[r.camp];
       const ground = heightAt(this.map, r.at.x, r.at.z);
       if (r.fall) {
-        this.blasts.blast(r.seed, r.at, ground, r.size, r.camp);
+        this.blasts.blast(r.seed, r.at, ground, r.size, r.camp, r.h);
         for (let i = 0; i < 16 + 8 * r.size; i++) {
           const a = Math.random() * 6.28, v = 1.5 + Math.random() * 3.5;
           this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)).setY(r.at.y + r.size * 0.4), new Vector3(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), 0.7 + Math.random() * 0.7, 0.025 + Math.random() * 0.02, sparks[i % 2], 9, 0.5, ground);

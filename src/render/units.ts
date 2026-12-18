@@ -2867,8 +2867,68 @@ export class EntityRenderer {
     for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), RUIN_STONES[(i + j) % RUIN_STONES.length]));
     heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
-    v.model.visible = false;
+    // The building itself stays and comes down in the blasts (the user 18/12: « on voit le bâtiment disparaître dès que
+    // l'explosion arrive ce qui n'est pas réaliste »): darkened by the fire (copies of its materials, its own shader
+    // programs, no cut: PLAIN_WRECKS), it shakes, then sags, leans and spreads as it gives way into its dust and heap.
+    const fallen: [Mesh, Material | Material[]][] = [];
+    const char = (m: Material): Material => {
+      if (m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite)) return m;
+      const c = owned(m.clone()) as MeshStandardMaterial;
+      c.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(c, shader, rd);
+      c.customProgramCacheKey = () => m.customProgramCacheKey();
+      charred.push(c);
+      return c;
+    };
+    const charred: Material[] = [];
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      fallen.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(char) : char(mesh.material);
+    });
+    const lean = Math.random() * 6.28;
+    r.fall = { saved: fallen, charred, pos: v.model.position.clone(), quat: v.model.quaternion.clone(), scale: v.model.scale.clone(), axis: new Vector3(Math.cos(lean), 0, Math.sin(lean)), tilt: (0.12 + 0.12 * Math.random()) * (Math.random() < 0.5 ? 1 : -1), colours: [] };
+    for (const [mesh] of fallen) for (const m of [mesh.material].flat()) r.fall.colours.push([m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]);
     return r;
+  }
+
+  /**
+   * A destroyed building coming down (ruinStart): shaken by the blasts, then giving way faster and faster, sagging to a
+   * third of its height, leaning and spreading as it goes down into its heap, blackening; gone once under it.
+   */
+  private collapse(r: Ruin, f: NonNullable<Ruin['fall']>): void {
+    const m = r.v.model;
+    if (!m.visible) return;
+    const t = r.age;
+    // the fall: slow to start, as a weight giving way (0.35 s to 1.75 s)
+    const p = MathUtils.clamp((t - 0.35) / 1.4, 0, 1) ** 1.8;
+    if (p >= 1) {
+      m.visible = false;
+      return;
+    }
+    const shake = (1 - p) * Math.min(1, t * 6) * 0.025 * Math.sqrt(r.size);
+    m.position.copy(f.pos);
+    m.position.x += Math.sin(t * 71 + r.id) * shake;
+    m.position.z += Math.sin(t * 53 + r.id * 2) * shake;
+    m.position.y -= r.h * 0.42 * p;
+    m.quaternion.copy(f.quat).premultiply(RUIN_Q.setFromAxisAngle(f.axis, f.tilt * p));
+    m.scale.set(f.scale.x * (1 + 0.14 * p), f.scale.y * (1 - 0.6 * p), f.scale.z * (1 + 0.14 * p));
+    // blackened by the fire as it goes
+    const burn = MathUtils.smoothstep(t, 0, 1.2);
+    for (const [mat, colour, glow] of f.colours) {
+      if (colour) mat.color.copy(colour).multiplyScalar(1 - 0.62 * burn).lerp(RUIN_SOOT, 0.25 * burn);
+      if (glow !== undefined) mat.emissiveIntensity = glow * (1 - 0.9 * burn);
+    }
+  }
+
+  /** The building as it was, for its view to be used again. */
+  private unfall(r: Ruin, f: NonNullable<Ruin['fall']>): void {
+    const m = r.v.model;
+    for (const [mesh, mat] of f.saved) mesh.material = mat;
+    f.charred.forEach(letGo);
+    m.position.copy(f.pos);
+    m.quaternion.copy(f.quat);
+    m.scale.copy(f.scale);
   }
 
   /** One frame of a destroyed building (ruinStart). */
@@ -2885,6 +2945,7 @@ export class EntityRenderer {
       f.o.scale.y = Math.max(down, 0.001);
       f.o.position.y = f.y * down;
     }
+    if (r.fall) this.collapse(r, r.fall);
     r.base ??= r.mats.map((m) => (m as MeshStandardMaterial).color?.clone());
     r.mats.forEach((m, i) => r.base![i] && (m as MeshStandardMaterial).color.copy(r.base![i]!).lerp(RUIN_ASH, 0.6 * (1 - heat)));
     for (const p of r.pieces) {
@@ -2932,7 +2993,7 @@ export class EntityRenderer {
     }
     r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -2940,6 +3001,7 @@ export class EntityRenderer {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    if (r.fall) this.unfall(r, r.fall);
     r.mats.forEach(letGo);
     r.v.model.visible = true;
     this.scene.remove(r.v.root);
@@ -6572,6 +6634,8 @@ type Ruin = {
   frames: { o: Object3D; y: number }[];
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
+  /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
+  fall?: { saved: [Mesh, Material | Material[]][]; charred: Material[]; pos: Vector3; quat: Quaternion; scale: Vector3; axis: Vector3; tilt: number; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
