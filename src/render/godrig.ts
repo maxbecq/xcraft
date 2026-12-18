@@ -396,7 +396,6 @@ export const RIGS: Record<string, RigSpec> = {
     settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
     hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.28, heldFlex: 0.36, armsDown: 0.3, swingBack: 0.9, foreRest: 0.2,
     fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true, gait: OSIRIS_GAIT },
-  osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Frigg v14 of 16/12 (the user: « OK pour Frigg »; xcraft-revues/dieux/frigg/3d-v14, tools/meshy/frigg-*.py, in game by
   // frigg-jeu.py at the old Frigg's size, 3.6 to the diadem's wings): shoulders at 2.88, arms beyond |x| 0.44; her staff
   // a part of its own (`baton`), whole on arm 1 (her right hand, -x), through the gods' common fist at (-0.475, 2.16,
