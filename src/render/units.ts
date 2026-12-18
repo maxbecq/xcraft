@@ -40,6 +40,7 @@ import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON } from './effects';
+import { type Camp, campOf, shard } from './blast';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
@@ -2754,8 +2755,8 @@ export class EntityRenderer {
     const ground = v.root.position.y;
     const h = Math.max(0.5, box.max.y - ground);
     const size = (DEFS[v.type] as { size?: number }).size ?? 2;
-    const isdaris = (DEFS[v.type] as { faction?: string }).faction === 'isdaris';
-    const r: Ruin = { v, age: 0, h, size, isdaris, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
+    const camp = campOf((DEFS[v.type] as { faction?: string }).faction);
+    const r: Ruin = { v, age: 0, h, size, camp, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
     // A copy of the building in world space, burnt (its colours kept, darker), cut by `planes`.
     const cut = (planes: Plane[], mats: Material[]): Object3D => {
       const c = v.model.clone(true);
@@ -2862,9 +2863,10 @@ export class EntityRenderer {
     const wood = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
     r.mats.push(stone, wood, r.embers);
     const k = Math.sqrt(size / 2);
-    heap(new BoxGeometry(1, 1, 1), stone, Math.round(46 * size), (s, i) => (s.set(0.14 + Math.random() * 0.2, 0.1 + Math.random() * 0.12, 0.12 + Math.random() * 0.16).multiplyScalar(k), RUIN_STONES[i % RUIN_STONES.length]));
-    heap(new BoxGeometry(1, 1, 1), wood, Math.round(7 * size), (s, i) => (s.set(0.07, 0.07, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
-    heap(new BoxGeometry(1, 1, 1), r.embers, Math.round(12 * size), (s) => (s.set(0.08 + Math.random() * 0.1, 0.04, 0.08 + Math.random() * 0.1).multiplyScalar(k), null));
+    // broken stones of two shapes, splintered beams and glowing embers: shards, not cubes (render/blast.ts shard)
+    for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), RUIN_STONES[(i + j) % RUIN_STONES.length]));
+    heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
+    heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
     v.model.visible = false;
     return r;
   }
@@ -2928,9 +2930,9 @@ export class EntityRenderer {
       });
       mesh.instanceMatrix.needsUpdate = true;
     }
-    r.embers.color.setHex(0xff5a1a).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
+    r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, heat, fall: r.age === dt ? 1 : 0, isdaris: r.isdaris, seed: r.id });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -6492,7 +6494,7 @@ const RUIN_S = 7;
  * once repaired past WRECK_MEND. */
 const WRECK_HP = 0.25;
 const WRECK_MEND = 0.3;
-const WRECK_STONE = new BoxGeometry(1, 1, 1);
+const WRECK_STONE = shard(7);
 const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
 /**
  * Everywhere since the user's choice (09/12, option A; at first phones and tablets only): a damaged or destroyed
@@ -6503,6 +6505,8 @@ const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0
  * rubble, embers and flames, no wall toppling.
  */
 const PLAIN_WRECKS = true;
+/** The embers glowing in a destroyed building's heap, by its camp's fire (render/blast.ts): red, blue, green. */
+const HEAP_EMBERS = [0xff5a1a, 0x3a8cff, 0x6ad83a];
 /**
  * A damaged or destroyed building's cut copies always carry WRECK_PLANES clipping planes, the ones they need and planes
  * that change nothing: the number of planes is part of a shader program, and the wreck's 3, its ruin's stumps' 3 and its
@@ -6558,7 +6562,7 @@ const RUIN_P = new Vector3();
 const RUIN_Q = new Quaternion();
 const RUIN_E = new Euler();
 type Ruin = {
-  v: View; age: number; h: number; size: number; isdaris: boolean; id: number; ground: number; at: Vector3;
+  v: View; age: number; h: number; size: number; camp: Camp; id: number; ground: number; at: Vector3;
   /** stumps (no `vel`) and chunks falling: `obj` in the scene, `inner` the cut copy, its planes from `local` every frame */
   pieces: { obj: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; vel: Vector3 | null; spin: Vector3 | null; delay: number; landed: number; rest: number }[];
   mats: Material[];

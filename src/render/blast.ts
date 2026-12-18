@@ -1,0 +1,384 @@
+import { type BufferGeometry, type Camera, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MirroredRepeatWrapping, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
+
+/**
+ * A destroyed building's explosion and the fire burning on its heap (backlog 203), after the technique studied in
+ * StarCraft II (xcraft-revues/effets/sc2-analyse/rapport.md; the user 15/12: « assez partisan de tenter l'approche
+ * SC2 »), drawn with our own pictures only:
+ *  - a fireball, a flipbook of a volume boiling up white-hot, cooling to orange and into smoke that breaks up
+ *    (public/textures/fx-boule.png, computed by tools/fx/boule.py), drawn opaque, never as additive light;
+ *  - big smoke puffs lit from above in the picture itself (fx-fumee-eclairee.png), turning and swelling slowly as they
+ *    rise, warm underneath while the fire burns;
+ *  - a flash of light on the ground and a ring of embers running out along it (the shock);
+ *  - then the fire that keeps burning on the heap, painted tongues glowing in soft gradients, variant 1 reworked
+ *    (?feu=4 of the trials, kept by the user 15/12).
+ * Each camp burns its own colour (the user 15/12): Humains and Z a normal fire, Isdaris blue, Dieux greenish.
+ * The sparks (grains) and the scorch mark are effects.ts's; the falling pieces and the heap are units.ts's.
+ */
+
+/** A destroyed building's fire colours: 0 a normal fire (Humains, Z), 1 blue (Isdaris), 2 greenish (Dieux). */
+export type Camp = 0 | 1 | 2;
+export const campOf = (faction?: string): Camp => (faction === 'isdaris' ? 1 : faction === 'dieux' ? 2 : 0);
+
+/** Each camp's fire, four stops from its dark rim to its heart (linear). */
+const RAMPS: number[][][] = [
+  [[0.45, 0.04, 0.01], [1, 0.28, 0.03], [1, 0.62, 0.14], [1, 0.9, 0.7]],
+  [[0.03, 0.06, 0.42], [0.12, 0.38, 1], [0.45, 0.78, 1], [0.88, 0.97, 1]],
+  [[0.05, 0.17, 0.04], [0.26, 0.5, 0.12], [0.6, 0.78, 0.36], [0.9, 0.96, 0.76]],
+];
+/** Each camp's smoke: warm dark grey, blue grey, green grey. */
+const SMOKES: number[][] = [[0.12, 0.105, 0.095], [0.11, 0.125, 0.155], [0.11, 0.13, 0.1]];
+/** Each camp's embers and sparks (grains of matter). */
+export const SPARKS: [number, number][] = [[0xffb347, 0xff7a2a], [0x9fdcff, 0x5ab8ff], [0xd2ff8c, 0x6ad84a]];
+
+const COMMON = /* glsl */ `
+uniform vec3 uRamp[12];
+uniform vec3 uSmoke[3];
+vec3 ramp(float k, int c) {
+  vec3 col = mix(uRamp[c * 4], uRamp[c * 4 + 1], smoothstep(0.0, 0.35, k));
+  col = mix(col, uRamp[c * 4 + 2], smoothstep(0.3, 0.7, k));
+  return mix(col, uRamp[c * 4 + 3], smoothstep(0.85, 1.0, k));
+}`;
+
+// --- camera-facing shapes, one instanced mesh: tongues (0), fireballs (1), lit smoke puffs (2); + 3 x camp ----------
+
+const VERT = /* glsl */ `
+attribute vec4 aData; // seed, life (0-1), kind + 3 * camp, heat
+uniform float uTime;
+varying vec2 vUv;
+varying vec4 vData;
+void main() {
+  vUv = uv;
+  vData = aData;
+  mat4 m = modelMatrix * instanceMatrix;
+  vec3 base = (m * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float w = length(m[0].xyz), h = length(m[1].xyz);
+  vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
+  float kind = mod(aData.z, 3.0);
+  vec2 p = position.xy;
+  vec3 up;
+  if (kind < 0.5) {
+    // a tongue stands on its foot, upright, swaying at its tip
+    up = vec3(0.0, 1.0, 0.0);
+    p.x += (sin(uTime * 2.3 + aData.x * 9.0) + 0.5 * sin(uTime * 4.1 + aData.x * 5.0)) * 0.1 * uv.y * uv.y;
+  } else {
+    // a fireball or a puff is centred on its point, facing the camera, a puff turning slowly
+    right = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]));
+    up = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
+    p.y -= 0.5;
+    float a = kind > 1.5 ? (aData.x - 0.5) * 1.2 + aData.y * (fract(aData.x * 7.0) < 0.5 ? 0.5 : -0.5) : 0.0;
+    p = vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y);
+  }
+  vec3 q = base + right * p.x * w + up * p.y * h;
+  gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0);
+}`;
+
+const FRAG = /* glsl */ `
+uniform sampler2D uFlame, uBall, uPuff;
+uniform float uTime;
+varying vec2 vUv;
+varying vec4 vData;
+${COMMON}
+// one frame of an atlas of n x n, counted from its top left
+vec4 cell(sampler2D t, float i, float n, vec2 uv) {
+  vec2 c = vec2(mod(i, n), n - 1.0 - floor(i / n));
+  return texture2D(t, (c + clamp(uv, 0.01, 0.99)) / n);
+}
+void main() {
+  float seed = vData.x, life = vData.y, heat = vData.w;
+  float kind = mod(vData.z, 3.0);
+  int camp = int(floor(vData.z / 3.0 + 0.01));
+  vec2 uv = vUv;
+  vec3 c;
+  float a;
+  if (kind < 0.5) {
+    // a tongue: painted flame strokes rising through a teardrop, its edge soft, glowing to its heart (variant 1 reworked)
+    float t = uTime + seed * 17.0;
+    float n1 = texture2D(uFlame, vec2(uv.x * 0.55 + seed, uv.y * 0.6 - t * 0.55)).r;
+    float n2 = texture2D(uFlame, vec2(uv.x * 0.9 - seed * 2.0 + 0.3, uv.y * 1.1 - t * 0.95)).r;
+    float x = (uv.x - 0.5) * 2.0 + (n2 - 0.5) * 0.55 * uv.y;
+    float w = pow(max(1.0 - uv.y, 0.0), 0.75) * 0.95;
+    float shape = 1.0 - abs(x) / max(w, 1e-3);
+    float v = shape * 0.55 + n1 * 0.55 + n2 * 0.25 - 0.42 - uv.y * 0.55 - life * 0.6;
+    v *= smoothstep(0.0, 0.08, uv.y);
+    if (v <= 0.0 || shape <= 0.0) discard;
+    float k = clamp(v * 2.2 + (1.0 - uv.y) * 0.25 * heat, 0.0, 1.0);
+    float flick = 0.9 + 0.1 * sin(t * 11.0 + seed * 30.0) * sin(t * 6.7);
+    c = ramp(k, camp) * (0.95 + 0.35 * k) * flick;
+    a = smoothstep(0.0, 0.16, v) * (0.75 + 0.25 * k);
+  } else if (kind < 1.5) {
+    // a fireball: the flipbook from white-hot to smoke, two frames blended; its fire tinted to the camp
+    float f = clamp(life, 0.0, 1.0) * 63.0;
+    float f0 = floor(f);
+    vec4 s = mix(cell(uBall, f0, 8.0, uv), cell(uBall, min(f0 + 1.0, 63.0), 8.0, uv), f - f0);
+    vec3 smoke = uSmoke[camp] * (0.25 + 0.95 * s.g);
+    vec3 fire = ramp(s.r * 0.92, camp) * (0.55 + 0.5 * s.r);
+    c = mix(smoke, fire, smoothstep(0.02, 0.3, s.r));
+    a = s.a;
+  } else {
+    // a puff of smoke lit from above, one of four, fading in and out; warm underneath while the fire is under it
+    vec4 s = cell(uPuff, floor(fract(seed * 13.7) * 4.0), 2.0, uv);
+    a = s.a * smoothstep(0.0, 0.1, life) * (1.0 - smoothstep(0.5, 1.0, life)) * 0.92;
+    c = uSmoke[camp] * (0.22 + 0.9 * s.g);
+    c += ramp(0.45, camp) * 0.55 * heat * (1.0 - smoothstep(0.1, 0.45, life)) * (1.0 - s.g) * (1.0 - uv.y);
+  }
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(c * a, a);
+}`;
+
+// --- on the ground: the flash's light and the ring of the shock running out (additive, it is light on the ground) ---
+
+const GROUND_VERT = /* glsl */ `
+varying vec2 vP;
+void main() {
+  vP = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const GROUND_FRAG = /* glsl */ `
+uniform sampler2D uFlame;
+uniform float uT, uSeed;
+uniform int uCamp;
+varying vec2 vP;
+${COMMON}
+void main() {
+  float r = length(vP) * 2.0;
+  float an = atan(vP.y, vP.x);
+  // the ring: out to its rim in half a second, fast then slowing; a thin bright edge broken into embers
+  float R = 1.0 - pow(1.0 - min(uT / 0.55, 1.0), 3.0);
+  float n = texture2D(uFlame, vec2(an * 0.9 + uSeed, r * 1.5 - uT * 0.4)).r;
+  float rim = (1.0 - smoothstep(0.0, 0.025 + 0.025 * R, abs(r - R))) * smoothstep(0.45, 0.75, n + 0.1);
+  float ring = rim * (1.0 - smoothstep(0.15, 0.5, uT)) * step(r, 1.0);
+  // the flash: a pool of light under the fireball, gone in a third of a second
+  float pool = (1.0 - smoothstep(0.0, 0.6, r)) * (1.0 - smoothstep(0.0, 0.35, uT)) * 0.9;
+  vec3 c = ramp(0.45, uCamp) * ring * 0.8 + ramp(0.7, uCamp) * pool * 0.7;
+  if (c.r + c.g + c.b < 0.003) discard;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+const QUAD = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
+const DISC = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const MAX = 700;
+const M = new Matrix4();
+const Q = new Quaternion();
+const S = new Vector3();
+
+/** A fireball or a puff in the air: where, how fast it rises, its life 0-1 over `span` s, size and growth. */
+type Shape = { kind: 1 | 2; camp: Camp; p: Vector3; v: Vector3; life: number; span: number; delay: number; size: number; grow: number; seed: number; heat: number };
+type Ground = { mesh: Mesh; t: number };
+
+const hash = (n: number) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+export class Blasts {
+  private readonly mesh: InstancedMesh;
+  private readonly data = new Float32Array(MAX * 4);
+  private readonly attr: InstancedBufferAttribute;
+  private readonly order: number[] = [];
+  private readonly depth = new Float32Array(MAX);
+  private readonly mats = new Float32Array(MAX * 16);
+  private readonly dataTmp = new Float32Array(MAX * 4);
+  private n = 0;
+  private readonly shapes: Shape[] = [];
+  private readonly grounds: Ground[] = [];
+  private readonly time = { value: 0 };
+  private readonly uniforms: Record<string, { value: unknown }>;
+  /** Each burning heap's age and its smoke's clock, by seed; those not kept up a frame are forgotten. */
+  private readonly heaps = new Map<number, { age: number; due: number; seen: boolean }>();
+  private readonly eyeAt = new Vector3();
+
+  /** `aura`: the fire Élémentaire's own flames and glow among the tongues of a normal fire (render/fireaura.ts). */
+  constructor(
+    private readonly scene: Scene,
+    private readonly aura: (id: number, at: Vector3, h: number, r: number) => void = () => {},
+  ) {
+    const load = (name: string, wrap: boolean): Texture => {
+      const t = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+      if (wrap) t.wrapS = t.wrapT = MirroredRepeatWrapping;
+      return t;
+    };
+    this.uniforms = {
+      uTime: this.time,
+      uFlame: { value: load('fx-peint-flammes.png', true) },
+      uBall: { value: load('fx-boule.png', false) },
+      uPuff: { value: load('fx-fumee-eclairee.png', false) },
+      uRamp: { value: RAMPS.flat().map((c) => new Vector3(...c)) },
+      uSmoke: { value: SMOKES.map((c) => new Vector3(...c)) },
+    };
+    // premultiplied: smoke and fireballs cover what is behind them, the tongues' heart glows over it
+    const mat = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, toneMapped: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    this.mesh = new InstancedMesh(QUAD.clone(), mat, MAX);
+    this.attr = new InstancedBufferAttribute(this.data, 4);
+    this.mesh.geometry.setAttribute('aData', this.attr);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    this.mesh.userData.noPick = true;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  private quad(p: Vector3, w: number, h: number, seed: number, life: number, kind: number, camp: Camp, heat: number): void {
+    if (this.n >= MAX) return;
+    S.set(w, h, 1);
+    this.mesh.setMatrixAt(this.n, M.compose(p, Q, S));
+    this.data.set([seed, life, kind + 3 * camp, heat], this.n * 4);
+    this.n++;
+  }
+
+  /** Start of a frame. */
+  begin(dt: number): void {
+    this.time.value += dt;
+    this.n = 0;
+  }
+
+  /**
+   * A building blowing up, at the foot of its heap, its size (tiles): a big fireball and two smaller ones a moment
+   * later, rising a little; puffs of smoke rolling off them and climbing for some seconds; the flash and the ring of
+   * the shock on the ground (its height there: `ground`).
+   */
+  blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp): void {
+    const s = size;
+    // the main ball starts already swollen, to hide the building going (units.ts: not cut up, PLAIN_WRECKS)
+    const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big, grow: 0.15, seed: Math.random(), heat: 1 });
+    ball(at.clone().setY(at.y + s * 0.45), s * 2.1, 0, 1.8, 0.07);
+    for (let i = 0; i < 2; i++) {
+      const a = seed * 2.3 + i * 2.6;
+      ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.4, s * (0.25 + 0.2 * i), Math.sin(a) * s * 0.4)), s * (1.15 + 0.25 * i), 0.07 + 0.1 * i, 1.4);
+    }
+    // the smoke the fireballs leave, rolling up and spreading for a long while
+    for (let i = 0; i < 9; i++) {
+      const a = seed * 1.1 + i * 0.7, o = s * (0.15 + 0.35 * hash(seed + i));
+      this.shapes.push({ kind: 2, camp, p: at.clone().add(new Vector3(Math.cos(a) * o, s * (0.5 + 0.5 * hash(seed + i * 3)), Math.sin(a) * o)), v: new Vector3(Math.cos(a) * 0.15, s * (0.12 + 0.1 * hash(seed + i * 5)), Math.sin(a) * 0.15), life: 0, span: 6 + 3 * hash(seed + i * 7), delay: 0.45 + 0.12 * i, size: s * (0.6 + 0.3 * hash(seed + i * 9)), grow: 1.3, seed: Math.random(), heat: 1 });
+    }
+    const mesh = new Mesh(DISC, new ShaderMaterial({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, uniforms: { uFlame: this.uniforms.uFlame, uRamp: this.uniforms.uRamp, uSmoke: this.uniforms.uSmoke, uT: { value: 0 }, uSeed: { value: hash(seed) }, uCamp: { value: camp } }, transparent: true, depthWrite: false, toneMapped: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
+    mesh.position.set(at.x, ground + 0.05, at.z);
+    mesh.scale.setScalar(s * 2.6);
+    mesh.renderOrder = 2;
+    mesh.frustumCulled = false;
+    mesh.userData.noPick = true;
+    this.scene.add(mesh);
+    this.grounds.push({ mesh, t: 0 });
+  }
+
+  /** A destroyed building's heap burning this frame: its foot, size, heat (0-1) and camp. */
+  ruin(seed: number, at: Vector3, size: number, heat: number, camp: Camp, dt: number): void {
+    let g = this.heaps.get(seed);
+    if (!g) this.heaps.set(seed, (g = { age: 0, due: 0, seen: true }));
+    g.seen = true;
+    const age = (g.age += dt);
+    const spot = (i: number, out: number) => {
+      const a = seed * 1.7 + i * 2.4;
+      return at.clone().add(new Vector3(Math.cos(a) * size * out * hash(seed + i), 0, Math.sin(a) * size * out * hash(seed + i)));
+    };
+    // the tongues catch once the fireball has cooled
+    const k = heat * Math.min(1, Math.max(0, age - 0.6) * 1.5);
+    for (let i = 0; i < 8; i++) {
+      if (k <= 0.01) break;
+      const h = size * (i ? 0.7 + 0.4 * hash(seed + i * 3) : 1.35) * (0.4 + 0.6 * k) * (0.92 + 0.08 * Math.sin(this.time.value * 3 + seed * 20 + i));
+      this.quad(spot(i, i ? 0.42 : 0.05), h * 0.62, h, seed + i * 0.137, 1 - k, 0, camp, k);
+    }
+    // a normal fire has the fire Élémentaire's own flames and glow on the ground among its tongues
+    if (camp === 0 && k > 0.02) for (let i = 0; i < 3; i++) this.aura(-2_000_000 - seed * 4 - i, spot(i + 11, 0.3).setY(at.y + size * 0.15), size * 0.9 * k, size * 0.13);
+    // its smoke: lit puffs climbing off it while it burns, a little after
+    const smoke = heat > 0 ? Math.min(1, heat * 1.5) : Math.max(0, 1 - (age - 5) / 1.5);
+    g.due += smoke * 2.2 * dt * (age > 1.8 ? 1 : 0);
+    while (g.due >= 1) {
+      g.due -= 1;
+      const p = at.clone().add(new Vector3((Math.random() - 0.5) * size * 0.5, size * 0.9, (Math.random() - 0.5) * size * 0.5));
+      this.shapes.push({ kind: 2, camp, p, v: new Vector3(0.12, size * (0.22 + 0.1 * Math.random()), 0.04), life: 0, span: 5 + 2 * Math.random(), delay: 0, size: size * 0.42, grow: 1.5, seed: Math.random(), heat });
+    }
+  }
+
+  /** End of a frame: shapes moved and drawn back to front from the camera, the ground pieces run, the rest let go. */
+  end(dt: number, eye: Camera | null): void {
+    for (let i = this.shapes.length - 1; i >= 0; i--) {
+      const f = this.shapes[i];
+      if (f.delay > 0) {
+        f.delay -= dt;
+        continue;
+      }
+      f.life += dt / f.span;
+      if (f.life >= 1) {
+        this.shapes.splice(i, 1);
+        continue;
+      }
+      // rising, slowing; the smoke drifting with the wind
+      f.p.addScaledVector(f.v, dt);
+      f.v.multiplyScalar(1 - dt * (f.kind === 1 ? 1.2 : 0.35));
+      if (f.kind === 2) f.p.x += 0.12 * dt;
+      const s = f.size * (1 + f.grow * Math.sqrt(f.life));
+      this.quad(f.p, s, s, f.seed, f.life, f.kind, f.camp, f.heat);
+    }
+    this.sort(eye);
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.attr.needsUpdate = true;
+    for (let i = this.grounds.length - 1; i >= 0; i--) {
+      const g = this.grounds[i];
+      g.t += dt;
+      (g.mesh.material as ShaderMaterial).uniforms.uT.value = g.t;
+      if (g.t < 0.8) continue;
+      g.mesh.removeFromParent();
+      (g.mesh.material as ShaderMaterial).dispose();
+      this.grounds.splice(i, 1);
+    }
+    for (const [seed, g] of this.heaps) g.seen ? (g.seen = false) : this.heaps.delete(seed);
+  }
+
+  /** Back to front from the camera, or the smoke in front would be covered by the smoke behind it. */
+  private sort(eye: Camera | null): void {
+    if (!eye || this.n < 2) return;
+    eye.getWorldPosition(this.eyeAt);
+    const arr = this.mesh.instanceMatrix.array as Float32Array;
+    this.order.length = 0;
+    for (let i = 0; i < this.n; i++) {
+      const dx = arr[i * 16 + 12] - this.eyeAt.x, dy = arr[i * 16 + 13] - this.eyeAt.y, dz = arr[i * 16 + 14] - this.eyeAt.z;
+      this.depth[i] = dx * dx + dy * dy + dz * dz;
+      this.order.push(i);
+    }
+    this.order.sort((a, b) => this.depth[b] - this.depth[a]);
+    this.mats.set(arr.subarray(0, this.n * 16));
+    this.dataTmp.set(this.data.subarray(0, this.n * 4));
+    this.order.forEach((from, to) => {
+      arr.set(this.mats.subarray(from * 16, from * 16 + 16), to * 16);
+      this.data.set(this.dataTmp.subarray(from * 4, from * 4 + 4), to * 4);
+    });
+  }
+
+  /** How many shapes are in the air (tests). */
+  get live(): number {
+    return this.shapes.length;
+  }
+}
+
+/**
+ * A broken piece for a destroyed building's heap, about 1 across: an uneven shard of stone (a jittered icosahedron,
+ * flat faces) or, `beam`, a charred beam splintered at its ends. Not a cube (the user 15/12, of StarCraft II's
+ * debris: « on voit bien que ce sont des cubes »). The jitter goes by each corner's place, so the faces stay closed.
+ */
+export function shard(seed: number, beam = false): BufferGeometry {
+  const g = beam ? new CylinderGeometry(0.5, 0.5, 1, 5, 2).rotateX(Math.PI / 2) : new IcosahedronGeometry(0.5, 0);
+  const p = g.getAttribute('position');
+  const v = new Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    // by its place rounded: a seam's two copies of a corner (0 and 1e-16) jitter alike
+    const [x, y, z] = [v.x, v.y, v.z].map((c) => Math.round(c * 1e3));
+    const h = (k: number) => hash(seed * 13.1 + x * 0.0713 + y * 0.0379 + z * 0.0197 + k);
+    if (beam) {
+      // its ends broken off unevenly, its sides a little rough
+      if (Math.abs(v.z) > 0.49) v.z *= 0.75 + 0.5 * h(1);
+      v.x *= 0.85 + 0.3 * h(2);
+      v.y *= 0.85 + 0.3 * h(3);
+    } else {
+      // an uneven lump, flattened as a broken stone lies
+      v.multiplyScalar(0.7 + 0.6 * h(1));
+      v.y *= 0.65;
+    }
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  const flat = g.index ? g.toNonIndexed() : g;
+  flat.computeVertexNormals();
+  return flat;
+}

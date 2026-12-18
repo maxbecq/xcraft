@@ -13,6 +13,7 @@ import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
+import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
 import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
@@ -107,8 +108,8 @@ export const UNDERGROUND = new Map<number, number>();
 export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
- * just fell (1 on its first frame), and their fire's colours. */
-export const RUINS: { at: Vector3; size: number; heat: number; fall: number; isdaris: boolean; seed: number }[] = [];
+ * just fell (1 on its first frame), and their fire's colours (render/blast.ts). */
+export const RUINS: { at: Vector3; size: number; heat: number; fall: number; camp: Camp; seed: number }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours. */
 export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
@@ -370,6 +371,37 @@ function flame(size = 64): HTMLCanvasElement {
 /** The mark a unit leaves where it died, as an alpha picture (its colour stays the decal's): an uneven blot with a
  * soft rim (`blot`) or a smaller blot with drops thrown round it (`splash`). Drawn once, from a fixed seed. */
 const STAIN: 'blot' | 'splash' = 'blot';
+/** A scorch mark's shape (alpha): a dark heart and soot thrown out in uneven rays, as an explosion leaves it. */
+function scorchTexture(): CanvasTexture {
+  const n = 256;
+  const [c, g] = canvas2d(n);
+  let seed = 203;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, n, n);
+  g.translate(n / 2, n / 2);
+  const heart = g.createRadialGradient(0, 0, 0, 0, 0, n * 0.3);
+  heart.addColorStop(0, 'rgba(255,255,255,0.95)');
+  heart.addColorStop(0.55, 'rgba(255,255,255,0.8)');
+  heart.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = heart;
+  g.fillRect(-n / 2, -n / 2, n, n);
+  // rays: thin wedges of soot, long and short, fading out
+  for (let i = 0; i < 46; i++) {
+    const a = rnd() * Math.PI * 2, len = n * (0.22 + rnd() * 0.26), w = 0.03 + rnd() * 0.07;
+    const ray = g.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+    ray.addColorStop(0, `rgba(255,255,255,${0.35 + rnd() * 0.4})`);
+    ray.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = ray;
+    g.beginPath();
+    g.moveTo(Math.cos(a - w) * n * 0.08, Math.sin(a - w) * n * 0.08);
+    g.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    g.lineTo(Math.cos(a + w) * n * 0.08, Math.sin(a + w) * n * 0.08);
+    g.fill();
+  }
+  return new CanvasTexture(c);
+}
+
 function stainTexture(): CanvasTexture {
   const n = 128;
   const [c, g] = canvas2d(n);
@@ -427,6 +459,8 @@ export class Effects {
   /** Every particle, one draw call (render/particles.ts). */
   private readonly streaks = new Streaks(MAX_STREAKS);
   private readonly fireAuras: FireAuras;
+  /** Destroyed buildings' explosions and the fire on their heaps (render/blast.ts). */
+  private readonly blasts: Blasts;
   /** The Charge de napalm's little fires on the ground, drawn as the fire Élémentaire's (FireAuras, by made-up ids). */
   private napalmFires: { id: number; at: Vector3; age: number; life: number; size: number }[] = [];
   private napalmFireN = 0;
@@ -575,6 +609,8 @@ export class Effects {
   private decals: Decal[] = [];
   private readonly decalGeo = new CircleGeometry(0.5, 20);
   private readonly stain = stainTexture();
+  /** A building's scorch mark: soot rayed out from where it blew up. */
+  private readonly scorch = scorchTexture();
   /** The particles' pictures, by their place in the particles' texture. */
   private readonly tex = { glow: 0, smoke: 1, flame: 2, tongue: 3 } as const;
   private readonly debrisGeo = new BoxGeometry(0.12, 0.12, 0.12);
@@ -648,6 +684,7 @@ export class Effects {
     fx.add(this.flyParts.mesh);
     fx.add(this.streaks.mesh);
     this.fireAuras = new FireAuras(fx, scene);
+    this.blasts = new Blasts(scene, (id, at, h, r) => this.fireAuras.step(id, at, heightAt(this.map, at.x, at.z), 0, h, r, this.density));
     this.raiseCircles = new RaiseCircles(scene);
     this.sandStorms = new SandStorms(scene);
     this.groundFx = new GroundFx(scene);
@@ -851,8 +888,7 @@ export class Effects {
       this.audio.play('death', size ? 1.5 : 0.7);
       if (isGod(DEFS[d.type])) continue; // its light (godFall, from render/units.ts), no dust and no blot
       if (size) {
-        this.explosion(this.at(d.x, d.y, 0.5), size);
-        this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 9);
+        // its blast, sparks and scorch mark come with its heap's first frame (RUINS, render/blast.ts)
       } else if (d.type === 'elemair') {
         // The air elemental thins into mist where it stood (the user, 04/12: no fall, nothing on the ground): pale puffs
         // swelling and rising, no blast, no debris, no mark.
@@ -2310,33 +2346,32 @@ export class Effects {
       if (Math.random() < dt * 14 * g.k) this.chips.spawn(g.at.clone().add(rnd(g.r * 0.6)).setY(g.at.y + g.h * Math.random()), rnd(0.6).setY(1.6 + Math.random() * 1.4), 0.9, 0.025, Math.random() < 0.5 ? c.embers[0] : c.embers[1], -0.5, 0.5, g.at.y - 1);
       if (Math.random() < dt * 8 * g.k) this.spawn(this.tex.smoke, c.smoke[0], g.at.clone().setY(g.at.y + g.h * 1.1).add(rnd(g.r * 0.5)), new Vector3(0.2, 1, 0.1), 1.6, 0.3, 1.2, 0.45 * g.k, -0.05, false);
     }
+    // A building blown up (render/blast.ts, after the explosions studied in StarCraft II): on its first frame the
+    // fireballs, the smoke rolling off them, the flash and the shock on the ground; sparks, grains of hot matter
+    // thrown out and dying; stones and charred splinters; a starred scorch mark left under the heap. Then its heap
+    // burning, the fire of its camp (the user 15/12: normal for Humains and Z, blue for Isdaris, greenish for Dieux).
+    this.blasts.begin(dt);
     for (const r of RUINS.splice(0)) {
-      const c = r.isdaris ? FIRE.isdaris : FIRE.human;
+      const sparks = SPARKS[r.camp];
+      const ground = heightAt(this.map, r.at.x, r.at.z);
       if (r.fall) {
-        for (let i = 0; i < 26; i++) {
-          const a = Math.random() * 6.28;
-          const v = new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(1 + Math.random() * 2).setY(2 + Math.random() * 3);
-          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.08 + Math.random() * 0.1, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
+        this.blasts.blast(r.seed, r.at, ground, r.size, r.camp);
+        for (let i = 0; i < 16 + 8 * r.size; i++) {
+          const a = Math.random() * 6.28, v = 1.5 + Math.random() * 3.5;
+          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)).setY(r.at.y + r.size * 0.4), new Vector3(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), 0.7 + Math.random() * 0.7, 0.025 + Math.random() * 0.02, sparks[i % 2], 9, 0.5, ground);
         }
-        for (let i = 0; i < 10; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.4)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.5);
-        this.decal(new Vector3(r.at.x, heightAt(this.map, r.at.x, r.at.z) + 0.04, r.at.z), r.size * 1.7, 0x1a1410, 9);
+        for (let i = 0; i < 20; i++) {
+          const a = Math.random() * 6.28;
+          const v = new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(1 + Math.random() * 2.5).setY(2 + Math.random() * 3);
+          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.06 + Math.random() * 0.08, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
+        }
+        for (let i = 0; i < 6; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.5)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.4);
+        this.decal(new Vector3(r.at.x, ground + 0.04, r.at.z), r.size * 2.4, 0x0e0b09, 14, this.scorch);
       }
-      if (r.heat <= 0) continue;
-      // burning in three places over the heap, as on the mock-up, not one blaze over all of it: drawn flames (the user
-      // 08/12: « un enflammement encore plus réaliste »), embers flying, thick smoke over each
-      for (let i = 0; i < 3; i++) {
-        const a = r.seed * 1.7 + i * 2.1;
-        const at = r.at.clone().add(new Vector3(Math.cos(a) * r.size * 0.25, 0, Math.sin(a) * r.size * 0.25));
-        const tall = r.size * (i ? 0.55 : 0.8);
-        this.sheet(`r${r.seed}.${i}`, 11, at, r.size * 0.2, tall, r.heat, dt);
-        if (Math.random() < dt * 5 * r.heat) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], at.clone().add(rnd(0.2)).setY(at.y + tall * 0.9), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 1.8 + r.heat, 0.5 + 0.2 * r.heat, -0.05, false);
-      }
-      if (Math.random() < dt * 6 * r.heat) {
-        const v = rnd(0.8).setY(1.5 + Math.random());
-        this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), v, 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, r.at.y - 0.15);
-      }
-      if (Math.random() < dt * 7 * r.heat) this.spawn(this.tex.smoke, 0x3e3632, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+      this.blasts.ruin(r.seed, r.at, r.size, r.heat, r.camp, dt);
+      if (r.heat > 0 && Math.random() < dt * 6 * r.heat) this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), rnd(1).setY(1.8 + Math.random() * 1.5), 1.6, 0.03, sparks[Math.random() < 0.5 ? 0 : 1], 3, 0.5, r.at.y - 0.15);
     }
+    this.blasts.end(dt, this.eye);
     // A building badly damaged: burning where it broke, drawn flames (the user 08/12, fire B), and a little at the foot
     // of the broken corner, embers and thick smoke
     for (const w of WRECKS.splice(0)) {
