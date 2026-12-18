@@ -2870,7 +2870,7 @@ export class EntityRenderer {
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
     // de l'explosion plutôt que descendre dans le sol. Ou alors le toit doit chuter mais les pans latéraux s'écarter »):
     // its meshes broken once, triangle by triangle, into a footing that stays and slices across its width, each in two,
-    // that fall outwards and lie on the ground, then go with the heap (the user 18/12: « il ne faut pas d'effet de
+    // that are thrown out, lie on the ground, then go one by one (the user 18/12: « il ne faut pas d'effet de
     // diminution des restes, ils doivent reposer sur le sol puis disparaître »); drawn with copies of its own materials,
     // darkened (no new shader program, no cut: PLAIN_WRECKS). A skinned or instanced part goes in the blast.
     const charred = new Map<Material, Material>();
@@ -2953,7 +2953,10 @@ export class EntityRenderer {
       }
       obj.userData.noPick = true;
       this.scene.add(obj);
-      pieces.push({ obj, kind: c ? 1 : 0, out, axis: new Vector3(0, 1, 0).cross(out).normalize(), delay: c ? 0.08 + 0.06 * (K - 1 - b) + 0.08 * Math.random() : 0, landed: -1, fall: Math.max(0, pivot.y - ground), spin: new Vector3(tip, tall ? 0.5 + 0.4 * b : 2.2, 0), y0: pivot.y });
+      // thrown out, scattered round its side, the higher the further
+      const dir = out.clone().applyAxisAngle(UP, (Math.random() - 0.5) * 0.9);
+      const vel = dir.multiplyScalar(Math.sqrt(size) * (0.9 + 0.9 * Math.random()) * (1 + 0.35 * Math.max(b, 0))).setY(0.6 + 1.2 * Math.random());
+      pieces.push({ obj, kind: c ? 1 : 0, axis: new Vector3(0, 1, 0).cross(out).normalize(), delay: c ? 0.08 + 0.06 * (K - 1 - b) + 0.08 * Math.random() : 0, landed: -1, vel, spin: new Vector3(tip, 0, 0), gone: c ? 99 : 3.4 + 0.8 * Math.random() });
     }
     v.model.visible = false;
     r.fall = { pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
@@ -2961,28 +2964,40 @@ export class EntityRenderer {
   }
 
   /**
-   * A destroyed building breaking up (ruinStart): its slices falling and tipping outwards on their foot, each crashing in
-   * dust and lying where it fell; going down with the heap as it fades (`fade`); the whole blackening by the fire.
+   * A destroyed building breaking up (ruinStart): its slices thrown out and scattered, tipping over as they fall, each
+   * crashing in dust and lying on the ground, then gone one by one in a puff of dust; the whole blackening by the fire.
    */
-  private collapse(r: Ruin, f: NonNullable<Ruin['fall']>, dt: number, fade: number): void {
+  private collapse(r: Ruin, f: NonNullable<Ruin['fall']>, dt: number): void {
     const t = r.age;
     for (const p of f.pieces) {
       const o = p.obj;
-      const s = t - p.delay;
-      if (p.kind && s > 0 && p.landed < 0) {
-        // falling as a weight does, tipping outwards on its outer foot until it lies on that side, thrown out a little
-        const d = Math.min(p.fall, 0.5 * 9 * s * s);
-        const tip = Math.min(p.spin.x, 0.5 * 6 * s * s);
-        o.position.y = p.y0 - d;
-        o.position.addScaledVector(p.out, r.size * 0.3 * p.spin.y * dt);
-        o.quaternion.setFromAxisAngle(p.axis, tip);
-        if (d >= p.fall && tip >= p.spin.x) {
-          p.landed = t;
-          CRASHES.push({ at: o.position.clone().setY(r.ground), size: r.size * 0.6 });
-        }
+      if (!o.visible) continue;
+      // gone in a puff of dust, one after the other, before the smoke clears (the user 18/12: « disparaître rapidement,
+      // mais pas tous en même temps, avant que les fumées ne se dissipent »): never shrunk nor sunk into the ground
+      if (t >= p.gone) {
+        o.visible = false;
+        CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * 0.5 });
+        continue;
       }
-      // it lies where it fell, then goes with the heap
-      if (fade < 1) o.position.y = (p.landed >= 0 || !p.kind ? p.y0 - p.fall * (p.kind ? 1 : 0) : o.position.y) - r.h * 0.25 * (1 - fade);
+      const s = t - p.delay;
+      if (!p.kind || s <= 0 || p.landed >= 0) continue;
+      // thrown out and falling as a weight does, tipping over as it goes
+      p.vel.y -= 9 * dt;
+      o.position.addScaledVector(p.vel, dt);
+      o.quaternion.setFromAxisAngle(p.axis, Math.min(p.spin.x, 0.5 * 6 * s * s));
+      o.updateMatrixWorld(true);
+      RUIN_BOX.setFromObject(o);
+      // the ground where it comes down, not under the building: it may lie lower or higher
+      const floor = heightAt(this.map, o.position.x, o.position.z);
+      if (RUIN_BOX.min.y > floor || p.vel.y > 0) continue;
+      // landed: lying at its full tilt, its lowest point on the ground (to the vertex: never in the air)
+      o.quaternion.setFromAxisAngle(p.axis, p.spin.x);
+      o.updateMatrixWorld(true);
+      RUIN_BOX.setFromObject(o, true);
+      o.position.y += floor - RUIN_BOX.min.y;
+      p.landed = t;
+      p.gone = Math.min(4.2, t + 0.7 + 1.6 * Math.random());
+      CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.6 });
     }
     // blackened by the fire
     const burn = MathUtils.smoothstep(t, 0, 1.2);
@@ -3016,7 +3031,7 @@ export class EntityRenderer {
       f.o.scale.y = Math.max(down, 0.001);
       f.o.position.y = f.y * down;
     }
-    if (r.fall) this.collapse(r, r.fall, dt, 1 - S(r.age, RUIN_S - 2, RUIN_S));
+    if (r.fall) this.collapse(r, r.fall, dt);
     r.base ??= r.mats.map((m) => (m as MeshStandardMaterial).color?.clone());
     r.mats.forEach((m, i) => r.base![i] && (m as MeshStandardMaterial).color.copy(r.base![i]!).lerp(RUIN_ASH, 0.6 * (1 - heat)));
     for (const p of r.pieces) {
@@ -6687,6 +6702,7 @@ export function rubbleSamples(): Object3D[] {
   });
 }
 const RUIN_SOOT = new Color(0x1a1410);
+const RUIN_BOX = new Box3();
 const RUIN_ASH = new Color(0x6e6862);
 const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
 const RUIN_C = new Color();
@@ -6706,7 +6722,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { pieces: { obj: Group; kind: 0 | 1; out: Vector3; axis: Vector3; delay: number; landed: number; fall: number; spin: Vector3; y0: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { pieces: { obj: Group; kind: 0 | 1; axis: Vector3; delay: number; landed: number; vel: Vector3; spin: Vector3; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
