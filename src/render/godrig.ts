@@ -342,7 +342,12 @@ export const RIGS: Record<string, RigSpec> = {
     grip: [-0.688, 2.048, 0.355], grasp: [-0.506, 2.241, 0], upright: true, swingBack: 0.4, elbowSwing: 0.25, flexGrasp: true,
     fore: { arm: 0, elbow: [0.465, 2.293, -0.052], hand: [0.663, 2.027, 0.3] }, hands: [[1, -0.688, 2.048, 0.355, 0.15], [0, 0.663, 2.027, 0.3, 0.15]],
     grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, armLow: 2.2, armR: 0.16, settle: 10, flow: 0.4, flowCut: 0.7 },
-  isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
+  // Isis cc0-v5 of 18/12 (the user: « Isis validée »; tools/meshy/isis-jeu.py), 3.55 to her crown: shoulders at 2.62,
+  // arms beyond |x| 0.36 (marked `_arm`, the CC0 hand and its cuff floor whole on her right arm); the ankh upright in her
+  // raised right fist, whole on arm 1 (-x), her golden wings hung down the outside of her arms, each whole on its arm;
+  // her long robe on her legs (no skirt bones, as Frigg's), her cloth cape (`_cape`) on its chain. Frigg's calm walk on
+  // her measures: upright, a moderate stride, the arms barely swinging (both hold a part: the ankh, the wings).
+  isis: { kind: 'walk', hip: 1.55, blend: 0.4, depth: 0.35, swing: 0.25, arms: [0.36, 2.62], armSwing: 0.12, props: { ankh: 1, aile_d: 1, aile_g: 0 }, grounded: true, plant: true, reach: 0.5, knee: 0.9, upright: true, heavy: true, flutter: true, ring: true, rock: 0.25, settle: 6 },
   // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
   // hood: shoulders at 2.2, arms beyond |x| 0.42 (marked `_arm`, forearms and fists `_fore`); his bident a part of its
   // own, whole on arm 1 (his right hand, -x), through the gods' common fist at (-0.593, 1.811, 0.51), the forearm

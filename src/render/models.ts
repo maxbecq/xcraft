@@ -414,6 +414,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // apart and set on her (tools/meshy/athena-*.py; xcraft-revues/dieux/athena/3d-1512), her cloth cape in the team
   // colour, at the old Athéna's height (athena-jeu.py), rigged in game (godrig.ts RIGS.athena)
   'athena',
+  // Isis of 18/12 (the user: « Isis validée »): her body v27b (Meshy, painted to the board C3, her cloth cape, golden wings
+  // and ankh made apart; xcraft-revues/dieux/isis/3d-1612) with a CC0 hand posed by the user round the ankh's shaft
+  // (tools/meshy/isis-main-cc0.py, cc0-v5), 3.55 to her crown, marked for the rig by tools/meshy/isis-jeu.py, rigged in
+  // game (godrig.ts RIGS.isis); the old Blender Isis stays as isis.glb (?proc)
+  'isis',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -574,7 +579,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,

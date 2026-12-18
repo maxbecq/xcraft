@@ -6877,6 +6877,10 @@ const STRIKES: Record<string, Strike> = {
   // Then (16/12 on v8: « Le coup sur le sol doit être plus énergique ») lifted higher, struck down faster (the last
   // 22 %), the chest thrown into it.
   hades: { arms: [1], up: -0.8, down: 0, lean: 0.25, twist: 0.25, aim: 0, release: 0.22, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
+  // Isis cc0-v5 of 18/12 (godrig.ts RIGS.isis): her ankh, whole on arm 1, lifted a little higher before her as the cast
+  // nears, then held out at her foe as her ray of light leaves its loop (`tip`, the loop's middle in her model), the
+  // chest upright, barely turning (Frigg's calm cast).
+  isis: { arms: [1], up: -0.5, down: -0.25, lean: 0.08, twist: 0.15, tip: [-0.434, 2.98, 0.132] },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },

@@ -520,3 +520,13 @@ cb28de5e7d013ea0b7b4cbdab20b2f0885a8f248f6d9ceaf402e33a2b57693b8  ./blend/zw_fla
 c1dc04b123bf96e55cf97e43a91fffc6be61c23af5ebddfba09a78a1e821d267  ./blend/zw_mitrailleuse.blend
 052f63840b43bcc8652ae5a44b9c671fd76ff9a68179f85790efac0ef7ea7dd6  ./blend/zw_reparateur.blend
 cfd4cd2eac3f37dca89bbe80d14f1811af8899f38cb72f9721ba242468992346  ./blend/zw_roquettes.blend
+527db7a47ea15c3c45ac32680efce00720644215938b3a08cec8cdbd5e21d86e  ./blend/isis-meshy.blend
+f506b5daab4f21a82bc3bc0a437183226fbb560c0696c20020c909820a2e3709  ./blend/isis-meshy-entrees/isis-cc0-v5.glb
+20cb006abed1ae57d8c440f906300ea1a79497790bf8a1dee1fe805964465da8  ./blend/isis-meshy-entrees/isis-v27b.glb
+0fafd90b27f4f0eac475e1c6621317c56e8159e471003060286597220341095e  ./blend/isis-meshy-entrees/main-cc0.blend
+5aed24dc22641be052116e6981e3688b1af6bdf55f7f67b9e39b5c208521643e  ./blend/isis-meshy-entrees/options.txt
+b4e83448f1e98a0f97bc9b762acf705654e13932bf5540afe4be40499e88d402  ./blend/isis-meshy-entrees/rig.json
+406f992ebad06905c1e7e3e116ce2fd46c3b2bee8a91a7dd890cee70a039a960  ./2d/isis-meshy/isis-C3.png
+267450be1f8eb81a8dc3c8ba399e1faac8c0ced86f071368da48721ad2c89380  ./2d/isis-meshy/planche-cc0-v5.png
+963cdb1ef9bcc5e006ba3dc8047e2c6caadaf36a819016cdfe5f73350636417d  ./2d/isis-meshy/planche-fond-cc0-v5.png
+6d540e93d194e82c5cfdc042c7664a8dd698ad21f654e8bff14cf5e2a27534a1  ./2d/isis-meshy/planche-v27-v27b.png
