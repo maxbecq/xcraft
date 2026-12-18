@@ -929,6 +929,26 @@ if (!ATTRACT) {
     paving.update(world, sees);
     if (!late()) post.render();
   };
+  /**
+   * The HUD's pieces never shown yet, shown once under the loading screen (point 376): the pause menu with its controls
+   * (the side's fonts and pictures fetched and decoded, their first layout) and the selection panel's portraits of our
+   * units on the map (its canvas sized, its subject framed: a read back from the graphics chip). Two frames, no more: framing
+   * every type of ours here cost the loading a second (CPU slowed 4 times) for 30 ms saved at each first pick.
+   */
+  const firstShow = async () => {
+    pause.hidden = helpText.hidden = false;
+    // Each kind of unit of ours on the map at the start (workers, a Dieux side's god): what is picked first.
+    for (const type of new Set([...world.entities.values()].filter((e) => e.owner === PLAYER && e.def.kind === 'unit').map((e) => e.type))) {
+      hud.portrait.show(type, PLAYER);
+      hud.portrait.canvas.hidden = false;
+      hud.portrait.render();
+    }
+    hud.portrait.show(null);
+    hud.portrait.canvas.hidden = true;
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    await Promise.race([frame().then(frame), new Promise((r) => setTimeout(r, 500))]);
+    pause.hidden = helpText.hidden = true;
+  };
   const warmed = (p: Promise<void>) => Promise.race([p.catch(() => {}), new Promise<void>((r) => setTimeout(r, limit))]).then(() => {
     waited = true;
     started();
@@ -953,6 +973,7 @@ if (!ATTRACT) {
       lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);
+      if (!late()) await firstShow();
       warming(1);
       rec.loaded('warm');
     })());

@@ -82,6 +82,8 @@ export class Portrait {
   private fitting = false;
   private closer = 1;
   private scratch: HTMLCanvasElement | null = null;
+  /** Where fit() put the camera, by subject and canvas size: [focus, camera position]. */
+  private readonly framed = new Map<string, [Vector3, Vector3]>();
 
   /**
    * Frames the subject on its drawn pixels, not its box (a flat glow plane, wide wings or a bind pose made the box far
@@ -202,7 +204,14 @@ export class Portrait {
     this.mixer?.update(this.fitting ? 0 : dt);
     if (this.fitting) {
       this.fitting = false;
-      this.fit(renderer, w, h);
+      // Framed once per subject and size: each framing reads the picture back from the graphics chip (a wait for it).
+      const k = `${this.key}|${w}x${h}`;
+      const had = this.framed.get(k);
+      if (had) [this.focus.copy(had[0]), this.camera.position.copy(had[1]), this.camera.lookAt(had[0])];
+      else {
+        this.fit(renderer, w, h);
+        this.framed.set(k, [this.focus.clone(), this.camera.position.clone()]);
+      }
     }
     if (!this.mixer) this.holder.rotation.y += dt * 0.35; // buildings turn slowly
     renderer.render(this.scene, this.camera);
