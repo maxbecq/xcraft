@@ -2943,10 +2943,13 @@ export class EntityRenderer {
       split(footAt, topAt, 2, 6, BODY);
       split(topAt, top, 1, 1, DOME);
     } else if (faction === 'isdaris' && narrow) {
-      // its socle blown up with it, no footing left (the user 18/12: « faire exploser également le socle »)
-      split(ground - 1, topAt, 2, 4, BODY);
+      // its socle broken up with the blast into rubble of its own size, no footing left (the user 18/12: « faire
+      // exploser également le socle », « les gravats être à l'échelle du socle »); over it, its great obelisk in the
+      // middle and the small ones at its corners each falling whole, leaning over as it would (« les petits obélisques
+      // doivent chuter », « le grand obélisque doit chuter en se penchant, comme il le ferait dans la réalité »)
+      split(ground - 1, ground + h * 0.05, 1, 8, BODY);
       kept = -Infinity;
-      split(topAt, top, 6, 1, SPIRE);
+      split(ground + h * 0.05, top, 1, 5, FELL);
     } else split(footAt, top, 3, 4, BODY);
     bands[bands.length - 1].to = Infinity;
     const turn = Math.random() * 6.28;
@@ -2959,9 +2962,16 @@ export class EntityRenderer {
       for (let i = 0; i < B.n; i++) roleOf.push(B.role), bandOf.push(b);
     });
     const N = roleOf.length;
+    // the corners' small obelisks each in a quarter round its corner, the great one, narrow, in the middle
+    const corner = Math.atan2(box.max.z - cz0, box.max.x - cx0);
     const cellOf = (x: number, y: number, z: number) => {
       if (y < kept) return 0;
       const b = bands.findIndex((B) => y < B.to);
+      if (bands[b].role === FELL) {
+        if (Math.hypot(x - cx0, z - cz0) < wide * 0.25) return first[b];
+        const q = (((Math.atan2(z - cz0, x - cx0) - corner + Math.PI / 4) % 6.2832) + 6.2832) % 6.2832;
+        return first[b] + 1 + Math.min(3, Math.floor(q / (Math.PI / 2)));
+      }
       const n = bands[b].n;
       const a = (((Math.atan2(z - cz0, x - cx0) - sideOf(b)) % 6.2832) + 6.2832) % 6.2832;
       return first[b] + Math.min(n - 1, Math.floor((a / 6.2832) * n));
@@ -2976,12 +2986,25 @@ export class EntityRenderer {
     const crumbly = faction === 'humains';
     // nor any of an Isdaris building's thrown far, as long splinters
     const near = crumbly;
-    // an Isdaris socle all blown to dust at once with the blast, never coming apart after it (the user 18/12: « le socle
-    // se disloque étrangement et pas en même temps que l'explosion »)
+    // an Isdaris socle broken up at once with the blast, never coming apart after it (the user 18/12: « le socle se
+    // disloque étrangement et pas en même temps que l'explosion »)
     const atOnce = faction === 'isdaris';
-    const loose = roleOf.map((q, c) => (c && q === BODY ? c : 0)).filter((c) => c).sort(() => Math.random() - 0.5);
+    // thrown far, only small pieces, the big ones staying near (the user 18/12, of the Pod: « les projectiles lointains
+    // doivent être petits. Les gros restent proches »)
+    const extent = roleOf.map((_, c) => {
+      const k = new Box3();
+      for (const { geos } of parts) {
+        const g = geos[c];
+        if (!g) continue;
+        g.computeBoundingBox();
+        k.union(g.boundingBox!);
+      }
+      return k.isEmpty() ? 0 : k.getSize(new Vector3()).length();
+    });
+    const loose = roleOf.map((q, c) => (c && q === BODY && extent[c] > 0 ? c : 0)).filter((c) => c).sort((a, b) => extent[a] - extent[b]);
+    const big = new Set(near || atOnce ? [] : loose.slice(Math.ceil(loose.length / 2)));
     const fates = new Map<number, Fate>();
-    loose.forEach((c, i) => fates.set(c, atOnce ? VAPOUR : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
+    loose.forEach((c, i) => fates.set(c, atOnce ? (Math.random() < 0.25 ? VAPOUR : DROP) : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
     for (let c = 0; c < N; c++) {
       const meshes: Mesh[] = [];
       const bound = new Box3();
@@ -3000,11 +3023,20 @@ export class EntityRenderer {
       const mid3 = bound.getCenter(new Vector3());
       const b = bandOf[c];
       const role = roleOf[c];
-      const fate: Fate = !c ? DROP : role === DOME || role === COLUMN ? TOPPLE : role === SPIRE ? PANCAKE : role === LINTEL ? DROP : fates.get(c)!;
+      const fate: Fate = !c ? DROP : role === FELL ? TIMBER : role === DOME || role === COLUMN ? TOPPLE : role === SPIRE ? PANCAKE : role === LINTEL ? DROP : fates.get(c)!;
       const out = mid3.clone().sub(box.getCenter(new Vector3())).setY(0);
       if (out.lengthSq() < 1e-3) out.set(Math.cos(sideOf(b)), 0, Math.sin(sideOf(b)));
       // the dome comes down on the side seen from the game's camera, never hidden behind the building
+      // the great obelisk falls across the camera's view, to be seen leaning over in profile, never coming end on at it
+      const middle = role === FELL && c === first[first.length - 1];
       if (role === DOME) out.set(Math.sin(CAMERA_YAW), 0, Math.cos(CAMERA_YAW)).applyAxisAngle(UP, (Math.random() - 0.5) * 2);
+      if (middle) out.set(Math.sin(CAMERA_YAW), 0, Math.cos(CAMERA_YAW)).applyAxisAngle(UP, (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2 + (Math.random() - 0.5) * 0.5);
+      // so the small ones at the corners, those in front and behind turned aside to fall across it too
+      else if (role === FELL) {
+        const view = RUIN_P.set(Math.sin(CAMERA_YAW), 0, Math.cos(CAMERA_YAW));
+        out.addScaledVector(view, -out.dot(view));
+        if (out.lengthSq() < 0.09) out.copy(view).cross(UP).multiplyScalar(Math.random() < 0.5 ? 1 : -1);
+      }
       out.normalize();
       // it comes down lying as low as it can: of a few tilts outwards, round its side, the one that leaves it least high (a
       // spire's section on its side, a flat slab nearly flat, a column lying down); never stood on its edge (the user
@@ -3019,7 +3051,8 @@ export class EntityRenderer {
       const axis = new Vector3();
       let tip = 0, least = Infinity;
       const ahead = out.clone();
-      for (const swing of [0, -0.5, 0.5, -1, 1]) {
+      // (an obelisk keeps the way it was given to fall)
+      for (const swing of role === FELL ? [0] : [0, -0.5, 0.5, -1, 1]) {
         const side = ahead.clone().applyAxisAngle(UP, swing);
         const turnOn = new Vector3(0, 1, 0).cross(side).normalize();
         for (const a of [0.12, 0.3, 1.2, 1.45, 1.6]) {
@@ -3057,7 +3090,8 @@ export class EntityRenderer {
         : fate === FAR ? dir.multiplyScalar(s * (2.6 + 1.2 * Math.random())).setY(4.5 + 1.5 * Math.random())
         : fate === VAPOUR ? dir.multiplyScalar(s * (1.6 + 1 * Math.random())).setY(1.5 + 1.5 * Math.random())
         : fate === TOPPLE ? dir.multiplyScalar(0.5 + 0.4 * Math.random())
-        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0))).setY(0.6 + 1.2 * Math.random());
+        : fate === TIMBER ? new Vector3()
+        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? 0.5 : 1)).setY(0.6 + 1.2 * Math.random());
       const drop = Math.max(0.2, pivot.y - ground);
       const flight = (vel.y + Math.sqrt(vel.y * vel.y + 2 * RUIN_G * drop)) / RUIN_G;
       // the dome pushed off its roof far enough to come down on the ground beside it, where it is seen
@@ -3068,18 +3102,20 @@ export class EntityRenderer {
       }
       // the dome first teeters on its roof; the columns rock a while, one after the other, then lean over; the lintels
       // fall as they go; the spire comes down all at once, each slice crumbling as it reaches the foot
-      const delay = !c ? 0 : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
+      const delay = !c ? 0 : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : middle ? 0.2 : role === FELL ? 0.05 + 0.15 * Math.random() : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
       pieces.push({
         obj, kind: c ? 1 : 0, fate, axis, delay, landed: -1, vel, flight, tip,
         turn: fate === FAR ? tip + Math.PI * 2 : tip,
         yaw: fate === FAR ? (Math.random() - 0.5) * 3 : 0,
         teeter: role === DOME ? 0.35 : role === COLUMN ? 0.4 + 0.5 * Math.random() : 0,
+        // an obelisk pushed over by the blast, a little, then falling under its own weight
+        ang: 0, spin: middle ? 0.3 : 0.5, len: Math.max(0.3, bound.max.y - bound.min.y), y0: pivot.y,
         // blown to dust in the blast; a slice of the spire crumbled on reaching the foot
         burst: fate === VAPOUR ? delay + (atOnce ? 0.04 + 0.06 * Math.random() : 0.12 + 0.25 * Math.random()) : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
         // how long it lies there once down: a Humains building's crumbling away at once, its dome to the last
         // the dome's globe gone soon (the user 18/12: « faire disparaître le globe tôt »), and what was thrown far (« faire
         // disparaître les gros bouts qui vont loin plus vite »)
-        lie: role === DOME ? 0.7 + 0.4 * Math.random() : fate === FAR ? 0.4 + 0.4 * Math.random() : crumbly ? 0.15 + 0.35 * Math.random() : 0.7 + 1.6 * Math.random(),
+        lie: role === DOME ? 0.7 + 0.4 * Math.random() : fate === TIMBER ? 0.6 + 0.8 * Math.random() : fate === FAR ? 0.4 + 0.4 * Math.random() : crumbly ? 0.15 + 0.35 * Math.random() : 0.7 + 1.6 * Math.random(),
         // the dust it goes in: none at the very end of a Humains building (« pas besoin d'un nuage à la fin lors de la
         // disparition des derniers restes »)
         dust: crumbly ? (c && role !== DOME ? 0.35 : 0) : 0.5,
@@ -3115,6 +3151,24 @@ export class EntityRenderer {
       if (t >= p.burst) {
         o.visible = false;
         CRASHES.push({ at: o.position.clone(), size: r.size * (p.fate === PANCAKE ? 0.4 : 0.45), soft: f.soft });
+        continue;
+      }
+      // an obelisk falling over as it would: turning on its foot quicker and quicker under its own weight (as a rod
+      // does: 3g/2L sin θ), its foot going down with the socle broken under it; lying on the ground when down
+      if (p.fate === TIMBER) {
+        p.spin += ((1.5 * RUIN_G) / p.len) * Math.sin(p.ang + 0.06) * dt;
+        p.ang = Math.min(p.tip, p.ang + p.spin * dt);
+        o.quaternion.setFromAxisAngle(p.axis, p.ang);
+        o.position.y = p.y0 - (p.y0 - r.ground) * (p.ang / p.tip);
+        if (p.ang < p.tip) continue;
+        o.updateMatrixWorld(true);
+        RUIN_BOX.setFromObject(o, true);
+        const k = RUIN_BOX;
+        const floor = Math.min(...[[k.min.x, k.min.z], [k.min.x, k.max.z], [k.max.x, k.min.z], [k.max.x, k.max.z], [(k.min.x + k.max.x) / 2, (k.min.z + k.max.z) / 2]].map(([x, z]) => heightAt(this.map, x, z)));
+        o.position.y += floor - RUIN_BOX.min.y;
+        p.landed = t;
+        p.gone = Math.min(4.2, t + p.lie);
+        CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.6, soft: true });
         continue;
       }
       // a spire coming down on itself, its slices going askew as they fall
@@ -6867,12 +6921,12 @@ const RUIN_BOX = new Box3();
 const RUIN_G = 9;
 /** How fast a destroyed building's spire comes down on itself, held up a little as it crushes (world units/s²). */
 const RUIN_CRUSH = 5.5;
-/** How a destroyed building's piece goes: falling near, thrown far, blown to dust, coming down on itself (a spire), tipping over (a dome, a column). */
-const DROP = 0, FAR = 1, VAPOUR = 2, PANCAKE = 3, TOPPLE = 4;
-type Fate = typeof DROP | typeof FAR | typeof VAPOUR | typeof PANCAKE | typeof TOPPLE;
-/** What a destroyed building's piece is: of its body, its dome, a slice of its spire, a column, a lintel. */
-const BODY = 0, DOME = 1, SPIRE = 2, COLUMN = 3, LINTEL = 4;
-type Role = typeof BODY | typeof DOME | typeof SPIRE | typeof COLUMN | typeof LINTEL;
+/** How a destroyed building's piece goes: falling near, thrown far, blown to dust, coming down on itself (a spire), tipping over (a dome, a column), falling over under its own weight (an obelisk). */
+const DROP = 0, FAR = 1, VAPOUR = 2, PANCAKE = 3, TOPPLE = 4, TIMBER = 5;
+type Fate = typeof DROP | typeof FAR | typeof VAPOUR | typeof PANCAKE | typeof TOPPLE | typeof TIMBER;
+/** What a destroyed building's piece is: of its body, its dome, a slice of its spire, a column, a lintel, an obelisk. */
+const BODY = 0, DOME = 1, SPIRE = 2, COLUMN = 3, LINTEL = 4, FELL = 5;
+type Role = typeof BODY | typeof DOME | typeof SPIRE | typeof COLUMN | typeof LINTEL | typeof FELL;
 const RUIN_ASH = new Color(0x6e6862);
 const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
 const RUIN_C = new Color();
@@ -6892,7 +6946,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; burst: number; lie: number; dust: number; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
