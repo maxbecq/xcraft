@@ -109,7 +109,7 @@ export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
  * just fell (1 on its first frame), and their fire's colours (render/blast.ts). */
-export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number }[] = [];
+export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours. */
 export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
@@ -118,7 +118,7 @@ export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; i
 export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
 export const UPROOTS: { at: Vector3; r: number }[] = [];
 /** Chunks of a destroyed building crashing to the ground this frame (render/units.ts ruinStep): where, the building's size. */
-export const CRASHES: { at: Vector3; size: number }[] = [];
+export const CRASHES: { at: Vector3; size: number; soft?: boolean }[] = [];
 /** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
 const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
 /** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
@@ -2355,7 +2355,7 @@ export class Effects {
       const sparks = SPARKS[r.camp];
       const ground = heightAt(this.map, r.at.x, r.at.z);
       if (r.fall) {
-        this.blasts.blast(r.seed, r.at, ground, r.size, r.camp, r.h);
+        this.blasts.blast(r.seed, r.at, ground, r.size, r.camp, r.h, r.chain);
         for (let i = 0; i < 16 + 8 * r.size; i++) {
           const a = Math.random() * 6.28, v = 1.5 + Math.random() * 3.5;
           this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)).setY(r.at.y + r.size * 0.4), new Vector3(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), 0.7 + Math.random() * 0.7, 0.025 + Math.random() * 0.02, sparks[i % 2], 9, 0.5, ground);
@@ -2387,12 +2387,14 @@ export class Effects {
       else s.seen = false;
     }
     // A chunk of a destroyed building crashing down: stones and splinters bursting from where it hits, a cloud of dust.
+    // Soft for a Pod's or a temple's: a few chips rolling off and low dust, never a little blast of its own (the user
+    // 18/12: « éviter les explosions secondaires »).
     for (const c of CRASHES.splice(0)) {
-      for (let i = 0; i < 14; i++) {
-        const a = Math.random() * 6.28, v = 0.8 + Math.random() * 1.8;
-        this.chips.spawn(c.at.clone().add(rnd(0.3)).setY(c.at.y + 0.15), new Vector3(Math.cos(a) * v, 1.5 + Math.random() * 2.5, Math.sin(a) * v), 0.8 + Math.random() * 0.5, 0.06 + Math.random() * 0.09, i % 4 ? 0x7d7264 : 0x2a1d14, 9, 0.5, c.at.y);
+      for (let i = 0; i < (c.soft ? 5 : 14); i++) {
+        const a = Math.random() * 6.28, v = c.soft ? 0.3 + Math.random() * 0.6 : 0.8 + Math.random() * 1.8;
+        this.chips.spawn(c.at.clone().add(rnd(0.3)).setY(c.at.y + 0.15), new Vector3(Math.cos(a) * v, c.soft ? 0.5 + Math.random() * 0.8 : 1.5 + Math.random() * 2.5, Math.sin(a) * v), 0.8 + Math.random() * 0.5, 0.06 + Math.random() * 0.09, i % 4 ? 0x7d7264 : 0x2a1d14, 9, 0.5, c.at.y);
       }
-      for (let i = 0; i < 5; i++) this.vapour(c.at.clone().add(rnd(c.size * 0.3)).setY(c.at.y + 0.1), 0xa89a86, 1.4, 0.4, 1.6, 0.5, 0.2, 0.45);
+      for (let i = 0; i < (c.soft ? 2 : 5); i++) this.vapour(c.at.clone().add(rnd(c.size * 0.3)).setY(c.at.y + 0.1), 0xa89a86, 1.4, 0.4, 1.6, 0.5, 0.2, 0.45);
     }
     // An Yggdrasill uprooted (the user 08/12: something discreet): a few clods of earth popping up round its roots and
     // falling back, a little dust.

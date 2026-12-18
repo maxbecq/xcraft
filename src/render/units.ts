@@ -2975,10 +2975,13 @@ export class EntityRenderer {
     // crumbling away soon after they land (« les gros morceaux doivent s'effriter beaucoup plus vite »).
     const crumbly = faction === 'humains';
     // nor any of an Isdaris building's thrown far, as long splinters
-    const near = crumbly || faction === 'isdaris';
+    const near = crumbly;
+    // an Isdaris socle all blown to dust at once with the blast, never coming apart after it (the user 18/12: « le socle
+    // se disloque étrangement et pas en même temps que l'explosion »)
+    const atOnce = faction === 'isdaris';
     const loose = roleOf.map((q, c) => (c && q === BODY ? c : 0)).filter((c) => c).sort(() => Math.random() - 0.5);
     const fates = new Map<number, Fate>();
-    loose.forEach((c, i) => fates.set(c, near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
+    loose.forEach((c, i) => fates.set(c, atOnce ? VAPOUR : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
     for (let c = 0; c < N; c++) {
       const meshes: Mesh[] = [];
       const bound = new Box3();
@@ -3065,14 +3068,14 @@ export class EntityRenderer {
       }
       // the dome first teeters on its roof; the columns rock a while, one after the other, then lean over; the lintels
       // fall as they go; the spire comes down all at once, each slice crumbling as it reaches the foot
-      const delay = !c ? 0 : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
+      const delay = !c ? 0 : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
       pieces.push({
         obj, kind: c ? 1 : 0, fate, axis, delay, landed: -1, vel, flight, tip,
         turn: fate === FAR ? tip + Math.PI * 2 : tip,
         yaw: fate === FAR ? (Math.random() - 0.5) * 3 : 0,
         teeter: role === DOME ? 0.35 : role === COLUMN ? 0.4 + 0.5 * Math.random() : 0,
         // blown to dust in the blast; a slice of the spire crumbled on reaching the foot
-        burst: fate === VAPOUR ? delay + 0.12 + 0.25 * Math.random() : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
+        burst: fate === VAPOUR ? delay + (atOnce ? 0.04 + 0.06 * Math.random() : 0.12 + 0.25 * Math.random()) : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
         // how long it lies there once down: a Humains building's crumbling away at once, its dome to the last
         // the dome's globe gone soon (the user 18/12: « faire disparaître le globe tôt »), and what was thrown far (« faire
         // disparaître les gros bouts qui vont loin plus vite »)
@@ -3084,7 +3087,7 @@ export class EntityRenderer {
       });
     }
     v.model.visible = false;
-    r.fall = { foot: box.clone().expandByScalar(-0.15), pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
+    r.fall = { foot: box.clone().expandByScalar(-0.15), soft: faction === 'z' || faction === 'dieux', pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
     return r;
   }
 
@@ -3103,7 +3106,7 @@ export class EntityRenderer {
       if (t >= p.gone) {
         o.visible = false;
         // no dust at the very end (the user 18/12: « pas de petit nuage gris final »)
-        if (p.dust && t < 3) CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * p.dust });
+        if (p.dust && t < 3) CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * p.dust, soft: f.soft });
         continue;
       }
       const s = t - p.delay;
@@ -3111,7 +3114,7 @@ export class EntityRenderer {
       // blown to dust in the blast, or a slice of a spire crumbled on reaching its foot
       if (t >= p.burst) {
         o.visible = false;
-        CRASHES.push({ at: o.position.clone(), size: r.size * (p.fate === PANCAKE ? 0.4 : 0.45) });
+        CRASHES.push({ at: o.position.clone(), size: r.size * (p.fate === PANCAKE ? 0.4 : 0.45), soft: f.soft });
         continue;
       }
       // a spire coming down on itself, its slices going askew as they fall
@@ -3143,7 +3146,7 @@ export class EntityRenderer {
       // come down on the building itself: smashed there, never left standing on it
       if (p.teeter < 0.3 && f.foot.containsPoint(RUIN_BOX.getCenter(RUIN_P).setY(f.foot.min.y + 0.01))) {
         o.visible = false;
-        CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.5 });
+        CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.5, soft: f.soft });
         continue;
       }
       // landed: lying at its tilt, its lowest point on the ground (to the vertex: never in the air); thrown far, or a
@@ -3154,7 +3157,7 @@ export class EntityRenderer {
       o.position.y += floor - RUIN_BOX.min.y;
       p.landed = t;
       p.gone = p.lie < 0 ? 3.7 + 0.4 * Math.random() : Math.min(4.2, t + p.lie);
-      CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.6 });
+      CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.6, soft: f.soft });
     }
     // blackened by the fire
     const burn = MathUtils.smoothstep(t, 0, 1.2);
@@ -3236,7 +3239,7 @@ export class EntityRenderer {
     }
     r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z' });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -6889,7 +6892,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { foot: Box3; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; burst: number; lie: number; dust: number; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; burst: number; lie: number; dust: number; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */

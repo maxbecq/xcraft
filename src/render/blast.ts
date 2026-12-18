@@ -252,21 +252,28 @@ export class Blasts {
    * climbing for some seconds; the flash and the ring of the shock on the ground (its height there: `ground`); a
    * skirt of dust rolling out along the ground as the building comes down (units.ts ruinStep).
    */
-  blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp, h = size): void {
+  blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp, h = size, chain = true): void {
     const s = size;
     // a Dieux temple comes down rather than blows up (the user 18/12: « garder le principe d'un effondrement plutôt
-    // qu'une explosion »): its fireballs half as big, its dust the same
-    const f = camp === 2 ? 0.5 : 1;
+    // qu'une explosion », « la boule verte de l'explosion n'est pas encore convaincante »): no fireball, its stone
+    // blown out in a burst of dust and smoke, lit green from within by the fire under it, thinning as it climbs
+    if (camp === 2)
+      for (let i = 0; i < 6; i++) {
+        const a = seed * 1.9 + (i / 6) * 6.283 + hash(seed + i * 31) * 0.6;
+        const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+        const y = h * (0.15 + 0.35 * hash(seed + i * 37));
+        this.shapes.push({ kind: 2, camp: i % 2 ? DUST : camp, p: at.clone().addScaledVector(out, s * 0.15).setY(at.y + y), v: out.multiplyScalar(s * (0.9 + 0.5 * hash(seed + i * 41))).setY(s * (0.25 + 0.2 * hash(seed + i * 43))), life: 0, span: 1.8 + 0.8 * hash(seed + i * 47), delay: 0.03 * i, size: s * (0.5 + 0.2 * hash(seed + i * 53)), grow: 1.8, seed: Math.random(), heat: 1 });
+      }
     // the main ball starts already swollen, to hide the building going (units.ts: not cut up, PLAIN_WRECKS)
-    const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big * f, grow: 0.15, seed: Math.random(), heat: 1 });
+    const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => camp !== 2 && this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big, grow: 0.15, seed: Math.random(), heat: 1 });
     ball(at.clone().setY(at.y + s * 0.45), s * 1.55, 0, 1.8, 0.07);
     for (let i = 0; i < 2; i++) {
       const a = seed * 2.3 + i * 2.6;
       ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.4, s * (0.25 + 0.2 * i), Math.sin(a) * s * 0.4)), s * (0.95 + 0.2 * i), 0.07 + 0.1 * i, 1.4);
     }
-    // then the building giving way, blast after blast up its height, each smaller; none after a temple comes down (the
-    // user 18/12: « pas d'explosion secondaire après l'effondrement »)
-    for (let i = 0; i < (camp === 2 ? 0 : 3); i++) {
+    // then the building giving way, blast after blast up its height, each smaller; but for those that go at once (the
+    // user 18/12: « pas d'explosion secondaire après l'effondrement », of a Pod: « éviter les explosions secondaires »)
+    for (let i = 0; i < (chain ? 3 : 0); i++) {
       const a = seed * 3.1 + i * 2.1, y = h * (0.35 + 0.25 * i);
       ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.3, y, Math.sin(a) * s * 0.3)), Math.min(s * (0.95 - 0.15 * i), 0.5 + h * 0.4), 0.22 + 0.2 * i + 0.05 * hash(seed + i), 1.2);
     }
