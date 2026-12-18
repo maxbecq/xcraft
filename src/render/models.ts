@@ -580,8 +580,9 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Parts with a material of their own painted in the team's blue, coloured per team as the `meshy` skin (Isis's cloth
- * cape, the user 18/12: « La cape doit prendre la couleur joueur »). */
-const TEAM_PARTS: Record<string, string[]> = { isis: ['cape'] };
+ * cape, the user 18/12: « La cape doit prendre la couleur joueur »; its lining too, a dark blue left as it was on the
+ * other teams' capes). */
+const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'] };
 /** Their team materials, by type and material name (`isis:cape`), one per seat. */
 const partSkins = new Map<string, MeshStandardMaterial[]>();
 const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis']);

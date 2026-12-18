@@ -2,11 +2,11 @@
 à sa taille (3.55 à la couronne ; l'ancienne Isis en jeu, 3.42) :
 - les marques de godrig.ts (procRig) : `_arm` sur les bras du corps (près de leur ligne épaule, coude, main), sur la
   main CC0 et sur son fond de manchette (entiers sur le bras droit, -x) ; `_robe` sur la robe sous la ceinture (ses
-  pans, RigSpec.skirt), hors des pieds, marqués `_foot` (+1 le gauche, -1 le droit, RigSpec.foot) ; `_cape` sur toute la cape (sa chaîne, RigSpec.flutter) ;
+  pans, RigSpec.skirt), hors des pieds, marqués `_foot` (+1 le gauche, -1 le droit, RigSpec.foot) ; `_cape` sur toute la cape (sa chaîne, RigSpec.flutter), ses creux peints relevés ;
 - les ailes et l'ankh gardés en nœuds à part (`aile_d`, `aile_g`, `ankh` : RigSpec.props, chacun entier sur son bras) ;
 - les mesures du rig imprimées dans le repère du jeu (x, y en haut, z devant).
 Chaîne : isis-main-cc0.py poser (la main, sur le corps v27b) donne isis-cc0-v5.glb, puis ce script.
-Usage : Blender -b --factory-startup -P isis-jeu.py -- isis-cc0-v5.glb isis-meshy.glb [--rayon=0.11]"""
+Usage : Blender -b --factory-startup -P isis-jeu.py -- isis-cc0-v5.glb isis-meshy.glb [--rayon=0.11] [--creux=0.35]"""
 import sys, bpy, numpy as np
 
 A = sys.argv[sys.argv.index("--") + 1:]
@@ -69,6 +69,18 @@ print("pieds (îlots)", int(pied.sum()), "sommets ; talon z", round(float(P[:, 2
       "; cheville y", round(float(np.percentile(P[:, 1], 95)), 3), flush=True)
 for n in ("main_cc0", "fond_manchette"):
     marque(O[n], "_arm", np.ones(len(O[n].data.vertices)))
+# Les creux peints de la cape et de sa doublure relevés vers leur teinte moyenne : sous la couleur joueur, ses plis
+# sombres près de l'ourlet se voyaient en traces noires pendant la marche (18/12, « des traces noires sur la cape
+# pendant la marche ») ; au-dessus de la médiane, rien ne change. --creux : la part de l'écart gardée (0.35).
+CREUX = float(opt.get("creux", 0.35))
+for s_ in O["cape"].material_slots:
+    im = next(n.image for n in s_.material.node_tree.nodes if n.type == "TEX_IMAGE")
+    W, H = im.size; px = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(-1, 4)
+    lum = px[:, :3] @ np.array([0.3, 0.59, 0.11], np.float32); med = float(np.median(lum))
+    gain = np.where(lum < med, (med - (med - lum) * CREUX) / np.maximum(lum, 1e-3), 1.0)
+    px[:, :3] = np.clip(px[:, :3] * gain[:, None], 0, 1)
+    im.pixels.foreach_set(px.ravel()); im.pack()
+    print("creux relevés", im.name, "médiane", round(med, 3), "; sous 0.06 :", int((lum < 0.06).sum()), "texels", flush=True)
 marque(O["cape"], "_cape", np.ones(len(O["cape"].data.vertices)))
 print("bras", int(bras.sum()), "sommets du corps ; robe", int(robe.sum()), "; cape", len(O["cape"].data.vertices), flush=True)
 

@@ -114,7 +114,8 @@ export interface RigSpec {
   steady?: boolean;
   /** Walking, the cape below its middle joint held back off the legs this much more (rad, flutter), its top still
    * hanging from the shoulders: the back foot went through it
-   * (Hadès, the user 16/12: « les pied transpercent la cape par l'arrière »). */
+   * (Hadès, the user 16/12: « les pied transpercent la cape par l'arrière »). With capePan, the whole panel from its
+   * top joint (Isis, the user 18/12: « des traces noires sur la cape pendant la marche », the robe through its hem). */
   capeOff?: number;
   /** Walking, the cape's sway runs down it as a slow wave, wider towards the hem, each joint eased more softly: the cape
    * flows rather than flaps (Hadès, the user 16/12: « fluidifier le mouvement de la cape dans la marche »). */
@@ -364,7 +365,7 @@ export const RIGS: Record<string, RigSpec> = {
   // de la hauteur ») each foot whole on a foot bone of its own (`_foot`, RigSpec.foot: shared by both legs' wide blend,
   // it twisted), and the cape one panel from its top joint (capePan).
   isis: { kind: 'walk', hip: 1.4, top: 3.55, blend: 0.45, swing: 0.3, arms: [0.36, 2.62], armSwing: 0.12, freeSwing: 0.25, props: { ankh: 1, aile_d: 1, aile_g: 0 }, worn: ['aile_d', 'aile_g'],
-    upright: true, swingBack: 0.4, elbowSwing: 0.2, armsDown: 0.05, fore: { arm: 0, elbow: [0.46, 1.95, -0.11], hand: [0.53, 1.45, -0.03] }, armR: 0.08, fightRaise: 0,
+    upright: true, swingBack: 0.4, elbowSwing: 0.2, armsDown: 0.05, fore: { arm: 0, elbow: [0.46, 1.95, -0.11], hand: [0.53, 1.45, -0.03] }, armR: 0.08, fightRaise: 0, steady: true, capeOff: 0.15,
     grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, capePan: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, settle: 10, flow: 0.4, flowCut: 0.7,
     foot: { ankle: [0.12, 0], heel: -0.19, toe: 0.32 } },
   // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
@@ -1459,7 +1460,7 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
-    const want = (i ? 0 : 0.03) + (i === 1 ? (r.spec.capeOff ?? 0) * k : 0) + lift * k + step + wave + fight * f + droop;
+    const want = (i ? 0 : 0.03) + (i === (r.spec.capePan ? 0 : 1) ? (r.spec.capeOff ?? 0) * k : 0) + lift * k + step + wave + fight * f + droop;
     c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (flow ? 2.6 - i * 0.6 : (5 - i * 1.4) / g));
     c.rotation.z = Math.sin(t * 0.9 - i * 0.8 * g + r.seed * 1.7) * (0.015 + 0.015 * k) * g * sway;
   });
