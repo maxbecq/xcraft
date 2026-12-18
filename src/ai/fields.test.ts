@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { dist, FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
+import { SLOW_OFF } from '../slow-tests';
 import { AI } from './ai';
 
 type Inside = { wayLength(sx: number, sy: number, fx: number, fy: number): number; closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean): Entity | undefined };
@@ -16,11 +17,14 @@ it('a road\'s length kept by the AI is the one a new search gives, before and af
     return path.length && path[path.length - 1] === fy * g.width + fx ? path.length : Infinity;
   };
   const open: [number, number][] = [];
-  for (let y = 0; y < g.height; y += 7) for (let x = 0; x < g.width; x += 7) if (g.open(x, y)) open.push([x, y]);
+  // A coarser sample on the push CI (CI_FAST): the night and local runs keep every seventh tile.
+  const every = SLOW_OFF ? 14 : 7;
+  for (let y = 0; y < g.height; y += every) for (let x = 0; x < g.width; x += every) if (g.open(x, y)) open.push([x, y]);
   const pairs = open.flatMap((a, i) => open.slice(i % 5, i % 5 + 6).map((b): [number, number, number, number] => [...a, ...b]));
   const check = () => {
-    // Twice: the second answer comes from what was kept.
-    for (let round = 0; round < 2; round++) for (const p of pairs) if (ai.wayLength(...p) !== fresh(...p)) expect([round, ...p]).toBe('the same');
+    // Twice: the second answer comes from what was kept. The fresh search once a check, the grid the same for both rounds.
+    const want = pairs.map((p) => fresh(...p));
+    for (let round = 0; round < 2; round++) pairs.forEach((p, i) => { if (ai.wayLength(...p) !== want[i]) expect([round, ...p]).toBe('the same'); });
   };
   check();
   // A wall across the middle of the map: roads change, some end short. What was kept must go with the grid.
