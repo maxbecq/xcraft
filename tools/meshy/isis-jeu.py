@@ -1,8 +1,8 @@
 """Isis cc0-v5 (validée le 18/12 : « Isis validée ») mise au format du jeu, sans rien changer à sa forme ni à sa peinture,
 à sa taille (3.55 à la couronne ; l'ancienne Isis en jeu, 3.42) :
 - les marques de godrig.ts (procRig) : `_arm` sur les bras du corps (près de leur ligne épaule, coude, main), sur la
-  main CC0 et sur son fond de manchette (entiers sur le bras droit, -x) ; `_cape` sur toute la cape (sa chaîne,
-  RigSpec.flutter) ;
+  main CC0 et sur son fond de manchette (entiers sur le bras droit, -x) ; `_robe` sur la robe sous la ceinture (ses
+  pans, RigSpec.skirt) ; `_cape` sur toute la cape (sa chaîne, RigSpec.flutter) ;
 - les ailes et l'ankh gardés en nœuds à part (`aile_d`, `aile_g`, `ankh` : RigSpec.props, chacun entier sur son bras) ;
 - les mesures du rig imprimées dans le repère du jeu (x, y en haut, z devant).
 Chaîne : isis-main-cc0.py poser (la main, sur le corps v27b) donne isis-cc0-v5.glb, puis ce script.
@@ -44,10 +44,27 @@ corps = O["corps"]; G = jeu(corps)
 d = np.minimum.reduce([segment(G, a, b) for a, b in ((GAUCHE[0], GAUCHE[1]), (GAUCHE[1], GAUCHE[2]), (DROIT[0], DROIT[1]), (DROIT[1], DROIT[2]))])
 bras = (d < R) & (np.abs(G[:, 0]) > 0.31)
 marque(corps, "_arm", bras)
+# la robe (`_robe`, RigSpec.skirt : ses pans suivent les jambes sans se fendre entre elles), du dessous de la ceinture
+# à l'ourlet, hors bras et hors pieds (sous `--pieds`, qui restent sur leur jambe)
+robe = ~bras & (G[:, 1] < float(opt.get("ceinture", 2.05))) & (G[:, 1] > float(opt.get("pieds", 0.12)))
+# et hors des îlots des pieds entiers (Meshy en fait des morceaux à part : ceux qui touchent le sol et restent bas) :
+# à moitié robe, la semelle s'étirait derrière le pied en lame à chaque pas
+E = np.empty(len(corps.data.edges) * 2, np.int64); corps.data.edges.foreach_get("vertices", E); E = E.reshape(-1, 2)
+ilot = np.arange(len(G))
+while True:  # chaque sommet prend le plus petit numéro de ses voisins, jusqu'à ce que rien ne bouge
+    m = np.minimum(ilot[E[:, 0]], ilot[E[:, 1]])
+    nouv = ilot.copy(); np.minimum.at(nouv, E[:, 0], m); np.minimum.at(nouv, E[:, 1], m); nouv = nouv[nouv]
+    if (nouv == ilot).all(): break
+    ilot = nouv
+bas = np.full(len(G), np.inf); np.minimum.at(bas, ilot, G[:, 1]); haut = np.full(len(G), -np.inf); np.maximum.at(haut, ilot, G[:, 1])
+pied = ((bas < 0.08) & (haut < float(opt.get("cheville", 0.4))))[ilot]
+robe &= ~pied
+marque(corps, "_robe", robe)
+print("pieds (îlots)", int(pied.sum()), "sommets", flush=True)
 for n in ("main_cc0", "fond_manchette"):
     marque(O[n], "_arm", np.ones(len(O[n].data.vertices)))
 marque(O["cape"], "_cape", np.ones(len(O["cape"].data.vertices)))
-print("bras", int(bras.sum()), "sommets du corps ; cape", len(O["cape"].data.vertices), flush=True)
+print("bras", int(bras.sum()), "sommets du corps ; robe", int(robe.sum()), "; cape", len(O["cape"].data.vertices), flush=True)
 
 # Mesures pour RigSpec.isis
 B = G[bras]

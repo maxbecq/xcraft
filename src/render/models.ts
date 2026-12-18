@@ -579,6 +579,11 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
+/** Parts with a material of their own painted in the team's blue, coloured per team as the `meshy` skin (Isis's cloth
+ * cape, the user 18/12: « La cape doit prendre la couleur joueur »). */
+const TEAM_PARTS: Record<string, string[]> = { isis: ['cape'] };
+/** Their team materials, by type and material name (`isis:cape`), one per seat. */
+const partSkins = new Map<string, MeshStandardMaterial[]>();
 const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -2032,6 +2037,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type), noRim(type) ? 0 : undefined))));
+            const part = o instanceof Mesh ? `${type}:${(o.material as Material).name}` : '';
+            if (o instanceof Mesh && TEAM_PARTS[type]?.includes((o.material as Material).name) && !partSkins.has(part))
+              partSkins.set(part, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, 0))));
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
@@ -2981,6 +2989,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     o.receiveShadow = true;
     const name = (o.material as Material).name;
     if (name === 'meshy') o.material = meshySkins.get(type)?.[teamMaterials.indexOf(team as MeshStandardMaterial)] ?? o.material;
+    o.material = partSkins.get(`${type}:${name}`)?.[teamMaterials.indexOf(team as MeshStandardMaterial)] ?? o.material;
     const ti = teamMaterials.indexOf(team as MeshStandardMaterial);
     if (name === 'team') o.material = o.geometry.getAttribute('color') ? ((noRim(type) ? teamPaintedBare : teamPainted)[ti] ?? team) : team;
     const map = (o.material as MeshStandardMaterial).map;

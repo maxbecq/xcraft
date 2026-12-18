@@ -39,6 +39,11 @@ export interface RigSpec {
   armBack?: number;
   /** How far arms swing, against the legs' swing (default 0.6): less for a long weapon held low. */
   armSwing?: number;
+  /** Props worn on an arm (Isis's wings), not held: that arm still swings, and lets down (`armsDown`), as a free one. */
+  worn?: string[];
+  /** How far both arms come up as it starts to fight (rad, default 0.25): none for a caster whose blow is its own
+   * gesture (Isis, the user 18/12: « une sorte de mouvement de l'épaule avant le mouvement d'attaque … qu'il faut enlever »). */
+  fightRaise?: number;
   /** The arm holding nothing swings this much instead (Thor, the user, 09/12: « le bras qui ne porte pas le marteau se balance très légèrement »). */
   freeSwing?: number;
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
@@ -344,10 +349,17 @@ export const RIGS: Record<string, RigSpec> = {
     grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, armLow: 2.2, armR: 0.16, settle: 10, flow: 0.4, flowCut: 0.7 },
   // Isis cc0-v5 of 18/12 (the user: « Isis validée »; tools/meshy/isis-jeu.py), 3.55 to her crown: shoulders at 2.62,
   // arms beyond |x| 0.36 (marked `_arm`, the CC0 hand and its cuff floor whole on her right arm); the ankh upright in her
-  // raised right fist, whole on arm 1 (-x), her golden wings hung down the outside of her arms, each whole on its arm;
-  // her long robe on her legs (no skirt bones, as Frigg's), her cloth cape (`_cape`) on its chain. Frigg's calm walk on
-  // her measures: upright, a moderate stride, the arms barely swinging (both hold a part: the ankh, the wings).
-  isis: { kind: 'walk', hip: 1.55, blend: 0.4, depth: 0.35, swing: 0.25, arms: [0.36, 2.62], armSwing: 0.12, props: { ankh: 1, aile_d: 1, aile_g: 0 }, grounded: true, plant: true, reach: 0.5, knee: 0.9, upright: true, heavy: true, flutter: true, ring: true, rock: 0.25, settle: 6 },
+  // raised right fist, whole on arm 1 (-x), her golden wings hung down the outside of her arms, each whole on its arm
+  // (worn: the left arm still free); her robe under the belt on its skirt bones (`_robe`), her cloth cape (`_cape`) on its chain.
+  // Her walk Athéna's of 16/12 on her measures (the user 18/12 on Frigg's: « La marche est bizarre. Reprendre celle
+  // d'Athena ? »): upright, a long stride at a slow pace, feet planted, a halt that steps in, the robe evened out at the
+  // hem and swung as one, the cape supple. Her left arm let down closer to her body, swinging very little at both its
+  // shoulder and its elbow (`fore`, bound tight to the forearm by armR: « Rapprocher le bras gauche du corps, le faire
+  // bouger un tout petit peu en articulant à la fois l'épaule et le coude »); the ankh's arm barely moving. No arms
+  // raised as she starts to fight (fightRaise: « un mouvement de l'épaule avant le mouvement d'attaque »).
+  isis: { kind: 'walk', hip: 1.4, top: 3.55, blend: 0.45, swing: 0.3, arms: [0.36, 2.62], armSwing: 0.12, freeSwing: 0.25, props: { ankh: 1, aile_d: 1, aile_g: 0 }, worn: ['aile_d', 'aile_g'],
+    upright: true, swingBack: 0.4, elbowSwing: 0.2, armsDown: 0.05, fore: { arm: 0, elbow: [0.46, 1.95, -0.11], hand: [0.53, 1.45, -0.03] }, armR: 0.08, fightRaise: 0,
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.8, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, settle: 10, flow: 0.4, flowCut: 0.7 },
   // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
   // hood: shoulders at 2.2, arms beyond |x| 0.42 (marked `_arm`, forearms and fists `_fore`); his bident a part of its
   // own, whole on arm 1 (his right hand, -x), through the gods' common fist at (-0.593, 1.811, 0.51), the forearm
@@ -964,6 +976,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
   });
   scene.userData.rig = spec;
 }
+
+/** Whether arm `i` holds one of the props (a worn one, RigSpec.worn, leaves it free). */
+const holding = (s: RigSpec, i: number) => Object.entries(s.props ?? {}).some(([n, a]) => a === i && !s.worn?.includes(n));
 
 /** The cape chain's joints, as shares of the way from where the cloth leaves the back down to its hem. */
 const CAPE_JOINTS = [0, 0.4, 0.75];
@@ -1700,7 +1715,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       // Each arm back as its side's leg goes forward, as far as the leg leans; drawn in against the body.
       const full = Math.asin(Math.min(1, (stance * cycle) / 2 / (s.hip * r.scale)));
       r.arms.forEach((a, i) => {
-        ease(a, 'x', (lean[i] / full) * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 16);
+        ease(a, 'x', (lean[i] / full) * (s.armSwing ?? 0.6) * k + (fighting ? -(s.fightRaise ?? 0.25) : 0), 16);
         // The arms that hold something in against the body standing too (the Nain, the user, 04/12: the hammer held
         // too high and too far out, then the shield likewise).
         const holds = Object.values(s.props ?? {}).includes(i);
@@ -1708,11 +1723,11 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       });
     } else
       r.arms.forEach((a, i) => {
-        const free = s.freeSwing !== undefined && !Object.values(s.props ?? {}).includes(i);
+        const free = s.freeSwing !== undefined && !holding(s, i);
         const x = (i ? 1 : -1) * Math.sin(ph) * swing * ((free ? s.freeSwing : s.armSwing) ?? 0.6) * k;
-        ease(a, 'x', (x > 0 && s.swingBack !== undefined ? x * s.swingBack : x) + (fighting ? -0.25 : 0), 10);
+        ease(a, 'x', (x > 0 && s.swingBack !== undefined ? x * s.swingBack : x) + (fighting ? -(s.fightRaise ?? 0.25) : 0), 10);
       });
-    if (s.armsDown) r.arms.forEach((a, i) => !Object.values(s.props ?? {}).includes(i) && ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
+    if (s.armsDown) r.arms.forEach((a, i) => !holding(s, i) && ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
     if (s.elbowSwing) {
       // Each forearm bends most a little after its arm has swung forward (its arm's sway, a quarter beat late).
       const bend = (i: number) => -s.elbowSwing! * (0.5 + 0.5 * (i ? 1 : -1) * -Math.sin(ph - 0.9)) * k;
