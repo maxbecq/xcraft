@@ -2869,9 +2869,10 @@ export class EntityRenderer {
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
     // de l'explosion plutôt que descendre dans le sol. Ou alors le toit doit chuter mais les pans latéraux s'écarter »):
-    // its meshes broken once, triangle by triangle, into a footing that stays, four walls that fall outwards and a roof
-    // in two halves that drops into it; drawn with copies of its own materials, darkened (no new shader program, no
-    // cut: PLAIN_WRECKS). A skinned or instanced part stays whole on the footing.
+    // its meshes broken once, triangle by triangle, into a footing that stays and slices across its width, each in two,
+    // that fall outwards and lie on the ground, then go with the heap (the user 18/12: « il ne faut pas d'effet de
+    // diminution des restes, ils doivent reposer sur le sol puis disparaître »); drawn with copies of its own materials,
+    // darkened (no new shader program, no cut: PLAIN_WRECKS). A skinned or instanced part goes in the blast.
     const charred = new Map<Material, Material>();
     const char = (m: Material): Material => {
       if (m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite)) return m;
@@ -2884,26 +2885,39 @@ export class EntityRenderer {
       return c;
     };
     const cx0 = (box.min.x + box.max.x) / 2, cz0 = (box.min.z + box.max.z) / 2;
-    const roofAt = ground + h * (0.55 + 0.1 * Math.random());
+    // Cut across its width, in slices (the user 18/12, of the Obélisque: « plutôt la sectionner par la largeur »): a
+    // footing that stays, then two or three slices, three for a tall building; a low one's split in two at a slant.
     const footAt = ground + h * 0.12;
-    const turn = Math.random() * 6.28, split = Math.random() * 6.28;
-    // 0 the footing, 1-4 the walls by side, 5-6 the roof's halves
+    const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const K = h > wide * 1.3 ? 3 : 2;
+    const cuts = Array.from({ length: K - 1 }, (_, i) => footAt + (h * 0.88 * (i + 1)) / K + h * 0.08 * (Math.random() - 0.5));
+    const turn = Math.random() * 6.28;
+    const sideOf = (b: number) => turn + b * 1.9;
     const cellOf = (x: number, y: number, z: number) => {
       if (y < footAt) return 0;
-      if (y > roofAt) return (x - cx0) * Math.cos(split) + (z - cz0) * Math.sin(split) < 0 ? 5 : 6;
-      const a = (Math.atan2(z - cz0, x - cx0) - turn + Math.PI * 4) % (Math.PI * 2);
-      return 1 + Math.floor(a / (Math.PI / 2)) % 4;
+      const b = cuts.filter((c) => y > c).length;
+      const a = sideOf(b);
+      // a tall building's slices fall whole, as sections of a spire; a low one's split in two, falling apart
+      return 1 + b * 2 + (K < 3 && (x - cx0) * Math.cos(a) + (z - cz0) * Math.sin(a) >= 0 ? 1 : 0);
     };
+    const N = 1 + K * 2;
     const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
     v.model.updateMatrixWorld(true);
-    v.model.traverse((o) => {
-      const mesh = o as Mesh;
-      if (!mesh.isMesh || !o.visible) return;
-      if ((mesh as SkinnedMesh).isSkinnedMesh || (mesh as InstancedMesh).isInstancedMesh) return void parts.push({ mesh, geos: [] });
-      parts.push({ mesh, geos: breakUp(mesh.geometry, mesh.matrixWorld, cellOf, 7) });
-    });
+    // the Pod's docking arm and ports hang on its root, not its model: broken with it
+    const extra = [v.dock?.ports, v.dock?.arm].filter((o): o is Object3D => !!o?.visible);
+    for (const root of [v.model, ...extra]) {
+      root.updateMatrixWorld(true);
+      root.traverse((o) => {
+        const mesh = o as Mesh;
+        if (!mesh.isMesh || !o.visible) return;
+        // a skinned or instanced part goes in the blast
+        if ((mesh as SkinnedMesh).isSkinnedMesh || (mesh as InstancedMesh).isInstancedMesh) return;
+        parts.push({ mesh, geos: breakUp(mesh.geometry, mesh.matrixWorld, cellOf, N) });
+      });
+    }
+    for (const o of extra) o.visible = false;
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
-    for (let c = 0; c < 7; c++) {
+    for (let c = 0; c < N; c++) {
       const meshes: Mesh[] = [];
       const bound = new Box3();
       for (const { mesh, geos } of parts) {
@@ -2917,25 +2931,20 @@ export class EntityRenderer {
         bound.union(g.boundingBox!);
         meshes.push(m);
       }
-      // the skinned or instanced parts, whole, stay with the footing
-      if (c === 0) for (const { mesh, geos } of parts) if (!geos.length) {
-        const k = mesh.clone();
-        mesh.matrixWorld.decompose(k.position, k.quaternion, k.scale);
-        k.material = Array.isArray(mesh.material) ? mesh.material.map(char) : char(mesh.material);
-        meshes.push(k);
-      }
       if (!meshes.length) continue;
-      const mid3 = bound.isEmpty() ? new Vector3(cx0, ground, cz0) : bound.getCenter(new Vector3());
-      const out = new Vector3(mid3.x - cx0, 0, mid3.z - cz0);
-      if (c >= 1 && c <= 4) {
-        const a = turn + (c - 0.5) * (Math.PI / 2);
-        out.set(Math.cos(a), 0, Math.sin(a));
-      } else if (out.lengthSq() < 1e-6) out.set(Math.cos(split), 0, Math.sin(split));
-      out.normalize();
-      // a wall turns on its outer foot; the roof falls from its middle
-      const pivot = c >= 1 && c <= 4 && !bound.isEmpty()
-        ? new Vector3(mid3.x, bound.min.y, mid3.z).addScaledVector(out, Math.max(bound.max.x - bound.min.x, bound.max.z - bound.min.z) * 0.3)
-        : mid3.clone();
+      const mid3 = bound.getCenter(new Vector3());
+      const b = (c - 1) >> 1;
+      const a = sideOf(b) + (c % 2 && K < 3 ? Math.PI : 0);
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      // a piece turns on its outer foot as it falls, and lies on that side
+      let reach = 0;
+      for (const x of [bound.min.x, bound.max.x]) for (const z of [bound.min.z, bound.max.z]) reach = Math.max(reach, (x - mid3.x) * out.x + (z - mid3.z) * out.z);
+      // a tall piece tips over onto its side; a wide flat one drops nearly flat, tilting a little (turned on its side it
+      // would stand up)
+      // a low building's halves splay apart, leaning out (the user 18/12: « les pans latéraux s'écarter »)
+      const tall = K > 2 || bound.max.y - bound.min.y > reach * 2.4;
+      const tip = tall ? 1.25 + 0.3 * Math.random() : 0.35 + 0.2 * Math.random();
+      const pivot = c ? new Vector3(mid3.x, bound.min.y, mid3.z).addScaledVector(out, reach) : mid3.clone();
       const obj = new Group();
       obj.position.copy(pivot);
       for (const m of meshes) {
@@ -2944,7 +2953,7 @@ export class EntityRenderer {
       }
       obj.userData.noPick = true;
       this.scene.add(obj);
-      pieces.push({ obj, kind: c === 0 ? 0 : c <= 4 ? 1 : 2, out, axis: new Vector3(0, 1, 0).cross(out).normalize(), delay: c === 0 ? 0 : c <= 4 ? 0.1 + 0.18 * Math.random() : 0.05 + 0.1 * Math.random(), landed: -1, fall: c >= 5 ? Math.max(0, (bound.isEmpty() ? 0 : bound.min.y) - footAt) : 0, spin: new Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize() });
+      pieces.push({ obj, kind: c ? 1 : 0, out, axis: new Vector3(0, 1, 0).cross(out).normalize(), delay: c ? 0.08 + 0.06 * (K - 1 - b) + 0.08 * Math.random() : 0, landed: -1, fall: Math.max(0, pivot.y - ground), spin: new Vector3(tip, tall ? 0.5 + 0.4 * b : 2.2, 0), y0: pivot.y });
     }
     v.model.visible = false;
     r.fall = { pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
@@ -2952,39 +2961,28 @@ export class EntityRenderer {
   }
 
   /**
-   * A destroyed building breaking up (ruinStart): its walls falling outwards from their foot faster and faster, its roof
-   * dropping into it, each crashing in dust and crumbling into the heap; the whole blackening by the fire.
+   * A destroyed building breaking up (ruinStart): its slices falling and tipping outwards on their foot, each crashing in
+   * dust and lying where it fell; going down with the heap as it fades (`fade`); the whole blackening by the fire.
    */
-  private collapse(r: Ruin, f: NonNullable<Ruin['fall']>, dt: number): void {
+  private collapse(r: Ruin, f: NonNullable<Ruin['fall']>, dt: number, fade: number): void {
     const t = r.age;
     for (const p of f.pieces) {
       const o = p.obj;
-      if (!o.visible || p.kind === 0) continue;
       const s = t - p.delay;
-      if (s <= 0) continue;
-      if (p.landed < 0) {
-        if (p.kind === 1) {
-          // a wall falling outwards from its foot, as a weight does, sliding out a little
-          const a = Math.min(1.45, 0.5 * 7 * s * s);
-          o.quaternion.setFromAxisAngle(p.axis, a);
-          o.position.addScaledVector(p.out, r.size * 0.35 * dt);
-          if (a >= 1.45) p.landed = t;
-        } else {
-          // a roof's half dropping into the building, tipping as it goes
-          const d = Math.min(p.fall, 0.5 * 9 * s * s);
-          o.position.y = o.userData.y0 ??= o.position.y;
-          o.position.y -= d;
-          o.position.addScaledVector(p.out, r.size * 0.15 * dt);
-          o.quaternion.setFromAxisAngle(p.spin, 0.5 * (d / Math.max(p.fall, 0.01)));
-          if (d >= p.fall) p.landed = t;
+      if (p.kind && s > 0 && p.landed < 0) {
+        // falling as a weight does, tipping outwards on its outer foot until it lies on that side, thrown out a little
+        const d = Math.min(p.fall, 0.5 * 9 * s * s);
+        const tip = Math.min(p.spin.x, 0.5 * 6 * s * s);
+        o.position.y = p.y0 - d;
+        o.position.addScaledVector(p.out, r.size * 0.3 * p.spin.y * dt);
+        o.quaternion.setFromAxisAngle(p.axis, tip);
+        if (d >= p.fall && tip >= p.spin.x) {
+          p.landed = t;
+          CRASHES.push({ at: o.position.clone().setY(r.ground), size: r.size * 0.6 });
         }
-        if (p.landed >= 0) CRASHES.push({ at: o.position.clone().setY(r.ground), size: r.size * 0.6 });
-      } else {
-        // broken up where it fell, crumbling into the heap
-        const k = 1 - MathUtils.smoothstep(t - p.landed, 0.25, 1.1);
-        o.scale.setScalar(Math.max(k, 0.001));
-        if (k <= 0) o.visible = false;
       }
+      // it lies where it fell, then goes with the heap
+      if (fade < 1) o.position.y = (p.landed >= 0 || !p.kind ? p.y0 - p.fall * (p.kind ? 1 : 0) : o.position.y) - r.h * 0.25 * (1 - fade);
     }
     // blackened by the fire
     const burn = MathUtils.smoothstep(t, 0, 1.2);
@@ -2995,7 +2993,8 @@ export class EntityRenderer {
   }
 
   /** Its pieces taken off: the building's own model, untouched, for its view to be used again. */
-  private unfall(f: NonNullable<Ruin['fall']>): void {
+  private unfall(v: View, f: NonNullable<Ruin['fall']>): void {
+    for (const o of [v.dock?.ports, v.dock?.arm]) if (o) o.visible = true;
     for (const p of f.pieces) {
       p.obj.removeFromParent();
       p.obj.traverse((o) => (o as Mesh).isMesh && !(o as SkinnedMesh).isSkinnedMesh && !(o as InstancedMesh).isInstancedMesh && (o as Mesh).geometry.dispose());
@@ -3017,7 +3016,7 @@ export class EntityRenderer {
       f.o.scale.y = Math.max(down, 0.001);
       f.o.position.y = f.y * down;
     }
-    if (r.fall) this.collapse(r, r.fall, dt);
+    if (r.fall) this.collapse(r, r.fall, dt, 1 - S(r.age, RUIN_S - 2, RUIN_S));
     r.base ??= r.mats.map((m) => (m as MeshStandardMaterial).color?.clone());
     r.mats.forEach((m, i) => r.base![i] && (m as MeshStandardMaterial).color.copy(r.base![i]!).lerp(RUIN_ASH, 0.6 * (1 - heat)));
     for (const p of r.pieces) {
@@ -3073,7 +3072,7 @@ export class EntityRenderer {
       mesh.geometry.dispose();
       mesh.dispose();
     }
-    if (r.fall) this.unfall(r.fall);
+    if (r.fall) this.unfall(r.v, r.fall);
     r.mats.forEach(letGo);
     r.v.model.visible = true;
     this.scene.remove(r.v.root);
@@ -6707,7 +6706,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { pieces: { obj: Group; kind: 0 | 1 | 2; out: Vector3; axis: Vector3; delay: number; landed: number; fall: number; spin: Vector3 }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { pieces: { obj: Group; kind: 0 | 1; out: Vector3; axis: Vector3; delay: number; landed: number; fall: number; spin: Vector3; y0: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
