@@ -1,4 +1,4 @@
-import { type BufferGeometry, type Camera, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MirroredRepeatWrapping, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
+import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MirroredRepeatWrapping, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
 
 /**
  * A destroyed building's explosion and the fire burning on its heap (backlog 203), after the technique studied in
@@ -121,7 +121,7 @@ void main() {
     vec3 fire = ramp(s.r * 0.92, camp) * (0.55 + 0.5 * s.r);
     c = mix(smoke, fire, smoothstep(0.02, 0.3, s.r));
     // its smoke thinner as it cools, the building seen coming down through it
-    a = s.a * (1.0 - 0.4 * smoothstep(0.35, 0.9, life));
+    a = s.a * (1.0 - 0.75 * smoothstep(0.3, 0.75, life));
   } else {
     // a puff of smoke lit from above living out its life (torn into wisps as it thins), half of them mirrored;
     // its frame's edge faded; warm underneath while the fire is under it
@@ -131,7 +131,7 @@ void main() {
     float f0 = floor(f);
     vec4 s = mix(cell(uVolute, f0, 4.0, uv), cell(uVolute, min(f0 + 1.0, 15.0), 4.0, uv), f - f0);
     vec2 e = min(uv, 1.0 - uv);
-    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.55 : 0.94);
+    a = s.a * smoothstep(0.0, 0.08, life) * smoothstep(0.0, 0.07, min(e.x, e.y)) * (camp == 3 ? 0.55 : 0.6);
     c = uSmoke[camp] * (0.22 + 0.9 * s.g);
     c += ramp(0.45, camp) * 0.55 * heat * (1.0 - smoothstep(0.1, 0.45, life)) * (1.0 - s.g) * (1.0 - uv.y);
   }
@@ -273,9 +273,9 @@ export class Blasts {
       this.shapes.push({ kind: 2, camp: DUST, p: new Vector3(at.x, ground + s * 0.18, at.z).addScaledVector(out, o), v: out.multiplyScalar(s * (0.7 + 0.4 * hash(seed + i * 17))).setY(s * 0.05), life: 0, span: 3.5 + 1.5 * hash(seed + i * 19), delay: 0.75 + 0.35 * hash(seed + i * 23), size: s * (0.35 + 0.3 * hash(seed + i * 29)), grow: 1.6, seed: Math.random(), heat: 0 });
     }
     // the smoke the fireballs leave, rolling up and spreading for a long while
-    for (let i = 0; i < 9; i++) {
-      const a = seed * 1.1 + i * 0.7, o = s * (0.15 + 0.35 * hash(seed + i));
-      this.shapes.push({ kind: 2, camp, p: at.clone().add(new Vector3(Math.cos(a) * o, s * (0.5 + 0.5 * hash(seed + i * 3)), Math.sin(a) * o)), v: new Vector3(Math.cos(a) * 0.15, s * (0.12 + 0.1 * hash(seed + i * 5)), Math.sin(a) * 0.15), life: 0, span: 6 + 3 * hash(seed + i * 7), delay: 0.45 + 0.12 * i, size: s * (0.6 + 0.3 * hash(seed + i * 9)), grow: 1.3, seed: Math.random(), heat: 1 });
+    for (let i = 0; i < 2; i++) {
+      const a = seed * 1.1 + i * 3.1, o = s * (0.15 + 0.35 * hash(seed + i));
+      this.shapes.push({ kind: 2, camp, p: at.clone().add(new Vector3(Math.cos(a) * o, s * (0.5 + 0.5 * hash(seed + i * 3)), Math.sin(a) * o)), v: new Vector3(Math.cos(a) * 0.15, s * (0.12 + 0.1 * hash(seed + i * 5)), Math.sin(a) * 0.15), life: 0, span: 3 + 1.5 * hash(seed + i * 7), delay: 0.45 + 0.12 * i, size: s * (0.45 + 0.2 * hash(seed + i * 9)), grow: 1.3, seed: Math.random(), heat: 1 });
     }
     const mesh = new Mesh(DISC, new ShaderMaterial({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, uniforms: { uFlame: this.uniforms.uFlame, uRamp: this.uniforms.uRamp, uSmoke: this.uniforms.uSmoke, uT: { value: 0 }, uSeed: { value: hash(seed) }, uCamp: { value: camp } }, transparent: true, depthWrite: false, toneMapped: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
     mesh.position.set(at.x, ground + 0.05, at.z);
@@ -308,11 +308,11 @@ export class Blasts {
     if (camp === 0 && k > 0.02) for (let i = 0; i < 3; i++) this.aura(-2_000_000 - seed * 4 - i, spot(i + 11, 0.3).setY(at.y + size * 0.15), size * 0.9 * k, size * 0.13);
     // its smoke: lit puffs climbing off it while it burns, a little after
     const smoke = heat > 0 ? Math.min(1, heat * 1.5) : Math.max(0, 1 - (age - 5) / 1.5);
-    g.due += smoke * 2.2 * dt * (age > 1.8 ? 1 : 0);
+    g.due += smoke * 0.35 * dt * (age > 1.8 ? 1 : 0);
     while (g.due >= 1) {
       g.due -= 1;
       const p = at.clone().add(new Vector3((Math.random() - 0.5) * size * 0.5, size * 0.9, (Math.random() - 0.5) * size * 0.5));
-      this.shapes.push({ kind: 2, camp, p, v: new Vector3(0.12, size * (0.22 + 0.1 * Math.random()), 0.04), life: 0, span: 5 + 2 * Math.random(), delay: 0, size: size * 0.42, grow: 1.5, seed: Math.random(), heat });
+      this.shapes.push({ kind: 2, camp, p, v: new Vector3(0.12, size * (0.22 + 0.1 * Math.random()), 0.04), life: 0, span: 3 + 1.5 * Math.random(), delay: 0, size: size * 0.26, grow: 1.4, seed: Math.random(), heat });
     }
   }
 
@@ -407,4 +407,56 @@ export function shard(seed: number, beam = false): BufferGeometry {
   const flat = g.index ? g.toNonIndexed() : g;
   flat.computeVertexNormals();
   return flat;
+}
+
+/**
+ * A building's mesh broken into `n` pieces, triangle by triangle, by where each triangle's middle lies (`cellOf`, in
+ * world space): each piece a geometry in world space with all the mesh's attributes and its material groups, so it
+ * draws with the building's own materials (no new shader program, no clipping plane). A piece with no triangle is null.
+ */
+export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number): (BufferGeometry | null)[] {
+  const index = geo.index;
+  const total = index ? index.count : geo.getAttribute('position').count;
+  const groups = geo.groups.length ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
+  const names = Object.keys(geo.attributes);
+  const pos = geo.getAttribute('position');
+  const normalOf = new Matrix3().getNormalMatrix(toWorld);
+  const cells = Array.from({ length: n }, () => ({ data: names.map(() => [] as number[]), groups: [] as { start: number; count: number; materialIndex: number }[], verts: 0 }));
+  const v = new Vector3();
+  const mid = new Vector3();
+  for (const g of groups) {
+    const end = Math.min(total, g.start + g.count);
+    for (let t = g.start; t + 2 < end; t += 3) {
+      const ids = [0, 1, 2].map((k) => (index ? index.getX(t + k) : t + k));
+      mid.set(0, 0, 0);
+      for (const i of ids) mid.add(v.fromBufferAttribute(pos, i).applyMatrix4(toWorld));
+      mid.divideScalar(3);
+      const c = cells[Math.max(0, Math.min(n - 1, cellOf(mid.x, mid.y, mid.z)))];
+      const last = c.groups[c.groups.length - 1];
+      if (!last || last.materialIndex !== (g.materialIndex ?? 0)) c.groups.push({ start: c.verts, count: 0, materialIndex: g.materialIndex ?? 0 });
+      c.groups[c.groups.length - 1].count += 3;
+      c.verts += 3;
+      names.forEach((name, a) => {
+        const at = geo.getAttribute(name);
+        for (const i of ids) {
+          if (name === 'position' || name === 'normal') {
+            v.fromBufferAttribute(at, i);
+            if (name === 'position') v.applyMatrix4(toWorld);
+            else v.applyMatrix3(normalOf).normalize();
+            c.data[a].push(v.x, v.y, v.z);
+          } else for (let k = 0; k < at.itemSize; k++) c.data[a].push(at.getComponent(i, k));
+        }
+      });
+    }
+  }
+  return cells.map((c) => {
+    if (!c.verts) return null;
+    const out = new BufferGeometry();
+    names.forEach((name, a) => {
+      // read denormalised (a quantised mesh's Int16 positions included), written as plain floats
+      out.setAttribute(name, new BufferAttribute(new Float32Array(c.data[a]), geo.getAttribute(name).itemSize));
+    });
+    if (geo.groups.length) for (const g of c.groups) out.addGroup(g.start, g.count, g.materialIndex);
+    return out;
+  });
 }
