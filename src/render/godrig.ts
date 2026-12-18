@@ -70,6 +70,10 @@ export interface RigSpec {
   head?: [number, number, number];
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
+  /** A walk taken from a clip (OSIRIS_GAIT): leg 0's foot, ahead and below its hip joint through the cycle, and the hips'
+   * rise, all in shares of the hip's height; leg 1 half a cycle later; the body's run each cycle, in the same shares.
+   * Each leg set by its thigh and knee to put its foot there: no plant nor ground of its own. */
+  gait?: { foot: number[][]; bob: number[]; stride: number };
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
   depth?: number;
   /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
@@ -128,6 +132,9 @@ export interface RigSpec {
    * frame; arm 1 mirrored in x). Each forearm and hand on a bone of its own (`elbows`), the props' grip on arm 0's.
    */
   elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
+  /** A bow held in the props hand (units.ts drawBow): how far it turns about the vertical, raised at the foe, to show
+   * its belly there (rad): Apollon B's faces out to his right at rest (π/2). */
+  bowTurn?: number;
   /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike; only
    * the free ones (holding no props) when it has props. */
   armsDown?: number;
@@ -183,6 +190,9 @@ export interface RigSpec {
    * (Thor, the user, 06/12: « une cape qui flotte »).
    */
   flutter?: boolean;
+  /** How freely that cape moves (1 by default): its sway and wave this many times wider, each joint further behind the
+   * one above and slower to follow (Apollon B, the user 16/12: « fluidifier le mouvement de sa cape qui reste très rigide »). */
+  cloth?: number;
   /**
    * The robe's middle panels, before and behind, between the legs (`_robe`, below the hips): each on two bones, at the
    * hips and at the knees. Walking they go as the legs between them did (half each); as Thor kneels to strike
@@ -209,6 +219,13 @@ export interface RigSpec {
 /** Share of a planted gait's cycle a foot stays on the ground. */
 const STANCE = 0.6;
 
+/**
+ * Osiris v10's validated walk (the user 16/12, walk v5: Meshy's walk on him, branch claude/osiris-3d-methode-thor
+ * ea52d49e), sampled for Apollon B (the user 16/12: « Reprendre la marche d'Osiris »): his left ankle ahead (+) and
+ * below his left hip joint, 24 samples a cycle, and his hip joint's rise, in shares of that joint's height over his
+ * planted ankle (0.765 of his 1.9); his body's run, 1.6 of it a cycle (CLIP_STRIDE 3.6 at his drawn height).
+ */
+const OSIRIS_GAIT = { stride: 1.6, foot: [[-0.0577,0.9114],[0.1232,0.983],[0.312,0.9942],[0.4679,0.9463],[0.561,0.8938],[0.5544,0.8975],[0.5,0.9282],[0.4348,0.9506],[0.3453,0.9507],[0.2599,0.9559],[0.183,0.9694],[0.1088,0.9911],[0.0322,1.0095],[-0.0476,1.0234],[-0.1272,1.0279],[-0.2069,1.0234],[-0.2881,1.0068],[-0.3675,0.9857],[-0.4495,0.9506],[-0.518,0.9106],[-0.5493,0.8471],[-0.5102,0.7816],[-0.4223,0.7521],[-0.3122,0.7777]], bob: [0.0425,0.0529,0.0458,0.0216,-0.008,-0.0281,-0.0396,-0.0441,-0.048,-0.0437,-0.0306,-0.0088,0.0122,0.0269,0.0315,0.0285,0.0162,-0.0011,-0.0227,-0.0378,-0.0463,-0.0383,-0.0237,-0.0011] };
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
   // Feet planted on all but Gaïa (the user, 03/12: they slid, the body going on while a foot was down).
@@ -225,12 +242,19 @@ export const RIGS: Record<string, RigSpec> = {
     hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
     fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, heavy: true, flutter: true, skirt: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
-  // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
-  // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
-  // the cape behind them (armBack) and the sun disc staying with his back; his bow a part of its own on his left
-  // forearm, its grip in his palm; knees at 1.0, the legs within 0.3 of z = 0, the cape past it with the hips.
-  apollon: { kind: 'walk', depth: 0.3, hip: 1.6, blend: 0.2, swing: 0.32, plant: true, reach: 0.6, knee: 1.0, arms: [0.42, 2.6], armBack: -0.25, armSwing: 0.4,
-    limb: [0.48, 2.55, -0.2, 0.7, 1.4, -0.14, 0.12], elbows: { elbow: [0.63, 2.11, -0.19], hand: [0.7, 1.54, -0.14] }, props: { arc: 0 }, grip: [0.7, 1.54, -0.14], head: [2.95, -0.1, 0.21], ring: true },
+  // Apollon B of 16/12 (the user: « Pour Apollon on garde le marbre »), made as Thor and Odin (tools/meshy/apollonb*.py):
+  // 3.5 high; shoulders at 2.72, arms beyond |x| 0.39, behind z -0.3 his cape, quiver and sun disc stay with his back;
+  // his bow a part of its own, whole on arm 1 (his right hand, -x), upright through the fist at (-0.613, 2.058, 0.239),
+  // the forearm level and forward from the elbow at (-0.628, 2.09, -0.107); his left arm hanging, bent at the elbow
+  // (fore), its hand by his thigh. Skirt hem at 1.45, knees at 1.0; his cloth cape on its chain (flutter). His head on a
+  // bone of its own (his eyes on his foe as he draws: units.ts drawBow). Arms and elbows swinging with the walk (the user
+  // 16/12: « Animer les épaules et les coudes pour accompagner la marche »), his left one more (« plus de mouvement du
+  // bras gauche »). No arm weight below 1.95 (armLow; his left forearm by `fore`, his fist by `hands`): the skirt's side
+  // flaps there, past |x| 0.39, went with the bow arm (the user: « Une texture de la jupe est attachée à l'arc »).
+  apollon: { kind: 'walk', hip: 1.45, top: 3.5, blend: 0.25, swing: 0.3, arms: [0.39, 2.72, 2.95], armZ: -0.12, armBack: -0.3, armSwing: 0.2, freeSwing: 0.7, gait: OSIRIS_GAIT, armLow: 1.95,
+    props: { arc: 1 }, grip: [-0.613, 2.058, 0.239], grasp: [-0.628, 2.09, -0.107], hands: [[1, -0.62, 2.05, 0.2, 0.2]],
+    fore: { arm: 0, elbow: [0.51, 2.16, -0.15], hand: [0.69, 1.58, 0] }, elbowSwing: 0.25, bowTurn: Math.PI / 2,
+    head: [2.97, -0.07, 0.25], grounded: true, plant: true, reach: 0.6, knee: 1.0, heavy: true, flutter: true, cloth: 2.2, skirt: true, ring: true },
   // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
   // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
@@ -1108,6 +1132,37 @@ const X_AXIS = new Vector3(1, 0, 0);
  * RigSpec.grounded: the legs set against the hips' turn so each leans only by its stride's angle (`lean`), and the hips
  * lowered so the lowest foot is on the ground: the planted foot neither lifts, sinks nor shifts sideways.
  */
+/**
+ * RigSpec.gait: the hips at the clip's height, each foot where the clip has it under the hips (leg 1 half a cycle
+ * later), set by thigh and knee; eased in from standing straight with the walk's blend `k`.
+ */
+function gaitLegs(r: Rig, ph: number, k: number, breathe: number): void {
+  const { spec: s, hips } = r;
+  const g = s.gait!;
+  const n = g.bob.length;
+  const L = s.hip;
+  const at = (u: number, f: (i: number) => number) => {
+    const x = ((((u % 1) + 1) % 1) * n);
+    const i = Math.floor(x) % n;
+    return f(i) + (f((i + 1) % n) - f(i)) * (x - Math.floor(x));
+  };
+  const u0 = ph / (Math.PI * 2);
+  hips.position.y = r.rest[0] + at(u0, (i) => g.bob[i]) * L * k + breathe * L * 0.008 * (1 - k);
+  const [l1, l2] = [L - (s.knee ?? L / 2), s.knee ?? L / 2];
+  HIPS_Q.copy(hips.quaternion).invert();
+  r.legs.forEach((l, i) => {
+    const u = u0 + i * 0.5;
+    const d = at(u, (j) => g.foot[j][0]) * L * k;
+    const v = L + (at(u, (j) => g.foot[j][1]) - 1) * L * k;
+    const reach = Math.min(l1 + l2 - 1e-4, Math.hypot(d, v));
+    const knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
+    const thigh = Math.atan2(d, v) + Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach))));
+    LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
+    l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
+    if (r.shins[i]) r.shins[i].rotation.x = knee;
+  });
+}
+
 /** The lower of a and b, rounded over a width w where they meet: never above either. */
 const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
 
@@ -1182,15 +1237,16 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const k = r.walk;
   const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
-    const step = Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k;
-    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k);
+    const g = r.spec.cloth ?? 1;
+    const step = Math.sin(r.phase * 2 - i * 0.9 * g) * (0.035 - i * 0.008) * k * g;
+    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k) * g;
     const lift = [0.07, 0.04, -0.05][i] ?? 0;
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
     const want = (i ? 0 : 0.03) + lift * k + step + wave + fight * f + droop;
-    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4));
-    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k);
+    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4) / g);
+    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 * g + r.seed * 1.7) * (0.015 + 0.015 * k) * g;
   });
 }
 
@@ -1284,6 +1340,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
   const stance = s.stance ?? (s.kind === 'quad' ? 0.7 : STANCE);
   if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
+  if (s.gait) cycle = s.gait.stride * s.hip * r.scale;
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
   const ph = r.phase;
   const swing = s.swing ?? 0.4;
@@ -1300,12 +1357,16 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     const pass = Math.abs(Math.cos(ph));
     const bob = (heavy ? Math.pow(pass, 0.5) - 0.7 : pass - 0.6) * s.hip * (heavy ? 0.09 : 0.07) * k;
     lift(hips, r.rest[0], bob + breathe * s.hip * 0.008 * (1 - k));
-    ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k + bank * 0.3 * k);
+    // A sampled gait's chest sways a third as much (Apollon, the user 16/12: « Moins balancer le torse »), but turns with
+    // the step near as much as before (then: « un peu trop raide. Un peu plus de rotation du torse »).
+    const calm = s.gait ? 0.35 : 1;
+    const turn = s.gait ? 0.75 : 1;
+    ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k * calm + bank * 0.3 * k);
     ease(hips, 'y', s.plant ? 0 : Math.sin(ph) * 0.08 * k); // a hip twist would drag a planted foot
     ease(hips, 'x', (heavy ? 0.05 : 0.03) * k);
-    ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
+    ease(torso, 'y', -Math.sin(ph) * 0.14 * k * turn);
     ease(torso, 'x', (heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0) + breathe * 0.012 * (1 - k));
-    ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
+    ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k * calm);
     if (s.sway && !s.plant && s.kind === 'walk') {
       // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
       const side = Math.cos(ph) * s.sway * k;
@@ -1324,7 +1385,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       ease(torso, 'y', -Math.sin(ph) * 0.22 * k);
     }
     let lean: number[] = [];
-    if (s.plant) {
+    if (s.gait) gaitLegs(r, ph, k, breathe);
+    else if (s.plant) {
       // On the ground for `stance` of the cycle, the foot goes from reach ahead to reach behind at the body's pace
       // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased. Four legs step in
       // a walk's order: hind left, fore left, hind right, fore right.

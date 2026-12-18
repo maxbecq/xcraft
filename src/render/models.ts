@@ -284,7 +284,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // to his right fist, his red cape in the team colour (tools/meshy/apollonpack.py); 3.5 high as v4.
   // v6 (08/12): Meshy again, his blue cape on his back, no wreath and no shield; the Hoplon shield put back, the idle
   // damped, scaled to v5's 1.9 (tools/meshy/apollon6pack.py). His laurel: Sleepingcattoo's wreath (CC BY), its leaves in _LEAF.
-  apollon: { height: 3.5 },
+  // Since 16/12 a static model rigged in game, as Thor and Odin (STATIC_MESHY, godrig.ts RIGS.apollon).
   // The Titan as a hoplite (piste A, the user 08/12): Meshy's rig posed and animated in Blender (rest, walk, an overhand
   // spear thrust, a fall backwards), his crested helmet, spear and shield bound to its bones; 2.4 drawn with LOOK_SCALE.
   titan: { height: 1.78 },
@@ -403,6 +403,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // anthracite (tools/meshy/thorarmure.py; xcraft-revues/dieux/thor/tenues-1012/roi-armure), the robe in its light
   // paint kept as thor-clair.glb (?alt=clair)
   'thor',
+  // Apollon B of 16/12 (the user: « Pour Apollon on garde le marbre »): Meshy t2.5 from board B's face view, his skin
+  // painted cream marble veined with gold, his eyes lit, the common fist on his bow, his bracer's edge a clean ring, his
+  // cloth cape in the team colour (tools/meshy/apollonb*.py; xcraft-revues/dieux/apollon/b-3d-1512), rigged in game
+  // (godrig.ts RIGS.apollon: his bow on his right arm) and shooting as before (units.ts drawBow); 3.5 high as the old one
+  'apollon',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -1815,16 +1820,7 @@ function apollonLook(scene: Object3D): void {
       }
       return;
     }
-    if (o.material.name === 'bouclier') {
-      // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12): polished bronze (the user, 06/12: "doit
-      // être brillant (bronze), avec une animation"), the sky's reflections on it and a glint sweeping across it.
-      const m = o.material as MeshStandardMaterial;
-      Object.assign(m, { roughness: 0.22, metalness: 0.9, envMapIntensity: 3, side: DoubleSide });
-      m.color.setRGB(SHIELD_BRONZE[0], SHIELD_BRONZE[1], SHIELD_BRONZE[2]);
-      sweepGlint(m, o.geometry);
-      godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
-      return;
-    }
+    if (o.material.name === 'bouclier') return sunShield(o);
     if (o.material.name !== 'arc') return;
     leatherBow(o.material as MeshStandardMaterial, o.geometry);
   });
@@ -1833,6 +1829,19 @@ function apollonLook(scene: Object3D): void {
     scene.updateMatrixWorld(true);
     head.add(apollonEyes(scene, head), apollonHalo(scene, head));
   }
+}
+
+/**
+ * His sun shield, a rigid plate of its own in relief (the pick A3, 05/12): polished bronze (the user, 06/12: "doit
+ * être brillant (bronze), avec une animation"), the sky's reflections on it and a glint sweeping across it. Apollon B's
+ * too (tools/meshy/apollonb-assemble.py keeps it; the user 16/12: « Reprendre le disque solaire de l'actuel Apollon »).
+ */
+function sunShield(o: Mesh): void {
+  const m = o.material as MeshStandardMaterial;
+  Object.assign(m, { roughness: 0.22, metalness: 0.9, envMapIntensity: 3, side: DoubleSide });
+  m.color.setRGB(SHIELD_BRONZE[0], SHIELD_BRONZE[1], SHIELD_BRONZE[2]);
+  sweepGlint(m, o.geometry);
+  godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
 }
 
 const SHIELD_BRONZE = [0.85, 0.6, 0.4];
@@ -2647,6 +2656,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type.startsWith('protecteur')) runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
           if (type === 'thor') hammerHead(gltf.scene);
+          if (type === 'apollon') gltf.scene.traverse((o) => o instanceof Mesh && (o.material as Material).name === 'bouclier' && sunShield(o));
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);
