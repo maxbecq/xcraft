@@ -74,6 +74,10 @@ export interface RigSpec {
    * rise, all in shares of the hip's height; leg 1 half a cycle later; the body's run each cycle, in the same shares.
    * Each leg set by its thigh and knee to put its foot there: no plant nor ground of its own. */
   gait?: { foot: number[][]; bob: number[]; stride: number };
+  /** How much of the legs' split the robe (`_robe`) evens out at the ground, easing from none at the hips: the whole
+   * robe stretched less between the legs, its hem with it (Athéna, 16/12: « les motifs en clef en bas de jupe se
+   * distendent trop », then « pas seulement l'ourlet … toute la robe »). */
+  hem?: number;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
   depth?: number;
   /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
@@ -247,6 +251,13 @@ export interface RigSpec {
   /** How freely that cape moves (1 by default): its sway and wave this many times wider, each joint further behind the
    * one above and slower to follow (Apollon B, the user 16/12: « fluidifier le mouvement de sa cape qui reste très rigide »). */
   cloth?: number;
+  /** The cape's sway and wave (flutter) this many times the common one: a supple cloth (Athéna, 16/12: « rendre la
+   * cape un peu moins rigide »). */
+  capeSway?: number;
+  /** The forearms' whole bindings (`grasp` elbow to fist, default 0.3; `fore` elbow to hand, default 0.17) this far round
+   * their line: with `armLow` under the elbows, the armour at the hip beside the fist stays on the body (Athéna, 16/12:
+   * « son armure est attachée à l'avant-bras et se distord »). */
+  armR?: number;
   /**
    * The robe's middle panels, before and behind, between the legs (`_robe`, below the hips): each on two bones, at the
    * hips and at the knees. Walking they go as the legs between them did (half each); as Thor kneels to strike
@@ -254,6 +265,12 @@ export interface RigSpec {
    * down to the ground (the user, 11/12: « la robe reste trop droite lorsque Thor se penche pour frapper »).
    */
   skirt?: boolean;
+  /** The robe's share of each shin eased over a band this far above and below the knee (default 0.1), not creased there. */
+  flow?: number;
+  /** How much of the shins' share the robe gives up (0 to 1): its folds run straight from the hips to the hem as the
+   * knees bend, the whole skirt swung as one (Athéna, 16/12: « plus de fluidité dans le mouvement de la jupe … des
+   * distorsions un peu étranges en milieu de jupe »). */
+  flowCut?: number;
   /**
    * A body of loose stones (the Golem D3, the user 06/12: "pierres taillées" that roll as it walks): each stone, its
    * vertices marked by the model (`_stone`, its number from 1, tools/blender/dieux/golem_d3.py), bound whole to a
@@ -327,7 +344,17 @@ export const RIGS: Record<string, RigSpec> = {
   // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
   // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
-  athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
+  // Athéna B3 v18 of 16/12 (the user: « Athena validée »), made as Thor (tools/meshy/athena-*.py, athena-jeu.py at the
+  // old Athéna's height, 3.588 to her crest): her long robe to the ground, her cloth cape on its chain (flutter); the
+  // spear a part of its own, whole on arm 1 (her right hand, -x), through the fist at (-0.69, 2.05, 0.36), the forearm
+  // forward from the elbow at (-0.51, 2.24, 0); the shield a part of its own on her left forearm (arm 0's `fore`), its
+  // fist at (0.66, 2.03, 0.3), the forearm bent forward from the elbow at (0.47, 2.29, -0.05). Her walk her own, from
+  // Odin's validated one (the user 15/12: « Ne généralise pas la marche »): upright, shoulders and elbows moving a
+  // little at each step, a long stride at a slow pace, feet planted, a halt that steps in.
+  athena: { kind: 'walk', hip: 1.3, top: 3.588, blend: 0.45, swing: 0.3, arms: [0.35, 2.68, 3.1], armSwing: 0.25, freeSwing: 0.6, props: { lance: 1, bouclier: 0 },
+    grip: [-0.688, 2.048, 0.355], grasp: [-0.506, 2.241, 0], upright: true, swingBack: 0.4, elbowSwing: 0.25, flexGrasp: true,
+    fore: { arm: 0, elbow: [0.465, 2.293, -0.052], hand: [0.663, 2.027, 0.3] }, hands: [[1, -0.688, 2.048, 0.355, 0.15], [0, 0.663, 2.027, 0.3, 0.15]],
+    grounded: true, heel: 0.08, duty: 0.52, halt: 0.3, plant: true, reach: 0.55, knee: 0.75, heavy: true, flutter: true, skirt: true, ring: true, hem: 0.85, capeSway: 2, armLow: 2.2, armR: 0.16, settle: 10, flow: 0.4, flowCut: 0.7 },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
   // hood: shoulders at 2.2, arms beyond |x| 0.42 (marked `_arm`, forearms and fists `_fore`); his bident a part of its
@@ -737,9 +764,19 @@ export function procRig(scene: Group, spec: RigSpec): void {
           if (u > 0) w[index(capes[j + 1])] += f * u;
         }
       }
+      // RigSpec.hem: the robe's share of each leg evened out towards the ground, more the lower.
+      if (spec.hem && robe > 0 && legs.length === 2) {
+        const f = robe * spec.hem * smooth(spec.hip, 0, p.y);
+        const [a, b] = [index(legs[0]), index(legs[1])];
+        const m = (w[a] + w[b]) / 2;
+        w[a] += (m - w[a]) * f;
+        w[b] += (m - w[b]) * f;
+      }
       // The leg's weight below the knee goes to its shin, eased over a band round it.
+      // The robe (RigSpec.flow) over a wider band: its middle curves where the knee bends, not creased across.
+      const band = 0.1 + ((spec.flow ?? 0.1) - 0.1) * robe;
       shins.forEach((sh, i) => {
-        const f = 1 - smooth(spec.knee! - 0.1, spec.knee! + 0.1, p.y);
+        const f = (1 - smooth(spec.knee! - band, spec.knee! + band, p.y)) * (1 - (spec.flowCut ?? 0) * robe);
         const l = index(legs[i]);
         w[index(sh)] += w[l] * f;
         w[l] *= 1 - f;
@@ -826,8 +863,10 @@ export function procRig(scene: Group, spec: RigSpec): void {
       }
       // The reaching arm whole, shoulder to elbow to hand (its cut at |x| > arms[0] leaves the inner side behind).
       if (fore && shoulder && elbow) {
-        const d = Math.min(toSegment(p, shoulder, elbow), toSegment(p, elbow, q.set(...spec.fore!.hand)));
-        const f = (1 - smooth(0.17, 0.24, d)) * (1 - Math.max(c, robe)); // nor the cape behind the arm: dragged as he struck (the user, 08/12)
+        // its forearm narrower with RigSpec.armR (the armour at her hip beside it, Athéna 16/12)
+        const fr = spec.armR ?? 0.17;
+        const near = Math.max(1 - smooth(0.17, 0.24, toSegment(p, shoulder, elbow)), 1 - smooth(fr, fr + 0.07, toSegment(p, elbow, q.set(...spec.fore!.hand))));
+        const f = near * (1 - Math.max(c, robe)); // nor the cape behind the arm: dragged as he struck (the user, 08/12)
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(arms[spec.fore!.arm])] += f;
@@ -850,7 +889,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       });
       // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
       if (grasp && graspAt && graspTo && graspCut && c < 0.5 && robe < 0.5) {
-        const f = (1 - smooth(0.3, 0.38, toSegment(p, graspAt, graspTo))) * smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut!));
+        const f = (1 - smooth(spec.armR ?? 0.3, (spec.armR ?? 0.3) + 0.08, toSegment(p, graspAt, graspTo))) * smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut!));
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(grasp)] += f;
@@ -919,7 +958,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
       skinIndex.fill(0);
       skinWeight.fill(0);
       // The haft carries the held prop (the first) alone: the Walkyrie's arm, a prop too, stays on its arm.
-      const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : arms[prop[1]];
+      // A prop on the arm with the `fore` bone rides that forearm (Athéna's shield on her bent left forearm, 16/12).
+      const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : fore && spec.fore!.arm === prop[1] ? fore : arms[prop[1]];
       for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(bone), 255];
     }
     const tri = g.getIndex();
@@ -1456,16 +1496,17 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
     const g = r.spec.cloth ?? 1;
+    const sway = r.spec.capeSway ?? 1;
     const flow = !!r.spec.capeFlow;
-    const step = flow ? Math.sin(r.phase * 2 - i * 1.3) * (0.02 + i * 0.015) * k : Math.sin(r.phase * 2 - i * 0.9 * g) * (0.035 - i * 0.008) * k * g;
-    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k) * g;
+    const step = flow ? Math.sin(r.phase * 2 - i * 1.3) * (0.02 + i * 0.015) * k : Math.sin(r.phase * 2 - i * 0.9 * g) * (0.035 - i * 0.008) * k * g * sway;
+    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k) * g * sway;
     const lift = [0.07, 0.04, -0.05][i] ?? 0;
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
     const want = (i ? 0 : 0.03) + (i === 1 ? (r.spec.capeOff ?? 0) * k : 0) + lift * k + step + wave + fight * f + droop;
     c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (flow ? 2.6 - i * 0.6 : (5 - i * 1.4) / g));
-    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 * g + r.seed * 1.7) * (0.015 + 0.015 * k) * g;
+    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 * g + r.seed * 1.7) * (0.015 + 0.015 * k) * g * sway;
   });
 }
 

@@ -238,6 +238,10 @@ const SLIT_TINT = [0x1a5cff, 0x5a9cff, 0xd0e4ff];
 const UP = new Vector3(0, 1, 0);
 /** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
 const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
+/** Athéna's cyan, and when her spear's point strikes the ground after her hit lands (s): STRIKES.athena's sweep × hold
+ * (render/units.ts). */
+const ATHENA_CYAN = 0x1fd8ff;
+const ATHENA_IMPACT = 0.22 * 0.6;
 /** Human blows at arm's length with their own matter where they land (Effects.matterBlow). */
 const HUMAN_BLOWS = new Set(['serf', 'cadavre', 'legionnaire', 'allosaure', 'ankylosaure']);
 const SHOT_COLORS: Record<string, number> = { humains: 0xffa040, isdaris: 0x5ae0ff, z: 0x8cff5a, dieux: 0xffe28a };
@@ -3195,7 +3199,7 @@ export class Effects {
         // Their own puff of mist, their dust and rock chips (shot, at arm's length): never reached past here before.
         return false;
       } else if (GOD_BLOWS.has(type)) {
-        this.matterBlow(type, from0, to);
+        this.matterBlow(type, from0, to, e.id);
       } else {
         this.spawn(this.tex.glow, 0xfff4d0, to.clone(), new Vector3(), 0.12, 0.3, 0.6, 1, 0, true);
         for (let i = 0; i < 10; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.3, 0.12, 0.02, 1, 9, true);
@@ -3553,7 +3557,7 @@ export class Effects {
    * fighter's gold ones, a Human's white ones), or a round landing with nothing of its own, each in its own matter: real grains thrown and falling (smoke sprites, not additive), sparks as
    * short streaks dropping under their weight, dust low along the ground. `from`: the striker, `to`: where it lands.
    */
-  private matterBlow(type: string, from: Vector3, to: Vector3): void {
+  private matterBlow(type: string, from: Vector3, to: Vector3, id?: number): void {
     const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.05);
     const dir = to.clone().sub(from).setY(0);
     if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
@@ -3580,10 +3584,35 @@ export class Effects {
       }
     };
     switch (type) {
-      case 'odin':
       case 'athena': {
+        // Her spear driven into the ground (render/units.ts STRIKES.athena): as its point strikes, ATHENA_IMPACT after
+        // the hit, a cyan shock opens on the ground there, sparks fly up out of it, shards of cyan crystal and grit
+        // thrown up fall back (the user 16/12: « Qu'un impact magique cyan intervienne au moment de l'impact »).
+        this.later.push({
+          t: ATHENA_IMPACT,
+          fn: () => {
+            const tip = id === undefined ? undefined : this.hand(id, 0, 0, 0, 0);
+            const at = tip ? tip.setY(heightAt(this.map, tip.x, tip.z) + 0.06) : ground;
+            this.groundFx.burst('shock', at, 3.4, ATHENA_CYAN, 0.8);
+            this.groundFx.burst('shock', at, 2, 0xb8fbff, 0.45, 0.7);
+            for (let i = 0; i < 12; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const end = at.clone().add(new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.5 + Math.random() * 0.8).setY(0.5 + Math.random() * 1.1));
+              this.streaks.spawn(i % 3 ? ATHENA_CYAN : 0xffffff, at.clone(), end, 0.16 + Math.random() * 0.12, 0.04, 0.25, 0.025, 1, 0.2);
+            }
+            for (let i = 0; i < 22; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const v = 1 + Math.random() * 1.8;
+              const crystal = i % 2 === 0;
+              this.chips.spawn(at.clone().add(rnd(0.12)).setY(at.y + 0.05), new Vector3(Math.cos(a) * v, 2.2 + Math.random() * 2.4, Math.sin(a) * v), 0.9 + Math.random() * 0.5, crystal ? 0.05 + Math.random() * 0.05 : 0.04 + Math.random() * 0.04, crystal ? (i % 4 ? 0x5ee6ff : 0xc8f8ff) : 0x6a5c4a, 10, crystal ? 0.35 : 0.6, at.y - 0.03);
+            }
+          },
+        });
+        return;
+      }
+      case 'odin': {
         // A spear's thrust: the gleam of its point running in along the line of the blow, sparks driven on past it.
-        const c = type === 'odin' ? 0xc8d4ff : 0xffcf7a;
+        const c = 0xc8d4ff;
         this.streaks.spawn(c, to.clone().addScaledVector(dir, -1.1), to.clone().addScaledVector(dir, 0.35), 0.08, 0.1, 0.9, 0.06, 1);
         this.streaks.spawn(0xffffff, to.clone().addScaledVector(dir, -0.7), to.clone().addScaledVector(dir, 0.3), 0.08, 0.08, 0.5, 0.025, 1);
         sparks(c, 9, dir.clone().setY(0.35), 1.1);
