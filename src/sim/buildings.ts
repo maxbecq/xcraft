@@ -494,7 +494,7 @@ export function produce(this: World, b: Entity): void {
   }
   // A module fallen this tick, not yet buried: what needs it stops now, before anything is made (Codex 13/12).
   if (b.queue.length && MODULES[b.type]) for (const [ext] of MODULES[b.type]) if ((this.moduleOf(b, ext)?.hp ?? 1) <= 0) this.unhook(b, ext);
-  // Miniportail (notice: a second production building): the unit second in the queue is made alongside the first.
+  // Miniportail (notice: a second production building), Assembleur inférieur (point 321): the unit second in the queue is made alongside the first.
   // The first waiting for room in the supply: it starts once there is, and nothing runs meanwhile.
   if (b.stalled) {
     if (b.queue.length && !this.roomFor(b.owner, b.queue[0])) {
@@ -531,13 +531,15 @@ export function produce(this: World, b: Entity): void {
   }
 }
 
-/** Whether the second of a queue runs alongside the first: two units with a Miniportail. The Portail's research is its
- * Laboratoire's own now, the Psycho-assembleur's its Totem's (point 321): no unit and research at once in one queue. */
+/** Whether the second of a queue runs alongside the first: two units with a Miniportail on a Portail, or an Assembleur
+ * inférieur on a Psycho-assembleur (point 321, équilibreur 12/12: « permet de produire deux unités simultanément dans le
+ * Psycho-Assembleur »). The research is the Laboratoire's and the Totem's own: no unit and research at once in one queue. */
 export function twoLines(this: World, b: Entity): boolean {
   const [a, c] = b.queue;
   // Raising an extension, it does nothing else (équilibreur 26/11).
   if ((DEFS[a] as UpgradeDef).host) return false;
-  return b.type === 'portail' && b.exts.includes('miniportail') && DEFS[c].kind === 'unit';
+  const twin = (b.type === 'portail' && b.exts.includes('miniportail')) || (b.type === 'nanoassembleur' && b.exts.includes('assembleur'));
+  return twin && DEFS[c].kind === 'unit';
 }
 
 /** What a queue's item does once done: a god's level, a morph, an extension, a research, a unit. */

@@ -113,7 +113,8 @@ describe("the Psycho-assembleur's modules", () => {
     expect(w.sharesModulePlace('nanoassembleur', b.tx + 20, b.ty)).toBe(false);
   });
 
-  it('the Assembleur lost: its Baliste and Discobole queued go, paid back, the rest of the queue stays (point 298)', () => {
+  // The Discobole needs no extension since point 321 (équilibreur 12/12): it stays in the queue.
+  it('the Assembleur lost: its Baliste queued goes, paid back, the rest of the queue stays (point 298)', () => {
     const { w, b } = setup();
     research(w, b.id, 'assembleur');
     step(w, w.trainTime(b, 'assembleur') + 2);
@@ -123,11 +124,27 @@ describe("the Psycho-assembleur's modules", () => {
     mod(w, 'modassembleur')!.hp = 0;
     step(w, 2);
     expect(b.exts).toEqual([]);
-    expect(b.queue).toEqual(['droneprotecteur']);
-    expect(w.players[0].minerals).toBe(before - (DEFS.droneprotecteur as { cost: { minerals: number } }).cost.minerals);
-    step(w, w.trainTime(b, 'baliste') + w.trainTime(b, 'droneprotecteur') + 5);
-    expect([...w.entities.values()].some((e) => e.type === 'baliste' || e.type === 'discobole')).toBe(false);
-    expect([...w.entities.values()].some((e) => e.type === 'droneprotecteur')).toBe(true);
+    expect(b.queue).toEqual(['droneprotecteur', 'discobole']);
+    const price = (t: string) => (DEFS[t] as { cost: { minerals: number } }).cost.minerals;
+    expect(w.players[0].minerals).toBe(before - price('droneprotecteur') - price('discobole'));
+    step(w, w.trainTime(b, 'droneprotecteur') + w.trainTime(b, 'discobole') + 5);
+    expect([...w.entities.values()].some((e) => e.type === 'baliste')).toBe(false);
+    expect([...w.entities.values()].filter((e) => e.type === 'droneprotecteur' || e.type === 'discobole').length).toBe(2);
+  });
+
+  it('the Assembleur inférieur: the Psycho-assembleur makes two units at once (point 321, équilibreur 12/12)', () => {
+    const { w, b } = setup();
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
+    step(w, 3);
+    expect(b.trainLeft2).toBe(0); // none without it
+    const { w: w2, b: b2 } = setup();
+    research(w2, b2.id, 'assembleur');
+    step(w2, w2.trainTime(b2, 'assembleur') + 2);
+    for (let i = 0; i < 2; i++) w2.step([{ player: 0, kind: 'train', ids: [b2.id], type: 'droneprotecteur' }]);
+    step(w2, 3);
+    expect(b2.trainLeft2).toBeGreaterThan(0);
+    step(w2, w2.trainTime(b2, 'droneprotecteur') + 2);
+    expect([...w2.entities.values()].filter((e) => e.type === 'droneprotecteur').length).toBe(2);
   });
   it('a module fallen the tick a unit that needs it would come out: none comes, paid back (Codex 13/12)', () => {
     const { w, b } = setup();

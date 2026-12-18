@@ -430,7 +430,14 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const free = d.host ? same.filter((o) => o.buildLeft === 0 && h.world.researchable(h.player, t, o)) : same;
     // Its module's place taken round every one of them (point 321): shown greyed, the order still told why (commands.ts).
     const shut = d.module && !free.length ? same.filter((o) => o.buildLeft === 0 && !o.exts.includes(t) && !o.queue.includes(t) && !h.world.moduleRoom(o, t)) : [];
+    // The Orbe de commandement (point 321, équilibreur 12/12): its extensions on the row under its research.
+    const nextRow = () => {
+      if (b.type !== 'orbecommandement' || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host)) return;
+      const row = h.mobile ? 5 : 4;
+      while (list.length % row) list.push({ label: '', key: '', blank: true, action: () => {} });
+    };
     if (shut.length) {
+      nextRow();
       list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: 'Pas de place à côté du bâtiment pour cette extension.', action: () => cmd({ kind: 'train', ids: shut.map((x) => x.id), type: t }) });
       continue;
     }
@@ -440,11 +447,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const host = (r: string) => (DEFS[r] as UpgradeDef).host;
     const done = (r: string) => (host(r) === b.type ? same.some((o) => h.world.hasExt(h.player, r, o)) : host(r) ? h.world.hasExt(h.player, r) : h.world.level(h.player, (DEFS[r] as UpgradeDef).line) > 0);
     if (Object.keys(d.requires ?? {}).some((r) => DEFS[r].kind === 'upgrade' && !done(r) && !(host(r) && host(r) !== b.type))) continue;
-    // The Orbe de commandement (équilibreur 05/12): its research on the row under its extensions.
-    if (b.type === 'orbecommandement' && !d.host && !list.some((x) => x.type && !(DEFS[x.type] as UpgradeDef).host && DEFS[x.type].kind === 'upgrade')) {
-      const row = h.mobile ? 5 : 4;
-      while (list.length % row) list.push({ label: '', key: '', blank: true, action: () => {} });
-    }
+    nextRow();
     const order = [...free].sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
     // A Z weapon's research (and its tiers) shows that weapon's pictogram.
     const weapon = Object.keys(WEAPONS).find((k) => WEAPONS[k].research === d.line || WEAPONS[k].research === t);

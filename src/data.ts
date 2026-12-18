@@ -808,7 +808,8 @@ const BASE: Record<string, object> = {
     kind: 'building', name: 'Orbe de commandement', size: 3, requires: { nanoassembleur: 1 }, warp: true, needsPower: true, ability: 'observatoire', faction: 'isdaris', hotkey: 'C',
     // Équilibreur 05/12: only the Bouclier psychique and the Robots améliorés are researched here now, on a row of their
     // own (hud-card.ts); the Autel's research goes to a Portail with a Laboratoire, the Pyramide's to a Psycho-assembleur with a Totem.
-    researches: ['autel', 'pyramide', 'observatoire', 'bouclier1', 'bouclier2', 'bouclier3', 'robots'],
+    // Point 321 (équilibreur 12/12): the Bouclier psychique and the Robots améliorés on the first row, its three extensions on the second.
+    researches: ['bouclier1', 'bouclier2', 'bouclier3', 'robots', 'autel', 'pyramide', 'observatoire'],
   },
   // Notice: « Trône d'Altar Sargon », the last major building: Béhémoths, and the ultimate powers of its extensions.
   trone: {
@@ -816,7 +817,8 @@ const BASE: Record<string, object> = {
     researches: ['relais', 'porte', 'concentrateur'],
   },
   // Mod: disque de plasma, 40 (30 against massive targets and buildings).
-  discobole: { kind: 'unit', name: 'Chasseur Discobole', radius: 0.5, mechanical: true, requires: { assembleur: 1 }, ability: 'teleport', passives: ['disquetournoyant'], faction: 'isdaris', hotkey: 'D' },
+  // Point 321 (équilibreur 12/12): « Le Chasseur discobole peut désormais être construit sans aucun addon prérequis ».
+  discobole: { kind: 'unit', name: 'Chasseur Discobole', radius: 0.5, mechanical: true, ability: 'teleport', passives: ['disquetournoyant'], faction: 'isdaris', hotkey: 'D' },
   // Notice: « Baliste plasma », a levitating ion cannon, slower but tougher than the Porte-disques (mod « Baliste »).
   baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, faction: 'isdaris', hotkey: 'B' },
   // Notice: « Espion », an unarmed scout that detects hidden units and opens time corridors (mod « Prisme »).
@@ -842,7 +844,7 @@ const BASE: Record<string, object> = {
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
   silence: isd('Silence des ions', 'I', "Les Druides bloquent les capacités payées par l’énergie du lanceur depuis ou vers une zone.", { laboratoire: 1 }),
   archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}.`, { laboratoire: 1 }), // équilibreur 01/12
-  assembleur: extension('Assembleur inférieur', 'A', 'Véhicules terrestres : Porte-disques, Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
+  assembleur: extension('Assembleur inférieur', 'A', 'Le Psycho-assembleur forme deux unités à la fois ; Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
   balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 0] }),
   totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur', { type: 'modtotem', at: [2, -1] }),
   ...upgrades('assembleuratk', 'Attaque assembleur', 'K', { totem: 1 }, 'isdaris'),

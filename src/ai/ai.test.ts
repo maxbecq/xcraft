@@ -820,6 +820,8 @@ describe('AI Isdaris, the équilibreur rules', () => {
     const pa = w.spawn('nanoassembleur', 0, ob.x + 8 * FP, ob.y);
     for (let i = 0; i < 16; i++) w.spawn('creature', 0, ob.x - 6 * FP, ob.y + (i - 8) * FP / 2);
     w.spawn('droneprotecteur', 0, ob.x - 4 * FP, ob.y);
+    // Its first tech unit fielded already: the Discobole, free of any extension since point 321, would come first.
+    w.spawn('discobole', 0, ob.x - 4 * FP, ob.y + 2 * FP);
     for (let i = 0; i < 4; i++) w.spawn('reservepsy', 0, ob.x + (i - 2) * 4 * FP, ob.y - 9 * FP);
     w.tick = thinkTick(14);
     w.players[0].minerals = 3000;

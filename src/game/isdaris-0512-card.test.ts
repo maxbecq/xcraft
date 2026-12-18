@@ -14,14 +14,15 @@ const card = (w: World, selected: Entity[], subMenu?: 'research') =>
 
 // The balance designer's mail of 05/12, Isdaris: the research moved off the Orbe de commandement, the Portail's link.
 describe('équilibreur 05/12, Isdaris cards', () => {
-  it('the Orbe: its extensions on the first row, the Bouclier psychique beside the Robots améliorés on the next', () => {
+  // Point 321 (équilibreur 12/12): the rows the other way round, the Bouclier psychique and the Robots améliorés first.
+  it('the Orbe: the Bouclier psychique beside the Robots améliorés on the first row, its extensions on the next', () => {
     const w = createMatch(['isdaris', 'humains']);
     const orbe = w.spawn('orbecommandement', 0, 40 * FP, 40 * FP);
     const list = card(w, [orbe]);
     const at = (t: string) => list.findIndex((b) => b.type === t);
-    expect(list.slice(0, 3).map((b) => b.type)).toEqual(['autel', 'pyramide', 'observatoire']);
-    expect(list[3].blank).toBe(true);
-    expect([at('bouclier1'), at('robots')]).toEqual([4, 5]);
+    expect([at('bouclier1'), at('robots')]).toEqual([0, 1]);
+    expect(list.slice(2, 4).every((b) => b.blank)).toBe(true);
+    expect(list.slice(4, 7).map((b) => b.type)).toEqual(['autel', 'pyramide', 'observatoire']);
     expect(list.some((b) => b.type === 'chocmental' || b.type === 'omniscience')).toBe(false);
   });
 
