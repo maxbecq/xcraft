@@ -574,8 +574,10 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       return;
     }
     if (up.kind === 'upgrade') {
-      // Never down: a level waiting in a Laboratoire whose Portail fell may end after a higher one (point 321, Fable).
-      this.players[b.owner].upgrades[up.line] = Math.max(this.players[b.owner].upgrades[up.line] ?? 0, up.level);
+      // Already had (or past it): a level waiting in a Laboratoire whose Portail fell may end after the same or a higher
+      // one researched elsewhere; its effects are not given twice (point 321, Fable).
+      if ((this.players[b.owner].upgrades[up.line] ?? 0) >= up.level) return;
+      this.players[b.owner].upgrades[up.line] = up.level;
       this.say(b.owner, `Recherche terminée : ${up.name}.`, 'done');
       if (type === 'archerscomposites') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'archer' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);

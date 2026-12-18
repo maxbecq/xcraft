@@ -1124,7 +1124,7 @@ export class World {
     let level = this.level(player, up.line);
     for (const b of this.entities.values()) {
       // Not the queue of a module whose building fell (a Laboratoire's, point 321): it waits, the line free elsewhere.
-      if (b.owner === player && !((b.def as BuildingDef).moduleOf && !this.entities.has(b.host))) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level++;
+      if (b.owner === player && !((b.def as BuildingDef).moduleOf && !this.entities.has(b.host))) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level = Math.max(level, (DEFS[t] as UpgradeDef).level);
     }
     return up.level === level + 1;
   }

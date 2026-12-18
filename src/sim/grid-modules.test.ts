@@ -175,6 +175,24 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(w.level(0, 'portailatk')).toBe(2);
   });
 
+  it('a level waiting in a fallen Portail\'s Laboratoire, had meanwhile, gives nothing twice; no level skipped', () => {
+    const { w, b } = setup('portail');
+    raise(w, b, 'laboratoire');
+    const lab = mod(w, 'modlaboratoire')!;
+    research(w, lab.id, 'portailatk1');
+    b.hp = 0;
+    step(w, 2);
+    // Its 1 waiting, then had elsewhere: the next level is 2, never 3.
+    w.players[0].upgrades.portailatk = 1;
+    expect([w.researchable(0, 'portailatk2'), w.researchable(0, 'portailatk3')]).toEqual([true, false]);
+    // Boost génétique had elsewhere, then the waiting one ends: the Créature's life is not raised again.
+    const c = w.spawn('creature', 0, b.x + 8 * FP, b.y);
+    w.players[0].upgrades.boostgenetique = 1;
+    const hp = c.maxHp;
+    w.finish(lab, 'boostgenetique');
+    expect(c.maxHp).toBe(hp);
+  });
+
   it('a module still rising is not in the group (« tous ses addons construits »)', () => {
     const { w, b } = setup('trone');
     raise(w, b, 'porte');
