@@ -2890,6 +2890,7 @@ export class EntityRenderer {
     const footAt = ground + h * 0.12;
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
     const faction = (DEFS[v.type] as { faction?: string }).faction;
+    const tune = RUIN_TUNE[v.type] ?? {};
     const own: Mesh[] = [];
     v.model.updateMatrixWorld(true);
     // the Pod's docking arm and ports hang on its root, not its model: broken with it
@@ -2942,15 +2943,19 @@ export class EntityRenderer {
     // a tower, taller than wide (not an Isdaris one, broken its own way, nor one of those already settled), never split
     // along its height either (the user 18/12: « une tour ne se divise jamais verticalement »): cut once across about
     // its middle, its top tipping over whole and smashed on the ground, its foot coming down where it stands
-    const tower = h > wide * 1.3 && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
+    const tower = (h > wide * 1.3 || !!tune.tree) && faction !== 'isdaris' && !SETTLED_RUINS.has(v.type);
     if (tower) split(footAt, top, 1, 6, FELL);
+    else if (tune.slump) {
+      split(footAt, ground + h * 0.3, 1, 10, BODY);
+      split(ground + h * 0.3, top, 4, 1, SPIRE);
+    } else if (tune.fine) split(footAt, top, 4, 10, BODY);
     else if (faction === 'dieux') {
       split(footAt, ground + h * 0.78, 1, 12, COLUMN);
       split(ground + h * 0.78, top, 1, 8, LINTEL);
     } else if (faction === 'humains' && narrow) {
-      split(footAt, topAt, 2, 6, BODY);
+      split(footAt, topAt, tune.spray ? 3 : 2, tune.spray ? 10 : 6, BODY);
       split(topAt, top, 1, 1, DOME);
-    } else if (faction === 'isdaris' && narrow) {
+    } else if (faction === 'isdaris' && (narrow || tune.narrow)) {
       // its socle broken up with the blast into rubble of its own size, no footing left (the user 18/12: « faire
       // exploser également le socle », « les gravats être à l'échelle du socle »); over it, its towers, never split along
       // their height (« l'obélisque ne se divise jamais verticalement. Ça n'arrive jamais pour une tour »): the great
@@ -2961,7 +2966,7 @@ export class EntityRenderer {
       split(ground - 1, ground + h * 0.05, 1, 8, BODY);
       kept = -Infinity;
       split(ground + h * 0.05, top, 1, 6, FELL);
-    } else split(footAt, top, 3, 4, BODY);
+    } else split(footAt, top, tune.spray ? 4 : 3, tune.spray ? 8 : 4, BODY);
     bands[bands.length - 1].to = Infinity;
     const turn = Math.random() * 6.28;
     const sideOf = (b: number) => turn + b * 1.9;
@@ -3000,7 +3005,8 @@ export class EntityRenderer {
     // crumbling away soon after they land (« les gros morceaux doivent s'effriter beaucoup plus vite »).
     const crumbly = faction === 'humains';
     // nor any of an Isdaris building's thrown far, as long splinters
-    const near = crumbly;
+    const near = (crumbly && !tune.spray) || !!tune.fine;
+    const still = !!tune.still || (faction === 'isdaris' && !SETTLED_RUINS.has(v.type));
     // an Isdaris socle broken up at once with the blast, never coming apart after it (the user 18/12: « le socle se
     // disloque étrangement et pas en même temps que l'explosion »)
     const atOnce = faction === 'isdaris';
@@ -3020,7 +3026,8 @@ export class EntityRenderer {
     // (the Isdaris ones too, but for the obelisk already settled)
     const big = new Set(near || (atOnce && SETTLED_RUINS.has(v.type)) ? [] : loose.slice(Math.ceil(loose.length / 2)));
     const fates = new Map<number, Fate>();
-    loose.forEach((c, i) => fates.set(c, atOnce ? (Math.random() < 0.25 ? VAPOUR : DROP) : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
+    // (smaller pieces of glass only: the big ones blown to dust in the blast)
+    loose.forEach((c, i) => fates.set(c, tune.fine ? (i >= loose.length / 2 ? VAPOUR : DROP) : atOnce ? (Math.random() < 0.25 ? VAPOUR : DROP) : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (tune.spray ? Math.max(2, Math.ceil(loose.length / 3)) : loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
     // the small obelisks' turns aside and starts, one each, shuffled
     const aside = [0.5, -0.7, 0.8, -0.4].sort(() => Math.random() - 0.5);
     const when = [0.05, 0.35, 0.65, 0.95].sort(() => Math.random() - 0.5);
@@ -3070,10 +3077,11 @@ export class EntityRenderer {
       let tip = 0, least = Infinity;
       const ahead = out.clone();
       // (an obelisk keeps the way it was given to fall)
-      for (const swing of role === FELL ? [0] : [0, -0.5, 0.5, -1, 1]) {
+      // (a shard of glass edge on to its way out turned flat across it)
+      for (const swing of role === FELL ? [0] : tune.fine ? [0, -0.5, 0.5, -1, 1, -1.57, 1.57] : [0, -0.5, 0.5, -1, 1]) {
         const side = ahead.clone().applyAxisAngle(UP, swing);
         const turnOn = new Vector3(0, 1, 0).cross(side).normalize();
-        for (const a of [0.12, 0.3, 1.2, 1.45, 1.6]) {
+        for (const a of tune.fine ? [0.12, 0.3, 0.6, 0.9, 1.2, 1.45, 1.6, 1.9, 2.2, 2.6] : [0.12, 0.3, 1.2, 1.45, 1.6]) {
           const q = RUIN_Q.setFromAxisAngle(turnOn, a);
           let lo = Infinity, hi = -Infinity;
           for (const k of corners) {
@@ -3110,7 +3118,9 @@ export class EntityRenderer {
         : fate === VAPOUR ? dir.multiplyScalar(s * (1.6 + 1 * Math.random()) * (big.has(c) && !SETTLED_RUINS.has(v.type) ? 0.35 : 1)).setY(1.5 + 1.5 * Math.random())
         : fate === TOPPLE ? dir.multiplyScalar(0.5 + 0.4 * Math.random())
         : fate === TIMBER ? new Vector3()
-        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? 0.5 : 1)).setY(0.6 + 1.2 * Math.random());
+        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? (tune.spray ? 0.3 : 0.5) : 1)).setY(0.6 + 1.2 * Math.random());
+      if (foot && still) vel.set(0, 0, 0);
+      if (role === BODY && (tune.inPlace || tune.fine)) vel.multiply(tune.inPlace ? new Vector3(0.12, 0.3, 0.12) : new Vector3(0.5, 1, 0.5));
       const drop = Math.max(0.2, pivot.y - ground);
       const flight = (vel.y + Math.sqrt(vel.y * vel.y + 2 * RUIN_G * drop)) / RUIN_G;
       // the dome pushed off its roof far enough to come down on the ground beside it, where it is seen
@@ -3121,7 +3131,7 @@ export class EntityRenderer {
       }
       // the dome first teeters on its roof; the columns rock a while, one after the other, then lean over; the lintels
       // fall as they go; the spire comes down all at once, each slice crumbling as it reaches the foot
-      const delay = !c ? 0 : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : middle ? 0.2 : foot ? 0.55 : role === FELL ? when[c - fb - 2] + 0.1 * Math.random() : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
+      const delay = !c ? 0 : tune.tree && (middle || foot) ? 1.1 + 0.1 * Math.random() : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : middle ? 0.2 : foot ? 0.55 : role === FELL ? when[c - fb - 2] + 0.1 * Math.random() : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
       pieces.push({
         obj, kind: c ? 1 : 0, fate, axis, delay, landed: -1, vel, flight, tip,
         turn: fate === FAR ? tip + Math.PI * 2 : tip,
@@ -3131,7 +3141,7 @@ export class EntityRenderer {
         ang: 0, spin: middle ? 0.3 : 0.5, len: Math.max(0.3, bound.max.y - bound.min.y), y0: pivot.y,
         // blown to dust in the blast; a slice of the spire crumbled on reaching the foot
         // the great obelisk's foot crumbled once it has come down a little
-        burst: foot ? delay + Math.sqrt((0.8 * (bound.max.y - bound.min.y)) / RUIN_CRUSH) : fate === VAPOUR ? delay + (atOnce ? 0.04 + 0.06 * Math.random() : 0.12 + 0.25 * Math.random()) : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
+        burst: role === DOME && tune.dome ? delay + 0.6 : foot ? delay + Math.sqrt((0.8 * (bound.max.y - bound.min.y)) / RUIN_CRUSH) : fate === VAPOUR ? delay + (atOnce ? 0.04 + 0.06 * Math.random() : 0.12 + 0.25 * Math.random()) : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
         // how long it lies there once down: a Humains building's crumbling away at once, its dome to the last
         // the dome's globe gone soon (the user 18/12: « faire disparaître le globe tôt »), and what was thrown far (« faire
         // disparaître les gros bouts qui vont loin plus vite »)
@@ -3140,10 +3150,13 @@ export class EntityRenderer {
         // disparition des derniers restes »)
         dust: crumbly ? (c && role !== DOME ? 0.35 : 0) : 0.5,
         gone: !c ? 3.4 + 0.8 * Math.random() : 99,
+        bits: tune.debris ? 7 : 3,
+        // a tree lying burnt on its side a while before it goes
+        lies: !!tune.tree && middle,
       });
     }
     v.model.visible = false;
-    r.fall = { foot: box.clone().expandByScalar(-0.15), soft: faction === 'z' || faction === 'dieux', pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
+    r.fall = { foot: box.clone().expandByScalar(-0.15), soft: faction === 'z' || faction === 'dieux', pieces, soot: tune.tree ? 0.9 : 0.62, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
     return r;
   }
 
@@ -3187,11 +3200,20 @@ export class EntityRenderer {
         RUIN_BOX.setFromObject(o, true);
         const k = RUIN_BOX;
         const floor = Math.min(...[[k.min.x, k.min.z], [k.min.x, k.max.z], [k.max.x, k.min.z], [k.max.x, k.max.z], [(k.min.x + k.max.x) / 2, (k.min.z + k.max.z) / 2]].map(([x, z]) => heightAt(this.map, x, z)));
+        if (p.lies) {
+          p.landed = t;
+          p.gone = t + 1.2;
+          CRASHES.push({ at: k.getCenter(new Vector3()).setY(floor), size: r.size * 0.5, soft: f.soft });
+          continue;
+        }
         // smashed on the ground, all along it (the user 18/12: « se pulvérise sur le sol »)
         o.visible = false;
         const along = k.getSize(RUIN_P);
         const wideX = along.x > along.z;
-        for (const f of [-0.35, 0, 0.35]) CRASHES.push({ at: k.getCenter(new Vector3()).add(new Vector3(wideX ? along.x * f : 0, 0, wideX ? 0 : along.z * f)).setY(floor), size: r.size * 0.5 });
+        for (let i = 0; i < p.bits; i++) {
+          const f = 0.35 * ((2 * i) / (p.bits - 1) - 1);
+          CRASHES.push({ at: k.getCenter(new Vector3()).add(new Vector3(wideX ? along.x * f : 0, 0, wideX ? 0 : along.z * f)).setY(floor), size: r.size * 0.5 });
+        }
         continue;
       }
       // a spire coming down on itself, its slices going askew as they fall
@@ -3239,7 +3261,7 @@ export class EntityRenderer {
     // blackened by the fire
     const burn = MathUtils.smoothstep(t, 0, 1.2);
     for (const [mat, colour, glow] of f.colours) {
-      if (colour) mat.color.copy(colour).multiplyScalar(1 - 0.62 * burn).lerp(RUIN_SOOT, 0.25 * burn);
+      if (colour) mat.color.copy(colour).multiplyScalar(1 - f.soot * burn).lerp(RUIN_SOOT, 0.25 * burn);
       if (glow !== undefined) mat.emissiveIntensity = glow * (1 - 0.9 * burn);
     }
   }
@@ -3316,7 +3338,7 @@ export class EntityRenderer {
     }
     r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z' });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1 });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -6944,6 +6966,36 @@ const RUIN_BOX = new Box3();
 const RUIN_G = 9;
 // buildings whose destruction the user has settled (18/12: Conseil, Temple, Pod, Obélisque): kept as they are
 const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
+/**
+ * Each its own way, after the user's notes of 18/12 in the evening; the others, and those marked « Ok », as they are:
+ * - spray: more small pieces thrown far, the big ones coming down near (« plus de projections dynamiques de petits
+ *   morceaux, les gros pans devant chuter proche »); dome: its glass roof gone as it falls (« la verrière doit se
+ *   volatiliser au cours de sa chute »);
+ * - inPlace: coming down on itself, nothing sliding away (« il faut que le bâtiment s'effondre sur lui même »);
+ * - slump: its dome coming down on itself, slice by slice, as the obelisk (« s'effondrer sur lui meme comme l'obélisque »);
+ * - fine: smaller pieces, lying near and flat (« les bouts de verre doivent être plus petits et à plat sur le sol »);
+ * - tree: gone in a great blaze, then falling over on its side, burnt black (« l'arbre doit disparaître dans un grand
+ *   brasier puis chuter sur le côté, calciné »);
+ * - boom: a thicker cloud to its blast (« nuage d'explosion plus intense »);
+ * - debris: its top smashed into more on the ground (« le haut de la tour doit créer plus de débris »);
+ * - narrow: broken as the Émetteur (« se conformer à l'émetteur »);
+ * - still: its tower's foot coming down where it stands, never popping up first (« un rebond du haut de la tour qui
+ *   n'est pas utile »), as every Isdaris one but the obelisk already settled.
+ */
+const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true }> = {
+  tour: { debris: true, still: true },
+  grandconseil: { spray: true, dome: true },
+  caserne: { spray: true },
+  casernevolante: { spray: true },
+  fortin: { inPlace: true },
+  supreme: { slump: true },
+  centrerecherche: { fine: true },
+  branche: { tree: true, still: true },
+  protecteur: { tree: true, still: true },
+  puitsdivin: { still: true },
+  furieux: { boom: 1.8 },
+  deflecteur: { narrow: true },
+};
 /** How fast a destroyed building's spire comes down on itself, held up a little as it crushes (world units/s²). */
 const RUIN_CRUSH = 5.5;
 /** How a destroyed building's piece goes: falling near, thrown far, blown to dust, coming down on itself (a spire), tipping over (a dome, a column), falling over under its own weight (an obelisk). */
@@ -6971,7 +7023,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number; bits: number; lies: boolean }[]; soot: number; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
