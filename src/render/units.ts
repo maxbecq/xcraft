@@ -2886,21 +2886,27 @@ export class EntityRenderer {
     };
     const cx0 = (box.min.x + box.max.x) / 2, cz0 = (box.min.z + box.max.z) / 2;
     // Cut across its width, in slices (the user 18/12, of the Obélisque: « plutôt la sectionner par la largeur »): a
-    // footing that stays, then two or three slices, three for a tall building; a low one's split in two at a slant.
+    // footing that stays, then two or three slices, three for a tall building, each broken round in sectors.
     const footAt = ground + h * 0.12;
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
     const K = h > wide * 1.3 ? 3 : 2;
     const cuts = Array.from({ length: K - 1 }, (_, i) => footAt + (h * 0.88 * (i + 1)) / K + h * 0.08 * (Math.random() - 0.5));
     const turn = Math.random() * 6.28;
     const sideOf = (b: number) => turn + b * 1.9;
+    // A Humains building's roof, its domes on it, sinks into it as its walls go out, as in Warcraft III (the user 18/12:
+    // « un effet d'enfoncement [...] ne concerne que le toit. On peut imaginer faire ça avec le dôme du bâtiment
+    // humain »); a tall building's top, its eminence, falls whole, tipping over (« une vraie chute, avec effet de
+    // bascule »); the rest in sectors, three round a low building, two round a tall one's sections.
+    const roofed = (DEFS[v.type] as { faction?: string }).faction === 'humains' && K < 3;
+    const sectors = (b: number) => (b === K - 1 && (roofed || K > 2) ? 1 : K > 2 ? 2 : 3);
     const cellOf = (x: number, y: number, z: number) => {
       if (y < footAt) return 0;
       const b = cuts.filter((c) => y > c).length;
-      const a = sideOf(b);
-      // a tall building's slices fall whole, as sections of a spire; a low one's split in two, falling apart
-      return 1 + b * 2 + (K < 3 && (x - cx0) * Math.cos(a) + (z - cz0) * Math.sin(a) >= 0 ? 1 : 0);
+      const n = sectors(b);
+      const a = (((Math.atan2(z - cz0, x - cx0) - sideOf(b)) % 6.2832) + 6.2832) % 6.2832;
+      return 1 + b * 3 + Math.min(n - 1, Math.floor((a / 6.2832) * n));
     };
-    const N = 1 + K * 2;
+    const N = 1 + K * 3;
     const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
     v.model.updateMatrixWorld(true);
     // the Pod's docking arm and ports hang on its root, not its model: broken with it
@@ -2917,6 +2923,12 @@ export class EntityRenderer {
     }
     for (const o of extra) o.visible = false;
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
+    // Each its own way, as in StarCraft II (the user 18/12: « des projections très loin, des parties vaporisées, d'autres
+    // qui chutent au sol... c'est cette variété qui fait que l'animation "marche" »): one or two thrown far, tumbling, a
+    // third blown to dust in the blast, the others falling near.
+    const loose = Array.from({ length: N - 1 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+    const fates = new Map<number, Fate>();
+    loose.forEach((c, i) => fates.set(c, i < (N > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
     for (let c = 0; c < N; c++) {
       const meshes: Mesh[] = [];
       const bound = new Box3();
@@ -2933,18 +2945,27 @@ export class EntityRenderer {
       }
       if (!meshes.length) continue;
       const mid3 = bound.getCenter(new Vector3());
-      const b = (c - 1) >> 1;
-      const a = sideOf(b) + (c % 2 && K < 3 ? Math.PI : 0);
-      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      const b = Math.floor((c - 1) / 3);
+      const top = c > 0 && b === K - 1 && sectors(b) === 1;
+      const fate: Fate = !c ? DROP : top ? (roofed ? SINK : TOPPLE) : fates.get(c)!;
+      const out = mid3.clone().sub(box.getCenter(new Vector3())).setY(0);
+      if (out.lengthSq() < 1e-3) out.set(Math.cos(sideOf(b)), 0, Math.sin(sideOf(b)));
+      out.normalize();
       // a piece turns on its outer foot as it falls, and lies on that side
       let reach = 0;
       for (const x of [bound.min.x, bound.max.x]) for (const z of [bound.min.z, bound.max.z]) reach = Math.max(reach, (x - mid3.x) * out.x + (z - mid3.z) * out.z);
-      // a tall piece tips over onto its side; a wide flat one drops nearly flat, tilting a little (turned on its side it
-      // would stand up)
-      // a low building's halves splay apart, leaning out (the user 18/12: « les pans latéraux s'écarter »)
-      const tall = K > 2 || bound.max.y - bound.min.y > reach * 2.4;
-      const tip = tall ? 1.25 + 0.3 * Math.random() : 0.35 + 0.2 * Math.random();
-      const pivot = c ? new Vector3(mid3.x, bound.min.y, mid3.z).addScaledVector(out, reach) : mid3.clone();
+      // it comes down lying as low as it can: of a few tilts outwards, the one that leaves it least high (a spire's section
+      // on its side, a flat slab nearly flat); never stood on its edge (the user 18/12: « certains bouts de l'obélisque
+      // restent suspendus en l'air »)
+      const axis = new Vector3(0, 1, 0).cross(out).normalize();
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? bound.max.x : bound.min.x, i & 2 ? bound.max.y : bound.min.y, i & 4 ? bound.max.z : bound.min.z));
+      const heightAtTilt = (a: number) => {
+        const q = new Quaternion().setFromAxisAngle(axis, a);
+        const ys = corners.map((k) => k.clone().sub(mid3).applyQuaternion(q).y);
+        return Math.max(...ys) - Math.min(...ys);
+      };
+      const tip = [0.12, 0.3, 1.2, 1.45, 1.6].map((a) => [a + 0.1 * Math.random(), heightAtTilt(a)]).sort((x, y) => x[1] - y[1])[0][0];
+      const pivot = c && fate !== SINK ? new Vector3(mid3.x, bound.min.y, mid3.z).addScaledVector(out, reach) : mid3.clone();
       const obj = new Group();
       obj.position.copy(pivot);
       for (const m of meshes) {
@@ -2953,19 +2974,37 @@ export class EntityRenderer {
       }
       obj.userData.noPick = true;
       this.scene.add(obj);
-      // thrown out, scattered round its side, the higher the further
       const dir = out.clone().applyAxisAngle(UP, (Math.random() - 0.5) * 0.9);
-      const vel = dir.multiplyScalar(Math.sqrt(size) * (0.9 + 0.9 * Math.random()) * (1 + 0.35 * Math.max(b, 0))).setY(0.6 + 1.2 * Math.random());
-      pieces.push({ obj, kind: c ? 1 : 0, axis: new Vector3(0, 1, 0).cross(out).normalize(), delay: c ? 0.08 + 0.06 * (K - 1 - b) + 0.08 * Math.random() : 0, landed: -1, vel, spin: new Vector3(tip, 0, 0), gone: c ? 99 : 3.4 + 0.8 * Math.random() });
+      const s = Math.sqrt(size);
+      // thrown out round its side, the higher the further; thrown far, high and fast; the eminence pushed off its seat
+      const vel =
+        fate === FAR ? dir.multiplyScalar(s * (2.6 + 1.2 * Math.random())).setY(4.5 + 1.5 * Math.random())
+        : fate === VAPOUR ? dir.multiplyScalar(s * (1.6 + 1 * Math.random())).setY(1.5 + 1.5 * Math.random())
+        : fate === TOPPLE ? dir.multiplyScalar(0.5 + 0.4 * Math.random())
+        : fate === SINK ? new Vector3()
+        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.35 * Math.max(b, 0))).setY(0.6 + 1.2 * Math.random());
+      const drop = Math.max(0.2, pivot.y - ground);
+      const flight = (vel.y + Math.sqrt(vel.y * vel.y + 2 * RUIN_G * drop)) / RUIN_G;
+      // the eminence first teeters on its seat, the roof sags a moment as its walls go
+      const delay = !c ? 0 : fate === TOPPLE ? 0.15 : fate === SINK ? 0.3 : 0.08 + 0.06 * (K - 1 - b) + 0.08 * Math.random();
+      pieces.push({
+        obj, kind: c ? 1 : 0, fate, axis, delay, landed: -1, vel, flight, tip,
+        turn: fate === FAR ? tip + Math.PI * 2 : tip,
+        yaw: fate === FAR ? (Math.random() - 0.5) * 3 : 0,
+        // blown to dust in the blast; the roof crumbles once down in the building
+        burst: fate === VAPOUR ? delay + 0.12 + 0.25 * Math.random() : fate === SINK ? delay + Math.sqrt((2 * (bound.min.y - ground + 0.5 * (bound.max.y - bound.min.y))) / RUIN_SAG) : 99,
+        gone: !c ? 3.4 + 0.8 * Math.random() : 99,
+      });
     }
     v.model.visible = false;
-    r.fall = { pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
+    r.fall = { foot: box.clone().expandByScalar(-0.15), pieces, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
     return r;
   }
 
   /**
-   * A destroyed building breaking up (ruinStart): its slices thrown out and scattered, tipping over as they fall, each
-   * crashing in dust and lying on the ground, then gone one by one in a puff of dust; the whole blackening by the fire.
+   * A destroyed building breaking up (ruinStart): each piece its own way, thrown far tumbling, blown to dust in the
+   * blast, falling near, its roof sinking into it or its eminence tipping over; each landed one crashing in dust and
+   * lying on the ground, then gone one by one in a puff of dust; the whole blackening by the fire.
    */
   private collapse(r: Ruin, f: NonNullable<Ruin['fall']>, dt: number): void {
     const t = r.age;
@@ -2981,22 +3020,51 @@ export class EntityRenderer {
       }
       const s = t - p.delay;
       if (!p.kind || s <= 0 || p.landed >= 0) continue;
-      // thrown out and falling as a weight does, tipping over as it goes
-      p.vel.y -= 9 * dt;
-      o.position.addScaledVector(p.vel, dt);
-      o.quaternion.setFromAxisAngle(p.axis, Math.min(p.spin.x, 0.5 * 6 * s * s));
+      // blown to dust in the blast, or the roof crumbled down in the building
+      if (t >= p.burst) {
+        o.visible = false;
+        CRASHES.push({ at: p.fate === SINK ? o.position.clone().setY(r.ground) : o.position.clone(), size: r.size * (p.fate === SINK ? 0.6 : 0.45) });
+        continue;
+      }
+      // the roof sinks into the building, sagging a little
+      if (p.fate === SINK) {
+        o.position.y -= RUIN_SAG * s * dt;
+        o.quaternion.setFromAxisAngle(p.axis, 0.12 * Math.min(1, s));
+        continue;
+      }
+      // the eminence teeters on its seat, then falls, tipping over quicker and quicker
+      const teeter = p.fate === TOPPLE ? RUIN_TEETER : 0;
+      if (s > teeter) {
+        p.vel.y -= RUIN_G * dt;
+        o.position.addScaledVector(p.vel, dt);
+      }
+      // thrown far: tumbling over once and turning; falling near: tipping over as it goes
+      const angle = (k: number) =>
+        p.fate === FAR ? o.quaternion.setFromAxisAngle(p.axis, p.turn * k).premultiply(RUIN_Q.setFromAxisAngle(UP, p.yaw * s))
+        : p.fate === TOPPLE ? o.quaternion.setFromAxisAngle(p.axis, p.tip * k * k)
+        : o.quaternion.setFromAxisAngle(p.axis, k >= 1 ? p.tip : Math.min(p.tip, 3 * s * s));
+      angle(Math.min(1, s / (p.flight + teeter)));
       o.updateMatrixWorld(true);
       RUIN_BOX.setFromObject(o);
-      // the ground where it comes down, not under the building: it may lie lower or higher
-      const floor = heightAt(this.map, o.position.x, o.position.z);
-      if (RUIN_BOX.min.y > floor || p.vel.y > 0) continue;
-      // landed: lying at its full tilt, its lowest point on the ground (to the vertex: never in the air)
-      o.quaternion.setFromAxisAngle(p.axis, p.spin.x);
+      // the ground where it comes down, not under the building: the lowest under the whole piece, so that a long piece
+      // over a dip lies down into it, never held up at one end
+      const b = RUIN_BOX;
+      const floor = Math.min(...[[b.min.x, b.min.z], [b.min.x, b.max.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2]].map(([x, z]) => heightAt(this.map, x, z)));
+      if (RUIN_BOX.min.y > floor || p.vel.y > 0 || s <= teeter) continue;
+      // come down on the building itself: smashed there, never left standing on it
+      if (f.foot.containsPoint(RUIN_BOX.getCenter(RUIN_P).setY(f.foot.min.y + 0.01))) {
+        o.visible = false;
+        CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.5 });
+        continue;
+      }
+      // landed: lying at its tilt, its lowest point on the ground (to the vertex: never in the air); thrown far, it
+      // lies there to the last
+      angle(1);
       o.updateMatrixWorld(true);
       RUIN_BOX.setFromObject(o, true);
       o.position.y += floor - RUIN_BOX.min.y;
       p.landed = t;
-      p.gone = Math.min(4.2, t + 0.7 + 1.6 * Math.random());
+      p.gone = p.fate === FAR ? 3.9 + 0.3 * Math.random() : Math.min(4.2, t + 0.7 + 1.6 * Math.random());
       CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.6 });
     }
     // blackened by the fire
@@ -6703,6 +6771,14 @@ export function rubbleSamples(): Object3D[] {
 }
 const RUIN_SOOT = new Color(0x1a1410);
 const RUIN_BOX = new Box3();
+/** How fast a destroyed building's pieces fall (world units/s²). */
+const RUIN_G = 9;
+/** How fast a destroyed Humains building's roof sinks into it (world units/s²), and how long its eminence teeters (s). */
+const RUIN_SAG = 3;
+const RUIN_TEETER = 0.35;
+/** How a destroyed building's piece goes: falling near, thrown far, blown to dust, sinking (a roof), tipping over (an eminence). */
+const DROP = 0, FAR = 1, VAPOUR = 2, SINK = 3, TOPPLE = 4;
+type Fate = typeof DROP | typeof FAR | typeof VAPOUR | typeof SINK | typeof TOPPLE;
 const RUIN_ASH = new Color(0x6e6862);
 const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
 const RUIN_C = new Color();
@@ -6722,7 +6798,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { pieces: { obj: Group; kind: 0 | 1; axis: Vector3; delay: number; landed: number; vel: Vector3; spin: Vector3; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { foot: Box3; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; burst: number; gone: number }[]; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
