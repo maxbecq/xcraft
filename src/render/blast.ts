@@ -264,8 +264,9 @@ export class Blasts {
       const a = seed * 2.3 + i * 2.6;
       ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.4, s * (0.25 + 0.2 * i), Math.sin(a) * s * 0.4)), s * (0.95 + 0.2 * i), 0.07 + 0.1 * i, 1.4);
     }
-    // then the building giving way, blast after blast up its height, each smaller
-    for (let i = 0; i < 3; i++) {
+    // then the building giving way, blast after blast up its height, each smaller; none after a temple comes down (the
+    // user 18/12: « pas d'explosion secondaire après l'effondrement »)
+    for (let i = 0; i < (camp === 2 ? 0 : 3); i++) {
       const a = seed * 3.1 + i * 2.1, y = h * (0.35 + 0.25 * i);
       ball(at.clone().add(new Vector3(Math.cos(a) * s * 0.3, y, Math.sin(a) * s * 0.3)), Math.min(s * (0.95 - 0.15 * i), 0.5 + h * 0.4), 0.22 + 0.2 * i + 0.05 * hash(seed + i), 1.2);
     }
@@ -309,8 +310,9 @@ export class Blasts {
     }
     // a normal fire has the fire Élémentaire's own flames and glow on the ground among its tongues
     if (camp === 0 && k > 0.02) for (let i = 0; i < 3; i++) this.aura(-2_000_000 - seed * 4 - i, spot(i + 11, 0.3).setY(at.y + size * 0.15), size * 0.9 * k, size * 0.13);
-    // its smoke: lit puffs climbing off it while it burns, a little after
-    const smoke = heat > 0 ? Math.min(1, heat * 1.5) : Math.max(0, 1 - (age - 5) / 1.5);
+    // its smoke: lit puffs climbing off it while it burns, none once it dies down, never a last one left alone (the user
+    // 18/12: « pas de petit nuage gris final »)
+    const smoke = heat > 0.3 ? Math.min(1, heat * 1.5) : 0;
     g.due += smoke * 0.35 * dt * (age > 1.8 ? 1 : 0);
     while (g.due >= 1) {
       g.due -= 1;

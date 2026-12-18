@@ -2849,7 +2849,9 @@ export class EntityRenderer {
         if (colour !== null) mesh.setColorAt(i, RUIN_C.setHex(colour));
         const lift = h * (mat instanceof MeshBasicMaterial ? 0.05 : 0.32) * Math.max(0, 1 - (d / R) ** 2) * Math.random();
         const rest = new Vector3(mid.x + Math.cos(a) * d, ground + lift + scale.y * 0.4, mid.z + Math.sin(a) * d);
-        const from = new Vector3(mid.x + Math.cos(a) * d * 0.6, ground + h * (0.4 + Math.random() * 0.5), mid.z + Math.sin(a) * d * 0.6);
+        // a temple's come down where they lie, from low, not thrown up like a second blast (the user 18/12: « pas
+        // d'explosion secondaire après l'effondrement »)
+        const from = camp === 2 ? new Vector3(mid.x + Math.cos(a) * d * 0.9, ground + h * (0.1 + Math.random() * 0.25), mid.z + Math.sin(a) * d * 0.9) : new Vector3(mid.x + Math.cos(a) * d * 0.6, ground + h * (0.4 + Math.random() * 0.5), mid.z + Math.sin(a) * d * 0.6);
         const T = 0.4 + Math.random() * 0.35;
         const vel = rest.clone().sub(from).divideScalar(T).setY((rest.y - from.y) / T + 4.5 * T);
         items.push({ from, vel, t0: 0.3 + Math.random() * 1.4, T, rot: new Euler(Math.random() * 0.6, Math.random() * 6.28, Math.random() * 0.6), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10), scale });
@@ -2932,6 +2934,8 @@ export class EntityRenderer {
     };
     const top = ground + h;
     const narrow = topAt < Infinity;
+    // below which it stays, its footing
+    let kept = footAt;
     if (faction === 'dieux') {
       split(footAt, ground + h * 0.78, 1, 12, COLUMN);
       split(ground + h * 0.78, top, 1, 8, LINTEL);
@@ -2939,7 +2943,9 @@ export class EntityRenderer {
       split(footAt, topAt, 2, 6, BODY);
       split(topAt, top, 1, 1, DOME);
     } else if (faction === 'isdaris' && narrow) {
-      split(footAt, topAt, 1, 4, BODY);
+      // its socle blown up with it, no footing left (the user 18/12: « faire exploser également le socle »)
+      split(ground - 1, topAt, 2, 4, BODY);
+      kept = -Infinity;
       split(topAt, top, 6, 1, SPIRE);
     } else split(footAt, top, 3, 4, BODY);
     bands[bands.length - 1].to = Infinity;
@@ -2954,7 +2960,7 @@ export class EntityRenderer {
     });
     const N = roleOf.length;
     const cellOf = (x: number, y: number, z: number) => {
-      if (y < footAt) return 0;
+      if (y < kept) return 0;
       const b = bands.findIndex((B) => y < B.to);
       const n = bands[b].n;
       const a = (((Math.atan2(z - cz0, x - cx0) - sideOf(b)) % 6.2832) + 6.2832) % 6.2832;
@@ -3068,7 +3074,9 @@ export class EntityRenderer {
         // blown to dust in the blast; a slice of the spire crumbled on reaching the foot
         burst: fate === VAPOUR ? delay + 0.12 + 0.25 * Math.random() : fate === PANCAKE ? delay + Math.sqrt((2 * Math.max(0, bound.min.y - footAt)) / RUIN_CRUSH) : 99,
         // how long it lies there once down: a Humains building's crumbling away at once, its dome to the last
-        lie: role === DOME ? -1 : fate === FAR ? -1 : crumbly ? 0.15 + 0.35 * Math.random() : 0.7 + 1.6 * Math.random(),
+        // the dome's globe gone soon (the user 18/12: « faire disparaître le globe tôt »), and what was thrown far (« faire
+        // disparaître les gros bouts qui vont loin plus vite »)
+        lie: role === DOME ? 0.7 + 0.4 * Math.random() : fate === FAR ? 0.4 + 0.4 * Math.random() : crumbly ? 0.15 + 0.35 * Math.random() : 0.7 + 1.6 * Math.random(),
         // the dust it goes in: none at the very end of a Humains building (« pas besoin d'un nuage à la fin lors de la
         // disparition des derniers restes »)
         dust: crumbly ? (c && role !== DOME ? 0.35 : 0) : 0.5,
@@ -3094,7 +3102,8 @@ export class EntityRenderer {
       // mais pas tous en même temps, avant que les fumées ne se dissipent »): never shrunk nor sunk into the ground
       if (t >= p.gone) {
         o.visible = false;
-        if (p.dust) CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * p.dust });
+        // no dust at the very end (the user 18/12: « pas de petit nuage gris final »)
+        if (p.dust && t < 3) CRASHES.push({ at: o.position.clone().setY(heightAt(this.map, o.position.x, o.position.z)), size: r.size * p.dust });
         continue;
       }
       const s = t - p.delay;
