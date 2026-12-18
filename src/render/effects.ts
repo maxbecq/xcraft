@@ -237,6 +237,14 @@ const REPAIR_HOLD = 1.15;
 const SLIT_TINT = [0x1a5cff, 0x5a9cff, 0xd0e4ff];
 const UP = new Vector3(0, 1, 0);
 /** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
+/** Osiris's fluorescent green (his blow's beam, his Aura putride's cloud). */
+const OSIRIS_GLOW = 0x9affc8;
+/**
+ * The heads of Osiris's crook and flail, crossed in both fists: their highest points in front (tools/meshy/osirismains.py
+ * picks them out), (0.185, 1.387, 0.162) and (-0.18, 1.342, 0.129) m, in the frame compress.sh's quantisation leaves his
+ * skin in (public/models/osiris-meshy.glb: x / 0.95, (y - 0.95) / 0.95, z / 0.95).
+ */
+const OSIRIS_HEADS: [number, number, number][] = [[0.1947, 0.46, 0.1705], [-0.1895, 0.4126, 0.1358]];
 const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
 /** Athéna's cyan, and when her spear's point strikes the ground after her hit lands (s): STRIKES.athena's sweep × hold
  * (render/units.ts). */
@@ -605,6 +613,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
   bone: (id: number, name: string) => Vector3 | undefined = () => undefined;
+  /** Where a point of a rigged model's skin is now (world): its `material` part's vertex nearest `near` (render/units.ts skinAt). */
+  skin: (id: number, material: string, near: [number, number, number]) => Vector3 | undefined = () => undefined;
   /** Z Réparateurs' beams held on what they mend, by "healer:mended": seconds left (each mend, once a second, renews it). */
   private readonly repairs = new Map<string, { from: number; to: number; left: number }>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
@@ -2666,6 +2676,10 @@ export class Effects {
     // (the view is orthographic: its projection gives the world size of a pixel, wherever).
     const px = this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0;
     const fly = Math.max(nuee ? 0.075 : 0.06, 4 * px);
+    // Osiris's own cloud (the user 16/12: « Le sombre associé au nuage qui l'accompagne doit être atténué. Le nuage doit
+    // être un peu fluorescent »): his flies his green, one in four paler, his murk a faint green one; the Immortel's and
+    // the Nuée's stay black.
+    const osiris = !nuee && e.type === 'osiris';
     for (let i = 0; i < n; i++) {
       // Its dashes last 0.08 to 0.35 s, each its own, the clock of each fly offset.
       const u = t * (3 + 9 * hash(i, 0, 7)) + hash(i, 0, 8) * 10;
@@ -2676,14 +2690,14 @@ export class Effects {
       const [x0, y0, z0] = spot(i, k);
       const [x1, y1, z1] = spot(i, k + 1);
       this.flyAt.set(x0 + (x1 - x0) * ease, y0 + (y1 - y0) * ease, z0 + (z1 - z0) * ease);
-      this.flyParts.spawn(MAX_FLIES, this.tex.smoke, 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
+      this.flyParts.spawn(MAX_FLIES, this.tex.smoke, osiris ? (i % 4 ? 0x2a8a5c : OSIRIS_GLOW) : 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
     }
     // The murk: soft dark puffs up the body, drifting slowly round it.
     const puffs = nuee ? 0 : Math.round((e.type === 'osiris' ? 9 : 6) * q); // (the Nuée's fog is out over its zone)
     for (let i = 0; i < puffs; i++) {
       const a = (i / puffs) * 6.2832 + t * 0.3 * (i % 2 ? 1 : -1) + seed;
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
-      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6 * k, dt, false);
+      this.hold(this.tex.smoke, osiris ? 0x1e4a34 : 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, (osiris ? 0.25 : 0.6) * k, dt, false);
     }
     this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.45 : 0.3) * k, dt, false);
     // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
@@ -3198,6 +3212,8 @@ export class Effects {
       } else if (type === 'elembase' || type === 'elemterre') {
         // Their own puff of mist, their dust and rock chips (shot, at arm's length): never reached past here before.
         return false;
+      } else if (type === 'osiris') {
+        this.osirisJet(e.id, from0, to);
       } else if (GOD_BLOWS.has(type)) {
         this.matterBlow(type, from0, to, e.id);
       } else {
@@ -3553,6 +3569,53 @@ export class Effects {
    * The ground's part comes as the hammer's head meets it (thorImpact).
    */
   /**
+   * Osiris's blow (the user 16/12: « une animation, comme un jet de fumée [très] concentré venant des accessoires et se
+   * dirigeant vers la cible »; on v3: « Il faut que le jet de vapeur ressemble davantage au laser lourd qu'on a pas
+   * retenu pour les Z »; on v4: « C'était la piste à Thresh réservée exclue »; on v6: « le jet doit venir des deux
+   * accessoires. L'animation d'impact doit être une explosion comme sur la référence de Thresh et pas un simple cercle
+   * au sol »): the Laser lourd's track A « Faisceau Thresh », kept aside 13/12 for a future spell, this one. Two
+   * streams of painted mist drawn out to a point, one from the head of his crook, one from his flail's, streaming fast
+   * to his foe, a white-hot heart in each and a haze round it (the way Frigg's Soumission is drawn, godfx Tethers), in
+   * his green, following his fists as he thrusts them (his clip's blow, render/units.ts CLIP_IMPACT). Where they meet
+   * his foe it blows up: a shock ring opening over the ground, a dark green blast of smoke thrown out round him, a
+   * crescent of light running round his body, sand and green crackles flung off; under him the ring of Thresh's
+   * reference, its rim thin and sharp, its inside darkened, bands of light turning in it. No balls of light.
+   */
+  private osirisJet(id: number, from0: Vector3, to: Vector3): void {
+    const HOLD = 0.45; // (s) how long it holds, then it fades out within a tenth of a second
+    const STEP = 1 / 90; // (s) asked for each frame while it holds (Tethers.put)
+    for (let t = 0; t < HOLD; t += STEP)
+      this.later.push({
+        t,
+        fn: () => {
+          for (const [k, near] of OSIRIS_HEADS.entries())
+            this.tethers.put(`osiris${id}_${k}`, this.skin(id, 'osiris_accessoires', near) ?? from0, to, OSIRIS_GLOW, 0.9, 1, true, 0.08);
+        },
+      });
+    const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06);
+    this.later.push({
+      t: 0.18,
+      fn: () => {
+        this.groundFx.burst('ering', ground, 4.6, OSIRIS_GLOW, 0.45, 0.85);
+        this.groundFx.burst('bind', ground, 3.2, OSIRIS_GLOW, HOLD + 0.5, 0.95);
+        this.groundFx.burst('crescent', to.clone().setY(ground.y + 0.7), 1.9, 0xc8ffe0, 0.55, 1);
+        this.matterBlow('osiris', from0, to);
+        // the blast: dark green smoke thrown out low all round, a little rising off the middle (plain blending, matter)
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          this.spawn(this.tex.smoke, i % 3 ? 0x1e4a34 : 0x2a8a5c, ground.clone().addScaledVector(out, 0.3).setY(ground.y + 0.25), out.multiplyScalar(3.2 + Math.random() * 1.4).setY(0.4 + Math.random() * 0.5), 0.6 + Math.random() * 0.2, 0.5, 2, 0.85, 0, false);
+        }
+        for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x1e4a34, to.clone().add(rnd(0.3)), rnd(0.8).setY(1.6 + Math.random() * 1.2), 0.7 + Math.random() * 0.3, 0.5, 1.6, 0.6, 0, false);
+        for (let i = 0; i < 6; i++) {
+          const a = Math.random() * Math.PI * 2;
+          this.bolt(to, to.clone().add(new Vector3(Math.cos(a), 0.2 + Math.random() * 0.9, Math.sin(a)).multiplyScalar(0.5 + Math.random() * 0.4)), OSIRIS_GLOW, 0.04, 0.18 + Math.random() * 0.08, 0.08);
+        }
+      },
+    });
+  }
+
+  /**
    * Proposal stage (07/12, « attaques manquantes »): a blow that had only the generic flash and sparks (a Dieux
    * fighter's gold ones, a Human's white ones), or a round landing with nothing of its own, each in its own matter: real grains thrown and falling (smoke sprites, not additive), sparks as
    * short streaks dropping under their weight, dust low along the ground. `from`: the striker, `to`: where it lands.
@@ -3625,9 +3688,9 @@ export class Effects {
         return;
       }
       case 'osiris': {
-        // His flail brought down from above: sand burst up from where it falls, a few green-gold glints in it.
-        sparks(0x8affb0, 5, new Vector3(0, 1, 0), 0.9);
-        grains(0xd8c08a, 14, 2.6);
+        // Where his rays blow up on his foe (osirisJet): sand burst up and out, green sparks flung all round.
+        sparks(0x8affb0, 12, new Vector3(0, 0.6, 0), 1.6);
+        grains(0xd8c08a, 22, 3.2);
         dust(0xc8a870, 10, 1.6);
         return;
       }

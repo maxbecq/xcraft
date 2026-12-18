@@ -265,13 +265,16 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * 09/12: « ralentir son animation de marche »). Odin E2's covers 2.62 (two steps of 0.72 at 1.9 high, his spear's 2.2
  * drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). The Créature bounds
  * (tools/meshy/quadruped.py walk): one long leap a cycle, at a slower beat than the 1.1 of the walkers (the user 09/12).
- * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v2's 2.77
- * (two steps of 0.80, drawn 3.29; tools/meshy/osirisrigpack.py).
+ * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v10's 3.6
+ * at his drawn 3.29 × UNIT_SCALE, found on the bench (a fixed close shot of his feet in profile, the planted heel's
+ * place frame by frame at 4.72, 4.2, 3.6 and 3.4: forward 3 px a frame at 4.2, back 1.2 at 3.4, within a pixel at
+ * 3.6; the user 16/12 on 4.72: « Les pieds glissent légèrement : accélérer légèrement l'animation »); at 2.89 they
+ * slid far.
  * The Assassin and the Druide walk on their rigs' own Meshy walk, not a run (the user 15/12: « ils ont une animation de
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
  * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 2.77, assassin: 1.42, druide: 1.48 };
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
@@ -706,6 +709,32 @@ export class EntityRenderer {
     if (!b) return undefined;
     v!.root.updateWorldMatrix(true, true);
     return b.getWorldPosition(new Vector3());
+  }
+
+  /**
+   * Where a point of a rigged unit's skin is as posed now (world): the vertex of its `material` part nearest `near` (the
+   * part's own position values, found once), skinned as the GPU skins it: the heads of Osiris's crook and flail, crossed
+   * in both fists. None if not drawn or no such part.
+   */
+  skinAt(id: number, material: string, near: [number, number, number]): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v?.root.visible) return undefined;
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (o.material as Material).name === material && (skin = o)));
+    if (!skin) return undefined;
+    const found = (skin.userData.nearest ??= new Map<string, number>()) as Map<string, number>;
+    let i = found.get(near.join());
+    if (i === undefined) {
+      const pos = skin.geometry.attributes.position;
+      let best = Infinity;
+      for (let k = 0; k < pos.count; k++) {
+        const d = (pos.getX(k) - near[0]) ** 2 + (pos.getY(k) - near[1]) ** 2 + (pos.getZ(k) - near[2]) ** 2;
+        if (d < best) (best = d), (i = k);
+      }
+      found.set(near.join(), i!);
+    }
+    v.root.updateWorldMatrix(true, true);
+    return skin.localToWorld(skin.getVertexPosition(i!, new Vector3()));
   }
 
   /**
@@ -6137,7 +6166,6 @@ const CROWN_M = new Matrix4();
  * scale into it. */
 const EYES: Record<string, { at: [number, number, number][]; color: number }> = {
   seth: { at: [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]], color: 0x3ff0ff },
-  osiris: { at: [[4.45, 14.06, 12.32], [-3.67, 13.49, 13.04]], color: 0x5affd8 },
 };
 /**
  * A halo on each of a rigged god's eyes, their own colour, breathing a little (the user 09/12, Seth: « un effet de halo
@@ -6846,15 +6874,14 @@ const STRIKES: Record<string, Strike> = {
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
 // the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point;
-// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
-// (frame 33 of 84, tools/meshy/osirisrigpack.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.39 };
+// Seth's fork at its farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's crossed fists thrust
+// home at his foe (frame 65 of 72, tools/meshy/osirisattaque.py; the user 16/12: « Maintenant un geste d'attaque. »)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, seth: 0.39, osiris: 0.9 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
-// Osiris's the same (the user 09/12: « marche plus lente »), his feet slipping a quarter of the ground covered
 // The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)
 // The Druide's a touch slower on top of its stride (the user 15/12: « ralentir encore très légèrement la marche du druide »)
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8, osiris: 0.75, archer: 0.9, druide: 0.9 };
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, archer: 0.9, druide: 0.9 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
