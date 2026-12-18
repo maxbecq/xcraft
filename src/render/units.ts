@@ -3017,7 +3017,8 @@ export class EntityRenderer {
       return k.isEmpty() ? 0 : k.getSize(new Vector3()).length();
     });
     const loose = roleOf.map((q, c) => (c && q === BODY && extent[c] > 0 ? c : 0)).filter((c) => c).sort((a, b) => extent[a] - extent[b]);
-    const big = new Set(near || atOnce ? [] : loose.slice(Math.ceil(loose.length / 2)));
+    // (the Isdaris ones too, but for the obelisk already settled)
+    const big = new Set(near || (atOnce && SETTLED_RUINS.has(v.type)) ? [] : loose.slice(Math.ceil(loose.length / 2)));
     const fates = new Map<number, Fate>();
     loose.forEach((c, i) => fates.set(c, atOnce ? (Math.random() < 0.25 ? VAPOUR : DROP) : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
     // the small obelisks' turns aside and starts, one each, shuffled
