@@ -900,7 +900,8 @@ export class EntityRenderer {
     if (turret && Array.isArray(turret.userData.tip)) return turret.localToWorld(new Vector3().fromArray(turret.userData.tip as number[]));
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
     const tip = v && STAFF_TIPS[v.type];
-    if (tip) return v.model.localToWorld(new Vector3(...tip));
+    // its head where the strike last followed it (rigStrike: Hadès's bident, which moves as he thrusts it), else at rest
+    if (tip) return (v.model.userData.tip as Vector3 | undefined)?.clone() ?? v.model.localToWorld(new Vector3(...tip));
     // The Ankylosaure's catapult: its cup (tools/meshy/ankylocatapulte.py).
     const cup = v?.model.getObjectByName('catapulte_cuiller');
     if (cup) return cup.getWorldPosition(new Vector3());
@@ -4901,7 +4902,8 @@ export class EntityRenderer {
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
     ud.striking = k !== 0;
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip, s.onHaft ? r.haft : undefined);
+    const tipBone = s.tipOnHaft ? (r.haft ?? r.arms[s.arms[0]]) : r.arms[s.arms[0]];
+    if (s.tip) this.followTip(v, tipBone, s.tip, s.onHaft ? r.haft : undefined);
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
@@ -4927,7 +4929,7 @@ export class EntityRenderer {
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
-    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip, s.onHaft ? r.haft : undefined);
+    if (s.tip) this.followTip(v, tipBone, s.tip, s.onHaft ? r.haft : undefined);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
   }
@@ -5898,7 +5900,8 @@ const EXT_LOOKS: Record<string, [number, number]> = {
 };
 
 /** Staff heads in a static model's own frame: Hadès's, his Rayon de mort leaves it (the user's ask, 2026-12-02). */
-const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [1.12, 5.3, 0.43] };
+// Hadès's bident: its two prongs' top, in his model's frame (v16, on the common fist's grip).
+const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.651, 3.073, 0.828] };
 
 /**
  * The Minotaure Roi's diadem (the user's ask, 2026-12-02: a diadem in the Minotaure's colours): a bronze-gold circlet
@@ -6743,7 +6746,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; onHaft?: boolean; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; onHaft?: boolean; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; tipOnHaft?: boolean }
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
@@ -6766,6 +6769,13 @@ const STRIKES: Record<string, Strike> = {
   // sommet du bâton »; `tip`, the crystal's middle, if that fails), the chest upright, barely leaning or turning (her
   // walk's calm).
   frigg: { arms: [1], up: -1.2, down: -0.55, lean: 0.12, twist: 0.2, sweep: 0.3, aim: 0.45, tip: [-0.437, 3.389, 0.208], onHaft: true },
+  // Hadès of 16/12 (the user on v7: « le rayon doit partir du haut du trident au moment où il le tape sur le sol »): the
+  // bident lifted before him as he holds it, then struck down on its foot (on the ground at rest: down 0), the shot
+  // on the stroke (`release`: brought down over the wind-up's last 35 %, seen all the way); his bolt leaves its prongs
+  // (`tip`, followed on the haft the bident is bound to: tipOnHaft). The chest upright, a little into the stroke.
+  // Then (16/12 on v8: « Le coup sur le sol doit être plus énergique ») lifted higher, struck down faster (the last
+  // 22 %), the chest thrown into it.
+  hades: { arms: [1], up: -0.8, down: 0, lean: 0.25, twist: 0.25, aim: 0, release: 0.22, tip: [-0.651, 3.073, 0.828], tipOnHaft: true },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },

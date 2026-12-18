@@ -112,7 +112,19 @@ export interface RigSpec {
    * heel and toe: the sole's back and front (model z), on the ground. Hadès, the user 16/12: « il dépose le pied à plat
    * sur le sol, ce qui n'est pas très réaliste pour une marche ».
    */
-  foot?: { ankle: [number, number]; heel: number; toe: number };
+  foot?: { ankle: [number, number]; heel: number; toe: number; strike?: number; push?: number };
+  /** Walking, the chest and hips without their roll and turn from step to step (Hadès, the user 16/12: « Pas de
+   * balancement du torse »). */
+  steady?: boolean;
+  /** Walking, the cape below its middle joint held back off the legs this much more (rad, flutter), its top still
+   * hanging from the shoulders: the back foot went through it
+   * (Hadès, the user 16/12: « les pied transpercent la cape par l'arrière »). */
+  capeOff?: number;
+  /** Walking, the cape's sway runs down it as a slow wave, wider towards the hem, each joint eased more softly: the cape
+   * flows rather than flaps (Hadès, the user 16/12: « fluidifier le mouvement de la cape dans la marche »). */
+  capeFlow?: boolean;
+  /** The head (`head`'s bone) held raised this much (rad) (Hadès, the user 16/12: « Relever légèrement la tête »). */
+  headUp?: number;
   /** The arms are props of their own (tools/meshy/armsplit.py): none of the body goes with them, or its flank, where
    * the arm was cut off, stretched after the swinging arm (the Immortel, 04/12). */
   bare?: boolean;
@@ -196,6 +208,9 @@ export interface RigSpec {
   swingBack?: number;
   /** With `elbowSwing`, the props arm's forearm (`grasp`) bends with it too, the held prop with it (Odin, 15/12). */
   flexGrasp?: boolean;
+  /** With `elbowSwing`, the props arm's elbow bends this share of the free forearm's bend (default 0.5): Hadès's free
+   * elbow bent more than his bident's (16/12). */
+  heldFlex?: number;
   /**
    * The sole's heel and toe (model z, rest pose), for a run (`stance`): the hips set so the shoe's lowest point, heel as
    * it lands and toe as it pushes off, is on the ground, the same plane as the sole flat; no hop between steps (the Nain,
@@ -314,7 +329,46 @@ export const RIGS: Record<string, RigSpec> = {
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
   athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
-  hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
+  // Hadès v16 of 15/12 (the user: « Validé »; xcraft-revues/dieux/hades/3d-1512, tools/meshy/hades*.py), 2.95 to the
+  // hood: shoulders at 2.2, arms beyond |x| 0.42 (marked `_arm`, forearms and fists `_fore`); his bident a part of its
+  // own, whole on arm 1 (his right hand, -x), through the gods' common fist at (-0.593, 1.811, 0.51), the forearm
+  // forward from the elbow at (-0.571, 1.848, 0.131); the left arm hanging free, bent at its elbow (0.621, 1.742,
+  // -0.093). Knees at 0.8 under the robe, the robe on its skirt bones, his cloth cape on its chain (flutter).
+  // His walk is Thor's (the user 15/12, on Hadès's own walk: « Reprendre la marche de Thor. »): Thor's walk settings,
+  // copied (blend, swing, the arms' and elbows' swing, the free arm let down and its forearm, pivot, the grounded and
+  // planted stride, heavy), on Hadès's own measures (hips, knees, shoulders, grip, elbows, hands). Then (the user 16/12:
+  // « Diminuer la foulée, ne pas se pencher en avant. ») a shorter step (reach 0.5, Thor's 0.6) and the chest upright; then (« réduire le balancement des épaules ») half
+  // Thor's turn on the planted foot (pivot 0.06), the chest turning with it. Then (« il dépose le pied à plat ») a
+  // foot that rolls, heel to toes (RigSpec.foot: his boot's ankle, heel and toe). Then (16/12: « Pas de balancement du
+  // torse. Le pied doit attaquer la marche par le talon. », « les pied transpercent la cape par l'arrière ») no turn on
+  // the planted foot (pivot) nor roll (steady), the toes well up as the heel lands (strike 0.5) and less heel lifted
+  // behind (push 0.3), the cape held back off the heels (capeOff). Then (16/12: « Eviter le petit tremblement à chaque
+  // pas. Relever légèrement la tête. », « fluidifier le mouvement de la cape ») the hips' height eased (settle: the
+  // ankle's rise at each heel strike jolted them), the hood raised on a bone of its own (head, headUp), the cape flowing.
+  // Then (16/12, a try, v7 c81bc76f kept as the fallback: « je tenterais bien de reprendre celle d'Osiris ») Osiris's walk as
+  // Apollon B took it (gait: OSIRIS_GAIT, his ankles' path and his hips' rise), the foot still rolling heel to toes.
+  // Then (16/12 on v8: « faire bouger également l'épaule gauche pour donner de la mobilité à la partie haute du bras »)
+  // his free left arm swung more from the shoulder (freeSwing 1.4, was Thor's 0.8).
+  // Then (16/12 on v9: « Réduire le mouvement de l'avant bras en marche. Rapprocher le bras gauche du corps. ») the
+  // forearms bent less at each step (elbowSwing 0.15, was 0.4) and the left arm let down closer (armsDown 0.3, was 0.22),
+  // swung back half as far (swingBack 0.5): closer, its fingers went through the cape's edge behind.
+  // Then (16/12 on v10: « Encore moins de mouvement de l'avant bras ») elbowSwing 0.05.
+  // Then (16/12 on v11: « Il doit y avoir un peu de jeu au niveau du coude, de manière à ce que le bras ne donne pas
+  // l'impression d'être un long bâton ») the forearm left a little bent (foreRest 0.2, was 0.4) and elbowSwing 0.08.
+  // Then (16/12 on v12: « Le coude gauche doit légèrement se plier pendant la marche ») elbowSwing 0.2, the bend seen with the step.
+  // Then (16/12 on v13: « Il faut que l'angle du coude change davantage, là ça c'est imperceptible ») elbowSwing 0.6, the
+  // bident's elbow kept as in v13 (heldFlex 0.17: 0.6 × 0.17 ≈ 0.2 × 0.5).
+  // Then (16/12 on v14: « Il faut maintenant réduire le mouvement de l'avant bras ») elbowSwing 0.4, between v13's
+  // unseen 0.2 and v14's 0.6, the bident's elbow still as in v13 (heldFlex 0.25: 0.4 × 0.25 = 0.2 × 0.5).
+  // Then (16/12 on v15: « Quand le pied gauche avance, il faut que le coude aille légère vers l'arrière par rapport à
+  // l'épaule ») the left arm swung back further, its elbow behind the shoulder (swingBack 0.9, was 0.5).
+  // Then (16/12 on v16: « Ok maintenant, réduire le mouvement de l'avant bras de Hades ») elbowSwing 0.28, the bident's
+  // elbow still as in v13 (heldFlex 0.36: 0.28 × 0.36 ≈ 0.2 × 0.5).
+  hades: { kind: 'walk', hip: 1.35, blend: 0.25, swing: 0.3, arms: [0.42, 2.2], armSwing: 0.4, freeSwing: 1.4, props: { bident: 1 }, grip: [-0.593, 1.811, 0.51], grasp: [-0.571, 1.848, 0.131], grounded: true, plant: true, reach: 0.5, knee: 0.8, upright: true,
+    foot: { ankle: [0.15, -0.07], heel: -0.3, toe: 0.22, strike: 0.5, push: 0.3 }, steady: true, capeOff: 0.3,
+    settle: 10, head: [2.5, -0.06, 0.22], headUp: 0.12, capeFlow: true,
+    hands: [[1, -0.593, 1.811, 0.51, 0.16]], elbowSwing: 0.28, heldFlex: 0.36, armsDown: 0.3, swingBack: 0.9, foreRest: 0.2,
+    fore: { arm: 0, elbow: [0.621, 1.742, -0.093], hand: [0.839, 1.334, -0.012] }, heavy: true, flutter: true, skirt: true, gait: OSIRIS_GAIT },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Frigg v14 of 16/12 (the user: « OK pour Frigg »; xcraft-revues/dieux/frigg/3d-v14, tools/meshy/frigg-*.py, in game by
   // frigg-jeu.py at the old Frigg's size, 3.6 to the diadem's wings): shoulders at 2.88, arms beyond |x| 0.44; her staff
@@ -1253,7 +1307,8 @@ const X_AXIS = new Vector3(1, 0, 0);
  */
 /**
  * RigSpec.gait: the hips at the clip's height, each foot where the clip has it under the hips (leg 1 half a cycle
- * later), set by thigh and knee; eased in from standing straight with the walk's blend `k`.
+ * later), set by thigh and knee; eased in from standing straight with the walk's blend `k`. With RigSpec.foot, each
+ * foot pitched by where it is: toes up ahead, heel up behind.
  */
 function gaitLegs(r: Rig, ph: number, k: number, breathe: number): void {
   const { spec: s, hips } = r;
@@ -1279,23 +1334,25 @@ function gaitLegs(r: Rig, ph: number, k: number, breathe: number): void {
     LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
     l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
     if (r.shins[i]) r.shins[i].rotation.x = knee;
+    if (!r.feet?.[i]) return;
+    FOOT_Q.copy(hips.quaternion).multiply(l.quaternion).multiply(r.shins[i].quaternion);
+    FOOT_V.set(0, 0, 1).applyQuaternion(FOOT_Q);
+    r.feet[i].rotation.x = footPitch(s, Math.atan2(d, v)) - Math.atan2(-FOOT_V.y, FOOT_V.z);
   });
 }
 
 /** The lower of a and b, rounded over a width w where they meet: never above either. */
 const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
 
-/** RigSpec.foot: the foot's pitch (rad, + toes down) at a leg's stride angle `a`: toes up as it lands (a > 0, ahead),
- * flat under the hips, heel up as it pushes off (a < 0, behind). */
 /** A robe on walking feet: its hem, below HEM_Y0 (fading out at HEM_Y1), averaged between the legs HEM_Z further forward. */
 const HEM_Y0 = 0.35;
 const HEM_Y1 = 0.7;
 const HEM_Z = 0.25;
-const FOOT_STRIKE = 0.3;
-const FOOT_PUSH = 0.45;
+/** RigSpec.foot: the foot's pitch (rad, + toes down) at a leg's stride angle `a`: toes up as it lands (a > 0, ahead),
+ * flat under the hips, heel up as it pushes off (a < 0, behind). */
 function footPitch(spec: RigSpec, a: number): number {
   const e = Math.max(-1, Math.min(1, a / (spec.reach ?? 0.45)));
-  return e > 0 ? -FOOT_STRIKE * smooth(0.35, 1, e) : FOOT_PUSH * smooth(0.35, 1, -e);
+  return e > 0 ? -(spec.foot!.strike ?? 0.3) * smooth(0.35, 1, e) : (spec.foot!.push ?? 0.45) * smooth(0.35, 1, -e);
 }
 /** How far the ankle rises for the foot at `pitch` to stand on its heel or toes, not sink into the ground. */
 function footRise(f: NonNullable<RigSpec['foot']>, pitch: number): number {
@@ -1377,6 +1434,7 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
 export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
   pose(r, x, z, dt, t, moving, turn, fighting);
   if (r.capes?.length) flutter(r, dt, t, fighting);
+  if (r.neck && r.spec.headUp) r.neck.rotation.x = -r.spec.headUp;
   // the robe's middle panels as the legs between them (RigSpec.skirt); units.ts hammer poses them as he kneels
   if (r.skirt?.length === 4) {
     const between = (r.legs[0].rotation.x + r.legs[1].rotation.x) / 2;
@@ -1398,14 +1456,15 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
     const g = r.spec.cloth ?? 1;
-    const step = Math.sin(r.phase * 2 - i * 0.9 * g) * (0.035 - i * 0.008) * k * g;
+    const flow = !!r.spec.capeFlow;
+    const step = flow ? Math.sin(r.phase * 2 - i * 1.3) * (0.02 + i * 0.015) * k : Math.sin(r.phase * 2 - i * 0.9 * g) * (0.035 - i * 0.008) * k * g;
     const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k) * g;
     const lift = [0.07, 0.04, -0.05][i] ?? 0;
     const fight = [0.12, -0.03, -0.05][i] ?? 0;
     // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
     const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
-    const want = (i ? 0 : 0.03) + lift * k + step + wave + fight * f + droop;
-    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4) / g);
+    const want = (i ? 0 : 0.03) + (i === 1 ? (r.spec.capeOff ?? 0) * k : 0) + lift * k + step + wave + fight * f + droop;
+    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (flow ? 2.6 - i * 0.6 : (5 - i * 1.4) / g));
     c.rotation.z = Math.sin(t * 0.9 - i * 0.8 * g + r.seed * 1.7) * (0.015 + 0.015 * k) * g;
   });
 }
@@ -1519,7 +1578,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     lift(hips, r.rest[0], bob + breathe * s.hip * 0.008 * (1 - k));
     // A sampled gait's chest sways a third as much (Apollon, the user 16/12: « Moins balancer le torse »), but turns with
     // the step near as much as before (then: « un peu trop raide. Un peu plus de rotation du torse »).
-    const rock = s.rock ?? 1;
+    const rock = s.steady ? 0 : (s.rock ?? 1); // steady: Hadès, no roll nor turn
     const calm = (s.gait ? 0.35 : 1) * rock;
     const turn = (s.gait ? 0.75 : 1) * rock;
     ease(hips, 'z', Math.sin(ph) * (heavy ? 0.07 : 0.04) * k * calm + bank * 0.3 * k);
@@ -1687,7 +1746,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       const bend = (i: number) => -s.elbowSwing! * (0.5 + 0.5 * (i ? 1 : -1) * -Math.sin(ph - 0.9)) * k;
       if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm) + (s.foreRest ?? 0), 0, 0);
       const held = Object.values(s.props ?? {})[0];
-      if (held !== undefined) r.elbowFlex = bend(held) * 0.5;
+      if (held !== undefined) r.elbowFlex = bend(held) * (s.heldFlex ?? 0.5);
       // A forearm of its own on the props arm and no hold of the view's to turn it (Odin): it bends there.
       if (r.grasp && held !== undefined && s.flexGrasp) r.grasp.rotation.set(r.elbowFlex!, 0, 0);
     }

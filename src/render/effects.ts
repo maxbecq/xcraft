@@ -3292,11 +3292,23 @@ export class Effects {
         });
         return true;
       }
-      case 'hades': // a bolt of darkness, smoke where it hits
-        this.streaks.spawn(0x9a4aff, from, to, flight, 0.08, 1.4, 0.2, 1);
-        this.hits.push({ at: to, color: 0x6a2ab8, left: flight });
+      case 'hades': {
+        // As his bident strikes the ground (render/units.ts STRIKES.hades; the user 16/12: « plus vivant et reprendre nos
+        // essais autour des sorts de Thresh »): Frigg's stream of glowing violet mist from its prongs to the foe, a
+        // moment, tapered to it; Thresh's ring on the ground where its foot strikes, a sharp rim and a dark turning heart.
+        this.tethers.put({}, from, to, 0x9a4aff, 1.0, 1, false, 0.4, 0.4);
+        const foot = from.clone().lerp(this.at(e.x, e.y, 0), 0.4);
+        this.groundFx.burst('bind', foot.setY(heightAt(this.map, foot.x, foot.z) + 0.04), 2.2, 0x9a4aff, 1.1);
+        // The blow felt (16/12 on v8: « plus énergique »): the ground cracked under the bident, dust thrown up around it.
+        this.groundFx.burst('crack', foot.clone().setY(foot.y + 0.01), 1.4, 0x6a2ab8, 0.7);
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          this.spawn(this.tex.smoke, 0x6a5a80, foot.clone().add(new Vector3(Math.cos(a) * 0.3, 0.15, Math.sin(a) * 0.3)), new Vector3(Math.cos(a) * 2.2, 0.9, Math.sin(a) * 2.2), 0.8, 0.5, 1.1, 0.85, 0, false);
+        }
+        this.hits.push({ at: to, color: 0x6a2ab8, left: 0.22 });
         for (let i = 0; i < 4; i++) this.spawn(this.tex.smoke, 0x1a1020, to.clone().add(rnd(0.2)), rnd(0.3).setY(0.5), 1.2, 0.3, 0.8, 0.7, 0, false);
         return true;
+      }
       case 'walkyrie': { // a spear, shaft and golden head, flying to the foe and planted in it a moment
         const sp = this.spear();
         sp.scale.setScalar(0.85); // the length of the one she held (the user, 04/12: her spear becomes the projectile)
