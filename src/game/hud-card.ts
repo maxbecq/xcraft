@@ -332,7 +332,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   const lackAt = (t: string, candidates = same) => {
     // Once for the side; building by building only when it needs an extension of this building type's own.
     const all = h.world.lacks(h.player, t, built(h));
-    const local = Object.keys((DEFS[t] as UnitDef | UpgradeDef).requires ?? {}).some((r) => candidates.some((o) => (DEFS[r] as UpgradeDef).host === o.type));
+    const local = Object.keys((DEFS[t] as UnitDef | UpgradeDef).requires ?? {}).some((r) => candidates.some((o) => (DEFS[r] as UpgradeDef).host === o.type || !!(o.def as BuildingDef).moduleOf));
     if (all || !local) return all;
     const why = candidates.map((o) => h.world.lacks(h.player, t, built(h), o));
     return why.includes('') ? '' : why[0];
@@ -488,12 +488,13 @@ export function materialiseRest(_w: World, _player: number, type: string): numbe
   return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }
 
-/** The buildings whose card folds its units and research into sub-menus (Portail: équilibreur 01/12). */
-const FOLDED = new Set(['nanoassembleur', 'portail']);
+/** The buildings whose card folds its units and research into sub-menus. Not the Portail any more (point 321: « on peut
+ * donc enlever l'onglet =unités= et l'onglet =recherches= », its research in its Laboratoire). */
+const FOLDED = new Set(['nanoassembleur']);
 
 
 /**
- * The Psycho-assembleur's card (équilibreur 24/11: too many buttons), the Portail's too (01/12): its units under
+ * The Psycho-assembleur's card (équilibreur 24/11: too many buttons): its units under
  * « Unités », its research (not its extensions) under « Recherches », each a sub-menu with a way back; the rest as it was.
  */
 function folded(h: Hud, b: Entity, list: Button[]): Button[] {

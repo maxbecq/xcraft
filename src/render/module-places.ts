@@ -9,7 +9,7 @@ import { type BuildingDef, DEFS, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
-import { gridLine, gridMarble, moduleLink, moduleSeat, templates } from './models';
+import { gridLine, gridMarble, moduleLink, moduleSeat, PLATE_TOP, templates } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -153,7 +153,7 @@ export class ModulePlaces {
         g.position.set(x, heightAt(this.map, x, z), z);
         const seat = new Group();
         seat.applyMatrix4(moduleSeat(type));
-        seat.position.y = 0; // on the ground, whatever the model's own lift
+        seat.position.y = b.type === 'portail' ? PLATE_TOP : 0; // on the ground (on the Portail's plinth), whatever the model's own lift
         seat.add(mark(size * 0.9, ext));
         g.add(seat);
         // Linked to the building from the start, as the module will be, by the module's own link (the user 15/12:

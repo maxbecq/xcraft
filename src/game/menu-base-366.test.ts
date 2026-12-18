@@ -13,7 +13,8 @@ describe('a building picked again opens on its base menu (point 366)', () => {
   it('drops the sub-menu, the socle weapons and the build list; keeps a worker’s tree', () => {
     const w = createMatch(['isdaris', 'humains']);
     w.players[0].minerals = w.players[0].energy = 9000;
-    const gate = w.spawn('portail', 0, 40 * FP, 40 * FP);
+    // The Psycho-assembleur folds its units (the Portail no more, point 321).
+    const gate = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
     let sel: Entity[] = [gate];
     const h = Object.assign(Object.create(Hud.prototype), {
       world: w, player: 0, input: { own: () => sel }, activeType: null, buildMenu: false, placing: null, targeting: false,

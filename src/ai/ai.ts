@@ -1281,7 +1281,8 @@ export class AI {
       const shield = (DEFS[type] as BuildingDef).bunker && ramp ? this.behind(ramp, buildings, home) : undefined;
       const sheltered = shield && this.spot(type, home, shield, true);
       const close = sheltered && dist((sheltered[0] + def.size / 2) * FP, (sheltered[1] + def.size / 2) * FP, ramp!.x, ramp!.y) <= 10 * FP ? sheltered : null;
-      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, (DEFS[type] as BuildingDef).bunker ? this.rallyPoint(home) : undefined);
+      // The main base full (the Portails' module places, point 321, kept a third of it), round another base of ours.
+      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, (DEFS[type] as BuildingDef).bunker ? this.rallyPoint(home) : undefined) || (MODULES[type] && !guards ? this.aside(type, home, buildings) : null);
       // Isdaris (fiche 2010, mod): an Obélisque at rest materialises it, on a spot its side sees; the robots only beam
       // down Obélisques and Récepteurs, for a third more, where no Obélisque can.
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
@@ -3847,6 +3848,16 @@ export class AI {
 
   /** Where to put a building: a free well for a mine, else a spot spiralling out from the council (or from `near`), away from minerals. */
   /** `plateau`: round `near`, on the base's own plateau only. */
+  /** A spot round one of our other finished bases (its own plateau), for a building the main base has no room left for. */
+  private aside(type: string, home: Entity, buildings: Entity[]): [number, number] | null {
+    for (const b of buildings) {
+      if (b === home || b.buildLeft > 0 || !this.isBase(b)) continue;
+      const at = this.spot(type, b);
+      if (at) return at;
+    }
+    return null;
+  }
+
   private spot(type: string, home: Entity, near?: { x: number; y: number }, plateau = false): [number, number] | null {
     const w = this.world;
     const def = DEFS[type] as BuildingDef;

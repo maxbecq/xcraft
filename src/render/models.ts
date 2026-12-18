@@ -13,7 +13,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, GRID_HOSTS, isGod, LOOKS, MODULES } from '../data';
+import { type BuildingDef, DEFS, GRID_HOSTS, isGod, LOOK_SCALE, LOOKS, MODULES } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { isLite } from './textures';
@@ -359,7 +359,7 @@ const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', pr
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
 export const hasModel = (type: string): boolean => templates.has(type) || rigged.has(type);
-const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
+const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'modassembleur', 'modbalise', 'modtotem', 'modminiportail', 'modcuvegenetique', 'modlaboratoire', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
   // the Minotaure Roi « couronne labyrinthe » (board C, the user 07/12): Meshy 7.1 from its face, side and back views
@@ -2632,6 +2632,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
+          if (type === 'portail') sinkPlate(gltf.scene);
           if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
@@ -3528,6 +3529,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if ((DEFS[type] as BuildingDef | undefined)?.moduleOf) gridSeat(g, type);
+  if (type === 'portail') g.add(portailPlinth());
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
   if (type === 'thor') hammerAura(g);
   return g;
@@ -3903,6 +3905,94 @@ function placeholder(type: string, team: Material): Group {
 const SOCLE = new Map<string, number>();
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
+/**
+ * Proposal (the user 15/12: « plus de continuité entre les socles et celui du bâtiment principal […] reprendre sur le
+ * bâtiment principal le principe des bordures cyan avec halo »): a marble plinth over its tiles, as high as its modules'
+ * platforms, edged in cyan with a glow as their socles are; theirs lie on it.
+ */
+function portailPlinth(): Group {
+  const g = new Group();
+  g.name = 'portail_plinth';
+  // As far back as its body and its modules (PORTAIL_BACK); the model's own base plate before it sunk (sinkPlate).
+  // Its east and west sides meet the platforms (gridSeat), edge to edge: no line there, the cyan only round the whole.
+  // Its front at its socle's, its ramp off it (the user 15/12: « La rampe elle doit être hors dalle »), as its modules' platforms.
+  const [x, z0, z1] = [PORTAIL_PLINTH, PORTAIL_BACK - PORTAIL_PLATE, PORTAIL_BACK + PORTAIL_PLATE];
+  gridPlate(g, -x, x, z0, z1, [[-x, z0, x, z0], [-x, z1, x, z1]]);
+  // In tiles, as its modules' platforms: out of the Portail's drawn scale (LOOK_SCALE) it sits in.
+  g.scale.setScalar(1 / (LOOK_SCALE.portail ?? 1));
+  return g;
+}
+/** A Portail's plinth's half width (tiles), and its platforms' half width round a module's middle (gridSeat). */
+const PORTAIL_PLINTH = 1.5;
+const PORTAIL_PLATE = 1.05;
+/**
+ * The Portail's model's own base plate before its socle, under its ramp (0.1 high, out to its ramp's foot): its plinth
+ * (portailPlinth) stops at the socle, and the plate showed past it with its own cyan line. Its front corners (wide of
+ * the ramp) pulled back under the plinth, the ramp's foot set down on the ground it then stands on. In the model's
+ * units (measured on portail-meshy.glb), kept within its quantised range: nothing below its lowest point.
+ */
+function sinkPlate(scene: Object3D): void {
+  const [PLATE_UNDER, SOCLE_FRONT, RAMP_HALF] = [0.1, 0.45, 0.8];
+  scene.updateMatrixWorld(true);
+  const v = new Vector3();
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const pos = o.geometry.getAttribute('position');
+    const inv = o.matrixWorld.clone().invert();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (v.y >= PLATE_UNDER || v.z <= SOCLE_FRONT) continue;
+      if (Math.abs(v.x) > RAMP_HALF) v.z = SOCLE_FRONT;
+      else v.y = 0;
+      v.applyMatrix4(inv);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true;
+    o.geometry.computeBoundingBox();
+    o.geometry.computeBoundingSphere();
+  });
+}
+/** Over the Portail's model's own base plate (0.1 of its 3.2, drawn at 1.18). */
+export const PLATE_TOP = 0.13;
+/** A marble plate from x0 to x1, z0 to z1, PLATE_TOP high, a cyan line along each of `edges` (x, z to x, z). */
+function gridPlate(parent: Object3D, x0: number, x1: number, z0: number, z1: number, edges: [number, number, number, number][]): void {
+  const add = (o: Mesh, x: number, y: number, z: number) => {
+    o.position.set(x, y, z);
+    parent.add(o);
+    return o;
+  };
+  const slab = add(new Mesh(new BoxGeometry(x1 - x0, PLATE_TOP, z1 - z0), gridMarble), (x0 + x1) / 2, PLATE_TOP / 2, (z0 + z1) / 2);
+  slab.castShadow = slab.receiveShadow = true;
+  for (const [ax, az, bx, bz] of edges) {
+    const [lx, lz] = [Math.abs(bx - ax), Math.abs(bz - az)];
+    if (lx + lz < 1e-3) continue;
+    const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+    // Drawn just inside the plate's edge, so two plates meeting show one straight line.
+    const [ix, iz] = [lz > lx ? Math.sign((x0 + x1) / 2 - mx) * 0.03 : 0, lx >= lz ? Math.sign((z0 + z1) / 2 - mz) * 0.03 : 0];
+    add(new Mesh(new BoxGeometry(Math.max(lx, 0.06), 0.03, Math.max(lz, 0.06)), gridLine), mx + ix, PLATE_TOP, mz + iz);
+  }
+}
+/** How far (tiles) a Portail's modules are drawn in from their places towards it (gridSeat, portailPull), set on images. */
+const PORTAIL_SIDE_PULL = 0.4;
+/**
+ * A Portail's module's shift (x, z) from its tiles' middle, from the building's middle seen from it (`hx`, `hz`). A side's
+ * straight in and centred on the building's side (the user 15/12: the Cuves « à cheval sur 6 et 9, mais pas en 6 »: a
+ * 2-tile module on a 3-tile side lies half a tile off). The corner 3 in one column with the 6, half a tile in towards it.
+ * All of them PORTAIL_BACK to the north.
+ */
+function portailPull(hx: number, hz: number): [number, number] {
+  // The east column (3 and 6) further in, the Cuve's arch on the Portail's body (the user 15/12: « vraiment arc-boutant »).
+  const pull = hx < 0 ? PORTAIL_ARCH_PULL : PORTAIL_SIDE_PULL;
+  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) return [Math.sign(hx) * pull, Math.sign(hz) * 0.5 + PORTAIL_BACK];
+  return Math.abs(hx) > Math.abs(hz) ? [Math.sign(hx) * pull, hz + PORTAIL_BACK] : [hx, Math.sign(hz) * pull + PORTAIL_BACK];
+}
+/** Its arch's tip 0.74 tile from the Cuve's middle, the body's side 0.9 from the Portail's: measured on their models. */
+const PORTAIL_ARCH_PULL = 0.86;
+/** The Portail's body and socle stand back from its tiles, its ramp ahead to the south: its modules drawn as far back
+ * (tiles, along z), lined up with them (the user 15/12: « alignés avec le corps du bâtiment »); measured on its model. */
+const PORTAIL_BACK = -0.44;
+/** How far a module is drawn off its tiles' middle (x, z in tiles), once its model is in: its selection ring follows (units.ts). */
+export const SEAT_SHIFT = new Map<string, [number, number]>();
 /** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
 function socleReach(host: string): number {
   const known = SOCLE.get(host);
@@ -3925,10 +4015,12 @@ function gridSeat(g: Group, type: string): void {
     g.add(gridLink(ms, hx, hz, 1, 0.145));
     return;
   }
+  // The Portail's modules, made at its scale on their 2x2 socles (ccf12778), drawn as they are.
+  const k = host === 'portail' ? 1 : GRID_SCALE;
   const seat = new Group();
   seat.name = 'grid_seat';
   seat.add(...g.children);
-  seat.scale.setScalar(GRID_SCALE);
+  seat.scale.setScalar(k);
   g.add(seat);
   const reach = socleReach(host);
   if (host === 'trone') {
@@ -3944,7 +4036,57 @@ function gridSeat(g: Group, type: string): void {
     seat.add(gridLink(ms, ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
     return;
   }
-  g.add(gridLink(ms, hx, hz, GRID_SCALE));
+  if (host === 'portail') {
+    // Pulled in towards it (the user 15/12: « trop loin du portail, il faut les rapprocher »), drawing only (portailPull):
+    // its places stay those of the grid.
+    const [sx, sz] = portailPull(hx, hz);
+    seat.position.set(sx, 0, sz);
+    SEAT_SHIFT.set(type, [sx, sz]);
+    const link = new Group();
+    link.name = 'grid_liaison';
+    // Its platform, from its far side to the Portail's plinth (portailPlinth), edge to edge with it, as high, in the same
+    // marble: the cyan only round the whole (the user 15/12: « pas propre au niveau de la jonction sur les dalles »). The
+    // places 3 and 6 on one platform (« réellement unifié en un seul grand rectangle avec deux emplacements
+    // matérialisés »): each module lays its half, from its far end to the middle between the two, its own place outlined
+    // on it, so either one alone shows its own.
+    const dir = -Math.sign(hx); // from the Portail out to this module, along x
+    const xi = hx + dir * PORTAIL_PLINTH; // the plinth's side, in this module's frame
+    const xo = sx + dir * PORTAIL_PLATE;
+    const [pz0, pz1] = [hz + PORTAIL_BACK - PORTAIL_PLATE, hz + PORTAIL_BACK + PORTAIL_PLATE]; // the plinth's back and front
+    const other = MODULES[host].find(([, m, a]) => m !== type && a[0] === at[0] && Math.abs(a[1] - at[1]) <= ms + 1);
+    let [zf, zm] = [sz - PORTAIL_PLATE, sz + PORTAIL_PLATE];
+    if (other) {
+      const [, oz] = portailPull(hs / 2 - (other[2][0] + ms / 2), hs / 2 - (other[2][1] + ms / 2));
+      const far = other[2][1] - at[1] + oz; // the other's middle from this one's tiles' middle, along z
+      [zf, zm] = [sz - Math.sign(far) * PORTAIL_PLATE, (sz + far) / 2];
+    }
+    let [za, zb] = [Math.min(zf, zm), Math.max(zf, zm)];
+    // Its front end beside the plinth carried on to the plinth's front: one straight line at the ramp's foot.
+    if ((!other || zf === zb) && zb > pz0 && zb < pz1) [zf, zb] = [zf === zb ? pz1 : zf, pz1];
+    const edges: [number, number, number, number][] = [[xo, za, xo, zb]];
+    // Its side against the Portail lined only where the plinth is not.
+    if (za < pz0) edges.push([xi, za, xi, Math.min(zb, pz0)]);
+    if (zb > pz1) edges.push([xi, Math.max(za, pz1), xi, zb]);
+    // Its ends: both alone, only the far one when it shares the platform.
+    for (const z of other ? [zf] : [za, zb]) edges.push([xi, z, xo, z]);
+    gridPlate(link, Math.min(xi, xo), Math.max(xi, xo), za, zb, edges);
+    if (other) {
+      // Its place on it: a square of cyan a little wider than the module's socle.
+      const sq = ms * 0.9 + 0.1;
+      const line = (w: number, d: number, x: number, z: number) => {
+        const o = new Mesh(new BoxGeometry(w, 0.03, d), gridLine);
+        o.position.set(x, PLATE_TOP + 0.005, z);
+        link.add(o);
+      };
+      for (const n of [-1, 1]) {
+        line(sq, 0.04, sx, sz + (n * sq) / 2);
+        line(0.04, sq, sx + (n * sq) / 2, sz);
+      }
+    }
+    g.add(link);
+    return;
+  }
+  g.add(gridLink(ms, hx, hz, k));
 }
 /**
  * A module's slab carried on, its whole width, from its side facing its building in under the building (`hx`, `hz`: the
@@ -3952,6 +4094,13 @@ function gridSeat(g: Group, type: string): void {
  * the slab, `top` high. Every module's own, and so its place's too (module-places.ts).
  */
 export function gridLink(ms: number, hx: number, hz: number, k: number, top = 0.2 * k): Group {
+  // At a corner (the Portail's 3, 7 and 9: square socles touching by a corner), a slab along the diagonal, half as wide,
+  // from under the module to under the building: only the bit across the corners shows.
+  if (Math.abs(Math.abs(hx) - Math.abs(hz)) < 1e-6) {
+    const link = gridLink(ms / 2, Math.hypot(hx, hz) + (ms * 0.9 * k) / 4, 0, k, top);
+    link.rotation.y = Math.atan2(-hz, hx);
+    return link;
+  }
   const alongX = Math.abs(hx) > Math.abs(hz);
   const [h, half] = [alongX ? hx : hz, (ms * 0.9 * k) / 2];
   const len = Math.abs(h) - half - 0.6;

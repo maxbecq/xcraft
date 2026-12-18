@@ -457,6 +457,9 @@ export function operate(this: World, b: Entity): void {
       }
     }
   }
+  // A module whose building fell does nothing till one of its type is raised there again (point 321): the Laboratoire's
+  // research waits, neither lost nor paid back.
+  if (def.moduleOf && !this.entities.has(b.host)) return;
   if (!(off && !off.produces)) this.produce(b);
 }
 
@@ -492,7 +495,7 @@ export function produce(this: World, b: Entity): void {
   // A module fallen this tick, not yet buried: what needs it stops now, before anything is made (Codex 13/12).
   if (b.queue.length && MODULES[b.type]) for (const [ext] of MODULES[b.type]) if ((this.moduleOf(b, ext)?.hp ?? 1) <= 0) this.unhook(b, ext);
   // Miniportail (notice: a second production building): the unit second in the queue is made alongside the first.
-  // Laboratoire on a Portail, Totem on a Psycho-assembleur (équilibreur 24/11): a unit and a research at once.
+  // Totem on a Psycho-assembleur (équilibreur 24/11): a unit and a research at once.
   // The first waiting for room in the supply: it starts once there is, and nothing runs meanwhile.
   if (b.stalled) {
     if (b.queue.length && !this.roomFor(b.owner, b.queue[0])) {
@@ -530,14 +533,14 @@ export function produce(this: World, b: Entity): void {
 }
 
 /** Whether the second of a queue runs alongside the first: two units with a Miniportail; a unit and a research with a
- * Laboratoire on a Portail or a Totem on a Psycho-assembleur (équilibreur 24/11). */
+ * Totem on a Psycho-assembleur (équilibreur 24/11). The Portail's research is its Laboratoire's own now (point 321). */
 export function twoLines(this: World, b: Entity): boolean {
   const [a, c] = b.queue;
   const research = (t: string) => DEFS[t].kind === 'upgrade' && !(DEFS[t] as UpgradeDef).host;
   // Raising an extension, it does nothing else (équilibreur 26/11).
   if ((DEFS[a] as UpgradeDef).host) return false;
   if (b.type === 'portail' && b.exts.includes('miniportail') && DEFS[c].kind === 'unit') return true;
-  const lab = (b.type === 'portail' && b.exts.includes('laboratoire')) || (b.type === 'nanoassembleur' && b.exts.includes('totem'));
+  const lab = b.type === 'nanoassembleur' && b.exts.includes('totem');
   return lab && ((DEFS[a].kind === 'unit' && research(c)) || (research(a) && DEFS[c].kind === 'unit'));
 }
 
@@ -571,7 +574,8 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       return;
     }
     if (up.kind === 'upgrade') {
-      this.players[b.owner].upgrades[up.line] = up.level;
+      // Never down: a level waiting in a Laboratoire whose Portail fell may end after a higher one (point 321, Fable).
+      this.players[b.owner].upgrades[up.line] = Math.max(this.players[b.owner].upgrades[up.line] ?? 0, up.level);
       this.say(b.owner, `Recherche terminée : ${up.name}.`, 'done');
       if (type === 'archerscomposites') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'archer' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);

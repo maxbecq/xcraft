@@ -95,15 +95,15 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(label(w, [obs[0]])).toBe('Matérialiser : 0/2 prêtes (recharge 8 s)');
   });
 
-  it('le Portail (01/12) : ses unités sous « Unités », ses recherches sous « Recherches », comme le Psycho-assembleur', () => {
+  // Point 321 (le mail du 12/12) : plus d'onglets « Unités » ni « Recherches » au Portail, ses recherches au Laboratoire.
+  it('le Portail : ses unités à plat, ses extensions, ni « Unités » ni « Recherches »', () => {
     const w = createMatch(['isdaris', 'humains']);
     const portail = w.spawn('portail', 0, 30 * FP, 30 * FP);
-    expect(card(w, [portail]).map((b) => b.label)).toContain('Unités');
-    portail.exts.push('laboratoire'); // its research behind its Laboratoire
+    portail.exts.push('laboratoire');
     const bs = card(w, [portail]);
-    expect(bs.slice(0, 2).map((b) => [b.label, b.key])).toEqual([['Unités', 'U'], ['Recherches', 'R']]);
-    expect(bs.some((b) => b.icon === 'archer' && b.label === 'Archer')).toBe(false);
-    expect(bs.some((b) => b.type?.startsWith('portailatk') && b.label !== 'Recherches')).toBe(false);
+    expect(bs.some((b) => b.label === 'Unités' || b.label === 'Recherches')).toBe(false);
+    expect(bs.some((b) => b.icon === 'archer')).toBe(true);
+    expect(bs.some((b) => b.type?.startsWith('portailatk'))).toBe(false);
     const keys = bs.map((b) => b.key).filter(Boolean);
     expect(new Set(keys).size).toBe(keys.length);
   });

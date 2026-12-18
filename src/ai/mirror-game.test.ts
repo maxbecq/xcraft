@@ -1,6 +1,6 @@
 import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
-import type { Faction } from '../data';
+import { type BuildingDef, DEFS, type Faction, MODULES } from '../data';
 import { FP } from '../sim/fixed';
 import { CORNERS, createMatch } from '../sim/setup';
 import type { World } from '../sim/world';
@@ -23,11 +23,25 @@ describe('AI games turned with the map', () => {
     it.skipIf(SLOW_OFF)(`${a} against ${b} on ${map}: the same game from the other corners`, () => {
       const saved = [...CORNERS];
       // CORNERS is read while a match is made and while the AI thinks (its expansions): swapped around both.
+      // The module places round a building are set by the rules, not by the corner (point 321: a Portail's at 3, 7 and 9
+      // of its grid): turned with the map for the second game, or its bases were not the first's turned (in place, the
+      // same arrays as the extensions' own; turning twice gives them back).
+      const flip = () => {
+        for (const [host, list] of Object.entries(MODULES)) {
+          for (const [, type, at] of list) {
+            const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
+            [at[0], at[1]] = [hs - at[0] - ms, hs - at[1] - ms];
+          }
+        }
+      };
       const seated = <T>(corners: number[], f: () => T): T => {
+        const turn = corners !== saved;
         CORNERS.splice(0, CORNERS.length, ...corners);
+        if (turn) flip();
         try {
           return f();
         } finally {
+          if (turn) flip();
           CORNERS.splice(0, CORNERS.length, ...saved);
         }
       };

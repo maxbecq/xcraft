@@ -78,23 +78,66 @@ cuve = [xz_prism("niche_fond", [(NX0, NZ0), (NX1, NZ0), (NX1, NZH), (NX0, NZH)],
         box("niche_seuil", (NX0 + NX1) / 2, (NY0 + NYF) / 2, NZ0, NX1 - NX0, NYF - NY0, NZS - NZ0, M, 0.02),
         box("niche_linteau", (NX0 + NX1) / 2, (NY0 + NYF) / 2, NZL, NX1 - NX0, NYF - NY0, NZH - NZL, M, 0.02)]
 cuve += [box("niche_joue", x, (NY0 + NYF) / 2, NZS, JOUE, NYF - NY0, NZL - NZS, M, 0.02) for x in (NX0 + JOUE / 2, NX1 - JOUE / 2)]
-RCAP, YCAP, NG = 0.21, NY0 + 0.25, 12
+RCAP, YCAP, NG = 0.21, NY0 + 0.25, 16
+# Capsules à la manière de la cuve du Concentrateur (tools/blender/cuve.py, demande de l'utilisateur du 15/12 sur la planche Portail v6) :
+# coque de verre presque invisible, fluide plus étroit peint (textures/cuve-genetique.png : dégradé profond en bas, clair en haut, volutes,
+# bulles), ménisque clair, socle, bagues et chapeau de marbre, filets bleus d'équipe ; la forme pâle en gestation se devine dans le fluide.
+# Le jeu ne lit pas les shaders de Blender : tout ce qui fait la cuve passe par la texture et les matières glTF. Encombrement inchangé.
+import numpy as np
+def fluide_mat():
+    W, H = 256, 512
+    u = np.arange(W) / W * 2 * np.pi; v = np.arange(H) / H; U, V = np.meshgrid(u, v)
+    rng = np.random.default_rng(11); f = np.zeros_like(U)
+    for k in range(1, 6):                          # volutes lentes, raccord en u (fréquences entières autour du fût)
+        for _ in range(3):
+            f += np.sin(rng.integers(-k, k + 1) * U + rng.uniform(2, 9) * k * V + rng.random() * 6.3) / k
+    f = 0.85 + 0.25 * np.tanh(f / 1.5)
+    bas, haut = np.array((0.0, 0.2, 0.78)), np.array((0.38, 0.92, 1.0))
+    t = (V ** 0.8)[..., None]; col = (bas * (1 - t) + haut * t) * f[..., None]
+    for _ in range(70):                            # bulles : petits grains nets, plus rares vers le ménisque
+        x, y, r = rng.random() * W, rng.random() ** 1.4 * H * 0.9, rng.uniform(1.2, 2.6)
+        dx = np.minimum(np.abs(np.arange(W) - x), W - np.abs(np.arange(W) - x)); dy = np.arange(H) - y
+        m = np.clip(r + 0.5 - np.sqrt(dx[None, :] ** 2 + dy[:, None] ** 2), 0, 1)[..., None]
+        col = col * (1 - m) + np.array((0.85, 0.98, 1.0)) * m
+    i = bpy.data.images.new("cuve-genetique.png", W, H, alpha=False)
+    i.pixels.foreach_set(np.dstack([np.clip(col, 0, 1), np.ones((H, W))]).astype(np.float32).ravel())
+    i.filepath_raw = os.path.join(here, "textures", "cuve-genetique.png"); i.file_format = "PNG"; i.save()
+    m = flat("portailc_cuve_fluide", (1, 1, 1), 0.2); nt = m.node_tree; pb = nt.nodes["Principled BSDF"]
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = i
+    nt.links.new(tx.outputs["Color"], pb.inputs["Base Color"]); nt.links.new(tx.outputs["Color"], pb.inputs["Emission Color"])
+    pb.inputs["Emission Strength"].default_value = 1.6; pb.inputs["Alpha"].default_value = 0.8; m.blend_method = "BLEND"
+    return m
+FLU = fluide_mat()
+MEN = glow("portailc_cuve_menisque", (0.75, 0.96, 1.0), 2.5)
+VER.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.18   # coque : verre presque invisible, le fluide se lit dessous
+OEU.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.6
+fluides = []
+def ovoide(nom, x, y, z, rx, ry, rz, mat):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=1, location=(x, y, z)); o = bpy.context.object
+    o.name = nom; o.scale = (rx, ry, rz); bpy.ops.object.transform_apply(scale=True); o.data.materials.append(mat); return o
 for x in (NX0 + JOUE + 0.05 + RCAP, NX1 - JOUE - 0.05 - RCAP):
-    g = lambda r: ngon(x, YCAP, r, NG)
-    z0, z1 = NZS + 0.1, NZL - 0.42     # le fût de verre ; arrondi en bas et en haut
-    cuve += [prism("capsule_pied", g(RCAP * 0.8), NZS, z0, M, 0),
-             loft("capsule_bas", g(RCAP * 0.72), z0, g(RCAP), z0 + 0.12, VER, 0),
-             prism("capsule_verre", g(RCAP), z0 + 0.12, z1, VER, 0),
-             loft("capsule_haut", g(RCAP), z1, g(RCAP * 0.78), z1 + 0.14, VER, 0),
-             loft("capsule_dome", g(RCAP * 0.78), z1 + 0.14, g(RCAP * 0.35), z1 + 0.24, VER, 0),
-             prism("capsule_tete", g(RCAP * 0.36), z1 + 0.24, z1 + 0.3, M, 0)]
-    zo, ro = (z0 + z1) / 2 - 0.05, 0.1   # la forme pâle : deux troncs de cône
-    cuve += [loft("oeuf_bas", ngon(x, YCAP, ro * 0.35, 8), zo - 0.3, ngon(x, YCAP, ro, 8), zo, OEU, 0),
-             loft("oeuf_haut", ngon(x, YCAP, ro, 8), zo, ngon(x, YCAP, ro * 0.3, 8), zo + 0.4, OEU, 0)]
+    sur = lambda o: place(o, Matrix.Translation((x, YCAP, 0)))
+    z0, z1 = NZS + 0.1, NZL - 0.42     # le fût ; au-dessus, le chapeau et sa tête jusqu'à z1 + 0.3 comme avant
+    zv1 = z1 + 0.14                     # haut de la coque de verre
+    cuve += [prism("capsule_pied", ngon(x, YCAP, RCAP * 1.12, NG), NZS, z0, M, 0.015),
+             sur(secteur("capsule_filet_bas", RCAP * 0.99, RCAP * 1.05, 0, 360, z0, z0 + 0.03, BL, NG)),
+             sur(nappe("capsule_verre", RCAP, 0, 360, z0, zv1, VER, NG))]
+    cuve += [sur(secteur(f"capsule_bague_{k}", RCAP * 0.99, RCAP * 1.1, 0, 360, z0 + q * (zv1 - z0) - 0.02, z0 + q * (zv1 - z0) + 0.02, M, NG)) for k, q in enumerate((0.36, 0.68))]
+    cuve += [sur(secteur("capsule_filet_haut", RCAP * 0.99, RCAP * 1.05, 0, 360, zv1 - 0.03, zv1, BL, NG)),
+             prism("capsule_chapeau", ngon(x, YCAP, RCAP * 1.12, NG), zv1, zv1 + 0.06, M, 0.015),
+             loft("capsule_dome", ngon(x, YCAP, RCAP * 0.95, NG), zv1 + 0.06, ngon(x, YCAP, RCAP * 0.4, NG), z1 + 0.26, M, 0),
+             prism("capsule_tete", ngon(x, YCAP, RCAP * 0.4, NG), z1 + 0.26, z1 + 0.3, M, 0)]
+    zf0, zf1 = z0 + 0.03, zv1 - 0.06
+    fluides += [sur(nappe("capsule_fluide", RCAP * 0.84, 0, 360, zf0, zf1, FLU, NG)),
+                disque("capsule_menisque", RCAP * 0.84, zf1, MEN, NG, (x, YCAP))]
+    zo = (zf0 + zf1) / 2 - 0.04    # la forme pâle recroquevillée : un corps ovoïde, la tête penchée vers la façade
+    cuve += [ovoide("oeuf_corps", x, YCAP + 0.01, zo, 0.075, 0.065, 0.13, OEU),
+             ovoide("oeuf_tete", x, YCAP - 0.03, zo + 0.15, 0.055, 0.05, 0.055, OEU)]
 cuve.append(box("niche_lisere", (NX0 + NX1) / 2, NY0 - 0.006, NZL + 0.07, NX1 - NX0 - 0.2, 0.012, 0.05, CYM, 0))
 DX = 0.45   # la niche décalée vers +x : l'arc a la place de s'élancer vers le Portail
 cv = group("cuve", cuve); echelle(cv, KC, (NX0 + NX1) / 2 - DX / KC, (NY0 + NY1) / 2)
-b = group("base", socle() + [cv]); box_uv(b, 2.0)
+fl = group("fluide", fluides); echelle(fl, KC, (NX0 + NX1) / 2 - DX / KC, (NY0 + NY1) / 2)
+b = group("base", socle() + [cv]); box_uv(b, 2.0); b = group("base", [b, fl])   # le fluide garde ses UV de fût (nappe), pas la projection
 fini("modcuvegenetique", ["base"])
 
 # ---- Laboratoire : la stèle fine, ses deux anneaux bleus flottant au-dessus.
