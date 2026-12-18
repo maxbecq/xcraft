@@ -254,8 +254,11 @@ export class Blasts {
    */
   blast(seed: number, at: Vector3, ground: number, size: number, camp: Camp, h = size): void {
     const s = size;
+    // a Dieux temple comes down rather than blows up (the user 18/12: « garder le principe d'un effondrement plutôt
+    // qu'une explosion »): its fireballs half as big, its dust the same
+    const f = camp === 2 ? 0.5 : 1;
     // the main ball starts already swollen, to hide the building going (units.ts: not cut up, PLAIN_WRECKS)
-    const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big, grow: 0.15, seed: Math.random(), heat: 1 });
+    const ball = (p: Vector3, big: number, delay: number, span: number, life = 0) => this.shapes.push({ kind: 1, camp, p, v: new Vector3(0, s * 0.18, 0), life, span, delay, size: big * f, grow: 0.15, seed: Math.random(), heat: 1 });
     ball(at.clone().setY(at.y + s * 0.45), s * 1.55, 0, 1.8, 0.07);
     for (let i = 0; i < 2; i++) {
       const a = seed * 2.3 + i * 2.6;
