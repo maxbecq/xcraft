@@ -242,7 +242,8 @@ export class Decor {
     }
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
-    const s = scaled ? 0.8 + rand(tx, ty, 4) * 0.5 : 1;
+    // The violet gardens' stones about half the size of others, as on the mock-ups.
+    const s = (scaled ? 0.8 + rand(tx, ty, 4) * 0.5 : 1) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
     const m = new Matrix4().compose(
       new Vector3(x, (py ?? heightAt(this.map, x, z)) - 0.02, z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw ?? rand(tx, ty, 5) * Math.PI * 2),
@@ -294,7 +295,9 @@ export class Decor {
         if (!own) m.color.multiply(this.tint);
         part.material = m;
         // Volcano (Biome.cliff): stones shaded one by one (see below), and in broad patches across each.
-        const varied = !!currentBiome().cliff && STONES.includes(type);
+        // (and the violet gardens', in grey: lighter and darker stones, broad patches across each, as the mock-ups' are)
+        const mixed = !!currentBiome().mixed;
+        const varied = (!!currentBiome().cliff || mixed) && STONES.includes(type);
         if (varied) {
           part.geometry = shadeStones(part.geometry);
           m.vertexColors = true;
@@ -302,7 +305,7 @@ export class Decor {
         if (this.greyStones && STONES.includes(type)) {
           // Grey rock (the Moon): no hue left in the colour nor the painted vertices, and no rust.
           const grey = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
-          m.color.setScalar(grey(m.color.r, m.color.g, m.color.b) * (currentBiome().mixed ? 1.7 : 1.15)); // the violet gardens: as light as the mock-ups' boulders
+          m.color.setScalar(grey(m.color.r, m.color.g, m.color.b) * (mixed ? 0.55 : 1.15)); // the violet gardens: as light as the mock-ups' boulders
           const col = part.geometry.getAttribute('color');
           if (col) {
             part.geometry = part.geometry.clone();
@@ -316,8 +319,14 @@ export class Decor {
           if (m.map) {
             m.onBeforeCompile = (sh) => {
               sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));');
+              // The violet gardens: the picture's cracks softened, and each stone lit from the sky, light on top and
+              // dark underneath where it meets the ground, as the mock-ups' boulders.
+              if (mixed)
+                sh.fragmentShader = sh.fragmentShader
+                  .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), 0.6);')
+                  .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb *= mix(0.3, 1.25, smoothstep(-0.6, 0.9, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));');
             };
-            m.customProgramCacheKey = () => 'grey-stone';
+            m.customProgramCacheKey = () => (mixed ? 'grey-stone-sky' : 'grey-stone');
           }
         } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
@@ -329,7 +338,7 @@ export class Decor {
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;
-            const w = (rand(i, p.tx + p.ty * 977, 43) - 0.5) * 0.2;
+            const w = mixed ? 0 : (rand(i, p.tx + p.ty * 977, 43) - 0.5) * 0.2;
             im.setColorAt(i, new Color(v * (1 + w), v, v * (1 - w)));
           });
         }

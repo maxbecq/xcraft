@@ -39,9 +39,14 @@ magick "$BLC" -resize 512x512! -channel R -evaluate Multiply "$(kb r)" -channel 
 normal "$BLC" "$OUT/sanctuaire-blocs-n.jpg" 2.5
 # Jardins violets: the validated mock-ups' own pictures, cut out as they are (xcraft-revues/biomes/biome-violet, out of
 # git). Ground crops un-squashed (×1.75 deep, the camera's 35° pitch) but not turned: render/mixedground.ts turns them by
-# the camera's yaw and sizes them to the mock-ups' scale. seam: the picture over its half-rolled copy, faded at the borders.
+# the camera's yaw and sizes them to the mock-ups' scale. seam: the picture, its copies rolled by half across, down and
+# both, each weighted to nothing where its own borders fall (k: how far in the picture alone stays), so no seam is left.
 VIO="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../xcraft-revues/biomes/biome-violet"
-seam() { magick "$1" -resize 1024x1024! \( +clone -roll +512+512 \) \( -size 1024x1024 xc: -fx "1-min(1,${3:-2.2}*sin(pi*i/w)*sin(pi*j/h))" \) -composite -quality 88 "$2"; }
+seam() {
+  magick "$1" -resize 1024x1024! \( -clone 0 -roll +512+0 \) \( -clone 0 -roll +0+512 \) \( -clone 0 -roll +512+512 \) \
+    -fx "wx=min(1,${3:-2.5}*(1-abs(2*i/w-1))); wx=wx*wx*(3-2*wx); wy=min(1,${3:-2.5}*(1-abs(2*j/h-1))); wy=wy*wy*(3-2*wy); wx*wy*u[0]+(1-wx)*wy*u[1]+wx*(1-wy)*u[2]+(1-wx)*(1-wy)*u[3]" \
+    -quality 88 "$2"
+}
 TMP="$(mktemp -d)"
 magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 500x150+380+870 +repage -sigmoidal-contrast 3,50% "$TMP/sable.png"
 seam "$TMP/sable.png" "$OUT/violet-sol.jpg"
@@ -57,7 +62,5 @@ magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 396x226+0+560 +repage
 seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
 magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 120x50+1140+180 +repage -evaluate multiply 1.55 "$TMP/falaise.png" # a wall face, lit as on the mock-up
 seam "$TMP/falaise.png" "$OUT/violet-falaise.jpg"
-magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 64x56+348+222 +repage "$TMP/rampe.png" # the cobbled ramp
-seam "$TMP/rampe.png" "$OUT/violet-rampe.jpg"
 normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)
 rm -r "$TMP"

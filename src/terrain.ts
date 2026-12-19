@@ -204,8 +204,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       const cut = cutCorner(map, x, y);
       const v = CORNER_POS.map(([cx, cy], i) => groundVertex(x + cx, h[i], y + cy, t.level + (t.ramp && h[i] > t.level * LEVEL_HEIGHT ? 1 : 0)));
       if (B.mixed) {
-        // The violet gardens' cobbled ramps (render/mixedground.ts): marked at every corner a ramp touches, so the
-        // cobbles fade out over the tiles round it instead of stopping on the ramp's straight edge.
+        // The violet gardens' ramps (render/mixedground.ts): marked at every corner a ramp touches, so the ground's
+        // patches fade out over the tiles round it instead of stopping on the ramp's straight edge.
         CORNER_POS.forEach(([cx, cy], i) => {
           const [vx, vz] = [x + cx, y + cy];
           if ([[vx - 1, vz - 1], [vx, vz - 1], [vx - 1, vz], [vx, vz]].some(([tx, tz]) => tileAt(map, tx, tz)?.ramp)) v[i][1].lerp(B.ramp, 0.6);
@@ -471,7 +471,7 @@ function rimShift(vx: number, vz: number): Vector2 {
   const key = vz * (leanMap.width + 1) + vx;
   let s = rimCache.get(key);
   // Over space the coast is broken rock: bays bitten in and spurs pushed out, at two scales.
-  const jag = B.space ? (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * 1.1 + (noise(vx * 0.7, vz * 0.7, 1, 59) - 0.5) * 0.9 : (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * 0.3;
+  const jag = B.space ? (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * 1.1 + (noise(vx * 0.7, vz * 0.7, 1, 59) - 0.5) * 0.9 : (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * (B.mixed ? 0.75 : 0.3); // the violet gardens' edges meander more
   if (!s) rimCache.set(key, (s = smoothRim(vx, vz).add(downhill(vx, vz, new Vector2()).multiplyScalar(jag))));
   return s;
 }
@@ -489,12 +489,6 @@ function rimDrop(vx: number, vz: number, m = leanMap): number {
   const t = B.cliff ? Math.min(1, Math.max(0, (noise(vx, vz, 5, 89) - 0.55) / 0.25)) : Math.min(1, Math.max(0, (n - 0.42) / 0.25));
   if (B.mixed) return 0.42 + t * 0.1; // the violet gardens: worn round all along, as on the mock-ups
   return t * t * (3 - 2 * t) * (B.cliff ? LIP : 0.24);
-}
-
-/** Whether a ramp lies within a tile of a point (the violet gardens' cobbled ramp sides, see cliffWall). */
-function byRamp(x: number, z: number, m = leanMap): boolean {
-  for (let y = Math.floor(z) - 1; y <= Math.floor(z) + 1; y++) for (let xx = Math.floor(x) - 1; xx <= Math.floor(x) + 1; xx++) if (xx >= 0 && y >= 0 && xx < m.width && y < m.height && m.ramp[y * m.width + xx]) return true;
-  return false;
 }
 
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
@@ -589,11 +583,13 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const row: Vector3[] = [];
     const crow: Color[] = [];
     // The city's walls are built: straight and plumb, no rock noise.
-    const built = B.style === 'city' || plumb ? 0 : B.mixed ? 0.35 : 1; // the violet gardens' walls: smooth, as on the mock-ups
+    const built = B.style === 'city' || plumb ? 0 : 1;
+    // The violet gardens' walls: a smooth face, as on the mock-ups, though they meander as much as any.
+    const rough = B.mixed ? 0.35 * built : built;
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
-      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * built;
+      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough;
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
       const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
@@ -641,10 +637,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
-        const drift = 1 - Math.min(1, s / 0.45);
+        const drift = 1 - Math.min(1, s / 0.7);
         c.b *= 1 - 0.5 * drift;
-        // Along a ramp (its sides), the cobbles instead of the sand, by a lower red: the ramp's top and side one surface.
-        if (byRamp(px, pz)) c.r *= 1 - 0.5 * Math.max(drift, 1 - s);
       }
       c.multiplyScalar(0.85 + (n + m) * 0.35);
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
