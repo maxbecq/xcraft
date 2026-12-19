@@ -2885,7 +2885,8 @@ export class EntityRenderer {
     const k = Math.sqrt(size / 2);
     // broken stones of two shapes, splintered beams and glowing embers: shards, not cubes (render/blast.ts shard)
     for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size * Math.sqrt(more)), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), RUIN_STONES[(i + j) % RUIN_STONES.length]));
-    heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
+    // (none of wood in an Isdaris heap: the user 20/12, « retirer les visuels de poutre de bois pour les Isdaris »)
+    if (camp !== 1) heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
     // de l'explosion plutôt que descendre dans le sol. Ou alors le toit doit chuter mais les pans latéraux s'écarter »):

@@ -2369,8 +2369,10 @@ export class Effects {
         for (let i = 0; i < 6; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.5)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.4);
         // a firework of small bits thrown far all round, a third of them still hot, lying where they land (RUIN_TUNE fling, render/units.ts)
         if (r.fling) for (let i = 0; i < 36; i++) {
-          const a = (i / 36) * 6.28 + Math.random() * 0.3, v = 3 + Math.random() * 4;
-          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.2)).setY(r.at.y + r.size * 0.5), new Vector3(Math.cos(a) * v, 4 + Math.random() * 4, Math.sin(a) * v), 4 + Math.random() * 2, 0.07 + Math.random() * 0.07, i % 3 ? (i % 2 ? 0x2a2420 : 0x4a3a2c) : sparks[i % 2], 9, 0.5, ground);
+          // half of them shot out faster and flatter (the user 20/12: « des jets plus rapides et plus horizontaux »)
+          const fast = i % 2 === 0;
+          const a = (i / 36) * 6.28 + Math.random() * 0.3, v = fast ? 7 + Math.random() * 5 : 3 + Math.random() * 4;
+          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.2)).setY(r.at.y + r.size * 0.5), new Vector3(Math.cos(a) * v, fast ? 2 + Math.random() * 1.5 : 4 + Math.random() * 4, Math.sin(a) * v), 4 + Math.random() * 2, 0.07 + Math.random() * 0.07, i % 3 ? (i % 2 ? 0x2a2420 : 0x4a3a2c) : sparks[i % 2], 9, 0.5, ground);
         }
         this.decal(new Vector3(r.at.x, ground + 0.04, r.at.z), r.size * 2.4, 0x0e0b09, 14, this.scorch);
       }
