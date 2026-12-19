@@ -4128,10 +4128,10 @@ export class Effects {
       this.streaks.spawn(0x10e060, from.clone().sub(ray), from.clone().add(ray), 0, 0.4, 0, 0.3, 0.55);
     }
     this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
-    const flight = 0.3;
-    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 3.4, flight, flight + 0.55) });
+    const flight = 0.4;
+    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 2.8, flight, flight + 0.6) });
     // grains shed off its tail as it goes, on its arc (deathbeam.ts COMET_VERT), drifting off
-    const bow = from.distanceTo(to) * 0.12;
+    const bow = from.distanceTo(to) * 0.2;
     for (let i = 1; i <= 10; i++) {
       const at = from.clone().lerp(to, i / 10);
       at.y += Math.sin(Math.PI * i / 10) * bow;

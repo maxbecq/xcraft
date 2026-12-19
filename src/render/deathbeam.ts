@@ -147,7 +147,7 @@ void main() {
   // as BEAM_VERT, but bowed up on a shallow arc
   vec3 axis = uB - uA;
   vLen = length(axis);
-  vec3 p = uA + axis * position.y + vec3(0.0, 1.0, 0.0) * sin(3.14159 * position.y) * vLen * 0.12;
+  vec3 p = uA + axis * position.y + vec3(0.0, 1.0, 0.0) * sin(3.14159 * position.y) * vLen * 0.2;
   vec3 toEye = normalize(cameraPosition - p);
   vec3 side = normalize(cross(axis, toEye));
   p += side * position.x * uW;
@@ -179,9 +179,9 @@ void main() {
   float a = abs(cometX(vUv.x, h, along));
   float fray = dF(vec2(vUv.x * 3.0 + uSeed, along * 2.0 - uT * 6.0));
   float body = exp(-a * a * 3.0) * smoothstep(0.0, 0.4, h + 0.3 * (fray - 0.5)) * smoothstep(0.0, 0.04, uFront - y + 0.01);
-  float alpha = body * 0.7 * uK;
+  float alpha = body * 0.85 * uK;
   if (alpha <= 0.003) discard;
-  gl_FragColor = vec4(mix(vec3(0.0, 0.2, 0.12), vec3(0.02, 0.42, 0.25), h), alpha);
+  gl_FragColor = vec4(mix(vec3(0.0, 0.3, 0.1), vec3(0.04, 0.62, 0.22), h), alpha);
 }`;
 
 /** Its light: a wide soft emerald to mint mass, no hard edge, brightest toward its round head, fraying into soft
@@ -203,10 +203,10 @@ void main() {
   float flow = dF(vec2(vUv.x * 2.0 + uSeed, along * 1.5 - uT * 10.0));
   // a round head: the distance to it in world units
   vec2 d = vec2(vUv.x * uW, (uFront - y) * vLen);
-  float head = exp(-dot(d, d) * 2.2 / (uW * uW));
-  vec3 c = vec3(0.02, 0.75, 0.3) * exp(-a * a * 2.5) * (0.25 + 0.6 * h) * (0.75 + 0.5 * flow)
-         + vec3(0.15, 1.0, 0.5) * exp(-a * a * 9.0) * (0.1 + 0.35 * h)
-         + vec3(0.4, 1.0, 0.65) * head * 0.7;
+  float head = exp(-dot(d, d) * 9.0 / (uW * uW));
+  vec3 c = vec3(0.0, 0.6, 0.18) * exp(-a * a * 2.5) * (0.2 + 0.45 * h) * (0.75 + 0.5 * flow)
+         + vec3(0.2, 1.0, 0.5) * exp(-a * a * 12.0) * (0.15 + 0.45 * h)
+         + vec3(0.25, 1.0, 0.5) * head * 0.7;
   c *= fray * uK * smoothstep(0.0, 0.03, uFront - y + 0.01 * head);
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
   gl_FragColor = vec4(c, 1.0);
