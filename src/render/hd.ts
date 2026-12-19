@@ -30,6 +30,8 @@ const HD_TYPES = [
   'intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup',
   // the Centre de recherche built in Blender (09/12): its 2048 px bake
   'centrerecherche',
+  // the Pod built in Blender (v12, 19/12): its bake
+  'pod',
 ];
 
 export function wantsHd(): boolean {
@@ -85,6 +87,7 @@ export async function hdSkin(type: string, scene: Object3D): Promise<void> {
     const slot = m?.map ? 'map' : m?.emissiveMap ? 'emissiveMap' : null;
     const old = slot && m![slot];
     if (!m || !slot || !old || old === tex) return; // a material shared by several parts: once
+    if (m.name.startsWith('decal_')) return; // a Blender model's own pictures (the Pod's screen and portholes) keep theirs
     tex.wrapS = old.wrapS;
     tex.wrapT = old.wrapT;
     tex.channel = old.channel;

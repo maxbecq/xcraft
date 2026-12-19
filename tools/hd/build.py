@@ -70,6 +70,8 @@ SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'inte
 SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
 # the Centre de recherche built in Blender (09/12, tools/blender/z_centrerecherche.py game=): the same
 SOURCES['centrerecherche'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/centrerecherche-blender/jeu/centre-hd-source.glb'
+# the Pod built in Blender (v12, 19/12, tools/blender/z_pod.py game=): its bake, before compression
+SOURCES['pod'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/retouches-1912/jeu/pod-meshy.glb'
 
 
 def base_colour(path):
