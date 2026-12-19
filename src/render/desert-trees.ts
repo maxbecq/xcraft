@@ -112,9 +112,9 @@ function bladeTexture(): CanvasTexture {
   const along = g.createLinearGradient(0, H, 0, 0);
   along.addColorStop(0, 'rgba(255,140,30,0.98)');
   along.addColorStop(0.3, 'rgba(250,140,50,0.9)');
-  along.addColorStop(0.5, 'rgba(236,150,120,0.8)');
-  along.addColorStop(0.55, 'rgba(222,150,156,0.72)');
-  along.addColorStop(1, 'rgba(232,170,174,0.75)');
+  along.addColorStop(0.5, 'rgba(226,130,110,0.82)');
+  along.addColorStop(0.6, 'rgba(214,128,126,0.8)');
+  along.addColorStop(1, 'rgba(226,152,146,0.82)');
   g.fillStyle = along;
   g.fill();
   g.globalCompositeOperation = 'source-over';
@@ -201,12 +201,12 @@ function crystalMaterial(): MeshLambertMaterial {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-      reflectedLight.directDiffuse *= mix(1.0, 0.55, vGlow);`,
+      reflectedLight.directDiffuse *= mix(1.0, 0.5, vGlow);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-      totalEmissiveRadiance += vGlow * (diffuseColor.rgb * 0.06 + vec3(1.0, 0.5, 0.12) * 0.55 * pow(vHeart, 2.5));`,
+      totalEmissiveRadiance += vGlow * (diffuseColor.rgb * 0.04 + vec3(1.0, 0.48, 0.1) * 0.8 * pow(vHeart, 1.6) + vec3(1.0, 0.75, 0.45) * 0.6 * pow(1.0 - vHeart, 8.0));`,
       );
   };
   m.customProgramCacheKey = () => 'crystal_palm_blades';
@@ -232,14 +232,16 @@ function glowTexture(): CanvasTexture {
 const DEAD = new Color(0x9a9694);
 const WHITE = new Color(1, 1, 1);
 
-/** The crown at `c`: an open dome of slender blades rayed out from the heart and falling over at their tips, three dead ones hanging. */
+/** The crown at `c`: a regular half dome, as the board's: two rings of evenly spaced slender blades rayed out from the heart, curving over at their tips; three dead ones hanging. */
 function crown(b: Blades, halo: number[], c: Vector3, size: number): void {
-  const n = 22;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rnd() * 0.3;
-    const tilt = 0.55 + rnd() * 1.0; // from the sky: upright to past level
-    const dir = new Vector3(Math.cos(a) * Math.sin(tilt), Math.cos(tilt), Math.sin(a) * Math.sin(tilt));
-    blade(b, c, dir, 0.7 + tilt * 0.4, size * (0.85 + rnd() * 0.3), size * 0.22, WHITE, 1);
+  const turn = rnd() * Math.PI;
+  for (const [n, tilt, len] of [[11, 0.35, 0.92], [16, 0.8, 1]] as [number, number, number][]) {
+    for (let i = 0; i < n; i++) {
+      const a = turn + ((i + (n === 16 ? 0.5 : 0)) / n) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
+      const t = tilt + (rnd() - 0.5) * 0.1;
+      const dir = new Vector3(Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t));
+      blade(b, c, dir, 0.45 + t * 0.35, size * len * (0.95 + rnd() * 0.1), size * 0.2, WHITE, 1);
+    }
   }
   for (let i = 0; i < 3; i++) {
     const a = rnd() * Math.PI * 2;
@@ -247,7 +249,7 @@ function crown(b: Blades, halo: number[], c: Vector3, size: number): void {
     blade(b, c.clone().add(new Vector3(0, -0.02, 0)), dir, 0.5, size * 0.75, size * 0.13, DEAD, 0);
   }
   // the glow: three cards crossed round the heart
-  const h = size * 0.26;
+  const h = size * 0.34;
   for (let i = 0; i < 3; i++) {
     const a = (i * Math.PI) / 3;
     const u = new Vector3(Math.cos(a) * h, 0, Math.sin(a) * h), v = new Vector3(0, h, 0);
@@ -272,7 +274,7 @@ function palm(parts: BufferGeometry[], b: Blades, halo: number[], boughs: number
     const len = (middle ? 0.5 : 0.62 + rnd() * 0.12) * k;
     const tip = fork.clone().addScaledVector(out, Math.sin(lean) * len).add(new Vector3(0, Math.cos(lean) * len, 0));
     parts.push(tube([fork.clone(), fork.clone().lerp(tip, 0.5), tip], 0.062 * k, 0.035 * k, 8, 4));
-    crown(b, halo, tip, 0.47 * k);
+    crown(b, halo, tip, 0.5 * k);
   }
 }
 
@@ -282,10 +284,10 @@ function clump(boughs: number, pair: boolean, variant: number): { trunk: BufferG
   const parts: BufferGeometry[] = [];
   const b: Blades = { pos: [], nor: [], uv: [], col: [], glow: [], idx: [] };
   const halo: number[] = [];
-  palm(parts, b, halo, boughs, new Vector3(), 1);
+  palm(parts, b, halo, boughs, new Vector3(), 1.15);
   if (pair) {
     const a = rnd() * Math.PI * 2;
-    palm(parts, b, halo, 2, new Vector3(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6), 0.75);
+    palm(parts, b, halo, 2, new Vector3(Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7), 0.85);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(b.pos), 3));
@@ -318,7 +320,7 @@ export function palmMeshes(): Mesh[][] {
   const { map, cracks } = barkTextures();
   const bark = new MeshStandardMaterial({ map, emissiveMap: cracks, emissive: new Color(0xff6a1a), emissiveIntensity: 1.6, roughness: 0.75, metalness: 0.05 });
   bark.name = 'crystal_palm_bark';
-  const glow = new MeshBasicMaterial({ map: glowTexture(), color: 0xff7a18, transparent: true, opacity: 0.3, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+  const glow = new MeshBasicMaterial({ map: glowTexture(), color: 0xff7a18, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
   glow.name = 'crystal_palm_halo';
   made = ([[2, true], [3, true], [3, false]] as [number, boolean][]).map(([n, pair], i) => {
     const p = clump(n, pair, i);
