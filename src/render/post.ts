@@ -78,7 +78,7 @@ export class Post {
 
   /** `fx` holds particles: drawn after ambient occlusion, which would otherwise shade their quads. */
   /** `light` (phones and tablets): fewer occlusion samples, half-size bloom, no SMAA (the ink line already hides most jaggies). */
-  constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, private readonly fx: Scene, private readonly camera: Camera, enabled: boolean, light = false, warmShadows = 1, vignette = 0) {
+  constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, readonly fx: Scene, private readonly camera: Camera, enabled: boolean, light = false, warmShadows = 1, vignette = 0) {
     lightByRoom(renderer, scene);
     // Shadows are drawn once per frame, in render(): the ambient occlusion pass renders the scene again
     // and would otherwise redraw the whole shadow map, every skinned unit included.

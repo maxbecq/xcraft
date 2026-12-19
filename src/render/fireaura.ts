@@ -51,8 +51,13 @@ export class FireAuras {
    */
   sample(): Object3D {
     this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
-    const s = new Sprite(new SpriteMaterial({ map: this.sheet, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false, fog: false }));
-    Object.assign(s.userData, { keep: true, noPick: true });
+    const s = new Sprite(new SpriteMaterial({ map: this.sheet, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
+    // In the effects' scene, as the flames are: it has no lights, and a program compiled with the world's (in the
+    // warm-up's scene) was not the one the flames take; the first fire of a match compiled theirs (render/prewarm.ts).
+    // Left shown there (compiling skips what is hidden), so nothing to see.
+    s.material.opacity = 0;
+    Object.assign(s.userData, { keep: true, noPick: true, ownScene: true });
+    this.fx.add(s);
     return s;
   }
 

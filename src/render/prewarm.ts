@@ -100,11 +100,11 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   scene.add(...bursts);
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
   const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? [])];
-  scene.add(...fx);
+  for (const o of fx) if (!o.userData.ownScene) scene.add(o); // one in a scene of its own stays there
   stableShadowDepth(scene); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the
   // match start before the compiling ends, none of the catalogue ever shows in the middle of the map.
-  for (const o of [...shapes.roots, ...bursts, ...fx]) o.visible = false;
+  for (const o of [...shapes.roots, ...bursts, ...fx]) if (!o.userData.ownScene) o.visible = false;
   let dropped = false;
   const drop = () => {
     if (dropped) return;
@@ -117,7 +117,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
       b.geometry.dispose();
     }
     for (const o of fx) {
-      scene.remove(o);
+      o.removeFromParent();
       if (!o.userData.keep) ((o as Mesh).material as Material).dispose();
     }
   };
@@ -132,7 +132,8 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
     // target); it is let go before waiting for them, so a match started meanwhile draws where it should.
     const known = new Set(renderer.info.programs);
     renderer.setRenderTarget(into);
-    const compiled = renderer.compileAsync(scene, rig.camera);
+    // The effects' scene too, with its own lights (none): the passes below draw only the world's.
+    const compiled = Promise.all([renderer.compileAsync(scene, rig.camera), renderer.compileAsync(post.fx, rig.camera)]);
     renderer.setRenderTarget(null);
     // The bar moves as the programs come ready (asked without waiting, where the browser compiles in parallel).
     const fresh = programsSince(renderer, known);
