@@ -310,10 +310,6 @@ export const INFUSION_KEY = 'xcraft.essai.transfusion';
 const INFUSION = 0x2dff8a;
 const INFUSED = 2;
 
-/** The Prêtresse's heal, its trial look (the user 19/12, after the Paladin's Holy Light, « Rais verticaux »): 'rais'
- * a gold flash at her hand, thin gold shafts falling on the one healed, a gold sign over its head; unset, the green cross. */
-export const HOLY_KEY = 'xcraft.essai.pretresse';
-const holyTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(HOLY_KEY) === 'rais';
 /** The colours of what helps or harms a unit, as the Dissipation's shards show them torn off. */
 const wornColours = (e: Entity): number[] => {
   const c: number[] = [];
@@ -2772,24 +2768,19 @@ export class Effects {
       this.mended.set(id, left - dt);
       if (!sees(e)) continue;
       const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
-      // A Prêtresse's heal (the user 19/12, on the audit: « Petite croix verte avec halo qui s'envole au dessus de la
-      // tête de l'unité et disparaît »): a small green cross in its halo rising off the head, fading as it goes.
+      // A Prêtresse's heal (the user 19/12, after the Paladin's Holy Light; v6 validated): a gold sign floating over its
+      // head, soft as WC3's glyph, a few gold grains coming off it.
       const age = MENDED_S - left;
-      const holy = holyTrial();
-      // (trial, the user 19/12 after the Paladin's Holy Light: a gold sign floating over its head, not flying off)
-      const head = (this.top(e.id) ?? heightAt(this.map, x, z) + 1) + (holy ? 0.45 + age * 0.12 : 0.15 + age * 0.5);
+      const head = (this.top(e.id) ?? heightAt(this.map, x, z) + 1) + 0.45 + age * 0.12;
       const k = Math.min(1, age / 0.15) * Math.min(1, left / 0.5);
-      // its gold sign soft, as faint as WC3's glyph
-      if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), holy ? 0.4 : 0.46, holy ? 0xb08a40 : 0x4cff60, 0, holy ? k * 0.45 : k, 0, this.eye.quaternion);
-      if (holy && Math.random() < dt * 5) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
-      if (holy) {
-        // v6 (the vigie): while its beams fall, a gold glow laid on its head and shoulders, and their light on the ground
-        const peak = Math.min(1, Math.max(0, (age - 0.2) / 0.15)) * Math.min(1, Math.max(0, (1.3 - age) / 0.4));
-        if (peak > 0) {
-          const crown = this.top(e.id) ?? heightAt(this.map, x, z) + 1;
-          this.hold(this.tex.glow, 0xffc860, new Vector3(x, crown - 0.2, z), 0.9, 0.2 * peak, dt, true);
-          this.groundFx.put(`holy${id}`, 'pool', new Vector3(x, heightAt(this.map, x, z) + 0.04, z), 1.7, 0xffb040, 0, 1.1 * peak);
-        }
+      if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), 0.4, 0xb08a40, 0, k * 0.45, 0, this.eye.quaternion);
+      if (Math.random() < dt * 5) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
+      // while its beams fall (holyLight), a gold glow laid on its head and shoulders, and their light on the ground
+      const peak = Math.min(1, Math.max(0, (age - 0.2) / 0.15)) * Math.min(1, Math.max(0, (1.3 - age) / 0.4));
+      if (peak > 0) {
+        const crown = this.top(e.id) ?? heightAt(this.map, x, z) + 1;
+        this.hold(this.tex.glow, 0xffc860, new Vector3(x, crown - 0.2, z), 0.9, 0.2 * peak, dt, true);
+        this.groundFx.put(`holy${id}`, 'pool', new Vector3(x, heightAt(this.map, x, z) + 0.04, z), 1.7, 0xffb040, 0, 1.1 * peak);
       }
     }
     this.ice.count = ice;
@@ -3147,7 +3138,7 @@ export class Effects {
         const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
         const healer = at(s.x1, s.y1);
         const mended = healer?.type === 'pretresse' ? (at(s.x2, s.y2, healer) ?? healer) : undefined;
-        if (mended && !this.mended.has(mended.id) && holyTrial()) this.holyLight(healer!, mended);
+        if (mended && !this.mended.has(mended.id)) this.holyLight(healer!, mended);
         if (mended) return void (this.mended.has(mended.id) || this.mended.set(mended.id, MENDED_S));
       }
       const hand = (s.id !== undefined && this.muzzle(s.id)) || from;
@@ -4215,7 +4206,7 @@ export class Effects {
     }
   }
 
-  /** The Prêtresse's heal, its trial look: a few gold sparks at her hand, then short soft gold rays falling on `e` round a warm halo. */
+  /** The Prêtresse's heal (after the Paladin's Holy Light): a few gold sparks at her hand, then short soft gold rays falling on `e` round a warm halo. */
   private holyLight(healer: Entity, e: Entity): void {
     // her arm raised a moment with it (the user 19/12: « Il faut un petit geste de la prêtresse pour l'accompagner »)
     RAISING.set(healer.id, 0.9);
