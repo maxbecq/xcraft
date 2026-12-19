@@ -29,6 +29,8 @@ const LEAF_GREENS = [0x3e8a2a, 0x5aa83a, 0x86c04a, 0x2e6a22];
 /** How long a Prêtresse's cross of healing rises over the one she mends (s). */
 const MENDED_S = 1.2;
 /** The gold dust a god comes undone into on its Retour à Asgaard. */
+/** How Hadès's bident shows the Rayon de mort leaving it (Effects.chargedTip): violet arcs, or its head glowing. */
+const TIP_LOOK: 'arcs' | 'glow' = 'arcs';
 const HOME_DUST = [0xd8a040, 0xf0d080, 0xb07a30, 0xffe4a0];
 /** How long a Pluie de feu's meteor falls (s). */
 const METEOR_S = 0.6;
@@ -510,6 +512,8 @@ export class Effects {
   private readonly homeRays = new Set<number>();
   /** Rayons de mort still on the staff of the Hadès who cast them: their pieces, each with how far along the bolt its
    * ends are (0 at the staff, 1 at the foe), moved with the staff's head while they last. */
+  /** Hadès's strikes of mist still held on his bident's head (godShot): their tether's key, its foe's point, time left. */
+  private mists: { key: object; id: number; to: Vector3; left: number }[] = [];
   private staffRays: { id: number; from: Vector3; age: number; parts: { i: number; life: number; a: Vector3; b: Vector3; ka: number; kb: number }[] }[] = [];
   private zeusWas: World['zeus'] = [];
   private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
@@ -870,12 +874,14 @@ export class Effects {
       this.groundFx.burst('hiero', this.at(c.x, c.y, 0.06), (BALANCE.abilities.amonra.radius ?? 5) * 2, 0xffc040, 1.6, 1);
       // Rays falling all over the zone, not only on its heart (the user 19/12: « Les rayons doivent aussi être répartis
       // sur l'ensemble de l'aire affectée »): spread evenly over it (a sunflower's seeds, a little shuffled), one after
-      // another within the ring's time.
+      // another within the ring's time; and going out one after another too, each its own while (19/12: « Les rayons
+      // doivent disparaître en ordre dispersé, comme leur apparition »).
       const R = (BALANCE.abilities.amonra.radius ?? 5) * 0.88, turn = Math.random() * 6.2832;
       for (let i = 0; i < 11; i++) {
         const d = R * Math.sqrt((i + 0.6) / 11), a = turn + i * 2.39996 + (Math.random() - 0.5) * 0.5;
         const [x, y] = [c.x + Math.cos(a) * d * FP, c.y + Math.sin(a) * d * FP];
-        this.later.push({ t: 0.05 + Math.random() * 0.45, fn: () => this.sunRay(this.at(x, y, 0.05), 0.55) });
+        const t = 0.05 + Math.random() * 0.45;
+        this.later.push({ t, fn: () => this.sunRay(this.at(x, y, 0.05), 0.55, 0.5 + Math.random() * (1.55 - t - 0.5)) });
       }
       for (const e of world.entities.values()) if (e.blind > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 6 * FP) this.later.push({ t: 0.15 + Math.random() * 0.35, fn: () => this.sunRay(this.at(e.x, e.y, 0.05), 0.45) });
     }
@@ -1033,7 +1039,7 @@ export class Effects {
       if (e.type !== 'hades' && e.type !== 'gaia') continue;
       const was = this.godWas.get(e.id);
       if (e.type === 'gaia') {
-        if (teleport && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.bloom(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0));
+        if (teleport && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.bloom(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0), e.radius / FP);
         this.godWas.set(e.id, { x: e.x, y: e.y });
         continue;
       }
@@ -1076,9 +1082,9 @@ export class Effects {
    * Amon-Râ's ray (the user 06/12, his clip amon-ra-rayon): a thin gold ray straight down from the sky, a burst of
    * gold on a small disc where it lands, sparks, then rings widening on the ground.
    */
-  private sunRay(p: Vector3, size: number): void {
-    this.shafts.add(p, 0.16 * size, 0.1 * size, 11, 1.1, 0xffc040, 0xfff6d0, 1.3);
-    this.shafts.add(p, 0.5 * size, 0.3 * size, 11, 0.8, 0xff9a10, 0xffd870, 0.35);
+  private sunRay(p: Vector3, size: number, life = 1.1): void {
+    this.shafts.add(p, 0.16 * size, 0.1 * size, 11, life, 0xffc040, 0xfff6d0, 1.3);
+    this.shafts.add(p, 0.5 * size, 0.3 * size, 11, life * 0.73, 0xff9a10, 0xffd870, 0.35);
     this.spawn(this.tex.glow, 0xfff0c0, p.clone().setY(p.y + 0.3), new Vector3(), 0.35, 1.2 * size, 3.4 * size, 1, 0, true);
     for (let i = 0; i < 16 * size * this.density; i++) this.spawn(this.tex.glow, i % 3 ? 0xffd060 : 0xffffff, p.clone().setY(p.y + 0.15), rnd(3.2 * size).setY(1.5 + Math.random() * 3), 0.45 + Math.random() * 0.3, 0.1, 0.02, 1, 9, true);
   }
@@ -1111,13 +1117,17 @@ export class Effects {
    * goes from her head down to her feet; then where she comes the hologram climbs her from her feet and turns solid
    * (render/units.ts, render/holo.ts). Short; the simulation has her there at once, the drawing alone lags.
    */
-  private bloom(id: number, from: Vector3, to: Vector3): void {
+  private bloom(id: number, from: Vector3, to: Vector3, r: number): void {
     LEFT.set(id, from);
     ARRIVING.set(id, -(ARRIVAL.fade + ARRIVAL.drop));
     // Where she leaves and where she comes (the audit's mock-up, the user 19/12: « Fais une vidéo de démo »): a green
     // ring on the ground, its rim sharp and its heart dark (Thresh), rays of green light standing in it, leaves falling.
-    this.gaiaGate(from, 1.5);
-    this.later.push({ t: ARRIVAL.fade + ARRIVAL.drop - 0.35, fn: () => this.gaiaGate(to, 1.8) });
+    // Her own size, and where she comes, fading out as she is whole again, not before (19/12: « la disparition du
+    // cercle, qui n'est d'ailleurs pas à la taille de l'unité, crée un choc visuel. Il doit disparaître au moment où
+    // l'unité a retrouvé son opacité »).
+    this.gaiaGate(from, 1.5, r);
+    const lead = 0.35;
+    this.later.push({ t: ARRIVAL.fade + ARRIVAL.drop - lead, fn: () => this.gaiaGate(to, lead + ARRIVAL.sweep + ARRIVAL.solid, r, true) });
   }
 
   /**
@@ -1143,13 +1153,14 @@ export class Effects {
       } });
   }
 
-  /** Gaïa's gate of the Téléportation at p, over `life` seconds. */
-  private gaiaGate(p: Vector3, life: number): void {
+  /** Gaïa's gate of the Téléportation at p, over `life` seconds, round a body of radius r; `exact`: gone at `life`. */
+  private gaiaGate(p: Vector3, life: number, r: number, exact = false): void {
     const g = p.clone().setY(heightAt(this.map, p.x, p.z) + 0.05);
-    this.groundFx.burst('bind', g, 3.2, 0x5aff6a, life * 1.2);
-    this.shafts.add(g, 1.2, 1.05, 3.4, life, 0x2a9a30, 0xb8ffa0, 0.5);
+    const R = r + 0.35;
+    this.groundFx.burst('bind', g, R * 2, 0x5aff6a, exact ? life : life * 1.2);
+    this.shafts.add(g, R * 0.95, R * 0.85, 3.4, life, 0x2a9a30, 0xb8ffa0, 0.5);
     for (let i = 0; i < 26 * this.density; i++) {
-      const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * 1.3;
+      const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * R;
       const at = g.clone().add(new Vector3(Math.cos(a) * d, 1.4 + Math.random() * 1.8, Math.sin(a) * d));
       this.chips.spawn(at, rnd(0.5).setY(-0.3), life + 1 + Math.random(), 0.06 + Math.random() * 0.04, LEAF_GREENS[i % LEAF_GREENS.length], 1.2, 0.15, g.y, 1.6);
     }
@@ -3493,7 +3504,11 @@ export class Effects {
         // As his bident strikes the ground (render/units.ts STRIKES.hades; the user 16/12: « plus vivant et reprendre nos
         // essais autour des sorts de Thresh »): Frigg's stream of glowing violet mist from its prongs to the foe, a
         // moment, tapered to it; Thresh's ring on the ground where its foot strikes, a sharp rim and a dark turning heart.
-        this.tethers.put({}, from, to, 0x9a4aff, 1.0, 1, false, 0.4, 0.4);
+        // held on the bident's head as it moves, the while it lasts (the user 19/12: « les rayons d'attaque, suivent le
+        // trident en temps réel »)
+        const mist = { key: {}, id: e.id, to: to.clone(), left: 0.4 };
+        this.tethers.put(mist.key, from, to, 0x9a4aff, 1.0, 1, false, 0.4, 0.4);
+        this.mists.push(mist);
         const foot = from.clone().lerp(this.at(e.x, e.y, 0), 0.4);
         this.groundFx.burst('bind', foot.setY(heightAt(this.map, foot.x, foot.z) + 0.04), 2.2, 0x9a4aff, 1.1);
         // The blow felt (16/12 on v8: « plus énergique »): the ground cracked under the bident, dust thrown up around it.
@@ -4070,6 +4085,30 @@ export class Effects {
     this.ring(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.1), VIOLET, 1.1, 0.4);
     for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, i % 3 ? VIOLET : 0xffffff, to.clone(), rnd(4).setY(1 + Math.random() * 2.5), 0.4, 0.14, 0.03, 1, 9, true);
     for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x1a1020, to.clone().add(rnd(0.25)), rnd(0.4).setY(0.6), 1.2, 0.35, 0.9, 0.75, 0, false);
+  }
+
+  /**
+   * The bident as the Rayon de mort leaves it, `age` s after (the user 19/12: « il faut aussi animer le trident : qu'il
+   * soit entouré d'électricité violette, ou que la pointe du trident devienne violette et lumineuse »), one look or the
+   * other (TIP_LOOK): small violet arcs crackling round its head and down its haft, or its head glowing violet.
+   */
+  private chargedTip(head: Vector3, age: number, dt: number): void {
+    const k = Math.min(1, age / 0.08) * (1 - MathUtils.smoothstep(age, 0.6, 1));
+    if (TIP_LOOK === 'glow') {
+      this.hold(this.tex.glow, 0xf0e0ff, head, 0.35, k, dt, true);
+      this.hold(this.tex.glow, 0x9a4aff, head.clone().setY(head.y - 0.12), 0.9, 0.7 * k, dt, true);
+      return;
+    }
+    // A few arcs each frame, short-lived, from near the prongs, some down the haft (its head points up as he holds it).
+    for (let n = Math.round(5 * k + Math.random()); n > 0; n--) {
+      let a = head.clone().add(rnd(0.15)).setY(head.y - Math.random() * 0.8);
+      for (let j = 0; j < 4; j++) {
+        const b = a.clone().add(rnd(0.3)).setY(a.y + (Math.random() - 0.6) * 0.3);
+        this.streaks.spawn(0x9a4aff, a, b, 0, 0.1, 0, 0.14, 0.8 * k);
+        this.streaks.spawn(0xf0e4ff, a, b, 0, 0.08, 0, 0.05, k);
+        a = b;
+      }
+    }
   }
 
   /**
@@ -4701,9 +4740,15 @@ export class Effects {
       r.age += dt;
       const head = this.muzzle(r.id);
       if (!head) return false;
+      if (r.age < 1) this.chargedTip(head, r.age, dt);
       const d = head.sub(r.from);
       for (const p of r.parts) if (r.age < p.life) this.streaks.move(p.i, p.a.clone().addScaledVector(d, 1 - p.ka), p.b.clone().addScaledVector(d, 1 - p.kb));
       return r.parts.some((p) => r.age < p.life);
+    });
+    this.mists = this.mists.filter((m) => {
+      const head = (m.left -= dt) > 0 && this.muzzle(m.id);
+      if (head) this.tethers.put(m.key, head, m.to, 0x9a4aff, 1.0, 1, false, 0.4);
+      return !!head;
     });
     this.streaks.update(dt);
     this.skips = this.skips.filter((k) => {
