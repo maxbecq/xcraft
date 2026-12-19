@@ -9,7 +9,7 @@ describe('one planet per map', () => {
   it('every map names a planet this build has, as chosen for it', () => {
     for (const m of Object.values(MAPS)) expect(Object.hasOwn(BIOMES, m.biome)).toBe(true);
     const chosen = Object.fromEntries(Object.values(MAPS).map((m) => [m.id, m.biome]));
-    expect(chosen).toMatchObject({ origine: 'desert', carrefour: 'lune', 'l-anneau': 'glace', 'le-col': 'volcan', 'les-ponts': 'desert', asteroides: 'asteroides', 'ville-nuit': 'villenuit' });
+    expect(chosen).toMatchObject({ origine: 'desert', carrefour: 'lune', 'l-anneau': 'glace', 'le-col': 'volcan', 'les-ponts': 'violet', asteroides: 'asteroides', 'ville-nuit': 'villenuit' });
   });
 
   it('a new game plays on the map\'s planet', () => {

@@ -6,7 +6,7 @@
   "size": 96,
   "players": [2],
   "symmetry": "rot180",
-  "biome": "desert",
+  "biome": "violet",
   "terrain": [
     { "shape": "octagon", "at": [17, 24], "half": 15, "cut": 8, "level": 1 },
     { "shape": "circle", "at": [9.5, 35.5], "r": 12, "level": 1 },
