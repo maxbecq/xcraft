@@ -6,12 +6,42 @@ import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefA
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
-import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, rockTextures } from './render/textures';
+import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
 // Wasteland palette per cliff level, plus darker patches blended in by noise.
 /** Current planet look; set before building the terrain. */
 let B: Biome = BIOMES.desert;
+/**
+ * Painted dunes (desert, moon): a seamless « sand only » picture painted by Codex after the chosen mock-ups (moon C,
+ * desert A; public/textures/dunes-*.jpg), laid as the ground's own colour and light. Its axes follow the screen (45° yaw),
+ * so the crests keep the direction they have in the painting. Moon: only in some flattened zones; desert: everywhere.
+ * Never on a ramp nor close to one. size: tiles covered by one picture; mean: its average colour; contrast: how much
+ * of its shading is kept; tint: undoes the game light, so the lit ground matches the painting.
+ */
+const DUNES: Record<string, { size: string; mean: string; contrast: string; tint: string }> = {
+  lune: { size: '20.0', mean: 'vec3(0.482, 0.461, 0.460)', contrast: '2.3', tint: 'vec3(0.68, 0.663, 0.645)' },
+  desert: { size: '28.0', mean: 'vec3(0.745, 0.519, 0.192)', contrast: '2.0', tint: 'vec3(0.93, 0.976, 1.97)' },
+};
+/** Moon: share (0..1) of the flattened zones that take the dune picture, large patches. */
+const zoneAt = (x: number, z: number) => smooth01((noise(x, z, 16, 29) - 0.55) / 0.08 + 0.5);
+/** Where the dune picture goes, one texel per tile corner. Moon: the flattened zones; desert: everywhere.
+ * Never on a ramp nor close to one: the edge of a zone falls on the flat before the ramp. */
+function sandTexture(map: GameMap): DataTexture {
+  const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      let near = Infinity;
+      for (let ty = z - 4; ty < z + 4; ty++)
+        for (let tx = x - 4; tx < x + 4; tx++) if (tileAt(map, tx, ty)?.ramp) near = Math.min(near, Math.hypot(tx + 0.5 - x, ty + 0.5 - z));
+      const v = (B.id === 'lune' ? zoneAt(x, z) : 1) * smooth01((near - 1.5) / 2);
+      d[(z * w + x) * 4] = Math.round(v * 255);
+    }
+  const t = new DataTexture(d, w, h);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 /** The current planet look (render: the colour of dust blown off the ground). */
 export const currentBiome = (): Biome => B;
 export function setBiome(b: Biome): void {
@@ -23,7 +53,7 @@ export function setBiome(b: Biome): void {
       ? (x, z) => {
           const phase = ((x * 0.8 + z * 0.6) / 7) * Math.PI * 2 + noise(x, z, 11, 13) * 5;
           const ridge = Math.pow(0.5 + 0.5 * Math.sin(phase), 2.2);
-          return a * (ridge + noise(x, z, 3, 17) * 0.35 - 0.3);
+          return a * (ridge + noise(x, z, 3, 17) * 0.35 - 0.3) * (b.id === 'lune' ? 1 - zoneAt(x, z) : 1); // the moon's dune zones are flattened
         }
       : null,
   );
@@ -125,7 +155,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     // Painted cliffs: a light rim along the top, a dark band at the foot.
     const rim = edge ? (level >= Math.max(...ls) ? 1.18 : 0.72) : 1;
     const bump = bumpAt(map, vx, vz);
-    const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8);
+    const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6 * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
     c.multiplyScalar(rim * (0.94 + noise(vx, vz, 2, 5) * 0.12));
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
     if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
@@ -224,7 +254,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
-  const groundMesh = ground.mesh(groundMat);
+  const groundMesh = ground.mesh(groundMat, B.id === 'lune'); // the moon's relief smoothed (no facets)
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
   const cliffMat = B.cliff
     ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
@@ -682,13 +712,16 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
   // The basse level reads the same noise from a texture (render/textures.ts): the slabs and gravel are as many and as
   // large, laid out differently.
   const lite = isLite();
-  m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '');
+  const sand = !grid && !plain && !!map && (B.id === 'desert' || B.id === 'lune') ? B.id : '';
+  m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '') + (sand ? '-sable-' + sand : '');
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.rockMap = { value: rock };
     shader.uniforms.slabColor = { value: slab };
     shader.uniforms.roadMap = { value: roads ?? null };
+    if (sand) shader.uniforms.sandMap = { value: sandTexture(map!) };
+    if (sand) shader.uniforms.dunePic = { value: picture(`dunes-${sand}`, false) };
     shader.uniforms.mapSize = { value: new Vector2(map?.width ?? 1, map?.height ?? 1) };
     if (lite) shader.uniforms.noiseMap = { value: noiseTexture() };
     shader.uniforms.lavaTime = lavaTime;
@@ -705,6 +738,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
       uniform vec3 slabColor;
       uniform sampler2D roadMap;
       uniform vec2 mapSize;
+      ${sand ? 'uniform sampler2D sandMap;\n      float sandAt() { return texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).r; }\n      uniform sampler2D dunePic;' : ''}
       ${lite ? `uniform sampler2D noiseMap;
       float gNoise(vec2 p) { return texture2D(noiseMap, p / 64.0).r; }
       float gFbm(vec2 p) { return texture2D(noiseMap, p / 16.0).g; }` : `float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -742,6 +776,17 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.
         vec2 quake = quakeLift(vGround);
         texelColor.rgb *= 1.0 + quake.y;
+        ${sand ? `{
+          // The dune painting, with its own colour and light (see DUNES); never close to a ramp.
+          float sm = sandAt();
+          vec2 sc = vec2(vGround.x - vGround.y, -(vGround.x + vGround.y)) * 0.70711; // screen axes (45° yaw)
+          vec3 paint = texture2D(dunePic, sc / ${DUNES[sand].size}, -1.0).rgb;
+          vec3 pm = ${DUNES[sand].mean};
+          paint = pm + (paint - pm) * ${DUNES[sand].contrast};
+          // The painting holds its light already: brought to the ground's mean brightness, then lit by the game as is.
+          paint *= dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[sand].tint};
+          ${sand === 'lune' ? 'texelColor.rgb = mix(texelColor.rgb, paint, sm);' : '// desert: the ground under the dunes is calmed everywhere, so no texture seam shows by a ramp\n          texelColor.rgb = mix(mix(texelColor.rgb, texture2D(map, vMapUv, 4.0).rgb, 0.7), paint, sm);'}
+        }` : ''}
         diffuseColor *= texelColor;
       #endif`,
     ).replace(
