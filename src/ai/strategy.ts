@@ -103,6 +103,13 @@ export const FORMS: Record<string, string[]> = { elembase: ['elementaire', 'elem
 const ISDARIS_TECH = 18;
 
 // Dieux (équilibreur 05/12): the Nain, made in masses in most build orders, and the Sphinx are the base of every army.
+/**
+ * Z strategies built on the Hexapode: its socle is researched only once a Centre de recherche stands, and that comes
+ * after the Centre d'armement (équilibreur 05/12), at minute 10 by ai.extra: none came before minute 11 and their
+ * armies were drones de combat and Quadripodes (analysis of 19/12, src/analysis/plan.ts). The Centre d'armement at 4.
+ */
+const HEXAPODE_TECH: [string, number][] = [['armement', 4]];
+
 export const STRATEGIES: Record<Faction, Strategy[]> = {
   dieux: [
     {
@@ -209,6 +216,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       army: { hexapode: 4, quadripode: 2 },
       later: { octopode: 2 },
       research: ['lanceroquettes', 'rhexapode', 'rhexapode2', 'zdist1', 'roctopode'],
+      extra: HEXAPODE_TECH,
       expandMinute: 3,
       attackMinute: 10,
       wave: 16,
@@ -223,6 +231,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       army: { hexapode: 3, quadripode: 2 },
       later: { octopode: 2, mastodonte: 2 },
       research: ['rhexapode', 'lanceroquettes', 'zblindage1', 'rhexapode2', 'rmastodonte', 'roctopode'],
+      extra: HEXAPODE_TECH,
       expandMinute: 3.5,
       attackMinute: 9,
       wave: 14,
@@ -236,6 +245,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       army: { hexapode: 3, quadripode: 2 },
       later: { octopode: 2, mastodonte: 2 },
       research: ['zblindage1', 'rhexapode', 'lanceroquettes', 'zblindage2', 'rmastodonte', 'roctopode'],
+      extra: HEXAPODE_TECH,
       expandMinute: 2.5,
       attackMinute: 11,
       wave: 18,

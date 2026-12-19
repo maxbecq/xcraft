@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { Analyzer } from '../analysis/analyze';
+import { ticks } from '../sim/fixed';
+import { createMatch } from '../sim/setup';
+import { SLOW_OFF } from '../slow-tests';
+import { AI } from './ai';
+
+/** An AI game to minute `end` (the AI's clock), the analyzer watching it with the AIs' strategies. */
+const play = (factions: string[], strategy: string, end: number) => {
+  const w = createMatch(factions as never);
+  const ais = [new AI(w, 0, undefined, 'normal', { strategy }), new AI(w, 1, undefined, 'normal', { strategies: true })];
+  const a = new Analyzer(w, ais.map((x) => x.strategy.id));
+  while (w.winner === null && w.tick < ticks(end * 60)) {
+    w.step(ais.flatMap((x) => x.think()));
+    a.observe();
+  }
+  return { w, plan: a.finish().plans!.find((p) => p.player === 0)! };
+};
+
+describe('stratégies tenues (analyse du 19/12)', () => {
+  it.skipIf(SLOW_OFF)('les Z de l’Hexapode lèvent leur Centre d’armement avant la minute 8 (minute 10 par ai.extra, l’Hexapode à 11 au plus tôt)', () => {
+    const { w } = play(['z', 'humains'], 'artillerie', 8);
+    expect([...w.entities.values()].some((e) => e.owner === 0 && e.type === 'armement')).toBe(true);
+  }, 120_000);
+});
