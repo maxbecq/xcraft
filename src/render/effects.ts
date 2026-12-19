@@ -550,10 +550,7 @@ export class Effects {
   /** Pluies de feu seen (World.rains): where, how wide, the next wave's tick and the wave its meteors were sent for. */
   private fireRains = new Map<object, { x: number; y: number; R: number; next: number; sent: number }>();
   /** Meteors falling on a Pluie de feu: waiting while age < 0, then down along from→to in `flight` seconds. */
-  private meteors: { from: Vector3; to: Vector3; age: number; flight: number; size: number; lit?: boolean; rock?: Mesh }[] = [];
-  /** A meteor's rock: one shape, one dark stone glowing at its cracks, for all. */
-  private readonly rockGeo = new IcosahedronGeometry(1, 0);
-  private readonly rockMat = new MeshStandardMaterial({ color: 0x3a2a20, emissive: 0xff4a10, emissiveIntensity: 0.55, roughness: 0.95, flatShading: true });
+  private meteors: { from: Vector3; to: Vector3; age: number; flight: number; size: number; lit?: boolean }[] = [];
   /** The breaths' ribbons, reused (render/sandribbon.ts). */
   private readonly ribbons: SandRibbon[] = [];
   /** Grinding sparks about to skip off the ground where they land (grind). */
@@ -2873,11 +2870,7 @@ export class Effects {
     }
   }
 
-  /**
-   * One frame of a meteor (the user 19/12, on the audit's mock-up: « Fais moi une vidéo de démo de ta proposition »): a
-   * rock tumbling down, dark, glowing at its cracks, wrapped in a little fire, a thick trail of smoke and its streak of
-   * fire behind it; where it lands, a short flash, rock and earth thrown out, dust and smoke, a scorched crater.
-   */
+  /** One frame of a meteor: a white-hot head in an orange glow, a trail of fire and smoke; where it lands, a burst. */
   private meteor(m: (typeof this.meteors)[number], dt: number): boolean {
     if ((m.age += dt) < 0) return true;
     const k = Math.min(1, m.age / m.flight);
@@ -2886,30 +2879,20 @@ export class Effects {
     if (!m.lit) {
       // Its tail of fire, a streak riding down the same line (render/streaks.ts).
       m.lit = true;
-      this.streaks.spawn(0xff5a10, m.from, m.to, m.flight, 0.12, 3.6, 0.2 * m.size, 0.8);
-      m.rock = new Mesh(this.rockGeo, this.rockMat);
-      m.rock.scale.set(0.3, 0.23, 0.27).multiplyScalar(m.size);
-      m.rock.rotation.set(Math.random() * 6, Math.random() * 6, 0);
-      m.rock.userData.noPick = true;
-      this.scene.add(m.rock);
+      this.streaks.spawn(0xff5a10, m.from, m.to, m.flight, 0.12, 3.6, 0.28 * m.size, 1);
     }
-    m.rock!.position.copy(at);
-    m.rock!.rotation.x += dt * 7;
-    m.rock!.rotation.z += dt * 4;
-    this.hold(this.tex.glow, 0xff7a20, at.clone().addScaledVector(way, -0.12), 0.75 * m.size, 0.6, dt, true);
-    this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff9a30 : 0xff5a10, at.clone().add(rnd(0.08)), way.clone().multiplyScalar(-1.2).add(rnd(0.3)), 0.25, 0.28 * m.size, 0.05, 0.75, 0, true);
-    for (let i = 0; i < 2; i++) this.spawn(this.tex.smoke, i ? 0x1e1712 : 0x3a3029, at.clone().addScaledVector(way, -0.25 - Math.random() * 0.2).add(rnd(0.05)), rnd(0.15).setY(0.15), 1.6 + Math.random() * 0.8, 0.35 * m.size, 1.3 * m.size, 0.75, -0.05, false);
+    this.hold(this.tex.glow, 0xfff0c8, at, 0.45 * m.size, 1, dt, true);
+    this.hold(this.tex.glow, 0xff5a10, at.clone().addScaledVector(way, -0.15), 1.1 * m.size, 0.9, dt, true);
+    this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff9a30 : 0xff5a10, at.clone().add(rnd(0.06)), way.clone().multiplyScalar(-1.5).add(rnd(0.3)), 0.35, 0.4 * m.size, 0.08, 0.85, 0, true);
+    if (Math.random() < 0.6) this.spawn(this.tex.smoke, 0x2a1e16, at.clone().addScaledVector(way, -0.3), rnd(0.2), 0.9, 0.2 * m.size, 0.7 * m.size, 0.45, -0.1, false);
     if (k < 1) return true;
-    m.rock!.removeFromParent();
     const p = m.to;
-    this.flash(p.clone().setY(p.y + 0.3), 0xff6a20, 0.9 * m.size);
-    // Rock and earth thrown out, falling back; a few embers.
-    this.grains(p.clone().setY(p.y + 0.1), 0x3a2a20, 12, 2.6, 3.2, 0.11 * m.size, 0.7, 1.8);
-    this.grains(p.clone().setY(p.y + 0.1), 0x8a6a48, 9, 2, 2.6, 0.06 * m.size, 0.6, 1.4);
-    for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, i % 2 ? 0xffb040 : 0xff6a18, p.clone().add(rnd(0.1)), rnd(2.2).setY(1.6 + Math.random() * 2), 0.5, 0.1, 0.03, 1, 7, true);
-    // A small burst of fire under rolling smoke and dust.
-    for (let i = 0; i < 3; i++) this.spawn(this.tex.glow, i % 2 ? 0xff4a10 : 0xff7a20, p.clone().add(rnd(0.25)).setY(p.y + 0.25), rnd(0.3).setY(0.8), 0.45, 0.5 * m.size, 0.9 * m.size, 0.5, 0, true);
-    for (let i = 0; i < 9; i++) this.spawn(this.tex.smoke, i % 2 ? 0x30261e : 0x7a6550, p.clone().add(rnd(0.3)).setY(p.y + 0.3), rnd(1.1).setY(0.8), 2 + Math.random(), 0.6 * m.size, 2.1 * m.size, 0.75, -0.1, false);
+    this.flash(p.clone().setY(p.y + 0.3), 0xff6a20, 1.6 * m.size);
+    for (let i = 0; i < 14; i++) this.spawn(this.tex.glow, i % 2 ? 0xffb040 : 0xff6a18, p.clone().add(rnd(0.1)), rnd(2.8).setY(2 + Math.random() * 2.5), 0.6, 0.18, 0.04, 1, 7, true);
+    // A ball of fire swelling and rising, darkening into smoke.
+    for (let i = 0; i < 5; i++) this.spawn(this.tex.glow, i % 2 ? 0xff4a10 : 0xff7a20, p.clone().add(rnd(0.35)).setY(p.y + 0.3), rnd(0.4).setY(1.1), 0.7, 0.7 * m.size, 1.5 * m.size, 0.55, 0, true);
+    for (let i = 0; i < 4; i++) this.spawn(this.tex.smoke, 0x30261e, p.clone().add(rnd(0.3)).setY(p.y + 0.4), rnd(0.3).setY(0.8), 2, 0.5 * m.size, 1.5 * m.size, 0.5, -0.1, false);
+    this.ring(p.clone().setY(p.y + 0.05), 0xff8a30, 0.7 * m.size, 0.3);
     this.decal(p.clone().setY(p.y + 0.03), 1.3 * m.size, 0x1a0e08, 10, this.stain);
     return false;
   }
