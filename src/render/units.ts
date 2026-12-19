@@ -41,9 +41,9 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VEINS, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA } from './effects';
 import { breakUp, type Camp, campOf, shard } from './blast';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
@@ -4060,6 +4060,8 @@ export class EntityRenderer {
       }
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
+      // Transfusion: its green aura (render/effects.ts infusion)
+      if (v.aura || AURA.has(e.id)) setAura(v, AURA.get(e.id) ?? 0);
       // Kit d'invisibilité (the user 07/12: « Squelette LCD moins intense. Dure le temps de l'invisibilité pour le joueur
       // et les alliés »): its side sees its dim LCD skeleton, solid, all the while it is invisible; an enemy detecting it
       // sees it see-through as before, never the skeleton.

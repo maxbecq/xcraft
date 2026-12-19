@@ -87,6 +87,52 @@ void main() {
   gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * k, 1.0);
 }`;
 
+/** A comet's dark-green body under its light (normal blending, so its green reads on light ground): between its tail
+ * and its head, fuller at the head. */
+const COMET_BODY = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uBack; uniform float uSeed;
+varying vec2 vUv;
+varying float vLen;
+${NOISE}
+void main() {
+  float y = vUv.y;
+  if (y > uFront || y < uBack) discard;
+  float span = max(uFront - uBack, 0.001);
+  float h = (y - uBack) / span; // 0 at its tail, 1 at its head
+  float a = abs(vUv.x) / (0.35 + 0.65 * h);
+  float fray = dF(vec2(vUv.x * 4.0 + uSeed, y * vLen * 2.5 - uT * 6.0));
+  float body = exp(-a * a * 4.0) * smoothstep(0.0, 0.35, h + 0.25 * (fray - 0.5));
+  float alpha = body * 0.7 * uK;
+  if (alpha <= 0.003) discard;
+  gl_FragColor = vec4(mix(vec3(0.0, 0.22, 0.12), vec3(0.0, 0.4, 0.2), h), alpha);
+}`;
+
+/** Its light: emerald to vivid mint, a bright head, its tail fraying into grains toward Gaïa. */
+const COMET_LIGHT = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uBack; uniform float uSeed;
+varying vec2 vUv;
+varying float vLen;
+${NOISE}
+void main() {
+  float y = vUv.y;
+  if (y > uFront || y < uBack) discard;
+  float span = max(uFront - uBack, 0.001);
+  float h = (y - uBack) / span;
+  float a = abs(vUv.x) / (0.3 + 0.7 * h);
+  float along = y * vLen;
+  float grain = dH(floor(vec2(vUv.x * 18.0, along * 14.0 - uT * 20.0)) + uSeed);
+  // solid near its head, in grains further back
+  float solid = smoothstep(0.25, 0.8, h);
+  float fray = mix(step(0.78 - 0.5 * h, grain), 1.0, solid);
+  float head = exp(-pow((uFront - y) * vLen, 2.0) * 6.0);
+  vec3 c = vec3(0.05, 0.9, 0.35) * exp(-a * a * 4.5) * (0.6 + 0.9 * h)
+         + vec3(0.3, 1.0, 0.55) * exp(-a * a * 30.0) * (0.25 + 0.7 * h)
+         + vec3(0.6, 1.0, 0.75) * head * exp(-a * a * 8.0) * 1.1;
+  c *= fray * uK;
+  if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+type Comet = { body: Mesh; light: Mesh; age: number; flight: number; life: number };
+
 type Beam = { body: Mesh; line: Mesh; age: number; life: number; reach: number; from?: () => Vector3 | undefined };
 type Mark = { mesh: Mesh; age: number; life: number; size: number };
 
@@ -96,6 +142,7 @@ const SHELL = new SphereGeometry(1, 32, 16);
 export class DeathBeams {
   private readonly beams: Beam[] = [];
   private readonly marks: Mark[] = [];
+  private readonly comets: Comet[] = [];
 
   constructor(private readonly ground: Scene) {}
 
@@ -114,6 +161,21 @@ export class DeathBeams {
       return m;
     };
     this.beams.push({ body: make(BODY_FRAG, false), line: make(FILAMENT_FRAG, true), age: 0, life, reach, from });
+  }
+
+  /** A comet from `a` to `b` (Gaïa's Transfusion), `width` across: its head gets there in `flight` s, its tail following
+   * from `a` on and gone by `life` s. */
+  comet(a: Vector3, b: Vector3, width: number, flight: number, life: number): void {
+    const uni = { uA: { value: a.clone() }, uB: { value: b.clone() }, uW: { value: width / 2 }, uK: { value: 1 }, uT: { value: 0 }, uFront: { value: 0 }, uBack: { value: 0 }, uSeed: { value: Math.random() * 30 } };
+    const make = (frag: string, additive: boolean) => {
+      const m = new Mesh(QUAD, new ShaderMaterial({ vertexShader: BEAM_VERT, fragmentShader: frag, uniforms: uni, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: additive ? AdditiveBlending : NormalBlending }));
+      m.frustumCulled = false;
+      m.renderOrder = additive ? 4 : 3;
+      m.userData.noPick = true;
+      this.ground.add(m);
+      return m;
+    };
+    this.comets.push({ body: make(COMET_BODY, false), light: make(COMET_LIGHT, true), age: 0, flight, life });
   }
 
   /** The bluish shock sphere round `at`, spreading to `size` across. */
@@ -146,6 +208,21 @@ export class DeathBeams {
       const out = MathUtils.smoothstep(b.age, b.life * 0.6, b.life);
       u.uK.value = MathUtils.smoothstep(b.age, 0, 0.05) * (1 - out);
       u.uW.value *= 1 - dt * 1.2 * out;
+    }
+    for (let i = this.comets.length - 1; i >= 0; i--) {
+      const c = this.comets[i];
+      c.age += dt;
+      if (c.age >= c.life) {
+        for (const m of [c.body, c.light]) m.removeFromParent(), (m.material as ShaderMaterial).dispose();
+        this.comets.splice(i, 1);
+        continue;
+      }
+      const u = (c.body.material as ShaderMaterial).uniforms;
+      u.uT.value += dt;
+      u.uFront.value = Math.min(1, c.age / c.flight);
+      // its tail leaves Gaïa a beat after it, then catches up with its head where it has struck
+      u.uBack.value = MathUtils.smoothstep(c.age, c.flight * 0.45, c.life);
+      u.uK.value = 1 - MathUtils.smoothstep(c.age, c.life * 0.75, c.life);
     }
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];

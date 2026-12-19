@@ -65,6 +65,8 @@ export interface View {
   rise?: { t: number; side: number };
   /** A Sphinx in Forme de statue: a grey stone skin over it, climbing from its paws (see setStone). */
   stone?: { skins: Mesh[]; level: { value: number }; k: number; lo: number; hi: number };
+  /** A green glow over its whole body, its silhouette lit (setAura): a Transfusion reaching it. */
+  aura?: { skins: Mesh[]; k: { value: number } };
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */
   cloak?: [Mesh, Material | Material[]][];
   /** The Béhémoth under its Déphasage: drawn as two glitching holograms (see setPhaseHolo); its own materials, to put back. */
@@ -681,6 +683,65 @@ function creeping(m: Material, level: { value: number }): Material {
   c.customProgramCacheKey = () => 'stonecreep';
   c.userData.owned = true;
   return c;
+}
+
+/** The aura's skin: the body lit green, brighter at its silhouette (a fresnel rim), added over it; skinned bodies
+ * posed as theirs (the basic material's own skinning). */
+function auraMaterial(k: { value: number }): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uK = k;
+    sh.uniforms.veinTime = veinTime;
+    sh.vertexShader = 'varying float vAuraRim;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  #ifdef USE_SKINNING
+    vec3 auraN = objectNormal;
+  #else
+    vec3 auraN = normal;
+  #endif
+  vAuraRim = 1.0 - abs(dot(normalize(normalMatrix * auraN), normalize(-mvPosition.xyz)));`);
+    sh.fragmentShader = 'uniform float uK;\nuniform float veinTime;\nvarying float vAuraRim;\n' + sh.fragmentShader.replace(
+      'vec4 diffuseColor = vec4( diffuse, opacity );',
+      'float auraK = uK * (0.12 + 1.9 * pow(vAuraRim, 3.0)) * (0.85 + 0.15 * sin(veinTime * 9.0));\n  vec4 diffuseColor = vec4(vec3(0.18, 1.0, 0.5) * auraK, 1.0);',
+    );
+  };
+  m.customProgramCacheKey = () => 'aura';
+  m.userData.owned = true;
+  return m;
+}
+
+/** Its green aura (the Transfusion, the user 19/12 after Soraka's Astral Infusion: « un liseré vert »): `k` 0..1, off at 0. */
+export function setAura(v: View, k: number): void {
+  if (k > 0 && !v.aura) {
+    const u = { value: 0 };
+    const skins: Mesh[] = [];
+    v.model.traverse((o) => {
+      if (!(o instanceof Mesh) || !o.visible || o.userData.auraSkin || o.userData.stoneSkin) return;
+      if ([o.material].flat().some((m) => (m as Material).transparent)) return;
+      const skinned = o instanceof SkinnedMesh;
+      const mat = auraMaterial(u);
+      const skin = skinned ? new SkinnedMesh(o.geometry, mat) : new Mesh(o.geometry, mat);
+      if (skin instanceof SkinnedMesh) {
+        // bound as its body is (the gods' rigs are detached: their bones in the world)
+        skin.bindMode = (o as SkinnedMesh).bindMode;
+        skin.bind((o as SkinnedMesh).skeleton, (o as SkinnedMesh).bindMatrix);
+      }
+      skin.userData.auraSkin = true;
+      skin.userData.noPick = true;
+      skin.castShadow = false;
+      skin.frustumCulled = false;
+      skin.renderOrder = o.renderOrder + 1;
+      o.add(skin);
+      skins.push(skin);
+    });
+    v.aura = { skins, k: u };
+  }
+  if (!v.aura) return;
+  if (k <= 0) {
+    for (const m of v.aura.skins) m.removeFromParent(), (m.material as Material).dispose();
+    v.aura = undefined;
+    return;
+  }
+  v.aura.k.value = k;
 }
 
 export function unflash(v: View): void {

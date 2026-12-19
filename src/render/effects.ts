@@ -147,6 +147,8 @@ export const GATE_OUT: { slit: { front: Vector3; lo: Vector3; hi: Vector3 }; to:
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
+/** Gods a Transfusion reached, by id: how lit their green aura is, 0..1 (render/units.ts views.setAura). */
+export const AURA = new Map<number, number>();
 /** The Furieux striking (the user, 09/12): the way to its foe (world x, z, unit length) and seconds since, by id (render/units.ts
  * leans it and plunges its branch into the ground). */
 export const LUNGES = new Map<number, { x: number; z: number; t: number }>();
@@ -303,8 +305,8 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
 /** The Transfusion's trial look (the user 19/12, after Soraka's Astral Infusion): 'comete' a star at Gaïa's staff, a
  * water-green comet to the god, healing lights spiralling round it; unset, her runners along the ground. */
 export const INFUSION_KEY = 'xcraft.essai.transfusion';
-const INFUSION = 0x7dffc8;
-const INFUSED = 1.6;
+const INFUSION = 0x2dff8a;
+const INFUSED = 2;
 
 /** The Prêtresse's heal, its trial look (the user 19/12, after the Paladin's Holy Light, « Rais verticaux »): 'rais'
  * a gold flash at her hand, thin gold shafts falling on the one healed, a gold sign over its head; unset, the green cross. */
@@ -834,7 +836,10 @@ export class Effects {
       if (s.id === undefined && transfusion && [...world.entities.values()].some((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1)) {
         const gaia = [...world.entities.values()].find((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1);
         if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2)) && typeof localStorage !== 'undefined' && localStorage.getItem(INFUSION_KEY) === 'comete') {
-          const god = [...world.entities.values()].find((e) => e !== gaia && e.x === s.x2 && e.y === s.y2 && e.def.kind === 'unit');
+          // the god it reached: the one nearest where the shot ends (it may have stepped since)
+          const god = [...world.entities.values()]
+            .filter((e) => e !== gaia && e.def.kind === 'unit' && e.hp > 0 && !!(e.def as UnitDef).levels && Math.hypot(e.x - s.x2, e.y - s.y2) <= 2 * FP)
+            .sort((a, b) => Math.hypot(a.x - s.x2, a.y - s.y2) - Math.hypot(b.x - s.x2, b.y - s.y2))[0];
           const to = this.at(s.x2, s.y2, 1.5);
           // from her breast, on the god's side (her highest point is her floating veil)
           const from = this.at(s.x1, s.y1, 2);
@@ -2126,18 +2131,22 @@ export class Effects {
       // Transfusion (trial): water-green lights spiralling up round the god, quicker than the Régénérant's, a while.
       const inf = this.infused.get(e.id);
       if (inf !== undefined && dt > 0) {
-        if (inf <= dt) this.infused.delete(e.id);
+        if (inf <= dt) this.infused.delete(e.id), AURA.delete(e.id);
         else this.infused.set(e.id, inf - dt);
-        const fade = Math.min(1, inf / 0.4);
+        const fade = Math.min(1, inf / 0.5);
+        // its whole body lit green, its silhouette brighter, as long as the lights turn round it
+        if (inf > dt) AURA.set(e.id, fade * Math.min(1, (INFUSED - inf) / 0.15));
+        // up its whole body: its model's own height, a god's being far more than its girth says
+        const up = Math.max(1, ((this.top(e.id) ?? foot.y + tall) - foot.y) / tall);
         const at = (k: number, s: number) => {
           const h = (s * 1.1 + k / 4 + seed) % 1;
-          return { h, p: onBody(seed + (k * 6.28) / 4 + s * 9, 0.03 + h * 0.97, 0.12 - h * 0.06) };
+          return { h, p: onBody(seed + (k * 6.28) / 4 + s * 9, (0.03 + h * 0.97) * up, 0.12 - h * 0.06) };
         };
         for (let k = 0; k < 4; k++) {
           const a = at(k, t - dt);
           const b = at(k, t);
           if (b.h < a.h) continue;
-          this.streaks.spawn(INFUSION, a.p, b.p, 0, 0.55, 0, 0.15, Math.sin(Math.PI * b.h) * fade);
+          this.streaks.spawn(INFUSION, a.p, b.p, 0, 0.55, 0, 0.16, Math.sin(Math.PI * b.h) * fade);
         }
       }
       // Gaz euphorisants: pink bubbles rising off its head.
@@ -4114,27 +4123,20 @@ export class Effects {
   private infusion(from: Vector3, to: Vector3, id?: number): void {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 6.2832 + Math.random() * 0.3;
-      const ray = new Vector3(Math.cos(a), Math.sin(a) * 0.8 + 0.2, Math.sin(a) * 0.6).multiplyScalar(i % 2 ? 0.7 : 1.3);
-      this.streaks.spawn(INFUSION, from, from.clone().add(ray), 0, 0.45, 0, 0.26, 1);
-      this.streaks.spawn(0xeafff6, from, from.clone().add(ray.multiplyScalar(0.7)), 0, 0.3, 0, 0.05, 1);
+      const ray = new Vector3(Math.cos(a), Math.sin(a) * 0.8 + 0.2, Math.sin(a) * 0.6).multiplyScalar(i % 2 ? 0.9 : 1.7);
+      // both ways from her breast: a full star of rays, vivid green round a white heart
+      this.streaks.spawn(0x10e060, from.clone().sub(ray), from.clone().add(ray), 0, 0.5, 0, 0.36, 1);
+      this.streaks.spawn(0x9dffc0, from.clone().sub(ray.clone().multiplyScalar(0.6)), from.clone().add(ray.multiplyScalar(0.6)), 0, 0.35, 0, 0.08, 0.6);
     }
     this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
-    const flight = 0.32;
-    const steps = 14;
-    const bow = Math.min(1.2, from.distanceTo(to) * 0.12);
-    const on = (k: number) => from.clone().lerp(to, k).add(new Vector3(0, Math.sin(Math.PI * k) * bow, 0));
-    for (let i = 1; i <= steps; i++) {
-      const a = on((i - 1) / steps);
-      const b = on(i / steps);
-      this.later.push({ t: 0.1 + (flight * i) / steps, fn: () => {
-        // each bit of its path laid as it goes, fading in turn: the tail goes from Gaïa first
-        this.streaks.spawn(INFUSION, a, b, 0, 0.55, 0, 0.4, 0.75);
-        this.streaks.spawn(0x40e0a0, a, b, 0, 0.6, 0, 0.9, 0.45);
-        this.streaks.spawn(0xc8ffe8, a, b, 0, 0.35, 0, 0.08, 0.6);
-        this.grains(b, INFUSION, 4, 0.5, 0.3, 0.05, 0.3, 0.7);
-      } });
+    const flight = 0.3;
+    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 1.8, flight, flight + 0.5) });
+    // grains shed off its tail as it goes
+    for (let i = 1; i <= 10; i++) {
+      const at = from.clone().lerp(to, i / 10);
+      this.later.push({ t: 0.08 + (flight * i) / 10 + 0.05, fn: () => this.grains(at, i % 3 ? INFUSION : 0xd8ffe8, 4, 0.5, 0.4, 0.06, 0.3, 0.6) });
     }
-    this.later.push({ t: 0.1 + flight, fn: () => {
+    this.later.push({ t: 0.08 + flight, fn: () => {
       this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
       if (id !== undefined) this.infused.set(id, INFUSED);
     } });
