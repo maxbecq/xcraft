@@ -269,19 +269,25 @@ ${sh.fragmentShader}`
   }
 
   /**
-   * Driven from outside instead (render/zmorph.ts, a building's evolution): `rise` how far up out of the ground it
-   * stands (0 under it, 1 on it), `close` how far its plates are shut, `p` its LCD band's progress, `centre` how high
-   * its waist stands (of its size; 1.28 sits it on the ground).
+   * Driven from outside instead (render/zmorph.ts, a building's evolution): `rise(i)` how far up out of the ground the
+   * i-th column of plates (its lower and upper plate, 0..7 round the egg) stands (0 under it, 1 in place), `close` how
+   * far the plates are shut from barely splayed, `p` its LCD band's progress, `centre` how high its waist stands (of its
+   * size; 1.28 sits it on the ground). The egg itself stays put: each plate comes up on its own.
    */
-  drive(rise: number, close: number, p: number, dt: number, centre = 1.28): void {
+  drive(rise: (i: number) => number, close: number, p: number, dt: number, centre = 1.28): void {
     this.age += dt;
     this.uni.uT.value = this.age;
     this.uni.uP.value = p;
     const r = this.mesh.scale.y;
-    this.mesh.position.y = centre * r - (centre + 1.32) * r * (1 - rise);
-    this.mesh.visible = rise > 0.001;
+    this.mesh.position.y = centre * r;
     const q = new Quaternion();
-    for (const pl of this.plates) pl.hinge.quaternion.copy(q.setFromAxisAngle(pl.axis, OPEN[pl.upper ? 1 : 0] * (1 - close)));
+    this.plates.forEach((pl, n) => {
+      const f = rise(n % PLATES);
+      pl.hinge.visible = f > 0.001;
+      pl.hinge.position.y = -(centre + 1.32) * (1 - f);
+      // splayed only a little, so it keeps close to the building
+      pl.hinge.quaternion.copy(q.setFromAxisAngle(pl.axis, (pl.upper ? 0.28 : 0) * (1 - close)));
+    });
   }
 
   dispose(): void {

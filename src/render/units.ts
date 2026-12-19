@@ -1447,28 +1447,31 @@ export class EntityRenderer {
     }
     if (a.r) reshapeStep(a.r, a.p, v.root);
     else if (a.g && a.old) {
-      // Even over the whole morph (bloom's curves, made for a few seconds, kept it all in its second half): the
-      // Branche's crown closing from its top over the first half, its wood sinking along with it; the
-      // Protecteur growing whole out of it, trunk and foliage together (the user 19/12: « Le tronc ne doit pas pousser
-      // sans les feuilles »), small at first, gold cooling to silver over the second half; its rune stones at their
-      // own size, fading in (« par opacité, pas par scan »).
+      // Even over the whole morph: the Branche's crown closing from its top over the first half, its wood sinking
+      // along with it; the Protecteur growing out of it at its own size, nothing swelling (the user 19/12: « il faut
+      // bannir les effets par gonflement »), its trunk rising and its leaves coming in grain by grain at the trunk's
+      // front, so no bare stick rises (« Le tronc doit monter et les feuilles apparaître simultanément »), gold cooling
+      // to silver over the second half; its rune stones coming in late and quickly, in opacity, already turning
+      // (« Les pierres doivent apparaître plus vite, vers la fin et déjà en rotation »).
       const k = a.p, L = (x: number, from: number, to: number) => Math.min(1, Math.max(0, (x - from) / (to - from)));
       const g = a.g, o = a.old;
       v.root.getWorldPosition(g.base.value);
       o.base.value.copy(g.base.value);
-      o.leaf.value = Number.isFinite(o.leafFrom) && k < 0.55 ? o.leafTo + OPEN - (o.leafTo + OPEN - o.leafFrom + 0.05) * L(k, 0, 0.55) : -1e3;
-      o.wood.value = (o.span + 0.05) * (1 - L(k, 0.15, 0.6)); // with its leaves: no bare boughs left standing
-      growStep(g, 1, v.root);
-      const size = 0.12 + 0.88 * MathUtils.smootherstep(k, 0, 0.92);
-      a.pivot.scale.setScalar(size);
-      a.ring?.scale.setScalar(1 / size);
+      o.leaf.value = Number.isFinite(o.leafFrom) && k < 0.7 ? o.leafTo + OPEN - (o.leafTo + OPEN - o.leafFrom + 0.05) * L(k, 0.05, 0.7) : -1e3;
+      o.wood.value = (o.span + 0.05) * (1 - L(k, 0.25, 0.72)); // with its leaves: no bare boughs left standing
+      g.dither.value = 1;
+      g.wood.value = (g.span + 0.05) * MathUtils.smoothstep(k, 0.03, 0.8);
+      g.leaf.value = g.wood.value + 1; // a little ahead, so the trunk's tip rises inside its foliage
       g.gild.value = 1 - MathUtils.smootherstep(k, 0.5, 1);
       const swap = k >= 0.45;
       for (const [mesh, , shadow] of g.originals) mesh.castShadow = swap && shadow;
       for (const [mesh, , shadow] of o.originals) mesh.castShadow = !swap && shadow;
       const turn = MathUtils.smootherstep(k, 0, 1);
       a.pivot.children[0].rotation.y = a.yaw - 0.5 * (1 - turn);
-      for (const [f, , opacity] of a.fades) ((f as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(k, a.ring?.getObjectById(f.id) ? 0.3 : 0.55, a.ring?.getObjectById(f.id) ? 0.8 : 1);
+      // the stones turn as life.ts armillaries will once it is built, landing on its start (0) at the morph's end
+      const left = (1 - k) * ticks((DEFS.protecteur as BuildingDef).buildTime) / TICK_RATE;
+      if (a.ring) a.ring.rotation.y = -0.3 * (0.8 + 0.4 * ((e.id * 0.618) % 1)) * left;
+      for (const [f, , opacity] of a.fades) ((f as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(k, a.ring?.getObjectById(f.id) ? 0.65 : 0.55, a.ring?.getObjectById(f.id) ? 0.8 : 1);
     }
   }
 

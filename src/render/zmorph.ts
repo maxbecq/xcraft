@@ -88,10 +88,12 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
       const pos = mesh.geometry.getAttribute('position');
       for (let i = 0; i < pos.count; i += 50) z.hi = Math.max(z.hi, v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(back).y);
     });
-  // wide enough round both at their foot, tall enough over the Suprême, its bowl half sunk in the ground (SEAT)
+  // just round both at their foot and just over the Suprême, its bowl half sunk in the ground (SEAT): widened and
+  // heightened apart, so it keeps close to the building
   const box = new Box3().setFromObject(oldBody).union(new Box3().setFromObject(pivot)).applyMatrix4(back);
   const half = Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z);
-  shell.mesh.scale.setScalar(Math.max(half * 1.15, (z.hi + 0.2) / (SEAT + 1.2)));
+  const tall = (z.hi + 0.1) / (SEAT + 1.2);
+  shell.mesh.scale.set(half * 1.2, tall, half * 1.2);
   pivot.visible = false;
   return z;
 }
@@ -112,9 +114,14 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
   z.trace.value = z.base.value.y + z.lo + (z.hi - z.lo + 0.6) * S(p, 0, 0.3);
   z.glow.value = 1 - S(p, 0.8, 1);
   // the egg: up out of the ground, plates splayed; shut; held while the building changes in it; sunk back
-  const rise = Math.min(S(p, 0.25, 0.45), 1 - S(p, 0.75, 0.97));
-  z.shell.drive(rise, S(p, 0.42, 0.62), S(p, 0.45, 0.75), dt, SEAT);
-  const swapped = p >= 0.68;
+  // each column of plates comes up slowly on its own, one after another round it, and goes back down the same way
+  const order = [0, 4, 2, 6, 1, 5, 3, 7];
+  const rise = (i: number) => {
+    const o = order.indexOf(i) / 8;
+    return Math.min(S(p, 0.12 + 0.2 * o, 0.32 + 0.2 * o), 1 - S(p, 0.72 + 0.12 * o, 0.86 + 0.12 * o));
+  };
+  z.shell.drive(rise, Math.min(S(p, 0.5, 0.62), 1 - S(p, 0.68, 0.74)), S(p, 0.5, 0.75), dt, SEAT);
+  const swapped = p >= 0.64;
   z.oldBody.visible = !swapped;
   z.pivot.visible = swapped;
   for (const [o, old] of z.glows) o.visible = old ? !swapped : swapped;
