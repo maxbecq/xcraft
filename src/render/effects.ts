@@ -868,6 +868,15 @@ export class Effects {
       // « Le cercle ne se justifie que si c'est un sort à grande zone »), lit round as the rays come down and gone with
       // them, its life the rays' own (the user 19/12: « Le cercle ne doit apparaître que le temps d'action de l'effet »).
       this.groundFx.burst('hiero', this.at(c.x, c.y, 0.06), (BALANCE.abilities.amonra.radius ?? 5) * 2, 0xffc040, 1.6, 1);
+      // Rays falling all over the zone, not only on its heart (the user 19/12: « Les rayons doivent aussi être répartis
+      // sur l'ensemble de l'aire affectée »): spread evenly over it (a sunflower's seeds, a little shuffled), one after
+      // another within the ring's time.
+      const R = (BALANCE.abilities.amonra.radius ?? 5) * 0.88, turn = Math.random() * 6.2832;
+      for (let i = 0; i < 11; i++) {
+        const d = R * Math.sqrt((i + 0.6) / 11), a = turn + i * 2.39996 + (Math.random() - 0.5) * 0.5;
+        const [x, y] = [c.x + Math.cos(a) * d * FP, c.y + Math.sin(a) * d * FP];
+        this.later.push({ t: 0.05 + Math.random() * 0.45, fn: () => this.sunRay(this.at(x, y, 0.05), 0.55) });
+      }
       for (const e of world.entities.values()) if (e.blind > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 6 * FP) this.later.push({ t: 0.15 + Math.random() * 0.35, fn: () => this.sunRay(this.at(e.x, e.y, 0.05), 0.45) });
     }
     for (const c of world.casts) {
@@ -2515,15 +2524,14 @@ export class Effects {
         if (guard) this.groundFx.put(`guard${e.id}`, 'glyph', new Vector3(x + d, y, z + d), 0.8, 0x7cc8ff, 1, 1);
       }
       // Retour à Asgaard, the 2 s the god waits (the user 19/12, on the audit's mock-up: « Maintenant fais une vidéo avec
-      // ta proposition »): a gold circle of signs lit round on the ground at its feet, thin gold rays standing round it,
-      // and its body coming undone into gold dust from the feet up, the grains rising and drifting off. Its hologram by
-      // the Porte as it was (units.ts homeHolo).
+      // ta proposition »): thin gold rays standing round it, and its body coming undone into gold dust from the feet up,
+      // the grains rising and drifting off; no circle on the ground (19/12: « pas besoin du cercle jaune »). Its
+      // hologram by the Porte as it was (units.ts homeHolo).
       const homeLeft = homing.get(e.id);
       if (homeLeft !== undefined) {
         const total = ticks(BALANCE.abilities.retourasgaard.duration) / TICK_RATE;
         const age = Math.max(0, total - homeLeft);
         const g = foot.clone().setY(heightAt(this.map, x, z) + 0.05);
-        this.groundFx.put(`home${e.id}`, 'hiero', g, (r + 1) * 2, 0xffc860, Math.min(1, age / 0.8), 1);
         if (!this.homeRays.has(e.id)) {
           this.homeRays.add(e.id);
           this.shafts.add(g, r + 0.8, r + 0.7, tall + 2, homeLeft + 0.3, 0xffa830, 0xfff0c0, 0.4);

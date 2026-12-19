@@ -19,6 +19,11 @@ interface Shaping {
   top: number;
   /** 0 the hologram, 1 its own colours. */
   solid: number;
+  /** Its hologram's look (told from its first call on): green (Gaïa's of 06/12), cyan (the Retour à Asgaard's, taking
+   * shape by the Porte or coming undone before it), or none, its own colours fading in and out with `solid` (Gaïa's
+   * Téléportation, the user 19/12 on the audit: « Pas d'effet hologramme : la disparition et l'apparition doivent se
+   * faire sans "scan" »). */
+  look?: 'green' | 'cyan' | 'plain';
 }
 
 interface Holo {
@@ -29,6 +34,7 @@ interface Holo {
   top: { value: number };
   solid: { value: number };
   shaping: boolean;
+  look: NonNullable<Shaping['look']>;
   /** Taking shape: its halo sprites and their own opacity, coming up with `solid`. */
   sprites: [Sprite, number][];
 }
@@ -61,16 +67,16 @@ function holoOf(m: Material, h: Holo): Material {
   float holoBand = smoothstep(0.12, 0.0, abs(fract(vHoloY * 0.45 - uHoloTime * 0.8) - 0.5));
   float holoRim = ${rim ? 'pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0)' : '0.3'};
   // Faint, as additive layers of a whole body pile up: its shading a little, its edges and the band more.
-  ${h.shaping ? `if (vHoloY > uHoloTop) discard;
+  ${h.shaping && h.look === 'plain' ? `gl_FragColor.a *= uHoloSolid;` : h.shaping ? `if (vHoloY > uHoloTop) discard;
   float holoEdge = smoothstep(0.22, 0.0, uHoloTop - vHoloY) * (1.0 - uHoloSolid);
-  vec3 holoG = vec3(0.16, 0.62, 0.3) * (0.35 + 0.65 * holoL) * (0.7 + 0.3 * holoScan) + vec3(0.45, 1.0, 0.6) * (0.4 * holoRim + 0.15 * holoBand + 0.8 * holoEdge);
+  vec3 holoG = ${h.look === 'cyan' ? 'vec3(0.06, 0.42, 0.8)' : 'vec3(0.16, 0.62, 0.3)'} * (0.35 + 0.65 * holoL) * (0.7 + 0.3 * holoScan) + ${h.look === 'cyan' ? 'vec3(0.4, 0.85, 1.0)' : 'vec3(0.45, 1.0, 0.6)'} * (0.4 * holoRim + 0.15 * holoBand + 0.8 * holoEdge);
   float holoA = clamp(0.38 + 0.35 * holoRim + 0.5 * holoEdge, 0.0, 1.0) * uHoloK;
   gl_FragColor = vec4(mix(holoG, gl_FragColor.rgb, uHoloSolid), mix(holoA, gl_FragColor.a, uHoloSolid));` : `vec3 holoC = vec3(0.04, 0.45, 0.85) * (0.05 + 0.2 * holoL) * holoScan + vec3(0.08, 0.6, 1.0) * (0.35 * holoRim * holoScan + 0.2 * holoBand);
   gl_FragColor = vec4(holoC * uHoloK, 1.0);`}
 }`,
     );
   };
-  c.customProgramCacheKey = () => `${key()}-holo${rim ? 'r' : ''}${h.shaping ? 's' : ''}`;
+  c.customProgramCacheKey = () => `${key()}-holo${rim ? 'r' : ''}${h.shaping ? 's' + h.look : ''}`;
   h.copies.push(c);
   return c;
 }
@@ -114,7 +120,7 @@ export function setHolo(model: Object3D, k: number, t: number, shaping?: Shaping
   }
   let h = model.userData.holo as Holo | undefined;
   if (!h) {
-    h = { saved: [], copies: [], k: { value: 0 }, time: { value: 0 }, top: { value: 1e9 }, solid: { value: 0 }, shaping: !!shaping, sprites: [] };
+    h = { saved: [], copies: [], k: { value: 0 }, time: { value: 0 }, top: { value: 1e9 }, solid: { value: 0 }, shaping: !!shaping, look: shaping?.look ?? 'green', sprites: [] };
     const holo = h;
     model.traverse((o) => {
       if (holo.shaping && o instanceof Sprite) return void holo.sprites.push([o, o.material.opacity]);

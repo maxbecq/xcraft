@@ -326,7 +326,7 @@ const PASSES: ((c: PassContext) => void)[] = [
     const models = shapes.homeHoloModels();
     if (!models.length) return;
     try {
-      for (const model of models) setHolo(model, 1, 0);
+      for (const model of models) setHolo(model, 1, 0, { top: 1e9, solid: 0.5, look: 'cyan' }); // as units.ts homeHolo draws it
       m.renderer.render(scene, m.rig.camera);
     } finally {
       for (const model of models) WARM_KEEP.push(...restoreHolo(model));
