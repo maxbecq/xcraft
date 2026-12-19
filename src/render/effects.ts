@@ -147,6 +147,8 @@ export const GATE_OUT: { slit: { front: Vector3; lo: Vector3; hi: Vector3 }; to:
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
+/** A Prêtresse's arm raised a moment as she heals (her heal's trial look, Effects.holyLight): the time left, from 0.9 s (render/units.ts). */
+export const RAISING = new Map<number, number>();
 /** Gods a Transfusion reached, by id: how lit their green aura is, 0..1 (render/units.ts views.setAura). */
 export const AURA = new Map<number, number>();
 /** The Furieux striking (the user, 09/12): the way to its foe (world x, z, unit length) and seconds since, by id (render/units.ts
@@ -4170,19 +4172,23 @@ export class Effects {
 
   /** The Prêtresse's heal, its trial look: a few gold sparks at her hand, then short soft gold rays falling on `e` round a warm halo. */
   private holyLight(healer: Entity, e: Entity): void {
+    // her arm raised a moment with it (the user 19/12: « Il faut un petit geste de la prêtresse pour l'accompagner »)
+    RAISING.set(healer.id, 0.9);
     const hand = this.hand(healer.id, 0.72, 0, 0.45, healer.radius / FP) ?? this.at(healer.x, healer.y, 0.9);
-    this.grains(hand, 0xffe39a, 6, 0.8, 0.6, 0.04, 0.3, 0.5);
+    this.later.push({ t: 0.15, fn: () => this.grains(hand, 0xffe39a, 6, 0.8, 0.6, 0.04, 0.3, 0.5) });
     const foot = this.at(e.x, e.y, 0);
-    // a few short soft rays, each a little askew, falling in turn (the user 19/12: « les rayons montent moins hauts,
-    // et ils sont plus organiques »), and a warm halo round the one healed
+    // the top of its head: the rays stop there, never going through it (the user 19/12: « Il ne faut pas que les
+    // rayons traversent le corps de l'unité, mais s'arrêtent sur sa tête »)
+    const head = (this.top(e.id) ?? foot.y + (soars(e) ? this.air(e.x, e.y) : 0) + 0.9 + (e.radius / FP) * 0.8) + 0.05; // top() is a world height
+    // a few short soft rays, straight down (« Les rayons peuvent rester droits »), falling in turn, and a warm halo
     for (let i = 0; i < 4; i++) {
       const a = i * 1.7 + Math.random();
-      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.18, 0, Math.sin(a) * 0.18));
-      const top = p.clone().add(new Vector3((Math.random() - 0.5) * 0.4, 3.2 + Math.random() * 1.0, (Math.random() - 0.5) * 0.4));
-      this.later.push({ t: 0.1 + i * 0.05 + Math.random() * 0.03, fn: () => this.deathBeams.shaft(top, p.clone().setY(foot.y + 0.1), 0.15 + Math.random() * 0.1, 0.7 + Math.random() * 0.2) });
+      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16));
+      const top = p.clone().setY(head + 3.2 + Math.random() * 1.0);
+      this.later.push({ t: 0.2 + i * 0.05 + Math.random() * 0.03, fn: () => this.deathBeams.shaft(top, p.clone().setY(head), 0.15 + Math.random() * 0.1, 0.7 + Math.random() * 0.2) });
     }
-    this.later.push({ t: 0.14, fn: () => this.deathBeams.shaft(foot.clone().setY(foot.y + 1.3), foot.clone().setY(foot.y + 0.05), 1.6, 0.9, 0.35) });
-    this.later.push({ t: 0.22, fn: () => this.grains(foot.clone().setY(foot.y + 0.1), 0xffe39a, 10, 0.6, 0.9, 0.04, 0.3, 0.8) });
+    this.later.push({ t: 0.24, fn: () => this.deathBeams.shaft(foot.clone().setY(head + 0.6), foot.clone().setY(head - 0.25), 1.3, 0.9, 0.35) });
+    this.later.push({ t: 0.3, fn: () => this.grains(foot.clone().setY(head), 0xffe39a, 10, 0.6, 0.6, 0.04, 0.3, 0.8) });
   }
 
   /** The Rayon de mort as the user's reference (19/12, deathbeam.ts): from Hadès's staff to his first victim and on
@@ -4846,6 +4852,7 @@ export class Effects {
     this.crests.step();
     this.courroux = Math.max(0, this.courroux - dt);
     for (const [id, left] of CASTING) left > dt ? CASTING.set(id, left - dt) : CASTING.delete(id);
+    for (const [id, left] of RAISING) left > dt ? RAISING.set(id, left - dt) : RAISING.delete(id);
     this.whiteHot = Math.max(0, this.whiteHot - dt * 1.1);
     hammerWhite.value += (Math.max(this.wasCharged.size ? 0.75 : 0, this.whiteHot) - hammerWhite.value) * Math.min(1, dt * 8);
     for (const [id, age] of ARRIVING) {
