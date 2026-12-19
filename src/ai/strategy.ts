@@ -80,9 +80,10 @@ export interface Doctrine {
 }
 
 export const DOCTRINE: Doctrine = { engage: 1, retreat: 1.25, regroup: 4, escort: 0.5, godQueue: 3, godsDefend: true, godsWave: true, godsFight: 10, godsCalm: 5, godLevel: 3, dieuxExpand: 5, researchHosts: 2, counterRanged: false };
-/** A camp's own doctrine, from the local search of 19/12 (arena, 136 games, the other seats frozen): the Isdaris engage
- * at 1.25 and fall back at 1.5 (39 to 42 wins in 100), the Z fall back at 1 (60 to 63). */
-export const DOCTRINE_OF: Partial<Record<Faction, Doctrine>> = { isdaris: { ...DOCTRINE, engage: 1.25, retreat: 1.5 }, z: { ...DOCTRINE, retreat: 1 } };
+/** A camp's own doctrine, from the local search of 19/12 (arena, 136 games, the other seats frozen): the Z fall back at 1
+ * (60 to 63 wins in 100). Not the Isdaris' engage 1.25 and retreat 1.5 (39 to 42), whose games stalled to the time
+ * limit against the Humains and in the mirror; engage 1.25 alone gained nothing (39 to 39). */
+export const DOCTRINE_OF: Partial<Record<Faction, Doctrine>> = { z: { ...DOCTRINE, retreat: 1 } };
 
 /** Camps whose AI plays its strategies and the doctrine by default, each after a tournament showed a clear gain
  * (23/11, against the AI as it was, 96 games a side: Dieux 71 wins against 51, Isdaris 64 against 56, Z 56 against

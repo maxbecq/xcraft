@@ -1400,8 +1400,9 @@ export class AI {
     // Research in priority order on idle buildings; production buildings only with minerals to spare.
     const researching = new Set<number>();
     // Isdaris against the Humains, before 4:30: no research nor extension, units first (their Auxiliaires' rush at 3:25
-    // met eight Créatures, a Miniportail and a Laboratoire paid at 3:00: lost at 4:45, 12 games in 12).
-    const pressed = f === FACTIONS.isdaris && !this.easy && minute < 4.5 && w.players.some((o) => o.faction === 'humains' && w.hostile(o.id, this.player));
+    // met eight Créatures, a Miniportail and a Laboratoire paid at 3:00: lost at 4:45, 12 games in 12). Rich (3 000
+    // minerals, never by then in a game), both.
+    const pressed = f === FACTIONS.isdaris && !this.easy && minute < 4.5 && ctx.p.minerals < 3000 && w.players.some((o) => o.faction === 'humains' && w.hostile(o.id, this.player));
     // Équilibreur 05/12: the Trébuchet first once an Ankylosaure is out (it came late).
     const listed = mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet', ...this.researchList] : this.researchList;
     for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? LATE[p.faction] : [])])]) {

@@ -623,18 +623,19 @@ describe('AI Isdaris blind spots', () => {
   });
 
   it('against the Humains, units before research and extensions until 4:30', () => {
-    const research = (foe: 'humains' | 'z', minute: number) => {
+    const research = (foe: 'humains' | 'z', minute: number, minerals = 2000) => {
       const w = createMatch(['isdaris', foe]);
       const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
       [-8, 8].forEach((dx) => w.spawn('portail', 0, ob.x + dx * FP, ob.y + 8 * FP));
       w.tick = thinkTick(minute);
-      w.players[0].minerals = 2000;
+      w.players[0].minerals = minerals;
       w.players[0].energy = 1000;
       return new AI(w, 0).think().some((c) => c.kind === 'train' && /^(miniportail|laboratoire)$/.test(c.type ?? ''));
     };
     expect(research('humains', 3)).toBe(false);
     expect(research('z', 3)).toBe(true);
     expect(research('humains', 5)).toBe(true);
+    expect(research('humains', 3, 5000)).toBe(true);
   });
 
   it('energy piling up, minerals short: the Humains’ Mine crew comes out, never the Isdaris’ Récepteur’s', () => {
