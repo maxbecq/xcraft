@@ -15,7 +15,7 @@ import './hud-gods.css';
 /** Two presses this close (ms) on one portrait: the view goes there. */
 const DOUBLE_MS = 350;
 
-export interface GodView {
+interface GodView {
   type: string;
   id: number;
   /** 0 to 1. */

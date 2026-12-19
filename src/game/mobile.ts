@@ -1,7 +1,7 @@
 /** The touch interface's sums (DECISIONS.md), apart from the page so they can be tested: where the command bubble goes,
  * and which producer a unit tapped in the production list goes to. */
 
-export interface Rect {
+interface Rect {
   left: number;
   top: number;
   right: number;
@@ -32,14 +32,14 @@ export function bubbleSpot(x: number, y: number, w: number, h: number, screen: {
   return { x: Math.round(cx), y: Math.round(bottom + glide), glide };
 }
 
-export interface Producer {
+interface Producer {
   id: number;
   queue: string[];
   trainLeft: number;
 }
 
 /** Queue length at which a producer takes no more (the simulation's, World 'train'). */
-export const QUEUE_MAX = 5;
+const QUEUE_MAX = 5;
 
 /**
  * The producer a `train` order sent to all of `es` goes to, as the simulation picks it (commands.ts 'train'): the

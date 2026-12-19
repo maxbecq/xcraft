@@ -28,7 +28,7 @@ const GOD_FEET = 0.6;
 const GOD_MIN_PX = 48;
 const scratch = new Box3();
 
-export interface InputHooks {
+interface InputHooks {
   camera: () => Camera;
   terrain: Object3D;
   /** 3D roots of entities, each with userData.id. */

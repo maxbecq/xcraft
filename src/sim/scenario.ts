@@ -13,7 +13,7 @@ import { type Action, BOUND, type Env, evaluate, type Expr, kindOf, parseExpr, t
 import type { World } from './world';
 
 /** Most units the triggers make in one tick, all actions together (a runaway table cannot flood the match). */
-export const MAX_SPAWNS_PER_TICK = 200;
+const MAX_SPAWNS_PER_TICK = 200;
 /** Most units one « spawn » makes. */
 export const MAX_SPAWN = 50;
 const clamp = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);

@@ -6,11 +6,11 @@
 import { DEFS } from '../data';
 
 /** A rectangle of tiles: [x, y, w, h]. */
-export interface Region {
+interface Region {
   id: string;
   rect: [number, number, number, number];
 }
-export interface Variable {
+interface Variable {
   id: string;
   value: number;
 }
@@ -68,7 +68,7 @@ export type Expr =
   | { op: string; a: Expr; b?: Expr }
   | { f: string; args: Expr[] };
 /** Functions an expression may call: their argument counts. Players are numbered from 1 in expressions, as on screen. */
-export const FUNCS: Record<string, [number, number]> = { units: [1, 2], buildings: [1, 2], minerals: [1, 1], energy: [1, 1], alive: [1, 1] };
+const FUNCS: Record<string, [number, number]> = { units: [1, 2], buildings: [1, 2], minerals: [1, 1], energy: [1, 1], alive: [1, 1] };
 /** Every value an expression makes stays within this, either side, after each operation (exact integers, never NaN). */
 export const BOUND = 1_000_000_000;
 const bounded = (v: number) => (Number.isFinite(v) ? Math.max(-BOUND, Math.min(BOUND, Math.trunc(v))) : 0);

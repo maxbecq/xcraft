@@ -39,7 +39,7 @@ export function initMenus(page: {
 }
 
 /** A match to set up: each side's faction and who plays it, the planet, and the speed when only AIs play. */
-export interface Setup {
+interface Setup {
   /** SEATS seats; `control` 'none' leaves a seat empty (the third on by default). */
   sides: { faction: Faction; control: string; team: number }[];
   /** Map id (src/maps/); it gives the planet. */
