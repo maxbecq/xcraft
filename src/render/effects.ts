@@ -4166,7 +4166,7 @@ export class Effects {
    * from victim to victim, a fine ribbon of blue light; a sharp star where it leaves, little stars drifting along it,
    * a burst of pink, cyan and green shards and grains where it strikes, a bluish shell. */
   private deathBeam(from: Vector3, to: Vector3, staff?: number): void {
-    this.deathBeams.beam(from, to, 1.05, 0.75, 0.09, staff === undefined ? undefined : () => this.muzzle(staff));
+    this.deathBeams.beam(from, to, 1.5, 0.8, 0.09, staff === undefined ? undefined : () => this.muzzle(staff));
     // a sharp flash where it leaves: a small star
     const star = (at: Vector3, size: number, color: number, life: number) => {
       for (let i = 0; i < 4; i++) {

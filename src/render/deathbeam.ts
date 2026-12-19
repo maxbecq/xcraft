@@ -31,49 +31,77 @@ float dN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 float dF(vec2 p) { return 0.55 * dN(p) + 0.3 * dN(p * 2.2 + 5.3) + 0.15 * dN(p * 4.7 + 9.1); }
 `;
 
-/** Its haze: a deep blue-violet veil round the beam, soft to clear at its edges, flowing along (normal blending, so it
- * reads on light ground too, as the reference's dark halo does on its dark one). */
+/** Where its axis wanders across (in half-widths) and how wide it is there, at `along` (world units from Hadès) and
+ * `y` (0..1): waves of several lengths running up it toward the foe, pinches and swells moving along; held at its two
+ * ends. The reference's beam (rayon-mort-1912/images f001-f044) sways, breathes and pulses this way. */
+const LIVE = /* glsl */ `
+float bend(float along, float y) {
+  float w = 0.32 * sin(along * 1.1 - uT * 7.0 + uSeed) + 0.18 * sin(along * 2.9 + uT * 11.0 + uSeed * 1.7)
+          + 0.22 * (dN(vec2(along * 0.8 - uT * 5.0, uSeed)) - 0.5);
+  return w * smoothstep(0.0, 0.12, y) * smoothstep(0.0, 0.08, 1.0 - y);
+}
+float swell(float along) {
+  return 0.75 + 0.5 * dN(vec2(along * 1.6 - uT * 13.0, uSeed + 4.0)) + 0.15 * sin(along * 5.0 - uT * 19.0);
+}
+`;
+
+/** Its flanks: night blue near black along its sides, softening into a blue-violet haze going clear (normal blending,
+ * so that it reads dark on light ground as the reference's does on its own). */
 const BODY_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uSeed;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
+${LIVE}
 void main() {
   if (vUv.y > uFront) discard;
   float along = vUv.y * vLen;
-  float a = abs(vUv.x) * (1.0 + 0.12 * sin(along * 1.7 - uT * 9.0 + uSeed));
-  float flow = dF(vec2(vUv.x * 1.5 + uSeed, along * 0.9 - uT * 7.0));
-  float veil = exp(-a * a * 4.0) * (0.8 + 0.4 * flow);
-  // night blue under its light, so that light reads electric blue on any ground; blue-violet out at its edges
-  vec3 c = mix(vec3(0.1, 0.06, 0.32), vec3(0.01, 0.03, 0.16), exp(-a * a * 12.0));
-  float alpha = min(1.0, veil * 0.95) * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
+  float sw = swell(along);
+  float x = (vUv.x * 2.4 - bend(along, vUv.y)) / sw;
+  float a = abs(x);
+  float flow = dF(vec2(x * 1.2 + uSeed, along * 1.3 - uT * 8.0));
+  // dark flanks hugging its light, then a haze
+  float flank = exp(-pow(a - 0.55, 2.0) * 4.0) * (0.85 + 0.3 * flow) * smoothstep(0.12, 0.42, a);
+  float haze = exp(-a * a * 0.9) * (0.6 + 0.6 * flow);
+  vec3 c = mix(vec3(0.06, 0.04, 0.2), vec3(0.0, 0.004, 0.03), min(flank, 1.0));
+  float alpha = max(min(flank, 1.0) * 0.97, haze * 0.4) * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   if (alpha <= 0.003) discard;
   gl_FragColor = vec4(c, alpha);
 }`;
 
-/** Its light, as measured across the reference's (rayon-mort-1912/images): a very thin white heart, electric blue round
- * it, a deeper blue going out fast; a grain streaming along it from Hadès to his foe, its width and glow alive. */
+/** Its light: a thin white heart that wavers and breaks in places, electric blue round it, two thin threads winding
+ * round the heart and coming away from it, a grain streaming toward the foe. */
 const FILAMENT_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uSeed;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
+${LIVE}
 void main() {
   if (vUv.y > uFront) discard;
   float along = vUv.y * vLen;
-  float swell = 1.0 + 0.18 * sin(along * 2.1 - uT * 14.0 + uSeed) + 0.12 * (dN(vec2(along * 1.3 - uT * 11.0, uSeed)) - 0.5);
-  float x = vUv.x / swell;
-  // the grain flowing down it: long streaks, stretched along, running fast toward the foe
-  float flow = dF(vec2(x * 7.0 + uSeed, along * 1.1 - uT * 16.0));
-  float flick = 0.8 + 0.2 * dN(vec2(uT * 30.0, uSeed));
-  vec3 c = vec3(0.7, 0.9, 1.0) * exp(-x * x * 2500.0) * 1.2
-         + vec3(0.05, 0.42, 1.0) * exp(-x * x * 90.0) * (0.7 + 0.6 * flow)
-         + vec3(0.0, 0.14, 0.6) * exp(-x * x * 18.0) * (0.3 + 0.4 * flow);
-  float k = uK * flick * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
+  float sw = swell(along);
+  float x = (vUv.x * 2.4 - bend(along, vUv.y)) / sw;
+  float flow = dF(vec2(x * 3.0 + uSeed, along * 1.4 - uT * 16.0));
+  // the heart flickering and broken in places, the breaks running along it
+  float breaks = smoothstep(0.25, 0.55, dN(vec2(along * 2.2 - uT * 15.0, uSeed + 9.0)));
+  float flick = 0.7 + 0.3 * dN(vec2(uT * 30.0, along * 0.5));
+  float heart = exp(-x * x * 420.0) * breaks * flick;
+  vec3 c = vec3(0.6, 0.88, 1.0) * heart * 1.2
+         + vec3(0.03, 0.4, 1.0) * exp(-x * x * 30.0) * (0.6 + 0.7 * flow) * (0.6 + 0.4 * breaks)
+         + vec3(0.0, 0.1, 0.5) * exp(-x * x * 9.0) * (0.2 + 0.3 * flow);
+  // two threads winding round it, now near, now further off, fading in and out
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float off = (0.35 + 0.35 * dN(vec2(along * 0.9 - uT * 6.0, fi * 7.0 + uSeed))) * sin(along * 3.3 - uT * (13.0 + 4.0 * fi) + fi * 3.14);
+    float on = smoothstep(0.35, 0.7, dN(vec2(along * 1.2 - uT * 9.0, fi * 3.0 + uSeed + 2.0)));
+    c += vec3(0.2, 0.55, 1.0) * exp(-pow(x - off, 2.0) * 260.0) * on * 0.7;
+  }
+  float k = uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   c *= k;
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
-/** The shock sphere: a thin bluish shell, lit at its rim, spreading and thinning out. */
+/** The bluish shell where it strikes: a sphere lit at its rim only. */
 const SHELL_VERT = /* glsl */ `varying float vRim; void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vec3 n = normalize(mat3(modelMatrix) * normal);
