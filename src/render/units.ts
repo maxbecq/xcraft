@@ -127,8 +127,8 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.6, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
-// dome 1.17 out, past its usual 1.05: 1.2 × that too (19/12).
-const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95 };
+// dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
+const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95 };
 /** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476). */
 const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51] };
 
@@ -239,8 +239,8 @@ function weaponModule(e: Entity, _world?: World): string {
 // Selection rings held lower than the 0.3 of buildings: the planted Furieux's flat socle, its ring round it near the ground (the user, 04/12).
 // The Branche d'Yggdrasill's a touch lower than a building's 0.3 (the user, 06/12: « baisser un chouilla vers le bas »).
 // The Émetteur's (and its two morphs', same slab) flat on the ground: at 0.3 it crossed its slab (about 0.5 high) halfway up and seemed to float (the user, 09/12).
-/** How much higher than usual a flyer's ring rides (tiles): the Chimère's hoop is well above its model's origin (the user, 19/12, point 383). */
-const AIR_RING_RISE: Record<string, number> = { chimere: 0.3 };
+/** How much higher than usual a flyer's ring rides (tiles): the Chimère's hoop and the Voyageur's dome are well above their model's origin (the user, 19/12, point 383). */
+const AIR_RING_RISE: Record<string, number> = { chimere: 0.3, voyageur: 0.3 };
 /** A ring moved ahead of its unit, along its heading (tiles): the Créature's body leans forward over its legs (the user, 19/12, point 383). */
 const RING_AHEAD: Record<string, number> = { creature: 0.15 };
 const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05 };
