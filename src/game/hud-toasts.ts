@@ -111,9 +111,31 @@ function expire(t: HTMLElement, kind: GameEvent['kind']): void {
   t.dataset.drop = String(setTimeout(() => t.remove(), life + 300));
 }
 
+/**
+ * The player's side out of a match that goes on (three or more, or an ally still standing): said once, with the choice
+ * to watch the rest or leave. The host of a group game is told its page holds the match for all.
+ */
+export function showOut(h: Hud): void {
+  const w = h.world;
+  if (h.outShown || h.spectator || w.winner !== null || w.players.length < 3 || w.tick % 10 || !h.banner.hidden) return;
+  const me = w.players[h.player];
+  if (!me) return;
+  for (const e of w.entities.values()) if (e.owner === h.player && e.def.kind === 'building') return;
+  h.outShown = true;
+  const ally = w.players.some((p) => p.id !== me.id && p.team === me.team && !p.resigned);
+  const host = h.online === 'group' && h.player === 0;
+  h.banner.innerHTML = `<h1>Éliminé</h1><p>Vous n'avez plus de bâtiment. ${ally ? 'Votre équipe continue sans vous.' : 'La partie continue pour les autres joueurs.'}</p>${host ? '<p>Vous hébergez la partie : gardez cette page ouverte jusqu’à la fin, sinon elle s’arrête pour tous.</p>' : ''}<div class="row"><button data-p="watch">Continuer à regarder</button><button data-p="quit">Quitter la partie</button></div>`;
+  h.banner.classList.remove('won');
+  h.banner.hidden = false;
+  h.outUp = true;
+  h.endShownAt = performance.now();
+}
+
 /** The end-of-game banner, once there is a winner. */
 export function showEnd(h: Hud): void {
-  if (h.world.winner !== null && h.banner.hidden) {
+  // Over the « out » banner too, left up: the end is said all the same.
+  if (h.world.winner !== null && (h.banner.hidden || h.outUp)) {
+    h.outUp = false;
     // The winner is one player of the winning team: an ally's victory is ours too (our own buildings lost or not).
     const won = h.world.players[h.world.winner]?.team === h.world.players[h.player]?.team;
     // Watched (spectating, a replay): nobody's victory or defeat, the winning side named.

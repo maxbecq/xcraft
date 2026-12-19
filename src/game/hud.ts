@@ -9,7 +9,7 @@ import type { Command, Entity, GameEvent, World } from '../sim/world';
 import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
-import { materialisationReady, showEnd, showEvents } from './hud-toasts';
+import { materialisationReady, showEnd, showEvents, showOut } from './hud-toasts';
 import { updatePanel, zConsole } from './hud-panel';
 import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
@@ -111,6 +111,10 @@ export class Hud {
   readonly banner = el('div', 'hud-banner');
   /** When the end banner last came up (ms): a press begun before it (a finger already down) does not press its buttons. */
   endShownAt = 0;
+  /** The player's own side is out while the match goes on (said once). */
+  outShown = false;
+  /** That « out » banner is the one up now (the end banner takes its place). */
+  outUp = false;
   /** More buttons for the end-of-game banner (the telemetry's). */
   endButtons = '';
   /** A match against a friend online: the end offers a rematch instead of a new game; a group game online offers neither. */
@@ -637,6 +641,7 @@ export class Hud {
     else leaveAlt(this);
     updateGhost(this);
     this.aimView.update(this);
+    showOut(this);
     showEnd(this);
     this.tuck();
     this.positionToasts();

@@ -734,6 +734,11 @@ document.addEventListener('click', (e) => {
   if (button?.closest('.hud-banner') && pressedAt < hud.endShownAt) return;
   const p = button?.dataset.p;
   if (p === 'resume') setPaused(false);
+  // Out of a match that goes on: the rest is watched, the end banner still comes at its end.
+  else if (p === 'watch') {
+    hud.banner.hidden = true;
+    hud.outUp = false;
+  }
   // One section open at a time: opening one folds the other.
   else if (p === 'help') {
     helpText.hidden = !helpText.hidden;
