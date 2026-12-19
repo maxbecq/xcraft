@@ -1038,15 +1038,25 @@ export class EntityRenderer {
   top(id: number, built = true): number | undefined {
     const v = this.views.get(id);
     if (!v) return undefined;
+    const def = DEFS[v.type];
+    const unit = def?.kind === 'unit';
+    const isdarisUnit = unit && def.faction === 'isdaris';
+    if (isdarisUnit && def.mechanical) {
+      // The hull's current pitch, bank and altitude can put it above a cached bar anchor.
+      v.model.updateWorldMatrix(true, true);
+      const bounds = solidBounds(v.model, false, TOP);
+      return bounds.isEmpty() ? undefined : bounds.max.y;
+    }
     let h = v.model.userData.top as number | undefined;
     // A unit's pose changes (a god materialising, rising from the ground, was caught at four times its height and its
     // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
-    const unit = DEFS[v.type]?.kind === 'unit';
     const now = performance.now();
     // Spread by id over a quarter second: measured all in one frame, a fight's gods held it up together.
     if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000 + (id % 8) * 32) h = undefined;
     if (h === undefined) {
-      v.root.updateWorldMatrix(true, true);
+      // The Isdaris rigs need their inverse bind matrices refreshed before sampling the posed vertices.
+      if (isdarisUnit) v.root.updateMatrixWorld(true);
+      else v.root.updateWorldMatrix(true, true);
       // Kept once built only: a building site's model is still rising (kept then, the bar stayed at its foot). Until
       // then it is asked for every frame its bar shows: from each part's bounds, not vertex by vertex (that was most
       // of the overlay's time, 6 ms a frame with a few sites up).

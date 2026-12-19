@@ -118,7 +118,7 @@ export class Overlay {
   /** Setting a rally point: where the cursor is (tiles), which the selected producers' lines go to instead. */
   rallyTo: { x: number; z: number } | null = null;
 
-  /** Where a building's model tops out in the world (set by the game from the entity renderer); undefined: not drawn yet. */
+  /** Model top in world coordinates, so the bars clear the silhouette. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
   /** How far a body is drawn off its place (units.ts shift): its bars go with it. */
   shift: (id: number) => [number, number] = () => [0, 0];
@@ -198,7 +198,8 @@ export class Overlay {
       // A building's bar sits just above its model's real top (a tower is far taller than its footprint says); so does
       // a unit of the Dieux, whose models stand two to four tiles tall (its bar was in the middle of its body).
       const tall = !size && (e.def as UnitDef).faction === 'dieux';
-      const top = size ? this.top(e.id, e.buildLeft === 0) : tall ? this.top(e.id, true) : undefined;
+      const isdarisUnit = e.def.kind === 'unit' && e.def.faction === 'isdaris';
+      const top = size ? this.top(e.id, e.buildLeft === 0) : tall || isdarisUnit ? this.top(e.id, true) : undefined;
       const capped = top !== undefined && BAR_CAP[e.type] !== undefined ? Math.min(top, heightAt(this.map, x, z) + BAR_CAP[e.type]) : top;
       const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? airLift(this.map, x, z) : 0);
       this.v.set(x, y, z).project(camera);
