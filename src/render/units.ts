@@ -5224,10 +5224,9 @@ export class EntityRenderer {
       // An arm raised a moment as she heals (Effects.holyLight): up in 0.2 s, held, back down in 0.35.
       const raising = RAISING.get(e.id);
       if (raising) {
-        // her arm hardly shows under the shawl: the chest leans back too, face and staff lifted to the sky
+        // her chest leaning back, face and staff lifted to the sky; not her arm, whose bone drags the shawl out of shape
         const up = Math.min(1, (0.9 - raising) / 0.2, raising / 0.35);
-        if (v.rig.arms[0]) v.rig.arms[0].rotation.x = -2.4 * up;
-        v.rig.torso.rotation.x = -0.35 * up;
+        v.rig.torso.rotation.x = -0.3 * up;
       }
       if (e.type === 'gaia') {
         // under her body, which trails her place (drift)

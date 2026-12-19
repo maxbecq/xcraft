@@ -2786,8 +2786,9 @@ export class Effects {
       // (trial, the user 19/12 after the Paladin's Holy Light: a gold sign floating over its head, not flying off)
       const head = (this.top(e.id) ?? heightAt(this.map, x, z) + 1) + (holy ? 0.45 + age * 0.12 : 0.15 + age * 0.5);
       const k = Math.min(1, age / 0.15) * Math.min(1, left / 0.5);
-      if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), holy ? 0.55 : 0.46, holy ? 0xffd46a : 0x4cff60, 0, k, 0, this.eye.quaternion);
-      if (holy && Math.random() < dt * 14) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
+      // its gold sign soft, as faint as WC3's glyph
+      if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), holy ? 0.4 : 0.46, holy ? 0xb08a40 : 0x4cff60, 0, holy ? k * 0.45 : k, 0, this.eye.quaternion);
+      if (holy && Math.random() < dt * 5) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
     }
     // Dissipation (the user 06/12: « une animation magique comme celle de la guérison (lumière qui tournoie avec une
     // traînée), mais élargie à la zone concernée et un peu au dessus du niveau du sol »): four lights whirling round
@@ -4217,14 +4218,15 @@ export class Effects {
     // the top of its head: the rays stop there, never going through it (the user 19/12: « Il ne faut pas que les
     // rayons traversent le corps de l'unité, mais s'arrêtent sur sa tête »)
     const head = (this.top(e.id) ?? foot.y + (soars(e) ? this.air(e.x, e.y) : 0) + 0.9 + (e.radius / FP) * 0.8) + 0.05; // top() is a world height
-    // a few short soft rays, straight down (« Les rayons peuvent rester droits »), falling in turn, and a warm halo
+    // a few short soft rays, straight (« Les rayons peuvent rester droits ») but each its own length, width and
+    // glow, splaying a little, falling in turn; as short as v3's (the user: « les rayons montent moins hauts »)
     for (let i = 0; i < 4; i++) {
       const a = i * 1.7 + Math.random();
-      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16));
-      const top = p.clone().setY(head + 3.2 + Math.random() * 1.0);
-      this.later.push({ t: 0.2 + i * 0.05 + Math.random() * 0.03, fn: () => this.deathBeams.shaft(top, p.clone().setY(head), 0.15 + Math.random() * 0.1, 0.7 + Math.random() * 0.2) });
+      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16)).setY(head);
+      const top = p.clone().add(new Vector3(Math.cos(a) * 0.12 * Math.random(), 0.9 + Math.random() * 0.6, Math.sin(a) * 0.12 * Math.random()));
+      this.later.push({ t: 0.2 + i * 0.06 + Math.random() * 0.04, fn: () => this.deathBeams.shaft(top, p, 0.1 + Math.random() * 0.18, 0.6 + Math.random() * 0.3, 0.85 + Math.random() * 0.3) });
     }
-    this.later.push({ t: 0.24, fn: () => this.deathBeams.shaft(foot.clone().setY(head + 0.6), foot.clone().setY(head - 0.25), 1.3, 0.9, 0.35) });
+    this.later.push({ t: 0.24, fn: () => this.deathBeams.shaft(foot.clone().setY(head + 0.6), foot.clone().setY(head - 0.25), 1.2, 0.9, 0.22) });
     this.later.push({ t: 0.3, fn: () => this.grains(foot.clone().setY(head), 0xffe39a, 10, 0.6, 0.6, 0.04, 0.3, 0.8) });
   }
 

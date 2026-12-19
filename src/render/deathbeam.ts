@@ -116,9 +116,10 @@ void main() {
   float y = vUv.y;
   float along = y * vLen;
   float ends = smoothstep(0.0, 0.45, y) * smoothstep(0.0, 0.2, 1.0 - y);
-  float wide = 0.45 + 0.55 * dN(vec2(along * 1.8 - uT * 3.0, uSeed));
+  // its width and glow alive along it, over its own length however short it is: no even tube
+  float wide = 0.3 + 0.7 * dN(vec2(y * 3.5 + along * 1.2 - uT * 4.0, uSeed));
   float x = vUv.x / wide;
-  float tw = 0.55 + 0.45 * dN(vec2(along * 3.0 - uT * 9.0, uSeed + 5.0)) * (0.8 + 0.2 * sin(uT * 31.0 + uSeed));
+  float tw = 0.4 + 0.6 * dN(vec2(y * 5.0 + along * 2.0 - uT * 9.0, uSeed + 5.0)) * (0.75 + 0.25 * sin(uT * 31.0 + uSeed));
   vec3 c = vec3(1.0, 0.62, 0.15) * exp(-x * x * 5.0) * 0.5 + vec3(1.0, 0.85, 0.5) * exp(-x * x * 70.0) * 0.7;
   c *= ends * tw * uK * uI;
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
