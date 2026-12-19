@@ -33,6 +33,11 @@ export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: M
     // Esprits' veils, which write no depth, and wiped them out where they passed over it, the user 06/12). After the
     // Esprits' light pools (effects.ts, -2) as before, and before the Dieux units' light (groundglow.ts, -1), which brightens it.
     mesh.renderOrder = -1.5;
+    // Never moved again: its matrices worked out once, then left out of each frame's update (backlog 152 c; 156 of
+    // a match's 620 nodes so updated each frame, on Carrefour).
+    mesh.updateMatrix();
+    mesh.matrixWorld.copy(mesh.matrix);
+    mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
     scene.add(mesh);
   }
 }
