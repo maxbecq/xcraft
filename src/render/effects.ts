@@ -504,8 +504,6 @@ export class Effects {
   /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
   private later: { t: number; fn: () => void }[] = [];
   /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
-  /** Units healed by a god's spell, by id: seconds their spiral of light has left (Transfusion). */
-  private readonly spirals = new Map<number, number>();
   /** Gods waiting out their Retour à Asgaard whose rays are up. */
   private readonly homeRays = new Set<number>();
   /** Rayons de mort still on the staff of the Hadès who cast them: their pieces, each with how far along the bolt its
@@ -813,10 +811,8 @@ export class Effects {
         if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2))) {
           VEINS.push({ id: gaia.id, x: s.x2 / FP, z: s.y2 / FP });
           // Where they reach the god: light welling up into it, a while.
-          // (the user 19/12, on the audit's mock-up: « Vidéo de démo »): a heal, so the game's spiral of light round
-          // the god, in place of the motes welling up into it.
-          const god = s.to !== undefined ? world.entities.get(s.to) : [...world.entities.values()].find((e) => e !== gaia && e.x === s.x2 && e.y === s.y2 && e.hp > 0);
-          if (god) this.later.push({ t: 0.9, fn: () => this.spirals.set(god.id, 2.4) });
+          const to = this.at(s.x2, s.y2, 0);
+          for (let i = 0; i < 14; i++) this.later.push({ t: 1 + i * 0.14, fn: () => this.spawn(this.tex.glow, 0xa8ffc0, to.clone().add(rnd(0.4).setY(0.1)), new Vector3(0, 1.6, 0), 0.7, 0.14, 0.03, 0.85, 0, true) });
         }
         continue;
       }
@@ -2508,12 +2504,11 @@ export class Effects {
         this.chips.spawn(at, vel, T, s * (0.7 + Math.random() * 0.6), c, 9, 0.5, f.to.y + 0.3);
       }
     }
-    for (const [id, left] of this.spirals) left > dt ? this.spirals.set(id, left - dt) : this.spirals.delete(id);
     const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || this.spirals.has(e.id) || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
@@ -2589,29 +2584,6 @@ export class Effects {
         const k = MathUtils.smoothstep(Math.min(1, e.war / TICK_RATE, (ticks(BALANCE.abilities.cridegueurre.duration) - e.war) / (0.4 * TICK_RATE) + 0.2), 0, 1);
         const head = (this.top(e.id) ?? foot.y + tall) - 0.08 + 0.03 * Math.sin(t * 3 + seed);
         this.crests.put(new Vector3(x, head, z), (0.26 + Math.min(r, 0.9) * 0.28) * k, 0.6 + 0.12 * Math.sin(t * 2.2 + seed));
-      }
-      // Healed by a god's spell (the Transfusion; the user 19/12 on the audit, the game's code: lights
-      // turning in a spiral = healing): three green lights spiralling up round it, each a fine trail (as the Régénérant).
-      const healing = this.spirals.get(e.id) ?? 0;
-      if (healing > 0 && dt > 0) {
-        // The Transfusion's rings ride higher on the god, chest to above the head, in a soft cottony halo (the user
-        // 19/12: « Les cercles doivent être plus hauts sur le dieu et avec plus de halo ouaté »).
-        const god = this.spirals.has(e.id);
-        const [h0, h1] = god ? [0.5, 1.02] : [0.04, 1];
-        const hs = god ? ((this.top(e.id) ?? foot.y + tall) - foot.y) / tall : 1; // a god drawn taller than its frame
-        const at = (k: number, s: number) => {
-          const h = (s * 0.5 + k / 3 + seed) % 1;
-          return { h, p: onBody(seed + (k * 6.28) / 3 + s * 5, (h0 + h * (h1 - h0)) * hs, 0.12 - h * 0.05) };
-        };
-        const fade = Math.min(1, healing / 0.4);
-        for (let k = 0; k < 3; k++) {
-          const a = at(k, t - dt);
-          const b = at(k, t);
-          if (b.h < a.h) continue; // (back at its feet)
-          this.streaks.spawn(0x6aff9a, a.p, b.p, 0, 0.5, 0, 0.06, Math.sin(Math.PI * b.h) * fade);
-          if (god) this.hold(this.tex.glow, 0x9effc0, b.p, 0.8, 0.26 * Math.sin(Math.PI * b.h) * fade, dt, true);
-        }
-        if (god) for (const [y, w, k] of [[0.9, 2.2, 0.14], [1, 3.2, 0.08]]) this.hold(this.tex.glow, 0x8af4b4, foot.clone().setY(foot.y + tall * hs * y * 0.8), (r + 0.6) * w, k * fade, dt, true);
       }
       // Soumission (the user 09/12, after a LoL hook he likes, in place of his 06/12 whirl): a ring on the ground under the
       // one held, its rim thin and sharp, its inside darkening the ground (plain blending: it reads on pale sand), bands
@@ -3080,11 +3052,6 @@ export class Effects {
           const hand = (caster && this.hand(caster.id, 0.72, 0, 0.45, caster.radius / FP)) ?? from;
           const aim = to.clone().sub(hand).setY(0).normalize();
           for (let i = 0; i < 22; i++) this.spawn(this.tex.glow, i % 3 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.03)), aim.clone().multiplyScalar(1.2 + Math.random() * 1.8).add(rnd(0.7)), 0.18 + Math.random() * 0.2, 0.1, 0.015, 1, 2, true);
-          // (the user 19/12, on the audit's mock-up: « Vidéo de démo »): a thin thread of pale light from her hand to
-          // the target, a moment, and on the ground there a ring at the zone's edge, its rim sharp, its heart dark.
-          this.tethers.put({}, hand, to, 0x9cd8ff, 0.8, 1, false, 0.45, 0.3);
-          const R = BALANCE.abilities.dissipation.radius ?? 1;
-          this.groundFx.burst('bind', to.clone().setY(heightAt(this.map, to.x, to.z) + 0.05), R * 2 + 0.3, 0x9cd8ff, 1.5);
         } });
         return;
       }
