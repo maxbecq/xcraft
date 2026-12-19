@@ -508,6 +508,9 @@ export class Effects {
   private readonly spirals = new Map<number, number>();
   /** Gods waiting out their Retour à Asgaard whose rays are up. */
   private readonly homeRays = new Set<number>();
+  /** Rayons de mort still on the staff of the Hadès who cast them: their pieces, each with how far along the bolt its
+   * ends are (0 at the staff, 1 at the foe), moved with the staff's head while they last. */
+  private staffRays: { id: number; from: Vector3; age: number; parts: { i: number; life: number; a: Vector3; b: Vector3; ka: number; kb: number }[] }[] = [];
   private zeusWas: World['zeus'] = [];
   private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
   private readonly hammerFlares: HammerFlares;
@@ -789,7 +792,7 @@ export class Effects {
         // bâton »): any hop from where a Hadès stands, not only the one at the cast's point.
         const hades = [...world.entities.values()].find((e) => e.type === 'hades' && e.x === s.x1 && e.y === s.y1);
         const from = (hades && this.muzzle(hades.id)) || this.at(s.x1, s.y1, 0.6);
-        this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0)), !!hades);
+        this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? this.air(s.x2, s.y2) : 0)), !!hades, hades?.id);
         continue;
       }
       // Attraper une proie: no tracer from the Belluaire, his net flies there (Effects.humanCast).
@@ -4022,29 +4025,38 @@ export class Effects {
    * bends, a flare where it leaves, and where it strikes a flash, a shock ring on the ground, violet sparks, dark smoke.
    * It lingers about a second, nearly twice the first draw (the user, 2026-12-02: a little longer).
    */
-  private deathRay(from: Vector3, to: Vector3, first: boolean): void {
+  private deathRay(from: Vector3, to: Vector3, first: boolean, staff?: number): void {
     const VIOLET = 0x8a3aff;
     const way = to.clone().sub(from);
     const side = new Vector3(-way.z, 0, way.x).normalize();
     const n = 6;
+    // From Hadès's staff, the bolt stays on its head while it lingers (the user 19/12, on the audit: « ça ne part pas
+    // exactement du haut du bâton »: his bident goes on moving as he strikes, the bolt was left where it had been).
+    const held = staff === undefined ? undefined : { id: staff, from: from.clone(), age: 0, parts: [] as { i: number; life: number; a: Vector3; b: Vector3; ka: number; kb: number }[] };
+    const line = (color: number, p: Vector3, q: Vector3, life: number, width: number, alpha: number, ka: number, kb: number) => {
+      const i = this.streaks.spawn(color, p, q, 0, life, 0, width, alpha);
+      held?.parts.push({ i, life, a: p.clone(), b: q.clone(), ka, kb });
+    };
     let a = from;
     for (let k = 1; k <= n; k++) {
       const jag = k === n ? 0 : (Math.random() - 0.5) * 0.9;
       const b = k === n ? to : from.clone().addScaledVector(way, k / n).addScaledVector(side, jag).setY(from.y + way.y * (k / n) + (Math.random() - 0.5) * 0.5);
-      this.streaks.spawn(0x5a20c0, a, b, 0, 0.8, 0, 0.75, 0.35);
-      this.streaks.spawn(VIOLET, a, b, 0, 1, 0, 0.32, 1);
-      this.streaks.spawn(0xf4e8ff, a, b, 0, 0.65, 0, 0.1, 1);
+      const [ka, kb] = [(k - 1) / n, k / n];
+      line(0x5a20c0, a, b, 0.8, 0.75, 0.35, ka, kb);
+      line(VIOLET, a, b, 1, 0.32, 1, ka, kb);
+      line(0xf4e8ff, a, b, 0.65, 0.1, 1, ka, kb);
       // A fork off this bend, now and then a second: short, thin, fading fast.
       if (k < n) {
         for (let f = Math.random() < 0.4 ? 2 : 1; f > 0; f--) {
           const tip = b.clone().addScaledVector(way, 0.12 + Math.random() * 0.12).addScaledVector(side, (Math.random() - 0.5) * 1.6).setY(b.y - 0.2 - Math.random() * 0.4);
           const mid = b.clone().lerp(tip, 0.5).add(rnd(0.15));
-          this.streaks.spawn(VIOLET, b, mid, 0, 0.55, 0, 0.12, 0.9);
-          this.streaks.spawn(VIOLET, mid, tip, 0, 0.45, 0, 0.08, 0.8);
+          line(VIOLET, b, mid, 0.55, 0.12, 0.9, kb, kb);
+          line(VIOLET, mid, tip, 0.45, 0.08, 0.8, kb, kb);
         }
       }
       a = b;
     }
+    if (held) this.staffRays.push(held);
     if (first) this.flash(from, VIOLET, 1.8);
     this.flash(to, 0xc89aff, 2.6);
     this.ring(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.1), VIOLET, 1.1, 0.4);
@@ -4675,6 +4687,16 @@ export class Effects {
       this.particles.update(dt, this.eye);
       this.flyParts.update(dt, this.eye);
     }
+    // A Rayon de mort's bolt held on the staff's head: each piece moved by the head's move since the cast, less towards
+    // the foe (where it strikes stays).
+    this.staffRays = this.staffRays.filter((r) => {
+      r.age += dt;
+      const head = this.muzzle(r.id);
+      if (!head) return false;
+      const d = head.sub(r.from);
+      for (const p of r.parts) if (r.age < p.life) this.streaks.move(p.i, p.a.clone().addScaledVector(d, 1 - p.ka), p.b.clone().addScaledVector(d, 1 - p.kb));
+      return r.parts.some((p) => r.age < p.life);
+    });
     this.streaks.update(dt);
     this.skips = this.skips.filter((k) => {
       if ((k.left -= dt) > 0) return true;

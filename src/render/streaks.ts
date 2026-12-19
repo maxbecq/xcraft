@@ -92,10 +92,10 @@ export class Streaks {
 
   /** A streak from `from` to `to`: `flight` seconds to get there (0: a beam over the whole line), then `linger` to fade;
    * `arc` bows its path up by that much mid-way, so a spark flies up and falls back onto `to`. */
-  spawn(color: number, from: Vector3, to: Vector3, flight: number, linger: number, length: number, width: number, alpha: number, arc = 0): void {
+  spawn(color: number, from: Vector3, to: Vector3, flight: number, linger: number, length: number, width: number, alpha: number, arc = 0): number {
     let i = this.free.pop();
     if (i === undefined) {
-      if (this.used >= this.capacity) return;
+      if (this.used >= this.capacity) return -1;
       i = this.used++;
     }
     this.active[i] = 1;
@@ -105,6 +105,12 @@ export class Streaks {
     this.arc[i] = arc;
     this.tint.set(color);
     this.rgb.set([this.tint.r, this.tint.g, this.tint.b], i * 3);
+    return i;
+  }
+
+  /** Moves a live streak (the index spawn gave) to a new line: a beam held on a moving muzzle. */
+  move(i: number, from: Vector3, to: Vector3): void {
+    if (i >= 0 && this.active[i]) this.line.set([from.x, from.y, from.z, to.x, to.y, to.z], i * 6);
   }
 
   update(dt: number): void {
