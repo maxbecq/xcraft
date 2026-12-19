@@ -37,16 +37,25 @@ float dF(vec2 p) { return 0.55 * dN(p) + 0.3 * dN(p * 2.2 + 5.3) + 0.15 * dN(p *
 const LIVE = /* glsl */ `
 float bend(float along, float y) {
   // no clean wave: noise of several lengths and unequal heights, the shortest trembling fast
-  float w = 0.16 * (dN(vec2(along * 0.7 - uT * 3.5, uSeed)) - 0.5)
-          + 0.12 * (dN(vec2(along * 1.9 - uT * 8.0, uSeed + 7.0)) - 0.5)
-          + 0.09 * (dN(vec2(along * 4.3 - uT * 17.0, uSeed + 13.0)) - 0.5)
-          + 0.06 * (dN(vec2(along * 9.7 - uT * 31.0, uSeed + 21.0)) - 0.5)
-          + 0.04 * sin(along * 1.3 - uT * 6.0 + uSeed);
+  float w = 0.16 * (dN(vec2(along * 0.7 - uT * 6.0, uSeed)) - 0.5)
+          + 0.12 * (dN(vec2(along * 1.9 - uT * 13.0, uSeed + 7.0)) - 0.5)
+          + 0.09 * (dN(vec2(along * 4.3 - uT * 27.0, uSeed + 13.0)) - 0.5)
+          + 0.06 * (dN(vec2(along * 9.7 - uT * 48.0, uSeed + 21.0)) - 0.5)
+          + 0.04 * sin(along * 1.3 - uT * 10.0 + uSeed);
   return w * 2.0 * smoothstep(0.0, 0.12, y) * smoothstep(0.0, 0.08, 1.0 - y);
 }
 float swell(float along) {
-  return 0.75 + 0.4 * dN(vec2(along * 1.6 - uT * 13.0, uSeed + 4.0)) + 0.15 * dN(vec2(along * 5.0 - uT * 23.0, uSeed + 8.0));
+  return 0.75 + 0.4 * dN(vec2(along * 1.6 - uT * 20.0, uSeed + 4.0)) + 0.15 * dN(vec2(along * 5.0 - uT * 36.0, uSeed + 8.0));
 }
+// a matter streaming along it toward the foe (v5, the user: « l'autre ressemble davantage à un fluide »): two layers
+// of streaks, long along it and fine across, at two speeds
+float stream(float x, float along) {
+  float a = dF(vec2(x * 5.0 + uSeed, along * 0.9 - uT * 30.0));
+  float b = dF(vec2(x * 9.0 + uSeed + 4.0, along * 2.3 - uT * 52.0));
+  return 0.6 * a + 0.4 * b;
+}
+// how bright it beats: a quick pulse and a flicker
+float pulse() { return 0.85 + 0.12 * sin(uT * 23.0 + uSeed) + 0.12 * (dN(vec2(uT * 14.0, uSeed)) - 0.5); }
 `
 
 /** Its flanks: night blue near black along its sides, softening into a blue-violet haze going clear (normal blending,
@@ -62,10 +71,12 @@ void main() {
   float sw = swell(along);
   float x = (vUv.x * 2.4 - bend(along, vUv.y)) / sw;
   float a = abs(x);
-  float flow = dF(vec2(x * 1.2 + uSeed, along * 1.3 - uT * 8.0));
+  float flow = stream(x * 0.4, along);
+  // its edges torn and changing all the time, the tears running along it
+  float tear = dF(vec2(x * 1.6 + uSeed, along * 1.8 - uT * 26.0));
   // a deep blue bed under its light (so the ground does not wash its blue out), going night blue near black on its
   // flanks and fading softly
-  float bed = exp(-pow(max(a - 0.45, 0.0), 2.0) * 1.3) * (0.8 + 0.35 * flow);
+  float bed = exp(-pow(max(a - 0.45 - 0.5 * (tear - 0.5), 0.0), 2.0) * 1.5) * (0.65 + 0.55 * flow);
   float dark = smoothstep(0.08, 0.45, a);
   vec3 c = mix(vec3(0.0, 0.07, 0.32), vec3(0.0, 0.006, 0.04), dark);
   float alpha = min(bed, 1.0) * 0.95 * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
@@ -85,14 +96,14 @@ void main() {
   float along = vUv.y * vLen;
   float sw = swell(along);
   float x = (vUv.x * 2.4 - bend(along, vUv.y)) / sw;
-  float flow = dF(vec2(x * 3.0 + uSeed, along * 1.4 - uT * 16.0));
+  float flow = stream(x, along);
   // the heart flickering and broken in places, the breaks running along it
-  float breaks = smoothstep(0.25, 0.55, dN(vec2(along * 2.2 - uT * 15.0, uSeed + 9.0)));
+  float breaks = smoothstep(0.25, 0.55, dN(vec2(along * 2.2 - uT * 26.0, uSeed + 9.0)));
   float flick = 0.7 + 0.3 * dN(vec2(uT * 30.0, along * 0.5));
   float heart = exp(-x * x * 420.0) * breaks * flick;
   vec3 c = vec3(0.45, 0.75, 1.0) * heart * 0.75
-         + vec3(0.0, 0.28, 0.95) * exp(-x * x * 13.0) * (0.45 + 0.6 * flow) * (0.6 + 0.4 * breaks)
-         + vec3(0.0, 0.08, 0.45) * exp(-x * x * 6.0) * (0.15 + 0.25 * flow);
+         + vec3(0.0, 0.28, 0.95) * exp(-x * x * 13.0) * (0.2 + 1.1 * flow * flow) * (0.6 + 0.4 * breaks)
+         + vec3(0.0, 0.08, 0.45) * exp(-x * x * 6.0) * (0.1 + 0.4 * flow);
   // two threads winding round it, now near, now further off, fading in and out
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
@@ -100,8 +111,53 @@ void main() {
     float on = smoothstep(0.35, 0.7, dN(vec2(along * 1.2 - uT * 9.0, fi * 3.0 + uSeed + 2.0)));
     c += vec3(0.1, 0.45, 1.0) * exp(-pow(x - off, 2.0) * 260.0) * on * 0.6;
   }
-  float k = uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
+  float k = uK * pulse() * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   c *= k;
+  if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+/** The ball of energy on the staff's head the beam is born from (v5, the user: « il faut une boule autour de la tête
+ * du bâton d'énergie de la même couleur du rayon »): a camera-facing disc at uA, uW across, its matter swirling and
+ * streaming out, its edge torn. */
+const ORB_VERT = /* glsl */ `uniform vec3 uA; uniform float uW;
+varying vec2 vUv;
+void main() {
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vUv = vec2(position.x, position.y * 2.0 - 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(uA + (right * vUv.x + up * vUv.y) * uW, 1.0);
+}`;
+const ORB_SHAPE = /* glsl */ `
+float orbR() {
+  float r = length(vUv);
+  float ang = atan(vUv.y, vUv.x);
+  float swirl = dF(vec2(ang * 1.6 + uT * 7.0 + r * 3.0, r * 3.0 - uT * 11.0 + uSeed));
+  return r + 0.35 * (swirl - 0.5);
+}
+`;
+const ORB_BED = /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed;
+varying vec2 vUv;
+${NOISE}
+${ORB_SHAPE}
+void main() {
+  float r = orbR();
+  float a = smoothstep(0.85, 0.35, r) * 0.9 * uK;
+  if (a <= 0.003) discard;
+  gl_FragColor = vec4(mix(vec3(0.0, 0.07, 0.32), vec3(0.0, 0.006, 0.04), smoothstep(0.2, 0.7, r)), a);
+}`;
+const ORB_LIGHT = /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed;
+varying vec2 vUv;
+${NOISE}
+${ORB_SHAPE}
+float pulse() { return 0.85 + 0.12 * sin(uT * 23.0 + uSeed) + 0.12 * (dN(vec2(uT * 14.0, uSeed)) - 0.5); }
+void main() {
+  float r = orbR();
+  float n = dF(vec2(atan(vUv.y, vUv.x) * 2.0 - uT * 9.0, length(vUv) * 5.0 - uT * 16.0 + uSeed));
+  vec3 c = vec3(0.45, 0.75, 1.0) * exp(-r * r * 30.0) * 0.9
+         + vec3(0.0, 0.28, 0.95) * exp(-r * r * 6.0) * (0.3 + 0.9 * n)
+         + vec3(0.0, 0.08, 0.45) * exp(-r * r * 2.5) * 0.4;
+  c *= uK * pulse();
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -281,7 +337,7 @@ void main() {
 
 type Comet = { body: Mesh; light: Mesh; age: number; flight: number; life: number };
 
-type Beam = { body: Mesh; line: Mesh; age: number; life: number; reach: number; from?: () => Vector3 | undefined };
+type Beam = { body: Mesh; line: Mesh; orb: Mesh[]; age: number; life: number; reach: number; from?: () => Vector3 | undefined };
 type Mark = { mesh: Mesh; age: number; life: number; size: number };
 
 type Shaft = { mesh: Mesh; age: number; life: number };
@@ -316,7 +372,17 @@ export class DeathBeams {
       this.ground.add(m);
       return m;
     };
-    this.beams.push({ body: make(BODY_FRAG, false), line: make(FILAMENT_FRAG, true), age: 0, life, reach, from });
+    // the ball on the staff's head it is born from, the same blue, so that it starts with no clean cut
+    const ball = { uA: uni.uA, uW: { value: width * 0.32 }, uK: uni.uK, uT: uni.uT, uSeed: uni.uSeed };
+    const orb = [ORB_BED, ORB_LIGHT].map((frag, i) => {
+      const m = new Mesh(QUAD, new ShaderMaterial({ vertexShader: ORB_VERT, fragmentShader: frag, uniforms: ball, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: i ? AdditiveBlending : NormalBlending }));
+      m.frustumCulled = false;
+      m.renderOrder = i ? 5 : 3;
+      m.userData.noPick = true;
+      this.ground.add(m);
+      return m;
+    });
+    this.beams.push({ body: make(BODY_FRAG, false), line: make(FILAMENT_FRAG, true), orb, age: 0, life, reach, from });
   }
 
   /** A comet from `a` to `b` (Gaïa's Transfusion), `width` across: its head gets there in `flight` s, its tail following
@@ -391,7 +457,7 @@ export class DeathBeams {
       b.age += dt;
       const u = (b.body.material as ShaderMaterial).uniforms;
       if (b.age >= b.life) {
-        for (const m of [b.body, b.line]) m.removeFromParent(), (m.material as ShaderMaterial).dispose();
+        for (const m of [b.body, b.line, ...b.orb]) m.removeFromParent(), (m.material as ShaderMaterial).dispose();
         this.beams.splice(i, 1);
         continue;
       }

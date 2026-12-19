@@ -4234,7 +4234,8 @@ export class Effects {
    * from victim to victim, a fine ribbon of blue light; a sharp star where it leaves, little stars drifting along it,
    * a burst of pink, cyan and green shards and grains where it strikes, a bluish shell. */
   private deathBeam(from: Vector3, to: Vector3, staff?: number): void {
-    this.deathBeams.beam(from, to, 1.5, 0.8, 0.09, staff === undefined ? undefined : () => this.muzzle(staff));
+    // v5: it shoots out faster (the user: « Le rayon est encore trop lent »)
+    this.deathBeams.beam(from, to, 1.5, 0.8, 0.05, staff === undefined ? undefined : () => this.muzzle(staff));
     // a sharp flash where it leaves: a small star
     const star = (at: Vector3, size: number, color: number, life: number) => {
       for (let i = 0; i < 4; i++) {
@@ -4252,6 +4253,10 @@ export class Effects {
         const at = from.clone().addScaledVector(way, 0.1 + Math.random() * 0.85).add(rnd(0.14));
         star(at, 0.12 + Math.random() * 0.1, i % 3 ? 0x9cc8ff : 0xffffff, 0.25);
       } });
+    }
+    // soft blue grains coming off it all along and dying away, so that it sits in the scene rather than on it
+    for (let i = 0; i < 14; i++) {
+      this.later.push({ t: 0.04 + Math.random() * 0.55, fn: () => this.grains(from.clone().addScaledVector(way, 0.08 + Math.random() * 0.9).add(rnd(0.12)), i % 3 ? 0x3f7dff : 0xa8d0ff, 2, 0.5, 0.6, 0.03, 0.4, 0.5) });
     }
     // where it strikes: the reference's burst of colours (pink, cyan, green) in shards and grains, its bluish shell
     this.later.push({ t: 0.08, fn: () => {
