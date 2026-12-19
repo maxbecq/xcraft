@@ -282,9 +282,19 @@ void main() {
  * waving more toward the tail, its width swelling there as it frays (as Soraka's Astral Infusion). */
 const COMET_SHAPE = /* glsl */ `
 float cometX(float x, float h, float along) {
-  float wave = (1.0 - h) * 0.28 * sin(along * 2.2 - uT * 9.0 + uSeed) + (1.0 - h) * 0.15 * (dN(vec2(along * 1.5 - uT * 4.0, uSeed)) - 0.5);
-  float wide = mix(0.95, 0.55, h) * (0.9 + 0.2 * dN(vec2(along * 2.0 - uT * 7.0, uSeed + 3.0)));
+  // its tail twisting as smoke does (v5, the vigie: « une queue qui se tord en fumée lumineuse »), more so further back
+  float t = (1.0 - h) * (1.0 - h);
+  float wave = t * 0.55 * sin(along * 2.6 - uT * 11.0 + uSeed) + t * 0.45 * (dN(vec2(along * 1.8 - uT * 6.0, uSeed)) - 0.5);
+  float wide = mix(1.25, 0.55, h) * (0.85 + 0.3 * dN(vec2(along * 2.0 - uT * 9.0, uSeed + 3.0)));
   return (x - wave) / wide;
+}
+// volutes turning inside it (v5: « des volutes qui tournent dans la comète »): noise whose domain is itself turned by
+// noise, the whole carried along
+float volute(float x, float along) {
+  vec2 q = vec2(x * 1.6, along * 1.4 - uT * 7.0);
+  float a = dF(q * 1.3 + vec2(uT * 2.0, uSeed)) * 6.2832;
+  q += 0.6 * vec2(cos(a + uT * 4.0), sin(a + uT * 4.0));
+  return dF(q * 1.8 + uSeed);
 }
 `;
 
@@ -301,8 +311,11 @@ void main() {
   float along = y * vLen;
   float a = abs(cometX(vUv.x, h, along));
   float fray = dF(vec2(vUv.x * 3.0 + uSeed, along * 2.0 - uT * 6.0));
-  float body = exp(-a * a * 3.0) * smoothstep(0.0, 0.4, h + 0.3 * (fray - 0.5)) * smoothstep(0.0, 0.04, uFront - y + 0.01);
-  float alpha = body * 0.85 * uK;
+  float v = volute(vUv.x, along);
+  // its edge ragged as smoke further back, tearing and closing
+  float edge = mix(0.75 + 0.9 * (v - 0.5), 1.0, h);
+  float body = exp(-a * a * 3.0 / max(edge, 0.2)) * (0.65 + 0.6 * v) * smoothstep(0.0, 0.4, h + 0.3 * (fray - 0.5)) * smoothstep(0.0, 0.04, uFront - y + 0.01);
+  float alpha = min(body, 1.0) * 0.85 * min(uK, 1.0);
   if (alpha <= 0.003) discard;
   gl_FragColor = vec4(mix(vec3(0.0, 0.3, 0.1), vec3(0.04, 0.62, 0.22), h), alpha);
 }`;
@@ -321,14 +334,16 @@ void main() {
   float along = y * vLen;
   float a = abs(cometX(vUv.x, h, along));
   // soft grains further back, solid near its head
-  float grain = dN(vec2(vUv.x * 9.0 + uSeed, along * 7.0 - uT * 14.0));
-  float fray = mix(smoothstep(0.55 - 0.3 * h, 0.85 - 0.3 * h, grain), 1.0, smoothstep(0.3, 0.85, h));
-  float flow = dF(vec2(vUv.x * 2.0 + uSeed, along * 1.5 - uT * 10.0));
+  // on a turned, warped domain and never cut hard, so it frays as soft smoke rather than square cells
+  vec2 g = mat2(0.8, -0.6, 0.6, 0.8) * vec2(vUv.x * 4.0 + uSeed, along * 3.5 - uT * 12.0);
+  float grain = dF(g + 0.8 * vec2(dN(g * 0.7 + 3.1), dN(g * 0.7 + 7.7)));
+  float fray = mix(smoothstep(0.2, 0.9, grain + 0.35 * h), 1.0, smoothstep(0.3, 0.85, h));
+  float flow = smoothstep(0.3, 0.72, volute(vUv.x, along)); // stretched so its swirls read as light and shade
   // a round head: the distance to it in world units
   vec2 d = vec2(vUv.x * uW, (uFront - y) * vLen);
   float head = exp(-dot(d, d) * 9.0 / (uW * uW));
-  vec3 c = vec3(0.0, 0.6, 0.18) * exp(-a * a * 2.5) * (0.2 + 0.45 * h) * (0.75 + 0.5 * flow)
-         + vec3(0.2, 1.0, 0.5) * exp(-a * a * 12.0) * (0.15 + 0.45 * h)
+  vec3 c = vec3(0.0, 0.6, 0.18) * exp(-a * a * 2.5) * (0.2 + 0.45 * h) * (0.35 + 1.1 * flow * flow)
+         + vec3(0.2, 1.0, 0.5) * exp(-a * a * 12.0) * (0.15 + 0.45 * h) * (0.6 + 0.8 * flow)
          + vec3(0.25, 1.0, 0.5) * head * 0.7;
   c *= fray * uK * smoothstep(0.0, 0.03, uFront - y + 0.01 * head);
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
@@ -484,7 +499,8 @@ export class DeathBeams {
       u.uFront.value = Math.min(1, c.age / c.flight);
       // its tail leaves Gaïa a beat after it, then catches up with its head where it has struck
       u.uBack.value = MathUtils.smoothstep(c.age, c.flight * 0.45, c.life);
-      u.uK.value = 1 - MathUtils.smoothstep(c.age, c.life * 0.75, c.life);
+      // a sudden flare as it sets off, then dying down (v5: « une montée brusque puis une décroissance »)
+      u.uK.value = (1 + 0.6 * Math.exp(-c.age * 7)) * (1 - MathUtils.smoothstep(c.age, c.life * 0.55, c.life));
     }
     for (let i = this.ribbons.length - 1; i >= 0; i--) {
       const f = this.ribbons[i];

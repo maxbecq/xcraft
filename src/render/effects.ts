@@ -4163,13 +4163,29 @@ export class Effects {
     }
     this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
     const flight = 0.4;
-    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 2.8, flight, flight + 0.6) });
+    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 2.2, flight, flight + 0.6) });
     // grains shed off its tail as it goes, on its arc (deathbeam.ts COMET_VERT), drifting off
     const bow = from.distanceTo(to) * 0.2;
     for (let i = 1; i <= 10; i++) {
       const at = from.clone().lerp(to, i / 10);
       at.y += Math.sin(Math.PI * i / 10) * bow;
       this.later.push({ t: 0.08 + (flight * i) / 10 + 0.05, fn: () => this.grains(at, i % 3 ? INFUSION : 0xd8ffe8, 7, 0.8, 0.5, 0.06, 0.35, 0.8) });
+    }
+    // v5 (the vigie: « la masse doit vivre … une queue qui se tord en fumée lumineuse »): puffs of green smoke sown by
+    // its head as it flies, turning about its way and swelling as they thin out, some lit mint from within
+    const way = to.clone().sub(from).normalize();
+    const side = new Vector3(-way.z, 0, way.x);
+    const puffs = Math.round(16 * Math.max(0.5, this.density));
+    for (let i = 0; i < puffs; i++) {
+      const u = (i + Math.random() * 0.5) / puffs;
+      const at = from.clone().lerp(to, u);
+      at.y += Math.sin(Math.PI * u) * bow;
+      const turn = i * 1.9;
+      const vel = side.clone().multiplyScalar(Math.cos(turn) * 0.6).add(new Vector3(0, Math.sin(turn) * 0.5 + 0.25, 0)).addScaledVector(way, -0.4);
+      this.later.push({ t: 0.08 + flight * u, fn: () => {
+        this.spawn(this.tex.smoke, i % 2 ? 0x1f9a48 : 0x2fbf5a, at.clone().add(rnd(0.12)), vel, 0.55 + Math.random() * 0.25, 0.35, 1.1, 0.55, -0.2, false);
+        if (i % 2) this.spawn(this.tex.smoke, 0x50ff90, at.clone().add(rnd(0.08)), vel.clone().multiplyScalar(0.7), 0.35, 0.25, 0.7, 0.35, -0.2, true);
+      } });
     }
     this.later.push({ t: 0.08 + flight, fn: () => {
       this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
