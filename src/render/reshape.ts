@@ -41,6 +41,8 @@ export interface Reshape {
   from?: Part;
   to?: Part;
   trunk?: Mesh;
+  /** Its shell of magic (gangue.ts), beside the morphing trunk in the same frame: shown from the start, as its foliage goes. */
+  shell?: Object3D;
   ended: boolean;
 }
 
@@ -189,8 +191,12 @@ export function reshapeTrunk(r: Reshape, buf: ArrayBuffer): void {
   mesh.visible = false;
   mesh.applyMatrix4(r.from.toRoot);
   // its shell of magic, as Gaïa's (the user 19/12: « une sorte de "gangue de magie" à la Gaïa autour du tronc pendant qu'il mute »)
-  mesh.add(gangue(g, 1 / r.from.toRoot.getMaxScaleOnAxis(), r.t, r.glow));
-  r.root.add(mesh);
+  // beside it, not in it: born as the foliage starts to go, before the trunk changes (the user 19/12: « La gangue
+  // magique de la branche pourrait commencer plus tôt avec la disparition du feuillage »)
+  const shell = gangue(g, 1 / r.from.toRoot.getMaxScaleOnAxis(), r.t, r.glow);
+  shell.applyMatrix4(r.from.toRoot);
+  r.root.add(mesh, shell);
+  r.shell = shell;
   r.trunk = mesh;
 }
 
@@ -270,13 +276,14 @@ export function reshapeStep(r: Reshape, k: number): void {
   r.vis.value = r.trunk ? MathUtils.smoothstep(k, 0.75, 0.79) : k > 0.75 ? 1 : 0;
   r.newLeafShown.value = MathUtils.smoothstep(k, 0.72, 0.97);
   // its shell of magic dies out slowly, over the whole second half of the change (the user 19/12: « la gangue peut s'effacer plus progressivement encore »)
-  r.glow.value = S(k, 0.3, 0.38) * (1 - S(k, 0.48, 0.79));
+  r.glow.value = S(k, 0.02, 0.14) * (1 - S(k, 0.48, 0.79));
   for (const [mat, light] of r.eyes) {
     const on = S(k, 0.8, 1);
     if (mat.emissiveIntensity !== undefined && (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial !== true) mat.emissiveIntensity = light * on;
     else mat.opacity = light * on;
   }
   if (r.trunk) r.trunk.visible = k >= 0.3 && k < 0.79;
+  if (r.shell) r.shell.visible = k < 0.79;
   for (const mesh of r.oldWood) mesh.visible = r.trunk ? k < 0.3 : k < 0.75;
   for (const mesh of r.newWood) mesh.visible = k > 0.75;
   for (const mesh of r.oldLeaf) mesh.visible = k < 0.3;
@@ -295,8 +302,15 @@ export function reshapeEnd(r: Reshape): void {
     mesh.visible = true;
   }
   for (const g of [...r.oldGlows, ...r.newGlows]) g.visible = true;
+  for (const o of [r.trunk, r.shell]) o?.removeFromParent();
+  r.shell?.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    (m.material as Material).dispose();
+  });
+  r.shell = undefined;
   if (r.trunk) {
-    r.trunk.removeFromParent();
     r.trunk.traverse((o) => {
       const m = o as Mesh;
       if (!m.isMesh) return;
