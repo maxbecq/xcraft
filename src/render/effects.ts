@@ -143,8 +143,6 @@ export const SLIT_OUT = new Map<number, { portal: number; wait: number }>();
 /** Units stepping out of a slit this frame (render/units.ts): the slit, and the unit's place (world), for the slit's
  * flash and the threads it is drawn out of. */
 export const GATE_OUT: { slit: { front: Vector3; lo: Vector3; hi: Vector3 }; to: Vector3 }[] = [];
-/** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
-export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
 /** A Prêtresse's arm raised a moment as she heals (her heal's trial look, Effects.holyLight): the time left, from 0.9 s (render/units.ts). */
@@ -304,9 +302,7 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
 }
 
 /** The Rayon de mort's new look on trial (deathBeam): 'ciel' from the sky down on each victim, 'baton' from Hadès's staff; unset, the bolt as it stands. */
-/** The Transfusion's trial look (the user 19/12, after Soraka's Astral Infusion): 'comete' a star at Gaïa's staff, a
- * water-green comet to the god, healing lights spiralling round it; unset, her runners along the ground. */
-export const INFUSION_KEY = 'xcraft.essai.transfusion';
+/** The Transfusion's colour (after Soraka's Astral Infusion), and the seconds of healing lights round the god it reaches. */
 const INFUSION = 0x2dff8a;
 const INFUSED = 2;
 
@@ -843,10 +839,10 @@ export class Effects {
         if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
         continue;
       }
-      // Transfusion: no line from Gaïa; her own runners grown along the ground to the god, lit (render/grass.ts vein).
+      // Transfusion (the user 19/12, after Soraka's Astral Infusion; v6 validated): a thin bright comet from Gaïa to the god.
       if (s.id === undefined && transfusion && [...world.entities.values()].some((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1)) {
         const gaia = [...world.entities.values()].find((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1);
-        if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2)) && typeof localStorage !== 'undefined' && localStorage.getItem(INFUSION_KEY) === 'comete') {
+        if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2))) {
           // the god it reached: the one nearest where the shot ends (it may have stepped since)
           const god = [...world.entities.values()]
             .filter((e) => e !== gaia && e.def.kind === 'unit' && e.hp > 0 && !!(e.def as UnitDef).levels && Math.hypot(e.x - s.x2, e.y - s.y2) <= 2 * FP)
@@ -855,13 +851,6 @@ export class Effects {
           // from her breast, on the god's side (her highest point is her floating veil)
           const from = this.at(s.x1, s.y1, 2);
           this.infusion(from.add(to.clone().sub(from).setY(0).setLength(0.7)), to, god?.id);
-          continue;
-        }
-        if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2))) {
-          VEINS.push({ id: gaia.id, x: s.x2 / FP, z: s.y2 / FP });
-          // Where they reach the god: light welling up into it, a while.
-          const to = this.at(s.x2, s.y2, 0);
-          for (let i = 0; i < 14; i++) this.later.push({ t: 1 + i * 0.14, fn: () => this.spawn(this.tex.glow, 0xa8ffc0, to.clone().add(rnd(0.4).setY(0.1)), new Vector3(0, 1.6, 0), 0.7, 0.14, 0.03, 0.85, 0, true) });
         }
         continue;
       }
