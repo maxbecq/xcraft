@@ -75,6 +75,8 @@ export interface Biome {
      */
     void?: Color;
     mist?: Color;
+    /** Long pale volutes of mist curling over the void, and fireflies of this colour drifting in it (the violet mock-up). */
+    fireflies?: Color;
   };
   /**
    * The ruined sanctuary (render/sanctuary.ts): paved ground, cliffs built as masonry, stairs on the ramps, still water
@@ -247,7 +249,7 @@ export const BIOMES: Record<string, Biome> = {
     // Its own planters and trees (decor.ts); no dry bushes, bones nor dead trees.
     decorSkip: ['dry_bush', 'bones', 'dead_tree'],
     decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]] },
-    chasm: { depth: 4, floor: new Color(0x45464c), void: new Color(0x111624), mist: new Color(0x8a8cb4) }, // mock-up maquette-gouffre-violet
+    chasm: { depth: 4, floor: new Color(0x45464c), void: new Color(0x111624), mist: new Color(0x8a8cb4), fireflies: new Color(0x5ff0dc) }, // mock-up maquette-gouffre-violet
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.
   villenuit: {

@@ -157,10 +157,21 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
     prev?.call(m, shader, r);
     shader.uniforms.sandMap = { value: sand };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWall;\nvarying vec3 vWallN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nuniform sampler2D sandMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\nfloat gSandK = 0.0;\n${BLEND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D sandMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\nfloat gSandK = 0.0;\n${BLEND}`)
+      // The picture projected along the wall by its own facing, blended where it turns (terrain.ts: uv by position only,
+      // so a corner's points merge): no seam where a wall turns, the strata run on round it.
+      .replace(
+        '#include <map_fragment>',
+        `{
+        vec2 wq = pow(abs(normalize(vWallN).xz), vec2(3.0));
+        wq /= max(wq.x + wq.y, 1e-4);
+        float sc = ${(0.7 / 3).toFixed(4)};
+        diffuseColor *= texture2D(map, vec2(vWall.z, vWall.y) * sc) * wq.x + texture2D(map, vec2(vWall.x, vWall.y) * sc) * wq.y;
+      }`,
+      )
       .replace(
         '#include <color_fragment>',
         `{

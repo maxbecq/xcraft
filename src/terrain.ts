@@ -199,7 +199,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   under = B.space ? undersides(map) : null;
   const ground = new Builder();
   // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
-  const cliffs = new Builder(!!B.cliff || !!B.mixed);
+  // (The violet gardens' walls project their picture by their normal, layeredWalls: uv by position only, so their
+  // corners' points merge and shade smooth, no seam where a wall turns.)
+  const cliffs = new Builder(!!B.cliff);
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
@@ -354,7 +356,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
-  const groundMesh = ground.mesh(groundMat, B.id === 'lune'); // the moon's relief smoothed (no facets)
+  const groundMesh = ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
   const cliffMat = B.cliff
     ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
@@ -363,7 +365,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
   if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
-  if (B.chasm.void) abyss(cliffMat, B.chasm.void, B.chasm.mist); // bottomless chasms: their walls sink into the dark
+  if (B.chasm.void) abyss(cliffMat, B.chasm.void); // bottomless chasms: their walls sink into the dark
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
   const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
@@ -426,44 +428,27 @@ function fusedWalls(m: MeshStandardMaterial, ground: Texture): void {
  * A bottomless chasm's walls (StarCraft II's height fog): below the ground's level they fade into the void's colour,
  * gone three levels down, so the chasm has no floor to see.
  */
-function abyss(m: MeshStandardMaterial, dark: Color, mist?: Color): void {
+function abyss(m: MeshStandardMaterial, dark: Color): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `abyss${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.abyssColor = { value: dark };
-    shader.uniforms.abyssMist = { value: mist ?? dark };
-    shader.uniforms.lavaTime = lavaTime;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vAbyss;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbyss = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    // Before the fog of war (fog_fragment comes before the dithering it hangs on), so the unexplored stays black. Pale
-    // veils of mist hang down the walls from the lip, slowly sliding (the mock-up maquette-gouffre-violet).
+    // Before the fog of war (fog_fragment comes before the dithering it hangs on), so the unexplored stays black. (No
+    // veils down the walls any more: they read as vertical stripes, the user 19/12; the mist's volutes do it, chasmMist.)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vAbyss;
-        uniform vec3 abyssColor;
-        uniform vec3 abyssMist;
-        uniform float lavaTime;
-        float aHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float aNoise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(aHash(i), aHash(i + vec2(1, 0)), f.x), mix(aHash(i + vec2(0, 1)), aHash(i + vec2(1, 1)), f.x), f.y);
-        }`)
+        uniform vec3 abyssColor;`)
       .replace(
         '#include <fog_fragment>',
         `{
           float deep = smoothstep(-0.1, -${(3 * LEVEL_HEIGHT).toFixed(2)}, vAbyss.y);
           gl_FragColor.rgb = mix(gl_FragColor.rgb, abyssColor, deep);
-          // Thin streaks hanging down the wall (noise stretched along y), drifting down, strongest under the lip, and only
-          // here and there along it: a few veils, not a fringe.
-          float along = (vAbyss.x + vAbyss.z) * 3.0;
-          float streak = aNoise(vec2(along, vAbyss.y * 0.12 + lavaTime * 0.03));
-          float veil = smoothstep(0.72, 0.92, streak) * smoothstep(0.0, -0.4, vAbyss.y) * (1.0 - smoothstep(-0.8, -${(3.5 * LEVEL_HEIGHT).toFixed(2)}, vAbyss.y));
-          veil *= smoothstep(0.6, 0.8, aNoise(vec2(along * 0.07, 3.1)));
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, abyssMist, veil * 0.35);
         }
         #include <fog_fragment>`,
       );
@@ -476,7 +461,9 @@ function abyss(m: MeshStandardMaterial, dark: Color, mist?: Color): void {
  */
 function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number, tint: Color): Group {
   const g = new Group();
-  [-0.9, -2.1].forEach((y, layer) => {
+  // Two thin sheets of mist under the lips; with fireflies (the violet gardens), a third between them: volutes and lights.
+  const flies = B.chasm.fireflies;
+  (flies ? [-0.9, -2.1, -1.5] : [-0.9, -2.1]).forEach((y, layer) => {
     const pos: number[] = [];
     const near: number[] = [];
     // 1 at a corner on the chasm's lip, 0 out over the void: the mist hangs down from the lips, the middle stays dark.
@@ -492,10 +479,12 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
     geo.setAttribute('near', new Float32BufferAttribute(near, 1));
-    const mat = new MeshBasicMaterial({ color: tint, transparent: true, depthWrite: false, opacity: layer ? 0.35 : 0.5 });
-    mat.customProgramCacheKey = () => 'chasm-mist';
+    const volutes = layer === 2;
+    const mat = new MeshBasicMaterial({ color: tint, transparent: true, depthWrite: false, opacity: volutes ? 1 : layer ? 0.35 : 0.5 });
+    mat.customProgramCacheKey = () => (volutes ? 'chasm-volutes' : 'chasm-mist');
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.lavaTime = lavaTime;
+      shader.uniforms.flyColor = { value: flies ?? tint };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float near;\nvarying float vNear;\nvarying vec2 vMist;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNear = near;\nvMist = (modelMatrix * vec4(transformed, 1.0)).xz;');
@@ -504,6 +493,7 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
           varying vec2 vMist;
           varying float vNear;
           uniform float lavaTime;
+          uniform vec3 flyColor;
           float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float mNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -515,7 +505,21 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
           float wisp = mNoise(mp) * 0.6 + mNoise(mp * 2.3 - vec2(0.05, 0.09) * lavaTime) * 0.4;
           // Thin pale filaments over the dark (the ridges of the noise), not a lit sheet nor soft blobs.
           float ridge = 1.0 - abs(wisp * 2.0 - 1.0);
-          diffuseColor.a *= smoothstep(0.8, 0.97, ridge) * smoothstep(0.35, 0.7, mNoise(vMist * 0.3 + 7.1)) * vNear * vNear;`);
+          ${
+            volutes
+              ? `// Volutes: a few long pale ribbons curling over the void, from the lips outwards, slowly turning.
+          vec2 q = vMist * 0.22 + vec2(mNoise(vMist * 0.15 + lavaTime * 0.01), mNoise(vMist * 0.15 + 5.2 - lavaTime * 0.01)) * 1.4;
+          float line = abs(fract((q.x - q.y) * 0.9 + mNoise(q * 1.7) * 1.2) - 0.5);
+          float rib = (smoothstep(0.05, 0.0, line) + smoothstep(0.16, 0.0, line) * 0.35) * smoothstep(0.5, 0.75, mNoise(vMist * 0.09 + 3.3)) * (0.35 + 0.65 * vNear);
+          // Fireflies: one now and then in a cell 1.4 tiles wide, wandering round its middle, flickering.
+          vec2 cell = floor(vMist / 1.4);
+          float h = mHash(cell);
+          vec2 at = (cell + 0.5 + 0.3 * vec2(sin(lavaTime * 0.31 + h * 40.0), cos(lavaTime * 0.27 + h * 70.0))) * 1.4;
+          float fly = step(h, 0.22) * smoothstep(0.07, 0.0, length(vMist - at)) * (0.6 + 0.4 * sin(lavaTime * 2.1 + h * 90.0));
+          diffuseColor.rgb = mix(min(diffuseColor.rgb * 1.5, vec3(1.0)), flyColor * 1.6, clamp(fly * 2.0, 0.0, 1.0));
+          diffuseColor.a *= max(rib * 0.55, fly);`
+              : `diffuseColor.a *= smoothstep(0.8, 0.97, ridge) * smoothstep(0.35, 0.7, mNoise(vMist * 0.3 + 7.1)) * vNear * vNear;`
+          }`);
     };
     const mesh = new Mesh(geo, mat);
     mesh.renderOrder = 1;
@@ -798,6 +802,12 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
   const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
   const rows = B.mixed ? 12 : WALL_ROWS; // a rounded edge needs more of them
+  // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
+  // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
+  const deep = !!B.chasm.void && Math.min(b0, b1) < -0.5 * LEVEL_HEIGHT;
+  const head = LEVEL_HEIGHT;
+  // By levels only (not the worn lip's drop), so two walls meeting at a corner have the same rows: no slit between.
+  const more = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - Math.min(b0, b1) - head) / 0.2)) : 0;
   // Each end leans along its grid corner's downhill direction; the columns between turn from one to the other, so a
   // wall along a staircase of tiles leans as one slope instead of a saw's teeth (StarCraft II: no ruled lines).
   const endDir = (c: Vector2) => (Number.isInteger(c.x) && Number.isInteger(c.y) ? downhill(c.x, c.y, out) : out);
@@ -826,7 +836,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
-      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough;
+      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
       const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
@@ -849,10 +859,12 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const ease = (c: Vector2, d: number) => (byCut(c) ? Math.min(1, d * 2) : 1);
     const banded = ease(c0, t) * ease(c1, 1 - t) * tall;
     const scree = rock && footOver < want ? (want - footOver) * banded : 0;
-    for (let j = 0; j <= rows; j++) {
-      const s = j / rows;
+    for (let j = 0; j <= rows + more; j++) {
+      // sl: down the wall's head (all of it, but on a chasm's deep wall); s: down the whole wall.
+      const sl = Math.min(1, j / rows);
       // The violet gardens: the wall leaves its top slowly, so the edge is worn round, as on the mock-ups.
-      const y = top + (bottom - top) * (B.mixed ? Math.pow(s, 2.2) : s);
+      const y = deep ? (j <= rows ? top - head * (B.mixed ? Math.pow(sl, 2.2) : sl) : top - head - ((top - head - bottom) * (j - rows)) / more) : top + (bottom - top) * (B.mixed ? Math.pow(sl, 2.2) : sl);
+      const s = deep ? (top - y) / (top - bottom) : sl;
       const [reached, n] = reach(s, y);
       const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
       const lift = j === 0 || j === rows ? 0 : m * 0.4;
@@ -868,7 +880,13 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (over > knee) back += (knee + (most - knee) * (1 - Math.exp(-(over - knee) / (most - knee))) - over) * banded * Math.min(1, s * 3);
       }
       // ... and bulges out under it before falling away: a rounded shoulder, back to the wall's own line at the foot.
-      if (B.mixed) back += 0.32 * Math.sqrt(s) * (1 - s);
+      if (B.mixed) back += 0.32 * Math.sqrt(sl) * (1 - sl);
+      // A chasm's deep wall: bands 0.9 high, wandering, each swelling out to a rounded ledge (four rows or more to a band,
+      // so no saw's teeth), and broad buttresses.
+      const d = deep ? Math.min(1, Math.max(0, (top - head - y) / 0.6)) : 0;
+      const k = y / 0.9 + (noise(px * 0.3, pz * 0.3, 1, 91) - 0.5) * 1.6;
+      const f = k - Math.floor(k);
+      if (d) back += (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.22 * d + (noise(px * 0.45 + y * 0.08, pz * 0.45 - y * 0.08, 1, 93) - 0.5) * 0.5 * d;
       // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
       const tuck = B.mixed && j === 0 ? 0.04 : 0;
       row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5, pz + dir.y * (back - tuck)));
@@ -876,11 +894,13 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
-        const drift = 1 - Math.min(1, s / 0.4); // the rock showing below: a ramp's sides border it (mock-up 1)
+        const drift = 1 - Math.min(1, sl / 0.4); // the rock showing below: a ramp's sides border it (mock-up 1)
         // Where it is sand, the ground's own grey and none of the rock's mottling, so its edge does not show.
-        c.lerp(B.sand, drift).multiplyScalar(1 + (n + m - 0.43) * 0.35 * (1 - drift));
+        const lit = LEVEL_LIGHT[Math.max(0, Math.min(2, Math.round(top / LEVEL_HEIGHT)))]; // as the ground it runs on from
+        c.lerp(B.sand, drift).multiplyScalar((1 + (n + m - 0.43) * 0.35 * (1 - drift)) * (1 + (lit - 1) * drift));
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
+      if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
         const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
@@ -889,7 +909,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       if (fused) {
         // A little of the wall's top row and its last fifth take the ground's look, colour lerped to the ground's there.
         const lv = (h: number) => Math.max(0, Math.min(2, Math.round(h / LEVEL_HEIGHT)));
-        const f = Math.max(Math.min(1, 1 - s / 0.25), rock ? Math.min(1, (s - 0.75) / 0.25) : 0);
+        const f = Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         c.lerp(ground, Math.max(0, f));
         frow.push(Math.max(0, f));
@@ -902,7 +922,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   }
   const facing = new Vector3(out.x, 0.4, out.y);
   for (let i = 0; i < WALL_SEGMENTS; i++) {
-    for (let j = 0; j < rows; j++) {
+    for (let j = 0; j < rows + more; j++) {
       w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined);
     }
   }

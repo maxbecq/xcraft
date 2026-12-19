@@ -73,6 +73,22 @@ interface Placed {
 }
 
 /** Rocks, dead plants, bones and the city's street furniture. Pure decoration: the simulation never sees them. */
+/** How far a bottomless chasm's rim can be pulled back into its lip tile (terrain.ts rimShift and edgeJag, with margin). */
+export const LIP = 0.55;
+
+/** Stones and rock pieces: kept clear of a chasm's rim (see LIP). */
+export const isStone = (type: string): boolean => STONES.includes(type) || MARS.includes(type);
+
+/** Whether a chasm tile lies within `r` of (x, z). */
+export function voidWithin(map: GameMap, x: number, z: number, r: number): boolean {
+  for (let ty = Math.floor(z - r); ty <= Math.floor(z + r); ty++)
+    for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height || !map.chasm?.[ty * map.width + tx]) continue;
+      if (Math.hypot(Math.max(tx - x, 0, x - tx - 1), Math.max(ty - z, 0, z - ty - 1)) < r) return true;
+    }
+  return false;
+}
+
 export class Decor {
   private readonly placed: Placed[] = [];
   private readonly meshes = new Map<string, InstancedMesh[]>();
@@ -120,7 +136,7 @@ export class Decor {
             const r = rand(x * 31 + dy * 7 + k * 3, y * 17 + dx * 5 + k * 11, 27); // spread wider: neighbouring tiles' draws ran alike
             if (r > 0.45) continue;
             const along = (rand(x, y, 37 + k * 8 + (dx + 1) * 3 + dy) - 0.5) * 0.9;
-            const off = 0.12 + rand(x, y, 53 + k * 8 + (dx + 1) * 3 + dy) * 0.2;
+            const off = LIP + 0.05 + rand(x, y, 53 + k * 8 + (dx + 1) * 3 + dy) * 0.2; // back from the worn, meandering rim
             this.place(r < 0.05 && currentBiome().mixed ? 'planter' : 'pebbles', x, y, x + 0.5 + dx * (0.5 - off) + dy * along, y + 0.5 + dy * (0.5 - off) + dx * along);
           }
         }
@@ -310,6 +326,9 @@ export class Decor {
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.
     const s = (scaled ? 0.8 + rand(tx, ty, 4) * 0.5 : 1) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
+    // Over a bottomless chasm the rim is pulled in and meanders (terrain.ts rimShift, edgeJag): nothing within reach of it.
+    // (A stone sits on the ground there; a plant's, tree's or bone's foot only needs solid ground under it, leaning over.)
+    if (currentBiome().chasm.void && voidWithin(this.map, x, z, isStone(type) ? LIP + 0.3 * s : 0.45)) return;
     const m = new Matrix4().compose(
       new Vector3(x, (py ?? heightAt(this.map, x, z)) - 0.02, z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw ?? rand(tx, ty, 5) * Math.PI * 2),
