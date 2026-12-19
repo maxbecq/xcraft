@@ -1382,11 +1382,14 @@ export class AI {
     }
     // Research in priority order on idle buildings; production buildings only with minerals to spare.
     const researching = new Set<number>();
+    // Isdaris against the Humains, before 4:30: no research nor extension, units first (their Auxiliaires' rush at 3:25
+    // met eight Créatures, a Miniportail and a Laboratoire paid at 3:00: lost at 4:45, 12 games in 12).
+    const pressed = f === FACTIONS.isdaris && !this.easy && minute < 4.5 && w.players.some((o) => o.faction === 'humains' && w.hostile(o.id, this.player));
     // Équilibreur 05/12: the Trébuchet first once an Ankylosaure is out (it came late).
     const listed = mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet', ...this.researchList] : this.researchList;
     for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? LATE[p.faction] : [])])]) {
       // An extension goes through its own step below (the Totem, in both, was paid for twice in the turn's budget).
-      if (saving || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
+      if (saving || pressed || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
       // Z: Attaque de proximité only serves the flame thrower; the socles' tiers wait for the first weapon.
       if (t.startsWith('zproxi') && !w.level(this.player, 'lanceflammes')) continue;
       if ((DEFS[t] as UpgradeDef).level > 1 && /^r(quadripode|hexapode|coleoptere)$/.test((DEFS[t] as UpgradeDef).line) && !w.level(this.player, 'lanceroquettes')) continue;
@@ -1410,7 +1413,7 @@ export class AI {
     }
     // Isdaris extensions (notice), in order, on the building that hosts each.
     // The extension that unlocks the first tech unit does not wait for the expansion's savings (they held it three minutes).
-    if (nextExtension && (!saving || (techUp && !unlocked.length)) && !this.easy) {
+    if (nextExtension && !pressed && (!saving || (techUp && !unlocked.length)) && !this.easy) {
       // As for research: with three hosts or more, the least busy one takes it behind its units (the Laboratoire waited
       // for an idle Portail that never came, and every Portail research with it).
       const hosts = buildings.filter((b) => (b.def as BuildingDef).researches?.includes(nextExtension) && b.buildLeft === 0 && w.researchable(this.player, nextExtension, b));
@@ -1425,7 +1428,7 @@ export class AI {
     }
     // An extension is its building's own (notice): once the first stands, another building of its type gets one too,
     // so it trains those units as well; only with resources well to spare, one a turn, never on a busy building.
-    if (!nextExtension && !saving && !this.easy) {
+    if (!nextExtension && !saving && !pressed && !this.easy) {
       for (const x of EXTENSIONS) {
         const cost = (DEFS[x] as UpgradeDef).cost;
         if (!w.hasExt(this.player, x) || buildings.some((b) => b.queue.includes(x)) || ctx.minerals < cost.minerals + SPARE_EXTENSION || ctx.energy < cost.energy + SPARE_EXTENSION) continue;
