@@ -1445,7 +1445,7 @@ export class EntityRenderer {
       free(a.pivot);
       return;
     }
-    if (a.r) reshapeStep(a.r, a.p, v.root);
+    if (a.r) reshapeStep(a.r, a.p);
     else if (a.g && a.old) {
       // Even over the whole morph: the Branche's crown closing from its top over the first half, its wood sinking
       // along with it; the Protecteur growing out of it at its own size, nothing swelling (the user 19/12: « il faut
@@ -1508,7 +1508,7 @@ export class EntityRenderer {
     pivot.add(body);
     if (type === 'furieux') pivot.rotation.y = CAMERA_YAW; // as create turns it
     v.root.add(pivot);
-    // the Furieux: the Protecteur reshaped into it (reshape.ts)
+    // the Furieux: the Protecteur morphed into it (reshape.ts)
     if (type === 'furieux') return { type, pivot, p: 0, yaw: body.rotation.y, fades: [], r: reshapeStart(v.model.children[0], body, v.root) };
     const g = grow(body, v.root);
     const old = grow(v.model.children[0], v.root);
