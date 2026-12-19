@@ -301,7 +301,6 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
   return c;
 }
 
-/** The Rayon de mort's new look on trial (deathBeam): 'ciel' from the sky down on each victim, 'baton' from Hadès's staff; unset, the bolt as it stands. */
 /** The Transfusion's colour (after Soraka's Astral Infusion), and the seconds of healing lights round the god it reaches. */
 const INFUSION = 0x2dff8a;
 const INFUSED = 2;
@@ -321,6 +320,7 @@ const wornColours = (e: Entity): number[] => {
 };
 
 /** 'actuel': the Rayon de mort's former violet bolt, to compare (Effects.deathRay); unset, the reference's ribbon. */
+/** The Rayon de mort's new look on trial (deathBeam, after the user's reference): 'baton', from Hadès's staff; unset, the violet bolt as it stands. */
 export const RAY_KEY = 'xcraft.essai.rayon';
 
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
@@ -4083,7 +4083,7 @@ export class Effects {
    */
   private deathRay(from: Vector3, to: Vector3, first: boolean, staff?: number): void {
     const trial = typeof localStorage === 'undefined' ? null : localStorage.getItem(RAY_KEY);
-    if (trial !== 'actuel') return this.deathBeam(from, to, staff);
+    if (trial === 'baton') return this.deathBeam(from, to, staff);
     const VIOLET = 0x8a3aff;
     const way = to.clone().sub(from);
     const side = new Vector3(-way.z, 0, way.x).normalize();
