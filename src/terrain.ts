@@ -463,7 +463,8 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
   const g = new Group();
   // Two thin sheets of mist under the lips; with fireflies (the violet gardens), a third between them: volutes and lights.
   const flies = B.chasm.fireflies;
-  (flies ? [-0.9, -2.1, -1.5] : [-0.9, -2.1]).forEach((y, layer) => {
+  // The basse level: one sheet, no volutes.
+  (isLite() ? [-0.9] : flies ? [-0.9, -2.1, -1.5] : [-0.9, -2.1]).forEach((y, layer) => {
     const pos: number[] = [];
     const near: number[] = [];
     // 1 at a corner on the chasm's lip, 0 out over the void: the mist hangs down from the lips, the middle stays dark.
@@ -809,7 +810,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const deep = !!B.chasm.void && Math.min(b0, b1) < -0.5 * LEVEL_HEIGHT;
   const head = LEVEL_HEIGHT;
   // By levels only (not the worn lip's drop), so two walls meeting at a corner have the same rows: no slit between.
-  const more = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - Math.min(b0, b1) - head) / 0.2)) : 0;
+  // (Every 0.4 at the basse level: half the rows.)
+  const more = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - Math.min(b0, b1) - head) / (isLite() ? 0.4 : 0.2))) : 0;
   // Each end leans along its grid corner's downhill direction; the columns between turn from one to the other, so a
   // wall along a staircase of tiles leans as one slope instead of a saw's teeth (StarCraft II: no ruled lines).
   const endDir = (c: Vector2) => (Number.isInteger(c.x) && Number.isInteger(c.y) ? downhill(c.x, c.y, out) : out);
