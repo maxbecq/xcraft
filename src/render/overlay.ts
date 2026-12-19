@@ -5,6 +5,7 @@ import { FP } from '../sim/fixed';
 import { type Entity, type Order, type World, soars } from '../sim/world';
 import { FX_STYLE } from './effects';
 import { marksOf } from './marks';
+import { ringRadius } from './units';
 import { GLYPHS, Z_GLYPHS } from '../game/glyphs';
 import { css, orderColor, palette } from '../access';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-camps';
@@ -210,15 +211,16 @@ export class Overlay {
       // A building's bar spans most of its footprint as drawn on screen (a size × size diamond, √2·size wide),
       // so it scales with the building and the zoom; a unit's stays a fixed small bar.
       // A unit of the Dieux's spans most of its width (twice its radius), never less than the usual small bar.
+      // A unit of the Isdaris's spans most of its selection ring (the user, 19/12, point 383: as wide as the unit and its ring).
       let bw = 26;
-      if (size || tall) {
+      if (size || tall || isdarisUnit) {
         const a = this.a.set(x, 0, z).project(camera);
         const b = this.b.set(x, 0, z).add(this.right).project(camera);
         const perTile = Math.hypot(((b.x - a.x) / 2) * w, ((b.y - a.y) / 2) * h); // pixels per world unit, across
-        bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (e.def as UnitDef).radius * perTile);
+        bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (tall ? (e.def as UnitDef).radius : ringRadius(e)) * perTile);
       }
       const k = this.thick ? THICK : 1;
-      const bh = Math.round(k * (size || tall ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
+      const bh = Math.round(k * (size || tall || isdarisUnit ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.

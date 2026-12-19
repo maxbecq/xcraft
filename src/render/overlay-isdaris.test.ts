@@ -2,6 +2,7 @@ import { BoxGeometry, Group, Mesh, OrthographicCamera, Scene } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFS } from '../data';
 import { type GameMap, flyTop } from '../map';
+import { FP } from '../sim/fixed';
 import { type Entity, type World } from '../sim/world';
 import { Overlay } from './overlay';
 import { EntityRenderer } from './units';
@@ -41,7 +42,7 @@ it.each(units)('%s places both bars above its rendered model', (type, def) => {
 
   overlay.top = (id, built) => renderer.top(id, built);
   overlay.showAll = true;
-  const e = { id, type, def, x: 0, y: 0, px: 0, py: 0, owner: 0, hp: 1, maxHp: 1, shield: 1, maxShield: 1 } as Entity;
+  const e = { id, type, def, x: 0, y: 0, px: 0, py: 0, owner: 0, hp: 1, maxHp: 1, shield: 1, maxShield: 1, radius: def.kind === 'unit' ? def.radius * FP : 0 } as unknown as Entity;
   const world = { entities: new Map([[id, e]]) } as World;
   const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
   camera.position.z = 10;
@@ -51,7 +52,8 @@ it.each(units)('%s places both bars above its rendered model', (type, def) => {
   overlay.draw(world, camera, new Set(), () => true, 1);
   const screenY = (height: number) => size / 2 * (1 - height / 10);
   expect(fillRect.mock.calls[1][1]).toBeCloseTo(screenY(model.position.y + 2.25));
-  expect(fillRect.mock.calls[1][2]).toBe(26);
+  // As wide as most of its selection ring (1.5 × its radius each side; 40 px a tile here), never under 26 px.
+  expect(fillRect.mock.calls[1][2]).toBeCloseTo(Math.max(26, 0.7 * 2 * 1.5 * (def as { radius: number }).radius * 40));
   expect(fillRect.mock.calls[3][1]).toBeLessThan(fillRect.mock.calls[1][1]);
 
   if (def.kind === 'unit' && def.flying) {
