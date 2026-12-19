@@ -130,7 +130,7 @@ function walled(map: GameMap, x: number, y: number, e: number): boolean {
  * tile's corners (`t` along the edge). A cliff's top and foot, a ramp's sides, never a ruled line (StarCraft II).
  */
 function edgeJag(gx: number, gz: number, t: number): number {
-  return (noise(gx, gz, 0.8, 81) - 0.5) * 0.7 * Math.sin(Math.PI * t);
+  return (noise(gx, gz, 0.8, 81) - 0.5) * 0.5 * Math.sin(Math.PI * t); // within the foot's no-walk band (Fable)
 }
 
 /**
@@ -252,9 +252,10 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
           if (jags[1]) p.x += edgeJag(x + 1, y + w, w) * u ** 2;
           return [p, c];
         };
+        const g = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => at(i / n, j / n)));
         for (let j = 0; j < n; j++) {
           for (let i = 0; i < n; i++) {
-            const q = [at(i / n, j / n), at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n)];
+            const q = [g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]];
             ground.quad(q.map((p) => p[0]), q.map((p) => p[1]), up);
           }
         }
@@ -683,7 +684,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       }
       // ... and bulges out under it before falling away: a rounded shoulder, back to the wall's own line at the foot.
       if (B.mixed) back += 0.32 * Math.sqrt(s) * (1 - s);
-      // Its top tucked a little under the ground's edge, so no crack opens along it (sand on sand, lit alike).
+      // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
       const tuck = B.mixed && j === 0 ? 0.04 : 0;
       row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5, pz + dir.y * (back - tuck)));
       const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
