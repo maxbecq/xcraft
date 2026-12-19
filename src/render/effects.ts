@@ -311,6 +311,7 @@ const INFUSED = 1.6;
 export const HOLY_KEY = 'xcraft.essai.pretresse';
 const holyTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(HOLY_KEY) === 'rais';
 
+/** 'actuel': the Rayon de mort's former violet bolt, to compare (Effects.deathRay); unset, the reference's ribbon. */
 export const RAY_KEY = 'xcraft.essai.rayon';
 
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
@@ -4069,7 +4070,7 @@ export class Effects {
    */
   private deathRay(from: Vector3, to: Vector3, first: boolean, staff?: number): void {
     const trial = typeof localStorage === 'undefined' ? null : localStorage.getItem(RAY_KEY);
-    if (trial === 'ciel' || trial === 'baton') return this.deathBeam(from, to, trial === 'ciel');
+    if (trial !== 'actuel') return this.deathBeam(from, to, staff);
     const VIOLET = 0x8a3aff;
     const way = to.clone().sub(from);
     const side = new Vector3(-way.z, 0, way.x).normalize();
@@ -4108,12 +4109,6 @@ export class Effects {
     for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x1a1020, to.clone().add(rnd(0.25)), rnd(0.4).setY(0.6), 1.2, 0.35, 0.9, 0.75, 0, false);
   }
 
-  /**
-   * The Rayon de mort redrawn after the user's reference (19/12, deathbeam.ts), on trial (RAY_KEY): a dark column with
-   * a smoky indigo-violet haze and a wavering blue-cyan filament, either falling from the sky straight down on each
-   * victim (`sky`, as the reference) or from Hadès's staff to his first victim and on from victim to victim; where it
-   * strikes, a black-violet whirl on the ground, a bluish shock sphere, dark smoke and grains of ash.
-   */
   /** Transfusion, its trial look: a star of rays bursts at `from`, a comet runs to `to` and its tail fades from `from`
    * on; the god `id` then has healing lights spiralling up round it a while (Effects.update, `infused`). */
   private infusion(from: Vector3, to: Vector3, id?: number): void {
@@ -4165,15 +4160,41 @@ export class Effects {
     this.later.push({ t: 0.22, fn: () => this.grains(foot.clone().setY(foot.y + 0.1), 0xffe39a, 10, 0.6, 0.9, 0.04, 0.3, 0.8) });
   }
 
-  private deathBeam(from: Vector3, to: Vector3, sky: boolean): void {
-    const ground = to.clone().setY(heightAt(this.map, to.x, to.z));
-    if (sky) this.deathBeams.beam(ground.clone().setY(ground.y + 16), ground, 0.95, 1.05, 0.12);
-    else this.deathBeams.beam(from, to, 0.75, 1.0, 0.1);
-    this.deathBeams.whirl(ground.clone().setY(ground.y + 0.06), 2, 1.3);
-    this.later.push({ t: 0.22, fn: () => this.deathBeams.shell(to.clone(), 2.6, 0.55) });
-    for (let i = 0; i < 7; i++) this.spawn(this.tex.smoke, i % 2 ? 0x1a1028 : 0x2a1840, to.clone().add(rnd(0.3)), rnd(0.5).setY(0.5 + Math.random() * 0.4), 1.3, 0.4, 1.1, 0.7, 0, false);
-    this.grains(to, 0x2a1d3a, 10, 1.6, 2.2, 0.06, 0.5, 1.1);
+  /** The Rayon de mort as the user's reference (19/12, deathbeam.ts): from Hadès's staff to his first victim and on
+   * from victim to victim, a fine ribbon of blue light; a sharp star where it leaves, little stars drifting along it,
+   * a burst of pink, cyan and green shards and grains where it strikes, a bluish shell. */
+  private deathBeam(from: Vector3, to: Vector3, staff?: number): void {
+    this.deathBeams.beam(from, to, 1.05, 0.75, 0.09, staff === undefined ? undefined : () => this.muzzle(staff));
+    // a sharp flash where it leaves: a small star
+    const star = (at: Vector3, size: number, color: number, life: number) => {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI + Math.PI / 8;
+        const d = new Vector3(Math.cos(a), Math.sin(a), Math.cos(a) * 0.3).multiplyScalar(size * (i % 2 ? 0.55 : 1));
+        this.streaks.spawn(color, at.clone().sub(d), at.clone().add(d), 0, life, 0, size * 0.09, 1);
+      }
+    };
+    // (a beat later, on the staff's head as posed then, where the ribbon is held)
+    this.later.push({ t: 0.05, fn: () => star((staff !== undefined && this.muzzle(staff)) || from, 0.55, 0xd8ecff, 0.22) });
+    // little stars drifting along it
+    const way = to.clone().sub(from);
+    for (let i = 0; i < 9; i++) {
+      this.later.push({ t: 0.05 + Math.random() * 0.45, fn: () => {
+        const at = from.clone().addScaledVector(way, 0.1 + Math.random() * 0.85).add(rnd(0.14));
+        star(at, 0.12 + Math.random() * 0.1, i % 3 ? 0x9cc8ff : 0xffffff, 0.25);
+      } });
+    }
+    // where it strikes: the reference's burst of colours (pink, cyan, green) in shards and grains, its bluish shell
+    this.later.push({ t: 0.08, fn: () => {
+      for (const [color, n] of [[0xff5fc8, 16], [0x4fe8ff, 16], [0x7dff6a, 10], [0xffffff, 6]] as [number, number][]) this.grains(to, color, n, 2.6, 1.8, 0.07, 0.3, 0.8);
+      for (let i = 0; i < 12; i++) {
+        const d = rnd(1).normalize().multiplyScalar(0.6 + Math.random() * 0.6);
+        this.streaks.spawn([0xff5fc8, 0x4fe8ff, 0x7dff6a][i % 3], to, to.clone().add(d), 0, 0.35, 0, 0.08, 1);
+      }
+      star(to, 0.6, 0xffffff, 0.22);
+      this.deathBeams.shell(to.clone(), 2.2, 0.5);
+    } });
   }
+
 
   /**
    * The bident as the Rayon de mort leaves it, `age` s after (the user 19/12: « il faut aussi animer le trident : qu'il

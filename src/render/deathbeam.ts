@@ -1,13 +1,12 @@
 import { AdditiveBlending, DoubleSide, MathUtils, Mesh, NormalBlending, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 
 /**
- * Hadès's Rayon de mort redrawn after the user's reference (19/12: « Je pense au rayon noir-violet vertical de la
- * vidéo », « Je pense au rayon de la mort d'Hadès », xcraft-revues/effets/sorts/rayon-mort-1912/): a narrow column of
- * even width, its heart dark (night blue to black), its edges melting into a half-clear indigo-violet haze like smoke,
- * a bright blue-cyan filament wavering and flickering down its middle like electricity; where it strikes, a black-violet
- * whirl on the ground, then a bluish shock sphere spreading. Each beam two quads turned round its axis to face the
- * camera (the dark body covers what is behind it, the filament adds its light), the whirl a quad on the ground, the
- * sphere a thin shell. Added to the ground scene, as the gods' other marks (godfx.ts). Render only.
+ * Hadès's Rayon de mort after the user's reference (19/12, xcraft-revues/effets/sorts/rayon-mort-1912/: « remplacer
+ * notre rayon par celui de la vidéo, en reprenant sa texture et ses couleurs »), from his staff to his foe as before:
+ * a flat ribbon always facing the camera, a very thin white heart, electric blue round it, a blue-violet haze going
+ * clear fast, no hard edge, a grain streaming along it, its width and glow alive. Where it strikes, a bluish shock
+ * shell (the colours' burst and the sparks are Effects.deathBeam's). Added to the ground scene, as the gods' other
+ * marks (godfx.ts). Render only.
  */
 
 const BEAM_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW;
@@ -32,30 +31,27 @@ float dN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 float dF(vec2 p) { return 0.55 * dN(p) + 0.3 * dN(p * 2.2 + 5.3) + 0.15 * dN(p * 4.7 + 9.1); }
 `;
 
-/** The dark body and its smoky haze: night blue to black at the heart, indigo-violet smoke at the edges, rolling along it. */
+/** Its haze: a deep blue-violet veil round the beam, soft to clear at its edges, flowing along (normal blending, so it
+ * reads on light ground too, as the reference's dark halo does on its dark one). */
 const BODY_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uSeed;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
 void main() {
-  // drawn from uA as far as its front has come
   if (vUv.y > uFront) discard;
-  float a = abs(vUv.x);
   float along = vUv.y * vLen;
-  // the haze's edge eaten by smoke rolling down the column
-  float smoke = dF(vec2(vUv.x * 2.6 + uSeed, along * 1.4 - uT * 3.2));
-  float edge = 1.0 - smoothstep(0.35, 1.0, a + 0.35 * (smoke - 0.5));
-  float core = 1.0 - smoothstep(0.12, 0.42, a);
-  vec3 c = mix(vec3(0.24, 0.1, 0.42), vec3(0.06, 0.05, 0.2), core);
-  c = mix(c, vec3(0.005, 0.005, 0.02), core * 0.8);
-  float alpha = (core * 0.92 + edge * (0.35 + 0.35 * smoke) * (1.0 - core)) * uK;
-  // its two ends soft
-  alpha *= smoothstep(0.0, 0.04, vUv.y) * smoothstep(0.0, 0.03, uFront - vUv.y + 0.01);
+  float a = abs(vUv.x) * (1.0 + 0.12 * sin(along * 1.7 - uT * 9.0 + uSeed));
+  float flow = dF(vec2(vUv.x * 1.5 + uSeed, along * 0.9 - uT * 7.0));
+  float veil = exp(-a * a * 4.0) * (0.8 + 0.4 * flow);
+  // night blue under its light, so that light reads electric blue on any ground; blue-violet out at its edges
+  vec3 c = mix(vec3(0.1, 0.06, 0.32), vec3(0.01, 0.03, 0.16), exp(-a * a * 12.0));
+  float alpha = min(1.0, veil * 0.95) * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   if (alpha <= 0.003) discard;
   gl_FragColor = vec4(c, alpha);
 }`;
 
-/** The filament: a thin blue-cyan line wavering down the middle, flickering, a faint glow round it; two thinner threads at the edges of the core. */
+/** Its light, as measured across the reference's (rayon-mort-1912/images): a very thin white heart, electric blue round
+ * it, a deeper blue going out fast; a grain streaming along it from Hadès to his foe, its width and glow alive. */
 const FILAMENT_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uSeed;
 varying vec2 vUv;
 varying float vLen;
@@ -63,35 +59,18 @@ ${NOISE}
 void main() {
   if (vUv.y > uFront) discard;
   float along = vUv.y * vLen;
-  float x0 = 0.13 * sin(along * 2.3 - uT * 17.0 + uSeed) + 0.16 * (dN(vec2(along * 3.0 - uT * 26.0, uSeed)) - 0.5);
-  float d = vUv.x - x0;
-  float flick = 0.55 + 0.45 * dN(vec2(uT * 38.0, along * 0.7 + uSeed));
-  float line = exp(-d * d * 900.0) * 1.3 + exp(-d * d * 70.0) * 0.28;
-  // the core's edges lit a little, as the reference's
-  float rims = exp(-pow(abs(vUv.x) - 0.3, 2.0) * 600.0) * 0.18 * (0.5 + 0.5 * dN(vec2(along * 2.0 - uT * 9.0, 3.0)));
-  vec3 c = mix(vec3(0.15, 0.45, 1.0), vec3(0.75, 0.95, 1.0), exp(-d * d * 2500.0));
-  float k = (line * flick + rims) * uK * smoothstep(0.0, 0.04, vUv.y) * smoothstep(0.0, 0.03, uFront - vUv.y + 0.01);
-  if (k <= 0.003) discard;
-  gl_FragColor = vec4(c * k, 1.0);
-}`;
-
-const FLAT_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
-/** The whirl on the ground: black-violet arms turning in to its middle, a violet fringe, covering the ground. */
-const WHIRL_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uP; uniform float uSeed;
-varying vec2 vUv;
-${NOISE}
-void main() {
-  float r = length(vUv);
-  if (r > 1.0) discard;
-  float ang = atan(vUv.y, vUv.x);
-  float arms = 0.5 + 0.5 * sin(ang * 3.0 + r * 9.0 - uT * 7.0 + uSeed);
-  float smoke = dF(vec2(ang * 1.6 + uT * 1.5, r * 4.0 - uT * 2.0 + uSeed));
-  float body = smoothstep(1.0, 0.45, r + 0.3 * (smoke - 0.5)) * (0.45 + 0.55 * arms);
-  vec3 c = mix(vec3(0.3, 0.12, 0.5), vec3(0.02, 0.01, 0.05), smoothstep(0.75, 0.2, r) * arms);
-  float alpha = body * uK * (0.55 + 0.4 * smoke);
-  if (alpha <= 0.003) discard;
-  gl_FragColor = vec4(c, alpha);
+  float swell = 1.0 + 0.18 * sin(along * 2.1 - uT * 14.0 + uSeed) + 0.12 * (dN(vec2(along * 1.3 - uT * 11.0, uSeed)) - 0.5);
+  float x = vUv.x / swell;
+  // the grain flowing down it: long streaks, stretched along, running fast toward the foe
+  float flow = dF(vec2(x * 7.0 + uSeed, along * 1.1 - uT * 16.0));
+  float flick = 0.8 + 0.2 * dN(vec2(uT * 30.0, uSeed));
+  vec3 c = vec3(0.7, 0.9, 1.0) * exp(-x * x * 2500.0) * 1.2
+         + vec3(0.05, 0.42, 1.0) * exp(-x * x * 90.0) * (0.7 + 0.6 * flow)
+         + vec3(0.0, 0.14, 0.6) * exp(-x * x * 18.0) * (0.3 + 0.4 * flow);
+  float k = uK * flick * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
+  c *= k;
+  if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
 /** The shock sphere: a thin bluish shell, lit at its rim, spreading and thinning out. */
@@ -108,11 +87,10 @@ void main() {
   gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * k, 1.0);
 }`;
 
-type Beam = { body: Mesh; line: Mesh; age: number; life: number; reach: number };
-type Mark = { mesh: Mesh; age: number; life: number; size: number; kind: 'whirl' | 'shell' };
+type Beam = { body: Mesh; line: Mesh; age: number; life: number; reach: number; from?: () => Vector3 | undefined };
+type Mark = { mesh: Mesh; age: number; life: number; size: number };
 
 const QUAD = new PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
-const FLAT = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const SHELL = new SphereGeometry(1, 32, 16);
 
 export class DeathBeams {
@@ -122,7 +100,7 @@ export class DeathBeams {
   constructor(private readonly ground: Scene) {}
 
   /** A beam from `a` to `b`, `width` across its haze, drawn from `a` over `reach` s, lingering `life` s. */
-  beam(a: Vector3, b: Vector3, width: number, life: number, reach: number): void {
+  beam(a: Vector3, b: Vector3, width: number, life: number, reach: number, from?: () => Vector3 | undefined): void {
     const uni = { uA: { value: a.clone() }, uB: { value: b.clone() }, uW: { value: width / 2 }, uK: { value: 0 }, uT: { value: Math.random() * 10 }, uFront: { value: 0 }, uSeed: { value: Math.random() * 30 } };
     const make = (frag: string, additive: boolean) => {
       const m = new Mesh(
@@ -135,21 +113,10 @@ export class DeathBeams {
       this.ground.add(m);
       return m;
     };
-    this.beams.push({ body: make(BODY_FRAG, false), line: make(FILAMENT_FRAG, true), age: 0, life, reach });
+    this.beams.push({ body: make(BODY_FRAG, false), line: make(FILAMENT_FRAG, true), age: 0, life, reach, from });
   }
 
-  /** Where it strikes: the black-violet whirl on the ground at `foot`, `size` across. */
-  whirl(foot: Vector3, size: number, life: number): void {
-    const m = new Mesh(FLAT, new ShaderMaterial({ vertexShader: FLAT_VERT, fragmentShader: WHIRL_FRAG, uniforms: { uK: { value: 0 }, uT: { value: 0 }, uP: { value: 0 }, uSeed: { value: Math.random() * 6 } }, transparent: true, depthWrite: false, toneMapped: false }));
-    m.position.copy(foot);
-    m.scale.setScalar(size);
-    m.renderOrder = 2;
-    m.userData.noPick = true;
-    this.ground.add(m);
-    this.marks.push({ mesh: m, age: 0, life, size, kind: 'whirl' });
-  }
-
-  /** Then the bluish shock sphere round `at`, spreading to `size` across. */
+  /** The bluish shock sphere round `at`, spreading to `size` across. */
   shell(at: Vector3, size: number, life: number): void {
     const m = new Mesh(SHELL, new ShaderMaterial({ vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG, uniforms: { uK: { value: 0 } }, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
     m.position.copy(at);
@@ -157,7 +124,7 @@ export class DeathBeams {
     m.renderOrder = 4;
     m.userData.noPick = true;
     this.ground.add(m);
-    this.marks.push({ mesh: m, age: 0, life, size, kind: 'shell' });
+    this.marks.push({ mesh: m, age: 0, life, size });
   }
 
   step(dt: number): void {
@@ -171,11 +138,14 @@ export class DeathBeams {
         continue;
       }
       u.uT.value += dt;
+      // its start held on the staff's head as Hadès moves
+      const at = b.from?.();
+      if (at) u.uA.value.copy(at);
       u.uFront.value = Math.min(1.02, b.age / b.reach);
       // in at once, narrowing a little and thinning out over its last third
       const out = MathUtils.smoothstep(b.age, b.life * 0.6, b.life);
       u.uK.value = MathUtils.smoothstep(b.age, 0, 0.05) * (1 - out);
-      u.uW.value *= 1 - dt * 0.4 * out;
+      u.uW.value *= 1 - dt * 1.2 * out;
     }
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];
@@ -188,14 +158,8 @@ export class DeathBeams {
         continue;
       }
       const p = m.age / m.life;
-      if (m.kind === 'whirl') {
-        u.uT.value += dt;
-        u.uK.value = MathUtils.smoothstep(p, 0, 0.12) * (1 - MathUtils.smoothstep(p, 0.6, 1));
-        m.mesh.scale.setScalar(m.size * (0.6 + 0.4 * MathUtils.smoothstep(p, 0, 0.3)));
-      } else {
-        m.mesh.scale.setScalar(m.size * 0.5 * (0.15 + 0.85 * Math.sqrt(p)));
-        u.uK.value = 0.9 * (1 - p) ** 1.6 * MathUtils.smoothstep(p, 0, 0.08);
-      }
+      m.mesh.scale.setScalar(m.size * 0.5 * (0.15 + 0.85 * Math.sqrt(p)));
+      u.uK.value = 0.9 * (1 - p) ** 1.6 * MathUtils.smoothstep(p, 0, 0.08);
     }
   }
 }
