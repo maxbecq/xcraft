@@ -124,13 +124,13 @@ function trunkMaterial(m: Material, to: Material, r: Reshape): Material {
     sh.fragmentShader = `uniform float uRmRed;\nuniform float uRmTex;\nuniform float uRmVis;\nuniform float uRmGlow;\nuniform float veinTime;\nuniform vec3 uRmCol;\nvarying vec3 vRmCol;\n${sh.fragmentShader}`
       .replace('void main() {', `void main() {\n  if (${GRAIN} < uRmVis) discard;`)
       .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uRmCol * vRmCol, uRmTex);')
-      // the shell of magic on the bark (gangue.ts): a water-green sheen on its rims, in bands running up it, dying out as the shell turns red toward the Furieux
+      // the shell of magic on the bark (gangue.ts): a water-green sheen on its rims, in bands running up it, turning dark red toward the Furieux
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
   float rmRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
   float rmBand = 0.55 + 0.45 * sin(vViewPosition.y * 9.0 - veinTime * 2.5 + vViewPosition.x * 3.0);
-  totalEmissiveRadiance += vec3(0.3, 0.95, 0.75) * rmRim * rmBand * uRmGlow * 0.9 * (1.0 - uRmRed);`,
+  totalEmissiveRadiance += mix(vec3(0.3, 0.95, 0.75), vec3(0.6, 0.02, 0.05), uRmRed) * rmRim * rmBand * uRmGlow * 0.9;`,
       );
   };
   c.customProgramCacheKey = () => `${key()}-reshape-trunk`;
