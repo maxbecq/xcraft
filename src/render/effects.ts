@@ -306,6 +306,11 @@ export const INFUSION_KEY = 'xcraft.essai.transfusion';
 const INFUSION = 0x7dffc8;
 const INFUSED = 1.6;
 
+/** The Prêtresse's heal, its trial look (the user 19/12, after the Paladin's Holy Light, « Rais verticaux »): 'rais'
+ * a gold flash at her hand, thin gold shafts falling on the one healed, a gold sign over its head; unset, the green cross. */
+export const HOLY_KEY = 'xcraft.essai.pretresse';
+const holyTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(HOLY_KEY) === 'rais';
+
 export const RAY_KEY = 'xcraft.essai.rayon';
 
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
@@ -2743,9 +2748,12 @@ export class Effects {
       // A Prêtresse's heal (the user 19/12, on the audit: « Petite croix verte avec halo qui s'envole au dessus de la
       // tête de l'unité et disparaît »): a small green cross in its halo rising off the head, fading as it goes.
       const age = MENDED_S - left;
-      const head = (this.top(e.id) ?? heightAt(this.map, x, z) + 1) + 0.15 + age * 0.5;
+      const holy = holyTrial();
+      // (trial, the user 19/12 after the Paladin's Holy Light: a gold sign floating over its head, not flying off)
+      const head = (this.top(e.id) ?? heightAt(this.map, x, z) + 1) + (holy ? 0.45 + age * 0.12 : 0.15 + age * 0.5);
       const k = Math.min(1, age / 0.15) * Math.min(1, left / 0.5);
-      if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), 0.46, 0x4cff60, 0, k, 0, this.eye.quaternion);
+      if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), holy ? 0.55 : 0.46, holy ? 0xffd46a : 0x4cff60, 0, k, 0, this.eye.quaternion);
+      if (holy && Math.random() < dt * 14) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
     }
     // Dissipation (the user 06/12: « une animation magique comme celle de la guérison (lumière qui tournoie avec une
     // traînée), mais élargie à la zone concernée et un peu au dessus du niveau du sol »): four lights whirling round
@@ -3105,6 +3113,7 @@ export class Effects {
         const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
         const healer = at(s.x1, s.y1);
         const mended = healer?.type === 'pretresse' ? (at(s.x2, s.y2, healer) ?? healer) : undefined;
+        if (mended && !this.mended.has(mended.id) && holyTrial()) this.holyLight(healer!, mended);
         if (mended) return void (this.mended.has(mended.id) || this.mended.set(mended.id, MENDED_S));
       }
       const hand = (s.id !== undefined && this.muzzle(s.id)) || from;
@@ -4111,8 +4120,8 @@ export class Effects {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 6.2832 + Math.random() * 0.3;
       const ray = new Vector3(Math.cos(a), Math.sin(a) * 0.8 + 0.2, Math.sin(a) * 0.6).multiplyScalar(i % 2 ? 0.7 : 1.3);
-      this.streaks.spawn(INFUSION, from, from.clone().add(ray), 0.06, 0.45, 0, 0.26, 1);
-      this.streaks.spawn(0xeafff6, from, from.clone().add(ray.multiplyScalar(0.7)), 0.06, 0.25, 0, 0.05, 1);
+      this.streaks.spawn(INFUSION, from, from.clone().add(ray), 0, 0.45, 0, 0.26, 1);
+      this.streaks.spawn(0xeafff6, from, from.clone().add(ray.multiplyScalar(0.7)), 0, 0.3, 0, 0.05, 1);
     }
     this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
     const flight = 0.32;
@@ -4134,6 +4143,26 @@ export class Effects {
       this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
       if (id !== undefined) this.infused.set(id, INFUSED);
     } });
+  }
+
+  /** The Prêtresse's heal, its trial look: a gold flash at her hand, then three thin gold shafts falling on `e`. */
+  private holyLight(healer: Entity, e: Entity): void {
+    const hand = this.hand(healer.id, 0.72, 0, 0.45, healer.radius / FP) ?? this.at(healer.x, healer.y, 0.9);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.2832;
+      this.streaks.spawn(0xffe08a, hand, hand.clone().add(new Vector3(Math.cos(a) * 0.35, Math.sin(a) * 0.35, Math.sin(a) * 0.2)), 0, 0.25, 0, 0.07, 1);
+    }
+    this.grains(hand, 0xffe39a, 6, 0.8, 0.6, 0.04, 0.3, 0.5);
+    const foot = this.at(e.x, e.y, 0);
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.1 + Math.random();
+      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22));
+      this.later.push({ t: 0.12 + i * 0.06, fn: () => {
+        this.streaks.spawn(0xffd870, p.clone().setY(foot.y + 7), p.clone().setY(foot.y + 0.05), 0, 0.75, 0, i === 1 ? 0.09 : 0.06, 1);
+        this.streaks.spawn(0xffc850, p.clone().setY(foot.y + 6), p.clone().setY(foot.y + 0.05), 0, 0.6, 0, 0.3, 0.3);
+      } });
+    }
+    this.later.push({ t: 0.22, fn: () => this.grains(foot.clone().setY(foot.y + 0.1), 0xffe39a, 10, 0.6, 0.9, 0.04, 0.3, 0.8) });
   }
 
   private deathBeam(from: Vector3, to: Vector3, sky: boolean): void {
