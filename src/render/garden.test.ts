@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Mesh } from 'three';
+import { Mesh, Texture } from 'three';
 import { GARDEN, gardenPiece } from './garden';
 
 // No DOM here: a canvas whose 2D context takes every drawing call and does nothing.
@@ -7,6 +7,9 @@ vi.mock('./canvas', () => {
   const noop = (): unknown => new Proxy(() => undefined, { get: (_, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : noop()), set: () => true });
   return { canvas2d: (w: number, h = w) => [{ width: w, height: h }, noop()] };
 });
+
+// Nor any image loading: the planters' stone picture an empty texture.
+vi.mock('./textures', () => ({ picture: () => new Texture() }));
 
 describe('the violet gardens', () => {
   it('draws each of its pieces, marked so decor.ts leaves their colours alone, and nothing else', () => {
