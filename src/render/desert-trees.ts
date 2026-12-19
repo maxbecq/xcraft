@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, Matrix3, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, type Material, Matrix3, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isoOffset, YAW } from '../camera';
 import { currentBiome } from '../terrain';
@@ -267,6 +267,40 @@ export function paintMaterial(file: string, name: string): MeshBasicMaterial {
   m.customProgramCacheKey = () => `paint-${exposure}`;
   return m;
 }
+const WIND = { value: 0 };
+/**
+ * A light sway in the breeze, in the vertex shader: each vertex pushed sideways by the square of its height, so the
+ * foot stays put and the crown moves most, each tree on its own beat (from where it stands); `flutter` adds the
+ * quicker shiver of leaves. Chained before any other hook on the material (the fog's, terrain.ts).
+ * shortcut: the shadow map does not sway (no depth material), the shadows stay still under the light motion.
+ */
+export function sway(m: Material, amp: number, flutter = 0): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.uWind = WIND;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      {
+        vec3 root = vec3(0.0);
+        #ifdef USE_INSTANCING
+          root = instanceMatrix[3].xyz;
+        #endif
+        float ph = root.x * 0.73 + root.z * 1.37, h = max(transformed.y, 0.0);
+        vec2 w = vec2(sin(uWind * 0.9 + ph) + 0.4 * sin(uWind * 2.3 + ph * 2.0), cos(uWind * 0.7 + ph * 1.3) * 0.6);
+        transformed.xz += w * ${amp.toFixed(4)} * h * h;
+        transformed.xz += vec2(sin(uWind * 3.1 + ph + transformed.x * 9.0), cos(uWind * 2.7 + ph + transformed.z * 9.0)) * ${flutter.toFixed(4)} * h;
+      }`,
+    );
+  };
+  m.customProgramCacheKey = () => `${key()}-sway${amp}-${flutter}`;
+  // one clock for every tree, read off the frame's own time (the film bench fixes it frame by frame)
+  m.onBeforeRender = () => {
+    WIND.value = performance.now() / 1000;
+  };
+}
 /** The two crowns of board C2 (textures/arbre-c2-couronnes.png, 427 by 238), anchored at their amber hearts. */
 const CROWNS: Painting[] = [
   { x: 4, y: 4, w: 195, h: 230, ax: 138, ay: 123 },
@@ -308,8 +342,8 @@ function crown(b: Blades, cards: Cards, c: Vector3, size: number, k: number): vo
  * boughs sweeping out from it and curving back upright, a crown at each tip.
  */
 function palm(parts: BufferGeometry[], b: Blades, cards: Cards, boughs: number, at: Vector3, k: number): void {
-  const sway = rnd() * Math.PI * 2;
-  const s = new Vector3(Math.cos(sway), 0, Math.sin(sway));
+  const lean = rnd() * Math.PI * 2;
+  const s = new Vector3(Math.cos(lean), 0, Math.sin(lean));
   const fork = at.clone().addScaledVector(s, -0.03 * k).add(new Vector3(0, 0.52 * k, 0));
   parts.push(tube([at.clone().add(new Vector3(0, -0.15, 0)), at.clone().addScaledVector(s, 0.07 * k).add(new Vector3(0, 0.25 * k, 0)), fork.clone().add(new Vector3(0, 0.06 * k, 0))], 0.095 * k, 0.065 * k, 16, 12, 2));
   // the boughs spread across the screen, as on the board, not toward the camera where they would hide each other
@@ -363,6 +397,8 @@ export function palmMeshes(): Mesh[][] {
   const shade = new MeshBasicMaterial({ map: bladeTexture(), alphaTest: 0.25, colorWrite: false, depthWrite: false, side: DoubleSide });
   shade.name = 'crystal_palm_shadow';
   const paint = paintMaterial('arbre-c2-couronnes.png', 'crystal_palm_crowns');
+  sway(bark, 0.012);
+  sway(paint, 0.012, 0.012);
   made = ([[2, true], [3, true], [3, false]] as [number, boolean][]).map(([n, pair], i) => {
     const p = clump(n, pair, i);
     const trunk = new Mesh(p.trunk, bark), blades = new Mesh(p.blades, shade), crowns = new Mesh(p.crowns, paint);

@@ -2,7 +2,7 @@ import { type BufferGeometry, CanvasTexture, CatmullRomCurve3, Mesh, MeshStandar
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { YAW } from '../camera';
 import { canvas2d } from './canvas';
-import { cardGeometry, type Cards, type Painting, paintedCard, paintMaterial, tube } from './desert-trees';
+import { cardGeometry, type Cards, type Painting, paintedCard, paintMaterial, sway, tube } from './desert-trees';
 
 /**
  * The desert's alien tree, refined (board F2, the user 19/12: « F2 », xcraft-revues/biomes/arbres-desert/existant-f2):
@@ -112,6 +112,8 @@ export function fernMeshes(): Mesh[][] {
   const bark = new MeshStandardMaterial({ map: barkTexture(), roughness: 0.85, metalness: 0 });
   bark.name = 'fern_tree_bark';
   const leaf = paintMaterial('arbre-f2-crosses.png', 'fern_tree_crosiers');
+  sway(bark, 0.014);
+  sway(leaf, 0.014, 0.006);
   made = Array.from({ length: FERN_KINDS }, (_, i) => {
     const t = tree(i);
     const wood = new Mesh(t.wood, bark);
