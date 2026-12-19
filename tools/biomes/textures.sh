@@ -50,6 +50,9 @@ seam "$TMP/pavage.png" "$OUT/violet-pavage.jpg" 7 # one whole period of the hexa
 # gravel: the mock-up's blue cast brought to the sand's hue, so the two blend (as StarCraft II's terrain sets share one palette)
 magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 540x308+780+40 +repage -resize 100%x175% -channel R -evaluate multiply 1.075 -channel G -evaluate multiply 0.983 -channel B -evaluate multiply 0.911 +channel "$TMP/gravier.png"
 seam "$TMP/gravier.png" "$OUT/violet-gravier.jpg"
+# rocaille: mock-up 5's broken paving, grit and chips filling its cracks (between the paving and the gravel), same hue fix
+magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 560x340+856+640 +repage -resize 100%x175% -channel R -evaluate multiply 1.075 -channel G -evaluate multiply 0.983 -channel B -evaluate multiply 0.911 +channel "$TMP/rocaille.png"
+seam "$TMP/rocaille.png" "$OUT/violet-rocaille.jpg"
 magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 396x226+0+560 +repage -resize 100%x175% "$TMP/mousse.png"
 seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
 magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 120x50+1140+180 +repage -evaluate multiply 1.55 "$TMP/falaise.png" # a wall face, lit as on the mock-up
