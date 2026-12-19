@@ -1,5 +1,6 @@
 import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
 import { hdSkin } from './hd';
+import { dressTree, treeLook } from './desert-trees';
 import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
@@ -251,6 +252,12 @@ export class Decor {
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
+      // The alien tree's trial crowns (desert-trees.ts): its buds hidden, the crown instanced like its other parts.
+      const look = type === 'dead_tree' ? treeLook() : null;
+      const crown = look ? dressTree(parts, look) : null;
+      if (crown) {
+        parts.splice(0, parts.length, ...parts.filter((q) => q.visible));
+      }
       const ims = parts.map((part) => {
         // Tinted copy so scenery matches the planet.
         const m = (part.material as MeshStandardMaterial).clone();
@@ -301,6 +308,15 @@ export class Decor {
         this.root.add(im);
         return im;
       });
+      if (crown) {
+        // its own material kept (a copy would lose the shader), the doodad's space as the bark's
+        const im = new InstancedMesh(crown.geometry, crown.material as Material, list.length);
+        list.forEach((p, i) => im.setMatrixAt(i, p.matrix));
+        im.castShadow = true;
+        im.userData.noAo = true; // as the Yggdrasill's cards: the ambient occlusion drew their squares
+        this.root.add(im);
+        ims.push(im);
+      }
       this.meshes.set(type, ims);
     }
     scene.add(this.root);
