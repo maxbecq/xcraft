@@ -28,6 +28,8 @@ const BREATH_S = 1.3;
 const LEAF_GREENS = [0x3e8a2a, 0x5aa83a, 0x86c04a, 0x2e6a22];
 /** How long a Prêtresse's cross of healing rises over the one she mends (s). */
 const MENDED_S = 1.2;
+/** The gold dust a god comes undone into on its Retour à Asgaard. */
+const HOME_DUST = [0xd8a040, 0xf0d080, 0xb07a30, 0xffe4a0];
 /** How long a Pluie de feu's meteor falls (s). */
 const METEOR_S = 0.6;
 import { HammerFlares, hammerWhite } from './thorhammer';
@@ -192,7 +194,9 @@ export function rockGeometry(): IcosahedronGeometry {
   return g;
 }
 
-export const ARRIVAL = { fade: 0.3, drop: 0.45, sweep: 0.75, solid: 0.65 };
+// Gaïa's Téléportation, its steps (s): slower than they were, so she never goes or comes all at once (the user 19/12:
+// « Gaïa ne doit pas disparaître / apparaître d'un seul coup »).
+export const ARRIVAL = { fade: 0.55, drop: 0.9, sweep: 1.1, solid: 0.9 };
 /** A shot's colour by the shooter's camp: Humans' powder orange, Isdaris' cyan light, Z's green, the Gods' gold. */
 /**
  * What a Human weapon throws (the balancer, 2026-11-23: each its own look, the camp's orange running through them all).
@@ -502,6 +506,8 @@ export class Effects {
   /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
   /** Units healed by a god's spell, by id: seconds their spiral of light has left (Transfusion). */
   private readonly spirals = new Map<number, number>();
+  /** Gods waiting out their Retour à Asgaard whose rays are up. */
+  private readonly homeRays = new Set<number>();
   private zeusWas: World['zeus'] = [];
   private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
   private readonly hammerFlares: HammerFlares;
@@ -856,8 +862,9 @@ export class Effects {
       // The ray on the zone's heart, and a thinner one on each body it blinds.
       this.sunRay(this.at(c.x, c.y, 0.05), 1);
       // A wide zone (5 tiles round), so its ring of hieroglyphs on the ground at the edge (the user 19/12, on the audit:
-      // « Le cercle ne se justifie que si c'est un sort à grande zone »), lit round as the rays come down.
-      this.groundFx.burst('hiero', this.at(c.x, c.y, 0.06), (BALANCE.abilities.amonra.radius ?? 5) * 2, 0xffc040, 4.5, 1);
+      // « Le cercle ne se justifie que si c'est un sort à grande zone »), lit round as the rays come down and gone with
+      // them, its life the rays' own (the user 19/12: « Le cercle ne doit apparaître que le temps d'action de l'effet »).
+      this.groundFx.burst('hiero', this.at(c.x, c.y, 0.06), (BALANCE.abilities.amonra.radius ?? 5) * 2, 0xffc040, 1.6, 1);
       for (const e of world.entities.values()) if (e.blind > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 6 * FP) this.later.push({ t: 0.15 + Math.random() * 0.35, fn: () => this.sunRay(this.at(e.x, e.y, 0.05), 0.45) });
     }
     for (const c of world.casts) {
@@ -1923,9 +1930,7 @@ export class Effects {
         this.cloud(p, 0x6ab8ff, 30, 4, 0.6, 2.5, 0.5);
         this.ring(p, 0x9ad0ff, 4, 1.2);
         break;
-      case 'retourasgaard': // the god turning to light: a cyan ring at its feet, motes rising off it (units.ts homeHolo)
-        this.ring(p, 0x7ae8ff, 1.2, 0.6);
-        this.cloud(p, 0x9af0ff, 22, 0.9, 1.6, 1.3, 0.22);
+      case 'retourasgaard': // the god's gold circle, its rays and its dust, the 2 s it waits (Effects.homeWait)
         break;
       case 'canonorbitalvise': // the target marked, the beam a few seconds away
         this.ring(p, 0xbfe6ff, 2.5, 6);
@@ -2483,9 +2488,11 @@ export class Effects {
       }
     }
     for (const [id, left] of this.spirals) left > dt ? this.spirals.set(id, left - dt) : this.spirals.delete(id);
+    const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
+    for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || this.spirals.has(e.id) || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || this.spirals.has(e.id) || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
@@ -2503,6 +2510,27 @@ export class Effects {
           this.groundFx.put(`war${e.id}`, 'glyph', new Vector3(x, head, z), 0.85, 0xffb040, 0, 1.3, 0, this.eye.quaternion);
         }
         if (guard) this.groundFx.put(`guard${e.id}`, 'glyph', new Vector3(x + d, y, z + d), 0.8, 0x7cc8ff, 1, 1);
+      }
+      // Retour à Asgaard, the 2 s the god waits (the user 19/12, on the audit's mock-up: « Maintenant fais une vidéo avec
+      // ta proposition »): a gold circle of signs lit round on the ground at its feet, thin gold rays standing round it,
+      // and its body coming undone into gold dust from the feet up, the grains rising and drifting off. Its hologram by
+      // the Porte as it was (units.ts homeHolo).
+      const homeLeft = homing.get(e.id);
+      if (homeLeft !== undefined) {
+        const total = ticks(BALANCE.abilities.retourasgaard.duration) / TICK_RATE;
+        const age = Math.max(0, total - homeLeft);
+        const g = foot.clone().setY(heightAt(this.map, x, z) + 0.05);
+        this.groundFx.put(`home${e.id}`, 'hiero', g, (r + 1) * 2, 0xffc860, Math.min(1, age / 0.8), 1);
+        if (!this.homeRays.has(e.id)) {
+          this.homeRays.add(e.id);
+          this.shafts.add(g, r + 0.8, r + 0.7, tall + 2, homeLeft + 0.3, 0xffa830, 0xfff0c0, 0.4);
+        }
+        const front = Math.min(1, age / total) * 1.05; // how far up it has come undone
+        for (let n = Math.floor(dt * 130 * this.density + Math.random()); n > 0; n--) {
+          const at = onBody(Math.random() * 6.2832, Math.random() * front, 0.02);
+          const out = at.clone().sub(foot).setY(0).normalize().multiplyScalar(0.15 + Math.random() * 0.3);
+          this.chips.spawn(at, out.setY(0.4 + Math.random() * 0.6), 1.1 + Math.random() * 0.7, 0.04 + Math.random() * 0.035, HOME_DUST[n % HOME_DUST.length], -0.5, 0.3, g.y, 1.2);
+        }
       }
       // Fontaine du Nil: motes rising off the allies it heals.
       if (e.type === 'fontaine' && e.buildLeft === 0) {
@@ -2546,16 +2574,24 @@ export class Effects {
       // turning in a spiral = healing): three green lights spiralling up round it, each a fine trail (as the Régénérant).
       const healing = this.spirals.get(e.id) ?? (e.type === 'osiris' && e.swarm > 0 ? Math.min(1, e.swarm / TICK_RATE) : 0);
       if (healing > 0 && dt > 0) {
+        // The Transfusion's rings ride higher on the god, chest to above the head, in a soft cottony halo (the user
+        // 19/12: « Les cercles doivent être plus hauts sur le dieu et avec plus de halo ouaté »); Osiris's as they were.
+        const god = this.spirals.has(e.id);
+        const [h0, h1] = god ? [0.5, 1.02] : [0.04, 1];
+        const hs = god ? ((this.top(e.id) ?? foot.y + tall) - foot.y) / tall : 1; // a god drawn taller than its frame
         const at = (k: number, s: number) => {
           const h = (s * 0.5 + k / 3 + seed) % 1;
-          return { h, p: onBody(seed + (k * 6.28) / 3 + s * 5, 0.04 + h * 0.96, 0.12 - h * 0.05) };
+          return { h, p: onBody(seed + (k * 6.28) / 3 + s * 5, (h0 + h * (h1 - h0)) * hs, 0.12 - h * 0.05) };
         };
+        const fade = Math.min(1, healing / 0.4);
         for (let k = 0; k < 3; k++) {
           const a = at(k, t - dt);
           const b = at(k, t);
           if (b.h < a.h) continue; // (back at its feet)
-          this.streaks.spawn(0x6aff9a, a.p, b.p, 0, 0.5, 0, 0.06, Math.sin(Math.PI * b.h) * Math.min(1, healing / 0.4));
+          this.streaks.spawn(0x6aff9a, a.p, b.p, 0, 0.5, 0, 0.06, Math.sin(Math.PI * b.h) * fade);
+          if (god) this.hold(this.tex.glow, 0x9effc0, b.p, 0.8, 0.26 * Math.sin(Math.PI * b.h) * fade, dt, true);
         }
+        if (god) for (const [y, w, k] of [[0.9, 2.2, 0.14], [1, 3.2, 0.08]]) this.hold(this.tex.glow, 0x8af4b4, foot.clone().setY(foot.y + tall * hs * y * 0.8), (r + 0.6) * w, k * fade, dt, true);
       }
       // Soumission (the user 09/12, after a LoL hook he likes, in place of his 06/12 whirl): a ring on the ground under the
       // one held, its rim thin and sharp, its inside darkening the ground (plain blending: it reads on pale sand), bands

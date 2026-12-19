@@ -51,6 +51,8 @@ import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ri
 
 /** Turning speed of units, in radians per second. */
 const TURN_SPEED = 9;
+/** The Retour à Asgaard: how long before it goes the god turns to a hologram flickering out (s). */
+const HOME_FADE_S = 0.5;
 
 /** Turns angle `from` towards `to` by at most `max`, the short way round. */
 function turnToward(from: number, to: number, max: number): number {
@@ -2559,7 +2561,7 @@ export class EntityRenderer {
     GATE_OUT.push({ slit, to: slit.front.clone().lerp(foot, 0.5) });
   }
 
-  /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
+  /** Retour à Asgaard (the user, 06/12; 19/12 itself till its last HOME_FADE_S): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
    * again a moment by the Porte before it is itself. */
   private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
     const h = world.homings.find((o) => o.id === e.id && o.at > world.tick);
@@ -2569,7 +2571,10 @@ export class EntityRenderer {
       s.t += dt;
       const left = (h.at - world.tick) / TICK_RATE;
       unflash(v);
-      setHolo(v.model, Math.min(1, s.t / 0.2) * (left < 0.35 ? 0.55 + 0.45 * Math.sin(time * 70) : 1), time);
+      // Itself while it comes undone into gold dust (Effects, the user 19/12 on the audit's mock-up); a hologram only
+      // its last moment, flickering out.
+      if (left > HOME_FADE_S) return void setHolo(v.model, 0, time);
+      setHolo(v.model, Math.max(0.001, left / HOME_FADE_S) * (0.6 + 0.4 * Math.sin(time * 70)), time);
       return;
     }
     if (!s) return;
@@ -4047,8 +4052,9 @@ export class EntityRenderer {
         const gone = came + ARRIVAL.fade + ARRIVAL.drop;
         const up = came < 0 ? 1 - Math.max(0, (gone - ARRIVAL.fade) / ARRIVAL.drop) : Math.min(1, came / ARRIVAL.sweep);
         const solid = came < 0 ? 1 - smoothstep(gone / ARRIVAL.fade) : smoothstep((came - ARRIVAL.sweep) / ARRIVAL.solid);
-        setHolo(v.model, 1, now / 1000, { top: v.root.position.y + low + (height + 0.4) * up, solid });
-        v.model.visible = up > 0.12; // nothing of her shows yet, or any more: nor her shadow, left alone on the ground
+        // the hologram itself fades in and out at her feet, never cut off at once
+        setHolo(v.model, Math.max(0.001, smoothstep(up)), now / 1000, { top: v.root.position.y + low + (height + 0.4) * up, solid });
+        v.model.visible = up > 0.02; // nothing of her shows yet, or any more: nor her shadow, left alone on the ground
         v.model.userData.arriving = true;
       } else if (v.model.userData.arriving) {
         v.model.userData.arriving = false;
