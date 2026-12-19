@@ -5,7 +5,7 @@ import { isLite } from './textures';
 /**
  * A shell of magic round the Yggdrasill's trunk while it turns from the Protecteur's into the Furieux's (backlog 254,
  * the user 19/12: « est-ce possible de créer une sorte de "gangue de magie" à la Gaïa autour du tronc pendant qu'il
- * mute? »), in Gaïa's manner (gaia.ts): small water-green and white lights a few centimetres out from the bark (fine
+ * mute? »), in Gaïa's manner (gaia.ts): small water-green and white lights a little way out from the bark, turning dark red as it becomes the Furieux (the user 19/12: « peut-elle l'entourer d'un petit peu plus loin? … la couleur de la magie change progressivement pour du rouge sombre ») (fine
  * dust hovering, brief sparkles, motes drifting up and away), riding the trunk as it changes shape, and soft lights
  * winding up round it as fine trails, and a water-green sheen running over the bark's rims (reshape.ts). Children of the morphing trunk (reshape.ts), in its frame, following its
  * shape by the same `t`; all of it by `fade`. Render only.
@@ -28,14 +28,15 @@ const quads = (n: number, each: (i: number, corner: [number, number]) => void) =
 };
 
 /** `trunk`: the morphing trunk's geometry (position, aEnd, normal, aNormalEnd); `unit`: its frame's length of one root unit. */
-export function gangue(trunk: BufferGeometry, unit: number, t: U, fade: U): Group {
+/** `red`: how far its magic has turned dark red (0 to 1). */
+export function gangue(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Group {
   const group = new Group();
   group.name = 'fx_gangue';
-  group.add(motes(trunk, unit, t, fade), winds(trunk, unit, t, fade));
+  group.add(motes(trunk, unit, t, fade, red), winds(trunk, unit, t, fade, red));
   return group;
 }
 
-function motes(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
+function motes(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh {
   const pos = trunk.getAttribute('position'), end = trunk.getAttribute('aEnd');
   const nrm = trunk.getAttribute('normal'), nEnd = trunk.getAttribute('aNormalEnd');
   const idx = trunk.index!;
@@ -91,7 +92,7 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
   g.setAttribute('aMote', new BufferAttribute(new Float32Array(M), 4));
   g.setIndex(index);
   const m = new ShaderMaterial({
-    uniforms: { veinTime, uT: t, uFade: fade, uUnit: { value: unit } },
+    uniforms: { veinTime, uT: t, uFade: fade, uRed: red, uUnit: { value: unit } },
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
@@ -112,8 +113,8 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
         float life = fract(veinTime * aMote.y + aMote.x);
         float kind = floor(aMote.w);
         float sway = sin(veinTime * 1.1 + aMote.x * 23.0);
-        // as Gaïa's: dust hovers a few centimetres out, swaying; sparkles stay; drifting motes lift off and rise
-        p += n * uUnit * (0.05 + (kind > 1.5 ? 0.12 * life : 0.015 * sway));
+        // as Gaïa's: dust hovers a little way out, swaying; sparkles stay; drifting motes lift off and rise
+        p += n * uUnit * (0.15 + (kind > 1.5 ? 0.12 * life : 0.025 * sway));
         p.y += uUnit * (kind > 1.5 ? 0.3 * life : 0.025 * sin(veinTime * 0.8 + aMote.x * 17.0));
         float flare = sin(3.14159 * life);
         vMote = kind < 0.5 ? 0.45 + 0.3 * sway : kind < 1.5 ? pow(max(flare, 0.0), 14.0) * 1.6 : flare * 0.8;
@@ -124,13 +125,15 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform float uFade;
+      uniform float uRed;
       varying vec2 vCorner;
       varying float vMote;
       varying float vWhite;
       void main() {
         float r = length(vCorner);
         if (r > 1.0 || vMote * uFade <= 0.01) discard;
-        vec3 c = mix(vec3(0.42, 1.0, 0.8), vec3(1.0), vWhite);
+        // water-green and white turning to dark red and ember as it becomes the Furieux
+        vec3 c = mix(mix(vec3(0.42, 1.0, 0.8), vec3(0.6, 0.02, 0.05), uRed), mix(vec3(1.0), vec3(0.9, 0.22, 0.18), uRed), vWhite);
         float light = exp(-r * r * 7.0) * 0.45 + exp(-r * r * 30.0);
         gl_FragColor = vec4(c * light * vMote * uFade * ${isLite() ? '0.9' : '1.2'}, 1.0);
       }`,
@@ -143,7 +146,7 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
  * Soft lights winding up round the trunk, each with a fine fading trail (as Gaïa's light round her waist): each rises
  * from its foot to its top on a slow spiral, its round as wide as the trunk there, and goes out near the top.
  */
-function winds(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
+function winds(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh {
   trunk.computeBoundingBox();
   const box = trunk.boundingBox!;
   const pos: number[] = [], corner: number[] = [], trail: number[] = [];
@@ -158,7 +161,7 @@ function winds(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
   g.setAttribute('aTrail', new BufferAttribute(new Float32Array(trail), 2));
   g.setIndex(index);
   const m = new ShaderMaterial({
-    uniforms: { veinTime, uT: t, uFade: fade, uUnit: { value: unit }, uFoot: { value: box.min.y }, uTop: { value: box.max.y } },
+    uniforms: { veinTime, uT: t, uFade: fade, uRed: red, uUnit: { value: unit }, uFoot: { value: box.min.y }, uTop: { value: box.max.y } },
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
@@ -178,7 +181,7 @@ function winds(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
         float a = s * 13.0 + aTrail.x * 6.283;
         float h = mix(uFoot, uTop * 0.85, s);
         // wide at the foot, narrower up the trunk; wider as the Furieux's broad trunk grows
-        float r = uUnit * mix(0.55, 0.3, s) * mix(1.0, 1.6, uT);
+        float r = uUnit * mix(0.75, 0.42, s) * mix(1.0, 1.6, uT);
         vec3 p = vec3(cos(a) * r, h, sin(a) * r);
         vFade = pow(1.0 - aTrail.y, 1.7) * smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.8, 1.0, s));
         vCorner = aCorner;
@@ -187,12 +190,13 @@ function winds(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform float uFade;
+      uniform float uRed;
       varying vec2 vCorner;
       varying float vFade;
       void main() {
         float r = length(vCorner);
         if (r > 1.0 || vFade * uFade <= 0.003) discard;
-        vec3 c = vec3(0.3, 0.95, 0.75);
+        vec3 c = mix(vec3(0.3, 0.95, 0.75), vec3(0.6, 0.02, 0.05), uRed);
         float glow = exp(-r * r * 3.5);
         float core = vFade > 0.9 ? exp(-r * r * 12.0) : 0.0;
         gl_FragColor = vec4((c * glow * 0.5 + mix(c, vec3(1.0), 0.3) * core * 0.5) * vFade * uFade, 1.0);

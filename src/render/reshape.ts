@@ -37,6 +37,8 @@ export interface Reshape {
   tex: U;
   /** Its shell of magic's light (gangue.ts) while it changes. */
   glow: U;
+  /** How far that magic has turned dark red, going toward the Furieux. */
+  red: U;
   /** The two trunks, to put the morphing one between them. */
   from?: Part;
   to?: Part;
@@ -115,20 +117,20 @@ function trunkMaterial(m: Material, to: Material, r: Reshape): Material {
   const end = to as MeshStandardMaterial;
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, rr: WebGLRenderer) => {
     prev(sh, rr);
-    Object.assign(sh.uniforms, { uRmT: r.t, uRmTex: r.tex, uRmVis: r.vis, uRmGlow: r.glow, veinTime, uRmCol: { value: end.color } });
+    Object.assign(sh.uniforms, { uRmT: r.t, uRmTex: r.tex, uRmVis: r.vis, uRmGlow: r.glow, uRmRed: r.red, veinTime, uRmCol: { value: end.color } });
     sh.vertexShader = `attribute vec3 aEnd;\nattribute vec3 aNormalEnd;\nattribute vec3 aColEnd;\nuniform float uRmT;\nvarying vec3 vRmCol;\n${sh.vertexShader}`
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = normalize(mix(objectNormal, aNormalEnd, uRmT));')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = mix(transformed, aEnd, uRmT);\n  vRmCol = pow(aColEnd, vec3(2.2));');
-    sh.fragmentShader = `uniform float uRmTex;\nuniform float uRmVis;\nuniform float uRmGlow;\nuniform float veinTime;\nuniform vec3 uRmCol;\nvarying vec3 vRmCol;\n${sh.fragmentShader}`
+    sh.fragmentShader = `uniform float uRmRed;\nuniform float uRmTex;\nuniform float uRmVis;\nuniform float uRmGlow;\nuniform float veinTime;\nuniform vec3 uRmCol;\nvarying vec3 vRmCol;\n${sh.fragmentShader}`
       .replace('void main() {', `void main() {\n  if (${GRAIN} < uRmVis) discard;`)
       .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uRmCol * vRmCol, uRmTex);')
-      // the shell of magic on the bark (gangue.ts): a water-green sheen on its rims, in bands running up it
+      // the shell of magic on the bark (gangue.ts): a water-green sheen on its rims, in bands running up it, turning dark red toward the Furieux
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
   float rmRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
   float rmBand = 0.55 + 0.45 * sin(vViewPosition.y * 9.0 - veinTime * 2.5 + vViewPosition.x * 3.0);
-  totalEmissiveRadiance += vec3(0.3, 0.95, 0.75) * rmRim * rmBand * uRmGlow * 0.9;`,
+  totalEmissiveRadiance += mix(vec3(0.3, 0.95, 0.75), vec3(0.6, 0.02, 0.05), uRmRed) * rmRim * rmBand * uRmGlow * 0.9;`,
       );
   };
   c.customProgramCacheKey = () => `${key()}-reshape-trunk`;
@@ -193,7 +195,7 @@ export function reshapeTrunk(r: Reshape, buf: ArrayBuffer): void {
   // its shell of magic, as Gaïa's (the user 19/12: « une sorte de "gangue de magie" à la Gaïa autour du tronc pendant qu'il mute »)
   // beside it, not in it: born as the foliage starts to go, before the trunk changes (the user 19/12: « La gangue
   // magique de la branche pourrait commencer plus tôt avec la disparition du feuillage »)
-  const shell = gangue(g, 1 / r.from.toRoot.getMaxScaleOnAxis(), r.t, r.glow);
+  const shell = gangue(g, 1 / r.from.toRoot.getMaxScaleOnAxis(), r.t, r.glow, r.red);
   shell.applyMatrix4(r.from.toRoot);
   r.root.add(mesh, shell);
   r.shell = shell;
@@ -220,6 +222,7 @@ export function reshapeStart(old: Object3D, neu: Object3D, root: Object3D): Resh
     t: { value: 0 },
     tex: { value: 0 },
     glow: { value: 0 },
+    red: { value: 0 },
     from: o.wood.find((p) => matName(p.mesh) === 'meshy') ?? o.wood[0],
     to: n.wood.find((p) => matName(p.mesh) === 'meshy'),
     ended: false,
@@ -277,6 +280,8 @@ export function reshapeStep(r: Reshape, k: number): void {
   r.newLeafShown.value = MathUtils.smoothstep(k, 0.72, 0.97);
   // its shell of magic dies out slowly, over the whole second half of the change (the user 19/12: « la gangue peut s'effacer plus progressivement encore »)
   r.glow.value = S(k, 0.02, 0.14) * (1 - S(k, 0.48, 0.79));
+  // its magic turns dark red as it goes toward the Furieux (the user 19/12)
+  r.red.value = S(k, 0.1, 0.5);
   for (const [mat, light] of r.eyes) {
     const on = S(k, 0.8, 1);
     if (mat.emissiveIntensity !== undefined && (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial !== true) mat.emissiveIntensity = light * on;
