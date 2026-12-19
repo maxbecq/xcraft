@@ -132,6 +132,43 @@ describe("the Psycho-assembleur's modules", () => {
     expect([...w.entities.values()].filter((e) => e.type === 'droneprotecteur' || e.type === 'discobole').length).toBe(2);
   });
 
+  // The second line's time kept when its head falls with a module, or frozen while it cannot run (Fable review 19/12).
+  it('the Balise lost under a Chimère: the Drone of the second line comes first with its time left', () => {
+    const { w, b } = setup();
+    for (const ext of ['assembleur', 'balise']) {
+      research(w, b.id, ext);
+      step(w, w.trainTime(b, ext) + 2);
+    }
+    expect(b.exts).toEqual(['assembleur', 'balise']);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'chimere' }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
+    step(w, 10);
+    const left = b.trainLeft2;
+    expect(left).toBeGreaterThan(0);
+    mod(w, 'modbalise')!.hp = 0;
+    w.step([]);
+    expect(b.queue).toEqual(['droneprotecteur']);
+    expect(b.trainLeft2).toBe(0);
+    expect(Math.abs(b.trainLeft - left)).toBeLessThanOrEqual(2);
+  });
+
+  it('the Assembleur lost under two units: the second line waits with its time left, then comes first with it', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'assembleur');
+    step(w, w.trainTime(b, 'assembleur') + 2);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [b.id], type: 'discobole' }]);
+    step(w, 10);
+    mod(w, 'modassembleur')!.hp = 0;
+    step(w, 2);
+    expect(b.queue).toEqual(['droneprotecteur', 'discobole']);
+    const frozen = b.trainLeft2;
+    expect(frozen).toBeGreaterThan(0);
+    step(w, 5);
+    expect(b.trainLeft2).toBe(frozen);
+    for (let i = 0; i < 10000 && b.queue.length > 1; i++) w.step([]);
+    expect(b.queue).toEqual(['discobole']);
+    expect(Math.abs(b.trainLeft - frozen)).toBeLessThanOrEqual(1);
+  });
+
   it('the Assembleur inférieur: the Psycho-assembleur makes two units at once (point 321, équilibreur 12/12)', () => {
     const { w, b } = setup();
     w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
