@@ -637,7 +637,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
-        const drift = 1 - Math.min(1, s / 0.7);
+        // All of it on a ramp's low side wall, whose straight line the rock would show (never on StarCraft II).
+        const drift = Math.max(1 - tall, 1 - Math.min(1, s / 0.4));
         c.b *= 1 - 0.5 * drift;
       }
       c.multiplyScalar(0.85 + (n + m) * 0.35);

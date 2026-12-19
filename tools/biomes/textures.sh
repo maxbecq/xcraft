@@ -60,7 +60,7 @@ magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 560x340+856+640 +repa
 seam "$TMP/rocaille.png" "$OUT/violet-rocaille.jpg"
 magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 396x226+0+560 +repage -resize 100%x175% "$TMP/mousse.png"
 seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
-magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 120x50+1140+180 +repage -evaluate multiply 1.55 "$TMP/falaise.png" # a wall face, lit as on the mock-up
-seam "$TMP/falaise.png" "$OUT/violet-falaise.jpg"
+# A wall face: codex imagegen after mock-up 1's layered rock (crop 300x200+1090+90), as bright as the crop it replaced.
+magick "$VIO/biome-violet-6-falaise-codex.png" -evaluate multiply 1.37 -resize 1024x1024! -quality 88 "$OUT/violet-falaise.jpg" # already seamless
 normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)
 rm -r "$TMP"

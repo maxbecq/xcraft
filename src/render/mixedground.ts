@@ -72,6 +72,7 @@ export function mixedGround(m: MeshStandardMaterial): void {
         vec3 pave = texture2D(paveMap, gr / ${PAVE}).rgb;
         vec3 rubble = texture2D(rubbleMap, gr / ${RUBBLE}).rgb;
         vec3 moss = texture2D(mossMap, gr / ${MOSS}).rgb;
+        moss = mix(vec3(dot(moss, vec3(0.3, 0.59, 0.11))), moss, 0.25); // mock-up 1: a faint violet, not a vivid one
         // Each zone where a slow noise clears its threshold, its edge broken up by a finer one, then by the pictures'
         // own relief (heightBlend).
         float fp = gFbm(gp * 0.08) + (gNoise(gp * 1.4) - 0.5) * 0.1;
@@ -79,7 +80,7 @@ export function mixedGround(m: MeshStandardMaterial): void {
         // Round each paving patch, a wider ring of mock-up 5's rocaille: broken slabs, grit and chips in the cracks.
         float zr = smoothstep(0.47, 0.58, fp);
         float zg = smoothstep(0.62, 0.76, gFbm(gp * 0.1 + 17.3) + (gNoise(gp * 1.7) - 0.5) * 0.12);
-        float zm = smoothstep(0.64, 0.77, gFbm(gp * 0.1 + 41.7) + (gNoise(gp * 2.1) - 0.5) * 0.14);
+        float zm = smoothstep(0.69, 0.8, gFbm(gp * 0.1 + 41.7) + (gNoise(gp * 2.1) - 0.5) * 0.14);
         // Ramps keep the sand alone, as StarCraft II's are the ground they join: the patches fade out round them, the
         // fade broken up by noise and the pictures' relief, never on the ramp's straight edge. A blue marker on the
         // corners a ramp touches (terrain.ts); the rest of the colour is a plain grey.
@@ -105,7 +106,7 @@ export function mixedGround(m: MeshStandardMaterial): void {
 export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
   m.flatShading = false;
   m.map = violetPictures().cliff;
-  m.map.repeat.set(1.36, 2.6); // the walls' uv run 1 per 3 tiles: the picture over 2.2 tiles across, 1.15 high, as on mock-up 1
+  m.map.repeat.set(0.7, 0.7); // the walls' uv run 1 per 3 tiles: the picture over 4.3 tiles, about six strata a level high, as on mock-up 1
   m.normalMap = null;
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
