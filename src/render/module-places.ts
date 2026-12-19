@@ -115,11 +115,15 @@ function mark(side: number, ext: string): Group {
   add(new BoxGeometry(side * 0.86, 0.03, side * 0.86), gridMarble, 0.13);
   const glyph = add(new PlaneGeometry(side * 0.64, side * 0.64).rotateX(-Math.PI / 2), sign(ext), 0.15);
   glyph.castShadow = glyph.receiveShadow = false;
+  glyph.userData.glyph = true;
   g.traverse((o) => {
     o.userData.noPick = true;
   });
   return g;
 }
+
+/** Each building's marks laid out, by its id: broken up with it when it is destroyed (units.ts ruinStart). */
+export const PLACE_MARKS = new Map<number, Group[]>();
 
 export class ModulePlaces {
   private readonly marks = new Map<string, Group>();
@@ -139,7 +143,8 @@ export class ModulePlaces {
     const live = new Set<string>();
     for (const b of world.entities.values()) {
       const mods = MODULES[b.type];
-      if (!mods || b.def.kind !== 'building' || b.buildLeft > 0 || b.hp <= 0 || !sees(b)) continue;
+      // (kept while it dies: broken up with it, units.ts ruinStart)
+      if (!mods || b.def.kind !== 'building' || b.buildLeft > 0 || !sees(b)) continue;
       for (const [ext, type, [dx, dy]] of mods) {
         // Raised or rising, or its place shut (a rock, an older building: the extension would be refused).
         if (world.moduleOf(b, ext) || !world.moduleRoom(b, ext)) continue;
@@ -162,6 +167,7 @@ export class ModulePlaces {
         if (link) g.add(link);
         this.scene.add(g);
         this.marks.set(key, g);
+        PLACE_MARKS.set(b.id, [...(PLACE_MARKS.get(b.id) ?? []), g]);
       }
     }
     for (const [key, g] of this.marks) {
@@ -169,6 +175,10 @@ export class ModulePlaces {
       g.removeFromParent();
       g.traverse((o) => (o as Mesh).geometry?.dispose());
       this.marks.delete(key);
+      const id = Number(key.split('|')[0]);
+      const left = (PLACE_MARKS.get(id) ?? []).filter((o) => o !== g);
+      if (left.length) PLACE_MARKS.set(id, left);
+      else PLACE_MARKS.delete(id);
     }
   }
 }

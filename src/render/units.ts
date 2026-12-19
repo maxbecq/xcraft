@@ -11,6 +11,7 @@ import {
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
 import { GLTFLoader } from './gltf';
+import { PLACE_MARKS } from './module-places';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
 import { abilitiesOf, type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
@@ -2756,7 +2757,19 @@ export class EntityRenderer {
     const h = Math.max(0.5, box.max.y - ground);
     const size = (DEFS[v.type] as { size?: number }).size ?? 2;
     const camp = campOf((DEFS[v.type] as { faction?: string }).faction);
-    const r: Ruin = { v, age: 0, h, size, camp, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
+    // (its body's middle: what stands above its low slab and link, out towards its building)
+    const body = new Box3();
+    if (RUIN_TUNE[v.type]?.centre)
+      v.model.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh || !o.visible) return;
+        const pos = m.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i += Math.max(1, Math.floor(pos.count / 2000))) {
+          const p = RUIN_P.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (p.y > ground + h * 0.3) body.expandByPoint(p);
+        }
+      });
+    const r: Ruin = { v, age: 0, h, size, camp, id, ground, at: body.isEmpty() ? v.root.position.clone() : body.getCenter(new Vector3()).setY(ground), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
     // A copy of the building in world space, burnt (its colours kept, darker), cut by `planes`.
     const cut = (planes: Plane[], mats: Material[]): Object3D => {
       const c = v.model.clone(true);
@@ -2834,7 +2847,12 @@ export class EntityRenderer {
       }
     }
     // The heap: stones and charred beams thrown down among the stumps and a little past them, embers glowing in it.
-    const R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    // (over its extensions' empty platforms too, for those broken with it: tune.places)
+    const spread = box.clone();
+    if (RUIN_TUNE[v.type]?.places) for (const g of PLACE_MARKS.get(id) ?? []) if (g.visible) spread.expandByObject(g);
+    const hub = spread.getCenter(new Vector3());
+    const R = Math.max(spread.max.x - spread.min.x, spread.max.z - spread.min.z) / 2;
+    const more = ((spread.max.x - spread.min.x) * (spread.max.z - spread.min.z)) / Math.max(0.01, (box.max.x - box.min.x) * (box.max.z - box.min.z));
     const heap = (geo: BufferGeometry, mat: Material, n: number, look: (s: Vector3, i: number) => number | null) => {
       const mesh = new InstancedMesh(geo, mat, n);
       mesh.castShadow = mesh.receiveShadow = !(mat instanceof MeshBasicMaterial);
@@ -2848,10 +2866,10 @@ export class EntityRenderer {
         const colour = look(scale, i);
         if (colour !== null) mesh.setColorAt(i, RUIN_C.setHex(colour));
         const lift = h * (mat instanceof MeshBasicMaterial ? 0.05 : 0.32) * Math.max(0, 1 - (d / R) ** 2) * Math.random();
-        const rest = new Vector3(mid.x + Math.cos(a) * d, ground + lift + scale.y * 0.4, mid.z + Math.sin(a) * d);
+        const rest = new Vector3(hub.x + Math.cos(a) * d, ground + lift + scale.y * 0.4, hub.z + Math.sin(a) * d);
         // a temple's come down where they lie, from low, not thrown up like a second blast (the user 18/12: « pas
         // d'explosion secondaire après l'effondrement »)
-        const from = camp === 2 ? new Vector3(mid.x + Math.cos(a) * d * 0.9, ground + h * (0.1 + Math.random() * 0.25), mid.z + Math.sin(a) * d * 0.9) : new Vector3(mid.x + Math.cos(a) * d * 0.6, ground + h * (0.4 + Math.random() * 0.5), mid.z + Math.sin(a) * d * 0.6);
+        const from = camp === 2 ? new Vector3(hub.x + Math.cos(a) * d * 0.9, ground + h * (0.1 + Math.random() * 0.25), hub.z + Math.sin(a) * d * 0.9) : new Vector3(hub.x + Math.cos(a) * d * 0.6, ground + h * (0.4 + Math.random() * 0.5), hub.z + Math.sin(a) * d * 0.6);
         const T = 0.4 + Math.random() * 0.35;
         const vel = rest.clone().sub(from).divideScalar(T).setY((rest.y - from.y) / T + 4.5 * T);
         items.push({ from, vel, t0: 0.3 + Math.random() * 1.4, T, rot: new Euler(Math.random() * 0.6, Math.random() * 6.28, Math.random() * 0.6), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10), scale });
@@ -2866,7 +2884,7 @@ export class EntityRenderer {
     r.mats.push(stone, wood, r.embers);
     const k = Math.sqrt(size / 2);
     // broken stones of two shapes, splintered beams and glowing embers: shards, not cubes (render/blast.ts shard)
-    for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), RUIN_STONES[(i + j) % RUIN_STONES.length]));
+    for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size * Math.sqrt(more)), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), RUIN_STONES[(i + j) % RUIN_STONES.length]));
     heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
@@ -2894,13 +2912,14 @@ export class EntityRenderer {
     const own: Mesh[] = [];
     v.model.updateMatrixWorld(true);
     // the Pod's docking arm and ports hang on its root, not its model: broken with it
-    const extra = [v.dock?.ports, v.dock?.arm].filter((o): o is Object3D => !!o?.visible);
+    // and its extensions' empty platforms, round it, broken with it (module-places.ts), their glyphs gone in the blast
+    const extra = [v.dock?.ports, v.dock?.arm, ...(tune.places ? (PLACE_MARKS.get(id) ?? []) : [])].filter((o): o is Object3D => !!o?.visible);
     for (const root of [v.model, ...extra]) {
       root.updateMatrixWorld(true);
       root.traverse((o) => {
         const mesh = o as Mesh;
-        // a skinned or instanced part goes in the blast
-        if (mesh.isMesh && o.visible && !(mesh as SkinnedMesh).isSkinnedMesh && !(mesh as InstancedMesh).isInstancedMesh) own.push(mesh);
+        // a skinned or instanced part goes in the blast (but a trunk on bones, broken as it stands)
+        if (mesh.isMesh && o.visible && !o.userData.glyph && (!(mesh as SkinnedMesh).isSkinnedMesh || tune.skin) && !(mesh as InstancedMesh).isInstancedMesh) own.push(mesh);
       });
     }
     // Where it narrows, its top over it (a dome on its roof, a spire over its foot): the lowest height above which it is
@@ -2977,6 +2996,11 @@ export class EntityRenderer {
       first.push(roleOf.length);
       for (let i = 0; i < B.n; i++) roleOf.push(B.role), bandOf.push(b);
     });
+    // the extensions' platforms in pieces of their own, all blown to dust with the blast, the heap's stones over them
+    const pads = new Set<Mesh>();
+    if (tune.places) for (const g of PLACE_MARKS.get(id) ?? []) g.traverse((o) => (o as Mesh).isMesh && pads.add(o as Mesh));
+    const padFrom = roleOf.length;
+    if (pads.size) for (let i = 0; i < 12; i++) roleOf.push(BODY), bandOf.push(0);
     const N = roleOf.length;
     // the great obelisk, all within its girth, in two about its middle; the corners' small ones each in a quarter round
     // its corner
@@ -2996,7 +3020,8 @@ export class EntityRenderer {
       const a = (((Math.atan2(z - cz0, x - cx0) - sideOf(b)) % 6.2832) + 6.2832) % 6.2832;
       return first[b] + Math.min(n - 1, Math.floor((a / 6.2832) * n));
     };
-    const parts = own.map((mesh) => ({ mesh, geos: breakUp(mesh.geometry, mesh.matrixWorld, cellOf, N, cutY) }));
+    const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
+    const parts = own.map((mesh) => ({ mesh, geos: breakUp(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) }));
     for (const o of extra) o.visible = false;
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
     // Each its own way, as in StarCraft II (the user 18/12: « des projections très loin, des parties vaporisées, d'autres
@@ -3027,7 +3052,7 @@ export class EntityRenderer {
     const big = new Set(near || (atOnce && SETTLED_RUINS.has(v.type)) ? [] : loose.slice(Math.ceil(loose.length / 2)));
     const fates = new Map<number, Fate>();
     // (smaller pieces of glass only: the big ones blown to dust in the blast)
-    loose.forEach((c, i) => fates.set(c, tune.fine ? (i >= loose.length / 2 ? VAPOUR : DROP) : atOnce ? (Math.random() < 0.25 ? VAPOUR : DROP) : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : i < (tune.spray ? Math.max(2, Math.ceil(loose.length / 3)) : loose.length > 6 ? 2 : 1) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
+    loose.forEach((c, i) => fates.set(c, c >= padFrom ? VAPOUR : tune.fine ? (i >= loose.length / 2 ? VAPOUR : DROP) : atOnce ? (Math.random() < 0.25 ? VAPOUR : DROP) : near ? (Math.random() < 0.4 ? VAPOUR : DROP) : !tune.slump && i < (tune.spray ? Math.max(2, Math.ceil(loose.length / 4)) : loose.length > 6 ? 2 : 1) && (!tune.spray || extent[c] < 0.5 * extent[loose[loose.length >> 1]]) ? FAR : i % 3 === 0 ? VAPOUR : DROP));
     // the small obelisks' turns aside and starts, one each, shuffled
     const aside = [0.5, -0.7, 0.8, -0.4].sort(() => Math.random() - 0.5);
     const when = [0.05, 0.35, 0.65, 0.95].sort(() => Math.random() - 0.5);
@@ -3113,12 +3138,12 @@ export class EntityRenderer {
       const vel =
         role === LINTEL || role === SPIRE ? new Vector3((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5)
         : role === COLUMN ? dir.multiplyScalar(0.15 + 0.15 * Math.random())
-        : fate === FAR ? dir.multiplyScalar(s * (2.6 + 1.2 * Math.random())).setY(4.5 + 1.5 * Math.random())
+        : fate === FAR ? dir.multiplyScalar(s * (2.6 + 1.2 * Math.random()) * (tune.spray ? 0.75 : 1)).setY(4.5 + 1.5 * Math.random())
         // a big piece let go as dust kept near too, like any big one (the buildings already settled left as they are)
         : fate === VAPOUR ? dir.multiplyScalar(s * (1.6 + 1 * Math.random()) * (big.has(c) && !SETTLED_RUINS.has(v.type) ? 0.35 : 1)).setY(1.5 + 1.5 * Math.random())
         : fate === TOPPLE ? dir.multiplyScalar(0.5 + 0.4 * Math.random())
         : fate === TIMBER ? new Vector3()
-        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? (tune.spray ? 0.3 : 0.5) : 1)).setY(0.6 + 1.2 * Math.random());
+        : dir.multiplyScalar(s * (0.9 + 0.9 * Math.random()) * (1 + 0.25 * Math.max(b, 0)) * (big.has(c) ? (tune.spray ? 0.15 : tune.slump ? 0.3 : 0.5) : tune.spray ? 0.5 : 1)).setY(0.6 + 1.2 * Math.random());
       if (foot && still) vel.set(0, 0, 0);
       if (role === BODY && (tune.inPlace || tune.fine)) vel.multiply(tune.inPlace ? new Vector3(0.12, 0.3, 0.12) : new Vector3(0.5, 1, 0.5));
       const drop = Math.max(0.2, pivot.y - ground);
@@ -3131,7 +3156,7 @@ export class EntityRenderer {
       }
       // the dome first teeters on its roof; the columns rock a while, one after the other, then lean over; the lintels
       // fall as they go; the spire comes down all at once, each slice crumbling as it reaches the foot
-      const delay = !c ? 0 : tune.tree && (middle || foot) ? 1.1 + 0.1 * Math.random() : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : middle ? 0.2 : foot ? 0.55 : role === FELL ? when[c - fb - 2] + 0.1 * Math.random() : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
+      const delay = !c ? 0 : tune.tree && (middle || foot) ? 0.3 + 0.1 * Math.random() : role === DOME ? 0.15 : role === COLUMN ? 0.05 + 0.3 * Math.random() : role === LINTEL ? 0.35 + 0.4 * Math.random() : role === SPIRE ? 0.8 : middle ? 0.2 : foot ? 0.55 : role === FELL ? when[c - fb - 2] + 0.1 * Math.random() : atOnce ? 0.02 : 0.08 + 0.05 * (bands.length - 1 - b) + 0.08 * Math.random();
       pieces.push({
         obj, kind: c ? 1 : 0, fate, axis, delay, landed: -1, vel, flight, tip,
         turn: fate === FAR ? tip + Math.PI * 2 : tip,
@@ -3151,8 +3176,11 @@ export class EntityRenderer {
         dust: crumbly ? (c && role !== DOME ? 0.35 : 0) : 0.5,
         gone: !c ? 3.4 + 0.8 * Math.random() : 99,
         bits: tune.debris ? 7 : 3,
-        // a tree lying burnt on its side a while before it goes
+        // a tree lying burnt on its side a while before it goes, falling slower
         lies: !!tune.tree && middle,
+        // the smallest thrown far lying as they come down, never popping up as they turn to lie
+        flat: !!tune.spray && fate === FAR,
+        g: tune.tree ? 0.35 : 1,
       });
     }
     v.model.visible = false;
@@ -3189,12 +3217,12 @@ export class EntityRenderer {
       // an obelisk falling over as it would: turning on its foot quicker and quicker under its own weight (as a rod
       // does: 3g/2L sin θ), its foot going down with the socle broken under it; lying on the ground when down
       if (p.fate === TIMBER) {
-        p.spin += ((1.5 * RUIN_G) / p.len) * Math.sin(p.ang + 0.06) * dt;
+        p.spin += ((1.5 * RUIN_G * p.g) / p.len) * Math.sin(p.ang + 0.06) * dt;
         p.ang = Math.min(p.tip, p.ang + p.spin * dt);
         o.quaternion.setFromAxisAngle(p.axis, p.ang);
         // its foot never held up in the air once what was under it is gone: coming down at least as fast as it falls
         // (the user 18/12: « le bout d'obélisque tombe sur le sol et ne disparaisse pas en étant en l'air »)
-        o.position.y = Math.max(r.ground, Math.min(p.y0 - (p.y0 - r.ground) * (p.ang / p.tip), p.y0 - 0.5 * RUIN_G * s * s));
+        o.position.y = Math.max(r.ground, Math.min(p.y0 - (p.y0 - r.ground) * (p.ang / p.tip), p.y0 - 0.5 * RUIN_G * p.g * s * s));
         if (p.ang < p.tip) continue;
         o.updateMatrixWorld(true);
         RUIN_BOX.setFromObject(o, true);
@@ -3250,7 +3278,7 @@ export class EntityRenderer {
       }
       // landed: lying at its tilt, its lowest point on the ground (to the vertex: never in the air); thrown far, or a
       // dome, it lies there to the last
-      angle(1);
+      if (!p.flat) angle(1);
       o.updateMatrixWorld(true);
       RUIN_BOX.setFromObject(o, true);
       o.position.y += floor - RUIN_BOX.min.y;
@@ -3338,7 +3366,7 @@ export class EntityRenderer {
     }
     r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1 });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -6960,6 +6988,21 @@ export function rubbleSamples(): Object3D[] {
     return mesh;
   });
 }
+/** A mesh's geometry as drawn: a skinned one's posed by its bones (its own frame, plain floats, normals redone). */
+function posed(m: Mesh): BufferGeometry {
+  const sk = m as SkinnedMesh;
+  if (!sk.isSkinnedMesh) return m.geometry;
+  sk.skeleton.update();
+  const g = sk.geometry.clone();
+  const from = sk.geometry.getAttribute('position');
+  const out = new Float32Array(from.count * 3);
+  const p = new Vector3();
+  for (let i = 0; i < from.count; i++) sk.applyBoneTransform(i, p.fromBufferAttribute(from, i)).toArray(out, i * 3);
+  g.setAttribute('position', new BufferAttribute(out, 3));
+  g.deleteAttribute('normal');
+  g.computeVertexNormals();
+  return g;
+}
 const RUIN_SOOT = new Color(0x1a1410);
 const RUIN_BOX = new Box3();
 /** How fast a destroyed building's pieces fall (world units/s²). */
@@ -6981,8 +7024,20 @@ const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
  * - narrow: broken as the Émetteur (« se conformer à l'émetteur »);
  * - still: its tower's foot coming down where it stands, never popping up first (« un rebond du haut de la tour qui
  *   n'est pas utile »), as every Isdaris one but the obelisk already settled.
+ * Then after the user's notes of 19/12:
+ * - spray: the big pieces nearer still (« les gros débris ne doivent pas aller aussi loin »), only the smallest thrown
+ *   far, lying as they come down (« les projections lointaines doivent être de petits morceaux et sans rebond »);
+ * - slump: none thrown far, the big ones kept near (« un gros bout qui s'éloigne avec un rebond dont il faut limiter la
+ *   projection »);
+ * - tree: falling slower, as soon as the blast is past (« la chute de l'arbre être plus lente et dès après l'explosion »);
+ * - early: its fire alight from the blast on (« les flammes doivent apparaître dès le début de l'explosion »);
+ * - skin: its trunk, drawn on bones, broken up as it stands (« les bouts du furieux doivent chuter »);
+ * - places: its extensions' empty platforms broken up with it, into rubble (« il faut que l'explosion touche aussi les
+ *   socles des extensions et qu'ils soient remplacés par des gravats »);
+ * - centre: its blast under its model, drawn pulled in towards its building, not at its tiles (« l'explosion est décalée
+ *   par rapport au bâtiment »).
  */
-const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true }> = {
+const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true }> = {
   tour: { debris: true, still: true },
   grandconseil: { spray: true, dome: true },
   caserne: { spray: true },
@@ -6990,11 +7045,16 @@ const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slu
   fortin: { inPlace: true },
   supreme: { slump: true },
   centrerecherche: { fine: true },
-  branche: { tree: true, still: true },
-  protecteur: { tree: true, still: true },
-  puitsdivin: { still: true },
-  furieux: { boom: 1.8 },
+  branche: { tree: true, still: true, early: true },
+  protecteur: { tree: true, still: true, early: true },
+  puitsdivin: { still: true, early: true },
+  furieux: { boom: 1.8, early: true, skin: true },
   deflecteur: { narrow: true },
+  portail: { places: true },
+  nanoassembleur: { places: true },
+  modconcentrateur: { centre: true },
+  modporte: { centre: true },
+  modrelais: { centre: true },
 };
 /** How fast a destroyed building's spire comes down on itself, held up a little as it crushes (world units/s²). */
 const RUIN_CRUSH = 5.5;
@@ -7023,7 +7083,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number; bits: number; lies: boolean }[]; soot: number; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number; bits: number; lies: boolean; flat: boolean; g: number }[]; soot: number; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
