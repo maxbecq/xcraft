@@ -2,7 +2,7 @@ import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type F
 import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
-import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, EXPAND_MINUTE, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
+import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies } from '../sim/world';
 import { edible } from '../sim/abilities';
 
@@ -117,7 +117,8 @@ const GLUT_LOW = 400;
  */
 interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number; fieldRoads: number }
 const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1, fieldRoads: 12 };
-export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS } };
+// Dieux: waves fight to the end only from minute 20 (local search of 19/12, arena 136 games: 65 to 69 wins in 100).
+export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS, waveToTheEnd: 20 } };
 /**
  * Isdaris extensions the AI researches, in order: ground vehicles, druides, then flyers. Each waits for its host,
  * so the Laboratoire (Portail) comes first until the Psycho-assembleur stands, whose vehicles then go first.
@@ -418,7 +419,7 @@ export class AI {
     const near = expansions(world, player).some(([x, y]) => !!start && Math.abs(x - start[0]) + Math.abs(y - start[1]) <= 40);
     const enemies = world.players.filter((p) => world.hostile(p.id, player)).length;
     this.strategy = legacy ? { id: 'classique', name: 'Classique' } : pickStrategy(faction, seed, player, opts.strategy, { duel: enemies === 1, natural: near, uncertain: false, level });
-    this.doctrine = opts.doctrine ?? (legacy ? LEGACY : DOCTRINE);
+    this.doctrine = opts.doctrine ?? (legacy ? LEGACY : (DOCTRINE_OF[faction] ?? DOCTRINE));
     this.gods = this.strategy.gods ?? USUAL_GODS;
     this.researchList = [...new Set([...(this.strategy.research ?? []), ...(RESEARCH[faction] ?? [])])];
     this.armyList = armyOf(faction, this.strategy);
