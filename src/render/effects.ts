@@ -319,6 +319,8 @@ export function deathChain(casts: readonly { kind: string; x: number; y: number 
  * at the target it will pick, following that target, so they land on the very tick of the blow (the user's report,
  * 2026-12-02: the Yggdrasill protecteur's thorns struck after their damage). Render only.
  */
+/** Share of BLOOM_S already gone when a Branche's morph ends, its tree drawn whole by then (treeMotes). */
+const TREE_DONE = 0.5;
 const AHEAD: Record<string, number> = { branche: 0.3, protecteur: 0.3, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
 /** A missile in flight, as the lobs and the burrowing roots both are. */
 type Flying = { age: number; flight: number; to: Vector3; solid?: Object3D };
@@ -3660,7 +3662,8 @@ export class Effects {
   private treeMorphs(e: Entity): boolean {
     const at = this.treeMorph.get(e.id);
     if (e.type === 'branche' && e.queue[0] === 'protecteur' && e.buildLeft === 0) this.treeMorph.set(e.id, -1);
-    else if (at === -1 && e.type === 'protecteur') this.treeMorph.set(e.id, performance.now() / 1000);
+    // the tree already whole (units.ts treeMorph draws it over the morph): only the end of its opening is left, the motes thinning out and the wave
+    else if (at === -1 && e.type === 'protecteur') this.treeMorph.set(e.id, performance.now() / 1000 - TREE_DONE * BLOOM_S);
     else if (at !== undefined && (at === -1 || performance.now() / 1000 - at > BLOOM_S + 0.5)) {
       this.treeMorph.delete(e.id);
       this.treeMorph.delete(-e.id); // its wave, done
@@ -3707,7 +3710,7 @@ export class Effects {
     // The motes go on from where the morph left them, swell as the new tree rises, and die away as its leaves are out.
     const bump = Math.sin(Math.PI * S(k, 0, 0.6));
     if (chance((16 + 12 * bump) * (1 - S(k, 0.5, 0.95)))) rise(1, 2.2, 0.22);
-    this.hold(this.tex.glow, 0xffc040, foot.clone().setY(foot.y + 0.3), r * 2, 0.25 * (1 - S(k, 0, 0.5)), dt, true);
+    this.hold(this.tex.glow, 0xffc040, foot.clone().setY(foot.y + 0.3), r * 2, 0.25 * (1 - S(k, TREE_DONE, TREE_DONE + 0.3)), dt, true);
     // The foliage out: a soft wave of light running over the ground.
     if (k >= 0.7 && !this.treeMorph.has(-e.id)) {
       this.treeMorph.set(-e.id, 1);

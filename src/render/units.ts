@@ -19,7 +19,7 @@ import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
-import { BLOOM_S, type Growing, grow, growEnd, growStep, grows } from './grow';
+import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome } from '../terrain';
 import { type GameMap, flyTop, heightAt, tileAt } from '../map';
@@ -244,6 +244,38 @@ const AIR_RING_RISE: Record<string, number> = { chimere: 0.3, voyageur: 0.3 };
 /** A ring moved ahead of its unit, along its heading (tiles): the Créature's body leans forward over its legs (the user, 19/12, point 383). */
 const RING_AHEAD: Record<string, number> = { creature: 0.15 };
 const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05 };
+/** A tree's own lights (its rune ring's glow, the Furieux's eyes…), hidden by grow, made to fade in instead of appearing at the end. */
+function fadeIn(g: Growing): [Object3D, Material, number][] {
+  const fades: [Object3D, Material, number][] = [];
+  for (const o of g.hidden) {
+    const m = (o as Mesh).material as Material | undefined;
+    if (!m || Array.isArray(m) || (m as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
+    const c = owned(m.clone());
+    c.transparent = true;
+    c.opacity = 0;
+    (o as Mesh).material = c;
+    o.visible = true;
+    fades.push([o, m, m.opacity]);
+  }
+  return fades;
+}
+
+/** The Protecteur opening out of the Branche at k (0..1), its pivot `pivot` (units.ts bloom, treeMorph). */
+function bloomFrame(g: Growing, old: Growing | undefined, pivot: Object3D, yaw: number, fades: [Object3D, Material, number][], k: number, root: Object3D): void {
+  const S = MathUtils.smootherstep;
+  growStep(g, S(k, 0, 0.92), root);
+  g.gild.value = 1 - S(k, 0.5, 1);
+  if (old) growStep(old, 1 - S(k, 0.04, 0.85), root);
+  const swap = k >= 0.45; // the shadows pass from the old tree to the new one when both are about half there
+  for (const [mesh, , shadow] of g.originals) mesh.castShadow = swap && shadow;
+  if (old) for (const [mesh, , shadow] of old.originals) mesh.castShadow = !swap && shadow;
+  const turn = S(k, 0, 1);
+  pivot.children[0].rotation.y = yaw - 0.5 * (1 - turn);
+  const w = 0.82 + 0.18 * turn;
+  pivot.scale.set(w, 0.92 + 0.08 * turn, w);
+  for (const [o, , opacity] of fades) ((o as Mesh).material as Material).opacity = opacity * S(k, 0.55, 1);
+}
+
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
@@ -1383,25 +1415,86 @@ export class EntityRenderer {
   }
 
   /**
-   * The Branche d'Yggdrasill becoming the Yggdrasill protecteur (the user 05/12, softened the same day: "plus douce,
-   * sans accoups"), over the sim's morph: it swells a little and sways slowly, more as the end nears (effects.ts
-   * treeMotes adds its motes). Its progress is eased in, not taken raw, so a morph started or cancelled never jumps.
+   * A Yggdrasill evolving, the Branche into the Protecteur, the Protecteur into the Furieux, over the sim's whole morph
+   * (backlog 254, the user 19/12: « Il faut que ça s'étale progressivement sur toute la durée de la transformation »;
+   * on the Furieux: « une transition, avec une continuité dans les formes »). The new tree is made as the morph starts
+   * and both follow its progress: the Protecteur opens out of the Branche the way bloom did in a few seconds; the
+   * Furieux takes the Protecteur's place from its foot up, one front climbing the tree, the Protecteur cut away under it
+   * and its clumps closing as the Furieux's open there, so one tree stands throughout. The progress is the sim's, eased
+   * only when it jumps (a morph cancelled: both trees go back the way they came). At the morph's end the new tree is
+   * whole and the new view starts from it (the entity loop drops this one).
    */
-  private swell(v: View, e: Entity, t: number, dt: number): void {
-    const to = e.queue[0];
-    const raw = to === 'protecteur' ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.protecteur as BuildingDef).buildTime))) : 0;
-    const body = v.model.children[0];
-    const was = (body.userData.swell as number | undefined) ?? 0;
-    if (raw === 0 && was < 1e-3) {
-      if (body.userData.swellYaw !== undefined) body.rotation.y = body.userData.swellYaw as number;
-      body.userData.swell = body.userData.swellYaw = undefined;
+  private treeMorph(v: View, e: Entity, dt: number): void {
+    const next = e.type === 'branche' ? 'protecteur' : 'furieux';
+    const raw = e.queue[0] === next ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS[next] as BuildingDef).buildTime))) : 0;
+    let a = v.ahead;
+    if (!a) {
+      if (raw <= 0) return;
+      a = v.ahead = this.aheadStart(v, e, next);
+    }
+    // eased only going back (cancelled) or on a big jump; a step forward is taken as it is, or the trees lag behind
+    a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
+    if (raw === 0 && a.p < 1e-3) {
+      growEnd(a.old);
+      v.ahead = undefined;
+      for (const [o, m] of a.fades) ((o as Mesh).material as Material).dispose(), ((o as Mesh).material = m);
+      a.pivot.removeFromParent();
+      free(a.pivot);
       return;
     }
-    const p = (body.userData.swell = was + (raw - was) * (1 - Math.exp(-dt * 1.5)));
-    body.userData.swellYaw ??= body.rotation.y;
-    const s = 1 + 0.06 * MathUtils.smoothstep(p, 0, 1);
-    v.model.scale.set(s, s * (1 + 0.03 * p), s);
-    body.rotation.y = (body.userData.swellYaw as number) + 0.04 * p * Math.sin(t * 1.1);
+    if (next === 'protecteur') {
+      // Fronts of their own, even over the whole morph (bloom's curves, made for a few seconds, kept it all in its
+      // second half): the Branche's crown closing from its top over the first half, its wood sinking from a third to
+      // four fifths; the Protecteur's trunk rising from the start, its clumps opening from a third, gold cooling to
+      // silver over the second half.
+      const k = a.p, L = (x: number, from: number, to: number) => Math.min(1, Math.max(0, (x - from) / (to - from)));
+      const g = a.g, o = a.old;
+      v.root.getWorldPosition(g.base.value);
+      o.base.value.copy(g.base.value);
+      o.leaf.value = Number.isFinite(o.leafFrom) && k < 0.55 ? o.leafTo + OPEN - (o.leafTo + OPEN - o.leafFrom + 0.05) * L(k, 0, 0.55) : -1e3;
+      o.wood.value = (o.span + 0.05) * (1 - L(k, 0.3, 0.8));
+      g.wood.value = (g.span + 0.05) * L(k, 0, 0.6);
+      g.leaf.value = Number.isFinite(g.leafFrom) && k > 0.3 ? g.leafFrom + (g.leafTo + OPEN - g.leafFrom) * L(k, 0.3, 0.97) : -1e3;
+      g.gild.value = 1 - MathUtils.smootherstep(k, 0.5, 1);
+      const swap = k >= 0.45;
+      for (const [mesh, , shadow] of g.originals) mesh.castShadow = swap && shadow;
+      for (const [mesh, , shadow] of o.originals) mesh.castShadow = !swap && shadow;
+      const turn = MathUtils.smootherstep(k, 0, 1);
+      a.pivot.children[0].rotation.y = a.yaw - 0.5 * (1 - turn);
+      for (const [f, , opacity] of a.fades) ((f as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(k, 0.55, 1);
+    }
+    else {
+      // one front up the tree, from under its foot to past its highest clump
+      const top = Math.max(a.g.span, a.old.span, a.g.leafTo + OPEN, Number.isFinite(a.old.leafFrom) ? a.old.leafTo + OPEN : 0) + 0.1;
+      const front = -0.1 + (top + 0.1) * Math.min(1, a.p / 0.97); // even: it climbs at one pace from start to end
+      v.root.getWorldPosition(a.g.base.value);
+      a.old.base.value.copy(a.g.base.value);
+      a.g.wood.value = a.g.leaf.value = a.old.wood.value = a.old.leaf.value = front;
+      const swap = a.p >= 0.5;
+      for (const [mesh, , shadow] of a.g.originals) mesh.castShadow = swap && shadow;
+      for (const [mesh, , shadow] of a.old.originals) mesh.castShadow = !swap && shadow;
+      for (const o of a.old.hidden) o.visible = a.p < 0.5;
+      for (const [o, , opacity] of a.fades) ((o as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(a.p, 0.55, 1);
+    }
+  }
+
+  /** The tree a Yggdrasill evolves into, made beside its own as the morph starts (treeMorph). */
+  private aheadStart(v: View, e: Entity, type: string): NonNullable<View['ahead']> {
+    const body = model(type, teamMaterials[e.owner] ?? neutral, e.id);
+    body.scale.multiplyScalar(LOOK_SCALE[type] ?? 1);
+    const pivot = new Group();
+    pivot.add(body);
+    if (type === 'furieux') pivot.rotation.y = CAMERA_YAW; // as create turns it
+    v.root.add(pivot);
+    const g = grow(body, v.root);
+    const old = grow(v.model.children[0], v.root);
+    old.sap.value = 0;
+    if (type === 'furieux') {
+      old.flip.value = 1;
+      for (const o of old.hidden) o.visible = true; // its lights go out halfway, not at once (treeMorph)
+    } else growStep(old, 1, v.root);
+    for (const [mesh, , shadow] of old.originals) mesh.castShadow = shadow; // its shadow until the two trees swap
+    return { type, pivot, g, old, p: 0, yaw: body.rotation.y, fades: fadeIn(g) };
   }
 
   /**
@@ -1420,19 +1513,7 @@ export class EntityRenderer {
       growStep(old.g, 1, v.root);
       for (const [mesh, , shadow] of old.g.originals) mesh.castShadow = shadow; // its shadow until the two trees swap
     }
-    // The new tree's own lights (its rune ring's glow…) fade in instead of appearing at the end.
-    const fades: [Object3D, Material, number][] = [];
-    for (const o of g.hidden) {
-      const m = (o as Mesh).material as Material | undefined;
-      if (!m || Array.isArray(m) || (m as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
-      const c = owned(m.clone());
-      c.transparent = true;
-      c.opacity = 0;
-      (o as Mesh).material = c;
-      o.visible = true;
-      fades.push([o, m, m.opacity]);
-    }
-    return { g, t: 0, yaw: body.rotation.y, old, fades };
+    return { g, t: 0, yaw: body.rotation.y, old, fades: fadeIn(g) };
   }
 
   /**
@@ -2325,19 +2406,7 @@ export class EntityRenderer {
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
-    const S = MathUtils.smootherstep;
-    growStep(b.g, S(k, 0, 0.92), v.root);
-    b.g.gild.value = 1 - S(k, 0.5, 1);
-    if (b.old) growStep(b.old.g, 1 - S(k, 0.04, 0.85), v.root);
-    const swap = k >= 0.45; // the shadows pass from the old tree to the new one when both are about half there
-    for (const [mesh, , shadow] of b.g.originals) mesh.castShadow = swap && shadow;
-    if (b.old) for (const [mesh, , shadow] of b.old.g.originals) mesh.castShadow = !swap && shadow;
-    const body = v.model.children[0];
-    const turn = S(k, 0, 1);
-    body.rotation.y = b.yaw - 0.5 * (1 - turn);
-    const w = 0.82 + 0.18 * turn;
-    v.model.scale.set(w, 0.92 + 0.08 * turn, w);
-    for (const [o, , opacity] of b.fades) ((o as Mesh).material as Material).opacity = opacity * S(k, 0.55, 1);
+    bloomFrame(b.g, b.old?.g, v.model, b.yaw, b.fades, k, v.root);
     if (k < 1) return;
     growEnd(b.g);
     for (const [o, m] of b.fades) {
@@ -2349,7 +2418,7 @@ export class EntityRenderer {
       b.old.pivot.removeFromParent();
       free(b.old.pivot);
     }
-    body.rotation.y = b.yaw;
+    v.model.children[0].rotation.y = b.yaw;
     v.model.scale.setScalar(1);
     v.bloom = undefined;
   }
@@ -3700,7 +3769,8 @@ export class EntityRenderer {
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
-      const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
+      // (not when its morph drew it already, treeMorph: the new view starts whole)
+      const blooming = !!old && !old.ghost && !old.ahead && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
       let bloomFrom: Object3D | undefined;
       // An Élémentaire taking another form: its old body stays a moment, to give way to the new one (shift).
       const shifting = !!old && !old.ghost && old.owner === e.owner && old.type !== e.type && ELEM_FORMS.includes(old.type) && ELEM_FORMS.includes(e.type);
@@ -4366,7 +4436,7 @@ export class EntityRenderer {
         if (v.laser) this.laserStep(v, dt);
         this.wreckStep(v, e, dt);
         if (v.bloom) this.bloom(v, dt);
-        else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
+        else if ((e.type === 'branche' || e.type === 'protecteur') && e.buildLeft === 0) this.treeMorph(v, e, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (v.extParts === undefined) v.extParts = extensionParts(v.model);
         if (v.extParts) this.extensionSpin(v, e, dt, now / 1000);

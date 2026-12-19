@@ -169,6 +169,8 @@ export interface View {
   uproot?: { t: number; y: number; socle: Object3D; buried: Object3D[]; fading: Material[]; above: Plane; high: number; mound: Mesh; cleared: boolean; clods: InstancedMesh; bits: { at: Vector3; size: number; rise: number; fall: number; out: Vector3; spin: Vector3; flat: number; turn: number; hop: number }[] };
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
+  /** A Yggdrasill evolving (units.ts treeMorph): the tree it becomes, made as its morph starts, both trees following the morph. */
+  ahead?: { type: string; pivot: Object3D; g: Growing; old: Growing; p: number; yaw: number; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */
   pools?: Object3D;
