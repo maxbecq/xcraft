@@ -15,6 +15,7 @@ import { type Entity, type Shot, type Teleport, type World, flies, soars } from 
 import { FireAuras } from './fireaura';
 import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
+import { DeathBeams } from './deathbeam';
 import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
@@ -298,6 +299,9 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
   return c;
 }
 
+/** The Rayon de mort's new look on trial (deathBeam): 'ciel' from the sky down on each victim, 'baton' from Hadès's staff; unset, the bolt as it stands. */
+export const RAY_KEY = 'xcraft.essai.rayon';
+
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
 export function deathChain(casts: readonly { kind: string; x: number; y: number }[], shots: readonly Shot[]): Set<Shot> {
   const chain = new Set<Shot>();
@@ -481,6 +485,7 @@ export class Effects {
   private readonly tethers: Tethers;
   private readonly fans: Fans;
   private readonly shafts: Shafts;
+  private readonly deathBeams: DeathBeams;
   private readonly chips: Chips;
   private readonly nets: Nets;
   private readonly drops: Drops;
@@ -708,6 +713,7 @@ export class Effects {
     this.tethers = new Tethers(scene);
     this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
+    this.deathBeams = new DeathBeams(scene);
     this.chips = new Chips(scene);
     this.nets = new Nets(scene);
     this.charts = new Charts(scene);
@@ -782,6 +788,8 @@ export class Effects {
     this.seesUnit = seesUnit;
     this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
+    // each victim's blow (combat.ts hit) is a shot of Hadès's own as well: not his attack's mist on top of the ray
+    const struck = new Set([...chain].map((s) => `${s.x2},${s.y2}`));
     const foudre = world.casts.some((c) => c.kind === 'foudre');
     const transfusion = world.casts.some((c) => c.kind === 'transfusion');
     for (const s of world.shots) {
@@ -789,6 +797,7 @@ export class Effects {
       // désactiver »): its pouch thrown from the Soigneur's hand says it all (humanCast), no Soin motes besides.
       if (s.kind === 'heal' && world.casts.some((c) => c.kind === 'peauderoc' && Math.hypot(c.x - s.x2, c.y - s.y2) <= 2 * FP)) continue;
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
+      if (s.type === 'hades' && struck.has(`${s.x2},${s.y2}`)) continue;
       if (chain.has(s)) {
         // The first hop leaves the head of Hadès's staff (the user 19/12, on the audit: « le sort doit partir du haut du
         // bâton »): any hop from where a Hadès stands, not only the one at the cast's point.
@@ -4017,6 +4026,8 @@ export class Effects {
    * It lingers about a second, nearly twice the first draw (the user, 2026-12-02: a little longer).
    */
   private deathRay(from: Vector3, to: Vector3, first: boolean, staff?: number): void {
+    const trial = typeof localStorage === 'undefined' ? null : localStorage.getItem(RAY_KEY);
+    if (trial === 'ciel' || trial === 'baton') return this.deathBeam(from, to, trial === 'ciel');
     const VIOLET = 0x8a3aff;
     const way = to.clone().sub(from);
     const side = new Vector3(-way.z, 0, way.x).normalize();
@@ -4053,6 +4064,22 @@ export class Effects {
     this.ring(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.1), VIOLET, 1.1, 0.4);
     for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, i % 3 ? VIOLET : 0xffffff, to.clone(), rnd(4).setY(1 + Math.random() * 2.5), 0.4, 0.14, 0.03, 1, 9, true);
     for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x1a1020, to.clone().add(rnd(0.25)), rnd(0.4).setY(0.6), 1.2, 0.35, 0.9, 0.75, 0, false);
+  }
+
+  /**
+   * The Rayon de mort redrawn after the user's reference (19/12, deathbeam.ts), on trial (RAY_KEY): a dark column with
+   * a smoky indigo-violet haze and a wavering blue-cyan filament, either falling from the sky straight down on each
+   * victim (`sky`, as the reference) or from Hadès's staff to his first victim and on from victim to victim; where it
+   * strikes, a black-violet whirl on the ground, a bluish shock sphere, dark smoke and grains of ash.
+   */
+  private deathBeam(from: Vector3, to: Vector3, sky: boolean): void {
+    const ground = to.clone().setY(heightAt(this.map, to.x, to.z));
+    if (sky) this.deathBeams.beam(ground.clone().setY(ground.y + 16), ground, 0.95, 1.05, 0.12);
+    else this.deathBeams.beam(from, to, 0.75, 1.0, 0.1);
+    this.deathBeams.whirl(ground.clone().setY(ground.y + 0.06), 2, 1.3);
+    this.later.push({ t: 0.22, fn: () => this.deathBeams.shell(to.clone(), 2.6, 0.55) });
+    for (let i = 0; i < 7; i++) this.spawn(this.tex.smoke, i % 2 ? 0x1a1028 : 0x2a1840, to.clone().add(rnd(0.3)), rnd(0.5).setY(0.5 + Math.random() * 0.4), 1.3, 0.4, 1.1, 0.7, 0, false);
+    this.grains(to, 0x2a1d3a, 10, 1.6, 2.2, 0.06, 0.5, 1.1);
   }
 
   /**
@@ -4669,6 +4696,7 @@ export class Effects {
     this.tethers.step(dt);
     this.fans.step(dt);
     this.shafts.step(dt);
+    this.deathBeams.step(dt);
     this.chips.step(dt);
     this.nets.step(dt);
     this.charts.step(dt);
