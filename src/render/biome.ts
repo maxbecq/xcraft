@@ -211,12 +211,14 @@ export const BIOMES: Record<string, Biome> = {
   violet: {
     id: 'violet',
     name: 'Jardins violets',
-    levels: [new Color(0xa6a3ae), new Color(0x9e9ba6), new Color(0xaeabb6)],
-    patch: new Color(0x9a9ca2),
-    sand: new Color(0xe2e2e4),
-    ramp: new Color(0xb4b5ba),
-    rock: new Color(0xc4c2c8),
-    rockDark: new Color(0x55565e),
+    // Plain greys: the mock-ups' pictures carry the colours (render/mixedground.ts); dimmed to mock-up 1's brightness.
+    // One grey for all, or each level's and ramp's outline shows as a straight-edged patch.
+    levels: [new Color(0xd0d0d0), new Color(0xd0d0d0), new Color(0xd0d0d0)],
+    patch: new Color(0xd0d0d0),
+    sand: new Color(0xd0d0d0),
+    ramp: new Color(0xd0d0d0),
+    rock: new Color(0xffffff),
+    rockDark: new Color(0xa8a8a8),
     veins: null,
     sun: { color: 0xf4f2ff, intensity: 3.0 },
     sky: { color: 0xb0a8d0, ground: 0x2a2830, intensity: 0.95 },

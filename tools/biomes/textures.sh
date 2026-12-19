@@ -37,8 +37,23 @@ BLC="$(dirname "$PAV")/../retouches-0612b/codex-blocs.png"
 kb() { magick "$BLC" -format "%[fx:0.8/mean.$1]" info:; }
 magick "$BLC" -resize 512x512! -channel R -evaluate Multiply "$(kb r)" -channel G -evaluate Multiply "$(kb g)" -channel B -evaluate Multiply "$(kb b)" +channel -quality 88 "$OUT/sanctuaire-blocs.jpg"
 normal "$BLC" "$OUT/sanctuaire-blocs-n.jpg" 2.5
-# Jardins violets: grey wind-rippled sand (codex imagegen after the validated mock-up 2, made seamless and grey by it,
-# xcraft-revues/biomes/biome-violet/sources, out of git). Grey only: the planet's level colours tint it.
-VIO="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../xcraft-revues/biomes/biome-violet/sources/sable-gris-raccord.png"
-magick "$VIO" -resize 1024x1024! -colorspace sRGB -type TrueColor -quality 88 "$OUT/violet-sol.jpg"
-normal "$VIO" "$OUT/violet-sol-n.jpg" 2.5
+# Jardins violets: the validated mock-ups' own pictures, cut out as they are (xcraft-revues/biomes/biome-violet, out of
+# git). Ground crops un-squashed (×1.75 deep, the camera's 35° pitch) but not turned: render/mixedground.ts turns them by
+# the camera's yaw and sizes them to the mock-ups' scale. seam: the picture over its half-rolled copy, faded at the borders.
+VIO="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../xcraft-revues/biomes/biome-violet"
+seam() { magick "$1" -resize 1024x1024! \( +clone -roll +512+512 \) \( -size 1024x1024 xc: -fx "1-min(1,${3:-2.2}*sin(pi*i/w)*sin(pi*j/h))" \) -composite -quality 88 "$2"; }
+TMP="$(mktemp -d)"
+magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 500x150+380+870 +repage -sigmoidal-contrast 3,50% "$TMP/sable.png"
+seam "$TMP/sable.png" "$OUT/violet-sol.jpg"
+magick "$VIO/biome-violet-3-pavage.png" -crop 380x248+780+295 +repage -modulate 100,55 -resize 100%x130% "$TMP/pavage.png"
+seam "$TMP/pavage.png" "$OUT/violet-pavage.jpg" 7 # one whole period of the hexagons: only the very borders blended
+magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 540x308+780+40 +repage -resize 100%x175% "$TMP/gravier.png"
+seam "$TMP/gravier.png" "$OUT/violet-gravier.jpg"
+magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 396x226+0+560 +repage -resize 100%x175% "$TMP/mousse.png"
+seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
+magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 120x50+1140+180 +repage -evaluate multiply 1.55 "$TMP/falaise.png" # a wall face, lit as on the mock-up
+seam "$TMP/falaise.png" "$OUT/violet-falaise.jpg"
+magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 34x26+1291+213 +repage "$TMP/roche.png" # inside a boulder
+seam "$TMP/roche.png" "$OUT/violet-roche.jpg"
+normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)
+rm -r "$TMP"

@@ -6,6 +6,7 @@ import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, gardenPiece } from './garden';
+import { violetPictures } from './mixedground';
 import { currentBiome, outskirtHeight } from '../terrain';
 import type { World } from '../sim/world';
 
@@ -299,7 +300,14 @@ export class Decor {
           part.geometry = shadeStones(part.geometry);
           m.vertexColors = true;
         }
-        if (this.greyStones && STONES.includes(type)) {
+        // The violet gardens: the stones wear the mock-ups' own rock (render/mixedground.ts), as it is.
+        const mockStone = !!currentBiome().mixed && STONES.includes(type);
+        if (mockStone) {
+          m.map = violetPictures().stone;
+          m.color.setScalar(1);
+          m.vertexColors = false; // the models' painted rust off
+        }
+        if (this.greyStones && STONES.includes(type) && !mockStone) {
           // Grey rock (the Moon): no hue left in the colour nor the painted vertices, and no rust.
           const grey = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
           m.color.setScalar(grey(m.color.r, m.color.g, m.color.b) * 1.15);
@@ -319,7 +327,7 @@ export class Decor {
             };
             m.customProgramCacheKey = () => 'grey-stone';
           }
-        } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
+        } else if (!own && !mockStone) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
         const im = new InstancedMesh(part.geometry, part.material, list.length);
         // Parts keep their offset inside the doodad (whose origin is the file origin).

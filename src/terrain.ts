@@ -152,7 +152,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   under = B.space ? undersides(map) : null;
   const ground = new Builder();
   // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
-  const cliffs = new Builder(!!B.cliff);
+  const cliffs = new Builder(!!B.cliff || !!B.mixed);
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
@@ -267,9 +267,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   const cliffMat = B.cliff
     ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
     : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
-  weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock
+  if (!B.mixed) weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock (none on the violet gardens: the mock-ups wear none)
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
-  if (B.mixed) layeredWalls(cliffMat); // the violet gardens' walls: smooth, in pale beds of rock
+  if (B.mixed) layeredWalls(cliffMat); // the violet gardens' walls: the mock-ups' layered rock, smooth
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
   const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);

@@ -224,7 +224,7 @@ function paving(g: Group, r: number): void {
       const hex = new ExtrudeGeometry(hexShape(size, 0, 0.02), { depth: 0.05, bevelEnabled: false });
       hex.rotateX(-Math.PI / 2);
       hex.translate(x, -0.01, z);
-      const v = 0.09 + rnd() * 0.06; // linear: a dark stone
+      const v = 0.14 + rnd() * 0.06; // linear: the grey of the mock-ups' paving
       const n = hex.getAttribute('position').count;
       hex.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).map((_, k) => v * (k % 3 === 2 ? 1.06 : 1)), 3));
       slabs.push(hex.toNonIndexed());
