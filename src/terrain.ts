@@ -448,7 +448,8 @@ function abyss(m: MeshStandardMaterial, dark: Color): void {
         '#include <fog_fragment>',
         `{
           float deep = smoothstep(-0.1, -${(3 * LEVEL_HEIGHT).toFixed(2)}, vAbyss.y);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, abyssColor, deep);
+          // In the output's colours (sRGB straight to the screen, without post): the void's sheet below is drawn so.
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(abyssColor, 1.0)).rgb, deep);
         }
         #include <fog_fragment>`,
       );
