@@ -97,6 +97,77 @@ function leafAtlas(): CanvasTexture {
   return t;
 }
 
+/**
+ * The planters' fronds (mock-up 1): two long pinnate palms side by side, pale lilac-white (left) and violet (right),
+ * each up the whole height of its cell from its stalk (bottom) to its point (top), darker at the stalk.
+ */
+function frondAtlas(): CanvasTexture {
+  const W = 512, H = 512, C = W / 2;
+  const [cv, g] = canvas2d(W, H);
+  seed = 23;
+  const kinds = [[[104, 92, 146], [196, 184, 228], [240, 234, 255]], [[60, 32, 110], [128, 82, 200], [196, 164, 244]]];
+  kinds.forEach(([lo, md, hi], cell) => {
+    const cx = cell * C + C / 2;
+    const col = (t: number) => (t < 0.5 ? lo.map((v, i) => v + (md[i] - v) * t * 2) : md.map((v, i) => v + (hi[i] - v) * (t - 0.5) * 2)).map(Math.round);
+    // leaflets in pairs along the rib, longest a third of the way up, the last ones a point
+    for (let k = 0; k < 7; k++) {
+      const t = 0.08 + (k / 7) * 0.88;
+      const y = H * (1 - t);
+      const len = C * 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.05)) * (0.85 + rnd() * 0.2);
+      const [r, gg, b] = col(0.25 + t * 0.75);
+      for (const side of [-1, 1]) {
+        g.save();
+        g.translate(cx, y);
+        g.rotate(side * (Math.PI / 2 - 0.45 - t * 0.35));
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.bezierCurveTo(-len * 0.26, -len * 0.3, -len * 0.12, -len * 0.7, 0, -len);
+        g.bezierCurveTo(len * 0.12, -len * 0.7, len * 0.26, -len * 0.3, 0, 0);
+        g.fillStyle = `rgb(${r},${gg},${b})`;
+        g.fill();
+        g.strokeStyle = 'rgba(40,20,60,0.35)';
+        g.lineWidth = 1;
+        g.stroke();
+        g.restore();
+      }
+    }
+    g.strokeStyle = `rgba(${md[0]},${md[1]},${md[2]},0.9)`;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(cx, H);
+    g.lineTo(cx, H * 0.05);
+    g.stroke();
+  });
+  const t = new CanvasTexture(cv);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A long frond from `root`, out along `a`, `len` long, arching up then down, as a bent strip of the atlas's `cell`. */
+function frond(out: BufferGeometry[], root: Vector3, a: number, len: number, rise: number, cell: number): void {
+  const steps = 6, w = len * 0.55;
+  const [dx, dz] = [Math.cos(a), Math.sin(a)];
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // up and out, the tip drooping past the rim
+    const [o, y] = [len * t * 0.8, rise * Math.sin(Math.PI * t * 0.7) - len * 0.2 * t * t];
+    const half = w * 0.5 * (i === steps ? 0.3 : 1);
+    for (const side of [-1, 1]) {
+      pos.push(root.x + dx * o - dz * half * side, root.y + y + half * 0.25, root.z + dz * o + dx * half * side);
+      uv.push(cell * 0.5 + (side < 0 ? 0 : 0.5), t);
+    }
+    if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  out.push(geo.toNonIndexed());
+}
+
 /** A round soft glow, white (the material colours it). */
 function glowTexture(): CanvasTexture {
   const S = 64;
@@ -112,9 +183,8 @@ function glowTexture(): CanvasTexture {
   return t;
 }
 
-/** The atlas cells of the trees' violet leaves, and of the planters' pale ones. */
+/** The atlas cells of the trees' leaves. */
 const TREE = [0, 1, 2];
-const SHRUB = [3, 3, 3, 0];
 
 /** Leaf cards at `c`, half-size `h`, from one of `cells` of the atlas: three crossed upright planes and one lying. */
 function cards(out: BufferGeometry[], c: Vector3, h: number, cells = TREE): void {
@@ -184,8 +254,9 @@ function hexShape(r: number, long: number, inset = 0): Shape {
   return s;
 }
 
-interface Materials { stone: MeshStandardMaterial; soil: MeshStandardMaterial; bark: MeshStandardMaterial; leaves: MeshLambertMaterial; glow: MeshBasicMaterial }
+interface Materials { stone: MeshStandardMaterial; panel: MeshStandardMaterial; fronds: MeshLambertMaterial; soil: MeshStandardMaterial; bark: MeshStandardMaterial; leaves: MeshLambertMaterial; glow: MeshBasicMaterial }
 let made: Materials | undefined;
+let atlasF: CanvasTexture | undefined;
 function materials(): Materials {
   if (made) return made;
   const atlas = leafAtlas();
@@ -193,6 +264,8 @@ function materials(): Materials {
     // The boulders' stone (decor.ts), lifted: the planters are paler.
     stone: new MeshStandardMaterial({ map: stonePicture(), color: new Color(1.7, 1.7, 1.78), roughness: 0.9 }),
     soil: new MeshStandardMaterial({ color: 0x241f2a, roughness: 1 }),
+    panel: new MeshStandardMaterial({ map: stonePicture(), color: new Color(1.15, 1.15, 1.22), roughness: 0.95 }), // the faces' sunk panels, in their own shade
+    fronds: new MeshLambertMaterial({ map: (atlasF ??= frondAtlas()), emissiveMap: atlasF, emissive: new Color(0xffffff), emissiveIntensity: 0.28, alphaTest: 0.4, side: DoubleSide }),
     bark: new MeshStandardMaterial({ color: 0x8a7c88, roughness: 0.95 }),
     // Lit from within: the painted colour is the glow as well, so the shaded side stays violet, not grey.
     leaves: new MeshLambertMaterial({ map: atlas, emissiveMap: atlas, emissive: new Color(0xffffff), emissiveIntensity: 0.28, alphaTest: 0.4, side: DoubleSide }),
@@ -225,17 +298,41 @@ function planter(g: Group, r: number, long: number, h: number): void {
   rim.rotateX(-Math.PI / 2);
   const soil = new ExtrudeGeometry(hexShape(r, long, 0.05), { depth: h * 0.8, bevelEnabled: false });
   soil.rotateX(-Math.PI / 2);
-  g.add(new Mesh(rim, m.stone), new Mesh(soil, m.soil));
+  // A cap a little wider than the wall along its top, as on mock-up 1.
+  const capShape = hexShape(r + 0.014, long);
+  capShape.holes.push(hexShape(r, long, 0.07));
+  const cap = new ExtrudeGeometry(capShape, { depth: 0.035, bevelEnabled: false });
+  cap.rotateX(-Math.PI / 2);
+  cap.translate(0, h - 0.02, 0);
+  // On each face a sunk panel: a darker rectangle a hair proud of it, framed by the face's own stone.
+  const panels: BufferGeometry[] = [];
+  const pts = hexShape(r + 0.016, long).getPoints().slice(0, 6);
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % 6];
+    const [ax, az, bx, bz] = [p.x, -p.y, q.x, -q.y]; // the shape's y is the ground's -z (rotateX above)
+    const [w0, w1] = [0.14, 0.86];
+    const [y0, y1] = [h * 0.22, h * 0.72];
+    const c = [[w0, y0], [w1, y0], [w1, y1], [w0, y1]].map(([t, y]) => [ax + (bx - ax) * t, y, az + (bz - az) * t]);
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(c.flat()), 3));
+    geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 0.5, 0, 0.5]), 2));
+    // facing out from the middle
+    const out = (ax + bx) * (bz - az) - (az + bz) * (bx - ax) < 0;
+    geo.setIndex(out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+    geo.computeVertexNormals();
+    panels.push(geo.toNonIndexed());
+  });
+  g.add(new Mesh(rim, m.stone), new Mesh(cap, m.stone), new Mesh(mergeGeometries(panels), m.panel), new Mesh(soil, m.soil));
   glow(g, (r + long) * 3.4, r * 3.4);
 }
 
-/** A mound of leaf cards filling a planter, rising above its rim. */
+/** Long fronds filling a planter (mock-up 1): out from its middle in every direction, arching over its rim. */
 function bush(parts: BufferGeometry[], r: number, long: number, y: number, n: number): void {
   for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (r - 0.1);
-    const x = Math.cos(a) * d + (rnd() * 2 - 1) * long;
-    const z = Math.sin(a) * d;
-    cards(parts, new Vector3(x, y + 0.14 + (1 - d / r) * 0.16 + rnd() * 0.06, z), 0.22 + rnd() * 0.06, SHRUB);
+    const a = (i / n) * Math.PI * 2 + (rnd() - 0.5) * 0.5;
+    const root = new Vector3((rnd() * 2 - 1) * (long * 0.9 + r * 0.3), y, (rnd() - 0.5) * r * 0.6);
+    const len = (r * 1.5 + Math.abs(Math.cos(a)) * long * 0.5) * (0.85 + rnd() * 0.35);
+    frond(parts, root, a, len, 0.45 + rnd() * 0.2, rnd() < 0.65 ? 0 : 1);
   }
 }
 
@@ -278,18 +375,20 @@ export function gardenPiece(type: string): Group | null {
   const m = materials();
   const g = new Group();
   const leaves: BufferGeometry[] = [];
+  const fronds: BufferGeometry[] = [];
   const wood: BufferGeometry[] = [];
   if (type === 'planter') {
     planter(g, 0.42, 0, 0.2);
-    bush(leaves, 0.42, 0, 0.16, 13);
+    bush(fronds, 0.42, 0, 0.16, 22);
   } else if (type === 'planterlong') {
     planter(g, 0.38, 0.6, 0.2);
-    bush(leaves, 0.38, 0.6, 0.16, 22);
+    bush(fronds, 0.38, 0.6, 0.16, 40);
   } else {
     tree(leaves, wood);
     glow(g, 2.6, 2.6);
   }
-  g.add(new Mesh(mergeGeometries(leaves), m.leaves));
+  if (leaves.length) g.add(new Mesh(mergeGeometries(leaves), m.leaves));
+  if (fronds.length) g.add(new Mesh(mergeGeometries(fronds), m.fronds));
   if (wood.length) g.add(new Mesh(mergeGeometries(wood), m.bark));
   g.traverse((o) => {
     if (o instanceof Mesh) o.material.userData.garden = true;
