@@ -109,7 +109,7 @@ export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
  * just fell (1 on its first frame), and their fire's colours (render/blast.ts). */
-export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean }[] = [];
+export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean; fling?: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours. */
 export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
@@ -887,8 +887,9 @@ export class Effects {
       const size = BUILDING_SIZES[d.type];
       this.audio.play('death', size ? 1.5 : 0.7);
       if (isGod(DEFS[d.type])) continue; // its light (godFall, from render/units.ts), no dust and no blot
-      if (size) {
-        // its blast, sparks and scorch mark come with its heap's first frame (RUINS, render/blast.ts)
+      if (DEFS[d.type]?.kind === 'building') {
+        // its blast, sparks and scorch mark come with its heap's first frame (RUINS, render/blast.ts); no unit's dust and
+        // blot left at its centre (the user 19/12: a dark spot off the heap)
       } else if (d.type === 'elemair') {
         // The air elemental thins into mist where it stood (the user, 04/12: no fall, nothing on the ground): pale puffs
         // swelling and rising, no blast, no debris, no mark.
@@ -2366,6 +2367,11 @@ export class Effects {
           this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.06 + Math.random() * 0.08, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
         }
         for (let i = 0; i < 6; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.5)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.4);
+        // a firework of small bits thrown far all round, a third of them still hot, lying where they land (RUIN_TUNE fling, render/units.ts)
+        if (r.fling) for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * 6.28 + Math.random() * 0.3, v = 3 + Math.random() * 4;
+          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.2)).setY(r.at.y + r.size * 0.5), new Vector3(Math.cos(a) * v, 4 + Math.random() * 4, Math.sin(a) * v), 4 + Math.random() * 2, 0.07 + Math.random() * 0.07, i % 3 ? (i % 2 ? 0x2a2420 : 0x4a3a2c) : sparks[i % 2], 9, 0.5, ground);
+        }
         this.decal(new Vector3(r.at.x, ground + 0.04, r.at.z), r.size * 2.4, 0x0e0b09, 14, this.scorch);
       }
       this.blasts.ruin(r.seed, r.at, r.size * (r.blaze ?? 1), r.heat, r.camp, dt, r.early);

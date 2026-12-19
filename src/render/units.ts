@@ -3366,7 +3366,7 @@ export class EntityRenderer {
     }
     r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early, fling: !!RUIN_TUNE[r.v.type]?.fling });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -7036,14 +7036,17 @@ const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
  *   socles des extensions et qu'ils soient remplacés par des gravats »);
  * - centre: its blast under its model, drawn pulled in towards its building, not at its tiles (« l'explosion est décalée
  *   par rapport au bâtiment »).
+ * Then after the user's notes of 20/12:
+ * - fling: small bits thrown far all round in the blast, lying where they land (« il manque des projections loin comme
+ *   sur SC2, de petits bouts, pour donner l'effet feu d'artifice »).
  */
-const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true }> = {
+const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
   tour: { debris: true, still: true },
   grandconseil: { spray: true, dome: true },
   caserne: { spray: true },
   casernevolante: { spray: true },
   fortin: { inPlace: true },
-  supreme: { slump: true },
+  supreme: { slump: true, fling: true },
   centrerecherche: { fine: true },
   branche: { tree: true, still: true, early: true },
   protecteur: { tree: true, still: true, early: true },
