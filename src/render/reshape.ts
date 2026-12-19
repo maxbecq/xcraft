@@ -280,8 +280,8 @@ export function reshapeStep(r: Reshape, k: number): void {
   r.newLeafShown.value = MathUtils.smoothstep(k, 0.72, 0.97);
   // its shell of magic dies out slowly, over the whole second half of the change (the user 19/12: « la gangue peut s'effacer plus progressivement encore »)
   r.glow.value = S(k, 0.02, 0.14) * (1 - S(k, 0.48, 0.79));
-  // its magic turns dark red by degrees, more and more as it nears the Furieux (the user 19/12)
-  r.red.value = MathUtils.clamp((k - 0.06) / 0.7, 0, 1);
+  // its magic turns dark red as it goes toward the Furieux (the user 19/12)
+  r.red.value = S(k, 0.1, 0.5);
   for (const [mat, light] of r.eyes) {
     const on = S(k, 0.8, 1);
     if (mat.emissiveIntensity !== undefined && (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial !== true) mat.emissiveIntensity = light * on;
