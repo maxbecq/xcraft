@@ -113,6 +113,26 @@ function drawnEdge(map: GameMap, x: number, y: number, edge: number): [number, n
   return [h[a], h[b]];
 }
 
+/** Whether a wall stands on this tile edge, seen from either side (the violet gardens' jagged edges, see edgeJag). */
+function walled(map: GameMap, x: number, y: number, e: number): boolean {
+  const { dx, dy } = EDGES[e];
+  const pit = (tx: number, ty: number) => !!map.chasm?.[ty * map.width + tx];
+  if (!tileAt(map, x, y) || !tileAt(map, x + dx, y + dy) || pit(x, y) || pit(x + dx, y + dy)) return false;
+  if (cutCorner(map, x, y) >= 0 || cutCorner(map, x + dx, y + dy) >= 0) return false; // a diagonal cliff keeps its plain tile
+  const [ta, tb] = drawnEdge(map, x, y, e);
+  const [bb, ba] = drawnEdge(map, x + dx, y + dy, (e + 2) % 4);
+  return Math.abs(ta - ba) > 0.01 || Math.abs(tb - bb) > 0.01;
+}
+
+/**
+ * The violet gardens: how far a point of a walled tile edge moves across it (along x for an edge running along z, and
+ * the other way), by its grid place only, so the ground on both sides and the wall between move alike; none at the
+ * tile's corners (`t` along the edge). A cliff's top and foot, a ramp's sides, never a ruled line (StarCraft II).
+ */
+function edgeJag(gx: number, gz: number, t: number): number {
+  return (noise(gx, gz, 0.8, 81) - 0.5) * 0.7 * Math.sin(Math.PI * t);
+}
+
 /**
  * A part of the terrain (the map editor rebuilds only what a stroke touched): `area` the tiles [x0, y0, x1, y1)
  * drawn, each exactly as in a whole build (every tile reads the whole map), so parts meet without a seam;
@@ -160,7 +180,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const ls = levelsAround(map, vx, vz);
     const edge = Math.min(...ls) !== Math.max(...ls);
     // Painted cliffs: a light rim along the top, a dark band at the foot.
-    const rim = edge ? (level >= Math.max(...ls) ? 1.18 : 0.72) : 1;
+    const rim = edge && !B.mixed ? (level >= Math.max(...ls) ? 1.18 : 0.72) : 1; // the violet gardens: the sand runs on over the edge (layeredWalls)
     const bump = bumpAt(map, vx, vz);
     const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6 * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
     c.multiplyScalar(rim * (0.94 + noise(vx, vz, 2, 5) * 0.12));
@@ -211,6 +231,35 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
           if ([[vx - 1, vz - 1], [vx, vz - 1], [vx - 1, vz], [vx, vz]].some(([tx, tz]) => tileAt(map, tx, tz)?.ramp)) v[i][1].lerp(B.ramp, 0.6);
         });
       } else if (t.ramp) for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
+      // The violet gardens: a tile along a wall cut finer, its walled edges jagged as the wall's top and foot are.
+      const jags = B.mixed && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e)) : [];
+      if (jags.some(Boolean)) {
+        const n = WALL_SEGMENTS; // the wall's columns, so its top meets these points
+        const at = (u: number, w: number): [Vector3, Color] => {
+          const k = [(1 - u) * (1 - w), u * (1 - w), u * w, (1 - u) * w];
+          const p = new Vector3();
+          const c = new Color(0, 0, 0);
+          v.forEach(([q, qc], i) => {
+            p.addScaledVector(q, k[i]);
+            c.r += qc.r * k[i];
+            c.g += qc.g * k[i];
+            c.b += qc.b * k[i];
+          });
+          // Each walled edge's jag, fading to nothing across the tile.
+          if (jags[0]) p.z += edgeJag(x + u, y, u) * (1 - w) ** 2;
+          if (jags[2]) p.z += edgeJag(x + u, y + 1, u) * w ** 2;
+          if (jags[3]) p.x += edgeJag(x, y + w, w) * (1 - u) ** 2;
+          if (jags[1]) p.x += edgeJag(x + 1, y + w, w) * u ** 2;
+          return [p, c];
+        };
+        for (let j = 0; j < n; j++) {
+          for (let i = 0; i < n; i++) {
+            const q = [at(i / n, j / n), at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n)];
+            ground.quad(q.map((p) => p[0]), q.map((p) => p[1]), up);
+          }
+        }
+        continue;
+      }
       if (cut < 0) {
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
         continue;
@@ -254,7 +303,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
-        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin);
+        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, !!B.mixed && walled(map, x, y, e));
       }
     }
   }
@@ -557,7 +606,7 @@ function byCut(c: Vector2): boolean {
  * cliff has no such band and keeps its plain lean.
  * Shared end points lean along the terrain's downhill direction, so neighbouring faces always meet.
  */
-function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true, plumb = false): void {
+function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true, plumb = false, jag = false): void {
   // The top follows the ground's rim, pushed in and out like the plateau's edge (see rimShift).
   const [c0, c1] = [p0, p1];
   const s0 = rimShift(p0.x, p0.y);
@@ -573,8 +622,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const t = i / WALL_SEGMENTS;
     const ends = i === 0 || i === WALL_SEGMENTS;
     const sh = s0.clone().lerp(s1, t);
-    const px = c0.x + (c1.x - c0.x) * t + sh.x;
-    const pz = c0.y + (c1.y - c0.y) * t + sh.y;
+    // Moved across its edge as the ground on both sides is (edgeJag), the whole column.
+    const j = jag ? edgeJag(c0.x + (c1.x - c0.x) * t, c0.y + (c1.y - c0.y) * t, t) : 0;
+    const px = c0.x + (c1.x - c0.x) * t + sh.x + Math.abs(out.x) * j;
+    const pz = c0.y + (c1.y - c0.y) * t + sh.y + Math.abs(out.y) * j;
     const top = t0 + (t1 - t0) * t;
     const bottom = b0 + (b1 - b0) * t - 0.08;
     // Shared end points lean along the downhill direction of their (unshifted) grid corner.
@@ -632,16 +683,19 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       }
       // ... and bulges out under it before falling away: a rounded shoulder, back to the wall's own line at the foot.
       if (B.mixed) back += 0.32 * Math.sqrt(s) * (1 - s);
-      row.push(new Vector3(px + dir.x * back, y + lift, pz + dir.y * back));
+      // Its top tucked a little under the ground's edge, so no crack opens along it (sand on sand, lit alike).
+      const tuck = B.mixed && j === 0 ? 0.04 : 0;
+      row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5, pz + dir.y * (back - tuck)));
       const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
         // All of it on a ramp's low side wall, whose straight line the rock would show (never on StarCraft II).
         const drift = Math.max(1 - tall, 1 - Math.min(1, s / 0.4));
+        // Where it is sand, the ground's own grey and none of the rock's mottling, so its edge does not show.
+        c.lerp(B.sand, drift).multiplyScalar(1 + (n + m - 0.43) * 0.35 * (1 - drift));
         c.b *= 1 - 0.5 * drift;
-      }
-      c.multiplyScalar(0.85 + (n + m) * 0.35);
+      } else c.multiplyScalar(0.85 + (n + m) * 0.35);
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
         const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;

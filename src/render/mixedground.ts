@@ -95,7 +95,10 @@ export function mixedGround(m: MeshStandardMaterial): void {
         diffuseColor.rgb = mix(diffuseColor.rgb, moss, heightBlend(zm, diffuseColor.rgb, moss));
         diffuseColor.rgb *= vColor.ggg;
       }`,
-      );
+      )
+      // Ramps and cliff edges lit as flat ground, as the walls' sand is (layeredWalls): no line of light where a ramp's
+      // slope or a wall's foot meets the level ground.
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), clamp((vColor.b - vColor.g) / 0.1, 0.0, 1.0)));');
   };
 }
 
@@ -118,7 +121,7 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
       .replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nuniform sampler2D sandMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\n${BLEND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nuniform sampler2D sandMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\nfloat gSandK = 0.0;\n${BLEND}`)
       .replace(
         '#include <color_fragment>',
         `{
@@ -128,9 +131,12 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
         // Deeper in places, shallower in others, along the wall: its line never the wall's straight top.
         float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
         k = clamp(k * (0.4 + w) * 1.3 - 0.15, 0.0, 1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, sand, heightBlend(k, diffuseColor.rgb, sand));
+        gSandK = heightBlend(k, diffuseColor.rgb, sand);
+        diffuseColor.rgb = mix(diffuseColor.rgb, sand, gSandK);
         diffuseColor.rgb *= vColor.ggg;
       }`,
-      );
+      )
+      // The sand lit as the ground it runs on from, facing up: no line of light where the wall leaves the ground.
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gSandK));');
   };
 }

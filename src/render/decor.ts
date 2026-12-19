@@ -1,7 +1,8 @@
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
+import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture } from 'three';
 import { hdSkin } from './hd';
 import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
+import { picture } from './textures';
 import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
@@ -40,6 +41,9 @@ function rand(x: number, y: number, k: number): number {
  * A copy of a stone doodad's mesh shaded in broad patches (smooth waves across it, about a stone wide): the stones of a
  * cluster, welded into one mesh, each come out lighter or darker, warmer or cooler.
  */
+/** The violet gardens' boulder stone (render/decor.ts greyStones), loaded once. */
+let rockStone: Texture | undefined;
+
 function shadeStones(geo: BufferGeometry): BufferGeometry {
   const g = geo.clone();
   g.computeBoundingBox();
@@ -317,16 +321,32 @@ export class Decor {
           }
           // The stones' rock texture carries a little warm and cool drift: grey it as it is read.
           if (m.map) {
+            if (mixed) m.map = rockStone ??= picture('violet-roche', true); // read below, laid on by the stone's shape
+            const box = (part.geometry.computeBoundingBox(), part.geometry.boundingBox!);
+            const across = 1.3 / Math.max(0.001, box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
             m.onBeforeCompile = (sh) => {
-              sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));');
-              // The violet gardens: the picture's cracks softened, and each stone lit from the sky, light on top and
-              // dark underneath where it meets the ground, as the mock-ups' boulders.
-              if (mixed)
-                sh.fragmentShader = sh.fragmentShader
-                  .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), 0.6);')
-                  .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb *= mix(0.3, 1.25, smoothstep(-0.6, 0.9, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));');
+              if (!mixed) {
+                sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));');
+                return;
+              }
+              // The violet gardens: the mock-ups' boulder stone (codex imagegen), laid on from three sides by the stone's
+              // own shape (its uv run face by face), with its mottled tints; each stone lit from the sky, light on top
+              // and dark underneath where it meets the ground, as the mock-ups' boulders.
+              sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
+                .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRockP = position * ${across.toFixed(3)};\nvRockN = objectNormal;`);
+              sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;')
+                .replace(
+                  '#include <map_fragment>',
+                  `vec3 rockW = pow(abs(normalize(vRockN)), vec3(4.0));
+                  rockW /= rockW.x + rockW.y + rockW.z;
+                  // The picture alone (the model's own colour is near black under its old map).
+                  diffuseColor.rgb = 1.35 * (texture2D(map, vRockP.yz).rgb * rockW.x + texture2D(map, vRockP.xz).rgb * rockW.y + texture2D(map, vRockP.xy).rgb * rockW.z);`,
+                )
+                .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb *= mix(0.3, 1.25, smoothstep(-0.6, 0.9, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));');
             };
-            m.customProgramCacheKey = () => (mixed ? 'grey-stone-sky' : 'grey-stone');
+            m.customProgramCacheKey = () => (mixed ? `grey-stone-sky${across.toFixed(3)}` : 'grey-stone');
           }
         } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
