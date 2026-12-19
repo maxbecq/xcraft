@@ -316,6 +316,19 @@ export const HOLY_KEY = 'xcraft.essai.pretresse';
 const holyTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(HOLY_KEY) === 'rais';
 /** 'cleanse': a trial look for the Prêtresse's Dissipation after LoL's Cleanse (Effects.cleanse); unset, its whirl. */
 export const CLEANSE_KEY = 'xcraft.essai.dissipation';
+/** The colours of what helps or harms a unit, as the Dissipation's shards show them torn off. */
+const wornColours = (e: Entity): number[] => {
+  const c: number[] = [];
+  if (e.skin > 0) c.push(0xc8a878);
+  if (e.ferveur > 0) c.push(0xffb030);
+  if (e.war > 0) c.push(0xff5a30);
+  if (e.camo > 0) c.push(0xc0a8ff);
+  if (e.reflect > 0) c.push(0x60e8ff);
+  if (e.invuln > 0) c.push(0xfff0a0);
+  if (e.boost > 0) c.push(0x9aff60);
+  if (e.poison > 0) c.push(0x8ee040);
+  return c;
+};
 const cleanseTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(CLEANSE_KEY) === 'cleanse';
 
 /** 'actuel': the Rayon de mort's former violet bolt, to compare (Effects.deathRay); unset, the reference's ribbon. */
@@ -594,6 +607,8 @@ export class Effects {
   /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
   /** The units a Prêtresse is mending: seconds its grains of light still turn round each one's head. */
   private readonly mended = new Map<number, number>();
+  /** What each unit wore last frame, as colours (the Dissipation's shards take them: by then the sim has cleared it). */
+  private readonly wore = new Map<number, number[]>();
   /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
   private wasCharged = new Set<number>();
   private courroux = 0;
@@ -2057,10 +2072,7 @@ export class Effects {
         break;
       }
       case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells), as her sparks get there
-        if (cleanseTrial()) {
-          this.later.push({ t: 0.3, fn: () => this.cleanse(p) });
-          break;
-        }
+        if (cleanseTrial()) break; // drawn on the one it reaches, from its shot (Effects.shot)
         this.later.push({ t: 0.3, fn: () => this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 }) });
         break;
       case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
@@ -2109,6 +2121,9 @@ export class Effects {
     this.poolN = 0;
     for (const e of world.entities.values()) {
       if (e.def.kind !== 'unit' || e.inside || e.hp <= 0 || !sees(e)) continue;
+      const worn = wornColours(e);
+      if (worn.length) this.wore.set(e.id, worn);
+      else this.wore.delete(e.id);
       const putrid = e.type === 'osiris' || (e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0);
       const lasting = putrid || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit' || this.infused.has(e.id);
       if (!lasting) continue;
@@ -3124,6 +3139,15 @@ export class Effects {
           const aim = to.clone().sub(hand).setY(0).normalize();
           for (let i = 0; i < 22; i++) this.spawn(this.tex.glow, i % 3 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.03)), aim.clone().multiplyScalar(1.2 + Math.random() * 1.8).add(rnd(0.7)), 0.18 + Math.random() * 0.2, 0.1, 0.015, 1, 2, true);
         } });
+        if (cleanseTrial()) {
+          // the one it reached: gone if it was a summoned one the blow killed
+          const t = [...world.entities.values()].find((e) => e !== caster && e.x === s.x2 && e.y === s.y2 && e.hp > 0);
+          const foot = this.at(s.x2, s.y2, t && soars(t) ? this.air(s.x2, s.y2) : 0);
+          const tall = Math.max(0.6, ((t && this.top(t.id)) ?? foot.y + 1.2) - foot.y);
+          const colours = (t && this.wore.get(t.id)) ?? [];
+          const summoned = !t || t.ttl > 0;
+          this.later.push({ t: 0.3, fn: () => this.cleanse(foot, tall, colours, summoned) });
+        }
         return;
       }
       // A Z Réparateur (balancer 05/12: « rayon vert continu »): a beam held on what it mends, renewed by each mend (repairBeams).
@@ -4155,19 +4179,32 @@ export class Effects {
   /** Dissipation, its trial look after LoL's Cleanse (the user 19/12: « Pour dissipation : tente quelque chose inspiré
    * de cleanse de lol »): a brief white-blue flash on the one cleansed, ribbons of light winding up round it, and
    * fragments of what it is rid of (pink, violet, gold, green) bursting out and falling away. */
-  private cleanse(p: Vector3): void {
-    const mid = p.clone().setY(p.y + 0.9);
-    this.spawn(this.tex.glow, 0xe8f4ff, mid, new Vector3(), 0.25, 0.6, 2.8, 0.9, 0, true);
-    this.deathBeams.shell(mid, 2.0, 0.4);
-    this.deathBeams.ribbon(p.clone().setY(p.y + 0.05), 0.85, 1.9, 1.4);
-    const bits = [0xff6ad5, 0x9b6bff, 0xffd45a, 0x7dff9a, 0xffffff];
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * 6.2832 + Math.random() * 0.4;
-      const out = new Vector3(Math.cos(a), 0.2 + Math.random() * 0.5, Math.sin(a)).multiplyScalar(1.1 + Math.random() * 0.9);
-      const at = mid.clone().add(rnd(0.25));
-      this.streaks.spawn(bits[i % bits.length], at, at.clone().add(out), 0.3 + Math.random() * 0.15, 0.15, 0.22, 0.05, 0.9, 0.1 + Math.random() * 0.1);
+  private cleanse(foot: Vector3, tall: number, colours: number[], summoned: boolean): void {
+    // v2 (the vigie's notes on v1): ribbons of white-blue light, sharp shards of what it is rid of thrown out and
+    // breaking into grains; on a summoned one, far more violent.
+    const v = summoned ? 1.6 : 1;
+    const mid = foot.clone().setY(foot.y + tall * 0.55);
+    this.spawn(this.tex.glow, 0xe8f4ff, mid, new Vector3(), 0.22, 0.6 * v, 2.4 * v, 0.9, 0, true);
+    this.deathBeams.shell(mid, 1.8 * v, 0.4);
+    this.deathBeams.ribbon(foot.clone().setY(foot.y + 0.05), 0.5 + tall * 0.12, tall * 1.25, 0.6, summoned ? 5 : 3, summoned ? 0.12 : 0.09);
+    const n = Math.round((summoned ? 26 : 14) * Math.max(0.5, this.density));
+    for (let i = 0; i < n; i++) {
+      const color = colours.length ? colours[i % colours.length] : i % 3 ? 0xcfe6ff : 0xffffff;
+      const a = (i / n) * 6.2832 + Math.random() * 0.5;
+      const dir = new Vector3(Math.cos(a), (Math.random() - 0.2) * 0.7, Math.sin(a)).normalize();
+      const from = mid.clone().add(rnd(0.15 * tall));
+      const reach = (0.8 + Math.random() * 0.7) * v;
+      const life = 0.45 + Math.random() * 0.15;
+      this.deathBeams.shard(from, dir, reach, (0.3 + Math.random() * 0.2) * v, 0.07 * Math.sqrt(v), color, life);
+      // each breaking into grains where it ends
+      const end = from.clone().addScaledVector(dir, reach * 0.95);
+      this.later.push({ t: life * 0.6, fn: () => this.grains(end, color, summoned ? 5 : 3, 0.5, 0.3, 0.035, 0.5, 0.6) });
     }
-    for (const c of bits) this.grains(mid, c, 7, 2.4, 1.6, 0.06, 0.4, 0.9);
+    if (summoned) {
+      // torn apart: a second, wider shell and a white burst
+      this.later.push({ t: 0.08, fn: () => this.deathBeams.shell(mid, 3.2, 0.5) });
+      this.grains(mid, 0xe8f4ff, 16, 2.2, 1.4, 0.05, 0.4, 0.8);
+    }
   }
 
   /** The Prêtresse's heal, its trial look: a few gold sparks at her hand, then short soft gold rays falling on `e` round a warm halo. */
