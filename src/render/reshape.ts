@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, Vector3, type Material, type MeshStandardMaterial, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
-import { owned } from './models';
+import { gangue } from './gangue';
+import { owned, veinTime } from './models';
 
 /**
  * One tree morphing into another (backlog 254, the Yggdrasill protecteur become Yggdrasill furieux; the user 19/12:
@@ -34,6 +35,8 @@ export interface Reshape {
   /** How far the morphing trunk has gone, in shape and in bark. */
   t: U;
   tex: U;
+  /** Its shell of magic's light (gangue.ts) while it changes. */
+  glow: U;
   /** The two trunks, to put the morphing one between them. */
   from?: Part;
   to?: Part;
@@ -110,13 +113,21 @@ function trunkMaterial(m: Material, to: Material, r: Reshape): Material {
   const end = to as MeshStandardMaterial;
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, rr: WebGLRenderer) => {
     prev(sh, rr);
-    Object.assign(sh.uniforms, { uRmT: r.t, uRmTex: r.tex, uRmVis: r.vis, uRmCol: { value: end.color } });
+    Object.assign(sh.uniforms, { uRmT: r.t, uRmTex: r.tex, uRmVis: r.vis, uRmGlow: r.glow, veinTime, uRmCol: { value: end.color } });
     sh.vertexShader = `attribute vec3 aEnd;\nattribute vec3 aNormalEnd;\nattribute vec3 aColEnd;\nuniform float uRmT;\nvarying vec3 vRmCol;\n${sh.vertexShader}`
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = normalize(mix(objectNormal, aNormalEnd, uRmT));')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = mix(transformed, aEnd, uRmT);\n  vRmCol = pow(aColEnd, vec3(2.2));');
-    sh.fragmentShader = `uniform float uRmTex;\nuniform float uRmVis;\nuniform vec3 uRmCol;\nvarying vec3 vRmCol;\n${sh.fragmentShader}`
+    sh.fragmentShader = `uniform float uRmTex;\nuniform float uRmVis;\nuniform float uRmGlow;\nuniform float veinTime;\nuniform vec3 uRmCol;\nvarying vec3 vRmCol;\n${sh.fragmentShader}`
       .replace('void main() {', `void main() {\n  if (${GRAIN} < uRmVis) discard;`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uRmCol * vRmCol, uRmTex);');
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uRmCol * vRmCol, uRmTex);')
+      // the shell of magic on the bark (gangue.ts): a water-green sheen on its rims, in bands running up it
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+  float rmRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+  float rmBand = 0.55 + 0.45 * sin(vViewPosition.y * 9.0 - veinTime * 2.5 + vViewPosition.x * 3.0);
+  totalEmissiveRadiance += vec3(0.3, 0.95, 0.75) * rmRim * rmBand * uRmGlow * 0.9;`,
+      );
   };
   c.customProgramCacheKey = () => `${key()}-reshape-trunk`;
   return c;
@@ -177,6 +188,8 @@ export function reshapeTrunk(r: Reshape, buf: ArrayBuffer): void {
   mesh.receiveShadow = r.from.mesh.receiveShadow;
   mesh.visible = false;
   mesh.applyMatrix4(r.from.toRoot);
+  // its shell of magic, as Gaïa's (the user 19/12: « une sorte de "gangue de magie" à la Gaïa autour du tronc pendant qu'il mute »)
+  mesh.add(gangue(g, 1 / r.from.toRoot.getMaxScaleOnAxis(), r.t, r.glow));
   r.root.add(mesh);
   r.trunk = mesh;
 }
@@ -200,6 +213,7 @@ export function reshapeStart(old: Object3D, neu: Object3D, root: Object3D): Resh
     vis: { value: 0 },
     t: { value: 0 },
     tex: { value: 0 },
+    glow: { value: 0 },
     from: o.wood.find((p) => matName(p.mesh) === 'meshy') ?? o.wood[0],
     to: n.wood.find((p) => matName(p.mesh) === 'meshy'),
     ended: false,
@@ -255,6 +269,7 @@ export function reshapeStep(r: Reshape, k: number): void {
   r.tex.value = MathUtils.smoothstep(t, 0.15, 0.85);
   r.vis.value = r.trunk ? MathUtils.smoothstep(k, 0.75, 0.79) : k > 0.75 ? 1 : 0;
   r.newLeafShown.value = MathUtils.smoothstep(k, 0.72, 0.97);
+  r.glow.value = S(k, 0.3, 0.38) * (1 - S(k, 0.7, 0.79));
   for (const [mat, light] of r.eyes) {
     const on = S(k, 0.8, 1);
     if (mat.emissiveIntensity !== undefined && (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial !== true) mat.emissiveIntensity = light * on;
@@ -281,8 +296,12 @@ export function reshapeEnd(r: Reshape): void {
   for (const g of [...r.oldGlows, ...r.newGlows]) g.visible = true;
   if (r.trunk) {
     r.trunk.removeFromParent();
-    r.trunk.geometry.dispose();
-    (r.trunk.material as Material).dispose();
+    r.trunk.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      (m.material as Material).dispose();
+    });
     r.trunk = undefined;
   }
 }
