@@ -97,6 +97,9 @@ const USUAL: Strategy = { id: 'classique', name: 'Classique' };
 /** The natural's minute (game clock) of a strategy that names none, the usual one included. */
 export const EXPAND_MINUTE = 5;
 
+/** Dieux units and the forms they turn into (Forme de feu), counted together for the army's shares. */
+export const FORMS: Record<string, string[]> = { elembase: ['elementaire', 'elemeau', 'elemterre', 'elemair', 'golem'] };
+
 const ISDARIS_TECH = 18;
 
 // Dieux (équilibreur 05/12): the Nain, made in masses in most build orders, and the Sphinx are the base of every army.

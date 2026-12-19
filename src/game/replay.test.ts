@@ -19,6 +19,10 @@ describe('replays read from storage or a file', () => {
     expect(parseReplay(text({ ...good, seed: 123456 }))).toEqual({ ...good, seed: 123456 });
     expect(parseReplay(text({ ...good, seed: -1 }))).toEqual(good);
     expect(parseReplay(text({ ...good, seed: 'x' }))).toEqual(good);
+    // The AIs' strategies, one per seat (null for a human's): dropped when they do not match the seats.
+    expect(parseReplay(text({ ...good, strategies: [null, 'blindes'] }))).toEqual({ ...good, strategies: [null, 'blindes'] });
+    expect(parseReplay(text({ ...good, strategies: ['blindes'] }))).toEqual(good);
+    expect(parseReplay(text({ ...good, strategies: [null, 3] }))).toEqual(good);
     expect(parseReplay(text({ ...good, endTick: 2.5 }))).toEqual(good);
   });
 

@@ -220,6 +220,7 @@ let lateJust = false;
 let keepTried = false;
 /** The record as it stands, with where and why it stops (a game won stays as it was won). */
 function sealed(end: ReplayEnd): Replay {
+  if (ais.length) record.strategies = world.players.map((_, i) => ais.find((a) => a.player === i)?.strategy?.id ?? null);
   if (record.end !== 'victory') {
     record.endTick = world.tick;
     record.end = world.winner !== null ? 'victory' : end;

@@ -35,6 +35,9 @@ export interface Replay {
   /** The game's seed the AIs drew their strategies with (they are not replayed: for the analysis); missing in older
    * replays, whose AIs drew from the sides and the map. */
   seed?: number;
+  /** Each seat's AI strategy id when the game was kept (an AI may switch once, early: the last one), null for a seat
+   * no AI played; for the analysis only (src/analysis/plan.ts). Missing in older replays. */
+  strategies?: (string | null)[];
 }
 
 /** Why a kept game stopped: won, left (page closed, Quitter), cut on the network, or saved while it went on. */
@@ -83,6 +86,7 @@ export function parseReplay(text: string): Replay | string {
   if (r.endTick !== undefined && (!Number.isInteger(r.endTick) || r.endTick <= last)) delete r.endTick;
   if (r.end !== undefined && !ENDS.includes(r.end)) delete r.end;
   if (r.seed !== undefined && (!Number.isInteger(r.seed) || r.seed < 0 || r.seed > 0xffffffff)) delete r.seed;
+  if (r.strategies !== undefined && (!Array.isArray(r.strategies) || r.strategies.length !== n || !r.strategies.every((x) => x === null || (typeof x === 'string' && x.length <= 32)))) delete r.strategies;
   if (r.carte !== undefined) {
     const def = checkMap(r.carte, true, false);
     const why = typeof def === 'string' ? def : def.id !== r.map ? 'elle ne porte pas le nom de la partie' : unplayable(def);

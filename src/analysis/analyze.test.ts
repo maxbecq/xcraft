@@ -293,3 +293,32 @@ describe('analyse de partie', () => {
     expect(md).toContain('### Tactique et stratégie');
   }, 120_000);
 });
+
+describe('stratégie suivie (plan.ts)', () => {
+  // Marteau nordique: Nains, Drakes, Corbeaux, Walkyries, Sphinx.
+  const army = (types: string[]) => {
+    const w = createMatch(['dieux', 'humains']);
+    const a = new Analyzer(w, ['marteau', null]);
+    const [cx, cy] = [8 * FP, 8 * FP];
+    run(w, 1, a);
+    types.forEach((t, i) => w.spawn(t, 0, cx + (i % 4) * FP, cy + Math.floor(i / 4) * FP));
+    run(w, 2, a);
+    return a.finish();
+  };
+
+  it('tient l’armée de sa stratégie, pas une autre', () => {
+    const kept = army([...Array(8).fill('nain'), 'drake', 'drake', 'walkyrie', 'sphinx']);
+    expect(kept.plans?.map((p) => p.player)).toEqual([0]); // the other seat has no AI strategy
+    expect(kept.plans![0].checks.find((c) => c.label === 'Armée')?.ok).toBe(true);
+    const off = army([...Array(10).fill('golem'), 'nain', 'nain']);
+    expect(off.plans![0].checks.find((c) => c.label === 'Armée')?.ok).toBe(false);
+    expect(reportMarkdown(off)).toContain('### Stratégie : Marteau nordique');
+  });
+
+  it('ne juge pas une partie sans stratégie connue', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const a = new Analyzer(w);
+    run(w, 2, a);
+    expect(a.finish().plans).toBeUndefined();
+  });
+});

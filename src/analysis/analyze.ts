@@ -9,6 +9,7 @@ import { DEFAULT_MAP } from '../maps';
 import { clsOf, hits } from '../sim/combat';
 import { FP, TICK_RATE } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
+import { PlanWatch, type PlanReport } from './plan';
 import type { Command, Entity, World } from '../sim/world';
 
 export type Family = 'economie' | 'tactique';
@@ -77,6 +78,8 @@ export interface Analysis {
   timeline: Sample[];
   /** A replay with no end recorded, played on REPLAY_TAIL seconds past its last order with no winner: cut short. */
   truncated?: boolean;
+  /** Whether each AI kept to its strategy, for the players whose strategy is known. */
+  plans?: PlanReport[];
 }
 
 /** Rules of thumb, in seconds, tiles and resources (minerals + energy). */
@@ -197,7 +200,11 @@ export class Analyzer {
   /** When each player stopped playing (beaten or resigned). */
   private gone: (number | undefined)[] = [];
 
-  constructor(private world: World) {
+  private plan: PlanWatch | undefined;
+
+  /** `strategies`: each player's AI strategy id (Replay.strategies), to check it was kept to. */
+  constructor(private world: World, strategies?: (string | null)[]) {
+    if (strategies?.some(Boolean)) this.plan = new PlanWatch(world, strategies);
     this.bases = world.players.map(() => new Set());
     this.researched = world.players.map(() => null);
   }
@@ -208,6 +215,7 @@ export class Analyzer {
     this.lonely();
     this.wipedOut();
     if (w.tick % TICK_RATE !== 0) return;
+    this.plan?.observe();
     const armies = w.players.map((p) => [...w.entities.values()].filter((e) => e.owner === p.id && this.combatant(e)));
     const worth = armies.map((a) => a.reduce((s, e) => s + strength(e), 0));
     const playing = (p: number) => !w.players[p].resigned && [...w.entities.values()].some((e) => e.owner === p && e.def.kind === 'building');
@@ -262,7 +270,8 @@ export class Analyzer {
       if (at !== null && at > sec(T.research)) this.note({ player: p.id, kind: 'recherche-absente', tick: sec(T.research), detail: `première recherche seulement à ${clock(at)}` });
     }
     this.faults.sort((a, b) => a.tick - b.tick || a.player - b.player);
-    return { factions: w.players.map((p) => p.faction), ticks: w.tick, winner: w.winner, faults: this.faults, notes: this.notes, timeline: this.timeline };
+    const plans = this.plan?.report(this.gone);
+    return { factions: w.players.map((p) => p.faction), ticks: w.tick, winner: w.winner, faults: this.faults, notes: this.notes, timeline: this.timeline, ...(plans && { plans }) };
   }
 
   private combatant(e: Entity): boolean {
@@ -584,7 +593,7 @@ export function analyzeReplay(r: Replay, maxTicks = Infinity): Analysis {
   // A replay's own map first: the page's registry may not have it, or have another under its id (Codex, 2026-11-26).
   const w = createMatch([...r.factions], r.teams, r.carte ?? r.map ?? DEFAULT_MAP, r.biome);
   r.handicap.forEach((h, i) => (w.players[i].handicap = h));
-  const a = new Analyzer(w);
+  const a = new Analyzer(w, r.strategies);
   const orders = new Map<number, Command[]>(r.ticks);
   const last = r.endTick ?? (r.ticks.length ? r.ticks[r.ticks.length - 1][0] + 1 + sec(REPLAY_TAIL) : 0);
   while (w.tick < Math.min(last, maxTicks) && w.winner === null) {
@@ -608,6 +617,13 @@ export function reportMarkdown(a: Analysis): string {
       if (!list.length) out.push('Rien de relevé.', '');
       for (const f of list) out.push(`- ${clock(f.tick)}${f.endTick !== undefined ? `–${clock(f.endTick)}` : ''} · ${FAULTS[f.kind].label} : ${f.detail}${f.x !== undefined ? ` (case ${f.x}, ${f.y})` : ''}`);
       if (list.length) out.push('');
+    }
+    const plan = a.plans?.find((x) => x.player === p);
+    if (plan) {
+      out.push(`### Stratégie : ${plan.name}`, '');
+      if (!plan.checks.length) out.push('Partie trop courte pour juger.', '');
+      for (const c of plan.checks) out.push(`- ${c.ok ? 'tenu' : 'écart'} · ${c.label} : attendu ${c.expected}, vu ${c.seen}`);
+      if (plan.checks.length) out.push('');
     }
     const notes = a.notes.filter((n) => n.player === p);
     if (notes.length) {
