@@ -333,8 +333,8 @@ export class Decor {
             im.setColorAt(i, new Color(v * (1 + w), v, v * (1 - w)));
           });
         }
-        im.castShadow = true;
-        im.receiveShadow = true;
+        im.castShadow = !m.userData.noShadow; // the violet gardens' glow on the ground casts none
+        im.receiveShadow = !m.userData.noShadow;
         this.root.add(im);
         return im;
       });

@@ -6,7 +6,7 @@ import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefA
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
-import { mixedGround } from './render/mixedground';
+import { layeredWalls, mixedGround } from './render/mixedground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -269,9 +269,10 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
+  if (B.mixed) layeredWalls(cliffMat); // the violet gardens' walls: smooth, in pale beds of rock
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
-  const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff);
+  const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
   cliffMesh.castShadow = true;

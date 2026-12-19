@@ -211,11 +211,11 @@ export const BIOMES: Record<string, Biome> = {
   violet: {
     id: 'violet',
     name: 'Jardins violets',
-    levels: [new Color(0xbebfc4), new Color(0xb4b5ba), new Color(0xcacbd0)],
+    levels: [new Color(0xa6a3ae), new Color(0x9e9ba6), new Color(0xaeabb6)],
     patch: new Color(0x9a9ca2),
     sand: new Color(0xe2e2e4),
     ramp: new Color(0xb4b5ba),
-    rock: new Color(0xb4b6bc),
+    rock: new Color(0xc4c2c8),
     rockDark: new Color(0x55565e),
     veins: null,
     sun: { color: 0xf4f2ff, intensity: 3.0 },
@@ -226,10 +226,12 @@ export const BIOMES: Record<string, Biome> = {
     decorTint: new Color(0.78, 0.78, 0.82),
     ground: 'violet',
     mixed: true,
+    // Wide rolling dunes under the fine ripples (mock-up 1).
+    dunes: 0.4,
     greyStones: true,
-    // Its own planters and trees (decor.ts); no dry bushes, bones, dead trees nor pebbles.
-    decorSkip: ['dry_bush', 'bones', 'dead_tree', 'pebbles'],
-    decorAdd: { open: [['planter', 0.012], ['glowtree', 0.006]], border: [['glowtree', 0.05], ['planter', 0.03]] },
+    // Its own planters and trees (decor.ts); no dry bushes, bones nor dead trees.
+    decorSkip: ['dry_bush', 'bones', 'dead_tree'],
+    decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]] },
     chasm: { depth: 1.4, floor: new Color(0x45464c) },
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.
