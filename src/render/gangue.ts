@@ -15,7 +15,7 @@ type U = { value: number };
 
 /** How many of each kind: fine dust, brief sparkles, motes drifting up; and the winding lights, and each one's trail. */
 const MOTES = isLite() ? [130, 60, 50] : [320, 150, 120];
-const WINDS = 3;
+const WINDS = 5;
 const TRAIL = isLite() ? 14 : 36;
 
 const quads = (n: number, each: (i: number, corner: [number, number]) => void) => {
@@ -32,11 +32,11 @@ const quads = (n: number, each: (i: number, corner: [number, number]) => void) =
 export function gangue(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Group {
   const group = new Group();
   group.name = 'fx_gangue';
-  group.add(motes(trunk, unit, t, fade, red), winds(trunk, unit, t, fade, red));
+  group.add(...motes(trunk, unit, t, fade, red), ...winds(trunk, unit, t, fade, red));
   return group;
 }
 
-function motes(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh {
+function motes(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh[] {
   const pos = trunk.getAttribute('position'), end = trunk.getAttribute('aEnd');
   const nrm = trunk.getAttribute('normal'), nEnd = trunk.getAttribute('aNormalEnd');
   const idx = trunk.index!;
@@ -114,7 +114,7 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh
         float kind = floor(aMote.w);
         float sway = sin(veinTime * 1.1 + aMote.x * 23.0);
         // as Gaïa's: dust hovers a little way out, swaying; sparkles stay; drifting motes lift off and rise
-        p += n * uUnit * (0.15 + (kind > 1.5 ? 0.12 * life : 0.025 * sway));
+        p += n * uUnit * (0.3 + (kind > 1.5 ? 0.14 * life : 0.04 * sway));
         p.y += uUnit * (kind > 1.5 ? 0.3 * life : 0.025 * sin(veinTime * 0.8 + aMote.x * 17.0));
         float flare = sin(3.14159 * life);
         vMote = kind < 0.5 ? 0.45 + 0.3 * sway : kind < 1.5 ? pow(max(flare, 0.0), 14.0) * 1.6 : flare * 0.8;
@@ -132,21 +132,59 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh
       void main() {
         float r = length(vCorner);
         if (r > 1.0 || vMote * uFade <= 0.01) discard;
-        // water-green and white turning to dark red and ember as it becomes the Furieux
-        vec3 c = mix(mix(vec3(0.42, 1.0, 0.8), vec3(0.6, 0.02, 0.05), uRed), mix(vec3(1.0), vec3(0.9, 0.22, 0.18), uRed), vWhite);
-        float light = exp(-r * r * 7.0) * 0.45 + exp(-r * r * 30.0);
+        // water-green and white; as it becomes the Furieux, only a soft bright red glow round a garnet heart (garnet)
+        vec3 c = mix(mix(vec3(0.42, 1.0, 0.8), vec3(1.0, 0.12, 0.06), uRed), mix(vec3(1.0), vec3(1.0, 0.3, 0.15), uRed), vWhite);
+        float light = mix(exp(-r * r * 7.0) * 0.45 + exp(-r * r * 30.0), exp(-r * r * 3.0) * smoothstep(0.15, 0.5, r) * 1.1, uRed);
         gl_FragColor = vec4(c * light * vMote * uFade * ${isLite() ? '0.9' : '1.2'}, 1.0);
       }`,
   });
   m.name = 'ganguemotes';
-  return fx(new Mesh(g, m));
+  return [fx(new Mesh(g, m)), garnet(g, m)];
+}
+
+/** The same lights' dark twin (normal blending, so a dark red reads on the pale bark): a garnet heart showing as the
+ * shell turns red (the user 19/12: « la couleur de la magie change progressivement pour du rouge sombre »). */
+function garnet(g: BufferGeometry, light: ShaderMaterial): Mesh {
+  const m = new ShaderMaterial({
+    uniforms: light.uniforms,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    vertexShader: light.vertexShader,
+    fragmentShader: light.fragmentShader.includes('varying float vMote')
+      ? `uniform float uFade;
+      uniform float uRed;
+      varying vec2 vCorner;
+      varying float vMote;
+      varying float vWhite;
+      void main() {
+        float r = length(vCorner);
+        float a = smoothstep(0.65, 0.15, r) * min(vMote * 1.6, 1.0) * uFade * uRed;
+        if (a <= 0.01) discard;
+        gl_FragColor = vec4(mix(vec3(0.32, 0.0, 0.03), vec3(0.5, 0.02, 0.05), vWhite), a * 0.9);
+      }`
+      : `uniform float uFade;
+      uniform float uRed;
+      varying vec2 vCorner;
+      varying float vFade;
+      void main() {
+        float r = length(vCorner);
+        float a = smoothstep(0.7, 0.15, r) * min(vFade * 1.5, 1.0) * uFade * uRed;
+        if (a <= 0.01) discard;
+        gl_FragColor = vec4(0.36, 0.0, 0.04, a * 0.9);
+      }`,
+  });
+  m.name = 'ganguegarnet';
+  const mesh = fx(new Mesh(g, m));
+  mesh.renderOrder = -1;
+  return mesh;
 }
 
 /**
  * Soft lights winding up round the trunk, each with a fine fading trail (as Gaïa's light round her waist): each rises
  * from its foot to its top on a slow spiral, its round as wide as the trunk there, and goes out near the top.
  */
-function winds(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh {
+function winds(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh[] {
   trunk.computeBoundingBox();
   const box = trunk.boundingBox!;
   const pos: number[] = [], corner: number[] = [], trail: number[] = [];
@@ -178,15 +216,16 @@ function winds(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh
       void main() {
         // a climb every 6 s, the lights a third of it apart; the trail a little behind on the same spiral
         float s = fract(veinTime / 6.0 + aTrail.x) - aTrail.y * 0.18;
-        float a = s * 13.0 + aTrail.x * 6.283;
-        float h = mix(uFoot, uTop * 0.85, s);
+        // a wandering climb, not a clean spiral: its turning, its height and its round all stirred by slow waves
+        float a = s * 13.0 + aTrail.x * 6.283 + 0.9 * sin(s * 7.0 + aTrail.x * 11.0 + veinTime * 0.7) + 0.4 * sin(s * 17.0 + aTrail.x * 5.0);
+        float h = mix(uFoot, uTop * 0.85, s + 0.04 * sin(s * 9.0 + aTrail.x * 3.0 + veinTime));
         // wide at the foot, narrower up the trunk; wider as the Furieux's broad trunk grows
-        float r = uUnit * mix(0.75, 0.42, s) * mix(1.0, 1.6, uT);
+        float r = uUnit * mix(0.85, 0.5, s) * mix(1.0, 1.6, uT) * (1.0 + 0.22 * sin(s * 11.0 + aTrail.x * 7.0 + veinTime * 1.3));
         vec3 p = vec3(cos(a) * r, h, sin(a) * r);
         vFade = pow(1.0 - aTrail.y, 1.7) * smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.8, 1.0, s));
         vCorner = aCorner;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        mv.xy += aCorner * length(modelMatrix[0].xyz) * uUnit * mix(0.07, 0.025, sqrt(aTrail.y));
+        mv.xy += aCorner * length(modelMatrix[0].xyz) * uUnit * mix(0.1, 0.035, sqrt(aTrail.y));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform float uFade;
@@ -196,14 +235,14 @@ function winds(trunk: BufferGeometry, unit: number, t: U, fade: U, red: U): Mesh
       void main() {
         float r = length(vCorner);
         if (r > 1.0 || vFade * uFade <= 0.003) discard;
-        vec3 c = mix(vec3(0.3, 0.95, 0.75), vec3(0.6, 0.02, 0.05), uRed);
-        float glow = exp(-r * r * 3.5);
+        vec3 c = mix(vec3(0.3, 0.95, 0.75), vec3(1.0, 0.12, 0.06), uRed);
+        float glow = mix(exp(-r * r * 3.5), exp(-r * r * 2.2) * smoothstep(0.15, 0.55, r) * 1.1, uRed);
         float core = vFade > 0.9 ? exp(-r * r * 12.0) : 0.0;
         gl_FragColor = vec4((c * glow * 0.5 + mix(c, vec3(1.0), 0.3) * core * 0.5) * vFade * uFade, 1.0);
       }`,
   });
   m.name = 'ganguewinds';
-  return fx(new Mesh(g, m));
+  return [fx(new Mesh(g, m)), garnet(g, m)];
 }
 
 function fx(mesh: Mesh): Mesh {
