@@ -61,9 +61,17 @@ function barkTextures(): { map: CanvasTexture; cracks: CanvasTexture } {
 }
 
 /** A tube along `pts`, `r0` thick at its start down to `r1`, `around` sides; uv.v along its length. */
-function tube(pts: Vector3[], r0: number, r1: number, around = 9, steps = 12): BufferGeometry {
+export function tube(pts: Vector3[], r0: number, r1: number, around = 9, steps = 12): BufferGeometry {
   const curve = new CatmullRomCurve3(pts);
-  const frames = curve.computeFrenetFrames(steps, false);
+  // frames carried along the curve without twisting (Frenet's flip where a bough bends back would show as kinks)
+  const tangents = Array.from({ length: steps + 1 }, (_, i) => curve.getTangentAt(i / steps).normalize());
+  const up = Math.abs(tangents[0].y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+  const normals = [new Vector3().crossVectors(tangents[0], up).normalize()];
+  for (let i = 1; i <= steps; i++) {
+    const n = normals[i - 1].clone().addScaledVector(tangents[i], -normals[i - 1].dot(tangents[i])).normalize();
+    normals.push(n);
+  }
+  const binormals = normals.map((n, i) => new Vector3().crossVectors(tangents[i], n));
   const len = curve.getLength();
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= steps; i++) {
@@ -72,7 +80,7 @@ function tube(pts: Vector3[], r0: number, r1: number, around = 9, steps = 12): B
     const r = r0 + (r1 - r0) * Math.pow(t, 0.8);
     for (let j = 0; j <= around; j++) {
       const a = (j / around) * Math.PI * 2;
-      const n = frames.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[i], Math.sin(a));
+      const n = normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(binormals[i], Math.sin(a));
       const p = c.clone().addScaledVector(n, r);
       pos.push(p.x, p.y, p.z);
       nor.push(n.x, n.y, n.z);
@@ -345,11 +353,11 @@ export function palmMeshes(): Mesh[][] {
   return made;
 }
 
-/** The trial key (localStorage `xcraft-arbre` = c2): every alien tree a palm, to set beside the board. */
-export function allPalms(): boolean {
+/** The trial key (localStorage `xcraft-arbre`): c2 every alien tree a palm, f2 every one a fern tree, to set beside the boards. */
+export function treeTrial(): string | null {
   try {
-    return localStorage.getItem('xcraft-arbre') === 'c2';
+    return localStorage.getItem('xcraft-arbre');
   } catch {
-    return false;
+    return null;
   }
 }

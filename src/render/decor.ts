@@ -1,6 +1,7 @@
 import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
 import { hdSkin } from './hd';
-import { allPalms, PALM_KINDS, palmMeshes } from './desert-trees';
+import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
+import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
@@ -75,10 +76,14 @@ export class Decor {
   private readonly border: [string, number][];
   /** Share of the alien trees that grow as crystal palms instead (Biome.decorAdd.palms). */
   private readonly palms: number;
+  /** The other alien trees as fern trees (Biome.decorAdd.ferns). */
+  private readonly ferns: boolean;
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number } = {}) {
-    this.palms = allPalms() ? 1 : (add.palms ?? 0);
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean } = {}) {
+    const trial = treeTrial();
+    this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
+    this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
     this.border = [...BORDER, ...(add.border ?? [])];
     const open = [...OPEN, ...(add.open ?? [])];
     this.city = !!streets;
@@ -229,6 +234,9 @@ export class Decor {
     if (type === 'dead_tree' && rand(tx, ty, 61) < this.palms) {
       type = `crystal_palm${Math.floor(rand(tx, ty, 62) * PALM_KINDS)}`;
       yaw ??= (rand(tx, ty, 5) - 0.5) * 0.5; // nearly unturned: their crowns are fans made to face the fixed camera
+    } else if (type === 'dead_tree' && this.ferns) {
+      type = `fern_tree${Math.floor(rand(tx, ty, 62) * FERN_KINDS)}`;
+      yaw ??= (rand(tx, ty, 5) - 0.5) * 0.5; // their crosiers too are cards turned to the camera
     }
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
@@ -256,14 +264,15 @@ export class Decor {
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
-      if (type.startsWith('crystal_palm')) {
+      if (type.startsWith('crystal_palm') || type.startsWith('fern_tree')) {
         if (this.city || this.greyStones || this.skip.includes('dead_tree')) continue;
-        const ims = palmMeshes()[Number(type.slice(12))].map((part) => {
+        const kinds = type.startsWith('fern_tree') ? fernMeshes()[Number(type.slice(9))] : palmMeshes()[Number(type.slice(12))];
+        const ims = kinds.map((part) => {
           fog(part.material as Material);
           const im = new InstancedMesh(part.geometry, part.material, list.length);
           list.forEach((p, i) => im.setMatrixAt(i, p.matrix));
           im.castShadow = part.castShadow;
-          im.receiveShadow = true;
+          im.receiveShadow = !part.userData.noSelfShadow;
           im.userData.noAo = true; // as the Yggdrasill's leaves: the ambient occlusion would draw the cards' squares
           this.root.add(im);
           return im;

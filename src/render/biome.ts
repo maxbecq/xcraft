@@ -46,7 +46,7 @@ export interface Biome {
   /** Scenery left out on this planet (names from decor.ts, e.g. 'wreck': the burnt-out cars). */
   decorSkip?: string[];
   /** Scenery of this planet's own, added to the open ground's and the map border's (decor.ts), as [doodad, chance per tile]. */
-  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number };
+  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean };
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
@@ -88,6 +88,8 @@ export const BIOMES: Record<string, Biome> = {
       border: [['mesa', 0.05], ['yardang', 0.04], ['hoodoos', 0.02], ['pillars', 0.02], ['fossil', 0.01]],
       // half its alien trees crystal palms (piste C2, the user 19/12: several kinds of tree in the desert)
       palms: 0.5,
+      // and the others, refined, fern trees (board F2, the user 19/12)
+      ferns: true,
     },
     // A shallow crevasse: a short drop of rock onto dark, stony sand.
     chasm: { depth: 1.4, floor: new Color(0x5a4028) },
