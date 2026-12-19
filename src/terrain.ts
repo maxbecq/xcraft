@@ -510,14 +510,16 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
               ? `// Volutes: a few long pale ribbons curling over the void, from the lips outwards, slowly turning.
           vec2 q = vMist * 0.22 + vec2(mNoise(vMist * 0.15 + lavaTime * 0.01), mNoise(vMist * 0.15 + 5.2 - lavaTime * 0.01)) * 1.4;
           float line = abs(fract((q.x - q.y) * 0.9 + mNoise(q * 1.7) * 1.2) - 0.5);
-          float rib = (smoothstep(0.05, 0.0, line) + smoothstep(0.16, 0.0, line) * 0.35) * smoothstep(0.5, 0.75, mNoise(vMist * 0.09 + 3.3)) * (0.35 + 0.65 * vNear);
+          // Soft, wide and translucent (the vigie 19/12: the mock-up's veils, not sharp white lines), torn along their length.
+          float rib = pow(smoothstep(0.2, 0.0, line), 1.8) * smoothstep(0.45, 0.72, mNoise(vMist * 0.09 + 3.3)) * (0.35 + 0.65 * vNear);
+          rib *= smoothstep(0.1, 0.6, mNoise(vMist * 0.45 + vec2(0.03, -0.02) * lavaTime));
           // Fireflies: one now and then in a cell 1.4 tiles wide, wandering round its middle, flickering.
           vec2 cell = floor(vMist / 1.4);
           float h = mHash(cell);
           vec2 at = (cell + 0.5 + 0.3 * vec2(sin(lavaTime * 0.31 + h * 40.0), cos(lavaTime * 0.27 + h * 70.0))) * 1.4;
           float fly = step(h, 0.22) * smoothstep(0.07, 0.0, length(vMist - at)) * (0.6 + 0.4 * sin(lavaTime * 2.1 + h * 90.0));
-          diffuseColor.rgb = mix(min(diffuseColor.rgb * 1.5, vec3(1.0)), flyColor * 1.6, clamp(fly * 2.0, 0.0, 1.0));
-          diffuseColor.a *= max(rib * 0.55, fly);`
+          diffuseColor.rgb = mix(diffuseColor.rgb * 1.1, flyColor * 1.6, clamp(fly * 2.0, 0.0, 1.0));
+          diffuseColor.a *= max(rib * 0.42, fly);`
               : `diffuseColor.a *= smoothstep(0.8, 0.97, ridge) * smoothstep(0.35, 0.7, mNoise(vMist * 0.3 + 7.1)) * vNear * vNear;`
           }`);
     };
@@ -867,7 +869,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       const s = deep ? (top - y) / (top - bottom) : sl;
       const [reached, n] = reach(s, y);
       const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
-      const lift = j === 0 || j === rows ? 0 : m * 0.4;
+      // A deep wall's rows lie close (0.2): its bumps up and down kept under their spacing, or rows cross and fold the
+      // face open (dark slits, 19/12).
+      const lift = j === 0 || j === rows + more ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : 0.4);
       // The scree spreads low on the wall (the base flares, the top keeps its line).
       let back = reached + scree * Math.pow(s, 2.2);
       if (rock && rim + back > 0) {
@@ -921,9 +925,12 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     fuses.push(frow);
   }
   const facing = new Vector3(out.x, 0.4, out.y);
+  // A deep wall's faces keep the grid's turn: its ledges' undersides would otherwise be turned round to face out, and
+  // culled from above they left dark slits (19/12). Along × down, against the way the wall faces.
+  const wind = deep ? ((c1.y - c0.y) * out.x - (c1.x - c0.x) * out.y >= 0 ? 1 : -1) : undefined;
   for (let i = 0; i < WALL_SEGMENTS; i++) {
     for (let j = 0; j < rows + more; j++) {
-      w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined);
+      w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined, wind);
     }
   }
 }
@@ -975,10 +982,11 @@ class Builder {
   /** `alongFace`: walls take u along the face (by the way it faces), not along x + z, which stands still on a diagonal. */
   constructor(private readonly alongFace = false) {}
 
-  tri(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[]): void {
+  /** `wind`: keep the points' own turn (1) or reverse it (-1) instead of turning each triangle to face `facing`. */
+  tri(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[], wind?: number): void {
     this.a.subVectors(p[1], p[0]);
     this.b.subVectors(p[2], p[0]);
-    const order = this.a.cross(this.b).dot(facing) >= 0 ? [0, 1, 2] : [0, 2, 1];
+    const order = (wind ?? this.a.cross(this.b).dot(facing)) >= 0 ? [0, 1, 2] : [0, 2, 1];
     for (const i of order) {
       this.pos.push(p[i].x, p[i].y, p[i].z);
       this.col.push(c[i].r, c[i].g, c[i].b);
@@ -990,9 +998,9 @@ class Builder {
     }
   }
 
-  quad(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[]): void {
-    this.tri([p[0], p[1], p[2]], [c[0], c[1], c[2]], facing, wallUv, f && [f[0], f[1], f[2]]);
-    this.tri([p[0], p[2], p[3]], [c[0], c[2], c[3]], facing, wallUv, f && [f[0], f[2], f[3]]);
+  quad(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[], wind?: number): void {
+    this.tri([p[0], p[1], p[2]], [c[0], c[1], c[2]], facing, wallUv, f && [f[0], f[1], f[2]], wind);
+    this.tri([p[0], p[2], p[3]], [c[0], c[2], c[3]], facing, wallUv, f && [f[0], f[2], f[3]], wind);
   }
 
   /** `smooth`: shared points merged first, so the normals are averaged across faces (no facets). */
