@@ -62,6 +62,8 @@ magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 396x226+0+560 +repage
 seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
 # A wall face: codex imagegen after mock-up 1's layered rock (crop 300x200+1090+90), as bright as the crop it replaced.
 magick "$VIO/biome-violet-6-falaise-codex.png" -evaluate multiply 1.37 -resize 1024x1024! -quality 88 "$OUT/violet-falaise.jpg" # already seamless
+# The ramps' paving: codex imagegen after mock-up 1's cobbled ramp (crop 220x170+700+500), seen from above, already seamless.
+magick "$VIO/biome-violet-8-rampe-codex.png" -resize 1024x1024! -quality 88 "$OUT/violet-rampe.jpg"
 # The boulders' stone: codex imagegen after mock-up 1's boulders (crop 360x240+760+280), flat-lit, already seamless.
 magick "$VIO/biome-violet-7-roche-codex.png" -resize 1024x1024! -quality 88 "$OUT/violet-roche.jpg"
 normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)

@@ -1,15 +1,17 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, ExtrudeGeometry, Group, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Shape, Vector3,
+  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Shape, type Texture, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvas2d } from './canvas';
+import { picture } from './textures';
 
 /**
  * The violet gardens' scenery (Biome.decorAdd on `violet`, mock-up 4 validated 19/12), drawn here rather than in
  * doodads.glb, the foliage as painted alpha cards like the Yggdrasill's (leaves.ts): `planter`, a hexagonal stone
  * planter full of glowing violet-white shrubs; `planterlong`, a long one; `glowtree`, a small tree with a dark trunk and
- * a wide crown of glowing leaves. Each lays a soft violet glow on the ground round it. Every part's material is marked
+ * a wide crown of glowing leaves. Each lays a soft violet glow on the ground round it, and stands on an island of
+ * the ground's own paving (GARDEN_PAVING, drawn by mixedground.ts). Every part's material is marked
  * `garden`, so decor.ts neither tints nor weathers it. Render only.
  */
 
@@ -182,19 +184,19 @@ function hexShape(r: number, long: number, inset = 0): Shape {
   return s;
 }
 
-interface Materials { stone: MeshStandardMaterial; paving: MeshStandardMaterial; soil: MeshStandardMaterial; bark: MeshStandardMaterial; leaves: MeshLambertMaterial; glow: MeshBasicMaterial }
+interface Materials { stone: MeshStandardMaterial; soil: MeshStandardMaterial; bark: MeshStandardMaterial; leaves: MeshLambertMaterial; glow: MeshBasicMaterial }
 let made: Materials | undefined;
 function materials(): Materials {
   if (made) return made;
   const atlas = leafAtlas();
   made = {
-    stone: new MeshStandardMaterial({ color: 0xb0aeb6, roughness: 0.9 }),
-    paving: new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    // The boulders' stone (decor.ts), lifted: the planters are paler.
+    stone: new MeshStandardMaterial({ map: stonePicture(), color: new Color(1.7, 1.7, 1.78), roughness: 0.9 }),
     soil: new MeshStandardMaterial({ color: 0x241f2a, roughness: 1 }),
     bark: new MeshStandardMaterial({ color: 0x8a7c88, roughness: 0.95 }),
     // Lit from within: the painted colour is the glow as well, so the shaded side stays violet, not grey.
     leaves: new MeshLambertMaterial({ map: atlas, emissiveMap: atlas, emissive: new Color(0xffffff), emissiveIntensity: 0.28, alphaTest: 0.4, side: DoubleSide }),
-    glow: new MeshBasicMaterial({ map: glowTexture(), color: 0x8a4cff, transparent: true, opacity: 0.35, blending: AdditiveBlending, depthWrite: false }),
+    glow: new MeshBasicMaterial({ map: glowTexture(), color: 0x8a4cff, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false }),
   };
   made.glow.userData.noShadow = true; // decor.ts: a light on the ground casts no shadow
   return made;
@@ -208,38 +210,20 @@ function glow(g: Group, w: number, d: number): void {
   g.add(new Mesh(halo, materials().glow));
 }
 
-/**
- * The island of old paving the garden stands on (mock-up 1): small hexagonal slabs of dark stone round it, `r` out,
- * fewer towards the edge, the sand showing in the joints; each slab a little lighter or darker.
- */
-function paving(g: Group, r: number): void {
-  const slabs: BufferGeometry[] = [];
-  const size = 0.19; // a slab's radius, about the ground's own paving (mixedground.ts)
-  const [dx, dz] = [size * 1.5, size * Math.sqrt(3)];
-  for (let i = -11; i <= 11; i++)
-    for (let j = -11; j <= 11; j++) {
-      const x = i * dx, z = j * dz + (i & 1 ? dz / 2 : 0);
-      const d = Math.hypot(x, z) / r;
-      if (d > 1 || rnd() < Math.max(0, d - 0.55) * 2) continue;
-      const hex = new ExtrudeGeometry(hexShape(size, 0, 0.02), { depth: 0.05, bevelEnabled: false });
-      hex.rotateX(-Math.PI / 2);
-      hex.translate(x, -0.01, z);
-      const v = 0.14 + rnd() * 0.06; // linear: the grey of the mock-ups' paving
-      const n = hex.getAttribute('position').count;
-      hex.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).map((_, k) => v * (k % 3 === 2 ? 1.06 : 1)), 3));
-      slabs.push(hex.toNonIndexed());
-    }
-  if (slabs.length) g.add(new Mesh(mergeGeometries(slabs), materials().paving));
+function stonePicture(): Texture {
+  const t = picture('violet-roche', true);
+  t.repeat.set(1.6, 1.6); // ExtrudeGeometry's uv run in world units
+  return t;
 }
 
 /** The planter's stone rim (a hollow hexagonal wall) and its soil. */
 function planter(g: Group, r: number, long: number, h: number): void {
   const m = materials();
   const wall = hexShape(r, long);
-  wall.holes.push(hexShape(r, long, 0.1));
-  const rim = new ExtrudeGeometry(wall, { depth: h, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 1 });
+  wall.holes.push(hexShape(r, long, 0.055));
+  const rim = new ExtrudeGeometry(wall, { depth: h, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 2 });
   rim.rotateX(-Math.PI / 2);
-  const soil = new ExtrudeGeometry(hexShape(r, long, 0.09), { depth: h * 0.8, bevelEnabled: false });
+  const soil = new ExtrudeGeometry(hexShape(r, long, 0.05), { depth: h * 0.8, bevelEnabled: false });
   soil.rotateX(-Math.PI / 2);
   g.add(new Mesh(rim, m.stone), new Mesh(soil, m.soil));
   glow(g, (r + long) * 3.4, r * 3.4);
@@ -248,7 +232,7 @@ function planter(g: Group, r: number, long: number, h: number): void {
 /** A mound of leaf cards filling a planter, rising above its rim. */
 function bush(parts: BufferGeometry[], r: number, long: number, y: number, n: number): void {
   for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (r - 0.14);
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (r - 0.1);
     const x = Math.cos(a) * d + (rnd() * 2 - 1) * long;
     const z = Math.sin(a) * d;
     cards(parts, new Vector3(x, y + 0.14 + (1 - d / r) * 0.16 + rnd() * 0.06, z), 0.22 + rnd() * 0.06, SHRUB);
@@ -284,6 +268,9 @@ function tree(parts: BufferGeometry[], wood: BufferGeometry[]): void {
 /** The pieces gardenPiece draws. */
 export const GARDEN = ['planter', 'planterlong', 'glowtree'];
 
+/** How far round each piece its island of paving reaches, in tiles (mixedground.ts gardenPaving). */
+export const GARDEN_PAVING: Record<string, number> = { planter: 1.25, planterlong: 1.7, glowtree: 1.1 };
+
 /** The piece `type`, or null for any other name. */
 export function gardenPiece(type: string): Group | null {
   if (!GARDEN.includes(type)) return null;
@@ -293,15 +280,12 @@ export function gardenPiece(type: string): Group | null {
   const leaves: BufferGeometry[] = [];
   const wood: BufferGeometry[] = [];
   if (type === 'planter') {
-    paving(g, 1.25);
-    planter(g, 0.55, 0, 0.28);
-    bush(leaves, 0.55, 0, 0.22, 16);
+    planter(g, 0.42, 0, 0.2);
+    bush(leaves, 0.42, 0, 0.16, 13);
   } else if (type === 'planterlong') {
-    paving(g, 1.8);
-    planter(g, 0.5, 0.8, 0.28);
-    bush(leaves, 0.5, 0.8, 0.22, 30);
+    planter(g, 0.38, 0.6, 0.2);
+    bush(leaves, 0.38, 0.6, 0.16, 22);
   } else {
-    paving(g, 1.1);
     tree(leaves, wood);
     glow(g, 2.6, 2.6);
   }

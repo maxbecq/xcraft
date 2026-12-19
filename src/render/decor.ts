@@ -6,7 +6,8 @@ import { picture } from './textures';
 import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
-import { GARDEN, gardenPiece } from './garden';
+import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
+import { gardenPaving } from './mixedground';
 import { currentBiome, outskirtHeight } from '../terrain';
 import type { World } from '../sim/world';
 
@@ -270,6 +271,11 @@ export class Decor {
     gltf.scene.updateMatrixWorld(true);
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
+    // The violet gardens: the ground paved round each planter and tree (mixedground.ts).
+    if (currentBiome().mixed) {
+      const spots = this.placed.filter((p) => GARDEN_PAVING[p.type]).map((p) => ({ x: p.matrix.elements[12], z: p.matrix.elements[14], r: GARDEN_PAVING[p.type] }));
+      gardenPaving(spots, this.map.width, this.map.height);
+    }
     for (const [type, list] of byType) {
       if (type.startsWith('crystal_palm') || type.startsWith('fern_tree')) {
         if (this.city || this.greyStones || this.skip.includes('dead_tree')) continue;

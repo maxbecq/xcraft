@@ -1,4 +1,4 @@
-import type { MeshStandardMaterial, Texture } from 'three';
+import { DataTexture, LinearFilter, type MeshStandardMaterial, RedFormat, type Texture, Vector2 } from 'three';
 import { picture } from './textures';
 
 /**
@@ -6,19 +6,21 @@ import { picture } from './textures';
  * textures.sh): the sand is the planet's ground picture (violet-sol); here the paving, gravel and moss mixed into it,
  * and the cliffs' rock. Loaded once.
  */
-let pics: Record<'pave' | 'rubble' | 'gravel' | 'moss' | 'cliff', Texture> | undefined;
+let pics: Record<'pave' | 'rubble' | 'gravel' | 'moss' | 'ramp' | 'cliff', Texture> | undefined;
 export function violetPictures(): NonNullable<typeof pics> {
   return (pics ??= {
     pave: picture('violet-pavage', true),
     rubble: picture('violet-rocaille', true),
     gravel: picture('violet-gravier', true),
     moss: picture('violet-mousse', true),
+    ramp: picture('violet-rampe', true),
     cliff: picture('violet-falaise', true),
   });
 }
 
 /** World tiles one repeat of each picture covers (across, deep): the mock-ups' own scale, about 54 px a tile. */
-const SAND = 'vec2(9.3, -4.85)'; // deep axis flipped: the pictures' rows run down the screen
+const SAND = 'vec2(9.3, -4.85)';
+const RAMP = 'vec2(2.8, -2.8)'; // drawn from above (codex imagegen), not foreshortened as the mock-ups' crops // deep axis flipped: the pictures' rows run down the screen
 const PAVE = 'vec2(3.5, -2.97)';
 const GRAVEL = 'vec2(2.5)';
 const RUBBLE = 'vec2(5.2, -5.5)';
@@ -42,7 +44,7 @@ const BLEND = `float heightBlend(float m, vec3 under, vec3 over) {
  * the basse level, as untile's).
  */
 export function mixedGround(m: MeshStandardMaterial): void {
-  const { pave, rubble, gravel, moss } = violetPictures();
+  const { pave, rubble, gravel, moss, ramp } = violetPictures();
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `mixed${key()}`;
@@ -54,9 +56,12 @@ export function mixedGround(m: MeshStandardMaterial): void {
     shader.uniforms.gravelMap = { value: gravel };
     shader.uniforms.rubbleMap = { value: rubble };
     shader.uniforms.mossMap = { value: moss };
+    shader.uniforms.rampMap = { value: ramp };
+    shader.uniforms.gardenMap = gardenMap;
+    shader.uniforms.gardenSize = gardenSize;
     // One sample of the sand, not untile's two crossed ones (which blur its ripples).
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D paveMap;\nuniform sampler2D gravelMap;\nuniform sampler2D rubbleMap;\nuniform sampler2D mossMap;\n${BLEND}\n// Pictures cut square to the mock-up screens, turned by the camera yaw.\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D paveMap;\nuniform sampler2D gravelMap;\nuniform sampler2D rubbleMap;\nuniform sampler2D mossMap;\nuniform sampler2D rampMap;\nuniform sampler2D gardenMap;\nuniform vec2 gardenSize;\n${BLEND}\n// Pictures cut square to the mock-up screens, turned by the camera yaw.\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);`)
       .replace(/vec4 texelColor = mix\(texture2D\(map, vMapUv\), texture2D\(map, uv2\), [0-9.]+\);/, `vec4 texelColor = texture2D(map, gRot * vGround / ${SAND});`)
       // No bedrock slabs, outlines nor dark grit of untile's: the mock-ups' sand alone.
       .replace('float slab = smoothstep(0.6, 0.62, n);', 'float slab = 0.0;')
@@ -85,6 +90,8 @@ export function mixedGround(m: MeshStandardMaterial): void {
         // fade broken up by noise and the pictures' relief, never on the ramp's straight edge. A blue marker on the
         // corners a ramp touches (terrain.ts); the rest of the colour is a plain grey.
         float bare = 1.0 - clamp((vColor.b - vColor.g) / 0.2 + (gNoise(gp * 0.9) - 0.5) * 0.8, 0.0, 1.0);
+        // Round the gardens' planters and trees, their island of paving, its edge broken up as any patch's.
+        zp = max(zp, smoothstep(0.4, 0.6, texture2D(gardenMap, gp / gardenSize).r + (gNoise(gp * 0.9 + 3.7) - 0.5) * 0.8 + (gNoise(gp * 2.6 + 1.9) - 0.5) * 0.4));
         zp *= bare;
         zr *= bare;
         zg *= bare;
@@ -93,6 +100,11 @@ export function mixedGround(m: MeshStandardMaterial): void {
         diffuseColor.rgb = mix(diffuseColor.rgb, rubble, heightBlend(zr, diffuseColor.rgb, rubble));
         diffuseColor.rgb = mix(diffuseColor.rgb, pave, heightBlend(zp, diffuseColor.rgb, pave));
         diffuseColor.rgb = mix(diffuseColor.rgb, moss, heightBlend(zm, diffuseColor.rgb, moss));
+        // The ramps paved, as on mock-up 1, so they read: inside the marker, the edge broken up by noise and the
+        // stones' own relief (the ramp's sides are jagged walls, terrain.ts edgeJag).
+        vec3 rampStone = texture2D(rampMap, gr / ${RAMP}).rgb;
+        float zq = smoothstep(0.6, 0.8, (vColor.b - vColor.g) / 0.11 + (gNoise(gp * 1.1 + 5.3) - 0.5) * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rampStone, heightBlend(zq, diffuseColor.rgb, rampStone));
         diffuseColor.rgb *= vColor.ggg;
       }`,
       )
@@ -100,6 +112,30 @@ export function mixedGround(m: MeshStandardMaterial): void {
       // slope or a wall's foot meets the level ground.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), clamp((vColor.b - vColor.g) / 0.1, 0.0, 1.0)));');
   };
+}
+
+/** The islands of paving the gardens' planters and trees stand on (garden.ts), as a map-wide mask the ground reads. */
+const gardenMap = { value: new DataTexture(new Uint8Array(1), 1, 1, RedFormat) };
+const gardenSize = { value: new Vector2(1, 1) };
+gardenMap.value.needsUpdate = true;
+
+/** Lays the gardens' islands: a disc `r` tiles round each spot, two texels a tile, soft at its edge. */
+export function gardenPaving(spots: { x: number; z: number; r: number }[], w: number, h: number): void {
+  const k = 2;
+  const data = new Uint8Array(w * k * h * k);
+  for (const { x, z, r } of spots)
+    for (let j = Math.max(0, Math.floor((z - r) * k)); j < Math.min(h * k, Math.ceil((z + r) * k)); j++)
+      for (let i = Math.max(0, Math.floor((x - r) * k)); i < Math.min(w * k, Math.ceil((x + r) * k)); i++) {
+        const d = Math.hypot((i + 0.5) / k - x, (j + 0.5) / k - z) / r;
+        const o = j * w * k + i;
+        data[o] = Math.max(data[o], Math.round(Math.min(1, Math.max(0, (1 - d) * 2.5)) * 255));
+      }
+  const t = new DataTexture(data, w * k, h * k, RedFormat);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  gardenMap.value.dispose();
+  gardenMap.value = t;
+  gardenSize.value.set(w, h);
 }
 
 /**
