@@ -3,24 +3,29 @@ import { owned } from './models';
 
 /**
  * One tree morphing into another (backlog 254, the Yggdrasill protecteur become Yggdrasill furieux; the user 19/12, on
- * the trees bent round their axis: « Est-ce possible de faire un vrai morphing de l'un à l'autre? », then « Oui,
- * lance-le »). The two trees' meshes differ, so each point of one is given its place on the other: every vertex of a
- * tree's wood the nearest point of the other's wood, every leaf clump the clump of the other's crown at the same place
- * in it (both crowns set in their own box first, so the Furieux's leaning crown answers the Protecteur's three tiers).
- * Those places are kept as a displacement on its own copy of each geometry (aMorph), smoothed along the mesh so no fold
- * opens where neighbours go to far apart places. Both trees then stand the whole time and move together: the
- * Protecteur from its own shape onto the Furieux's, the Furieux from the Protecteur's shape onto its own. Where they
- * coincide one colour passes into the other through a fine screen grain, each pixel drawn by one tree or the other.
- * The Protecteur's rune stones fade out. Materials and geometries are its own copies, given back at the end.
- * Computed in the game when the morph starts (about 0.6 s on the two Yggdrasills; shortcut: not cached nor spread over
- * frames, do it if the hitch shows in play), not in Blender: the leaf cards are built in the game (leaves.ts), so a
- * model's morph targets would not survive them.
+ * the two trees moving together: « Ce n'est pas un morphing mais un fondu enchaîné. Ou alors procéder en trois temps :
+ * les feuillages disparaissent. Le tronc de l'arbre se transforme en furieux sans feuillage, ses feuillages
+ * apparaissent. Allumer les yeux progressivement »). In three times: the Protecteur's foliage goes, leaf by leaf, as the
+ * Branche's validated foliage comes in (grow.ts), and its rune stones fade out; then its bare trunk turns into the
+ * Furieux's: the Furieux's wood stands in its place, every vertex first on the nearest point of the Protecteur's wood
+ * (both woods set in their own box, so its crown's boughs go to the Protecteur's top) and in its ivory, and moves to
+ * its own place and its own colour; the two woods are only ever both shown, a moment, while they coincide; then the
+ * Furieux's foliage comes in leaf by leaf, and its eyes light up. The ways are kept as a displacement on its own copy
+ * of each geometry (aMorph), smoothed along the mesh so no fold opens where neighbours go to far apart places.
+ * Materials and geometries are its own copies, given back at the end. Computed in the game when the morph starts
+ * (a few tenths of a second; shortcut: not cached nor spread over frames, do it if the hitch shows in play), not in
+ * Blender: the leaf cards are built in the game (leaves.ts), so a model's morph targets would not survive them.
  */
 
 type U = { value: number };
 export interface Side {
   /** How far it has moved to its other place (0 its own shape). */
   w: U;
+  /** Its share of its leaves shown, and how far its wood is tinted to the other's colour. */
+  leaf: U;
+  tint: U;
+  /** Its eyes' materials and their light, lit up as it ends. */
+  eyes: [Material & { emissiveIntensity?: number; opacity: number }, number][];
   saved: [Mesh, Material | Material[], BufferGeometry, boolean, boolean, boolean][];
   stones: [Material, number][];
   glows: Object3D[];
@@ -28,7 +33,7 @@ export interface Side {
 export interface Reshape {
   old: Side;
   neu: Side;
-  /** The Furieux's share of the pixels where the two trees coincide. */
+  /** The Furieux's share of the pixels while the two woods coincide. */
   vis: U;
 }
 
@@ -52,6 +57,9 @@ interface Tree {
   glows: Object3D[];
 }
 
+/** Leaves: the cards (leaves.ts), and what the Furieux's own foliage mesh keeps of its leaves once its clumps are taken. */
+const isLeaf = (mesh: Mesh) => mesh.name === 'fx_leaves' || ([] as Material[]).concat(mesh.material).some((m) => m.name === 'ent_feuilles');
+
 function tree(body: Object3D, root: Object3D): Tree {
   root.updateMatrixWorld(true);
   body.updateWorldMatrix(true, true);
@@ -68,7 +76,7 @@ function tree(body: Object3D, root: Object3D): Tree {
     const pos = mesh.geometry.getAttribute('position');
     const pts = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) v.fromBufferAttribute(pos, i).applyMatrix4(toRoot).toArray(pts, i * 3);
-    (mesh.name === 'fx_leaves' ? t.leaf : t.wood).push({ mesh, toRoot, back: new Matrix3().setFromMatrix4(toRoot.clone().invert()), pts });
+    (isLeaf(mesh) ? t.leaf : t.wood).push({ mesh, toRoot, back: new Matrix3().setFromMatrix4(toRoot.clone().invert()), pts });
   });
   return t;
 }
@@ -151,8 +159,11 @@ function surface(parts: Part[], n: number): Float32Array {
   const a = new Vector3(), b = new Vector3(), c = new Vector3();
   const tri: [Part, number, number, number, number][] = [];
   for (const p of parts) {
-    for (let i = 0; i < p.pts.length; i++) out.push(p.pts[i]);
     const t = triangles(p);
+    // only the vertices its triangles use: the Protecteur's crown, taken into leaf cards (leaves.ts), left its own behind
+    const used = new Uint8Array(p.pts.length / 3);
+    for (let i = 0; i < t.length; i++) used[t[i]] = 1;
+    for (let i = 0; i < used.length; i++) if (used[i]) out.push(p.pts[i * 3], p.pts[i * 3 + 1], p.pts[i * 3 + 2]);
     for (let i = 0; i + 2 < t.length; i += 3) {
       a.fromArray(p.pts, t[i] * 3), b.fromArray(p.pts, t[i + 1] * 3), c.fromArray(p.pts, t[i + 2] * 3);
       const s = b.sub(a).cross(c.sub(a)).length() / 2;
@@ -240,74 +251,38 @@ function woodWays(mine: Part[], other: Part[], smooth: number): Float32Array[] {
   });
 }
 
-const keyOf = (v: Vector3) => `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`;
+/** The Protecteur's ivory, which the Furieux's wood starts in. */
+const IVORY = '0.93, 0.9, 0.82';
 
-/** Each leaf card's way: its clump's middle to the middle of the other crown's clump at the same place in its box. */
-function leafWays(mine: Part[], other: Part[]): Float32Array[] {
-  const v = new Vector3(), q = new Vector3();
-  const centres = (ps: Part[]) => {
-    const all = new Map<string, Vector3>();
-    for (const p of ps) {
-      const c = p.mesh.geometry.getAttribute('aCentre');
-      if (c) for (let i = 0; i < c.count; i++) v.fromBufferAttribute(c, i).applyMatrix4(p.toRoot), all.set(keyOf(v), v.clone());
-    }
-    return [...all.values()];
-  };
-  const box = (cs: Vector3[]) => {
-    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const c of cs) lo.min(c), hi.max(c);
-    return [lo, hi.sub(lo).max(new Vector3(1e-3, 1e-3, 1e-3))] as const;
-  };
-  const theirs = centres(other);
-  const ours = centres(mine);
-  if (!theirs.length || !ours.length) return mine.map((p) => new Float32Array(p.pts.length));
-  const [olo, osz] = box(theirs);
-  const [mlo, msz] = box(ours);
-  const norm = theirs.map((c) => c.clone().sub(olo).divide(osz));
-  return mine.map((p) => {
-    const c = p.mesh.geometry.getAttribute('aCentre');
-    const d = new Float32Array(p.pts.length);
-    if (!c) return d;
-    const memo = new Map<string, Vector3>();
-    for (let i = 0; i < c.count; i++) {
-      v.fromBufferAttribute(c, i).applyMatrix4(p.toRoot);
-      const k = keyOf(v);
-      let to = memo.get(k);
-      if (!to) {
-        q.copy(v).sub(mlo).divide(msz);
-        let best = 0, bd = Infinity;
-        norm.forEach((n, j) => {
-          const dd = n.distanceToSquared(q);
-          if (dd < bd) (bd = dd), (best = j);
-        });
-        memo.set(k, (to = theirs[best].clone().sub(v)));
-      }
-      to.toArray(d, i * 3);
-    }
-    return d;
-  });
-}
-
-function morphed(m: Material, s: Side, vis: U, old: boolean): Material {
+function morphed(m: Material, s: Side, vis: U, old: boolean, leaf: boolean): Material {
   const c = owned(m.clone());
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
     prev(sh, r);
-    Object.assign(sh.uniforms, { uRmW: s.w, uRmVis: vis });
-    sh.vertexShader = `attribute vec3 aMorph;\nuniform float uRmW;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += aMorph * uRmW;');
-    // one tree or the other at each pixel, the Furieux on a growing share of them
-    sh.fragmentShader = `uniform float uRmVis;\n${sh.fragmentShader}`.replace(
-      'void main() {',
-      `void main() {\n  float rmH = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (rmH ${old ? '<' : '>='} uRmVis) discard;`,
-    );
+    Object.assign(sh.uniforms, { uRmW: s.w, uRmVis: vis, uRmLeaf: s.leaf, uRmTint: s.tint });
+    sh.vertexShader = `attribute vec3 aMorph;\nuniform float uRmW;\nvarying vec3 vRmL;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRmL = position;\n  transformed += aMorph * uRmW;');
+    sh.fragmentShader = `uniform float uRmVis;\nuniform float uRmLeaf;\nuniform float uRmTint;\nvarying vec3 vRmL;\n${sh.fragmentShader}`
+      .replace(
+        'void main() {',
+        leaf
+          ? // its leaves coming and going grain by grain, as the Branche's become the Protecteur's (grow.ts)
+            `void main() {\n  if (fract(sin(dot(floor(vRmL * 40.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) >= uRmLeaf) discard;`
+          : // one wood or the other at each pixel, while they coincide
+            `void main() {\n  float rmH = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (rmH ${old ? '<' : '>='} uRmVis) discard;`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(${IVORY}) * dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)) * 1.25, uRmTint);`,
+      );
   };
-  c.customProgramCacheKey = () => `${key()}-morph-${old ? 'o' : 'n'}`;
+  c.customProgramCacheKey = () => `${key()}-morph-${old ? 'o' : 'n'}${leaf ? 'l' : ''}`;
   return c;
 }
 
 function side(t: Tree, ways: [Part, Float32Array][], vis: U, old: boolean): Side {
-  const s: Side = { w: { value: 0 }, saved: [], stones: [], glows: t.glows };
+  const s: Side = { w: { value: 0 }, leaf: { value: 1 }, tint: { value: 0 }, eyes: [], saved: [], stones: [], glows: [] };
   const v = new Vector3();
   for (const [p, d] of ways) {
     const mesh = p.mesh;
@@ -322,7 +297,22 @@ function side(t: Tree, ways: [Part, Float32Array][], vis: U, old: boolean): Side
     mesh.geometry = g;
     mesh.frustumCulled = false; // moved off its own bounds
     mesh.userData.noAo = true; // the ambient-occlusion pass would draw it unmoved
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => morphed(m, s, vis, old)) : morphed(mesh.material, s, vis, old);
+    const leaf = isLeaf(mesh);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => morphed(m, s, vis, old, leaf)) : morphed(mesh.material, s, vis, old, leaf);
+    const eye = ([] as Material[]).concat(mesh.material).find((m) => m.name === 'ent_yeux') as Side['eyes'][number][0] | undefined;
+    if (eye) s.eyes.push([eye, eye.emissiveIntensity ?? 1]);
+  }
+  // its glows: the Furieux's eyes' (models.ts furieuxEyes) on their own copies, lit up; the others shown or not
+  for (const o of t.glows) {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || !o.parent || o.parent.name !== 'fx_yeux') {
+      s.glows.push(o);
+      continue;
+    }
+    s.saved.push([mesh, mesh.material, mesh.geometry, mesh.castShadow, !!mesh.userData.noAo, mesh.frustumCulled]);
+    const one = owned((Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone());
+    s.eyes.push([one, one.opacity]);
+    mesh.material = one;
   }
   // the rune stones, unmoved: faded out (the user, 19/12: « par opacité »)
   for (const mesh of t.stones) {
@@ -336,15 +326,17 @@ function side(t: Tree, ways: [Part, Float32Array][], vis: U, old: boolean): Side
 }
 
 /** How many times each wood vertex's way is averaged with its neighbours'. */
-const SMOOTH = 12;
+const SMOOTH = 16;
 
 /** Starts it: `old` the tree standing, `neu` the one it becomes, both in `root` at its foot. */
 export function reshapeStart(old: Object3D, neu: Object3D, root: Object3D): Reshape {
   const o = tree(old, root), n = tree(neu, root);
   const vis = { value: 0 };
   const zip = (ps: Part[], ds: Float32Array[]) => ps.map((p, i) => [p, ds[i]] as [Part, Float32Array]);
-  const ow = [...zip(o.wood, woodWays(o.wood, n.wood, SMOOTH)), ...zip(o.leaf, leafWays(o.leaf, n.leaf))];
-  const nw = [...zip(n.wood, woodWays(n.wood, o.wood, SMOOTH)), ...zip(n.leaf, leafWays(n.leaf, o.leaf))];
+  const still = (ps: Part[]) => ps.map((p) => [p, new Float32Array(p.pts.length)] as [Part, Float32Array]);
+  // only the Furieux's wood moves; the Protecteur's stays as it is, and the leaves come and go where they are
+  const ow = [...still(o.wood), ...still(o.leaf)];
+  const nw = [...zip(n.wood, woodWays(n.wood, o.wood, SMOOTH)), ...still(n.leaf)];
   return { old: side(o, ow, vis, true), neu: side(n, nw, vis, false), vis };
 }
 
@@ -353,18 +345,29 @@ const S = (x: number, a: number, b: number) => {
   return t * t * t * (t * (t * 6 - 15) + 10);
 };
 
-/** One frame at progress k (0..1): both trees move together from the Protecteur's shape to the Furieux's. */
+/** One frame at progress k (0..1), in three times: its foliage goes; its trunk turns into the Furieux's; the Furieux's foliage comes, its eyes lit. */
 export function reshapeStep(r: Reshape, k: number): void {
-  const m = k; // at the morph's own even pace
-  r.old.w.value = m;
-  r.neu.w.value = 1 - m;
-  r.vis.value = MathUtils.smoothstep(k, 0.35, 0.65); // the grain kept short
-  for (const [mat, opacity] of r.old.stones) mat.opacity = opacity * (1 - S(k, 0.1, 0.6));
-  const swap = k >= 0.5;
-  for (const [mesh, , , shadow] of r.old.saved) mesh.castShadow = !swap && shadow;
-  for (const [mesh, , , shadow] of r.neu.saved) mesh.castShadow = swap && shadow;
-  for (const g of r.old.glows) g.visible = k < 0.45;
-  for (const g of r.neu.glows) g.visible = k > 0.85;
+  const o = r.old, n = r.neu;
+  o.leaf.value = 1 - MathUtils.smoothstep(k, 0.02, 0.28);
+  for (const [mat, opacity] of o.stones) mat.opacity = opacity * (1 - S(k, 0.05, 0.28));
+  // the Furieux's wood stood in the Protecteur's, in its shape and colour, the two shown together only a moment
+  r.vis.value = MathUtils.smoothstep(k, 0.27, 0.33);
+  const t = MathUtils.clamp((k - 0.32) / 0.43, 0, 1);
+  n.w.value = 1 - MathUtils.smoothstep(t, 0, 1);
+  n.tint.value = 1 - MathUtils.smoothstep(t, 0.1, 0.9);
+  n.leaf.value = MathUtils.smoothstep(k, 0.72, 0.97);
+  for (const [mat, light] of n.eyes) {
+    const on = S(k, 0.8, 1);
+    if (mat.emissiveIntensity !== undefined && (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial !== true) mat.emissiveIntensity = light * on;
+    else mat.opacity = light * on;
+  }
+  const swap = k >= 0.3;
+  for (const [mesh, , , shadow] of o.saved) mesh.castShadow = !swap && shadow;
+  for (const [mesh, , , shadow] of n.saved) mesh.castShadow = swap && shadow;
+  for (const [mesh] of o.saved) mesh.visible = k < 0.34;
+  for (const [mesh] of n.saved) mesh.visible = k > 0.26;
+  for (const g of o.glows) g.visible = k < 0.25;
+  for (const g of n.glows) g.visible = k > 0.85;
 }
 
 /** Ends it: the shared materials and geometries back, the copies freed. */
@@ -384,6 +387,7 @@ export function reshapeEnd(r: Reshape): void {
       mesh.castShadow = shadow;
       mesh.userData.noAo = noAo;
       mesh.frustumCulled = culled;
+      mesh.visible = true;
     }
     for (const o of s.glows) o.visible = true;
   }
