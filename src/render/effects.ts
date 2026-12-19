@@ -312,6 +312,9 @@ const INFUSED = 2;
  * a gold flash at her hand, thin gold shafts falling on the one healed, a gold sign over its head; unset, the green cross. */
 export const HOLY_KEY = 'xcraft.essai.pretresse';
 const holyTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(HOLY_KEY) === 'rais';
+/** 'cleanse': a trial look for the Prêtresse's Dissipation after LoL's Cleanse (Effects.cleanse); unset, its whirl. */
+export const CLEANSE_KEY = 'xcraft.essai.dissipation';
+const cleanseTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(CLEANSE_KEY) === 'cleanse';
 
 /** 'actuel': the Rayon de mort's former violet bolt, to compare (Effects.deathRay); unset, the reference's ribbon. */
 export const RAY_KEY = 'xcraft.essai.rayon';
@@ -2052,6 +2055,10 @@ export class Effects {
         break;
       }
       case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells), as her sparks get there
+        if (cleanseTrial()) {
+          this.later.push({ t: 0.3, fn: () => this.cleanse(p) });
+          break;
+        }
         this.later.push({ t: 0.3, fn: () => this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 }) });
         break;
       case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
@@ -4141,6 +4148,24 @@ export class Effects {
       this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
       if (id !== undefined) this.infused.set(id, INFUSED);
     } });
+  }
+
+  /** Dissipation, its trial look after LoL's Cleanse (the user 19/12: « Pour dissipation : tente quelque chose inspiré
+   * de cleanse de lol »): a brief white-blue flash on the one cleansed, ribbons of light winding up round it, and
+   * fragments of what it is rid of (pink, violet, gold, green) bursting out and falling away. */
+  private cleanse(p: Vector3): void {
+    const mid = p.clone().setY(p.y + 0.9);
+    this.spawn(this.tex.glow, 0xe8f4ff, mid, new Vector3(), 0.25, 0.6, 2.8, 0.9, 0, true);
+    this.deathBeams.shell(mid, 2.0, 0.4);
+    this.deathBeams.ribbon(p.clone().setY(p.y + 0.05), 0.85, 1.9, 1.4);
+    const bits = [0xff6ad5, 0x9b6bff, 0xffd45a, 0x7dff9a, 0xffffff];
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * 6.2832 + Math.random() * 0.4;
+      const out = new Vector3(Math.cos(a), 0.2 + Math.random() * 0.5, Math.sin(a)).multiplyScalar(1.1 + Math.random() * 0.9);
+      const at = mid.clone().add(rnd(0.25));
+      this.streaks.spawn(bits[i % bits.length], at, at.clone().add(out), 0.3 + Math.random() * 0.15, 0.15, 0.22, 0.05, 0.9, 0.1 + Math.random() * 0.1);
+    }
+    for (const c of bits) this.grains(mid, c, 7, 2.4, 1.6, 0.06, 0.4, 0.9);
   }
 
   /** The Prêtresse's heal, its trial look: a few gold sparks at her hand, then short soft gold rays falling on `e` round a warm halo. */

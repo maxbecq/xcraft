@@ -1,4 +1,4 @@
-import { AdditiveBlending, DoubleSide, MathUtils, Mesh, NormalBlending, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { AdditiveBlending, CylinderGeometry, DoubleSide, MathUtils, Mesh, NormalBlending, PlaneGeometry, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 
 /**
  * Hadès's Rayon de mort after the user's reference (19/12, xcraft-revues/effets/sorts/rayon-mort-1912/: « remplacer
@@ -125,6 +125,36 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+/** Ribbons of light winding up round one cleansed (the Prêtresse's Dissipation, after LoL's Cleanse): three bands on an
+ * open cylinder narrowing as they climb, their round and width alive, risen to `uFront` and fading behind it. */
+const RIBBON_VERT = /* glsl */ `uniform float uT; uniform float uR; uniform float uH; uniform float uSeed;
+varying vec2 vUv;
+void main() {
+  float a = uv.x * 6.2832;
+  float y = uv.y;
+  float r = uR * mix(1.0, 0.7, y) * (1.0 + 0.18 * sin(y * 7.0 + uT * 5.0 + a * 2.0 + uSeed) + 0.08 * sin(y * 17.0 - uT * 9.0 + a));
+  vec3 p = vec3(cos(a) * r, y * uH, sin(a) * r);
+  vUv = vec2(uv.x, y);
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0);
+}`;
+const RIBBON_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uSeed;
+varying vec2 vUv;
+${NOISE}
+void main() {
+  float y = vUv.y;
+  if (y > uFront) discard;
+  float d = fract(vUv.x * 3.0 - y * 1.7 + uT * 0.9);
+  float w = 0.16 + 0.12 * dN(vec2(vUv.x * 6.0 + uSeed, y * 5.0 - uT * 4.0));
+  float band = smoothstep(0.0, w * 0.5, d) * smoothstep(w, w * 0.4, d);
+  float edge = exp(-pow((d - w * 0.5) / (w * 0.25), 2.0));
+  float trail = smoothstep(uFront - 0.75, uFront - 0.05, y) * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.75, y);
+  float back = gl_FrontFacing ? 1.0 : 0.45;
+  vec3 c = (vec3(0.1, 0.42, 1.0) * band * 0.9 + vec3(0.6, 0.85, 1.0) * edge * band * 0.55) * trail * back * uK;
+  if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+const RIBBON = new CylinderGeometry(1, 1, 1, 64, 24, true);
+
 /** The bluish shell where it strikes: a sphere lit at its rim only. */
 const SHELL_VERT = /* glsl */ `varying float vRim; void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
@@ -219,6 +249,8 @@ type Mark = { mesh: Mesh; age: number; life: number; size: number };
 
 type Shaft = { mesh: Mesh; age: number; life: number };
 
+type Ribbon = { mesh: Mesh; age: number; life: number };
+
 const QUAD = new PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
 const SHELL = new SphereGeometry(1, 32, 16);
 
@@ -227,6 +259,7 @@ export class DeathBeams {
   private readonly marks: Mark[] = [];
   private readonly comets: Comet[] = [];
   private readonly shafts: Shaft[] = [];
+  private readonly ribbons: Ribbon[] = [];
 
   constructor(private readonly ground: Scene) {}
 
@@ -271,6 +304,18 @@ export class DeathBeams {
     m.userData.noPick = true;
     this.ground.add(m);
     this.shafts.push({ mesh: m, age: 0, life });
+  }
+
+  /** Ribbons of light winding up round `at`, `radius` round its foot and `height` high, climbing and gone in `life` s. */
+  ribbon(at: Vector3, radius: number, height: number, life: number): void {
+    const uni = { uK: { value: 1 }, uT: { value: Math.random() * 3 }, uR: { value: radius }, uH: { value: height }, uFront: { value: 0 }, uSeed: { value: Math.random() * 30 } };
+    const m = new Mesh(RIBBON, new ShaderMaterial({ vertexShader: RIBBON_VERT, fragmentShader: RIBBON_FRAG, uniforms: uni, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: AdditiveBlending }));
+    m.position.copy(at);
+    m.frustumCulled = false;
+    m.renderOrder = 4;
+    m.userData.noPick = true;
+    this.ground.add(m);
+    this.ribbons.push({ mesh: m, age: 0, life });
   }
 
   /** The bluish shock sphere round `at`, spreading to `size` across. */
@@ -318,6 +363,21 @@ export class DeathBeams {
       // its tail leaves Gaïa a beat after it, then catches up with its head where it has struck
       u.uBack.value = MathUtils.smoothstep(c.age, c.flight * 0.45, c.life);
       u.uK.value = 1 - MathUtils.smoothstep(c.age, c.life * 0.75, c.life);
+    }
+    for (let i = this.ribbons.length - 1; i >= 0; i--) {
+      const f = this.ribbons[i];
+      f.age += dt;
+      if (f.age >= f.life) {
+        f.mesh.removeFromParent();
+        (f.mesh.material as ShaderMaterial).dispose();
+        this.ribbons.splice(i, 1);
+        continue;
+      }
+      const u = (f.mesh.material as ShaderMaterial).uniforms;
+      u.uT.value += dt;
+      // rising fast, then easing to the top while it fades
+      u.uFront.value = 1.05 * (1 - (1 - Math.min(1, f.age / (f.life * 0.55))) ** 2);
+      u.uK.value = 1 - MathUtils.smoothstep(f.age, f.life * 0.55, f.life);
     }
     for (let i = this.shafts.length - 1; i >= 0; i--) {
       const f = this.shafts[i];
