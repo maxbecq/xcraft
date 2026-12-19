@@ -1447,25 +1447,28 @@ export class EntityRenderer {
     }
     if (a.r) reshapeStep(a.r, a.p, v.root);
     else if (a.g && a.old) {
-      // Fronts of their own, even over the whole morph (bloom's curves, made for a few seconds, kept it all in its
-      // second half): the Branche's crown closing from its top over the first half, its wood sinking from a third to
-      // four fifths; the Protecteur's trunk rising from the start, its clumps opening from a third, gold cooling to
-      // silver over the second half.
+      // Even over the whole morph (bloom's curves, made for a few seconds, kept it all in its second half): the
+      // Branche's crown closing from its top over the first half, its wood sinking along with it; the
+      // Protecteur growing whole out of it, trunk and foliage together (the user 19/12: « Le tronc ne doit pas pousser
+      // sans les feuilles »), small at first, gold cooling to silver over the second half; its rune stones at their
+      // own size, fading in (« par opacité, pas par scan »).
       const k = a.p, L = (x: number, from: number, to: number) => Math.min(1, Math.max(0, (x - from) / (to - from)));
       const g = a.g, o = a.old;
       v.root.getWorldPosition(g.base.value);
       o.base.value.copy(g.base.value);
       o.leaf.value = Number.isFinite(o.leafFrom) && k < 0.55 ? o.leafTo + OPEN - (o.leafTo + OPEN - o.leafFrom + 0.05) * L(k, 0, 0.55) : -1e3;
-      o.wood.value = (o.span + 0.05) * (1 - L(k, 0.3, 0.8));
-      g.wood.value = (g.span + 0.05) * L(k, 0, 0.6);
-      g.leaf.value = Number.isFinite(g.leafFrom) && k > 0.3 ? g.leafFrom + (g.leafTo + OPEN - g.leafFrom) * L(k, 0.3, 0.97) : -1e3;
+      o.wood.value = (o.span + 0.05) * (1 - L(k, 0.15, 0.6)); // with its leaves: no bare boughs left standing
+      growStep(g, 1, v.root);
+      const size = 0.12 + 0.88 * MathUtils.smootherstep(k, 0, 0.92);
+      a.pivot.scale.setScalar(size);
+      a.ring?.scale.setScalar(1 / size);
       g.gild.value = 1 - MathUtils.smootherstep(k, 0.5, 1);
       const swap = k >= 0.45;
       for (const [mesh, , shadow] of g.originals) mesh.castShadow = swap && shadow;
       for (const [mesh, , shadow] of o.originals) mesh.castShadow = !swap && shadow;
       const turn = MathUtils.smootherstep(k, 0, 1);
       a.pivot.children[0].rotation.y = a.yaw - 0.5 * (1 - turn);
-      for (const [f, , opacity] of a.fades) ((f as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(k, 0.55, 1);
+      for (const [f, , opacity] of a.fades) ((f as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(k, a.ring?.getObjectById(f.id) ? 0.3 : 0.55, a.ring?.getObjectById(f.id) ? 0.8 : 1);
     }
   }
 
@@ -1474,15 +1477,14 @@ export class EntityRenderer {
     const raw = e.queue[0] === 'supreme' ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.supreme as BuildingDef).buildTime))) : 0;
     let a = v.zm;
     if (!a) {
-      const kind = z09();
-      if (!kind || raw <= 0) return;
+      if (!z09() || raw <= 0) return;
       const body = model('supreme', teamMaterials[e.owner] ?? neutral, e.id);
       body.scale.multiplyScalar(LOOK_SCALE.supreme ?? 1);
       body.position.y -= SEATED.supreme?.sink ?? 0; // as create seats it
       const pivot = new Group();
       pivot.add(body);
       v.root.add(pivot);
-      a = v.zm = { z: zmorphStart(kind, v.root, v.model, pivot), p: 0 };
+      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1), p: 0 };
     }
     a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
     if (raw === 0 && a.p < 1e-3) {
@@ -1510,7 +1512,23 @@ export class EntityRenderer {
     old.sap.value = 0;
     growStep(old, 1, v.root);
     for (const [mesh, , shadow] of old.originals) mesh.castShadow = shadow; // its shadow until the two trees swap
-    return { type, pivot, g, old, p: 0, yaw: body.rotation.y, fades: fadeIn(g) };
+    const fades = fadeIn(g);
+    // its rune stones out of the growth: faded in whole (treeMorph)
+    const ring = body.getObjectByName('armillary_0');
+    ring?.traverse((o) => {
+      const i = g.originals.findIndex(([mesh]) => mesh === o);
+      if (i < 0) return;
+      const [mesh, m] = g.originals[i];
+      g.originals.splice(i, 1);
+      for (const c of ([] as Material[]).concat(mesh.material)) c.dispose();
+      const one = (Array.isArray(m) ? m[0] : m) as Material;
+      const c = owned(one.clone());
+      c.transparent = true;
+      c.opacity = 0;
+      mesh.material = c;
+      fades.push([mesh, one, one.opacity]);
+    });
+    return { type, pivot, g, old, p: 0, yaw: body.rotation.y, fades, ring };
   }
 
   /**

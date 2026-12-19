@@ -268,6 +268,22 @@ ${sh.fragmentShader}`
     return g === undefined || g < UNLOW[1];
   }
 
+  /**
+   * Driven from outside instead (render/zmorph.ts, a building's evolution): `rise` how far up out of the ground it
+   * stands (0 under it, 1 on it), `close` how far its plates are shut, `p` its LCD band's progress, `centre` how high
+   * its waist stands (of its size; 1.28 sits it on the ground).
+   */
+  drive(rise: number, close: number, p: number, dt: number, centre = 1.28): void {
+    this.age += dt;
+    this.uni.uT.value = this.age;
+    this.uni.uP.value = p;
+    const r = this.mesh.scale.y;
+    this.mesh.position.y = centre * r - (centre + 1.32) * r * (1 - rise);
+    this.mesh.visible = rise > 0.001;
+    const q = new Quaternion();
+    for (const pl of this.plates) pl.hinge.quaternion.copy(q.setFromAxisAngle(pl.axis, OPEN[pl.upper ? 1 : 0] * (1 - close)));
+  }
+
   dispose(): void {
     for (const [o, s] of this.legs) o.scale.copy(s);
     this.mesh.removeFromParent();
