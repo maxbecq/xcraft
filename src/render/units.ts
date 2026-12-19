@@ -1487,7 +1487,9 @@ export class EntityRenderer {
       const pivot = new Group();
       pivot.add(body);
       v.root.add(pivot);
-      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1), p: 0 };
+      // the ground's colour there, for the earth its plates throw up (as the Antre's, swell)
+      const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
+      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3)), p: 0 };
     }
     a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
     if (raw === 0 && a.p < 1e-3) {

@@ -1,6 +1,7 @@
 import { Box3, CanvasTexture, Color, DoubleSide, type Mesh as MeshT, MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Texture, LinearMipmapLinearFilter, RepeatWrapping, type Material, type Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { canvas2d } from './canvas';
 import { owned } from './models';
+import { ZDust } from './zdust';
 import { ZShell } from './zshell';
 
 /**
@@ -39,6 +40,10 @@ export interface ZMorph {
   glow: U;
   saved: [Mesh, Material | Material[]][];
   glows: [Object3D, boolean][];
+  /** Smoke and debris where its plates come out of the ground and go back in (zdust.ts); each column's last rise, and its share of a chip not yet thrown. */
+  dust: ZDust;
+  rose: number[];
+  owed: number[];
 }
 
 const isOwn = (m: Material) => (m as ShaderMaterial).isShaderMaterial;
@@ -208,7 +213,7 @@ function platePaint(): MeshStandardMaterial {
 }
 
 /** Starts it: `oldBody` the Intelligence's model in `root`, `pivot` the Suprême's (its body inside), just added to `root`; `r` the building's radius. */
-export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number): ZMorph {
+export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color): ZMorph {
   root.updateMatrixWorld(true);
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
@@ -216,7 +221,7 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   shell.mesh.traverse((o) => {
     if ((o as MeshT).isMesh) (o as MeshT).material = paint;
   });
-  const z: ZMorph = { oldBody, pivot, shell, paint, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [] };
+  const z: ZMorph = { oldBody, pivot, shell, paint, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0) };
   const back = root.matrixWorld.clone().invert();
   const v = new Vector3();
   for (const [body, old] of [[oldBody, true], [pivot, false]] as const)
@@ -262,6 +267,22 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
     return Math.min(S(p, 0.12 + 0.2 * o, 0.32 + 0.2 * o), 1 - S(p, 0.72 + 0.12 * o, 0.86 + 0.12 * o));
   };
   z.shell.drive(rise, Math.min(S(p, 0.5, 0.62), 1 - S(p, 0.68, 0.74)), S(p, 0.5, 0.75), dt, SEAT);
+  // where a column of plates moves through the ground: earth thrown up and dust (the user 19/12: « de la fumée ou de
+  // l'éjection de débris lorsque les pans sortent et rentrent du sol »), as much as it moved
+  const at = new Vector3(), out = new Vector3(), along = new Vector3();
+  for (let i = 0; i < 8; i++) {
+    const f = rise(i);
+    z.owed[i] += Math.abs(f - z.rose[i]) * 40;
+    z.rose[i] = f;
+    if (z.owed[i] < 1) continue;
+    const n = Math.floor(z.owed[i]);
+    z.owed[i] -= n;
+    z.shell.foot(i, at);
+    out.copy(at).setY(0).normalize();
+    along.set(-out.z, 0, out.x);
+    z.dust.emit(at, out, along, at.length() * 0.6, n, Math.max(1, Math.round(n * 0.4)));
+  }
+  z.dust.step(dt);
   const swapped = p >= 0.64;
   z.oldBody.visible = !swapped;
   z.pivot.visible = swapped;
@@ -277,6 +298,7 @@ export function zmorphEnd(z: ZMorph): void {
   for (const [o] of z.glows) o.visible = true;
   z.shell.dispose();
   z.paint.dispose();
+  z.dust.dispose();
   z.oldBody.visible = true;
   z.pivot.visible = true;
 }

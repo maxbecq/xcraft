@@ -290,6 +290,12 @@ ${sh.fragmentShader}`
     });
   }
 
+  /** Where the i-th column of plates (0..7) comes out of the ground, in the root's frame: just in from its waist (the egg's bowl is sunk). */
+  foot(i: number, out: Vector3): Vector3 {
+    const h = this.plates[i].hinge.position;
+    return out.set(h.x * this.mesh.scale.x * 0.95, 0, h.z * this.mesh.scale.z * 0.95).add(this.mesh.position).setY(0);
+  }
+
   dispose(): void {
     for (const [o, s] of this.legs) o.scale.copy(s);
     this.mesh.removeFromParent();

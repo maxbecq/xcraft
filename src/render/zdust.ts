@@ -1,0 +1,171 @@
+import { BufferAttribute, Color, DodecahedronGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3, type Object3D } from 'three';
+import { owned } from './models';
+import { isLite } from './textures';
+
+/**
+ * Smoke and debris where the Z egg's plates come up out of the ground and go back into it (backlog 254, the user
+ * 19/12 on the 09: « il faudrait de la fumée ou de l'éjection de débris lorsque les pans sortent et rentrent du sol »).
+ * Debris: chips of the local earth and stone, lit as the ground, thrown up and out, falling back and lying a moment
+ * before sinking away. Smoke: puffs of the same earth's dust, swelling, drifting out and up, thinning; it covers what
+ * is behind it and does not glow (matter, not light). In the view's root frame, from the ground (y 0). Render only.
+ */
+
+const DEBRIS = isLite() ? 120 : 320;
+const PUFFS = isLite() ? 50 : 120;
+const G = 9;
+
+type Chip = { p: Vector3; v: Vector3; axis: Vector3; turn: number; size: number; age: number; rest: number };
+type Puff = { p: Vector3; v: Vector3; size: number; age: number; life: number };
+
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+export class ZDust {
+  readonly group = new Group();
+  private readonly debris: InstancedMesh;
+  private readonly smoke: Mesh;
+  private readonly chips: (Chip | undefined)[] = Array(DEBRIS);
+  private readonly puffs: (Puff | undefined)[] = Array(PUFFS);
+  private nextChip = 0;
+  private nextPuff = 0;
+  /** Per puff: its place; and its size, opacity and a seed for its shape. */
+  private readonly iPos: InstancedBufferAttribute;
+  private readonly iLook: InstancedBufferAttribute;
+
+  /** `earth`: the ground's colour there. */
+  constructor(root: Object3D, earth: Color) {
+    this.group.name = 'fx_zdust';
+    this.group.userData.noPick = true;
+    const rock = owned(new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, flatShading: true }));
+    this.debris = new InstancedMesh(new DodecahedronGeometry(1, 0), rock, DEBRIS);
+    this.debris.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.debris.castShadow = true;
+    this.debris.frustumCulled = false;
+    this.debris.userData.noAo = true;
+    this.debris.userData.noPick = true;
+    const c = new Color(), stone = new Color(0.32, 0.31, 0.3), none = new Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < DEBRIS; i++) {
+      // the earth's own colour, some darker clods, some grey stone
+      this.debris.setColorAt(i, c.copy(earth).multiplyScalar(0.55 + 0.35 * rnd()).lerp(stone, rnd() < 0.3 ? 0.7 : 0));
+      this.debris.setMatrixAt(i, none);
+    }
+
+    const g = new InstancedBufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.iPos = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage);
+    this.iLook = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage);
+    g.setAttribute('iPos', this.iPos);
+    g.setAttribute('iLook', this.iLook);
+    g.instanceCount = PUFFS;
+    const m = new ShaderMaterial({
+      uniforms: { uDust: { value: earth.clone().lerp(new Color(0.85, 0.82, 0.76), 0.15).multiplyScalar(0.85) } },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `attribute vec3 iPos;
+        attribute vec3 iLook;
+        varying vec2 vC;
+        varying float vA;
+        varying float vSeed;
+        void main() {
+          vC = position.xy;
+          vA = iLook.y;
+          vSeed = iLook.z;
+          vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+          mv.xy += position.xy * iLook.x * length(modelMatrix[0].xyz);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform vec3 uDust;
+        varying vec2 vC;
+        varying float vA;
+        varying float vSeed;
+        float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        void main() {
+          if (vA <= 0.003) discard;
+          // a ragged blot: its edge broken by noise, thicker in its middle
+          vec2 q = vC * 2.2 + vSeed * 17.0;
+          float edge = length(vC) + 0.35 * (n(q) - 0.5) + 0.2 * (n(q * 2.3) - 0.5);
+          float a = smoothstep(1.0, 0.35, edge) * vA;
+          if (a <= 0.003) discard;
+          // lit from above: lighter on top, shaded under
+          vec3 c = uDust * (0.72 + 0.38 * (vC.y * 0.5 + 0.5)) * (0.9 + 0.2 * n(q * 1.7));
+          gl_FragColor = vec4(c, a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    m.name = 'zdustpuffs';
+    this.smoke = new Mesh(g, m);
+    this.smoke.frustumCulled = false;
+    this.smoke.userData.noPick = true;
+    this.smoke.userData.noAo = true;
+    this.smoke.renderOrder = 2;
+    this.group.add(this.debris, this.smoke);
+    root.add(this.group);
+  }
+
+  /** Throws up debris and smoke along the ground from `at`, `out` the way out from the egg, `along` its rim's tangent, over `width`. */
+  emit(at: Vector3, out: Vector3, along: Vector3, width: number, chips: number, puffs: number): void {
+    for (let i = 0; i < chips; i++) {
+      const p = at.clone().addScaledVector(along, (rnd() - 0.5) * width).setY(0.03);
+      const v = out.clone().multiplyScalar(0.6 + 1.6 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.8).setY(1.4 + 2.6 * rnd());
+      const axis = new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+      this.chips[this.nextChip] = { p, v, axis, turn: 6 + 10 * rnd(), size: 0.035 + 0.08 * rnd() ** 2, age: 0, rest: 0 };
+      this.nextChip = (this.nextChip + 1) % DEBRIS;
+    }
+    for (let i = 0; i < puffs; i++) {
+      const p = at.clone().addScaledVector(along, (rnd() - 0.5) * width).addScaledVector(out, 0.1).setY(0.1 + 0.15 * rnd());
+      const v = out.clone().multiplyScalar(0.3 + 0.5 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.4).setY(0.35 + 0.5 * rnd());
+      this.puffs[this.nextPuff] = { p, v, size: 0.22 + 0.2 * rnd(), age: 0, life: 1.8 + 1.6 * rnd() };
+      this.nextPuff = (this.nextPuff + 1) % PUFFS;
+    }
+  }
+
+  step(dt: number): void {
+    const m = new Matrix4(), q = new Quaternion(), s = new Vector3(), at = new Vector3();
+    this.chips.forEach((c, i) => {
+      if (!c) return;
+      c.age += dt;
+      if (!c.rest) {
+        c.v.y -= G * dt;
+        c.p.addScaledVector(c.v, dt);
+        if (c.p.y <= c.size * 0.6) {
+          // lands: the quick ones bounce a little, then it lies
+          c.p.y = c.size * 0.6;
+          if (c.v.y < -2.5) (c.v.y *= -0.3), c.v.multiplyScalar(0.5);
+          else c.rest = c.age;
+        }
+      }
+      // lies a moment, then sinks into the ground
+      const sink = c.rest ? Math.max(0, c.age - c.rest - 1.2) * 0.08 : 0;
+      if (sink > c.size * 1.5) {
+        this.chips[i] = undefined;
+        return void this.debris.setMatrixAt(i, m.makeScale(0, 0, 0));
+      }
+      q.setFromAxisAngle(c.axis, c.turn * (c.rest || c.age));
+      this.debris.setMatrixAt(i, m.compose(at.copy(c.p).setY(c.p.y - sink), q, s.setScalar(c.size)));
+    });
+    this.debris.instanceMatrix.needsUpdate = true;
+    const pos = this.iPos.array as Float32Array, look = this.iLook.array as Float32Array;
+    this.puffs.forEach((p, i) => {
+      if (p && (p.age += dt) >= p.life) this.puffs[i] = p = undefined;
+      if (!p) return void look.fill(0, i * 3, i * 3 + 3);
+      const k = p.age / p.life;
+      p.v.multiplyScalar(Math.exp(-dt * 1.2));
+      p.p.addScaledVector(p.v, dt);
+      pos.set([p.p.x, p.p.y, p.p.z], i * 3);
+      look.set([p.size * (1 + 2.2 * Math.sqrt(k)), 0.55 * Math.min(1, p.age / 0.15) * (1 - k) ** 1.5, (i * 0.618) % 1], i * 3);
+    });
+    this.iPos.needsUpdate = this.iLook.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.debris.geometry.dispose();
+    (this.debris.material as MeshStandardMaterial).dispose();
+    this.debris.dispose();
+    this.smoke.geometry.dispose();
+    (this.smoke.material as ShaderMaterial).dispose();
+  }
+}
