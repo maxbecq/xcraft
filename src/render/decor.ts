@@ -1,6 +1,6 @@
 import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
 import { hdSkin } from './hd';
-import { dressTree, treeLook } from './desert-trees';
+import { allPalms, PALM_KINDS, palmMeshes } from './desert-trees';
 import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
@@ -73,9 +73,12 @@ export class Decor {
   private readonly city: boolean;
 
   private readonly border: [string, number][];
+  /** Share of the alien trees that grow as crystal palms instead (Biome.decorAdd.palms). */
+  private readonly palms: number;
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][] } = {}) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number } = {}) {
+    this.palms = allPalms() ? 1 : (add.palms ?? 0);
     this.border = [...BORDER, ...(add.border ?? [])];
     const open = [...OPEN, ...(add.open ?? [])];
     this.city = !!streets;
@@ -221,6 +224,8 @@ export class Decor {
   }
 
   private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number): void {
+    // The desert's crystal palms (desert-trees.ts) in the stead of some of its alien trees, which stay.
+    if (type === 'dead_tree' && rand(tx, ty, 61) < this.palms) type = `crystal_palm${Math.floor(rand(tx, ty, 62) * PALM_KINDS)}`;
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     const s = yaw === undefined ? 0.8 + rand(tx, ty, 4) * 0.5 : 1;
@@ -247,17 +252,26 @@ export class Decor {
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
+      if (type.startsWith('crystal_palm')) {
+        if (this.city || this.greyStones || this.skip.includes('dead_tree')) continue;
+        const ims = palmMeshes()[Number(type.slice(12))].map((part) => {
+          fog(part.material as Material);
+          const im = new InstancedMesh(part.geometry, part.material, list.length);
+          list.forEach((p, i) => im.setMatrixAt(i, p.matrix));
+          im.castShadow = true;
+          im.receiveShadow = true;
+          im.userData.noAo = true; // as the Yggdrasill's leaves: the ambient occlusion would draw the cards' squares
+          this.root.add(im);
+          return im;
+        });
+        this.meshes.set(type, ims);
+        continue;
+      }
       const node = gltf.scene.getObjectByName(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
-      // The alien tree's trial crowns (desert-trees.ts): its buds hidden, the crown instanced like its other parts.
-      const look = type === 'dead_tree' ? treeLook() : null;
-      const crown = look ? dressTree(parts, look) : null;
-      if (crown) {
-        parts.splice(0, parts.length, ...parts.filter((q) => q.visible));
-      }
       const ims = parts.map((part) => {
         // Tinted copy so scenery matches the planet.
         const m = (part.material as MeshStandardMaterial).clone();
@@ -308,15 +322,6 @@ export class Decor {
         this.root.add(im);
         return im;
       });
-      if (crown) {
-        // its own material kept (a copy would lose the shader), the doodad's space as the bark's
-        const im = new InstancedMesh(crown.geometry, crown.material as Material, list.length);
-        list.forEach((p, i) => im.setMatrixAt(i, p.matrix));
-        im.castShadow = true;
-        im.userData.noAo = true; // as the Yggdrasill's cards: the ambient occlusion drew their squares
-        this.root.add(im);
-        ims.push(im);
-      }
       this.meshes.set(type, ims);
     }
     scene.add(this.root);
