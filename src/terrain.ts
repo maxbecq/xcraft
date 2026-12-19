@@ -203,7 +203,14 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       const h = cornerHeights(map, x, y);
       const cut = cutCorner(map, x, y);
       const v = CORNER_POS.map(([cx, cy], i) => groundVertex(x + cx, h[i], y + cy, t.level + (t.ramp && h[i] > t.level * LEVEL_HEIGHT ? 1 : 0)));
-      if (t.ramp) for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
+      if (B.mixed) {
+        // The violet gardens' cobbled ramps (render/mixedground.ts): marked at every corner a ramp touches, so the
+        // cobbles fade out over the tiles round it instead of stopping on the ramp's straight edge.
+        CORNER_POS.forEach(([cx, cy], i) => {
+          const [vx, vz] = [x + cx, y + cy];
+          if ([[vx - 1, vz - 1], [vx, vz - 1], [vx - 1, vz], [vx, vz]].some(([tx, tz]) => tileAt(map, tx, tz)?.ramp)) v[i][1].lerp(B.ramp, 0.6);
+        });
+      } else if (t.ramp) for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
       if (cut < 0) {
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
         continue;
@@ -269,7 +276,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   if (!B.mixed) weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock (none on the violet gardens: the mock-ups wear none)
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
-  if (B.mixed) layeredWalls(cliffMat); // the violet gardens' walls: the mock-ups' layered rock, smooth
+  if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
   const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
@@ -480,8 +487,14 @@ function rimDrop(vx: number, vz: number, m = leanMap): number {
   const n = noise(vx, vz, 4, 71);
   // Volcano: worn all along the edge by a broad noise, sharp in places, rounder elsewhere (see Biome.cliff).
   const t = B.cliff ? Math.min(1, Math.max(0, (noise(vx, vz, 5, 89) - 0.55) / 0.25)) : Math.min(1, Math.max(0, (n - 0.42) / 0.25));
-  if (B.mixed) return 0.3 + t * 0.1; // the violet gardens: worn round all along, as on the mock-ups
+  if (B.mixed) return 0.42 + t * 0.1; // the violet gardens: worn round all along, as on the mock-ups
   return t * t * (3 - 2 * t) * (B.cliff ? LIP : 0.24);
+}
+
+/** Whether a ramp lies within a tile of a point (the violet gardens' cobbled ramp sides, see cliffWall). */
+function byRamp(x: number, z: number, m = leanMap): boolean {
+  for (let y = Math.floor(z) - 1; y <= Math.floor(z) + 1; y++) for (let xx = Math.floor(x) - 1; xx <= Math.floor(x) + 1; xx++) if (xx >= 0 && y >= 0 && xx < m.width && y < m.height && m.ramp[y * m.width + xx]) return true;
+  return false;
 }
 
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
@@ -561,6 +574,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   t1 -= drop(p1, t1);
   const grid: Vector3[][] = [];
   const cols: Color[][] = [];
+  const rows = B.mixed ? 12 : WALL_ROWS; // a rounded edge needs more of them
   for (let i = 0; i <= WALL_SEGMENTS; i++) {
     const t = i / WALL_SEGMENTS;
     const ends = i === 0 || i === WALL_SEGMENTS;
@@ -602,12 +616,13 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const ease = (c: Vector2, d: number) => (byCut(c) ? Math.min(1, d * 2) : 1);
     const banded = ease(c0, t) * ease(c1, 1 - t) * tall;
     const scree = rock && footOver < want ? (want - footOver) * banded : 0;
-    for (let j = 0; j <= WALL_ROWS; j++) {
-      const s = j / WALL_ROWS;
-      const y = top + (bottom - top) * s;
+    for (let j = 0; j <= rows; j++) {
+      const s = j / rows;
+      // The violet gardens: the wall leaves its top slowly, so the edge is worn round, as on the mock-ups.
+      const y = top + (bottom - top) * (B.mixed ? Math.pow(s, 2.2) : s);
       const [reached, n] = reach(s, y);
       const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
-      const lift = j === 0 || j === WALL_ROWS ? 0 : m * 0.4;
+      const lift = j === 0 || j === rows ? 0 : m * 0.4;
       // The scree spreads low on the wall (the base flares, the top keeps its line).
       let back = reached + scree * Math.pow(s, 2.2);
       if (rock && rim + back > 0) {
@@ -619,8 +634,18 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         // down the wall's upper third (Codex, 2026-11-26: where the edge is pushed well out, the wall parted from it).
         if (over > knee) back += (knee + (most - knee) * (1 - Math.exp(-(over - knee) / (most - knee))) - over) * banded * Math.min(1, s * 3);
       }
+      // ... and bulges out under it before falling away: a rounded shoulder, back to the wall's own line at the foot.
+      if (B.mixed) back += 0.32 * Math.sqrt(s) * (1 - s);
       row.push(new Vector3(px + dir.x * back, y + lift, pz + dir.y * back));
       const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
+      // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
+      // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
+      if (B.mixed) {
+        const drift = 1 - Math.min(1, s / 0.45);
+        c.b *= 1 - 0.5 * drift;
+        // Along a ramp (its sides), the cobbles instead of the sand, by a lower red: the ramp's top and side one surface.
+        if (byRamp(px, pz)) c.r *= 1 - 0.5 * Math.max(drift, 1 - s);
+      }
       c.multiplyScalar(0.85 + (n + m) * 0.35);
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
@@ -634,7 +659,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   }
   const facing = new Vector3(out.x, 0.4, out.y);
   for (let i = 0; i < WALL_SEGMENTS; i++) {
-    for (let j = 0; j < WALL_ROWS; j++) {
+    for (let j = 0; j < rows; j++) {
       w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true);
     }
   }

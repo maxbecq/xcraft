@@ -1,5 +1,4 @@
 import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hdSkin } from './hd';
 import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
@@ -7,7 +6,6 @@ import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, gardenPiece } from './garden';
-import { STONE_GREY } from './mixedground';
 import { currentBiome, outskirtHeight } from '../terrain';
 import type { World } from '../sim/world';
 
@@ -301,23 +299,10 @@ export class Decor {
           part.geometry = shadeStones(part.geometry);
           m.vertexColors = true;
         }
-        // The violet gardens: the stones wear the mock-ups' own rock, smooth and round as theirs.
-        const mockStone = !!currentBiome().mixed && STONES.includes(type);
-        if (mockStone) {
-          // Its plain grey, not its picture: the models' uv are cut face by face, the picture would show the facets.
-          m.map = null;
-          m.color.set(STONE_GREY);
-          m.vertexColors = false; // the models' painted rust off
-          // Round and smooth as the mock-ups' boulders, not cut in facets.
-          part.geometry = toCreasedNormals(part.geometry.clone(), Math.PI);
-          m.flatShading = false;
-          m.normalMap = null; // its cut facets and cracks
-          m.userData.noReceive = true; // a low-poly hull shadowing itself shows its facets again
-        }
-        if (this.greyStones && STONES.includes(type) && !mockStone) {
+        if (this.greyStones && STONES.includes(type)) {
           // Grey rock (the Moon): no hue left in the colour nor the painted vertices, and no rust.
           const grey = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
-          m.color.setScalar(grey(m.color.r, m.color.g, m.color.b) * 1.15);
+          m.color.setScalar(grey(m.color.r, m.color.g, m.color.b) * (currentBiome().mixed ? 1.7 : 1.15)); // the violet gardens: as light as the mock-ups' boulders
           const col = part.geometry.getAttribute('color');
           if (col) {
             part.geometry = part.geometry.clone();
@@ -334,7 +319,7 @@ export class Decor {
             };
             m.customProgramCacheKey = () => 'grey-stone';
           }
-        } else if (!own && !mockStone) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
+        } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
         const im = new InstancedMesh(part.geometry, part.material, list.length);
         // Parts keep their offset inside the doodad (whose origin is the file origin).
@@ -349,7 +334,7 @@ export class Decor {
           });
         }
         im.castShadow = !m.userData.noShadow; // the violet gardens' glow on the ground casts none
-        im.receiveShadow = !m.userData.noShadow && !m.userData.noReceive;
+        im.receiveShadow = !m.userData.noShadow;
         this.root.add(im);
         return im;
       });

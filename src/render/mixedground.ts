@@ -18,9 +18,6 @@ export function violetPictures(): NonNullable<typeof pics> {
   });
 }
 
-/** The stones' grey: mock-up 1's boulders, averaged, lifted to their brightness under the game's light. */
-export const STONE_GREY = 0x7a7684;
-
 /** World tiles one repeat of each picture covers (across, deep): the mock-ups' own scale, about 54 px a tile. */
 const SAND = 'vec2(9.3, -4.85)'; // deep axis flipped: the pictures' rows run down the screen
 const PAVE = 'vec2(3.5, -2.97)';
@@ -90,19 +87,52 @@ export function mixedGround(m: MeshStandardMaterial): void {
         diffuseColor.rgb = mix(diffuseColor.rgb, rubble, heightBlend(zr, diffuseColor.rgb, rubble));
         diffuseColor.rgb = mix(diffuseColor.rgb, pave, heightBlend(zp, diffuseColor.rgb, pave));
         diffuseColor.rgb = mix(diffuseColor.rgb, moss, heightBlend(zm, diffuseColor.rgb, moss));
-        // Ramps: the mock-ups' cobbled tracks, with neither sand ripples nor patches. A ramp's vertices carry a blue
-        // marker (the biome's ramp colour); the rest of the colour is a plain grey.
-        diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(rampMap, gr / ${RAMP}).rgb, smoothstep(0.06, 0.16, vColor.b - vColor.g));
+        // Ramps: the mock-ups' cobbled tracks, with neither sand ripples nor patches, fading out over the tiles round
+        // them along the pictures' relief. A blue marker on the corners a ramp touches (terrain.ts); the rest is grey.
+        vec3 cobbles = texture2D(rampMap, gr / ${RAMP}).rgb;
+        float zr2 = clamp((vColor.b - vColor.g) / 0.2 + (gNoise(gp * 1.9) - 0.5) * 0.5, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, cobbles, heightBlend(zr2, diffuseColor.rgb, cobbles));
         diffuseColor.rgb *= vColor.ggg;
       }`,
       );
   };
 }
 
-/** The violet gardens' cliff walls: the mock-ups' layered rock, smooth-shaded. */
-export function layeredWalls(m: MeshStandardMaterial): void {
+/**
+ * The violet gardens' cliff walls: the mock-ups' layered rock, smooth-shaded; along their worn top, the ground's sand
+ * drifting over it (rows told by a lower blue, terrain.ts cliffWall), so the edge is no ruled line between two pictures.
+ */
+export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
   m.flatShading = false;
   m.map = violetPictures().cliff;
   m.map.repeat.set(1.36, 2.6); // the walls' uv run 1 per 3 tiles: the picture over 2.2 tiles across, 1.15 high, as on mock-up 1
   m.normalMap = null;
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `walls${key()}`;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.uniforms.sandMap = { value: sand };
+    shader.uniforms.rampMap = { value: violetPictures().ramp };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nuniform sampler2D sandMap;\nuniform sampler2D rampMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\n${BLEND}`)
+      .replace(
+        '#include <color_fragment>',
+        `{
+        vec3 sand = texture2D(sandMap, gRot * vWall.xz / ${SAND}).rgb;
+        // How far down the sand reaches, broken up by the rock's own relief and a little noise along the wall.
+        float k = clamp((vColor.g - vColor.b) / max(vColor.g, 0.01) * 2.0, 0.0, 1.0);
+        k *= 0.8 + 0.2 * sin(vWall.x * 2.3 + vWall.z * 1.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, sand, heightBlend(k, diffuseColor.rgb, sand));
+        // A ramp's sides: its cobbles, down most of the (low) wall.
+        vec3 cobbles = texture2D(rampMap, gRot * vWall.xz / ${RAMP}).rgb;
+        float kr = clamp((vColor.g - vColor.r) / max(vColor.g, 0.01) * 2.0, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, cobbles, heightBlend(kr, diffuseColor.rgb, cobbles));
+        diffuseColor.rgb *= vColor.ggg;
+      }`,
+      );
+  };
 }
