@@ -71,6 +71,8 @@ export function mixedGround(m: MeshStandardMaterial): void {
         '#include <color_fragment>',
         `{
         vec2 gp = vGround;
+        // The ramp marker as a share of the grey, so the levels' brightness and the walls' dark foot leave it as it is.
+        float rampMark = (vColor.b - vColor.g) / max(vColor.g, 0.05) * 0.816;
         vec2 gr = gRot * gp;
         vec3 sand = diffuseColor.rgb;
         vec3 gravel = texture2D(gravelMap, gr / ${GRAVEL}).rgb;
@@ -89,7 +91,7 @@ export function mixedGround(m: MeshStandardMaterial): void {
         // Ramps keep the sand alone, as StarCraft II's are the ground they join: the patches fade out round them, the
         // fade broken up by noise and the pictures' relief, never on the ramp's straight edge. A blue marker on the
         // corners a ramp touches (terrain.ts); the rest of the colour is a plain grey.
-        float bare = 1.0 - clamp((vColor.b - vColor.g) / 0.2 + (gNoise(gp * 0.9) - 0.5) * 0.8, 0.0, 1.0);
+        float bare = 1.0 - clamp(rampMark / 0.2 + (gNoise(gp * 0.9) - 0.5) * 0.8, 0.0, 1.0);
         // Round the gardens' planters and trees, their island of paving, its edge broken up as any patch's.
         float gm = texture2D(gardenMap, gp / gardenSize).r;
         zp = max(zp, smoothstep(0.4, 0.6, gm + ((gNoise(gp * 0.9 + 3.7) - 0.5) * 0.8 + (gNoise(gp * 2.6 + 1.9) - 0.5) * 0.4) * smoothstep(0.0, 0.15, gm)));
@@ -104,14 +106,14 @@ export function mixedGround(m: MeshStandardMaterial): void {
         // The ramps paved, as on mock-up 1, so they read: inside the marker, the edge broken up by noise and the
         // stones' own relief (the ramp's sides are jagged walls, terrain.ts edgeJag).
         vec3 rampStone = texture2D(rampMap, gr / ${RAMP}).rgb;
-        float zq = smoothstep(0.6, 0.8, (vColor.b - vColor.g) / 0.11 + (gNoise(gp * 1.1 + 5.3) - 0.5) * 0.5);
+        float zq = smoothstep(0.3, 0.85, rampMark / 0.11 + (gNoise(gp * 1.1 + 5.3) - 0.5) * 0.6); // a wide fade, as an airbrush's (StarCraft II)
         diffuseColor.rgb = mix(diffuseColor.rgb, rampStone, heightBlend(zq, diffuseColor.rgb, rampStone));
         diffuseColor.rgb *= vColor.ggg;
       }`,
       )
       // Ramps and cliff edges lit as flat ground, as the walls' sand is (layeredWalls): no line of light where a ramp's
       // slope or a wall's foot meets the level ground.
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), clamp((vColor.b - vColor.g) / 0.1, 0.0, 1.0)));');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.6 * clamp((vColor.b - vColor.g) / max(vColor.g, 0.05) * 8.16, 0.0, 1.0))); // 40 % of the slope light kept: the ramp reads');
   };
 }
 

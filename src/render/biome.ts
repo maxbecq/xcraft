@@ -62,7 +62,20 @@ export interface Biome {
    * Chasms on natural ground (the city has its own void): how deep the floor lies, in levels; its colour; a glow
    * from below (or none); and a smooth, glossy floor (ice).
    */
-  chasm: { depth: number; floor: Color; glow?: Color; glossy?: boolean; lava?: boolean; water?: boolean };
+  chasm: {
+    depth: number;
+    floor: Color;
+    glow?: Color;
+    glossy?: boolean;
+    lava?: boolean;
+    water?: boolean;
+    /**
+     * A bottomless chasm (StarCraft II's): no floor drawn, its walls fading into this colour below the ground's level,
+     * a mist of `mist`'s colour drifting in it (terrain.ts abyss).
+     */
+    void?: Color;
+    mist?: Color;
+  };
   /**
    * The ruined sanctuary (render/sanctuary.ts): paved ground, cliffs built as masonry, stairs on the ramps, still water
    * in the chasms, braziers, roots, a low mist and a darkened frame.
@@ -97,7 +110,7 @@ export const BIOMES: Record<string, Biome> = {
       ferns: true,
     },
     // A shallow crevasse: a short drop of rock onto dark, stony sand.
-    chasm: { depth: 1.4, floor: new Color(0x5a4028) },
+    chasm: { depth: 4, floor: new Color(0x5a4028), void: new Color(0x120a05), mist: new Color(0x9a7a56) },
   },
   // The desert's shapes under a black sky: grey regolith, dark maria, a hard white sun.
   lune: {
@@ -118,7 +131,7 @@ export const BIOMES: Record<string, Biome> = {
     dunes: 1.0,
     greyStones: true,
     // A rille: a shallow trench of dark regolith.
-    chasm: { depth: 1.4, floor: new Color(0x4a4c52) },
+    chasm: { depth: 4, floor: new Color(0x4a4c52), void: new Color(0x020203) },
   },
   alien: {
     id: 'alien',
@@ -136,7 +149,7 @@ export const BIOMES: Record<string, Biome> = {
     exposure: 1.1,
     decorTint: new Color(0.55, 0.5, 0.75),
     // A rift: a shallow trench, its floor tinged with the cracks' colour.
-    chasm: { depth: 1.4, floor: new Color(0x1c2a34) },
+    chasm: { depth: 4, floor: new Color(0x1c2a34), void: new Color(0x03100c), mist: new Color(0x2a6a5c) },
   },
   // Frozen world: blue-white ice, snow drifts for dunes, pale light in the cracks.
   glace: {
@@ -234,7 +247,7 @@ export const BIOMES: Record<string, Biome> = {
     // Its own planters and trees (decor.ts); no dry bushes, bones nor dead trees.
     decorSkip: ['dry_bush', 'bones', 'dead_tree'],
     decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]] },
-    chasm: { depth: 1.4, floor: new Color(0x45464c) },
+    chasm: { depth: 4, floor: new Color(0x45464c), void: new Color(0x111624), mist: new Color(0x8a8cb4) }, // mock-up maquette-gouffre-violet
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.
   villenuit: {

@@ -26,34 +26,21 @@ describe('a cliff\'s wall', () => {
     const ground = points(groundMesh);
     const walls = points(cliffMesh);
     const lv = (x: number, y: number) => level[y * N + x];
-    // The sides of the edge: the sides of the plateau's triangles along a tile side with low ground beyond.
-    const sides: number[][][] = [];
-    for (let i = 0; i < ground.length; i += 3) {
-      for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
-        const [p, q] = [ground[i + a], ground[i + b]];
-        if (p[1] < LEVEL_HEIGHT - 0.4 || q[1] < LEVEL_HEIGHT - 0.4) continue;
-        const [px, pz, qx, qz] = [Math.round(p[0]), Math.round(p[2]), Math.round(q[0]), Math.round(q[2])];
-        if (Math.abs(qx - px) + Math.abs(qz - pz) !== 1) continue;
-        // The two tiles either side of the grid line from (px, pz) to (qx, qz).
-        const [t1, t2] = px === qx ? [lv(px - 1, Math.min(pz, qz)), lv(px, Math.min(pz, qz))] : [lv(Math.min(px, qx), pz - 1), lv(Math.min(px, qx), pz)];
-        // Not by a diagonal cliff (a cut corner), whose wall runs across its tile.
-        const cut = (cx: number, cz: number) => [0, 1].some((i) => [0, 1].some((j) => cutCorner(map, cx - i, cz - j) >= 0));
-        if (t1 !== t2 && !cut(px, pz) && !cut(qx, qz)) sides.push([p, q]);
-      }
-    }
-    expect(sides.length).toBeGreaterThan(60);
-    let least = 99;
-    for (const [p, q] of sides) {
-      const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-      const along = new Set<number>();
-      for (const [x, y, z] of walls) {
-        const t = ((x - p[0]) * d[0] + (y - p[1]) * d[1] + (z - p[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2);
-        if (t > -1e-3 && t < 1 + 1e-3 && Math.hypot(x - p[0] - d[0] * t, y - p[1] - d[1] * t, z - p[2] - d[2] * t) < 1e-3) along.add(Math.round(t * 1000));
-      }
-      least = Math.min(least, along.size);
-    }
-    // WALL_SEGMENTS + 1 points a side.
-    expect(least).toBe(8);
+    // Natural ground's walled edges are jagged (edgeJag), the tiles along them cut finer: the wall's top row hangs from
+    // the plateau's own points, so each of its points is one of the ground's. The plateau's walled tile sides, not by
+    // a diagonal cliff (a cut corner), whose wall runs across its tile.
+    const cut = (cx: number, cz: number) => [0, 1].some((i) => [0, 1].some((j) => cutCorner(map, cx - i, cz - j) >= 0));
+    let edges = 0;
+    for (let y = 1; y < N - 1; y++)
+      for (let x = 1; x < N - 1; x++)
+        for (const [dx, dy] of [[1, 0], [0, 1]])
+          if (lv(x, y) !== lv(x + dx, y + dy) && !cut(x + dx, y + dy) && !cut(x + 1, y + 1) && !cut(x, y)) edges++;
+    expect(edges).toBeGreaterThan(60);
+    const key = (p: number[]) => p.map((v) => Math.round(v * 1000)).join(',');
+    const high = new Set(ground.filter((p) => p[1] > LEVEL_HEIGHT - 0.4).map(key));
+    const met = new Set(walls.filter((p) => high.has(key(p))).map(key));
+    // WALL_SEGMENTS + 1 points a side, the ends shared: at least 7 a side.
+    expect(met.size).toBeGreaterThanOrEqual(edges * 7);
   });
 });
 

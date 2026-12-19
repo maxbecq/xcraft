@@ -362,6 +362,9 @@ function tree(parts: BufferGeometry[], wood: BufferGeometry[]): void {
   }
 }
 
+/** The planters' stone boxes: off for now, the shrubs growing straight from the ground (the user, 19/12); kept for later. */
+const PLANTERS = false;
+
 /** The pieces gardenPiece draws. */
 export const GARDEN = ['planter', 'planterlong', 'glowtree'];
 
@@ -378,11 +381,13 @@ export function gardenPiece(type: string): Group | null {
   const fronds: BufferGeometry[] = [];
   const wood: BufferGeometry[] = [];
   if (type === 'planter') {
-    planter(g, 0.42, 0, 0.2);
-    bush(fronds, 0.42, 0, 0.16, 22);
+    if (PLANTERS) planter(g, 0.42, 0, 0.2);
+    else glow(g, 0.42 * 3.4, 0.42 * 3.4);
+    bush(fronds, 0.42, 0, PLANTERS ? 0.16 : 0.02, 22);
   } else if (type === 'planterlong') {
-    planter(g, 0.38, 0.6, 0.2);
-    bush(fronds, 0.38, 0.6, 0.16, 40);
+    if (PLANTERS) planter(g, 0.38, 0.6, 0.2);
+    else glow(g, (0.38 + 0.6) * 3.4, 0.38 * 3.4);
+    bush(fronds, 0.38, 0.6, PLANTERS ? 0.16 : 0.02, 40);
   } else {
     tree(leaves, wood);
     glow(g, 2.6, 2.6);

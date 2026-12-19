@@ -113,6 +113,17 @@ export class Decor {
       for (let x = 0; x < map.width; x++) {
         if (keepClear.has(y * map.width + x) || cutCorner(map, x, y) >= 0 || map.chasm?.[y * map.width + x]) continue;
         const level = tileAt(map, x, y)!.level;
+        // The lip of a bottomless chasm (StarCraft II): grit along it, and on the violet gardens a shrub now and then.
+        const voidSide = currentBiome().chasm.void ? [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => map.chasm?.[(y + dy) * map.width + x + dx]) : [];
+        for (const [dx, dy] of voidSide) {
+          for (let k = 0; k < 2; k++) {
+            const r = rand(x * 31 + dy * 7 + k * 3, y * 17 + dx * 5 + k * 11, 27); // spread wider: neighbouring tiles' draws ran alike
+            if (r > 0.45) continue;
+            const along = (rand(x, y, 37 + k * 8 + (dx + 1) * 3 + dy) - 0.5) * 0.9;
+            const off = 0.12 + rand(x, y, 53 + k * 8 + (dx + 1) * 3 + dy) * 0.2;
+            this.place(r < 0.05 && currentBiome().mixed ? 'planter' : 'pebbles', x, y, x + 0.5 + dx * (0.5 - off) + dy * along, y + 0.5 + dy * (0.5 - off) + dx * along);
+          }
+        }
         const higher = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (tileAt(map, x + dx, y + dy)?.level ?? -1) > level);
         const lower = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (tileAt(map, x + dx, y + dy)?.level ?? 99) < level);
         const border = x < 3 || y < 3 || x >= map.width - 3 || y >= map.height - 3;
@@ -140,6 +151,7 @@ export class Decor {
         }
       }
     }
+    this.rampCorners();
     if (!clearOfVoid) this.outskirts(); // beyond the edges is space: they would float
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
     // placed, so a later load() of an older Decor (the editor) cannot lay its map's islands over this one's.
@@ -238,6 +250,49 @@ export class Decor {
         if (carry < 0) carry += STEP;
       }
     });
+  }
+
+  /**
+   * Rocks at the four corners of each ramp, where its sides meet the plateau above and the ground below (StarCraft
+   * II's fillers between ramp and cliff): a ramp's ends read, its sides' joints hide.
+   */
+  private rampCorners(): void {
+    const m = this.map;
+    const ramp = (x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && !!m.ramp[y * m.width + x];
+    const seen = new Set<number>();
+    for (let y = 0; y < m.height; y++)
+      for (let x = 0; x < m.width; x++) {
+        if (!ramp(x, y) || seen.has(y * m.width + x)) continue;
+        // The ramp's tiles and its bounding box.
+        let [ax, ay, bx, by] = [x, y, x, y];
+        const todo = [[x, y]];
+        seen.add(y * m.width + x);
+        while (todo.length) {
+          const [cx, cy] = todo.pop()!;
+          [ax, ay, bx, by] = [Math.min(ax, cx), Math.min(ay, cy), Math.max(bx, cx), Math.max(by, cy)];
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+            if (ramp(cx + dx, cy + dy) && !seen.has((cy + dy) * m.width + cx + dx)) seen.add((cy + dy) * m.width + cx + dx), todo.push([cx + dx, cy + dy]);
+        }
+        // Which way it climbs: along x when its own corners' heights differ along x.
+        const dir = tileAt(m, x, y)!.ramp;
+        const along = dir === 'E' || dir === 'W';
+        // Diagonally outside its corners: against the ends of its side walls, on the plateau above and at the foot below.
+        const ends = along ? [ax + 0.1, bx + 0.9] : [ay + 0.1, by + 0.9];
+        const sides = along ? [ay - 0.35, by + 1.35] : [ax - 0.35, bx + 1.35];
+        let k = 0;
+        for (const e of ends)
+          for (const sd of sides) {
+            for (let n = 0; n < 3; n++, k++) {
+              const j = (rand(x, y, 33 + k) - 0.5) * 0.4;
+              const i = (rand(x, y, 61 + k) - 0.5) * 0.2 + (sd < (along ? ay : ax) ? -0.1 : 0.1);
+              const [px, pz] = along ? [e + j, sd + i] : [sd + i, e + j];
+              const tx = Math.floor(px);
+              const ty = Math.floor(pz);
+              if (!tileAt(m, tx, ty) || m.chasm?.[ty * m.width + tx]) continue;
+              this.place(n === 0 ? 'rocks_b' : 'pebbles', tx, ty, px, pz);
+            }
+          }
+      }
   }
 
   private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number): void {
