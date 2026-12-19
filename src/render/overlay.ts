@@ -100,6 +100,8 @@ export class Overlay {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly v = new Vector3();
   private readonly right = new Vector3();
+  /** Away from the camera, level with the ground. */
+  private readonly back = new Vector3();
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   /** Order feedback: where the last right-clicks / taps landed, fading out. */
@@ -185,6 +187,7 @@ export class Overlay {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     this.right.setFromMatrixColumn(camera.matrixWorld, 0); // the screen's horizontal, in the world
+    this.back.setFromMatrixColumn(camera.matrixWorld, 2).negate().setY(0).normalize();
     if (FX_STYLE === 'c') this.badges(world, camera, sees, alpha, w, h);
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || !e.maxHp || e.inside) continue;
@@ -206,7 +209,13 @@ export class Overlay {
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) continue;
       const sx = ((this.v.x + 1) / 2) * w;
-      const sy = ((1 - this.v.y) / 2) * h;
+      let sy = ((1 - this.v.y) / 2) * h;
+      // A flying Isdaris is wide and seen from above: its far rim shows higher on screen than its top's middle, and hid
+      // the bar (the user, 19/12, point 383). The bar clears that rim, as far back as its selection ring.
+      if (isdarisUnit && soars(e)) {
+        const far = this.a.set(x, y, z).addScaledVector(this.back, ringRadius(e)).project(camera);
+        sy = Math.min(sy, ((1 - far.y) / 2) * h);
+      }
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;
       // A building's bar spans most of its footprint as drawn on screen (a size × size diamond, √2·size wide),
       // so it scales with the building and the zoom; a unit's stays a fixed small bar.

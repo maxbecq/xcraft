@@ -125,7 +125,8 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // Z base units (the user, 11/12: « cercle de sélection à revérifier, notamment drone d'attaque »): round the body drawn
 // (UNIT_SCALE over its model), legs and hull included, not the sim radius × 1.5 they spilled out of (the Espion's, too wide).
 const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.6, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
-const RING_RADIUS: Record<string, number> = { ...Z_RING, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95 };
+// The Isdaris Créature's legs reach 0.67 out, past its usual ring (0.45): 1.2 × that (the user, 19/12, point 383).
+const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.8, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95 };
 /** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476). */
 const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51] };
 
