@@ -118,8 +118,9 @@ export class Decor {
       if (e.def.kind === 'building' && e.def.dropoff) clear(e.tx + 2, e.ty + 2, 6);
     }
     for (const { hq: [tx, ty] } of map.sites ?? []) clear(tx + 2, ty + 2, 5);
-    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.ramp[y * map.width + x]) clear(x, y, 2);
     if (clearOfVoid) for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.chasm?.[y * map.width + x] || map.arch?.[y * map.width + x]) clear(x, y, 2);
+    const rampClear = new Set(keepClear); // the ramps' corner rocks stand in the ramps' own margin, nowhere else kept clear
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.ramp[y * map.width + x]) clear(x, y, 2);
 
     if (streets) {
       this.lineStreets(streets, keepClear);
@@ -167,7 +168,7 @@ export class Decor {
         }
       }
     }
-    this.rampCorners();
+    if (!currentBiome().sanctuary) this.rampCorners(rampClear); // the sanctuary's ramps are stairs between walls
     if (!clearOfVoid) this.outskirts(); // beyond the edges is space: they would float
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
     // placed, so a later load() of an older Decor (the editor) cannot lay its map's islands over this one's.
@@ -272,7 +273,7 @@ export class Decor {
    * Rocks at the four corners of each ramp, where its sides meet the plateau above and the ground below (StarCraft
    * II's fillers between ramp and cliff): a ramp's ends read, its sides' joints hide.
    */
-  private rampCorners(): void {
+  private rampCorners(keepClear: Set<number>): void {
     const m = this.map;
     const ramp = (x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && !!m.ramp[y * m.width + x];
     const seen = new Set<number>();
@@ -304,7 +305,9 @@ export class Decor {
               const [px, pz] = along ? [e + j, sd + i] : [sd + i, e + j];
               const tx = Math.floor(px);
               const ty = Math.floor(pz);
-              if (!tileAt(m, tx, ty) || m.chasm?.[ty * m.width + tx]) continue;
+              const at = ty * m.width + tx;
+              // Not on another ramp (two side by side: not a corner), an arch, nor near the void (place() sees to it with a void planet).
+              if (!tileAt(m, tx, ty) || m.chasm?.[at] || m.arch?.[at] || ramp(tx, ty) || keepClear.has(at)) continue;
               this.place(n === 0 ? 'rocks_b' : 'pebbles', tx, ty, px, pz);
             }
           }
