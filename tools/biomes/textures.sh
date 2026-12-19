@@ -47,13 +47,14 @@ magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 500x150+380+870 +repage -sig
 seam "$TMP/sable.png" "$OUT/violet-sol.jpg"
 magick "$VIO/biome-violet-3-pavage.png" -crop 380x248+780+295 +repage -modulate 100,55 -resize 100%x130% "$TMP/pavage.png"
 seam "$TMP/pavage.png" "$OUT/violet-pavage.jpg" 7 # one whole period of the hexagons: only the very borders blended
-magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 540x308+780+40 +repage -resize 100%x175% "$TMP/gravier.png"
+# gravel: the mock-up's blue cast brought to the sand's hue, so the two blend (as StarCraft II's terrain sets share one palette)
+magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 540x308+780+40 +repage -resize 100%x175% -channel R -evaluate multiply 1.075 -channel G -evaluate multiply 0.983 -channel B -evaluate multiply 0.911 +channel "$TMP/gravier.png"
 seam "$TMP/gravier.png" "$OUT/violet-gravier.jpg"
 magick "$VIO/biome-violet-5-transitions-sols-76.png" -crop 396x226+0+560 +repage -resize 100%x175% "$TMP/mousse.png"
 seam "$TMP/mousse.png" "$OUT/violet-mousse.jpg"
 magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 120x50+1140+180 +repage -evaluate multiply 1.55 "$TMP/falaise.png" # a wall face, lit as on the mock-up
 seam "$TMP/falaise.png" "$OUT/violet-falaise.jpg"
-magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 34x26+1291+213 +repage "$TMP/roche.png" # inside a boulder
-seam "$TMP/roche.png" "$OUT/violet-roche.jpg"
+magick "$VIO/biome-violet-1-vue-ensemble.png" -crop 64x56+348+222 +repage "$TMP/rampe.png" # the cobbled ramp
+seam "$TMP/rampe.png" "$OUT/violet-rampe.jpg"
 normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)
 rm -r "$TMP"

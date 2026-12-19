@@ -216,7 +216,7 @@ export const BIOMES: Record<string, Biome> = {
     levels: [new Color(0xd0d0d0), new Color(0xd0d0d0), new Color(0xd0d0d0)],
     patch: new Color(0xd0d0d0),
     sand: new Color(0xd0d0d0),
-    ramp: new Color(0xd0d0d0),
+    ramp: new Color(0xd0d0ff), // blue: the marker mixedground.ts finds ramps by (it draws the grey alone)
     rock: new Color(0xffffff),
     rockDark: new Color(0xa8a8a8),
     veins: null,

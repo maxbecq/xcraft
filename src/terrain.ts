@@ -480,6 +480,7 @@ function rimDrop(vx: number, vz: number, m = leanMap): number {
   const n = noise(vx, vz, 4, 71);
   // Volcano: worn all along the edge by a broad noise, sharp in places, rounder elsewhere (see Biome.cliff).
   const t = B.cliff ? Math.min(1, Math.max(0, (noise(vx, vz, 5, 89) - 0.55) / 0.25)) : Math.min(1, Math.max(0, (n - 0.42) / 0.25));
+  if (B.mixed) return 0.3 + t * 0.1; // the violet gardens: worn round all along, as on the mock-ups
   return t * t * (3 - 2 * t) * (B.cliff ? LIP : 0.24);
 }
 
@@ -574,7 +575,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const row: Vector3[] = [];
     const crow: Color[] = [];
     // The city's walls are built: straight and plumb, no rock noise.
-    const built = B.style === 'city' || plumb ? 0 : 1;
+    const built = B.style === 'city' || plumb ? 0 : B.mixed ? 0.35 : 1; // the violet gardens' walls: smooth, as on the mock-ups
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
