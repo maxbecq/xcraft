@@ -36,14 +36,18 @@ float dF(vec2 p) { return 0.55 * dN(p) + 0.3 * dN(p * 2.2 + 5.3) + 0.15 * dN(p *
  * ends. The reference's beam (rayon-mort-1912/images f001-f044) sways, breathes and pulses this way. */
 const LIVE = /* glsl */ `
 float bend(float along, float y) {
-  float w = 0.32 * sin(along * 1.1 - uT * 7.0 + uSeed) + 0.18 * sin(along * 2.9 + uT * 11.0 + uSeed * 1.7)
-          + 0.22 * (dN(vec2(along * 0.8 - uT * 5.0, uSeed)) - 0.5);
-  return w * smoothstep(0.0, 0.12, y) * smoothstep(0.0, 0.08, 1.0 - y);
+  // no clean wave: noise of several lengths and unequal heights, the shortest trembling fast
+  float w = 0.16 * (dN(vec2(along * 0.7 - uT * 3.5, uSeed)) - 0.5)
+          + 0.12 * (dN(vec2(along * 1.9 - uT * 8.0, uSeed + 7.0)) - 0.5)
+          + 0.09 * (dN(vec2(along * 4.3 - uT * 17.0, uSeed + 13.0)) - 0.5)
+          + 0.06 * (dN(vec2(along * 9.7 - uT * 31.0, uSeed + 21.0)) - 0.5)
+          + 0.04 * sin(along * 1.3 - uT * 6.0 + uSeed);
+  return w * 2.0 * smoothstep(0.0, 0.12, y) * smoothstep(0.0, 0.08, 1.0 - y);
 }
 float swell(float along) {
-  return 0.75 + 0.5 * dN(vec2(along * 1.6 - uT * 13.0, uSeed + 4.0)) + 0.15 * sin(along * 5.0 - uT * 19.0);
+  return 0.75 + 0.4 * dN(vec2(along * 1.6 - uT * 13.0, uSeed + 4.0)) + 0.15 * dN(vec2(along * 5.0 - uT * 23.0, uSeed + 8.0));
 }
-`;
+`
 
 /** Its flanks: night blue near black along its sides, softening into a blue-violet haze going clear (normal blending,
  * so that it reads dark on light ground as the reference's does on its own). */
@@ -59,11 +63,12 @@ void main() {
   float x = (vUv.x * 2.4 - bend(along, vUv.y)) / sw;
   float a = abs(x);
   float flow = dF(vec2(x * 1.2 + uSeed, along * 1.3 - uT * 8.0));
-  // dark flanks hugging its light, then a haze
-  float flank = exp(-pow(a - 0.55, 2.0) * 4.0) * (0.85 + 0.3 * flow) * smoothstep(0.12, 0.42, a);
-  float haze = exp(-a * a * 0.9) * (0.6 + 0.6 * flow);
-  vec3 c = mix(vec3(0.06, 0.04, 0.2), vec3(0.0, 0.004, 0.03), min(flank, 1.0));
-  float alpha = max(min(flank, 1.0) * 0.97, haze * 0.4) * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
+  // a deep blue bed under its light (so the ground does not wash its blue out), going night blue near black on its
+  // flanks and fading softly
+  float bed = exp(-pow(max(a - 0.45, 0.0), 2.0) * 1.3) * (0.8 + 0.35 * flow);
+  float dark = smoothstep(0.08, 0.45, a);
+  vec3 c = mix(vec3(0.0, 0.07, 0.32), vec3(0.0, 0.006, 0.04), dark);
+  float alpha = min(bed, 1.0) * 0.95 * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   if (alpha <= 0.003) discard;
   gl_FragColor = vec4(c, alpha);
 }`;
@@ -85,15 +90,15 @@ void main() {
   float breaks = smoothstep(0.25, 0.55, dN(vec2(along * 2.2 - uT * 15.0, uSeed + 9.0)));
   float flick = 0.7 + 0.3 * dN(vec2(uT * 30.0, along * 0.5));
   float heart = exp(-x * x * 420.0) * breaks * flick;
-  vec3 c = vec3(0.6, 0.88, 1.0) * heart * 1.2
-         + vec3(0.03, 0.4, 1.0) * exp(-x * x * 30.0) * (0.6 + 0.7 * flow) * (0.6 + 0.4 * breaks)
-         + vec3(0.0, 0.1, 0.5) * exp(-x * x * 9.0) * (0.2 + 0.3 * flow);
+  vec3 c = vec3(0.45, 0.75, 1.0) * heart * 0.75
+         + vec3(0.0, 0.28, 0.95) * exp(-x * x * 13.0) * (0.45 + 0.6 * flow) * (0.6 + 0.4 * breaks)
+         + vec3(0.0, 0.08, 0.45) * exp(-x * x * 6.0) * (0.15 + 0.25 * flow);
   // two threads winding round it, now near, now further off, fading in and out
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
-    float off = (0.35 + 0.35 * dN(vec2(along * 0.9 - uT * 6.0, fi * 7.0 + uSeed))) * sin(along * 3.3 - uT * (13.0 + 4.0 * fi) + fi * 3.14);
+    float off = 0.8 * (dN(vec2(along * 1.7 - uT * (9.0 + 3.0 * fi), fi * 7.0 + uSeed)) - 0.5) + 0.35 * (dN(vec2(along * 4.1 - uT * 15.0, fi * 11.0 + uSeed)) - 0.5);
     float on = smoothstep(0.35, 0.7, dN(vec2(along * 1.2 - uT * 9.0, fi * 3.0 + uSeed + 2.0)));
-    c += vec3(0.2, 0.55, 1.0) * exp(-pow(x - off, 2.0) * 260.0) * on * 0.7;
+    c += vec3(0.1, 0.45, 1.0) * exp(-pow(x - off, 2.0) * 260.0) * on * 0.6;
   }
   float k = uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   c *= k;
