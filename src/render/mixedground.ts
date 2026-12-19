@@ -19,9 +19,9 @@ export function violetPictures(): NonNullable<typeof pics> {
 }
 
 /** World tiles one repeat of each picture covers (across, deep): the mock-ups' own scale, about 54 px a tile. */
-const SAND = 'vec2(9.3, -4.85)';
-const RAMP = 'vec2(2.8, -2.8)'; // drawn from above (codex imagegen), not foreshortened as the mock-ups' crops // deep axis flipped: the pictures' rows run down the screen
-const PAVE = 'vec2(3.5, -2.97)';
+const SAND = 'vec2(9.3, -4.85)'; // deep axis flipped: the pictures' rows run down the screen
+const RAMP = 'vec2(1.5, -1.5)'; // drawn from above (codex imagegen), not foreshortened as the mock-ups' crops
+const PAVE = 'vec2(1.95, -1.65)'; // slabs the size of mock-up 1's
 const GRAVEL = 'vec2(2.5)';
 const RUBBLE = 'vec2(5.2, -5.5)';
 const MOSS = 'vec2(2.5)';
