@@ -2570,12 +2570,12 @@ export class Effects {
         const head = (this.top(e.id) ?? foot.y + tall) - 0.08 + 0.03 * Math.sin(t * 3 + seed);
         this.crests.put(new Vector3(x, head, z), (0.26 + Math.min(r, 0.9) * 0.28) * k, 0.6 + 0.12 * Math.sin(t * 2.2 + seed));
       }
-      // Healed by a god's spell (the Transfusion, Osiris's Nuée; the user 19/12 on the audit, the game's code: lights
+      // Healed by a god's spell (the Transfusion; the user 19/12 on the audit, the game's code: lights
       // turning in a spiral = healing): three green lights spiralling up round it, each a fine trail (as the Régénérant).
-      const healing = this.spirals.get(e.id) ?? (e.type === 'osiris' && e.swarm > 0 ? Math.min(1, e.swarm / TICK_RATE) : 0);
+      const healing = this.spirals.get(e.id) ?? 0;
       if (healing > 0 && dt > 0) {
         // The Transfusion's rings ride higher on the god, chest to above the head, in a soft cottony halo (the user
-        // 19/12: « Les cercles doivent être plus hauts sur le dieu et avec plus de halo ouaté »); Osiris's as they were.
+        // 19/12: « Les cercles doivent être plus hauts sur le dieu et avec plus de halo ouaté »).
         const god = this.spirals.has(e.id);
         const [h0, h1] = god ? [0.5, 1.02] : [0.04, 1];
         const hs = god ? ((this.top(e.id) ?? foot.y + tall) - foot.y) / tall : 1; // a god drawn taller than its frame
@@ -2814,7 +2814,7 @@ export class Effects {
     const top = this.hand(e.id, 1, 0, 0, 0);
     const h = top ? Math.max(tall, top.y - foot.y) : tall;
     const q = Math.min(1, this.density + 0.2);
-    const n = Math.round(k * (nuee ? 1300 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
+    const n = Math.round(k * (nuee ? 900 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
     // Out to where it hurts (the user 06/12: « une étendue cohérente avec la surface des dégâts infligés »): the sim
     // reaches the bodies whose edge is within putride.radius of its own (sim/combat.ts pulse, edge to edge).
     const reach = r + (nuee || BALANCE.rules.upgrades.putride.radius);
@@ -2836,9 +2836,7 @@ export class Effects {
     // Small, but never under a couple of pixels zoomed out, where the cloud must still read.
     // (the view is orthographic: its projection gives the world size of a pixel, wherever).
     const px = this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0;
-    // (the Nuée's, the user 19/12 on the audit: « Fais une vidéo de demo »: its insects bigger, its fog thinner, so the
-    // swarm reads as grains of matter rather than a green mist)
-    const fly = Math.max(nuee ? 0.1 : 0.06, (nuee ? 5 : 4) * px);
+    const fly = Math.max(nuee ? 0.075 : 0.06, 4 * px);
     // Osiris's own cloud (the user 16/12: « Le sombre associé au nuage qui l'accompagne doit être atténué. Le nuage doit
     // être un peu fluorescent »): his flies his green, one in four paler, his murk a faint green one; the Immortel's and
     // the Nuée's stay black.
@@ -2862,12 +2860,12 @@ export class Effects {
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
       this.hold(this.tex.smoke, osiris ? 0x1e4a34 : 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, (osiris ? 0.25 : 0.6) * k, dt, false);
     }
-    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.28 : 0.3) * k, dt, false);
+    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.45 : 0.3) * k, dt, false);
     // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
     for (let i = 0; i < (nuee ? Math.round(22 * q) : 0); i++) {
       const a = hash(i, 1, 11) * 6.2832 + t * 0.12 * (i % 2 ? 1 : -1);
       const d = reach * Math.sqrt(hash(i, 1, 12)) * 0.85;
-      this.hold(this.tex.smoke, i % 3 ? 0x56701e : 0x3a5210, new Vector3(foot.x + Math.cos(a) * d, foot.y + 0.3 + hash(i, 1, 13) * h * 0.7 + 0.08 * Math.sin(t * 0.7 + i), foot.z + Math.sin(a) * d), 2 + hash(i, 1, 14) * 1.4, 0.26 * k * k, dt, false);
+      this.hold(this.tex.smoke, i % 3 ? 0x56701e : 0x3a5210, new Vector3(foot.x + Math.cos(a) * d, foot.y + 0.3 + hash(i, 1, 13) * h * 0.7 + 0.08 * Math.sin(t * 0.7 + i), foot.z + Math.sin(a) * d), 2 + hash(i, 1, 14) * 1.4, 0.55 * k * k, dt, false);
     }
   }
 
