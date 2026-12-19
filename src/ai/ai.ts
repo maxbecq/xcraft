@@ -1503,6 +1503,12 @@ export class AI {
     }
   }
 
+  /** A Psycho-assembleur with its Assembleur inférieur and one unit in training: its second line is free (point 321,
+   * Fable review 19/12: the AI bought the extension and never had two units at once). */
+  private twinFree(b: Entity): boolean {
+    return b.type === 'nanoassembleur' && b.exts.includes('assembleur') && b.queue.length === 1 && DEFS[b.queue[0]].kind === 'unit';
+  }
+
   /** Units from the production buildings. */
   private soldiers(ctx: Turn): void {
     const { w, f, mine, army, buildings, rally, firstTech, saving, reserve, researchReserve, unitReserve, zKeep, gatewaysKeep, nextResearch } = ctx;
@@ -1512,7 +1518,7 @@ export class AI {
     let advancedKeep = 0;
     this.advancedEnergyShort = false;
     // Heavier units from the other production buildings, one at a time, when affordable; a few of each support kind.
-    for (const t of buildings.filter((b) => !kin(b, f.barracks) && !kin(b, f.hq) && b.buildLeft === 0 && b.queue.length === 0 && (b.def as BuildingDef).trains?.length)) {
+    for (const t of buildings.filter((b) => !kin(b, f.barracks) && !kin(b, f.hq) && b.buildLeft === 0 && (b.queue.length === 0 || this.twinFree(b)) && (b.def as BuildingDef).trains?.length)) {
       // The kind it has fewest of that it can pay for (Discobole and Chimère take turns; an Ankylosaure it could not pay
       // held the Créaturium to one Plésiosaure); against flyers, only what can shoot them. One of each unarmed unit
       // (Scarabée, Isdaris Espion and Voyageur).

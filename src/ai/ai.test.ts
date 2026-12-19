@@ -830,6 +830,20 @@ describe('AI Isdaris, the équilibreur rules', () => {
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'train', ids: [pa.id], type: 'droneprotecteur' }));
   });
 
+  it('a Psycho-assembleur with its Assembleur inférieur trains a second unit alongside the first (point 321)', () => {
+    const { w, ob } = base();
+    const pa = w.spawn('nanoassembleur', 0, ob.x + 8 * FP, ob.y);
+    for (let i = 0; i < 4; i++) w.spawn('reservepsy', 0, ob.x + (i - 2) * 4 * FP, ob.y - 9 * FP);
+    w.tick = thinkTick(14);
+    w.players[0].minerals = 3000;
+    w.players[0].energy = 3000;
+    pa.queue.push('discobole');
+    pa.trainLeft = 100;
+    expect(new AI(w, 0).think().some((c) => c.kind === 'train' && c.ids.includes(pa.id))).toBe(false);
+    pa.exts.push('assembleur');
+    expect(new AI(w, 0).think()).toContainEqual(expect.objectContaining({ kind: 'train', ids: [pa.id] }));
+  });
+
   it('an Orbe plasma afloat never goes with a wave', () => {
     const { w, ob } = base();
     const orbe = w.spawn('orbemob', 0, ob.x - 6 * FP, ob.y);
