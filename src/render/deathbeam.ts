@@ -115,46 +115,75 @@ void main() {
   gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * k, 1.0);
 }`;
 
-/** A comet's dark-green body under its light (normal blending, so its green reads on light ground): between its tail
- * and its head, fuller at the head. */
+/** A comet's quad, as BEAM_VERT's, bowed. */
+const COMET_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW;
+varying vec2 vUv;
+varying float vLen;
+void main() {
+  // as BEAM_VERT, but bowed up on a shallow arc
+  vec3 axis = uB - uA;
+  vLen = length(axis);
+  vec3 p = uA + axis * position.y + vec3(0.0, 1.0, 0.0) * sin(3.14159 * position.y) * vLen * 0.12;
+  vec3 toEye = normalize(cameraPosition - p);
+  vec3 side = normalize(cross(axis, toEye));
+  p += side * position.x * uW;
+  vUv = vec2(position.x, position.y);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`;
+
+/** Where across a comet's soft mass lies, at `h` (0 at its tail, 1 at its head) and `along` (world units): its axis
+ * waving more toward the tail, its width swelling there as it frays (as Soraka's Astral Infusion). */
+const COMET_SHAPE = /* glsl */ `
+float cometX(float x, float h, float along) {
+  float wave = (1.0 - h) * 0.28 * sin(along * 2.2 - uT * 9.0 + uSeed) + (1.0 - h) * 0.15 * (dN(vec2(along * 1.5 - uT * 4.0, uSeed)) - 0.5);
+  float wide = mix(0.95, 0.55, h) * (0.9 + 0.2 * dN(vec2(along * 2.0 - uT * 7.0, uSeed + 3.0)));
+  return (x - wave) / wide;
+}
+`;
+
+/** A comet's dark-green body under its light (normal blending, so its green reads on light ground). */
 const COMET_BODY = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uBack; uniform float uSeed;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
+${COMET_SHAPE}
 void main() {
   float y = vUv.y;
   if (y > uFront || y < uBack) discard;
-  float span = max(uFront - uBack, 0.001);
-  float h = (y - uBack) / span; // 0 at its tail, 1 at its head
-  float a = abs(vUv.x) / (0.35 + 0.65 * h);
-  float fray = dF(vec2(vUv.x * 4.0 + uSeed, y * vLen * 2.5 - uT * 6.0));
-  float body = exp(-a * a * 4.0) * smoothstep(0.0, 0.35, h + 0.25 * (fray - 0.5));
+  float h = (y - uBack) / max(uFront - uBack, 0.001); // 0 at its tail, 1 at its head
+  float along = y * vLen;
+  float a = abs(cometX(vUv.x, h, along));
+  float fray = dF(vec2(vUv.x * 3.0 + uSeed, along * 2.0 - uT * 6.0));
+  float body = exp(-a * a * 3.0) * smoothstep(0.0, 0.4, h + 0.3 * (fray - 0.5)) * smoothstep(0.0, 0.04, uFront - y + 0.01);
   float alpha = body * 0.7 * uK;
   if (alpha <= 0.003) discard;
-  gl_FragColor = vec4(mix(vec3(0.0, 0.22, 0.12), vec3(0.0, 0.4, 0.2), h), alpha);
+  gl_FragColor = vec4(mix(vec3(0.0, 0.2, 0.12), vec3(0.02, 0.42, 0.25), h), alpha);
 }`;
 
-/** Its light: emerald to vivid mint, a bright head, its tail fraying into grains toward Gaïa. */
-const COMET_LIGHT = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uBack; uniform float uSeed;
+/** Its light: a wide soft emerald to mint mass, no hard edge, brightest toward its round head, fraying into soft
+ * grains toward its tail. */
+const COMET_LIGHT = /* glsl */ `uniform float uK; uniform float uT; uniform float uFront; uniform float uBack; uniform float uSeed; uniform float uW;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
+${COMET_SHAPE}
 void main() {
   float y = vUv.y;
   if (y > uFront || y < uBack) discard;
-  float span = max(uFront - uBack, 0.001);
-  float h = (y - uBack) / span;
-  float a = abs(vUv.x) / (0.3 + 0.7 * h);
+  float h = (y - uBack) / max(uFront - uBack, 0.001);
   float along = y * vLen;
-  float grain = dH(floor(vec2(vUv.x * 18.0, along * 14.0 - uT * 20.0)) + uSeed);
-  // solid near its head, in grains further back
-  float solid = smoothstep(0.25, 0.8, h);
-  float fray = mix(step(0.78 - 0.5 * h, grain), 1.0, solid);
-  float head = exp(-pow((uFront - y) * vLen, 2.0) * 6.0);
-  vec3 c = vec3(0.05, 0.9, 0.35) * exp(-a * a * 4.5) * (0.6 + 0.9 * h)
-         + vec3(0.3, 1.0, 0.55) * exp(-a * a * 30.0) * (0.25 + 0.7 * h)
-         + vec3(0.6, 1.0, 0.75) * head * exp(-a * a * 8.0) * 1.1;
-  c *= fray * uK;
+  float a = abs(cometX(vUv.x, h, along));
+  // soft grains further back, solid near its head
+  float grain = dN(vec2(vUv.x * 9.0 + uSeed, along * 7.0 - uT * 14.0));
+  float fray = mix(smoothstep(0.55 - 0.3 * h, 0.85 - 0.3 * h, grain), 1.0, smoothstep(0.3, 0.85, h));
+  float flow = dF(vec2(vUv.x * 2.0 + uSeed, along * 1.5 - uT * 10.0));
+  // a round head: the distance to it in world units
+  vec2 d = vec2(vUv.x * uW, (uFront - y) * vLen);
+  float head = exp(-dot(d, d) * 2.2 / (uW * uW));
+  vec3 c = vec3(0.02, 0.75, 0.3) * exp(-a * a * 2.5) * (0.25 + 0.6 * h) * (0.75 + 0.5 * flow)
+         + vec3(0.15, 1.0, 0.5) * exp(-a * a * 9.0) * (0.1 + 0.35 * h)
+         + vec3(0.4, 1.0, 0.65) * head * 0.7;
+  c *= fray * uK * smoothstep(0.0, 0.03, uFront - y + 0.01 * head);
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -196,7 +225,7 @@ export class DeathBeams {
   comet(a: Vector3, b: Vector3, width: number, flight: number, life: number): void {
     const uni = { uA: { value: a.clone() }, uB: { value: b.clone() }, uW: { value: width / 2 }, uK: { value: 1 }, uT: { value: 0 }, uFront: { value: 0 }, uBack: { value: 0 }, uSeed: { value: Math.random() * 30 } };
     const make = (frag: string, additive: boolean) => {
-      const m = new Mesh(QUAD, new ShaderMaterial({ vertexShader: BEAM_VERT, fragmentShader: frag, uniforms: uni, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: additive ? AdditiveBlending : NormalBlending }));
+      const m = new Mesh(QUAD, new ShaderMaterial({ vertexShader: COMET_VERT, fragmentShader: frag, uniforms: uni, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: additive ? AdditiveBlending : NormalBlending }));
       m.frustumCulled = false;
       m.renderOrder = additive ? 4 : 3;
       m.userData.noPick = true;

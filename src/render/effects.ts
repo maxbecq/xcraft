@@ -4123,18 +4123,19 @@ export class Effects {
   private infusion(from: Vector3, to: Vector3, id?: number): void {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 6.2832 + Math.random() * 0.3;
-      const ray = new Vector3(Math.cos(a), Math.sin(a) * 0.8 + 0.2, Math.sin(a) * 0.6).multiplyScalar(i % 2 ? 0.9 : 1.7);
-      // both ways from her breast: a full star of rays, vivid green round a white heart
-      this.streaks.spawn(0x10e060, from.clone().sub(ray), from.clone().add(ray), 0, 0.5, 0, 0.36, 1);
-      this.streaks.spawn(0x9dffc0, from.clone().sub(ray.clone().multiplyScalar(0.6)), from.clone().add(ray.multiplyScalar(0.6)), 0, 0.35, 0, 0.08, 0.6);
+      const ray = new Vector3(Math.cos(a), Math.sin(a) * 0.8 + 0.2, Math.sin(a) * 0.6).multiplyScalar(i % 2 ? 0.45 : 0.85);
+      // both ways from her breast: a full star of soft vivid green rays
+      this.streaks.spawn(0x10e060, from.clone().sub(ray), from.clone().add(ray), 0, 0.4, 0, 0.3, 0.55);
     }
     this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
     const flight = 0.3;
-    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 1.8, flight, flight + 0.5) });
-    // grains shed off its tail as it goes
+    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 3.4, flight, flight + 0.55) });
+    // grains shed off its tail as it goes, on its arc (deathbeam.ts COMET_VERT), drifting off
+    const bow = from.distanceTo(to) * 0.12;
     for (let i = 1; i <= 10; i++) {
       const at = from.clone().lerp(to, i / 10);
-      this.later.push({ t: 0.08 + (flight * i) / 10 + 0.05, fn: () => this.grains(at, i % 3 ? INFUSION : 0xd8ffe8, 4, 0.5, 0.4, 0.06, 0.3, 0.6) });
+      at.y += Math.sin(Math.PI * i / 10) * bow;
+      this.later.push({ t: 0.08 + (flight * i) / 10 + 0.05, fn: () => this.grains(at, i % 3 ? INFUSION : 0xd8ffe8, 7, 0.8, 0.5, 0.06, 0.35, 0.8) });
     }
     this.later.push({ t: 0.08 + flight, fn: () => {
       this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
