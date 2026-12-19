@@ -112,11 +112,10 @@ const MAX_GRAINS = 800;
 const GRAIN_M = new Matrix4();
 const GRAIN_Q = new Quaternion();
 const GRAIN_S = new Vector3();
-type Storm = { sky: boolean; t: number; seed: number; meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; k: number; seen: boolean; puffs: Puff[]; grains: Grain[]; due: [number, number, number] };
+type Storm = { sky: boolean; meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; k: number; seen: boolean; puffs: Puff[]; grains: Grain[]; due: [number, number, number] };
 /** Draws one soft puff of vapour this frame (render/effects.ts holds it in the shared particle pool). */
 type PuffDraw = (color: number, at: Vector3, size: number, alpha: number) => void;
 const PUFF_C = new Color();
-const BOLT_LIT = new Color(0.75, 0.82, 1);
 const SPOT = new Vector3();
 
 export class SandStorms {
@@ -168,7 +167,7 @@ export class SandStorms {
           this.ground.add(m);
           return m;
         });
-        s = { sky: !!st.sky, t: 0, seed, meshes, k: 0, seen: true, puffs: [], grains: [], due: [0, 0, 0] };
+        s = { sky: !!st.sky, meshes, k: 0, seen: true, puffs: [], grains: [], due: [0, 0, 0] };
         this.live.set(st.key, s);
       }
       s.seen = true;
@@ -181,11 +180,7 @@ export class SandStorms {
         m.scale.setScalar(st.R * 2 * (s.sky ? (L.light < 0 ? 1.3 : 1.25 + 0.1 * L.s) * (1.35 - 0.35 * MathUtils.smoothstep(s.k, 0, 1)) : L.s));
         m.material.uniforms.uFlash.value = st.flash ?? 0;
       }
-      s.t += dt;
-      if (s.sky) {
-        this.billows(s, st.at, st.R, st.flash ?? 0, low ? 0.5 : 1, draw);
-        continue;
-      }
+      if (s.sky) continue;
       this.puffs(s, st.at, st.R, dt, low ? 0.5 : 1, draw);
       this.grains(s, st.at, st.R, dt, low ? 0.5 : 1);
     }
@@ -248,37 +243,6 @@ export class SandStorms {
         SPOT.set(at.x + Math.cos(a) * r * R, at.y + y, at.z + Math.sin(a) * r * R);
         draw(color, SPOT.clone(), h ? size * 0.75 : size, alpha * k);
       }
-    }
-  }
-
-  /**
-   * A storm sky's cloud (the user 19/12, on the audit: « tenter d'améliorer le réalisme des nuages plutôt qu'une nuée
-   * grise bof »): over its flat layers, billows of cloud heaped into a low dome over the zone, each a soft lump that
-   * swells and shrinks slowly and drifts round; their tops paler where the sky lights them, their bellies dark, a few
-   * hanging lower at the rim; lit blue-white from within while a bolt flashes in it. Gathering in with the layers.
-   * Stateless: each billow's place, size and shade hashed from its number.
-   */
-  private billows(s: Storm, at: Vector3, R: number, flash: number, density: number, draw: PuffDraw): void {
-    const k = MathUtils.smoothstep(Math.max(0, s.k), 0, 1);
-    const n = Math.round(46 * density * Math.max(0.6, R / 5));
-    const hash = (i: number, j: number) => {
-      const x = Math.sin(i * 12.9898 + j * 78.233 + s.seed * 37.7) * 43758.5453;
-      return x - Math.floor(x);
-    };
-    const spread = R * 1.15 * (1.35 - 0.35 * k);
-    for (let i = 0; i < n; i++) {
-      const r = Math.sqrt(hash(i, 1)) * 0.95;
-      const a = hash(i, 2) * 6.2832 + s.t * 0.06 * (1.6 - r);
-      const top = hash(i, 3);
-      // Higher in the middle (a dome), the lowest lumps hanging under the rim.
-      const y = SKY_LIFT - 0.35 + 0.9 * top + 0.7 * (1 - r) - (r > 0.75 && top < 0.3 ? 0.4 : 0);
-      const size = R * (0.36 + 0.3 * hash(i, 4)) * (1 + 0.14 * Math.sin(s.t * (0.4 + 0.3 * hash(i, 5)) + i)) * (top < 0.3 ? 1.25 : 1);
-      // Shade by height: dark bellies, pale tops; a flash lights them from within, more in the thick of it.
-      const lift = Math.min(1, Math.max(0, (y - SKY_LIFT + 0.4) / 1.9));
-      const f = flash * (0.5 + 0.5 * (1 - r));
-      PUFF_C.setRGB(0.035 + 0.2 * lift ** 1.6, 0.04 + 0.21 * lift ** 1.6, 0.06 + 0.25 * lift ** 1.6).lerp(BOLT_LIT, f * 0.6);
-      SPOT.set(at.x + Math.cos(a) * r * spread, at.y + y, at.z + Math.sin(a) * r * spread);
-      draw(PUFF_C.getHex(), SPOT.clone(), size, (0.42 + 0.3 * (1 - lift)) * k);
     }
   }
 
