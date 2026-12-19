@@ -258,7 +258,7 @@ export class Decor {
           fog(part.material as Material);
           const im = new InstancedMesh(part.geometry, part.material, list.length);
           list.forEach((p, i) => im.setMatrixAt(i, p.matrix));
-          im.castShadow = true;
+          im.castShadow = part.castShadow;
           im.receiveShadow = true;
           im.userData.noAo = true; // as the Yggdrasill's leaves: the ambient occlusion would draw the cards' squares
           this.root.add(im);
