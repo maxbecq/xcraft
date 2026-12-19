@@ -29,7 +29,6 @@ import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, SEAT_SHIFT } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { vineGeometry, vineGrow } from './vine';
-import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
@@ -4865,7 +4864,6 @@ export class EntityRenderer {
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
       if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
-      if (e.type === 'apollon') liftCape(v.model, dt, moving);
       if (e.type === 'apollon') this.carryBow(v, dt, moving);
       if (e.type === 'apollon') this.bowString(v);
       return;
