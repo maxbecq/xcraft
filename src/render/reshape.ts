@@ -269,7 +269,8 @@ export function reshapeStep(r: Reshape, k: number): void {
   r.tex.value = MathUtils.smoothstep(t, 0.15, 0.85);
   r.vis.value = r.trunk ? MathUtils.smoothstep(k, 0.75, 0.79) : k > 0.75 ? 1 : 0;
   r.newLeafShown.value = MathUtils.smoothstep(k, 0.72, 0.97);
-  r.glow.value = S(k, 0.3, 0.38) * (1 - S(k, 0.7, 0.79));
+  // its shell of magic dies out slowly, over the whole second half of the change (the user 19/12: « la gangue peut s'effacer plus progressivement encore »)
+  r.glow.value = S(k, 0.3, 0.38) * (1 - S(k, 0.48, 0.79));
   for (const [mat, light] of r.eyes) {
     const on = S(k, 0.8, 1);
     if (mat.emissiveIntensity !== undefined && (mat as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial !== true) mat.emissiveIntensity = light * on;
