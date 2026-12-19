@@ -639,6 +639,27 @@ export class Hud {
     this.aimView.update(this);
     showEnd(this);
     this.tuck();
+    this.positionToasts();
+  }
+
+  private toastLift = 0;
+
+  private positionToasts(): void {
+    if (!this.toasts.childElementCount || !this.banner.hidden) return;
+    const scale = uiScale();
+    const stack = this.toasts.getBoundingClientRect();
+    // Floating drawers and raised minimaps can extend above the console's own edge.
+    let top = this.alt || this.console.classList.contains('tucked') ? Infinity : this.console.getBoundingClientRect().top;
+    for (const pane of this.console.children) {
+      const rect = pane.getBoundingClientRect();
+      if (!rect.height || rect.bottom <= 0) continue;
+      if (pane === this.panel && (rect.right <= stack.left || rect.left >= stack.right)) continue;
+      top = Math.min(top, rect.top);
+    }
+    const lift = Math.max(0, Math.round((stack.bottom - top) / scale + this.toastLift + 16));
+    if (lift === this.toastLift) return;
+    this.toastLift = lift;
+    this.toasts.style.translate = lift ? `0 ${-lift}px` : '';
   }
 
   /** Slides the sheet and the commands away once idle (never while a list, a placement, an aim or a tooltip is open). */
