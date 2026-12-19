@@ -573,25 +573,27 @@ export class Grid {
     // From a tile's middle to its own (across a pinched tile, point 148) no line: the way from the body's very point to
     // the goal's instead, in FP, else every tie fell to the directions' order and a half turn took the other road.
     const [lx, ly] = tx === ox && ty === oy && at && to ? [to[0] - at[0], to[1] - at[1]] : [tx - ox, ty - oy];
-    const tie = (i: number) => {
-      if (i >= n) i -= n;
-      const rx = 2 * (i % w) + 1 - ox;
-      const ry = 2 * Math.floor(i / w) + 1 - oy;
+    // By a tile's column and row (a search's every node asks both: worked out once, not by dividing its index each time).
+    const tieAt = (x: number, y: number) => {
+      const rx = 2 * x + 1 - ox;
+      const ry = 2 * y + 1 - oy;
       const cross = lx * ry - ly * rx;
       return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 0x4000000 + (0x2000000 - (lx * rx + ly * ry));
     };
-    const octile = (i: number, goal: number) => {
-      if (i >= n) i -= n;
-      const dx = Math.abs((i % w) - (goal % w));
-      const dy = Math.abs(Math.floor(i / w) - Math.floor(goal / w));
+    const gxs = goals.map((goal) => goal % w);
+    const gys = goals.map((goal) => Math.floor(goal / w));
+    const [gx0, gy0] = [gxs[0], gys[0]];
+    const octile = (x: number, y: number, gx: number, gy: number) => {
+      const dx = Math.abs(x - gx);
+      const dy = Math.abs(y - gy);
       return 10 * (dx + dy) - 6 * Math.min(dx, dy); // octile, costs 10 and 14
     };
-    const h =
+    const hAt =
       goals.length === 1
-        ? (i: number) => octile(i, goals[0])
-        : (i: number) => {
-            let m = octile(i, goals[0]);
-            for (let k = 1; k < goals.length; k++) m = Math.min(m, octile(i, goals[k]));
+        ? (x: number, y: number) => octile(x, y, gx0, gy0)
+        : (x: number, y: number) => {
+            let m = octile(x, y, gx0, gy0);
+            for (let k = 1; k < goals.length; k++) m = Math.min(m, octile(x, y, gxs[k], gys[k]));
             return m;
           };
     let best = -1;
@@ -602,13 +604,18 @@ export class Grid {
         g[v] = 0;
         seen[v] = run;
         from[v] = -1;
-        heap.push(h(v), v, tie(v));
+        const t = v >= n ? v - n : v;
+        const [x, y] = [t % w, Math.floor(t / w)];
+        heap.push(hAt(x, y), v, tieAt(x, y));
       }
     while (heap.size > 0) {
       const cur = heap.pop();
       if (done[cur] === run) continue;
       done[cur] = run;
-      const hc = h(cur);
+      const ct = cur >= n ? cur - n : cur;
+      const cx = ct % w;
+      const cy = Math.floor(ct / w);
+      const hc = hAt(cx, cy);
       // Cheapest left dearer than the limit (h never overestimates): so is any way to the goal (backlog 144).
       if (g[cur] + hc > limit) {
         this.pathCut = true;
@@ -618,14 +625,11 @@ export class Grid {
         best = cur;
         bestH = hc;
       }
-      const ct = cur >= n ? cur - n : cur;
       if (hc === 0 && ends.has(cur)) {
         // The goal's half, the other half of the start's tile perhaps (as near by tiles, found first).
         [best, this.pathReached] = [cur, true];
         break;
       }
-      const cx = ct % w;
-      const cy = Math.floor(ct / w);
       const open = steps[ct];
       // Out of a pinched tile by the half it came in by only.
       const out = pinched && pinch[ct] ? (cur >= n ? 1 : 0) : -1;
@@ -647,7 +651,7 @@ export class Grid {
         seen[ni] = run;
         g[ni] = ng;
         from[ni] = cur;
-        heap.push(ng + h(ni), ni, tie(ni));
+        heap.push(ng + hAt(nx, ny), ni, tieAt(nx, ny));
       }
     }
     const path: number[] = [];
@@ -834,7 +838,9 @@ class Heap {
     if (last > 0) {
       // Sift the last entry down from the root, with a hole.
       const { pri, ord, val } = this;
-      const [lp, lo, lv] = [pri[last], ord[last], val[last]];
+      const lp = pri[last];
+      const lo = ord[last];
+      const lv = val[last];
       let i = 0;
       for (;;) {
         const l = 2 * i + 1;
