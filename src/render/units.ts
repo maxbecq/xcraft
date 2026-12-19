@@ -19,6 +19,7 @@ import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
+import { z09, zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome } from '../terrain';
@@ -1476,6 +1477,32 @@ export class EntityRenderer {
       for (const o of a.old.hidden) o.visible = a.p < 0.5;
       for (const [o, , opacity] of a.fades) ((o as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(a.p, 0.55, 1);
     }
+  }
+
+  /** Trial (zmorph.ts): the Intelligence centrale becoming Intelligence suprême over the sim's whole morph, as treeMorph. */
+  private zMorph(v: View, e: Entity, dt: number): void {
+    const raw = e.queue[0] === 'supreme' ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.supreme as BuildingDef).buildTime))) : 0;
+    let a = v.zm;
+    if (!a) {
+      const kind = z09();
+      if (!kind || raw <= 0) return;
+      const body = model('supreme', teamMaterials[e.owner] ?? neutral, e.id);
+      body.scale.multiplyScalar(LOOK_SCALE.supreme ?? 1);
+      body.position.y -= SEATED.supreme?.sink ?? 0; // as create seats it
+      const pivot = new Group();
+      pivot.add(body);
+      v.root.add(pivot);
+      a = v.zm = { z: zmorphStart(kind, v.root, v.model, pivot), p: 0 };
+    }
+    a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
+    if (raw === 0 && a.p < 1e-3) {
+      zmorphEnd(a.z);
+      a.z.pivot.removeFromParent();
+      free(a.z.pivot);
+      v.zm = undefined;
+      return;
+    }
+    zmorphStep(a.z, a.p, dt, v.root);
   }
 
   /** The tree a Yggdrasill evolves into, made beside its own as the morph starts (treeMorph). */
@@ -4437,6 +4464,7 @@ export class EntityRenderer {
         this.wreckStep(v, e, dt);
         if (v.bloom) this.bloom(v, dt);
         else if ((e.type === 'branche' || e.type === 'protecteur') && e.buildLeft === 0) this.treeMorph(v, e, dt);
+        else if (e.type === 'intelligence' && e.buildLeft === 0 && (v.zm || z09())) this.zMorph(v, e, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (v.extParts === undefined) v.extParts = extensionParts(v.model);
         if (v.extParts) this.extensionSpin(v, e, dt, now / 1000);
