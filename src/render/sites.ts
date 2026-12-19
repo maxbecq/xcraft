@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -364,42 +364,46 @@ export class ContactShadows {
   };
 }
 const _scale = new Matrix4();
-const DOCK_STEEL = new MeshStandardMaterial({ color: 0x5a4636, metalness: 0.6, roughness: 0.55 });
 const DOCK_CYAN = new MeshBasicMaterial({ color: 0x5ff3ff });
-/** The dock arm's gunmetal, as on its sketch. */
-const ARM_STEEL = new MeshStandardMaterial({ color: 0x55565c, metalness: 0.75, roughness: 0.4 });
+/** The dock's metal, in the Pod v12's matter (the user chose its flush sockets, 20/12): dark steel and worn copper as
+ * vertex colours on one material, so the ports and an arm stay one draw for the metal and one for the cyan. */
+const DOCK_METAL = new MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.5 });
+const DARK = new Color(0x3b3531);
+const COPPER = new Color(0x6b3d20);
+/** `g` painted `c` all over (its vertex colours), for DOCK_METAL. */
+function paint(g: BufferGeometry, c: Color): BufferGeometry {
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) a.set([c.r, c.g, c.b], k * 3);
+  g.setAttribute('color', new BufferAttribute(a, 3));
+  return g;
+}
 
-/** A Z Pod's docking gear (see View.dock): four open ports, one a side at the model's edge (`reach`), and a gantry
- * along +x from the Pod's centre. */
+/** A Z Pod's docking gear (see View.dock): four flush sockets, one a side at the model's edge (`reach`), each a worn
+ * copper rim round a dark iris with four rivets and a cyan ring that breathes while the port is free, and a gantry
+ * along +x from the Pod's centre. As cheap as the boxes they replace: 2 draws, 328 triangles (dock.test.ts). */
 export function podDock(reach: number, height: number): NonNullable<View['dock']> {
   const y = Math.min(height * 0.4, 0.55);
   const glow = owned(new MeshBasicMaterial({ color: 0x5ff3ff, transparent: true, depthWrite: false, side: DoubleSide }));
-  const ports = new Group();
+  // One socket facing +x at (reach, y, 0), in its own parts; turned to each side, then merged per material.
+  const face = (g: BufferGeometry, x: number) => g.rotateY(Math.PI / 2).translate(x, y, 0);
+  const metal: BufferGeometry[] = [
+    paint(face(new RingGeometry(0.075, 0.12, 10), reach + 0.02), COPPER),
+    paint(new CylinderGeometry(0.12, 0.12, 0.04, 10, 1, true).rotateZ(Math.PI / 2).translate(reach, y, 0), COPPER),
+    paint(face(new CircleGeometry(0.075, 10), reach + 0.012), DARK),
+    ...[0, 1, 2, 3].map((k) => {
+      const t = Math.PI / 4 + (k * Math.PI) / 2;
+      return paint(new ConeGeometry(0.014, 0.012, 3, 1, true).rotateZ(-Math.PI / 2).translate(reach + 0.026, y + 0.098 * Math.cos(t), 0.098 * Math.sin(t)), DARK);
+    }),
+  ];
+  const ring = face(new RingGeometry(0.05, 0.075, 10), reach + 0.022);
+  const byMaterial = new Map<Material, BufferGeometry[]>([[DOCK_METAL, []], [glow, []]]);
   for (let k = 0; k < 4; k++) {
-    const side = new Group();
-    side.rotation.y = (k * Math.PI) / 2;
-    const collar = new Mesh(new BoxGeometry(0.2, 0.5, 0.6), DOCK_STEEL);
-    collar.position.set(reach, y, 0);
-    // Open jaws, waiting for an add-on to clamp.
-    const jaws = [-1, 1].map((d) => {
-      const jaw = new Mesh(new BoxGeometry(0.36, 0.08, 0.1), DOCK_STEEL);
-      jaw.position.set(reach + 0.22, y + d * 0.2, 0);
-      jaw.rotation.z = d * 0.35;
-      return jaw;
-    });
-    const ring = new Mesh(new RingGeometry(0.1, 0.18, 24), glow);
-    ring.rotation.y = Math.PI / 2;
-    ring.position.set(reach + 0.11, y, 0);
-    side.add(collar, ...jaws, ring);
-    ports.add(side);
+    const turn = new Matrix4().makeRotationY((k * Math.PI) / 2);
+    for (const g of metal) byMaterial.get(DOCK_METAL)!.push((g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(turn));
+    byMaterial.get(glow)!.push((ring.index ? ring.toNonIndexed() : ring.clone()).applyMatrix4(turn));
   }
-  // The four sides' parts, which never move, as one mesh per material.
-  ports.updateMatrixWorld(true);
-  const byMaterial = new Map<Material, BufferGeometry[]>();
-  ports.traverse((o) => {
-    if (o instanceof Mesh) (byMaterial.get(o.material) ?? byMaterial.set(o.material, []).get(o.material)!).push(o.geometry.clone().applyMatrix4(o.matrixWorld));
-  });
-  ports.clear();
+  const ports = new Group();
   for (const [material, list] of byMaterial) ports.add(new Mesh(mergeGeometries(list), material));
   const arm = dockArm(y);
   for (const o of [ports, arm]) o.traverse((m) => (m.userData.noPick = true));
@@ -416,21 +420,21 @@ export function dockArm(y: number): Object3D {
   const segment = () => {
     const g = new Group();
     // A tube, a band round it and a piston along its top, one mesh.
-    g.add(new Mesh(mergeGeometries([new CylinderGeometry(0.1, 0.12, 1, 10).translate(0, 0.5, 0), new CylinderGeometry(0.125, 0.125, 0.06, 10).translate(0, 0.5, 0), new CylinderGeometry(0.035, 0.035, 0.8, 6).translate(0.1, 0.5, 0)]), ARM_STEEL));
+    g.add(new Mesh(mergeGeometries([paint(new CylinderGeometry(0.1, 0.12, 1, 10).translate(0, 0.5, 0), DARK), paint(new CylinderGeometry(0.125, 0.125, 0.06, 10).translate(0, 0.5, 0), COPPER), paint(new CylinderGeometry(0.035, 0.035, 0.8, 6).translate(0.1, 0.5, 0), DARK)]), DOCK_METAL));
     return g;
   };
   const collar = () => {
     const g = new Group();
-    g.add(new Mesh(new CylinderGeometry(0.17, 0.17, 0.12, 12), ARM_STEEL), new Mesh(new CylinderGeometry(0.11, 0.11, 0.14, 12), DOCK_CYAN));
+    g.add(new Mesh(paint(new CylinderGeometry(0.17, 0.17, 0.12, 12), COPPER), DOCK_METAL), new Mesh(new CylinderGeometry(0.11, 0.11, 0.14, 12), DOCK_CYAN));
     return g;
   };
   const elbow = new Group();
-  elbow.add(new Mesh(new SphereGeometry(0.16, 12, 8), ARM_STEEL), new Mesh(new CylinderGeometry(0.1, 0.1, 0.36, 10).rotateX(Math.PI / 2), DOCK_CYAN));
+  elbow.add(new Mesh(paint(new SphereGeometry(0.16, 12, 8), DARK), DOCK_METAL), new Mesh(new CylinderGeometry(0.1, 0.1, 0.36, 10).rotateX(Math.PI / 2), DOCK_CYAN));
   // The flange: a square steel plate flat against the side it clamps, a cyan ring round the arm's end. Faces -x.
   const plate = new Group();
   const ring = new Mesh(new CylinderGeometry(0.2, 0.2, 0.03, 16).rotateZ(Math.PI / 2), DOCK_CYAN);
   ring.position.x = -0.03;
-  plate.add(new Mesh(new BoxGeometry(0.05, 0.42, 0.42), ARM_STEEL), ring);
+  plate.add(new Mesh(paint(new BoxGeometry(0.05, 0.42, 0.42), DARK), DOCK_METAL), ring);
   plate.visible = false;
   const parts = { a: segment(), b: segment(), from: collar(), to: collar(), elbow, plate };
   // The parts move only while the arm unfolds: once still, bendDock shows them as one mesh per material (`baked`).
