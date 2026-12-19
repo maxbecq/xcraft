@@ -78,8 +78,10 @@ void main() {
   // flanks and fading softly
   float bed = exp(-pow(max(a - 0.45 - 0.5 * (tear - 0.5), 0.0), 2.0) * 1.5) * (0.65 + 0.55 * flow);
   float dark = smoothstep(0.08, 0.45, a);
-  vec3 c = mix(vec3(0.0, 0.07, 0.32), vec3(0.0, 0.006, 0.04), dark);
-  float alpha = min(bed, 1.0) * 0.95 * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
+  // v6 (the user: « le coeur de rayon violet plutôt que bleu »): a deep violet bed, night violet on its flanks, laid
+  // lighter so it melts into the ground rather than sitting on it
+  vec3 c = mix(vec3(0.16, 0.0, 0.34), vec3(0.03, 0.0, 0.06), dark);
+  float alpha = min(bed, 1.0) * 0.7 * uK * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   if (alpha <= 0.003) discard;
   gl_FragColor = vec4(c, alpha);
 }`;
@@ -101,15 +103,18 @@ void main() {
   float breaks = smoothstep(0.25, 0.55, dN(vec2(along * 2.2 - uT * 26.0, uSeed + 9.0)));
   float flick = 0.7 + 0.3 * dN(vec2(uT * 30.0, along * 0.5));
   float heart = exp(-x * x * 420.0) * breaks * flick;
-  vec3 c = vec3(0.45, 0.75, 1.0) * heart * 0.75
-         + vec3(0.0, 0.28, 0.95) * exp(-x * x * 13.0) * (0.2 + 1.1 * flow * flow) * (0.6 + 0.4 * breaks)
-         + vec3(0.0, 0.08, 0.45) * exp(-x * x * 6.0) * (0.1 + 0.4 * flow);
+  // a white-violet heart, violet light streaming round it, and (v6, further toward Thresh's) a wide soft violet halo
+  // whose own matter runs along it
+  vec3 c = vec3(0.86, 0.74, 1.0) * heart * 0.85
+         + vec3(0.42, 0.1, 1.0) * exp(-x * x * 13.0) * (0.2 + 1.2 * flow * flow) * (0.6 + 0.4 * breaks)
+         + vec3(0.18, 0.03, 0.55) * exp(-x * x * 5.0) * (0.15 + 0.5 * flow)
+         + vec3(0.2, 0.05, 0.7) * exp(-x * x * 1.1) * (0.04 + 0.5 * pow(stream(x * 0.3, along * 0.6), 2.0));
   // two threads winding round it, now near, now further off, fading in and out
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
     float off = 0.8 * (dN(vec2(along * 1.7 - uT * (9.0 + 3.0 * fi), fi * 7.0 + uSeed)) - 0.5) + 0.35 * (dN(vec2(along * 4.1 - uT * 15.0, fi * 11.0 + uSeed)) - 0.5);
     float on = smoothstep(0.35, 0.7, dN(vec2(along * 1.2 - uT * 9.0, fi * 3.0 + uSeed + 2.0)));
-    c += vec3(0.1, 0.45, 1.0) * exp(-pow(x - off, 2.0) * 260.0) * on * 0.6;
+    c += vec3(0.7, 0.4, 1.0) * exp(-pow(x - off, 2.0) * 260.0) * on * 0.6;
   }
   float k = uK * pulse() * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.02, uFront - vUv.y + 0.005);
   c *= k;
@@ -144,7 +149,7 @@ void main() {
   float r = orbR();
   float a = smoothstep(0.85, 0.35, r) * 0.9 * uK;
   if (a <= 0.003) discard;
-  gl_FragColor = vec4(mix(vec3(0.0, 0.07, 0.32), vec3(0.0, 0.006, 0.04), smoothstep(0.2, 0.7, r)), a);
+  gl_FragColor = vec4(mix(vec3(0.16, 0.0, 0.34), vec3(0.03, 0.0, 0.06), smoothstep(0.2, 0.7, r)), a);
 }`;
 const ORB_LIGHT = /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed;
 varying vec2 vUv;
@@ -154,9 +159,9 @@ float pulse() { return 0.85 + 0.12 * sin(uT * 23.0 + uSeed) + 0.12 * (dN(vec2(uT
 void main() {
   float r = orbR();
   float n = dF(vec2(atan(vUv.y, vUv.x) * 2.0 - uT * 9.0, length(vUv) * 5.0 - uT * 16.0 + uSeed));
-  vec3 c = vec3(0.45, 0.75, 1.0) * exp(-r * r * 30.0) * 0.9
-         + vec3(0.0, 0.28, 0.95) * exp(-r * r * 6.0) * (0.3 + 0.9 * n)
-         + vec3(0.0, 0.08, 0.45) * exp(-r * r * 2.5) * 0.4;
+  vec3 c = vec3(0.86, 0.74, 1.0) * exp(-r * r * 30.0) * 0.9
+         + vec3(0.42, 0.1, 1.0) * exp(-r * r * 6.0) * (0.3 + 0.9 * n)
+         + vec3(0.25, 0.04, 0.55) * exp(-r * r * 2.5) * 0.4;
   c *= uK * pulse();
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
   gl_FragColor = vec4(c, 1.0);

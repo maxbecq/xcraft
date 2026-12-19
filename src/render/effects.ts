@@ -4237,28 +4237,30 @@ export class Effects {
       }
     };
     // (a beat later, on the staff's head as posed then, where the ribbon is held)
-    this.later.push({ t: 0.05, fn: () => star((staff !== undefined && this.muzzle(staff)) || from, 0.55, 0xd8ecff, 0.22) });
-    // little stars drifting along it
+    this.later.push({ t: 0.05, fn: () => star((staff !== undefined && this.muzzle(staff)) || from, 0.55, 0xecd8ff, 0.22) });
     const way = to.clone().sub(from);
-    for (let i = 0; i < 9; i++) {
-      this.later.push({ t: 0.05 + Math.random() * 0.45, fn: () => {
-        const at = from.clone().addScaledVector(way, 0.1 + Math.random() * 0.85).add(rnd(0.14));
-        star(at, 0.12 + Math.random() * 0.1, i % 3 ? 0x9cc8ff : 0xffffff, 0.25);
+    // v6 (the user: « pousser encore plus dans la direction de Thresh »): its violet light cast on the ground under it
+    // all along while it lasts, and soft violet grains coming off it and dying away, so that it sits in the scene
+    const n = Math.max(4, Math.round(way.length() / 0.6));
+    for (let k = 0; k <= 2; k++) {
+      this.later.push({ t: 0.05 + k * 0.25, fn: () => {
+        for (let i = 0; i <= n; i++) {
+          const p = from.clone().addScaledVector(way, i / n);
+          this.groundFx.burst('pool', p.setY(heightAt(this.map, p.x, p.z) + 0.04), 1.5, 0x8a3aff, 0.5, 0.22);
+        }
       } });
     }
-    // soft blue grains coming off it all along and dying away, so that it sits in the scene rather than on it
-    for (let i = 0; i < 14; i++) {
-      this.later.push({ t: 0.04 + Math.random() * 0.55, fn: () => this.grains(from.clone().addScaledVector(way, 0.08 + Math.random() * 0.9).add(rnd(0.12)), i % 3 ? 0x3f7dff : 0xa8d0ff, 2, 0.5, 0.6, 0.03, 0.4, 0.5) });
+    for (let i = 0; i < 12; i++) {
+      this.later.push({ t: 0.04 + Math.random() * 0.55, fn: () => this.grains(from.clone().addScaledVector(way, 0.08 + Math.random() * 0.9).add(rnd(0.12)), i % 3 ? 0x8a3aff : 0xd8b8ff, 2, 0.5, 0.6, 0.03, 0.4, 0.5) });
     }
-    // where it strikes: the reference's burst of colours (pink, cyan, green) in shards and grains, its bluish shell
+    // where it strikes: no confetti on the one hit (the user: « Eviter les confettis sur les unités touchées »), a violet
+    // flash and its light on the body and the ground, a ring of light widening on the ground
     this.later.push({ t: 0.08, fn: () => {
-      for (const [color, n] of [[0xff5fc8, 16], [0x4fe8ff, 16], [0x7dff6a, 10], [0xffffff, 6]] as [number, number][]) this.grains(to, color, n, 2.6, 1.8, 0.07, 0.3, 0.8);
-      for (let i = 0; i < 12; i++) {
-        const d = rnd(1).normalize().multiplyScalar(0.6 + Math.random() * 0.6);
-        this.streaks.spawn([0xff5fc8, 0x4fe8ff, 0x7dff6a][i % 3], to, to.clone().add(d), 0, 0.35, 0, 0.08, 1);
-      }
-      star(to, 0.6, 0xffffff, 0.22);
-      this.deathBeams.shell(to.clone(), 2.2, 0.5);
+      this.spawn(this.tex.glow, 0xe0c8ff, to.clone(), new Vector3(), 0.2, 0.4, 1.6, 0.9, 0, true);
+      this.spawn(this.tex.glow, 0x8a3aff, to.clone(), new Vector3(), 0.55, 0.8, 2.2, 0.45, 0, true);
+      const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.04);
+      this.groundFx.burst('pool', ground, 2.2, 0x9a4aff, 0.7, 0.5);
+      this.groundFx.burst('disc', ground, 2.0, 0xa060ff, 0.5, 0.7);
     } });
   }
 
