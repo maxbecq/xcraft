@@ -22,7 +22,9 @@ describe('paving', () => {
       const got = pave(w.map, own, new Map());
       const want = reference(w.map, own);
       expect(got.cov).toEqual(want.cov);
-      expect(got.p).toEqual(want.p);
+      // the vertices drawn (a vertex no square of the paving reaches is left at height 0, never drawn)
+      const used = new Set(got.index);
+      expect(got.p.filter((_, i) => i % 3 !== 1 || used.has((i - 1) / 3))).toEqual(want.p.filter((_, i) => i % 3 !== 1 || used.has((i - 1) / 3)));
       expect(got.uv).toEqual(want.uv);
       expect(got.index).toEqual(want.index);
     }

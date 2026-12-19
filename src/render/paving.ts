@@ -206,7 +206,8 @@ export class Paving {
 /**
  * One player's paving as a draped grid: positions, texture coordinates, each vertex's coverage, and the triangles kept.
  * Each building and street only touches the vertices it can cover (its square, the street's box): a town's whole grid
- * against every building and street, at each change, held a frame 49 to 117 ms (backlog 152 b). Same numbers as that.
+ * against every building and street, at each change, held a frame 49 to 117 ms (backlog 152 b). Same numbers as that
+ * for every vertex drawn; one no square of it reaches is left at height 0, never drawn.
  */
 export function pave(map: GameMap, own: Entity[], share: Map<number, number>): { p: Float32Array; uv: Float32Array; cov: Float32Array; index: number[] } {
   const pos = (e: Entity) => [e.x / FP, e.y / FP] as const;
@@ -259,16 +260,25 @@ export function pave(map: GameMap, own: Entity[], share: Map<number, number>): {
     stamp(ex - r, ez - r, ex + r, ez + r, (x, z) => (r - Math.hypot(x - ex, z - ez)) / FRAY);
   }
   for (const s of streets) stamp(Math.min(s[0], s[2]) - STREET, Math.min(s[1], s[3]) - STREET, Math.max(s[0], s[2]) + STREET, Math.max(s[1], s[3]) + STREET, (x, z) => (STREET - segDist(x, z, s)) / FRAY);
+  // Only the corners of a square something reaches can be drawn: the others (most of a town's box, between a base and
+  // its expansion) are given no height nor wobble, and stay unused (a town's paving held a frame 28 ms, backlog 152 b).
+  const near = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i;
+      if (c[a] > 0 || c[a + 1] > 0 || c[a + nx] > 0 || c[a + nx + 1] > 0) near[a] = near[a + 1] = near[a + nx] = near[a + nx + 1] = 1;
+    }
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
       const x = x0 + i * step;
       const z = z0 + j * step;
       p[k * 3] = x;
-      p[k * 3 + 1] = heightAt(map, x, z) + 0.03;
       p[k * 3 + 2] = z;
       uv[k * 2] = x / TILE;
       uv[k * 2 + 1] = -z / TILE;
+      if (!near[k]) continue;
+      p[k * 3 + 1] = heightAt(map, x, z) + 0.03;
       const wobble = (vnoise(x * 0.6, z * 0.6, 1e6, 3) - 0.5) * 2 * NOISE + (vnoise(x * 1.7, z * 1.7, 1e6, 4) - 0.5) * NOISE;
       // Only where a building or street reaches: the wobble frays the rim, it scattered loose stones over the whole box
       // between a base and its expansion before (point 373, annotation 18/12).
