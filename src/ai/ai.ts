@@ -1504,25 +1504,27 @@ export class AI {
   }
 
   /** A Psycho-assembleur with its Assembleur inférieur and one unit in training: its second line is free (point 321,
-   * Fable review 19/12: the AI bought the extension and never had two units at once). */
+   * Fable review 19/12: the AI bought the extension and never had two units at once). Not while its next extension is
+   * due (soldiers): its queue must empty for it. */
   private twinFree(b: Entity): boolean {
     return b.type === 'nanoassembleur' && b.exts.includes('assembleur') && b.queue.length === 1 && DEFS[b.queue[0]].kind === 'unit';
   }
 
   /** Units from the production buildings. */
   private soldiers(ctx: Turn): void {
-    const { w, f, mine, army, buildings, rally, firstTech, saving, reserve, researchReserve, unitReserve, zKeep, gatewaysKeep, nextResearch } = ctx;
+    const { w, f, mine, army, buildings, rally, firstTech, saving, reserve, researchReserve, unitReserve, zKeep, gatewaysKeep, nextResearch, nextExtension } = ctx;
     // Its energy at hand, the next research also keeps its minerals from the units.
     const researchCost = nextResearch && (DEFS[nextResearch] as UpgradeDef).cost;
     ctx.keep = researchCost && ctx.energy - researchReserve >= researchCost.energy ? researchCost.minerals : 0;
     let advancedKeep = 0;
     this.advancedEnergyShort = false;
     // Heavier units from the other production buildings, one at a time, when affordable; a few of each support kind.
-    for (const t of buildings.filter((b) => !kin(b, f.barracks) && !kin(b, f.hq) && b.buildLeft === 0 && (b.queue.length === 0 || this.twinFree(b)) && (b.def as BuildingDef).trains?.length)) {
+    for (const t of buildings.filter((b) => !kin(b, f.barracks) && !kin(b, f.hq) && b.buildLeft === 0 && (b.queue.length === 0 || (this.twinFree(b) && !(nextExtension && (b.def as BuildingDef).researches?.includes(nextExtension)))) && (b.def as BuildingDef).trains?.length)) {
       // The kind it has fewest of that it can pay for (Discobole and Chimère take turns; an Ankylosaure it could not pay
       // held the Créaturium to one Plésiosaure); against flyers, only what can shoot them. One of each unarmed unit
       // (Scarabée, Isdaris Espion and Voyageur).
-      const own = (u: string) => mine.filter((o) => o.type === u).length;
+      // The one in training counted too (its second line: no third Espion for a cap of two, Fable review 19/12).
+      const own = (u: string) => mine.filter((o) => o.type === u).length + t.queue.filter((q) => q === u).length;
       // The Isdaris Drone protecteur (its aura takes 2 from every blow within 4) one for every eight soldiers.
       // The Observateurs' second one (Couloir temporel) with one base too from minute 12 (équilibreur 05/12: unused).
       const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && (buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 || ctx.minute >= 12) ? 2 : 1);

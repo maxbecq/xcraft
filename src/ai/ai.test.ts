@@ -837,11 +837,20 @@ describe('AI Isdaris, the équilibreur rules', () => {
     w.tick = thinkTick(14);
     w.players[0].minerals = 3000;
     w.players[0].energy = 3000;
+    // Its first tech units out (firstTech: the extensions wait for them).
+    for (let i = 0; i < 12; i++) w.spawn('discobole', 0, ob.x - 4 * FP, ob.y + (i - 6) * FP / 2);
     pa.queue.push('discobole');
     pa.trainLeft = 100;
     expect(new AI(w, 0).think().some((c) => c.kind === 'train' && c.ids.includes(pa.id))).toBe(false);
+    // Its Balise due: the queue left to empty for it, no second unit meanwhile (Fable review 19/12).
     pa.exts.push('assembleur');
+    expect(new AI(w, 0).think().some((c) => c.kind === 'train' && c.ids.includes(pa.id))).toBe(false);
+    pa.exts.push('balise', 'totem');
     expect(new AI(w, 0).think()).toContainEqual(expect.objectContaining({ kind: 'train', ids: [pa.id] }));
+    // The unit in training counted towards a cap: no third Espion for two.
+    pa.queue[0] = 'espion';
+    w.spawn('espion', 0, ob.x - 4 * FP, ob.y);
+    expect(new AI(w, 0).think()).not.toContainEqual(expect.objectContaining({ kind: 'train', ids: [pa.id], type: 'espion' }));
   });
 
   it('an Orbe plasma afloat never goes with a wave', () => {
