@@ -632,6 +632,11 @@ export class EntityRenderer {
   private live = false;
   /** Buildings destroyed: broken into chunks that topple and crash, stumps of wall left in a heap of rubble (ruinStep). */
   private ruins: Ruin[] = [];
+  /**
+   * Buildings destroyed whose breaking up waits its turn (ruinStarts): many at once all broken in one frame froze a
+   * phone's for a second (mesures 19/12). Each waits as it stood, blast and fall together when its turn comes.
+   */
+  private ruinQueue: { v: View; id: number; wait: number }[] = [];
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -3322,6 +3327,27 @@ export class EntityRenderer {
     f.charred.forEach(letGo);
   }
 
+  /**
+   * The destroyed buildings waiting to break up, started a few a frame: at least one (a building alone breaks up the
+   * frame it dies, as before), more while the frame has time left (RUIN_BUDGET_MS), and enough that none waits more than
+   * RUIN_WAIT_S (the user 19/12, option B: « étaler la découpe sur plusieurs images »).
+   */
+  private ruinStarts(dt: number): void {
+    const q = this.ruinQueue;
+    if (!q.length) return;
+    // a frame's wait counted no longer than a 30th of a second: one held up long (a slow phone breaking a building)
+    // must not use up the others' wait and have them all broken up in the next
+    const step = Math.min(Math.max(dt, 1 / 120), 1 / 30);
+    for (const w of q) w.wait += step;
+    const left = Math.max(1, Math.floor((RUIN_WAIT_S - q[0].wait) / step) + 1);
+    let must = Math.ceil(q.length / left);
+    const t0 = performance.now();
+    while (q.length && (must-- > 0 || performance.now() - t0 < RUIN_BUDGET_MS)) {
+      const { v, id } = q.shift()!;
+      this.ruins.push(this.ruinStart(v, id));
+    }
+  }
+
   /** One frame of a destroyed building (ruinStart). */
   private ruinStep(r: Ruin, dt: number): boolean {
     r.age += dt;
@@ -3503,13 +3529,14 @@ export class EntityRenderer {
           this.showRing(v, false);
           unflash(v);
           unxray(v.model);
-          this.ruins.push(this.ruinStart(v, id));
+          this.ruinQueue.push({ v, id, wait: 0 });
         } else {
           this.scene.remove(v.root);
           this.release(v);
         }
       }
     }
+    this.ruinStarts(dt);
     this.ruins = this.ruins.filter((r) => this.ruinStep(r, dt));
     this.fusing = this.fusing.filter((f) => this.fuseStep(f, dt));
     this.merging = this.merging.filter((m) => {
@@ -6943,6 +6970,10 @@ const HATCH_S = 3;
 /** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
 /** How long a destroyed building's heap stays, fading out at the end (s). */
 const RUIN_S = 7;
+/** Longest a destroyed building waits to break up when many go at once (units.ts ruinStarts), s. */
+const RUIN_WAIT_S = 0.3;
+/** What a frame spends at most breaking up more than its one destroyed building, ms. */
+const RUIN_BUDGET_MS = 6;
 /** A building badly damaged: broken below this share of its hp (provisional, the user 08/12 gave none), whole again
  * once repaired past WRECK_MEND. */
 const WRECK_HP = 0.25;
