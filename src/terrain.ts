@@ -6,6 +6,7 @@ import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefA
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
+import { mixedGround } from './render/mixedground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -260,6 +261,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
+  if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
   const groundMesh = ground.mesh(groundMat, B.id === 'lune'); // the moon's relief smoothed (no facets)
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
   const cliffMat = B.cliff

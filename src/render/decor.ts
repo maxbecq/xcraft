@@ -5,6 +5,7 @@ import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { GLTFLoader } from './gltf';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
+import { GARDEN, gardenPiece } from './garden';
 import { currentBiome, outskirtHeight } from '../terrain';
 import type { World } from '../sim/world';
 
@@ -281,15 +282,16 @@ export class Decor {
         this.meshes.set(type, ims);
         continue;
       }
-      const node = gltf.scene.getObjectByName(type);
+      const node = gltf.scene.getObjectByName(type) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
-      if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type)) || (this.city && !URBAN.includes(type))) continue;
+      if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
       const ims = parts.map((part) => {
         // Tinted copy so scenery matches the planet.
         const m = (part.material as MeshStandardMaterial).clone();
-        m.color.multiply(this.tint);
+        const own = !!m.userData.garden; // the violet gardens' pieces keep their own colours
+        if (!own) m.color.multiply(this.tint);
         part.material = m;
         // Volcano (Biome.cliff): stones shaded one by one (see below), and in broad patches across each.
         const varied = !!currentBiome().cliff && STONES.includes(type);
@@ -317,7 +319,7 @@ export class Decor {
             };
             m.customProgramCacheKey = () => 'grey-stone';
           }
-        } else weather(m, this.city ? 1.8 : 1); // the dead city: filthier
+        } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
         const im = new InstancedMesh(part.geometry, part.material, list.length);
         // Parts keep their offset inside the doodad (whose origin is the file origin).

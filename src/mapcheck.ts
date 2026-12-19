@@ -28,7 +28,7 @@ export function pngSize(url: string): [number, number] | undefined {
   }
 }
 /** The planets a map may name (render/biome.ts BIOMES; a test keeps the two lists the same). */
-export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire'];
+export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire', 'violet'];
 const MIN_SIZE = 32;
 const MAX_SIZE = 160;
 /** 600 (300 until 2026-12-07): the Grand Sanctuaire through the editor, its relief in 557 rectangles, with room left. */

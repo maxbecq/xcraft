@@ -41,6 +41,7 @@
  *   FILM_JS=script.js      une fonction (k, F, first, w) jouée à la mise en place (k = -1) puis à chaque image du plan
  *   FILM_EXTS=miniportail  les sujets portent ces extensions Isdaris (séparées par des virgules)
  *   FILM_DOUBLE=1          le dernier sujet en Double énergétique (avec --nombre 2 : un vrai à côté de son double)
+ *   FILM_PLANETE=violet    avec --carte : la carte jouée sur cette planète (`?biome=`) au lieu de la sienne
  *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
  *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
  *   FILM_PAS=9             l'aller du plan « marche » à tant de tuiles en x et en y (défaut 4), pour une longue marche
@@ -336,6 +337,7 @@ async function openScene(g) {
   if (opts.journal) page.on('console', (m) => console.log('page:', m.text()));
   await page.addInitScript(initScript, { biome: benchMap(g.biome), essai: opts.essai && opts.essai !== true ? String(opts.essai).split(';').map((kv) => kv.split('=')) : [] });
   const q = new URLSearchParams({ play: '', camp, adversaire: foe, map: opts.carte && opts.carte !== true ? String(opts.carte) : 'import-banc', ai: 'you', nostats: '', quality: g.quality, pr: '1' });
+  if (process.env.FILM_PLANETE) q.set('biome', process.env.FILM_PLANETE);
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });

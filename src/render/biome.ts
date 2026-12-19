@@ -50,7 +50,12 @@ export interface Biome {
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
-  ground?: 'volcan' | 'asteroides';
+  ground?: 'volcan' | 'asteroides' | 'violet';
+  /**
+   * The ground mixed in patches (backlog 76): grey sand, worn hexagonal paving, gravel and violet moss, blended softly
+   * one into another (render/mixedground.ts).
+   */
+  mixed?: boolean;
   /** Floating rocks over space: chasms and the map's edges open onto the void (see render/space.ts). */
   space?: boolean;
   /**
@@ -200,6 +205,32 @@ export const BIOMES: Record<string, Biome> = {
     space: true,
     // The asteroid's thickness down to its broken underside: no floor, space below.
     chasm: { depth: 4, floor: new Color(0x000000) },
+  },
+  // Grey wind-rippled sand, worn hexagonal paving in patches, gravel and violet moss, stone planters of pale violet
+  // glowing plants (the inspirations of 15/12; mock-ups validated 19/12).
+  violet: {
+    id: 'violet',
+    name: 'Jardins violets',
+    levels: [new Color(0xbebfc4), new Color(0xb4b5ba), new Color(0xcacbd0)],
+    patch: new Color(0x9a9ca2),
+    sand: new Color(0xe2e2e4),
+    ramp: new Color(0xb4b5ba),
+    rock: new Color(0xb4b6bc),
+    rockDark: new Color(0x55565e),
+    veins: null,
+    sun: { color: 0xf4f2ff, intensity: 3.0 },
+    sky: { color: 0xb0a8d0, ground: 0x2a2830, intensity: 0.95 },
+    background: 0x07060c,
+    exposure: 1.0,
+    warmShadows: 0,
+    decorTint: new Color(0.78, 0.78, 0.82),
+    ground: 'violet',
+    mixed: true,
+    greyStones: true,
+    // Its own planters and trees (decor.ts); no dry bushes, bones, dead trees nor pebbles.
+    decorSkip: ['dry_bush', 'bones', 'dead_tree', 'pebbles'],
+    decorAdd: { open: [['planter', 0.012], ['glowtree', 0.006]], border: [['glowtree', 0.05], ['planter', 0.03]] },
+    chasm: { depth: 1.4, floor: new Color(0x45464c) },
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.
   villenuit: {

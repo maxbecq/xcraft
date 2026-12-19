@@ -37,3 +37,8 @@ BLC="$(dirname "$PAV")/../retouches-0612b/codex-blocs.png"
 kb() { magick "$BLC" -format "%[fx:0.8/mean.$1]" info:; }
 magick "$BLC" -resize 512x512! -channel R -evaluate Multiply "$(kb r)" -channel G -evaluate Multiply "$(kb g)" -channel B -evaluate Multiply "$(kb b)" +channel -quality 88 "$OUT/sanctuaire-blocs.jpg"
 normal "$BLC" "$OUT/sanctuaire-blocs-n.jpg" 2.5
+# Jardins violets: grey wind-rippled sand (codex imagegen after the validated mock-up 2, made seamless and grey by it,
+# xcraft-revues/biomes/biome-violet/sources, out of git). Grey only: the planet's level colours tint it.
+VIO="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../xcraft-revues/biomes/biome-violet/sources/sable-gris-raccord.png"
+magick "$VIO" -resize 1024x1024! -colorspace sRGB -type TrueColor -quality 88 "$OUT/violet-sol.jpg"
+normal "$VIO" "$OUT/violet-sol-n.jpg" 2.5
