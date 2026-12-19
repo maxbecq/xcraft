@@ -1,4 +1,5 @@
-import { Box3, type Material, type Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Box3, CanvasTexture, Color, DoubleSide, type Mesh as MeshT, MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Texture, LinearMipmapLinearFilter, RepeatWrapping, type Material, type Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { canvas2d } from './canvas';
 import { owned } from './models';
 import { ZShell } from './zshell';
 
@@ -27,6 +28,8 @@ export interface ZMorph {
   oldBody: Object3D;
   pivot: Object3D;
   shell: ZShell;
+  /** Its plates' own paint (platePaint), freed at the end. */
+  paint: MeshStandardMaterial;
   lo: number;
   hi: number;
   base: { value: Vector3 };
@@ -40,34 +43,168 @@ export interface ZMorph {
 
 const isOwn = (m: Material) => (m as ShaderMaterial).isShaderMaterial;
 
-/** Green circuit-board traces lit on a model below the front: in each cell round it, a run across, a run up, or a pad. */
+/** Size of the circuit board's tile on the building (world units). */
+const PCB_TILE = 2.2;
+
+let pcb: CanvasTexture | undefined;
+/**
+ * A printed circuit board's copper, white on black, tiling (the user 19/12: « améliorer le réalisme des circuits
+ * imprimés »): buses of parallel traces running straight then bending at 45°, ending on via rings; chips' footprints
+ * ringed with pins; rows of small pads; lone vias. Drawn once, wrapped round its edges.
+ */
+function pcbTexture(): CanvasTexture {
+  if (pcb) return pcb;
+  const N = 1024;
+  const [cv, g] = canvas2d(N);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, N, N);
+  let seed = 9;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const tiled = (draw: (dx: number, dy: number) => void) => {
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) draw(dx, dy);
+  };
+  g.strokeStyle = g.fillStyle = '#fff';
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const via = (x: number, y: number, r: number) =>
+    tiled((dx, dy) => {
+      g.lineWidth = r * 0.55;
+      g.beginPath();
+      g.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+      g.stroke();
+    });
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  // buses: 2 to 7 traces side by side, a run, a 45° bend, another run, vias at both ends
+  for (let b = 0; b < 26; b++) {
+    const n = 2 + Math.floor(rnd() * 6), gap = 9 + Math.floor(rnd() * 3), w = 2.5 + rnd() * 1.5;
+    const x = Math.round((rnd() * N) / 8) * 8, y = Math.round((rnd() * N) / 8) * 8;
+    const [ux, uy] = DIRS[Math.floor(rnd() * 4)];
+    const turn = rnd() < 0.5 ? 1 : -1;
+    const [jx, jy] = [(ux - turn * uy) * Math.SQRT1_2, (uy + turn * ux) * Math.SQRT1_2];
+    // the bus's middle: a run, a 45° jog, a run on the way it set out
+    const r0 = 80 + rnd() * 260, r1 = 30 + rnd() * 90, r2 = 60 + rnd() * 240;
+    const mid = [[x, y], [x + ux * r0, y + uy * r0]];
+    mid.push([mid[1][0] + jx * r1, mid[1][1] + jy * r1]);
+    mid.push([mid[2][0] + ux * r2, mid[2][1] + uy * r2]);
+    // each trace beside it, kept at its spacing through the bends (mitred corners)
+    const lines = Array.from({ length: n }, (_, i) => {
+      const o = (i - (n - 1) / 2) * gap;
+      return mid.map(([px, py], j) => {
+        const seg = (k: number) => {
+          const [ax, ay] = mid[k], [bx, by] = mid[k + 1];
+          const l = Math.hypot(bx - ax, by - ay);
+          return [-(by - ay) / l, (bx - ax) / l];
+        };
+        const na = seg(Math.max(0, j - 1)), nb = seg(Math.min(mid.length - 2, j));
+        const nx = na[0] + nb[0], ny = na[1] + nb[1], k = (nx * na[0] + ny * na[1]) || 1;
+        return [px + (nx / k) * o, py + (ny / k) * o];
+      });
+    });
+    g.lineWidth = w;
+    for (const l of lines)
+      tiled((dx, dy) => {
+        g.beginPath();
+        l.forEach(([px, py], j) => (j ? g.lineTo(px + dx, py + dy) : g.moveTo(px + dx, py + dy)));
+        g.stroke();
+      });
+    for (const l of lines) {
+      via(l[0][0], l[0][1], 4.5);
+      via(l[l.length - 1][0], l[l.length - 1][1], 4.5);
+    }
+  }
+  // chips' footprints: pads along all four sides, a thin outline
+  for (let c = 0; c < 7; c++) {
+    const x = rnd() * N, y = rnd() * N, sx = 50 + rnd() * 70, sy = 40 + rnd() * 70;
+    tiled((dx, dy) => {
+      g.lineWidth = 1.5;
+      g.strokeRect(x + dx, y + dy, sx, sy);
+      for (let p = 6; p < sx - 4; p += 8) g.fillRect(x + dx + p, y + dy - 9, 4, 7), g.fillRect(x + dx + p, y + dy + sy + 2, 4, 7);
+      for (let p = 6; p < sy - 4; p += 8) g.fillRect(x + dx - 9, y + dy + p, 7, 4), g.fillRect(x + dx + sx + 2, y + dy + p, 7, 4);
+    });
+  }
+  // rows of small pads, and lone vias
+  for (let r = 0; r < 14; r++) {
+    const x = rnd() * N, y = rnd() * N, n = 3 + Math.floor(rnd() * 6), v = rnd() < 0.5;
+    tiled((dx, dy) => {
+      for (let i = 0; i < n; i++) v ? g.fillRect(x + dx, y + dy + i * 10, 9, 5) : g.fillRect(x + dx + i * 10, y + dy, 5, 9);
+    });
+  }
+  for (let i = 0; i < 60; i++) via(rnd() * N, rnd() * N, 3 + rnd() * 2.5);
+  pcb = new CanvasTexture(cv);
+  pcb.wrapS = pcb.wrapT = RepeatWrapping;
+  pcb.minFilter = LinearMipmapLinearFilter;
+  pcb.anisotropy = 4;
+  return pcb;
+}
+
+/** A printed circuit board lit on a model below the front, wrapped round it (pcbTexture). */
 function traced(m: Material, z: ZMorph): Material {
   const c = owned(m.clone());
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
     prev(sh, r);
-    Object.assign(sh.uniforms, { uZBase: z.base, uZClock: z.clock, uZTrace: z.trace, uZGlow: z.glow });
+    Object.assign(sh.uniforms, { uZBase: z.base, uZClock: z.clock, uZTrace: z.trace, uZGlow: z.glow, uZPcb: { value: pcbTexture() } });
     sh.vertexShader = `varying vec3 vZW;\n${sh.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\n  vZW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `uniform vec3 uZBase;\nuniform float uZClock;\nuniform float uZTrace;\nuniform float uZGlow;\nvarying vec3 vZW;
+    sh.fragmentShader = `uniform vec3 uZBase;\nuniform float uZClock;\nuniform float uZTrace;\nuniform float uZGlow;\nuniform sampler2D uZPcb;\nvarying vec3 vZW;
 float zh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 ${sh.fragmentShader}`.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
   {
-    vec2 d = vZW.xz - uZBase.xz;
-    vec2 zp = vec2(atan(d.y, d.x) * max(length(d), 0.6), vZW.y - uZBase.y);
-    vec2 zc = floor(zp / 0.3), zf = fract(zp / 0.3);
-    float h = zh(zc);
-    float tr = h < 0.38 ? step(abs(zf.y - 0.5), 0.09) : h < 0.72 ? step(abs(zf.x - 0.5), 0.09) : h < 0.82 ? step(max(abs(zf.x - 0.5), abs(zf.y - 0.5)), 0.2) : 0.0;
-    tr *= step(zp.y + 0.3 * zh(zc + 1.3), uZTrace - uZBase.y);
-    float blink = 0.55 + 0.45 * step(0.5, zh(floor(zp / 0.45) + floor(uZClock * 6.0)));
-    totalEmissiveRadiance += vec3(0.3, 1.0, 0.4) * 0.9 * tr * blink * uZGlow;
+    vec3 d = vZW - uZBase;
+    // round its sides, and straight down on what faces up (its dome), so it does not swirl to a point there
+    vec2 zp = vec2(atan(d.z, d.x) * max(length(d.xz), 0.6), d.y);
+    vec3 zn = normalize(cross(dFdx(vZW), dFdy(vZW)));
+    float tr = mix(texture2D(uZPcb, zp / ${PCB_TILE.toFixed(2)}).r, texture2D(uZPcb, d.xz / ${PCB_TILE.toFixed(2)}).r, smoothstep(0.55, 0.8, abs(zn.y)));
+    // a ragged front: a tile at a time a little ahead or behind
+    tr *= step(zp.y + 0.25 * zh(floor(zp / 0.4)), uZTrace - uZBase.y);
+    // the copper dulled, a signal running along it now and then
+    float run = smoothstep(0.9, 1.0, sin(zp.x * 3.0 + zp.y * 2.0 - uZClock * 4.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(0.06, 0.12, 0.07), tr * uZGlow);
+    totalEmissiveRadiance += vec3(0.25, 1.0, 0.45) * (0.55 + 0.6 * run) * tr * uZGlow;
   }`,
     );
   };
-  c.customProgramCacheKey = () => `${key()}-z09`;
+  c.customProgramCacheKey = () => `${key()}-z09pcb`;
   return c;
+}
+
+let panel: Texture | undefined;
+/**
+ * The egg's plates repainted for this evolution (the user 19/12: « Refaire la texture des pans de l'oeuf, en générant
+ * au besoin la peinture avec codex »): one panel painted by Codex (textures/z-oeuf-pan.jpg: worn gunmetal, a teal
+ * screen above, a band of orange LCD cells at the waist, console keys below), laid on every plate, across it round the
+ * egg and along it from its foot to its top. Its glowing cells and screen light up. The Z socles' eggs keep theirs.
+ */
+function platePaint(): MeshStandardMaterial {
+  panel ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/z-oeuf-pan.jpg`, (t) => (t.colorSpace = SRGBColorSpace));
+  const m = owned(new MeshStandardMaterial({ map: panel, color: new Color(1, 1, 1), metalness: 0.55, roughness: 0.5, side: DoubleSide }));
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = `varying vec3 vPanP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPanP = position;');
+    sh.fragmentShader = `varying vec3 vPanP;\n${sh.fragmentShader}`
+      .replace(
+        '#include <map_fragment>',
+        `{
+    // across the plate round the egg (eight plates), along it from the egg's foot (-1.28) to its top (1.28)
+    float a = atan(vPanP.z, -vPanP.x) / 6.28318 + 1.0;
+    vec2 uv = vec2(fract(a * 8.0), clamp((vPanP.y + 1.28) / 2.56, 0.0, 1.0));
+    diffuseColor *= texture2D(map, uv);
+  }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+  {
+    // its orange cells and teal screen alight: the bright, coloured parts of the paint
+    vec3 c = diffuseColor.rgb;
+    float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    totalEmissiveRadiance += c * 1.6 * smoothstep(0.25, 0.45, sat) * smoothstep(0.3, 0.55, max(c.r, max(c.g, c.b)));
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'z09-panel';
+  return m;
 }
 
 /** Starts it: `oldBody` the Intelligence's model in `root`, `pivot` the Suprême's (its body inside), just added to `root`; `r` the building's radius. */
@@ -75,7 +212,11 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   root.updateMatrixWorld(true);
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
-  const z: ZMorph = { oldBody, pivot, shell, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [] };
+  const paint = platePaint();
+  shell.mesh.traverse((o) => {
+    if ((o as MeshT).isMesh) (o as MeshT).material = paint;
+  });
+  const z: ZMorph = { oldBody, pivot, shell, paint, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [] };
   const back = root.matrixWorld.clone().invert();
   const v = new Vector3();
   for (const [body, old] of [[oldBody, true], [pivot, false]] as const)
@@ -135,6 +276,7 @@ export function zmorphEnd(z: ZMorph): void {
   }
   for (const [o] of z.glows) o.visible = true;
   z.shell.dispose();
+  z.paint.dispose();
   z.oldBody.visible = true;
   z.pivot.visible = true;
 }
