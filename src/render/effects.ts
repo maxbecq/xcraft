@@ -2782,6 +2782,15 @@ export class Effects {
       // its gold sign soft, as faint as WC3's glyph
       if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), holy ? 0.4 : 0.46, holy ? 0xb08a40 : 0x4cff60, 0, holy ? k * 0.45 : k, 0, this.eye.quaternion);
       if (holy && Math.random() < dt * 5) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
+      if (holy) {
+        // v6 (the vigie): while its beams fall, a gold glow laid on its head and shoulders, and their light on the ground
+        const peak = Math.min(1, Math.max(0, (age - 0.2) / 0.15)) * Math.min(1, Math.max(0, (1.3 - age) / 0.4));
+        if (peak > 0) {
+          const crown = this.top(e.id) ?? heightAt(this.map, x, z) + 1;
+          this.hold(this.tex.glow, 0xffc860, new Vector3(x, crown - 0.2, z), 0.9, 0.2 * peak, dt, true);
+          this.groundFx.put(`holy${id}`, 'pool', new Vector3(x, heightAt(this.map, x, z) + 0.04, z), 1.7, 0xffb040, 0, 1.1 * peak);
+        }
+      }
     }
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
@@ -4221,7 +4230,12 @@ export class Effects {
       const a = i * 1.7 + Math.random();
       const p = foot.clone().add(new Vector3(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16)).setY(head);
       const top = p.clone().add(new Vector3(Math.cos(a) * 0.12 * Math.random(), 0.9 + Math.random() * 0.6, Math.sin(a) * 0.12 * Math.random()));
-      this.later.push({ t: 0.2 + i * 0.06 + Math.random() * 0.04, fn: () => this.deathBeams.shaft(top, p, 0.1 + Math.random() * 0.18, 0.6 + Math.random() * 0.3, 0.85 + Math.random() * 0.3) });
+      // v6 (the vigie: as present as v3's, a white-gold heart in a wide soft gold halo): each beam and its halo
+      const w = 0.16 + Math.random() * 0.16, life = 0.6 + Math.random() * 0.3, light = 0.8 + Math.random() * 0.4;
+      this.later.push({ t: 0.2 + i * 0.06 + Math.random() * 0.04, fn: () => {
+        this.deathBeams.shaft(top, p, w, life, light);
+        this.deathBeams.shaft(top, p, w * 3.2, life, light * 0.8, true);
+      } });
     }
     this.later.push({ t: 0.24, fn: () => this.deathBeams.shaft(foot.clone().setY(head + 0.6), foot.clone().setY(head - 0.25), 1.2, 0.9, 0.22) });
     this.later.push({ t: 0.3, fn: () => this.grains(foot.clone().setY(head), 0xffe39a, 10, 0.6, 0.6, 0.04, 0.3, 0.8) });

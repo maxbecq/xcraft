@@ -164,19 +164,24 @@ void main() {
 
 /** A soft ray of light (the Prêtresse's heal, after the Paladin's Holy Light): tapered at both ends, its width and glow
  * alive along it, twinkling; warm gold round a fine pale heart. y is 0 at its top, 1 at its foot. */
-const SHAFT_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed; uniform float uI;
+const SHAFT_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed; uniform float uI; uniform float uHalo;
 varying vec2 vUv;
 varying float vLen;
 ${NOISE}
 void main() {
   float y = vUv.y;
   float along = y * vLen;
-  float ends = smoothstep(0.0, 0.45, y) * smoothstep(0.0, 0.2, 1.0 - y);
-  // its width and glow alive along it, over its own length however short it is: no even tube
-  float wide = 0.3 + 0.7 * dN(vec2(y * 3.5 + along * 1.2 - uT * 4.0, uSeed));
+  // melting into the air at its top (y 0), set firm on the head at its foot (y 1)
+  float ends = smoothstep(0.0, 0.6, y) * smoothstep(0.0, 0.12, 1.0 - y);
+  // its width and glow alive along it, over its own length however short it is: no even tube; wider toward its top
+  float wide = (0.45 + 0.55 * dN(vec2(y * 3.5 + along * 1.2 - uT * 4.0, uSeed))) * mix(1.0, 0.55, y);
   float x = vUv.x / wide;
-  float tw = 0.4 + 0.6 * dN(vec2(y * 5.0 + along * 2.0 - uT * 9.0, uSeed + 5.0)) * (0.75 + 0.25 * sin(uT * 31.0 + uSeed));
-  vec3 c = vec3(1.0, 0.62, 0.15) * exp(-x * x * 5.0) * 0.5 + vec3(1.0, 0.85, 0.5) * exp(-x * x * 70.0) * 0.7;
+  float tw = 0.55 + 0.45 * dN(vec2(y * 5.0 + along * 2.0 - uT * 9.0, uSeed + 5.0)) * (0.75 + 0.25 * sin(uT * 31.0 + uSeed));
+  // v6 (the vigie: a bright gold beam as WC3's, not thin threads): a white-gold heart in a gold glow; as its halo
+  // (uHalo 1) a wide soft gold light round it
+  vec3 c = uHalo > 0.5
+    ? vec3(1.0, 0.68, 0.22) * exp(-x * x * 2.2) * 0.45
+    : vec3(1.0, 0.7, 0.2) * exp(-x * x * 6.0) * 0.6 + vec3(1.0, 0.95, 0.8) * exp(-x * x * 40.0) * 1.1;
   c *= ends * tw * uK * uI;
   if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
   gl_FragColor = vec4(c, 1.0);
@@ -415,9 +420,9 @@ export class DeathBeams {
     this.comets.push({ body: make(COMET_BODY, false), light: make(COMET_LIGHT, true), age: 0, flight, life });
   }
 
-  /** A soft ray of light from `a` (its top) down to `b`, `width` across, `light` bright, gone in `life` s. */
-  shaft(a: Vector3, b: Vector3, width: number, life: number, light = 1): void {
-    const uni = { uA: { value: a.clone() }, uB: { value: b.clone() }, uW: { value: width / 2 }, uK: { value: 0 }, uT: { value: 0 }, uSeed: { value: Math.random() * 30 }, uI: { value: light } };
+  /** A soft ray of light from `a` (its top) down to `b`, `width` across, `light` bright, gone in `life` s; `halo`: its wide soft glow alone. */
+  shaft(a: Vector3, b: Vector3, width: number, life: number, light = 1, halo = false): void {
+    const uni = { uA: { value: a.clone() }, uB: { value: b.clone() }, uW: { value: width / 2 }, uK: { value: 0 }, uT: { value: 0 }, uSeed: { value: Math.random() * 30 }, uI: { value: light }, uHalo: { value: halo ? 1 : 0 } };
     const m = new Mesh(QUAD, new ShaderMaterial({ vertexShader: BEAM_VERT, fragmentShader: SHAFT_FRAG, uniforms: uni, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: AdditiveBlending }));
     m.frustumCulled = false;
     m.renderOrder = 4;

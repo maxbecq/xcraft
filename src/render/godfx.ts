@@ -20,7 +20,7 @@ float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return
 `;
 
 /** The kinds of mark, by number in the shader. */
-const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8, bind: 9, crescent: 10, shock: 11, cross: 12 } as const;
+const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8, bind: 9, crescent: 10, shock: 11, cross: 12, pool: 13 } as const;
 /** Kinds laid over the ground in plain blending (they darken it, or must read on pale sand), not added to it. */
 const OPAQUE: GroundKind[] = ['crack', 'rim', 'bind', 'crescent'];
 type GroundKind = keyof typeof KIND;
@@ -144,6 +144,9 @@ void main() {
     float fill = step(r, R) * (0.08 + 0.5 * exp(-r * r * 30.0) * (1.0 - smoothstep(0.0, 0.35, uP)));
     I = (rim * 2.0 + inner + ticks + fill) * (1.0 - smoothstep(0.55, 1.0, uP));
     col = mix(uColor, vec3(1.0), clamp(rim * 0.25 + fill * (1.0 - uP) * 0.6, 0.0, 1.0));
+  } else if (uKind == 13) {
+    // A soft round light lying on the ground, no ring (the Prêtresse's beams on the one healed)
+    I = exp(-r * r * 4.0) * (1.0 - smoothstep(0.7, 1.0, r));
   } else if (uKind == 12) {
     // A small cross of healing, its arms rounded at the ends, a white heart, in a soft halo.
     vec2 q = abs(p);
