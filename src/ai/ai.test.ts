@@ -622,6 +622,37 @@ describe('AI Isdaris blind spots', () => {
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'train', ids: [portails[1].id], type: expect.stringMatching(/^(miniportail|laboratoire)$/) }));
   });
 
+  it('against the Humains, units before research and extensions until 4:30', () => {
+    const research = (foe: 'humains' | 'z', minute: number) => {
+      const w = createMatch(['isdaris', foe]);
+      const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
+      [-8, 8].forEach((dx) => w.spawn('portail', 0, ob.x + dx * FP, ob.y + 8 * FP));
+      w.tick = thinkTick(minute);
+      w.players[0].minerals = 2000;
+      w.players[0].energy = 1000;
+      return new AI(w, 0).think().some((c) => c.kind === 'train' && /^(miniportail|laboratoire)$/.test(c.type ?? ''));
+    };
+    expect(research('humains', 3)).toBe(false);
+    expect(research('z', 3)).toBe(true);
+    expect(research('humains', 5)).toBe(true);
+  });
+
+  it('energy piling up, minerals short: the Humains’ Mine crew comes out, never the Isdaris’ Récepteur’s', () => {
+    const glut = (faction: 'humains' | 'isdaris', type: string, worker: string) => {
+      const w = createMatch([faction, 'z']);
+      const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
+      const well = [...w.entities.values()].filter((e) => e.type === 'puits').sort((a, b) => Math.hypot(a.x - hq.x, a.y - hq.y) - Math.hypot(b.x - hq.x, b.y - hq.y))[0];
+      const b = w.spawn(type, 0, well.x, well.y);
+      for (const s of [...w.entities.values()].filter((e) => e.owner === 0 && e.type === worker).slice(0, 2)) s.inside = b.id;
+      w.tick = thinkTick(8);
+      w.players[0].minerals = 100;
+      w.players[0].energy = 900;
+      return new AI(w, 0).think().some((c) => c.kind === 'unload' && c.ids.includes(b.id));
+    };
+    expect(glut('humains', 'mine', 'serf')).toBe(true);
+    expect(glut('isdaris', 'recepteur', 'moissonneur')).toBe(false);
+  });
+
   it('from minute 6 the Portails keep the price of the Laboratoire', () => {
     const w = createMatch(['isdaris', 'humains']);
     const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
