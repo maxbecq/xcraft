@@ -300,6 +300,12 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
 }
 
 /** The Rayon de mort's new look on trial (deathBeam): 'ciel' from the sky down on each victim, 'baton' from Hadès's staff; unset, the bolt as it stands. */
+/** The Transfusion's trial look (the user 19/12, after Soraka's Astral Infusion): 'comete' a star at Gaïa's staff, a
+ * water-green comet to the god, healing lights spiralling round it; unset, her runners along the ground. */
+export const INFUSION_KEY = 'xcraft.essai.transfusion';
+const INFUSION = 0x7dffc8;
+const INFUSED = 1.6;
+
 export const RAY_KEY = 'xcraft.essai.rayon';
 
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
@@ -675,6 +681,8 @@ export class Effects {
   skin: (id: number, material: string, near: [number, number, number]) => Vector3 | undefined = () => undefined;
   /** Z Réparateurs' beams held on what they mend, by "healer:mended": seconds left (each mend, once a second, renews it). */
   private readonly repairs = new Map<string, { from: number; to: number; left: number }>();
+  /** Gods a Transfusion just reached, by id: seconds of healing lights left round them (Effects.infusion). */
+  private readonly infused = new Map<number, number>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
@@ -819,6 +827,14 @@ export class Effects {
       // Transfusion: no line from Gaïa; her own runners grown along the ground to the god, lit (render/grass.ts vein).
       if (s.id === undefined && transfusion && [...world.entities.values()].some((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1)) {
         const gaia = [...world.entities.values()].find((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1);
+        if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2)) && typeof localStorage !== 'undefined' && localStorage.getItem(INFUSION_KEY) === 'comete') {
+          const god = [...world.entities.values()].find((e) => e !== gaia && e.x === s.x2 && e.y === s.y2 && e.def.kind === 'unit');
+          const to = this.at(s.x2, s.y2, 1.5);
+          // from her breast, on the god's side (her highest point is her floating veil)
+          const from = this.at(s.x1, s.y1, 2);
+          this.infusion(from.add(to.clone().sub(from).setY(0).setLength(0.7)), to, god?.id);
+          continue;
+        }
         if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2))) {
           VEINS.push({ id: gaia.id, x: s.x2 / FP, z: s.y2 / FP });
           // Where they reach the god: light welling up into it, a while.
@@ -2074,7 +2090,7 @@ export class Effects {
     for (const e of world.entities.values()) {
       if (e.def.kind !== 'unit' || e.inside || e.hp <= 0 || !sees(e)) continue;
       const putrid = e.type === 'osiris' || (e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0);
-      const lasting = putrid || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit';
+      const lasting = putrid || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit' || this.infused.has(e.id);
       if (!lasting) continue;
       const { foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Peau de roc: stones floating a little off the body, drifting slowly round it and bobbing (the user, 07/12).
@@ -2099,6 +2115,23 @@ export class Effects {
           const b = at(k, t);
           if (b.h < a.h) continue; // (back at its feet)
           this.streaks.spawn(0x5aff8a, a.p, b.p, 0, 0.4, 0, 0.035, Math.sin(Math.PI * b.h));
+        }
+      }
+      // Transfusion (trial): water-green lights spiralling up round the god, quicker than the Régénérant's, a while.
+      const inf = this.infused.get(e.id);
+      if (inf !== undefined && dt > 0) {
+        if (inf <= dt) this.infused.delete(e.id);
+        else this.infused.set(e.id, inf - dt);
+        const fade = Math.min(1, inf / 0.4);
+        const at = (k: number, s: number) => {
+          const h = (s * 1.1 + k / 4 + seed) % 1;
+          return { h, p: onBody(seed + (k * 6.28) / 4 + s * 9, 0.03 + h * 0.97, 0.12 - h * 0.06) };
+        };
+        for (let k = 0; k < 4; k++) {
+          const a = at(k, t - dt);
+          const b = at(k, t);
+          if (b.h < a.h) continue;
+          this.streaks.spawn(INFUSION, a.p, b.p, 0, 0.55, 0, 0.15, Math.sin(Math.PI * b.h) * fade);
         }
       }
       // Gaz euphorisants: pink bubbles rising off its head.
@@ -4072,6 +4105,37 @@ export class Effects {
    * victim (`sky`, as the reference) or from Hadès's staff to his first victim and on from victim to victim; where it
    * strikes, a black-violet whirl on the ground, a bluish shock sphere, dark smoke and grains of ash.
    */
+  /** Transfusion, its trial look: a star of rays bursts at `from`, a comet runs to `to` and its tail fades from `from`
+   * on; the god `id` then has healing lights spiralling up round it a while (Effects.update, `infused`). */
+  private infusion(from: Vector3, to: Vector3, id?: number): void {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.2832 + Math.random() * 0.3;
+      const ray = new Vector3(Math.cos(a), Math.sin(a) * 0.8 + 0.2, Math.sin(a) * 0.6).multiplyScalar(i % 2 ? 0.7 : 1.3);
+      this.streaks.spawn(INFUSION, from, from.clone().add(ray), 0.06, 0.45, 0, 0.26, 1);
+      this.streaks.spawn(0xeafff6, from, from.clone().add(ray.multiplyScalar(0.7)), 0.06, 0.25, 0, 0.05, 1);
+    }
+    this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
+    const flight = 0.32;
+    const steps = 14;
+    const bow = Math.min(1.2, from.distanceTo(to) * 0.12);
+    const on = (k: number) => from.clone().lerp(to, k).add(new Vector3(0, Math.sin(Math.PI * k) * bow, 0));
+    for (let i = 1; i <= steps; i++) {
+      const a = on((i - 1) / steps);
+      const b = on(i / steps);
+      this.later.push({ t: 0.1 + (flight * i) / steps, fn: () => {
+        // each bit of its path laid as it goes, fading in turn: the tail goes from Gaïa first
+        this.streaks.spawn(INFUSION, a, b, 0, 0.55, 0, 0.4, 0.75);
+        this.streaks.spawn(0x40e0a0, a, b, 0, 0.6, 0, 0.9, 0.45);
+        this.streaks.spawn(0xc8ffe8, a, b, 0, 0.35, 0, 0.08, 0.6);
+        this.grains(b, INFUSION, 4, 0.5, 0.3, 0.05, 0.3, 0.7);
+      } });
+    }
+    this.later.push({ t: 0.1 + flight, fn: () => {
+      this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
+      if (id !== undefined) this.infused.set(id, INFUSED);
+    } });
+  }
+
   private deathBeam(from: Vector3, to: Vector3, sky: boolean): void {
     const ground = to.clone().setY(heightAt(this.map, to.x, to.z));
     if (sky) this.deathBeams.beam(ground.clone().setY(ground.y + 16), ground, 0.95, 1.05, 0.12);
