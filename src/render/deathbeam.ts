@@ -101,6 +101,25 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+/** A soft ray of light (the Prêtresse's heal, after the Paladin's Holy Light): tapered at both ends, its width and glow
+ * alive along it, twinkling; warm gold round a fine pale heart. y is 0 at its top, 1 at its foot. */
+const SHAFT_FRAG = /* glsl */ `uniform float uK; uniform float uT; uniform float uSeed; uniform float uI;
+varying vec2 vUv;
+varying float vLen;
+${NOISE}
+void main() {
+  float y = vUv.y;
+  float along = y * vLen;
+  float ends = smoothstep(0.0, 0.45, y) * smoothstep(0.0, 0.2, 1.0 - y);
+  float wide = 0.45 + 0.55 * dN(vec2(along * 1.8 - uT * 3.0, uSeed));
+  float x = vUv.x / wide;
+  float tw = 0.55 + 0.45 * dN(vec2(along * 3.0 - uT * 9.0, uSeed + 5.0)) * (0.8 + 0.2 * sin(uT * 31.0 + uSeed));
+  vec3 c = vec3(1.0, 0.62, 0.15) * exp(-x * x * 5.0) * 0.5 + vec3(1.0, 0.85, 0.5) * exp(-x * x * 70.0) * 0.7;
+  c *= ends * tw * uK * uI;
+  if (max(c.r, max(c.g, c.b)) <= 0.003) discard;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
 /** The bluish shell where it strikes: a sphere lit at its rim only. */
 const SHELL_VERT = /* glsl */ `varying float vRim; void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
@@ -193,6 +212,8 @@ type Comet = { body: Mesh; light: Mesh; age: number; flight: number; life: numbe
 type Beam = { body: Mesh; line: Mesh; age: number; life: number; reach: number; from?: () => Vector3 | undefined };
 type Mark = { mesh: Mesh; age: number; life: number; size: number };
 
+type Shaft = { mesh: Mesh; age: number; life: number };
+
 const QUAD = new PlaneGeometry(2, 1, 1, 1).translate(0, 0.5, 0);
 const SHELL = new SphereGeometry(1, 32, 16);
 
@@ -200,6 +221,7 @@ export class DeathBeams {
   private readonly beams: Beam[] = [];
   private readonly marks: Mark[] = [];
   private readonly comets: Comet[] = [];
+  private readonly shafts: Shaft[] = [];
 
   constructor(private readonly ground: Scene) {}
 
@@ -233,6 +255,17 @@ export class DeathBeams {
       return m;
     };
     this.comets.push({ body: make(COMET_BODY, false), light: make(COMET_LIGHT, true), age: 0, flight, life });
+  }
+
+  /** A soft ray of light from `a` (its top) down to `b`, `width` across, `light` bright, gone in `life` s. */
+  shaft(a: Vector3, b: Vector3, width: number, life: number, light = 1): void {
+    const uni = { uA: { value: a.clone() }, uB: { value: b.clone() }, uW: { value: width / 2 }, uK: { value: 0 }, uT: { value: 0 }, uSeed: { value: Math.random() * 30 }, uI: { value: light } };
+    const m = new Mesh(QUAD, new ShaderMaterial({ vertexShader: BEAM_VERT, fragmentShader: SHAFT_FRAG, uniforms: uni, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false, blending: AdditiveBlending }));
+    m.frustumCulled = false;
+    m.renderOrder = 4;
+    m.userData.noPick = true;
+    this.ground.add(m);
+    this.shafts.push({ mesh: m, age: 0, life });
   }
 
   /** The bluish shock sphere round `at`, spreading to `size` across. */
@@ -280,6 +313,20 @@ export class DeathBeams {
       // its tail leaves Gaïa a beat after it, then catches up with its head where it has struck
       u.uBack.value = MathUtils.smoothstep(c.age, c.flight * 0.45, c.life);
       u.uK.value = 1 - MathUtils.smoothstep(c.age, c.life * 0.75, c.life);
+    }
+    for (let i = this.shafts.length - 1; i >= 0; i--) {
+      const f = this.shafts[i];
+      f.age += dt;
+      if (f.age >= f.life) {
+        f.mesh.removeFromParent();
+        (f.mesh.material as ShaderMaterial).dispose();
+        this.shafts.splice(i, 1);
+        continue;
+      }
+      const u = (f.mesh.material as ShaderMaterial).uniforms;
+      u.uT.value += dt;
+      // in fast, out slowly over its second half
+      u.uK.value = MathUtils.smoothstep(f.age, 0, 0.1) * (1 - MathUtils.smoothstep(f.age, f.life * 0.4, f.life));
     }
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];

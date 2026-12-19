@@ -4143,23 +4143,20 @@ export class Effects {
     } });
   }
 
-  /** The Prêtresse's heal, its trial look: a gold flash at her hand, then three thin gold shafts falling on `e`. */
+  /** The Prêtresse's heal, its trial look: a few gold sparks at her hand, then short soft gold rays falling on `e` round a warm halo. */
   private holyLight(healer: Entity, e: Entity): void {
     const hand = this.hand(healer.id, 0.72, 0, 0.45, healer.radius / FP) ?? this.at(healer.x, healer.y, 0.9);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * 6.2832;
-      this.streaks.spawn(0xffe08a, hand, hand.clone().add(new Vector3(Math.cos(a) * 0.35, Math.sin(a) * 0.35, Math.sin(a) * 0.2)), 0, 0.25, 0, 0.07, 1);
-    }
     this.grains(hand, 0xffe39a, 6, 0.8, 0.6, 0.04, 0.3, 0.5);
     const foot = this.at(e.x, e.y, 0);
-    for (let i = 0; i < 3; i++) {
-      const a = i * 2.1 + Math.random();
-      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22));
-      this.later.push({ t: 0.12 + i * 0.06, fn: () => {
-        this.streaks.spawn(0xffd870, p.clone().setY(foot.y + 7), p.clone().setY(foot.y + 0.05), 0, 0.75, 0, i === 1 ? 0.09 : 0.06, 1);
-        this.streaks.spawn(0xffc850, p.clone().setY(foot.y + 6), p.clone().setY(foot.y + 0.05), 0, 0.6, 0, 0.3, 0.3);
-      } });
+    // a few short soft rays, each a little askew, falling in turn (the user 19/12: « les rayons montent moins hauts,
+    // et ils sont plus organiques »), and a warm halo round the one healed
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.7 + Math.random();
+      const p = foot.clone().add(new Vector3(Math.cos(a) * 0.18, 0, Math.sin(a) * 0.18));
+      const top = p.clone().add(new Vector3((Math.random() - 0.5) * 0.4, 3.2 + Math.random() * 1.0, (Math.random() - 0.5) * 0.4));
+      this.later.push({ t: 0.1 + i * 0.05 + Math.random() * 0.03, fn: () => this.deathBeams.shaft(top, p.clone().setY(foot.y + 0.1), 0.15 + Math.random() * 0.1, 0.7 + Math.random() * 0.2) });
     }
+    this.later.push({ t: 0.14, fn: () => this.deathBeams.shaft(foot.clone().setY(foot.y + 1.3), foot.clone().setY(foot.y + 0.05), 1.6, 0.9, 0.35) });
     this.later.push({ t: 0.22, fn: () => this.grains(foot.clone().setY(foot.y + 0.1), 0xffe39a, 10, 0.6, 0.9, 0.04, 0.3, 0.8) });
   }
 
