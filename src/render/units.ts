@@ -1644,10 +1644,7 @@ export class EntityRenderer {
       const at = d.clone().multiplyScalar(r).setY(r + d.y * r);
       const vel = d.clone().multiplyScalar(2 + 2.5 * Math.random()).add(new Vector3(0, 2 + 2 * Math.random(), 0));
       bits.push({ at, vel, spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), size: r * (0.2 + 0.12 * Math.random()), q: new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d), landed: -1 });
-      // (the user 19/12, on the audit's mock-up: « Fais une démo video »): rocks, clods of earth and green crystals, in
-      // place of the lump's green plates
-      const kind = i % 5;
-      pieces.setColorAt(i, FORM_C.setHex(kind < 2 ? 0x5a4c3c : kind < 4 ? 0x6a5238 : 0x6aff7a).offsetHSL(0, 0, (Math.random() - 0.5) * 0.1));
+      pieces.setColorAt(i, FORM_C.setHex(Math.random() < 0.5 ? 0x1f5a22 : FORM_GREEN).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)); // the lump's greens, dark to bright
     }
     v.root.add(pieces);
     v.model.visible = false;
@@ -1673,21 +1670,7 @@ export class EntityRenderer {
     // the Golem in its middle once it bursts, a little crouched, standing up
     v.model.visible = g >= 0;
     if (g >= 0) v.model.scale.setScalar(f.scale * (0.92 + 0.08 * S(g, 0, 0.5)));
-    // Before it bursts, its matter gathered in: the rocks, clods and crystals whirling round it in a narrowing ring,
-    // drawn onto its shell as it cracks.
-    const gather = S(f.t, FUSE_MELT * 0.3, burst * 0.97);
-    f.pieces.visible = gather > 0;
-    if (g < 0 && gather > 0) {
-      f.bits.forEach((b, i) => {
-        const a = (1 - gather) * (5 + (i % 3)) + f.t * 1.2;
-        const out = 1 + 1.6 * (1 - gather);
-        FORM_P.set((b.at.x * Math.cos(a) - b.at.z * Math.sin(a)) * out, f.r + (b.at.y - f.r) * (0.5 + 0.5 * gather) + 0.3 * (1 - gather) * Math.sin(i), (b.at.x * Math.sin(a) + b.at.z * Math.cos(a)) * out);
-        FORM_Q.setFromEuler(FORM_E.set(b.spin.x * f.t * 0.3, b.spin.y * f.t * 0.3, 0)).premultiply(b.q);
-        const sz = b.size * (0.5 + 0.5 * gather);
-        f.pieces.setMatrixAt(i, FORM_M.compose(FORM_P, FORM_Q, FORM_S.set(sz, sz * (0.6 + 0.3 * ((i * 7) % 3) / 2), sz * 0.8)));
-      });
-      f.pieces.instanceMatrix.needsUpdate = true;
-    }
+    f.pieces.visible = g >= 0;
     if (g >= 0) {
       const ground = 0;
       f.bits.forEach((b, i) => {
@@ -1699,7 +1682,7 @@ export class EntityRenderer {
         if (b.landed >= 0) p = p.setY(ground + b.size * 0.3 - b.size * sink);
         FORM_Q.setFromEuler(FORM_E.set(b.spin.x * tt, b.spin.y * tt, b.spin.z * tt)).premultiply(b.q);
         const sz = b.size * (1 - sink);
-        f.pieces.setMatrixAt(i, FORM_M.compose(p, FORM_Q, FORM_S.set(sz, sz * (0.6 + 0.3 * ((i * 7) % 3) / 2), sz * 0.8)));
+        f.pieces.setMatrixAt(i, FORM_M.compose(p, FORM_Q, FORM_S.set(sz, sz * 0.35, sz)));
       });
       f.pieces.instanceMatrix.needsUpdate = true;
     }
@@ -6908,6 +6891,7 @@ const FUSE_MELT = 1.4;
 /** The Golem's ball cracking (s), then all over this long after it bursts (s); its colour, how many pieces it breaks into. */
 const FORM_CRACK = 0.9;
 const FORM_DONE = 1.6;
+const FORM_GREEN = 0x4f9a4c;
 const FORM_PIECES = 70;
 /** The ball: a lumpy sphere. A piece of it: a chip, flattened when placed. */
 const FORM_BALL = (() => {
