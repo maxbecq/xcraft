@@ -122,8 +122,8 @@ function walled(map: GameMap, x: number, y: number, e: number): boolean {
   const { dx, dy } = EDGES[e];
   const pit = (tx: number, ty: number) => !!map.chasm?.[ty * map.width + tx];
   if (!tileAt(map, x, y) || !tileAt(map, x + dx, y + dy) || pit(x, y)) return false;
+  if (cutCorner(map, x, y) >= 0 || cutCorner(map, x + dx, y + dy) >= 0) return false; // a diagonal cliff keeps its plain tile (its ground keeps a straight edge: so does the wall, even down a chasm)
   if (pit(x + dx, y + dy)) return B.style !== 'city'; // the wall down into a natural chasm
-  if (cutCorner(map, x, y) >= 0 || cutCorner(map, x + dx, y + dy) >= 0) return false; // a diagonal cliff keeps its plain tile
   const [ta, tb] = drawnEdge(map, x, y, e);
   const [bb, ba] = drawnEdge(map, x + dx, y + dy, (e + 2) % 4);
   return Math.abs(ta - ba) > 0.01 || Math.abs(tb - bb) > 0.01;
