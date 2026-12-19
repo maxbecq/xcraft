@@ -19,6 +19,7 @@ import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
+import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import { z09, zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -1436,14 +1437,16 @@ export class EntityRenderer {
     // eased only going back (cancelled) or on a big jump; a step forward is taken as it is, or the trees lag behind
     a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
     if (raw === 0 && a.p < 1e-3) {
-      growEnd(a.old);
+      if (a.old) growEnd(a.old);
+      if (a.r) reshapeEnd(a.r);
       v.ahead = undefined;
       for (const [o, m] of a.fades) ((o as Mesh).material as Material).dispose(), ((o as Mesh).material = m);
       a.pivot.removeFromParent();
       free(a.pivot);
       return;
     }
-    if (next === 'protecteur') {
+    if (a.r) reshapeStep(a.r, a.p, v.root);
+    else if (a.g && a.old) {
       // Fronts of their own, even over the whole morph (bloom's curves, made for a few seconds, kept it all in its
       // second half): the Branche's crown closing from its top over the first half, its wood sinking from a third to
       // four fifths; the Protecteur's trunk rising from the start, its clumps opening from a third, gold cooling to
@@ -1463,19 +1466,6 @@ export class EntityRenderer {
       const turn = MathUtils.smootherstep(k, 0, 1);
       a.pivot.children[0].rotation.y = a.yaw - 0.5 * (1 - turn);
       for (const [f, , opacity] of a.fades) ((f as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(k, 0.55, 1);
-    }
-    else {
-      // one front up the tree, from under its foot to past its highest clump
-      const top = Math.max(a.g.span, a.old.span, a.g.leafTo + OPEN, Number.isFinite(a.old.leafFrom) ? a.old.leafTo + OPEN : 0) + 0.1;
-      const front = -0.1 + (top + 0.1) * Math.min(1, a.p / 0.97); // even: it climbs at one pace from start to end
-      v.root.getWorldPosition(a.g.base.value);
-      a.old.base.value.copy(a.g.base.value);
-      a.g.wood.value = a.g.leaf.value = a.old.wood.value = a.old.leaf.value = front;
-      const swap = a.p >= 0.5;
-      for (const [mesh, , shadow] of a.g.originals) mesh.castShadow = swap && shadow;
-      for (const [mesh, , shadow] of a.old.originals) mesh.castShadow = !swap && shadow;
-      for (const o of a.old.hidden) o.visible = a.p < 0.5;
-      for (const [o, , opacity] of a.fades) ((o as Mesh).material as Material).opacity = opacity * MathUtils.smootherstep(a.p, 0.55, 1);
     }
   }
 
@@ -1513,13 +1503,12 @@ export class EntityRenderer {
     pivot.add(body);
     if (type === 'furieux') pivot.rotation.y = CAMERA_YAW; // as create turns it
     v.root.add(pivot);
+    // the Furieux: the Protecteur reshaped into it (reshape.ts)
+    if (type === 'furieux') return { type, pivot, p: 0, yaw: body.rotation.y, fades: [], r: reshapeStart(v.model.children[0], body, v.root) };
     const g = grow(body, v.root);
     const old = grow(v.model.children[0], v.root);
     old.sap.value = 0;
-    if (type === 'furieux') {
-      old.flip.value = 1;
-      for (const o of old.hidden) o.visible = true; // its lights go out halfway, not at once (treeMorph)
-    } else growStep(old, 1, v.root);
+    growStep(old, 1, v.root);
     for (const [mesh, , shadow] of old.originals) mesh.castShadow = shadow; // its shadow until the two trees swap
     return { type, pivot, g, old, p: 0, yaw: body.rotation.y, fades: fadeIn(g) };
   }

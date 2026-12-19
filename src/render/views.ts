@@ -1,3 +1,4 @@
+import type { Reshape } from './reshape';
 import type { ZMorph } from './zmorph';
 import type { Rig } from './godrig';
 import type { Serpent } from './serpent';
@@ -173,7 +174,7 @@ export interface View {
   /** A Yggdrasill evolving (units.ts treeMorph): the tree it becomes, made as its morph starts, both trees following the morph. */
   /** Trial (zmorph.ts): the Intelligence centrale evolving, the Suprême made as its morph starts. */
   zm?: { z: ZMorph; p: number };
-  ahead?: { type: string; pivot: Object3D; g: Growing; old: Growing; p: number; yaw: number; fades: [Object3D, Material, number][] };
+  ahead?: { type: string; pivot: Object3D; g?: Growing; old?: Growing; r?: Reshape; p: number; yaw: number; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */
   pools?: Object3D;

@@ -19,9 +19,6 @@ export interface Growing {
   gild: { value: number };
   /** The warm line of sap at the wood's front (1), none (0): the old tree sinking out of a bloom shows none. */
   sap: { value: number };
-  /** 1: the other way round, the tree standing above the fronts and cut away under them (units.ts treeMorph, the
-   * Protecteur giving way to the Furieux from its foot up). */
-  flip: { value: number };
   /** The furthest wood along the tree; the nearest and furthest leaf clumps' middles. */
   span: number;
   leafFrom: number;
@@ -55,11 +52,10 @@ function wood(m: Material, g: Growing): Material {
     sh.uniforms.uGrowBase = g.base;
     sh.uniforms.uGrow = g.wood;
     sh.uniforms.uSap = g.sap;
-    sh.uniforms.uFlip = g.flip;
     sh.vertexShader = `varying vec3 vGrowW;\n${sh.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
       vGrowW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = `uniform vec3 uGrowBase;\nuniform float uGrow;\nuniform float uSap;\nuniform float uFlip;\nvarying vec3 vGrowW;\n${ALONG}\n${sh.fragmentShader}`
-      .replace('void main() {', 'void main() {\n  float growD = uGrow - growAlong(vGrowW);\n  if (uFlip > 0.5) growD = -growD;\n  if (growD < 0.0) discard;')
+    sh.fragmentShader = `uniform vec3 uGrowBase;\nuniform float uGrow;\nuniform float uSap;\nvarying vec3 vGrowW;\n${ALONG}\n${sh.fragmentShader}`
+      .replace('void main() {', 'void main() {\n  float growD = uGrow - growAlong(vGrowW);\n  if (growD < 0.0) discard;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += vec3(1.0, 0.62, 0.18) * 0.9 * uSap * exp(-growD * 14.0);`);
   };
@@ -77,11 +73,8 @@ function leaves(m: Material, g: Growing): Material {
     sh.uniforms.uGrowBase = g.base;
     sh.uniforms.uGrowLeaf = g.leaf;
     sh.uniforms.uGild = g.gild;
-    sh.uniforms.uFlip = g.flip;
-    sh.vertexShader = `uniform vec3 uGrowBase;\nuniform float uGrowLeaf;\nuniform float uFlip;\nattribute vec3 aCentre;\n${ALONG}\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      float growL = uGrowLeaf - growAlong((modelMatrix * vec4(aCentre, 1.0)).xyz);
-      // flipped, a clump closes as the front passes it, while the other tree's clump there opens
-      float growS = smoothstep(0.0, ${OPEN.toFixed(2)}, uFlip > 0.5 ? ${OPEN.toFixed(2)} - growL : growL);
+    sh.vertexShader = `uniform vec3 uGrowBase;\nuniform float uGrowLeaf;\nattribute vec3 aCentre;\n${ALONG}\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float growS = smoothstep(0.0, ${OPEN.toFixed(2)}, uGrowLeaf - growAlong((modelMatrix * vec4(aCentre, 1.0)).xyz));
       transformed = aCentre + (transformed - aCentre) * growS;`);
     sh.fragmentShader = `uniform float uGild;\n${sh.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -99,7 +92,7 @@ export const grows = (body: Object3D) => !!body.getObjectByName('fx_leaves');
 /** Starts a tree's growth; `root` is the view's root, standing on the ground at the tree's foot. */
 export function grow(body: Object3D, root: Object3D): Growing {
   root.updateMatrixWorld(true);
-  const g: Growing = { base: { value: root.getWorldPosition(new Vector3()) }, wood: { value: -1e3 }, leaf: { value: -1e3 }, gild: { value: 0 }, sap: { value: 1 }, flip: { value: 0 }, span: 0, leafFrom: Infinity, leafTo: 0, originals: [], hidden: [] };
+  const g: Growing = { base: { value: root.getWorldPosition(new Vector3()) }, wood: { value: -1e3 }, leaf: { value: -1e3 }, gild: { value: 0 }, sap: { value: 1 }, span: 0, leafFrom: Infinity, leafTo: 0, originals: [], hidden: [] };
   const v = new Vector3();
   const along = (p: Vector3) => p.y - g.base.value.y + REACH * Math.hypot(p.x - g.base.value.x, p.z - g.base.value.z);
   const meshes: Mesh[] = [];
