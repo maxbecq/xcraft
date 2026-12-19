@@ -20,7 +20,7 @@ float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return
 `;
 
 /** The kinds of mark, by number in the shader. */
-const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8, bind: 9, crescent: 10, shock: 11 } as const;
+const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8, bind: 9, crescent: 10, shock: 11, cross: 12 } as const;
 /** Kinds laid over the ground in plain blending (they darken it, or must read on pale sand), not added to it. */
 const OPAQUE: GroundKind[] = ['crack', 'rim', 'bind', 'crescent'];
 type GroundKind = keyof typeof KIND;
@@ -144,6 +144,13 @@ void main() {
     float fill = step(r, R) * (0.08 + 0.5 * exp(-r * r * 30.0) * (1.0 - smoothstep(0.0, 0.35, uP)));
     I = (rim * 2.0 + inner + ticks + fill) * (1.0 - smoothstep(0.55, 1.0, uP));
     col = mix(uColor, vec3(1.0), clamp(rim * 0.25 + fill * (1.0 - uP) * 0.6, 0.0, 1.0));
+  } else if (uKind == 12) {
+    // A small cross of healing, its arms rounded at the ends, a white heart, in a soft halo.
+    vec2 q = abs(p);
+    float arm = max(step(q.x, 0.17) * step(q.y, 0.56), step(q.y, 0.17) * step(q.x, 0.56));
+    float core = max(step(q.x, 0.07) * step(q.y, 0.44), step(q.y, 0.07) * step(q.x, 0.44));
+    I = arm * 1.1 + core * 0.6 + 0.5 * exp(-r * r * 4.0) * (1.0 - smoothstep(0.7, 1.0, r));
+    col = mix(uColor, vec3(1.0), core * 0.7);
   } else if (uKind == 8) {
     // A thin line round a spot on the ground, drawn in the earth: where something went under.
     float line = exp(-pow((r - 0.86 + 0.03 * gN(vec2(a * 3.0, uSeed))) / 0.035, 2.0));
@@ -173,6 +180,9 @@ void main() {
   }
   gl_FragColor = vec4(col * I * uK, 1.0);
 }`;
+
+/** Stands a mark laid on the ground (its quad turned flat) back up, facing +z. */
+const STAND = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2);
 
 type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; k: number; seen: boolean; age: number; life: number; fade: number };
 
@@ -206,15 +216,17 @@ export class GroundFx {
 
   /**
    * A mark kept while it is asked for each frame, fading in and out: `size` across (world units), `p` how far along it
-   * is (0 to 1, by kind), `alpha` its strength; `tilt` leans it (a whirl round a body).
+   * is (0 to 1, by kind), `alpha` its strength; `tilt` leans it (a whirl round a body); `face`, a camera's turn: stood
+   * up facing it (a sign floating over a head) in place of lying on the ground.
    */
-  put(key: unknown, kind: GroundKind, at: Vector3, size: number, color: number, p = 0, alpha = 1, tilt = 0): void {
+  put(key: unknown, kind: GroundKind, at: Vector3, size: number, color: number, p = 0, alpha = 1, tilt = 0, face?: Quaternion): void {
     let m = this.keyed.get(key);
     if (!m) this.keyed.set(key, (m = this.make(kind, color)));
     m.seen = true;
     m.mesh.position.copy(at);
     m.mesh.scale.setScalar(size);
-    m.mesh.rotation.set(tilt, 0, tilt * 0.6);
+    if (face) m.mesh.quaternion.copy(face).multiply(STAND);
+    else m.mesh.rotation.set(tilt, 0, tilt * 0.6);
     const u = m.mesh.material.uniforms;
     u.uP.value = p;
     u.uN.value = Math.max(8, Math.round(size * 2.4));
