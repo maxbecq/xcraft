@@ -102,6 +102,9 @@ export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map(
  * and the two others are left alone.
  */
 const GANG_UP = (30 * FP) / 20;
+/** Energy banked from which the crews of energy buildings come out to the minerals, and back in below GLUT_LOW. */
+const GLUT_HIGH = 800;
+const GLUT_LOW = 400;
 /**
  * The AI's own settings, by camp: none is a balance number.
  * - waveScared, waveBrave, waveToTheEnd: the wave's power against its peak: it holds below waveScared, fights on again
@@ -351,6 +354,8 @@ export class AI {
   /** Workers able to raise a headquarters, this turn. */
   private raisers = 0;
   /** Minerals the Humans' advanced buildings keep from the Casernes for a unit they wait for (the Marché leaves them). */
+  /** Energy piling up, minerals short: the energy buildings' crews out (tend). */
+  private glut = false;
   private advancedHeld = 0;
   /** That unit is short of energy too: the Marché buys it above the minerals kept (not 500 above them). */
   private advancedEnergyShort = false;
@@ -927,7 +932,18 @@ export class AI {
     // Z: three drones work each Assimilateur (notice), taken from the mineral line, which keeps half the plan's drones
     // (raided down to three, all three went into it: no minerals came in again to replace them).
     let miners = serfs.filter((s) => s.order?.kind === 'gather').length;
-    for (const b of buildings.filter((b) => b.buildLeft === 0 && (b.def as BuildingDef).energyRate && (b.def as BuildingDef).bunker && this.settled(ctx.home) && !dry)) {
+    // Energy piling up while minerals are short (the Humains sat on 1 000 to 1 900 energy from minute 5 to 12, three
+    // Casernes idle for minerals, 16 serfs in their Mines): the crews come out one building a turn, back in once the
+    // energy is down to GLUT_LOW. Not the Isdaris, whose research and advanced units starve without it (arena: 39 to 30
+    // wins in 100 with it).
+    const p = this.world.players[this.player];
+    if (p.energy >= GLUT_HIGH && p.minerals < 400 && this.faction !== FACTIONS.isdaris) this.glut = true;
+    else if (p.energy < GLUT_LOW) this.glut = false;
+    if (this.glut && !dry) {
+      const full = buildings.find((b) => (b.def as BuildingDef).energyRate && (b.def as BuildingDef).bunker && this.world.load(b) > 0);
+      if (full) ctx.out.push({ player: this.player, kind: 'unload', ids: [full.id] });
+    }
+    for (const b of buildings.filter((b) => !this.glut && b.buildLeft === 0 && (b.def as BuildingDef).energyRate && (b.def as BuildingDef).bunker && this.settled(ctx.home) && !dry)) {
       const coming = ctx.mine.filter((s) => s.order?.kind === 'enter' && s.order.target === b.id).length;
       for (let n = this.world.room(b) - this.world.load(b) - coming; n > 0 && miners > this.plan.serfs / 2; n--, miners--) {
         const s = this.builder(serfs.filter((s) => s.order?.kind === 'gather' && !ctx.out.some((c) => c.ids.includes(s.id))), [b.tx, b.ty], (b.def as BuildingDef).size);
