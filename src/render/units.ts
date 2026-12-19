@@ -2935,10 +2935,24 @@ export class EntityRenderer {
         const step = Math.max(1, Math.floor(pos.count / 3000));
         for (let i = 0; i < pos.count; i += step) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
       }
+      // highest first, each with the bounds of all those down to it: the points above a height are a run from the
+      // top, found by halving (it went through every point at every height: a phone's frame frozen by a big building)
+      pts.sort((a, b) => b.y - a.y);
+      const n = pts.length, X0 = new Float64Array(n), X1 = new Float64Array(n), Z0 = new Float64Array(n), Z1 = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        X0[i] = Math.min(i ? X0[i - 1] : Infinity, p.x), X1[i] = Math.max(i ? X1[i - 1] : -Infinity, p.x);
+        Z0[i] = Math.min(i ? Z0[i - 1] : Infinity, p.z), Z1[i] = Math.max(i ? Z1[i - 1] : -Infinity, p.z);
+      }
       for (let y = footAt + h * 0.1; y < ground + h * 0.9 && topAt === Infinity; y += h * 0.04) {
-        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-        for (const p of pts) if (p.y > y) (x0 = Math.min(x0, p.x)), (x1 = Math.max(x1, p.x)), (z0 = Math.min(z0, p.z)), (z1 = Math.max(z1, p.z));
-        if (Math.max(x1 - x0, z1 - z0) < wide * 0.75) topAt = y;
+        let lo = 0, hi = n; // how many are above y
+        while (lo < hi) {
+          const m = (lo + hi) >> 1;
+          if (pts[m].y > y) lo = m + 1;
+          else hi = m;
+        }
+        const k = lo - 1;
+        if (Math.max(k < 0 ? -Infinity : X1[k] - X0[k], k < 0 ? -Infinity : Z1[k] - Z0[k]) < wide * 0.75) topAt = y;
       }
       for (const p of pts) if (p.y > ground + h * 0.45) girth = Math.max(girth, Math.hypot(p.x - cx0, p.z - cz0));
     }
@@ -3108,12 +3122,15 @@ export class EntityRenderer {
         const side = ahead.clone().applyAxisAngle(UP, swing);
         const turnOn = new Vector3(0, 1, 0).cross(side).normalize();
         for (const a of tune.fine ? [0.12, 0.3, 0.6, 0.9, 1.2, 1.45, 1.6, 1.9, 2.2, 2.6] : [0.12, 0.3, 1.2, 1.45, 1.6]) {
-          const q = RUIN_Q.setFromAxisAngle(turnOn, a);
+          // the height of each turned vertex: the turn's row for y, three products a vertex (a quaternion applied to
+          // each froze a phone's frame on a big building)
+          const e = RUIN_M.makeRotationFromQuaternion(RUIN_Q.setFromAxisAngle(turnOn, a)).elements;
+          const ex = e[1], ey = e[5], ez = e[9];
           let lo = Infinity, hi = -Infinity;
           for (const k of corners) {
-            const y = RUIN_P.copy(k).applyQuaternion(q).y;
-            lo = Math.min(lo, y);
-            hi = Math.max(hi, y);
+            const y = ex * k.x + ey * k.y + ez * k.z;
+            if (y < lo) lo = y;
+            if (y > hi) hi = y;
           }
           // a little lower only is not worth turning it aside
           if (hi - lo < least * 0.95) (least = hi - lo), (tip = a), axis.copy(turnOn), out.copy(side);

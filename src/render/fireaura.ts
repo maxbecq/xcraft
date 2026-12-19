@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
 import { canvas2d } from './canvas';
 
 /** The flipbook of drawn flame (xcraft-revues/dieux/elementaire-feu: a 4×4 sheet on black, for additive). */
@@ -44,6 +44,17 @@ export class FireAuras {
     private readonly fx: Scene,
     private readonly ground: Scene,
   ) {}
+
+  /**
+   * For the warm-up (render/prewarm.ts): a tongue of flame, whose program the first fire in play compiled (a burning
+   * heap's). No fog: the effects' layer it is drawn in has none, so its program is the same.
+   */
+  sample(): Object3D {
+    this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
+    const s = new Sprite(new SpriteMaterial({ map: this.sheet, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false, fog: false }));
+    Object.assign(s.userData, { keep: true, noPick: true });
+    return s;
+  }
 
   /**
    * A fire Élémentaire this frame: its body as drawn (world, render/units.ts body: its float's lean, bob and bank in

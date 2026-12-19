@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MirroredRepeatWrapping, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
+import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MirroredRepeatWrapping, type Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
 
 /**
  * A destroyed building's explosion and the fire burning on its heap (backlog 203), after the technique studied in
@@ -240,6 +240,14 @@ export class Blasts {
     this.n++;
   }
 
+  /** For the warm-up (render/prewarm.ts): a blast's ground disc, whose program the first building destroyed compiled in play. */
+  samples(): Object3D[] {
+    const mesh = new Mesh(DISC, new ShaderMaterial({ vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG, uniforms: { uFlame: this.uniforms.uFlame, uRamp: this.uniforms.uRamp, uSmoke: this.uniforms.uSmoke, uT: { value: 0 }, uSeed: { value: 0 }, uCamp: { value: 0 } }, transparent: true, depthWrite: false, toneMapped: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
+    mesh.frustumCulled = false;
+    Object.assign(mesh.userData, { keep: true, noPick: true });
+    return [mesh];
+  }
+
   /** Start of a frame. */
   begin(dt: number): void {
     this.time.value += dt;
@@ -433,73 +441,96 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
   const total = index ? index.count : geo.getAttribute('position').count;
   const groups = geo.groups.length ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
   const names = Object.keys(geo.attributes);
-  const pos = geo.getAttribute('position');
+  const attrs = names.map((name) => geo.getAttribute(name));
   const normalOf = new Matrix3().getNormalMatrix(toWorld);
-  const cells = Array.from({ length: n }, () => ({ data: names.map(() => [] as number[]), groups: [] as { start: number; count: number; materialIndex: number }[], verts: 0 }));
+  // Each vertex once (it was once per corner of each triangle: a heavy building froze a phone's frame): in world space
+  // for the position and the normal (not normalised yet), read denormalised for the others; the same arithmetic as
+  // before, so the same pieces to the last bit (blast.test.ts).
   const v = new Vector3();
-  const u = new Vector3();
-  const mid = new Vector3();
-  const world = [new Vector3(), new Vector3(), new Vector3()];
-  // a corner of a piece: between two of the mesh's vertices, w of the way from the first to the second
-  type Corner = [number, number, number];
-  const put = (tri: Corner[], at: Vector3[], materialIndex: number) => {
-    mid.set(0, 0, 0);
-    for (const p of at) mid.add(p);
-    mid.divideScalar(3);
-    const c = cells[Math.max(0, Math.min(n - 1, cellOf(mid.x, mid.y, mid.z)))];
-    const last = c.groups[c.groups.length - 1];
-    if (!last || last.materialIndex !== materialIndex) c.groups.push({ start: c.verts, count: 0, materialIndex });
-    c.groups[c.groups.length - 1].count += 3;
-    c.verts += 3;
-    names.forEach((name, a) => {
-      const at = geo.getAttribute(name);
-      for (const [i, j, w] of tri) {
-        if (name === 'position' || name === 'normal') {
-          v.fromBufferAttribute(at, i);
-          u.fromBufferAttribute(at, j);
-          if (name === 'position') v.applyMatrix4(toWorld).lerp(u.applyMatrix4(toWorld), w);
-          else v.applyMatrix3(normalOf).lerp(u.applyMatrix3(normalOf), w).normalize();
-          c.data[a].push(v.x, v.y, v.z);
-        } else for (let k = 0; k < at.itemSize; k++) c.data[a].push(at.getComponent(i, k) * (1 - w) + at.getComponent(j, k) * w);
+  const vals = attrs.map((at, a) => {
+    const out = new Float64Array(at.count * at.itemSize);
+    if (names[a] === 'position' || names[a] === 'normal')
+      for (let i = 0; i < at.count; i++) {
+        v.fromBufferAttribute(at, i);
+        if (names[a] === 'position') v.applyMatrix4(toWorld);
+        else v.applyMatrix3(normalOf);
+        out[i * 3] = v.x, out[i * 3 + 1] = v.y, out[i * 3 + 2] = v.z;
       }
-    });
+    else for (let i = 0; i < at.count; i++) for (let k = 0; k < at.itemSize; k++) out[i * at.itemSize + k] = at.getComponent(i, k);
+    return out;
+  });
+  const P = vals[names.indexOf('position')];
+  // The pieces' triangles, in the order they come: cell, material, then three corners, each between two vertices, w of
+  // the way from the first to the second.
+  let tris = 0;
+  for (const g of groups) tris += Math.max(0, Math.floor((Math.min(total, g.start + g.count) - g.start) / 3)) * 3;
+  const cellT = new Int32Array(tris), matT = new Int32Array(tris), ci = new Int32Array(tris * 3), cj = new Int32Array(tris * 3), cw = new Float64Array(tris * 3);
+  let m = 0;
+  const put = (i0: number, j0: number, w0: number, i1: number, j1: number, w1: number, i2: number, j2: number, w2: number, mx: number, my: number, mz: number, materialIndex: number) => {
+    cellT[m] = Math.max(0, Math.min(n - 1, cellOf(mx, my, mz)));
+    matT[m] = materialIndex;
+    ci[m * 3] = i0, cj[m * 3] = j0, cw[m * 3] = w0;
+    ci[m * 3 + 1] = i1, cj[m * 3 + 1] = j1, cw[m * 3 + 1] = w1;
+    ci[m * 3 + 2] = i2, cj[m * 3 + 2] = j2, cw[m * 3 + 2] = w2;
+    m++;
   };
+  // a point between two vertices of world positions (Vector3.lerp's own arithmetic)
+  const lerpAt = (i: number, j: number, w: number, k: number) => P[i * 3 + k] + (P[j * 3 + k] - P[i * 3 + k]) * w;
+  const third = 1 / 3;
   for (const g of groups) {
     const end = Math.min(total, g.start + g.count);
     const materialIndex = g.materialIndex ?? 0;
     for (let t = g.start; t + 2 < end; t += 3) {
-      const ids = [0, 1, 2].map((k) => (index ? index.getX(t + k) : t + k));
-      ids.forEach((i, k) => world[k].fromBufferAttribute(pos, i).applyMatrix4(toWorld));
-      const above = world.map((p) => p.y > cutY);
-      const alone = [0, 1, 2].find((k) => above[k] !== above[(k + 1) % 3] && above[k] !== above[(k + 2) % 3]);
-      if (alone === undefined) {
-        put(ids.map((i) => [i, i, 0] as Corner), world, materialIndex);
+      const i0 = index ? index.getX(t) : t, i1 = index ? index.getX(t + 1) : t + 1, i2 = index ? index.getX(t + 2) : t + 2;
+      const a0 = P[i0 * 3 + 1] > cutY, a1 = P[i1 * 3 + 1] > cutY, a2 = P[i2 * 3 + 1] > cutY;
+      if (a0 === a1 && a1 === a2) {
+        put(i0, i0, 0, i1, i1, 0, i2, i2, 0, (0 + P[i0 * 3] + P[i1 * 3] + P[i2 * 3]) * third, (0 + P[i0 * 3 + 1] + P[i1 * 3 + 1] + P[i2 * 3 + 1]) * third, (0 + P[i0 * 3 + 2] + P[i1 * 3 + 2] + P[i2 * 3 + 2]) * third, materialIndex);
         continue;
       }
       // cut where it crosses cutY (a tall face of a spire broken at its middle), in the same turning order: the one
       // vertex alone on its side, then the two others
-      const [l, a, b] = [alone, (alone + 1) % 3, (alone + 2) % 3];
-      const wa = (cutY - world[l].y) / (world[a].y - world[l].y);
-      const wb = (cutY - world[l].y) / (world[b].y - world[l].y);
-      const L: Corner = [ids[l], ids[l], 0];
-      const A: Corner = [ids[a], ids[a], 0];
-      const B: Corner = [ids[b], ids[b], 0];
-      const LA: Corner = [ids[l], ids[a], wa];
-      const LB: Corner = [ids[l], ids[b], wb];
-      const la = world[l].clone().lerp(world[a], wa);
-      const lb = world[l].clone().lerp(world[b], wb);
-      put([L, LA, LB], [world[l], la, lb], materialIndex);
-      put([LA, A, B], [la, world[a], world[b]], materialIndex);
-      put([LA, B, LB], [la, world[b], lb], materialIndex);
+      const ids = [i0, i1, i2];
+      const alone = a0 !== a1 && a0 !== a2 ? 0 : a1 !== a0 ? 1 : 2;
+      const [l, a, b] = [ids[alone], ids[(alone + 1) % 3], ids[(alone + 2) % 3]];
+      const wa = (cutY - P[l * 3 + 1]) / (P[a * 3 + 1] - P[l * 3 + 1]);
+      const wb = (cutY - P[l * 3 + 1]) / (P[b * 3 + 1] - P[l * 3 + 1]);
+      const la = [0, 1, 2].map((k) => lerpAt(l, a, wa, k));
+      const lb = [0, 1, 2].map((k) => lerpAt(l, b, wb, k));
+      const mid = (p: number[], q: number[], r: number[], k: number) => (0 + p[k] + q[k] + r[k]) * third;
+      const L = [0, 1, 2].map((k) => P[l * 3 + k]), A = [0, 1, 2].map((k) => P[a * 3 + k]), B = [0, 1, 2].map((k) => P[b * 3 + k]);
+      put(l, l, 0, l, a, wa, l, b, wb, mid(L, la, lb, 0), mid(L, la, lb, 1), mid(L, la, lb, 2), materialIndex);
+      put(l, a, wa, a, a, 0, b, b, 0, mid(la, A, B, 0), mid(la, A, B, 1), mid(la, A, B, 2), materialIndex);
+      put(l, a, wa, b, b, 0, l, b, wb, mid(la, B, lb, 0), mid(la, B, lb, 1), mid(la, B, lb, 2), materialIndex);
     }
   }
-  return cells.map((c) => {
-    if (!c.verts) return null;
+  const verts = new Int32Array(n);
+  for (let t = 0; t < m; t++) verts[cellT[t]] += 3;
+  const outs = Array.from({ length: n }, (_, c) => (verts[c] ? { data: attrs.map((at) => new Float32Array(verts[c] * at.itemSize)), groups: [] as { start: number; count: number; materialIndex: number }[], verts: 0 } : null));
+  for (let t = 0; t < m; t++) {
+    const c = outs[cellT[t]]!;
+    const last = c.groups[c.groups.length - 1];
+    if (!last || last.materialIndex !== matT[t]) c.groups.push({ start: c.verts, count: 0, materialIndex: matT[t] });
+    c.groups[c.groups.length - 1].count += 3;
+    for (let a = 0; a < attrs.length; a++) {
+      const src = vals[a], dst = c.data[a], size = attrs[a].itemSize, name = names[a];
+      for (let q = 0; q < 3; q++) {
+        const i = ci[t * 3 + q], j = cj[t * 3 + q], w = cw[t * 3 + q], o = (c.verts + q) * size;
+        if (name === 'position') for (let k = 0; k < 3; k++) dst[o + k] = src[i * 3 + k] + (src[j * 3 + k] - src[i * 3 + k]) * w;
+        else if (name === 'normal') {
+          // lerped, then normalised as Vector3.normalize does
+          const x = src[i * 3] + (src[j * 3] - src[i * 3]) * w, y = src[i * 3 + 1] + (src[j * 3 + 1] - src[i * 3 + 1]) * w, z = src[i * 3 + 2] + (src[j * 3 + 2] - src[i * 3 + 2]) * w;
+          const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+          dst[o] = x * s, dst[o + 1] = y * s, dst[o + 2] = z * s;
+        } else for (let k = 0; k < size; k++) dst[o + k] = src[i * size + k] * (1 - w) + src[j * size + k] * w;
+      }
+    }
+    c.verts += 3;
+  }
+  return outs.map((c) => {
+    if (!c) return null;
     const out = new BufferGeometry();
-    names.forEach((name, a) => {
-      // read denormalised (a quantised mesh's Int16 positions included), written as plain floats
-      out.setAttribute(name, new BufferAttribute(new Float32Array(c.data[a]), geo.getAttribute(name).itemSize));
-    });
+    // read denormalised (a quantised mesh's Int16 positions included), written as plain floats
+    names.forEach((name, a) => out.setAttribute(name, new BufferAttribute(c.data[a], attrs[a].itemSize)));
     if (geo.groups.length) for (const g of c.groups) out.addGroup(g.start, g.count, g.materialIndex);
     return out;
   });

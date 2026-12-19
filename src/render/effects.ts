@@ -751,7 +751,10 @@ export class Effects {
     bit.position.copy(at);
     const charts = humans ? this.charts.samples() : [];
     for (const c of charts) c.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample(), ...charts];
+    // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
+    const fire = [...this.blasts.samples(), this.fireAuras.sample()];
+    for (const o of fire) o.position.copy(at);
+    return [sprite, streak, stain, mark, bit, Prisms.sample(), ...charts, ...fire];
   }
 
   /** Collects the effects of the tick that just ran. */
