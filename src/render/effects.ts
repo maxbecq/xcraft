@@ -29,8 +29,6 @@ const LEAF_GREENS = [0x3e8a2a, 0x5aa83a, 0x86c04a, 0x2e6a22];
 /** How long a Prêtresse's cross of healing rises over the one she mends (s). */
 const MENDED_S = 1.2;
 /** The gold dust a god comes undone into on its Retour à Asgaard. */
-/** How Hadès's bident shows the Rayon de mort leaving it (Effects.chargedTip): violet arcs, or its head glowing. */
-const TIP_LOOK: 'arcs' | 'glow' = 'arcs';
 const HOME_DUST = [0xd8a040, 0xf0d080, 0xb07a30, 0xffe4a0];
 /** How long a Pluie de feu's meteor falls (s). */
 const METEOR_S = 0.6;
@@ -4089,16 +4087,11 @@ export class Effects {
 
   /**
    * The bident as the Rayon de mort leaves it, `age` s after (the user 19/12: « il faut aussi animer le trident : qu'il
-   * soit entouré d'électricité violette, ou que la pointe du trident devienne violette et lumineuse »), one look or the
-   * other (TIP_LOOK): small violet arcs crackling round its head and down its haft, or its head glowing violet.
+   * soit entouré d'électricité violette, ou que la pointe du trident devienne violette et lumineuse »): small violet
+   * arcs crackling round its head and down its haft, the look the user chose.
    */
-  private chargedTip(head: Vector3, age: number, dt: number): void {
+  private chargedTip(head: Vector3, age: number): void {
     const k = Math.min(1, age / 0.08) * (1 - MathUtils.smoothstep(age, 0.6, 1));
-    if (TIP_LOOK === 'glow') {
-      this.hold(this.tex.glow, 0xf0e0ff, head, 0.35, k, dt, true);
-      this.hold(this.tex.glow, 0x9a4aff, head.clone().setY(head.y - 0.12), 0.9, 0.7 * k, dt, true);
-      return;
-    }
     // A few arcs each frame, short-lived, from near the prongs, some down the haft (its head points up as he holds it).
     for (let n = Math.round(5 * k + Math.random()); n > 0; n--) {
       let a = head.clone().add(rnd(0.15)).setY(head.y - Math.random() * 0.8);
@@ -4740,7 +4733,7 @@ export class Effects {
       r.age += dt;
       const head = this.muzzle(r.id);
       if (!head) return false;
-      if (r.age < 1) this.chargedTip(head, r.age, dt);
+      if (r.age < 1) this.chargedTip(head, r.age);
       const d = head.sub(r.from);
       for (const p of r.parts) if (r.age < p.life) this.streaks.move(p.i, p.a.clone().addScaledVector(d, 1 - p.ka), p.b.clone().addScaledVector(d, 1 - p.kb));
       return r.parts.some((p) => r.age < p.life);
