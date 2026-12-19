@@ -91,7 +91,8 @@ export function mixedGround(m: MeshStandardMaterial): void {
         // corners a ramp touches (terrain.ts); the rest of the colour is a plain grey.
         float bare = 1.0 - clamp((vColor.b - vColor.g) / 0.2 + (gNoise(gp * 0.9) - 0.5) * 0.8, 0.0, 1.0);
         // Round the gardens' planters and trees, their island of paving, its edge broken up as any patch's.
-        zp = max(zp, smoothstep(0.4, 0.6, texture2D(gardenMap, gp / gardenSize).r + (gNoise(gp * 0.9 + 3.7) - 0.5) * 0.8 + (gNoise(gp * 2.6 + 1.9) - 0.5) * 0.4));
+        float gm = texture2D(gardenMap, gp / gardenSize).r;
+        zp = max(zp, smoothstep(0.4, 0.6, gm + ((gNoise(gp * 0.9 + 3.7) - 0.5) * 0.8 + (gNoise(gp * 2.6 + 1.9) - 0.5) * 0.4) * smoothstep(0.0, 0.15, gm)));
         zp *= bare;
         zr *= bare;
         zg *= bare;
