@@ -1324,7 +1324,7 @@ function start(): void {
     return n;
   };
   // Dev: xcraft.frame(dt) advances one frame by hand (handy when the browser throttles animation frames).
-  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud, lateStep: () => !!lateWarm?.step() });
   // Two frames on (the first compiles the shaders), the picture is ready: the loading screen fades away.
   rec.loaded('ready');
   bar(0.99);
