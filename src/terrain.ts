@@ -27,21 +27,27 @@ const DUNES: Record<string, { size: string; mean: string; contrast: string; tint
 const zoneAt = (x: number, z: number) => smooth01((noise(x, z, 16, 29) - 0.55) / 0.08 + 0.5);
 /** Where the dune picture goes, one texel per tile corner. Moon: the flattened zones; desert: everywhere.
  * Never on a ramp nor close to one: the edge of a zone falls on the flat before the ramp. */
-function sandTexture(map: GameMap): DataTexture {
+function sandTexture(map: GameMap, id: string): DataTexture {
   const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
-  for (let z = 0; z < h; z++)
-    for (let x = 0; x < w; x++) {
-      let near = Infinity;
-      for (let ty = z - 4; ty < z + 4; ty++)
-        for (let tx = x - 4; tx < x + 4; tx++) if (tileAt(map, tx, ty)?.ramp) near = Math.min(near, Math.hypot(tx + 0.5 - x, ty + 0.5 - z));
-      const v = (B.id === 'lune' ? zoneAt(x, z) : 1) * smooth01((near - 1.5) / 2);
-      d[(z * w + x) * 4] = Math.round(v * 255);
+  // Distance from each tile corner to the nearest ramp tile centre (within 4), stamped from the ramps only.
+  const near = new Float32Array(w * h).fill(Infinity);
+  for (let ty = 0; ty < map.height; ty++)
+    for (let tx = 0; tx < map.width; tx++) {
+      if (!tileAt(map, tx, ty)?.ramp) continue;
+      for (let z = Math.max(0, ty - 3); z <= Math.min(h - 1, ty + 4); z++)
+        for (let x = Math.max(0, tx - 3); x <= Math.min(w - 1, tx + 4); x++)
+          near[z * w + x] = Math.min(near[z * w + x], Math.hypot(tx + 0.5 - x, ty + 0.5 - z));
     }
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) d[(z * w + x) * 4] = Math.round((id === 'lune' ? zoneAt(x, z) : 1) * smooth01((near[z * w + x] - 1.5) / 2) * 255);
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
 }
+/** One dune picture per planet, shared by every ground material (the editor makes one per chunk). */
+const dunePictures = new Map<string, Texture>();
+const dunePicture = (id: string) => dunePictures.get(id) ?? dunePictures.set(id, picture(`dunes-${id}`, false)).get(id)!;
 /** The current planet look (render: the colour of dust blown off the ground). */
 export const currentBiome = (): Biome => B;
 export function setBiome(b: Biome): void {
@@ -713,6 +719,8 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
   // large, laid out differently.
   const lite = isLite();
   const sand = !grid && !plain && !!map && (B.id === 'desert' || B.id === 'lune') ? B.id : '';
+  const sandMask = sand ? sandTexture(map!, sand) : null;
+  if (sandMask) m.addEventListener('dispose', () => sandMask.dispose());
   m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '') + (sand ? '-sable-' + sand : '');
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
@@ -720,8 +728,8 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
     shader.uniforms.rockMap = { value: rock };
     shader.uniforms.slabColor = { value: slab };
     shader.uniforms.roadMap = { value: roads ?? null };
-    if (sand) shader.uniforms.sandMap = { value: sandTexture(map!) };
-    if (sand) shader.uniforms.dunePic = { value: picture(`dunes-${sand}`, false) };
+    if (sand) shader.uniforms.sandMap = { value: sandMask };
+    if (sand) shader.uniforms.dunePic = { value: dunePicture(sand) };
     shader.uniforms.mapSize = { value: new Vector2(map?.width ?? 1, map?.height ?? 1) };
     if (lite) shader.uniforms.noiseMap = { value: noiseTexture() };
     shader.uniforms.lavaTime = lavaTime;
@@ -773,9 +781,6 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         texelColor.rgb = mix(texelColor.rgb, vec3(0.075, 0.08, 0.09) * (0.8 + texelColor.g * 0.5), road.r * 0.9);
         texelColor.rgb = mix(texelColor.rgb, vec3(0.62, 0.62, 0.58), road.g * wear * 0.75);
         texelColor.rgb = mix(texelColor.rgb, vec3(0.7, 0.55, 0.15), road.b * wear * 0.8);` : ''}
-        // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.
-        vec2 quake = quakeLift(vGround);
-        texelColor.rgb *= 1.0 + quake.y;
         ${sand ? `{
           // The dune painting, with its own colour and light (see DUNES); never close to a ramp.
           float sm = sandAt();
@@ -787,6 +792,9 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
           paint *= dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[sand].tint};
           ${sand === 'lune' ? 'texelColor.rgb = mix(texelColor.rgb, paint, sm);' : '// desert: the ground under the dunes is calmed everywhere, so no texture seam shows by a ramp\n          texelColor.rgb = mix(mix(texelColor.rgb, texture2D(map, vMapUv, 4.0).rgb, 0.7), paint, sm);'}
         }` : ''}
+        // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.
+        vec2 quake = quakeLift(vGround);
+        texelColor.rgb *= 1.0 + quake.y;
         diffuseColor *= texelColor;
       #endif`,
     ).replace(
@@ -852,7 +860,7 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
     // The edge's dunes carry on (their paler crests too), fading as the height does.
     const dune = reliefAt(map, x, z) * (1 - smooth01(outDist(map, x, z) / 9));
     const lv = Math.min(2, Math.max(0, Math.round((h - dune) / LEVEL_HEIGHT)));
-    const c = B.levels[lv].clone().lerp(B.patch, Math.max(0, noise(x, z, 9, 3) - 0.3) * 1.6 * (1 - smooth01(outDist(map, x, z) / 20) * 0.6)).lerp(B.sand, Math.max(0, noise(x, z, 14, 9) - 0.55) * 1.8);
+    const c = B.levels[lv].clone().lerp(B.patch, Math.max(0, noise(x, z, 9, 3) - 0.3) * 1.6 * (1 - smooth01(outDist(map, x, z) / 20) * 0.6) * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(x, z, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
     c.multiplyScalar((0.94 + noise(x, z, 2, 5) * 0.12) * (1 + (dune / (B.dunes ?? 1)) * 0.25));
     const v: [Vector3, Color] = [new Vector3(x, h, z), c];
     cache.set(key, v);
