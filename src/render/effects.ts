@@ -314,8 +314,6 @@ const INFUSED = 2;
  * a gold flash at her hand, thin gold shafts falling on the one healed, a gold sign over its head; unset, the green cross. */
 export const HOLY_KEY = 'xcraft.essai.pretresse';
 const holyTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(HOLY_KEY) === 'rais';
-/** 'cleanse': a trial look for the Prêtresse's Dissipation after LoL's Cleanse (Effects.cleanse); unset, its whirl. */
-export const CLEANSE_KEY = 'xcraft.essai.dissipation';
 /** The colours of what helps or harms a unit, as the Dissipation's shards show them torn off. */
 const wornColours = (e: Entity): number[] => {
   const c: number[] = [];
@@ -329,7 +327,6 @@ const wornColours = (e: Entity): number[] => {
   if (e.poison > 0) c.push(0x8ee040);
   return c;
 };
-const cleanseTrial = () => typeof localStorage !== 'undefined' && localStorage.getItem(CLEANSE_KEY) === 'cleanse';
 
 /** 'actuel': the Rayon de mort's former violet bolt, to compare (Effects.deathRay); unset, the reference's ribbon. */
 export const RAY_KEY = 'xcraft.essai.rayon';
@@ -614,8 +611,6 @@ export class Effects {
   private courroux = 0;
   /** The hammer's head white-hot as the charged blow lands, fading. */
   private whiteHot = 0;
-  /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
-  private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
   private readonly crests: Crests;
   /** Gaïa hidden until her bud opens: seconds left, by id. */
   private readonly owls: Owls;
@@ -2071,9 +2066,7 @@ export class Effects {
         this.spawn(this.tex.glow, 0xff5030, p.clone().setY(p.y + 0.9), new Vector3(), 0.4, 1.4, 3.6, 0.8, 0, true);
         break;
       }
-      case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells), as her sparks get there
-        if (cleanseTrial()) break; // drawn on the one it reaches, from its shot (Effects.shot)
-        this.later.push({ t: 0.3, fn: () => this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 }) });
+      case 'dissipation': // drawn on the one it reaches, from its shot (Effects.shot, Effects.cleanse)
         break;
       case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
         break;
@@ -2790,16 +2783,6 @@ export class Effects {
       if (this.eye) this.groundFx.put(`mend${id}`, 'cross', new Vector3(x, head, z), holy ? 0.4 : 0.46, holy ? 0xb08a40 : 0x4cff60, 0, holy ? k * 0.45 : k, 0, this.eye.quaternion);
       if (holy && Math.random() < dt * 5) this.grains(new Vector3(x, head, z).add(rnd(0.2)), 0xffe39a, 1, 0.4, 0.3, 0.035, 0.3, 0.6);
     }
-    // Dissipation (the user 06/12: « une animation magique comme celle de la guérison (lumière qui tournoie avec une
-    // traînée), mais élargie à la zone concernée et un peu au dessus du niveau du sol »): four lights whirling round
-    // the zone's edge with long trails, two smaller the other way inside, a second and a half.
-    this.swirls = this.swirls.filter((w) => {
-      w.age += dt;
-      const k = Math.min(1, w.age / 0.2) * Math.min(1, (w.life - w.age) / 0.5);
-      for (let i = 0; i < 4; i++) this.wisp(w.at, w.R * Math.min(1, 0.35 + w.age * 1.6), w.age * 6 + (i * 6.2832) / 4, 0x9cd8ff, 0.26, dt, k);
-      for (let i = 0; i < 2; i++) this.wisp(w.at.clone().setY(w.at.y + 0.2), w.R * 0.5, -w.age * 7 + i * 3.1416, 0xe8d8ff, 0.18, dt, k);
-      return w.age < w.life;
-    });
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
     // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
@@ -3131,7 +3114,7 @@ export class Effects {
       // Dissipation (the user 06/12, on run 3: « là ça ressemble à des tirs. Ça doit juste être une petite gerbe
       // d'étincelles au bout de sa main, qui montre qu'elle a lancé un sort… Juste aller dans sa direction »): her arm
       // out (render/units.ts), a small spray of sparks at her hand, thrown the target's way and out within a hand's
-      // reach; nothing flies to the target, its whirl says the rest.
+      // reach; nothing flies to the target, its cleanse says the rest (Effects.cleanse).
       if (world?.casts.some((c) => c.kind === 'dissipation' && c.x === s.x2 && c.y === s.y2)) {
         const caster = [...world.entities.values()].find((e) => e.type === 'pretresse' && e.x === s.x1 && e.y === s.y1);
         if (caster) CASTING.set(caster.id, 0.8);
@@ -3140,15 +3123,13 @@ export class Effects {
           const aim = to.clone().sub(hand).setY(0).normalize();
           for (let i = 0; i < 22; i++) this.spawn(this.tex.glow, i % 3 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.03)), aim.clone().multiplyScalar(1.2 + Math.random() * 1.8).add(rnd(0.7)), 0.18 + Math.random() * 0.2, 0.1, 0.015, 1, 2, true);
         } });
-        if (cleanseTrial()) {
-          // the one it reached: gone if it was a summoned one the blow killed
-          const t = [...world.entities.values()].find((e) => e !== caster && e.x === s.x2 && e.y === s.y2 && e.hp > 0);
-          const foot = this.at(s.x2, s.y2, t && soars(t) ? this.air(s.x2, s.y2) : 0);
-          const tall = Math.max(0.6, ((t && this.top(t.id)) ?? foot.y + 1.2) - foot.y);
-          const colours = (t && this.wore.get(t.id)) ?? [];
-          const summoned = !t || t.ttl > 0;
-          this.later.push({ t: 0.3, fn: () => this.cleanse(foot, tall, colours, summoned) });
-        }
+        // the one it reached: gone if it was a summoned one the blow killed
+        const t = [...world.entities.values()].find((e) => e !== caster && e.x === s.x2 && e.y === s.y2 && e.hp > 0);
+        const foot = this.at(s.x2, s.y2, t && soars(t) ? this.air(s.x2, s.y2) : 0);
+        const tall = Math.max(0.6, ((t && this.top(t.id)) ?? foot.y + 1.2) - foot.y);
+        const colours = (t && this.wore.get(t.id)) ?? [];
+        const summoned = !t || t.ttl > 0;
+        this.later.push({ t: 0.3, fn: () => this.cleanse(foot, tall, colours, summoned) });
         return;
       }
       // A Z Réparateur (balancer 05/12: « rayon vert continu »): a beam held on what it mends, renewed by each mend (repairBeams).
@@ -4193,7 +4174,7 @@ export class Effects {
     } });
   }
 
-  /** Dissipation, its trial look after LoL's Cleanse (the user 19/12: « Pour dissipation : tente quelque chose inspiré
+  /** Dissipation, after LoL's Cleanse (the user 19/12: « Pour dissipation : tente quelque chose inspiré
    * de cleanse de lol »): a brief white-blue flash on the one cleansed, ribbons of light winding up round it, and
    * fragments of what it is rid of (pink, violet, gold, green) bursting out and falling away. */
   private cleanse(foot: Vector3, tall: number, colours: number[], summoned: boolean): void {
