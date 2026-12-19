@@ -83,6 +83,9 @@ const LEVEL_LIGHT = [0.9, 1, 1.1];
 /** Natural ground: tile edges along walls are moved off the grid, the walls with them (edgeJag); built ground keeps its lines. */
 const jaggy = (): boolean => !B.style && !B.sanctuary && !B.space;
 const WALL_ROWS = 6;
+/** The violet gardens on the minimap: their sand's grey, a little violet, and their ramps' tint. */
+const VIOLET_MINIMAP = new Color(0x8d86a3);
+const VIOLET_RAMP = new Color(0xb592e6);
 
 /** Smooth noise over world positions (not tileable), 0..1. */
 const noise = (x: number, z: number, scale: number, seed: number) => fbm((x / scale) % 1024 / 1024, (z / scale) % 1024 / 1024, 3, 1024, seed);
@@ -91,6 +94,14 @@ const noise = (x: number, z: number, scale: number, seed: number) => fbm((x / sc
 export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Color {
   if (map.chasm?.[y * map.width + x]) return b.chasm.floor.clone().lerp(new Color(0), b.chasm.glossy ? 0 : 0.4);
   const t = tileAt(map, x, y)!;
+  if (b.mixed) {
+    // The violet gardens draw one grey for all levels (their pictures carry the colours): the minimap shows each level
+    // brighter than the one below, its ramps tinted.
+    const level = (l: number) => VIOLET_MINIMAP.clone().multiplyScalar(LEVEL_LIGHT[Math.min(2, l)] ** 3);
+    const v = level(t.level);
+    if (t.ramp) v.lerp(level(t.level + 1), 0.5).lerp(VIOLET_RAMP, 0.45);
+    return v.multiplyScalar(0.94 + noise(x, y, 9, 3) * 0.12);
+  }
   const c = b.levels[t.level].clone();
   if (t.ramp) c.lerp(b.levels[t.level + 1], 0.5);
   return c.lerp(b.patch, noise(x, y, 9, 3) * 0.5);
