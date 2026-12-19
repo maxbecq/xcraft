@@ -131,7 +131,7 @@ export class Decor {
         if (keepClear.has(y * map.width + x) || cutCorner(map, x, y) >= 0 || map.chasm?.[y * map.width + x]) continue;
         const level = tileAt(map, x, y)!.level;
         // The lip of a bottomless chasm (StarCraft II): grit along it, and on the violet gardens a shrub now and then.
-        const voidSide = currentBiome().chasm.void ? [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => map.chasm?.[(y + dy) * map.width + x + dx]) : [];
+        const voidSide = currentBiome().chasm.void ? [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => x + dx >= 0 && x + dx < map.width && !!map.chasm?.[(y + dy) * map.width + x + dx]) : [];
         for (const [dx, dy] of voidSide) {
           for (let k = 0; k < 2; k++) {
             const r = rand(x * 31 + dy * 7 + k * 3, y * 17 + dx * 5 + k * 11, 27); // spread wider: neighbouring tiles' draws ran alike
