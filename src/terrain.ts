@@ -1183,6 +1183,7 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
   // The ground's own look (see buildTerrain), or the edge would show as a change of grain.
   const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
   untile(mat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), false, undefined, map);
+  if (B.mixed) mixedGround(mat);
   const g = new Group();
   const land = b.mesh(mat);
   land.userData.noPick = true;
