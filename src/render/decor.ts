@@ -224,11 +224,15 @@ export class Decor {
   }
 
   private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number): void {
+    const scaled = yaw === undefined;
     // The desert's crystal palms (desert-trees.ts) in the stead of some of its alien trees, which stay.
-    if (type === 'dead_tree' && rand(tx, ty, 61) < this.palms) type = `crystal_palm${Math.floor(rand(tx, ty, 62) * PALM_KINDS)}`;
+    if (type === 'dead_tree' && rand(tx, ty, 61) < this.palms) {
+      type = `crystal_palm${Math.floor(rand(tx, ty, 62) * PALM_KINDS)}`;
+      yaw ??= (rand(tx, ty, 5) - 0.5) * 0.5; // nearly unturned: their crowns are fans made to face the fixed camera
+    }
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
-    const s = yaw === undefined ? 0.8 + rand(tx, ty, 4) * 0.5 : 1;
+    const s = scaled ? 0.8 + rand(tx, ty, 4) * 0.5 : 1;
     const m = new Matrix4().compose(
       new Vector3(x, (py ?? heightAt(this.map, x, z)) - 0.02, z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw ?? rand(tx, ty, 5) * Math.PI * 2),

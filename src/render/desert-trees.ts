@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { YAW } from '../camera';
 import { canvas2d } from './canvas';
 
 /**
@@ -19,7 +20,7 @@ function barkTextures(): { map: CanvasTexture; cracks: CanvasTexture } {
   const W = 256, H = 512;
   const [cv, g] = canvas2d(W, H);
   const [cc, k] = canvas2d(W, H);
-  g.fillStyle = '#2e2a28';
+  g.fillStyle = '#2a2928';
   g.fillRect(0, 0, W, H);
   seed = 3;
   for (let i = 0; i < 900; i++) {
@@ -38,7 +39,7 @@ function barkTextures(): { map: CanvasTexture; cracks: CanvasTexture } {
       x += (rnd() - 0.5) * 34;
       pts.push([x, y]);
     }
-    for (const [ctx, colour, w] of [[g, '#120d0b', 6], [g, '#e8641c', 2.2], [k, '#ffffff', 2.6]] as [CanvasRenderingContext2D, string, number][]) {
+    for (const [ctx, colour, w] of [[g, '#141211', 4], [g, '#f07020', 1.6], [k, '#ffffff', 1.8]] as [CanvasRenderingContext2D, string, number][]) {
       ctx.strokeStyle = colour;
       ctx.lineWidth = w;
       ctx.lineJoin = 'round';
@@ -110,11 +111,10 @@ function bladeTexture(): CanvasTexture {
   g.globalCompositeOperation = 'copy';
   shape(0);
   const along = g.createLinearGradient(0, H, 0, 0);
-  along.addColorStop(0, 'rgba(255,140,30,0.98)');
-  along.addColorStop(0.3, 'rgba(250,140,50,0.9)');
-  along.addColorStop(0.5, 'rgba(226,130,110,0.82)');
-  along.addColorStop(0.6, 'rgba(214,128,126,0.8)');
-  along.addColorStop(1, 'rgba(226,152,146,0.82)');
+  along.addColorStop(0, 'rgba(255,138,30,1)');
+  along.addColorStop(0.28, 'rgba(250,132,44,0.95)');
+  along.addColorStop(0.55, 'rgba(226,118,112,0.86)');
+  along.addColorStop(1, 'rgba(200,128,158,0.84)');
   g.fillStyle = along;
   g.fill();
   g.globalCompositeOperation = 'source-over';
@@ -123,7 +123,7 @@ function bladeTexture(): CanvasTexture {
   g.clip();
   const ridge = g.createLinearGradient(W * 0.38, 0, W * 0.62, 0);
   ridge.addColorStop(0, 'rgba(255,255,255,0)');
-  ridge.addColorStop(0.5, 'rgba(255,250,240,0.5)');
+  ridge.addColorStop(0.5, 'rgba(255,236,220,0.28)');
   ridge.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = ridge;
   g.fillRect(W * 0.38, 0, W * 0.24, H);
@@ -133,11 +133,12 @@ function bladeTexture(): CanvasTexture {
   g.save();
   g.clip();
   // not down to the heart, where the blade is too narrow: there it would be all rim
-  const fade = g.createLinearGradient(0, H * 0.55, 0, H * 0.8);
-  fade.addColorStop(0, 'rgba(255,226,190,1)');
-  fade.addColorStop(1, 'rgba(255,226,190,0)');
+  const fade = g.createLinearGradient(0, 0, 0, H * 0.8);
+  fade.addColorStop(0, 'rgba(255,196,96,1)');
+  fade.addColorStop(0.6, 'rgba(255,190,140,0.8)');
+  fade.addColorStop(1, 'rgba(255,190,140,0)');
   g.strokeStyle = fade;
-  g.lineWidth = 6;
+  g.lineWidth = 9;
   shape(0);
   g.stroke();
   g.restore();
@@ -201,12 +202,13 @@ function crystalMaterial(): MeshLambertMaterial {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-      reflectedLight.directDiffuse *= mix(1.0, 0.5, vGlow);`,
+      reflectedLight.directDiffuse *= mix(1.0, 0.38, vGlow);
+      reflectedLight.indirectDiffuse *= mix(1.0, 0.6, vGlow);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-      totalEmissiveRadiance += vGlow * (diffuseColor.rgb * 0.04 + vec3(1.0, 0.48, 0.1) * 0.8 * pow(vHeart, 1.6) + vec3(1.0, 0.75, 0.45) * 0.6 * pow(1.0 - vHeart, 8.0));`,
+      totalEmissiveRadiance += vGlow * (diffuseColor.rgb * 0.18 + vec3(1.0, 0.32, 0.03) * 0.7 * pow(vHeart, 1.1) + vec3(1.0, 0.6, 0.35) * 0.3 * pow(1.0 - vHeart, 3.0));`,
       );
   };
   m.customProgramCacheKey = () => 'crystal_palm_blades';
@@ -229,27 +231,33 @@ function glowTexture(): CanvasTexture {
   return t;
 }
 
-const DEAD = new Color(0x9a9694);
+const DEAD = new Color(0xc4bcbc);
+/** Where the (fixed) camera looks from, as an angle round y in the palm's own frame (decor.ts sets palms nearly unturned). */
+const TO_CAMERA = Math.atan2(Math.cos(YAW), Math.sin(YAW));
 const WHITE = new Color(1, 1, 1);
 
-/** The crown at `c`: a regular half dome, as the board's: two rings of evenly spaced slender blades rayed out from the heart, curving over at their tips; three dead ones hanging. */
+/**
+ * The crown at `c`, as the board's: a bowl of slender blades opening upward from the amber heart, from upright to
+ * nearly level, their tips curling outward; dead grey ones hanging under it.
+ */
 function crown(b: Blades, halo: number[], c: Vector3, size: number): void {
   const turn = rnd() * Math.PI;
-  for (const [n, tilt, len] of [[11, 0.35, 0.92], [16, 0.8, 1]] as [number, number, number][]) {
+  for (const [n, tilt, len] of [[5, 0.12, 1], [8, 0.5, 1], [11, 0.92, 0.95], [14, 1.35, 0.85]] as [number, number, number][]) {
     for (let i = 0; i < n; i++) {
-      const a = turn + ((i + (n === 16 ? 0.5 : 0)) / n) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
-      const t = tilt + (rnd() - 0.5) * 0.1;
+      const a = turn + ((i + (n % 2 ? 0 : 0.5)) / n) * Math.PI * 2 + (rnd() - 0.5) * 0.1;
+      // turned to the camera as the board paints it, a fan and not a star: the blades towards the eye stand up
+      const t = (tilt + (rnd() - 0.5) * 0.12) * (1 - 0.75 * Math.max(0, Math.cos(a - TO_CAMERA)));
       const dir = new Vector3(Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t));
-      blade(b, c, dir, 0.45 + t * 0.35, size * len * (0.95 + rnd() * 0.1), size * 0.2, WHITE, 1);
+      blade(b, c, dir, 0.3 + t * 0.6, size * len * (0.92 + rnd() * 0.16), size * 0.22, WHITE, 1);
     }
   }
-  for (let i = 0; i < 3; i++) {
-    const a = rnd() * Math.PI * 2;
-    const dir = new Vector3(Math.cos(a) * 0.5, -0.6, Math.sin(a) * 0.5).normalize();
-    blade(b, c.clone().add(new Vector3(0, -0.02, 0)), dir, 0.5, size * 0.75, size * 0.13, DEAD, 0);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + rnd() * 0.8;
+    const dir = new Vector3(Math.cos(a) * 0.45, -0.7, Math.sin(a) * 0.45).normalize();
+    blade(b, c.clone().add(new Vector3(0, -0.02, 0)), dir, 0.4, size * 0.62, size * 0.16, DEAD, 0);
   }
   // the glow: three cards crossed round the heart
-  const h = size * 0.34;
+  const h = size * 0.22;
   for (let i = 0; i < 3; i++) {
     const a = (i * Math.PI) / 3;
     const u = new Vector3(Math.cos(a) * h, 0, Math.sin(a) * h), v = new Vector3(0, h, 0);
@@ -260,21 +268,27 @@ function crown(b: Blades, halo: number[], c: Vector3, size: number): void {
   }
 }
 
-/** A palm, `k` its size (1: about 1.7 high), at `at`: a straight trunk forking in a clean Y (or three ways), a crown at each tip. */
+/**
+ * A palm, `k` its size (1: about 1.7 high), at `at`: a thick dark trunk swaying a little up to the fork, two or three
+ * boughs sweeping out from it and curving back upright, a crown at each tip.
+ */
 function palm(parts: BufferGeometry[], b: Blades, halo: number[], boughs: number, at: Vector3, k: number): void {
-  const fork = at.clone().add(new Vector3(0, 0.85 * k, 0));
-  parts.push(tube([at.clone().add(new Vector3(0, -0.15, 0)), at.clone().add(new Vector3(0, 0.4 * k, 0)), fork.clone().add(new Vector3(0, 0.05 * k, 0))], 0.1 * k, 0.07 * k, 9, 6));
+  const sway = rnd() * Math.PI * 2;
+  const s = new Vector3(Math.cos(sway), 0, Math.sin(sway));
+  const fork = at.clone().addScaledVector(s, -0.03 * k).add(new Vector3(0, 0.72 * k, 0));
+  parts.push(tube([at.clone().add(new Vector3(0, -0.15, 0)), at.clone().addScaledVector(s, 0.07 * k).add(new Vector3(0, 0.35 * k, 0)), fork.clone().add(new Vector3(0, 0.06 * k, 0))], 0.11 * k, 0.08 * k, 10, 8));
   const turn = rnd() * Math.PI * 2;
   for (let i = 0; i < boughs; i++) {
     // three ways: the middle one carries on upward
     const middle = boughs === 3 && i === 2;
-    const a = turn + (middle ? 0 : i * Math.PI) + (rnd() - 0.5) * 0.4;
+    const a = turn + (middle ? Math.PI / 2 : i * Math.PI) + (rnd() - 0.5) * 0.4;
     const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-    const lean = middle ? 0.06 : 0.55 + rnd() * 0.15; // how far from upright (rad)
-    const len = (middle ? 0.5 : 0.62 + rnd() * 0.12) * k;
-    const tip = fork.clone().addScaledVector(out, Math.sin(lean) * len).add(new Vector3(0, Math.cos(lean) * len, 0));
-    parts.push(tube([fork.clone(), fork.clone().lerp(tip, 0.5), tip], 0.062 * k, 0.035 * k, 8, 4));
-    crown(b, halo, tip, 0.5 * k);
+    const L = (middle ? 0.5 : 0.62 + rnd() * 0.1) * k;
+    const o = middle ? 0.15 : boughs === 3 ? 0.7 : 0.6; // how far out it sweeps, for its length
+    const at2 = (x: number, y: number) => fork.clone().addScaledVector(out, x * o * L).add(new Vector3(0, y * L, 0));
+    const tip = at2(1, 0.9);
+    parts.push(tube([fork.clone(), at2(0.5, 0.25), at2(0.85, 0.6), tip], 0.085 * k, 0.05 * k, 9, 8));
+    crown(b, halo, tip, 0.44 * k);
   }
 }
 
@@ -287,7 +301,7 @@ function clump(boughs: number, pair: boolean, variant: number): { trunk: BufferG
   palm(parts, b, halo, boughs, new Vector3(), 1.15);
   if (pair) {
     const a = rnd() * Math.PI * 2;
-    palm(parts, b, halo, 2, new Vector3(Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7), 0.85);
+    palm(parts, b, halo, 2, new Vector3(Math.cos(a) * 0.75, 0, Math.sin(a) * 0.75), 0.9);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(b.pos), 3));
@@ -320,7 +334,7 @@ export function palmMeshes(): Mesh[][] {
   const { map, cracks } = barkTextures();
   const bark = new MeshStandardMaterial({ map, emissiveMap: cracks, emissive: new Color(0xff6a1a), emissiveIntensity: 1.6, roughness: 0.75, metalness: 0.05 });
   bark.name = 'crystal_palm_bark';
-  const glow = new MeshBasicMaterial({ map: glowTexture(), color: 0xff7a18, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+  const glow = new MeshBasicMaterial({ map: glowTexture(), color: 0xff6410, transparent: true, opacity: 0.35, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
   glow.name = 'crystal_palm_halo';
   made = ([[2, true], [3, true], [3, false]] as [number, boolean][]).map(([n, pair], i) => {
     const p = clump(n, pair, i);
