@@ -18,6 +18,11 @@ const play = (factions: string[], strategy: string, end: number) => {
 };
 
 describe('stratégies tenues (analyse du 19/12)', () => {
+  it.skipIf(SLOW_OFF)('les Dieux prennent leur naturelle à la minute de leur stratégie, trois de marge (elle venait à 8-10 min)', () => {
+    const { plan } = play(['dieux', 'humains'], 'marteau', 8.5);
+    expect(plan.checks.find((c) => c.label === 'Expansion')?.ok).toBe(true);
+  }, 120_000);
+
   it.skipIf(SLOW_OFF)('les Z de l’Hexapode lèvent leur Centre d’armement avant la minute 8 (minute 10 par ai.extra, l’Hexapode à 11 au plus tôt)', () => {
     const { w } = play(['z', 'humains'], 'artillerie', 8);
     expect([...w.entities.values()].some((e) => e.owner === 0 && e.type === 'armement')).toBe(true);
