@@ -1,14 +1,14 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, Mesh, MeshLambertMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
+import { type BufferGeometry, CanvasTexture, CatmullRomCurve3, Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { YAW } from '../camera';
 import { canvas2d } from './canvas';
-import { tube } from './desert-trees';
+import { cardGeometry, type Cards, type Painting, paintedCard, paintMaterial, tube } from './desert-trees';
 
 /**
  * The desert's alien tree, refined (board F2, the user 19/12: « F2 », xcraft-revues/biomes/arbres-desert/existant-f2):
  * the old tree's two leaning trunks, smooth now, branching and branching again, every twig ending in a pair of fern
  * crosiers, olive stalks curling into glowing mint spirals. Built here as the crystal palms are (desert-trees.ts):
- * tubes for the wood, painted alpha cards for the crosiers, turned to the fixed camera. Render only.
+ * tubes for the wood, the board's own crosiers cut out of it on cards square to the fixed camera. Render only.
  */
 
 let seed = 1;
@@ -42,86 +42,15 @@ function barkTexture(): CanvasTexture {
   return t;
 }
 
-/** The crosier's path on its 128² card: a stalk up the middle curling right into a spiral (canvas y down). */
-function crosierPath(): [number, number, number][] {
-  const pts: [number, number, number][] = [];
-  for (let i = 0; i <= 10; i++) pts.push([58 + Math.sin(i * 0.3) * 3, 126 - i * 5.2, 0]);
-  const R = 25, cx = 58 + R + Math.sin(3) * 3, cy = 74;
-  for (let i = 1; i <= 40; i++) {
-    const t = i / 40;
-    const a = Math.PI + t * 2.4 * Math.PI;
-    const r = R * (1 - 0.85 * t);
-    pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r, t]);
-  }
-  return pts;
-}
-
-/** The crosier card: `map` olive stalk going mint along the curl, a soft mint glow round it; `glow` the curl alone. */
-function crosierTextures(): { map: CanvasTexture; glow: CanvasTexture } {
-  const S = 128;
-  const pts = crosierPath();
-  const draw = (g: CanvasRenderingContext2D, colour: (k: number, t: number) => string, width: (k: number) => number) => {
-    g.lineCap = 'round';
-    for (let k = 1; k < pts.length; k++) {
-      g.strokeStyle = colour(k, pts[k][2]);
-      g.lineWidth = width(k);
-      g.beginPath();
-      g.moveTo(pts[k - 1][0], pts[k - 1][1]);
-      g.lineTo(pts[k][0], pts[k][1]);
-      g.stroke();
-    }
-  };
-  const w = (k: number) => 10 - (k / pts.length) * 6.5;
-  const [cv, g] = canvas2d(S);
-  // the halo first, under the plant
-  g.shadowColor = 'rgba(110,255,225,0.7)';
-  g.shadowBlur = 10;
-  draw(g, (k) => (k > 10 ? 'rgba(90,230,205,0.35)' : 'rgba(0,0,0,0)'), (k) => w(k) + 2);
-  g.shadowBlur = 0;
-  draw(
-    g,
-    (k, t) => {
-      if (k <= 10) return `rgb(${84 + k * 3},${100 + k * 4},${44 + k * 2})`;
-      const m = Math.min(1, t * 2.2);
-      return `rgb(${Math.round(110 - 85 * m)},${Math.round(140 + 15 * m)},${Math.round(60 + 85 * m)})`;
-    },
-    w,
-  );
-  // a pale highlight down the curl
-  draw(g, (k) => (k > 12 ? 'rgba(200,255,240,0.55)' : 'rgba(0,0,0,0)'), (k) => w(k) * 0.3);
-  const [cg, k] = canvas2d(S);
-  k.fillStyle = '#000';
-  k.fillRect(0, 0, S, S);
-  k.shadowColor = '#fff';
-  k.shadowBlur = 5;
-  draw(k, (i, t) => (i > 10 ? `rgba(255,255,255,${Math.min(0.9, 0.3 + t * 1.2)})` : 'rgba(0,0,0,0)'), (i) => w(i));
-  const tex = (c: HTMLCanvasElement, srgb: boolean) => {
-    const t = new CanvasTexture(c);
-    if (srgb) t.colorSpace = SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  };
-  return { map: tex(cv, true), glow: tex(cg, false) };
-}
-
 /** Where the fixed camera looks from, round y in the tree's own frame (decor.ts sets these trees nearly unturned). */
 const TO_CAMERA = new Vector3(Math.sin(YAW), 0, Math.cos(YAW));
 
-interface Cards { pos: number[]; uv: number[]; idx: number[] }
-/** A crosier `h` tall standing on `at` along `up`, its card facing the camera; `flip` curls it left. */
-function crosier(c: Cards, at: Vector3, up: Vector3, h: number, flip: boolean): void {
-  const side = new Vector3().crossVectors(up, TO_CAMERA);
-  if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
-  side.normalize().multiplyScalar(h / 2);
-  const top = at.clone().addScaledVector(up, h);
-  const base = c.pos.length / 3;
-  for (const [p, s, v] of [[at, -1, 0], [at, 1, 0], [top, 1, 1], [top, -1, 1]] as [Vector3, number, number][]) {
-    const q = p.clone().addScaledVector(side, s);
-    c.pos.push(q.x, q.y, q.z);
-    c.uv.push(flip ? (1 - s) / 2 : (s + 1) / 2, v);
-  }
-  c.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-}
+/** Board F2's crosiers cut from it (textures/arbre-f2-crosses.png, 204 by 65): two pairs on a Y and one alone, anchored at their stalks' foot. */
+const CROSIERS: Painting[] = [
+  { x: 4, y: 4, w: 74, h: 57, ax: 25, ay: 48 },
+  { x: 82, y: 4, w: 72, h: 45, ax: 30, ay: 40 },
+  { x: 158, y: 4, w: 42, h: 55, ax: 17, ay: 53 },
+];
 
 /** A bough from `p0` along `dir`, `len` long, `r` thick at its foot; branching `depth` times more, crosiers at the twigs' ends. */
 function grow(parts: BufferGeometry[], c: Cards, p0: Vector3, dir: Vector3, len: number, r: number, depth: number): void {
@@ -133,12 +62,9 @@ function grow(parts: BufferGeometry[], c: Cards, p0: Vector3, dir: Vector3, len:
   const curve = new CatmullRomCurve3(pts);
   const tip = curve.getTangentAt(1).normalize();
   if (!depth) {
-    // a pair, curling apart as a Y
-    const h = 0.22 + rnd() * 0.04;
-    for (const s of [-1, 1]) {
-      const up = tip.clone().addScaledVector(new Vector3().crossVectors(tip, TO_CAMERA).normalize(), s * 0.45).normalize();
-      crosier(c, end.clone().addScaledVector(up, -0.01), up, h, s < 0);
-    }
+    // the board's own crosiers, as painted
+    const i = Math.floor(rnd() * 6);
+    paintedCard(c, end, CROSIERS[i % 3], 204, 65, i > 2);
     return;
   }
   // splayed to the left and right as the camera sees them (it is fixed), a little to and fro: the board's vase
@@ -174,26 +100,18 @@ function tree(variant: number): { wood: BufferGeometry; crosiers: BufferGeometry
     const dir = new Vector3(Math.cos(lean) * 0.16, 1, Math.sin(lean) * 0.16).normalize();
     grow(parts, c, foot, dir, 0.88 * k, 0.09 * k, 2);
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(c.pos), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(c.pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(c.uv), 2));
-  g.setIndex(c.idx);
-  g.computeBoundingSphere();
-  return { wood: mergeGeometries(parts), crosiers: g };
+  return { wood: mergeGeometries(parts), crosiers: cardGeometry(c) };
 }
 
 /** How many kinds of fern tree decor.ts picks among. */
 export const FERN_KINDS = 3;
 let made: Mesh[][] | undefined;
-/** The fern trees' meshes, kind by kind: wood (casting a shadow), crosiers (not: their glow would). */
+/** The fern trees' meshes, kind by kind: wood (casting a shadow), the painted crosiers (not: a card would cast a sliver). */
 export function fernMeshes(): Mesh[][] {
   if (made) return made;
   const bark = new MeshStandardMaterial({ map: barkTexture(), roughness: 0.85, metalness: 0 });
   bark.name = 'fern_tree_bark';
-  const { map, glow } = crosierTextures();
-  const leaf = new MeshLambertMaterial({ map, emissiveMap: glow, emissive: new Color(0x30d8c0), emissiveIntensity: 0.35, transparent: true, alphaTest: 0.04, depthWrite: false, side: DoubleSide });
-  leaf.name = 'fern_tree_crosiers';
+  const leaf = paintMaterial('arbre-f2-crosses.png', 'fern_tree_crosiers');
   made = Array.from({ length: FERN_KINDS }, (_, i) => {
     const t = tree(i);
     const wood = new Mesh(t.wood, bark);

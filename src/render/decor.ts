@@ -230,6 +230,7 @@ export class Decor {
 
   private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number): void {
     const scaled = yaw === undefined;
+    if (type === 'dead_tree' && treeTrial() === 'none') return; // the trial's bare ground, to cut the boards' trees from
     // The desert's crystal palms (desert-trees.ts) in the stead of some of its alien trees, which stay.
     if (type === 'dead_tree' && rand(tx, ty, 61) < this.palms) {
       type = `crystal_palm${Math.floor(rand(tx, ty, 62) * PALM_KINDS)}`;
