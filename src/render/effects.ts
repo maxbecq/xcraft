@@ -4152,33 +4152,34 @@ export class Effects {
       this.streaks.spawn(0x10e060, from.clone().sub(ray), from.clone().add(ray), 0, 0.4, 0, 0.3, 0.55);
     }
     this.grains(from, INFUSION, 18, 1.6, 1.2, 0.06, 0.3, 0.8);
-    const flight = 0.4;
-    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 2.2, flight, flight + 0.6) });
-    // grains shed off its tail as it goes, on its arc (deathbeam.ts COMET_VERT), drifting off
+    // v6 (the vigie, after Astral Infusion: « un trait net et lumineux … une trajectoire franche et rapide, puis un
+    // éclat à l'arrivée »): a thin bright stroke, there in a blink, its trail thinning out behind
+    const flight = 0.16;
+    this.later.push({ t: 0.08, fn: () => this.deathBeams.comet(from, to, 1.05, flight, flight + 0.42) });
     const bow = from.distanceTo(to) * 0.2;
-    for (let i = 1; i <= 10; i++) {
-      const at = from.clone().lerp(to, i / 10);
-      at.y += Math.sin(Math.PI * i / 10) * bow;
-      this.later.push({ t: 0.08 + (flight * i) / 10 + 0.05, fn: () => this.grains(at, i % 3 ? INFUSION : 0xd8ffe8, 7, 0.8, 0.5, 0.06, 0.35, 0.8) });
-    }
-    // v5 (the vigie: « la masse doit vivre … une queue qui se tord en fumée lumineuse »): puffs of green smoke sown by
-    // its head as it flies, turning about its way and swelling as they thin out, some lit mint from within
     const way = to.clone().sub(from).normalize();
     const side = new Vector3(-way.z, 0, way.x);
-    const puffs = Math.round(16 * Math.max(0.5, this.density));
-    for (let i = 0; i < puffs; i++) {
-      const u = (i + Math.random() * 0.5) / puffs;
+    const n = 16;
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
       const at = from.clone().lerp(to, u);
       at.y += Math.sin(Math.PI * u) * bow;
-      const turn = i * 1.9;
-      const vel = side.clone().multiplyScalar(Math.cos(turn) * 0.6).add(new Vector3(0, Math.sin(turn) * 0.5 + 0.25, 0)).addScaledVector(way, -0.4);
+      const ground = at.clone().setY(heightAt(this.map, at.x, at.z) + 0.04);
       this.later.push({ t: 0.08 + flight * u, fn: () => {
-        this.spawn(this.tex.smoke, i % 2 ? 0x1f9a48 : 0x2fbf5a, at.clone().add(rnd(0.12)), vel, 0.55 + Math.random() * 0.25, 0.35, 1.1, 0.55, -0.2, false);
-        if (i % 2) this.spawn(this.tex.smoke, 0x50ff90, at.clone().add(rnd(0.08)), vel.clone().multiplyScalar(0.7), 0.35, 0.25, 0.7, 0.35, -0.2, true);
+        // its green light passing over the ground under it
+        this.groundFx.burst('pool', ground, 1.6, 0x30ff80, 0.4, 0.16);
+        // a light wake coming off its trail and thinning out behind: grains and a wisp of green smoke
+        if (i % 2) this.grains(at, i % 3 ? INFUSION : 0xd8ffe8, 3, 0.5, 0.35, 0.04, 0.35, 0.7);
+        if (i % 4 === 1) this.spawn(this.tex.smoke, 0x2fbf5a, at.clone().add(rnd(0.06)), side.clone().multiplyScalar((Math.random() - 0.5) * 0.6).setY(0.3).addScaledVector(way, -0.5), 0.45, 0.15, 0.55, 0.25, -0.2, false);
       } });
     }
     this.later.push({ t: 0.08 + flight, fn: () => {
-      this.grains(to, INFUSION, 14, 1.2, 1, 0.05, 0.3, 0.8);
+      // where it strikes: a white-green flash, a ring of light on the ground widening out, grains flying off
+      const mid = to.clone();
+      this.spawn(this.tex.glow, 0xd8ffe8, mid, new Vector3(), 0.22, 0.5, 2.2, 0.95, 0, true);
+      this.spawn(this.tex.glow, INFUSION, mid, new Vector3(), 0.4, 0.8, 2.8, 0.5, 0, true);
+      this.groundFx.burst('disc', to.clone().setY(heightAt(this.map, to.x, to.z) + 0.04), 2.4, 0x40ff90, 0.55, 0.9);
+      this.grains(to, INFUSION, 16, 1.6, 1.1, 0.05, 0.3, 0.8);
       if (id !== undefined) this.infused.set(id, INFUSED);
     } });
   }
