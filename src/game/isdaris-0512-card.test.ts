@@ -26,6 +26,15 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     expect(list.some((b) => b.type === 'chocmental' || b.type === 'omniscience')).toBe(false);
   });
 
+  it('the Orbe: its research all done, its extensions stay on the second row', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const orbe = w.spawn('orbecommandement', 0, 40 * FP, 40 * FP);
+    for (const t of ['bouclier1', 'bouclier2', 'bouclier3', 'robots']) w.finish(orbe, t);
+    const list = card(w, [orbe]);
+    expect(list.slice(0, 4).every((b) => b.blank)).toBe(true);
+    expect(list.slice(4, 7).map((b) => b.type)).toEqual(['autel', 'pyramide', 'observatoire']);
+  });
+
   // Point 321: the Portail's research in its Laboratoire, on the module's own card; none on the Portail's.
   it('the Laboratoire: Choc mental and Boost génétique greyed till the Autel stands', () => {
     const w = createMatch(['isdaris', 'humains']);

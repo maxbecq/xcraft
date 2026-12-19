@@ -434,7 +434,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const nextRow = () => {
       if (b.type !== 'orbecommandement' || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host)) return;
       const row = h.mobile ? 5 : 4;
-      while (list.length % row) list.push({ label: '', key: '', blank: true, action: () => {} });
+      // Its research all done: the first row left blank, the extensions keep their places and keys (Fable review 19/12).
+      while (list.length % row || !list.length) list.push({ label: '', key: '', blank: true, action: () => {} });
     };
     if (shut.length) {
       nextRow();
