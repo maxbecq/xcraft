@@ -137,8 +137,10 @@ export class Decor {
             const r = rand(x * 31 + dy * 7 + k * 3, y * 17 + dx * 5 + k * 11, 27); // spread wider: neighbouring tiles' draws ran alike
             if (r > 0.45) continue;
             const along = (rand(x, y, 37 + k * 8 + (dx + 1) * 3 + dy) - 0.5) * 0.9;
-            const off = LIP + 0.05 + rand(x, y, 53 + k * 8 + (dx + 1) * 3 + dy) * 0.2; // back from the worn, meandering rim
-            this.place(r < 0.05 && currentBiome().mixed ? 'planter' : 'pebbles', x, y, x + 0.5 + dx * (0.5 - off) + dy * along, y + 0.5 + dy * (0.5 - off) + dx * along);
+            const type = r < 0.05 && currentBiome().mixed ? 'planter' : 'pebbles';
+            // Back from the worn, meandering rim, just past the reach place() keeps a stone from the void at.
+            const off = (isStone(type) ? LIP + 0.3 * this.scale(type, x, y) : 0.45) + 0.03 + rand(x, y, 53 + k * 8 + (dx + 1) * 3 + dy) * 0.15;
+            this.place(type, x, y, x + 0.5 + dx * (0.5 - off) + dy * along, y + 0.5 + dy * (0.5 - off) + dx * along);
           }
         }
         const higher = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (tileAt(map, x + dx, y + dy)?.level ?? -1) > level);
@@ -314,6 +316,11 @@ export class Decor {
       }
   }
 
+  /** A piece's size where place() draws it at random. */
+  private scale(type: string, tx: number, ty: number): number {
+    return (0.8 + rand(tx, ty, 4) * 0.5) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
+  }
+
   private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number): void {
     const scaled = yaw === undefined;
     if (type === 'dead_tree' && treeTrial() === 'none') return; // the trial's bare ground, to cut the boards' trees from
@@ -328,7 +335,7 @@ export class Decor {
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.
-    const s = (scaled ? 0.8 + rand(tx, ty, 4) * 0.5 : 1) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
+    const s = scaled ? this.scale(type, tx, ty) : currentBiome().mixed && STONES.includes(type) ? 0.6 : 1;
     // Over a bottomless chasm the rim is pulled in and meanders (terrain.ts rimShift, edgeJag): nothing within reach of it.
     // (A stone sits on the ground there; a plant's, tree's or bone's foot only needs solid ground under it, leaning over.)
     if (currentBiome().chasm.void && voidWithin(this.map, x, z, isStone(type) ? LIP + 0.3 * s : 0.45)) return;
