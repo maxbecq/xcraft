@@ -577,8 +577,8 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       // one researched elsewhere; its effects are not given twice (point 321, Fable), its cost paid back: a paused
       // research is kept « sans perte » (backlog 385, Adrien 19/12, Q21; Fable).
       if ((this.players[b.owner].upgrades[up.line] ?? 0) >= up.level) {
+        // Silent, as a cancel: every event kind sounds (hud-toasts), 'done' the success's (Fable).
         this.refund(b.owner, up);
-        this.say(b.owner, `${up.name} déjà acquise : recherche remboursée.`, 'done');
         return;
       }
       this.players[b.owner].upgrades[up.line] = up.level;
