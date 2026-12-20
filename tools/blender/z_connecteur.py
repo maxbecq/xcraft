@@ -7,7 +7,7 @@ Usage: Blender -b --factory-startup -P tools/blender/z_connecteur.py -- <texture
 """
 import os
 
-MODEL, BUDGET = "connecteur", 6000
+MODEL, BUDGET = "connecteur", 200000  # no cut here: tools/blender/z_cut.sh takes it down, its relief baked back
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 import bmesh
 
@@ -243,7 +243,8 @@ def stripes(name, pitch):
     m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
     bsdf = N["Principled BSDF"]
-    co = N.new("ShaderNodeTexCoord")
+    co = N.new("ShaderNodeUVMap")             # its own UV, kept apart from the one the bake lays out
+    co.uv_map = "bande"
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(co.outputs["UV"], sep.inputs[0])
     a = N.new("ShaderNodeMath")
@@ -279,7 +280,7 @@ def band(lo, hi, out=Vector((0, -1, 1))):
     in metres (u along lo, v across) for the stripes."""
     lo, hi = [P(*p) for p in lo], [P(*p) for p in hi]
     bm = bmesh.new()
-    uv = bm.loops.layers.uv.new()
+    uv = bm.loops.layers.uv.new("bande")
     vs, us = [], [0.0]
     for k in range(1, len(lo)):
         us.append(us[-1] + (lo[k] - lo[k - 1]).length)
@@ -296,7 +297,11 @@ def band(lo, hi, out=Vector((0, -1, 1))):
         face = bm.faces.new([a, c, d, b])
         for loop, (u, v) in zip(face.loops, ((us[k], 0), (us[k + 1], 0), (us[k + 1], wc), (us[k], wa))):
             loop[uv].uv = (u, v)
-    return mesh_object(bm, "bande", BAND, False)
+    o = mesh_object(bm, "bande", BAND, False)
+    o.data.uv_layers.new(name="UVMap")         # the one the bake lays out, active
+    o.data.uv_layers.active = o.data.uv_layers["UVMap"]
+    o.data.uv_layers["UVMap"].active_render = True
+    return o
 
 
 ZC = 0.48                                    # the housing's axis height (the plate runs 0.08 lower than it is high)
@@ -368,6 +373,8 @@ path = []
 for i in range(17):
     ang = i / 16 * 0.62
     path.append(P(GX, y + 0.01 - 0.6 * math.sin(ang), GZ - 0.6 * (1 - math.cos(ang))))
+if GAME:  # in the game the wire's own tube carries on from the boot: only a short straight stub, slid into it
+    path = [P(GX, y + 0.01 - 0.12 * i / 4, GZ) for i in range(5)]
 sweep(path, 0.13 * S, RUBBER)
 
 done()

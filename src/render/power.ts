@@ -4,6 +4,8 @@ import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
+import { GLTFLoader } from './gltf';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 /**
  * Additive light with soft edges: fades where the surface turns away from the eye (the silhouette of the
@@ -414,6 +416,10 @@ export class PowerNet {
   private readonly fieldFoe = this.fieldMaterial.clone();
   private readonly plugSteelFoe = this.plugSteel.clone();
   private readonly plugCopperFoe = this.plugCopper.clone();
+  /** The plug at each end of a wire, once loaded: the Z connector (tools/blender/z_connecteur.py, validated 20/12),
+   * its enemy copy with the fog's cut. Till then the sleeve and ring above stand in. */
+  private connector: Object3D | null = null;
+  private connectorFoe: Object3D | null = null;
   /** Whether an owner is the viewer's enemy (set at each update). */
   private foe: (owner: number) => boolean = () => false;
   private readonly beamMaterial = new MeshBasicMaterial({ color: 0xfff0c0, transparent: true, depthWrite: false, blending: AdditiveBlending });
@@ -466,22 +472,37 @@ export class PowerNet {
     };
     this.creepMaterial.onBeforeCompile = creepPatch;
     this.creepFoe.onBeforeCompile = creepPatch;
-    for (const [m, key] of [[this.creepFoe, 'creep'], [this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) {
-      // Cut away where the fog texture (1 visible, 0.5 explored, 0 never seen) says the player sees nothing now.
-      const prev = m.onBeforeCompile;
-      m.onBeforeCompile = (sh, r) => {
-        prev.call(m, sh, r);
-        sh.uniforms.fogMap = { value: this.fog };
-        sh.uniforms.mapSize = { value: new Vector2(this.map.width, this.map.height) };
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFogUv = (modelMatrix * vec4(transformed, 1.0)).xz / mapSize;');
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform sampler2D fogMap;')
-          .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (texture2D(fogMap, vFogUv).r < 0.9) discard;');
-      };
-      m.customProgramCacheKey = () => `foe-${key}`;
-    }
+    for (const [m, key] of [[this.creepFoe, 'creep'], [this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/connecteur-meshy.glb`).then((gltf) => {
+      const model = gltf.scene;
+      const foe = model.clone();
+      foe.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        o.material = (o.material as Material).clone();
+        this.foePatch(o.material as Material, `connector-${(o.material as Material).name}`);
+      });
+      this.connector = model;
+      this.connectorFoe = foe;
+      this.key = ''; // the plugs laid again, as connectors
+    }).catch(() => {}); // no model: the sleeves stay
+  }
+
+  /** An enemy's material cut away where the fog texture (1 visible, 0.5 explored, 0 never seen) says the player sees
+   * nothing now. */
+  private foePatch(m: Material, key: string): void {
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      prev.call(m, sh, r);
+      sh.uniforms.fogMap = { value: this.fog };
+      sh.uniforms.mapSize = { value: new Vector2(this.map.width, this.map.height) };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFogUv = (modelMatrix * vec4(transformed, 1.0)).xz / mapSize;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform sampler2D fogMap;')
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (texture2D(fogMap, vFogUv).r < 0.9) discard;');
+    };
+    m.customProgramCacheKey = () => `foe-${key}`;
   }
 
   /** One hidden mesh per material of the network, the enemy's variants too, for the warm-up to compile their programs
@@ -757,6 +778,22 @@ export class PowerNet {
     for (const [t, dir] of [[0, 1], [1, -1]] as const) {
       const at = curve.getPointAt(t);
       const tangent = curve.getTangentAt(t).multiplyScalar(dir);
+      const model = foe ? this.connectorFoe : this.connector;
+      if (model) {
+        // The connector's plate against the building, its gland on the wire's axis, its boot running into the tube.
+        // Its own numbers (z_connecteur.py, in metres): the cable 0.052 thick, its axis 0.116 up and 0.016 to the
+        // left (glTF -X), the boot's end 0.40 out from the plate (glTF +Z).
+        const s = radius / 0.052;
+        const flat = new Vector3(tangent.x, 0, tangent.z).normalize();
+        const one = model.clone();
+        one.scale.setScalar(s);
+        one.rotation.y = Math.atan2(flat.x, flat.z);
+        one.position.copy(at).addScaledVector(flat, -0.4 * s).add(new Vector3(flat.z, 0, -flat.x).multiplyScalar(0.016 * s));
+        one.position.y = at.y - 0.116 * s;
+        one.userData.kept = true; // its geometry is the model's, never disposed with the tubes
+        this.root.add(one);
+        continue;
+      }
       for (const [r, len, shift, material] of [[radius * 1.7, 0.32, 0.12, foe ? this.plugSteelFoe : this.plugSteel], [radius * 1.95, 0.07, 0.22, foe ? this.plugCopperFoe : this.plugCopper]] as const) {
         const m = new Mesh(this.plugGeometry, material);
         m.scale.set(r, len, r);
