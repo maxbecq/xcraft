@@ -651,7 +651,7 @@ export function beaconFx(body: Object3D, e: Entity): { group: Object3D; update(d
   group.position.copy(at);
   const sweep = new Group();
   const beamMat = owned(new MeshBasicMaterial({ map: warm(), color: 0xff2a14, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }));
-  sweep.add(new Mesh(new PlaneGeometry(0.9, 0.2).translate(0.45, 0, 0), beamMat), new Mesh(new PlaneGeometry(0.9, 0.2).rotateX(Math.PI / 2).translate(0.45, 0, 0), beamMat));
+  sweep.add(new Mesh(new PlaneGeometry(0.5, 0.1).translate(0.25, 0, 0), beamMat), new Mesh(new PlaneGeometry(0.5, 0.1).rotateX(Math.PI / 2).translate(0.25, 0, 0), beamMat));
   const flash = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0xff3018, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
   group.add(sweep, flash);
   group.traverse((o) => (o.userData.noPick = true));
@@ -672,7 +672,7 @@ export function beaconFx(body: Object3D, e: Entity): { group: Object3D; update(d
       if (mat) mat.emissiveIntensity = on ? 0.8 + 2.2 * facing : 0.25;
       beamMat.opacity = on ? 0.55 : 0;
       (flash.material as SpriteMaterial).opacity = on ? 0.9 * facing : 0;
-      flash.scale.setScalar(0.2 + 0.5 * facing);
+      flash.scale.setScalar(0.1 + 0.25 * facing);
     },
   };
 }

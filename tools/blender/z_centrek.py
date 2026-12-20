@@ -11,7 +11,7 @@ import os
 MODEL, BUDGET = "centrek", 24000
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
-HALO = True
+HALO = False  # its painted cyan halo washed the plinth pale (user 20/12: « enlever ce halo de lumière blanche »)
 GRADE = (1.0, 1.05, 0.0)
 DOME = riveted("dome_k", HULL_IMG, (0.58, 0.42, 0.36), 0.7)
 SLABM = riveted("dalle_k", STEEL_PLATES, (0.72, 0.6, 0.55), 0.45, metal=0.5)
@@ -88,8 +88,9 @@ def shell(prof, mat, seg=48, scale=1.0, holes=(), smooth=True):
     return mesh_object(bm, "shell", mat, smooth)
 
 
-def hazard(center, u, v, w, h, pitch=0.11):
-    """Yellow and black stripes at 45 degrees on a flat w by h patch (u across, v up), a hair proud of the surface."""
+def hazard(center, u, v, w, h, pitch=0.11, origin=None):
+    """Yellow and black stripes at 45 degrees on a flat w by h patch (u across, v up), a hair proud of the surface;
+    patches given the same origin share their stripes' phase, so they run on unbroken from one to the next."""
     import bmesh
     nrm = u.cross(v)
     box((w, h, 0.004), frame(center + nrm * 0.002, nrm, v), HAZBLK, 0.0)
@@ -111,6 +112,9 @@ def hazard(center, u, v, w, h, pitch=0.11):
         return out
     half = pitch / 2
     s = -w / 2 - h
+    if origin is not None:  # the stripe x - y = s + h/2 (local) a whole number of pitches from the origin's
+        d = center - origin
+        s = math.floor((s + h / 2 + d.dot(u) - d.dot(v)) / pitch) * pitch - h / 2 - d.dot(u) + d.dot(v)
     while s < w / 2:
         poly = [(s, -h / 2), (s + half, -h / 2), (s + half + h, h / 2), (s + h, h / 2)]
         for keep in (lambda p: p[0] >= -w / 2, lambda p: p[0] <= w / 2):
@@ -197,12 +201,13 @@ shell([(0.0, ZB + 0.12), (R0 * 0.96, ZB + 0.12)], INSIDE, 48, 1.0, [], False)
 
 # the gate: a frame jutting out of the dome, hazard on its front, a warm lit tunnel, a ramp
 FY = -R0 - 0.12       # the frame's front
+GATE0 = Vector((0, FY, SL))  # one stripe phase for the whole frame (user 20/12: « le motif jaune et noir n'est pas continu »)
 for sx in (-1, 1):
     box((0.15, 0.42, DOOR_H), at(sx * (DOOR_W / 2 - 0.075), FY + 0.21, SL + DOOR_H / 2), DARK, 0.02)
-    hazard(Vector((sx * (DOOR_W / 2 - 0.075), FY - 0.001, SL + DOOR_H / 2)), X, Z, 0.13, DOOR_H - 0.04, 0.1)
+    hazard(Vector((sx * (DOOR_W / 2 - 0.075), FY - 0.001, SL + (DOOR_H - 0.14) / 2 + 0.01)), X, Z, 0.13, DOOR_H - 0.16, 0.1, GATE0)
     box((0.02, 0.012, 0.22), at(sx * 0.348, FY + 0.05, SL + 0.4), CYAN, 0.003)   # cyan slits in the reveal
 box((DOOR_W, 0.42, 0.18), at(0, FY + 0.21, SL + DOOR_H - 0.09), DARK, 0.02)
-hazard(Vector((0, FY - 0.001, SL + DOOR_H - 0.09)), X, Z, DOOR_W - 0.3, 0.14, 0.1)
+hazard(Vector((0, FY - 0.001, SL + DOOR_H - 0.09)), X, Z, DOOR_W - 0.02, 0.14, 0.1, GATE0)  # over the posts' tops
 box((0.3, 0.02, 0.05), at(0, FY - 0.006, SL + DOOR_H - 0.09), CYAN, 0.004)       # the cyan light over the gate
 for sx in (-1, 1):                                                                 # chamfered top corners
     box((0.2, 0.42, 0.2), at(sx * (DOOR_W / 2 - 0.04), FY + 0.21, SL + DOOR_H - 0.06) @ Matrix.Rotation(math.pi / 4, 4, "Y"), DARK, 0.015)
@@ -225,16 +230,17 @@ for sx in (-1, 1):
 
 # the red beacon over the gate: a dark base, the red glass, a cage round it
 BX, BY, BZ = 0.0, FY + 0.22, SL + DOOR_H
-cyl(0.17, 0.08, at(BX, BY, BZ + 0.04), DARK, 20, 0.012)
-cyl(0.12, 0.2, at(BX, BY, BZ + 0.18), GYRO, 20, 0.012)
-ball(0.12, (BX, BY, BZ + 0.28), GYRO, 20, (1, 1, 0.6))
+K = 0.5  # half its first size (user 20/12: « lumière rouge beaucoup plus petite »)
+cyl(0.17 * K, 0.08 * K, at(BX, BY, BZ + 0.04 * K), DARK, 20, 0.012 * K)
+cyl(0.12 * K, 0.2 * K, at(BX, BY, BZ + 0.18 * K), GYRO, 20, 0.012 * K)
+ball(0.12 * K, (BX, BY, BZ + 0.28 * K), GYRO, 20, (1, 1, 0.6))
 for k in range(8):
     a = 2 * math.pi * k / 8
-    p = Vector((BX + 0.15 * math.cos(a), BY + 0.15 * math.sin(a), 0))
-    rod(p + Vector((0, 0, BZ + 0.08)), p + Vector((0, 0, BZ + 0.34)), 0.011, DARK, 6, 0.0)
-for z in (BZ + 0.17, BZ + 0.34):
-    ring(0.15, 0.012, at(BX, BY, z), DARK, 28)
-cyl(0.05, 0.04, at(BX, BY, BZ + 0.37), DARK, 12, 0.006)
+    p = Vector((BX + 0.15 * K * math.cos(a), BY + 0.15 * K * math.sin(a), 0))
+    rod(p + Vector((0, 0, BZ + 0.08 * K)), p + Vector((0, 0, BZ + 0.34 * K)), 0.011 * K, DARK, 6, 0.0)
+for z in (BZ + 0.17 * K, BZ + 0.34 * K):
+    ring(0.15 * K, 0.012 * K, at(BX, BY, z), DARK, 28)
+cyl(0.05 * K, 0.04 * K, at(BX, BY, BZ + 0.37 * K), DARK, 12, 0.006 * K)
 
 # vents on the dome either side of the gate, orange lamps on the band
 for a in (math.radians(-48), math.radians(72)):
