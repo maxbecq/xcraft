@@ -213,7 +213,10 @@ function platePaint(): MeshStandardMaterial {
 }
 
 /** Starts it: `oldBody` the Intelligence's model in `root`, `pivot` the Suprême's (its body inside), just added to `root`; `r` the building's radius. */
-export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color): ZMorph {
+/** `grow`: the egg widened and heightened past its fit by these factors, for a building whose parts reach far out at its
+ * top (the Pod's crane arm, the Pod supérieur's crown: the user 20/12, « La coque n'est pas assez grande pour contenir le
+ * pod initial et son bras et le pod supérieur »). */
+export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color, grow: readonly [number, number] = [1, 1]): ZMorph {
   root.updateMatrixWorld(true);
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
@@ -239,7 +242,7 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   const box = new Box3().setFromObject(oldBody).union(new Box3().setFromObject(pivot)).applyMatrix4(back);
   const half = Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z);
   const tall = (z.hi + 0.1) / (SEAT + 1.2);
-  shell.mesh.scale.set(half * 1.2, tall, half * 1.2);
+  shell.mesh.scale.set(half * 1.2 * grow[0], tall * grow[1], half * 1.2 * grow[0]);
   pivot.visible = false;
   return z;
 }

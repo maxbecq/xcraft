@@ -65,7 +65,11 @@ for k in range(8):
 top = cz0 + CH
 cyl(0.28, 0.03, at(0, 0, top), FRAME, 6, 0.006)                   # the hatch's steel frame
 cyl(0.24, 0.03, at(0, 0, top + 0.006), DARK, 6, 0.004)            # its recess
-cyl(0.22, 0.012, at(0, 0, top + 0.024), CYAN, 6, 0.0)             # the lit hatch
+# the lit hatch, a dim glow of its own (the user 20/12: « Le halo du sommet du pod supérieur est trop intense »): at the
+# cyan's strength it burnt white under the game's bloom
+HATCH = plain("trappe_podsup", (0.05, 0.9, 0.85), glow=0.5)
+OWN_GLOWS = {HATCH: ((0.04, 0.55, 0.52), 0.35)}
+cyl(0.22, 0.012, at(0, 0, top + 0.024), HATCH, 6, 0.0)
 for k in range(6):  # its honeycomb: six dark bars from the middle to its corners, a small hexagon round the middle
     a = 2 * math.pi * k / 6
     rod(Vector((0, 0, top + 0.032)), Vector((math.cos(a) * 0.22, math.sin(a) * 0.22, top + 0.032)), 0.007, DARK, 6, 0.0)
