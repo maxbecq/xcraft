@@ -19,6 +19,7 @@
  *        attaque       contre une cible factice (un Serf adverse increvable, qui ne riposte pas)
  *        racines       un Yggdrasill planté se déracine, puis reprend racine (pouvoirs déraciner, enraciner)
  *        mort          le sujet meurt
+ *        degats        le sujet tombe à 15 % de sa vie (un bâtiment endommagé, qui brûle)
  *        construction  un chantier qui monte jusqu'au bâtiment fini (bâtiments)
  *        nuit / lune   sur la Lune, vue rapprochée
  *        ralenti       l'attaque de près, à ×0,5
@@ -77,7 +78,7 @@ import { fileURLToPath } from 'node:url';
 import { browserOptions, devServer, loadPlaywright } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const PLANS = ['proche', 'jeu', 'marche', 'virage', 'attaque', 'racines', 'mort', 'construction', 'nuit', 'lune', 'ralenti', 'basse'];
+const PLANS = ['proche', 'jeu', 'marche', 'virage', 'attaque', 'racines', 'mort', 'degats', 'construction', 'nuit', 'lune', 'ralenti', 'basse'];
 
 // --- options ---
 const opts = { plans: 'proche,jeu,attaque', duree: '4', nombre: '1', biome: 'desert', fps: '30', taille: '1280x720', qualite: 'haute', vue: '17' };
@@ -258,6 +259,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research, kits, PLONG
       if (pick) X.input.hooks.ordered?.(f.x / FP, f.y / FP, f, false, true);
     },
     kill: () => ours.forEach((e) => w.entities.has(e.id) && (e.hp = 0)),
+    hurt: () => ours.forEach((e) => w.entities.has(e.id) && (e.hp = Math.round(e.maxHp * 0.15))),
     /** Le pouvoir `name` des sujets, à (dx, dy) tuiles du centre : déraciner, enraciner (les Yggdrasill). */
     ability(name, dx = 0, dy = 0) {
       const [cx, cy] = window.__film.center;
@@ -313,6 +315,7 @@ const PLAN = {
   // Un Yggdrasill planté qui se déracine, puis reprend racine où il est.
   racines: { view: (h) => near(h) * 1.3, at: (k, F, first) => (k > 0.15 && first('a') && F.ability('deraciner'), k > 0.55 && first('b') && F.ability('enraciner')) },
   mort: { view: (h) => near(h) * 1.2, key: 0.3, at: (k, F, first) => k > 0.15 && first('a') && F.kill() },
+  degats: { view: (h) => near(h) * 1.2, key: 0.6, at: (k, F, first) => k > 0.1 && first('a') && F.hurt() },
   construction: { view: (h) => near(h) * 1.3, building: true, at: (k, F) => F.build(Math.min(1, k / 0.8)) },
   nuit: { view: (h) => near(h) * 1.3, at: (k, F) => (F.orbit = -0.3 + 0.6 * k) },
   ralenti: { view: (h) => +(opts.ralenti ?? near(h)), unit: true, slow: 0.5, at: (k, F, first) => first('a') && F.foe() },

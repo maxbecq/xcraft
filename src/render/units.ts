@@ -2822,7 +2822,7 @@ export class EntityRenderer {
       // the stones at its foot come down with it
       w.heap.visible = !w.chunk || c.landed >= 0;
     }
-    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris' });
+    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris', humains: (DEFS[v.type] as { faction?: string }).faction === 'humains' });
   }
 
   private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {
@@ -3612,7 +3612,10 @@ export class EntityRenderer {
     }
     r.embers.color.setHex(HEAP_EMBERS[r.camp]).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
     if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early, fling: !!RUIN_TUNE[r.v.type]?.fling });
+    // a Humains building's fire lower and out sooner (the user 20/12, point 392: « diminuer l'intensité des flammes après
+    // la destruction des bâtiments humains, et leur durée »)
+    const humains = (DEFS[r.v.type] as { faction?: string }).faction === 'humains';
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat: humains ? HUMAN_RUIN_FIRE * (1 - MathUtils.smoothstep(r.age, 1.4, 3)) : heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early, fling: !!RUIN_TUNE[r.v.type]?.fling });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {
@@ -7251,6 +7254,8 @@ const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0
  * rubble, embers and flames, no wall toppling.
  */
 const PLAIN_WRECKS = true;
+/** How strong a destroyed Humains building's fire burns against the others' (point 392). */
+const HUMAN_RUIN_FIRE = 0.6;
 /** The embers glowing in a destroyed building's heap, by its camp's fire (render/blast.ts): red, blue, green. */
 const HEAP_EMBERS = [0xff5a1a, 0x3a8cff, 0x6ad83a];
 /**

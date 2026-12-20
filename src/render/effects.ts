@@ -117,7 +117,7 @@ export const UNDERGROUND = new Map<number, number>();
 export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean; fling?: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours. */
-export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean; humains: boolean }[] = [];
 /** Élémentaires catching fire (render/units.ts engulfStep), by id: their feet, the height and width the flames cover,
  * and how strong they burn (0-1). */
 export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
@@ -2511,17 +2511,26 @@ export class Effects {
       this.blasts.ruin(r.seed, r.at, r.size * (r.blaze ?? 1), r.heat, r.camp, dt, r.early);
       if (r.heat > 0 && Math.random() < dt * 6 * r.heat) this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), rnd(1).setY(1.8 + Math.random() * 1.5), 1.6, 0.03, sparks[Math.random() < 0.5 ? 0 : 1], 3, 0.5, r.at.y - 0.15);
     }
-    this.blasts.end(dt, this.eye);
-    // A building badly damaged: burning where it broke, drawn flames (the user 08/12, fire B), and a little at the foot
-    // of the broken corner, embers and thick smoke
+    // A building badly damaged: burning where it broke, drawn flames (the user 08/12, fire B), a Humains one its ruin's
+    // fire, and a little at the foot of the broken corner, embers and thick smoke
     for (const w of WRECKS.splice(0)) {
       const c = w.isdaris ? FIRE.isdaris : FIRE.human;
-      const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
-      this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);
-      this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt);
+      if (w.humains) {
+        // a Humains building burning with its ruin's fire, smaller (the user 20/12, point 392: « réutiliser cet effet de
+        // flamme très réussie en remplacement des effets de flamme apparaissant sur les bâtiments endommagés »); seeds of
+        // its own, far from its ruin's and from the napalm's fire ids
+        // (at the foot of its broken corner only: where it broke is inside it, its building not cut, PLAIN_WRECKS, and
+        // each fire draws its three glows of its own, FireAuras)
+        this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * 0.45, 1, 0, dt, true);
+      } else {
+        const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
+        this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);
+        this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt);
+      }
       if (Math.random() < dt * 6) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
       if (Math.random() < dt * 6) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, w.foot.y - 0.15);
     }
+    this.blasts.end(dt, this.eye);
     for (const [key, s] of this.sheets) {
       if (!s.seen) (s.f.dispose(), this.sheets.delete(key));
       else s.seen = false;
