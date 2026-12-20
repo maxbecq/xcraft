@@ -43,8 +43,8 @@ ring(0.026, 0.005, at(0, 0, 0.2), DARK, 20)
 box((0.1, 0.09, 0.1), at(*HUB), FRAME, 0.01)
 cyl(0.026, 0.13, frame(HUB, Vector((1, 0, 0))), DARK, 16, 0.004)  # the tilt axle through it
 
-# ---------------------------------------------------------------- the dish: a curved grid, its ends bent back
-RC, W, H, TILT = 0.39, 0.65, 0.22, math.radians(22)  # about the hull's width, lower (the user 20/12)
+# ---------------------------------------------------------------- the dish: a curved grid, concave to the front, tipped up
+RC, W, H, TILT = 0.39, 0.65, 0.22, math.radians(30)  # about the hull's width, lower, tipped to the sky (the user 20/12)
 A = math.asin(W / 2 / RC)
 DC = HUB + Vector((0, 0.05, 0.02))  # the dish's centre, just behind the cube
 
@@ -52,7 +52,7 @@ DC = HUB + Vector((0, 0.05, 0.02))  # the dish's centre, just behind the cube
 def P(u, v):
     """A point of the dish: u -1..1 across its arc, v -1..1 up its height; tilted back about its centre."""
     t = u * A
-    p = Vector((RC * math.sin(t), RC - RC * math.cos(t), v * H / 2))  # its ends bent back: the 2D's smile seen from above
+    p = Vector((RC * math.sin(t), -(RC - RC * math.cos(t)), v * H / 2))  # concave to the front, its face tipped up (the user 20/12: « orienté vers le haut »)
     c, s = math.cos(TILT), math.sin(TILT)
     p = Vector((p.x, p.y * c + p.z * s, -p.y * s + p.z * c))
     return DC + p
@@ -117,7 +117,7 @@ for o in RADAR:
 # ---------------------------------------------------------------- a short column under it all, its foot on the hull
 # Set back on the Quadripode, behind its exhausts where the back slopes down (the user 20/12 on v10: « reculer encore
 # sur le corps, quitte à créer une petite colonne d'extension »): everything above stands COLUMN higher.
-COLUMN = 0.115
+COLUMN = 0.2  # higher (the user 20/12 on the film v2)
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     o.location.z += COLUMN
 cyl(0.075, 0.016, at(0, 0, 0.008), SOCLE, 36, 0.004)  # its foot, bolted to the plates
