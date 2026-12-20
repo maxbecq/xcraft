@@ -297,6 +297,7 @@ export class AI {
    * (Adrien 19/12, « pas nécessairement systématique »). */
   private rushed = false;
   private rushes: boolean;
+  private readonly seed: number;
   /** The rush's strike group: units made at the hidden Caserne volante, sent together at a point away from the enemy
    * army (flyBarracks), out of the waves; `at`, the building they go for once sent. */
   private strike = new Set<number>();
@@ -430,6 +431,7 @@ export class AI {
     const enemies = world.players.filter((p) => world.hostile(p.id, player)).length;
     this.strategy = legacy ? { id: 'classique', name: 'Classique' } : pickStrategy(faction, seed, player, opts.strategy, { duel: enemies === 1, natural: near, uncertain: false, level });
     this.doctrine = opts.doctrine ?? (legacy ? LEGACY : (DOCTRINE_OF[faction] ?? DOCTRINE));
+    this.seed = seed;
     this.rushes = hash(seed, player, 'casernevolante') % 2 === 0;
     this.gods = this.strategy.gods ?? USUAL_GODS;
     this.researchList = [...new Set([...(this.strategy.research ?? []), ...(RESEARCH[faction] ?? [])])];
@@ -780,7 +782,7 @@ export class AI {
     // Équilibreur 05/12: the hunters (HUNTERS) out of the army, all of them in it while the base is in danger; a unit of
     // a wave stays in it.
     if (this.danger || this.easy) this.hunting.clear();
-    const hunters = this.danger || this.easy ? [] : mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !this.wave.has(e.id) && !!this.hunter(e, mine));
+    const hunters = this.danger || this.easy ? [] : mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !this.wave.has(e.id) && !this.strike.has(e.id) && !!this.hunter(e, mine));
     const hunts = new Set(hunters.map((e) => e.id));
     // The rush's strike group (flyBarracks) fights on its own; back to the army when the base is in danger.
     if (this.danger) [this.strike, this.strikeAt] = [new Set(), undefined];
@@ -788,7 +790,7 @@ export class AI {
     const fl = this.flyer;
     const post = fl?.rush && fl.rush !== 'due' ? w.entities.get(fl.id) : undefined;
     if (!this.danger && this.strikeAt === undefined && post?.type === 'casernevolante' && post.tx === fl!.rush![0] && post.ty === fl!.rush![1]) {
-      for (const e of mine) if (e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !flies(e) && !e.inside && !this.wave.has(e.id) && !hunts.has(e.id) && dist(e.x, e.y, post.x, post.y) < 8 * FP) this.strike.add(e.id);
+      for (const e of mine) if (e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !flies(e) && !e.inside && e.order?.kind !== 'enter' && !!w.fightsWith(e) && !this.wave.has(e.id) && !hunts.has(e.id) && dist(e.x, e.y, post.x, post.y) < 8 * FP) this.strike.add(e.id);
     }
     const strikers = mine.filter((e) => this.strike.has(e.id));
     this.strike = new Set(strikers.map((e) => e.id));
@@ -1815,22 +1817,28 @@ export class AI {
     const g = this.world.grid;
     const [ex, ey] = [Math.floor(enemy.x / FP), Math.floor(enemy.y / FP)];
     const [hx, hy] = [Math.floor(home.x / FP), Math.floor(home.y / FP)];
-    const len = Math.max(1, Math.hypot(hx - ex, hy - ey));
+    const len = Math.max(1, Math.sqrt((hx - ex) * (hx - ex) + (hy - ey) * (hy - ey)));
     const [ux, uy] = [(hx - ex) / len, (hy - ey) / len];
     const [ox, oy] = [ex + ux * Math.min(RUSH_SHORT, len), ey + uy * Math.min(RUSH_SHORT, len)];
     const [ax, ay] = g.nearestOpen(ex, ey, -1);
     const [bx, by] = g.nearestOpen(hx, hy, -1);
     const road = g.findPath(ax, ay, bx, by).map((t) => [t % g.width, Math.floor(t / g.width)]);
-    const off = (tx: number, ty: number) => road.reduce((m, [x, y]) => Math.min(m, Math.hypot(x - tx, y - ty)), Infinity);
-    const side = this.rushes && hash(this.player, this.world.map.width, 'aside') % 2 ? -1 : 1;
+    // Squared, in integers: Math.hypot rounds differently from one engine to another (every client runs the AIs).
+    const off = (tx: number, ty: number) => road.reduce((m, [x, y]) => Math.min(m, (x - tx) * (x - tx) + (y - ty) * (y - ty)), Infinity);
+    const side = hash(this.seed, this.player, 'aside') % 2 ? -1 : 1;
     let best: [number, number] | undefined;
     let far = -1;
     for (const k of RUSH_ASIDE) {
       for (const s of [side, -side]) {
         const spot = this.landing(Math.trunc((ox - uy * s * k) * FP), Math.trunc((oy + ux * s * k) * FP), size);
         if (!spot) continue;
-        const d = off(spot[0] + (size >> 1), spot[1] + (size >> 1));
-        if (d >= HIDE_FROM) return spot;
+        const [cx, cy] = [spot[0] + (size >> 1), spot[1] + (size >> 1)];
+        // A plateau with no way down: its units and the Fortin's worker would be stuck there.
+        const [sx, sy] = g.nearestOpen(cx, cy, -1);
+        g.findPath(sx, sy, ax, ay);
+        if (!g.pathReached) continue;
+        const d = off(cx, cy);
+        if (d >= HIDE_FROM * HIDE_FROM) return spot;
         if (d > far) [best, far] = [spot, d];
       }
     }
@@ -1844,6 +1852,7 @@ export class AI {
    */
   private strikeOut(ctx: Turn): void {
     const { w, home, strikers } = ctx;
+    // The group gone: one group a rush (Adrien: « un groupe »), none made after it.
     if (!strikers.length) return this.strike.clear();
     let at = this.strikeAt !== undefined ? w.entities.get(this.strikeAt) : undefined;
     if (at && (at.hp <= 0 || !w.hostile(at.owner, this.player))) at = undefined;
@@ -1855,7 +1864,8 @@ export class AI {
         return;
       }
       at = this.unexpected(home);
-      if (!at) return;
+      // Nothing else to strike (or no way there): back to the army.
+      if (!at) return void ([this.strike, this.strikeAt] = [new Set(), undefined]);
       this.strikeAt = at.id;
     }
     // On their way (an attack-move there) or fighting on it: left to it.
@@ -1873,11 +1883,13 @@ export class AI {
     for (const e of w.entities.values()) if (w.hostile(e.owner, this.player) && kin(e, FACTIONS[w.players[e.owner].faction].hq) && (!hq || dist(e.x, e.y, home.x, home.y) < dist(hq.x, hq.y, home.x, home.y))) hq = e;
     const from = this.body(foes) ?? hq ?? main;
     if (!from) return undefined;
+    // The same enemy: at three sides or more, the farthest from the army seen could be a third one across the map.
+    const owner = (main ?? hq)?.owner;
     const armed = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && e.def.kind === 'building' && !!w.fightsWith(e));
     let pick: Entity | undefined;
     let best = -Infinity;
     for (const b of w.entities.values()) {
-      if (b === main || b.def.kind !== 'building' || b.hp <= 0 || !w.hostile(b.owner, this.player)) continue;
+      if (b === main || b.def.kind !== 'building' || b.hp <= 0 || b.owner !== owner) continue;
       const guarded = armed.some((a) => dist(a.x, a.y, b.x, b.y) < 8 * FP);
       const score = dist(b.x, b.y, from.x, from.y) - (guarded ? 1000 * FP : 0);
       if (score > best || (score === best && pick && b.id < pick.id)) [pick, best] = [b, score];
