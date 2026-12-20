@@ -526,15 +526,17 @@ function siteSize(type: string): Vector3 {
 export function parkOffView<T extends { root: Object3D }>(views: Iterable<T>, inView: (x: number, z: number) => boolean): T[] {
   const parked: T[] = [];
   for (const v of views) {
-    const shown = inView(v.root.position.x, v.root.position.z);
-    v.root.matrixWorldAutoUpdate = shown;
-    if (shown || !v.root.visible) {
+    if (inView(v.root.position.x, v.root.position.z)) {
       delete (v.root as Partial<Object3D>).updateMatrixWorld;
       continue;
     }
     // its parts' too: three walked on into a root that keeps its world matrix, each part's own worked out again and put
-    // under it (the frame's largest work on a phone late in a game, mesures 20/12)
+    // under it (the frame's largest work on a phone late in a game, mesures 20/12). Only the renderer's walk waits: its
+    // world matrix not frozen (matrixWorldAutoUpdate), who asks for a place meanwhile (localToWorld, getWorldPosition)
+    // gets it worked out from where it stands, not the origin (a Portail's slit off the view, its units falling from the
+    // map's corner to it: backlog 390).
     v.root.updateMatrixWorld = waits;
+    if (!v.root.visible) continue;
     v.root.visible = false;
     parked.push(v);
   }
@@ -3655,8 +3657,6 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
-        // Its fall, ruins or ghost are drawn where it was, out of view or not (their matrices kept up again).
-        v.root.matrixWorldAutoUpdate = true;
         ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
@@ -3929,7 +3929,6 @@ export class EntityRenderer {
           old.model.removeFromParent();
         }
         if (old.ghost) {
-          old.root.matrixWorldAutoUpdate = true; // a ghost stays where it was seen
           this.ghosts.push(old);
         } else {
           this.scene.remove(old.root);

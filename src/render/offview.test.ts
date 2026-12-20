@@ -78,6 +78,26 @@ describe('a model out of view', () => {
     expect(parkOffView([inside], () => false)).toEqual([]);
   });
 
+  // Backlog 390 (replay Humains contre Isdaris, 20/12): the Isdaris' Créatures fell from the Humains' corner of the map
+  // to the Portail that made them. Off the view, the Portail's slit was read through its root's frozen world matrix (the
+  // origin's, the Portail never seen), and they stepped out from there.
+  it('gives the place it stands at to who asks while it waits, never seen or moved since', () => {
+    const scene = new Scene();
+    const portail = view(scene, 'portail', 84.5, 77.5);
+    portail.root.rotation.y = Math.PI / 2;
+    const slit = new Vector3(0, 2.5, 1.2);
+    const want = (local: Vector3) => new Vector3(84.5, 0, 77.5).add(local.clone().applyAxisAngle(new Vector3(0, 1, 0), portail.root.rotation.y));
+    for (let frame = 0; frame < 3; frame++) {
+      const parked = parkOffView([portail], (x, z) => x < 30 && z < 30); // made out of the Humains' view, never drawn
+      scene.updateMatrixWorld();
+      for (const v of parked) v.root.visible = true; // the next sync begins: its unit made, its slit asked for
+      expect(portail.root.localToWorld(slit.clone()).distanceTo(want(slit))).toBeLessThan(0.01);
+      const part = portail.root.children[0];
+      expect(part.getWorldPosition(new Vector3()).distanceTo(want(part.position))).toBeLessThan(0.01);
+      portail.root.rotation.y += Math.PI / 2; // turned meanwhile: still asked where it stands now
+    }
+  });
+
   it('parts are not worked out again while it waits, and are once it is back in view', () => {
     const scene = new Scene();
     const unit = view(scene, 'drone', 10, 10);
