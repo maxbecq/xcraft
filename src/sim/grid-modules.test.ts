@@ -183,7 +183,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect([w.players[0].minerals - before[0], w.players[0].energy - before[1]]).toEqual([cost.minerals, cost.energy]);
   });
 
-  it('a level whose one below is paused waits for it, never had for its price alone (Adrien 20/12, Q27 B; Fable)', () => {
+  it('a level paused below one queued elsewhere: nothing more of the line ordered, the queued one ends, no queue held (Adrien 20/12, Q27 B; Fable)', () => {
     const { w, b } = setup('portail');
     raise(w, b, 'laboratoire');
     const lab = mod(w, 'modlaboratoire')!;
@@ -193,20 +193,11 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     research(w, lab.id, 'portailatk1');
     research(w, lab2.id, 'portailatk2');
     expect([lab.queue, lab2.queue]).toEqual([['portailatk1'], ['portailatk2']]);
-    const [tx, ty] = [b.tx, b.ty];
     b.hp = 0;
+    step(w, 2);
+    expect(w.researchable(0, 'portailatk3')).toBe(false);
     step(w, w.trainTime(lab2, 'portailatk2') + 5);
-    // The 2 waits at its last tick, the line not had.
-    expect([lab2.queue, lab2.trainLeft, w.level(0, 'portailatk')]).toEqual([['portailatk2'], 1, 0]);
-    // The 1 never queued behind the 2 that waits for it.
-    research(w, lab2.id, 'portailatk1');
-    expect(lab2.queue).toEqual(['portailatk2']);
-    // The Portail raised again in its place: the 1 goes on, then the 2.
-    const again = w.site('portail', 0, tx, ty);
-    (w as unknown as { hurry(e: unknown): void }).hurry(again);
-    expect(w.unplugged(lab)).toBe(false);
-    step(w, lab.trainLeft + 3);
-    expect([w.level(0, 'portailatk'), lab.queue, lab2.queue]).toEqual([2, [], []]);
+    expect([lab.queue, lab2.queue, w.level(0, 'portailatk')]).toEqual([['portailatk1'], [], 2]);
   });
 
   it('a level waiting in a fallen Portail\'s Laboratoire, had meanwhile, gives nothing twice; no level skipped', () => {

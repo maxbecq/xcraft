@@ -47,6 +47,17 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     expect(card(w, [totem]).find((b) => b.type === 'manteau')?.reason).toBe(PAUSED_LINE);
   });
 
+  it('a level running in a plugged Totem, the next paused in an unplugged one: not shown as paused (Fable)', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
+    nano.exts.push('totem');
+    const totem = Object.assign(w.spawn('modtotem', 0, 42 * FP, 39 * FP), { host: nano.id });
+    totem.queue.push('assembleuratk1');
+    const orphan = Object.assign(w.spawn('modtotem', 0, 60 * FP, 39 * FP), { host: 99999 });
+    orphan.queue.push('assembleuratk2');
+    expect(card(w, [totem]).some((b) => b.reason === PAUSED_LINE)).toBe(false);
+  });
+
   // Point 321: the Portail's research in its Laboratoire, on the module's own card; none on the Portail's.
   it('the Laboratoire: Choc mental and Boost génétique greyed till the Autel stands', () => {
     const w = createMatch(['isdaris', 'humains']);

@@ -1130,12 +1130,9 @@ export class World {
       return at ? at.owner === player && free(at) : [...this.entities.values()].some((b) => b.owner === player && free(b));
     }
     if (this.pausedLine(player, up.line)) return false;
-    // The lowest level neither had nor queued: a level taken out below one still queued is queued again first.
-    const queued = new Set<number>();
-    for (const b of this.entities.values()) if (b.owner === player) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) queued.add((DEFS[t] as UpgradeDef).level);
-    let next = this.level(player, up.line) + 1;
-    while (queued.has(next)) next++;
-    return up.level === next;
+    let level = this.level(player, up.line);
+    for (const b of this.entities.values()) if (b.owner === player) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level = Math.max(level, (DEFS[t] as UpgradeDef).level);
+    return up.level === level + 1;
   }
 
   /** A level of this line paused in a module whose building fell (a Laboratoire's, a Totem's): it holds the whole line,

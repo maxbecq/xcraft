@@ -444,7 +444,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
       continue;
     }
     // Its line held by a level paused in an unplugged module (Adrien 20/12, Q27 B): the next level shown greyed, and why.
-    if (!d.host && d.level === h.world.level(h.player, d.line) + 1 && h.world.pausedLine(h.player, d.line)) {
+    if (!d.host && d.level === h.world.level(h.player, d.line) + 1 && h.world.pausedLine(h.player, d.line) && ![...h.world.entities.values()].some((o) => o.owner === h.player && !h.world.unplugged(o) && o.queue.includes(t))) {
       nextRow();
       list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: PAUSED_LINE, action: () => cmd({ kind: 'train', ids: same.map((x) => x.id), type: t }) });
       continue;

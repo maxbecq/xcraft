@@ -270,12 +270,6 @@ export function apply(this: World, c: Command): void {
             lacking = lack;
             continue;
           }
-          // Not behind a higher level of its line, which waits for it (produce): it would never start (Fable).
-          const line = (DEFS[c.type] as UpgradeDef).line;
-          if (line && b.queue.some((t) => (DEFS[t] as UpgradeDef).line === line && (DEFS[t] as UpgradeDef).level > (DEFS[c.type] as UpgradeDef).level)) {
-            lacking = 'Un niveau supérieur de cette recherche attend dans cette file.';
-            continue;
-          }
           if (b.queue.length >= 5) {
             full = true;
             continue;
