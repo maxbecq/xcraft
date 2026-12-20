@@ -19,10 +19,24 @@ export interface Resume {
   tick: number;
   /** Our orders, by tick (the AIs' are thought again). */
   mine: [number, Command[]][];
-  /** The world's fingerprint at `tick`: told apart if the match played again does not come out the same. */
+  /** The world's fingerprint at `tick`: told apart if the match played again does not come out the same. UNCHECKED
+   * for the save every few seconds in play (see UNCHECKED); a hidden page's is checked. */
   fp: number;
   cam: [number, number];
   saved: number;
+}
+
+/**
+ * A save's `fp` when the print was not taken: the one every 3 s in play. Taking it walks the whole world, 13 to 15 ms of a
+ * frame with 1,000 things on the map (the simulation at 8, 20/12): a hitch every 3 s late in a game. A print is never
+ * negative (fingerprint's last step), so this is never one. The save of a page being hidden (the screenshot's editor, a
+ * download's sheet: what iOS ends the tab behind) takes it, at no cost to a frame.
+ */
+export const UNCHECKED = -1;
+
+/** Whether the match played again came out as kept: at its tick, and with its print where it was taken. */
+export function sameAsKept(r: Resume, tick: number, print: () => number): boolean {
+  return tick === r.tick && (r.fp === UNCHECKED || print() === r.fp);
 }
 
 const KEY = 'xcraft.reprise';

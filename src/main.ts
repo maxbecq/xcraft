@@ -64,7 +64,7 @@ import { addDeposits } from './render/deposits';
 import { every, Lockstep, readRoom } from './net';
 import { readPrint } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
-import { dropResume, keepResume, readResume, type Resume } from './game/resume';
+import { dropResume, keepResume, readResume, type Resume, sameAsKept, UNCHECKED } from './game/resume';
 import { countMatch, countTitle } from './stats';
 import { SANDBOX_TOOLS, type Controls, fmt, rememberSandbox, saveControls, SCROLL, SCROLL_BASE, toggleFullscreen, wantsFullscreen } from './game/settings';
 import { initMenus, showGroup, showHome, showLobby } from './game/menus';
@@ -174,9 +174,10 @@ if (isImported(MAP)) record.carte = { ...MAP, thumb: '' }; // the replay carries
 const replayed = new Map(REPLAY?.ticks ?? []);
 /** Our own orders by tick, kept for the match to be taken up again (RESUME). */
 const mine: [number, Command[]][] = [];
-function keepForResume(): void {
+/** `checked`: with the world's print (resume.ts UNCHECKED: not the save every few seconds in play, a frame's worth late on). */
+function keepForResume(checked = true): void {
   if (!RESUMABLE || world.winner !== null || !world.tick) return;
-  keepResume({ at: location.search, version: GAME_VERSION, rules: REPLAY_RULES, seed: AI_SEED, tick: world.tick, mine, fp: fingerprint(world), cam: [rig.target.x, rig.target.z], saved: Date.now() });
+  keepResume({ at: location.search, version: GAME_VERSION, rules: REPLAY_RULES, seed: AI_SEED, tick: world.tick, mine, fp: checked ? fingerprint(world) : UNCHECKED, cam: [rig.target.x, rig.target.z], saved: Date.now() });
 }
 /** The match played again from its start to where it was kept, behind the loading screen: our orders at their ticks,
  * the AIs thinking as they did. */
@@ -197,7 +198,7 @@ async function catchUp(r: Resume): Promise<void> {
       yieldAt = performance.now() + 30;
     }
   }
-  const same = world.tick === r.tick && fingerprint(world) === r.fp;
+  const same = sameAsKept(r, world.tick, () => fingerprint(world));
   if (!same) console.warn(`Reprise : la partie rejouée s'écarte de celle gardée (tick ${world.tick}/${r.tick}).`);
   rig.lookAt(r.cam[0], r.cam[1]);
   updateFog();
@@ -1174,7 +1175,7 @@ function start(): void {
       if (cmds.length && !ATTRACT && !REPLAY) record.ticks.push([world.tick, cmds]);
       if (RESUMABLE && pending.length) mine.push([world.tick, pending]);
       world.step(cmds);
-      if (RESUMABLE && world.tick % 60 === 0) keepForResume(); // every 3 s: what a page ended without warning loses
+      if (RESUMABLE && world.tick % 60 === 0) keepForResume(false); // every 3 s: what a page ended without warning loses
       recap?.observe(cmds);
       if (rec.on) {
         stepped++;
