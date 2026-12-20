@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # npm test split by file into three runners side by side (vitest --shard); the build runs beside them. The workflow
-  # is green, and deploy.yml goes on, only once all four jobs pass.
+  # npm test split into three runners side by side (vitest --shard, by each file's time: vitest.config.ts); the build
+  # runs beside them. The workflow is green, and deploy.yml goes on, only once all four jobs pass.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

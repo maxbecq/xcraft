@@ -38,7 +38,7 @@ const withBase = (i: number, b: Partial<MapFile['bases'][number]>): MapFile => {
 
 describe('whether an imported map can be played', () => {
   // One test per map, every player count. The old way's verdict (36 s on sanctuaire-six) only at night under CI_FAST:
-  // mapplay.same.test compares it on every map there.
+  // the only check of it on every map.
   for (const m of Object.values(MAPS))
     it(`takes ${m.id}`, () => expect(SLOW_OFF ? verdict(m) : unplayable(m)).toBeNull(), 120_000);
   it('takes a small open one', () => expect(unplayable(open())).toBeNull());
