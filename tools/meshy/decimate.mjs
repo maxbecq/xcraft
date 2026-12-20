@@ -164,6 +164,18 @@ export async function decimate(src, dst, budget, weld = false) {
       }
       for (let t = 0; t < part.idx.length; t++) part.idx[t] = rep[part.idx[t]];
       part.weights = [0.1 * u, 0.1 * u, 0.1 * u, 0, 0];
+    } else if ((guard.seams ?? []).includes(p.getMaterial()?.getName())) {
+      // protect.json `seams`: when the cut must cross hard edges (Permissive), it still keeps off this material's UV
+      // seams: crossing one smears the texture (Apollon's red stains at the shoulders). Vertices on a UV seam are
+      // protected (meshopt's vertex flag 2).
+      const uvAt = new Map();
+      part.seam = Uint8Array.from(part.lock);
+      for (let i = 0; i < n; i++) {
+        const k = key(part.world, i), w = part.attr.subarray(i * 5, i * 5 + 5).join(), o = uvAt.get(k);
+        if (o === undefined) uvAt.set(k, w);
+        else if (o !== w) uvAt.set(k, null);
+      }
+      for (let i = 0; i < n; i++) if (!part.seam[i] && uvAt.get(key(part.world, i)) === null) part.seam[i] = 2;
     }
   }
   // One geometric error (world units) for every part, the largest that fits the budget: the cut falls where it shows
@@ -174,7 +186,7 @@ export async function decimate(src, dst, budget, weld = false) {
     (q.flags = (guard.permissive ?? []).includes(q.p.getMaterial()?.getName()) ? ['ErrorAbsolute', 'Permissive'] : ['ErrorAbsolute']),
       (q.fine = guard.fine?.[q.p.getMaterial()?.getName()] ?? 1);
   const run = (err) =>
-    work.map((q) => MeshoptSimplifier.simplifyWithAttributes(q.idx, q.local, 3, q.attr, 5, q.weights, q.lock, 0, (err * q.fine) / q.scale, q.flags)[0]);
+    work.map((q) => MeshoptSimplifier.simplifyWithAttributes(q.idx, q.local, 3, q.attr, 5, q.weights, q.seam && q.flags.includes('Permissive') ? q.seam : q.lock, 0, (err * q.fine) / q.scale, q.flags)[0]);
   const count = (outs) => total - work.reduce((s, q) => s + q.tris, 0) + outs.reduce((s, o) => s + o.length / 3, 0);
   let lo_e = 0, hi_e = size, best = null;
   const search = () => {

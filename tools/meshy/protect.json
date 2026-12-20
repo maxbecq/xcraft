@@ -51,7 +51,16 @@
    "fleches",
    "fleches_profil",
    "brassard"
-  ]
+  ],
+  "fine": {
+   "arc": 0.25
+  },
+  "seams": [
+   "meshy",
+   "meshy_cle",
+   "meshy_or"
+  ],
+  "seamfix": true
  },
  "athena-meshy": {
   "keep": [

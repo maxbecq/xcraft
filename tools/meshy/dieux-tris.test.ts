@@ -9,7 +9,9 @@ const BUILDING = 9000;
 const CAPS: Record<string, number> = {
   'gaia-meshy': GOD,
   'thor-meshy': GOD,
-  'apollon-meshy': GOD,
+  // Cut with its own UVs, as sharp as the full model (belt, cape's edge, bow); under 10 000 its thighs show the cape
+  // through the paint the cut leaves them (tools/meshy/seamfix.mjs).
+  'apollon-meshy': 10000,
   'seth-meshy': GOD,
   'odin-meshy': GOD,
   'minotaureroi-meshy': GOD,

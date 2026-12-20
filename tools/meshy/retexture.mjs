@@ -1,7 +1,8 @@
 // Gives a model cut with `decimate.mjs ... weld` new UVs and textures baked from its full model (tools/meshy/retexture.py,
 // one Blender at a time): its triangles stretched the old atlas (Isis's headdress, Apollon's red stains), a texture
 // baked in its own UVs sits where it was. Every vertex keeps its position, normal and masks; those on a new UV seam are
-// split. The materials named in tools/meshy/protect.json `keep` or `ownuv` stay as they were.
+// split. The materials named in tools/meshy/protect.json `keep` or `ownuv` stay as they were (with `seamfix`: all but
+// the `*_fix` ones, tools/meshy/seamfix.mjs).
 // One atlas per colour image of the full model, as large as it was. Materials without one keep their faces as they were.
 // Usage: node tools/meshy/retexture.mjs full.glb low.glb out.glb workdir
 import { NodeIO } from '@gltf-transform/core';
@@ -27,6 +28,9 @@ async function plain(src, out) {
 }
 await plain(full, join(work, 'full.glb'));
 await plain(low, join(work, 'low.glb'));
+// protect.json `seamfix`: only the triangles tools/meshy/seamfix.mjs set apart (`*_fix`) are baked, the rest kept.
+if (guard.seamfix)
+  for (const m of (await io.read(low)).getRoot().listMaterials()) if (!m.getName().endsWith('_fix')) keep.add(m.getName());
 const log = execFileSync('blender', ['-b', '-P', new URL('./retexture.py', import.meta.url).pathname, '--', join(work, 'full.glb'), join(work, 'low.glb'), work, [...keep].join(',')], { maxBuffer: 1 << 28 }).toString();
 if (!log.includes('RETEXTURE OK')) throw new Error(`${low}: the bake failed\n${log.split('\n').filter((l) => /error/i.test(l)).join('\n')}`);
 const uvs = JSON.parse(readFileSync(join(work, 'uv.json'), 'utf8'));
@@ -53,6 +57,8 @@ const done = new Set();
 for (const node of root.listNodes()) {
   const mesh = node.getMesh();
   if (!mesh) continue;
+  // A node with nothing to bake is left alone (Blender may have dropped a degenerate triangle of it).
+  if (!mesh.listPrimitives().some((p) => isWork(p.getMaterial()))) continue;
   const polys = uvs[node.getName()];
   if (!polys) throw new Error(`${low}: no UVs for ${node.getName()}`);
   let at = 0;
@@ -92,7 +98,8 @@ for (const node of root.listNodes()) {
     if (done.has(m)) continue;
     done.add(m);
     const { base, emit, normal } = maps(group[p.getMaterial().getName().replace(/_retex$/, '')]);
-    m.setBaseColorTexture(base).setNormalTexture(normal).setMetallicRoughnessTexture(null).setOcclusionTexture(null);
+    // With `seamfix` the triangles beside keep the full model's shading: a relief on the few baked ones alone would show.
+    m.setBaseColorTexture(base).setNormalTexture(guard.seamfix ? null : normal).setMetallicRoughnessTexture(null).setOcclusionTexture(null);
     if (m.getEmissiveTexture()) m.setEmissiveTexture(emit).setEmissiveFactor(emit ? [1, 1, 1] : [0, 0, 0]);
   }
   if (at !== polys.length) throw new Error(`${low}: ${node.getName()} has ${polys.length - at} triangles more in Blender`);
