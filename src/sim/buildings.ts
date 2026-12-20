@@ -519,7 +519,11 @@ export function produce(this: World, b: Entity): void {
     rising.buildLeft--;
     this.grow(rising, this.buildTicks(rising));
   }
-  if (b.queue.length && --b.trainLeft <= 0) {
+  // A level whose one below is not had yet (still in another queue, or paused in an unplugged module) waits at its last
+  // tick: no level had for its price alone (Adrien 20/12, Q27 B, backlog 395; Fable).
+  const up = b.queue.length ? (DEFS[b.queue[0]] as UpgradeDef | undefined) : undefined;
+  if (up?.kind === 'upgrade' && up.line && up.level > 1 && this.level(b.owner, up.line) < up.level - 1 && b.trainLeft <= 1) b.trainLeft = 1;
+  else if (b.queue.length && --b.trainLeft <= 0) {
     const type = b.queue.shift()!;
     const kit = b.kits.shift() ?? '';
     // Till next() lets it start, the new first counts in the supply only if the second line had started it: a

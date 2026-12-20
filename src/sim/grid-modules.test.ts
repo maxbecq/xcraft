@@ -175,8 +175,38 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect([lab.queue, w.researchable(0, 'portailatk1')]).toEqual([[], true]);
     lab.queue.push('portailatk1');
     w.players[0].upgrades.portailatk = 2;
+    // Ending once had: nothing given twice, all it cost paid back (backlog 385).
+    const before = [w.players[0].minerals, w.players[0].energy];
     w.finish(lab, 'portailatk1');
     expect(w.level(0, 'portailatk')).toBe(2);
+    const cost = (DEFS.portailatk1 as { cost: { minerals: number; energy: number } }).cost;
+    expect([w.players[0].minerals - before[0], w.players[0].energy - before[1]]).toEqual([cost.minerals, cost.energy]);
+  });
+
+  it('a level whose one below is paused waits for it, never had for its price alone (Adrien 20/12, Q27 B; Fable)', () => {
+    const { w, b } = setup('portail');
+    raise(w, b, 'laboratoire');
+    const lab = mod(w, 'modlaboratoire')!;
+    const other = w.spawn('portail', 0, (b.tx + 10) * FP, b.ty * FP);
+    raise(w, other, 'laboratoire');
+    const lab2 = [...w.entities.values()].find((e) => e.type === 'modlaboratoire' && e.host === other.id)!;
+    research(w, lab.id, 'portailatk1');
+    research(w, lab2.id, 'portailatk2');
+    expect([lab.queue, lab2.queue]).toEqual([['portailatk1'], ['portailatk2']]);
+    const [tx, ty] = [b.tx, b.ty];
+    b.hp = 0;
+    step(w, w.trainTime(lab2, 'portailatk2') + 5);
+    // The 2 waits at its last tick, the line not had.
+    expect([lab2.queue, lab2.trainLeft, w.level(0, 'portailatk')]).toEqual([['portailatk2'], 1, 0]);
+    // The 1 never queued behind the 2 that waits for it.
+    research(w, lab2.id, 'portailatk1');
+    expect(lab2.queue).toEqual(['portailatk2']);
+    // The Portail raised again in its place: the 1 goes on, then the 2.
+    const again = w.site('portail', 0, tx, ty);
+    (w as unknown as { hurry(e: unknown): void }).hurry(again);
+    expect(w.unplugged(lab)).toBe(false);
+    step(w, lab.trainLeft + 3);
+    expect([w.level(0, 'portailatk'), lab.queue, lab2.queue]).toEqual([2, [], []]);
   });
 
   it('a level waiting in a fallen Portail\'s Laboratoire, had meanwhile, gives nothing twice; no level skipped', () => {

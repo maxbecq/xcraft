@@ -160,6 +160,7 @@ export function parseReplay(text: string): Replay | string {
 //     (besideTile): the scan's order no longer picks it, the same with the map turned.
 // 41: a player left with only unplugged modules is defeated (backlog 395, Adrien 20/12, Q26 B).
 //     A level paused in an unplugged module holds its line: none of it researched elsewhere till taken out (Q27 B).
+//     A level whose one below is not had waits at its last tick; the lowest level neither had nor queued comes next.
 export const REPLAY_RULES = 41;
 
 /** This build's version, written into the replays it saves. */

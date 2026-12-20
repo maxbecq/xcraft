@@ -7,6 +7,9 @@ import { commandOk } from './validate';
 import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, type World } from './world';
 
+/** A research whose line is held by a level paused in an unplugged module (Adrien 20/12, Q27 B, backlog 395). */
+export const PAUSED_LINE = 'Recherche en pause dans un module non relié : annulez-la pour la relancer ailleurs.';
+
 /** The supply building of each faction, for the "not enough supply" message. */
 export const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
 
@@ -252,7 +255,11 @@ export function apply(this: World, c: Command): void {
               if (b.buildLeft === 0 && !b.exts.includes(c.type) && !b.queue.includes(c.type) && !this.moduleRoom(b, c.type)) lacking = 'Pas de place à côté du bâtiment pour cette extension.';
               continue;
             }
-          } else if (!this.researchable(c.player, c.type)) return;
+          } else if (!this.researchable(c.player, c.type)) {
+            // Its line held by a level paused in an unplugged module (Adrien 20/12, Q27 B): said why.
+            if (this.pausedLine(c.player, (DEFS[c.type] as UpgradeDef).line)) this.say(c.player, PAUSED_LINE);
+            return;
+          }
           // A module unplugged (backlog 385): nothing added to its paused queue till it is hooked again.
           if (this.unplugged(b)) {
             lacking = `${b.def.name} non relié : reconstruisez son bâtiment à sa place.`;
@@ -261,6 +268,12 @@ export function apply(this: World, c: Command): void {
           const lack = this.lacks(c.player, c.type, undefined, b);
           if (lack) {
             lacking = lack;
+            continue;
+          }
+          // Not behind a higher level of its line, which waits for it (produce): it would never start (Fable).
+          const line = (DEFS[c.type] as UpgradeDef).line;
+          if (line && b.queue.some((t) => (DEFS[t] as UpgradeDef).line === line && (DEFS[t] as UpgradeDef).level > (DEFS[c.type] as UpgradeDef).level)) {
+            lacking = 'Un niveau supérieur de cette recherche attend dans cette file.';
             continue;
           }
           if (b.queue.length >= 5) {
