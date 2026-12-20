@@ -3,7 +3,7 @@ import {
   type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { weld } from './render/weld';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { layeredWalls, mixedGround } from './render/mixedground';
@@ -1024,7 +1024,7 @@ class Builder {
     g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
     if (this.fused) g.setAttribute('fuse', new Float32BufferAttribute(this.fuse, 1));
-    if (smooth) g = mergeVertices(g);
+    if (smooth) g = weld(g);
     g.computeVertexNormals();
     return new Mesh(g, material);
   }
