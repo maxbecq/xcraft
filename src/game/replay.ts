@@ -158,7 +158,8 @@ export function parseReplay(text: string): Replay | string {
 // 39: a level ending in a module once had elsewhere pays its cost back (backlog 385, Fable): nothing lost while paused.
 // 40: a unit out of a building beside it, on a tie of distance, on the tile furthest left of the line to its point
 //     (besideTile): the scan's order no longer picks it, the same with the map turned.
-export const REPLAY_RULES = 40;
+// 41: a player left with only unplugged modules is defeated (backlog 395, Adrien 20/12, Q26 B).
+export const REPLAY_RULES = 41;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

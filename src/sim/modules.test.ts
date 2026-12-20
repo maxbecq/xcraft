@@ -351,4 +351,15 @@ describe("the Psycho-assembleur's modules", () => {
     expect([w.players[0].minerals - before[0], w.players[0].energy - before[1]]).toEqual([cost.minerals, cost.energy]);
     expect(w.level(0, 'manteau')).toBe(1);
   });
+
+  it('a player left with nothing but an unplugged module is defeated (Adrien 20/12, Q26 B, backlog 395)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, w.trainTime(b, 'totem') + 2);
+    const totem = mod(w, 'modtotem')!;
+    for (const e of w.entities.values()) if (e.owner === 0 && e.def.kind === 'building' && e !== totem) e.hp = 0;
+    step(w, 21); // judged every 20 ticks
+    expect([w.entities.has(totem.id), w.unplugged(totem)]).toEqual([true, true]);
+    expect(w.winner).toBe(1);
+  });
 });
