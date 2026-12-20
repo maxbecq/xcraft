@@ -13,18 +13,8 @@ import { ZShell } from './zshell';
  * (zshell.ts), its plates splayed, comes up out of the ground round it and shuts over it, its LCD band filling; hidden
  * in it, the old building gives way to the new one; the egg sinks back into the ground, showing the Suprême, its traces
  * dying out. The same for the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod et la version
- * supérieure reprendra celle de l'intelligence, en plus petit évidemment »; validated 20/12). On by default; the old
- * trial setting Z09_KEY kept as a way back: 'off' turns it off.
+ * supérieure reprendra celle de l'intelligence, en plus petit évidemment »; validated 20/12). Always on.
  */
-const Z09_KEY = 'xcraft.essai.z09';
-
-export function z09(): boolean {
-  try {
-    return localStorage.getItem(Z09_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
 
 type U = { value: number };
 export interface ZMorph {

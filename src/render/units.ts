@@ -21,7 +21,7 @@ import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
 import type { ZDust } from './zdust';
-import { z09, zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
+import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome } from '../terrain';
@@ -1771,7 +1771,7 @@ export class EntityRenderer {
   }
 
   /**
-   * The Z evolution (zmorph.ts, on by default): a Z building evolving through the Z egg over the sim's whole morph, as treeMorph: the Intelligence
+   * The Z evolution (zmorph.ts): a Z building evolving through the Z egg over the sim's whole morph, as treeMorph: the Intelligence
    * centrale into the Intelligence suprême, the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod
    * et la version supérieure reprendra celle de l'intelligence, en plus petit évidemment »: the egg is sized on the two).
    */
@@ -1780,7 +1780,7 @@ export class EntityRenderer {
     const raw = e.queue[0] === to ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime))) : 0;
     let a = v.zm;
     if (!a) {
-      if (!z09() || raw <= 0) return;
+      if (raw <= 0) return;
       const body = model(to, teamMaterials[e.owner] ?? neutral, e.id);
       body.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
       body.position.y -= SEATED[to]?.sink ?? 0; // as create seats it
@@ -4845,7 +4845,7 @@ export class EntityRenderer {
         this.wreckStep(v, e, dt);
         if (v.bloom) this.bloom(v, dt);
         else if ((e.type === 'branche' || e.type === 'protecteur') && e.buildLeft === 0) this.treeMorph(v, e, dt);
-        else if (ZMORPH[e.type] && e.buildLeft === 0 && (v.zm || z09())) this.zMorph(v, e, dt);
+        else if (ZMORPH[e.type] && e.buildLeft === 0) this.zMorph(v, e, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (v.extParts === undefined) v.extParts = extensionParts(v.model);
         if (v.extParts) this.extensionSpin(v, e, dt, now / 1000);
