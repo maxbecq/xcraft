@@ -11,7 +11,7 @@ import type { World } from '../sim/world';
 /** Margins: a god or the natural this many minutes late, the army's mix under this share, a wave this many units. */
 export const PLAN = { late: 3, early: 1, armyShare: 0.6, waveUnits: 6, homeRadius: 15 };
 
-export interface PlanCheck {
+interface PlanCheck {
   label: string;
   expected: string;
   seen: string;

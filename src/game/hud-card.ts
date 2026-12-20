@@ -488,7 +488,7 @@ export function matDial(w: World, obelisks: Entity[]): number {
 
 /** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (the Cercle d'énergie adds
  * slots, équilibreur 01/12, the rest stays). */
-export function materialiseRest(_w: World, _player: number, type: string): number | undefined {
+function materialiseRest(_w: World, _player: number, type: string): number | undefined {
   return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }
 
@@ -777,7 +777,7 @@ function built(h: Hud): Map<string, number> {
 }
 
 /** Draws the tree's links again (the touch tree pinched to another size). */
-export function relink(card: HTMLElement): void {
+function relink(card: HTMLElement): void {
   if (!card.classList.contains('tree')) return;
   card.querySelector('svg.links')?.remove();
   drawLinks(card);

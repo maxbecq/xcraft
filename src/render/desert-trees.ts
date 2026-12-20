@@ -201,7 +201,7 @@ function blade(b: Blades, c: Vector3, dir: Vector3, droop: number, len: number, 
  * frame filmed bare (xcraft-revues/biomes/arbres-desert), shown unlit and untoned as painted. The camera is fixed, so a
  * card square to the view is the painting itself. World units a board pixel: the boards are the film bench's « proche ».
  */
-export const BOARD_PX = 1 / 300;
+const BOARD_PX = 1 / 300;
 const VIEW = isoOffset(1).normalize();
 const RIGHT = new Vector3().crossVectors(new Vector3(0, 1, 0), VIEW).normalize();
 const SCREEN_UP = new Vector3().crossVectors(VIEW, RIGHT);

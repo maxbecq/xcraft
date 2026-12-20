@@ -62,7 +62,7 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
 /** Made-up ids, far below any entity's, for the napalm's fires on the ground (FireAuras keys its fires by id). */
 const NAPALM_FIRE_ID = -1_000_000;
-export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
+const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
 /** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
  * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
 export const BEACON_FLYING = new Set<string>();
@@ -70,7 +70,7 @@ export const BEACON_FLYING = new Set<string>();
  * seconds); render/units.ts turns them (the simulation keeps no facing). */
 export const FACE_TO = new Map<number, { x: number; y: number; until: number; yaw?: number }>();
 /** The Espion Z's lens is not along its model's front: how far round it is (radians, render/units.ts heading). */
-export const SPY_LENS = -0.4;
+const SPY_LENS = -0.4;
 /**
  * The Alchimiste throws a spell's vial with a real gesture (the user 07/12: « l'alchimiste doit faire le geste de la
  * jeter »): its attack clip, an overhead throw, played at `rate`, the vial leaving its hand `release` s in (units.ts): when the
@@ -111,8 +111,6 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
-/** Élémentaires pouring into the Golem they make (render/units.ts fuseStep), this frame: where their matter leaves them, where it goes, and their form. */
-export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
  * just fell (1 on its first frame), and their fire's colours (render/blast.ts). */
@@ -2547,18 +2545,6 @@ export class Effects {
         this.chips.spawn(at, new Vector3(Math.cos(a) * 0.6, 1.6 + Math.random() * 1.4, Math.sin(a) * 0.6), 0.6 + Math.random() * 0.3, 0.07 + Math.random() * 0.06, i % 3 ? 0x6a5238 : 0x8a6a48, 9, 0.5, u.at.y);
       }
       for (let i = 0; i < 4; i++) this.vapour(u.at.clone().add(rnd(u.r * 0.6)).setY(u.at.y + 0.1), 0xc8b090, 1, 0.3, 1.0, 0.35, 0.15, 0.35);
-    }
-    // Élémentaires pouring into a Golem: their matter thrown in arcs from the line where they empty to where it rises.
-    for (const f of FUSE_STREAMS.splice(0)) {
-      const [color, size] = ELEM_MATTER[f.form] ?? ELEM_MATTER.elembase;
-      for (const [c, s] of [[color, size], [0x6a5238, 0.08]] as const) {
-        if (!(Math.random() < dt * 30 * this.density)) continue;
-        const at = f.from.clone().add(rnd(0.25));
-        const T = 0.45 + Math.random() * 0.2;
-        const vel = f.to.clone().setY(f.to.y + 0.6 + Math.random() * 0.8).sub(at).divideScalar(T);
-        vel.y += 0.5 * 9 * T;
-        this.chips.spawn(at, vel, T, s * (0.7 + Math.random() * 0.6), c, 9, 0.5, f.to.y + 0.3);
-      }
     }
     const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);

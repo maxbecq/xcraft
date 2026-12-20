@@ -14,7 +14,7 @@ import { ZShell } from './zshell';
  * in it, the old building gives way to the new one; the egg sinks back into the ground, showing the Suprême, its traces
  * dying out. Behind the trial setting Z09_KEY ('A'), off by default.
  */
-export const Z09_KEY = 'xcraft.essai.z09';
+const Z09_KEY = 'xcraft.essai.z09';
 
 export function z09(): boolean {
   try {

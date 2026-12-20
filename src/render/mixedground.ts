@@ -7,7 +7,7 @@ import { picture } from './textures';
  * and the cliffs' rock. Loaded once.
  */
 let pics: Record<'pave' | 'rubble' | 'gravel' | 'moss' | 'ramp' | 'cliff', Texture> | undefined;
-export function violetPictures(): NonNullable<typeof pics> {
+function violetPictures(): NonNullable<typeof pics> {
   return (pics ??= {
     pave: picture('violet-pavage', true),
     rubble: picture('violet-rocaille', true),

@@ -3,7 +3,7 @@
 The user's pins on the board of 07/12 (night): "Petit décroché de la cape à traiter", "Le décroché de la cape est
 toujours là", "Les pics en triangle de la cape sont resté", "Il reste un bout bleu ici", "Il reste ce triangle".
 - The blue bit and one triangle behind his left calf: skin vertices there carry the cloth's blue in their vertex colour,
-  so rigCape (cape.ts), which picks the cape by vertex colour, hands them to the cape bones and every step pulls a
+  so rigCape (cape.ts, removed 19/12 as unused), which picked the cape by vertex colour, handed them to the cape bones and every step pulled a
   spike of skin out behind the calf, its tip blue. Each vertex whose every face is painted skin takes its texel's colour.
 - The other triangle: one vertex of his calf standing 4 cm off it. The notches and teeth: the cloth's edge folding out
   in a point. Each is laid back towards its neighbours (a few rounds of averaging, within a small ball, fading out).
