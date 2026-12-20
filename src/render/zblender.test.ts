@@ -18,10 +18,10 @@ function gltf(name: string): Gltf {
 }
 
 // The Z buildings rebuilt by hand in Blender (tools/blender/z_<type>.py game=, 19-20/12): each one draw for its baked
-// body and one per glow, a bounded triangle count (the Meshy and Rodin models they replace held about 3000), and the
-// building within its footprint.
+// body and one per glow, at most 9 000 triangles (the user, 20/12: SC2's buildings hold 4 000 on average, 9 600 the
+// largest; tools/blender/z_cut.sh), and the building within its footprint.
 it('the Z Blender buildings stay cheap and within their footprint', () => {
-  for (const [name, cap] of [['centresocles', 14000], ['armement', 20000], ['optimisation', 26000], ['centrek', 36000], ['vacarme', 15000]] as const) {
+  for (const [name, cap] of [['centresocles', 9000], ['armement', 9000], ['optimisation', 9000], ['centrek', 9000], ['vacarme', 9000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;

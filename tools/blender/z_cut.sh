@@ -1,0 +1,14 @@
+# A Z building's game model brought down to a triangle budget (the user, 20/12: 4 000 to 9 000, as SC2's), its lost
+# relief baked back as a normal map, as the gods' (tools/meshy/decimate.mjs, bakenormal.py, addnormal.mjs).
+# Usage: bash tools/blender/z_cut.sh <type> <triangles> <dir of z_<type>.py game= exports> <work dir>
+set -e
+t=$1; n=$2; J=$3; W=$4/$t
+mkdir -p $W
+node tools/meshy/decimate.mjs $J/$t-meshy.glb $W/low.glb $n
+node tools/meshy/plainglb.mjs $W/low.glb $W/low-plain.glb
+while pgrep -f "MacOS/Blender -b" >/dev/null; do sleep 20; done  # one Blender at a time
+/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/meshy/bakenormal.py -- $J/$t-meshy.glb $W/low-plain.glb $W/normale.png 1024 > $W/bake.log 2>&1
+node tools/meshy/addnormal.mjs $W/low.glb $W/normale.png $W/mid.glb
+cp $W/mid.glb public/models/$t-meshy.glb
+SIZE=1024 bash tools/meshy/compress.sh public/models/$t-meshy.glb
+node tools/blender/z_cut.mjs public/models/$t-meshy.glb public/models/$t-meshy.glb
