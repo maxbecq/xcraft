@@ -3,9 +3,10 @@
 radar, a curved rectangular grid dish on a single mast over a turntable ringed with cyan windows. After the user's
 notes on v7 (20/12): no waves, the dish lower and as wide, one fixing on its axis so the whole radar turns (its own
 node kit_radar, turning about the model's axis), and the turntable smaller, in riveted plates. On v8 (20/12): set
-straight on the hull, at the back's left, no bracket in the air, the back's centre free for the weapon.
+straight on the hull, at the back's left, no bracket in the air, the back's centre free for the weapon. On v10: the
+radar black as the Réparateur's arms, set back behind the exhausts on a short column (COLUMN).
 
-A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its flange at z 0 on the
+A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its column's foot at z 0 on the
 hull's plates, the dish facing
 front (-Y). Not wired into the game yet: the Z socles are being redone (z-3d-hd), it is placed on them afterwards.
 Usage: Blender -b --factory-startup -P tools/blender/z_kit_detection.py -- <texture dir> <out dir> [game=<dir>]
@@ -16,8 +17,9 @@ import os
 MODEL, BUDGET = "kitdetection", 200000  # cut down afterwards (tools/blender/z_cut.sh), as the other Z pieces
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
-IRON = riveted("fer_radar", HULL_IMG, (0.46, 0.37, 0.32), 2.5, metal=0.5, rough=0.7, wear=0.6)  # the 2D's dark brown rusted iron
-FRAME = riveted("cadre_radar", HULL_IMG, (0.44, 0.36, 0.31), 1.2, metal=0.5, rough=0.65, wear=0.7)
+# The radar in the arms' black worn metal (the user 20/12 on v10: « la même couleur noire que les bras »).
+IRON = riveted("acier_radar", STEEL_PLATES, (1.5, 1.45, 1.45), 3.0, metal=0.45, rough=0.55, wear=0.75)
+FRAME = IRON
 Z = Vector((0, 0, 1))
 
 SOCLE = riveted("socle_radar", HULL_IMG, (0.62, 0.52, 0.46), 1.6, metal=0.5, rough=0.6, wear=0.65)  # riveted rusty plates
@@ -109,6 +111,24 @@ for o in RADAR:
     o.select_set(True)
 bpy.context.view_layer.objects.active = RADAR[0]
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+for o in RADAR:
+    o.name = "radar_" + o.name  # the film and the game's cut find it by name
+
+# ---------------------------------------------------------------- a short column under it all, its foot on the hull
+# Set back on the Quadripode, behind its exhausts where the back slopes down (the user 20/12 on v10: « reculer encore
+# sur le corps, quitte à créer une petite colonne d'extension »): everything above stands COLUMN higher.
+COLUMN = 0.115
+for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+    o.location.z += COLUMN
+cyl(0.075, 0.016, at(0, 0, 0.008), SOCLE, 36, 0.004)  # its foot, bolted to the plates
+rivet_ring((0, 0, 0.016), Z, 0.062, 6, 0.006)
+cyl(0.042, COLUMN, at(0, 0, COLUMN / 2), SOCLE, 28, 0.005)
+for z in (0.04, 0.08):
+    ring(0.044, 0.005, at(0, 0, z), DARK, 28)
+bpy.ops.object.select_all(action="DESELECT")
+for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+    o.select_set(True)
+bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
 MOVING = {"kit_radar": RADAR}  # turns about the model's axis, the turntable's
 
 done()

@@ -77,6 +77,7 @@ PROXY = [box((0.62, 0.95, 0.34), at(0, 0, -0.17), plain("proxy_gris", (0.32, 0.3
 for o in PROXY:
     o.name = "proxy_socle"
 
+_arm = set(bpy.data.objects)
 # ---------------------------------------------------------------- arm 1: on the left edge, out over the flank
 # Laid on the side opposite the torches, the back's centre left free for the weapon (the user 20/12 on v5).
 b1 = V(-0.22, -0.08, 0.0)
@@ -92,7 +93,10 @@ for s in (-1, 1):  # its gripper's two hooked fingers, bearing on the shoulder
     f = PAD + V(s * 0.03, 0.0, 0.05)
     rod(j3, f, 0.011, GUN, 8)
     rod(f, f + V(0, -0.02, -0.04), 0.009, GUN, 8)
+for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the game's cut (its model unchanged)
+    o.name = "bras1_" + o.name
 
+_arm = set(bpy.data.objects)
 # ---------------------------------------------------------------- arm 2: from the top's right rear edge down the flank
 b2 = V(0.22, 0.3, 0.0)
 base(b2, Z)
@@ -108,7 +112,10 @@ joint(k4, Y, 0.042)
 t2 = V(0.41, 0.2, -0.3)
 torch(k4, t2)
 S = sparks(t2, 2)
+for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the game's cut (its model unchanged)
+    o.name = "bras2_" + o.name
 
+_arm = set(bpy.data.objects)
 # ---------------------------------------------------------------- arm 3: off the hull's front corner, down to the front hip
 b3 = V(0.38, -0.52, -0.2)
 base(b3, X)
@@ -122,6 +129,8 @@ joint(m3, X, 0.036)
 t3 = V(0.44, -0.46, -0.42)  # its tip on the front hip
 torch(m3, t3)
 S += sparks(t3, 3)
+for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the game's cut (its model unchanged)
+    o.name = "bras3_" + o.name
 
 MOVING = {"kit_etincelles": S}
 
