@@ -161,7 +161,8 @@ export function parseReplay(text: string): Replay | string {
 // 41: a player left with only unplugged modules is defeated (backlog 395, Adrien 20/12, Q26 B).
 //     A level paused in an unplugged module holds its line: none of it researched elsewhere till taken out (Q27 B).
 // 42: a research level only once the one below is had, none of its line already queued (the user 20/12, as in SC2).
-export const REPLAY_RULES = 42;
+// 43: modules pause as soon as their host dies; units rally to an unseen enemy's last known position.
+export const REPLAY_RULES = 43;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

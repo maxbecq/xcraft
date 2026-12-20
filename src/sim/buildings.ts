@@ -712,7 +712,7 @@ export function retype(this: World, e: Entity, type: string): void {
 /**
  * Sends a unit just out of `b` to its rally point. None: workers go mining, the others stay. On open ground: there.
  * On a thing: a field is mined by a worker, others go beside it; a friendly unit is followed; a friendly building,
- * gone beside; an enemy, attacked (by those that can hit it). A thing gone by then: its last known place.
+ * gone beside; a visible enemy, attacked (by those that can hit it). A thing gone or an enemy out of sight: its last known place.
  */
 export function rallyOn(this: World, u: Entity, b: Entity): void {
   const worker = (u.def as UnitDef).worker;
@@ -731,7 +731,7 @@ export function rallyOn(this: World, u: Entity, b: Entity): void {
   if (this.hostile(t.owner, u.owner)) {
     // Not an unarmed unit's reach (Prêtresse, équilibreur 05/12): it walks to the rally point.
     const w = this.fightsWith(u);
-    if (w && reaches(w, t.def.kind === 'unit' && flies(t))) return this.setOrder(u, { kind: 'attack', target: t.id, auto: false, lx: u.x, ly: u.y });
+    if (w && this.sees(u.owner, t) && reaches(w, t.def.kind === 'unit' && flies(t))) return this.setOrder(u, { kind: 'attack', target: t.id, auto: false, lx: u.x, ly: u.y });
     return this.setOrder(u, there);
   }
   if (t.def.kind === 'unit') return this.setOrder(u, { kind: 'follow', target: t.id, lx: t.x, ly: t.y });

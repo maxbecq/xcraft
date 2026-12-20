@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS, MODULES, raises, type UnitDef } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
-import type { Entity, World } from './world';
+import type { Command, Entity, World } from './world';
 
 // The Psycho-assembleur's extensions as modules (the user, 12/12): buildings of their own beside it.
 const setup = () => {
@@ -186,6 +186,68 @@ describe("the Psycho-assembleur's modules", () => {
     step(w2, w2.trainTime(b2, 'droneprotecteur') + 2);
     expect([...w2.entities.values()].filter((e) => e.type === 'droneprotecteur').length).toBe(2);
   });
+
+  it('fills both lines at the supply cap and keeps the third unit waiting', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'assembleur');
+    step(w, b.trainLeft);
+    const type = 'discobole';
+    const { used, max } = w.supply(0);
+    const workers = max - used - 2 * w.supplyOf(0, type);
+    for (let i = 0; i < workers; i++) w.spawn('moissonneur', 0, (12 + i) * FP, 30 * FP);
+    const rally = { x: 26 * FP, y: 24 * FP };
+    const train: Command = { player: 0, kind: 'train', ids: [b.id], type };
+    w.step([{ player: 0, kind: 'rally', ids: [b.id], ...rally }, ...Array.from({ length: 5 }, () => train)]);
+    expect(b.queue).toEqual(Array(5).fill(type));
+    expect(b.trainLeft2).toBe(b.trainLeft);
+    expect(w.supply(0)).toEqual({ used: max, max });
+
+    const p = w.players[0];
+    const paid = [p.minerals, p.energy];
+    w.step([train]);
+    expect(b.queue).toHaveLength(5);
+    expect(w.events).toContainEqual(expect.objectContaining({ text: "File d'attente pleine." }));
+    expect([p.minerals, p.energy]).toEqual(paid);
+
+    const delivered = () => [...w.entities.values()].filter((e) => e.owner === 0 && e.type === type);
+    step(w, b.trainLeft - 1);
+    expect(delivered()).toHaveLength(0);
+    expect(w.supply(0)).toEqual({ used: max, max });
+    w.step([]);
+    expect(delivered()).toHaveLength(2);
+    for (const u of delivered()) expect(u.order).toMatchObject({ kind: 'move', ...rally });
+    expect(w.supply(0)).toEqual({ used: max, max });
+    expect([b.queue, b.stalled, b.trainLeft2]).toEqual([[type, type, type], true, 0]);
+    const left = b.trainLeft;
+    step(w, 10);
+    expect([b.queue.length, b.trainLeft]).toEqual([3, left]);
+    expect(w.supply(0)).toEqual({ used: max, max });
+  });
+
+  it('rallies both Discoboles to the last seen position of an enemy Serf in the fog', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'assembleur');
+    step(w, b.trainLeft);
+    const foe = w.spawn('serf', 1, b.x + 3 * FP, b.y);
+    step(w, 4); // refresh vision
+    expect(w.sees(0, foe)).toBe(true);
+    const train: Command = { player: 0, kind: 'train', ids: [b.id], type: 'discobole' };
+    w.step([{ player: 0, kind: 'rally', ids: [b.id], x: foe.x, y: foe.y, target: foe.id }, train, train]);
+    expect(b.rallyTarget).toBe(foe.id);
+    expect(b.trainLeft2).toBe(b.trainLeft);
+    w.step([{ player: 1, kind: 'move', ids: [foe.id], x: b.x + 20 * FP, y: b.y }]);
+    const delivered = () => [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'discobole');
+    step(w, b.trainLeft - 1);
+    expect(delivered()).toHaveLength(0);
+    expect(w.sees(0, foe)).toBe(false);
+    expect(b.rally).not.toBeNull();
+    const lastSeen = { ...b.rally! };
+    expect(lastSeen).not.toEqual({ x: foe.x, y: foe.y });
+    w.step([]);
+    expect(delivered()).toHaveLength(2);
+    for (const u of delivered()) expect(u.order).toMatchObject({ kind: 'move', ...lastSeen });
+  });
+
   it('a module fallen the tick a unit that needs it would come out: none comes, paid back (Codex 13/12)', () => {
     const { w, b } = setup();
     research(w, b.id, 'balise');
@@ -273,6 +335,43 @@ describe("the Psycho-assembleur's modules", () => {
     expect(w.entities.has(b.id)).toBe(false);
     expect(mod(w, 'modbalise')).toBeUndefined();
     expect(w.deaths.map((d) => d.type)).toEqual(expect.arrayContaining(['nanoassembleur', 'modbalise']));
+  });
+
+  it('pauses the Totem on the last tick of research when an orbital strike destroys its host', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, b.trainLeft);
+    const totem = mod(w, 'modtotem')!;
+    research(w, totem.id, 'assembleuratk1');
+    step(w, totem.trainLeft - 1);
+    expect(totem.trainLeft).toBe(1);
+
+    const p = w.players[0];
+    const paid = [p.minerals, p.energy];
+    b.hp = 1;
+    b.shield = 0;
+    w.strikes.push({ owner: 1, x: b.x, y: b.y, left: 1 });
+    w.step([]);
+    expect(w.deaths).toContainEqual(expect.objectContaining({ id: b.id, hitBy: 1 }));
+    expect(w.entities.has(totem.id)).toBe(true);
+    expect(w.unplugged(totem)).toBe(true);
+    step(w, 10);
+    expect(w.level(0, 'assembleuratk')).toBe(0);
+    expect([totem.queue, totem.trainLeft]).toEqual([['assembleuratk1'], 1]);
+    expect([p.minerals, p.energy]).toEqual(paid);
+
+    w.spawn('portail', 0, 30 * FP, 12 * FP);
+    const obelisk = mod(w, 'obelisque')!;
+    w.step([{ player: 0, kind: 'build', ids: [obelisk.id], type: b.type, tx: b.tx, ty: b.ty }]);
+    const again = mod(w, 'nanoassembleur')!;
+    expect(again.buildLeft).toBeGreaterThan(0);
+    step(w, again.buildLeft);
+    expect(totem.host).toBe(again.id);
+    expect(w.unplugged(totem)).toBe(false);
+    expect([w.level(0, 'assembleuratk'), totem.trainLeft]).toEqual([0, 1]);
+    w.step([]);
+    expect(w.level(0, 'assembleuratk')).toBe(1);
+    expect(totem.queue).toEqual([]);
   });
 
   it("the Psycho-assembleur fallen: the Totem's queue paused, nothing added, a cancel paid back in full, going on once raised again in its place (backlog 385, Adrien 19/12, Q21)", () => {

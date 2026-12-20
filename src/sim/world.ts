@@ -640,7 +640,7 @@ export class World {
   /** A module whose building fell, not yet hooked onto one rebuilt in its place: it does nothing, its research queue
    * paused (backlog 385, Adrien 19/12: kept, cancelled for all it cost, none added). */
   unplugged(e: Entity): boolean {
-    return !!(e.def as BuildingDef).moduleOf && e.buildLeft === 0 && !this.entities.has(e.host);
+    return !!(e.def as BuildingDef).moduleOf && e.buildLeft === 0 && (this.entities.get(e.host)?.hp ?? 0) <= 0;
   }
 
   block(e: Entity, delta: number): void {
