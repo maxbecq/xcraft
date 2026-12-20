@@ -98,6 +98,7 @@ describe('Humains (équilibreur 05/12, suite)', () => {
 
   it('rush: the Caserne volante lands near the enemy base, a Fortin raised by it, and home at minute 12', () => {
     const { w, ai } = arena(['humains', 'humains']);
+    (ai as unknown as { rushes: boolean }).rushes = true;
     const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
     const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
     while (w.tick < ticks(6 * 60)) w.tick++;
@@ -110,9 +111,9 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     for (let i = 0; i < 3; i++) Object.assign(w.spawn('serf', 0, home.x + (i - 1) * FP, home.y + 3 * FP), { order: { kind: 'gather', target: 0 } });
     const cmds = orders(w, ai, 100);
     expect(cmds.some((c) => c.kind === 'ability' && c.name === 'envol' && c.ids.includes(cas.id))).toBe(true);
-    // Landed by the enemy: 25 tiles short of its base, give or take the ground.
+    // Landed by the enemy: 25 tiles short of its base and aside (hidden, Adrien 19/12), give or take the ground.
     expect(cas.type).toBe('casernevolante');
-    expect(Math.hypot(cas.x - foe.x, cas.y - foe.y) / FP).toBeLessThan(32);
+    expect(Math.hypot(cas.x - foe.x, cas.y - foe.y) / FP).toBeLessThan(38);
     expect(cmds.some((c) => c.kind === 'build' && c.type === 'fortin' && Math.hypot((c.tx + 1) * FP - cas.x, (c.ty + 1) * FP - cas.y) <= 9 * FP)).toBe(true);
     // Minute 12: home again.
     while (w.tick < ticks(12 * 60)) w.tick++;
@@ -185,6 +186,70 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     expect(next(aux)).toBe('auxiliaire');
     aux.push(at('auxiliaire', 0, 0, 3));
     expect(next(aux)).toBe('phalangiste');
+  });
+
+  // Adrien 19/12 (point 384, Q2): the rush in Difficile only, not every game, the Caserne volante hidden, and a group
+  // made there striking where the enemy army is not.
+  it('the rush is drawn with the game: some seeds play it, others do not, and without it no early Caserne volante', () => {
+    const w = createMatch(['humains', 'humains']);
+    const drawn = Array.from({ length: 16 }, (_, seed) => (new AI(w, 0, undefined, 'hard', { seed }) as unknown as { rushes: boolean }).rushes);
+    expect(drawn.some((r) => r)).toBe(true);
+    expect(drawn.some((r) => !r)).toBe(true);
+    // Hard, minute 6, two Casernes standing and the means: the morph is asked only by a seed that rushes.
+    const morph = (rushes: boolean) => {
+      const { w: m, ai } = arena(['humains', 'humains']);
+      const priv = ai as unknown as { rushes: boolean; hard: boolean };
+      [priv.rushes, priv.hard] = [rushes, true];
+      const home = [...m.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+      for (const dx of [-7, 7]) Object.assign(m.spawn('caserne', 0, home.x + dx * FP, home.y + 7 * FP), { buildLeft: 0 });
+      m.tick = ticks(6 * 60);
+      m.players[0].minerals = m.players[0].energy = 3000;
+      return orders(m, ai, 3).some((c) => c.kind === 'train' && c.type === 'casernevolante');
+    };
+    expect(morph(false)).toBe(false);
+    expect(morph(true)).toBe(true);
+  });
+
+  it('the rush\'s Caserne volante lands off the enemy\'s road to us, not on the straight way', () => {
+    const { w, ai } = arena(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
+    const spot = (ai as unknown as { hidden(h: Entity, e: Entity, size: number): [number, number] | undefined }).hidden(home, foe, 3)!;
+    expect(spot).toBeDefined();
+    const g = w.grid;
+    const [ax, ay] = g.nearestOpen(Math.floor(foe.x / FP), Math.floor(foe.y / FP), -1);
+    const [bx, by] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1);
+    const road = g.findPath(ax, ay, bx, by);
+    expect(road.length).toBeGreaterThan(10);
+    const off = Math.min(...road.map((t) => Math.hypot((t % g.width) - (spot[0] + 1), Math.floor(t / g.width) - (spot[1] + 1))));
+    expect(off).toBeGreaterThanOrEqual(8);
+    // Still near the enemy base, its units a short walk from it.
+    expect(Math.hypot((spot[0] + 1.5) * FP - foe.x, (spot[1] + 1.5) * FP - foe.y) / FP).toBeLessThan(38);
+  });
+
+  it('the strike group goes for an enemy building away from the enemy army, not the waves\' target', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    const priv = ai as unknown as { strike: Set<number>; flyer: unknown; enemyTarget(h: Entity): Entity | undefined };
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
+    // The enemy army by its headquarters, a Mine of theirs far from it.
+    for (let i = 0; i < 6; i++) Object.assign(w.spawn('legionnaire', 1, foe.x + (i - 3) * FP, foe.y + 2 * FP), {});
+    const far = w.spawn('mine', 1, foe.x + Math.sign(w.map.width * FP / 2 - foe.x) * 20 * FP, foe.y + Math.sign(w.map.height * FP / 2 - foe.y) * 4 * FP);
+    far.buildLeft = 0;
+    const other = w.spawn('grenier', 1, foe.x + Math.sign(w.map.width * FP / 2 - foe.x) * 4 * FP, foe.y + Math.sign(w.map.height * FP / 2 - foe.y) * 18 * FP);
+    other.buildLeft = 0;
+    w.tick = ticks(7 * 60);
+    // Six of ours in the strike group, by a Caserne volante out on its rush.
+    const ours = Array.from({ length: 6 }, (_, i) => at('legionnaire', 0, i - 3, 0));
+    priv.strike = new Set(ours.map((u) => u.id));
+    priv.flyer = { id: -1, home: [0, 0], rush: [0, 0] };
+    const sent = orders(w, ai, 1).filter((c) => c.kind === 'attack' && ours.some((u) => c.ids.includes(u.id))) as Extract<Command, { kind: 'attack' }>[];
+    expect(sent.length).toBeGreaterThan(0);
+    const target = sent[0];
+    const main = priv.enemyTarget(home);
+    expect(main && Math.hypot(target.x - main.x, target.y - main.y) < FP).toBe(false);
+    // Away from their army (around their headquarters).
+    expect(Math.hypot(target.x - foe.x, target.y - foe.y) / FP).toBeGreaterThan(10);
   });
 });
 

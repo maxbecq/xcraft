@@ -192,6 +192,12 @@ const DROP_FROM = 25;
 const RUSH_FROM = 5;
 const RUSH_UNTIL = 12;
 const RUSH_SHORT = 25;
+/** The rush's Caserne volante lands this many tiles aside of the line between the bases, and at least HIDE_FROM tiles
+ * off the enemy's road to us (Adrien 19/12: « cacher ces casernes volantes »); a group of STRIKE_SIZE units made
+ * there strikes where the enemy army is not. */
+const RUSH_ASIDE = [14, 10, 18];
+const HIDE_FROM = 8;
+const STRIKE_SIZE = 5;
 const RAISE_AFTER = 15;
 const GATE_AFTER = 3;
 const GATE_HOLD = 20;
@@ -287,8 +293,14 @@ export class AI {
   /** Transports carrying a hunters' pack (drop): its kind, its riders, since when, under way. */
   /** Humains: the Caserne volante the AI flies (flyBarracks), its place at home, out or not. */
   private flyer: { id: number; home: [number, number]; out?: [number, number]; leaving?: boolean; rush?: [number, number] | 'due'; gate?: [number, number]; seen?: number; shutUntil?: number; gateAt?: number; post?: [number, number] } | undefined;
-  /** The Caserne volante's rush is played once a game (flyBarracks). */
+  /** The Caserne volante's rush is played once a game (flyBarracks), and not every game: drawn with the game's seed
+   * (Adrien 19/12, « pas nécessairement systématique »). */
   private rushed = false;
+  private rushes: boolean;
+  /** The rush's strike group: units made at the hidden Caserne volante, sent together at a point away from the enemy
+   * army (flyBarracks), out of the waves; `at`, the building they go for once sent. */
+  private strike = new Set<number>();
+  private strikeAt: number | undefined;
   /** A builder that must cross the ramp the Caserne volante shuts (the tick it asked): the way opened for it. */
   private wayOut?: number;
   /** The Caserne volante stands on the top of the ramp (flyBarracks' pont-levis). */
@@ -418,6 +430,7 @@ export class AI {
     const enemies = world.players.filter((p) => world.hostile(p.id, player)).length;
     this.strategy = legacy ? { id: 'classique', name: 'Classique' } : pickStrategy(faction, seed, player, opts.strategy, { duel: enemies === 1, natural: near, uncertain: false, level });
     this.doctrine = opts.doctrine ?? (legacy ? LEGACY : (DOCTRINE_OF[faction] ?? DOCTRINE));
+    this.rushes = hash(seed, player, 'casernevolante') % 2 === 0;
     this.gods = this.strategy.gods ?? USUAL_GODS;
     this.researchList = [...new Set([...(this.strategy.research ?? []), ...(RESEARCH[faction] ?? [])])];
     this.armyList = armyOf(faction, this.strategy);
@@ -562,6 +575,7 @@ export class AI {
     this.morph(ctx);
     // Before the units: a Caserne volante about to take off trains none (flyBarracks.leaving).
     this.flyBarracks(ctx);
+    this.strikeOut(ctx);
     this.soldiers(ctx);
     this.machines(ctx);
     this.barge(ctx);
@@ -768,7 +782,17 @@ export class AI {
     if (this.danger || this.easy) this.hunting.clear();
     const hunters = this.danger || this.easy ? [] : mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !this.wave.has(e.id) && !!this.hunter(e, mine));
     const hunts = new Set(hunters.map((e) => e.id));
-    const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && e.type !== 'casernevol' && !CARRIERS.includes(e.type) && !hunts.has(e.id));
+    // The rush's strike group (flyBarracks) fights on its own; back to the army when the base is in danger.
+    if (this.danger) [this.strike, this.strikeAt] = [new Set(), undefined];
+    // The units out of the Caserne volante landed on its rush join the strike group before any wave takes them.
+    const fl = this.flyer;
+    const post = fl?.rush && fl.rush !== 'due' ? w.entities.get(fl.id) : undefined;
+    if (!this.danger && this.strikeAt === undefined && post?.type === 'casernevolante' && post.tx === fl!.rush![0] && post.ty === fl!.rush![1]) {
+      for (const e of mine) if (e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !flies(e) && !e.inside && !this.wave.has(e.id) && !hunts.has(e.id) && dist(e.x, e.y, post.x, post.y) < 8 * FP) this.strike.add(e.id);
+    }
+    const strikers = mine.filter((e) => this.strike.has(e.id));
+    this.strike = new Set(strikers.map((e) => e.id));
+    const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && e.type !== 'casernevol' && !CARRIERS.includes(e.type) && !hunts.has(e.id) && !this.strike.has(e.id));
     const buildings = mine.filter((e) => e.def.kind === 'building');
     // A building turned into another (Récepteur armé…) still counts as what it was.
     const count = (type: string) => buildings.filter((b) => b.type === type || (DEFS[type] as BuildingDef | undefined)?.morphs?.includes(b.type)).length + (type === 'orbe' ? mine.filter((e) => e.type === 'orbemob').length : 0) + (type === 'caserne' || type === 'casernevolante' ? mine.filter((e) => e.type === 'casernevol').length : 0) + builders.reduce((n, s) => n + [s.order, ...s.next].filter((o) => o?.kind === 'build' && o.type === type).length, 0);
@@ -801,7 +825,7 @@ export class AI {
     const free = supply.max - supply.used;
     const rally = this.rallyPoint(home);
     const out: Command[] = [];
-    return { w, f, p, mine, home, serfs, builders, gods, raiders, hunters, army, buildings, count, supply, minute, antiAir, enemyCloaks, free, rally, out, minerals, energy: p.energy - promisedEnergy };
+    return { w, f, p, mine, home, serfs, builders, gods, raiders, hunters, strikers, army, buildings, count, supply, minute, antiAir, enemyCloaks, free, rally, out, minerals, energy: p.energy - promisedEnergy };
   }
 
   /** Idle workers, abandoned construction sites, Z repairs. */
@@ -1476,7 +1500,7 @@ export class AI {
         if (m === 'podsup') return minute > 8 && have < 3;
         // Humans: one Caserne volante late, the Grand Conseil and the Grande Alchimisterie (its Cuves) mid-game.
         // Humains: one Caserne volante, early with two Casernes for its rush (flyBarracks), else late.
-        if (m === 'casernevolante') return have === 0 && (minute > 15 || (this.hard && minute >= RUSH_FROM && buildings.filter((o) => o.type === 'caserne' && o.buildLeft === 0).length >= 2));
+        if (m === 'casernevolante') return have === 0 && (minute > 15 || (this.hard && this.rushes && minute >= RUSH_FROM && buildings.filter((o) => o.type === 'caserne' && o.buildLeft === 0).length >= 2));
         if (m === 'grandconseil' || m === 'grandealchimisterie') return minute > 12 && have === 0;
         return d.energyRate ? minute > 6 && have === 0 : f.gods ? minute > 6 && have < 4 : minute > 9 && have < 2;
       });
@@ -1596,7 +1620,7 @@ export class AI {
       if (!c.rally) ctx.out.push({ player: this.player, kind: 'smart', ids: [c.id], x: rally.x, y: rally.y });
       if (saving || c.queue.length > (this.easy ? 0 : 1) || this.room(ctx) <= 0) continue;
       // The invisible raiders counted too (out of the army, their cap was never reached).
-      const type = this.nextUnit(Math.max(0, ctx.energy - unitReserve), [...army, ...ctx.raiders, ...ctx.hunters], ctx.minerals - held, c, this.room(ctx), Math.max(0, ctx.energy - reserve));
+      const type = this.nextUnit(Math.max(0, ctx.energy - unitReserve), [...army, ...ctx.raiders, ...ctx.hunters, ...ctx.strikers], ctx.minerals - held, c, this.room(ctx), Math.max(0, ctx.energy - reserve));
       const def = DEFS[type] as UnitDef;
       // Z: the minerals of the next step of its tech are kept once its energy is there (zKeep); its energy, kept from
       // the energy-hungry socles only, never holds back one that costs none.
@@ -1699,7 +1723,7 @@ export class AI {
     if (!b) {
       b = mine.find((e) => e.type === 'casernevolante' && e.buildLeft === 0);
       if (!b) return;
-      this.flyer = { id: b.id, home: [b.tx, b.ty], rush: minute < RUSH_UNTIL && !this.rushed ? 'due' : undefined };
+      this.flyer = { id: b.id, home: [b.tx, b.ty], rush: this.rushes && minute < RUSH_UNTIL && !this.rushed ? 'due' : undefined };
       this.rushed = true;
     }
     const fl = this.flyer!;
@@ -1716,7 +1740,7 @@ export class AI {
     };
     const hurtB = b.hp * 2 < b.maxHp;
     // Rush: its spot once, kept; over at RUSH_UNTIL, hurt or raided.
-    if (fl.rush === 'due') fl.rush = enemy ? short(RUSH_SHORT) : undefined;
+    if (fl.rush === 'due') fl.rush = enemy ? this.hidden(home, enemy, size) ?? short(RUSH_SHORT) : undefined;
     if (fl.rush && (minute >= RUSH_UNTIL || hurtB || this.danger)) fl.rush = undefined;
     // Forward: out once a wave of six stands near its target.
     if (!fl.rush && !fl.out && !this.scared && !this.danger && wave.length >= 6 && body && target && dist(body.x, body.y, target.x, target.y) < 25 * FP && !hurtB) {
@@ -1780,6 +1804,85 @@ export class AI {
     }
     const p = at(dest);
     if (!(b.order?.kind === 'cast' && b.order.x !== undefined && dist(b.order.x, b.order.y!, p.x, p.y) < FP)) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'atterrissage', x: p.x, y: p.y });
+  }
+
+  /**
+   * Rush (flyBarracks): where the Caserne volante hides, RUSH_SHORT tiles short of the enemy base and RUSH_ASIDE tiles
+   * aside of the line between the bases (the side drawn with the game's seed first), the spot farthest off the enemy's
+   * road to us, HIDE_FROM tiles off it at least if any is.
+   */
+  private hidden(home: Entity, enemy: Entity, size: number): [number, number] | undefined {
+    const g = this.world.grid;
+    const [ex, ey] = [Math.floor(enemy.x / FP), Math.floor(enemy.y / FP)];
+    const [hx, hy] = [Math.floor(home.x / FP), Math.floor(home.y / FP)];
+    const len = Math.max(1, Math.hypot(hx - ex, hy - ey));
+    const [ux, uy] = [(hx - ex) / len, (hy - ey) / len];
+    const [ox, oy] = [ex + ux * Math.min(RUSH_SHORT, len), ey + uy * Math.min(RUSH_SHORT, len)];
+    const [ax, ay] = g.nearestOpen(ex, ey, -1);
+    const [bx, by] = g.nearestOpen(hx, hy, -1);
+    const road = g.findPath(ax, ay, bx, by).map((t) => [t % g.width, Math.floor(t / g.width)]);
+    const off = (tx: number, ty: number) => road.reduce((m, [x, y]) => Math.min(m, Math.hypot(x - tx, y - ty)), Infinity);
+    const side = this.rushes && hash(this.player, this.world.map.width, 'aside') % 2 ? -1 : 1;
+    let best: [number, number] | undefined;
+    let far = -1;
+    for (const k of RUSH_ASIDE) {
+      for (const s of [side, -side]) {
+        const spot = this.landing(Math.trunc((ox - uy * s * k) * FP), Math.trunc((oy + ux * s * k) * FP), size);
+        if (!spot) continue;
+        const d = off(spot[0] + (size >> 1), spot[1] + (size >> 1));
+        if (d >= HIDE_FROM) return spot;
+        if (d > far) [best, far] = [spot, d];
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Rush (flyBarracks): the strike group, once STRIKE_SIZE strong, goes for the enemy building farthest from the enemy
+   * army (from its headquarters nearest us, with no army seen), never the waves' target (Adrien 19/12: « une attaque sur un point
+   * inattendu »); a target fallen, the next.
+   */
+  private strikeOut(ctx: Turn): void {
+    const { w, home, strikers } = ctx;
+    if (!strikers.length) return this.strike.clear();
+    let at = this.strikeAt !== undefined ? w.entities.get(this.strikeAt) : undefined;
+    if (at && (at.hp <= 0 || !w.hostile(at.owner, this.player))) at = undefined;
+    if (!at) {
+      // Not sent yet: waits for STRIKE_SIZE while the Caserne volante stays out; it gone home, three go, fewer join the army.
+      const out = !!this.flyer?.rush && this.flyer.rush !== 'due';
+      if (this.strikeAt === undefined && strikers.length < (out ? STRIKE_SIZE : 3)) {
+        if (!out) this.strike.clear();
+        return;
+      }
+      at = this.unexpected(home);
+      if (!at) return;
+      this.strikeAt = at.id;
+    }
+    // On their way (an attack-move there) or fighting on it: left to it.
+    const idle = strikers.filter((u) => !(u.order?.kind === 'attack' || (u.order?.kind === 'attackMove' && dist(u.order.x, u.order.y, at!.x, at!.y) <= 4 * FP)));
+    if (idle.length) ctx.out.push({ player: this.player, kind: 'attack', ids: idle.map((u) => u.id), x: at.x, y: at.y });
+  }
+
+  /** The strike group's target: an enemy building other than the waves', farthest from the enemy army seen (from its nearest headquarters, none seen), the undefended first. */
+  private unexpected(home: Entity): Entity | undefined {
+    const w = this.world;
+    const main = this.enemyTarget(home);
+    const foes = this.visibleFoes().filter((e) => e.def.kind === 'unit' && !!w.fightsWith(e) && !(e.def as UnitDef).worker);
+    // No army seen: it stands by its headquarters nearest us, where it is made.
+    let hq: Entity | undefined;
+    for (const e of w.entities.values()) if (w.hostile(e.owner, this.player) && kin(e, FACTIONS[w.players[e.owner].faction].hq) && (!hq || dist(e.x, e.y, home.x, home.y) < dist(hq.x, hq.y, home.x, home.y))) hq = e;
+    const from = this.body(foes) ?? hq ?? main;
+    if (!from) return undefined;
+    const armed = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && e.def.kind === 'building' && !!w.fightsWith(e));
+    let pick: Entity | undefined;
+    let best = -Infinity;
+    for (const b of w.entities.values()) {
+      if (b === main || b.def.kind !== 'building' || b.hp <= 0 || !w.hostile(b.owner, this.player)) continue;
+      const guarded = armed.some((a) => dist(a.x, a.y, b.x, b.y) < 8 * FP);
+      const score = dist(b.x, b.y, from.x, from.y) - (guarded ? 1000 * FP : 0);
+      if (score > best || (score === best && pick && b.id < pick.id)) [pick, best] = [b, score];
+    }
+    return pick;
   }
 
   /** Rush (flyBarracks): a Fortin by the Caserne volante landed near the enemy, by a worker from home, one at a time, its price kept back while it walks. */
@@ -2457,7 +2560,7 @@ export class AI {
     // Passengers of a Fortin or a Scarabée use their powers from inside too (notice).
     const aboard = mine.filter((e) => e.inside && e.def.kind === 'unit' && w.abilitiesFor(e).length && (w.entities.get(e.inside)?.def.kind === 'building' || w.entities.get(e.inside)?.type === 'scarabee'));
     // The invisible raiders too (an Assassin's Choc mental was never cast).
-    if (!this.easy) ctx.out.push(...this.tactics([...army, ...gods, ...gaia, ...aboard, ...ctx.raiders, ...ctx.hunters]));
+    if (!this.easy) ctx.out.push(...this.tactics([...army, ...gods, ...gaia, ...aboard, ...ctx.raiders, ...ctx.hunters, ...ctx.strikers]));
     // Isdaris Couloir temporel: one Espion stays at the rally point, the other goes with the wave; the reinforcements
     // gathered round the first go through to the second (it was never cast: one Espion only, no rule for it).
     const spies = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir'));
