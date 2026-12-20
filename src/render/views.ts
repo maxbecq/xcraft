@@ -16,12 +16,13 @@ import type { Cocoon } from './cocoon';
 import type { Uplink } from './uplink';
 import type { ZShell } from './zshell';
 
-/** One of a Kit Réparateur's arms (render/units.ts kitStep): its node swinging about its base (`axis`) to the spots it
- * works at in turn (`stations`, radians) and lifting about z (`up` the sign that raises it), down on each spot to the angle
- * its tip touches the hull (`touch`), held there `holds` s; when it starts after the others; its tip, welding if a torch. */
+/** One of a Kit Réparateur's arms (render/units.ts kitStep): its joints from the base out, all bending to lead its tip
+ * (a torch's or the gripper's) to its spots in turn (a point on a part of the socle: `on`'s own frame), held there
+ * `holds` s; when it starts after the others; its tip at rest (in the kit `rest`'s frame); the socle's body; the kit's
+ * scale; whether it welds now and the way its sparks fly out (world). */
 export type KitArm = {
-  node: Object3D; axis: 'x' | 'y'; up: number; stations: number[]; touch: number[]; holds: number[]; start: number;
-  tip: Object3D; torch: boolean; angle: number; lift: number; welding: boolean;
+  joints: Object3D[]; tip: Object3D; torch: boolean; start: number; spots: { on: Object3D; at: Vector3 }[]; holds: number[];
+  rest: Object3D; restTip: Vector3; body: Object3D; scale: number; welding: boolean; normal: Vector3;
 };
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */

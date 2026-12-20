@@ -97,6 +97,17 @@ def done():
         nodes.setdefault(owner.get(o, "kit"), []).append(o)
     out, total = [], 0
     pivots = {node: Vector(pivot) for node, pivot, _, _ in rig}
+    parents = {node: parent for node, _, parent, _ in rig}
+    empties = {}
+    for node in pivots:  # each jointed part an empty at its joint, under the part it hangs from (a chain of joints)
+        empties[node] = e = bpy.data.objects.new(node, None)
+        bpy.context.collection.objects.link(e)
+    for node, e in empties.items():
+        up = parents[node]
+        e.location = pivots[node] - (pivots[up] if up else Vector())
+        if up:
+            e.parent = empties[up]
+        out.append(e)
     for node, group in nodes.items():
         g = join(group, node)
         me = g.data  # one mesh, its duplicate vertices welded (cylinders' seams)
@@ -110,11 +121,7 @@ def done():
         if node in pivots:
             g.name = node + "_geo"
             me.transform(Matrix.Translation(-pivots[node]))
-            e = bpy.data.objects.new(node, None)
-            bpy.context.collection.objects.link(e)
-            e.location = pivots[node]
-            g.parent = e
-            out.append(e)
+            g.parent = empties[node]
         out.append(g)
     print("triangles total", total)
     export(out, os.path.join(GAME, f"{MODEL}.glb"))

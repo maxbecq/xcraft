@@ -1,0 +1,102 @@
+import { BoxGeometry, Color, InstancedMesh, MathUtils, Matrix4, MeshBasicMaterial, Quaternion, type Scene, Vector3 } from 'three';
+
+/** A grain of molten metal thrown from a weld. */
+type Grain = { at: Vector3; vel: Vector3; age: number; life: number; size: number; floor: number; heat: number; landed: boolean };
+
+const MAX = 700;
+const M = new Matrix4();
+const Q = new Quaternion();
+const S = new Vector3();
+const D = new Vector3();
+const C = new Color();
+const UP = new Vector3(0, 1, 0);
+const AXIS = new Vector3(0, 0, 1);
+/** Its colour as it cools (1 hot, 0 cold): white-yellow, yellow, orange, dark red, then the dark grey of slag. */
+const COOLING: [number, Color][] = [
+  [1, new Color(1.6, 1.45, 1.1)],
+  [0.75, new Color(1.3, 0.85, 0.3)],
+  [0.5, new Color(1, 0.42, 0.08)],
+  [0.25, new Color(0.45, 0.08, 0.02)],
+  [0, new Color(0.07, 0.06, 0.055)],
+];
+
+function cooled(heat: number, out: Color): Color {
+  for (let i = 1; i < COOLING.length; i++) {
+    const [h, c] = COOLING[i];
+    if (heat >= h) return out.copy(c).lerp(COOLING[i - 1][1], (heat - h) / (COOLING[i - 1][0] - h));
+  }
+  return out.copy(COOLING[COOLING.length - 1][1]);
+}
+
+/**
+ * A Kit Réparateur's welding sparks (backlog 358, the user 20/12: « Améliorer le réalisme des étincelles »): grains of
+ * molten metal, no glow, no halo. Thrown out of the weld in a fan about the surface's normal, fast, each drawn stretched
+ * along its flight as the eye sees a hot grain go; under their weight they arc down, bounce and skid on the ground, and
+ * cool as they go, white-yellow to orange to dark red, the ones that land lying there a moment as dark slag.
+ */
+export class KitSparks {
+  private readonly live: Grain[] = [];
+  readonly mesh: InstancedMesh;
+
+  constructor(scene: Scene) {
+    this.mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ toneMapped: false }), MAX);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noPick = true;
+    this.mesh.setColorAt(0, C.set(0xffffff));
+    scene.add(this.mesh);
+  }
+
+  /** Grains from a weld at `p` this frame, flying out about `normal`, falling to `floor`; `density` the graphics' share. */
+  weld(p: Vector3, normal: Vector3, floor: number, dt: number, density: number): void {
+    const rate = dt * 160 * density;
+    const n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
+    for (let i = 0; i < n && this.live.length < MAX; i++) {
+      // most low and wide along the surface, a few straight out; fast, as spatter is
+      const d = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      d.addScaledVector(normal, 0.55 + Math.random() * 0.6).normalize();
+      const fast = Math.random() < 0.25;
+      this.live.push({
+        at: p.clone().addScaledVector(normal, 0.004), vel: d.multiplyScalar(fast ? 2.2 + Math.random() * 1.6 : 0.7 + Math.random() * 1.3),
+        age: 0, life: 0.5 + Math.random() * 0.7, size: 0.0035 + Math.random() * 0.004, floor, heat: 0.85 + Math.random() * 0.15, landed: false,
+      });
+    }
+  }
+
+  step(dt: number): void {
+    let n = 0;
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const g = this.live[i];
+      g.age += dt;
+      if (g.age >= g.life) {
+        this.live.splice(i, 1);
+        continue;
+      }
+      if (!g.landed) {
+        g.vel.y -= 9 * dt;
+        g.vel.multiplyScalar(1 - 0.6 * dt);
+        g.at.addScaledVector(g.vel, dt);
+        g.heat -= dt * 1.1;
+        if (g.at.y <= g.floor) { // a bounce, low, then it skids to a stop
+          g.at.y = g.floor;
+          g.vel.y = -g.vel.y * 0.3;
+          g.vel.x *= 0.5;
+          g.vel.z *= 0.5;
+          if (g.vel.lengthSq() < 0.04) g.landed = true;
+        }
+      } else g.heat -= dt * 1.8;
+      g.heat = Math.max(0, g.heat);
+      const speed = g.landed ? 0 : g.vel.length();
+      // stretched along its flight: as long as it goes in 1/60 s, at least round
+      const long = Math.max(g.size, speed / 60);
+      const fade = 1 - MathUtils.smoothstep(g.age / g.life, 0.8, 1);
+      Q.setFromUnitVectors(AXIS, speed > 1e-4 ? D.copy(g.vel).divideScalar(speed) : UP);
+      S.set(g.size * fade, g.size * fade, long * fade + 1e-5);
+      this.mesh.setMatrixAt(n, M.compose(g.at, Q, S));
+      this.mesh.setColorAt(n++, cooled(g.heat, C));
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}

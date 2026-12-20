@@ -228,52 +228,64 @@ WEAPON_MODELS.push(...KIT_MODELS);
 /** The radar's turn, rad/s: once every 3 s, as on the board's film. */
 const RADAR_SPIN = (2 * Math.PI) / 3;
 /** A Réparateur's arm at work (the user 20/12: « pointer sur un endroit de la carlingue, puis souder, puis se déplacer à
- * un autre endroit… puis revenir au premier en boucle »; then: « Il faut qu'ils se lèvent, et s'abaissent vraiment jusqu'à
- * toucher la carlingue. Puis 1/2 seconde ou 1 seconde selon la pose, puis ils bougent. »): at each spot in turn it comes
- * down onto the hull in KIT_DOWN s, holds there (its spot's hold, welding), rises KIT_LIFT above the touch in KIT_UP s,
- * swings to the next spot in KIT_TRAVEL s, up. */
+ * un autre endroit… puis revenir au premier en boucle »; « Il faut qu'ils se lèvent, et s'abaissent vraiment jusqu'à
+ * toucher la carlingue. Puis 1/2 seconde ou 1 seconde selon la pose, puis ils bougent. »; then « le bras pourrait faire
+ * jouer toutes ses articulations pour s'étendre et toucher l'une des pattes. Le bras avec la pince ne touche rien du tout
+ * de la carlingue »): its tip led by every joint (kitReach) from spot to spot, each a point of the hull or of a leg:
+ * up off the last in KIT_UP s, over to above the next in KIT_TRAVEL s, down onto it in KIT_DOWN s, held there (welding). */
 const KIT_DOWN = 0.35;
-const KIT_UP = 0.3;
-const KIT_TRAVEL = 0.5;
-const KIT_LIFT = MathUtils.degToRad(40);
-/** Its three arms, by node (kitreparateur.glb): the axis each swings about at its base, the sign that lifts it about z,
- * the angles of its three spots (degrees, the first its rest) and the holds there (s), when it starts after the hurt (s),
- * the tip from its base (the farthest point of its torch or gripper) and whether it is a torch. */
-const KIT_ARMS: { node: string; axis: 'x' | 'y'; up: number; stations: number[]; holds: number[]; start: number; tip: [number, number, number]; torch: boolean }[] = [
-  { node: 'bras1', axis: 'y', up: -1, stations: [0, 13, -13], holds: [1, 0.5, 1], start: 0.3, tip: [-0.25, -0.069, 0.092], torch: false },
-  { node: 'bras2', axis: 'y', up: 1, stations: [0, -14, 12], holds: [0.5, 1, 1], start: 0, tip: [0.19, -0.3, 0.1], torch: true },
-  { node: 'bras3', axis: 'x', up: 1, stations: [0, 15, -12], holds: [1, 0.5, 0.5], start: 0.6, tip: [0.06, -0.22, -0.06], torch: true },
+const KIT_UP = 0.35;
+const KIT_TRAVEL = 0.6;
+/** How far above a spot its tip comes over (kit units, as modelled). */
+const KIT_HOVER = 0.2;
+/** Its three arms (kitreparateur.glb): their joints' nodes from the base out, the tip from the last (the gripper's fingers
+ * or the torch's nozzle) and whether it is a torch, when it starts after the hurt (s), its spots and the holds there (s).
+ * A spot is a point of the kit (as modelled, glTF axes) whose nearest point of the hull it goes to, or a leg: the leg's
+ * point nearest the arm's own tip. */
+const KIT_ARMS: { chain: string[]; tip: [number, number, number]; torch: boolean; start: number; spots: ([number, number, number] | 'leg')[]; holds: number[] }[] = [
+  { chain: ['bras1', 'bras1b', 'bras1c'], tip: [0.01, -0.145, 0.06], torch: false, start: 0.3, spots: [[-0.44, -0.075, 0.16], [-0.36, -0.05, 0.36], [-0.4, -0.05, -0.05]], holds: [1, 0.5, 1] },
+  { chain: ['bras2', 'bras2b', 'bras2c', 'bras2d'], tip: [-0.05, -0.2, 0.1], torch: true, start: 0, spots: [[0.41, -0.3, -0.2], 'leg', [0.36, -0.1, 0.1]], holds: [0.5, 1, 1] },
+  { chain: ['bras3', 'bras3b', 'bras3c'], tip: [-0.06, -0.08, -0.2], torch: true, start: 0.6, spots: [[0.44, -0.42, 0.46], [0.42, -0.3, 0.3], [0.3, -0.35, 0.6]], holds: [1, 0.5, 0.5] },
 ];
-/** Where each arm's tip touches the hull at each spot (its lift, radians), by socle shape (bodyShape's key): found once. */
-const KIT_TOUCH = new Map<string, number[][]>();
+const KV = new Vector3();
+const KW = new Vector3();
+const KQ = new Quaternion();
+const KP = new Quaternion();
 
-/** The lift, from KIT_LIFT above the rest down, at which an arm's tip, swung to `swing`, first meets the hull (`parts`):
- * the tip's path stepped 2° at a time, a ray along each step; none met, the rest pose. */
-function kitTouch(a: KitArm, swing: number, parts: Object3D[]): number {
-  const at = (lift: number): Vector3 => {
-    a.node.rotation[a.axis] = swing;
-    a.node.rotation.z = a.up * lift;
-    a.node.updateMatrixWorld(true);
-    return a.tip.getWorldPosition(new Vector3());
-  };
-  const step = MathUtils.degToRad(2);
-  let lift = KIT_LIFT;
-  let p = at(lift);
-  const ray = new Raycaster();
-  ray.layers.enableAll();
-  for (; lift > -MathUtils.degToRad(50); lift -= step) {
-    const q = at(lift - step);
-    const d = q.clone().sub(p);
-    ray.set(p, d.clone().normalize());
-    ray.far = d.length();
-    if (ray.intersectObjects(parts, false).length) return lift;
-    p = q;
+/** Turns an arm's joints, base to tip, so its tip reaches `to` (world): a few passes of cyclic coordinate descent, each
+ * joint turned at most `most` rad a pass, from where they were. */
+function kitReach(a: KitArm, to: Vector3, most: number): void {
+  for (let pass = 0; pass < 6; pass++) {
+    for (let j = a.joints.length - 1; j >= 0; j--) {
+      const n = a.joints[j];
+      const at = n.getWorldPosition(new Vector3());
+      const from = KV.copy(a.tip.getWorldPosition(KW)).sub(at);
+      const want = to.clone().sub(at);
+      if (from.lengthSq() < 1e-10 || want.lengthSq() < 1e-10) continue;
+      KQ.setFromUnitVectors(from.normalize(), want.normalize());
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(KQ.w)));
+      if (angle > most) KQ.slerp(new Quaternion(), 1 - most / angle);
+      // world turn to the joint's own frame: parent⁻¹ · turn · parent
+      n.parent!.getWorldQuaternion(KP);
+      n.quaternion.premultiply(KP.clone().invert().multiply(KQ).multiply(KP));
+      n.updateMatrixWorld(true);
+    }
   }
-  return 0;
 }
 
-/** A socle's kits this frame: the radar always turning; the Réparateur's arms, only while the socle is hurt, coming
- * down on spot after spot of the hull and welding at each, back to rest once it is whole. */
+/** A spot's point in the world this frame (a leg's moves with it), and above it: out from the body and up, by `hover`. */
+function kitSpot(s: KitArm['spots'][number], body: Object3D, hover: number, over?: Vector3): Vector3 {
+  const p = s.on.localToWorld(s.at.clone());
+  if (over) {
+    const c = body.getWorldPosition(new Vector3());
+    const out = p.clone().sub(c).setY(0).normalize().multiplyScalar(0.6).add(new Vector3(0, 1, 0)).normalize();
+    over.copy(p).addScaledVector(out, hover);
+  }
+  return p;
+}
+
+/** A socle's kits this frame: the radar always turning; the Réparateur's arms, only while the socle is hurt, going down
+ * on spot after spot of its hull and legs and welding at each, back to rest once it is whole. */
 function kitStep(k: NonNullable<View['kits']>, hurt: boolean, dt: number): void {
   if (k.radar) k.radar.rotation.y += dt * RADAR_SPIN;
   if (!k.arms) return;
@@ -281,41 +293,38 @@ function kitStep(k: NonNullable<View['kits']>, hurt: boolean, dt: number): void 
   for (const a of k.arms) {
     let t = k.clock - a.start;
     a.welding = false;
-    if (hurt && t > 0) {
-      // the first lap starts from the rest, every other from the last spot's touch
-      let i = 0;
-      let from = 0;
-      let fromLift = 0;
-      for (let n = 0; ; n++) {
-        i = n % 3;
-        const go = KIT_UP + KIT_TRAVEL + KIT_DOWN + a.holds[i];
-        if (t < go) break;
-        t -= go;
-        from = a.stations[i];
-        fromLift = a.touch[i];
-      }
-      const up = Math.max(fromLift, a.touch[i]) + KIT_LIFT;
-      const ease = (u: number, d: number) => MathUtils.smoothstep(u, 0, d);
-      if (t < KIT_UP) {
-        a.angle = from;
-        a.lift = MathUtils.lerp(fromLift, up, ease(t, KIT_UP));
-      } else if ((t -= KIT_UP) < KIT_TRAVEL) {
-        a.angle = MathUtils.lerp(from, a.stations[i], ease(t, KIT_TRAVEL));
-        a.lift = up;
-      } else if ((t -= KIT_TRAVEL) < KIT_DOWN) {
-        a.angle = a.stations[i];
-        a.lift = MathUtils.lerp(up, a.touch[i], (t / KIT_DOWN) ** 2); // quickening onto the hull
-      } else {
-        a.angle = a.stations[i];
-        a.lift = a.touch[i];
-        a.welding = a.torch && t - KIT_DOWN > 0.05 && t - KIT_DOWN < a.holds[i] - 0.05;
-      }
-    } else {
-      a.angle *= Math.max(0, 1 - dt * 3);
-      a.lift *= Math.max(0, 1 - dt * 3);
+    if (!(hurt && t > 0)) {
+      for (const n of a.joints) n.quaternion.slerp(new Quaternion(), Math.min(1, dt * 4));
+      continue;
     }
-    a.node.rotation[a.axis] = a.angle;
-    a.node.rotation.z = a.up * a.lift;
+    const hover = KIT_HOVER * a.scale;
+    let i = 0;
+    let prev = -1; // the first lap from the rest
+    for (let n = 0; ; n++) {
+      i = n % a.spots.length;
+      const go = KIT_UP + KIT_TRAVEL + KIT_DOWN + a.holds[i];
+      if (t < go) break;
+      t -= go;
+      prev = i;
+    }
+    const aboveFrom = new Vector3();
+    const from = prev < 0 ? a.rest.localToWorld(a.restTip.clone()) : kitSpot(a.spots[prev], a.body, hover, aboveFrom);
+    if (prev < 0) aboveFrom.copy(from).add(new Vector3(0, hover, 0));
+    const above = new Vector3();
+    const spot = kitSpot(a.spots[i], a.body, hover, above);
+    const ease = (u: number) => MathUtils.smoothstep(u, 0, 1);
+    let to: Vector3;
+    if (t < KIT_UP) to = from.clone().lerp(aboveFrom, ease(t / KIT_UP));
+    else if ((t -= KIT_UP) < KIT_TRAVEL) {
+      const u = ease(t / KIT_TRAVEL);
+      to = aboveFrom.clone().lerp(above, u).add(new Vector3(0, Math.sin(u * Math.PI) * hover * 0.5, 0)); // an arc over
+    } else if ((t -= KIT_TRAVEL) < KIT_DOWN) to = above.clone().lerp(spot, (t / KIT_DOWN) ** 2); // quickening onto it
+    else {
+      to = spot;
+      a.welding = a.torch && t - KIT_DOWN > 0.05 && t - KIT_DOWN < a.holds[i] - 0.05;
+      a.normal.copy(above).sub(spot).normalize();
+    }
+    kitReach(a, to, dt * 9);
   }
 }
 
@@ -1343,7 +1352,7 @@ export class EntityRenderer {
     v.kits = undefined;
     const pose = KIT_POSES[e.type];
     if (!bits || !pose) return;
-    const { body, parts, shapeKey, measured } = this.bodyShape(v, e);
+    const { body, parts, measured } = this.bodyShape(v, e);
     const { box } = measured;
     const centre = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
@@ -1376,26 +1385,47 @@ export class EntityRenderer {
       else {
         k.arms = [];
         o.updateMatrixWorld(true);
-        const touches = KIT_TOUCH.get(shapeKey) ?? [];
-        for (const [j, a] of KIT_ARMS.entries()) {
-          const node = o.getObjectByName(a.node);
-          if (!node) continue;
-          if (p.without?.includes(a.node)) {
-            node.visible = false;
+        const legs: Mesh[] = [];
+        body.traverse((m) => {
+          if ((m as Mesh).isMesh && (/^z(leg|shin)_/.test(m.name) || /^z(leg|shin)_/.test(m.parent?.name ?? ''))) legs.push(m as Mesh);
+        });
+        for (const a of KIT_ARMS) {
+          const joints = a.chain.map((n) => o.getObjectByName(n)).filter((n): n is Object3D => !!n);
+          if (joints.length !== a.chain.length) continue;
+          if (p.without?.includes(a.chain[0])) {
+            joints[0].visible = false;
             continue;
           }
           const tip = new Object3D();
           tip.position.set(...a.tip);
-          node.add(tip);
-          const arm: KitArm = {
-            node, axis: a.axis, up: a.up, stations: a.stations.map((d) => MathUtils.degToRad(d)), touch: [], holds: a.holds,
-            start: a.start, tip, torch: a.torch, angle: 0, lift: 0, welding: false,
-          };
-          arm.touch = touches[j] ??= arm.stations.map((s) => kitTouch(arm, s, parts));
-          node.rotation.set(0, 0, 0);
-          k.arms.push(arm);
+          joints[joints.length - 1].add(tip);
+          tip.updateMatrixWorld(true);
+          const restTip = o.worldToLocal(tip.getWorldPosition(new Vector3()));
+          const spots = a.spots.map((s) => {
+            if (s === 'leg' && legs.length) { // the leg's point nearest the arm's tip
+              const near = tip.getWorldPosition(new Vector3());
+              let best = { on: legs[0] as Object3D, at: new Vector3(), d: Infinity };
+              for (const m of legs) {
+                for (let i = 0; i < m.geometry.getAttribute('position').count; i++) {
+                  const q = m.getVertexPosition(i, new Vector3());
+                  const d = m.localToWorld(q.clone()).distanceToSquared(near);
+                  if (d < best.d) best = { on: m, at: q, d };
+                }
+              }
+              return { on: best.on, at: best.at };
+            }
+            // the hull's point nearest the kit's (in the body's frame, as bodyShape measured it)
+            const want = new Vector3(...(s === 'leg' ? a.spots[0] as [number, number, number] : s)).applyMatrix4(o.matrix);
+            let at = want;
+            let d = Infinity;
+            for (const q of measured.points) {
+              const e = q.distanceToSquared(want);
+              if (e < d) [d, at] = [e, q];
+            }
+            return { on: body, at: at.clone() };
+          });
+          k.arms.push({ joints, tip, torch: a.torch, start: a.start, spots, holds: a.holds, rest: o, restTip, body, scale: o.scale.x, welding: false, normal: new Vector3(0, 1, 0) });
         }
-        KIT_TOUCH.set(shapeKey, touches);
       }
     }
     // The radar's see-through grid (z_kit_low.py): cut out sharp, not blended (no sorting against the hull behind it).
@@ -1412,9 +1442,9 @@ export class EntityRenderer {
   }
 
   /** Where a socle's Kit Réparateur torches weld this frame (world): its sparks fly from there (render/ambient.ts). */
-  kitWelds(id: number): Vector3[] {
+  kitWelds(id: number): { p: Vector3; n: Vector3 }[] {
     const arms = this.views.get(id)?.kits?.arms;
-    return arms ? arms.filter((a) => a.welding).map((a) => a.tip.getWorldPosition(new Vector3())) : [];
+    return arms ? arms.filter((a) => a.welding).map((a) => ({ p: a.tip.getWorldPosition(new Vector3()), n: a.normal })) : [];
   }
 
   /**

@@ -2,6 +2,7 @@ import { TEAM_COLORS } from './models';
 import { type Box3, BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
+import { KitSparks } from './kitsparks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
@@ -504,8 +505,8 @@ export class Effects {
   private readonly shafts: Shafts;
   private readonly deathBeams: DeathBeams;
   private readonly chips: Chips;
-  /** Hot grains (a weld's): unlit, bright under the bloom. */
-  private readonly hot: Chips;
+  /** A Kit Réparateur's welding sparks: grains of molten metal. */
+  private readonly weldSparks: KitSparks;
   private readonly nets: Nets;
   private readonly drops: Drops;
   /** The Isdaris' holograms (render/isfx.ts Holos): hex grids, geodesic shells, halos, reticles, phase bands. */
@@ -735,7 +736,7 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
     this.chips = new Chips(scene);
-    this.hot = new Chips(scene, new MeshBasicMaterial({ toneMapped: false }));
+    this.weldSparks = new KitSparks(scene);
     this.nets = new Nets(scene);
     this.charts = new Charts(scene);
     this.drops = new Drops(scene);
@@ -4568,21 +4569,10 @@ export class Effects {
     if (Math.random() < dt * 10) this.spawn(this.tex.glow, 0xdff4ff, p.clone(), new Vector3(), 0.06, 0.06, 0.02, 1, 0, true);
   }
 
-  /**
-   * A Kit Réparateur's torch welding its socle (backlog 358, the user 20/12: « des étincelles plus réalistes », grains
-   * not streaks nor balls of light): small incandescent grains, white-yellow, one in three cooling orange, thrown up
-   * and out from the tip in short sprays and falling back under their weight to `ground`, gone in half a second; a
-   * tiny blue-white flash at the tip now and then. Every frame it welds.
-   */
-  kitWeld(p: Vector3, ground: number, dt: number): void {
-    const rate = dt * 90 * this.density;
-    const n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
-    for (let i = 0; i < n; i++) {
-      const v = new Vector3(Math.random() - 0.5, 0.4 + Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(0.6 + Math.random() * 1.2);
-      const color = i % 3 === 0 ? 0xff7a18 : Math.random() < 0.5 ? 0xfff0c0 : 0xffd060;
-      this.hot.spawn(p, v, 0.25 + Math.random() * 0.3, 0.007 + Math.random() * 0.006, color, 5, 1, ground);
-    }
-    if (Math.random() < dt * 12) this.spawn(this.tex.glow, 0xdff4ff, p.clone(), new Vector3(), 0.05, 0.04, 0.02, 1, 0, true);
+  /** A Kit Réparateur's torch welding its socle at `p` (backlog 358): its sparks thrown out about `normal` (KitSparks),
+   * falling to `ground`. Every frame it welds. */
+  kitWeld(p: Vector3, normal: Vector3, ground: number, dt: number): void {
+    this.weldSparks.weld(p, normal, ground, dt, this.density);
   }
 
   /**
@@ -4852,7 +4842,7 @@ export class Effects {
     this.shafts.step(dt);
     this.deathBeams.step(dt);
     this.chips.step(dt);
-    this.hot.step(dt);
+    this.weldSparks.step(dt);
     this.nets.step(dt);
     this.charts.step(dt);
     this.pulses.step(dt);

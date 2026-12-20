@@ -72,7 +72,7 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
     }
     if (e.support & KIT.reparateur && e.hp > 0 && e.hp < e.maxHp && !e.inside && sees(e)) {
       // A Kit Réparateur at work on its hurt socle (backlog 358): hot grains from each torch as it welds, falling to the ground.
-      for (const p of units.kitWelds(e.id)) effects.kitWeld(p, heightAt(map, e.x / FP, e.y / FP), dt);
+      for (const w of units.kitWelds(e.id)) effects.kitWeld(w.p, w.n, heightAt(map, e.x / FP, e.y / FP), dt);
     }
     if (e.type === 'centresocles' && researching(e) && sees(e)) {
       // The Centre de socles' arm welding the socle while a research is under way (the user, 20/12): a welding spray from

@@ -81,6 +81,19 @@ PROXY = [box((0.62, 0.95, 0.34), at(0, 0, -0.17), plain("proxy_gris", (0.32, 0.3
 for o in PROXY:
     o.name = "proxy_socle"
 
+_seen = set(bpy.data.objects)
+SEGS = {}
+
+
+def mark(node):
+    """What was built since the last mark: the jointed part `node` of an arm (named after it for the game's cut)."""
+    global _seen
+    new = set(bpy.data.objects) - _seen
+    _seen = set(bpy.data.objects)
+    SEGS.setdefault(node, []).extend(new)
+
+
+mark("kit")
 _arm = set(bpy.data.objects)
 # ---------------------------------------------------------------- arm 1: on the left edge, out over the flank
 # Laid on the side opposite the torches, the back's centre left free for the weapon (the user 20/12 on v5).
@@ -89,14 +102,17 @@ base(b1, Z)
 j1, j2, j3 = V(-0.22, -0.08, 0.06), V(-0.31, -0.1, 0.17), V(-0.45, -0.12, 0.08)  # no higher than the exhausts
 joint(j1, Y)
 seg(j1, j2, -Y)
+mark("bras1")
 joint(j2, Y)
 seg(j2, j3, -Y, 0.05, 0.042)
+mark("bras1b")
 joint(j3, Y, 0.038)
 PAD = V(-0.44, -0.16, -0.075)  # where its gripper bears, on the left shoulder's top (its pad taken off, the user 20/12)
 for s in (-1, 1):  # its gripper's two hooked fingers, bearing on the shoulder
     f = PAD + V(s * 0.03, 0.0, 0.05)
     rod(j3, f, 0.011, GUN, 8)
     rod(f, f + V(0, -0.02, -0.04), 0.009, GUN, 8)
+mark("bras1c")
 for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the game's cut (its model unchanged)
     o.name = "bras1_" + o.name
 
@@ -107,14 +123,18 @@ base(b2, Z)
 k1, k2, k3 = V(0.22, 0.3, 0.07), V(0.29, 0.37, 0.26), V(0.45, 0.38, 0.2)  # up and back, out over the flank
 joint(k1, Y)
 seg(k1, k2, X)
+mark("bras2")
 joint(k2, Y)
 seg(k2, k3, -Y)
+mark("bras2b")
 joint(k3, Y)
 k4 = V(0.46, 0.3, -0.1)  # then down the flank by the rear leg
 seg(k3, k4, X)
+mark("bras2c")
 joint(k4, Y, 0.042)
 t2 = V(0.41, 0.2, -0.3)
 torch(k4, t2)
+mark("bras2d")
 S = sparks(t2, 2)
 for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the game's cut (its model unchanged)
     o.name = "bras2_" + o.name
@@ -126,19 +146,26 @@ base(b3, X)
 m1, m2 = V(0.42, -0.52, -0.2), V(0.5, -0.64, -0.18)
 joint(m1, X, 0.042)
 seg(m1, m2, -Y + X, 0.05, 0.042)
+mark("bras3")
 joint(m2, Z, 0.04)
 m3 = V(0.5, -0.66, -0.34)
 seg(m2, m3, -Y + X, 0.048, 0.04)
+mark("bras3b")
 joint(m3, X, 0.036)
 t3 = V(0.44, -0.46, -0.42)  # its tip on the front hip
 torch(m3, t3)
+mark("bras3c")
 S += sparks(t3, 3)
 for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the game's cut (its model unchanged)
     o.name = "bras3_" + o.name
 
 MOVING = {"kit_etincelles": S}
-if globals().get("LOW"):  # in the game each arm turns about its base (render/units.ts kitWeld): a node at it
-    RIG = [(f"bras{k}", b, None, [o for o in bpy.data.objects if o.name.startswith(f"bras{k}_")]) for k, b in ((1, b1), (2, b2), (3, b3))]
+if globals().get("LOW"):  # in the game each arm bends at every joint (render/units.ts kitReach): a node at each, in a chain
+    S_ = set(S)
+    RIG = [(n, p, up, [o for o in SEGS[n] if o not in S_]) for n, p, up in (
+        ("bras1", b1, None), ("bras1b", j2, "bras1"), ("bras1c", j3, "bras1b"),
+        ("bras2", b2, None), ("bras2b", k2, "bras2"), ("bras2c", k3, "bras2b"), ("bras2d", k4, "bras2c"),
+        ("bras3", b3, None), ("bras3b", m2, "bras3"), ("bras3c", m3, "bras3b"))]
 
 if GAME:  # the stand-in body never goes into the game
     for o in PROXY:

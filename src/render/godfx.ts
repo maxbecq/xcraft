@@ -353,11 +353,9 @@ const UP = new Vector3(0, 1, 0);
  */
 export class Chips {
   private readonly live: Chip[] = [];
-  private readonly mesh: InstancedMesh;
+  private readonly mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true }), MAX_CHIPS);
 
-  /** `material`: the grains' own (an unlit one for hot grains that glow), lit matter by default. */
-  constructor(ground: Scene, material: MeshStandardMaterial | MeshBasicMaterial = new MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true })) {
-    this.mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), material, MAX_CHIPS);
+  constructor(ground: Scene) {
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.userData.noPick = true;
