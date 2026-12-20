@@ -162,14 +162,18 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect(lab.trainLeft).toBeLessThan(left);
   });
 
-  it('a level waiting in a fallen Portail\'s Laboratoire neither blocks its line elsewhere nor brings it down', () => {
+  it('a level waiting in a fallen Portail\'s Laboratoire holds its line till taken out, and never brings it down (Adrien 20/12, Q27 B)', () => {
     const { w, b } = setup('portail');
     raise(w, b, 'laboratoire');
     const lab = mod(w, 'modlaboratoire')!;
     research(w, lab.id, 'portailatk1');
     b.hp = 0;
     step(w, 2);
-    expect(w.researchable(0, 'portailatk1')).toBe(true);
+    // Neither it nor the next level elsewhere while it waits; taken out, the line free again.
+    expect([w.researchable(0, 'portailatk1'), w.researchable(0, 'portailatk2')]).toEqual([false, false]);
+    w.step([{ player: 0, kind: 'cancel', ids: [lab.id], slot: 0 }]);
+    expect([lab.queue, w.researchable(0, 'portailatk1')]).toEqual([[], true]);
+    lab.queue.push('portailatk1');
     w.players[0].upgrades.portailatk = 2;
     w.finish(lab, 'portailatk1');
     expect(w.level(0, 'portailatk')).toBe(2);
@@ -182,9 +186,10 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     research(w, lab.id, 'portailatk1');
     b.hp = 0;
     step(w, 2);
-    // Its 1 waiting, then had elsewhere: the next level is 2, never 3.
+    // Its 1 waiting, then had (as by a level that ended before the fall): no level of the line elsewhere while it waits
+    // (Adrien 20/12, Q27 B), never 3.
     w.players[0].upgrades.portailatk = 1;
-    expect([w.researchable(0, 'portailatk2'), w.researchable(0, 'portailatk3')]).toEqual([true, false]);
+    expect([w.researchable(0, 'portailatk2'), w.researchable(0, 'portailatk3')]).toEqual([false, false]);
     // Boost génétique had elsewhere, then the waiting one ends: the Créature's life is not raised again.
     const c = w.spawn('creature', 0, b.x + 8 * FP, b.y);
     w.players[0].upgrades.boostgenetique = 1;

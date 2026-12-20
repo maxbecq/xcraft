@@ -321,34 +321,33 @@ describe("the Psycho-assembleur's modules", () => {
     step(w, left + 1);
     expect(w.level(0, 'assembleuratk')).toBe(1);
   });
-  it('a research paused in an unplugged Totem, had meanwhile in another: once it ends, all it cost paid back (backlog 385, Fable)', () => {
+  it('a research paused in an unplugged Totem holds its line: not researched elsewhere till taken out, paid back, started over (Adrien 20/12, Q27 B, backlog 395)', () => {
     const { w, b } = setup();
     research(w, b.id, 'totem');
     step(w, w.trainTime(b, 'totem') + 2);
     const totem = mod(w, 'modtotem')!;
     research(w, totem.id, 'manteau');
     step(w, 20);
-    const [tx, ty] = [b.tx, b.ty];
     b.hp = 0;
     step(w, 2);
     expect([w.unplugged(totem), totem.queue]).toEqual([true, ['manteau']]);
-    // A second Psycho-assembleur and its Totem: the line free there, Manteau had.
+    // A second Psycho-assembleur and its Totem: Manteau out of its reach while it waits in the first.
     const other = w.spawn('nanoassembleur', 0, 30 * FP, 24 * FP);
     research(w, other.id, 'totem');
     step(w, w.trainTime(other, 'totem') + 2);
     const second = [...w.entities.values()].find((e) => e.type === 'modtotem' && e.host === other.id)!;
+    expect(w.researchable(0, 'manteau')).toBe(false);
     research(w, second.id, 'manteau');
-    step(w, w.trainTime(second, 'manteau') + 2);
-    expect(w.level(0, 'manteau')).toBe(1);
-    // The first raised again in its place: its Manteau ends for nothing, paid back in full.
-    const again = w.site('nanoassembleur', 0, tx, ty);
-    (w as unknown as { hurry(e: unknown): void }).hurry(again);
-    expect(w.unplugged(totem)).toBe(false);
+    expect(second.queue).toEqual([]);
+    // Taken out of the first: all it cost back, the line free; done again from the start in the second.
     const before = [w.players[0].minerals, w.players[0].energy];
-    step(w, totem.trainLeft + 1);
-    expect(totem.queue).toEqual([]);
+    w.step([{ player: 0, kind: 'cancel', ids: [totem.id], slot: 0 }]);
     const cost = (DEFS.manteau as { cost: { minerals: number; energy: number } }).cost;
     expect([w.players[0].minerals - before[0], w.players[0].energy - before[1]]).toEqual([cost.minerals, cost.energy]);
+    research(w, second.id, 'manteau');
+    // From the start: its full time, less the tick it began on.
+    expect([second.queue, second.trainLeft]).toEqual([['manteau'], w.trainTime(second, 'manteau') - 1]);
+    step(w, w.trainTime(second, 'manteau') + 2);
     expect(w.level(0, 'manteau')).toBe(1);
   });
 

@@ -1131,8 +1131,16 @@ export class World {
     }
     let level = this.level(player, up.line);
     for (const b of this.entities.values()) {
-      // Not the queue of a module whose building fell (a Laboratoire's, point 321): it waits, the line free elsewhere.
-      if (b.owner === player && !((b.def as BuildingDef).moduleOf && !this.entities.has(b.host))) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level = Math.max(level, (DEFS[t] as UpgradeDef).level);
+      if (b.owner !== player) continue;
+      // A level paused in a module whose building fell (a Laboratoire's, a Totem's) holds its whole line: neither it nor
+      // the next is researched elsewhere till it is taken out, paid back in full, to start over (Adrien 20/12, Q27 B,
+      // backlog 395: « ne peut être relancée une seconde fois »; nor a higher level had for its price alone).
+      const paused = this.unplugged(b);
+      for (const t of b.queue) {
+        if ((DEFS[t] as UpgradeDef).line !== up.line) continue;
+        if (paused) return false;
+        level = Math.max(level, (DEFS[t] as UpgradeDef).level);
+      }
     }
     return up.level === level + 1;
   }
