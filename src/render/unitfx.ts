@@ -618,10 +618,10 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
       const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 7 + phase));
-      // a wide swing (the vigie, 20/12: dark and bright were too alike): nearly out and dimmed, then burning with a halo
-      if (mat) (mat.emissiveIntensity = base * (0.03 + 2.2 * breath)), mat.color.copy(lit).multiplyScalar(0.25 + 0.75 * breath);
-      (halo.material as SpriteMaterial).opacity = 0.8 * breath;
-      halo.scale.setScalar(0.35 + 0.75 * breath);
+      // dim to bright, the ring with it (the vigie, 20/12: too alike; then the user: « diminuer l'amplitude »)
+      if (mat) (mat.emissiveIntensity = base * (0.3 + 1.3 * breath)), mat.color.copy(lit).multiplyScalar(0.6 + 0.4 * breath);
+      (halo.material as SpriteMaterial).opacity = 0.08 + 0.42 * breath;
+      halo.scale.setScalar(0.45 + 0.45 * breath);
     },
   };
 }
