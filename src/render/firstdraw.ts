@@ -27,9 +27,12 @@ export class FirstDraw {
     const props = this.renderer.properties;
     for (const scene of scenes) {
       this.fresh.length = 0;
+      const fresh = (m: Material) => m.visible && (props.get(m) as Props).programs === undefined;
       scene.traverseVisible((o: Drawn) => {
-        if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite) || this.waiting.has(o)) return;
-        for (const m of [o.material].flat()) if (m.visible && (props.get(m) as Props).programs === undefined) return void this.fresh.push(o);
+        const m = o.material;
+        if (!m || !(o.isMesh || o.isPoints || o.isLine || o.isSprite) || this.waiting.has(o)) return;
+        // no array made for a single material: this runs for every shown thing, every frame
+        if (Array.isArray(m) ? m.some(fresh) : fresh(m)) this.fresh.push(o);
       });
       if (!this.fresh.length) continue;
       // Compiled for where the scene is drawn (post.ts sceneTarget): its programs differ (tone mapping, colour space).
