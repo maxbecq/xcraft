@@ -22,7 +22,7 @@ IRON = riveted("acier_radar", STEEL_PLATES, (1.5, 1.45, 1.45), 3.0, metal=0.45, 
 FRAME = IRON
 Z = Vector((0, 0, 1))
 
-SOCLE = riveted("socle_radar", HULL_IMG, (0.62, 0.52, 0.46), 1.6, metal=0.5, rough=0.6, wear=0.65)  # riveted rusty plates
+SOCLE = IRON  # the turntable and its column in the same black worn metal as the arms (the user 20/12)
 
 # ---------------------------------------------------------------- turntable: a flange, the drum with its cyan windows
 cyl(0.12, 0.02, at(0, 0, 0.01), SOCLE, 40, 0.005)

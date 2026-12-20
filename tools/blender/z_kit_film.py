@@ -19,7 +19,7 @@ from mathutils import Matrix, Vector
 
 walker, weapon, det, rep, out = sys.argv[sys.argv.index("--") + 1:][:5]
 FPS, SECONDS, HURT = 24, 12, 5.0
-DET = dict(scale=0.7, at=(-0.07, 0.42))  # behind the exhausts, on its column
+DET = dict(scale=0.7, at=(-0.07, 0.38))  # behind the exhausts, on its column, within the back's rear edge
 REP = dict(scale=0.62, at=(0.0, 0.1))
 # The arms' bases in the kit's own frame (z_kit_reparateur.py b1, b2, b3) and the axes they sway about.
 ARMS = {"bras1_": ((-0.22, -0.08, 0.0), (0, 0, 1)), "bras2_": ((0.22, 0.3, 0.0), (0, 0, 1)), "bras3_": ((0.38, -0.52, -0.2), (1, 0, 0))}
