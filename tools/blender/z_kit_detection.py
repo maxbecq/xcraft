@@ -5,7 +5,9 @@ notes on v7 (20/12): no waves, the dish lower and as wide, one fixing on its axi
 node kit_radar, turning about the model's axis), and the turntable smaller, in riveted plates. On v8 (20/12): set
 straight on the hull, at the back's left, no bracket in the air, the back's centre free for the weapon. On v10: the
 radar black as the Réparateur's arms, set back behind the exhausts. On the film v3 (20/12): no column, the turntable
-smaller and set straight on the hull's plates, the mast longer instead (MAST), the dish as high as before.
+smaller and set straight on the hull's plates, the mast longer instead (MAST), the dish as high as before. On v14
+(20/12): the cube on the mast is the rotating head and carries the dish, as a real radar's pedestal does (Gun Dish,
+ship radars): the head centred on the mast's axis, the dish's back set against its front face, so it turns on the spot.
 
 A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its flange at z 0 on the
 hull's plates, the dish facing
@@ -44,7 +46,7 @@ for o in TURNTABLE:
 
 # ---------------------------------------------------------------- the radar: one mast on the axis, everything above turns
 _before = set(bpy.data.objects)
-HUB = Vector((0, -0.02, 0.3 + MAST))  # the 2D's cube, at the dish's centre, on its single mast
+HUB = Vector((0, 0, 0.3 + MAST))  # the 2D's cube, now the rotating head, centred on the mast's axis, at the dish's centre, on its single mast
 cyl(0.04, 0.03, at(0, 0, 0.105), DARK, 24, 0.004)  # the bearing
 rod((0, 0, 0.11), (0, 0, HUB.z - 0.04), 0.022, IRON)
 for z in (0.2, 0.2 + MAST * 0.45, 0.2 + MAST * 0.9):  # collars up the long mast
@@ -55,7 +57,7 @@ cyl(0.026, 0.13, frame(HUB, Vector((1, 0, 0))), DARK, 16, 0.004)  # the tilt axl
 # ---------------------------------------------------------------- the dish: a curved grid, concave to the front, tipped up
 RC, W, H, TILT = 0.39, 0.65, 0.22, math.radians(30)  # about the hull's width, lower, tipped to the sky (the user 20/12)
 A = math.asin(W / 2 / RC)
-DC = HUB + Vector((0, 0.05, 0.02))  # the dish's centre, just behind the cube
+DC = HUB + Vector((0, -0.055, 0.0))  # the dish's centre, its back against the head's front face (the user 20/12 on v14)
 
 
 def P(u, v):
@@ -105,9 +107,12 @@ for u in (-1, 1):  # the riveted corner plates and the two upright stiffeners of
                 rivet(c + (c - P(0, v)).normalized() * 0.015 * a + Z * 0.015 * b + Vector((0, -0.008, 0)), Vector((0, -1, 0)), 0.005)
 for u in (-0.4, 0.4):
     bar(P(u, -1) + Vector((0, 0.02, 0)), P(u, 1) + Vector((0, 0.014, 0)), 0.016, 0.012)
-for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind, from the cube to the frame's corners
-    rod(HUB + Vector((0, 0.04, 0)), P(u * 0.9, v * 0.9) + Vector((0, 0.018, 0)), 0.008, IRON, 8, 0.0)
-    rod(HUB - Vector((0, 0.045, 0)), P(u * 0.75, v * 0.85) - Vector((0, 0.01, 0)), 0.0045, IRON, 8, 0.0)  # and before it, thin
+for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind the dish, from the head's flanks to the frame's corners
+    rod(HUB + Vector((0.045 * u, 0.0, 0.04 * v)), P(u * 0.9, v * 0.9) + Vector((0, 0.018, 0)), 0.008, IRON, 8, 0.0)
+for u in (-0.35, 0.35):  # the cradle: two short arms from the head's front face to the dish's back
+    box((0.016, 0.03, 0.12), frame(P(u, 0) + Vector((0, 0.02, 0)), Z, Vector((0, 1, 0))), FRAME, 0.003)
+    rod(HUB + Vector((0.04 * (1 if u > 0 else -1), -0.04, 0)), P(u, 0) + Vector((0, 0.02, 0)), 0.01, IRON, 8, 0.0)
+box((0.07, 0.012, 0.08), at(*(HUB + Vector((0, -0.051, 0)))), FRAME, 0.003)  # the mounting plate on the head's face
 
 RADAR = [o for o in bpy.data.objects if o not in _before]
 # The radar smaller for the Quadripode, its proportions kept (the user 20/12 on v9): scaled about its bearing's top.
