@@ -110,7 +110,7 @@ export class Scenario {
     const add = (k: string) => c.set(k, (c.get(k) ?? 0) + 1);
     for (const e of w.entities.values()) {
       if (e.hp <= 0 || e.owner < 0) continue;
-      if (e.def.kind === 'building') standing.add(e.owner); // as the judge sees a side (world.ts judge)
+      if (e.def.kind === 'building' && !w.unplugged(e)) standing.add(e.owner); // as the judge sees a side (world.ts judge)
       // Units: not the illusions; buildings: the finished ones.
       if ((e.def.kind === 'unit' && !e.illusion) || (e.def.kind === 'building' && e.buildLeft === 0)) {
         add(`${e.owner}|${e.def.kind}|`);

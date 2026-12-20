@@ -120,7 +120,7 @@ export function showOut(h: Hud): void {
   if (h.outShown || h.spectator || w.winner !== null || w.players.length < 3 || w.tick % 10 || !h.banner.hidden) return;
   const me = w.players[h.player];
   if (!me) return;
-  for (const e of w.entities.values()) if (e.owner === h.player && e.def.kind === 'building') return;
+  for (const e of w.entities.values()) if (e.owner === h.player && e.def.kind === 'building' && !w.unplugged(e)) return; // an unplugged module keeps no one in (Q26 B)
   h.outShown = true;
   const ally = w.players.some((p) => p.id !== me.id && p.team === me.team && !p.resigned);
   const host = h.online === 'group' && h.player === 0;

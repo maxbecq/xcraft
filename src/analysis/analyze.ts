@@ -218,7 +218,7 @@ export class Analyzer {
     this.plan?.observe();
     const armies = w.players.map((p) => [...w.entities.values()].filter((e) => e.owner === p.id && this.combatant(e)));
     const worth = armies.map((a) => a.reduce((s, e) => s + strength(e), 0));
-    const playing = (p: number) => !w.players[p].resigned && [...w.entities.values()].some((e) => e.owner === p && e.def.kind === 'building');
+    const playing = (p: number) => !w.players[p].resigned && [...w.entities.values()].some((e) => e.owner === p && e.def.kind === 'building' && !w.unplugged(e));
     for (const p of w.players) {
       if (!playing(p.id)) {
         // Its states closed when it leaves, not at the game's end (an ally plays on: Codex review, point 6).
