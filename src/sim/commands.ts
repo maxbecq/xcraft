@@ -9,6 +9,8 @@ import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, ty
 
 /** A research whose line is held by a level paused in an unplugged module (Adrien 20/12, Q27 B, backlog 395). */
 export const PAUSED_LINE = 'Une recherche de cette ligne est en pause dans un module non relié : annulez-la pour la relancer ailleurs.';
+/** A level ordered before the one below is had (the user 20/12, as in SC2). */
+export const NEED_PREVIOUS = 'Niveau précédent requis : attendez la fin de sa recherche.';
 
 /** The supply building of each faction, for the "not enough supply" message. */
 export const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
@@ -256,8 +258,11 @@ export function apply(this: World, c: Command): void {
               continue;
             }
           } else if (!this.researchable(c.player, c.type)) {
-            // Its line held by a level paused in an unplugged module (Adrien 20/12, Q27 B): said why.
-            if (this.pausedLine(c.player, (DEFS[c.type] as UpgradeDef).line)) this.say(c.player, PAUSED_LINE);
+            // Its line held by a level paused in an unplugged module (Adrien 20/12, Q27 B), or the level below not had yet
+            // (the user 20/12): said why.
+            const up = DEFS[c.type] as UpgradeDef;
+            if (this.pausedLine(c.player, up.line)) this.say(c.player, PAUSED_LINE);
+            else if (up.level > this.level(c.player, up.line) + 1) this.say(c.player, NEED_PREVIOUS);
             return;
           }
           // A module unplugged (backlog 385): nothing added to its paused queue till it is hooked again.

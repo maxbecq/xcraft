@@ -1129,10 +1129,17 @@ export class World {
       const free = (b: Entity) => b.type === up.host && b.buildLeft === 0 && !b.exts.includes(type) && !b.queue.includes(type) && this.moduleRoom(b, type);
       return at ? at.owner === player && free(at) : [...this.entities.values()].some((b) => b.owner === player && free(b));
     }
-    if (this.pausedLine(player, up.line)) return false;
-    let level = this.level(player, up.line);
-    for (const b of this.entities.values()) if (b.owner === player) for (const t of b.queue) if ((DEFS[t] as UpgradeDef).line === up.line) level = Math.max(level, (DEFS[t] as UpgradeDef).level);
-    return up.level === level + 1;
+    // A level only once the one below is had, as in SC2, and none of its line already queued anywhere (a paused one
+    // included, Q27 B): never two of a line at once, never one queued behind the other (the user 20/12: « il ne soit pas
+    // possible de démarrer la recherche du niveau 2 tant que le niveau 1 n'est pas obtenu »).
+    return up.level === this.level(player, up.line) + 1 && !this.lineQueued(player, up.line);
+  }
+
+  /** A level of this line in one of the player's queues (running, waiting or paused). */
+  lineQueued(player: number, line: UpgradeLine | undefined): boolean {
+    if (!line) return false;
+    for (const b of this.entities.values()) if (b.owner === player && b.queue.some((t) => (DEFS[t] as UpgradeDef).line === line)) return true;
+    return false;
   }
 
   /** A level of this line paused in a module whose building fell (a Laboratoire's, a Totem's): it holds the whole line,

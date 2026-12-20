@@ -10,7 +10,7 @@ const run = (w: World, seconds: number) => {
 };
 
 describe('Forge upgrades', () => {
-  it('researches the three levels in order through the queue, paying each', () => {
+  it('researches the levels in order, each once the one below is had (the user 20/12, as in SC2), paying each', () => {
     const w = new World(createMap());
     const forge = w.spawn('forge', 0, 40 * FP, 60 * FP);
     w.spawn('caserne', 0, 30 * FP, 60 * FP);
@@ -21,14 +21,16 @@ describe('Forge upgrades', () => {
     w.step([{ player: 0, kind: 'train', ids: [forge.id], type: 'ranged2' }]);
     expect(forge.queue).toHaveLength(0);
     w.step([{ player: 0, kind: 'train', ids: [forge.id], type: 'ranged1' }]);
+    // Nor queued behind level 1 while it is researched.
     w.step([{ player: 0, kind: 'train', ids: [forge.id], type: 'ranged2' }]);
-    w.step([{ player: 0, kind: 'train', ids: [forge.id], type: 'ranged2' }]); // already queued
-    expect(forge.queue).toEqual(['ranged1', 'ranged2']);
-    expect(p.minerals).toBe(2000 - 250 - 350);
-    expect(p.energy).toBe(2000 - 250 - 350);
+    expect(forge.queue).toEqual(['ranged1']);
+    expect([p.minerals, p.energy]).toEqual([2000 - 250, 2000 - 250]);
     expect(w.supply(0).used).toBe(0);
     run(w, 81);
     expect(p.upgrades.ranged).toBe(1);
+    w.step([{ player: 0, kind: 'train', ids: [forge.id], type: 'ranged2' }]);
+    expect(forge.queue).toEqual(['ranged2']);
+    expect(p.minerals).toBe(2000 - 250 - 350);
     w.step([{ player: 0, kind: 'cancel', ids: [forge.id] }]);
     expect(p.minerals).toBe(2000 - 250);
     expect(w.researchable(0, 'ranged2')).toBe(true);

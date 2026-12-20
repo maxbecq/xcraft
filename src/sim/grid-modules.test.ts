@@ -183,7 +183,7 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     expect([w.players[0].minerals - before[0], w.players[0].energy - before[1]]).toEqual([cost.minerals, cost.energy]);
   });
 
-  it('a level paused below one queued elsewhere: nothing more of the line ordered, the queued one ends, no queue held (Adrien 20/12, Q27 B; Fable)', () => {
+  it('a level 2 refused while its level 1 is researched or paused, so a level 1 taken out leaves no level 2 paid alone (the user 20/12)', () => {
     const { w, b } = setup('portail');
     raise(w, b, 'laboratoire');
     const lab = mod(w, 'modlaboratoire')!;
@@ -192,12 +192,16 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     const lab2 = [...w.entities.values()].find((e) => e.type === 'modlaboratoire' && e.host === other.id)!;
     research(w, lab.id, 'portailatk1');
     research(w, lab2.id, 'portailatk2');
-    expect([lab.queue, lab2.queue]).toEqual([['portailatk1'], ['portailatk2']]);
+    expect([lab.queue, lab2.queue]).toEqual([['portailatk1'], []]);
     b.hp = 0;
     step(w, 2);
-    expect(w.researchable(0, 'portailatk3')).toBe(false);
-    step(w, w.trainTime(lab2, 'portailatk2') + 5);
-    expect([lab.queue, lab2.queue, w.level(0, 'portailatk')]).toEqual([['portailatk1'], [], 2]);
+    research(w, lab2.id, 'portailatk2');
+    expect(lab2.queue).toEqual([]);
+    // Level 1 taken out, paid back: the line starts over from level 1, level 2 still out of reach.
+    const before = w.players[0].minerals;
+    w.step([{ player: 0, kind: 'cancel', ids: [lab.id], slot: 0 }]);
+    expect(w.players[0].minerals - before).toBe((DEFS.portailatk1 as { cost: { minerals: number } }).cost.minerals);
+    expect([w.researchable(0, 'portailatk1'), w.researchable(0, 'portailatk2'), w.level(0, 'portailatk')]).toEqual([true, false, 0]);
   });
 
   it('a level waiting in a fallen Portail\'s Laboratoire, had meanwhile, gives nothing twice; no level skipped', () => {

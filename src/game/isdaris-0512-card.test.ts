@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity, World } from '../sim/world';
-import { PAUSED_LINE } from '../sim/commands';
+import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
@@ -45,6 +45,15 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     orphan.queue.push('manteau');
     expect(w.unplugged(orphan)).toBe(true);
     expect(card(w, [totem]).find((b) => b.type === 'manteau')?.reason).toBe(PAUSED_LINE);
+  });
+
+  it('a level being researched: the next one greyed, the level below required (the user 20/12)', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
+    nano.exts.push('totem');
+    const totem = Object.assign(w.spawn('modtotem', 0, 42 * FP, 39 * FP), { host: nano.id });
+    totem.queue.push('assembleuratk1');
+    expect(card(w, [totem]).find((b) => b.type === 'assembleuratk2')?.reason).toBe(NEED_PREVIOUS);
   });
 
   it('a level running in a plugged Totem, the next paused in an unplugged one: not shown as paused (Fable)', () => {
