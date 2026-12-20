@@ -1,7 +1,7 @@
 """A socle kit (358) posed on a Z walker's model, for still views only (nothing goes into the game): opens the kit's
 .blend, drops its stand-in body (proxy_socle), imports the walker's glb, and sets the kit at <scale> with its z 0 on
 the walker's top found by a ray straight down at (x, y).
-Usage: blender -b --factory-startup -P tools/blender/z_kit_pose.py -- <kit.blend> <walker.glb> <out.blend> <scale> <x> <y> [turn°]
+Usage: blender -b --factory-startup -P tools/blender/z_kit_pose.py -- <kit.blend> <walker.glb> <out.blend> <scale> <x> <y> [turn°] [z]
 Then tools/blender/z_views.py on <out.blend>.
 """
 import sys
@@ -27,7 +27,7 @@ for o in mesh:
     ok, loc, *_ = o.ray_cast(inv @ Vector((x, y, 5)), (inv.to_3x3() @ Vector((0, 0, -1))).normalized(), depsgraph=dg)
     if ok:
         hits.append((o.matrix_world @ loc).z)
-z = max(hits)
+z = float(argv[7]) if len(argv) > 7 else max(hits)  # z given: a kit clamped to a flank, not on the top
 print("TOP", round(z, 3))
 root = bpy.data.objects.new("kit", None)
 bpy.context.scene.collection.objects.link(root)

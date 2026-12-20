@@ -1,9 +1,12 @@
 """The Z socle's Kit Détection (backlog 358), built by hand after its chosen 2D (the user 20/12 on kits-358-v2.jpg,
 « Cette version pour le kit de détection. »: xcraft-revues/z/concepts-1912/kit-detection-sovietique-1.png): a Soviet
-radar on the socle's back, a curved rectangular grid dish on an A-frame over a turntable ringed with cyan windows, a
-feed box before the dish, and the cyan radar waves round it as a node of their own (kit_ondes) for the game to pulse.
+radar, a curved rectangular grid dish on a single mast over a turntable ringed with cyan windows. After the user's
+notes on v7 (20/12): no waves, the dish lower and as wide, one fixing on its axis so the whole radar turns (its own
+node kit_radar, turning about the model's axis), and the turntable smaller, in riveted plates, on a bracket clamped to
+the socle's flank at the back so the back's centre stays free for the weapon.
 
-A piece apart, at game size for a socle about 1 tile across: its foot (the turntable's flange) at z 0, the dish facing
+A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its flange at z 0, the
+bracket's plate against a flank at +X (the kit posed on the socle's left side, the hull to its right), the dish facing
 front (-Y). Not wired into the game yet: the Z socles are being redone (z-3d-hd), it is placed on them afterwards.
 Usage: Blender -b --factory-startup -P tools/blender/z_kit_detection.py -- <texture dir> <out dir> [game=<dir>]
 """
@@ -17,28 +20,37 @@ IRON = riveted("fer_radar", HULL_IMG, (0.46, 0.37, 0.32), 2.5, metal=0.5, rough=
 FRAME = riveted("cadre_radar", HULL_IMG, (0.44, 0.36, 0.31), 1.2, metal=0.5, rough=0.65, wear=0.7)
 Z = Vector((0, 0, 1))
 
-# ---------------------------------------------------------------- turntable: a flange, the drum with its cyan windows
-cyl(0.2, 0.03, at(0, 0, 0.015), DARK, 40, 0.006)
-cyl(0.16, 0.075, at(0, 0, 0.0675), DARK, 40, 0.008)  # dark steel, as the 2D's drum
-for k in range(12):  # the windows round the drum, lit cyan
-    t = 2 * math.pi * k / 12
-    d = Vector((math.cos(t), math.sin(t), 0))
-    box((0.05, 0.012, 0.022), frame(Vector((0, 0, 0.068)) + d * 0.158, d, Z), CYAN, 0.002)
-cyl(0.125, 0.03, at(0, 0, 0.12), DARK, 32, 0.005)
-rivet_ring((0, 0, 0.03), Z, 0.18, 10, 0.01)
+SOCLE = riveted("socle_radar", HULL_IMG, (0.62, 0.52, 0.46), 1.6, metal=0.5, rough=0.6, wear=0.65)  # riveted rusty plates
 
-# ---------------------------------------------------------------- the A-frame up to the dish's hub
-HUB = Vector((0, -0.02, 0.47))  # the 2D's cube, at the dish's centre, the A-frame under it
-cyl(0.05, 0.05, at(0, 0, 0.16), DARK, 16, 0.004)
-rod((0, 0, 0.18), HUB - Vector((0, 0, 0.06)), 0.026, IRON)
-for x in (-0.12, 0.12):
-    rod((x, 0.06, 0.14), HUB + Vector((x * 0.3, 0.02, -0.04)), 0.016, IRON)  # the tripod foot, well clear of the body
-    rod((x, -0.06, 0.14), HUB + Vector((x * 0.3, -0.02, -0.04)), 0.014, IRON)
+# ---------------------------------------------------------------- the bracket clamped to the flank, under the turntable
+box((0.26, 0.2, 0.03), at(0.02, 0, -0.015), SOCLE, 0.006)  # the shelf
+box((0.03, 0.2, 0.22), at(0.15, 0, -0.1), SOCLE, 0.006)  # the plate against the flank
+for y in (-0.07, 0.07):
+    box((0.012, 0.018, 0.16), frame(Vector((0.075, y, -0.08)), Vector((-0.6, 0, 1)), Vector((0, 1, 0))), DARK, 0.003)  # gussets
+    for z in (-0.04, -0.16):
+        rivet(Vector((0.135, y, z)), Vector((-1, 0, 0)), 0.008)
+
+# ---------------------------------------------------------------- turntable: a flange, the drum with its cyan windows
+cyl(0.12, 0.02, at(0, 0, 0.01), SOCLE, 40, 0.005)
+cyl(0.096, 0.05, at(0, 0, 0.045), SOCLE, 40, 0.006)
+for k in range(10):  # the windows round the drum, lit cyan
+    t = 2 * math.pi * k / 10
+    d = Vector((math.cos(t), math.sin(t), 0))
+    box((0.034, 0.01, 0.015), frame(Vector((0, 0, 0.046)) + d * 0.095, d, Z), CYAN, 0.0015)
+cyl(0.075, 0.02, at(0, 0, 0.08), DARK, 32, 0.004)
+rivet_ring((0, 0, 0.02), Z, 0.108, 10, 0.007)
+
+# ---------------------------------------------------------------- the radar: one mast on the axis, everything above turns
+_before = set(bpy.data.objects)
+HUB = Vector((0, -0.02, 0.3))  # the 2D's cube, at the dish's centre, on its single mast
+cyl(0.04, 0.03, at(0, 0, 0.105), DARK, 24, 0.004)  # the bearing
+rod((0, 0, 0.11), (0, 0, HUB.z - 0.04), 0.022, IRON)
+ring(0.026, 0.005, at(0, 0, 0.2), DARK, 20)
 box((0.1, 0.09, 0.1), at(*HUB), FRAME, 0.01)
 cyl(0.026, 0.13, frame(HUB, Vector((1, 0, 0))), DARK, 16, 0.004)  # the tilt axle through it
 
 # ---------------------------------------------------------------- the dish: a curved grid, its ends bent back
-RC, W, H, TILT = 0.39, 0.65, 0.34, math.radians(26)  # about the hull's width, as the 2D
+RC, W, H, TILT = 0.39, 0.65, 0.22, math.radians(22)  # about the hull's width, lower (the user 20/12)
 A = math.asin(W / 2 / RC)
 DC = HUB + Vector((0, 0.05, 0.02))  # the dish's centre, just behind the cube
 
@@ -94,9 +106,7 @@ for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind, from the
     rod(HUB + Vector((0, 0.04, 0)), P(u * 0.9, v * 0.9) + Vector((0, 0.018, 0)), 0.008, IRON, 8, 0.0)
     rod(HUB - Vector((0, 0.045, 0)), P(u * 0.75, v * 0.85) - Vector((0, 0.01, 0)), 0.0045, IRON, 8, 0.0)  # and before it, thin
 
-# ---------------------------------------------------------------- the radar waves, a node of their own
-WAVES = [  # wide flat rings at the cube's height, wider than the hull, as the 2D's
-    ring(R, 0.007, at(0, 0, HUB.z), CYAN, 128) for R in (0.32, 0.56, 0.8, 1.05)]
-MOVING = {"kit_ondes": WAVES}
+RADAR = [o for o in bpy.data.objects if o not in _before]
+MOVING = {"kit_radar": RADAR}  # turns about the model's axis, the turntable's
 
 done()
