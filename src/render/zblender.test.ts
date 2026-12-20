@@ -5,7 +5,7 @@ const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
 
 type Gltf = {
-  nodes: { name?: string; mesh?: number; translation?: number[]; scale?: number[] }[];
+  nodes: { name?: string; mesh?: number; translation?: number[]; scale?: number[]; extras?: Record<string, unknown> }[];
   meshes: { primitives: { indices?: number; attributes: { POSITION: number } }[] }[];
   accessors: { count: number; min?: number[]; max?: number[]; normalized?: boolean; componentType: number }[];
 };
@@ -50,4 +50,19 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
   expect(gltf('tourelle').nodes.some((n) => n.name === 'zturret')).toBe(true);
   // the Pod supérieur's fins, turned by zfx.ts spinFins
   expect(gltf('podsup').nodes.some((n) => n.name === 'zfins')).toBe(true);
+});
+
+// The Z Drone rebuilt in Blender (tools/blender/z_drone.py game=, backlog 170): a worker's budget, at most 2 000
+// triangles (SC2's workers 600 to 1 100), its arm on joints for its mining loop (units.ts droneArm), its track links
+// run round their loop (ztracks), the lump in its claw and the load in its bin apart.
+it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
+  const j = gltf('drone');
+  let tris = 0;
+  for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
+  expect(tris).toBeLessThanOrEqual(2000);
+  const names = new Set(j.nodes.map((n) => n.name));
+  for (const n of ['ztourelle', 'zepaule', 'zcoude', 'zpoignet', 'zmors_0', 'zmors_1', 'cargo', 'cargo_motte', 'ztracks']) expect(names.has(n), n).toBe(true);
+  expect(j.nodes.find((n) => n.name === 'ztracks')?.extras?.zloop).toHaveLength(5);
+  expect(j.nodes.filter((n) => /^ztread_[01]_\d+$/.test(n.name ?? '')).length).toBeGreaterThanOrEqual(16);
+  for (const n of ['zmors_0', 'zmors_1']) expect(j.nodes.find((m) => m.name === n)?.extras?.zaxe).toHaveLength(3);
 });

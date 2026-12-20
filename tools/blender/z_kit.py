@@ -425,7 +425,8 @@ def done():
     # <node>_geo at no offset, as tools/meshy/pivots.py leaves them: compression then shifts only that child.
     rig = globals().get("RIG", [])
     for node, _, _, objs in rig:
-        moving[node] = objs
+        if objs:
+            moving[node] = objs
     for node, objs in moving.items():
         for o in objs:
             g = o.vertex_groups.new(name=node)
@@ -457,6 +458,22 @@ def done():
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.bisect(plane_co=(0, 0, 0), plane_no=(0, 0, 1), clear_inner=True)
     bpy.ops.object.mode_set(mode="OBJECT")
+    def cut_out(src, node):
+        """The vertices of src in node's group, as an object of their own (None if it has none)."""
+        g = src.vertex_groups.get(node)
+        if g is None or not any(x.group == g.index for v in src.data.vertices for x in v.groups):
+            return None
+        bpy.ops.object.select_all(action="DESELECT")
+        src.select_set(True)
+        bpy.context.view_layer.objects.active = src
+        src.vertex_groups.active_index = g.index
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="DESELECT")
+        bpy.ops.object.vertex_group_select()
+        bpy.ops.mesh.separate(type="SELECTED")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        return next(o for o in bpy.context.selected_objects if o is not src)
+
     print("triangles", tris(body), "+", sum(tris(p) for p in parts))
     if tris(body) > BUDGET:
         d = body.modifiers.new("dec", "DECIMATE")
@@ -469,32 +486,43 @@ def done():
     if globals().get("HALO"):
         paint_halo(body, [p for p in parts if p.data.materials[0] is glow[CYAN.name]])
     for node in moving:  # its origin stays the model's: it turns about the model's axis (e.g. zfx.ts spinHorns)
-        bpy.ops.object.select_all(action="DESELECT")
-        body.select_set(True)
-        bpy.context.view_layer.objects.active = body
-        body.vertex_groups.active_index = body.vertex_groups[node].index
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="DESELECT")
-        bpy.ops.object.vertex_group_select()
-        bpy.ops.mesh.separate(type="SELECTED")
-        bpy.ops.object.mode_set(mode="OBJECT")
-        part = next(o for o in bpy.context.selected_objects if o is not body)
+        # cut out of the body and of the lights alike: a moving part carries its own glowing lines (the Drone's arm)
+        pieces = [q for q in (cut_out(src, node) for src in [body] + [p for p in parts if p.type == "MESH"]) if q]
+        part = join(pieces, node) if len(pieces) > 1 else pieces[0]
         part.name = node
         parts.append(part)
+    for p in [p for p in parts if p.type == "MESH" and not p.data.polygons]:  # a light wholly on moving parts
+        parts.remove(p)
+        bpy.data.objects.remove(p, do_unlink=True)
     empties = {}
     rig_pivot = {node: pivot for node, pivot, _, _ in rig}
-    for node, pivot, parent, _ in rig:
-        part = next(p for p in parts if p.name == node)
-        part.name = node + "_geo"
+    turn = globals().get("RIG_TURN", {})      # node -> its parts turned back by this about X (track links: laid flat)
+    for node, pivot, parent, objs in rig:
+        part = next(p for p in parts if p.name == node) if objs else None
+        if part:
+            part.name = node + "_geo"           # first, so the node takes its own name
         e = bpy.data.objects.new(node, None)
         bpy.context.collection.objects.link(e)
         empties[node] = e
-        part.data.transform(Matrix.Translation(-Vector(pivot)))
-        part.parent = e
+        for k, val in globals().get("RIG_EXTRAS", {}).get(node, {}).items():
+            e[k] = val                         # read by the game (glTF extras), e.g. the tracks' loop
         e.location = Vector(pivot) - (Vector(rig_pivot[parent]) if parent else Vector())
         if parent:
             e.parent = empties[parent]
+        if not objs:                           # a holder only (the tracks' links hang from it)
+            continue
+        part.data.transform(Matrix.Translation(-Vector(pivot)))
+        if node in turn:
+            part.data.transform(Matrix.Rotation(-turn[node], 4, "X"))
+        part.parent = e
     parts += list(empties.values())
+    if globals().get("RIG_EXTRAS"):
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in [body] + parts:
+            o.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=os.path.join(GAME, f"{MODEL}-meshy.glb"), use_selection=True, export_apply=True,
+                                  export_yup=True, export_extras=True)
+        return
     export([body] + parts, os.path.join(GAME, f"{MODEL}-meshy.glb"))
 
 

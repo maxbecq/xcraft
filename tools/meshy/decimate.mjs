@@ -272,7 +272,8 @@ export async function decimate(src, dst, budget, weld = false) {
       }
     }
   }
-  for (let a = 0; a < 3; a++) if (Math.abs(lo2[a] - lo[a]) > 1e-6 || Math.abs(hi2[a] - hi[a]) > 1e-6) throw new Error(`${src}: box moved on axis ${a}`);
+  // (KEEP_BOX=0: a model whose bones are its own nodes, not built off its box: the Z Drone's arm and tracks)
+  if (process.env.KEEP_BOX !== '0') for (let a = 0; a < 3; a++) if (Math.abs(lo2[a] - lo[a]) > 1e-6 || Math.abs(hi2[a] - hi[a]) > 1e-6) throw new Error(`${src}: box moved on axis ${a}`);
 
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   await io.write(dst, doc);

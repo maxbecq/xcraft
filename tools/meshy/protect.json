@@ -176,5 +176,11 @@
   "fine": {
    "casque": 0.45
   }
+ },
+ "drone-meshy": {
+  "keep": [
+   "cyan_drone_glow",
+   "feu_drone_glow"
+  ]
  }
 }

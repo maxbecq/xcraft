@@ -14,7 +14,7 @@ import { GLTFLoader } from './gltf';
 import { PLACE_MARKS } from './module-places';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { abilitiesOf, type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, MODULES, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { abilitiesOf, type BuildingDef, cultureOf, DEFS, HARVEST, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, MODULES, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -5445,7 +5445,8 @@ export class EntityRenderer {
     // A Z socle fights with the weapon module mounted on it, not its default machine gun: its reach and pace.
     const a = (e.kit && WEAPONS[e.kit]?.attack) || (e.def as UnitDef).attack;
     // A Z drone mining leans into the crystal with a drill's judder (the sparks come from main.ts).
-    const mining = e.type === 'drone' && !moving && e.order?.kind === 'gather' && e.order.phase === 'mine';
+    // (not the Drone built in Blender: its arm does the work, droneArm)
+    const mining = e.type === 'drone' && !moving && e.order?.kind === 'gather' && e.order.phase === 'mine' && !v.model.getObjectByName('zepaule');
     const fighting = !!a && !moving && e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
     // (at most 1: a cooldown held longer than the weapon's own, as the spell bench holds them, threw the Char Pégase's
     // hull ten tiles off on its recoil, the user 07/12 « le Char Pégase visé semble disparaître dans le plan large »)
@@ -5555,7 +5556,7 @@ export class EntityRenderer {
     let hover = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     if (e.type === 'moissonneur') reaperArms(v, e);
     if (e.type === 'orbemob') orbCharge(v, e, dt);
-    if (e.type === 'drone') droneShovel(v, e);
+    if (e.type === 'drone') droneArm(v, e, dt);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
     // slowly at first, and settles gently at its cruising height (the user 07/12: no jolt there), its hover's bob
     // faded in on the way so it carries on from there without a jump.
@@ -6661,9 +6662,10 @@ export class EntityRenderer {
     } else if (e.type === 'drone') {
       // The Drone's load, cut out of its bin (concepts-z/splitcargo.py): golden like the ore it digs, not the
       // crystal blue Rodin painted it.
-      pivot.getObjectByName('cargo')?.traverse((m) => {
-        if ((m as Mesh).isMesh) (m as Mesh).material = ore;
-      });
+      for (const n of ['cargo', 'cargo_motte'])
+        pivot.getObjectByName(n)?.traverse((m) => {
+          if ((m as Mesh).isMesh) (m as Mesh).material = ore;
+        });
     }
     const [core, halo] = e.owner === player ? RINGS.own : e.owner < 0 ? RINGS.neutral : this.hostile(e.owner, player) ? RINGS.enemy : RINGS.ally;
     const ring = new Group();
@@ -8301,6 +8303,79 @@ function reaperArms(v: View, e: Entity): void {
     return;
   }
   swingPart(v.model, 'arms', -1.45 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
+}
+
+/** The Drone's mining loop on its joints (backlog 170; tools/blender/z_drone_minage.py v3, validated by the user 20/12),
+ * one loop a harvest: [frame of 90, shoulder, elbow, knuckle (about X), claw shut (1; -0.25 wide open), the seat's
+ * turn (about Y)]: down before the nose, the claw bites a lump, up clear of the cab, the seat half round, down over
+ * the bin, open, back up, round and home. */
+const DRONE_MINE: [number, number, number, number, number, number][] = [
+  [0, 0, 0, 0, 0, 0],
+  [18, 0.42, 0.251, -0.396, 0, 0],
+  [24, 0.42, 0.251, -0.396, 1, 0],
+  [34, -0.656, -0.367, 0.4, 1, 0],
+  [48, -0.656, -0.367, 0.4, 1, Math.PI],
+  [54, -0.48, -0.716, 0.88, 1, Math.PI],
+  [57, -0.48, -0.716, 0.88, -0.25, Math.PI],
+  [62, -0.48, -0.716, 0.88, -0.25, Math.PI],
+  [66, -0.656, -0.367, 0.4, 0, Math.PI],
+  [80, -0.656, -0.367, 0.4, 0, 0],
+  [90, 0, 0, 0, 0, 0],
+];
+/** The lump rides in the claw from its bite to its drop (frames 22 to 56 of 90). */
+const DRONE_LUMP = [22 / 90, 56 / 90];
+
+/** The pose of the Drone's mining loop at u (0 to 1 through a harvest). */
+export function droneMinePose(u: number): number[] {
+  const f = Math.min(90, Math.max(0, u * 90));
+  for (let i = 1; i < DRONE_MINE.length; i++) {
+    const [f0, ...a] = DRONE_MINE[i - 1];
+    const [f1, ...b] = DRONE_MINE[i];
+    if (f > f1) continue;
+    const k = MathUtils.smoothstep(f, f0, f1);
+    return a.map((x, j) => x + (b[j] - x) * k);
+  }
+  return DRONE_MINE[0].slice(1);
+}
+
+/** The Drone's arm: on its joints for the model built in Blender (mining, striking, at rest), else the old swing. */
+function droneArm(v: View, e: Entity, dt: number): void {
+  type Arm = { seat: Object3D; joints: Object3D[]; jaws: [Object3D, Vector3][]; lump?: Object3D };
+  const arm = once(v.model.userData, 'droneArm', (): Arm | null => {
+    const seat = v.model.getObjectByName('ztourelle');
+    const joints = ['zepaule', 'zcoude', 'zpoignet'].map((n) => v.model.getObjectByName(n));
+    if (!seat || joints.some((j) => !j)) return null;
+    const jaws = ['zmors_0', 'zmors_1'].map((n) => v.model.getObjectByName(n)).filter((j): j is Object3D => !!j).map((j): [Object3D, Vector3] => [j, new Vector3(...((j.userData.zaxe as number[]) ?? [1, 0, 0])).normalize()]);
+    return { seat, joints: joints as Object3D[], jaws, lump: v.model.getObjectByName('cargo_motte') };
+  });
+  if (!arm) return droneShovel(v, e);
+  const st = (v.model.userData.mine ??= { t: -1, pose: [0, 0, 0, 0, 0] }) as { t: number; pose: number[] };
+  const o = e.order;
+  let target = [0, 0, 0, 0, 0];
+  let lump = false;
+  if (o?.kind === 'gather' && o.phase === 'mine') {
+    // Through the harvest as the sim counts it, run on smoothly between its ticks
+    const u = Math.min(1, Math.max(0, 1 - o.timer / ticks(HARVEST.seconds)));
+    st.t = st.t < 0 || Math.abs(st.t - u) > 0.1 ? u : Math.min(1, st.t + dt / HARVEST.seconds);
+    target = droneMinePose(st.t);
+    lump = st.t > DRONE_LUMP[0] && st.t < DRONE_LUMP[1];
+    st.pose = target;
+  } else {
+    st.t = -1;
+    // Out of a loop broken off (a new order): back to rest, not in one jump.
+    const w = Math.min(1, dt * 5);
+    st.pose = st.pose.map((x) => x * (1 - w));
+    // Striking: the boom raised through the wind-up, slammed down past rest as the arc leaves (the user 07/12).
+    const k = blowPhase(e, 380);
+    target = st.pose.map((x, i) => x + (i ? 0 : k < 0 ? -0.55 * MathUtils.smoothstep(-k, 0, 1) : 0.25 * k * k));
+  }
+  const [a1, a2, a3, c, yaw] = target;
+  arm.seat.rotation.y = yaw;
+  arm.joints[0].rotation.x = a1;
+  arm.joints[1].rotation.x = a2;
+  arm.joints[2].rotation.x = a3;
+  for (const [j, axis] of arm.jaws) j.quaternion.setFromAxisAngle(axis, 0.32 * c);
+  if (arm.lump) arm.lump.visible = lump;
 }
 
 /** The Drone's arm in time with its zap (the user 07/12: « il faut voir la pelle s'abattre ou se lever quand le coup
