@@ -299,17 +299,19 @@ def band(lo, hi, out=Vector((0, -1, 1))):
     return mesh_object(bm, "bande", BAND, False)
 
 
-ZC = 0.4                                     # the plate's middle
+ZC = 0.48                                    # the housing's axis height (the plate runs 0.08 lower than it is high)
 FRONT = -0.12                                # the plate's front face
 
 # the back plate: thick, its corners cut, a big hex bolt in each corner
-hull([(0.0, chamfered(1.0, 0.8, 0.13, 0, ZC)), (FRONT + 0.03, chamfered(1.0, 0.8, 0.13, 0, ZC)),
-      (FRONT, chamfered(0.96, 0.76, 0.12, 0, ZC))], PLATE, 0.012, "plaque")
-for x, z in ((-0.4, ZC + 0.3), (0.4, ZC + 0.3), (-0.4, ZC - 0.3), (0.4, ZC - 0.3)):
+# (user 20/12 on v3: « de profil… le tuyau arrive en débordant vers le bas : il faut agrandir la boîte de connection
+# vers le bas »: the plate, the collar and the middle block run down past the nut)
+hull([(0.0, chamfered(1.0, 0.88, 0.13, 0, ZC - 0.04)), (FRONT + 0.03, chamfered(1.0, 0.88, 0.13, 0, ZC - 0.04)),
+      (FRONT, chamfered(0.96, 0.84, 0.12, 0, ZC - 0.04))], PLATE, 0.012, "plaque")
+for x, z in ((-0.4, ZC + 0.3), (0.4, ZC + 0.3), (-0.4, ZC - 0.38), (0.4, ZC - 0.38)):
     hexbolt(x, z, FRONT, 0.055, PLATE)
 
 # the collar on the plate, under the housing: a flat octagonal flange with a bolt each side
-hull([(FRONT, chamfered(0.7, 0.42, 0.12, 0, ZC - 0.12)), (FRONT - 0.05, chamfered(0.68, 0.4, 0.11, 0, ZC - 0.12))],
+hull([(FRONT, chamfered(0.7, 0.57, 0.12, 0, ZC - 0.195)), (FRONT - 0.05, chamfered(0.68, 0.55, 0.11, 0, ZC - 0.195))],
      RUST, 0.008, "collerette")
 for x in (-0.3, 0.3):
     hexbolt(x, ZC - 0.2, FRONT - 0.05, 0.035)
@@ -337,8 +339,8 @@ band([lerp3(p, q, 0.82) for p, q in zip(L2, L3)], [lerp3(p, q, 0.32) for p, q in
 CYAN.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 14.0  # the stills only
 
 # the housing's middle block, octagonal, the gland coming out of it
-hull([(FRONT - 0.05, chamfered(0.54, 0.42, 0.12, -0.02, ZC - 0.13)), (-0.4, chamfered(0.54, 0.42, 0.12, -0.02, ZC - 0.13)),
-      (-0.46, chamfered(0.48, 0.36, 0.1, -0.02, ZC - 0.13))], RUST, 0.012, "bloc_milieu")
+hull([(FRONT - 0.05, chamfered(0.54, 0.55, 0.12, -0.02, ZC - 0.195)), (-0.4, chamfered(0.54, 0.55, 0.12, -0.02, ZC - 0.195)),
+      (-0.46, chamfered(0.48, 0.49, 0.1, -0.02, ZC - 0.195))], RUST, 0.012, "bloc_milieu")
 
 # the locking lever, thick and bent: a hinge low on the right (its pin along X, three knuckles, a bolt at its end), an
 # arm rising from it and across the front under the band, striped on top, to a square clasp hooked over the band
