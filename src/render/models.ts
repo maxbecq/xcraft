@@ -601,7 +601,7 @@ const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'o
 const OWN_METAL = new Set<string>();
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'nain', 'gaia']);
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'optimisation', 'vacarme', 'nain', 'gaia']);
 /** Models whose team colour is held to their cape's band of the atlas (texture v past this, as glTF reads it): Hadès v4
  * (tools/meshy/hadescape.py, the cape painted below the Meshy texture), his night-blue robe would else have turned the
  * team's colour with it (the user, 15/12: « Il faut refaire la cape de Hadès en bleu »). */

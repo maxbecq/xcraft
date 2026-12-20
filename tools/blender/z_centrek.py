@@ -174,7 +174,8 @@ for t in (0.42, 0.85):
         if SLOT[0] - 0.03 <= wrap((a1 + a2) / 2) <= SLOT[1] + 0.03:
             continue
         rod(d(a1) * (rr + 0.008) + Vector((0, 0, zz)), d(a2) * (rr + 0.008) + Vector((0, 0, zz)), 0.011, DARK, 6, 0.0)
-cyl(0.2, 0.06, at(0, 0, ZB + H - 0.01), DARK, 24, 0.01)                 # the crown's cap
+CAP = riveted("calotte_k", STEEL_PLATES, (0.3, 0.27, 0.25), 0.6, metal=0.5, bare=BARE)  # darker than DARK, it read pale grey (user 20/12)
+cyl(0.2, 0.06, at(0, 0, ZB + H - 0.01), CAP, 24, 0.01)                   # the crown's cap
 rivet_ring(Vector((0, 0, ZB + H + 0.02)), Z, 0.16, 10, 0.014)
 
 # the open quarter's edges: thick ribs down each side, and the shutters slid back over the dome on its left
