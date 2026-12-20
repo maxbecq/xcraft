@@ -36,92 +36,99 @@ def mesh_object(bm, name, mat, smooth):
 S = 0.4  # the plate's width in metres; every size below is in plate widths
 
 
-def hammered(name, base, rust, cells=60.0, patches=0.45, metal=0.6, rough=0.42, edge=0.8, bump=0.6):
-    """The 2D's hammered steel: small dented cells (Voronoi domes), rust settled in the cracks between them and in
-    patches, the worn edges rust-orange too (the Bevel normal against the true one, as riveted())."""
+def hammered(name, base, rust, cells=150.0, speck=0.5, metal=0.55, rough=0.6, edge=0.85, facet=0.22):
+    """The 2D's hammered steel: small flat facets (each Voronoi cell tilts the normal its own way, no lines between
+    them), a fine tight speckle of rust thicker in places, and rust on the worn edges (the Bevel normal against the
+    true one, as riveted())."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
     bsdf = N["Principled BSDF"]
     co = N.new("ShaderNodeTexCoord")
+    geo = N.new("ShaderNodeNewGeometry")
+    # the facets: a random tilt per cell added to the true normal
     vo = N.new("ShaderNodeTexVoronoi")
-    vo.feature = "DISTANCE_TO_EDGE"
     vo.inputs["Scale"].default_value = cells
     L.new(co.outputs["Object"], vo.inputs["Vector"])
-    crack = N.new("ShaderNodeMapRange")
-    crack.inputs["From Min"].default_value, crack.inputs["From Max"].default_value = 0.0, 0.014
-    crack.inputs["To Min"].default_value, crack.inputs["To Max"].default_value = 1.0, 0.0
-    L.new(vo.outputs["Distance"], crack.inputs["Value"])
-    nz = N.new("ShaderNodeTexNoise")
-    nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = 110.0, 3.0
-    L.new(co.outputs["Object"], nz.inputs["Vector"])
-    patch = N.new("ShaderNodeMapRange")
-    patch.inputs["From Min"].default_value, patch.inputs["From Max"].default_value = 0.52, 0.64
-    patch.inputs["To Min"].default_value, patch.inputs["To Max"].default_value = 0.0, patches
-    L.new(nz.outputs["Fac"], patch.inputs["Value"])
-    crackn = N.new("ShaderNodeMath")
-    crackn.operation = "MULTIPLY"
-    L.new(crack.outputs["Result"], crackn.inputs[0])
-    L.new(nz.outputs["Fac"], crackn.inputs[1])
-    crackn.use_clamp = True
-    crack2 = N.new("ShaderNodeMath")
-    crack2.operation, crack2.use_clamp = "MULTIPLY", True
-    L.new(crackn.outputs[0], crack2.inputs[0])
-    crack2.inputs[1].default_value = 1.4
-    # the cells domed: F1 distance of a second Voronoi at the same scale
-    vd = N.new("ShaderNodeTexVoronoi")
-    vd.inputs["Scale"].default_value = cells
-    L.new(co.outputs["Object"], vd.inputs["Vector"])
-    bp = N.new("ShaderNodeBump")
-    bp.invert = True
-    bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = bump * 0.4, 0.0015
-    L.new(vd.outputs["Distance"], bp.inputs["Height"])
+    tilt = N.new("ShaderNodeVectorMath")
+    tilt.operation = "SUBTRACT"
+    L.new(vo.outputs["Color"], tilt.inputs[0])
+    tilt.inputs[1].default_value = (0.5, 0.5, 0.5)
+    sc = N.new("ShaderNodeVectorMath")
+    sc.operation = "SCALE"
+    L.new(tilt.outputs[0], sc.inputs[0])
+    sc.inputs["Scale"].default_value = facet
+    add = N.new("ShaderNodeVectorMath")
+    add.operation = "ADD"
+    L.new(geo.outputs["Normal"], add.inputs[0])
+    L.new(sc.outputs[0], add.inputs[1])
+    nrm = N.new("ShaderNodeVectorMath")
+    nrm.operation = "NORMALIZE"
+    L.new(add.outputs[0], nrm.inputs[0])
     bev = N.new("ShaderNodeBevel")
-    bev.inputs["Radius"].default_value = 0.006
-    L.new(bp.outputs["Normal"], bev.inputs["Normal"])
-    geo = N.new("ShaderNodeNewGeometry")
-    bev0 = N.new("ShaderNodeBevel")              # the edge mask from the bevel alone, not the dents' bump
-    bev0.inputs["Radius"].default_value = 0.006
-    dot = N.new("ShaderNodeVectorMath")
-    dot.operation = "DOT_PRODUCT"
-    L.new(bev0.outputs["Normal"], dot.inputs[0])
-    L.new(geo.outputs["Normal"], dot.inputs[1])
-    ed = N.new("ShaderNodeMapRange")
-    ed.inputs["From Min"].default_value, ed.inputs["From Max"].default_value = 0.9, 0.99
-    ed.inputs["To Min"].default_value, ed.inputs["To Max"].default_value = edge, 0.0
-    L.new(dot.outputs["Value"], ed.inputs["Value"])
-    mx1 = N.new("ShaderNodeMath")
-    mx1.operation = "MAXIMUM"
-    L.new(crack2.outputs[0], mx1.inputs[0])
-    L.new(patch.outputs["Result"], mx1.inputs[1])
-    mx2 = N.new("ShaderNodeMath")
-    mx2.operation, mx2.use_clamp = "MAXIMUM", True
-    L.new(mx1.outputs[0], mx2.inputs[0])
-    L.new(ed.outputs["Result"], mx2.inputs[1])
+    bev.inputs["Radius"].default_value = 0.004
+    L.new(nrm.outputs[0], bev.inputs["Normal"])
+    # the rust: a fine speckle, denser where a slow noise is high, and the worn edges
+    fine = N.new("ShaderNodeTexNoise")
+    fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value = 420.0, 2.0
+    L.new(co.outputs["Object"], fine.inputs["Vector"])
+    slow = N.new("ShaderNodeTexNoise")
+    slow.inputs["Scale"].default_value, slow.inputs["Detail"].default_value = 14.0, 3.0
+    L.new(co.outputs["Object"], slow.inputs["Vector"])
+    thr = N.new("ShaderNodeMapRange")                 # the speckle's threshold falls where the slow noise is high
+    thr.inputs["From Min"].default_value, thr.inputs["From Max"].default_value = 0.35, 0.7
+    thr.inputs["To Min"].default_value, thr.inputs["To Max"].default_value = 0.72 - 0.1 * speck, 0.62 - 0.12 * speck
+    L.new(slow.outputs["Fac"], thr.inputs["Value"])
+    d = N.new("ShaderNodeMath")
+    d.operation = "SUBTRACT"
+    L.new(fine.outputs["Fac"], d.inputs[0])
+    L.new(thr.outputs["Result"], d.inputs[1])
+    sp = N.new("ShaderNodeMath")
+    sp.operation, sp.use_clamp = "MULTIPLY", True
+    L.new(d.outputs[0], sp.inputs[0])
+    sp.inputs[1].default_value = 25.0 * min(1.0, speck * 2)
+    ed = N.new("ShaderNodeMapRange")             # the worn edges: the mesh's convex bevels (Cycles' pointiness)
+    ed.inputs["From Min"].default_value, ed.inputs["From Max"].default_value = 0.55, 0.64
+    ed.inputs["To Min"].default_value, ed.inputs["To Max"].default_value = 0.0, edge
+    L.new(geo.outputs["Pointiness"], ed.inputs["Value"])
+    edn = N.new("ShaderNodeMath")                    # the edges' rust broken by the fine noise
+    edn.operation, edn.use_clamp = "MULTIPLY", True
+    L.new(ed.outputs["Result"], edn.inputs[0])
+    edn.inputs[1].default_value = 1.0
+    mx = N.new("ShaderNodeMath")
+    mx.operation, mx.use_clamp = "MAXIMUM", True
+    L.new(sp.outputs[0], mx.inputs[0])
+    L.new(edn.outputs[0], mx.inputs[1])
+    # the steel itself mottled a little by the slow noise
+    tone = N.new("ShaderNodeMix")
+    tone.data_type = "RGBA"
+    L.new(slow.outputs["Fac"], tone.inputs["Factor"])
+    tone.inputs[6].default_value = (*[c * 0.8 for c in base], 1)
+    tone.inputs[7].default_value = (*[c * 1.15 for c in base], 1)
     col = N.new("ShaderNodeMix")
     col.data_type = "RGBA"
-    L.new(mx2.outputs[0], col.inputs["Factor"])
-    col.inputs[6].default_value = (*base, 1)
+    L.new(mx.outputs[0], col.inputs["Factor"])
+    L.new(tone.outputs[2], col.inputs[6])
     col.inputs[7].default_value = (*rust, 1)
     L.new(col.outputs[2], bsdf.inputs["Base Color"])
     L.new(bev.outputs["Normal"], bsdf.inputs["Normal"])
     mt = N.new("ShaderNodeMapRange")
-    mt.inputs["To Min"].default_value, mt.inputs["To Max"].default_value = metal, 0.15
-    L.new(mx2.outputs[0], mt.inputs["Value"])
+    mt.inputs["To Min"].default_value, mt.inputs["To Max"].default_value = metal, 0.2
+    L.new(mx.outputs[0], mt.inputs["Value"])
     L.new(mt.outputs["Result"], bsdf.inputs["Metallic"])
     rg = N.new("ShaderNodeMapRange")
-    rg.inputs["To Min"].default_value, rg.inputs["To Max"].default_value = rough, 0.75
-    L.new(mx2.outputs[0], rg.inputs["Value"])
+    rg.inputs["To Min"].default_value, rg.inputs["To Max"].default_value = rough, 0.8
+    L.new(mx.outputs[0], rg.inputs["Value"])
     L.new(rg.outputs["Result"], bsdf.inputs["Roughness"])
     return m
 
 
-RUSTC = (0.95, 0.3, 0.02)
-STEELH = hammered("acier_c", (0.42, 0.42, 0.43), RUSTC, patches=0.3, metal=0.8, rough=0.4)          # the housing, the lever
-PLATEH = hammered("plaque_c", (0.4, 0.39, 0.39), RUSTC, patches=1.0, metal=0.8, rough=0.42)         # the back plate, more rusted
-COPPERH = hammered("cuivre_c", (1.0, 0.3, 0.03), (0.6, 0.16, 0.01), cells=60.0, patches=0.0, metal=0.8, rough=0.32, edge=0.0, bump=0.4)
-RUBBER = hammered("gaine_c", (0.22, 0.22, 0.23), (0.12, 0.11, 0.1), cells=70.0, patches=0.0, metal=0.7,
-                  rough=0.38, edge=0.0, bump=0.3)
+RUSTC = (0.85, 0.27, 0.03)
+STEELH = hammered("acier_c", (0.25, 0.235, 0.225), RUSTC, speck=0.45)          # the housing, the lever
+PLATEH = hammered("plaque_c", (0.3, 0.22, 0.17), RUSTC, speck=1.0)         # the back plate, more rusted
+COPPERH = hammered("cuivre_c", (1.0, 0.24, 0.015), (0.6, 0.15, 0.01), speck=0.0, metal=0.8, rough=0.3, edge=0.0,
+                   facet=0.18)
+RUBBER = hammered("gaine_c", (0.2, 0.195, 0.19), RUSTC, speck=0.08, metal=0.6, rough=0.45, edge=0.25, facet=0.14)  # steel too
 RUST, PLATE, COPPER = STEELH, PLATEH, COPPERH
 
 
@@ -230,6 +237,68 @@ def sweep(path, r, mat, seg=28):
     return o
 
 
+def stripes(name, pitch):
+    """Yellow and black stripes at 45 degrees in the mesh's UV (metres), so they run unbroken round folds."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    N, L = m.node_tree.nodes, m.node_tree.links
+    bsdf = N["Principled BSDF"]
+    co = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    L.new(co.outputs["UV"], sep.inputs[0])
+    a = N.new("ShaderNodeMath")
+    a.operation = "ADD"
+    L.new(sep.outputs[0], a.inputs[0])
+    L.new(sep.outputs[1], a.inputs[1])
+    d = N.new("ShaderNodeMath")
+    d.operation = "DIVIDE"
+    L.new(a.outputs[0], d.inputs[0])
+    d.inputs[1].default_value = pitch
+    f = N.new("ShaderNodeMath")
+    f.operation = "FRACT"
+    L.new(d.outputs[0], f.inputs[0])
+    lt = N.new("ShaderNodeMath")
+    lt.operation = "LESS_THAN"
+    L.new(f.outputs[0], lt.inputs[0])
+    lt.inputs[1].default_value = 0.5
+    col = N.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    L.new(lt.outputs[0], col.inputs["Factor"])
+    col.inputs[6].default_value = (0.02, 0.02, 0.02, 1)
+    col.inputs[7].default_value = (0.95, 0.42, 0.0, 1)
+    L.new(col.outputs[2], bsdf.inputs["Base Color"])
+    bsdf.inputs["Metallic"].default_value, bsdf.inputs["Roughness"].default_value = 0.1, 0.72
+    return m
+
+
+BAND = stripes("bande_c", 0.045)
+
+
+def band(lo, hi, out=Vector((0, -1, 1))):
+    """A painted strip between two polylines lo and hi (points in plate widths), a hair proud of the surface, its UV
+    in metres (u along lo, v across) for the stripes."""
+    lo, hi = [P(*p) for p in lo], [P(*p) for p in hi]
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new()
+    vs, us = [], [0.0]
+    for k in range(1, len(lo)):
+        us.append(us[-1] + (lo[k] - lo[k - 1]).length)
+    for k in range(len(lo)):
+        n = Vector((0, 0, 0))
+        for j in (k - 1, k):
+            if 0 <= j < len(lo) - 1:
+                f = (lo[j + 1] - lo[j]).cross(hi[j] - lo[j]).normalized()
+                n += f if f.dot(out) > 0 else -f
+        n.normalize()
+        vs.append((bm.verts.new(lo[k] + n * 0.0018), bm.verts.new(hi[k] + n * 0.0018), (hi[k] - lo[k]).length))
+    for k in range(len(lo) - 1):
+        (a, b, wa), (c, d, wc) = vs[k], vs[k + 1]
+        face = bm.faces.new([a, c, d, b])
+        for loop, (u, v) in zip(face.loops, ((us[k], 0), (us[k + 1], 0), (us[k + 1], wc), (us[k], wa))):
+            loop[uv].uv = (u, v)
+    return mesh_object(bm, "bande", BAND, False)
+
+
 ZC = 0.4                                     # the plate's middle
 FRONT = -0.12                                # the plate's front face
 
@@ -255,9 +324,17 @@ box((0.2 * S, 0.035 * S, 0.03 * S), Matrix.Translation(P(0.04, -0.16, TOPZ + 0.0
 for dx in (-0.11, 0.11):
     for dy in (-0.025, 0.025):
         rivet(P(0.04 + dx, -0.16 + dy, TOPZ + 0.028), Z, 0.006 * S / 0.4)
-# the band: a strip on the slope, just under the lamp
-SL = Vector((0, 0.17, 0.11)).normalized()
-hazard(P(0, -0.285, ZC + 0.255), X, SL, 0.52 * S, 0.11 * S, 0.11 * S)
+# the band: a strip across the slope under the lamp, running on round both cut corners
+L2 = [(-0.33, -0.2, ZC + 0.22), (-0.24, -0.2, ZC + 0.31), (0.24, -0.2, ZC + 0.31), (0.33, -0.2, ZC + 0.22)]
+L3 = [(-0.3, -0.37, ZC + 0.15), (-0.24, -0.37, ZC + 0.21), (0.24, -0.37, ZC + 0.21), (0.3, -0.37, ZC + 0.15)]
+
+
+def lerp3(p, q, t):
+    return tuple(p[i] + (q[i] - p[i]) * t for i in range(3))
+
+
+band([lerp3(p, q, 0.82) for p, q in zip(L2, L3)], [lerp3(p, q, 0.32) for p, q in zip(L2, L3)])
+CYAN.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 14.0  # the stills only
 
 # the housing's middle block, octagonal, the gland coming out of it
 hull([(FRONT - 0.05, chamfered(0.54, 0.42, 0.12, -0.02, ZC - 0.13)), (-0.4, chamfered(0.54, 0.42, 0.12, -0.02, ZC - 0.13)),
@@ -265,14 +342,14 @@ hull([(FRONT - 0.05, chamfered(0.54, 0.42, 0.12, -0.02, ZC - 0.13)), (-0.4, cham
 
 # the locking lever, thick and bent: a hinge low on the right (its pin along X, three knuckles, a bolt at its end), an
 # arm rising from it and across the front under the band, striped on top, to a square clasp hooked over the band
-HX, HY, HZ = 0.3, -0.47, ZC - 0.04
-for i, (x0, x1) in enumerate(((0.21, 0.265), (0.27, 0.325), (0.33, 0.385))):
-    cyl(0.1 * S, (x1 - x0) * S, frame(P((x0 + x1) / 2, HY, HZ), X), RUST, 28, 0.006)
-hexbolt(0.385, HZ, HY, 0.05, RUST, X)
+HX, HY, HZ = 0.29, -0.445, ZC - 0.04
+cyl(0.1 * S, 0.15 * S, frame(P(HX, HY, HZ), X), RUST, 32, 0.01)                          # the round eye, flush
+cyl(0.065 * S, 0.014 * S, frame(P(HX + 0.075 + 0.007, HY, HZ), X), RUST, 28, 0.003)      # its washer
+cyl(0.045 * S, 0.028 * S, frame(P(HX + 0.075 + 0.028, HY, HZ), X, Z), RUST, 6, 0.004, False)  # its bolt head
 ARMZ, ARMY = ZC + 0.15, -0.445
-beam((0.29, ARMY, HZ), (0.18, ARMY, ARMZ), 0.15, 0.13, RUST)
+beam((HX, ARMY, HZ), (0.18, ARMY, ARMZ), 0.15, 0.13, RUST)
 beam((0.22, ARMY, ARMZ), (-0.04, ARMY, ARMZ), 0.14, 0.11, RUST)
-hazard(P(0.1, ARMY, ARMZ + 0.0555), X, Y, 0.18 * S, 0.12 * S, 0.11 * S)
+band([(0.2, ARMY - 0.06, ARMZ + 0.055), (0.02, ARMY - 0.06, ARMZ + 0.055)], [(0.2, ARMY + 0.06, ARMZ + 0.055), (0.02, ARMY + 0.06, ARMZ + 0.055)], Z)
 hull([(-0.33, [(-0.13, ARMZ - 0.08), (0.02, ARMZ - 0.08), (0.02, ARMZ + 0.12), (-0.13, ARMZ + 0.12)]),
       (-0.535, [(-0.13, ARMZ - 0.08), (0.02, ARMZ - 0.08), (0.02, ARMZ + 0.08), (-0.13, ARMZ + 0.08)])], RUST, 0.012, "clip")
 
