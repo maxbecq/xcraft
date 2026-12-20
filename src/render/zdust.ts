@@ -160,6 +160,11 @@ export class ZDust {
     this.iPos.needsUpdate = this.iLook.needsUpdate = true;
   }
 
+  /** No debris left lying and no smoke left in the air. */
+  get idle(): boolean {
+    return this.chips.every((c) => !c) && this.puffs.every((p) => !p);
+  }
+
   dispose(): void {
     this.group.removeFromParent();
     this.debris.geometry.dispose();

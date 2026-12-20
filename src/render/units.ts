@@ -20,6 +20,7 @@ import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
+import type { ZDust } from './zdust';
 import { z09, zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -2811,6 +2812,8 @@ export class EntityRenderer {
   private ghosts: View[] = [];
   /** Shown views hidden for the draw because off the view (see the end of sync): shown again as the next sync begins. */
   private parked: View[] = [];
+  /** A Z egg's dust and debris outliving its morph's end (the old view gone): stepped till settled. */
+  private settling: ZDust[] = [];
 
   /** All entity roots, for picking; each carries its entity id in userData. */
   /** The warm-up's (render/prewarm.ts): the roots of a faction's units, and every building turned to the grey ghost
@@ -3899,6 +3902,7 @@ export class EntityRenderer {
     this.glow.begin();
     this.runes = world.players[player]?.faction === 'dieux';
     this.syncRallyFlags(world, selected, player, now);
+    this.settling = this.settling.filter((d) => (d.step(dt), !d.idle || (d.dispose(), false)));
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
       this.scene.remove(v.root);
@@ -4149,6 +4153,17 @@ export class EntityRenderer {
         // its shell kept a moment, cracked in two: the Drake géant climbs out of it (hatch)
         if (old.cocoon && e.type === 'drakegeant') shell = old.cocoon.egg.mesh;
         old.cocoon?.egg.dispose();
+        // A Z evolution done: the dust of the egg's plates sinking back stays in the air and thins out as it would (the
+        // user 20/12: « la poussière lorsque les pans rentrent se dissipe d'un coup avec les débris. Elle doit se
+        // dissiper progressivement »), carried out of the old view into the scene where it stood.
+        if (old.zm) {
+          const dust = old.zm.z.dust;
+          old.root.updateMatrixWorld(true);
+          (old.root.parent ?? this.scene).attach(dust.group);
+          zmorphEnd(old.zm.z, true);
+          old.zm = undefined;
+          this.settling.push(dust);
+        }
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
           for (const s of old.morph.storeys) s.removeFromParent();

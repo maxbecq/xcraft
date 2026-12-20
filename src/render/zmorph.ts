@@ -292,8 +292,9 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
   for (const [o, old] of z.glows) o.visible = old ? !swapped : swapped;
 }
 
-/** Ends it (morph done or given up): the materials back, the egg gone, the old one shown. */
-export function zmorphEnd(z: ZMorph): void {
+/** Ends it (morph done or given up): the materials back, the egg gone, the old one shown; its dust too, unless `keepDust`
+ * (the caller then steps it till it has settled, ZDust.idle, and disposes of it). */
+export function zmorphEnd(z: ZMorph, keepDust = false): void {
   for (const [mesh, m] of z.saved) {
     for (const c of [mesh.material].flat()) c.dispose();
     mesh.material = m;
@@ -301,7 +302,7 @@ export function zmorphEnd(z: ZMorph): void {
   for (const [o] of z.glows) o.visible = true;
   z.shell.dispose();
   z.paint.dispose();
-  z.dust.dispose();
+  if (!keepDust) z.dust.dispose();
   z.oldBody.visible = true;
   z.pivot.visible = true;
 }
