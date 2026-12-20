@@ -21,7 +21,7 @@ function gltf(name: string): Gltf {
 // body and one per glow, at most 9 000 triangles (the user, 20/12: SC2's buildings hold 4 000 on average, 9 600 the
 // largest; tools/blender/z_cut.sh), and the building within its footprint.
 it('the Z Blender buildings stay cheap and within their footprint', () => {
-  for (const [name, cap] of [['centresocles', 9000], ['armement', 9000], ['optimisation', 9000], ['centrek', 9000], ['vacarme', 9000]] as const) {
+  for (const [name, cap] of [['centresocles', 9000], ['armement', 9000], ['optimisation', 9000], ['centrek', 9000], ['vacarme', 9000], ['tourelle', 9000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;
@@ -45,4 +45,6 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
   }
   // the horns turned by zfx.ts spinHorns, their own node
   expect(gltf('vacarme').nodes.some((n) => n.name === 'vacarmeHorns')).toBe(true);
+  // the Tourelle's twin gun, turned by units.ts aimTurret
+  expect(gltf('tourelle').nodes.some((n) => n.name === 'zturret')).toBe(true);
 });

@@ -73,7 +73,7 @@ SOURCES['centrerecherche'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments
 # the Pod built in Blender (v12, 19/12, tools/blender/z_pod.py game=): its bake, before compression
 SOURCES['pod'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/retouches-1912/jeu/pod-meshy.glb'
 # the other Z buildings built in Blender the same way (20/12): their bakes, before compression
-SOURCES.update({t: f'~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/hd-2012/jeu/{t}-meshy.glb' for t in ('centresocles', 'armement', 'optimisation', 'centrek', 'vacarme')})
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/hd-2012/jeu/{t}-meshy.glb' for t in ('centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle')})
 
 
 def base_colour(path):

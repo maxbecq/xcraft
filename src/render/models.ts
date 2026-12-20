@@ -427,14 +427,15 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // Furieux and the uprooted trees on the same golden tree (the user, 03/12), as their Mistral boards
   ...YGG,
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
-  'barge', 'zespion', 'pod', 'tourelle',
+  'barge', 'zespion', 'pod',
   // the Centre de recherche built in Blender from board B (09/12, tools/blender/z_centrerecherche.py game=): 2.8 across,
   // its gyroscope's rings spin_* turning, its light breathing (unitfx.ts centreFx)
   'centrerecherche',
   // Z buildings rebuilt by hand in Blender like the Pod (backlog 170, 19-20/12: tools/blender/z_<type>.py game=, z_kit.py
   // riveted plates, baked 2048), the Armement's kiln niche where forgeFx draws the fire, the Vacarme's horns their own
-  // node vacarmeHorns (zfx.ts spinHorns)
-  'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme',
+  // node vacarmeHorns (zfx.ts spinHorns); the Tourelle after its tower board, its twin gun the node zturret (units.ts
+  // aimTurret), the socket the Pod's arm plugs into on its front (TOWER_PORT)
+  'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
   'octopode', 'mastodonte', 'supreme',
   // and with Rodin (fal) or Tripo: the last Blender sketches

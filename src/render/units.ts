@@ -285,8 +285,8 @@ function bloomFrame(g: Growing, old: Growing | undefined, pivot: Object3D, yaw: 
 
 /** A docked tower's socket for the Pod's arm (the user, 20/12: « la tourelle a une excroissance qui est faite pour brancher
  * le bras »): on its model's +z, its mouth's centre `y` of the model's height up and `out` of its depth from the middle
- * (tourelle-meshy.glb: the box at 0.85-1.27 of 2.32 high, its mouth at z 0.65 of ±0.65). */
-const TOWER_PORT: Record<string, { y: number; out: number }> = { tourelle: { y: 0.457, out: 0.46 } };
+ * (tools/blender/z_tourelle.py: its mouth's centre 1.06 up of 2.385, its frame at z 0.69 of a depth from -0.49 to 0.71). */
+const TOWER_PORT: Record<string, { y: number; out: number }> = { tourelle: { y: 0.444, out: 0.55 } };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
@@ -1187,7 +1187,8 @@ export class EntityRenderer {
     v.fx?.group.traverse((o) => fx.add(o));
     body.traverse((o) => {
       // A Z machine's parts measured as modelled (kept, unseen, under its skins: models.ts rigidSkin), not its skins.
-      if ((o as Mesh).isMesh && !o.userData.rigid && !fx.has(o) && !/^z(leg|shin|rotor|wheel)_/.test(o.name) && !/^z(leg|shin|rotor|wheel)_/.test(o.parent?.name ?? '')) parts.push(o);
+      if ((o as Mesh).isMesh && !o.userData.rigid && !fx.has(o) && !/^z(leg|shin|rotor|wheel)_/.test(o.name) && !/^z(leg|shin|rotor|wheel)_/.test(o.parent?.name ?? '')
+        && !(e.type === 'tourelle' && (o.name === 'zturret' || o.parent?.name === 'zturret'))) parts.push(o); // a kit stands on the Tourelle's deck, its own gun put away
     });
     v.root.updateMatrixWorld(true);
     // Measured in the body's own frame (glTF +Z forward), whatever way the unit faces; once a type (MOUNT_BODY), told
@@ -4387,6 +4388,14 @@ export class EntityRenderer {
         const gun = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
         if (gun) gun.visible = e.owner >= 0 && world.level(e.owner, 'scarabeassaut') > 0;
       }
+      // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
+      if (e.type === 'tourelle') {
+        const gun: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
+        if (gun) {
+          gun.visible = !wanted;
+          if (!wanted) this.aimTurret(v, gun, e, world, foe, dt);
+        }
+      }
       if (wanted !== (v.weapon?.name ?? '')) {
         setCloak(v, false); // the new module is cloaked with the rest next frame
         setStone(v, false);
@@ -5318,6 +5327,25 @@ export class EntityRenderer {
    * A Z weapon module turns on its socle's back (or its building's mount) to what it shoots, so the shot leaves its
    * muzzle in line: towards its last shot's target, or the foe it is fighting; back to the front after a while. Render only.
    */
+  /**
+   * A building's own gun (the Tourelle's zturret) turned to its last shot's target or its foe, as aimWeapon turns a
+   * module; at rest to the front, or away from its Pod once turned to it (TOWER_PORT). Render only.
+   */
+  private aimTurret(v: View, gun: Object3D, e: Entity, world: World, foe: Entity | undefined, dt: number): void {
+    const ud = gun.userData;
+    const now = performance.now();
+    for (const s of world.shots) if (s.id === e.id) [ud.aim, ud.aimAt] = [[s.x2 / FP, s.y2 / FP], now];
+    if (foe && e.cooldown > 0) [ud.aim, ud.aimAt] = [[foe.x / FP, foe.y / FP], now];
+    let want = TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
+    if (ud.aim && now - (ud.aimAt ?? 0) < 2500 && gun.parent) {
+      const [x, z] = ud.aim as [number, number];
+      const p = gun.parent.worldToLocal(new Vector3(x, gun.getWorldPosition(new Vector3()).y, z));
+      want = Math.atan2(p.x - gun.position.x, p.z - gun.position.z);
+    }
+    const d = Math.atan2(Math.sin(want - gun.rotation.y), Math.cos(want - gun.rotation.y));
+    gun.rotation.y += d * Math.min(1, dt * 6);
+  }
+
   private aimWeapon(v: View, e: Entity, world: World, foe: Entity | undefined, dt: number): void {
     const w = v.weapon!;
     const o = w.o;
