@@ -27,6 +27,7 @@ import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
+import { setSmallTexture } from './render/gltf';
 import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch } from './sim/setup';
@@ -103,6 +104,7 @@ const pixelRatio = () => (Number(params.get('pr')) ? Math.min(Number(params.get(
 const adaptive = QUALITY_LEVEL === 'haute' && !Number(params.get('pr')) ? new AdaptiveRatio(pixelRatio()) : null;
 renderer.setPixelRatio(pixelRatio());
 setLite(GFX.lite); // before any ground or model material is made
+if (QUALITY_LEVEL !== 'haute') setSmallTexture(512); // phones and tablets only (gltf.ts), before any model loads
 document.body.classList.toggle('touch', TOUCH);
 // A phone on its side: the side its camera island is on (the top of the phone), for the CSS to keep the safe area
 // there only (iOS gives one at both sides). Turned left (90°) it is on the left; turned right (270°, or -90), on the right.
@@ -969,7 +971,7 @@ if (!ATTRACT) {
       warming(0.05);
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
-      const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
+      const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late, !TOUCH || QUALITY_LEVEL === 'haute');
       // Only the types on the map at the start (the user 09/12, loading path 1); the rest of the catalogue and the gods'
       // light are readied in play, on calm frames (LateWarm, prewarm.ts): every Dieux unit's, not only the gods' (a
       // god's death, but also any Dieux unit coming in, as units.ts godRoots; Fable's review of 0.9.256: the Esprit).

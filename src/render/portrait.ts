@@ -134,8 +134,12 @@ export class Portrait {
    * Readies the portraits of these (type, owner) pairs behind the loading screen: the portrait's own WebGL
    * context, its shader programs (compiled side by side where the browser can) and its textures. Without it the
    * first click on a type froze the game for a third to half a second while its portrait's programs were built.
+   *
+   * `pictures` false (phones and tablets below haute, main.ts): the programs only, no texture sent and no first draw,
+   * which would send them all. This context held a second copy of every model's pictures (114 MB on Les Ponts, 0.9.284,
+   * an iPhone that restarted by itself); a portrait sends its own few on its first show instead.
    */
-  async prewarm(entries: [string, number][], stop: () => boolean = () => false): Promise<void> {
+  async prewarm(entries: [string, number][], stop: () => boolean = () => false, pictures = true): Promise<void> {
     // `stop`: the loading screen's wait is over (an online match must start); asked before each step, the rest left out.
     if (stop()) return;
     const renderer = this.context();
@@ -150,7 +154,7 @@ export class Portrait {
     if (!stop()) warm.add(...previews); // else nothing more is gone through: only the previews made are freed
     // Each texture sent to the graphics chip is a step of its own: the time is asked before every one.
     const textures = new Set<Texture>();
-    if (!stop()) warm.traverse((o) => {
+    if (pictures && !stop()) warm.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       for (const m of [o.material].flat()) for (const v of Object.values(m)) if (v instanceof Texture) textures.add(v);
     });
@@ -162,7 +166,7 @@ export class Portrait {
       // below, all in one, it held the page 1.5 s (CPU slowed 4 times).
       await sliced(programsSince(renderer, known), useOnce, stop);
       // A first draw through an empty scissor: the programs' first use (uniforms, link check) is paid now too.
-      if (!stop()) {
+      if (pictures && !stop()) {
         renderer.setScissorTest(true);
         renderer.setScissor(0, 0, 0, 0);
         renderer.render(warm, this.camera);

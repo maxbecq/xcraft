@@ -6,8 +6,16 @@ const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.
 
 /** Phones and tablets (touch): their graphics memory is the page's own, and a page that takes too much is killed. */
 const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-/** A model's picture is no wider or taller than this on a phone or tablet (pixels). */
-const SMALL_TEXTURE = 1024;
+/** A model's picture is no wider or taller than this on a phone or tablet (pixels): see setSmallTexture. */
+let smallTexture = 1024;
+/**
+ * The cap for the levels below haute (main.ts, before any model loads): 512. 0.9.284 on an iPhone restarted by
+ * itself twice (the user, 20/12): Les Ponts held about 870 MB of pictures on the graphics chip after 30 s, the
+ * models' 1024 ones taken twice (the game's and the portrait's) and a decoded copy of each kept by the page.
+ */
+export function setSmallTexture(max: number): void {
+  smallTexture = max;
+}
 
 /** A picture of `w` by `h` brought within `max` a side, its shape kept. */
 export function fit(w: number, h: number, max: number): [number, number] {
@@ -46,7 +54,7 @@ function shrink(scenes: Object3D[], max: number): void {
  * 17 and later): an iPhone back from the background lost its graphics context and, given it back, uploads every
  * texture again from what the page holds; it had dropped the bitmaps' pixels meanwhile, so the models came out black
  * (the user, 0.9.253: the Porte d'Asgard, the Z egg, the Yggdrasill's trunk), while an image is decoded again from its
- * file. Elsewhere unchanged. On phones and tablets the pictures are also kept within SMALL_TEXTURE a side (shrink).
+ * file. Elsewhere unchanged. On phones and tablets the pictures are also kept within smallTexture a side (shrink).
  */
 export class GLTFLoader extends Base {
   constructor(manager?: LoadingManager) {
@@ -62,7 +70,7 @@ export class GLTFLoader extends Base {
   }
 
   override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {
-    super.parse(data, path, SMALL ? (gltf) => (shrink(gltf.scenes, SMALL_TEXTURE), onLoad(gltf)) : onLoad, onError);
+    super.parse(data, path, SMALL ? (gltf) => (shrink(gltf.scenes, smallTexture), onLoad(gltf)) : onLoad, onError);
   }
 }
 export type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
