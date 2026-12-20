@@ -627,6 +627,57 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
 }
 
 /**
+ * The Z Centre K's red beacon over its gate (the user 20/12: « prévoir une lumière rouge d'alerte sur le fronton du
+ * portail, qui s'animera lors d'une recherche »): its glass (gyrophare_glow, tools/blender/z_centrek.py) dim at rest;
+ * while a research is under way a beam swept round inside it, a turn every 1.2 s, the glass flaring and a flash as
+ * the beam faces the camera, as the Centre d'armement's lamp. Nothing while it is printed.
+ */
+export function beaconFx(body: Object3D, e: Entity): { group: Object3D; update(dt: number, t: number): void } {
+  const group = new Group();
+  const glass = body.getObjectByName('gyrophare_glow') as Mesh | undefined;
+  const src = glass?.material as MeshStandardMaterial | undefined;
+  const mat = src ? owned(src.clone()) : undefined;
+  if (glass && mat) glass.material = mat;
+  // A plain red lens, as on H2: the baked map and its tint read orange in game.
+  const lit = new Color(0xff1a0c);
+  if (mat) { mat.map = null; mat.emissiveMap = null; mat.emissive.set(0xff1408); mat.needsUpdate = true; }
+  const at = new Vector3();
+  if (glass) {
+    body.updateWorldMatrix(true, true);
+    glass.geometry.computeBoundingBox();
+    glass.geometry.boundingBox!.getCenter(at);
+    body.worldToLocal(glass.localToWorld(at));
+  }
+  group.position.copy(at);
+  const sweep = new Group();
+  const beamMat = owned(new MeshBasicMaterial({ map: warm(), color: 0xff2a14, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }));
+  sweep.add(new Mesh(new PlaneGeometry(0.9, 0.2).translate(0.45, 0, 0), beamMat), new Mesh(new PlaneGeometry(0.9, 0.2).rotateX(Math.PI / 2).translate(0.45, 0, 0), beamMat));
+  const flash = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0xff3018, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
+  group.add(sweep, flash);
+  group.traverse((o) => (o.userData.noPick = true));
+  group.userData.ownMaterials = true;
+  body.add(group);
+  const seed = e.id * 1.7;
+  return {
+    group,
+    update(_dt, t) {
+      group.visible = e.buildLeft === 0;
+      if (!group.visible) return;
+      // The Centre K researches nothing: it lights while it readies its next kit (its cooldown), or a research if one is ever given.
+      const on = researching(e) || e.abilityCd > 0;
+      sweep.visible = on;
+      sweep.rotation.y = t * 5.2 + seed;
+      const facing = Math.max(0, Math.cos(sweep.rotation.y + Math.PI / 4)) ** 4;
+      if (mat) mat.color.copy(lit).multiplyScalar(on ? 0.55 + 0.45 * facing : 0.35);
+      if (mat) mat.emissiveIntensity = on ? 0.8 + 2.2 * facing : 0.25;
+      beamMat.opacity = on ? 0.55 : 0;
+      (flash.material as SpriteMaterial).opacity = on ? 0.9 * facing : 0;
+      flash.scale.setScalar(0.2 + 0.5 * facing);
+    },
+  };
+}
+
+/**
  * The Fontaine du Nil's pool (the user, 05/12: a natural spring of the Nile, clear, slightly turquoise and golden, not
  * the Temple's magic cyan), as a GLSL function of a point p of the unit disc (-1..1), the time t and where the stream
  * falls (fall, in the same disc): clear turquoise, deeper in the middle, golden sand showing through at its shallow

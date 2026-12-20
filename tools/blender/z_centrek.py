@@ -1,7 +1,9 @@
-"""The Z Centre K, built by hand after its game model (Meshy, backlog 170): on a grey slab with a rust pylon on each
-side, a tall dark tower, a fluted bell slit with cyan, a band of team blue, a tapering neck to a cyan collar and a
-spire whose antenna ends in a glowing cyan bracket; a lens on an arm at its front left; a block behind it and two
-narrow towers on its right with orange windows and masts. 3 across, 4.47 high, as the model it replaces.
+"""The Z Centre K, built by hand after its chosen 2D (the user 20/12: « H2 »; xcraft-revues/z/concepts-1912/centrek-pistes/
+v3/centrek-h-2.png), by the Tourelle's method: a factory under a tall riveted rust dome on a square plinth of nine steel
+tiles, a band of team blue round its foot; a gate cut in it, its frame in hazard stripes, a warm lit tunnel and a ramp;
+over the gate a red beacon in a cage (it turns while a research is under way: render/unitfx.ts beaconFx); one quarter
+of the dome slid open as an observatory's, and out of it a jointed crane arm with a claw, carrying nothing; vents and
+orange lamps on the dome. Front -Y here (glTF +Z), the open quarter towards +X, as on the board.
 Usage: Blender -b --factory-startup -P tools/blender/z_centrek.py -- <texture dir> <out dir> [game=<dir>]
 """
 import os
@@ -9,149 +11,290 @@ import os
 MODEL, BUDGET = "centrek", 24000
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
-# concept 1 (the user 19/12, « 3D actuelle., concept 1 »): the same tower, in dark riveted steel with rust plates,
-# framed oval windows, pipes and vents, a plated slab with cyan strips and orange corner lamps
 HALO = True
-TOWER = riveted("tour_k", HULL_IMG, (0.72, 0.6, 0.52), 0.4)
-RUSTP = riveted("plaque_k", "tuile-rouille-rivetee.png", (1.0, 0.95, 0.9), 0.8)
-SLABM = riveted("dalle_k", STEEL_PLATES, (0.9, 0.9, 0.95), 0.4, metal=0.5)
-FRAME = riveted("cadre_k", STEEL_PLATES, (1.5, 1.5, 1.55), 1.0, metal=0.6, rough=0.45)
-LENS = plain("lentille", (0.45, 0.47, 0.5), metal=0.7, rough=0.3)
-HAZARD = plain("danger_k", (0.75, 0.5, 0.05), rough=0.7)
-FRONT = Vector((0, -1, 0))
-SL = 0.1
+GRADE = (1.0, 1.05, 0.0)
+DOME = riveted("dome_k", HULL_IMG, (0.58, 0.42, 0.36), 0.7)
+SLABM = riveted("dalle_k", STEEL_PLATES, (0.72, 0.6, 0.55), 0.45, metal=0.5)
+ARMM = riveted("bras_k", COPPER_IMG, (0.85, 0.66, 0.52), 1.6, metal=0.55, rough=0.45)
+BAND = plain("bande_k", (0.03, 0.1, 0.62), metal=0.3, rough=0.45)
+YELLOW = plain("jaune_k", (0.85, 0.6, 0.04), metal=0.2, rough=0.55)
+HAZBLK = plain("noir_k", (0.04, 0.04, 0.04), metal=0.2, rough=0.6)
+WARM = plain("tunnel_k", (0.9, 0.42, 0.1), glow=0.45, metal=0.3, rough=0.6)   # the gate's tunnel lit orange, as on H2
+INSIDE = plain("dedans_k", (0.05, 0.04, 0.035), metal=0.2, rough=0.9)
+GYRO = plain("gyrophare", (1.0, 0.06, 0.02), glow=1.0)
+OWN_GLOWS = {GYRO: ((1.0, 0.07, 0.03), 0.6)}
 
-# the slab, its dark rim, a cyan ring round the tower's foot, the four pylons
-box((3.0, 3.0, SL), at(0, 0, SL / 2), SLABM, 0.02)
+SL = 0.22                    # the plinth's top
+R0, ZB = 1.25, 0.62          # the dome's foot radius, the top of its upright foot (the band)
+H = 1.25                     # the dome's rise above it
+SLOT = (math.radians(18), math.radians(56), 0.78)   # the open quarter: from, to (round from the front towards +X), above
+DOOR_W, DOOR_H = 1.05, 0.96   # the gate's frame
+DOOR = (-math.asin(0.52 / R0), math.asin(0.52 / R0), DOOR_H + SL + 0.02)
+X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+
+
+def d(a):
+    """Out from the axis at a round from the front (-Y) towards +X."""
+    return Vector((math.sin(a), -math.cos(a), 0))
+
+
+def wrap(a):
+    return a - 2 * math.pi if a > math.pi else a
+
+
+def profile(n=14):
+    """The dome's outline, (radius, z), its foot up to its crown."""
+    pts = [(R0, SL), (R0, ZB)]
+    for i in range(1, n + 1):
+        t = (math.pi / 2) * i / n
+        pts.append((max(0.0, R0 * math.cos(t)), ZB + H * math.sin(t)))
+    return pts
+
+
+def mesh_object(bm, name, mat, smooth):
+    import bmesh
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    return finish(o, mat, 0.0, smooth)
+
+
+def shell(prof, mat, seg=48, scale=1.0, holes=(), smooth=True):
+    """A surface of revolution through prof, without the faces whose middle falls in one of holes (from, to, z low,
+    z high): the gate, the open quarter."""
+    import bmesh
+    bm = bmesh.new()
+    rows = [[bm.verts.new(d(2 * math.pi * k / seg) * r * scale + Vector((0, 0, z))) for k in range(seg)] for r, z in prof]
+    for j in range(len(rows) - 1):
+        zm = (prof[j][1] + prof[j + 1][1]) / 2
+        for k in range(seg):
+            am = wrap(2 * math.pi * (k + 0.5) / seg)
+            if any(a0 <= am <= a1 and lo <= zm <= hi for a0, a1, lo, hi in holes):
+                continue
+            k2 = (k + 1) % seg
+            vs = [rows[j][k], rows[j][k2], rows[j + 1][k2], rows[j + 1][k]]
+            if (vs[2].co - vs[3].co).length < 1e-6:
+                vs = vs[:3]
+            try:
+                bm.faces.new(vs)
+            except ValueError:
+                pass
+    return mesh_object(bm, "shell", mat, smooth)
+
+
+def hazard(center, u, v, w, h, pitch=0.11):
+    """Yellow and black stripes at 45 degrees on a flat w by h patch (u across, v up), a hair proud of the surface."""
+    import bmesh
+    nrm = u.cross(v)
+    box((w, h, 0.004), frame(center + nrm * 0.002, nrm, v), HAZBLK, 0.0)
+    bm = bmesh.new()
+
+    def clip(poly, keep):
+        out = []
+        for i, p in enumerate(poly):
+            q = poly[(i + 1) % len(poly)]
+            ip, iq = keep(p), keep(q)
+            if ip:
+                out.append(p)
+            if ip != iq:  # the edge crosses the line: its crossing found by halving
+                a, b = (p, q) if ip else (q, p)
+                for _ in range(20):
+                    m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                    a, b = (m, b) if keep(m) else (a, m)
+                out.append(a)
+        return out
+    half = pitch / 2
+    s = -w / 2 - h
+    while s < w / 2:
+        poly = [(s, -h / 2), (s + half, -h / 2), (s + half + h, h / 2), (s + h, h / 2)]
+        for keep in (lambda p: p[0] >= -w / 2, lambda p: p[0] <= w / 2):
+            poly = clip(poly, keep) if poly else poly
+        if len(poly) >= 3:
+            bm.faces.new([bm.verts.new(center + nrm * 0.0045 + u * x + v * y) for x, y in poly])
+        s += pitch
+    return mesh_object(bm, "hazard", YELLOW, False)
+
+
+# the plinth: nine steel tiles, dark seams, cyan slits and hazard stripes on its sides, rivets along its rim
+box((3.0, 3.0, SL), at(0, 0, SL / 2), SLABM, 0.025)
+for c in (-0.5, 0.5):
+    box((0.035, 3.0, 0.012), at(c, 0, SL + 0.004), DARK, 0.003)
+    box((3.0, 0.035, 0.012), at(0, c, SL + 0.004), DARK, 0.003)
 for a in range(4):
     r = Matrix.Rotation(a * math.pi / 2, 4, "Z")
-    box((3.0, 0.08, 0.04), r @ at(0, -1.46, SL + 0.02), DARK, 0.006)
-    box((0.42, 0.5, 0.3), r @ at(0, -1.22, SL + 0.15), RUSTP, 0.03)
-    box((0.32, 0.3, 0.14), r @ at(0, -1.33, SL + 0.37), RUSTP, 0.02)
-    for z in (SL + 0.03, SL + 0.27):  # steel bands round the crates
-        box((0.44, 0.52, 0.03), r @ at(0, -1.22, z), FRAME, 0.006)
-    box((0.34, 0.32, 0.025), r @ at(0, -1.33, SL + 0.43), FRAME, 0.005)
-    for k in range(4):  # steps on the pylon's face
-        box((0.3, 0.03, 0.02), r @ at(0, -1.47, SL + 0.06 + k * 0.06), DARK, 0.003)
-    box((0.04, 0.012, 0.14), r @ at(0.16, -1.475, SL + 0.15), CYAN, 0.002)
-ring(0.8, 0.02, at(0, 0, SL + 0.01), CYAN, 64)
-for a in range(4):  # on the slab's rim two cyan strips a side, an orange lamp at each corner, vents in the deck
-    r = Matrix.Rotation(a * math.pi / 2, 4, "Z")
-    for x in (-0.75, 0.75):
-        box((0.3, 0.014, 0.03), r @ at(x, -1.505, SL / 2), CYAN, 0.003)
-    box((0.1, 0.1, 0.06), r @ at(1.4, -1.4, SL + 0.03), DARK, 0.01)
-    box((0.06, 0.06, 0.05), r @ at(1.4, -1.4, SL + 0.08), ORANGE, 0.01)
-    box((0.5, 0.18, 0.02), r @ at(-0.65, -1.05, SL + 0.005), DARK, 0.004)
-    for j in range(5):
-        box((0.46, 0.014, 0.02), r @ at(-0.65, -1.05 + (j - 2) * 0.032, SL + 0.012), STEEL, 0.002)
-    for x in (-1.0, 0.0, 1.0):  # plate seams
-        box((0.012, 2.9, 0.012), r @ at(x, 0, SL + 0.002), DARK, 0.0)
+    out = r @ Vector((0, -1, 0))
+    side = r @ Vector((1, 0, 0))
+    for x in (-1.0, 1.0):  # the corner tiles: a cyan slit; the middle one: hazard
+        box((0.3, 0.035, 0.05), frame(r @ Vector((x * 0.62, -1.501, SL * 0.5)), out, Z), CYAN, 0.004)
+    hazard(r @ Vector((0, -1.5, SL * 0.5)), side, Z, 0.42, SL * 0.55, 0.09)
+    for x in (-1.5, -0.5, 0.5, 1.5):
+        rivet(r @ Vector((x * 0.97, -1.45, SL)), Z, 0.018)
 
-# the tower
-BELL = [(0.74, SL), (0.74, SL + 0.12), (0.71, 0.6), (0.64, 1.2), (0.56, 1.7), (0.54, 1.84)]
-NECK = [(0.5, 2.16), (0.46, 2.6), (0.38, 3.12)]
-lathe(BELL + NECK + [(0.3, 3.14)], TOWER, 48, 0.0)
-lathe([(0.58, 1.83), (0.6, 1.9), (0.6, 2.1), (0.56, 2.17)], BLUE, 48, 0.0)    # the band of team blue
-lathe([(0.3, 3.1), (0.5, 3.14), (0.52, 3.32), (0.32, 3.36), (0.12, 3.62), (0.04, 3.66)], TOWER, 40, 0.0)  # collar, spire
-rivet_ring((0, 0, 3.34), (0, 0, 1), 0.36, 20, 0.014)
-for k in range(8):  # seams up the spire
-    a = 2 * math.pi * k / 8
-    rod((0.33 * math.cos(a), 0.33 * math.sin(a), 3.37), (0.1 * math.cos(a), 0.1 * math.sin(a), 3.63), 0.01, DARK, 6)
-ring(0.5, 0.03, at(0, 0, 3.26), CYAN, 48)
+# the dome: its upright foot, then the rise to the crown; open at the gate and on its quarter
+HOLES = [(DOOR[0], DOOR[1], 0.0, DOOR[2]), (SLOT[0], SLOT[1], SLOT[2], 9.0)]
+shell(profile(), DOME, 48, 1.0, HOLES)
+shell(profile(), INSIDE, 48, 0.965, [HOLES[0]], False)  # its dark inside, seen through the open quarter
+# the band of team blue round its foot, proud of it, and its rivets
+shell([(R0 + 0.012, SL + 0.08), (R0 + 0.012, ZB - 0.02)], BAND, 48, 1.0, [HOLES[0]], False)
+for z in (SL + 0.08, ZB - 0.02):
+    for k in range(40):
+        a = wrap(2 * math.pi * (k + 0.5) / 40)
+        if not DOOR[0] - 0.08 <= a <= DOOR[1] + 0.08:
+            rivet(d(a) * (R0 + 0.016) + Vector((0, 0, z)), d(a), 0.014)
+# plate seams: meridians and two rings, not across the openings
+pr = profile(20)
+for k in range(16):
+    a = wrap(2 * math.pi * k / 16)
+    for (r1, z1), (r2, z2) in zip(pr[1:], pr[2:]):
+        zm = (z1 + z2) / 2
+        if any(a0 - 0.04 <= a <= a1 + 0.04 and lo <= zm <= hi for a0, a1, lo, hi in HOLES):
+            continue
+        rod(d(a) * (r1 + 0.008) + Vector((0, 0, z1)), d(a) * (r2 + 0.008) + Vector((0, 0, z2)), 0.011, DARK, 6, 0.0)
+for t in (0.42, 0.85):
+    rr, zz = R0 * math.cos(t), ZB + H * math.sin(t)
+    n = 64
+    for k in range(n):
+        a1, a2 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        if SLOT[0] - 0.03 <= wrap((a1 + a2) / 2) <= SLOT[1] + 0.03:
+            continue
+        rod(d(a1) * (rr + 0.008) + Vector((0, 0, zz)), d(a2) * (rr + 0.008) + Vector((0, 0, zz)), 0.011, DARK, 6, 0.0)
+cyl(0.2, 0.06, at(0, 0, ZB + H - 0.01), DARK, 24, 0.01)                 # the crown's cap
+rivet_ring(Vector((0, 0, ZB + H + 0.02)), Z, 0.16, 10, 0.014)
 
+# the open quarter's edges: thick ribs down each side, and the shutters slid back over the dome on its left
+for a in SLOT[:2]:
+    for (r1, z1), (r2, z2) in zip(pr[1:], pr[2:]):
+        if (z1 + z2) / 2 < SLOT[2]:
+            continue
+        rod(d(a) * (r1 + 0.01) + Vector((0, 0, z1)), d(a) * (r2 + 0.01) + Vector((0, 0, z2)), 0.035, DARK, 8, 0.0)
+sh = [(r, z) for r, z in profile(20) if z >= SLOT[2] - 0.02]
+for da, sc in ((0.0, 1.03), (0.1, 1.06)):
+    a0 = SLOT[0] - 0.22 + da
+    shell(sh, DOME, 160, sc, [(-9, a0, -9, 99), (a0 + 0.2, 9, -9, 99)])
+    for (r1, z1), (r2, z2) in zip(sh, sh[1:]):
+        for a in (a0, a0 + 0.2):
+            rod(d(a) * (r1 * sc + 0.005) + Vector((0, 0, z1)), d(a) * (r2 * sc + 0.005) + Vector((0, 0, z2)), 0.014, DARK, 6, 0.0)
+# ribs inside the open quarter, as the board's observatory frame
+for f in (0.25, 0.5, 0.75):
+    a = SLOT[0] + (SLOT[1] - SLOT[0]) * f
+    for (r1, z1), (r2, z2) in zip(pr[1:], pr[2:]):
+        if (z1 + z2) / 2 >= SLOT[2]:
+            rod(d(a) * r1 * 0.95 + Vector((0, 0, z1)), d(a) * r2 * 0.95 + Vector((0, 0, z2)), 0.02, DARK, 6, 0.0)
+for t in (0.5, 0.9):
+    rr, zz = R0 * math.cos(t) * 0.95, ZB + H * math.sin(t)
+    for k in range(6):
+        a1 = SLOT[0] + (SLOT[1] - SLOT[0]) * k / 6
+        a2 = SLOT[0] + (SLOT[1] - SLOT[0]) * (k + 1) / 6
+        rod(d(a1) * rr + Vector((0, 0, zz)), d(a2) * rr + Vector((0, 0, zz)), 0.02, DARK, 6, 0.0)
+# a floor inside the open quarter, round the arm's foot
+shell([(0.0, ZB + 0.12), (R0 * 0.96, ZB + 0.12)], INSIDE, 48, 1.0, [], False)
 
-def on_bell(prof, a, z, out=0.0):
-    """A point on the profile prof at angle a (radians) and height z, pushed out by out."""
-    for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
-        if z0 <= z <= z1:
-            r = r0 + (r1 - r0) * (z - z0) / max(1e-6, z1 - z0)
-            break
-    return Vector(((r + out) * math.cos(a), (r + out) * math.sin(a), z))
+# the gate: a frame jutting out of the dome, hazard on its front, a warm lit tunnel, a ramp
+FY = -R0 - 0.12       # the frame's front
+for sx in (-1, 1):
+    box((0.15, 0.42, DOOR_H), at(sx * (DOOR_W / 2 - 0.075), FY + 0.21, SL + DOOR_H / 2), DARK, 0.02)
+    hazard(Vector((sx * (DOOR_W / 2 - 0.075), FY - 0.001, SL + DOOR_H / 2)), X, Z, 0.13, DOOR_H - 0.04, 0.1)
+    box((0.02, 0.012, 0.22), at(sx * 0.348, FY + 0.05, SL + 0.4), CYAN, 0.003)   # cyan slits in the reveal
+box((DOOR_W, 0.42, 0.18), at(0, FY + 0.21, SL + DOOR_H - 0.09), DARK, 0.02)
+hazard(Vector((0, FY - 0.001, SL + DOOR_H - 0.09)), X, Z, DOOR_W - 0.3, 0.14, 0.1)
+box((0.3, 0.02, 0.05), at(0, FY - 0.006, SL + DOOR_H - 0.09), CYAN, 0.004)       # the cyan light over the gate
+for sx in (-1, 1):                                                                 # chamfered top corners
+    box((0.2, 0.42, 0.2), at(sx * (DOOR_W / 2 - 0.04), FY + 0.21, SL + DOOR_H - 0.06) @ Matrix.Rotation(math.pi / 4, 4, "Y"), DARK, 0.015)
+for sx in (-1, 1):
+    for z in (SL + 0.1, SL + DOOR_H - 0.25):
+        rivet(Vector((sx * (DOOR_W / 2 - 0.04), FY - 0.004, z)), -Y, 0.016)
+# the tunnel: warm plates, two orange lights high on its walls, its back dark
+TW, TD = 0.7, 0.95
+for sx in (-1, 1):
+    box((0.04, TD, DOOR_H - 0.2), at(sx * TW / 2, FY + TD / 2, SL + (DOOR_H - 0.2) / 2), WARM, 0.005)
+    box((0.02, 0.18, 0.04), at(sx * (TW / 2 - 0.03), FY + 0.35, SL + DOOR_H - 0.3), ORANGE, 0.004)
+box((TW, TD, 0.04), at(0, FY + TD / 2, SL + DOOR_H - 0.2), WARM, 0.005)
+box((TW, 0.04, DOOR_H - 0.2), at(0, FY + TD, SL + (DOOR_H - 0.2) / 2), INSIDE, 0.005)
+box((TW, TD, 0.01), at(0, FY + TD / 2, SL + 0.005), WARM, 0.002)
+# the ramp down over the plinth's edge, its sides striped
+ramp = at(0, FY - 0.115, SL - 0.07) @ Matrix.Rotation(-math.atan2(0.12, 0.22), 4, "X")  # down onto the plinth's rim
+box((0.66, 0.25, 0.03), ramp, SLABM, 0.006)
+for sx in (-1, 1):
+    box((0.07, 0.25, 0.032), ramp @ Matrix.Translation((sx * 0.3, 0, 0.002)), YELLOW, 0.004)
 
-
-for k in range(8):  # ribs down the bell and the neck, cyan slits between them
-    a = 2 * math.pi * k / 8 + math.pi / 8
-    pts = [on_bell(BELL, a, z, 0.03) for z in (SL + 0.05, 0.6, 1.2, 1.8)]
-    for p, q in zip(pts, pts[1:]):
-        rod(p, q, 0.06, TOWER, 10)
-    rod(on_bell(NECK, a, 2.18, 0.0), on_bell(NECK, a, 3.08, 0.0), 0.035, TOWER, 8)
-    b = a + math.pi / 8
-    p, q = on_bell(BELL, b, 0.3, 0.005), on_bell(BELL, b, 1.3, 0.005)
-    n = Vector((math.cos(b), math.sin(b), 0))
-    m = frame((p + q) / 2, n, q - p)
-    for sc, mat, dz in (((0.19, (q - p).length / 2 + 0.06, 0.05), FRAME, -0.01), ((0.15, (q - p).length / 2 + 0.02, 0.05), DARK, 0.0),
-                        ((0.13, (q - p).length / 2, 0.06), CYAN, 0.012)):  # a steel frame, a dark rim, the lit glass
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=20, ring_count=12)
-        o = bpy.context.object
-        o.scale = sc
-        finish(place(o, m @ Matrix.Translation((0, 0, dz))), mat, 0, True)
-    for j in range(3):  # a few rows of rivets between the windows
-        rivet(on_bell(BELL, a, 0.4 + j * 0.45, 0.065), Vector((math.cos(a), math.sin(a), 0)), 0.014)
-
-# hatches and pipes on the neck, rust plates on the bell, a vent on the blue band, a hazard plate at the foot
+# the red beacon over the gate: a dark base, the red glass, a cage round it
+BX, BY, BZ = 0.0, FY + 0.22, SL + DOOR_H
+cyl(0.17, 0.08, at(BX, BY, BZ + 0.04), DARK, 20, 0.012)
+cyl(0.12, 0.2, at(BX, BY, BZ + 0.18), GYRO, 20, 0.012)
+ball(0.12, (BX, BY, BZ + 0.28), GYRO, 20, (1, 1, 0.6))
 for k in range(8):
     a = 2 * math.pi * k / 8
-    n = Vector((math.cos(a), math.sin(a), 0))
-    p = on_bell(NECK, a, 2.55, 0.0)
-    box((0.22, 0.32 if k % 2 else 0.2, 0.05), frame(p, n), RUSTP if k % 2 else FRAME, 0.01)
-    if k % 2 == 0:
-        for j in range(3):
-            box((0.16, 0.012, 0.02), frame(p + n * 0.026, n) @ Matrix.Translation((0, (j - 1) * 0.05, 0)), DARK, 0.002)
-    else:
-        box((0.07, 0.04, 0.03), frame(p + n * 0.03, n) @ Matrix.Translation((0, 0.08, 0)), CYAN, 0.003)
-    rod(on_bell(NECK, a + 0.2, 2.2, 0.04), on_bell(NECK, a + 0.2, 3.0, 0.02), 0.018, PIPE, 8)
-    p = on_bell(BELL, a, 1.5, 0.0)
-    box((0.3, 0.28, 0.04), frame(p, n), RUSTP, 0.008)
-p = on_bell([(0.6, 1.8), (0.6, 2.2)], -math.pi / 2, 2.0, 0.0)
-box((0.26, 0.12, 0.04), frame(p, FRONT), DARK, 0.006)
-for j in range(4):
-    box((0.22, 0.012, 0.02), frame(p + FRONT * 0.022, FRONT) @ Matrix.Translation((0, (j - 1.5) * 0.026, 0)), STEEL, 0.002)
-p = on_bell(BELL, -math.pi / 2, 0.22, 0.0)
-for j in range(6):
-    box((0.05, 0.12, 0.02), frame(p, FRONT) @ Matrix.Translation(((j - 2.5) * 0.05, 0, 0)) @ Matrix.Rotation(0.5, 4, "Z"),
-        HAZARD if j % 2 == 0 else DARK, 0.002)
+    p = Vector((BX + 0.15 * math.cos(a), BY + 0.15 * math.sin(a), 0))
+    rod(p + Vector((0, 0, BZ + 0.08)), p + Vector((0, 0, BZ + 0.34)), 0.011, DARK, 6, 0.0)
+for z in (BZ + 0.17, BZ + 0.34):
+    ring(0.15, 0.012, at(BX, BY, z), DARK, 28)
+cyl(0.05, 0.04, at(BX, BY, BZ + 0.37), DARK, 12, 0.006)
 
-# the antenna: a mast, a crossbar with two knobs, a glowing bracket at the top
-rod((0, 0, 3.6), (0, 0, 4.2), 0.025, STEEL, 8)
-box((0.34, 0.03, 0.03), at(0, 0, 3.7), DARK, 0.005)
-for sx in (-1, 1):
-    ball(0.035, (sx * 0.18, 0, 3.7), DARK, 10)
-box((0.08, 0.06, 0.12), at(0, 0, 4.0), DARK, 0.01)
-for sx in (-1, 1):
-    box((0.025, 0.025, 0.24), at(sx * 0.08, 0, 4.33), CYAN, 0.003)
-box((0.18, 0.025, 0.025), at(0, 0, 4.45), CYAN, 0.003)
-box((0.1, 0.02, 0.02), at(0, 0, 4.21), CYAN, 0.003)
+# vents on the dome either side of the gate, orange lamps on the band
+for a in (math.radians(-48), math.radians(72)):
+    t = 0.32
+    p = d(a) * (R0 * math.cos(t) + 0.02) + Vector((0, 0, ZB + H * math.sin(t)))
+    n = (d(a) * math.cos(t) * H + Vector((0, 0, math.sin(t) * R0))).normalized()
+    box((0.32, 0.26, 0.07), frame(p, n, Z), DARK, 0.012)
+    for i in range(4):
+        box((0.26, 0.03, 0.02), frame(p + n * 0.04 + Z * (-0.08 + i * 0.055), n, Z) @ Matrix.Rotation(0.5, 4, "X"), HAZBLK, 0.003)
+for a in (math.radians(-33), math.radians(33)):
+    p = d(a) * (R0 + 0.03) + Vector((0, 0, SL + 0.26))
+    cyl(0.04, 0.04, frame(p, d(a)), DARK, 12, 0.005)
+    ball(0.032, tuple(p + d(a) * 0.035), ORANGE, 12)
 
-# the lens on its arm, at the front left
-c = Vector((-0.5, -0.45, 2.72))
-nl = Vector((-0.55, -0.82, 0.12)).normalized()
-rod(on_bell(NECK, math.atan2(c.y, c.x), 2.62, -0.05), c - nl * 0.04, 0.04, DARK, 8)
-cyl(0.3, 0.05, frame(c, nl), DARK, 32, 0.008)
-cyl(0.26, 0.03, frame(c + nl * 0.03, nl), LENS, 32, 0.004)
-ring(0.27, 0.012, frame(c + nl * 0.035, nl), CYAN, 40)
-rivet_ring(c + nl * 0.05, nl, 0.2, 10, 0.014)
+# the crane arm out of the open quarter: a striped foot, an upright boom, a forearm out to +X, a wrist and a claw
+A = (SLOT[0] + SLOT[1]) / 2
+foot = d(A) * 0.72 + Vector((0, 0, ZB + 0.12))
+cyl(0.2, 0.12, at(*(foot + Z * 0.06)), DARK, 20, 0.015)
+cyl(0.15, 0.18, at(*(foot + Z * 0.21)), HAZBLK, 24, 0.004)
+for k in range(10):  # stripes slanting round the foot
+    a = 2 * math.pi * k / 10
+    q = Vector((foot.x + 0.152 * math.cos(a), foot.y + 0.152 * math.sin(a), foot.z + 0.21))
+    box((0.05, 0.2, 0.004), frame(q, Vector((math.cos(a), math.sin(a), 0)), Z) @ Matrix.Rotation(0.6, 4, "Z"), YELLOW, 0.0)
+p0 = foot + Z * 0.38
+p1 = p0 + d(A) * 0.3 + Z * 1.35
+out = (d(A) + X).normalized()
+p2 = p1 + out * 0.8 + Z * 0.12
+p3 = p2 + Z * -0.32
 
-# the block behind the tower, the two narrow towers on its right
-box((1.4, 0.62, 2.1), at(0, 0.45, 1.05 + SL / 2), TOWER, 0.03)
-box((1.44, 0.66, 0.06), at(0, 0.45, 2.17), DARK, 0.01)
-for sx in (-1, 1):
-    box((0.012, 0.3, 0.05), at(sx * 0.705, 0.45, 1.5), CYAN, 0.002)
-    box((0.012, 0.3, 0.05), at(sx * 0.705, 0.45, 1.0), CYAN, 0.002)
-for y, h in ((0.05, 2.3), (0.55, 2.62)):
-    box((0.42, 0.42, h - SL), at(0.86, y, (h + SL) / 2), TOWER, 0.025)
-    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.3, radius2=0.04, depth=0.22, location=(0.86, y, h + 0.11), rotation=(0, 0, math.pi / 4))
-    finish(bpy.context.object, DARK, 0.004)
-    box((0.43, 0.43, 0.08), at(0.86, y, h - 0.35), CYAN, 0.004)
-    for z in (0.8, 1.45):
-        box((0.02, 0.16, 0.3), at(1.075, y, z), RUSTP, 0.004)
-        box((0.16, 0.02, 0.3), at(0.86, y - 0.215, z), RUSTP, 0.004)
-        for bx, by, w, d in ((1.085, y, 0.02, 0.2), (0.86, y - 0.225, 0.2, 0.02)):  # steel frames round the plates
-            box((w, d, 0.02), at(bx, by, z + 0.16), FRAME, 0.002)
-            box((w, d, 0.02), at(bx, by, z - 0.16), FRAME, 0.002)
-    box((0.02, 0.22, 0.1), at(1.08, y, h - 0.55), DARK, 0.004)  # a vent under the cyan band
-    box((0.04, 0.06, 0.06), at(1.09, y, h - 0.22), ORANGE, 0.004)
-    rod((0.95, y + 0.1, h + 0.1), (0.95, y + 0.1, h + 0.55), 0.012, DARK, 6)
-    ball(0.025, (0.95, y + 0.1, h + 0.57), ORANGE, 10)
-    rod((1.09, y + 0.15, SL), (1.09, y + 0.15, h - 0.4), 0.016, PIPE, 8)  # a pipe down the outer face
+
+def boom(p, q, w):
+    """A square riveted boom from p to q, a cyan strip along its top, dark collars at its ends."""
+    m = frame((p + q) / 2, q - p)
+    L = (q - p).length
+    box((w, w, L), m, ARMM, 0.015)
+    box((0.02, 0.012, L * 0.6), m @ Matrix.Translation((0, w / 2 + 0.004, 0)), CYAN, 0.003)
+    for s in (-1, 1):
+        box((w + 0.02, w + 0.02, 0.05), m @ Matrix.Translation((0, 0, s * (L / 2 - 0.08))), DARK, 0.008)
+
+
+def joint(p, axis, r=0.11):
+    cyl(r, 0.2, frame(p, axis), DARK, 20, 0.012)
+    for s in (-1, 1):
+        cyl(r * 0.45, 0.01, frame(p + axis.normalized() * s * 0.101, axis), CYAN, 16, 0.002)
+
+
+hinge = Z.cross(out).normalized()
+boom(p0, p1, 0.2)
+joint(p0, Z.cross(d(A)).normalized(), 0.17)
+joint(p1, hinge, 0.16)
+boom(p1, p2, 0.17)
+joint(p2, hinge, 0.13)
+box((0.15, 0.15, 0.2), frame((p2 + p3) / 2, Z, out), ARMM, 0.012)
+# the claw: a block, two jaws curling in
+box((0.28, 0.15, 0.09), frame(p3, Z, out), DARK, 0.014)
+for s in (-1, 1):
+    a1 = p3 + hinge * s * 0.1 - Z * 0.03
+    a2 = a1 + hinge * s * 0.11 - Z * 0.16
+    a3 = a2 - hinge * s * 0.09 - Z * 0.13
+    rod(a1, a2, 0.03, ARMM, 8, 0.005)
+    rod(a2, a3, 0.025, ARMM, 8, 0.005, 0.01)
 
 done()
