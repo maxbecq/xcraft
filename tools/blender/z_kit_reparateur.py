@@ -18,21 +18,23 @@ import os
 MODEL, BUDGET = "kitreparateur", 200000  # cut down afterwards (tools/blender/z_cut.sh), as the other Z pieces
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
-GUN = riveted("acier_bras", STEEL_PLATES, (0.5, 0.52, 0.58), 0.7, metal=0.65, rough=0.4, wear=0.15)  # the arms' gunmetal
+GUN = riveted("acier_bras", STEEL_PLATES, (1.5, 1.45, 1.45), 3.0, metal=0.45, rough=0.55, wear=0.75)  # worn dark metal, as the 2D
 SPARK = plain("etincelle", (0.25, 0.65, 1.0), glow=9.0)
 OWN_GLOWS = {SPARK: ((0.25, 0.65, 1.0), 1.6)}
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 V = lambda *c: Vector(c)
 
 
-def joint(p, axis, r=0.05):
-    """A round joint across the arm: a dark drum, a cyan ring on its outer face round a gunmetal hub."""
-    cyl(r, 0.07, frame(p, axis), DARK, 28, 0.008)
-    cyl(r * 0.5, 0.078, frame(p, axis), GUN, 16, 0.004)
-    ring(r * 0.72, 0.007, frame(p + axis * 0.037, axis), CYAN, 32)
+def joint(p, axis, r=0.07):
+    """A round motor at the joint: a ribbed dark drum, a cyan ring on its outer face round a worn hub."""
+    cyl(r, 0.1, frame(p, axis), DARK, 32, 0.01)
+    for k in (-1, 1):
+        ring(r * 1.0, 0.006, frame(p + axis * 0.03 * k, axis), GUN, 32)
+    cyl(r * 0.5, 0.11, frame(p, axis), GUN, 20, 0.005)
+    ring(r * 0.42, 0.007, frame(p + axis * 0.056, axis), CYAN, 24)  # a small ring round the hub, as the 2D
 
 
-def seg(p, q, out, w=0.058, t=0.048):
+def seg(p, q, out, w=0.085, t=0.07):
     """A boxy arm segment p to q (ends inside the joints), a cyan slot along the face turned out."""
     d = q - p
     n = (out - out.project(d)).normalized()
@@ -43,20 +45,20 @@ def seg(p, q, out, w=0.058, t=0.048):
 
 def base(p, axis):
     """The arm's mount on the hull: a dark disc ringed cyan with dashes, bolted."""
-    cyl(0.085, 0.035, frame(p, axis), DARK, 36, 0.006)
-    ring(0.074, 0.008, frame(p + axis * 0.018, axis), CYAN, 40)
-    cyl(0.05, 0.03, frame(p + axis * 0.03, axis), GUN, 24, 0.005)
-    rivet_ring(p + axis * 0.02, axis, 0.062, 8, 0.007)
+    cyl(0.11, 0.04, frame(p, axis), DARK, 36, 0.006)
+    ring(0.1, 0.006, frame(p + axis * 0.012, axis), CYAN, 40)
+    cyl(0.07, 0.04, frame(p + axis * 0.035, axis), GUN, 24, 0.005)
+    rivet_ring(p + axis * 0.023, axis, 0.083, 8, 0.008)
 
 
 def torch(p, q):
     """A welding torch from p to its tip q: a ribbed sleeve, a tapered nozzle."""
     d = (q - p).normalized()
     m = p + (q - p) * 0.5
-    rod(p, m, 0.026, STEEL, 16)
+    rod(p, m, 0.034, GUN, 16)
     for k in range(3):
-        ring(0.027, 0.005, frame(p + (m - p) * (0.25 + 0.25 * k), d), DARK, 24)
-    rod(m, q, 0.017, STEEL, 16, 0.002, 0.005)
+        ring(0.035, 0.007, frame(p + (m - p) * (0.25 + 0.25 * k), d), DARK, 24)
+    rod(m, q, 0.022, STEEL, 16, 0.002, 0.006)
 
 
 def sparks(tip, seed):
@@ -79,45 +81,45 @@ for o in PROXY:
 # ---------------------------------------------------------------- arm 1: on top, curled up and down onto a pad
 b1 = V(-0.04, -0.06, 0.0)
 base(b1, Z)
-j1, j2, j3 = V(-0.04, -0.06, 0.07), V(-0.04, 0.04, 0.24), V(-0.04, 0.17, 0.16)
+j1, j2, j3 = V(-0.04, -0.08, 0.09), V(-0.04, 0.06, 0.34), V(-0.04, 0.22, 0.2)
 joint(j1, X)
 seg(j1, j2, -X)
 joint(j2, X)
-seg(j2, j3, -X, 0.05, 0.042)
-joint(j3, X, 0.04)
-box((0.16, 0.13, 0.02), frame(V(-0.04, 0.22, 0.01), Z, Y), PLATE, 0.004)  # the rusty pad it rests on
-rivet_ring(V(-0.04, 0.22, 0.021), Z, 0.07, 4, 0.007, math.pi / 4)
+seg(j2, j3, -X, 0.075, 0.062)
+joint(j3, X, 0.055)
+box((0.28, 0.22, 0.025), frame(V(-0.04, 0.27, 0.012), Z, Y), PLATE, 0.005)  # the rusty pad it rests on
+rivet_ring(V(-0.04, 0.27, 0.026), Z, 0.13, 4, 0.01, math.pi / 4)
 for s in (-1, 1):  # its gripper's two hooked fingers on the pad
-    f = V(-0.04 + s * 0.035, 0.22, 0.05)
-    rod(j3, f, 0.011, GUN, 8)
-    rod(f, f + V(0, 0.02, -0.025), 0.009, GUN, 8)
+    f = V(-0.04 + s * 0.045, 0.28, 0.07)
+    rod(j3, f, 0.016, GUN, 8)
+    rod(f, f + V(0, 0.03, -0.04), 0.013, GUN, 8)
 
 # ---------------------------------------------------------------- arm 2: from the top's right rear edge down the flank
 b2 = V(0.22, 0.3, 0.0)
 base(b2, Z)
-k1, k2, k3 = V(0.22, 0.3, 0.08), V(0.3, 0.38, 0.28), V(0.49, 0.38, 0.2)  # up and back, out over the flank
+k1, k2, k3 = V(0.22, 0.3, 0.1), V(0.32, 0.4, 0.4), V(0.5, 0.42, 0.3)  # up and back, out over the flank
 joint(k1, Y)
 seg(k1, k2, X)
 joint(k2, Y)
 seg(k2, k3, -Y)
 joint(k3, Y)
-k4 = V(0.5, 0.3, -0.07)  # then down the flank by the rear leg
-seg(k3, k4, X, 0.052, 0.044)
-joint(k4, Y, 0.042)
-t2 = V(0.43, 0.2, -0.27)
+k4 = V(0.5, 0.3, -0.1)  # then down the flank by the rear leg
+seg(k3, k4, X)
+joint(k4, Y, 0.06)
+t2 = V(0.44, 0.18, -0.36)
 torch(k4, t2)
 S = sparks(t2, 2)
 
 # ---------------------------------------------------------------- arm 3: out of the flank's middle, down to a torch
 b3 = V(0.31, -0.24, -0.1)
 base(b3, X)
-m1, m2 = V(0.36, -0.24, -0.1), V(0.47, -0.24, -0.02)
-joint(m1, X, 0.045)
-seg(m1, m2, -Y, 0.052, 0.044)
-joint(m2, Y, 0.045)
-m3 = V(0.45, -0.19, -0.2)
-seg(m2, m3, X - Y, 0.048, 0.04)
-t3 = V(0.39, -0.15, -0.33)
+m1, m2 = V(0.37, -0.24, -0.1), V(0.58, -0.26, 0.0)
+joint(m1, X, 0.065)
+seg(m1, m2, -Y, 0.078, 0.064)
+joint(m2, Y, 0.06)
+m3 = V(0.56, -0.18, -0.22)
+seg(m2, m3, X - Y, 0.072, 0.06)
+t3 = V(0.48, -0.12, -0.38)
 torch(m3, t3)
 S += sparks(t3, 3)
 

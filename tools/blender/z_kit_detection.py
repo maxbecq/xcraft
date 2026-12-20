@@ -13,7 +13,8 @@ import os
 MODEL, BUDGET = "kitdetection", 200000  # cut down afterwards (tools/blender/z_cut.sh), as the other Z pieces
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
-IRON = riveted("fer_radar", STEEL_PLATES, (0.66, 0.46, 0.34), 0.6, metal=0.55, wear=0.4)  # the grid's dark rusty iron
+IRON = riveted("fer_radar", HULL_IMG, (0.62, 0.47, 0.38), 2.5, metal=0.5, rough=0.7, wear=0.6)  # the 2D's brown-orange rusted iron
+FRAME = riveted("cadre_radar", HULL_IMG, (0.58, 0.45, 0.37), 1.2, metal=0.5, rough=0.65, wear=0.7)
 Z = Vector((0, 0, 1))
 
 # ---------------------------------------------------------------- turntable: a flange, the drum with its cyan windows
@@ -27,13 +28,13 @@ cyl(0.125, 0.03, at(0, 0, 0.12), DARK, 32, 0.005)
 rivet_ring((0, 0, 0.03), Z, 0.18, 10, 0.01)
 
 # ---------------------------------------------------------------- the A-frame up to the dish's hub
-HUB = Vector((0, -0.02, 0.43))  # the 2D's cube, at the dish's centre, the A-frame under it
+HUB = Vector((0, -0.02, 0.5))  # the 2D's cube, at the dish's centre, the A-frame under it
 cyl(0.05, 0.05, at(0, 0, 0.16), DARK, 16, 0.004)
 rod((0, 0, 0.18), HUB - Vector((0, 0, 0.06)), 0.026, IRON)
 for x in (-0.12, 0.12):
     rod((x, 0.06, 0.14), HUB + Vector((x * 0.35, 0.02, -0.05)), 0.016, IRON)
     rod((x, -0.06, 0.14), HUB + Vector((x * 0.35, -0.02, -0.05)), 0.014, IRON)
-box((0.14, 0.12, 0.14), at(*HUB), IRON, 0.012)
+box((0.14, 0.12, 0.14), at(*HUB), FRAME, 0.012)
 cyl(0.032, 0.17, frame(HUB, Vector((1, 0, 0))), DARK, 16, 0.004)  # the tilt axle through it
 
 # ---------------------------------------------------------------- the dish: a curved grid, its ends bent back
@@ -56,28 +57,46 @@ def arc(v, r, mat, n=14):
         rod(P(-1 + 2 * i / n, v), P(-1 + 2 * (i + 1) / n, v), r, mat, 8, 0.0)
 
 
-for v, r in ((-1, 0.014), (1, 0.014), *((k / 4 - 1, 0.0045) for k in range(1, 8))):
-    arc(v, r, IRON)
+def bar(p, q, w, t, mat=FRAME):
+    """A flat frame bar p to q, w across the dish's face, t deep."""
+    d = q - p
+    n = Vector((0, 1, 0))
+    box((w, t, d.length + 0.004), frame((p + q) / 2, d, n), mat, 0.004)
+
+
+for v in (-1, 1):  # the thick riveted frame, flat bars round the arc
+    for i in range(14):
+        a, b = P(-1 + 2 * i / 14, v), P(-1 + 2 * (i + 1) / 14, v)
+        bar(a, b, 0.032, 0.022)
+        rivet((a + b) / 2 + Vector((0, -0.012, 0)), Vector((0, -1, 0)), 0.006)
+for u in (-1, 1):
+    bar(P(u, -1), P(u, 1), 0.032, 0.022)
+for k in range(1, 8):  # the inner rows and columns, thicker than wires
+    arc(k / 4 - 1, 0.0075, IRON)
+for i in range(1, 16):
+    u = -1 + 2 * i / 16
+    rod(P(u, -1), P(u, 1), 0.0075, IRON, 8, 0.0)
 for k in range(8):  # the fine mesh inside each cell, as the 2D
-    arc(k / 4 - 1 + 0.125, 0.0018, IRON, 28)
+    arc(k / 4 - 1 + 0.125, 0.0025, IRON, 28)
 for i in range(16):
     u = -1 + (2 * i + 1) / 16
-    rod(P(u, -1), P(u, 1), 0.0018, IRON, 6, 0.0)
-for i in range(17):
-    u = -1 + 2 * i / 16
-    rod(P(u, -1), P(u, 1), 0.014 if i in (0, 16) else 0.0045, IRON, 8, 0.0)
-for u in (-1, 1):  # the corner plates and the two upright stiffeners of the 2D
+    rod(P(u, -1), P(u, 1), 0.0025, IRON, 6, 0.0)
+for u in (-1, 1):  # the riveted corner plates and the two upright stiffeners of the 2D
     for v in (-1, 1):
-        box((0.05, 0.012, 0.05), frame(P(u, v), P(u, v) - P(0, v), Z), IRON, 0.003)
+        c = P(u, v)
+        box((0.075, 0.016, 0.075), frame(c, c - P(0, v), Z), FRAME, 0.004)
+        for a in (-1, 1):
+            for b in (-1, 1):
+                rivet(c + (c - P(0, v)).normalized() * 0.022 * a + Z * 0.022 * b + Vector((0, -0.01, 0)), Vector((0, -1, 0)), 0.007)
 for u in (-0.4, 0.4):
-    rod(P(u, -1) + Vector((0, 0.02, 0)), P(u, 1) + Vector((0, 0.02, 0)), 0.009, IRON, 8, 0.0)
+    bar(P(u, -1) + Vector((0, 0.02, 0)), P(u, 1) + Vector((0, 0.02, 0)), 0.024, 0.018)
 for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind, from the cube to the frame's corners
-    rod(HUB + Vector((0, 0.05, 0)), P(u * 0.9, v * 0.9) + Vector((0, 0.025, 0)), 0.008, IRON, 8, 0.0)
-    rod(HUB - Vector((0, 0.06, 0)), P(u * 0.75, v * 0.85) - Vector((0, 0.012, 0)), 0.007, IRON, 8, 0.0)  # and before it
+    rod(HUB + Vector((0, 0.05, 0)), P(u * 0.9, v * 0.9) + Vector((0, 0.025, 0)), 0.012, IRON, 8, 0.0)
+    rod(HUB - Vector((0, 0.06, 0)), P(u * 0.75, v * 0.85) - Vector((0, 0.012, 0)), 0.006, IRON, 8, 0.0)  # and before it, thin
 
 # ---------------------------------------------------------------- the radar waves, a node of their own
 WAVES = [  # at the dish's height, as the 2D's
-    ring(R, 0.006, at(0, 0, 0.3), CYAN, 96) for R in (0.42, 0.66, 0.9, 1.14)]
+    ring(R, 0.006, at(0, 0, 0.3), CYAN, 96) for R in (0.3, 0.48, 0.66, 0.84)]
 MOVING = {"kit_ondes": WAVES}
 
 done()
