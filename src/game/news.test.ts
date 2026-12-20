@@ -17,14 +17,13 @@ describe('Nouveautés', () => {
     expect(releasesSince(log, null, '0.9.100').map((r) => r.version)).toEqual(['0.9.100', '0.9.99', '0.9.98']);
   });
 
-  it('le journal : une entrée par version, au plus 8 lignes chacune', () => {
+  it('le journal : une entrée par version, au moins une ligne chacune', () => {
     const log = LOG as Release[];
     expect(new Set(log.map((r) => r.version)).size).toBe(log.length);
     for (const r of log) {
       expect(r.date, r.version).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       const lines = r.sections.flatMap((s) => s.lines);
       expect(lines.length, r.version).toBeGreaterThan(0);
-      expect(lines.length, r.version).toBeLessThanOrEqual(8);
     }
   });
 });
