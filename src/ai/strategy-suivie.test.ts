@@ -27,4 +27,11 @@ describe('stratégies tenues (analyse du 19/12)', () => {
     const { w } = play(['z', 'humains'], 'artillerie', 8);
     expect([...w.entities.values()].some((e) => e.owner === 0 && e.type === 'armement')).toBe(true);
   }, 120_000);
+
+  it.skipIf(SLOW_OFF)('les Dieux montent Gaïa d’un niveau après leur première expansion, pour leurs esprits (Adrien, Q22)', () => {
+    const { w } = play(['dieux', 'humains'], 'sables', 9.5);
+    const mine = [...w.entities.values()].filter((e) => e.owner === 0);
+    expect(mine.filter((e) => (e.type === 'asgaard' || e.type === 'antre') && e.buildLeft === 0).length).toBeGreaterThanOrEqual(2);
+    expect(mine.find((e) => e.type === 'gaia')!.lvl).toBe(2);
+  }, 120_000);
 });
