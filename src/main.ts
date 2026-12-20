@@ -34,6 +34,7 @@ import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
 import { Footprints } from './render/footprints';
 import { compileScene, LateWarm } from './render/prewarm';
+import { FirstDraw } from './render/firstdraw';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
@@ -616,6 +617,8 @@ renderer.setSize(renderWidth, renderHeight);
 const rain = painted ? new Rain() : null;
 if (rain) fxScene.add(rain.mesh);
 const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
+/** What shows in play with a material never drawn waits out of the picture while its programs compile (firstdraw.ts). */
+const firstDraw = new FirstDraw(renderer);
 post.xray = GFX.xray;
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
 // A phone or a tablet below the haute level: neither the silhouettes behind buildings nor the ink lines, each a draw or
@@ -1309,7 +1312,9 @@ function start(): void {
       rig.camera.position.add(SHAKE_V);
       rig.camera.updateMatrixWorld();
     }
+    firstDraw.hide([scene, fxScene], rig.camera, post.sceneTarget);
     post.render();
+    firstDraw.show();
     if (shook) {
       rig.camera.position.sub(SHAKE_V);
       rig.camera.updateMatrixWorld();
