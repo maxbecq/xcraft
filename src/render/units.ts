@@ -281,6 +281,10 @@ function bloomFrame(g: Growing, old: Growing | undefined, pivot: Object3D, yaw: 
   for (const [o, , opacity] of fades) ((o as Mesh).material as Material).opacity = opacity * S(k, 0.55, 1);
 }
 
+/** A docked tower's socket for the Pod's arm (the user, 20/12: « la tourelle a une excroissance qui est faite pour brancher
+ * le bras »): on its model's +z, its mouth's centre `y` of the model's height up and `out` of its depth from the middle
+ * (tourelle-meshy.glb: the box at 0.85-1.27 of 2.32 high, its mouth at z 0.65 of ±0.65). */
+const TOWER_PORT: Record<string, { y: number; out: number }> = { tourelle: { y: 0.457, out: 0.46 } };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
@@ -741,7 +745,13 @@ export class EntityRenderer {
   private measure(id: number): Vector3 | undefined {
     const m = this.views.get(id)?.model;
     if (!m) return undefined;
+    // in its own frame: a Tourelle turned to its Pod keeps its depth along its socket
+    const turn = m.rotation.y;
+    m.rotation.y = 0;
+    m.updateMatrixWorld(true);
     const box = new Box3().setFromObject(m.children[0] ?? m, true);
+    m.rotation.y = turn;
+    m.updateMatrixWorld(true);
     return (m.userData.size = box.getSize(new Vector3()));
   }
 
@@ -4390,11 +4400,14 @@ export class EntityRenderer {
         dock.glow.opacity = 0.45 + 0.4 * Math.sin(now / 300);
         // A Plate-forme turned once, its ramp (its model's +z) away from its Pod, square to the side it stands on (render
         // only: the simulation has no ramp, its units come out round its square footprint).
+        // A Tourelle turned the same way, its socket (TOWER_PORT, its model's +z) straight at its Pod at any angle
+        // (the user, 20/12: « l'excroissance … devrait systématiquement être orientée vers le pod »).
         for (const addon of addons) {
-          const av = addon.type === 'plateforme' ? this.views.get(addon.id) : undefined;
+          const av = addon.type === 'plateforme' || TOWER_PORT[addon.type] ? this.views.get(addon.id) : undefined;
           if (!av || av.model.userData.turn !== undefined) continue;
           const dx = addon.x - e.x, dz = addon.y - e.y;
-          const turn = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) * (Math.PI / 2) : dz > 0 ? 0 : Math.PI;
+          const turn = TOWER_PORT[addon.type] ? Math.atan2(-dx, -dz)
+            : Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) * (Math.PI / 2) : dz > 0 ? 0 : Math.PI;
           av.model.rotation.y = av.heading = av.target = av.model.userData.turn = turn;
         }
         // One arm per add-on, made the first time a Pod has that many (its own meshes, the dock's materials).
@@ -4412,14 +4425,16 @@ export class EntityRenderer {
           const grown = addon.buildLeft > 0 ? 1 - addon.buildLeft / world.buildTicks(addon) : 1;
           const plate = (arm.userData.parts as { plate: Object3D }).plate;
           // A tower (Tourelle, Vacarme) is met low on its side (the user, 20/12: « faire la jonction plus bas sur la tour »), a
-          // third of its height, aimed at its centre. The Plate-forme is
+          // third of its height, aimed at its centre; a Tourelle into its socket (TOWER_PORT). The Plate-forme is
           // clamped by a flange onto the middle of its deck's side that faces the Pod, under the deck's lip.
           const tower = addon.type === 'tourelle' || addon.type === 'vacarme';
           let tx = ax, tz = az, rise = 0, end = 0;
           if (tower) {
             const size = this.views.get(addon.id)?.model.userData.size as Vector3 | undefined ?? this.measure(addon.id);
-            end = size ? Math.min(size.x, size.z) * 0.4 : (addon.def as BuildingDef).size / 2 - 0.6;
-            rise = size ? size.y * 0.3 - dock.y : 0;
+            const port = TOWER_PORT[addon.type];
+            // into the socket's mouth when it has one (turned to the Pod above), else against the shaft
+            end = size ? (port ? size.z * port.out : Math.min(size.x, size.z) * 0.4) : (addon.def as BuildingDef).size / 2 - 0.6;
+            rise = size ? size.y * (port?.y ?? 0.3) - dock.y : 0;
           } else {
             const half = addon.type === 'plateforme' ? PLATFORM_BACK : (addon.def as BuildingDef).size / 2 - 0.3;
             const keep = (addon.type === 'plateforme' ? PLATFORM_HALF : half) - 0.45; // off the deck's corners
@@ -5306,7 +5321,8 @@ export class EntityRenderer {
     const now = performance.now();
     for (const s of world.shots) if (s.id === e.id) [w.aim, o.userData.aimAt] = [[s.x2 / FP, s.y2 / FP], now];
     if (foe && e.cooldown > 0) [w.aim, o.userData.aimAt] = [[foe.x / FP, foe.y / FP], now];
-    let want = 0;
+    // at rest to the front, away from its Pod for a Tourelle turned to it
+    let want = TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
     if (w.aim && now - (o.userData.aimAt ?? 0) < 2500 && o.parent) {
       const p = o.parent.worldToLocal(new Vector3(w.aim[0], o.getWorldPosition(new Vector3()).y, w.aim[1]));
       want = Math.atan2(p.x - o.position.x, p.z - o.position.z);

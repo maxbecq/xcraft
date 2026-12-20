@@ -371,17 +371,18 @@ const DOCK_METAL = new MeshStandardMaterial({ vertexColors: true, metalness: 0.7
 const DARK = new Color(0x3b3531);
 const COPPER = new Color(0x6b3d20);
 /** The vérin arm's own metal (the user, 20/12: « texturer le vérin avec une texture acier similaire à celle de la carapace
- * du pod »): the Pod's riveted rust-brown hull plate (tools/blender z_kit HULL_IMG) under the vertex colours, which tint
- * it as the Pod's bake does (HULL, CLAD) and keep copper on the bands and collars. The image is loaded with the first arm. */
+ * du pod »; then « demande plutôt à Mistral qui a fait la texture du pod »): a Mistral tile briefed as the Pod's hull, riveted
+ * rust-brown bands wrapped round a tube (xcraft-revues z/peinture-1912/mistral/verin/verin-2.png, mirrored seamless), under
+ * vertex colours that only shade it (HULL) or warm it to copper on the bands and collars (CLAD). Loaded with the first arm. */
 const ARM_METAL = new MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.55 });
-const HULL = new Color().setRGB(0.5, 0.45, 0.42);
-const CLAD = new Color().setRGB(0.5, 0.36, 0.27);
+const HULL = new Color().setRGB(0.95, 0.92, 0.9);
+const CLAD = new Color().setRGB(0.95, 0.66, 0.48);
 function armMetal(): MeshStandardMaterial {
   if (!ARM_METAL.map && typeof document !== 'undefined') {
-    const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/z-coque-rivetee.jpg`);
+    const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/z-verin.jpg`);
     map.colorSpace = SRGBColorSpace;
     map.wrapS = map.wrapT = RepeatWrapping;
-    map.repeat.set(1, 2);
+    map.repeat.set(1, 1.5);
     ARM_METAL.map = map;
     ARM_METAL.needsUpdate = true;
   }
