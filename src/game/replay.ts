@@ -156,7 +156,9 @@ export function parseReplay(text: string): Replay | string {
 // 38: the Psycho-assembleur's finished modules outlive it, unplugged, and hook onto one rebuilt in its place (backlog
 //     385, Adrien 19/12, Q21): the Totem's research paused, nothing added, a cancel paid back in full; the AI takes it back.
 // 39: a level ending in a module once had elsewhere pays its cost back (backlog 385, Fable): nothing lost while paused.
-export const REPLAY_RULES = 39;
+// 40: a unit out of a building beside it, on a tie of distance, on the tile furthest left of the line to its point
+//     (besideTile): the scan's order no longer picks it, the same with the map turned.
+export const REPLAY_RULES = 40;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

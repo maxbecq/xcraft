@@ -796,20 +796,24 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
 }
 
 /**
- * The open tile round a building nearest a point (`level`: only on that level); a tie to the one left of the line
- * from the building to it.
+ * The open tile round a building nearest a point (`level`: only on that level); a tie to the one furthest left of the
+ * line from the building to it. Any tile left of it took a tie before, whichever came last in the scan, top-left to
+ * bottom-right: the same building turned with the map gave the other tile (a Z drone out of its Assimilateur a tile
+ * off, mirror-game.test, 20/12).
  */
 export function besideTile(this: World, b: Entity, toward: { x: number; y: number }, level = -1): [number, number] {
   const size = (b.def as BuildingDef).size;
   const [lx, ly] = [toward.x - b.x, toward.y - b.y];
   let best = this.grid.nearestOpen(b.tx + size, b.ty + size, this.grid.level(b.tx, b.ty)); // walled in: closest open tile
   let bestD = Infinity;
+  let bestSide = Infinity;
   for (let y = b.ty - 1; y <= b.ty + size; y++) {
     for (let x = b.tx - 1; x <= b.tx + size; x++) {
       if (!this.grid.open(x, y) || (level >= 0 && this.grid.level(x, y) !== level)) continue;
       const [cx, cy] = [x * FP + FP / 2, y * FP + FP / 2];
       const d = dist(cx, cy, toward.x, toward.y);
-      if (d < bestD || (d === bestD && lx * (cy - b.y) - ly * (cx - b.x) < 0)) [best, bestD] = [[x, y], d];
+      const side = lx * (cy - b.y) - ly * (cx - b.x);
+      if (d < bestD || (d === bestD && side < bestSide)) [best, bestD, bestSide] = [[x, y], d, side];
     }
   }
   return best;
