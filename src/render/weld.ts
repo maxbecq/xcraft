@@ -1,4 +1,4 @@
-import { type BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
@@ -49,6 +49,6 @@ export function weld(geometry: BufferGeometry, tolerance = 1e-4): BufferGeometry
     for (let j = 0; j < source.length; j++) for (let k = 0; k < s; k++) arr[j * s + k] = a.array[source[j] * s + k];
     result.setAttribute(n, new Float32BufferAttribute(arr, s));
   }
-  result.setIndex([...out]);
+  result.setIndex(new BufferAttribute(out, 1)); // the indices as they are: a list of them took a megabyte array and its sweep
   return result;
 }
