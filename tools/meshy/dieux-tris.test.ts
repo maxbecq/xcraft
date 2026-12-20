@@ -27,6 +27,9 @@ const CAPS: Record<string, number> = {
   branche: BUILDING,
   protecteur: BUILDING,
   nain: MEDIUM,
+  // Its 30 stones each a closed solid: under 12 000 the cut cracks them and blackens their joints, even with their
+  // relief baked back (tools/meshy/bakenormal.py), so the cap is the lowest that holds.
+  'golem-meshy': 12000,
 };
 
 describe('Dieux models within their triangle caps', () => {

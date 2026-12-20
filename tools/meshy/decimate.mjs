@@ -6,8 +6,36 @@
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import { execFileSync } from 'node:child_process';
 
 const SMALL = 300;
+
+/** A texture's pixels as grey levels 0-255 (decoded by ImageMagick), or null when it cannot be read. */
+function grey(texture) {
+  const size = texture.getSize();
+  if (!size) return null;
+  try {
+    const raw = execFileSync('magick', ['-', '-colorspace', 'gray', '-depth', '8', 'gray:-'], { input: texture.getImage(), maxBuffer: 1 << 28 });
+    return { w: size[0], h: size[1], px: raw };
+  } catch {
+    return null;
+  }
+}
+/** Which vertices fetch a lit texel of their material's emissive map (the Golem's eyes): kept whole by the cut. */
+function emissiveVertices(p) {
+  const m = p.getMaterial(), tex = m?.getEmissiveTexture(), uv = p.getAttribute('TEXCOORD_0');
+  if (!tex || !uv || Math.max(...m.getEmissiveFactor()) === 0) return null;
+  const img = grey(tex);
+  if (!img) return null;
+  const lit = new Uint8Array(uv.getCount()), t = [0, 0];
+  for (let i = 0; i < lit.length; i++) {
+    uv.getElement(i, t);
+    const x = Math.min(img.w - 1, Math.max(0, Math.floor((t[0] - Math.floor(t[0])) * img.w)));
+    const y = Math.min(img.h - 1, Math.max(0, Math.floor((t[1] - Math.floor(t[1])) * img.h)));
+    if (img.px[y * img.w + x] > 24) lit[i] = 1;
+  }
+  return lit;
+}
 
 const mul = (a, b) => {
   const o = new Array(16).fill(0);
@@ -89,6 +117,14 @@ export async function decimate(src, dst, budget) {
         if (w - lo[a] < eps || hi[a] - w < eps) part.lock[i] = 1;
       }
     for (let i = 0; i < n; i++) if (owner.get(key(part.world, i)) === -1) part.lock[i] = 1;
+    const lit = emissiveVertices(p);
+    if (lit) {
+      // The glowing faces whole: every vertex of a triangle that touches a lit texel.
+      const idx = p.getIndices().getArray();
+      for (let t = 0; t < idx.length; t += 3)
+        if (lit[idx[t]] || lit[idx[t + 1]] || lit[idx[t + 2]]) part.lock[idx[t]] = part.lock[idx[t + 1]] = part.lock[idx[t + 2]] = 1;
+      console.error(`${src}: ${lit.reduce((s, v) => s + v, 0)} glowing vertices kept`);
+    }
     // Normals and UVs weigh in the error, so shading and texture seams hold.
     const nrm = p.getAttribute('NORMAL'), uv = p.getAttribute('TEXCOORD_0');
     part.attr = new Float32Array(n * 5);
