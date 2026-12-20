@@ -75,7 +75,7 @@ import { ChatBox, cssColor } from './game/chatbox';
 import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { GUARDED, guardTaps } from './game/tapguard';
-import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
+import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
@@ -1332,7 +1332,7 @@ function start(): void {
     return n;
   };
   // Dev: xcraft.frame(dt) advances one frame by hand (handy when the browser throttles animation frames).
-  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud, lateStep: () => !!lateWarm?.step() });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud, lateStep: () => !!lateWarm?.step(), speed: setSpeed });
   // Two frames on (the first compiles the shaders), the picture is ready: the loading screen fades away.
   rec.loaded('ready');
   bar(0.99);
