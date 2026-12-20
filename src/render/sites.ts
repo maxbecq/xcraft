@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, type Material, type Texture,
+  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, TextureLoader, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
@@ -370,6 +370,23 @@ const DOCK_CYAN = new MeshBasicMaterial({ color: 0x5ff3ff });
 const DOCK_METAL = new MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.5 });
 const DARK = new Color(0x3b3531);
 const COPPER = new Color(0x6b3d20);
+/** The vérin arm's own metal (the user, 20/12: « texturer le vérin avec une texture acier similaire à celle de la carapace
+ * du pod »): the Pod's riveted rust-brown hull plate (tools/blender z_kit HULL_IMG) under the vertex colours, which tint
+ * it as the Pod's bake does (HULL, CLAD) and keep copper on the bands and collars. The image is loaded with the first arm. */
+const ARM_METAL = new MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.55 });
+const HULL = new Color().setRGB(0.5, 0.45, 0.42);
+const CLAD = new Color().setRGB(0.5, 0.36, 0.27);
+function armMetal(): MeshStandardMaterial {
+  if (!ARM_METAL.map && typeof document !== 'undefined') {
+    const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/z-coque-rivetee.jpg`);
+    map.colorSpace = SRGBColorSpace;
+    map.wrapS = map.wrapT = RepeatWrapping;
+    map.repeat.set(1, 2);
+    ARM_METAL.map = map;
+    ARM_METAL.needsUpdate = true;
+  }
+  return ARM_METAL;
+}
 /** `g` painted `c` all over (its vertex colours), for DOCK_METAL. */
 function paint(g: BufferGeometry, c: Color): BufferGeometry {
   const n = g.attributes.position.count;
@@ -417,6 +434,7 @@ export function podDock(reach: number, height: number): NonNullable<View['dock']
  */
 export function dockArm(y: number): Object3D {
   const arm = new Group();
+  const METAL = armMetal();
   // The vérin arm (the user, 20/12): octagonal dark steel tubes with a riveted copper band near each end and a cyan
   // strip along the top, copper collars round cyan cores, a copper hub on the hinge with cyan discs on its faces.
   const rivets = (h: number, r: number, n: number) =>
@@ -426,24 +444,24 @@ export function dockArm(y: number): Object3D {
     });
   const segment = () => {
     const g = new Group();
-    g.add(new Mesh(mergeGeometries([paint(new CylinderGeometry(0.1, 0.1, 1, 8, 1, true).translate(0, 0.5, 0), DARK),
-      ...[0.15, 0.85].flatMap((h) => [paint(new CylinderGeometry(0.118, 0.118, 0.07, 8, 1, true).translate(0, h, 0), COPPER), ...rivets(h, 0.12, 4)])]), DOCK_METAL),
+    g.add(new Mesh(mergeGeometries([paint(new CylinderGeometry(0.1, 0.1, 1, 8, 1, true).translate(0, 0.5, 0), HULL),
+      ...[0.15, 0.85].flatMap((h) => [paint(new CylinderGeometry(0.118, 0.118, 0.07, 8, 1, true).translate(0, h, 0), CLAD), ...rivets(h, 0.12, 4)])]), METAL),
       new Mesh(new BoxGeometry(0.03, 0.7, 0.03).translate(0, 0.5, 0.1), DOCK_CYAN));
     return g;
   };
   const collar = () => {
     const g = new Group();
-    g.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.1, 10), COPPER), DOCK_METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.12, 10, 1, true), DOCK_CYAN));
+    g.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.1, 10), CLAD), METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.12, 10, 1, true), DOCK_CYAN));
     return g;
   };
   const elbow = new Group();
-  elbow.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.26, 10).rotateX(Math.PI / 2), COPPER), DOCK_METAL),
+  elbow.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.26, 10).rotateX(Math.PI / 2), CLAD), METAL),
     new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.04, 0.1, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.132))), DOCK_CYAN));
   // The flange: a square steel plate flat against the side it clamps, a cyan ring round the arm's end. Faces -x.
   const plate = new Group();
   const ring = new Mesh(new CylinderGeometry(0.2, 0.2, 0.03, 16).rotateZ(Math.PI / 2), DOCK_CYAN);
   ring.position.x = -0.03;
-  plate.add(new Mesh(paint(new BoxGeometry(0.05, 0.42, 0.42), DARK), DOCK_METAL), ring);
+  plate.add(new Mesh(paint(new BoxGeometry(0.05, 0.42, 0.42), DARK), METAL), ring);
   plate.visible = false;
   const parts = { a: segment(), b: segment(), from: collar(), to: collar(), elbow, plate };
   // The parts move only while the arm unfolds: once still, bendDock shows them as one mesh per material (`baked`).

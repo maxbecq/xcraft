@@ -4411,14 +4411,15 @@ export class EntityRenderer {
           const ax = (addon.x - e.x) / FP, az = (addon.y - e.y) / FP;
           const grown = addon.buildLeft > 0 ? 1 - addon.buildLeft / world.buildTicks(addon) : 1;
           const plate = (arm.userData.parts as { plate: Object3D }).plate;
-          // A tower (Tourelle, Vacarme) is met halfway up its side, sloping, aimed at its centre. The Plate-forme is
+          // A tower (Tourelle, Vacarme) is met low on its side (the user, 20/12: « faire la jonction plus bas sur la tour »), a
+          // third of its height, aimed at its centre. The Plate-forme is
           // clamped by a flange onto the middle of its deck's side that faces the Pod, under the deck's lip.
           const tower = addon.type === 'tourelle' || addon.type === 'vacarme';
           let tx = ax, tz = az, rise = 0, end = 0;
           if (tower) {
             const size = this.views.get(addon.id)?.model.userData.size as Vector3 | undefined ?? this.measure(addon.id);
             end = size ? Math.min(size.x, size.z) * 0.4 : (addon.def as BuildingDef).size / 2 - 0.6;
-            rise = size ? size.y * 0.5 - dock.y : 0;
+            rise = size ? size.y * 0.3 - dock.y : 0;
           } else {
             const half = addon.type === 'plateforme' ? PLATFORM_BACK : (addon.def as BuildingDef).size / 2 - 0.3;
             const keep = (addon.type === 'plateforme' ? PLATFORM_HALF : half) - 0.45; // off the deck's corners
