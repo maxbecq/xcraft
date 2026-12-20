@@ -4,9 +4,10 @@ radar, a curved rectangular grid dish on a single mast over a turntable ringed w
 notes on v7 (20/12): no waves, the dish lower and as wide, one fixing on its axis so the whole radar turns (its own
 node kit_radar, turning about the model's axis), and the turntable smaller, in riveted plates. On v8 (20/12): set
 straight on the hull, at the back's left, no bracket in the air, the back's centre free for the weapon. On v10: the
-radar black as the Réparateur's arms, set back behind the exhausts on a short column (COLUMN).
+radar black as the Réparateur's arms, set back behind the exhausts. On the film v3 (20/12): no column, the turntable
+smaller and set straight on the hull's plates, the mast longer instead (MAST), the dish as high as before.
 
-A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its column's foot at z 0 on the
+A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its flange at z 0 on the
 hull's plates, the dish facing
 front (-Y). Not wired into the game yet: the Z socles are being redone (z-3d-hd), it is placed on them afterwards.
 Usage: Blender -b --factory-startup -P tools/blender/z_kit_detection.py -- <texture dir> <out dir> [game=<dir>]
@@ -22,7 +23,11 @@ IRON = riveted("acier_radar", STEEL_PLATES, (1.5, 1.45, 1.45), 3.0, metal=0.45, 
 FRAME = IRON
 Z = Vector((0, 0, 1))
 
-SOCLE = IRON  # the turntable and its column in the same black worn metal as the arms (the user 20/12)
+SOCLE = IRON  # the turntable in the same black worn metal as the arms (the user 20/12)
+# On the film v3 (the user 20/12: « Ce socle doit être fixé sur la carlingue, plus petit. Et c'est le manche du radar qui
+# doit être allongé. »): the turntable at SOCLE_SCALE straight on the plates, the column gone, the mast MAST longer.
+SOCLE_SCALE, RADAR_SCALE, BEARING = 0.7, 0.7, Vector((0, 0, 0.09))
+MAST = (0.2 + BEARING.z * (1 - SOCLE_SCALE)) / RADAR_SCALE  # the old column and the turntable's lost height, in the mast
 
 # ---------------------------------------------------------------- turntable: a flange, the drum with its cyan windows
 cyl(0.12, 0.02, at(0, 0, 0.01), SOCLE, 40, 0.005)
@@ -33,13 +38,17 @@ for k in range(10):  # the windows round the drum, lit cyan
     box((0.034, 0.01, 0.015), frame(Vector((0, 0, 0.046)) + d * 0.095, d, Z), CYAN, 0.0015)
 cyl(0.075, 0.02, at(0, 0, 0.08), DARK, 32, 0.004)
 rivet_ring((0, 0, 0.02), Z, 0.108, 10, 0.007)
+TURNTABLE = [o for o in bpy.data.objects if o.type == "MESH"]
+for o in TURNTABLE:
+    o.matrix_world = Matrix.Scale(SOCLE_SCALE, 4) @ o.matrix_world
 
 # ---------------------------------------------------------------- the radar: one mast on the axis, everything above turns
 _before = set(bpy.data.objects)
-HUB = Vector((0, -0.02, 0.3))  # the 2D's cube, at the dish's centre, on its single mast
+HUB = Vector((0, -0.02, 0.3 + MAST))  # the 2D's cube, at the dish's centre, on its single mast
 cyl(0.04, 0.03, at(0, 0, 0.105), DARK, 24, 0.004)  # the bearing
 rod((0, 0, 0.11), (0, 0, HUB.z - 0.04), 0.022, IRON)
-ring(0.026, 0.005, at(0, 0, 0.2), DARK, 20)
+for z in (0.2, 0.2 + MAST * 0.45, 0.2 + MAST * 0.9):  # collars up the long mast
+    ring(0.026, 0.005, at(0, 0, z), DARK, 20)
 box((0.1, 0.09, 0.1), at(*HUB), FRAME, 0.01)
 cyl(0.026, 0.13, frame(HUB, Vector((1, 0, 0))), DARK, 16, 0.004)  # the tilt axle through it
 
@@ -102,8 +111,7 @@ for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind, from the
 
 RADAR = [o for o in bpy.data.objects if o not in _before]
 # The radar smaller for the Quadripode, its proportions kept (the user 20/12 on v9): scaled about its bearing's top.
-RADAR_SCALE, BEARING = 0.7, Vector((0, 0, 0.09))
-_m = Matrix.Translation(BEARING) @ Matrix.Scale(RADAR_SCALE, 4) @ Matrix.Translation(-BEARING)
+_m = Matrix.Translation(BEARING * SOCLE_SCALE) @ Matrix.Scale(RADAR_SCALE, 4) @ Matrix.Translation(-BEARING)
 for o in RADAR:
     o.matrix_world = _m @ o.matrix_world
 bpy.ops.object.select_all(action="DESELECT")
@@ -114,21 +122,11 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for o in RADAR:
     o.name = "radar_" + o.name  # the film and the game's cut find it by name
 
-# ---------------------------------------------------------------- a short column under it all, its foot on the hull
-# Set back on the Quadripode, behind its exhausts where the back slopes down (the user 20/12 on v10: « reculer encore
-# sur le corps, quitte à créer une petite colonne d'extension »): everything above stands COLUMN higher.
-COLUMN = 0.2  # higher (the user 20/12 on the film v2)
-for o in [o for o in bpy.data.objects if o.type == "MESH"]:
-    o.location.z += COLUMN
-cyl(0.075, 0.016, at(0, 0, 0.008), SOCLE, 36, 0.004)  # its foot, bolted to the plates
-rivet_ring((0, 0, 0.016), Z, 0.062, 6, 0.006)
-cyl(0.042, COLUMN, at(0, 0, COLUMN / 2), SOCLE, 28, 0.005)
-for z in (0.04, 0.08):
-    ring(0.044, 0.005, at(0, 0, z), DARK, 28)
 bpy.ops.object.select_all(action="DESELECT")
-for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+for o in TURNTABLE:
     o.select_set(True)
-bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+bpy.context.view_layer.objects.active = TURNTABLE[0]
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 MOVING = {"kit_radar": RADAR}  # turns about the model's axis, the turntable's
 
 done()
