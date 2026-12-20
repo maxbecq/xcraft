@@ -638,7 +638,9 @@ export class World {
   }
 
   /** A module whose building fell, not yet hooked onto one rebuilt in its place: it does nothing, its research queue
-   * paused (backlog 385, Adrien 19/12: kept, cancelled for all it cost, none added). */
+   * paused (backlog 385, Adrien 19/12: kept, cancelled for all it cost, none added). Read on the module's own turn of
+   * the tick: a host fallen before that turn (strike, mine, earlier unit) pauses it at once, one killed later in the
+   * same tick (by a unit of higher id) only from the next tick (Fable review 20/12, accepted: deterministic). */
   unplugged(e: Entity): boolean {
     return !!(e.def as BuildingDef).moduleOf && e.buildLeft === 0 && (this.entities.get(e.host)?.hp ?? 0) <= 0;
   }
