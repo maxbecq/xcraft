@@ -361,4 +361,22 @@ describe("the Psycho-assembleur's modules", () => {
     expect([w.entities.has(totem.id), w.unplugged(totem)]).toEqual([true, true]);
     expect(w.winner).toBe(1);
   });
+
+  it('a Psycho-assembleur\'s place taken by another building: its Totem hooked again once the place is free and it is raised there (Adrien 20/12, Q25 B, backlog 395)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, w.trainTime(b, 'totem') + 2);
+    const totem = mod(w, 'modtotem')!;
+    const [tx, ty] = [b.tx, b.ty];
+    b.hp = 0;
+    step(w, 2);
+    const other = w.spawn('reservepsy', 0, (tx + 1) * FP, (ty + 1) * FP);
+    expect(w.canPlace('nanoassembleur', tx, ty, 0)).toBe(false);
+    other.hp = 0;
+    step(w, 2);
+    expect(w.canPlace('nanoassembleur', tx, ty, 0)).toBe(true);
+    const again = w.site('nanoassembleur', 0, tx, ty);
+    (w as unknown as { hurry(e: unknown): void }).hurry(again);
+    expect([totem.host, again.exts, w.unplugged(totem)]).toEqual([again.id, ['totem'], false]);
+  });
 });
