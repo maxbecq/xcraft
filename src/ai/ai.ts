@@ -3820,11 +3820,6 @@ export class AI {
   }
 
   /**
-   * A base: a headquarters, or the Dieux' Antre (an outpost: a drop-off with its fields and its well). One definition
-   * for the workers wanted, the wells, the extractors due and the fields left (an early natural taken as an Antre got
-   * no Puits, no esprits of its own, and its fields counted for nothing).
-   */
-  /**
    * Dieux: Gaïa up a level once their first expansion stands, her esprits trained twice as fast (Adrien, Q22, 19/12:
    * « Expansion prime avec les Dieux. En revanche il faut monter Gaia d'un niveau après la première expansion pour
    * produire les esprits plus rapidement »). Its price comes first, kept from every other spending while minerals come
@@ -3832,7 +3827,7 @@ export class AI {
    */
   private gaiaLevel(ctx: Turn): void {
     const { w, f } = ctx;
-    if (f !== FACTIONS.dieux || this.easy || this.gaiaLevelled) return;
+    if (f !== FACTIONS.dieux || this.easy || this.doctrine === LEGACY || this.gaiaLevelled) return;
     const gaia = ctx.mine.find((u) => u.type === f.builder && (u.def as UnitDef).levels && !u.illusion);
     if (!gaia || gaia.lvl > 1) {
       this.gaiaLevelled ||= !!gaia;
@@ -3840,13 +3835,19 @@ export class AI {
     }
     if (gaia.queue.includes('niveau') || ctx.buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length < 2) return;
     const cost = (gaia.def as UnitDef).levels!.cost[0];
-    if (ctx.minerals >= cost.minerals && ctx.energy >= cost.energy && gaia.queue.length < 5) {
+    // Her energy checked only if she costs any: repairs under way may leave the turn's energy below nothing.
+    if (ctx.minerals >= cost.minerals && (cost.energy === 0 || ctx.energy >= cost.energy)) {
       ctx.out.push({ player: this.player, kind: 'train', ids: [gaia.id], type: 'niveau' });
       ctx.minerals -= cost.minerals;
       ctx.energy -= cost.energy;
     } else if (!this.danger && w.tick - this.lastIncome < ticks(60)) ctx.minerals -= Math.min(Math.max(0, ctx.minerals), cost.minerals);
   }
 
+  /**
+   * A base: a headquarters, or the Dieux' Antre (an outpost: a drop-off with its fields and its well). One definition
+   * for the workers wanted, the wells, the extractors due and the fields left (an early natural taken as an Antre got
+   * no Puits, no esprits of its own, and its fields counted for nothing).
+   */
   private isBase(e: Entity): boolean {
     return kin(e, this.faction.hq) || (!!this.faction.outpost && e.type === this.faction.outpost);
   }
