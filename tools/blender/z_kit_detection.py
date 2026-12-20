@@ -99,6 +99,16 @@ for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind, from the
     rod(HUB - Vector((0, 0.045, 0)), P(u * 0.75, v * 0.85) - Vector((0, 0.01, 0)), 0.0045, IRON, 8, 0.0)  # and before it, thin
 
 RADAR = [o for o in bpy.data.objects if o not in _before]
+# The radar smaller for the Quadripode, its proportions kept (the user 20/12 on v9): scaled about its bearing's top.
+RADAR_SCALE, BEARING = 0.7, Vector((0, 0, 0.09))
+_m = Matrix.Translation(BEARING) @ Matrix.Scale(RADAR_SCALE, 4) @ Matrix.Translation(-BEARING)
+for o in RADAR:
+    o.matrix_world = _m @ o.matrix_world
+bpy.ops.object.select_all(action="DESELECT")
+for o in RADAR:
+    o.select_set(True)
+bpy.context.view_layer.objects.active = RADAR[0]
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 MOVING = {"kit_radar": RADAR}  # turns about the model's axis, the turntable's
 
 done()
