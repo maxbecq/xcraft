@@ -1,4 +1,4 @@
-import { Box3, CanvasTexture, Color, DoubleSide, type Mesh as MeshT, MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Texture, LinearMipmapLinearFilter, RepeatWrapping, type Material, type Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Box3, Group, CanvasTexture, Color, DoubleSide, type Mesh as MeshT, MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Texture, LinearMipmapLinearFilter, RepeatWrapping, type Material, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { canvas2d } from './canvas';
 import { owned } from './models';
 import { ZDust } from './zdust';
@@ -43,6 +43,12 @@ export interface ZMorph {
   /** Smoke and debris where its plates come out of the ground and go back in (zdust.ts); each column's last rise, and its share of a chip not yet thrown. */
   dust: ZDust;
   rose: number[];
+  /** Share of the debris thrown (the smoke is not cut with it). */
+  debris: number;
+  /** The new building's own materials, drawn tiny inside the egg all along so their programs are made before it shows
+   * (render/firstdraw.ts would hide it the frame it comes, a blink at the morph's end: the user 20/12, « Il y a une saute
+   * d'image vers 0.09 »). */
+  warm: Group;
   owed: number[];
 }
 
@@ -216,7 +222,7 @@ function platePaint(): MeshStandardMaterial {
 /** `grow`: the egg widened and heightened past its fit by these factors, for a building whose parts reach far out at its
  * top (the Pod's crane arm, the Pod supérieur's crown: the user 20/12, « La coque n'est pas assez grande pour contenir le
  * pod initial et son bras et le pod supérieur »). */
-export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color, grow: readonly [number, number] = [1, 1]): ZMorph {
+export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color, grow: readonly [number, number] = [1, 1], debris = 1): ZMorph {
   root.updateMatrixWorld(true);
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
@@ -224,7 +230,10 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   shell.mesh.traverse((o) => {
     if ((o as MeshT).isMesh) (o as MeshT).material = paint;
   });
-  const z: ZMorph = { oldBody, pivot, shell, paint, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0) };
+  const z: ZMorph = { oldBody, pivot, shell, paint, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
+  z.warm.scale.setScalar(1e-3);
+  z.warm.userData.noPick = true;
+  root.add(z.warm);
   const back = root.matrixWorld.clone().invert();
   const v = new Vector3();
   for (const [body, old] of [[oldBody, true], [pivot, false]] as const)
@@ -233,6 +242,11 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
       if (!mesh.isMesh) return;
       if ([mesh.material].flat().some(isOwn)) return void z.glows.push([mesh, old]);
       z.saved.push([mesh, mesh.material]);
+      if (!old) {
+        const w = new Mesh(mesh.geometry, mesh.material);
+        w.frustumCulled = false;
+        z.warm.add(w);
+      }
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => traced(m, z)) : traced(mesh.material, z);
       const pos = mesh.geometry.getAttribute('position');
       for (let i = 0; i < pos.count; i += 50) z.hi = Math.max(z.hi, v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(back).y);
@@ -283,7 +297,7 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
     z.shell.foot(i, at);
     out.copy(at).setY(0).normalize();
     along.set(-out.z, 0, out.x);
-    z.dust.emit(at, out, along, at.length() * 0.6, n, Math.max(1, Math.round(n * 0.4)));
+    z.dust.emit(at, out, along, at.length() * 0.6, Math.round(n * z.debris), Math.max(1, Math.round(n * 0.4)));
   }
   z.dust.step(dt);
   const swapped = p >= 0.64;
@@ -303,6 +317,7 @@ export function zmorphEnd(z: ZMorph, keepDust = false): void {
   z.shell.dispose();
   z.paint.dispose();
   if (!keepDust) z.dust.dispose();
+  z.warm.removeFromParent();
   z.oldBody.visible = true;
   z.pivot.visible = true;
 }
