@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity, World } from '../sim/world';
+import { PAUSED_LINE } from '../sim/commands';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
@@ -33,6 +34,17 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     const list = card(w, [orbe]);
     expect(list.slice(0, 4).every((b) => b.blank)).toBe(true);
     expect(list.slice(4, 7).map((b) => b.type)).toEqual(['autel', 'pyramide', 'observatoire']);
+  });
+
+  it('a research paused in an unplugged Totem: greyed on another Totem\'s card, and why (Adrien 20/12, Q27 B)', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
+    nano.exts.push('totem');
+    const totem = Object.assign(w.spawn('modtotem', 0, 42 * FP, 39 * FP), { host: nano.id });
+    const orphan = Object.assign(w.spawn('modtotem', 0, 60 * FP, 39 * FP), { host: 99999 });
+    orphan.queue.push('manteau');
+    expect(w.unplugged(orphan)).toBe(true);
+    expect(card(w, [totem]).find((b) => b.type === 'manteau')?.reason).toBe(PAUSED_LINE);
   });
 
   // Point 321: the Portail's research in its Laboratoire, on the module's own card; none on the Portail's.

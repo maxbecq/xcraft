@@ -3,6 +3,7 @@ import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { baseBuildingType, type Command, cdOf, type Entity, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
+import { PAUSED_LINE } from '../sim/commands';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import { HUMAINS_GLYPHS } from './glyphs-camps';
 import type { Hud } from './hud';
@@ -440,6 +441,12 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     if (shut.length) {
       nextRow();
       list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: 'Pas de place à côté du bâtiment pour cette extension.', action: () => cmd({ kind: 'train', ids: shut.map((x) => x.id), type: t }) });
+      continue;
+    }
+    // Its line held by a level paused in an unplugged module (Adrien 20/12, Q27 B): the next level shown greyed, and why.
+    if (!d.host && d.level === h.world.level(h.player, d.line) + 1 && h.world.pausedLine(h.player, d.line)) {
+      nextRow();
+      list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: PAUSED_LINE, action: () => cmd({ kind: 'train', ids: same.map((x) => x.id), type: t }) });
       continue;
     }
     if (!free.length || !h.world.researchable(h.player, t, d.host ? free[0] : undefined)) continue;
