@@ -1,0 +1,23 @@
+// Triangle caps of the Dieux models the game loads, after SC2's (units 2 476 on average, Thor 7 987; buildings 3 998,
+// the big ones up to 9 600): a god or a big unit 8 000, a building 9 000 (more models as they are brought down). Brought down with tools/meshy/decimate.mjs.
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error plain JS tool
+import { tris } from './tris.mjs';
+
+const GOD = 8000;
+const CAPS: Record<string, number> = {
+  'gaia-meshy': GOD,
+  'thor-meshy': GOD,
+  'apollon-meshy': GOD,
+  'seth-meshy': GOD,
+  'odin-meshy': GOD,
+  'minotaureroi-meshy': GOD,
+};
+
+describe('Dieux models within their triangle caps', () => {
+  for (const [file, cap] of Object.entries(CAPS))
+    it(file, async () => {
+      const { tris: n } = await tris(`public/models/${file}.glb`);
+      expect(n).toBeLessThanOrEqual(cap);
+    });
+});

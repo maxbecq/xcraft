@@ -1,0 +1,193 @@
+// Brings a glb down to a triangle budget (meshoptimizer edge collapse) without moving what the game reads off it:
+// every kept vertex keeps its exact position, UV, normal, skin weights and mask attributes (_cape, _arm, ...), and the
+// vertices on the model's bounding box are locked, so godrig.ts builds the same bones from the same box (same poses).
+// Small parts (eyes, jewels: under SMALL triangles) are left whole. Encoded back with meshopt, no new quantisation.
+// Usage: node tools/meshy/decimate.mjs in.glb out.glb <triangles>
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+
+const SMALL = 300;
+
+const mul = (a, b) => {
+  const o = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return o;
+};
+/** Where a node's vertices stand in the world at rest: a skinned mesh through its first joint and inverse bind. */
+function bindMatrix(node) {
+  const skin = node.getSkin();
+  if (!skin) return node.getWorldMatrix();
+  const ibm = skin.getInverseBindMatrices();
+  return mul(skin.listJoints()[0].getWorldMatrix(), ibm ? ibm.getElement(0, []) : node.getWorldMatrix());
+}
+
+export async function decimate(src, dst, budget) {
+  await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
+  const doc = await io.read(src);
+  const root = doc.getRoot();
+
+  // Every drawn triangle primitive, with its node's world matrix.
+  const parts = [];
+  for (const node of root.listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    for (const p of mesh.listPrimitives()) {
+      if (p.getMode() !== 4) continue;
+      if (!p.getIndices()) {
+        budget -= p.getAttribute('POSITION').getCount() / 3; // not indexed: left as it is
+        continue;
+      }
+      if (p.listTargets().length) throw new Error(`${src}: morph targets not handled`);
+      parts.push({ p, m: bindMatrix(node), tris: p.getIndices().getCount() / 3 });
+    }
+  }
+
+  // World positions and the model's box.
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const e = [];
+  for (const part of parts) {
+    const pos = part.p.getAttribute('POSITION');
+    const n = pos.getCount();
+    part.world = new Float32Array(n * 3);
+    part.local = new Float32Array(n * 3);
+    const m = part.m;
+    for (let i = 0; i < n; i++) {
+      pos.getElement(i, e);
+      part.local.set(e, i * 3);
+      for (let a = 0; a < 3; a++) {
+        const w = m[a] * e[0] + m[4 + a] * e[1] + m[8 + a] * e[2] + m[12 + a];
+        part.world[i * 3 + a] = w;
+        lo[a] = Math.min(lo[a], w);
+        hi[a] = Math.max(hi[a], w);
+      }
+    }
+  }
+  const eps = 1e-5 * Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+
+  const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  const total = parts.reduce((s, q) => s + q.tris, 0);
+  const work = parts.filter((q) => q.tris > SMALL);
+  // Vertices one part shares with another (parts cut from one mesh): locked, or they crack apart.
+  const key = (w, i) => `${Math.round(w[i * 3] / eps)},${Math.round(w[i * 3 + 1] / eps)},${Math.round(w[i * 3 + 2] / eps)}`;
+  const owner = new Map();
+  for (const [k, q] of parts.entries())
+    for (let i = 0; i < q.world.length / 3; i++) {
+      const h = key(q.world, i), o = owner.get(h);
+      owner.set(h, o === undefined || o === k ? k : -1);
+    }
+  for (const part of work) {
+    const { p } = part;
+    const n = p.getAttribute('POSITION').getCount();
+    part.lock = new Uint8Array(n);
+    for (let i = 0; i < n; i++)
+      for (let a = 0; a < 3; a++) {
+        const w = part.world[i * 3 + a];
+        if (w - lo[a] < eps || hi[a] - w < eps) part.lock[i] = 1;
+      }
+    for (let i = 0; i < n; i++) if (owner.get(key(part.world, i)) === -1) part.lock[i] = 1;
+    // Normals and UVs weigh in the error, so shading and texture seams hold.
+    const nrm = p.getAttribute('NORMAL'), uv = p.getAttribute('TEXCOORD_0');
+    part.attr = new Float32Array(n * 5);
+    for (let i = 0; i < n; i++) {
+      if (nrm) part.attr.set(nrm.getElement(i, e), i * 5);
+      if (uv) part.attr.set(uv.getElement(i, [0, 0]), i * 5 + 3);
+    }
+    part.idx = Uint32Array.from(p.getIndices().getArray());
+    const m = part.m;
+    part.scale = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
+    // In the part's own units: a UV jump of 1 counts as the model's whole size, so the cut keeps the painted texture
+    // where it was (Apollon's skin smeared red at the knees and shoulders with UVs weighed as positions).
+    const u = size / part.scale;
+    part.weights = [0.1 * u, 0.1 * u, 0.1 * u, u, u];
+  }
+  // One geometric error (world units) for every part, the largest that fits the budget: the cut falls where it shows
+  // least.
+  for (const q of work) q.flags = ['ErrorAbsolute'];
+  const run = (err) =>
+    work.map((q) => MeshoptSimplifier.simplifyWithAttributes(q.idx, q.local, 3, q.attr, 5, q.weights, q.lock, 0, err / q.scale, q.flags)[0]);
+  const count = (outs) => total - work.reduce((s, q) => s + q.tris, 0) + outs.reduce((s, o) => s + o.length / 3, 0);
+  let lo_e = 0, hi_e = size, best = null;
+  const search = () => {
+    (lo_e = 0), (hi_e = size);
+    for (let it = 0; it < 30; it++) {
+      const mid = (lo_e + hi_e) / 2, outs = run(mid);
+      if (count(outs) <= budget) (best = outs), (hi_e = mid);
+      else lo_e = mid;
+    }
+  };
+  if (total > budget) {
+    search();
+    // Hard edges everywhere (Apollon's arrows) hold the seams: let the cut cross them, the texture judged on images.
+    // Props and trims first (arrows, bow, gold), the body last: crossing seams on a skin smears its texture.
+    if (!best) {
+      const body = work.reduce((m, q) => (q.tris > m.tris ? q : m));
+      for (const group of [work.filter((q) => q !== body), [body]]) {
+        if (best) break;
+        for (const q of group) {
+          q.flags = ['ErrorAbsolute', 'Permissive'];
+          console.error(`${src}: seams crossed on ${q.p.getMaterial()?.getName()}`);
+        }
+        search();
+      }
+    }
+  }
+  if (!best && total > budget) {
+    const outs = run(size);
+    throw new Error(`${src}: budget out of reach, ${count(outs)} at most: ${work.map((q, i) => `${q.p.getMaterial()?.getName()} ${q.tris}>${outs[i].length / 3}`).join(', ')}`);
+  }
+  if (best) console.error(`${src}: error ${(hi_e / size * 100).toFixed(3)} % of the model's size`);
+
+  for (const [w, part] of work.entries()) {
+    if (!best) break;
+    const { p } = part;
+    const n = p.getAttribute('POSITION').getCount();
+    const out = best[w];
+    // Keep only the vertices still used, every attribute copied as it was.
+    const remap = new Int32Array(n).fill(-1);
+    const order = [];
+    for (const v of out) if (remap[v] < 0) (remap[v] = order.length), order.push(v);
+    for (const sem of p.listSemantics()) {
+      const a = p.getAttribute(sem);
+      const size = a.getElementSize();
+      const arr = a.getArray();
+      const next = new arr.constructor(order.length * size);
+      for (let j = 0; j < order.length; j++) for (let k = 0; k < size; k++) next[j * size + k] = arr[order[j] * size + k];
+      const b = doc.createAccessor().setType(a.getType()).setNormalized(a.getNormalized()).setArray(next).setBuffer(a.getBuffer());
+      p.setAttribute(sem, b);
+      if (!a.listParents().some((x) => x !== root)) a.dispose();
+    }
+    const ni = order.length < 65536 ? new Uint16Array(out.length) : new Uint32Array(out.length);
+    for (let j = 0; j < out.length; j++) ni[j] = remap[out[j]];
+    const old = p.getIndices();
+    p.setIndices(doc.createAccessor().setType('SCALAR').setArray(ni).setBuffer(old.getBuffer()));
+    if (!old.listParents().some((x) => x !== root)) old.dispose();
+  }
+
+  // Same box as before, or the bones move.
+  const lo2 = [Infinity, Infinity, Infinity], hi2 = [-Infinity, -Infinity, -Infinity];
+  for (const part of parts) {
+    const pos = part.p.getAttribute('POSITION'), m = part.m;
+    for (let i = 0; i < pos.getCount(); i++) {
+      pos.getElement(i, e);
+      for (let a = 0; a < 3; a++) {
+        const w = m[a] * e[0] + m[4 + a] * e[1] + m[8 + a] * e[2] + m[12 + a];
+        lo2[a] = Math.min(lo2[a], w);
+        hi2[a] = Math.max(hi2[a], w);
+      }
+    }
+  }
+  for (let a = 0; a < 3; a++) if (Math.abs(lo2[a] - lo[a]) > 1e-6 || Math.abs(hi2[a] - hi[a]) > 1e-6) throw new Error(`${src}: box moved on axis ${a}`);
+
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+  await io.write(dst, doc);
+  return parts.reduce((s, q) => s + q.p.getIndices().getCount() / 3, 0);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [src, dst, n] = process.argv.slice(2);
+  console.log(`${dst}\t${await decimate(src, dst, Number(n))}`);
+}
