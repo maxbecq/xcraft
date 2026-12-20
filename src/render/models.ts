@@ -431,10 +431,14 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the Centre de recherche built in Blender from board B (09/12, tools/blender/z_centrerecherche.py game=): 2.8 across,
   // its gyroscope's rings spin_* turning, its light breathing (unitfx.ts centreFx)
   'centrerecherche',
+  // Z buildings rebuilt by hand in Blender like the Pod (backlog 170, 19-20/12: tools/blender/z_<type>.py game=, z_kit.py
+  // riveted plates, baked 2048), the Armement's kiln niche where forgeFx draws the fire, the Vacarme's horns their own
+  // node vacarmeHorns (zfx.ts spinHorns)
+  'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
-  'octopode', 'mastodonte', 'centrek', 'supreme', 'centresocles', 'optimisation',
+  'octopode', 'mastodonte', 'supreme',
   // and with Rodin (fal) or Tripo: the last Blender sketches
-  'intelligence', 'assimilateur', 'plateforme', 'armement', 'vacarme', 'podsup', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'minechimique', 'grandealchimisterie', 'casernevolante', 'scarabee', 'cuve', 'minealchimique',
+  'intelligence', 'assimilateur', 'plateforme', 'podsup', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'minechimique', 'grandealchimisterie', 'casernevolante', 'scarabee', 'cuve', 'minealchimique',
   // the Dirigeable, a zeppelin built in Blender (tools/meshy/dirigeable.py): it wore the Bourdon's model, larger, and was taken for it
   'dirigeable',
   // Human civic buildings, Rodin Low Poly from their OpenAI boards: the Grenier à silo (it wore the Grenier's model,

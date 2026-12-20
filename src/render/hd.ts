@@ -30,8 +30,8 @@ const HD_TYPES = [
   'intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup',
   // the Centre de recherche built in Blender (09/12): its 2048 px bake
   'centrerecherche',
-  // the Pod built in Blender (v12, 19/12): its bake
-  'pod',
+  // the Pod and the other Z buildings built in Blender (19-20/12): their bakes
+  'pod', 'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme',
 ];
 
 export function wantsHd(): boolean {

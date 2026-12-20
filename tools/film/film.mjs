@@ -98,7 +98,9 @@ const [W, H] = String(opts.taille).split('x').map(Number);
 // Le camp et la sorte de chaque sujet, lus dans src/data.ts : le jeu ne charge que les modèles des camps en partie.
 const DATA = readFileSync(join(ROOT, 'src/data.ts'), 'utf8');
 const facts = subjects.map((t) => {
-  const at = DATA.search(new RegExp(`\\n  ${t}: \\{`));
+  // a type's own entry (`kind:` on its line, or the next) before an ability of the same name (the Balise de vacarme)
+  const own = DATA.search(new RegExp(`\\n  ${t}: \\{\\s*kind: '`));
+  const at = own >= 0 ? own : DATA.search(new RegExp(`\\n  ${t}: \\{`));
   if (at < 0) {
     // the Isdaris grid modules are written `modporte: gridModule('…', 'porte')`: always an Isdaris building
     if (new RegExp(`\\n  ${t}: gridModule\\(`).test(DATA)) return { kind: 'building', faction: 'isdaris' };
