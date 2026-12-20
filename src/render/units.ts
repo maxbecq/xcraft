@@ -14,7 +14,7 @@ import { GLTFLoader } from './gltf';
 import { PLACE_MARKS } from './module-places';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { abilitiesOf, type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { abilitiesOf, type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, MODULES, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -4359,6 +4359,13 @@ export class EntityRenderer {
       if (v.cargo) v.cargo.visible = e.carry > 0;
       v.fx?.update(dt, now / 1000);
       if (e.type === 'modrelais' || e.type === 'modconcentrateur') gridStep(v, e, world, now / 1000);
+      // A Psycho-assembleur's module unplugged (backlog 385, Fable): its marble link to the building gone with it. Never
+      // on a ghost: what was last seen.
+      if (PSY_MODULES.has(e.type) && !v.ghost) {
+        if (!LINKS.has(v.model)) LINKS.set(v.model, v.model.getObjectByName('grid_liaison') ?? null);
+        const link = LINKS.get(v.model);
+        if (link) link.visible = !world.unplugged(e);
+      }
       const wanted = weaponModule(e, world);
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {
@@ -7322,6 +7329,9 @@ type Ruin = {
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
 const BRANCH_MAT = new MeshStandardMaterial({ color: 0x9a7048, roughness: 0.95, flatShading: true });
 const BRANCH_Q = new Quaternion();
+/** The Psycho-assembleur's modules (models.ts gridSeat links them in marble) and each one's link, once looked up. */
+const PSY_MODULES = new Set(MODULES.nanoassembleur.map(([, m]) => m));
+const LINKS = new WeakMap<Object3D, Object3D | null>();
 const BRANCHES = new WeakMap<View, { frame: Object3D; mesh?: Mesh; lunge?: object }>();
 /**
  * The planted Furieux striking (the user, 09/12, effects.ts LUNGES): it draws back a little, then leans to its foe over

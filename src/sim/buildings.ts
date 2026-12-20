@@ -574,8 +574,13 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
     }
     if (up.kind === 'upgrade') {
       // Already had (or past it): a level waiting in a Laboratoire whose Portail fell may end after the same or a higher
-      // one researched elsewhere; its effects are not given twice (point 321, Fable).
-      if ((this.players[b.owner].upgrades[up.line] ?? 0) >= up.level) return;
+      // one researched elsewhere; its effects are not given twice (point 321, Fable), its cost paid back: a paused
+      // research is kept « sans perte » (backlog 385, Adrien 19/12, Q21; Fable).
+      if ((this.players[b.owner].upgrades[up.line] ?? 0) >= up.level) {
+        this.refund(b.owner, up);
+        this.say(b.owner, `${up.name} déjà acquise : recherche remboursée.`, 'done');
+        return;
+      }
       this.players[b.owner].upgrades[up.line] = up.level;
       this.say(b.owner, `Recherche terminée : ${up.name}.`, 'done');
       if (type === 'archerscomposites') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'archer' && u.boost === 0) u.speed = this.baseSpeed(u);

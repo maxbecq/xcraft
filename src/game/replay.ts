@@ -155,7 +155,8 @@ export function parseReplay(text: string): Replay | string {
 //     one queue; its Assembleur inférieur makes two units at once; the Chasseur discobole needs no extension.
 // 38: the Psycho-assembleur's finished modules outlive it, unplugged, and hook onto one rebuilt in its place (backlog
 //     385, Adrien 19/12, Q21): the Totem's research paused, nothing added, a cancel paid back in full; the AI takes it back.
-export const REPLAY_RULES = 38;
+// 39: a level ending in a module once had elsewhere pays its cost back (backlog 385, Fable): nothing lost while paused.
+export const REPLAY_RULES = 39;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

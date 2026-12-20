@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, MODULES } from '../data';
-import { FP } from './fixed';
+import { type BuildingDef, DEFS, MODULES, raises, type UnitDef } from '../data';
+import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
-import type { World } from './world';
+import type { Entity, World } from './world';
 
 // The Psycho-assembleur's extensions as modules (the user, 12/12): buildings of their own beside it.
 const setup = () => {
@@ -302,14 +302,53 @@ describe("the Psycho-assembleur's modules", () => {
     const cost = (DEFS.assembleurarmor1 as { cost: { minerals: number; energy: number } }).cost;
     expect([w.players[0].minerals, w.players[0].energy]).toEqual([before[0] + cost.minerals, before[1] + cost.energy]);
     expect(totem.queue).toEqual(['assembleuratk1']);
-    // A Psycho-assembleur raised in its place: hooked again, the research goes on from where it stopped.
-    const again = w.site('nanoassembleur', 0, tx, ty);
-    (w as unknown as { hurry(e: unknown): void }).hurry(again);
-    expect([totem.host, again.exts]).toEqual([again.id, ['totem']]);
+    // A Psycho-assembleur raised in its place by the Obélisque, as a player would: hooked again, the research goes on
+    // from where it stopped.
+    w.spawn('portail', 0, 30 * FP, 12 * FP); // its requirement
+    expect(w.canPlace('nanoassembleur', tx, ty, 0)).toBe(true);
+    const obelisk = [...w.entities.values()].find((e) => e.owner === 0 && raises(e.def as UnitDef, 'nanoassembleur'))!;
+    w.step([{ player: 0, kind: 'build', ids: [obelisk.id], type: 'nanoassembleur', tx, ty }]);
+    let again: Entity | undefined;
+    for (let i = 0; i < ticks(120) && !(again && again.buildLeft === 0); i++) {
+      again = [...w.entities.values()].find((e) => e.type === 'nanoassembleur' && e.owner === 0);
+      if (!(again && again.buildLeft === 0)) w.step([]);
+    }
+    expect([again!.tx, again!.ty, again!.buildLeft]).toEqual([tx, ty, 0]);
+    expect([totem.host, again!.exts]).toEqual([again!.id, ['totem']]);
     expect(w.unplugged(totem)).toBe(false);
     step(w, 1);
     expect(totem.trainLeft).toBe(left - 1);
     step(w, left + 1);
     expect(w.level(0, 'assembleuratk')).toBe(1);
+  });
+  it('a research paused in an unplugged Totem, had meanwhile in another: once it ends, all it cost paid back (backlog 385, Fable)', () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, w.trainTime(b, 'totem') + 2);
+    const totem = mod(w, 'modtotem')!;
+    research(w, totem.id, 'manteau');
+    step(w, 20);
+    const [tx, ty] = [b.tx, b.ty];
+    b.hp = 0;
+    step(w, 2);
+    expect([w.unplugged(totem), totem.queue]).toEqual([true, ['manteau']]);
+    // A second Psycho-assembleur and its Totem: the line free there, Manteau had.
+    const other = w.spawn('nanoassembleur', 0, 30 * FP, 24 * FP);
+    research(w, other.id, 'totem');
+    step(w, w.trainTime(other, 'totem') + 2);
+    const second = [...w.entities.values()].find((e) => e.type === 'modtotem' && e.host === other.id)!;
+    research(w, second.id, 'manteau');
+    step(w, w.trainTime(second, 'manteau') + 2);
+    expect(w.level(0, 'manteau')).toBe(1);
+    // The first raised again in its place: its Manteau ends for nothing, paid back in full.
+    const again = w.site('nanoassembleur', 0, tx, ty);
+    (w as unknown as { hurry(e: unknown): void }).hurry(again);
+    expect(w.unplugged(totem)).toBe(false);
+    const before = [w.players[0].minerals, w.players[0].energy];
+    step(w, totem.trainLeft + 1);
+    expect(totem.queue).toEqual([]);
+    const cost = (DEFS.manteau as { cost: { minerals: number; energy: number } }).cost;
+    expect([w.players[0].minerals - before[0], w.players[0].energy - before[1]]).toEqual([cost.minerals, cost.energy]);
+    expect(w.level(0, 'manteau')).toBe(1);
   });
 });

@@ -112,6 +112,9 @@ export function updatePanel(h: Hud): void {
           return own ? `<span class="cancel" data-of="${e.id}" data-slot="${i}" title="${name}. Clic : annuler">${img(t, name)}</span>` : `<span>${img(t, name)}</span>`;
         })
         .join('')}</div></div>`;
+    } else if (h.world.unplugged(e)) {
+      // Its queue empty: its buttons alone would say « Requiert : … » (backlog 385, Fable).
+      html += `<div class="info">Non relié : rien ne s’y lance avant la reconstruction de son bâtiment à sa place.</div>`;
     }
   }
   // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): each slot, ready or at
