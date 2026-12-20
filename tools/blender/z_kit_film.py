@@ -242,7 +242,7 @@ sc.camera = cam
 cam.data.type = "ORTHO"
 cam.data.ortho_scale = float(os.environ.get("SPAN", "1.9"))
 centre = Vector((0, 0.1, 0.5))
-a, e = math.radians(-45), math.radians(24)
+a, e = math.radians(float(os.environ.get("AZ", "-45"))), math.radians(24)  # AZ=135: the opposite side
 cam.location = centre + Vector((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e))) * 6
 cam.rotation_euler = (centre - cam.location).to_track_quat("-Z", "Y").to_euler()
 os.makedirs(out, exist_ok=True)
