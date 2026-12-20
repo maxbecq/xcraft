@@ -519,11 +519,23 @@ export function parkOffView<T extends { root: Object3D }>(views: Iterable<T>, in
   for (const v of views) {
     const shown = inView(v.root.position.x, v.root.position.z);
     v.root.matrixWorldAutoUpdate = shown;
-    if (shown || !v.root.visible) continue;
+    if (shown || !v.root.visible) {
+      delete (v.root as Partial<Object3D>).updateMatrixWorld;
+      continue;
+    }
+    // its parts' too: three walked on into a root that keeps its world matrix, each part's own worked out again and put
+    // under it (the frame's largest work on a phone late in a game, mesures 20/12)
+    v.root.updateMatrixWorld = waits;
     v.root.visible = false;
     parked.push(v);
   }
   return parked;
+}
+
+/** A parked root's updateMatrixWorld (parkOffView): nothing while it is hidden, the renderer's walk; shown again at the
+ * next sync's start, what its animation asks for is worked out as before. */
+function waits(this: Object3D, force?: boolean): void {
+  if (this.visible) Object.getPrototypeOf(this).updateMatrixWorld.call(this, force);
 }
 
 /** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from

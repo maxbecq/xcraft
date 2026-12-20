@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Mesh, Object3D, Scene, Vector3 } from 'three';
 import { parkOffView } from './units';
 import { createMatch } from '../sim/setup';
@@ -76,5 +76,24 @@ describe('a model out of view', () => {
     const inside = view(scene, 'serf', 80, 80);
     inside.root.visible = false; // in a bunker
     expect(parkOffView([inside], () => false)).toEqual([]);
+  });
+
+  it('parts are not worked out again while it waits, and are once it is back in view', () => {
+    const scene = new Scene();
+    const unit = view(scene, 'drone', 10, 10);
+    const part = new Object3D();
+    unit.root.add(part);
+    scene.updateMatrixWorld();
+    const spy = vi.spyOn(part, 'updateMatrix');
+    parkOffView([unit], () => false);
+    scene.updateMatrixWorld();
+    expect(spy).not.toHaveBeenCalled();
+    unit.root.visible = true; // shown again as the next sync begins: what its animation asks for is worked out
+    unit.root.updateMatrixWorld(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    parkOffView([unit], () => true);
+    part.position.x = 1;
+    scene.updateMatrixWorld();
+    expect(part.matrixWorld.elements[12]).toBeCloseTo(unit.root.matrixWorld.elements[12] + 1);
   });
 });
