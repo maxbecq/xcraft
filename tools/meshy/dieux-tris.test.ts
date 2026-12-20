@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { tris } from './tris.mjs';
 
 const GOD = 8000;
+const BUILDING = 9000;
 const CAPS: Record<string, number> = {
   'gaia-meshy': GOD,
   'thor-meshy': GOD,
@@ -12,6 +13,15 @@ const CAPS: Record<string, number> = {
   'seth-meshy': GOD,
   'odin-meshy': GOD,
   'minotaureroi-meshy': GOD,
+  'isis-meshy': GOD,
+  'frigg-meshy': GOD,
+  'athena-meshy': GOD,
+  'hades-meshy': GOD,
+  'osiris-meshy': GOD,
+  'titan-meshy': GOD,
+  'sphinx-meshy': GOD,
+  'temple-meshy': BUILDING,
+  'primordial-meshy': BUILDING,
 };
 
 describe('Dieux models within their triangle caps', () => {
