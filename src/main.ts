@@ -489,6 +489,7 @@ minimap.onOrder = (x, y) => input.orderAt(x, y);
 /** The big minimap (² on AZERTY, ` on QWERTY): a larger target to move the view or send units, over the middle of
  * the screen; a left click (or drag) there moves the view and closes it, as does the key again or Escape. Drawn only while open. */
 const bigMap = new Minimap(map, rig, 440);
+bigMap.ground = null;
 const bigBox = document.createElement('div');
 bigBox.className = 'bigmap';
 bigBox.hidden = true;

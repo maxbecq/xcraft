@@ -4,7 +4,7 @@ import { FP } from './sim/fixed';
 import type { Entity, World } from './sim/world';
 import type { GameMap } from './map';
 import { tileColor } from './terrain';
-import { ACCESS, roleOf } from './access';
+import { ACCESS, roleOf, uiScale } from './access';
 
 const PING_MS = 3000;
 /** The alert's exclamation mark: time to reach full size, and to fade out at the end of the ping. */
@@ -43,13 +43,21 @@ export class Minimap {
    * hide (the user, 11/12: the little ring was lost under the finger; 12/12: a rectangle, not a big target). */
   aimFrame = false;
 
+  /** The opaque ground painted round the map's diamond; null leaves it see-through (the big map, floating). */
+  ground: string | null = '#05080c';
+  /** Canvas pixels per CSS pixel of the box. */
+  private readonly k: number;
   /** The player's fog of war as last drawn (0 never explored, 1 explored, 2 in sight). */
   private known?: Uint8Array;
 
   /** `holo` (Isdaris, maquette v7): the map as a hologram on the glass, its outline and cliffs in lines of light over a
    * faint dotted ground, the void see-through. */
   constructor(map: GameMap, private readonly rig: CameraRig, size = 200, private readonly holo = false) {
-    this.canvas.width = this.canvas.height = size;
+    // Sharp (point 388): as many canvas pixels as the screen shows (a Retina screen, the interface's zoom), the box
+    // kept at `size` CSS pixels (--minimap-size, which the HUD's own sizes override).
+    this.k = Math.min(4, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * uiScale())));
+    this.canvas.width = this.canvas.height = size * this.k;
+    this.canvas.style.setProperty('--minimap-size', `${size}px`);
     this.canvas.className = 'minimap';
     this.ctx = this.canvas.getContext('2d')!;
 
@@ -100,7 +108,7 @@ export class Minimap {
 
     // Fit the map's diagonal into the canvas; +45° puts the camera's far side at the top.
     this.scale = size / (Math.max(map.width, map.height) * Math.SQRT2);
-    this.toCanvas = new DOMMatrix().translate(size / 2, size / 2).rotate(45).scale(this.scale).translate(-map.width / 2, -map.height / 2);
+    this.toCanvas = new DOMMatrix().scale(this.k).translate(size / 2, size / 2).rotate(45).scale(this.scale).translate(-map.width / 2, -map.height / 2);
     this.toMap = this.toCanvas.inverse();
 
     // The canvas may be drawn smaller than its pixel size (phones): scale the click back.
@@ -245,14 +253,15 @@ export class Minimap {
   private shapes(world: World): void {
     const ctx = this.ctx;
     const m = this.toCanvas;
-    ctx.resetTransform();
+    const k = this.k;
+    ctx.setTransform(k, 0, 0, k, 0, 0); // sizes in CSS pixels of the box
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#000';
     for (const e of marks) {
       const x = e.x / FP;
       const y = e.y / FP;
-      const px = m.a * x + m.c * y + m.e;
-      const py = m.b * x + m.d * y + m.f;
+      const px = (m.a * x + m.c * y + m.e) / k;
+      const py = (m.b * x + m.d * y + m.f) / k;
       const building = e.def.kind === 'building';
       const s = Math.max(building ? 6 : 4, ((e.radius * 2) / FP) * this.scale);
       const role = this.player < 0 ? 'own' : roleOf(e.owner, this.player, (a, b) => world.hostile(a, b));
@@ -277,6 +286,11 @@ export class Minimap {
     const ctx = this.ctx;
     ctx.resetTransform();
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    // An opaque ground under the map (point 388: no more of the game seen through the porthole round the diamond).
+    if (this.ground && !this.holo) {
+      ctx.fillStyle = this.ground;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
     ctx.setTransform(this.toCanvas);
     ctx.imageSmoothingEnabled = this.holo; // the hologram's lines smoothed, not stair-stepped
     ctx.drawImage(this.tiles, 0, 0);
