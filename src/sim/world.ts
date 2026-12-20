@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, GRID_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, REHOOK_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -601,7 +601,8 @@ export class World {
       // The building gone: its modules with it, each among the tick's dead (point 298). An Orbe's or a Trône's (point
       // 321): only those still rising; the finished ones stay, idle, out of every requirement (hasExt looks at their
       // host), till the same type is raised in the same place (rehook).
-      const keep = GRID_HOSTS.includes(e.type);
+      // The Psycho-assembleur's too (backlog 385): its Totem's research waits, paused (unplugged).
+      const keep = REHOOK_HOSTS.includes(e.type);
       for (const m of [...this.entities.values()]) {
         if (m.host !== e.id || !(m.def as BuildingDef).moduleOf || (keep && m.buildLeft === 0)) continue;
         this.deaths.push({ id: m.id, x: m.x, y: m.y, type: m.type, owner: m.owner, air: false, hitBy: m.lastHitBy });
@@ -634,6 +635,12 @@ export class World {
     // The head gone: the second line's item, if it stays, comes first with its time left (next). A second line that can
     // no longer run (the Totem lost) waits with its time left (produce), whatever order its modules fell in.
     if (first) this.next(host);
+  }
+
+  /** A module whose building fell, not yet hooked onto one rebuilt in its place: it does nothing, its research queue
+   * paused (backlog 385, Adrien 19/12: kept, cancelled for all it cost, none added). */
+  unplugged(e: Entity): boolean {
+    return !!(e.def as BuildingDef).moduleOf && e.buildLeft === 0 && !this.entities.has(e.host);
   }
 
   block(e: Entity, delta: number): void {

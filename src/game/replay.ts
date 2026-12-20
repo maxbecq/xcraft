@@ -153,7 +153,9 @@ export function parseReplay(text: string): Replay | string {
 //     A level ending in a Laboratoire orphaned by its Portail, once had elsewhere, gives nothing twice; no level skipped.
 // 37: the Psycho-assembleur's research in its Totem (point 321): none in the building, no unit and research at once in
 //     one queue; its Assembleur inférieur makes two units at once; the Chasseur discobole needs no extension.
-export const REPLAY_RULES = 37;
+// 38: the Psycho-assembleur's finished modules outlive it, unplugged, and hook onto one rebuilt in its place (backlog
+//     385, Adrien 19/12, Q21): the Totem's research paused, nothing added, a cancel paid back in full; the AI takes it back.
+export const REPLAY_RULES = 38;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

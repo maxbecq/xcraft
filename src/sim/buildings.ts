@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, DEFS, GRID_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, GRID_HOSTS, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
@@ -366,12 +366,13 @@ export function trainTime(this: World, b: Entity, type: string): number {
 export function completed(this: World, b: Entity): void {
   // Équilibreur 26/11: the Orbe plasma, once there, floats free (slowly).
   if (b.type === 'orbe') this.transmute(b, 'orbemob');
-  if (GRID_HOSTS.includes(b.type)) this.rehook(b);
+  if (REHOOK_HOSTS.includes(b.type)) this.rehook(b);
 }
 
 /**
- * Point 321: an Orbe de commandement or a Trône raised where one of its type stood hooks onto the modules that outlived
- * that one, its owner's, each at its place: its extensions work again.
+ * Point 321: an Orbe de commandement, a Trône, a Portail or a Psycho-assembleur (backlog 385) raised where one of its
+ * type stood hooks onto the modules that outlived that one, its owner's, each at its place: its extensions work again,
+ * a research queue paused there goes on.
  */
 export function rehook(this: World, b: Entity): void {
   for (const [ext, type, [dx, dy]] of MODULES[b.type] ?? []) {
@@ -457,9 +458,9 @@ export function operate(this: World, b: Entity): void {
       }
     }
   }
-  // A module whose building fell does nothing till one of its type is raised there again (point 321): the Laboratoire's
-  // research waits, neither lost nor paid back.
-  if (def.moduleOf && !this.entities.has(b.host)) return;
+  // A module whose building fell does nothing till one of its type is raised there again (point 321, backlog 385): the
+  // Laboratoire's or the Totem's research waits, neither lost nor paid back.
+  if (this.unplugged(b)) return;
   if (!(off && !off.produces)) this.produce(b);
 }
 

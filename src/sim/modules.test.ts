@@ -74,13 +74,16 @@ describe("the Psycho-assembleur's modules", () => {
     expect(mod(w, 'modassembleur')).toBeUndefined();
   });
 
-  it('the building destroyed takes its modules with it', () => {
+  it('the building destroyed: its finished modules stay, unplugged (backlog 385)', () => {
     const { w, b } = setup();
     research(w, b.id, 'balise');
     step(w, w.trainTime(b, 'balise') + 2);
+    const m = mod(w, 'modbalise')!;
     b.hp = 0;
     step(w, 2);
-    expect(mod(w, 'modbalise')).toBeUndefined();
+    expect(w.entities.has(m.id)).toBe(true);
+    expect(w.unplugged(m)).toBe(true);
+    expect(w.hasExt(0, 'balise')).toBe(false);
   });
 
   it('nothing else is built on a module place; a place taken refuses the research', () => {
@@ -92,10 +95,10 @@ describe("the Psycho-assembleur's modules", () => {
     expect(c.queue).toEqual([]);
     expect((DEFS.modbalise as BuildingDef).moduleOf).toBe('balise');
   });
-  it('the building destroyed: its modules among the dead of that tick (point 298)', () => {
+  it('the building destroyed: a module still rising goes with it, among the dead of that tick (point 298)', () => {
     const { w, b } = setup();
     research(w, b.id, 'balise');
-    step(w, w.trainTime(b, 'balise') + 2);
+    step(w, 3);
     const m = mod(w, 'modbalise')!;
     b.hp = 0;
     w.step([]);
@@ -270,5 +273,43 @@ describe("the Psycho-assembleur's modules", () => {
     expect(w.entities.has(b.id)).toBe(false);
     expect(mod(w, 'modbalise')).toBeUndefined();
     expect(w.deaths.map((d) => d.type)).toEqual(expect.arrayContaining(['nanoassembleur', 'modbalise']));
+  });
+
+  it("the Psycho-assembleur fallen: the Totem's queue paused, nothing added, a cancel paid back in full, going on once raised again in its place (backlog 385, Adrien 19/12, Q21)", () => {
+    const { w, b } = setup();
+    research(w, b.id, 'totem');
+    step(w, w.trainTime(b, 'totem') + 2);
+    const totem = mod(w, 'modtotem')!;
+    research(w, totem.id, 'assembleuratk1');
+    research(w, totem.id, 'assembleurarmor1');
+    step(w, 40);
+    const [tx, ty] = [b.tx, b.ty];
+    b.hp = 0;
+    step(w, 2);
+    // Kept, unplugged: its queue waits with its time left.
+    expect(w.entities.has(totem.id)).toBe(true);
+    expect(w.unplugged(totem)).toBe(true);
+    expect(totem.queue).toEqual(['assembleuratk1', 'assembleurarmor1']);
+    const left = totem.trainLeft;
+    step(w, 100);
+    expect(totem.trainLeft).toBe(left);
+    // Nothing added while unplugged.
+    research(w, totem.id, 'manteau');
+    expect(totem.queue).toEqual(['assembleuratk1', 'assembleurarmor1']);
+    // A research taken out: all it cost back.
+    const before = [w.players[0].minerals, w.players[0].energy];
+    w.step([{ player: 0, kind: 'cancel', ids: [totem.id], slot: 1 }]);
+    const cost = (DEFS.assembleurarmor1 as { cost: { minerals: number; energy: number } }).cost;
+    expect([w.players[0].minerals, w.players[0].energy]).toEqual([before[0] + cost.minerals, before[1] + cost.energy]);
+    expect(totem.queue).toEqual(['assembleuratk1']);
+    // A Psycho-assembleur raised in its place: hooked again, the research goes on from where it stopped.
+    const again = w.site('nanoassembleur', 0, tx, ty);
+    (w as unknown as { hurry(e: unknown): void }).hurry(again);
+    expect([totem.host, again.exts]).toEqual([again.id, ['totem']]);
+    expect(w.unplugged(totem)).toBe(false);
+    step(w, 1);
+    expect(totem.trainLeft).toBe(left - 1);
+    step(w, left + 1);
+    expect(w.level(0, 'assembleuratk')).toBe(1);
   });
 });

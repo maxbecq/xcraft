@@ -626,6 +626,9 @@ export const GRID_MODULE_SIZE = 2;
 /** The hosts whose extensions sit on that grid: their modules outlive them, idle, and hook onto the same type rebuilt
  * in the same place (point 321); a Bouclier de plasma on one of the group covers all of it. */
 export const GRID_HOSTS = ['orbecommandement', 'trone', 'portail'];
+/** The hosts whose finished modules outlive them, idle, and hook onto the same type rebuilt in the same place: the grid's,
+ * and the Psycho-assembleur's (backlog 385, Adrien 19/12, Q21: its Totem keeps its research queue, paused). */
+export const REHOOK_HOSTS = [...GRID_HOSTS, 'nanoassembleur'];
 /** A grid place's module, from the host's first tile, for a host `hostSize` tiles wide. */
 function gridAt(place: 2 | 3 | 4 | 6 | 7 | 8 | 9, hostSize: number): [number, number] {
   const [lo, hi] = [Math.floor((hostSize - GRID_MODULE_SIZE) / 2), Math.ceil((hostSize - GRID_MODULE_SIZE) / 2)];

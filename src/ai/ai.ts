@@ -1397,6 +1397,8 @@ export class AI {
     }
     // Research in priority order on idle buildings; production buildings only with minerals to spare.
     const researching = new Set<number>();
+    // A module whose building fell (backlog 385): its paused research taken back, paid back in full, to be done elsewhere.
+    for (const b of buildings) if (b.queue.length && w.unplugged(b)) ctx.out.push({ player: this.player, kind: 'cancel', ids: [b.id] });
     // Isdaris against the Humains, before 4:30: no research nor extension, units first (their Auxiliaires' rush at 3:25
     // met eight Créatures, a Miniportail and a Laboratoire paid at 3:00: lost at 4:45, 12 games in 12). Rich (3 000
     // minerals, never by then in a game), both.

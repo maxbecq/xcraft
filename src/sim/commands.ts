@@ -253,6 +253,11 @@ export function apply(this: World, c: Command): void {
               continue;
             }
           } else if (!this.researchable(c.player, c.type)) return;
+          // A module unplugged (backlog 385): nothing added to its paused queue till it is hooked again.
+          if (this.unplugged(b)) {
+            lacking = `${b.def.name} non relié : reconstruisez son bâtiment à sa place.`;
+            continue;
+          }
           const lack = this.lacks(c.player, c.type, undefined, b);
           if (lack) {
             lacking = lack;

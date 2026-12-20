@@ -98,7 +98,10 @@ export function updatePanel(h: Hud): void {
       const first = DEFS[e.queue[0]] as UnitDef | UpgradeDef;
       // A god's time is its level's (World.trainTime); paused, it says so.
       const total = e.def.kind === 'unit' ? h.world.trainTime(e, e.queue[0]) : ticks(first.buildTime);
-      html += `<div class="prod">${progress(`${first.name}${e.stalled ? ' (logistique)' : e.paused ? ' (en pause)' : ''}`, 1 - e.trainLeft / total)}`;
+      // A module unplugged (backlog 385): its queue paused till its building is raised again in its place.
+      const unplugged = h.world.unplugged(e);
+      html += `<div class="prod">${progress(`${first.name}${e.stalled ? ' (logistique)' : e.paused || unplugged ? ' (en pause)' : ''}`, 1 - e.trainLeft / total)}`;
+      if (unplugged) html += `<div class="info">Non relié : en pause jusqu’à la reconstruction de son bâtiment à sa place. Clic sur une recherche : annulée, remboursée.</div>`;
       // Miniportail: the second line, on the unit second in the queue.
       if (e.trainLeft2) html += progress(DEFS[e.queue[1]].name, 1 - e.trainLeft2 / h.world.trainTime(e, e.queue[1]));
       // Each one in the queue: a click (or a tap) takes it out, refunded.
