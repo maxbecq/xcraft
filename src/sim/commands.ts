@@ -8,7 +8,7 @@ import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, type World } from './world';
 
 /** A research whose line is held by a level paused in an unplugged module (Adrien 20/12, Q27 B, backlog 395). */
-export const PAUSED_LINE = 'Recherche en pause dans un module non relié : annulez-la pour la relancer ailleurs.';
+export const PAUSED_LINE = 'Une recherche de cette ligne est en pause dans un module non relié : annulez-la pour la relancer ailleurs.';
 
 /** The supply building of each faction, for the "not enough supply" message. */
 export const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
