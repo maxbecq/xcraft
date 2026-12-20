@@ -45,7 +45,7 @@ import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUI
 import { breakUp, type Camp, campOf, shard } from './blast';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, researching, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
 
@@ -4743,7 +4743,8 @@ export class EntityRenderer {
       line.position.set(centre.x, box.min.y - v.root.position.y, centre.z);
       v.fab = { type, model: ghost, plane, line, bottom: box.min.y, top: box.max.y, total: e.trainLeft };
     }
-    const working = !!v.fab;
+    // the Centre de socles' welding arm at work on a research (the user, 20/12)
+    const working = !!v.fab || (e.type === 'centresocles' && researching(e));
     if (v.fab) {
       v.fab.total = Math.max(v.fab.total, e.trainLeft);
       const p = v.fab.total > 0 ? 1 - e.trainLeft / v.fab.total : 0;
@@ -6461,6 +6462,7 @@ export class EntityRenderer {
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'centrerecherche') fx = centreFx(body, e, fx); // its gyroscope (spin_*, floaters) and its light breathing
     if (e.type === 'armement') fx = forgeFx(body, e);
+    if (e.type === 'optimisation') fx = optimFx(body, e);
     if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'droneprotecteur') {

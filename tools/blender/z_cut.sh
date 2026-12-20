@@ -6,7 +6,7 @@ t=$1; n=$2; J=$3; W=$4/$t
 mkdir -p $W
 node tools/meshy/decimate.mjs $J/$t-meshy.glb $W/low.glb $n
 node tools/meshy/plainglb.mjs $W/low.glb $W/low-plain.glb
-while pgrep -f "MacOS/Blender -b" >/dev/null; do sleep 20; done  # one Blender at a time
+while pgrep -x Blender >/dev/null; do sleep 20; done  # one Blender at a time
 /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/meshy/bakenormal.py -- $J/$t-meshy.glb $W/low-plain.glb $W/normale.png 1024 > $W/bake.log 2>&1
 node tools/meshy/addnormal.mjs $W/low.glb $W/normale.png $W/mid.glb
 cp $W/mid.glb public/models/$t-meshy.glb

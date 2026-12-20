@@ -7,6 +7,7 @@ import type { Effects } from './effects';
 import type { EntityRenderer } from './units';
 import { FLY_HEIGHT } from '../data';
 import { currentBiome } from '../terrain';
+import { researching } from './unitfx';
 
 /** Where buildings give off smoke or steam: [x, y, z offset from the centre, dark smoke?]. */
 const VENTS: Record<string, [number, number, number, boolean]> = {
@@ -68,6 +69,11 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
       const weld = units.weld(e.id) ?? new Vector3(wx, heightAt(map, e.x / FP, e.y / FP) + 0.55 + Math.abs(Math.sin(a)) * 0.35, wz);
       effects.sparks(weld, dt);
       effects.sparks(weld, dt); // twice a jackhammer's rate: a weld crackles
+    }
+    if (e.type === 'centresocles' && researching(e) && sees(e)) {
+      // The Centre de socles' arm welding the socle while a research is under way (the user, 20/12): sparks at its torch.
+      const weld = units.weld(e.id);
+      if (weld) effects.sparks(weld, dt), effects.sparks(weld, dt);
     }
     if (e.type === 'puits') {
       if (!taken(e)) effects.ambient(new Vector3(e.x / FP, heightAt(map, e.x / FP, e.y / FP) + 0.2, e.y / FP), dt, false);

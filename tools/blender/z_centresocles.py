@@ -1,7 +1,7 @@
 """The Z Centre des socles, rebuilt after the simplified concept 2 (the user 19/12: « 2 », socles-simple-2.png): on a
 plinth with stairs in front and down its right side, a bay walled at the back and on the left, a raised block on the
 right with a box over its back corner; over the bay a gantry on two striped pillars, its trolley holding a chunky
-walker above its pad. Textured like the Assimilateur (steel and rust images, edge wear, occlusion), a painted cyan halo.
+socle above its pad. Textured like the Assimilateur (steel and rust images, edge wear, occlusion), a painted cyan halo.
 2.55 across, 2.8 deep, about 1.75 high, as the model it replaces.
 Usage: Blender -b --factory-startup -P tools/blender/z_centresocles.py -- <texture dir> <out dir> [game=<dir>]
 """
@@ -109,8 +109,8 @@ for x in (PXL + 0.35, PXR - 0.35):
 TX = (PXL + PXR) / 2
 cap(TX, PY, GZ + 0.04, 0.28, 0.26, 0.24)
 box((0.14, 0.14, 0.12), at(TX, PY, GZ - 0.14), DARK, 0.015)
-for sx in (-1, 1):  # the hook's two links down to the walker's back
-    rod((TX + sx * 0.04, PY, GZ - 0.2), (TX + sx * 0.08, -0.62, 1.3), 0.016, STEEL, 8)
+for sx in (-1, 1):  # the hook's two links down to the socle's back
+    rod((TX + sx * 0.04, PY, GZ - 0.2), (TX + sx * 0.08, -0.56, PH + 0.1 + 0.9 * 0.6), 0.016, STEEL, 8)
 
 # the pad in the bay, outlined yellow, cyan along its front
 PADY, PX = -0.6, TX
@@ -121,35 +121,56 @@ for sx in (-1, 1):
     box((0.02, 0.46, 0.01), at(PX + sx * 0.28, PADY, PH + 0.105), YEL, 0.0)
 box((0.3, 0.012, 0.04), at(PX, PADY - 0.285, PH + 0.05), CYAN, 0.003)
 
-# the walker on its pad: a chunky body, a head with red eyes, long arms with claws, short legs
-BZ = 0.98
-K = 1.45  # the walker's scale
-C = Vector((PX, PADY, BZ))
+# On the pad, a Hexapode's socle being built (the user, 20/12: « au lieu du robot humanoïde, il faudrait un début de
+# socle d'hexapode »): its abdomen and thorax shells in bronze, the thorax still open at the front on its ribs, no head
+# yet, the four back legs fitted, the front pair not yet; held up by the gantry's hook.
+K = 0.9                                   # the Hexapode's own size (tools/blender/z_hexapode.py), a little under
+HX, HY, HZ = PX, PADY + 0.08, PH + 0.1    # its feet's level and its middle
 
 
-def r(x, y, z):
-    return C + K * Vector((x, y, z))
+def hx(x, y, z):
+    return Vector((HX + K * x, HY + K * y, HZ + K * z))
 
 
-box((0.34 * K, 0.26 * K, 0.26 * K), frame(r(0, 0.02, 0), Vector((0, 0, 1))), ROBOT, 0.05)
-box((0.22 * K, 0.2 * K, 0.16 * K), frame(r(0, -0.05, 0.14), Vector((0, 0, 1))), ROBOT, 0.04)
-for sx in (-1, 1):
-    box((0.04 * K, 0.012, 0.02 * K), frame(r(sx * 0.05, -0.155, 0.15), Vector((0, 0, 1))), RED, 0.002)
-    sh = r(sx * 0.22, 0.02, 0.06)
-    ball(0.06 * K, sh, DARK, 12)
-    el = sh + K * Vector((sx * 0.08, -0.04, -0.18))
-    rod(sh, el, 0.045 * K, ROBOT, 8)
-    ball(0.045 * K, el, DARK, 10)
-    hand = el + K * Vector((0.0, -0.06, -0.17))
-    rod(el, hand, 0.04 * K, ROBOT, 8)
-    for f in (-1, 1):
-        rod(hand, hand + K * Vector((f * 0.03, -0.04, -0.06)), 0.014 * K, DARK, 6)
-    hip = r(sx * 0.1, 0.04, -0.14)
-    knee = hip + K * Vector((sx * 0.06, -0.02, -0.12))
-    foot = Vector((knee.x, knee.y, PH + 0.14))
-    rod(hip, knee, 0.045 * K, ROBOT, 8)
-    ball(0.04 * K, knee, DARK, 10)
-    rod(knee, foot, 0.04 * K, ROBOT, 8)
-    box((0.1 * K, 0.14 * K, 0.04), at(foot.x, foot.y - 0.02, PH + 0.12), DARK, 0.01)
+def seg(profile, mat, cz, scale, n):
+    o = lathe_y(profile, mat, 0.0, scale, n)
+    o.data.transform(Matrix.Translation(hx(0, 0, cz)) @ Matrix.Scale(K, 4))
+    return o
+
+
+seg([(0.0, 0.14), (0.12, 0.16), (0.19, 0.24), (0.21, 0.38), (0.2, 0.55), (0.15, 0.67), (0.06, 0.72), (0.0, 0.725)], ROBOT, 0.37, (1.0, 0.85), 10)
+seg([(0.214, 0.21), (0.218, 0.22), (0.218, 0.29), (0.214, 0.3)], BLUE, 0.37, (1.0, 0.85), 10)
+seg([(0.0, -0.08), (0.2, -0.06), (0.21, 0.04), (0.13, 0.1), (0.0, 0.11)], ROBOT, 0.385, (0.95, 1.05), 10)   # the thorax's back half
+for k in range(4):  # its ribs reaching forward, not yet plated
+    t = math.pi * (0.15 + 0.7 * k / 3)
+    a = hx(0.2 * math.cos(t), -0.06, 0.385 + 0.2 * math.sin(t))
+    b = hx(0.12 * math.cos(t), -0.28, 0.385 + 0.12 * math.sin(t))
+    rod(a, b, 0.016 * K, DARK, 6)
+ring(0.13 * K, 0.012 * K, frame(hx(0, -0.28, 0.385), Vector((0, 1, 0))), DARK, 16)                        # the neck ring, bare
+cyl(0.11 * K, 0.06 * K, frame(hx(0, 0.12, 0.37), Vector((0, 1, 0))), DARK, 16, 0.01)
+for pair, hip, knee, ankle, foot in [(1, (0.22, -0.048, 0.254), (0.4, -0.06, 0.41), (0.5, -0.08, 0.221), (0.6, -0.09, 0.0)),
+                                     (2, (0.244, 0.321, 0.218), (0.4, 0.4, 0.41), (0.514, 0.49, 0.222), (0.62, 0.53, 0.0))]:
+    for sx in (-1, 1):
+        H, Kn, A, F = (hx(sx * v[0], v[1], v[2]) for v in (hip, knee, ankle, foot))
+        ball(0.04 * K, H, DARK, 12)
+        rod(H, Kn, 0.04 * K, ROBOT, 8)
+        ball(0.035 * K, Kn, DARK, 10)
+        rod(Kn, A, 0.034 * K, ROBOT, 8)
+        cyl(0.04 * K, 0.03 * K, frame(Kn + (A - Kn) * 0.55, A - Kn), BLUE, 10, 0.003)
+        rod(A, Vector((F.x, F.y, PH + 0.11)), 0.03 * K, ROBOT, 8)
+
+# The welding arm (the user, 20/12: « une animation avec un bras de soudure et des étincelles pendant une recherche »):
+# standing on the bay's floor behind the socle, its upper arm zarm_0 turning on its shoulder, its forearm zarm_0_tip
+# bending at the elbow down to the torch, whose point zarm_0_weld is where render/ambient.ts throws the sparks.
+SH = Vector((PX - 0.45, 0.32, PH + 0.42))          # the shoulder, over the base
+EL = SH + Vector((0.18, -0.38, 0.34))              # the elbow, up and forward
+TI = EL + Vector((0.2, -0.28, -0.12))              # the torch's point, on the socle's back
+base = [cyl(0.13, 0.08, at(SH.x, SH.y, PH + 0.04), DARK, 16, 0.01),
+        cyl(0.07, SH.z - PH - 0.08, at(SH.x, SH.y, (SH.z + PH + 0.08) / 2), ROBOT, 12, 0.01)]
+upper = [ball(0.075, SH, DARK, 12), rod(SH, EL, 0.05, ROBOT, 8), box((0.1, 0.12, 0.2), frame(SH + (EL - SH) * 0.45, EL - SH), TRIM, 0.015),
+         cyl(0.06, 0.03, frame(SH + (EL - SH) * 0.8, EL - SH), BLUE, 12, 0.003)]
+fore = [ball(0.06, EL, DARK, 12), rod(EL, TI + (EL - TI) * 0.25, 0.04, ROBOT, 8), rod(TI + (EL - TI) * 0.25, TI, 0.022, STEEL, 8, 0.002, 0.012)]
+tip = [ball(0.016, TI, DARK, 8)]
+RIG = [("zarm_0", tuple(SH), None, upper), ("zarm_0_tip", tuple(EL), "zarm_0", fore), ("zarm_0_weld", tuple(TI), "zarm_0_tip", tip)]
 
 done()

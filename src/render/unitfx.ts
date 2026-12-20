@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
 import type { Entity, World } from '../sim/world';
+import { DEFS } from '../data';
 import { GRID_BEAMS, owned } from './models';
 import type { View } from './views';
 import { canvas2d } from './canvas';
@@ -490,11 +491,19 @@ function warm(): CanvasTexture {
   return (warmTexture = new CanvasTexture(c));
 }
 
+/** A building at work on a research (the head of its queue an upgrade), built. */
+export function researching(e: Entity): boolean {
+  return e.buildLeft === 0 && e.queue.length > 0 && DEFS[e.queue[0]]?.kind === 'upgrade';
+}
+
 /**
  * The Z Centre d'armement's forge: the furnace mouth glowing on the back wall inside the dome and flickering, a halo
  * round it, its warm light spilt on the floor out to the gate, and embers rising from it and drifting out. Rodin left the back wall
  * plain, so the mouth is drawn here, where the board has it (left of the arm), in the body's frame (glTF +Z forward,
  * the gate). Nothing shows while the building is being printed.
+ * The forge works only while a research is under way (the user, 20/12: « garder les animations de soudure pour
+ * lorsqu'une recherche est en cours »), its fire coming up and dying down over a second; a red warning lamp on the gate's
+ * arch turns its beam round meanwhile (« une petite lampe rouge tournante du genre attention au dessus du portail »).
  */
 export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
@@ -527,18 +536,48 @@ export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   embers.frustumCulled = false; // size in pixels: the game's orthographic camera ignores attenuation anyway
   embers.visible = n > 0;
   group.add(embers);
+  const fire = new Group();
+  fire.add(...group.children);
+  group.add(fire);
+  // The lamp: a squat dark base, a red dome, inside it a beam swept round, a glow on the dome when the beam faces out.
+  const lamp = new Group();
+  lamp.position.set(0, 1.0, 0.9); // on the gate's arch, its top's middle (measured on the model)
+  const dome = owned(new MeshStandardMaterial({ color: 0x3a0806, emissive: 0xff1a08, emissiveIntensity: 0, roughness: 0.3, transparent: true, opacity: 0.9 }));
+  lamp.add(new Mesh(new CylinderGeometry(0.075, 0.09, 0.05, 10).translate(0, 0.025, 0), owned(new MeshStandardMaterial({ color: 0x2b2725, metalness: 0.6, roughness: 0.5 }))),
+    new Mesh(new SphereGeometry(0.065, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.05, 0), dome));
+  const sweep = new Group();
+  sweep.position.y = 0.08;
+  const beamMat = owned(new MeshBasicMaterial({ map: warm(), color: 0xff2a14, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }));
+  sweep.add(new Mesh(new PlaneGeometry(0.7, 0.16).translate(0.35, 0, 0), beamMat), new Mesh(new PlaneGeometry(0.7, 0.16).rotateX(Math.PI / 2).translate(0.35, 0, 0), beamMat));
+  const flash = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0xff3018, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
+  flash.position.y = 0.08;
+  lamp.add(sweep, flash);
+  group.add(lamp);
   group.traverse((o) => (o.userData.noPick = true));
   group.userData.ownMaterials = true; // each forge's own: freed with a warm-up view too (EntityRenderer.clear)
   body.add(group);
   const seed = e.id * 1.7;
+  let on = 0; // the forge's fire, 0 out to 1 roaring
   return {
     group,
     update(dt, t) {
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
+      on = Math.max(0, Math.min(1, on + (researching(e) ? dt : -dt)));
+      fire.visible = on > 0;
+      // The lamp: lit at once, its beam a turn every 1.2 s; the dome flares as the beam faces the camera (from +x +z).
+      const lit = researching(e);
+      sweep.visible = lit;
+      sweep.rotation.y = t * 5.2 + seed;
+      const facing = Math.max(0, Math.cos(sweep.rotation.y + Math.PI / 4)) ** 4;
+      dome.emissiveIntensity = lit ? 0.6 + 1.4 * facing : 0;
+      beamMat.opacity = lit ? 0.55 : 0;
+      (flash.material as SpriteMaterial).opacity = lit ? 0.9 * facing : 0;
+      flash.scale.setScalar(0.15 + 0.35 * facing);
+      if (!fire.visible) return;
       // A fire's flicker: a slow breath, two quicker waves and a fast shiver.
-      const f = 0.78 + 0.1 * Math.sin(t * 1.1 + seed) + 0.07 * Math.sin(t * 4.3 + seed * 2) + 0.05 * Math.sin(t * 9.7 + seed * 3) + 0.03 * Math.sin(t * 23 + seed);
-      (mouth.material as MeshBasicMaterial).opacity = Math.min(1, 0.75 + 0.3 * (f - 0.78) / 0.25);
+      const f = on * (0.78 + 0.1 * Math.sin(t * 1.1 + seed) + 0.07 * Math.sin(t * 4.3 + seed * 2) + 0.05 * Math.sin(t * 9.7 + seed * 3) + 0.03 * Math.sin(t * 23 + seed));
+      (mouth.material as MeshBasicMaterial).opacity = on * Math.min(1, 0.75 + 0.3 * (f - 0.78) / 0.25);
       (halo.material as SpriteMaterial).opacity = 0.5 * f;
       halo.scale.set(w * (2.4 + 0.4 * f), h * (2.4 + 0.4 * f), 1);
       (spill.material as MeshBasicMaterial).opacity = (lite ? 0.22 : 0.4) * f;
@@ -550,6 +589,37 @@ export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: n
         if (pos[j + 1] > 1.0 || pos[j + 2] > 1.3) reset(i); // under the dome's roof, or a little past the gate
       }
       if (n) geom.getAttribute('position').needsUpdate = true;
+    },
+  };
+}
+
+/**
+ * The Z Centre d'optimisation's crystal breathing (the user, 20/12: « une animation lente de la luminosité du sommet »):
+ * its glow rising and falling over 7 s, a soft cyan halo round it swelling with it. Nothing while it is printed.
+ */
+export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt: number, t: number): void } {
+  const group = new Group();
+  const crystal = body.getObjectByName('cristal_glow') as Mesh | undefined;
+  const src = crystal?.material as MeshStandardMaterial | undefined;
+  const mat = src ? owned(src.clone()) : undefined;
+  const base = src?.emissiveIntensity || 1;
+  if (crystal && mat) crystal.material = mat;
+  const halo = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0x5ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
+  halo.position.set(0, 1.86, 0); // round the crystal (measured on the model: its tip at 2.0)
+  halo.userData.noPick = true;
+  group.add(halo);
+  group.userData.ownMaterials = true;
+  body.add(group);
+  const phase = (e.id * 0.618) % 1;
+  return {
+    group,
+    update(_dt, t) {
+      group.visible = e.buildLeft === 0;
+      if (!group.visible) return;
+      const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 7 + phase));
+      if (mat) mat.emissiveIntensity = base * (0.2 + 1.2 * breath);
+      (halo.material as SpriteMaterial).opacity = 0.1 + 0.4 * breath;
+      halo.scale.setScalar(0.45 + 0.35 * breath);
     },
   };
 }

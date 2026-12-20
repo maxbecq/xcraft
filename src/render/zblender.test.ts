@@ -38,7 +38,8 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
         for (const d of [0, 2]) reach = Math.max(reach, Math.abs((a.min![d] / k) * s[d] + t[d]), Math.abs((a.max![d] / k) * s[d] + t[d]));
       }
     }
-    expect(draws, name).toBeLessThanOrEqual(4);
+    // the Centre de socles' welding arm: its upper arm, forearm and torch, three parts that move
+    expect(draws, name).toBeLessThanOrEqual(name === 'centresocles' ? 6 : 4);
     expect(tris, name).toBeLessThanOrEqual(cap);
     expect(reach, name).toBeLessThanOrEqual((('size' in DEFS[name] ? DEFS[name].size : 1) / 2 + 0.1));
   }
