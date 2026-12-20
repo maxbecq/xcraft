@@ -218,8 +218,9 @@ type KitPose = { at: [number, number]; size: number; turn?: number; without?: st
 export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
   quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, 0], size: 1.29 } },
   hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
-  coleoptere: { detection: { at: [-0.15, -0.3], size: 1.2 }, reparateur: { at: [0, 0], size: 1.1, without: ['bras3'] } },
-  octopode: { detection: { at: [-0.15, -0.36], size: 1.0 }, reparateur: { at: [0, -0.05], size: 1.0 } },
+  // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
+  coleoptere: { detection: { at: [-0.15, -0.3], size: 0.85 }, reparateur: { at: [0, 0], size: 1.1, without: ['bras3'] } },
+  octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
   mastodonte: { detection: { at: [-0.15, -0.36], size: 1.0 }, reparateur: { at: [0, 0], size: 1.0, without: ['bras3'] } },
 };
 const KIT_MODELS = ['kitdetection', 'kitreparateur'];
