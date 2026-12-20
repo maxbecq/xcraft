@@ -496,3 +496,7 @@ def done():
             e.parent = empties[parent]
     parts += list(empties.values())
     export([body] + parts, os.path.join(GAME, f"{MODEL}-meshy.glb"))
+
+
+if os.environ.get("ZKIT_LOW"):  # a small kit's game version: few faces, flat materials (tools/blender/z_kit_low.py)
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit_low.py")).read())

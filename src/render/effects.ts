@@ -504,6 +504,8 @@ export class Effects {
   private readonly shafts: Shafts;
   private readonly deathBeams: DeathBeams;
   private readonly chips: Chips;
+  /** Hot grains (a weld's): unlit, bright under the bloom. */
+  private readonly hot: Chips;
   private readonly nets: Nets;
   private readonly drops: Drops;
   /** The Isdaris' holograms (render/isfx.ts Holos): hex grids, geodesic shells, halos, reticles, phase bands. */
@@ -733,6 +735,7 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
     this.chips = new Chips(scene);
+    this.hot = new Chips(scene, new MeshBasicMaterial({ toneMapped: false }));
     this.nets = new Nets(scene);
     this.charts = new Charts(scene);
     this.drops = new Drops(scene);
@@ -4566,6 +4569,23 @@ export class Effects {
   }
 
   /**
+   * A Kit Réparateur's torch welding its socle (backlog 358, the user 20/12: « des étincelles plus réalistes », grains
+   * not streaks nor balls of light): small incandescent grains, white-yellow, one in three cooling orange, thrown up
+   * and out from the tip in short sprays and falling back under their weight to `ground`, gone in half a second; a
+   * tiny blue-white flash at the tip now and then. Every frame it welds.
+   */
+  kitWeld(p: Vector3, ground: number, dt: number): void {
+    const rate = dt * 90 * this.density;
+    const n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const v = new Vector3(Math.random() - 0.5, 0.4 + Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(0.6 + Math.random() * 1.2);
+      const color = i % 3 === 0 ? 0xff7a18 : Math.random() < 0.5 ? 0xfff0c0 : 0xffd060;
+      this.hot.spawn(p, v, 0.25 + Math.random() * 0.3, 0.007 + Math.random() * 0.006, color, 5, 1, ground);
+    }
+    if (Math.random() < dt * 12) this.spawn(this.tex.glow, 0xdff4ff, p.clone(), new Vector3(), 0.05, 0.04, 0.02, 1, 0, true);
+  }
+
+  /**
    * A Serf's jackhammer biting rock: grinding sparks, short thin bright strokes, white-yellow cooling to orange, thrown in
    * a fan from the bit, arcing up and falling back to the ground within a step or two, gone in a blink. No halo, no
    * sprite: streaks only, one draw call shared with the shots; fewer of them on low-end graphics. Call every frame.
@@ -4832,6 +4852,7 @@ export class Effects {
     this.shafts.step(dt);
     this.deathBeams.step(dt);
     this.chips.step(dt);
+    this.hot.step(dt);
     this.nets.step(dt);
     this.charts.step(dt);
     this.pulses.step(dt);

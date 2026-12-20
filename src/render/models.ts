@@ -2195,13 +2195,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         // Rust, damp and grime: heavy on buildings, light on soldiers, none on mineral fields.
         // Isdaris technology stays almost pristine.
         const d = DEFS[type];
-        if (type.startsWith('zw_')) {
-          // A Z weapon module: the light wear of the Z machines it sits on, and only a faint rim (a strong warm one read as a
-          // pale yellow outline round every module).
+        if (type.startsWith('zw_') || type === 'kitdetection' || type === 'kitreparateur') {
+          // A Z weapon module, or a socle's kit (render/units.ts KIT_POSES): the light wear of the Z machines it sits on,
+          // and only a faint rim (a strong warm one read as a pale yellow outline round every module).
           if (WEAPON_DISCS[type]) trimDisc(gltf.scene, WEAPON_DISCS[type]);
           // Its plain parts as one mesh (the Mitrailleuse's seven materials, on every Drone de combat: two draws); the
-          // moving or looked-up parts (arm, saw, tools, lit rings) stay apart.
-          mergePlain(gltf.scene, /^(zw_(arm|saw|tool)|zring|zlens)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
+          // moving or looked-up parts (arm, saw, tools, lit rings) stay apart. A kit's are already one mesh a node.
+          if (type.startsWith('zw_')) mergePlain(gltf.scene, /^(zw_(arm|saw|tool)|zring|zlens)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
           gltf.scene.traverse((o) => o instanceof Mesh && (weather(o.material as Material, 0.05), rimLight(o.material as Material, 0.1)));
           templates.set(type, share(gltf.scene));
           return;

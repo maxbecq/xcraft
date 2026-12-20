@@ -72,6 +72,10 @@ def sparks(tip, seed):
     return out
 
 
+if globals().get("LOW"):  # in the game the torches throw grains of their own (render/units.ts kitWeld)
+    sparks = lambda tip, seed: []
+
+
 # ---------------------------------------------------------------- the stand-in body, stills only
 PROXY = [box((0.62, 0.95, 0.34), at(0, 0, -0.17), plain("proxy_gris", (0.32, 0.3, 0.28), rough=0.8), 0.04)]
 for o in PROXY:
@@ -133,6 +137,8 @@ for o in set(bpy.data.objects) - _arm:  # named by arm, for the film and the gam
     o.name = "bras3_" + o.name
 
 MOVING = {"kit_etincelles": S}
+if globals().get("LOW"):  # in the game each arm turns about its base (render/units.ts kitWeld): a node at it
+    RIG = [(f"bras{k}", b, None, [o for o in bpy.data.objects if o.name.startswith(f"bras{k}_")]) for k, b in ((1, b1), (2, b2), (3, b3))]
 
 if GAME:  # the stand-in body never goes into the game
     for o in PROXY:

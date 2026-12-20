@@ -8,7 +8,7 @@ import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, type KeyframeTrack, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
+  MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry, LinearFilter,
 } from 'three';
 import { GLTFLoader } from './gltf';
 import { PLACE_MARKS } from './module-places';
@@ -203,6 +203,63 @@ const WEAPON_MOUNTS: Record<
   assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58, rotor: 1.45 },
   tourelle: { size: 0.6 },
 };
+/**
+ * Kits Détection and Réparateur (backlog 358) on a Z socle that has them (e.support, KIT): public/models/kitdetection.glb
+ * and kitreparateur.glb (tools/blender/z_kit_detection.py, z_kit_reparateur.py; their game version z_kit_low.py), each
+ * modelled for a socle about 1 across, its front glTF +Z, its foot at its origin. Per socle, where each stands on its
+ * body's top: `at` its spot from the body's centre in fractions of the body's width (x as modelled) and length (z, the
+ * front +), `size` its scale against the body's width (the narrower of its two sides), `turn` a yaw (radians), `without`
+ * the Réparateur's arms it leaves off (its third is set on the Quadripode's front corner: off a flyer's hull it hung in
+ * the air). A socle
+ * remodelled (z-3d-hd) changes its own line only. The Quadripode's are the ones the user saw on the boards (20/12): the
+ * radar behind the exhausts at the back's left, the Réparateur on the back's middle, its arms down the flanks.
+ */
+type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[] };
+export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
+  quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, 0], size: 1.29 } },
+  hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
+  coleoptere: { detection: { at: [-0.15, -0.3], size: 1.2 }, reparateur: { at: [0, 0], size: 1.1, without: ['bras3'] } },
+  octopode: { detection: { at: [-0.15, -0.36], size: 1.0 }, reparateur: { at: [0, -0.05], size: 1.0 } },
+  mastodonte: { detection: { at: [-0.15, -0.36], size: 1.0 }, reparateur: { at: [0, 0], size: 1.0, without: ['bras3'] } },
+};
+const KIT_MODELS = ['kitdetection', 'kitreparateur'];
+WEAPON_MODELS.push(...KIT_MODELS);
+/** The radar's turn, rad/s: once every 3 s, as on the board's film. */
+const RADAR_SPIN = (2 * Math.PI) / 3;
+/** A Réparateur's arm at work (the user 20/12: « pointer sur un endroit de la carlingue, puis souder, puis se déplacer à
+ * un autre endroit… puis revenir au premier en boucle »): it swings to a spot in KIT_TRAVEL s, welds there KIT_WELD s. */
+const KIT_TRAVEL = 0.45;
+const KIT_WELD = 1.3;
+/** Its three arms, by node (kitreparateur.glb): the axis each turns about at its base, the angles of its three spots
+ * (degrees, the first its rest), when it starts after the hurt (s), and its torch's tip from its base (none: the gripper). */
+const KIT_ARMS: { node: string; axis: 'x' | 'y'; stations: number[]; start: number; tip?: [number, number, number] }[] = [
+  { node: 'bras1', axis: 'y', stations: [0, 13, -13], start: 0.3 },
+  { node: 'bras2', axis: 'y', stations: [0, -14, 12], start: 0, tip: [0.19, -0.3, 0.1] },
+  { node: 'bras3', axis: 'x', stations: [0, 15, -12], start: 0.6, tip: [0.06, -0.22, -0.06] },
+];
+
+/** A socle's kits this frame: the radar always turning; the Réparateur's arms, only while the socle is hurt, going
+ * from spot to spot and welding at each, back to rest once it is whole. */
+function kitStep(k: NonNullable<View['kits']>, hurt: boolean, dt: number): void {
+  if (k.radar) k.radar.rotation.y += dt * RADAR_SPIN;
+  if (!k.arms) return;
+  k.clock = hurt ? k.clock + dt : 0;
+  for (const a of k.arms) {
+    const t = k.clock - a.start;
+    a.welding = false;
+    if (hurt && t > 0) {
+      const cycle = KIT_TRAVEL + KIT_WELD;
+      const n = Math.floor(t / cycle);
+      const u = t - n * cycle;
+      const from = a.stations[(n + 2) % 3] * (n ? 1 : 0);
+      const to = a.stations[n % 3];
+      a.angle = u < KIT_TRAVEL ? MathUtils.lerp(from, to, MathUtils.smoothstep(u, 0, KIT_TRAVEL)) : to;
+      a.welding = !!a.tip && u > KIT_TRAVEL + 0.08 && u < cycle - 0.08;
+    } else a.angle *= Math.max(0, 1 - dt * 3);
+    a.node.rotation[a.axis] = a.angle;
+  }
+}
+
 /** The steel of the ring a building's Déchiqueteur turns on. */
 const RING_STEEL = new MeshStandardMaterial({ color: 0x55504a, metalness: 0.7, roughness: 0.45 });
 /** Melee modules: on a walker's head, their arm reaching down in front of it (see mount). */
@@ -1183,22 +1240,15 @@ export class EntityRenderer {
     this.glow.dispose();
   }
 
-  /**
-   * Puts weapon module `name` on a socle's back ('' takes it off): found by a ray dropped on the body's centre (legs,
-   * fans and the pick box left out), sized against the body's width, on the body so it walks, leans, grows and falls with it.
-   */
-  private mount(v: View, e: Entity, name: string): void {
-    if (v.weapon) {
-      v.weapon.o.removeFromParent();
-      free(v.weapon.o);
-      v.weapon = undefined;
-    }
-    if (!name || !templates.has(name)) return;
+  /** A socle's body as mount() and mountKits() measure it: its model's parts (legs, fans, effects and the pick box left
+   * out) and their every point in the body's own frame, once a shape (MOUNT_BODY). */
+  private bodyShape(v: View, e: Entity): { body: Object3D; parts: Object3D[]; shapeKey: string; measured: { box: Box3; points: Vector3[] } } {
     const body = v.model.children[0];
     const parts: Object3D[] = [];
     // The model only: not its effects (the Assimilateur's bubbles and glow stand above its roof).
     const fx = new Set<Object3D>();
     v.fx?.group.traverse((o) => fx.add(o));
+    body.traverse((o) => void (o.userData.mounted && o.traverse((c) => fx.add(c)))); // nor what is put on it: its weapon, its kits
     body.traverse((o) => {
       // A Z machine's parts measured as modelled (kept, unseen, under its skins: models.ts rigidSkin), not its skins.
       if ((o as Mesh).isMesh && !o.userData.rigid && !fx.has(o) && !/^z(leg|shin|rotor|wheel)_/.test(o.name) && !/^z(leg|shin|rotor|wheel)_/.test(o.parent?.name ?? '')
@@ -1219,6 +1269,101 @@ export class EntityRenderer {
       }
       MOUNT_BODY.set(shapeKey, (measured = { box: new Box3().setFromPoints(points), points }));
     }
+    return { body, parts, shapeKey, measured };
+  }
+
+  /**
+   * Puts a socle's Kits Détection and Réparateur on its back (`bits`, of KIT; none takes them off), each where KIT_POSES
+   * says, its foot on the body's top found by a ray, on the body so it walks, leans and falls with it.
+   */
+  private mountKits(v: View, e: Entity, bits: number): void {
+    for (const o of v.kits?.o ?? []) {
+      o.removeFromParent();
+      free(o);
+    }
+    v.kits = undefined;
+    const pose = KIT_POSES[e.type];
+    if (!bits || !pose) return;
+    const { body, parts, measured } = this.bodyShape(v, e);
+    const { box } = measured;
+    const centre = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    const across = Math.min(size.x, size.z);
+    const k: NonNullable<View['kits']> = { bits, o: [], clock: 0 };
+    for (const [bit, name, p] of [[KIT.detection, 'kitdetection', pose.detection], [KIT.reparateur, 'kitreparateur', pose.reparateur]] as const) {
+      if (!(bits & bit) || !templates.has(name)) continue;
+      const o = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
+      const spot = new Vector3(centre.x + p.at[0] * size.x, box.max.y + 1, centre.z + p.at[1] * size.z);
+      // On the highest of the rays dropped round its foot (as mount): on the hull, not down an opening onto its belly.
+      const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
+      let top = -Infinity;
+      for (let i = 0; i <= 8; i++) {
+        const r = i ? 0.12 * across : 0;
+        const ray = new Raycaster(body.localToWorld(spot.clone().add(new Vector3(r * Math.cos(i * 0.785), 0, r * Math.sin(i * 0.785)))), down);
+        ray.layers.enableAll(); // the unseen parts too
+        const hit = ray.intersectObjects(parts, false)[0];
+        if (hit) top = Math.max(top, body.worldToLocal(hit.point.clone()).y);
+      }
+      o.position.set(spot.x, top > -Infinity ? top : box.max.y, spot.z);
+      // No deeper than the body under it (the Réparateur's arms reach down the flanks: on a flat flyer they hung below).
+      const foot = o.position.y;
+      o.scale.setScalar(Math.min(p.size * across, name === 'kitreparateur' ? (2 * (foot - box.min.y)) : Infinity));
+      o.rotation.y = p.turn ?? 0;
+      o.traverse((m) => (m.userData.noPick = true));
+      o.userData.mounted = true;
+      body.add(o);
+      k.o.push(o);
+      if (name === 'kitdetection') k.radar = o.getObjectByName('kit_radar') ?? undefined;
+      else {
+        k.arms = [];
+        for (const a of KIT_ARMS) {
+          const node = o.getObjectByName(a.node);
+          if (!node) continue;
+          if (p.without?.includes(a.node)) {
+            node.visible = false;
+            continue;
+          }
+          let tip: Object3D | undefined;
+          if (a.tip) {
+            tip = new Object3D();
+            tip.position.set(...a.tip);
+            node.add(tip);
+          }
+          k.arms.push({ node, axis: a.axis, stations: a.stations.map((d) => MathUtils.degToRad(d)), start: a.start, tip, angle: 0, welding: false });
+        }
+      }
+    }
+    // The radar's see-through grid (z_kit_low.py): cut out sharp, not blended (no sorting against the hull behind it).
+    for (const o of k.o) o.traverse((m) => {
+      const mat = (m as Mesh).material as MeshStandardMaterial | undefined;
+      if (mat && !Array.isArray(mat) && mat.name === 'grille_radar' && !mat.alphaTest) {
+        Object.assign(mat, { transparent: false, alphaTest: 0.5, depthWrite: true, needsUpdate: true });
+        // no mipmaps: averaged, its thin bars fell under the cut (all gone) or its cells over it (a plate)
+        if (mat.map) Object.assign(mat.map, { generateMipmaps: false, minFilter: LinearFilter, needsUpdate: true });
+      }
+    });
+    v.kits = k;
+    delete v.model.userData.top; // the health bar goes above the radar (see top)
+  }
+
+  /** Where a socle's Kit Réparateur torches weld this frame (world): its sparks fly from there (render/ambient.ts). */
+  kitWelds(id: number): Vector3[] {
+    const arms = this.views.get(id)?.kits?.arms;
+    return arms ? arms.filter((a) => a.welding && a.tip).map((a) => a.tip!.getWorldPosition(new Vector3())) : [];
+  }
+
+  /**
+   * Puts weapon module `name` on a socle's back ('' takes it off): found by a ray dropped on the body's centre (legs,
+   * fans and the pick box left out), sized against the body's width, on the body so it walks, leans, grows and falls with it.
+   */
+  private mount(v: View, e: Entity, name: string): void {
+    if (v.weapon) {
+      v.weapon.o.removeFromParent();
+      free(v.weapon.o);
+      v.weapon = undefined;
+    }
+    if (!name || !templates.has(name)) return;
+    const { body, parts, shapeKey, measured } = this.bodyShape(v, e);
     const { points } = measured;
     const box = measured.box.clone();
     const centre = box.getCenter(new Vector3());
@@ -1287,6 +1432,7 @@ export class EntityRenderer {
         kit.add(cap);
       }
       kit.traverse((m) => (m.userData.noPick = true));
+      kit.userData.mounted = true;
       body.add(kit);
       delete v.model.userData.top;
       v.weapon = { name, o: kit, saw, pivot };
@@ -1316,6 +1462,7 @@ export class EntityRenderer {
       o.scale.setScalar(scale);
     }
     o.traverse((m) => (m.userData.noPick = true));
+    o.userData.mounted = true;
     body.add(o);
     delete v.model.userData.top; // the health bar goes above the weapon (see top)
     // The Déchiqueteur's moving parts (xcraft-revues/armes/dechiqueteur/sculta-1312/v2/cuire.py): the rotor at its hub,
@@ -4415,6 +4562,13 @@ export class EntityRenderer {
         setStone(v, false);
         this.mount(v, e, wanted);
       }
+      const kitBits = KIT_POSES[e.type] && !v.ghost ? e.support & (KIT.detection | KIT.reparateur) : 0;
+      if (kitBits !== (v.kits?.bits ?? 0)) {
+        setCloak(v, false);
+        setStone(v, false);
+        this.mountKits(v, e, kitBits);
+      }
+      if (v.kits) kitStep(v.kits, e.hp > 0 && e.hp < e.maxHp, dt);
       const dock = v.dock;
       if (dock) {
         const addons = hosted.get(e.id) ?? [];

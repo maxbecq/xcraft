@@ -81,32 +81,78 @@ def bar(p, q, w, t, mat=FRAME):
     box((w, t, d.length + 0.004), frame((p + q) / 2, d, n), mat, 0.004)
 
 
-for v in (-1, 1):  # the thick riveted frame, flat bars round the arc
-    for i in range(14):
-        a, b = P(-1 + 2 * i / 14, v), P(-1 + 2 * (i + 1) / 14, v)
-        bar(a, b, 0.022, 0.016)
-        rivet((a + b) / 2 + Vector((0, -0.009, 0)), Vector((0, -1, 0)), 0.0045)
-for u in (-1, 1):
-    bar(P(u, -1), P(u, 1), 0.022, 0.016)
-for k in range(1, 6):  # the inner rows and columns, thicker than wires
-    arc(k / 3 - 1, 0.0055, IRON)
-for i in range(1, 12):
-    u = -1 + 2 * i / 12
-    rod(P(u, -1), P(u, 1), 0.0055, IRON, 8, 0.0)
-for k in range(6):  # the fine mesh inside each cell, as the 2D
-    arc(k / 3 - 1 + 1 / 6, 0.002, IRON, 24)
-for i in range(12):
-    u = -1 + (2 * i + 1) / 12
-    rod(P(u, -1), P(u, 1), 0.002, IRON, 6, 0.0)
-for u in (-1, 1):  # the riveted corner plates and the two upright stiffeners of the 2D
-    for v in (-1, 1):
-        c = P(u, v)
-        box((0.05, 0.012, 0.05), frame(c, c - P(0, v), Z), FRAME, 0.003)
-        for a in (-1, 1):
-            for b in (-1, 1):
-                rivet(c + (c - P(0, v)).normalized() * 0.015 * a + Z * 0.015 * b + Vector((0, -0.008, 0)), Vector((0, -1, 0)), 0.005)
-for u in (-0.4, 0.4):
-    bar(P(u, -1) + Vector((0, 0.02, 0)), P(u, 1) + Vector((0, 0.014, 0)), 0.016, 0.012)
+if not globals().get("LOW"):
+    for v in (-1, 1):  # the thick riveted frame, flat bars round the arc
+        for i in range(14):
+            a, b = P(-1 + 2 * i / 14, v), P(-1 + 2 * (i + 1) / 14, v)
+            bar(a, b, 0.022, 0.016)
+            rivet((a + b) / 2 + Vector((0, -0.009, 0)), Vector((0, -1, 0)), 0.0045)
+    for u in (-1, 1):
+        bar(P(u, -1), P(u, 1), 0.022, 0.016)
+    for k in range(1, 6):  # the inner rows and columns, thicker than wires
+        arc(k / 3 - 1, 0.0055, IRON)
+    for i in range(1, 12):
+        u = -1 + 2 * i / 12
+        rod(P(u, -1), P(u, 1), 0.0055, IRON, 8, 0.0)
+    for k in range(6):  # the fine mesh inside each cell, as the 2D
+        arc(k / 3 - 1 + 1 / 6, 0.002, IRON, 24)
+    for i in range(12):
+        u = -1 + (2 * i + 1) / 12
+        rod(P(u, -1), P(u, 1), 0.002, IRON, 6, 0.0)
+    for u in (-1, 1):  # the riveted corner plates and the two upright stiffeners of the 2D
+        for v in (-1, 1):
+            c = P(u, v)
+            box((0.05, 0.012, 0.05), frame(c, c - P(0, v), Z), FRAME, 0.003)
+            for a in (-1, 1):
+                for b in (-1, 1):
+                    rivet(c + (c - P(0, v)).normalized() * 0.015 * a + Z * 0.015 * b + Vector((0, -0.008, 0)), Vector((0, -1, 0)), 0.005)
+    for u in (-0.4, 0.4):
+        bar(P(u, -1) + Vector((0, 0.02, 0)), P(u, 1) + Vector((0, 0.014, 0)), 0.016, 0.012)
+else:  # the game's: one curved strip, the frame and its mesh a see-through image (tools/blender/z_kit_low.py)
+    import bmesh
+    import numpy as np
+    WI, HI = 384, 128
+    yy, xx = np.mgrid[0:HI, 0:WI]
+    U, Vv = xx / (WI - 1), yy / (HI - 1)
+    def lines(c, at, half):
+        return np.any([np.abs(c - a) < half for a in at], axis=0)
+    solid = (U < 0.03) | (U > 0.97) | (Vv < 0.09) | (Vv > 0.91)  # the frame's flat bars
+    solid |= lines(Vv, [k / 6 for k in range(1, 6)], 0.022) | lines(U, [i / 12 for i in range(1, 12)], 0.007)
+    # (its fine mesh left out: at game size it filled the cells, the grid read as a plate)
+    solid |= lines(U, [0.3, 0.7], 0.012)  # the two upright stiffeners
+    px = np.zeros((HI, WI, 4), np.float32)
+    px[..., 0:3] = 0.05  # the same worn black as the rest (z_kit_low.py metal_noir)
+    px[..., 3] = solid
+    img = bpy.data.images.new("grille_radar", WI, HI, alpha=True)
+    img.pixels.foreach_set(px.ravel())
+    os.makedirs(GAME, exist_ok=True)
+    img.filepath_raw = os.path.join(GAME, "grille_radar.png")
+    img.file_format = "PNG"
+    img.save()
+    mat = bpy.data.materials.new("grille_radar")
+    mat.use_nodes = True
+    mat.use_backface_culling = False
+    N, L = mat.node_tree.nodes, mat.node_tree.links
+    t = N.new("ShaderNodeTexImage")
+    t.image = img
+    bsdf = N["Principled BSDF"]
+    L.new(t.outputs["Color"], bsdf.inputs["Base Color"])
+    L.new(t.outputs["Alpha"], bsdf.inputs["Alpha"])
+    bsdf.inputs["Metallic"].default_value, bsdf.inputs["Roughness"].default_value = 0.45, 0.55
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new("UVMap")  # the name the joined primitives carry: another is lost in the join
+    n = 14
+    vs = [[bm.verts.new(P(-1 + 2 * i / n, v)) for v in (-1, 1)] for i in range(n + 1)]
+    for i in range(n):
+        f = bm.faces.new((vs[i][0], vs[i + 1][0], vs[i + 1][1], vs[i][1]))
+        for lp, (a, b) in zip(f.loops, ((i, 0), (i + 1, 0), (i + 1, 1), (i, 1))):
+            lp[uvl].uv = (a / n, 1 - b)
+    me = bpy.data.meshes.new("grille")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("grille", me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(mat)
 for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):  # the braces behind the dish, from the head's flanks to the frame's corners
     rod(HUB + Vector((0.045 * u, 0.0, 0.04 * v)), P(u * 0.9, v * 0.9) + Vector((0, 0.018, 0)), 0.008, IRON, 8, 0.0)
 for u in (-0.35, 0.35):  # the cradle: two short arms from the head's front face to the dish's back

@@ -16,6 +16,10 @@ import type { Cocoon } from './cocoon';
 import type { Uplink } from './uplink';
 import type { ZShell } from './zshell';
 
+/** One of a Kit Réparateur's arms (render/units.ts kitStep): its node turning about its base, the axis and the angles
+ * (radians) it welds at in turn, when it starts after the others, its torch's tip if it has one. */
+export type KitArm = { node: Object3D; axis: 'x' | 'y'; stations: number[]; start: number; tip?: Object3D; angle: number; welding: boolean };
+
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
   body.traverse((o) => {
@@ -82,6 +86,9 @@ export interface View {
   gait?: { x: number; z: number; phase: number; cycle: number; hip: number; crouch: number; speed: number; stride: number };
   /** Z socle: the weapon module mounted on its back (see weaponModule), and the module's name. */
   /** `sawR`: the Déchiqueteur's blade radius, world units. `pivot`: a building's ring carrying its Déchiqueteur, turned to `aim` (world x, z), its last foe. */
+  /** A Z socle's Kits Détection and Réparateur as drawn (render/units.ts mountKits): their KIT bits, their models,
+   * the radar's turning node, the Réparateur's arms and the time it has been at work. */
+  kits?: { bits: number; o: Object3D[]; radar?: Object3D; arms?: KitArm[]; clock: number };
   weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; aim?: [number, number]; rings?: MeshStandardMaterial[] };
   /** A rigged character's hand tool and the hand holding it; `bit` (world), the tool's point while it drills, where its sparks fly. */
   held?: { tool: Object3D; right: Object3D; moved: boolean; bit?: Vector3 } | null;
