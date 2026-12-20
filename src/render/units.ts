@@ -700,7 +700,7 @@ export class EntityRenderer {
    * Buildings destroyed whose breaking up waits its turn (ruinStarts): many at once all broken in one frame froze a
    * phone's for a second (mesures 19/12). Each waits as it stood, blast and fall together when its turn comes.
    */
-  private ruinQueue: { v: View; id: number; wait: number }[] = [];
+  private ruinQueue: { v: View; id: number; wait: number; build?: Generator<void, Ruin, void> }[] = [];
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -2909,8 +2909,10 @@ export class EntityRenderer {
    * height and slant, and sixteen chunks above them that judder, topple outwards and crash in dust; stones and charred
    * beams fall in a heap among the stumps, embers glowing red in it, on a scorched ground; it burns on with tall flames
    * (RUINS, effects.ts), the fire dying down, and the heap stays a long while, fading away only at the end.
+   * Worked out a step at a time (each yield a place to stop for the frame, ruinStarts): a big building broken up in one
+   * go held a frame 30 to 130 ms on a desktop (mesures 20/12); its pieces shown and the building hidden at the last step.
    */
-  private ruinStart(v: View, id: number): Ruin {
+  private *ruinBuild(v: View, id: number): Generator<void, Ruin, void> {
     this.unwreck(v);
     if (v.gridBeam) v.gridBeam.visible = false; // the Relais' beam: not over its rubble
     v.root.updateMatrixWorld(true);
@@ -3119,6 +3121,7 @@ export class EntityRenderer {
       }
       for (const p of pts) if (p.y > ground + h * 0.45) girth = Math.max(girth, Math.hypot(p.x - cx0, p.z - cz0));
     }
+    yield;
     // Cut across its width, in bands (the user 18/12, of the Obélisque: « plutôt la sectionner par la largeur »), over a
     // footing that stays, each broken round in sectors; each building its own way (the user 18/12: « on va se
     // concentrer par bâtiment »):
@@ -3199,8 +3202,11 @@ export class EntityRenderer {
       return first[b] + Math.min(n - 1, Math.floor((a / 6.2832) * n));
     };
     const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
-    const parts = own.map((mesh) => ({ mesh, geos: breakUp(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) }));
-    for (const o of extra) o.visible = false;
+    const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
+    for (const mesh of own) {
+      parts.push({ mesh, geos: breakUp(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
+      yield;
+    }
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
     // Each its own way, as in StarCraft II (the user 18/12: « des projections très loin, des parties vaporisées, d'autres
     // qui chutent au sol... c'est cette variété qui fait que l'animation "marche" »): one or two thrown far, tumbling, a
@@ -3225,6 +3231,7 @@ export class EntityRenderer {
       }
       return k.isEmpty() ? 0 : k.getSize(new Vector3()).length();
     });
+    yield;
     const loose = roleOf.map((q, c) => (c && q === BODY && extent[c] > 0 ? c : 0)).filter((c) => c).sort((a, b) => extent[a] - extent[b]);
     // (the Isdaris ones too, but for the obelisk already settled)
     const big = new Set(near || (atOnce && SETTLED_RUINS.has(v.type)) ? [] : loose.slice(Math.ceil(loose.length / 2)));
@@ -3311,6 +3318,8 @@ export class EntityRenderer {
         obj.add(m);
       }
       obj.userData.noPick = true;
+      // (shown with the others at the last step, the building still standing till then)
+      obj.visible = false;
       this.scene.add(obj);
       const dir = out.clone().applyAxisAngle(UP, (Math.random() - 0.5) * 0.9);
       const s = Math.sqrt(size);
@@ -3363,14 +3372,17 @@ export class EntityRenderer {
         flat: !!tune.spray && fate === FAR,
         g: tune.tree ? 0.35 : 1,
       });
+      yield;
     }
+    for (const p of pieces) p.obj.visible = true;
+    for (const o of extra) o.visible = false;
     v.model.visible = false;
     r.fall = { foot: box.clone().expandByScalar(-0.15), soft: faction === 'z' || faction === 'dieux', pieces, soot: tune.tree ? 0.9 : 0.62, charred: [...charred.values()], colours: [...charred.values()].map((m) => [m as MeshStandardMaterial, (m as MeshStandardMaterial).color?.clone(), (m as MeshStandardMaterial).emissiveIntensity]) };
     return r;
   }
 
   /**
-   * A destroyed building breaking up (ruinStart): each piece its own way, thrown far tumbling, blown to dust in the
+   * A destroyed building breaking up (ruinBuild): each piece its own way, thrown far tumbling, blown to dust in the
    * blast, falling near, its roof sinking into it or its eminence tipping over; each landed one crashing in dust and
    * lying on the ground, then gone one by one in a puff of dust; the whole blackening by the fire.
    */
@@ -3486,27 +3498,31 @@ export class EntityRenderer {
   }
 
   /**
-   * The destroyed buildings waiting to break up, started a few a frame: at least one (a building alone breaks up the
-   * frame it dies, as before), more while the frame has time left (RUIN_BUDGET_MS), and enough that none waits more than
-   * RUIN_WAIT_S (the user 19/12, option B: « étaler la découpe sur plusieurs images »).
+   * The destroyed buildings waiting to break up, worked out a step at a time (ruinBuild) while the frame has time left
+   * (RUIN_BUDGET_MS), one step at least; twice that once one has waited more than RUIN_WAIT_S (the user 19/12, option B:
+   * « étaler la découpe sur plusieurs images »). One building alone breaks up within a frame or two of its death.
    */
   private ruinStarts(dt: number): void {
     const q = this.ruinQueue;
     if (!q.length) return;
     // a frame's wait counted no longer than a 30th of a second: one held up long (a slow phone breaking a building)
-    // must not use up the others' wait and have them all broken up in the next
+    // must not use up the others' wait
     const step = Math.min(Math.max(dt, 1 / 120), 1 / 30);
     for (const w of q) w.wait += step;
-    const left = Math.max(1, Math.floor((RUIN_WAIT_S - q[0].wait) / step) + 1);
-    let must = Math.ceil(q.length / left);
+    const budget = q[0].wait > RUIN_WAIT_S ? 2 * RUIN_BUDGET_MS : RUIN_BUDGET_MS;
     const t0 = performance.now();
-    while (q.length && (must-- > 0 || performance.now() - t0 < RUIN_BUDGET_MS)) {
-      const { v, id } = q.shift()!;
-      this.ruins.push(this.ruinStart(v, id));
-    }
+    do {
+      const w = q[0];
+      w.build ??= this.ruinBuild(w.v, w.id);
+      const r = w.build.next();
+      if (r.done) {
+        q.shift();
+        this.ruins.push(r.value);
+      }
+    } while (q.length && performance.now() - t0 < budget);
   }
 
-  /** One frame of a destroyed building (ruinStart). */
+  /** One frame of a destroyed building (ruinBuild). */
   private ruinStep(r: Ruin, dt: number): boolean {
     r.age += dt;
     const S = MathUtils.smootherstep;
@@ -3683,7 +3699,7 @@ export class EntityRenderer {
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
-          // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinStart).
+          // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinBuild).
           this.showRing(v, false);
           unflash(v);
           unxray(v.model);

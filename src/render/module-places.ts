@@ -122,7 +122,7 @@ function mark(side: number, ext: string): Group {
   return g;
 }
 
-/** Each building's marks laid out, by its id: broken up with it when it is destroyed (units.ts ruinStart). */
+/** Each building's marks laid out, by its id: broken up with it when it is destroyed (units.ts ruinBuild). */
 export const PLACE_MARKS = new Map<number, Group[]>();
 
 export class ModulePlaces {
@@ -143,7 +143,7 @@ export class ModulePlaces {
     const live = new Set<string>();
     for (const b of world.entities.values()) {
       const mods = MODULES[b.type];
-      // (kept while it dies: broken up with it, units.ts ruinStart)
+      // (kept while it dies: broken up with it, units.ts ruinBuild)
       if (!mods || b.def.kind !== 'building' || b.buildLeft > 0 || !sees(b)) continue;
       for (const [ext, type, [dx, dy]] of mods) {
         // Raised or rising, or its place shut (a rock, an older building: the extension would be refused).
