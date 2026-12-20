@@ -603,6 +603,7 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
   const src = crystal?.material as MeshStandardMaterial | undefined;
   const mat = src ? owned(src.clone()) : undefined;
   const base = src?.emissiveIntensity || 1;
+  const lit = (src?.color ?? new Color()).clone();
   if (crystal && mat) crystal.material = mat;
   const halo = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0x5ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
   halo.position.set(0, 1.86, 0); // round the crystal (measured on the model: its tip at 2.0)
@@ -617,9 +618,10 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
       const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 7 + phase));
-      if (mat) mat.emissiveIntensity = base * (0.2 + 1.2 * breath);
-      (halo.material as SpriteMaterial).opacity = 0.1 + 0.4 * breath;
-      halo.scale.setScalar(0.45 + 0.35 * breath);
+      // a wide swing (the vigie, 20/12: dark and bright were too alike): nearly out and dimmed, then burning with a halo
+      if (mat) (mat.emissiveIntensity = base * (0.03 + 2.2 * breath)), mat.color.copy(lit).multiplyScalar(0.25 + 0.75 * breath);
+      (halo.material as SpriteMaterial).opacity = 0.8 * breath;
+      halo.scale.setScalar(0.35 + 0.75 * breath);
     },
   };
 }

@@ -71,9 +71,10 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
       effects.sparks(weld, dt); // twice a jackhammer's rate: a weld crackles
     }
     if (e.type === 'centresocles' && researching(e) && sees(e)) {
-      // The Centre de socles' arm welding the socle while a research is under way (the user, 20/12): sparks at its torch.
+      // The Centre de socles' arm welding the socle while a research is under way (the user, 20/12): a welding spray from
+      // its torch falling onto the deck below.
       const weld = units.weld(e.id);
-      if (weld) effects.sparks(weld, dt), effects.sparks(weld, dt);
+      if (weld) effects.torch(weld, weld.y - 0.6, dt);
     }
     if (e.type === 'puits') {
       if (!taken(e)) effects.ambient(new Vector3(e.x / FP, heightAt(map, e.x / FP, e.y / FP) + 0.2, e.y / FP), dt, false);

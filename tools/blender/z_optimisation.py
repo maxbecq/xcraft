@@ -129,7 +129,7 @@ for sx in (-1, 1):
 # the top: a collar, a cyan ring, the crystal (a long hexagonal prism, pointed), four claws curling up round it
 cyl(0.38, 0.16, at(0, 0, TZ + 0.05), DARK, 32, 0.015)
 cyl(0.31, 0.1, at(0, 0, TZ + 0.16), HULL, 32, 0.012)
-ring(0.26, 0.028, at(0, 0, TZ + 0.21), CYAN, 40)
+ring(0.26, 0.028, at(0, 0, TZ + 0.21), CRYSTAL, 40)  # in the crystal's glow, breathing with it (unitfx optimFx)
 cyl(0.1, 0.16, at(0, 0, TZ + 0.3), CRYSTAL, 6, 0.0, False)
 bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.1, radius2=0.0, depth=0.12, location=(0, 0, TZ + 0.44))
 finish(bpy.context.object, CRYSTAL, 0.0)

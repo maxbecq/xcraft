@@ -4529,6 +4529,24 @@ export class Effects {
   }
 
   /**
+   * A welding torch at work (the Centre de socles, the user's rule: grains of matter, never balls of light): thin hot
+   * strokes, white at heart cooling to yellow and orange, thrown in a spray from the tip, arcing a little and falling to
+   * `ground` round it with a short trail; only a tiny blue-white flash at the tip itself, now and then. Every frame.
+   */
+  torch(p: Vector3, ground: number, dt: number): void {
+    const n = Math.floor(dt * 70 * this.density) + (Math.random() < (dt * 70 * this.density) % 1 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.15 + Math.random() * 0.45;
+      const to = new Vector3(p.x + Math.cos(a) * r, ground + 0.02, p.z + Math.sin(a) * r);
+      const hot = Math.random();
+      const color = hot < 0.15 ? 0xffe0a0 : hot < 0.55 ? 0xffa020 : 0xff6a10;
+      this.streaks.spawn(color, p, to, 0.25 + Math.random() * 0.2, 0.02, 0.06 + Math.random() * 0.06, 0.008 + Math.random() * 0.006, 1, 0.08 + Math.random() * 0.16);
+    }
+    if (Math.random() < dt * 10) this.spawn(this.tex.glow, 0xdff4ff, p.clone(), new Vector3(), 0.06, 0.06, 0.02, 1, 0, true);
+  }
+
+  /**
    * A Serf's jackhammer biting rock: grinding sparks, short thin bright strokes, white-yellow cooling to orange, thrown in
    * a fan from the bit, arcing up and falling back to the ground within a step or two, gone in a blink. No halo, no
    * sprite: streaks only, one draw call shared with the shots; fewer of them on low-end graphics. Call every frame.
