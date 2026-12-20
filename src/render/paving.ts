@@ -22,12 +22,22 @@ const hash = (a: number, b: number, c = 0) => {
 
 /** Smooth value noise, tiling every `per` cells. */
 function vnoise(x: number, y: number, per: number, seed: number): number {
+  return vnoiseOn(x, y, (i, j) => hash(((i % per) + per) % per, ((j % per) + per) % per, seed));
+}
+function vnoiseOn(x: number, y: number, h: (i: number, j: number) => number): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const sx = (x - xi) * (x - xi) * (3 - 2 * (x - xi));
   const sy = (y - yi) * (y - yi) * (3 - 2 * (y - yi));
-  const h = (i: number, j: number) => hash(((i % per) + per) % per, ((j % per) + per) % per, seed);
   return (h(xi, yi) * (1 - sx) + h(xi + 1, yi) * sx) * (1 - sy) + (h(xi, yi + 1) * (1 - sx) + h(xi + 1, yi + 1) * sx) * sy;
+}
+
+/** vnoise(x, y, per, seed)'s corners for 0 <= x, y < n - 1, worked out once: the cobbles asked them again for every
+ * pixel, a quarter of a second of a phone's loading (CPU slowed 4 times). The very same values. */
+function lattice(per: number, seed: number, n: number): (i: number, j: number) => number {
+  const g = new Float64Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g[j * n + i] = hash(((i % per) + per) % per, ((j % per) + per) % per, seed);
+  return (i, j) => g[j * n + i];
 }
 
 /**
@@ -41,6 +51,13 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
   const img = new ImageData(S, S);
   const height = new Float32Array(S * S);
   const TONES: [number, number, number][] = [[116, 122, 130], [94, 102, 112], [78, 84, 94], [128, 128, 127], [104, 108, 112]];
+  // the seeds' jitter, each stone's tone and threshold, and the two noises' cells, worked out once (same values)
+  const jx = Array.from({ length: N * N }, (_, c) => hash(c % N, Math.floor(c / N), 1));
+  const jy = Array.from({ length: N * N }, (_, c) => hash(c % N, Math.floor(c / N), 2));
+  const tone = Array.from({ length: N * N }, (_, id) => TONES[Math.floor(hash(id, 3) * TONES.length)]);
+  const show = Array.from({ length: N * N }, (_, id) => (0.04 + 0.9 * hash(id, 5)) * 255);
+  const fine = lattice(S / 3, 7, Math.ceil(S / 3) + 2), soots = lattice(S / 40, 9, Math.ceil(S / 40) + 2);
+  const d = img.data;
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       // Voronoi on a jittered grid that wraps: distance to the nearest seed and to the joint with the next one.
@@ -53,22 +70,23 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
         for (let i = -1; i <= 1; i++) {
           const wi = (((cx + i) % N) + N) % N;
           const wj = (((cy + j) % N) + N) % N;
-          const d = Math.hypot(x + 0.5 - (cx + i + 0.15 + 0.7 * hash(wi, wj, 1)) * C, y + 0.5 - (cy + j + 0.15 + 0.7 * hash(wi, wj, 2)) * C);
-          if (d < d1) [d2, d1, id] = [d1, d, wi + wj * N];
-          else if (d < d2) d2 = d;
+          const c = wi + wj * N;
+          const dd = Math.hypot(x + 0.5 - (cx + i + 0.15 + 0.7 * jx[c]) * C, y + 0.5 - (cy + j + 0.15 + 0.7 * jy[c]) * C);
+          if (dd < d1) [d2, d1, id] = [d1, dd, c];
+          else if (dd < d2) d2 = dd;
         }
       const edge = (d2 - d1) / 2 - 2.2;
-      const grain = vnoise(x / 3, y / 3, S / 3, 7) - 0.5;
+      const grain = vnoiseOn(x / 3, y / 3, fine) - 0.5;
       const k = y * S + x;
       if (edge > 0) {
         const dome = Math.sqrt(Math.min(1, edge / 7));
         height[k] = dome;
         const shade = 0.72 + 0.28 * dome + grain * 0.12;
         // Darker, sootier stones in patches.
-        const soot = vnoise(x / 40, y / 40, S / 40, 9) * 0.3;
-        const tone = TONES[Math.floor(hash(id, 3) * TONES.length)];
-        img.data.set([...tone.map((v) => (v * (1 - soot) + 60 * soot) * shade), (0.04 + 0.9 * hash(id, 5)) * 255], k * 4);
-      } else img.data.set([54 + grain * 16, 55 + grain * 16, 58 + grain * 16, 0.6 * 255], k * 4);
+        const soot = vnoiseOn(x / 40, y / 40, soots) * 0.3;
+        const [r, g, b] = tone[id];
+        [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [(r * (1 - soot) + 60 * soot) * shade, (g * (1 - soot) + 60 * soot) * shade, (b * (1 - soot) + 60 * soot) * shade, show[id]];
+      } else [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [54 + grain * 16, 55 + grain * 16, 58 + grain * 16, 0.6 * 255];
     }
   const [c, cg] = canvas2d(S);
   cg.putImageData(img, 0, 0);
