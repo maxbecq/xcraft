@@ -16,7 +16,7 @@ function cost(o: Object3D): { draws: number; triangles: number } {
 }
 
 describe("the Pod's dock", () => {
-  it('costs no more than its first ports (2 draws, 336 triangles) and arm (2 draws, 608 triangles; the vérin arm 368): the game is being made lighter (20/12)', () => {
+  it('costs no more than its first ports (2 draws, 336 triangles) and arm (2 draws, 608 triangles; the vérin arm 368, 3 draws and 472 with its halo): the game is being made lighter (20/12)', () => {
     const dock = podDock(0.74, 1.65);
     const ports = cost(dock.ports);
     const arm = dockArm(dock.y);
@@ -26,7 +26,8 @@ describe("the Pod's dock", () => {
     const folded = cost(arm);
     expect(ports.draws).toBeLessThanOrEqual(2);
     expect(ports.triangles).toBeLessThanOrEqual(336);
-    expect(folded.draws).toBeLessThanOrEqual(2);
-    expect(folded.triangles).toBeLessThanOrEqual(368);
+    // + the faint halo round its cyan (the user, 20/12): a third draw, 104 triangles
+    expect(folded.draws).toBeLessThanOrEqual(3);
+    expect(folded.triangles).toBeLessThanOrEqual(472);
   });
 });

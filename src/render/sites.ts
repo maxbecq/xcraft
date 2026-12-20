@@ -365,6 +365,9 @@ export class ContactShadows {
 }
 const _scale = new Matrix4();
 const DOCK_CYAN = new MeshBasicMaterial({ color: 0x5ff3ff });
+/** A faint additive glow round the vérin arm's cyan parts (the user, 20/12: « un léger halo aux parties cyan qui doivent
+ * être moins larges »). */
+const DOCK_HALO = new MeshBasicMaterial({ color: 0x5ff3ff, transparent: true, opacity: 0.22, blending: AdditiveBlending, depthWrite: false });
 /** The dock's metal, in the Pod v12's matter (the user chose its flush sockets, 20/12): dark steel and worn copper as
  * vertex colours on one material, so the ports and an arm stay one draw for the metal and one for the cyan. */
 const DOCK_METAL = new MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.5 });
@@ -382,7 +385,7 @@ function armMetal(): MeshStandardMaterial {
     const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/z-verin.jpg`);
     map.colorSpace = SRGBColorSpace;
     map.wrapS = map.wrapT = RepeatWrapping;
-    map.repeat.set(1, 1.5);
+    map.repeat.set(1, 1); // the UVs are laid out at the arm's true size (bendDock tubeUv)
     ARM_METAL.map = map;
     ARM_METAL.needsUpdate = true;
   }
@@ -447,17 +450,20 @@ export function dockArm(y: number): Object3D {
     const g = new Group();
     g.add(new Mesh(mergeGeometries([paint(new CylinderGeometry(0.1, 0.1, 1, 8, 1, true).translate(0, 0.5, 0), HULL),
       ...[0.15, 0.85].flatMap((h) => [paint(new CylinderGeometry(0.118, 0.118, 0.07, 8, 1, true).translate(0, h, 0), CLAD), ...rivets(h, 0.12, 4)])]), METAL),
-      new Mesh(new BoxGeometry(0.03, 0.7, 0.03).translate(0, 0.5, 0.1), DOCK_CYAN));
+      new Mesh(new BoxGeometry(0.012, 0.7, 0.012).translate(0, 0.5, 0.1), DOCK_CYAN),
+      new Mesh(new BoxGeometry(0.045, 0.72, 0.02).translate(0, 0.5, 0.1), DOCK_HALO));
     return g;
   };
   const collar = () => {
     const g = new Group();
-    g.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.1, 10), CLAD), METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.12, 10, 1, true), DOCK_CYAN));
+    g.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.1, 10), CLAD), METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.04, 10, 1, true).translate(0, 0.07, 0), DOCK_CYAN),
+      new Mesh(new CylinderGeometry(0.118, 0.118, 0.07, 10, 1, true).translate(0, 0.07, 0), DOCK_HALO));
     return g;
   };
   const elbow = new Group();
   elbow.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.26, 10).rotateX(Math.PI / 2), CLAD), METAL),
-    new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.04, 0.1, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.132))), DOCK_CYAN));
+    new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.075, 0.1, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.132))), DOCK_CYAN),
+    new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.06, 0.12, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.135))), DOCK_HALO));
   // The flange: a square steel plate flat against the side it clamps, a cyan ring round the arm's end. Faces -x.
   const plate = new Group();
   const ring = new Mesh(new CylinderGeometry(0.2, 0.2, 0.03, 16).rotateZ(Math.PI / 2), DOCK_CYAN);
@@ -477,6 +483,20 @@ export function dockArm(y: number): Object3D {
   return arm;
 }
 
+/**
+ * The vérin tube's UVs at its true size (the user, 20/12: « la texture du vérin est mal posée, étirée »): its unit
+ * height is stretched to `length`, so v runs over length / circumference, one turn of the tile round it, square.
+ */
+function tubeUv(g: BufferGeometry, length: number): void {
+  if (g.userData.uvLength === length) return;
+  g.userData.uvLength = length;
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  const turn = 2 * Math.PI * 0.1;
+  for (let i = 0; i < pos.count; i++) uv.setY(i, (pos.getY(i) * length) / turn); // u: the cylinder's own, once round
+  uv.needsUpdate = true;
+}
+
 /** Lays a dock arm out along its +x to `length`, its far end `rise` higher; the elbow raised a little between. */
 export function bendDock(arm: Object3D, length: number, rise: number): void {
   const p = arm.userData.parts as { a: Object3D; b: Object3D; from: Object3D; to: Object3D; elbow: Object3D };
@@ -489,6 +509,7 @@ export function bendDock(arm: Object3D, length: number, rise: number): void {
     seg.position.copy(s);
     seg.quaternion.setFromUnitVectors(up, d.clone().normalize());
     seg.scale.set(1, Math.max(0.01, d.length()), 1);
+    tubeUv((seg.children[0] as Mesh).geometry, Math.max(0.01, d.length()));
   }
   p.elbow.position.copy(m);
   (arm.userData.parts as { plate: Object3D }).plate.position.copy(b);
