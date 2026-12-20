@@ -14,13 +14,18 @@ MODEL, BUDGET = "tourelle", 14000
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
 HALO = True
-GRADE = (1.1, 1.25, 1.0)
-SHELL = riveted("coque_tourelle", HULL_IMG, (1.25, 1.0, 0.82), 0.9)
+# the 2D's dark red-brown rust, smooth (the user 20/12: « les couleurs changent un peu en jeu par rapport au 2D »): the
+# hull was tinted bright orange and the bake graded up, so it read orange and grainy under the game's sun
+GRADE = (1.0, 1.05, 0.0)
+SHELL = riveted("coque_tourelle", HULL_IMG, (0.82, 0.5, 0.4), 0.9)
 COPPER = riveted("cuivre_tourelle", COPPER_IMG, (1.0, 0.92, 0.85), 2.0, metal=0.55, rough=0.45)
 YELLOW = plain("jaune_danger", (0.85, 0.62, 0.04), metal=0.2, rough=0.55)
 BLACK = plain("noir_danger", (0.04, 0.04, 0.04), metal=0.2, rough=0.6)
 RED = plain("lampe_rouge", (1.0, 0.04, 0.02), glow=1.0)
-OWN_GLOWS = {RED: ((1.0, 0.05, 0.03), 1.0)}
+# the shaft's slits in the player's colour (the user 20/12: « faire de ces bandes des couleurs joueurs plutôt que du
+# cyan »): exported as team_glow, which render/models.ts dyes per seat
+TEAM = plain("team", (0.1, 0.3, 1.0), glow=1.0)
+OWN_GLOWS = {RED: ((1.0, 0.05, 0.03), 1.0), TEAM: ((0.1, 0.3, 1.0), 1.0)}
 FRONT = Vector((0, -1, 0))
 SIDES = 12
 PH = -math.pi / 2 + math.pi / SIDES  # a flat side to the front
@@ -47,16 +52,38 @@ box((0.04, 0.22, 0.17), at(0.405, 0, 0.6), DARK, 0.01)
 box((0.02, 0.17, 0.12), at(0.425, 0, 0.6), CYAN, 0.003)
 for a in (math.radians(140), math.radians(-150), math.radians(60)):  # cyan slits round the lower body
     d = Vector((math.cos(a), math.sin(a), 0))
-    box((0.03, 0.24, 0.012), frame(d * 0.415 + Vector((0, 0, 0.47)), d), CYAN, 0.002)
+    box((0.03, 0.24, 0.012), frame(d * 0.415 + Vector((0, 0, 0.47)), d), TEAM, 0.002)
 
 # the steel collar and the hazard band
 cyl(0.425, 0.07, at(0, 0, 0.87), DARK, 32, 0.01)
-lathe([(0.4, 0.905), (0.405, 0.91), (0.405, 0.98), (0.4, 0.985)], BLACK, 40, 0.0, True)
-for k in range(28):  # yellow stripes on it, slanted, as wide as the black between them
-    a = 2 * math.pi * k / 28
-    d = Vector((math.cos(a), math.sin(a), 0))
-    m = frame(d * 0.407 + Vector((0, 0, 0.945)), d) @ Matrix.Rotation(0.7, 4, "Z")
-    box((0.045, 0.1, 0.006), m, YELLOW, 0.0)
+lathe([(0.4, 0.9), (0.405, 0.905), (0.405, 0.985), (0.4, 0.99)], BLACK, 48, 0.0, True)
+
+
+def stripes(r, z0, z1, n, mat, steps=4):
+    """Yellow stripes wrapped on the band (the user 20/12: « refaire mieux la bande d'alerte »): n parallelograms laid
+    on the cylinder itself, at 45 degrees, as wide as the black between them, each bent round in steps."""
+    import bmesh
+    bm = bmesh.new()
+    w = math.pi / n                      # half a period: yellow, then black
+    lean = (z1 - z0) / r                 # 45 degrees on the surface
+    for k in range(n):
+        a0 = 2 * math.pi * k / n
+        lo = [bm.verts.new((r * math.cos(a0 + w * i / steps), r * math.sin(a0 + w * i / steps), z0)) for i in range(steps + 1)]
+        hi = [bm.verts.new((r * math.cos(a0 + lean + w * i / steps), r * math.sin(a0 + lean + w * i / steps), z1)) for i in range(steps + 1)]
+        for i in range(steps):
+            bm.faces.new((lo[i], lo[i + 1], hi[i + 1], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new("stripes")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("stripes", me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    return finish(o, mat, 0.0, True)
+
+
+stripes(0.4075, 0.91, 0.98, 18, YELLOW)
 cyl(0.39, 0.05, at(0, 0, 1.01), DARK, 32, 0.008)
 
 # the upper shaft, narrower, rust plates
@@ -66,7 +93,7 @@ for k in range(SIDES):
     rod((0.35 * math.cos(a), 0.35 * math.sin(a), 1.04), (0.336 * math.cos(a), 0.336 * math.sin(a), 1.44), 0.008, DARK, 6)
 for a in (math.radians(30), math.radians(150), math.radians(90), math.radians(-30), math.radians(-150)):
     d = Vector((math.cos(a), math.sin(a), 0))
-    box((0.028, 0.3, 0.012), frame(d * 0.35 + Vector((0, 0, 1.24)), d), CYAN, 0.002)
+    box((0.028, 0.3, 0.012), frame(d * 0.35 + Vector((0, 0, 1.24)), d), TEAM, 0.002)
 # a skirt of grey plates hung round it, each a little splayed
 for k in range(SIDES):
     a = PH + 2 * math.pi * (k + 0.5) / SIDES
@@ -109,13 +136,23 @@ for x in (-0.07, 0.07):
 MOVING = {"zturret": GUN}
 
 # the socket for the Pod's arm: a box out of the shaft's front, its mouth framed, lit cyan deep inside
-box((0.38, 0.4, 0.42), at(0, -0.45, PORT_Z), SHELL, 0.03)                    # rust, as the tower
+for sz in (-1, 1):                                                            # rust walls, as the tower, round a hollow
+    box((0.38, 0.4, 0.06), at(0, -0.45, PORT_Z + sz * 0.18), SHELL, 0.02)
+for sx in (-1, 1):
+    box((0.06, 0.4, 0.3), at(sx * 0.16, -0.45, PORT_Z), SHELL, 0.02)
 for sx in (-1, 1):                                                            # the mouth's frame, four bars
     box((0.05, 0.05, 0.42), at(sx * 0.175, -0.665, PORT_Z), DARK, 0.01)
 for sz in (-1, 1):
     box((0.4, 0.05, 0.05), at(0, -0.665, PORT_Z + sz * 0.185), DARK, 0.01)
-box((0.3, 0.02, 0.32), at(0, -0.652, PORT_Z), BLACK, 0.003)                   # its dark throat
-box((0.16, 0.01, 0.18), at(0, -0.664, PORT_Z), CYAN, 0.002)                   # lit deep inside
+# no light inside: a hollow going dark towards its back (the user 20/12: « laisser un creux vers le sombre »), matte so
+# the sun does not grey it, its back short of the shaft (deeper, the tower's own band showed through it)
+for i, (y, rgb) in enumerate(((-0.62, (0.03, 0.026, 0.024)), (-0.54, (0.008, 0.007, 0.007)))):
+    lin = plain(f"creux_{i}", rgb, metal=0.0, rough=1.0)
+    for sz in (-1, 1):
+        box((0.26, 0.08, 0.02), at(0, y, PORT_Z + sz * 0.14), lin, 0.0)
+    for sx in (-1, 1):
+        box((0.02, 0.08, 0.3), at(sx * 0.12, y, PORT_Z), lin, 0.0)
+box((0.28, 0.05, 0.3), at(0, -0.49, PORT_Z), plain("creux_fond", (0.0, 0.0, 0.0), metal=0.0, rough=1.0), 0.0)  # its back
 for sx in (-1, 1):
     for z in (PORT_Z - 0.17, PORT_Z + 0.17):
         rivet(Vector((sx * 0.2, -0.665, z)), FRONT, 0.014)

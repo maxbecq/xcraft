@@ -657,6 +657,18 @@ function cutSolid(material: Material | Material[], plane: Plane): Material | Mat
   return Array.isArray(material) ? material.map(cut) : cut(material);
 }
 
+/** The Tourelle's gun turning about the tower's axis: the packed glb puts its node at its own bounds' centre, ahead of
+ * the axis (its barrels), so it is hung from a pivot on the axis (the user 20/12: « bien centrer l'arme »). */
+function towerPivot(gun: Object3D | undefined): Object3D | null {
+  if (!gun?.parent) return null;
+  const pivot = new Group();
+  pivot.name = 'zturret_axe';
+  pivot.position.set(0, gun.position.y, 0);
+  gun.parent.add(pivot);
+  pivot.attach(gun);
+  return pivot;
+}
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
@@ -4390,7 +4402,7 @@ export class EntityRenderer {
       }
       // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
       if (e.type === 'tourelle') {
-        const gun: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
+        const gun: Object3D | null = (v.model.userData.turret ??= towerPivot(v.model.getObjectByName('zturret')));
         if (gun) {
           gun.visible = !wanted;
           if (!wanted) this.aimTurret(v, gun, e, world, foe, dt);
