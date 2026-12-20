@@ -807,13 +807,17 @@ export function besideTile(this: World, b: Entity, toward: { x: number; y: numbe
   let best = this.grid.nearestOpen(b.tx + size, b.ty + size, this.grid.level(b.tx, b.ty)); // walled in: closest open tile
   let bestD = Infinity;
   let bestSide = Infinity;
+  let bestAlong = -Infinity;
   for (let y = b.ty - 1; y <= b.ty + size; y++) {
     for (let x = b.tx - 1; x <= b.tx + size; x++) {
       if (!this.grid.open(x, y) || (level >= 0 && this.grid.level(x, y) !== level)) continue;
       const [cx, cy] = [x * FP + FP / 2, y * FP + FP / 2];
       const d = dist(cx, cy, toward.x, toward.y);
       const side = lx * (cy - b.y) - ly * (cx - b.x);
-      if (d < bestD || (d === bestD && side < bestSide)) [best, bestD, bestSide] = [[x, y], d, side];
+      // Still even (two tiles of a row, half a tile either side of a point on the building's axis): the one further
+      // along the line. Each key holds with the map turned; only a point at the building's very middle is left to the scan.
+      const along = lx * (cx - b.x) + ly * (cy - b.y);
+      if (d < bestD || (d === bestD && (side < bestSide || (side === bestSide && along > bestAlong)))) [best, bestD, bestSide, bestAlong] = [[x, y], d, side, along];
     }
   }
   return best;
