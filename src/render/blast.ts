@@ -309,7 +309,7 @@ export class Blasts {
   }
 
   /** A destroyed building's heap burning this frame: its foot, size, heat (0-1) and camp. */
-  ruin(seed: number, at: Vector3, size: number, heat: number, camp: Camp, dt: number, early = false): void {
+  ruin(seed: number, at: Vector3, size: number, heat: number, camp: Camp, dt: number, early = false, glows = 3): void {
     let g = this.heaps.get(seed);
     if (!g) this.heaps.set(seed, (g = { age: 0, due: 0, seen: true }));
     g.seen = true;
@@ -326,7 +326,7 @@ export class Blasts {
       this.quad(spot(i, i ? 0.42 : 0.05), h * 0.62, h, seed + i * 0.137, 1 - k, 0, camp, k);
     }
     // a normal fire has the fire Élémentaire's own flames and glow on the ground among its tongues
-    if (camp === 0 && k > 0.02) for (let i = 0; i < 3; i++) this.aura(-2_000_000 - seed * 4 - i, spot(i + 11, 0.3).setY(at.y + size * 0.15), size * 0.9 * k, size * 0.13);
+    if (camp === 0 && k > 0.02) for (let i = 0; i < glows; i++) this.aura(-2_000_000 - seed * 4 - i, spot(i + 11, 0.3).setY(at.y + size * 0.15), size * 0.9 * k, size * 0.13);
     // its smoke: lit puffs climbing off it while it burns, none once it dies down, never a last one left alone (the user
     // 18/12: « pas de petit nuage gris final »)
     const smoke = heat > 0.3 ? Math.min(1, heat * 1.5) : 0;

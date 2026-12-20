@@ -2822,7 +2822,7 @@ export class EntityRenderer {
       // the stones at its foot come down with it
       w.heap.visible = !w.chunk || c.landed >= 0;
     }
-    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris', humains: (DEFS[v.type] as { faction?: string }).faction === 'humains' });
+    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, box: w.box, hp, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris', humains: (DEFS[v.type] as { faction?: string }).faction === 'humains' });
   }
 
   private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {
@@ -2915,7 +2915,7 @@ export class EntityRenderer {
     }
     heap.visible = false;
     v.root.add(heap);
-    return { model: v.model, age: 0, saved, mats, chunk, heap, fire: cell.clone().setY(yAt - h * 0.05), foot: new Vector3(cell.x + out.x * R * 0.5, ground, cell.z + out.z * R * 0.5) };
+    return { model: v.model, age: 0, saved, mats, chunk, heap, box: box.clone(), fire: cell.clone().setY(yAt - h * 0.05), foot: new Vector3(cell.x + out.x * R * 0.5, ground, cell.z + out.z * R * 0.5) };
   }
 
   /** Whole again (repaired, changed, destroyed or gone): its own materials back, its broken piece and stones taken off. */
@@ -3615,7 +3615,7 @@ export class EntityRenderer {
     // a Humains building's fire lower and out sooner (the user 20/12, point 392: « diminuer l'intensité des flammes après
     // la destruction des bâtiments humains, et leur durée »)
     const humains = (DEFS[r.v.type] as { faction?: string }).faction === 'humains';
-    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat: humains ? HUMAN_RUIN_FIRE * (1 - MathUtils.smoothstep(r.age, 1.4, 3)) : heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early, fling: !!RUIN_TUNE[r.v.type]?.fling });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, h: r.h, heat: humains ? HUMAN_RUIN_FIRE * (1 - MathUtils.smoothstep(r.age, 0.9, 2)) : heat, fall: r.age === dt ? 1 : 0, camp: r.camp, seed: r.id, chain: (DEFS[r.v.type] as { faction?: string }).faction !== 'z', blaze: RUIN_TUNE[r.v.type]?.tree ? 2.4 : 1, boom: RUIN_TUNE[r.v.type]?.boom ?? 1, early: !!RUIN_TUNE[r.v.type]?.early, fling: !!RUIN_TUNE[r.v.type]?.fling });
     if (r.age < RUIN_S) return true;
     for (const p of r.pieces) p.obj.removeFromParent();
     for (const { mesh } of r.rubble) {

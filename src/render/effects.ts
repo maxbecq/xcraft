@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { type Box3, BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { vineGeometry, vineGrow } from './vine';
@@ -60,6 +60,8 @@ const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.se
 export const FX_STYLE = PARAMS.get('fx') || 'c';
 /** Who holds a unit where it stands, by its id, as the effects saw it cast (render only): a Napalm burns, an Impulsion
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
+/** Below which share of its life a damaged Humains building also burns on its roof (point 392). */
+const WRECK_ROOF = 0.12;
 /** Made-up ids, far below any entity's, for the napalm's fires on the ground (FireAuras keys its fires by id). */
 const NAPALM_FIRE_ID = -1_000_000;
 const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
@@ -117,7 +119,7 @@ export const UNDERGROUND = new Map<number, number>();
 export const RUINS: { at: Vector3; size: number; h: number; heat: number; fall: number; camp: Camp; seed: number; chain: boolean; blaze?: number; boom?: number; early?: boolean; fling?: boolean }[] = [];
 /** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
  * corner, their size, and their fire's colours. */
-export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean; humains: boolean }[] = [];
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; box: Box3; hp: number; isdaris: boolean; humains: boolean }[] = [];
 /** Élémentaires catching fire (render/units.ts engulfStep), by id: their feet, the height and width the flames cover,
  * and how strong they burn (0-1). */
 export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
@@ -2519,9 +2521,17 @@ export class Effects {
         // a Humains building burning with its ruin's fire, smaller (the user 20/12, point 392: « réutiliser cet effet de
         // flamme très réussie en remplacement des effets de flamme apparaissant sur les bâtiments endommagés »); seeds of
         // its own, far from its ruin's and from the napalm's fire ids
-        // (at the foot of its broken corner only: where it broke is inside it, its building not cut, PLAIN_WRECKS, and
-        // each fire draws its three glows of its own, FireAuras)
-        this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * 0.45, 1, 0, dt, true);
+        // spread over it (the user 20/12: « le feu sur bâtiment endommagé peut être réparti, avoir également une flamme
+        // sur le toit dans le stade avancé de destruction »): the main one at the foot of its broken corner (where it
+        // broke is inside it, its building not cut, PLAIN_WRECKS), with two of its glows; then the drawn flames of those
+        // glows alone (FireAuras, three draws each: the ruin's tongues alone look like cones this small) at two spots of
+        // its front walls, and on its roof once nearly gone
+        const b = w.box, y = b.min.y, hgt = b.max.y - b.min.y;
+        this.blasts.ruin(-10_000_000 - w.seed, w.foot, w.size * 0.45, 1, 0, dt, true, 2);
+        const flame = (i: number, p: Vector3, k: number) => this.fireAuras.step(-3_000_000 - 4 * w.seed - i, p, p.y, 0, w.size * 0.45 * k, w.size * 0.07 * k, this.density);
+        flame(0, new Vector3(MathUtils.lerp(b.min.x, b.max.x, 0.3), y, b.max.z), 1);
+        flame(1, new Vector3(b.max.x, y, MathUtils.lerp(b.min.z, b.max.z, 0.55)), 0.85);
+        if (w.hp < WRECK_ROOF) flame(2, new Vector3((b.min.x + b.max.x) / 2, y + hgt * 0.72, (b.min.z + b.max.z) / 2), 1.2);
       } else {
         const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
         this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);

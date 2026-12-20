@@ -19,7 +19,7 @@
  *        attaque       contre une cible factice (un Serf adverse increvable, qui ne riposte pas)
  *        racines       un Yggdrasill planté se déracine, puis reprend racine (pouvoirs déraciner, enraciner)
  *        mort          le sujet meurt
- *        degats        le sujet tombe à 15 % de sa vie (un bâtiment endommagé, qui brûle)
+ *        degats        le sujet tombe à 15 % de sa vie (un bâtiment endommagé, qui brûle), puis à 6 % à mi-plan
  *        construction  un chantier qui monte jusqu'au bâtiment fini (bâtiments)
  *        nuit / lune   sur la Lune, vue rapprochée
  *        ralenti       l'attaque de près, à ×0,5
@@ -259,7 +259,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research, kits, PLONG
       if (pick) X.input.hooks.ordered?.(f.x / FP, f.y / FP, f, false, true);
     },
     kill: () => ours.forEach((e) => w.entities.has(e.id) && (e.hp = 0)),
-    hurt: () => ours.forEach((e) => w.entities.has(e.id) && (e.hp = Math.round(e.maxHp * 0.15))),
+    hurt: (k = 0.15) => ours.forEach((e) => w.entities.has(e.id) && (e.hp = Math.round(e.maxHp * k))),
     /** Le pouvoir `name` des sujets, à (dx, dy) tuiles du centre : déraciner, enraciner (les Yggdrasill). */
     ability(name, dx = 0, dy = 0) {
       const [cx, cy] = window.__film.center;
@@ -315,7 +315,7 @@ const PLAN = {
   // Un Yggdrasill planté qui se déracine, puis reprend racine où il est.
   racines: { view: (h) => near(h) * 1.3, at: (k, F, first) => (k > 0.15 && first('a') && F.ability('deraciner'), k > 0.55 && first('b') && F.ability('enraciner')) },
   mort: { view: (h) => near(h) * 1.2, key: 0.3, at: (k, F, first) => k > 0.15 && first('a') && F.kill() },
-  degats: { view: (h) => near(h) * 1.2, key: 0.6, at: (k, F, first) => k > 0.1 && first('a') && F.hurt() },
+  degats: { view: (h) => near(h) * 1.2, key: 0.6, at: (k, F, first) => (k > 0.1 && first('a') && F.hurt(), k > 0.5 && first('b') && F.hurt(0.06)) },
   construction: { view: (h) => near(h) * 1.3, building: true, at: (k, F) => F.build(Math.min(1, k / 0.8)) },
   nuit: { view: (h) => near(h) * 1.3, at: (k, F) => (F.orbit = -0.3 + 0.6 * k) },
   ralenti: { view: (h) => +(opts.ralenti ?? near(h)), unit: true, slow: 0.5, at: (k, F, first) => first('a') && F.foe() },
