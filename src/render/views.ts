@@ -16,9 +16,13 @@ import type { Cocoon } from './cocoon';
 import type { Uplink } from './uplink';
 import type { ZShell } from './zshell';
 
-/** One of a Kit Réparateur's arms (render/units.ts kitStep): its node turning about its base, the axis and the angles
- * (radians) it welds at in turn, when it starts after the others, its torch's tip if it has one. */
-export type KitArm = { node: Object3D; axis: 'x' | 'y'; stations: number[]; start: number; tip?: Object3D; angle: number; welding: boolean };
+/** One of a Kit Réparateur's arms (render/units.ts kitStep): its node swinging about its base (`axis`) to the spots it
+ * works at in turn (`stations`, radians) and lifting about z (`up` the sign that raises it), down on each spot to the angle
+ * its tip touches the hull (`touch`), held there `holds` s; when it starts after the others; its tip, welding if a torch. */
+export type KitArm = {
+  node: Object3D; axis: 'x' | 'y'; up: number; stations: number[]; touch: number[]; holds: number[]; start: number;
+  tip: Object3D; torch: boolean; angle: number; lift: number; welding: boolean;
+};
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
