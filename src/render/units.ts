@@ -1,6 +1,6 @@
 import { YAW as CAMERA_YAW } from '../camera';
 import { GaiaGrass } from './grass';
-import { clawArm, poseClaw, spinHorns } from './zfx';
+import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
@@ -683,7 +683,10 @@ function waits(this: Object3D, force?: boolean): void {
 
 /** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from
  * that one side, so they are not turned to the map's centre. */
-const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'podsup']);
+const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme']);
+
+/** The Z buildings that evolve through the Z egg (zmorph.ts), and into what. */
+const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup' };
 
 /** Isis's Résurrection: how far from her a new unit counts as raised (tiles, past her largest radius), how long it takes to stand. */
 const RAISE_REACH = 14;
@@ -1766,15 +1769,20 @@ export class EntityRenderer {
     }
   }
 
-  /** Trial (zmorph.ts): the Intelligence centrale becoming Intelligence suprême over the sim's whole morph, as treeMorph. */
+  /**
+   * Trial (zmorph.ts): a Z building evolving through the Z egg over the sim's whole morph, as treeMorph: the Intelligence
+   * centrale into the Intelligence suprême, the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod
+   * et la version supérieure reprendra celle de l'intelligence, en plus petit évidemment »: the egg is sized on the two).
+   */
   private zMorph(v: View, e: Entity, dt: number): void {
-    const raw = e.queue[0] === 'supreme' ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.supreme as BuildingDef).buildTime))) : 0;
+    const to = ZMORPH[e.type];
+    const raw = e.queue[0] === to ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS[to] as BuildingDef).buildTime))) : 0;
     let a = v.zm;
     if (!a) {
       if (!z09() || raw <= 0) return;
-      const body = model('supreme', teamMaterials[e.owner] ?? neutral, e.id);
-      body.scale.multiplyScalar(LOOK_SCALE.supreme ?? 1);
-      body.position.y -= SEATED.supreme?.sink ?? 0; // as create seats it
+      const body = model(to, teamMaterials[e.owner] ?? neutral, e.id);
+      body.scale.multiplyScalar(LOOK_SCALE[to] ?? 1);
+      body.position.y -= SEATED[to]?.sink ?? 0; // as create seats it
       const pivot = new Group();
       pivot.add(body);
       v.root.add(pivot);
@@ -1791,6 +1799,7 @@ export class EntityRenderer {
       return;
     }
     zmorphStep(a.z, a.p, dt, v.root);
+    if (to === 'podsup') spinFins(a.z.pivot, dt);
   }
 
   /** The tree a Yggdrasill evolves into, made beside its own as the morph starts (treeMorph). */
@@ -4668,9 +4677,7 @@ export class EntityRenderer {
       if (dock) {
         const addons = hosted.get(e.id) ?? [];
         const ready = e.buildLeft <= 0;
-        // The Pod supérieur's painted model has its own four feet and portholes: the open ports stood on them as
-        // square blocks. Its arms still come out for an add-on.
-        dock.ports.visible = ready && !addons.length && e.type !== 'podsup';
+        dock.ports.visible = ready && !addons.length;
         dock.glow.opacity = 0.45 + 0.4 * Math.sin(now / 300);
         // A Plate-forme turned once, its ramp (its model's +z) away from its Pod, square to the side it stands on (render
         // only: the simulation has no ramp, its units come out round its square footprint).
@@ -4750,6 +4757,7 @@ export class EntityRenderer {
       }
       // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
       if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
+      if (e.type === 'podsup' && e.buildLeft === 0) spinFins(v.model, dt);
       if (e.type === 'portail' && e.buildLeft === 0) this.uplinkStep(v, e, world, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);
@@ -4822,7 +4830,7 @@ export class EntityRenderer {
         this.wreckStep(v, e, dt);
         if (v.bloom) this.bloom(v, dt);
         else if ((e.type === 'branche' || e.type === 'protecteur') && e.buildLeft === 0) this.treeMorph(v, e, dt);
-        else if (e.type === 'intelligence' && e.buildLeft === 0 && (v.zm || z09())) this.zMorph(v, e, dt);
+        else if (ZMORPH[e.type] && e.buildLeft === 0 && (v.zm || z09())) this.zMorph(v, e, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (v.extParts === undefined) v.extParts = extensionParts(v.model);
         if (v.extParts) this.extensionSpin(v, e, dt, now / 1000);
@@ -6812,7 +6820,8 @@ export class EntityRenderer {
     let dock: View['dock'];
     if (e.type === 'pod' || e.type === 'podsup') {
       const box = new Box3().setFromObject(body).getSize(new Vector3());
-      dock = podDock(Math.min(box.x, box.z) * 0.42, box.y);
+      // The Pod supérieur's sockets sit on its plinth, just out from its turning fins (tools/blender/z_podsup.py)
+      dock = e.type === 'podsup' ? podDock(0.7, box.y, 0.38) : podDock(Math.min(box.x, box.z) * 0.42, box.y);
       root.add(dock.ports, dock.arm);
     }
     const rotors: Object3D[] = [];

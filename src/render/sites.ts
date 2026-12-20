@@ -403,8 +403,7 @@ function paint(g: BufferGeometry, c: Color): BufferGeometry {
 /** A Z Pod's docking gear (see View.dock): four flush sockets, one a side at the model's edge (`reach`), each a worn
  * copper rim round a dark iris with four rivets and a cyan ring that breathes while the port is free, and a gantry
  * along +x from the Pod's centre. As cheap as the boxes they replace: 2 draws, 328 triangles (dock.test.ts). */
-export function podDock(reach: number, height: number): NonNullable<View['dock']> {
-  const y = Math.min(height * 0.4, 0.55);
+export function podDock(reach: number, height: number, y = Math.min(height * 0.4, 0.55)): NonNullable<View['dock']> {
   const glow = owned(new MeshBasicMaterial({ color: 0x5ff3ff, transparent: true, depthWrite: false, side: DoubleSide }));
   // One socket facing +x at (reach, y, 0), in its own parts; turned to each side, then merged per material.
   const face = (g: BufferGeometry, x: number) => g.rotateY(Math.PI / 2).translate(x, y, 0);

@@ -64,8 +64,9 @@ SOURCES = {
 # Z buildings repainted from their painted picture (the picture cast back onto the model from the game's camera, at
 # 2048 px; the shipped texture is that image at 1024): the image itself.
 Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
-SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'intelligence-s9.png', 'plateforme': Z + 'plateforme-v6.png',
-                'podsup': Z + 'podsup-v5.png'})
+SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'intelligence-s9.png', 'plateforme': Z + 'plateforme-v6.png'})
+# the Pod supérieur built in Blender on the Pod (20/12, tools/blender/z_podsup.py game=): its bake, before compression
+SOURCES['podsup'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/podsup-2012/blender/jeu/podsup-meshy.glb'
 # the Assimilateur built in Blender (08/12, tools/blender/z_assimilateur.py game=): its 2048 px bake, before compression
 SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
 # the Centre de recherche built in Blender (09/12, tools/blender/z_centrerecherche.py game=): the same

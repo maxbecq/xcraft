@@ -436,10 +436,13 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // node vacarmeHorns (zfx.ts spinHorns); the Tourelle after its tower board, its twin gun the node zturret (units.ts
   // aimTurret), the socket the Pod's arm plugs into on its front (TOWER_PORT)
   'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle',
+  // the Pod supérieur on the Pod's own plinth and dome (tools/blender/z_podsup.py, 20/12), its slanted fins the node zfins
+  // (zfx.ts spinFins), the crown of track N2 in place of the crane arm
+  'podsup',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
   'octopode', 'mastodonte', 'supreme',
   // and with Rodin (fal) or Tripo: the last Blender sketches
-  'intelligence', 'assimilateur', 'plateforme', 'podsup', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'minechimique', 'grandealchimisterie', 'casernevolante', 'scarabee', 'cuve', 'minealchimique',
+  'intelligence', 'assimilateur', 'plateforme', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'coleoptere', 'minechimique', 'grandealchimisterie', 'casernevolante', 'scarabee', 'cuve', 'minealchimique',
   // the Dirigeable, a zeppelin built in Blender (tools/meshy/dirigeable.py): it wore the Bourdon's model, larger, and was taken for it
   'dirigeable',
   // Human civic buildings, Rodin Low Poly from their OpenAI boards: the Grenier à silo (it wore the Grenier's model,

@@ -302,6 +302,15 @@ export function spinHorns(model: Object3D, dt: number): void {
 }
 
 /**
+ * The Pod supérieur's cooling fins turning slowly round it, without end (the user 20/12: « ailettes de refroidissement en
+ * biais, en lente rotation constante »): its model's node zfins (tools/blender/z_podsup.py), its origin on the axis.
+ */
+export function spinFins(model: Object3D, dt: number): void {
+  const fins = model.getObjectByName('zfins');
+  if (fins) fins.rotation.y += dt * 0.35;
+}
+
+/**
  * Fronts of pressure off a Balise de vacarme (the user 07/12: « une animation d'air montre l'intensité du son émis »):
  * a band of troubled air rising off the ground, pale and see-through, running out from the beacon to its reach, as tall
  * as the cry is loud, thinning as it goes. Air, no light.
