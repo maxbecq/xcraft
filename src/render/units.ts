@@ -138,8 +138,11 @@ const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
 /** Height of the Z Plate-forme's deck, where the socles are built. */
 const PLATFORM_DECK = 0.37;
-/** Half the Plate-forme's deck, side to side (its model, without the ramp): where a Pod's arm clamps on. */
+/** Half the Plate-forme's deck, side to side (its model, without the ramp): the arm keeps off its corners. */
 const PLATFORM_HALF = 1.22;
+/** From its middle to its deck's back (its model's -z; its ramp runs out along +z): turned away from its Pod (Pod
+ * amarré, the user 20/12: « rampe opposée »), the side a Pod's arm clamps on. */
+const PLATFORM_BACK = 1.39;
 /** The longest a Pod's arm gets: add-ons are built flush against the Pod (World.addonSpot), the arm never reaches out. */
 const DOCK_MAX = 1.2;
 /**
@@ -4385,6 +4388,15 @@ export class EntityRenderer {
         // square blocks. Its arms still come out for an add-on.
         dock.ports.visible = ready && !addons.length && e.type !== 'podsup';
         dock.glow.opacity = 0.45 + 0.4 * Math.sin(now / 300);
+        // A Plate-forme turned once, its ramp (its model's +z) away from its Pod, square to the side it stands on (render
+        // only: the simulation has no ramp, its units come out round its square footprint).
+        for (const addon of addons) {
+          const av = addon.type === 'plateforme' ? this.views.get(addon.id) : undefined;
+          if (!av || av.model.userData.turn !== undefined) continue;
+          const dx = addon.x - e.x, dz = addon.y - e.y;
+          const turn = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) * (Math.PI / 2) : dz > 0 ? 0 : Math.PI;
+          av.model.rotation.y = av.heading = av.target = av.model.userData.turn = turn;
+        }
         // One arm per add-on, made the first time a Pod has that many (its own meshes, the dock's materials).
         while (dock.arms.length < addons.length) {
           const arm = dockArm(dock.y);
@@ -4408,8 +4420,8 @@ export class EntityRenderer {
             end = size ? Math.min(size.x, size.z) * 0.4 : (addon.def as BuildingDef).size / 2 - 0.6;
             rise = size ? size.y * 0.5 - dock.y : 0;
           } else {
-            const half = addon.type === 'plateforme' ? PLATFORM_HALF : (addon.def as BuildingDef).size / 2 - 0.3;
-            const keep = half - 0.45; // off the deck's corners
+            const half = addon.type === 'plateforme' ? PLATFORM_BACK : (addon.def as BuildingDef).size / 2 - 0.3;
+            const keep = (addon.type === 'plateforme' ? PLATFORM_HALF : half) - 0.45; // off the deck's corners
             const clamp = (v: number) => Math.max(-keep, Math.min(keep, v));
             if (Math.abs(ax) >= Math.abs(az)) [tx, tz] = [ax - Math.sign(ax) * half, az + clamp(-az)];
             else [tx, tz] = [ax + clamp(-ax), az - Math.sign(az) * half];

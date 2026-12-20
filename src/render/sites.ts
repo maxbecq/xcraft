@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
+  MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
@@ -411,25 +411,34 @@ export function podDock(reach: number, height: number): NonNullable<View['dock']
 }
 
 /**
- * A short articulated arm out to an add-on (its chosen sketch): two round riveted segments bent up at an elbow,
+ * A short articulated arm out to an add-on (its vérin design, 20/12): two octagonal riveted segments bent at a copper hub,
  * a cyan-lit collar at the Pod, at the elbow and at the add-on, and a flange plate where it clamps onto a flat side
  * (the Plate-forme's deck). Laid out along +x by bendDock to the gap's length; one per add-on.
  */
 export function dockArm(y: number): Object3D {
   const arm = new Group();
+  // The vérin arm (the user, 20/12): octagonal dark steel tubes with a riveted copper band near each end and a cyan
+  // strip along the top, copper collars round cyan cores, a copper hub on the hinge with cyan discs on its faces.
+  const rivets = (h: number, r: number, n: number) =>
+    Array.from({ length: n }, (_, k) => {
+      const t = (k / n) * Math.PI * 2 + Math.PI / n;
+      return paint(new ConeGeometry(0.014, 0.014, 3, 1, true).rotateZ(-Math.PI / 2).rotateY(-t).translate(r * Math.cos(t), h, -r * Math.sin(t)), DARK);
+    });
   const segment = () => {
     const g = new Group();
-    // A tube, a band round it and a piston along its top, one mesh.
-    g.add(new Mesh(mergeGeometries([paint(new CylinderGeometry(0.1, 0.12, 1, 10).translate(0, 0.5, 0), DARK), paint(new CylinderGeometry(0.125, 0.125, 0.06, 10).translate(0, 0.5, 0), COPPER), paint(new CylinderGeometry(0.035, 0.035, 0.8, 6).translate(0.1, 0.5, 0), DARK)]), DOCK_METAL));
+    g.add(new Mesh(mergeGeometries([paint(new CylinderGeometry(0.1, 0.1, 1, 8, 1, true).translate(0, 0.5, 0), DARK),
+      ...[0.15, 0.85].flatMap((h) => [paint(new CylinderGeometry(0.118, 0.118, 0.07, 8, 1, true).translate(0, h, 0), COPPER), ...rivets(h, 0.12, 4)])]), DOCK_METAL),
+      new Mesh(new BoxGeometry(0.03, 0.7, 0.03).translate(0, 0.5, 0.1), DOCK_CYAN));
     return g;
   };
   const collar = () => {
     const g = new Group();
-    g.add(new Mesh(paint(new CylinderGeometry(0.17, 0.17, 0.12, 12), COPPER), DOCK_METAL), new Mesh(new CylinderGeometry(0.11, 0.11, 0.14, 12), DOCK_CYAN));
+    g.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.1, 10), COPPER), DOCK_METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.12, 10, 1, true), DOCK_CYAN));
     return g;
   };
   const elbow = new Group();
-  elbow.add(new Mesh(paint(new SphereGeometry(0.16, 12, 8), DARK), DOCK_METAL), new Mesh(new CylinderGeometry(0.1, 0.1, 0.36, 10).rotateX(Math.PI / 2), DOCK_CYAN));
+  elbow.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.26, 10).rotateX(Math.PI / 2), COPPER), DOCK_METAL),
+    new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.04, 0.1, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.132))), DOCK_CYAN));
   // The flange: a square steel plate flat against the side it clamps, a cyan ring round the arm's end. Faces -x.
   const plate = new Group();
   const ring = new Mesh(new CylinderGeometry(0.2, 0.2, 0.03, 16).rotateZ(Math.PI / 2), DOCK_CYAN);

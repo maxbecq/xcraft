@@ -669,7 +669,10 @@ export class PowerNet {
       const nearest = (e: Entity, among: Entity[]) => among.reduce((a, b) => (far(e, b) < far(e, a) ? b : a));
       for (let i = 1; i < linked.length; i++) {
         const touching = linked.slice(0, i).filter((b) => far(linked[i], b) <= radius(linked[i]) + radius(b));
-        if (touching.length) this.link(linked[i], nearest(linked[i], touching));
+        // No wire between a Pod and its own add-on: its gantry holds it, and flush against each other only the wire's
+        // two plugs showed, stuck out askew (the user, 20/12: « sans câble »).
+        const others = touching.filter((b) => linked[i].host !== b.id && b.host !== linked[i].id);
+        if (others.length) this.link(linked[i], nearest(linked[i], others));
       }
       for (const e of fed) {
         if (e.host) continue; // a Pod's add-on hangs on its Pod's gantry, not on a wire of its own
