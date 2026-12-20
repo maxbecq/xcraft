@@ -143,8 +143,10 @@ const PLATFORM_HALF = 1.22;
 /** From its middle to its deck's back (its model's -z; its ramp runs out along +z): turned away from its Pod (Pod
  * amarré, the user 20/12: « rampe opposée »), the side a Pod's arm clamps on. */
 const PLATFORM_BACK = 1.39;
-/** The longest a Pod's arm gets: add-ons are built flush against the Pod (World.addonSpot), the arm never reaches out. */
-const DOCK_MAX = 1.2;
+/** The longest a Pod's arm gets: add-ons are built flush against the Pod (World.addonSpot), but a corner one stands
+ * off on the diagonal, and its arm must still reach it (the user 20/12: « sur les tourelles d'angle, le vérin doit être
+ * adapté pour atteindre la tourelle »). */
+const DOCK_MAX = 2.6;
 /**
  * The Laser lourd's rings (zring_<k>, breech to muzzle): over the last quarter before each shot the charge runs up them;
  * they flare as it fires, cool down, and glow softly between fights. `fired`: the cooldown left, 1 just fired.
