@@ -45,6 +45,9 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     orphan.queue.push('manteau');
     expect(w.unplugged(orphan)).toBe(true);
     expect(card(w, [totem]).find((b) => b.type === 'manteau')?.reason).toBe(PAUSED_LINE);
+    // A paused level 1: its level 2 not shown waiting for an end that never comes (Fable).
+    orphan.queue.push('assembleuratk1');
+    expect(card(w, [totem]).some((b) => b.type === 'assembleuratk2')).toBe(false);
   });
 
   it('a level being researched: the next one greyed, the level below required (the user 20/12)', () => {

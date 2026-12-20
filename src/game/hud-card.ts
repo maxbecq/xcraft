@@ -450,7 +450,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
       continue;
     }
     // The level below being researched (the user 20/12, as in SC2): this one shown greyed, and why.
-    if (!d.host && d.level === h.world.level(h.player, d.line) + 2 && [...h.world.entities.values()].some((o) => o.owner === h.player && o.queue.some((q) => (DEFS[q] as UpgradeDef).line === d.line && (DEFS[q] as UpgradeDef).level === d.level - 1))) {
+    if (!d.host && d.level === h.world.level(h.player, d.line) + 2 && !h.world.pausedLine(h.player, d.line) && [...h.world.entities.values()].some((o) => o.owner === h.player && o.queue.some((q) => (DEFS[q] as UpgradeDef).line === d.line && (DEFS[q] as UpgradeDef).level === d.level - 1))) {
       nextRow();
       list.push({ label: d.name, type: t, key: d.hotkey, cost: d.cost, reason: NEED_PREVIOUS, action: () => cmd({ kind: 'train', ids: same.map((x) => x.id), type: t }) });
       continue;
