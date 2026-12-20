@@ -3013,7 +3013,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
   }
   const d = DEFS[type];
   if (d && 'faction' in d && d.faction === 'dieux' && d.kind === 'unit' && d.unique) {
-    godAura(g, t);
+    godAura(g, t, type);
     godPick(g, silhouette(t));
   }
   return g;
@@ -3024,7 +3024,12 @@ function makeModel(type: string, team: Material, seed = 0): Group {
  * camera, so the four gods read as gods among their troops (the user's rule for the Dieux).
  */
 const godTop = new WeakMap<Object3D, number>();
-let auraTexture: CanvasTexture | undefined;
+const auraTextures = new Map<string, CanvasTexture>();
+/** A god's aura in the colour of its spells (Hadès: a deep violet, 5a2a9a, its heart blue-violet), the gold of the others otherwise. */
+const AURA_STOPS: Record<string, [string, string, string]> = {
+  gold: ['rgba(255,240,200,0.9)', 'rgba(255,214,130,0.45)', 'rgba(120,240,220,'],
+  hades: ['rgba(150,120,235,0.9)', 'rgba(90,42,154,0.5)', 'rgba(60,30,130,'],
+};
 const godBody = new WeakMap<Object3D, Box3>();
 let pickMaterial: MeshBasicMaterial | undefined;
 
@@ -3089,23 +3094,27 @@ export function godPick(g: Object3D, body: Box3): void {
   g.add(column);
 }
 
-function godAura(g: Object3D, template: Object3D): void {
+function godAura(g: Object3D, template: Object3D, type: string): void {
   let top = godTop.get(template);
   if (top === undefined) {
     const box = new Box3().setFromObject(template);
     godTop.set(template, (top = box.max.y));
   }
+  const tint = type in AURA_STOPS ? type : 'gold';
+  let auraTexture = auraTextures.get(tint);
   if (!auraTexture) {
+    const [inner, mid, rim] = AURA_STOPS[tint];
     const [c, x] = canvas2d(128);
     const grad = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(255,240,200,0.9)');
-    grad.addColorStop(0.35, 'rgba(255,214,130,0.45)');
-    grad.addColorStop(0.7, 'rgba(120,240,220,0.15)');
-    grad.addColorStop(1, 'rgba(120,240,220,0)');
+    grad.addColorStop(0, inner);
+    grad.addColorStop(0.35, mid);
+    grad.addColorStop(0.7, `${rim}0.15)`);
+    grad.addColorStop(1, `${rim}0)`);
     x.fillStyle = grad;
     x.fillRect(0, 0, 128, 128);
     auraTexture = new CanvasTexture(c);
     auraTexture.colorSpace = SRGBColorSpace;
+    auraTextures.set(tint, auraTexture);
   }
   const glow = (size: number, y: number, opacity: number) => {
     const m = new SpriteMaterial({ map: auraTexture, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending });
