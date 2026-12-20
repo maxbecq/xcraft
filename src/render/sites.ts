@@ -456,12 +456,12 @@ export function dockArm(y: number): Object3D {
   };
   const collar = () => {
     const g = new Group();
-    g.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.1, 10), CLAD), METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.04, 10, 1, true).translate(0, 0.07, 0), DOCK_CYAN),
+    g.add(new Mesh(paint(cylUv(new CylinderGeometry(0.15, 0.15, 0.1, 10)), CLAD), METAL), new Mesh(new CylinderGeometry(0.105, 0.105, 0.04, 10, 1, true).translate(0, 0.07, 0), DOCK_CYAN),
       new Mesh(new CylinderGeometry(0.118, 0.118, 0.07, 10, 1, true).translate(0, 0.07, 0), DOCK_HALO));
     return g;
   };
   const elbow = new Group();
-  elbow.add(new Mesh(paint(new CylinderGeometry(0.15, 0.15, 0.26, 10).rotateX(Math.PI / 2), CLAD), METAL),
+  elbow.add(new Mesh(paint(cylUv(new CylinderGeometry(0.15, 0.15, 0.26, 10)).rotateX(Math.PI / 2), CLAD), METAL),
     new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.075, 0.1, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.132))), DOCK_CYAN),
     new Mesh(mergeGeometries([-1, 1].map((d) => new RingGeometry(0.06, 0.12, 10).rotateY(d > 0 ? 0 : Math.PI).translate(0, 0, d * 0.135))), DOCK_HALO));
   // The flange: a square steel plate flat against the side it clamps, a cyan ring round the arm's end. Faces -x.
@@ -481,6 +481,20 @@ export function dockArm(y: number): Object3D {
   arm.visible = false;
   arm.traverse((m) => (m.userData.noPick = true));
   return arm;
+}
+
+/** A short cylinder of the arm (collar, elbow) textured at its true size, as the tubes (tubeUv): one tile per turn of
+ * the tube's radius, so its side and its caps take the vérin's plates square, not squeezed into their thin height. */
+function cylUv(g: CylinderGeometry): CylinderGeometry {
+  const { radiusTop: r, height: h, radialSegments, heightSegments } = g.parameters;
+  const tile = 2 * Math.PI * 0.1;
+  const uv = g.attributes.uv;
+  const side = (radialSegments + 1) * (heightSegments + 1);
+  for (let i = 0; i < uv.count; i++) {
+    const [su, sv] = i < side ? [(2 * Math.PI * r) / tile, h / tile] : [(2 * r) / tile, (2 * r) / tile];
+    uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  }
+  return g;
 }
 
 /**
