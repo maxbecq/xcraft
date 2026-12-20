@@ -36,7 +36,9 @@
   height: 6px; background: none; border: 0 solid transparent; border-radius: 0;
   border-image: url('/hud/humains/barre-fond.png') 0 6 fill / 0 3px stretch;
 }
-:root body.humains.humains .hud-panel :is(.hp:not(.shield, .mana), .bar) > div { background: none; box-shadow: none; border: 0 solid transparent; }
+/* Longhands, not `border:`: that shorthand resets border-image too, and this rule outranks the .bar one below (its
+   :not() counts), so the production bar's fill was never drawn (point 389). */
+:root body.humains.humains .hud-panel :is(.hp:not(.shield, .mana), .bar) > div { background: none; box-shadow: none; border-width: 0; border-style: solid; border-color: transparent; }
 :root body.humains.humains .hud-panel .hp:not(.shield, .mana) > div { border-image: url('/hud/humains/barre-vie.png') 0 6 fill / 0 3px stretch; }
 :root body.humains.humains .hud-panel .bar > div { border-image: url('/hud/humains/barre-prod.png') 0 6 fill / 0 3px stretch; }
 
