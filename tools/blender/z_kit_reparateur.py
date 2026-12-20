@@ -2,7 +2,7 @@
 « Cette version, en retirant le bras sur le canon, pour le kit de réparation. »:
 xcraft-revues/z/concepts-1912/kit-reparateur-4bras-1.png): the 2D's welding arms less the pincer at the cannon's root,
 three jointed arms of dark gunmetal with cyan strips and rusty round joints ringed cyan:
-- a small arm on the top's left edge, out over the flank onto a rusty pad (on the side, the back left to the weapon);
+- a small arm on the top's left edge, out over the flank, its gripper down on the shoulder (on the side, the back left to the weapon);
 - a long arm from the top's right rear edge, over and down the flank to a welding torch;
 - a short arm out of the flank's middle, down to a second torch.
 The torches' blue sparks are a node of their own (kit_etincelles) for the game to flicker.
@@ -77,7 +77,7 @@ PROXY = [box((0.62, 0.95, 0.34), at(0, 0, -0.17), plain("proxy_gris", (0.32, 0.3
 for o in PROXY:
     o.name = "proxy_socle"
 
-# ---------------------------------------------------------------- arm 1: on the left edge, out over the flank onto a pad
+# ---------------------------------------------------------------- arm 1: on the left edge, out over the flank
 # Laid on the side opposite the torches, the back's centre left free for the weapon (the user 20/12 on v5).
 b1 = V(-0.22, -0.08, 0.0)
 base(b1, Z)
@@ -87,10 +87,8 @@ seg(j1, j2, -Y)
 joint(j2, Y)
 seg(j2, j3, -Y, 0.05, 0.042)
 joint(j3, Y, 0.038)
-PAD = V(-0.44, -0.16, -0.075)  # on the left shoulder's top
-box((0.2, 0.16, 0.018), frame(PAD, Z, Y), PLATE, 0.004)  # the rusty pad it rests on
-rivet_ring(PAD + V(0, 0, 0.01), Z, 0.09, 4, 0.0075, math.pi / 4)
-for s in (-1, 1):  # its gripper's two hooked fingers on the pad
+PAD = V(-0.44, -0.16, -0.075)  # where its gripper bears, on the left shoulder's top (its pad taken off, the user 20/12)
+for s in (-1, 1):  # its gripper's two hooked fingers, bearing on the shoulder
     f = PAD + V(s * 0.03, 0.0, 0.05)
     rod(j3, f, 0.011, GUN, 8)
     rod(f, f + V(0, -0.02, -0.04), 0.009, GUN, 8)

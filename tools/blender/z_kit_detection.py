@@ -2,11 +2,11 @@
 « Cette version pour le kit de détection. »: xcraft-revues/z/concepts-1912/kit-detection-sovietique-1.png): a Soviet
 radar, a curved rectangular grid dish on a single mast over a turntable ringed with cyan windows. After the user's
 notes on v7 (20/12): no waves, the dish lower and as wide, one fixing on its axis so the whole radar turns (its own
-node kit_radar, turning about the model's axis), and the turntable smaller, in riveted plates, on a bracket clamped to
-the socle's flank at the back so the back's centre stays free for the weapon.
+node kit_radar, turning about the model's axis), and the turntable smaller, in riveted plates. On v8 (20/12): set
+straight on the hull, at the back's left, no bracket in the air, the back's centre free for the weapon.
 
-A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its flange at z 0, the
-bracket's plate against a flank at +X (the kit posed on the socle's left side, the hull to its right), the dish facing
+A piece apart, at game size for a socle about 1 tile across: the turntable's axis at x = y = 0, its flange at z 0 on the
+hull's plates, the dish facing
 front (-Y). Not wired into the game yet: the Z socles are being redone (z-3d-hd), it is placed on them afterwards.
 Usage: Blender -b --factory-startup -P tools/blender/z_kit_detection.py -- <texture dir> <out dir> [game=<dir>]
 """
@@ -21,14 +21,6 @@ FRAME = riveted("cadre_radar", HULL_IMG, (0.44, 0.36, 0.31), 1.2, metal=0.5, rou
 Z = Vector((0, 0, 1))
 
 SOCLE = riveted("socle_radar", HULL_IMG, (0.62, 0.52, 0.46), 1.6, metal=0.5, rough=0.6, wear=0.65)  # riveted rusty plates
-
-# ---------------------------------------------------------------- the bracket clamped to the flank, under the turntable
-box((0.26, 0.2, 0.03), at(0.02, 0, -0.015), SOCLE, 0.006)  # the shelf
-box((0.03, 0.2, 0.22), at(0.15, 0, -0.1), SOCLE, 0.006)  # the plate against the flank
-for y in (-0.07, 0.07):
-    box((0.012, 0.018, 0.16), frame(Vector((0.075, y, -0.08)), Vector((-0.6, 0, 1)), Vector((0, 1, 0))), DARK, 0.003)  # gussets
-    for z in (-0.04, -0.16):
-        rivet(Vector((0.135, y, z)), Vector((-1, 0, 0)), 0.008)
 
 # ---------------------------------------------------------------- turntable: a flange, the drum with its cyan windows
 cyl(0.12, 0.02, at(0, 0, 0.01), SOCLE, 40, 0.005)
