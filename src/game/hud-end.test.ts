@@ -55,7 +55,7 @@ describe('a side out of a match that goes on (multi 19/12)', () => {
     buildings.forEach((list, owner) => list.forEach(() => entities.set(n++, { owner, def: { kind: 'building' } })));
     const removed: string[] = [];
     return {
-      world: { winner: null as number | null, players, entities, tick: 100 },
+      world: { winner: null as number | null, players, entities, tick: 100, unplugged: () => false },
       player,
       spectator: false,
       online,
