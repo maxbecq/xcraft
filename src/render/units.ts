@@ -1771,7 +1771,7 @@ export class EntityRenderer {
   }
 
   /**
-   * Trial (zmorph.ts): a Z building evolving through the Z egg over the sim's whole morph, as treeMorph: the Intelligence
+   * The Z evolution (zmorph.ts, on by default): a Z building evolving through the Z egg over the sim's whole morph, as treeMorph: the Intelligence
    * centrale into the Intelligence suprême, the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod
    * et la version supérieure reprendra celle de l'intelligence, en plus petit évidemment »: the egg is sized on the two).
    */

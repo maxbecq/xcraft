@@ -5,22 +5,24 @@ import { ZDust } from './zdust';
 import { ZShell } from './zshell';
 
 /**
- * Trial (backlog 254, transition 09; the user 19/12, on track A: « ce n'est pas dans l'esprit Z d'avoir un bâtiment qui
+ * The Z buildings' evolution (backlog 254, transition 09, validated by the user 19/12 with its smoke and debris; on track A: « ce n'est pas dans l'esprit Z d'avoir un bâtiment qui
  * "gonfle" par magie. Peut-être reprendre la métaphore du cocon utilisée pour les socles Z. D'abord l'invasion des
  * motifs de circuits imprimés. Puis des pans métalliques surgissent du sol pour se refermer sur le bâtiment. A la fin,
  * le cocon se rétracte dans le sol. Et le bâtiment définitif apparaît »): the Intelligence centrale become Intelligence
  * suprême over the sim's whole morph. Green circuit traces climb its shell from the ground; then the Z socles' steel egg
  * (zshell.ts), its plates splayed, comes up out of the ground round it and shuts over it, its LCD band filling; hidden
  * in it, the old building gives way to the new one; the egg sinks back into the ground, showing the Suprême, its traces
- * dying out. Behind the trial setting Z09_KEY ('A'), off by default.
+ * dying out. The same for the Pod into the Pod supérieur (the user 20/12: « La transition entre le pod et la version
+ * supérieure reprendra celle de l'intelligence, en plus petit évidemment »; validated 20/12). On by default; the old
+ * trial setting Z09_KEY kept as a way back: 'off' turns it off.
  */
 const Z09_KEY = 'xcraft.essai.z09';
 
 export function z09(): boolean {
   try {
-    return localStorage.getItem(Z09_KEY) === 'A';
+    return localStorage.getItem(Z09_KEY) !== 'off';
   } catch {
-    return false;
+    return true;
   }
 }
 
