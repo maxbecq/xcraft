@@ -532,6 +532,13 @@ export function parkOffView<T extends { root: Object3D }>(views: Iterable<T>, in
   return parked;
 }
 
+/** `o[key]`, found by `find` the first time only: none found is kept too (as null), not looked for again each frame as
+ * `o[key] ??= find() ?? null` did, which looked again for every model without one (a turret, tracks, a bow). */
+function once<T>(o: Record<string, unknown>, key: string, find: () => T | null | undefined): T | null {
+  if (!(key in o)) o[key] = find() ?? null;
+  return o[key] as T | null;
+}
+
 /** A parked root's updateMatrixWorld (parkOffView): nothing while it is hidden, the renderer's walk; shown again at the
  * next sync's start, what its animation asks for is worked out as before. */
 function waits(this: Object3D, force?: boolean): void {
@@ -4339,7 +4346,7 @@ export class EntityRenderer {
       const wanted = weaponModule(e, world);
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {
-        const gun: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
+        const gun = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
         if (gun) gun.visible = e.owner >= 0 && world.level(e.owner, 'scarabeassaut') > 0;
       }
       if (wanted !== (v.weapon?.name ?? '')) {
@@ -4714,11 +4721,10 @@ export class EntityRenderer {
 
   /** The tool held and the right hand holding it, looked for once (null: none, not looked for again each frame). */
   private heldOf(v: View): View['held'] {
-    return (v.held ??= (() => {
-      const tool = v.model.getObjectByName('held');
-      const right = v.model.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : null;
-    })());
+    if (v.held !== undefined) return v.held; // null too: `??=` looked again each frame for a model without one
+    const tool = v.model.getObjectByName('held');
+    const right = v.model.getObjectByName('RightHand');
+    return (v.held = tool && right ? { tool, right, moved: false } : null);
   }
 
   /**
@@ -5070,7 +5076,7 @@ export class EntityRenderer {
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired, lasing(e.id, v.weapon.rings));
     const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after.
-    const turret: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
+    const turret = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
     if (turret) {
       const aim = v.aimAt !== undefined ? Math.atan2(Math.sin(v.aimAt - v.heading), Math.cos(v.aimAt - v.heading)) : 0;
       const d = Math.atan2(Math.sin(aim - turret.rotation.y), Math.cos(aim - turret.rotation.y));
@@ -5078,7 +5084,7 @@ export class EntityRenderer {
     }
     // Track links running round their loop as the machine rolls: the bottom run still on the ground, the top one going
     // forward twice as fast as the body (tools/meshy/scarabparts.py).
-    const tracks: { loop: number[]; links: Object3D[][]; gauged: boolean } | null = (v.model.userData.tracks ??= (() => {
+    const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][]; gauged: boolean } | null => {
       const holder = v.model.getObjectByName('ztracks');
       const loop = holder?.userData.zloop as number[] | undefined;
       if (!holder || !loop) return null;
@@ -5088,7 +5094,7 @@ export class EntityRenderer {
         if (m) links[Number(m[1])][Number(m[2])] = o;
       });
       return { loop, links, gauged: false };
-    })());
+    });
     if (tracks) {
       const [fy, by, az, r, ox] = tracks.loop;
       const run = by - fy;
@@ -5913,7 +5919,7 @@ export class EntityRenderer {
     const was = (ud.carry as number | undefined) ?? 0;
     const k = (ud.carry = was + ((moving ? 1 : 0) - was) * Math.min(1, dt * CARRY.ease));
     const bow = ud.bow as Mesh | null | undefined;
-    const hand = (ud.bowHand ??= v.model.getObjectByName('RightHand') ?? null) as Object3D | null;
+    const hand = once(ud, 'bowHand', () => v.model.getObjectByName('RightHand'));
     if (!bow || !hand?.parent || k < 1e-3 || !this.inView(v.root.position.x, v.root.position.z)) return;
     v.model.updateMatrixWorld(true);
     const axes = bow.userData.axes as BowAxes;
@@ -5938,7 +5944,7 @@ export class EntityRenderer {
     const ud = v.model.userData;
     const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
     const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
-    const bow = (ud.bow ??= v.model.getObjectByName('arc') ?? null) as Mesh | null;
+    const bow = once(ud, 'bow', () => v.model.getObjectByName('arc') as Mesh | undefined);
     if (!bow) return;
     const axes = (bow.userData.axes ??= bowAxes(bow)) as BowAxes;
     ud.unlean = undefined;
@@ -7774,7 +7780,7 @@ function ampBone(bone: Object3D | undefined, clip: AnimationClip, amp: number, s
     (ud.ampBase ??= new Quaternion()).copy(bone.quaternion);
     ud.ampFrame = skinClock.frame;
   }
-  const track = (ud.ampTrack ??= clip.tracks.find((t) => t.name === `${bone.name}.quaternion`) ?? null) as KeyframeTrack | null;
+  const track = once(ud, 'ampTrack', () => clip.tracks.find((t) => t.name === `${bone.name}.quaternion`));
   if (!track) return;
   AMP_REST.fromArray(track.values, 0);
   if (settle === undefined) AMP_Q.copy(AMP_REST).invert().multiply(bone.quaternion); // the turn from the rest pose
@@ -8051,10 +8057,10 @@ const LEVER_LET_MS = 400;
 const _lean = new Quaternion();
 function catapultArm(v: View, e: Entity, lobbing: boolean): void {
   const ud = v.model.userData;
-  const arm = (ud.catapultArm ??= v.model.getObjectByName('catapulte_bras') ?? null) as Object3D | null;
+  const arm = once(ud, 'catapultArm', () => v.model.getObjectByName('catapulte_bras'));
   if (!arm) return;
-  const driver = (ud.catapultDriver ??= v.model.getObjectByName('cavalier') ?? null) as Object3D | null;
-  const lever = (ud.catapultLever ??= v.model.getObjectByName('cavalier_levier') ?? null) as Object3D | null;
+  const driver = once(ud, 'catapultDriver', () => v.model.getObjectByName('cavalier'));
+  const lever = once(ud, 'catapultLever', () => v.model.getObjectByName('cavalier_levier'));
   let k = 0;
   let pull = 0;
   if (lobbing && !ANKY_COLD.has(e.id)) {
