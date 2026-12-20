@@ -43,6 +43,21 @@ describe('a Z site cancelled (équilibreur 10/12)', () => {
     expect(w.grid.level(x, y)).toBe(w.grid.level(site.tx, site.ty));
   });
 
+  // Adrien 20/12 (Q28, point 396): « la construction fait immédiatement disparaître le coût de ravitaillement du drone. En
+  // cas d'annulation il réapparaît ce qui permet à Z de faire du surnuméraire ».
+  it('the site frees its drone\'s supply at once; cancelled, the drone comes back even over the cap (Adrien 20/12, Q28)', () => {
+    const w = createMatch(['z', 'humains']);
+    const used = w.supply(0).used;
+    const { w: w2, site } = raise();
+    expect(w2.supply(0).used).toBe(used - (DEFS.drone as { supply: number }).supply);
+    // The supply filled meanwhile with the freed room.
+    const [ic] = of(w2, 0, 'intelligence');
+    while (w2.supply(0).used < w2.supply(0).max) w2.spawn('drone', 0, ic.x, ic.y + 6 * FP);
+    const { max } = w2.supply(0);
+    w2.step([{ player: 0, kind: 'cancel', ids: [site.id] }]);
+    expect(w2.supply(0).used).toBe(max + (DEFS.drone as { supply: number }).supply);
+  });
+
   it('a site destroyed, not cancelled, gives no drone back', () => {
     const { w, site, drones } = raise();
     site.hp = 0;
