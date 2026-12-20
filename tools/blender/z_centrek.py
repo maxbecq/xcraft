@@ -13,9 +13,15 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).
 
 HALO = False  # its painted cyan halo washed the plinth pale (user 20/12: « enlever ce halo de lumière blanche »)
 GRADE = (1.0, 1.05, 0.0)
-DOME = riveted("dome_k", HULL_IMG, (0.58, 0.42, 0.36), 0.7)
-SLABM = riveted("dalle_k", STEEL_PLATES, (0.72, 0.6, 0.55), 0.45, metal=0.5)
-ARMM = riveted("bras_k", COPPER_IMG, (0.85, 0.66, 0.52), 1.6, metal=0.55, rough=0.45)
+# Worn edges in dark steel, not the kit's pale one: it drew a white line round every part, the claw most of all
+# (user 20/12: « il y a toujours un liseré blanc, qu'on voit bien sur la pince »); the cyan lit less, its bloom washed
+# the arm pale.
+BARE = (0.1, 0.08, 0.07)
+CYAN_GLOW = 0.3
+DARK = riveted("acier_sombre_k", STEEL_PLATES, (0.85, 0.85, 0.9), 0.6, metal=0.5, bare=BARE)
+DOME = riveted("dome_k", HULL_IMG, (0.58, 0.42, 0.36), 0.7, bare=BARE)
+SLABM = riveted("dalle_k", STEEL_PLATES, (0.72, 0.6, 0.55), 0.45, metal=0.5, bare=BARE)
+ARMM = riveted("bras_k", COPPER_IMG, (0.85, 0.66, 0.52), 1.6, metal=0.55, rough=0.45, bare=BARE)
 BAND = plain("bande_k", (0.03, 0.1, 0.62), metal=0.3, rough=0.45)
 YELLOW = plain("jaune_k", (0.85, 0.6, 0.04), metal=0.2, rough=0.55)
 HAZBLK = plain("noir_k", (0.04, 0.04, 0.04), metal=0.2, rough=0.6)

@@ -412,7 +412,7 @@ def done():
         if o.type not in ("MESH", "CURVE"):
             bpy.data.objects.remove(o, do_unlink=True)
     # under the game's bloom (threshold 0.9) 2.0 and 3.0 turned white (the Pod, 19/12)
-    glow = {CYAN.name: flat("cyan_glow", (0.05, 0.9, 0.85), 0.8), ORANGE.name: flat("voyant", (1.0, 0.3, 0.05), 1.1)}
+    glow = {CYAN.name: flat("cyan_glow", (0.05, 0.9, 0.85), globals().get("CYAN_GLOW", 0.8)), ORANGE.name: flat("voyant", (1.0, 0.3, 0.05), 1.1)}
     for n in globals().get("ORANGE_NAMES", ()):  # a model's own orange lamps go with the orange lights
         glow[n] = glow[ORANGE.name]
     for n in globals().get("CYAN_NAMES", ()):
