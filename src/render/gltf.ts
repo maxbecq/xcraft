@@ -1,4 +1,4 @@
-import { type LoadingManager, type Material, type Mesh, type Object3D, type Texture, TextureLoader } from 'three';
+import { type LoadingManager, type Material, type Mesh, type Object3D, SRGBColorSpace, type Texture, TextureLoader } from 'three';
 import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /** Safari and every browser on an iPhone or iPad (WebKit), not Chrome, Edge or Android's. */
@@ -49,6 +49,27 @@ function shrink(scenes: Object3D[], max: number): void {
   });
 }
 
+/** Over this many pixels a model's colour picture is sent to the graphics chip as plain bytes (see quick); ?srgb8 keeps the sRGB upload. */
+const BIG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('srgb8') ? Infinity : 1536 * 1536;
+
+/**
+ * The models' big colour pictures sent as plain bytes and read back to linear in the shader, the way three already
+ * does for videos (isVideoTexture: an RGBA8 upload and sRGBTransferEOTF where the map or emissive map is sampled).
+ * On Chrome's Metal back end an sRGB upload of a god's 2048 by 2560 picture held the page 30 to 46 ms, the same in
+ * plain bytes 4.5 (xcraft-revues/perf-152/nuit/upl.mjs): the early game's hitches as the late warm-up readied the
+ * other camps' gods. Below BIG nothing changes (1024 a side, under a millisecond).
+ */
+export function quick(scenes: Object3D[]): void {
+  for (const scene of scenes) scene.traverse((o) => {
+    for (const m of [(o as Mesh).material].flat() as ({ map?: Texture | null; emissiveMap?: Texture | null } | undefined)[]) for (const t of [m?.map, m?.emissiveMap]) {
+      const image = t?.isTexture ? (t.image as { width?: number; height?: number } | undefined) : undefined;
+      if (!t || !image || t.colorSpace !== SRGBColorSpace || (image.width ?? 0) * (image.height ?? 0) <= BIG) continue;
+      // three calls a video's update() before each use: nothing to refresh here
+      Object.assign(t, { isVideoTexture: true, update: () => {} });
+    }
+  });
+}
+
 /**
  * The game's glTF loader. On WebKit the models' pictures load as images, not ImageBitmaps (three's choice for Safari
  * 17 and later): an iPhone back from the background lost its graphics context and, given it back, uploads every
@@ -70,7 +91,7 @@ export class GLTFLoader extends Base {
   }
 
   override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {
-    super.parse(data, path, SMALL ? (gltf) => (shrink(gltf.scenes, smallTexture), onLoad(gltf)) : onLoad, onError);
+    super.parse(data, path, (gltf) => (SMALL && shrink(gltf.scenes, smallTexture), quick(gltf.scenes), onLoad(gltf)), onError);
   }
 }
 export type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
