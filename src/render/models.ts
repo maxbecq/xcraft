@@ -601,7 +601,7 @@ const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'o
 const OWN_METAL = new Set<string>();
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'nain', 'gaia']);
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'nain', 'gaia']);
 /** Models whose team colour is held to their cape's band of the atlas (texture v past this, as glTF reads it): Hadès v4
  * (tools/meshy/hadescape.py, the cape painted below the Meshy texture), his night-blue robe would else have turned the
  * team's colour with it (the user, 15/12: « Il faut refaire la cape de Hadès en bleu »). */
@@ -2795,6 +2795,9 @@ const GOD_VEIL = 0.4;
  */
 type Sober = { glow: number; veil: number; drop: RegExp; tone: Record<string, [scale: number, roughness: number]> };
 const SOBER: Record<string, Sober> = {
+  // the Centre K: matte, its colour kept; its steel caught a pale sheen on the arm and claw (the user 20/12: « il y a
+  // toujours un reflet et un liseré blanc »; the liseré was the rim, NO_RIM)
+  centrek: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [1, 0.9] } },
   asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65] } },
   // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
   temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
