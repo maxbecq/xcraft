@@ -1,7 +1,8 @@
 import {
-  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, Points, PointsMaterial,
+  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, LineBasicMaterial, LineSegments, Mesh, Points, PointsMaterial,
   Sphere, Vector3, type Intersection, type Material, type Raycaster, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
+import { creases } from './creases';
 import { owned, SHARED } from './models';
 
 /**
@@ -32,18 +33,18 @@ export interface Materialising {
 
 const SKELETON = 0.3; // share of the build the skeleton takes to grow
 const SPARKS = 60;
-const EDGES = new WeakMap<BufferGeometry, EdgesGeometry>();
+const EDGES = new WeakMap<BufferGeometry, BufferGeometry>();
 let sparkMaterial: PointsMaterial | undefined;
 
 /**
  * The skeleton's lines: the model's creases at 40° (35° picked up every step of the Portail's statues). Cached and
  * shared only for a shared model geometry; a view's own one (a fallback model, `?proc`) gets its own, freed with it.
  */
-function edges(g: BufferGeometry): EdgesGeometry {
-  if (!SHARED.has(g)) return new EdgesGeometry(g, 40);
+function edges(g: BufferGeometry): BufferGeometry {
+  if (!SHARED.has(g)) return creases(g, 40);
   let e = EDGES.get(g);
   if (!e) {
-    EDGES.set(g, (e = new EdgesGeometry(g, 40)));
+    EDGES.set(g, (e = creases(g, 40)));
     SHARED.add(e); // kept when a view is freed (free() spares shared geometries)
   }
   return e;
