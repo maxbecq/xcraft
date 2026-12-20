@@ -1,12 +1,11 @@
 // Triangle caps of the Dieux models the game loads, after SC2's (units 2 476 on average, Thor 7 987; buildings 3 998,
-// the big ones up to 9 600): a god or a big unit 8 000, a medium unit 3 000, a building 9 000 (more models as they are brought down). Brought down with tools/meshy/decimate.mjs.
+// the big ones up to 9 600): a god or a big unit 8 000, a building 9 000 (more models as they are brought down). Brought down with tools/meshy/decimate.mjs.
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS tool
 import { tris } from './tris.mjs';
 
 const GOD = 8000;
 const BUILDING = 9000;
-const MEDIUM = 3000;
 const CAPS: Record<string, number> = {
   'gaia-meshy': GOD,
   'thor-meshy': GOD,
@@ -14,7 +13,8 @@ const CAPS: Record<string, number> = {
   'seth-meshy': GOD,
   'odin-meshy': GOD,
   'minotaureroi-meshy': GOD,
-  'isis-meshy': GOD,
+  // Her hand and face kept whole (the hand alone 5 772), the rest retextured (tools/meshy/retexture.mjs).
+  'isis-meshy': 15000,
   'frigg-meshy': GOD,
   'athena-meshy': GOD,
   'hades-meshy': GOD,
@@ -26,10 +26,10 @@ const CAPS: Record<string, number> = {
   jormungandr: GOD,
   branche: BUILDING,
   protecteur: BUILDING,
-  nain: MEDIUM,
-  // Its 30 stones each a closed solid: under 12 000 the cut cracks them and blackens their joints, even with their
-  // relief baked back (tools/meshy/bakenormal.py), so the cap is the lowest that holds.
-  'golem-meshy': 12000,
+  // Its shield kept whole, round and symmetric, its motifs sharp (3 076 alone); the helmet retextured.
+  nain: 5600,
+  // Its stones cut as one welded surface and retextured (tools/meshy/retexture.mjs): facets show, no stains.
+  'golem-meshy': GOD,
 };
 
 describe('Dieux models within their triangle caps', () => {

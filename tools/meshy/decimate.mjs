@@ -2,11 +2,18 @@
 // every kept vertex keeps its exact position, UV, normal, skin weights and mask attributes (_cape, _arm, ...), and the
 // vertices on the model's bounding box are locked, so godrig.ts builds the same bones from the same box (same poses).
 // Small parts (eyes, jewels: under SMALL triangles) are left whole. Encoded back with meshopt, no new quantisation.
-// Usage: node tools/meshy/decimate.mjs in.glb out.glb <triangles>
+// Usage: node tools/meshy/decimate.mjs in.glb out.glb <triangles> [weld]
+// (weld: UVs ignored, to be made anew and the textures baked into them by tools/meshy/retexture.mjs)
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+/** Hands and faces are never cut (the user, 20/12: « Ne pas simplifier la main », « Ne pas simplifier le visage »):
+ * per model, parts kept whole by material name and spheres [x, y, z, r] (glTF frame, tools/meshy/orthogrid.py). */
+const PROTECT = JSON.parse(readFileSync(new URL('./protect.json', import.meta.url), 'utf8'));
 
 const SMALL = 300;
 
@@ -43,14 +50,14 @@ const mul = (a, b) => {
   return o;
 };
 /** Where a node's vertices stand in the world at rest: a skinned mesh through its first joint and inverse bind. */
-function bindMatrix(node) {
+export function bindMatrix(node) {
   const skin = node.getSkin();
   if (!skin) return node.getWorldMatrix();
   const ibm = skin.getInverseBindMatrices();
   return mul(skin.listJoints()[0].getWorldMatrix(), ibm ? ibm.getElement(0, []) : node.getWorldMatrix());
 }
 
-export async function decimate(src, dst, budget) {
+export async function decimate(src, dst, budget, weld = false) {
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   const io = new NodeIO()
     .registerExtensions(ALL_EXTENSIONS)
@@ -98,7 +105,8 @@ export async function decimate(src, dst, budget) {
 
   const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   const total = parts.reduce((s, q) => s + q.tris, 0);
-  const work = parts.filter((q) => q.tris > SMALL);
+  const guard = PROTECT[basename(src, '.glb')] ?? {};
+  const work = parts.filter((q) => q.tris > SMALL && !(guard.keep ?? []).includes(q.p.getMaterial()?.getName()));
   // Vertices one part shares with another (parts cut from one mesh): locked, or they crack apart.
   const key = (w, i) => `${Math.round(w[i * 3] / eps)},${Math.round(w[i * 3 + 1] / eps)},${Math.round(w[i * 3 + 2] / eps)}`;
   const owner = new Map();
@@ -117,7 +125,10 @@ export async function decimate(src, dst, budget) {
         if (w - lo[a] < eps || hi[a] - w < eps) part.lock[i] = 1;
       }
     for (let i = 0; i < n; i++) if (owner.get(key(part.world, i)) === -1) part.lock[i] = 1;
-    const lit = emissiveVertices(p);
+    for (const [x, y, z, r] of guard.spheres ?? [])
+      for (let i = 0; i < n; i++)
+        if (Math.hypot(part.world[i * 3] - x, part.world[i * 3 + 1] - y, part.world[i * 3 + 2] - z) < r) part.lock[i] = 1;
+    const lit = guard.glow ? emissiveVertices(p) : null;
     if (lit) {
       // The glowing faces whole: every vertex of a triangle that touches a lit texel.
       const idx = p.getIndices().getArray();
@@ -139,12 +150,31 @@ export async function decimate(src, dst, budget) {
     // where it was (Apollon's skin smeared red at the knees and shoulders with UVs weighed as positions).
     const u = size / part.scale;
     part.weights = [0.1 * u, 0.1 * u, 0.1 * u, u, u];
+    // protect.json `ownuv`: parts that keep their UVs (Isis's wings: feathers a bake cannot rebuild), cut as usual.
+    part.weld = weld && !(guard.ownuv ?? []).includes(p.getMaterial()?.getName());
+    if (part.weld) {
+      // Its UVs to be made anew (tools/meshy/retexture.mjs): the cut sees the bare surface, one vertex per point, and
+      // UVs weigh nothing. Each point kept is drawn by the first vertex found there.
+      const first = new Map(), rep = new Uint32Array(n);
+      for (let i = 0; i < n; i++) {
+        const k = `${part.local[i * 3]},${part.local[i * 3 + 1]},${part.local[i * 3 + 2]}`;
+        if (!first.has(k)) first.set(k, i);
+        rep[i] = first.get(k);
+        if (part.lock[i]) part.lock[rep[i]] = 1;
+      }
+      for (let t = 0; t < part.idx.length; t++) part.idx[t] = rep[part.idx[t]];
+      part.weights = [0.1 * u, 0.1 * u, 0.1 * u, 0, 0];
+    }
   }
   // One geometric error (world units) for every part, the largest that fits the budget: the cut falls where it shows
   // least.
-  for (const q of work) q.flags = ['ErrorAbsolute'];
+  // protect.json `fine`: a material cut finer than the rest (Isis's feathered wings), its error times the factor.
+  // protect.json `permissive`: a material whose seams the cut crosses from the start (the Nain's helmet, stuck at 830 otherwise).
+  for (const q of work)
+    (q.flags = (guard.permissive ?? []).includes(q.p.getMaterial()?.getName()) ? ['ErrorAbsolute', 'Permissive'] : ['ErrorAbsolute']),
+      (q.fine = guard.fine?.[q.p.getMaterial()?.getName()] ?? 1);
   const run = (err) =>
-    work.map((q) => MeshoptSimplifier.simplifyWithAttributes(q.idx, q.local, 3, q.attr, 5, q.weights, q.lock, 0, err / q.scale, q.flags)[0]);
+    work.map((q) => MeshoptSimplifier.simplifyWithAttributes(q.idx, q.local, 3, q.attr, 5, q.weights, q.lock, 0, (err * q.fine) / q.scale, q.flags)[0]);
   const count = (outs) => total - work.reduce((s, q) => s + q.tris, 0) + outs.reduce((s, o) => s + o.length / 3, 0);
   let lo_e = 0, hi_e = size, best = null;
   const search = () => {
@@ -181,7 +211,21 @@ export async function decimate(src, dst, budget) {
     if (!best) break;
     const { p } = part;
     const n = p.getAttribute('POSITION').getCount();
-    const out = best[w];
+    let out = best[w];
+    if (weld) {
+      // A thin sheet's two faces can fall on the same three points, or a triangle on a line: Blender drops them
+      // (tools/meshy/retexture.py), and so do we, points compared by position.
+      const at = (v) => `${part.local[v * 3]},${part.local[v * 3 + 1]},${part.local[v * 3 + 2]}`;
+      const seen = new Set(), keep = [];
+      for (let t = 0; t < out.length; t += 3) {
+        const [a, b, c] = [out[t], out[t + 1], out[t + 2]].map(at);
+        const k = [a, b, c].sort().join('|');
+        if (a === b || b === c || a === c || seen.has(k)) continue;
+        seen.add(k);
+        keep.push(out[t], out[t + 1], out[t + 2]);
+      }
+      out = Uint32Array.from(keep);
+    }
     // Keep only the vertices still used, every attribute copied as it was.
     const remap = new Int32Array(n).fill(-1);
     const order = [];
@@ -224,6 +268,6 @@ export async function decimate(src, dst, budget) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [src, dst, n] = process.argv.slice(2);
-  console.log(`${dst}\t${await decimate(src, dst, Number(n))}`);
+  const [src, dst, n, mode] = process.argv.slice(2);
+  console.log(`${dst}\t${await decimate(src, dst, Number(n), mode === 'weld')}`);
 }
