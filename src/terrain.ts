@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
+  BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
   type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
@@ -419,7 +419,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
-  if (deck) {
+  if (deck && !deck.empty) g.add(bridgeDeck(deck));
+  // The editor's blocks without a bridge's side in them: no empty mesh.
+  if (bridgeWalls && !bridgeWalls.empty) {
     // A natural bridge's flanks: the chasm's layered rock, warmed as its top, sinking into the dark far lower than the
     // chasm's walls, so the vault's curve shows against the void.
     const flankMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
@@ -428,7 +430,10 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     shaken(flankMat);
     const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
     flanks.receiveShadow = flanks.castShadow = true;
-    g.add(bridgeDeck(deck), flanks);
+    // Its shadow shaken as it is (stableShadowDepth leaves a mesh's own depth material be).
+    flanks.customDepthMaterial = new MeshDepthMaterial();
+    shaken(flanks.customDepthMaterial);
+    g.add(flanks);
   }
   if (pit && !B.space && (part.outskirts ?? !part.area)) g.add(outskirts(map, gMap, gNormal, rMap));
   if (pit && map.chasm && B.chasm.mist) g.add(chasmMist(map, x0, y0, x1, y1, B.chasm.mist));
@@ -838,6 +843,14 @@ function downhill(vx: number, vz: number, fallback: Vector2): Vector2 {
   return d.lengthSq() > 1e-6 ? d.normalize() : fallback;
 }
 
+/** Whether a grid corner touches plain ground (neither chasm nor arch): where a bridge's flank meets the rim's wall. */
+function abutment(c: Vector2): boolean {
+  if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) return false;
+  const w = leanMap.width;
+  for (let y = c.y - 1; y <= c.y; y++) for (let x = c.x - 1; x <= c.x; x++) if (tileAt(leanMap, x, y) && !leanMap.chasm?.[y * w + x] && !leanMap.arch?.[y * w + x]) return true;
+  return false;
+}
+
 /** Whether a diagonal cliff (a cut tile) touches this grid corner. */
 function byCut(c: Vector2): boolean {
   if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) return true; // a diagonal wall's own middle points
@@ -993,8 +1006,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         c.lerp(ground, Math.max(0, f));
         if (!w.shakes) frow.push(Math.max(0, f));
       }
-      // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened).
-      if (w.shakes) frow.push(Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
+      // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened);
+      // not its end on an abutment, whose points it shares with the rim's wall, which stays put (Codex 22/12, 144 points).
+      if (w.shakes) frow.push(ends && abutment(corner) ? 0 : Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
       crow.push(c);
     }
     grid.push(row);
@@ -1055,6 +1069,9 @@ class Builder {
   /** Per vertex, how much of the ground's look a wall takes (fusedWalls); empty when none. */
   private readonly fuse: number[] = [];
   private fused = false;
+  get empty(): boolean {
+    return !this.pos.length;
+  }
   /** A natural bridge's flanks: `fuse` holds how much of Thor's quake (quakeLift) each point takes, 1 at the top. */
   shakes = false;
   private readonly a = new Vector3();
@@ -1240,7 +1257,7 @@ export function outskirtHeight(map: GameMap, x: number, z: number): number {
  */
 let bridgeRock: [Texture, Texture] | undefined;
 /** Thor's blows lift a bridge's flank as they do its top (bridgeDeck), by its `fuse`: all of it at the top row, none a level down. */
-function shaken(m: MeshStandardMaterial): void {
+function shaken(m: Material): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `shaken${key()}`;
@@ -1250,7 +1267,7 @@ function shaken(m: MeshStandardMaterial): void {
     shader.uniforms.groundQuakes = groundQuakes;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\n${QUAKE_GLSL}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += quakeLift(position.xz).x * fuse;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (fuse > 0.0) transformed.y += quakeLift(position.xz).x * fuse;');
   };
 }
 

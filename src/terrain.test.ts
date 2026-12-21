@@ -148,6 +148,23 @@ describe('a natural bridge', () => {
         if (gap < Infinity) expect(gap, `${cx},${cz} y ${y}`).toBeLessThan(0.005);
       }
     }
+    // Thor's quake lifts a flank by its `fuse` and leaves the rim's walls put: none of the points the two share takes any
+    // (Codex 22/12: 144 of them did, the joint opened at the abutments as the blow passed).
+    const wp = walls.geometry.getAttribute('position');
+    const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`;
+    const rim = new Set(Array.from({ length: wp.count }, (_, k) => key(wp.getX(k), wp.getY(k), wp.getZ(k))));
+    const fp = flanks.geometry.getAttribute('position');
+    const fuse = flanks.geometry.getAttribute('fuse');
+    let shared = 0;
+    let shaken = 0;
+    for (let k = 0; k < fp.count; k++) {
+      if (fuse.getX(k) > 0) shaken++;
+      if (!rim.has(key(fp.getX(k), fp.getY(k), fp.getZ(k)))) continue;
+      shared++;
+      expect(fuse.getX(k), `${fp.getX(k)},${fp.getY(k)},${fp.getZ(k)}`).toBe(0);
+    }
+    expect(shared).toBeGreaterThan(20);
+    expect(shaken).toBeGreaterThan(1000);
     setBiome(BIOMES.desert);
   });
 });

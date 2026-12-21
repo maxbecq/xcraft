@@ -176,7 +176,8 @@ export function toGameMap(f: MapFile2): GameMap {
       }
     }
   }
-  for (const [x, y] of f.arch ?? []) (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
+  // Not on a tile painted chasm since (an arch is walked ground): the preview and the export the same void.
+  for (const [x, y] of f.arch ?? []) if (f.tiles[y][x] !== 'x') (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
   // Base spots: each start is its seat's corner; a free base belongs to the corner of the nearest start (the AI's order).
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
@@ -302,7 +303,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
     ramps,
-    ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch') }),
+    ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => f.tiles![y][x] !== 'x') }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
     wells: list<[number, number]>(f.wells, pt, 'wells'),
     bases: list<[number, number]>(f.bases, pt, 'bases'),
@@ -411,13 +412,16 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
         if (has(y * n + x, k)) todo[y * n + x] = 1;
       }
     }
+    // An arch's fill may also cover tiles none of whose turned copies is chasm: it changes nothing there (maps.ts),
+    // so its rectangles grow across them, a file read in coming out no larger than it was (Codex 22/12: 302 → 602).
+    const free = (i: number) => todo[i] || (k === 4 && tileOrbit(i % n, Math.floor(i / n)).every((p) => !gm.chasm?.[key(p)]));
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         if (!todo[y * n + x]) continue;
         let w = 1;
-        while (x + w < n && todo[y * n + x + w]) w++;
+        while (x + w < n && free(y * n + x + w)) w++;
         let h = 1;
-        while (y + h < n && Array.from({ length: w }, (_, d) => todo[(y + h) * n + x + d]).every(Boolean)) h++;
+        while (y + h < n && Array.from({ length: w }, (_, d) => free((y + h) * n + x + d)).every(Boolean)) h++;
         for (let yy = y; yy < y + h; yy++) todo.fill(0, yy * n + x, yy * n + x + w);
         const rect = { shape: 'rect' as const, from: [x, y] as [number, number], to: [x + w - 1, y + h - 1] as [number, number] };
         terrain.push(k === 4 ? { ...rect, fill: true, arch: true } : k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });

@@ -557,6 +557,8 @@ function setTile(x: number, y: number, c: string): void {
   const row = f.tiles[y];
   if (row[x] === c) return;
   f.tiles[y] = row.slice(0, x) + c + row.slice(x + 1);
+  // Painted over, an arch is gone: a chasm is void, a level plain ground.
+  if (f.arch?.some(([ax, ay]) => ax === x && ay === y)) f.arch = f.arch.filter(([ax, ay]) => ax !== x || ay !== y);
   touched(x, y, x + 1, y + 1);
 }
 /** Tile (x, y) and its copies under the symmetry. */

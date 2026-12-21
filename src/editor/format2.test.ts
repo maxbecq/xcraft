@@ -51,6 +51,38 @@ describe('format 2', () => {
     expect([...b.level]).toEqual([...a.level]);
   });
 
+  // Codex 22/12: an arch tile painted chasm showed void in the editor, and the export filled it again.
+  it('les-ponts : une arche repeinte en gouffre, le même vide à l\'aperçu et à l\'export', () => {
+    const def = MAPS['les-ponts'];
+    const players = Math.max(...def.players);
+    const f = fromGameFile(def);
+    for (const [x, y] of [[74, 10], [21, 85]]) {
+      expect(f.arch!.some(([ax, ay]) => ax === x && ay === y)).toBe(true);
+      f.tiles[y] = f.tiles[y].slice(0, x) + 'x' + f.tiles[y].slice(x + 1);
+    }
+    const shown = toGameMap(f);
+    const out = buildMap(exported(f).map, players, def.biome);
+    expect(shown.chasm![10 * 96 + 74]).toBe(1);
+    expect([...out.chasm!]).toEqual([...shown.chasm!]);
+    expect([...out.arch!]).toEqual([...shown.arch!]);
+    expect(parseMap(JSON.parse(JSON.stringify(f))).arch!.some(([x, y]) => x === 74 && y === 10)).toBe(false);
+  });
+
+  // Codex 22/12: a valid file of 301 chasm rectangles and one arch came out of the editor in 602 shapes, refused.
+  it('un fichier valide réexporté sans retouche tient dans la limite des formes', () => {
+    const def = structuredClone(MAPS['les-ponts']);
+    const pits = Array.from({ length: 31 * 10 }, (_, k) => [3 + 3 * (k % 31), 2 + 3 * Math.floor(k / 31)] as [number, number]).slice(0, 301);
+    def.terrain = [...pits.map((p) => ({ shape: 'rect' as const, from: p, to: p, chasm: true as const })), { shape: 'rect', from: [0, 0], to: [95, 47], fill: true, arch: true }];
+    const players = Math.max(...def.players);
+    const a = buildMap(def, players, def.biome);
+    const back = exported(fromGameFile(def)).map;
+    expect(back.terrain.length).toBeLessThanOrEqual(def.terrain.length);
+    const b = buildMap(back, players, def.biome);
+    expect([...b.arch!]).toEqual([...a.arch!]);
+    expect([...b.chasm!]).toEqual([...a.chasm!]);
+    expect([...b.level]).toEqual([...a.level]);
+  });
+
   it('un monde d\'aperçu : QG, ouvriers, ressources et unités posées', () => {
     const f = blankMap(64);
     f.minerals.push([20, 20]);
