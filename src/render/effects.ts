@@ -256,7 +256,7 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
 const BALISTE_SHOT = new Map<number, number>();
-/** The fire auras (render/fireaura.ts) of the Minotaure Roi's axe in its orange trial: their own ids, by the unit's. */
+/** The fire auras (render/fireaura.ts) of the Minotaure Roi's axe: their own ids, by the unit's. */
 const AXE_FIRE_ID = -5_000_000;
 /** The Minotaure Roi's axe head at rest (model frame, minotaureroi-meshy.glb): its two edges and its far end (Effects.axeFire). */
 const AXE_HEAD: [number, number, number][] = [[-0.66, 0.31, 0.04], [-0.66, 0.31, 0.33], [-0.63, 0.06, 0.19]];
@@ -745,8 +745,6 @@ export class Effects {
   body: (id: number) => { at: Vector3; heading: number } | undefined = () => undefined;
   /** A unit's glow (render/units.ts glow, render/rechargeglow.ts): a fringe of light just past its outline. */
   glow: (id: number, color: number, k: number) => void = () => undefined;
-  /** The Recharge des boucliers' glow round the one it charges, an option to compare (the user 23/12), off: the stream alone is the one validated. */
-  rechargeGlow = false;
   /** A model's middle as drawn (render/units.ts centre). */
   centre: (id: number) => Vector3 | undefined = () => undefined;
   private readonly badges: Badges;
@@ -762,8 +760,6 @@ export class Effects {
   private readonly infused = new Map<number, number>();
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
-  /** The Minotaure Roi's axe fire: the green-gold kept (416 C), or the orange trial to compare (the user 23/12). */
-  axeFlame: 'vertor' | 'orange' = 'vertor';
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
@@ -4591,14 +4587,14 @@ export class Effects {
     const key = {};
     const HOLD = 0.6; // (s)
     for (let k = 0; k < HOLD; k += 1 / 90) this.later.push({ t: k, fn: () => this.tethers.put(key, src(), dst(), 0x8ad8ff, 0.6, 1, 'blue', 0.1) });
-    // the option: the one charged glowing as the hover halo of old, up as the stream reaches it, then fading
-    if (this.rechargeGlow) for (let k = 0.15; k <= 1.2; k += 1 / 60) this.later.push({ t: k, fn: () => this.glow(t.id, 0x9ad8ff, k >= 1.2 - 1 / 60 ? 0 : 1.4 * Math.min(1, (k - 0.15) / 0.15) * Math.min(1, (1.2 - k) / 0.6)) });
+    // the one charged glowing as the hover halo of old, up as the stream reaches it, then fading (411, validated 23/12)
+    for (let k = 0.15; k <= 1.2; k += 1 / 60) this.later.push({ t: k, fn: () => this.glow(t.id, 0x9ad8ff, k >= 1.2 - 1 / 60 ? 0 : 1.4 * Math.min(1, (k - 0.15) / 0.15) * Math.min(1, (1.2 - k) / 0.6)) });
   }
 
   /**
-   * The Minotaure Roi's axe on fire (backlog 416, track C « Feu divin vert-or », the user 23/12): pale green and gold
-   * flames licking up round its double head as it holds it, and as it swings, a short arc of flame left behind it that
-   * goes into green-grey smoke. Flames of matter (the flame texture, not additive), no glowing balls.
+   * The Minotaure Roi's axe on fire (backlog 416, the user 23/12: « Mettre un vrai feu orange pour voir », validated):
+   * the fire Élémentaire's own drawn flames and their glow (render/fireaura.ts) round its head as it holds it, and as
+   * it swings, a short arc of flame left behind it that goes into dark smoke. No glowing balls.
    */
   private axeFire(e: Entity, dt: number): void {
     // the axe's head (its own part, merged with the body: tools/meshy/heldprop.py), measured on minotaureroi-meshy.glb
@@ -4607,30 +4603,19 @@ export class Effects {
     if (edges.some((p) => !p)) return;
     const [a, b, top] = edges as Vector3[];
     const mid = a.clone().add(b).multiplyScalar(0.5);
-    const along = (u: number) => (u < 0.5 ? a.clone().lerp(top, u * 2) : top.clone().lerp(b, u * 2 - 1));
-    const orange = this.axeFlame === 'orange';
-    // the orange trial (the user 23/12: « Mettre un vrai feu orange pour voir »): the fire Élémentaire's own drawn flames
-    // and their glow (render/fireaura.ts), as the napalm's and the Élémentaire's fire on the ground
-    if (orange) this.fireAuras.step(AXE_FIRE_ID - e.id, mid, mid.y - 0.2, 0, 1.05, 0.2, this.density); // its foot just under the head, as it rides with it
-    else for (let n = dt * 70 * this.density; n > 0; n--) {
-      if (n < 1 && Math.random() > n) break;
-      const at = along(Math.random()).lerp(mid, Math.random() * 0.3).add(rnd(0.03));
-      const c = Math.random();
-      this.spawn(this.tex.flame, c < 0.45 ? 0xb8f060 : c < 0.8 ? 0xffd040 : 0x6ad040, at, new Vector3((Math.random() - 0.5) * 0.2, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2), 0.3 + Math.random() * 0.15, 0.16 + Math.random() * 0.1, 0.03, 1, 0, false);
-    }
-    if (Math.random() < dt * 4 * this.density) this.spawn(this.tex.smoke, orange ? 0x4a4440 : 0x8a9a70, mid.clone().add(rnd(0.05)).setY(mid.y + 0.1), new Vector3(0, 0.35, 0), 1, 0.08, 0.3, 0.3, 0, false);
+    this.fireAuras.step(AXE_FIRE_ID - e.id, mid, mid.y - 0.2, 0, 1.05, 0.2, this.density); // its foot just under the head, as it rides with it
+    if (Math.random() < dt * 4 * this.density) this.spawn(this.tex.smoke, 0x4a4440, mid.clone().add(rnd(0.05)).setY(mid.y + 0.1), new Vector3(0, 0.35, 0), 1, 0.08, 0.3, 0.3, 0, false);
     // the swing: where the head went since the last frame, fast enough, a band of flame along it that turns to smoke
     const last = this.axeLast.get(e.id);
     this.axeLast.set(e.id, mid.clone());
     if (!last || dt <= 0 || last.distanceTo(mid) / dt < 2.5 || last.distanceTo(mid) > 1.5) return;
     for (const p of [a, top, b]) {
       const from = p.clone().sub(mid).add(last);
-      this.streaks.spawn(orange ? (Math.random() < 0.5 ? 0xffb040 : 0xff6a18) : Math.random() < 0.5 ? 0xd8f070 : 0xffc840, from, p, 0, 0.35, 0, 0.1, 0.9);
+      this.streaks.spawn(Math.random() < 0.5 ? 0xffb040 : 0xff6a18, from, p, 0, 0.35, 0, 0.1, 0.9);
     }
     for (let i = 0; i < 4 * this.density; i++) {
       const at = last.clone().lerp(mid, Math.random()).add(rnd(0.08));
-      if (!orange) this.spawn(this.tex.flame, i % 2 ? 0xc8f060 : 0xffd040, at, new Vector3(0, 0.3, 0), 0.3, 0.16, 0.04, 0.9, 0, false);
-      this.spawn(this.tex.smoke, orange ? (i % 2 ? 0x3a3430 : 0x5a524a) : i % 2 ? 0x7a8a68 : 0x9aa888, at.clone(), new Vector3((Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3), 1.2, 0.1, 0.45, 0.45, 0, false);
+      this.spawn(this.tex.smoke, i % 2 ? 0x3a3430 : 0x5a524a, at, new Vector3((Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3), 1.2, 0.1, 0.45, 0.45, 0, false);
     }
   }
 
