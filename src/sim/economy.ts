@@ -57,7 +57,9 @@ export function gather(this: World, e: Entity, o: Extract<Order, { kind: 'gather
     let crowded: ((f: Entity) => boolean) | undefined;
     if (busy) {
       const load = this.boundFor(e);
-      const here = load.get(field!.id) ?? 0;
+      // Another player's worker on it counts too (sharing it with an ally's or an enemy's, it waited there).
+      const miner = this.entities.get(field!.miner);
+      const here = (load.get(field!.id) ?? 0) + (miner && miner.owner !== e.owner ? 1 : 0);
       crowded = (f) => (load.get(f.id) ?? 0) >= here;
     }
     const other = this.nearestField(e, field, false, o.skip, crowded);
