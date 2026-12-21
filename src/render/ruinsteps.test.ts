@@ -50,6 +50,38 @@ describe('a destroyed building broken up a step at a time (ruinStarts)', () => {
     expect(pieces.every((p) => p.obj.visible)).toBe(true);
   });
 
+  it('pieces drawn before they show write nothing, and are as they should be once shown', () => {
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (t += 100));
+    const { renderer } = destroyed();
+    const meshesOf = (scene: Object3D) => {
+      const list: Mesh[] = [];
+      scene.traverse((o) => o instanceof Mesh && o.material instanceof MeshStandardMaterial && list.push(o));
+      return list;
+    };
+    const scene = (renderer as unknown as { scene: Object3D }).scene;
+    const early: Mesh[] = [];
+    for (let frames = 0; !renderer.ruins.length && frames < 100; frames++) {
+      renderer.ruinStarts(1 / 60);
+      if (renderer.ruins.length) break;
+      // a piece already drawn before the last step: no colour, no depth, no shadow
+      for (const m of meshesOf(scene)) {
+        let shown = true;
+        for (let q: Object3D | null = m; q; q = q.parent) if (!q.visible) shown = false;
+        const mat = m.material as MeshStandardMaterial;
+        if (!shown || mat.colorWrite) continue;
+        expect(mat.depthWrite).toBe(false);
+        expect(m.castShadow).toBe(false);
+        early.push(m);
+      }
+    }
+    expect(early.length).toBeGreaterThan(0);
+    for (const m of early) {
+      expect((m.material as MeshStandardMaterial).colorWrite).toBe(true);
+      expect((m.material as MeshStandardMaterial).depthWrite).toBe(true);
+    }
+  });
+
   it('with time to spare, all of it in one frame, as before', () => {
     vi.spyOn(performance, 'now').mockReturnValue(0);
     const { renderer, model } = destroyed();

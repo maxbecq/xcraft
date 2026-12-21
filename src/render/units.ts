@@ -43,7 +43,7 @@ import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
-import { breakUp, type Camp, campOf, shard } from './blast';
+import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
@@ -3342,6 +3342,7 @@ export class EntityRenderer {
     // (none of wood in an Isdaris heap: the user 20/12, « retirer les visuels de poutre de bois pour les Isdaris »)
     if (camp !== 1) heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
+    yield;
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
     // de l'explosion plutôt que descendre dans le sol. Ou alors le toit doit chuter mais les pans latéraux s'écarter »):
     // its meshes broken once, triangle by triangle, into a footing that stays and slices across its width, each in two,
@@ -3357,8 +3358,15 @@ export class EntityRenderer {
       c.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(c, shader, rd);
       c.customProgramCacheKey = () => m.customProgramCacheKey();
       charred.set(m, c);
+      // writing nothing till the pieces show (below): render state only, the same shader program
+      silent.set(c, c.depthWrite);
+      [c.colorWrite, c.depthWrite] = [false, false];
       return c;
     };
+    /** Its burnt copies, writing nothing till its pieces show, and whether each wrote depth. */
+    const silent = new Map<Material, boolean>();
+    /** Pieces drawn before they show: whether their meshes cast a shadow. */
+    const held: [Mesh, boolean][] = [];
     const cx0 = (box.min.x + box.max.x) / 2, cz0 = (box.min.z + box.max.z) / 2;
     const footAt = ground + h * 0.12;
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
@@ -3388,10 +3396,12 @@ export class EntityRenderer {
         const pos = m.geometry.getAttribute('position');
         const step = Math.max(1, Math.floor(pos.count / 3000));
         for (let i = 0; i < pos.count; i += step) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+        yield;
       }
       // highest first, each with the bounds of all those down to it: the points above a height are a run from the
       // top, found by halving (it went through every point at every height: a phone's frame frozen by a big building)
       pts.sort((a, b) => b.y - a.y);
+      yield;
       const n = pts.length, X0 = new Float64Array(n), X1 = new Float64Array(n), Z0 = new Float64Array(n), Z1 = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const p = pts[i];
@@ -3493,7 +3503,7 @@ export class EntityRenderer {
     const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
     const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
     for (const mesh of own) {
-      parts.push({ mesh, geos: breakUp(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
+      parts.push({ mesh, geos: yield* breakUpSteps(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
       yield;
     }
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
@@ -3607,8 +3617,15 @@ export class EntityRenderer {
         obj.add(m);
       }
       obj.userData.noPick = true;
-      // (shown with the others at the last step, the building still standing till then)
-      obj.visible = false;
+      // Shown with the others at the last step, the building still standing till then. Drawn from now on, though,
+      // writing nothing (no colour, depth or shadow; never in the occlusion), when all its materials are its own burnt copies: its
+      // buffers go to the graphics chip a piece a step, not all in the frame it shows (a phone's frame held then).
+      if (meshes.every((m) => [m.material].flat().every((x) => silent.has(x as Material)))) {
+        for (const m of meshes) {
+          held.push([m, m.castShadow]);
+          m.castShadow = false;
+        }
+      } else obj.visible = false;
       this.scene.add(obj);
       const dir = out.clone().applyAxisAngle(UP, (Math.random() - 0.5) * 0.9);
       const s = Math.sqrt(size);
@@ -3663,6 +3680,8 @@ export class EntityRenderer {
       });
       yield;
     }
+    for (const [m, cast] of held) m.castShadow = cast;
+    for (const [m, depthWrite] of silent) [m.colorWrite, m.depthWrite] = [true, depthWrite];
     for (const p of pieces) p.obj.visible = true;
     for (const o of extra) o.visible = false;
     v.model.visible = false;
