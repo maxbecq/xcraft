@@ -55,12 +55,12 @@ describe('Adrien 20/12, Humains', () => {
     expect(w.classValue(l, u('legionnaire').attack!, CLASSES.indexOf('S'))).toBe(10 + BALANCE.rules.upgrades.scieassautBonus);
   });
 
-  it('the Caserne and the Caserne volante: Refuge, four Serfs, and out before it takes off', () => {
+  it('the Caserne and the Caserne volante: Refuge, four Serfs, aboard as it takes off (Adrien 21/12, Q39)', () => {
     for (const k of ['caserne', 'casernevolante']) {
       expect(abilitiesOf(DEFS[k] as BuildingDef), k).toContain('refuge');
       expect((DEFS[k] as BuildingDef).bunker, k).toBe(4);
     }
-    expect((DEFS.conseil as BuildingDef).bunker).toBe(6);
+    expect([(DEFS.conseil as BuildingDef).bunker, (DEFS.grandconseil as BuildingDef).bunker]).toEqual([4, 4]); // Adrien 21/12, Q40
     const w = match();
     const k = w.spawn('casernevolante', 0, 30 * FP, 30 * FP);
     const serfs = Array.from({ length: 6 }, (_, i) => w.spawn('serf', 0, (28 + i) * FP, 34 * FP));

@@ -114,4 +114,14 @@ describe('Adrien 21/12, Humains', () => {
     w.step([{ player: 0, kind: 'unload', ids: [k.id] }]);
     expect(serfs.map((s) => s.inside)).toEqual([0, 0]);
   });
+
+  it('Q40: the Refuge holds four Serfs everywhere, the Conseil and Grand Conseil too', () => {
+    const w = createMatch(['humains', 'humains']);
+    const c = w.spawn('conseil', 0, 30 * FP, 30 * FP);
+    const serfs = Array.from({ length: 6 }, (_, i) => w.spawn('serf', 0, (27 + i) * FP, 34 * FP));
+    w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'refuge' }]);
+    for (let i = 0; i < ticks(8); i++) w.step([]);
+    expect(serfs.filter((s) => s.inside === c.id)).toHaveLength(4);
+    expect((DEFS.grandconseil as { bunker?: number }).bunker).toBe(4);
+  });
 });

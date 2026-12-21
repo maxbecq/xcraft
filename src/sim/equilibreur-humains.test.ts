@@ -276,16 +276,16 @@ describe('the balancer, Humains', () => {
     expect(Math.abs(four - 2 * two)).toBeLessThanOrEqual(1);
   });
 
-  it('Refuge: six serfs, and nobody else, shelter in the Conseil', () => {
+  it('Refuge: four serfs (Adrien 21/12, Q40), and nobody else, shelter in the Conseil', () => {
     const w = humans();
     const c = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
     for (let i = 0; i < 4; i++) w.spawn('serf', 0, c.x + 4 * FP, c.y);
     const soldier = w.spawn('legionnaire', 0, c.x + 4 * FP, c.y + FP);
-    expect(w.room(c)).toBe(6);
+    expect(w.room(c)).toBe(4);
     expect(w.boards(soldier, c)).toBe(false);
     w.step([{ player: 0, kind: 'ability', ids: [c.id], name: 'refuge' }]);
     for (let i = 0; i < ticks(10); i++) w.step([]);
-    expect([...w.entities.values()].filter((e) => e.inside === c.id && e.type === 'serf')).toHaveLength(6);
+    expect([...w.entities.values()].filter((e) => e.inside === c.id && e.type === 'serf')).toHaveLength(4);
     expect(soldier.inside).toBe(0);
   });
 

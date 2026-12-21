@@ -588,7 +588,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   deraciner: { name: 'Déraciner', effect: 'S\'arrache du sol pour marcher ; on le replante ensuite au point voulu.', hotkey: 'E', target: 'self', research: 'deracinement', ...BALANCE.abilities.deraciner },
   /** Isdaris Orbe plasma (notice: « capable de se déplacer lentement » ; fiche: Redéploiement, 50 minerals, every 35 s). */
   /** Intelligence centrale (notice): the drones nearby shelter inside. */
-  refuge: { name: 'Refuge', effect: 'Les serfs proches s\'abritent dans le bâtiment : six au plus dans le Conseil, quatre dans la Caserne.', hotkey: 'R', target: 'self', ...BALANCE.abilities.refuge },
+  refuge: { name: 'Refuge', effect: 'Les serfs proches s\'abritent dans le bâtiment, quatre au plus.', hotkey: 'R', target: 'self', ...BALANCE.abilities.refuge },
   redeploiement: { name: 'Redéploiement', effect: 'Vers un point de la zone de construction : l’Orbe reste immobile et ne tire plus 17 s, est téléportée, puis 17 s encore.', hotkey: 'R', target: 'point', ...BALANCE.abilities.redeploiement },
   ancrer: { name: 'Reposer', effect: 'Se repose au point visé, dans un champ d’énergie, et tire de nouveau peu après.', hotkey: 'R', target: 'point', ...BALANCE.abilities.ancrer },
   enraciner: { name: 'Enraciner', effect: 'Reprend racine au point visé.', hotkey: 'E', target: 'point', ...BALANCE.abilities.enraciner },
