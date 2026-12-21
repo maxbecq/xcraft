@@ -71,7 +71,7 @@ describe('Adrien 20/12, Humains', () => {
     expect(serfs.filter((s) => s.inside === k.id)).toHaveLength(4);
     w.step([{ player: 0, kind: 'ability', ids: [k.id], name: 'envol' }]);
     expect(k.type).toBe('casernevol');
-    expect(serfs.filter((s) => s.inside)).toHaveLength(0);
+    expect(serfs.filter((s) => s.inside === k.id)).toHaveLength(4); // aboard still (Adrien 21/12, Q39)
   });
 
   it('the Belluaire’s Mort aux faibles: every side’s harvesters struck as light infantry', () => {

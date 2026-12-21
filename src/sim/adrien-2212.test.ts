@@ -97,4 +97,21 @@ describe('Adrien 21/12, Humains', () => {
     const after = w.spawn('pegase', 0, 34 * FP, 30 * FP);
     expect([after.maxHp, w.armorBonus(after), w.armorBonus(pg)]).toEqual([710, armor, armor]);
   });
+
+  it('Q39: the Serfs in the Caserne volante stay aboard as it flies, carried along, and step out where it lands', () => {
+    const w = createMatch(['humains', 'humains']);
+    const k = w.spawn('casernevolante', 0, 30 * FP, 30 * FP);
+    const serfs = [0, 1].map((i) => Object.assign(w.spawn('serf', 0, (26 + i) * FP, 26 * FP), { inside: k.id }));
+    w.step([{ player: 0, kind: 'ability', ids: [k.id], name: 'envol' }]);
+    expect(k.type).toBe('casernevol');
+    expect(serfs.map((s) => s.inside)).toEqual([k.id, k.id]);
+    w.step([{ player: 0, kind: 'ability', ids: [k.id], name: 'atterrissage', x: 34 * FP + FP / 2, y: 20 * FP + FP / 2 }]);
+    for (let i = 0; i < 40; i++) w.step([]);
+    expect(serfs.every((s) => s.inside === k.id && s.x === k.x && s.y === k.y)).toBe(true);
+    for (let i = 0; i < ticks(15) && k.type === 'casernevol'; i++) w.step([]);
+    expect(k.type).toBe('casernevolante');
+    expect(serfs.map((s) => s.inside)).toEqual([k.id, k.id]);
+    w.step([{ player: 0, kind: 'unload', ids: [k.id] }]);
+    expect(serfs.map((s) => s.inside)).toEqual([0, 0]);
+  });
 });
