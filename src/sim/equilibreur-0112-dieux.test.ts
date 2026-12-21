@@ -31,7 +31,7 @@ describe('équilibreur 01/12, Dieux', () => {
     expect(w.weapon(thor)!.vs).toEqual([50, 38, 50, 38, 25, 25]);
   });
 
-  it('Rayon de mort: 120 on the nearest to Hadès, then on the nearest to each victim, 4 at most at level 1', () => {
+  it('Rayon de mort: 120 on the enemy aimed at (Adrien 20/12), then on the nearest to each victim, 4 at most at level 1', () => {
     const w = createMatch(['dieux', 'humains']);
     const hades = Object.assign(w.spawn('hades', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const a = hardy(w, 'legionnaire', 1, 33, 30);
@@ -39,7 +39,7 @@ describe('équilibreur 01/12, Dieux', () => {
     const c = hardy(w, 'legionnaire', 1, 30, 34); // nearer Hadès than b is
     const d = hardy(w, 'legionnaire', 1, 38, 34);
     const e = hardy(w, 'legionnaire', 1, 40, 34); // nearer d than c is
-    w.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort' }]);
+    w.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort', x: a.x, y: a.y }]);
     const chain = w.shots.filter((s) => s.kind === 'ranged' && s.type === undefined);
     expect(chain).toHaveLength(4);
     [a, b, d, e].forEach((t, i) => expect(near(chain[i], t)).toBe(true));
@@ -51,7 +51,7 @@ describe('équilibreur 01/12, Dieux', () => {
     const w = createMatch(['dieux', 'humains']);
     const hades = Object.assign(w.spawn('hades', 0, 30 * FP, 30 * FP), { mana: 1 << 30, lvl: 3 });
     const row = Array.from({ length: 9 }, (_, i) => hardy(w, 'legionnaire', 1, 31 + i, 31));
-    w.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort' }]);
+    w.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort', x: row[0].x, y: row[0].y }]);
     expect(row.filter((t) => lost(t) === 240 - blocked(240, (DEFS.legionnaire as UnitDef).armor))).toHaveLength(8);
     expect(row.filter((t) => t.hp === 5000)).toHaveLength(1);
     // Seen by Hadès (12) but 9 from the first victim, beyond its sight of 8: spared.
@@ -60,7 +60,7 @@ describe('équilibreur 01/12, Dieux', () => {
     const first = hardy(w2, 'legionnaire', 1, 33, 30);
     const far = hardy(w2, 'legionnaire', 1, 42, 30);
     expect((first.def as UnitDef).sight).toBe(8);
-    w2.step([{ player: 0, kind: 'ability', ids: [h2.id], name: 'rayonmort' }]);
+    w2.step([{ player: 0, kind: 'ability', ids: [h2.id], name: 'rayonmort', x: first.x, y: first.y }]);
     expect(lost(first)).toBe(120 - blocked(120, (DEFS.legionnaire as UnitDef).armor));
     expect(far.hp).toBe(5000);
   });

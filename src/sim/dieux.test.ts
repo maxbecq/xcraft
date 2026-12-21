@@ -222,7 +222,7 @@ describe('Dieux', () => {
     const b = w2.spawn('legionnaire', 1, 31 * FP, 33 * FP);
     run(w2, 0.5);
     const [ha, hb] = [a.hp, b.hp];
-    w2.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort' }]);
+    w2.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort', x: a.x, y: a.y }]);
     expect(a.hp).toBeLessThan(ha);
     expect(b.hp).toBeLessThan(hb);
     expect((DEFS.hades as UnitDef).abilities).not.toContain('armeeenfers');

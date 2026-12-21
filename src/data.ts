@@ -571,7 +571,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Frigg (notice): she and the troops round her vanish from sight, long. */
   voile: { name: 'Voile de nuage', effect: 'Frigg et les troupes autour deviennent invisibles un long moment, même en s\'éloignant d\'elle.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
   /** Hadès (notice): a ray that splits to strike every enemy unit he sees. */
-  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon qui rebondit d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'self', ...BALANCE.abilities.rayonmort },
+  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon lancé sur l’ennemi visé, qui rebondit ensuite d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'point', ...BALANCE.abilities.rayonmort },
   /** Hadès (notice): travels under ground to the point. */
   voyage: { name: 'Voyage souterrain', effect: 'Hadès voyage sous terre jusqu\'au point visé.', hotkey: 'V', target: 'point', ...BALANCE.abilities.voyage },
   /** Hadès (notice): ghosts that cannot be hurt rise round him, for a while. */

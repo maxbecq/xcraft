@@ -180,24 +180,6 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.held = Math.max(e.held, e.evolving);
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
-  } else if (name === 'rayonmort') {
-    // A chain (équilibreur 01/12): the enemy unit nearest Hadès within his sight, then each time the one nearest the last
-    // victim within that victim's sight, none twice, up to 4, 6 or 8 by his level; it ends when there is none.
-    const hit = new Set<number>();
-    let from: Entity = e;
-    while (hit.size < ab.max!) {
-      const reach = toFp((from.def as UnitDef).sight);
-      const [fx, fy] = [from.x, from.y];
-      const next = [...this.entities.values()]
-        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && !this.hushed(e, ab, name, t.x, t.y) && dist(t.x, t.y, fx, fy) <= reach)
-        .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
-      if (!next) break;
-      hit.add(next.id);
-      this.hit(e, next, { damage: ab.damage!, range: 99, cooldown: 0 });
-      this.shots.push({ x1: fx, y1: fy, x2: next.x, y2: next.y, kind: 'ranged' });
-      from = next;
-    }
-    if (!hit.size) return;
   } else if (name!.startsWith('forme')) {
     // Mutation: another form, its wounds kept; a flyer only lands on open ground.
     const into = FORMS[name!];
@@ -433,9 +415,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   let made: number | undefined; // the Double énergétique's copy, for its cast's effect (render)
   [x, y] = onMap(this.map, x, y);
   const ab = spell(name, e.lvl);
-  const near = (test: (t: Entity) => boolean) =>
+  // `body`: within the radius of its edge, not its middle (a unit clicked on).
+  const near = (test: (t: Entity) => boolean, body = false) =>
     [...this.entities.values()]
-      .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
+      .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + (body ? t.radius : 0) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
   if (e.illusion) return false;
   if (this.hushedAim(e, name, x, y)) return (this.castHushed = true), false;
@@ -631,6 +614,25 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.charmOwner = t.owner;
     t.charm = ticks(ab.duration);
     this.turn(t, e.owner);
+  } else if (name === 'rayonmort') {
+    // A chain (équilibreur 01/12) from the enemy the player aims at (Adrien 20/12), then each time the one nearest the
+    // last victim within that victim's sight, none twice, up to 4, 6 or 8 by his level; it ends when there is none.
+    const first = near((t) => this.hostile(t.owner, e.owner) && this.sees(e.owner, t), true)[0];
+    if (!first || targetHushed(first)) return false;
+    const hit = new Set<number>();
+    let [from, next]: [Entity, Entity | undefined] = [e, first];
+    while (next) {
+      hit.add(next.id);
+      this.hit(e, next, { damage: ab.damage!, range: 99, cooldown: 0 });
+      this.shots.push({ x1: from.x, y1: from.y, x2: next.x, y2: next.y, kind: 'ranged' });
+      if (hit.size >= ab.max!) break;
+      from = next;
+      const reach = toFp((from.def as UnitDef).sight);
+      const [fx, fy] = [from.x, from.y];
+      next = [...this.entities.values()]
+        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && !this.hushed(e, ab, name, t.x, t.y) && dist(t.x, t.y, fx, fy) <= reach)
+        .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
+    }
   } else if (name === 'transfusion') {
     // Adrien 06/12: all of Gaïa's energy, as many hp to another god of the side (or an ally's).
     // Clicked on its body, its edge too (Fable 06/12); one already whole takes nothing.

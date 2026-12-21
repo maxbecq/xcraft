@@ -165,7 +165,10 @@ export function parseReplay(text: string): Replay | string {
 //     (Codex review of the Totem, 20/12).
 // 44: Adrien 20/12 for every side: the Divinité class (D), the harvesters' attack (I M 5, IL MM 3, S D 2, every 2.5 s),
 //     a repair order of its own (Réparer).
-export const REPLAY_RULES = 44;
+// 45: Adrien 20/12, the Dieux: the units' and gods' numbers (each god level its own table, time between blows, splash),
+//     the Golem's two attacks, Fontaine du Nil on the Titan and the Yggdrasill, four more Artefacterie improvements
+//     within 12 tiles, Levée de bouclier, Nuée on machines, Retour à la vie, an aimed Rayon de mort.
+export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
