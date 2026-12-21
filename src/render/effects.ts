@@ -2677,7 +2677,7 @@ export class Effects {
       if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * (1 - e.cooldown / ticks(3)) ** 2 : 0);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
-      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3));
+      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), dt);
       if (king) this.axeFire(e, dt);
       if (e.type === 'plesiosaure') this.loadedBolt(e);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
@@ -4692,7 +4692,7 @@ export class Effects {
     return this.muzzle(id) ?? this.hand(id, 0.6, 0, 2.3, (DEFS.baliste as UnitDef).radius);
   }
 
-  private balisteCharge(e: Entity, foot: Vector3, k: number): void {
+  private balisteCharge(e: Entity, foot: Vector3, k: number, dt: number): void {
     const mouth = this.balisteMouth(e.id);
     const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
@@ -4706,7 +4706,19 @@ export class Effects {
     const L = 2.5; // the barrel's length (tiles), back from its mouth to its base on the mount
     const turns = 5 + 3 * k; // spires over the barrel, tighter as the shot comes, so it looks wrapped
     const phase = (performance.now() / 1000) * (6 + 14 * k); // rad: the spires run towards the mouth, quicker near the shot
-    this.coils.draw(e.id, mouth, axis, L, 0.23, turns, phase, 0.18 + 0.12 * k, k); // a mesh, so its bands keep sharp edges
+    this.coils.draw(e.id, mouth, axis, L, 0.23, turns, phase, 0.24 + 0.14 * k, k); // a mesh, its bands alive in its shader (render/coil.ts)
+    // fine sparks torn off the spires: short thin streaks flung off along and away from the band, no balls of light
+    const side = new Vector3(-axis.z, 0, axis.x);
+    for (let n = dt * (12 + 50 * k) * this.density; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const u = Math.random();
+      const a = 6.2832 * turns * u - phase;
+      const out = side.clone().multiplyScalar(Math.cos(a)).add(new Vector3(0, Math.sin(a), 0));
+      const from = mouth.clone().addScaledVector(axis, -L * (1 - u)).addScaledVector(out, 0.25);
+      const tangent = side.clone().multiplyScalar(-Math.sin(a)).add(new Vector3(0, Math.cos(a), 0)).multiplyScalar(-1);
+      const to = from.clone().addScaledVector(out, 0.15 + Math.random() * 0.25).addScaledVector(tangent, 0.1 + Math.random() * 0.2).add(rnd(0.05));
+      this.streaks.spawn(Math.random() < 0.5 ? 0xbff6ff : 0x30c8ff, from, to, 0.08 + Math.random() * 0.08, 0.1, 0.08, 0.012, 1);
+    }
   }
 
   /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
