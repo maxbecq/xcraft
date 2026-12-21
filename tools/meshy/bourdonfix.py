@@ -3,7 +3,11 @@ faut soit qu'elle soit rattachée au bras à côté, soit que ce bras soit allon
 cyan ». On the cut model: Rodin's old blade tips left round the two propellers removed (bourdonprops.py cut a slab out
 to 0.23 from each hub, these lay just past it); the arm whose collar stops short of the stern propeller's housing
 carried on to it, a rod in the arm's own texture; the glass of the bottle on the deck painted cyan, its shading kept.
-Usage: Blender -b --factory-startup -P tools/meshy/bourdonfix.py -- in.glb out.glb
+User 22/12 on it: « rendre la bonbonne avec un peu de halo », « améliorer la texture du ballon [...] c'est un peu flou »:
+the glass a little brighter and a soft cyan halo painted on the deck and the parts round it (its light falling off with
+the distance from the bottle); given the model's 2048 px source image (the one tools/hd/build.py reads, same UVs), the
+painting is done on it, for a sharper texture once compressed at 1024 (SIZE=1024 compress.sh).
+Usage: Blender -b --factory-startup -P tools/meshy/bourdonfix.py -- in.glb out.glb [source.png]
 """
 import math
 import sys
@@ -13,7 +17,8 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
+args = sys.argv[sys.argv.index("--") + 1:]
+src, dst = args[:2]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 body = bpy.data.objects["body"]
@@ -21,6 +26,11 @@ M = body.matrix_world
 Mi = M.inverted()
 me = body.data
 img = next(n.image for n in body.active_material.node_tree.nodes if n.type == "TEX_IMAGE")
+if len(args) > 2:  # the sharper source in its place, same UVs
+    big = bpy.data.images.load(args[2])
+    next(n for n in body.active_material.node_tree.nodes if n.type == "TEX_IMAGE").image = big
+    img = big
+    img.pack()
 W, H = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
 
@@ -73,7 +83,7 @@ for f in glass:
     d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
     if abs(d) < 1e-9:
         continue
-    pad = 1.5 / math.sqrt(abs(d))
+    pad = 1.5 * W / 512 / math.sqrt(abs(d))
     for y in range(max(0, y0), min(H, y1)):
         for x in range(max(0, x0), min(W, x1)):
             X, Y = x + 0.5, y + 0.5
@@ -81,9 +91,38 @@ for f in glass:
             l2 = ((b.x - a.x) * (Y - a.y) - (X - a.x) * (b.y - a.y)) / d
             if l1 >= -pad and l2 >= -pad and l1 + l2 <= 1 + pad and loose(px[y, x][:3]):
                 lum = px[y, x][:3].mean()
-                px[y, x][:3] = np.clip(np.array([0.25, 1.05, 1.2]) * lum * 1.2, 0, 1)
+                px[y, x][:3] = np.clip(np.array([0.25, 1.05, 1.2]) * lum * 1.45, 0, 1)
                 painted += 1
 print("PAINTED", painted)
+
+# the halo: every texel of the faces near the bottle, not its glass, lit cyan by it, falling off with the distance
+HALO = 0.24
+glass_set = set(glass)
+lit = 0
+for f in bm.faces:
+    if f in glass_set or (M @ f.calc_center_median() - C).length > HALO + 0.08:
+        continue
+    P = [M @ l.vert.co for l in f.loops][:3]
+    U = [Vector((l[uvl].uv.x * W, l[uvl].uv.y * H)) for l in f.loops][:3]
+    a, b, c = U
+    d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+    if abs(d) < 1e-9:
+        continue
+    x0, x1 = int(min(p.x for p in U)), int(max(p.x for p in U)) + 1
+    y0, y1 = int(min(p.y for p in U)), int(max(p.y for p in U)) + 1
+    for y in range(max(0, y0), min(H, y1)):
+        for x in range(max(0, x0), min(W, x1)):
+            X, Y = x + 0.5, y + 0.5
+            l1 = ((X - a.x) * (c.y - a.y) - (c.x - a.x) * (Y - a.y)) / d
+            l2 = ((b.x - a.x) * (Y - a.y) - (X - a.x) * (b.y - a.y)) / d
+            if l1 < 0 or l2 < 0 or l1 + l2 > 1:
+                continue
+            q = P[0] + (P[1] - P[0]) * l1 + (P[2] - P[0]) * l2
+            k = max(0.0, 1 - (q - C).length / HALO) ** 1.5 * 0.9
+            if k > 0:
+                px[y, x][:3] = np.clip(px[y, x][:3] + np.array([0.05, 0.55, 0.65]) * k, 0, 1)
+                lit += 1
+print("HALO", lit)
 img.pixels.foreach_set(px.ravel())
 img.update()
 
