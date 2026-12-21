@@ -142,14 +142,14 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const c = L / 2;
     // A ring, as on the user's pick (piste C): a wide oval window whose round top comes up near the bridge's top, a thin
     // band of rock under it, and legs that bulge out under the rims and spread into the dark, all of one piece.
-    const R = Math.min(11, Math.max(1.3, span * 0.38));
+    const R = Math.min(11, Math.max(1.3, span * 0.4));
     const RY = Math.max(1.2, R * 0.8);
     const winTop = 1.2;
     const wmid = winTop + RY;
-    const low = wmid + RY + 0.6; // the band's underside at the middle
+    const low = wmid + RY + 2.5; // the band's underside at the middle
     const under = (u: number) => -(low + (depth - low) * Math.pow(Math.min(1, Math.abs(u - c) / (span * 0.4)), 2.5));
-    // The outer edge: out from under the rim in a round shoulder, then down into the dark.
-    const bell = (d: number) => FEET * Math.pow(Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (d - 1.2) / 12))), 1.3);
+    // The outer edge: out from under the rim in a round shoulder, then down and a little back in, into the dark.
+    const bell = (d: number) => FEET * (0.4 * Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (d - 0.8) / 5))) - 0.3 * smooth(6, 20, d));
     const shape = new Shape();
     shape.moveTo(FEET - 0.3, -WING_TOP);
     shape.lineTo(FEET + span + 0.3, -WING_TOP);
@@ -191,7 +191,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const n = noise(u * 1.1 + zn * 3.7, d + 40, 1.3, 11) - 0.5;
       const strata = d / 0.9 + (noise(u * 0.3, 50 + zn, 1, 91) - 0.5) * 1.6;
       const f = strata - Math.floor(strata);
-      const ledge = (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.4;
+      const ledge = (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.6;
       u += (noise(u * 0.9 + 7, d * 0.9 + 70, 1, 13) - 0.5) * 0.5;
       y = Math.min(-WING_TOP, y + (noise(u * 0.9 + 17, d * 0.9 + 20, 1, 17) - 0.5) * 0.35); // never over the bridge's top
       // Across: the bridge's own width under its flanks, bulging below them, the feet flaring wider and wider down.
@@ -201,7 +201,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const bulge = (0.4 + 0.75 * Math.sqrt(Math.min(1, edge / 3.5))) * (1 - 0.12 * smooth(10, depth, d));
       const flare = 1 + 0.25 * out * smooth(1, 9, d); // little: under the rims the feet stay behind the chasm's walls
       const s = Math.min(span, Math.max(0, u - FEET));
-      const lateral = zn * half(s) * bulge * flare + Math.sign(zn) * Math.pow(Math.abs(zn), 3) * (n * 0.8 + ledge);
+      const lateral = zn * half(s) * bulge * flare + Math.sign(zn) * Math.pow(Math.abs(zn), 3) * (n * 1.1 + ledge);
       const [x, z] = along(u - FEET);
       const e = 0.4;
       const [ax, az] = along(u - FEET - e);
@@ -209,9 +209,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const [tx, tz] = norm(bx - ax, bz - az);
       // Across = up × along turned (-tz, tx): the extrusion's own turn kept, its faces still facing out.
       pos.push(x - tz * lateral, top + y, z + tx * lateral);
-      const shade = (1 + (noise(Math.floor(strata) * 3.1, 5, 1, 95) - 0.5) * 0.6) * (0.85 + n * 0.35) * (0.78 + 0.22 * Math.sin(Math.PI * f)); // each band's groove darker
+      const shade = (1 + (noise(Math.floor(strata) * 3.1, 5, 1, 95) - 0.5) * 0.6) * (0.85 + n * 0.35) * (0.62 + 0.38 * Math.sin(Math.PI * f)); // each band's groove darker (its shade, as ambient occlusion)
       // Under the rims darker and darker: there the chasm's own walls, gone black in the void, hang in front of the feet.
-      const cc = rock.clone().lerp(dark, Math.min(1, d / 14) * 0.45).multiplyScalar(shade * (1 - 0.75 * Math.min(1, out * 1.6)));
+      const cc = rock.clone().lerp(dark, Math.min(1, d / 18) * 0.6).multiplyScalar(shade * (1 - 0.45 * Math.min(1, out * 1.6)));
       col.push(cc.r, cc.g, cc.b);
       uv.push((u + lateral) / 3, y / 3);
     }
