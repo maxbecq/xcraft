@@ -39,8 +39,8 @@ const FROZEN: Record<string, number> = {
   'l-anneau//2': 2614507829,
   'le-col//1': 3389095941,
   'le-col//2': 3389095941,
-  'les-ponts//1': 2327463425,
-  'les-ponts//2': 2327463425,
+  'les-ponts//1': 2920316109, // 21/12 : gouffre et ponts sinueux (polygones, + − × ÷ seulement)
+  'les-ponts//2': 2920316109,
   'sanctuaire-grand//1': 3852586571,
   'sanctuaire-grand//2': 3852586571,
   'sanctuaire-grand//3': 3852586571,
