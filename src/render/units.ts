@@ -8615,7 +8615,24 @@ function crossbowKick(v: View, e: Entity, attacking: boolean): void {
   // foe below it (k < 0), so the kick swings it from aimed down to tipped up
   bow.position.set(rest.x, rest.y, rest.z - 0.18 * k);
   bow.rotation.x = k < 0 ? -1.0 * k : -0.6 * k;
+  // its bow let loose (the user 23/12: « que celle-ci se détende lors du tir »): both arms snap forward, their tips past
+  // the mouth's side, then are drawn back as it is wound again
+  const arms = once(v.model.userData, 'crossbowArms', () => {
+    const l = v.rig?.root.getObjectByName('grig_arc_g'), r = v.rig?.root.getObjectByName('grig_arc_d');
+    return l && r ? [l, r] : undefined;
+  });
+  if (!arms) return;
+  let loose = 0;
+  if (attacking) {
+    const { since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+    if (since >= 0 && since < BOW_LOOSE_MS + BOW_REARM_MS) loose = since < BOW_LOOSE_MS ? since / BOW_LOOSE_MS : 1 - MathUtils.smoothstep(since, BOW_LOOSE_MS + 150, BOW_LOOSE_MS + BOW_REARM_MS);
+  }
+  // about the vertical, at each arm's root: a positive turn takes the left (-x) arm's tip forward (+z), the right's back
+  arms[0].rotation.y = 0.7 * loose;
+  arms[1].rotation.y = -0.7 * loose;
 }
+const BOW_LOOSE_MS = 50;
+const BOW_REARM_MS = 1000;
 function tilt(o: Object3D | null, angle: number): void {
   if (!o) return;
   const rest = (o.userData.rest ??= o.quaternion.clone()) as Quaternion;

@@ -256,8 +256,17 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
 const BALISTE_SHOT = new Map<number, number>();
+/** When each Plésiosaure last loosed its bolt (performance.now), to show the next one laid on its crossbow once wound. */
+const PLESIO_SHOT = new Map<number, number>();
+/** How long its crossbow takes to be wound and loaded again after a shot (ms; render/units.ts crossbowKick rearms in 1 s). */
+const PLESIO_RELOAD_MS = 1100;
 /** The Plésiosaure's crossbow mouth at rest (model frame, plesiosaure-meshy.glb, render/godrig.ts RIGS.plesiosaure.piece). */
-const CROSSBOW_MOUTH: [number, number, number] = [0, 0.515, 0.18];
+const CROSSBOW_MOUTH: [number, number, number] = [-0.02, 0.52, 0.18];
+/** Its rail's back end, by the gunner (same frame): the loaded bolt lies from here to the mouth. */
+const CROSSBOW_RAIL: [number, number, number] = [-0.02, 0.535, -0.08];
+/** The bolt's own scale (the user 23/12: « Diminuer la taille du carreau »), and how far its middle sits behind its head. */
+const BOLT_SCALE = 0.7;
+const BOLT_BACK = 0.3 * BOLT_SCALE;
 /** The fire auras (render/fireaura.ts) of the Minotaure Roi's axe: their own ids, by the unit's. */
 const AXE_FIRE_ID = -5_000_000;
 /** The Minotaure Roi's axe head at rest (model frame, minotaureroi-meshy.glb): its two edges and its far end (Effects.axeFire). */
@@ -762,6 +771,9 @@ export class Effects {
   private readonly repairs = new Map<string, { from: number; to: number; left: number }>();
   /** Gods a Transfusion just reached, by id: seconds of healing lights left round them (Effects.infusion). */
   private readonly infused = new Map<number, number>();
+  /** The bolt laid on each Plésiosaure's crossbow, by its id, and those drawn this frame (Effects.loadedBolt). */
+  private readonly loaded = new Map<number, Object3D>();
+  private readonly loadedSeen = new Set<number>();
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
@@ -2638,6 +2650,8 @@ export class Effects {
       for (let i = 0; i < 4; i++) this.vapour(u.at.clone().add(rnd(u.r * 0.6)).setY(u.at.y + 0.1), 0xc8b090, 1, 0.3, 1.0, 0.35, 0.15, 0.35);
     }
     const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
+    for (const [id, bolt] of this.loaded) if (!this.loadedSeen.has(id)) (this.scene.remove(bolt), this.loaded.delete(id));
+    this.loadedSeen.clear();
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
@@ -2645,13 +2659,14 @@ export class Effects {
       // once it has fired (the 3 s it should stand still for are the sim's, not done yet).
       const charging = e.type === 'baliste' && e.cooldown > 0 && e.cooldown <= ticks(3) && performance.now() - (BALISTE_SHOT.get(e.id) ?? -1e9) < 8000;
       const king = e.def === MINOTAURE_ROI;
-      const any = charging || king || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      const any = charging || king || e.type === 'plesiosaure' || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       // its mouth ring brighter and brighter as the shot comes, 7 times over at the end, back as built once it fires
       if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * (1 - e.cooldown / ticks(3)) ** 2 : 0);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), dt);
       if (king) this.axeFire(e, dt);
+      if (e.type === 'plesiosaure') this.loadedBolt(e);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
       // shield of light on the ground at the feet of each unit it covers (the user 06/12: « Les icônes suffisent »).
       if (aura) {
@@ -3300,9 +3315,13 @@ export class Effects {
         // and fletching flying in a flat arc, a thin wake of air and no glow; dust where it strikes (flyLob)
         // from its crossbow's mouth as posed, kicked back by the shot (render/units.ts crossbowKick; the user 23/12: the
         // crossbow's animation « correspondante »)
-        const bow = (s.id !== undefined && this.skin(s.id, 'meshy', CROSSBOW_MOUTH)) || from;
+        // it is the bolt laid on it that flies, from where it lay (Effects.loadedBolt)
+        const laid = s.id !== undefined ? this.loaded.get(s.id) : undefined;
+        const bow = laid?.visible ? laid.position.clone() : (s.id !== undefined && this.skin(s.id, 'meshy', CROSSBOW_MOUTH)) || from;
+        if (s.id !== undefined) PLESIO_SHOT.set(s.id, performance.now());
+        if (laid) laid.visible = false;
         this.lobs.push({ ammo: 'trait', from: bow.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
-        this.lobs[this.lobs.length - 1].solid!.scale.setScalar(0.85); // a ballista's bolt, smaller (the user 23/12: « Diminuer la taille du carreau »)
+        this.lobs[this.lobs.length - 1].solid!.scale.setScalar(BOLT_SCALE);
         return true;
       case 'fusee': // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering
         // trails, a yellow-green alchemical smoke at their tail, each bursting a beat after the last
@@ -4598,6 +4617,29 @@ export class Effects {
     for (let k = 0; k < HOLD; k += 1 / 90) this.later.push({ t: k, fn: () => this.tethers.put(key, src(), dst(), 0x8ad8ff, 0.6, 1, 'blue', 0.1) });
     // the one charged glowing as the hover halo of old, up as the stream reaches it, then fading (411, validated 23/12)
     for (let k = 0.15; k <= 1.2; k += 1 / 60) this.later.push({ t: k, fn: () => this.glow(t.id, 0x9ad8ff, k >= 1.2 - 1 / 60 ? 0 : 1.4 * Math.min(1, (k - 0.15) / 0.15) * Math.min(1, (1.2 - k) / 0.6)) });
+  }
+
+  /**
+   * The Plésiosaure's next bolt laid on its crossbow's rail, its head at the mouth, riding with it as it aims and kicks
+   * (render/units.ts crossbowKick); gone as it is loosed, back once the crossbow is wound again (the user 23/12: « il
+   * faut que le carreau parte vraiment de l'arbalète »).
+   */
+  private loadedBolt(e: Entity): void {
+    this.loadedSeen.add(e.id);
+    let bolt = this.loaded.get(e.id);
+    if (!bolt) {
+      bolt = this.missile('trait');
+      bolt.scale.setScalar(BOLT_SCALE);
+      this.scene.add(bolt);
+      this.loaded.set(e.id, bolt);
+    }
+    const head = this.skin(e.id, 'meshy', CROSSBOW_MOUTH);
+    const tail = this.skin(e.id, 'meshy', CROSSBOW_RAIL);
+    bolt.visible = !!head && !!tail && performance.now() - (PLESIO_SHOT.get(e.id) ?? -1e9) > PLESIO_RELOAD_MS;
+    if (!bolt.visible) return;
+    const way = head!.clone().sub(tail!).normalize();
+    bolt.position.copy(head!).addScaledVector(way, -BOLT_BACK);
+    bolt.lookAt(head!.clone().add(way));
   }
 
   /**
