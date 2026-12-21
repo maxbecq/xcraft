@@ -6291,12 +6291,10 @@ export class EntityRenderer {
       const front = new Vector3(0, 0, 1).applyAxisAngle(UP, (open - 0.5) * SHOT_OPEN);
       anchor.addScaledVector(across.dot(front) < 0 ? across.negate() : across, SHOT_CLEAR * 0.6);
       const aim = target.clone().sub(anchor).normalize();
-      // at a foe close by his feet, his bow tilts SHOT_DOWN_MAX at most, the arrow's flight takes the rest (it lay flat,
-      // the string hand above his shoulder: the vigie, 16/12)
-      if (aim.y < -Math.sin(SHOT_DOWN_MAX)) {
-        const flat = new Vector3(aim.x, 0, aim.z).normalize();
-        aim.copy(flat.multiplyScalar(Math.cos(SHOT_DOWN_MAX))).addScaledVector(UP, -Math.sin(SHOT_DOWN_MAX));
-      }
+      // his arrow straight at his foe, however close by his feet: his bow in the shot's line (421, the user 21/12:
+      // « Est-il possible d'orienter l'arc mieux dans l'axe du tir? »). It tilted 45° at most (the vigie 16/12: it lay
+      // flat, the string hand above his shoulder), the trail then leaving it for his foe; since his chest bows over a
+      // close foe (SHOT_BOW) his string hand stays at his jaw at 2 tiles.
       const sb = bowArm.getWorldPosition(new Vector3());
       const w = anchor.clone().sub(sb);
       const wa = w.dot(aim);
@@ -8743,8 +8741,6 @@ const SHOT_HEAD = 0.5;
  * the arrow (an archer's form); his arms take the rest. */
 const SHOT_LEAN_SHARE = 0.4;
 const SHOT_LEAN_MAX = 0.4;
-/** Apollon B (bowShotRig): how far below level his bow arm and arrow point at most (rad); a foe closer by his feet takes the arrow's flight. */
-const SHOT_DOWN_MAX = Math.PI / 4;
 /** Apollon B bows over a foe this far below level (rad, from his jaw to its middle) and closer: at most SHOT_BOW (rad).
  * Measured on the bench: 0.94 at 2.2 tiles (no bow), 1.14 at his feet (all of it). */
 const SHOT_CLOSE = 1.0;
