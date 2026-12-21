@@ -66,4 +66,19 @@ describe('Adrien 21/12, Dieux', () => {
     for (let i = 0; i < ticks(4); i++) w.step([]);
     expect(titan.hp).toBeGreaterThan(100);
   });
+
+  it("Q61: Frigg's Soumission never takes a god, nor a unit beside the god aimed at", () => {
+    const w = createMatch(['dieux', 'dieux']);
+    const frigg = Object.assign(w.spawn('frigg', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
+    const osiris = Object.assign(w.spawn('osiris', 1, 34 * FP, 30 * FP), { held: ticks(10) });
+    const nain = Object.assign(w.spawn('nain', 1, 34 * FP, 31.75 * FP), { held: ticks(10) });
+    for (let i = 0; i < 4; i++) w.step([]);
+    // A click on the god's edge, the Nain within the spell's 1 of it too.
+    const [x, y] = [osiris.x + Math.trunc(((nain.x - osiris.x) * 5) / 11), osiris.y + Math.trunc(((nain.y - osiris.y) * 5) / 11)];
+    expect(Math.hypot(nain.x - x, nain.y - y)).toBeLessThanOrEqual(FP);
+    w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'soumission', x, y }]);
+    expect([osiris.owner, nain.owner, osiris.charm, nain.charm]).toEqual([1, 1, 0, 0]);
+    w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'soumission', x: nain.x, y: nain.y }]);
+    expect([osiris.owner, nain.owner]).toEqual([1, 0]);
+  });
 });
