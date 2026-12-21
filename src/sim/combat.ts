@@ -784,7 +784,15 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (!hits(w, t)) return this.setOrder(e, null);
   const a = against(w, t);
   // Too near for the Canon X-04 (Adrien 20/12: minimum range 2): it lets the target be, for another within its reach.
-  if (a.minRange && this.gap(e, t) < toFp(a.minRange)) return this.setOrder(e, null);
+  // Under an attack-move it keeps on its way (review 21/12: the whole order was dropped).
+  if (a.minRange && this.gap(e, t) < toFp(a.minRange)) {
+    if (e.order?.kind === 'attackMove') {
+      e.order.target = 0;
+      e.goal = null;
+      return;
+    }
+    return this.setOrder(e, null);
+  }
   if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
   // Too near for it (the Golem's blocks, Adrien 20/12): it steps back to its least reach, straight away from the target.
   if (a.min && this.gap(e, t) < toFp(a.min)) {

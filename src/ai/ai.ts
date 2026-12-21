@@ -3581,6 +3581,9 @@ export class AI {
     const spies = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir'));
     if (this.faction !== FACTIONS.isdaris || this.easy || w.needs(this.player, ABILITIES.couloir.research) || spies.length < 2) {
       this.gateKeeper = undefined;
+      // Any still in the hold out by a gate standing.
+      const gate = this.faction === FACTIONS.isdaris && mine.some((u) => u.inside && w.entities.get(u.inside)?.type === 'portetemporelle') ? mine.find((b) => b.type === 'portetemporelle' && b.buildLeft === 0) : undefined;
+      if (gate) ctx.out.push({ player: this.player, kind: 'unload', ids: [gate.id] });
       return;
     }
     // The one at home kept while it lives; else the one nearest the rally point holding no gate out with a wave.
@@ -3619,12 +3622,17 @@ export class AI {
       } else open(keeper);
     }
     const frontGate = gateOf(front);
+    // In the hold with no front gate standing (its Observateur fallen or gone back): out at home (review 21/12).
+    const aboard = mine.filter((u) => u.inside && w.entities.get(u.inside)?.type === 'portetemporelle');
+    if (aboard.length && !(frontGate && frontGate.buildLeft === 0) && homeGate && homeGate.buildLeft === 0) {
+      ctx.out.push({ player: this.player, kind: 'unload', ids: [homeGate.id] });
+      return;
+    }
     // Far from home, with the wave's armed front round it.
     if (!frontGate && front && dist(front.x, front.y, home.x, home.y) > 25 * FP && army.filter((o) => this.wave.has(o.id) && !!w.fightsWith(o) && dist(o.x, o.y, front.x, front.y) < 10 * FP).length >= 3) open(front);
     if (!homeGate || !frontGate) return;
     if (homeGate.buildLeft > 0 || frontGate.buildLeft > 0) return;
     // In the hold: out by the gate with the wave, and into the wave.
-    const aboard = mine.filter((u) => u.inside && w.entities.get(u.inside)?.type === 'portetemporelle');
     if (aboard.length) {
       ctx.out.push({ player: this.player, kind: 'unload', ids: [frontGate.id] });
       for (const u of aboard) this.wave.add(u.id);

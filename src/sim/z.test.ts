@@ -290,6 +290,10 @@ describe('Z', () => {
     w.step([]); // vision
     w.strike(cannon, close);
     expect(close.hp).toBe(close.maxHp);
+    // Under an attack-move it lets that one be and keeps on its way.
+    cannon.order = { kind: 'attackMove', x: 70 * FP, y: 50 * FP, target: close.id };
+    w.strike(cannon, close);
+    expect(cannon.order).toMatchObject({ kind: 'attackMove', x: 70 * FP, target: 0 });
     cannon.cooldown = 0;
     w.strike(cannon, far);
     expect(far.hp).toBeLessThan(far.maxHp);
