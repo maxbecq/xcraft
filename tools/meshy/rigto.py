@@ -1,7 +1,10 @@
 """Puts a new, unrigged character mesh (from TRELLIS) on the skeleton and clips of a rigged Meshy model:
 the new mesh is sized to the old body's height, its feet on the ground and centred under the hips, then
 bound to the armature with automatic weights. The old body is dropped; skeleton and clips are kept.
-Usage: Blender -b --factory-startup -P tools/meshy/rigto.py -- rigged.glb mesh.glb out.glb
+Usage: Blender -b --factory-startup -P tools/meshy/rigto.py -- rigged.glb mesh.glb out.glb [rigid] [keep]
+rigid: the head and the feet held whole to their bones (Head; LeftFoot, RightFoot by side), blended over a few cm
+into the neck and the shins: bone heat spread a bulky head and boots over neighbouring bones, which twisted the face
+and the feet as they moved (the Cadavre réanimé v2, the user 21/12). Needs a rig with those bones (the Serf's).
 (both inputs plain glTF: Blender cannot read meshopt.)
 """
 import sys
@@ -9,7 +12,10 @@ import sys
 import bpy
 from mathutils import Vector
 
-rigged, mesh, dst = sys.argv[sys.argv.index("--") + 1:][:3]
+args = sys.argv[sys.argv.index("--") + 1:]
+rigged, mesh, dst = args[:3]
+rigid = "rigid" in args[3:]
+keep = "keep" in args[3:]  # the mesh already faces -y: Meshy 6's Cadavre, whose boots fooled the test below
 
 
 def bounds(objs):
@@ -57,7 +63,7 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 nlo, nhi = bounds([body])
 feet = [body.matrix_world @ v.co for v in body.data.vertices if (body.matrix_world @ v.co).z < nlo.z + 0.06 * (nhi.z - nlo.z)]
 feet_mid = (min(p.y for p in feet) + max(p.y for p in feet)) / 2
-if feet_mid > (nlo.y + nhi.y) / 2:
+if feet_mid > (nlo.y + nhi.y) / 2 and not keep:
     body.rotation_mode = "XYZ"  # the glTF importer leaves quaternions, which ignore rotation_euler
     body.rotation_euler.z += 3.14159265
     bpy.ops.object.transform_apply(rotation=True)
@@ -88,6 +94,29 @@ for v in loose:
         body.vertex_groups[g.group].add([v.index], g.weight, "REPLACE")
 if loose:
     print(f"RIGTO {len(loose)} loose vertices took their neighbours' weights")
+if rigid:
+    bones = arm.data.bones
+    head_z = (arm.matrix_world @ bones["Head"].head_local).z
+    ankle_z = max((arm.matrix_world @ bones[f"{s}Foot"].head_local).z for s in ("Left", "Right"))
+
+
+    def hold(v, bone, t):
+        """v's weights pulled towards bone alone, by t (0 kept, 1 bone's alone)."""
+        if t <= 0:
+            return
+        for g in v.groups:
+            body.vertex_groups[g.group].add([v.index], g.weight * (1 - t), "REPLACE")
+        if bone not in body.vertex_groups:
+            body.vertex_groups.new(name=bone)
+        w = next((g.weight for g in v.groups if body.vertex_groups[g.group].name == bone), 0.0)
+        body.vertex_groups[bone].add([v.index], w + t, "REPLACE")
+
+
+    for v in body.data.vertices:
+        p = body.matrix_world @ v.co
+        hold(v, "Head", min(1, max(0, (p.z - head_z) / 0.04)))
+        hold(v, "LeftFoot" if p.x > 0 else "RightFoot", min(1, max(0, (ankle_z + 0.06 - p.z) / 0.06)))
+    print(f"RIGTO head held above {head_z:.3f}, feet below {ankle_z + 0.06:.3f}")
 weighted = sum(1 for v in body.data.vertices if v.groups)
 print(f"RIGTO {body.name}: {len(body.data.polygons)} faces, {weighted}/{len(body.data.vertices)} vertices weighted")
 arm.data.pose_position = "POSE"
