@@ -9,8 +9,11 @@ Usage: Blender -b --factory-startup -P tools/blender/sciemasse.py -- out.glb, th
 import math
 import sys
 
+import os
+
 import bmesh
 import bpy
+import numpy as np
 
 out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -196,8 +199,8 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for o in bpy.context.scene.objects:
     o.data.transform(__import__("mathutils").Matrix.Scale(GROW, 4))
 # painted (the user 22/12: « plaquer une belle texture peinte pour améliorer le réalisme »): each material's colour baked
-# into its own image, as on board B2: the disc turned in fine rings, two bright sheens across it, the steel mottled and
-# scratched, its edges worn bright, its creases dark with grime, the grip's braid
+# into its own image, as on board B2: Mistral's painted turned disc, worn steel and braided leather, then the edges worn
+# bright and the creases dark with grime
 def paint(o, base, kind):
     import random
     rnd = random.Random(kind)
@@ -245,33 +248,38 @@ def paint(o, base, kind):
 
     noise = node("ShaderNodeTexNoise", Scale=90.0, Detail=8.0, Roughness=0.6)
     L.new(co.outputs["Object"], noise.inputs["Vector"])
-    mottle = math_("MULTIPLY", math_("SUBTRACT", noise.outputs["Fac"], 0.5), 1.2)
-    col = mix(base, scaled(base, 1.6), math_("ADD", mottle, 0.5))
-    # scratches: thin stretched noise lines, a little brighter
-    scr = node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="DIAGONAL", Scale=70.0, Distortion=3.0, **{"Detail Scale": 2.0})
-    L.new(co.outputs["Object"], scr.inputs["Vector"])
-    line = math_("GREATER_THAN", scr.outputs["Fac"], 0.985)
-    col = mix(col, scaled(base, 2.0), math_("MULTIPLY", line, 0.35))
+    # the painted maps (Mistral, from board B2's description: tools/blender/sciemasse/), each scaled to the material's own
+    # tone so the saw keeps the dark steel the control review asked for (21/12), its detail the painting's
+    maps = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sciemasse")
+    pic = bpy.data.images.load(os.path.join(maps, {"turned": "disque", "grip": "cuir"}.get(kind, "acier") + ".jpg"))
+    px = np.empty(len(pic.pixels), dtype=np.float32)
+    pic.pixels.foreach_get(px)
+    mean = (px.reshape(-1, 4)[:, :3] ** 2.2).mean()  # the node samples it linear
+    paint_ = N.new("ShaderNodeTexImage")
+    paint_.image = pic
     if kind == "turned":
-        # the disc's faces: rings round the hub axis (Blender x), and two sheens across, as the board's lit turned steel
+        # the disc's face mapped flat round the hub: the painting's circle on the disc's rim
         sep = N.new("ShaderNodeSeparateXYZ")
         L.new(co.outputs["Object"], sep.inputs[0])
         comb = N.new("ShaderNodeCombineXYZ")
-        L.new(math_("SUBTRACT", sep.outputs["Y"], HUB * GROW), comb.inputs["X"])
-        L.new(sep.outputs["Z"], comb.inputs["Y"])
-        rings = node("ShaderNodeTexWave", wave_type="RINGS", rings_direction="SPHERICAL", Scale=55.0, Distortion=0.4)
-        L.new(comb.outputs[0], rings.inputs["Vector"])
-        col = mix(col, scaled(base, 0.55), math_("MULTIPLY", math_("POWER", rings.outputs["Fac"], 3.0), 0.8))
-        ang = math_("ARCTAN2", sep.outputs["Z"], math_("SUBTRACT", sep.outputs["Y"], HUB * GROW))
-        cosn = N.new("ShaderNodeMath")
-        cosn.operation = "COSINE"
-        L.new(math_("MULTIPLY", math_("SUBTRACT", ang, 0.6), 1.0), cosn.inputs[0])
-        band = math_("POWER", math_("ABSOLUTE", cosn.outputs[0], 0), 8.0)
-        col = mix(col, scaled(base, 2.4), math_("MULTIPLY", band, 0.8))
-    if kind == "grip":
-        braid = node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="DIAGONAL", Scale=60.0)
-        L.new(co.outputs["Object"], braid.inputs["Vector"])
-        col = mix(col, scaled(base, 2.5), math_("MULTIPLY", braid.outputs["Fac"], 0.6))
+        L.new(math_("ADD", math_("MULTIPLY", math_("SUBTRACT", sep.outputs["Y"], HUB * GROW), 0.5 / (R0 * GROW)), 0.5), comb.inputs["X"])
+        L.new(math_("ADD", math_("MULTIPLY", sep.outputs["Z"], 0.5 / (R0 * GROW)), 0.5), comb.inputs["Y"])
+        L.new(comb.outputs[0], paint_.inputs["Vector"])
+        k = 1.8  # the board's lit turned steel reads lighter than the parts round it
+    else:
+        paint_.projection = "BOX"
+        paint_.projection_blend = 0.3
+        sc_ = N.new("ShaderNodeVectorMath")
+        sc_.operation = "SCALE"
+        sc_.inputs["Scale"].default_value = 1 / (0.06 if kind == "grip" else 0.16)
+        L.new(co.outputs["Object"], sc_.inputs[0])
+        L.new(sc_.outputs[0], paint_.inputs["Vector"])
+        k = 1.0
+    tint = N.new("ShaderNodeVectorMath")
+    tint.operation = "MULTIPLY"
+    tint.inputs[1].default_value = tuple(c * k / mean for c in base)
+    L.new(paint_.outputs["Color"], tint.inputs[0])
+    col = tint.outputs[0]
     # worn edges: where the bevelled normal leaves the face's, polished bright
     bev = node("ShaderNodeBevel", Radius=0.0025 * GROW)
     geo = N.new("ShaderNodeNewGeometry")
