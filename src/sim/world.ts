@@ -1401,7 +1401,10 @@ export class World {
         const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - y) * 2 <= (b.def as BuildingDef).size * FP);
         // Téléportation rapide: +2 to the jump's reach (Adrien 20/12).
         const bonus = o.ability === 'teleport' && this.level(e.owner, 'teleportrapide') ? BALANCE.rules.upgrades.teleportrapideRange : 0;
-        if ((on ? this.gap(e, on) : dist(e.x, e.y, x, y)) > toFp((ab.range ?? 0) + bonus)) {
+        // The Rayon de mort as far as Hadès's attack (Adrien 21/12, Q58): edge to edge with the enemy it strikes first,
+        // the one castAt takes (nearest the point, its body within the spell's radius).
+        const victim = o.ability === 'rayonmort' ? [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0] : undefined;
+        if ((on ? this.gap(e, on) : victim ? this.gap(e, victim) : dist(e.x, e.y, x, y)) > toFp((ab.range ?? 0) + bonus)) {
           if (this.goTo(e, x, y)) this.setOrder(e, null);
           return;
         }
