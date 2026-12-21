@@ -37,10 +37,12 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
     const P = [0, 1, 2].map((k) => pos.getElement(idx[t + k], [])), U = [0, 1, 2].map((k) => uv.getElement(idx[t + k], []).map((v, j) => v * (j ? H : W)));
     const c = [0, 1, 2].map((a) => (P[0][a] + P[1][a] + P[2][a]) / 3);
     const socle = planted && c[1] < SOCLE_TOP;
-    const pennant = Math.hypot(c[0] - cx, c[1] - cy, c[2] - cz) < cr;
     // by its radius and its facing outwards: roots lie on the socle too, and overhang its edge
     const e1 = [0, 1, 2].map((a) => P[1][a] - P[0][a]), e2 = [0, 1, 2].map((a) => P[2][a] - P[0][a]);
     const nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    // the pennant: in its sphere and facing out from the trunk as it does; the roots in the sphere facing elsewhere
+    // lose their blue (the user, 22/12 on A3: « Ici aussi »)
+    const pennant = Math.hypot(c[0] - cx, c[1] - cy, c[2] - cz) < cr && nrm[0] * cx + nrm[2] * cz > 0.3 * Math.hypot(...nrm) * Math.hypot(cx, cz);
     const side = (nrm[0] * c[0] + nrm[2] * c[2]) / (Math.hypot(...nrm) * Math.hypot(c[0], c[2]) || 1);
     const rim = ring && socle && Math.hypot(c[0], c[2]) > RIM && (side > 0.5 || nrm[1] < -0.5 * Math.hypot(...nrm)) && nrm[1] < 0.5 * Math.hypot(...nrm);
     const z = pennant ? 3 : rim ? 4 : socle ? 2 : 1;
@@ -114,8 +116,21 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
         if (free) { (bx = x), (by = y); break; }
       }
     if (bx < 0) throw new Error('no free block for the rim');
-    console.log('rim block', bx, by, 'of', W, H);
-    for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) for (let a = 0; a < 3; a++) px[((by + j) * W + bx + i) * 3 + a] = Math.round(mean[2][a]);
+    // a second block, the socle's stone in shadow, for the band's inside (below)
+    let sx = -1, sy = -1;
+    for (let y = 0; y + 32 < H && sx < 0; y += 4)
+      for (let x = 0; x + 32 < W; x += 4) {
+        if (Math.abs(x - bx) < 40 && Math.abs(y - by) < 40) continue;
+        let free = true;
+        for (let j = 0; j < 32 && free; j++) for (let i = 0; i < 32 && free; i++) free = [0, 4].includes(zone[(y + j) * W + x + i]);
+        if (free) { (sx = x), (sy = y); break; }
+      }
+    if (sx < 0) throw new Error('no free block for the band inside');
+    console.log('rim block', bx, by, 'inside block', sx, sy, 'of', W, H);
+    for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) for (let a = 0; a < 3; a++) {
+      px[((by + j) * W + bx + i) * 3 + a] = Math.round(mean[2][a]);
+      px[((sy + j) * W + sx + i) * 3 + a] = Math.round(mean[1][a] * 0.45);
+    }
     // The rim rebuilt clean (the user, 21/12 on A2: « c'est encore un peu hésitant ici », « la lume ce n'est pas très
     // net »): Meshy's rim triangles, ragged where its decimation crossed the edge, give way to a plain band round the
     // socle just outside them, straight along its foot and its top, a narrow blue ledge on top and a ring under it, all
@@ -132,10 +147,10 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
     const newIdx = [];
     for (let t = 0; t < idx.length; t += 3) if (!gone.has(t)) newIdx.push(idx[t], idx[t + 1], idx[t + 2]);
     let n = pos.getCount();
-    const vert = (P, N) => {
+    const vert = (P, N, inside = false) => {
       attrs.forEach(([sem, a], m) => {
         const e = a.getElementSize();
-        arrs[m].push(...(sem === 'POSITION' ? P : sem === 'NORMAL' ? N : sem === 'TEXCOORD_0' ? [(bx + 16) / W, (by + 16) / H] : arrs[m].slice(tmpl * e, tmpl * e + e)));
+        arrs[m].push(...(sem === 'POSITION' ? P : sem === 'NORMAL' ? N : sem === 'TEXCOORD_0' ? (inside ? [(sx + 16) / W, (sy + 16) / H] : [(bx + 16) / W, (by + 16) / H]) : arrs[m].slice(tmpl * e, tmpl * e + e)));
       });
       return n++;
     };
@@ -151,6 +166,11 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
       newIdx.push(t[0], t[2], t[1], t[0], t[3], t[2]);
       const b = [[c0, R], [c1, R], [c1, R * 0.8], [c0, R * 0.8]].map(([c, r]) => vert([r * c[0], yB, r * c[1]], [0, -1, 0]));
       newIdx.push(b[0], b[1], b[2], b[0], b[2], b[3]);
+      // its inside, facing in, dark stone (the user, 22/12 on A3: « Il y a encore des petites touches de bleu ici »):
+      // the material is double-sided, so the band's far side showed its blue back through the gaps of the roots and
+      // the socle's top
+      const w = [[c0, yB], [c1, yB], [c1, yT], [c0, yT]].map(([c, y]) => vert([R * 0.994 * c[0], y, R * 0.994 * c[1]], [-c[0], 0, -c[1]], true));
+      newIdx.push(w[0], w[1], w[2], w[0], w[2], w[3]);
     }
     attrs.forEach(([, a], m) => a.setArray(new Float32Array(arrs[m])));
     p.getIndices().setArray(n > 65535 ? new Uint32Array(newIdx) : new Uint16Array(newIdx));
