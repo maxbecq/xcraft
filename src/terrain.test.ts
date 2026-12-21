@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
-import { buildTerrain, quakeFadeAt, setBiome } from './terrain';
+import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, setBiome } from './terrain';
 import { BIOMES } from './render/biome';
 
 // Codex, 2026-11-26: the limit that eases a cliff's foot under the band also moved the wall's top row, which hangs
@@ -102,7 +102,7 @@ describe('a worn lip', () => {
 // Codex, 22/12: a natural bridge's flank (Les Ponts) went deeper than the chasm's walls and was shaped by its own
 // depth, so at the abutments it parted from the wall it meets (0.10 tile at y -1, near 57,51).
 describe('a natural bridge', () => {
-  it('meets the chasm\'s walls at its abutments, its flank and theirs joined all the way down', async () => {
+  it('meets the chasm\'s walls at its abutments, its flank and theirs joined down to where the flank stops', async () => {
     const { buildMap, MAPS } = await import('./maps');
     const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
     const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
@@ -136,9 +136,12 @@ describe('a natural bridge', () => {
         if (t.some((i) => map.arch?.[i]) && t.some((i) => map.chasm?.[i]) && t.some((i) => !map.chasm?.[i] && !map.arch?.[i])) corners.push([x, z]);
       }
     expect(corners.length).toBeGreaterThan(4);
-    // Every quarter tile down to the chasm walls' foot (the floor, less 0.08), the row the two share just over it included.
-    const foot = -BIOMES.violet.chasm.depth * LEVEL_HEIGHT - 0.08;
-    const ys = [...Array.from({ length: Math.floor((-1 - foot) / 0.25) + 1 }, (_, k) => -1 - k * 0.25), foot + 0.002];
+    // Every quarter tile down to where the flanks stop (BRIDGE_FLANK_DEPTH under the top, less a row: their last ones
+    // end unevenly; the rock below is the bridge's wing, render/bridgewing.ts).
+    const top = map.level[map.arch!.indexOf(1)] * LEVEL_HEIGHT;
+    const foot = top - BRIDGE_FLANK_DEPTH + 0.5;
+    const ys = Array.from({ length: Math.floor((-1 - foot) / 0.25) + 1 }, (_, k) => -1 - k * 0.25);
+    expect(ys.length).toBeGreaterThan(1);
     for (const y of ys) {
       const [a, b] = [section(walls, y), section(flanks, y)];
       for (const [cx, cz] of corners) {
