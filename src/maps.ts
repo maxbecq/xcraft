@@ -434,9 +434,10 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
             map.chasm![i] = 1;
             if (map.block) map.block[i] = s.block ? 1 : 0;
           } else if (s.fill) {
+            const overVoid = !!map.chasm?.[i];
             if (map.chasm) map.chasm[i] = 0;
             if (map.block) map.block[i] = 0;
-            if (s.arch) map.arch![i] = 1;
+            if (s.arch) map.arch![i] ||= overVoid ? 1 : 0; // only the span over the void: an arch's ends on the rim stay plain ground
             else if (map.arch) map.arch[i] = 0; // an island painted over an arch's root is island
           } else {
             map.level[i] = s.level;

@@ -207,7 +207,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   leanMap = map;
   rimCache.clear();
   footCache.clear();
-  under = B.space ? undersides(map) : null;
+  // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
+  under = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
   const ground = new Builder();
   // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
   // (The violet gardens' walls project their picture by their normal, layeredWalls: uv by position only, so their
@@ -342,7 +343,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const v0 = [x + CORNER_POS[c[0]][0], y + CORNER_POS[c[0]][1]];
         const v1 = [x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]];
         // Over space: down to the rock's own underside (an island's broken bottom, an arch's vault).
-        if (under && !chasm(x, y) && (!tileAt(map, x + dx, y + dy) || chasm(x + dx, y + dy))) [ba, bb] = [ta - underAt(v0[0], v0[1]), tb - underAt(v1[0], v1[1])];
+        if (under && !chasm(x, y) && (B.space || map.arch?.[y * map.width + x]) && (!tileAt(map, x + dx, y + dy) || chasm(x + dx, y + dy))) [ba, bb] = [ta - underAt(v0[0], v0[1]), tb - underAt(v1[0], v1[1])];
         else if (tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy)) [ba, bb] = pit ? [floorY, floorY] : [-DECK_SLAB, -DECK_SLAB];
         else if (tileAt(map, x + dx, y + dy)) [bb, ba] = drawnEdge(map, x + dx, y + dy, (e + 2) % 4);
         else [ba, bb] = [Math.min(ta, tb) - skirt, Math.min(ta, tb) - skirt]; // skirt around the map (an asteroid's thick edge)
@@ -378,7 +379,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
   if (B.chasm.void) abyss(cliffMat, B.chasm.void); // bottomless chasms: their walls sink into the dark
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
-  if (under) cliffMat.side = DoubleSide;
+  if (B.space) cliffMat.side = DoubleSide;
   const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
@@ -683,7 +684,7 @@ function undersides(map: GameMap): Float32Array {
       }
       const t = n ? sum / n : full;
       // Broken rock under the islands: deeper and shallower by turns; an arch's vault stays a clean curve.
-      out[vz * (W + 1) + vx] = arch ? t : t * (0.55 + noise(vx, vz, 2.5, 53) * 0.9);
+      out[vz * (W + 1) + vx] = arch || !B.space ? t : t * (0.55 + noise(vx, vz, 2.5, 53) * 0.9);
     }
   }
   return out;
@@ -856,14 +857,14 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
       const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
-      const flare = under ? -0.1 * (top - bottom) * Math.pow(s, 1.6) : built ? SLANT * Math.pow(s, 0.8) : 0.04 * s;
+      const flare = B.space ? -0.1 * (top - bottom) * Math.pow(s, 1.6) : built ? SLANT * Math.pow(s, 0.8) : 0.04 * s;
       const lean = s === 0 ? 0 : flare + n * 0.6 + bulge * Math.pow(s, 0.6);
       // A rim pulled in (rounded corner) slopes back out to the foot, so the foot still meets the lower ground.
       return [lean + Math.max(0, -sh.dot(dir)) * s, n, sh.dot(dir)];
     };
     // Rock walls: the foot ends inside the band no unit walks. Short of this column's share of it (70 to 100 %, by
     // broad noise), the base flares out to it, as scree does; past the band, the wall is eased back into it.
-    const rock = strip && built && !under;
+    const rock = strip && built && !B.space;
     const [footBack, , rim] = reach(1, bottom);
     const footOver = rim + footBack;
     const want = CLIFF_FOOT * (0.7 + 0.3 * noise(px * 0.9, pz * 0.9, 1, 53));
