@@ -260,6 +260,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
   serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
+  // The Cadavre réanimé's own body (point 408, board A: the dead serf), on the Serf's skeleton and clips (rigto.py), empty-handed.
+  cadavre: { height: 0.72, rim: 0 },
   legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum' }, // a scutum on the left arm, in the team's colour
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
@@ -2020,8 +2022,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // Meshy models are meshopt-compressed
   let done = 0;
   const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
-  // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
-  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
+  // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own (static, or a character's).
+  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || type in CHARACTERS);
   for (const [look, unit] of Object.entries(MODEL_UNIT)) if (todo.includes(unit) && !todo.includes(look)) todo.push(look);
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
@@ -3008,7 +3010,7 @@ export function model(type: string, team: Material, seed = 0): Group {
 }
 
 function makeModel(type: string, team: Material, seed = 0): Group {
-  if (!templates.has(type)) type = LOOKS[type] ?? type;
+  if (!hasModel(type)) type = LOOKS[type] ?? type;
   const r = rigged.get(type);
   if (r) {
     const g = new Group();
