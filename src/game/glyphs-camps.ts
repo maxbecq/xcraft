@@ -61,8 +61,8 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   // The Transporteur's and the Baliste's (Adrien's mail of 20/12; backlog 431: their buttons and the Totem's queue had no picture).
   boosttransport: 'M4 6l6 6-6 6M12 6l6 6-6 6',
   zoneprotection: 'M2 19h20M4 19a8 8 0 0 1 16 0M9 19v-3h6v3',
-  tirobus: 'M10 14l-4-4 7-7c2-1 4-1 5 0s1 3 0 5zM6 10l-3 3 1 1M10 14l-3 3-1-1M4 20l3-3',
-  obusenergetique: 'M10 14l-4-4 7-7c2-1 4-1 5 0s1 3 0 5zM6 10l-3 3 1 1M10 14l-3 3-1-1M4 20l3-3',
+  tirobus: 'M19.07 5.43C19.21 8.4 18.36 10.38 16.6 12.15L10.94 17.8L6.7 13.56L12.35 7.9C14.12 6.14 16.1 5.29 19.07 5.43zM10.23 10.03L14.47 14.27M6.34 13.21L11.29 18.16L9.53 19.92L4.58 14.97z',
+  obusenergetique: 'M19.07 5.43C19.21 8.4 18.36 10.38 16.6 12.15L10.94 17.8L6.7 13.56L12.35 7.9C14.12 6.14 16.1 5.29 19.07 5.43zM10.23 10.03L14.47 14.27M6.34 13.21L11.29 18.16L9.53 19.92L4.58 14.97z',
   // Archers composites (équilibreur 01/12): a recurved bow drawn, its arrow, the reach it gains.
   archerscomposites: 'M7 3c5 3 5 15 0 18M7 3l-3 1M7 21l-3-1M7 3v18M7 12h12M16 9l3 3-3 3M21 9v6',
   canonorbital: 'M9 3h6v4H9zM4 5h5M15 5h5M12 7v10M8 17h8l-4 4z',
