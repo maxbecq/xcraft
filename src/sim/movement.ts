@@ -1116,8 +1116,9 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // alone, one heading at its middle stood there for good (an Esprit behind Gaïa summoning, 05/12).
   const [ax, ay] = fb ? this.roundBody(a, b, -dx, -dy, d, pa) : [0, 0];
   const [bx, by] = fa ? this.roundBody(b, a, dx, dy, d, pb) : [0, 0];
-  this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay, fb);
-  this.shove(b, a, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d), bx, by, fa);
+  // (a rooted Baliste not even kept off a cliff's foot by the shove: it moves not at all till it may)
+  if (!a.rooted) this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay, fb);
+  if (!b.rooted) this.shove(b, a, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d), bx, by, fa);
   const press = (m: Entity, body: Entity) => (pressed.get(m) ?? pressed.set(m, []).get(m)!).push(body);
   if (fb && walks(a)) press(a, b);
   if (fa && walks(b)) press(b, a);
