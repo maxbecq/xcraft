@@ -646,6 +646,8 @@ export class Effects {
   private readonly treeEase = new Map<number, number>();
   /** The camera they face and are sorted for; set by the game. */
   eye: Camera | null = null;
+  /** The view and its margin (main.ts, as units.inView): what lives a frame or so need not be made off it. */
+  inView: (x: number, z: number) => boolean = () => true;
   private debris: Debris[] = [];
   private decals: Decal[] = [];
   private readonly decalGeo = new CircleGeometry(0.5, 20);
@@ -2896,7 +2898,8 @@ export class Effects {
     // être un peu fluorescent »): his flies his green, one in four paler, his murk a faint green one; the Immortel's and
     // the Nuée's stay black.
     const osiris = !nuee && e.type === 'osiris';
-    for (let i = 0; i < n; i++) {
+    // (each fly lives a frame and a half: out of view, none made)
+    for (let i = 0; i < (this.inView(foot.x, foot.z) ? n : 0); i++) {
       // Its dashes last 0.08 to 0.35 s, each its own, the clock of each fly offset.
       const u = t * (3 + 9 * hash(i, 0, 7)) + hash(i, 0, 8) * 10;
       const k = Math.floor(u);

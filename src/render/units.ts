@@ -34,8 +34,6 @@ import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
-import { GAUGE } from './footprints';
-import { boxInParent } from './pivots';
 import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import { Uplink } from './uplink';
@@ -43,8 +41,9 @@ import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
-import { breakUp, type Camp, campOf, shard } from './blast';
+import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
+import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
@@ -874,6 +873,8 @@ export class EntityRenderer {
 
   /** Every view's contact discs, one draw. */
   private readonly contacts: ContactShadows;
+  /** The views' identical parts, one draw a kind (render/batch.ts). */
+  readonly batch: Batcher;
   /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
   private readonly grass: GaiaGrass;
   /** The light each Dieux unit casts on the ground, in its player's colour. */
@@ -881,6 +882,7 @@ export class EntityRenderer {
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
+    this.batch = new Batcher(scene, () => this.allRoots());
     this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
     this.glow = new GroundGlow(scene, (x, z) => heightAt(map, x, z));
   }
@@ -1270,7 +1272,8 @@ export class EntityRenderer {
     // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
     const now = performance.now();
     // Spread by id over a quarter second: measured all in one frame, a fight's gods held it up together.
-    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000 + (id % 8) * 32) h = undefined;
+    // Off the view its pose waits (pose, parkOffView): measured again only once it is back in, the frame it comes back.
+    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000 + (id % 8) * 32 && this.inView(v.root.position.x, v.root.position.z)) h = undefined;
     if (h === undefined) {
       // The Isdaris rigs need their inverse bind matrices refreshed before sampling the posed vertices.
       if (isdarisUnit) v.root.updateMatrixWorld(true);
@@ -1308,6 +1311,7 @@ export class EntityRenderer {
     }
     this.views.clear();
     this.contacts.dispose();
+    this.batch.dispose();
     this.grass.dispose();
     this.glow.dispose();
   }
@@ -2821,6 +2825,11 @@ export class EntityRenderer {
   rootsOf(faction: string): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === faction).map((v) => v.root);
   }
+  /** The warm-up's (render/prewarm.ts): the models of the views of these types (buildings and units), to compile the
+   * cuts their transitions draw them with. */
+  modelsOf(type: string): Object3D[] {
+    return [...this.views.values()].filter((v) => v.type === type).map((v) => v.model);
+  }
   /** The warm-up's (render/prewarm.ts): the Dieux units' roots, to compile the light of a god's death and of their
    * coming in (toLight) before the match. */
   godRoots(): Object3D[] {
@@ -2869,6 +2878,10 @@ export class EntityRenderer {
 
   get roots(): Object3D[] {
     return [...this.views.values()].map((v) => v.root);
+  }
+
+  private *allRoots(): Iterable<Object3D> {
+    for (const v of this.views.values()) yield v.root;
   }
 
   /** Mutation (the user, 06/12; 08/12: « En l'air »): the Jeune Drake curled up in a translucent egg where it flies, swelling and beating. */
@@ -3337,6 +3350,7 @@ export class EntityRenderer {
     // (none of wood in an Isdaris heap: the user 20/12, « retirer les visuels de poutre de bois pour les Isdaris »)
     if (camp !== 1) heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
+    yield;
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
     // de l'explosion plutôt que descendre dans le sol. Ou alors le toit doit chuter mais les pans latéraux s'écarter »):
     // its meshes broken once, triangle by triangle, into a footing that stays and slices across its width, each in two,
@@ -3383,10 +3397,12 @@ export class EntityRenderer {
         const pos = m.geometry.getAttribute('position');
         const step = Math.max(1, Math.floor(pos.count / 3000));
         for (let i = 0; i < pos.count; i += step) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+        yield;
       }
       // highest first, each with the bounds of all those down to it: the points above a height are a run from the
       // top, found by halving (it went through every point at every height: a phone's frame frozen by a big building)
       pts.sort((a, b) => b.y - a.y);
+      yield;
       const n = pts.length, X0 = new Float64Array(n), X1 = new Float64Array(n), Z0 = new Float64Array(n), Z1 = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const p = pts[i];
@@ -3488,7 +3504,7 @@ export class EntityRenderer {
     const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
     const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
     for (const mesh of own) {
-      parts.push({ mesh, geos: breakUp(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
+      parts.push({ mesh, geos: yield* breakUpSteps(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
       yield;
     }
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
@@ -4076,7 +4092,8 @@ export class EntityRenderer {
       if (d.v.mixer && d.v.playing === d.v.clips?.get(CLIP.die)) {
         // Animated characters play their own fall, sped up to DIE_S, and settle a little lower, so a clip that
         // ends kneeling still reads as down.
-        d.v.mixer.update(dt);
+        // (off the view the clip's time is kept, as pose does, and played the frame it is seen again)
+        this.pose(d.v, dt);
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
         d.v.model.position.y = -sink;
@@ -4612,12 +4629,20 @@ export class EntityRenderer {
         }
       }
       if (e.def.kind === 'unit') {
-        v.model.rotation.y = v.heading;
-        const seen = !!v.mixer && this.inView(v.root.position.x, v.root.position.z);
+        // (written only when it changed: each write works its quaternion out again, for every unit on the map)
+        if (v.model.rotation.y !== v.heading) v.model.rotation.y = v.heading;
+        const shown = this.inView(v.root.position.x, v.root.position.z);
+        const seen = !!v.mixer && shown;
         if (seen) this.crowdNext++;
         // Its whole step skipped, IK included: its bones hold last frame's finished pose, nothing piles up on them.
-        if (seen && this.crowd > this.halfAt && !picked && (e.id + skinClock.frame) & 1 && !this.near(v.root.position.x, v.root.position.z)) v.lag = (v.lag ?? 0) + dt;
-        else {
+        // Off the view and its margin, the same: its clips are chosen again and its time caught up as it comes back in.
+        if (v.mixer && !picked && (!shown || (this.crowd > this.halfAt && (e.id + skinClock.frame) & 1 && !this.near(v.root.position.x, v.root.position.z)))) {
+          v.lag = (v.lag ?? 0) + dt;
+          // still since when, kept as animate keeps it: a Sphinx left alone out of view is sat down when it comes back in
+          const o = e.order?.kind;
+          if (e.x !== e.px || e.y !== e.py || v.emerge || (e.cooldown > 0 && (o === 'attack' || o === 'attackMove' || o === 'heal'))) v.stillSince = undefined;
+          else v.stillSince ??= now / 1000;
+        } else {
           this.animate(v, e, dt + (v.lag ?? 0));
           v.lag = 0;
         }
@@ -4860,6 +4885,9 @@ export class EntityRenderer {
     // whose view is a small part of the map). Back in view they are worked out again; who asks for a part's place
     // meanwhile (getWorldPosition, boneAt) gets it worked out on the spot.
     this.parked = parkOffView(this.views.values(), this.inView);
+    // The dying too (a quarter of all the nodes worked out again late in a 4v4, décor figé 21/12): they are no longer in
+    // views, but their fall waits off the view the same way.
+    if (this.dying.length) this.parked.push(...parkOffView(this.dying.map((d) => d.v), this.inView));
     this.live = true;
   }
 
@@ -5433,7 +5461,7 @@ export class EntityRenderer {
     }
     // Track links running round their loop as the machine rolls: the bottom run still on the ground, the top one going
     // forward twice as fast as the body (tools/meshy/scarabparts.py).
-    const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][]; gauged: boolean } | null => {
+    const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][] } | null => {
       const holder = v.model.getObjectByName('ztracks');
       const loop = holder?.userData.zloop as number[] | undefined;
       if (!holder || !loop) return null;
@@ -5442,7 +5470,7 @@ export class EntityRenderer {
         const m = /^ztread_(\d)_(\d+)$/.exec(o.name);
         if (m) links[Number(m[1])][Number(m[2])] = o;
       });
-      return { loop, links, gauged: false };
+      return { loop, links };
     });
     if (tracks) {
       const [fy, by, az, r, ox] = tracks.loop;
@@ -5470,18 +5498,6 @@ export class EntityRenderer {
           o.position.set(side ? ox : -ox, pz, -py);
           o.rotation.x = a;
         });
-      }
-      if (!tracks.gauged && !GAUGE.has(e.type)) {
-        // The prints' gauge, off the links as drawn: how far out the right-hand track runs and how wide, in the unit's
-        // own frame at its drawn size.
-        tracks.gauged = true;
-        // In the links' holder's frame (sideways is x there, as in the unit's), then to world size: the holder's scale
-        // over the unit's own (its heading turns, it does not scale).
-        const box = new Box3();
-        for (const o of tracks.links[1]) box.union(boxInParent(o));
-        const holder = tracks.links[1][0]?.parent;
-        const k = holder ? holder.getWorldScale(new Vector3()).x / v.model.getWorldScale(new Vector3()).x : 1;
-        if (!box.isEmpty()) GAUGE.set(e.type, [((box.min.x + box.max.x) / 2) * k, (box.max.x - box.min.x) * k, -box.min.z * k]);
       }
     }
     if (v.cart) {

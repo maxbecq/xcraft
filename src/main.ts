@@ -32,7 +32,6 @@ import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
-import { Footprints } from './render/footprints';
 import { compileScene, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
 import { setFxLite } from './render/unitfx';
@@ -588,7 +587,6 @@ overlay.thick = TOUCH;
 const power = new PowerNet(scene, map, fog);
 const paving = new Paving(scene, map, fog, QUALITY_LEVEL !== 'basse');
 const modulePlaces = new ModulePlaces(scene, map);
-const footprints = new Footprints(scene, map, biome.id, QUALITY_LEVEL !== 'basse');
 document.body.insertBefore(overlay.canvas, renderer.domElement.nextSibling);
 
 /** Copies the player's fog of war to the terrain and minimap. */
@@ -1246,7 +1244,7 @@ function start(): void {
     const seen = rig.footprint();
     const [x0, x1] = [Math.min(...seen.map((p) => p.x)) - 9, Math.max(...seen.map((p) => p.x)) + 9];
     const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 9, Math.max(...seen.map((p) => p.z)) + 9];
-    units.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    units.inView = effects.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     // Round the middle of the view, a third of its narrow side across: kept at full rate in a crowd (units.halfAt).
     const r = (rig.viewHeight * Math.min(1, aspect)) / 6;
     const { x: cx, z: cz } = rig.target;
@@ -1256,8 +1254,6 @@ function start(): void {
     units.hoverId = !TOUCH && !ATTRACT && hovered && world.entities.has(hovered.id) && sees(hovered) ? hovered.id : null;
     units.sync(world, acc / TICK, input.selected, PLAYER, sees, seenAt);
     lap('units');
-    footprints.update(world, sees, performance.now());
-    lap('footprints');
     hud.update();
     chat?.stayAbove(hud.mapSlot);
     lap('hud');
@@ -1314,9 +1310,11 @@ function start(): void {
       rig.camera.position.add(SHAKE_V);
       rig.camera.updateMatrixWorld();
     }
+    decor.cull(rig.camera);
     firstDraw.hide([scene, fxScene], rig.camera, post.sceneTarget);
     post.render();
     firstDraw.show();
+    units.batch.settle(renderer, rig.camera, post.sceneTarget);
     if (shook) {
       rig.camera.position.sub(SHAKE_V);
       rig.camera.updateMatrixWorld();
@@ -1371,6 +1369,7 @@ function start(): void {
     // Paused: the world, units and effects stand still; the picture is still drawn under the menu.
     // A network game never pauses: the other player is still playing.
     if (paused && !net) {
+      decor.cull(rig.camera);
       post.render();
       rec.idle();
     }

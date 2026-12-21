@@ -760,7 +760,7 @@ export class AI {
     if (!next || 2 * hp < u.maxHp + u.maxShield) {
       // Back: a worker to a field by a base, the others to the rally point.
       const bases = s.buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
-      const f = (u.def as UnitDef).worker ? this.closestField(u, bases, () => true) : undefined;
+      const f = (u.def as UnitDef).worker ? this.closestField(u, bases, () => true, false, true) : undefined;
       s.out.push(f ? { player: this.player, kind: 'smart', ids: [id], x: f.x, y: f.y, target: f.id } : { player: this.player, kind: 'move', ids: [id], x: s.rally.x, y: s.rally.y });
       this.scoutId = 0;
       this.tourAt = w.tick + ticks(SCOUT_EVERY * 60);
@@ -1361,10 +1361,14 @@ export class AI {
       // Centre de socles instead), a site tried for nothing.
       // A lost headquarters: only a worker whose road to the site is out of an enemy's reach.
       const safeRoad = (b: Entity) => !((type === outpost || (type === f.hq && !this.settled(home))) && spot && this.exposedRoad(b, { x: (spot[0] + def.size / 2) * FP, y: (spot[1] + def.size / 2) * FP }));
-      const unordered = crew.filter((b) => !ctx.out.some((c) => c.kind === 'build' && c.ids.includes(b.id)) && safeRoad(b));
+      const unordered = crew.filter((b) => !ctx.out.some((c) => c.kind === 'build' && c.ids.includes(b.id)));
+      // Its road asked of the nearest first, until one is out of the guns: of every worker, it searched 25 roads and
+      // more in one thought (18 ms, the worst ticks at six, backlog 152). The roads known (exposed, kept 30 s) are
+      // then worked out when first asked, not all at once: a later answer may see other guns.
+      const picked = this.builder(unordered, spot, def.size, !this.settled(home), safeRoad);
       // Gaïa, the Dieux's main builder, chains her buildings (a few at most) instead of placing one at a time.
-      const chained = f.builder && !this.builder(unordered, spot, def.size, !this.settled(home)) ? crew.find((b) => b.next.length < 3) : undefined;
-      const builder = this.builder(unordered, spot, def.size, !this.settled(home)) ?? chained;
+      const chained = f.builder && !picked ? crew.find((b) => b.next.length < 3) : undefined;
+      const builder = picked ?? chained;
       if (!spot || !builder) continue;
       // A lost headquarters: not where the builder's road passes under an enemy's guns (its last drone died on the ramp).
       // Its price stays kept for it (spot() looks for a site some raiser reaches safely).
@@ -3875,7 +3879,7 @@ export class AI {
    * `ok` (a road out of the guns: a path search) is asked nearest first and only until enough fields pass: asked of
    * every field, it cost 470 path searches and 420 ms in one tick (Origine, an AI left with no finished base, 01/12).
    */
-  private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean, counted = false): Entity | undefined {
+  private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean, counted = false, once = false): Entity | undefined {
     const w = this.world;
     // The same pick as before: the nearest passing, the first in the entities' order between equals (a stable sort).
     if (!bases.length) return [...w.listed().fields].sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y)).find(ok);
@@ -3885,6 +3889,20 @@ export class AI {
       if (ok(e) && near.push(e) === FIELDS_WEIGHED) break;
     if (near.length < 2) return near[0];
     const [sx, sy] = g.nearestOpen(Math.floor(s.x / FP), Math.floor(s.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+    if (once) {
+      // A scout back from its tour, far off: one search toward them all, the first reached the cheapest by the road
+      // (steps of 10 and 14, not the fewest tiles), of equal costs the one nearest the line to the nearest field. A
+      // search each, from across the map, was six long roads in one thought (72 000 nodes, the worst ticks of a game
+      // at six, backlog 152). None reached: the nearest by the line, as before.
+      const w0 = g.width;
+      const goals = near.map((e) => {
+        const [fx, fy] = g.nearestOpen(Math.floor(e.x / FP), Math.floor(e.y / FP), -1, [sx, sy]);
+        return fy * w0 + fx;
+      });
+      const path = g.findPathFrom([sy * w0 + sx], goals, 2 * sx + 1, 2 * sy + 1, 2 * (goals[0] % w0) + 1, 2 * Math.floor(goals[0] / w0) + 1);
+      const end = path.length ? path[path.length - 1] : sy * w0 + sx;
+      return (g.pathReached && near[goals.indexOf(end)]) || near[0];
+    }
     let best = near[0];
     let bestD = Infinity;
     for (const e of near) {
@@ -3991,7 +4009,8 @@ export class AI {
 
   /** A serf that is not carrying minerals nor already building, closest to the site. */
   /** `loaded`: one carrying minerals too (no base left to bring them to: its load would keep it from building for ever). */
-  private builder(serfs: Entity[], spot: [number, number] | null, size: number, loaded = false): Entity | undefined {
+  /** `ok`: asked last, of the nearest first, until one passes (a path search each). */
+  private builder(serfs: Entity[], spot: [number, number] | null, size: number, loaded = false, ok?: (s: Entity) => boolean): Entity | undefined {
     if (!spot) return undefined;
     // From the site's middle, not its top-left tile: the same worker from every corner.
     const x = spot[0] * FP + (size * FP) / 2;
@@ -3999,7 +4018,8 @@ export class AI {
     return serfs
       // Not one sheltered in a building (Z Refuge): its build order is dropped, and it was given again every turn.
       .filter((s) => s.order?.kind !== 'build' && s.order?.kind !== 'construct' && (loaded || s.carry === 0) && !s.inside)
-      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)
+      .find((s) => !ok || ok(s));
   }
 
   /** Where to put a building: a free well for a mine, else a spot spiralling out from the council, away from minerals. */
@@ -4229,6 +4249,8 @@ export class AI {
     if (this.roadsAt !== this.world.grid.changes) {
       this.roadsAt = this.world.grid.changes;
       this.roads.clear();
+      this.reached.clear();
+      this.regions.clear();
     }
     const key = (home.id * 1024 + ty) * 1024 + tx;
     let ok = this.roads.get(key);
@@ -4237,17 +4259,72 @@ export class AI {
   }
   private readonly roads = new Map<number, boolean>();
   private roadsAt = -1;
+  /** By the start tile of the roads (road), the tiles they reached and what that cost (steps of 10 and 14), this grid. */
+  private readonly reached = new Map<number, [number, number][]>();
+  /** By the start tile of a road that got nowhere (road), every tile it leads to: its region, this grid. */
+  private readonly regions = new Map<number, Uint8Array>();
 
   private road(home: Entity, tx: number, ty: number): boolean {
     const g = this.world.grid;
     // From the open tile nearest the base toward the map's centre: the scan's fixed order picked a different one for
     // the base in the opposite corner, and so a different length of road.
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
-    const path = g.findPath(sx, sy, tx, ty);
-    if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
     // length <= 3 * distance + 20, squared in integers: Math.hypot rounds differently from one engine to another.
+    const d2 = 9 * ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
+    // The longest road that passes, in tiles: a step costs 14 at most, so a search that finds every way dearer than 14
+    // a tile of it gives up (pathCut), sure of a longer road (one across a plateau flooded the map: 42 000 nodes in one
+    // thought, backlog 152). Otherwise the same search, the same road.
+    let m = Math.floor(Math.sqrt(d2));
+    while ((m + 1) * (m + 1) <= d2) m++;
+    while (m * m > d2) m--;
+    const most = 20 + m;
+    const w = g.width;
+    const [from, to] = [sy * w + sx, ty * w + tx];
+    // Sure without the search: a tile reached from here at cost c, from which a short search gets here at cost c2. The
+    // way here costs c + c2 at most, and a step 10 at least: its road (A*'s, the cheapest) is (c + c2) / 10 tiles at
+    // most. Eleven raiders by an outlying building each cost a road from home across the map (130 000 nodes in one
+    // thought, backlog 152); the answer is the one the search would give. A pinched tile (two halves) never so.
+    const known = this.reached.get(from) ?? [];
+    // Out of the region a road from here flooded in full: no road there either (three raiders across the water, 23 000
+    // nodes a road, backlog 152).
+    const region = this.regions.get(from);
+    if (region && !g.pinched(to) && !region[to]) return false;
+    if (!g.pinched(to)) {
+      let near: [number, number] | undefined;
+      for (const k of known) {
+        const [kx, ky] = [k[0] % w, Math.floor(k[0] / w)];
+        const far = Math.max(Math.abs(kx - tx), Math.abs(ky - ty));
+        if (far <= 8 && (!near || far < Math.max(Math.abs((near[0] % w) - tx), Math.abs(Math.floor(near[0] / w) - ty)))) near = k;
+      }
+      if (near && near[1] < 10 * most) {
+        const [kx, ky] = [near[0] % w, Math.floor(near[0] / w)];
+        const hop = g.findPathFrom([near[0]], [to], 2 * kx + 1, 2 * ky + 1, 2 * tx + 1, 2 * ty + 1, false, undefined, undefined, 10 * most - near[1]);
+        if (!g.pathCut && g.pathReached && near[1] + this.cost(near[0], hop) <= 10 * most) return true;
+      }
+    }
+    const path = g.findPathFrom([from], [to], 2 * sx + 1, 2 * sy + 1, 2 * tx + 1, 2 * ty + 1, false, undefined, undefined, 14 * most);
+    if (g.pathCut) return false;
+    if ((path.length ? path[path.length - 1] : from) !== to) {
+      if (!g.pathReached) this.regions.set(from, g.lastReach());
+      return false;
+    }
+    if (path.length && !g.pinched(to)) {
+      if (!this.reached.has(from)) this.reached.set(from, known);
+      if (known.length < 64) known.push([to, this.cost(from, path)]);
+    }
     const over = path.length - 20;
-    return over <= 0 || over * over <= 9 * ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
+    return over <= 0 || over * over <= d2;
+  }
+
+  /** What a path (findPathFrom's tiles, `start` excluded) costs: 10 a straight step, 14 a diagonal one. */
+  private cost(start: number, path: number[]): number {
+    const w = this.world.grid.width;
+    let [c, at] = [0, start];
+    for (const t of path) {
+      c += at % w === t % w || Math.floor(at / w) === Math.floor(t / w) ? 10 : 14;
+      at = t;
+    }
+    return c;
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */

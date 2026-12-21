@@ -14,7 +14,7 @@ const kindOf = (o: Mesh) =>
   ((o as InstancedMesh).instanceColor ? 4 : 0) |
   (o.geometry.morphAttributes.position || o.geometry.morphAttributes.normal ? 8 : 0);
 
-function depthFor(o: Mesh, m: Shown): MeshDepthMaterial {
+export function depthFor(o: Mesh, m: Shown): MeshDepthMaterial {
   const kind = kindOf(o);
   let list = byMaterial.get(m);
   if (!list) byMaterial.set(m, (list = []));

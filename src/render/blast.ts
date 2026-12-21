@@ -437,6 +437,21 @@ export function shard(seed: number, beam = false): BufferGeometry {
  * draws with the building's own materials (no new shader program, no clipping plane). A piece with no triangle is null.
  */
 export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number, cutY = Infinity): (BufferGeometry | null)[] {
+  const steps = breakUpSteps(geo, toWorld, cellOf, n, cutY);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Triangles worked through between two places to stop (breakUpSteps): a few milliseconds on a phone. */
+const BREAK_STEP = 2000;
+
+/**
+ * breakUp a few thousand triangles at a time: it yields between them, for a destroyed building's breaking up to be
+ * spread over frames (units.ts ruinBuild; one big mesh in one go held a phone's frame 40 ms and more). The same pieces.
+ */
+export function* breakUpSteps(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number, cutY = Infinity): Generator<void, (BufferGeometry | null)[], void> {
   const index = geo.index;
   const total = index ? index.count : geo.getAttribute('position').count;
   const groups = geo.groups.length ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
@@ -447,7 +462,9 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
   // for the position and the normal (not normalised yet), read denormalised for the others; the same arithmetic as
   // before, so the same pieces to the last bit (blast.test.ts).
   const v = new Vector3();
-  const vals = attrs.map((at, a) => {
+  const vals: Float64Array[] = [];
+  for (let a = 0; a < attrs.length; a++) {
+    const at = attrs[a];
     const out = new Float64Array(at.count * at.itemSize);
     if (names[a] === 'position' || names[a] === 'normal')
       for (let i = 0; i < at.count; i++) {
@@ -457,8 +474,9 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
         out[i * 3] = v.x, out[i * 3 + 1] = v.y, out[i * 3 + 2] = v.z;
       }
     else for (let i = 0; i < at.count; i++) for (let k = 0; k < at.itemSize; k++) out[i * at.itemSize + k] = at.getComponent(i, k);
-    return out;
-  });
+    vals.push(out);
+    yield;
+  }
   const P = vals[names.indexOf('position')];
   // The pieces' triangles, in the order they come: cell, material, then three corners, each between two vertices, w of
   // the way from the first to the second.
@@ -481,6 +499,7 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
     const end = Math.min(total, g.start + g.count);
     const materialIndex = g.materialIndex ?? 0;
     for (let t = g.start; t + 2 < end; t += 3) {
+      if ((t - g.start) % (3 * BREAK_STEP) === 3 * BREAK_STEP - 3) yield;
       const i0 = index ? index.getX(t) : t, i1 = index ? index.getX(t + 1) : t + 1, i2 = index ? index.getX(t + 2) : t + 2;
       const a0 = P[i0 * 3 + 1] > cutY, a1 = P[i1 * 3 + 1] > cutY, a2 = P[i2 * 3 + 1] > cutY;
       if (a0 === a1 && a1 === a2) {
@@ -507,6 +526,7 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
   for (let t = 0; t < m; t++) verts[cellT[t]] += 3;
   const outs = Array.from({ length: n }, (_, c) => (verts[c] ? { data: attrs.map((at) => new Float32Array(verts[c] * at.itemSize)), groups: [] as { start: number; count: number; materialIndex: number }[], verts: 0 } : null));
   for (let t = 0; t < m; t++) {
+    if (t % BREAK_STEP === BREAK_STEP - 1) yield;
     const c = outs[cellT[t]]!;
     const last = c.groups[c.groups.length - 1];
     if (!last || last.materialIndex !== matT[t]) c.groups.push({ start: c.verts, count: 0, materialIndex: matT[t] });
