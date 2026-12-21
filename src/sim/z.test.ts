@@ -128,7 +128,7 @@ describe('Z', () => {
     w.step([{ player: 0, kind: 'evolve', ids: [hexa.id] }]);
     run(w, 8);
     expect(hexa.tier).toBe(2);
-    expect(w.armorBonus(hexa)).toBe(1); // armour 1 -> 2
+    expect(w.armorBonus(hexa)).toBe(0); // armour 1 at N2 too (Adrien 20/12)
     expect(w.weapon(hexa)!.damage).toBe(16); // N3: 14 + 2 × 1
   });
 
@@ -138,14 +138,14 @@ describe('Z', () => {
     p.minerals = 1000;
     const turret = w.spawn('tourelle', 0, 30 * FP, 30 * FP);
     const assim = w.spawn('assimilateur', 0, 34 * FP, 30 * FP);
-    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 12, 8, 5, 5], range: 4.4, cooldown: 1 }); // machine gun N2, range +10 % (équilibreur 05/12)
+    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 15, 12, 8, 8], range: 4.4, cooldown: 1.5 }); // machine gun N2, range +10 % (équilibreur 05/12)
     expect(w.weapon(assim)).toBeUndefined();
     w.step([{ player: 0, kind: 'arm', ids: [assim.id], weapon: 'laser' }]);
     expect(assim.kit).toBe(''); // not researched
     p.upgrades.laser = 1;
     w.step([{ player: 0, kind: 'arm', ids: [assim.id, turret.id], weapon: 'laser' }]);
     expect(assim.kit).toBe('laser');
-    expect(w.weapon(assim)!.damage).toBe(22); // Laser N2: 20 + 2
+    expect(w.weapon(assim)!.damage).toBe(16); // Laser N2: 15 + 1
     expect(p.minerals).toBe(1000 - 2 * 70);
     w.step([{ player: 0, kind: 'arm', ids: [turret.id], weapon: 'roquettes' }]);
     expect(turret.kit).toBe('laser'); // once
@@ -261,10 +261,17 @@ describe('Z', () => {
     w.strike(arc, foes[0]);
     expect(foes.filter((f) => f.hp < f.maxHp)).toHaveLength(3);
     expect(foes[3].hp).toBe(foes[3].maxHp); // behind it
-    // Canon X-04: a blast in contact hurts the shooter too; no Coléoptère takes it.
+    // Canon X-04: nothing nearer than its minimum range 2 (Adrien 20/12); no Coléoptère takes it.
     const cannon = at('quadripode', 0, 50, 50, 'canonx04');
-    w.strike(cannon, at('auxiliaire', 1, 50.8, 50));
-    expect(cannon.hp).toBeLessThan(cannon.maxHp);
+    const close = at('auxiliaire', 1, 50.8, 50);
+    const far = at('auxiliaire', 1, 54, 50);
+    w.step([]); // vision
+    w.strike(cannon, close);
+    expect(close.hp).toBe(close.maxHp);
+    cannon.cooldown = 0;
+    w.strike(cannon, far);
+    expect(far.hp).toBeLessThan(far.maxHp);
+    expect(cannon.hp).toBe(cannon.maxHp);
     expect(DEFS.coleoptere as UnitDef).toMatchObject({ weapons: expect.not.arrayContaining(['canonx04']) });
     // Réparateur: no attack, mends machines (2 hp a second on a level 1 socle, équilibreur 22/11).
     const medic = at('quadripode', 0, 60, 60, 'reparateur');
@@ -404,12 +411,12 @@ describe('Z', () => {
     const w = createMatch(['z', 'humains']);
     const quad = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
     const hexa = w.spawn('hexapode', 0, 22 * FP, 20 * FP);
-    expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4, 4], range: 4, cooldown: 1 }); // machine gun N1
+    expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 14, 11, 7, 7], range: 4, cooldown: 1.5 }); // machine gun N1 (Adrien 20/12)
     expect(w.weapon(hexa)!.damage).toBe(15); // N2
     hexa.kit = 'roquettes';
-    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46, 46], range: 5, cooldown: 2 }); // N2, its own table (équilibreur 06/12)
+    expect(w.weapon(hexa)).toEqual({ damage: 16, vs: [16, 49, 16, 49, 33, 33], range: 6, cooldown: 2.5 }); // N2, its own table (+1 a level)
     quad.kit = 'laser';
-    expect(w.weapon(quad)!.damage).toBe(20); // N1
+    expect(w.weapon(quad)!.damage).toBe(15); // N1
   });
 
   it('the creep repairs Z units standing on it', () => {

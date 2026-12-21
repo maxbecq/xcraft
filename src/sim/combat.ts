@@ -753,6 +753,8 @@ export function strike(this: World, e: Entity, t: Entity): void {
   const a = this.weapon(e);
   if (!a) return;
   if (!hits(a, t)) return this.setOrder(e, null);
+  // Too near for the Canon X-04 (Adrien 20/12: minimum range 2): it lets the target be, for another within its reach.
+  if (a.minRange && this.gap(e, t) < toFp(a.minRange)) return this.setOrder(e, null);
   if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
   e.shortTicks = 0;
   e.goal = null;
@@ -1197,6 +1199,8 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
     if (t.id === e.ignore && this.tick < e.ignoreUntil) continue;
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);
+    // The Canon X-04 (Adrien 20/12): nothing closer than its minimum range.
+    if (a?.minRange && d < toFp(a.minRange)) continue;
     // No rank brings the score under d: past the best already, it cannot win (rank costs a weapon lookup).
     if (d > range || d > bestScore + slack || !this.sees(e.owner, t)) continue;
     const score = d + [0, 3 * FP, 8 * FP][this.rank(t)];

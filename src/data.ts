@@ -56,6 +56,8 @@ export interface Attack {
   targets?: number;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
   selfHit?: boolean;
+  /** Z Canon X-04 (Adrien 20/12): fires at nothing nearer than this, edge to edge. */
+  minRange?: number;
   /** Strikes only targets of these classes (the Golem: structures and heavy machines, équilibreur 2026-11-22). */
   only?: DamageClass[];
   /** Never strikes, nor shown: an unarmed unit's reach, so it keeps up with an attack-move (équilibreur 05/12: 0 at 6). */
@@ -1143,6 +1145,8 @@ interface WeaponStats {
   flame?: boolean;
   targets?: number;
   selfHit?: boolean;
+  /** No target nearer than this (Canon X-04, Adrien 20/12). */
+  minRange?: number;
   heal?: number[];
   healRange?: number[];
   healTargets?: number[];
@@ -1174,6 +1178,7 @@ export function weaponAt(key: string, level: number): Attack | undefined {
   if (w.flame) a.flame = true;
   if (w.targets) a.targets = w.targets;
   if (w.selfHit) a.selfHit = true;
+  if (w.minRange) a.minRange = w.minRange;
   return a;
 }
 const weaponDef = (key: string, name: string, hotkey: string, research?: string, ground?: boolean): WeaponDef => ({
