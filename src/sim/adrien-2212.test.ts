@@ -82,3 +82,9 @@ describe('Adrien 21/12, Dieux', () => {
     expect([osiris.owner, nain.owner]).toEqual([1, 0]);
   });
 });
+
+describe('Adrien 21/12, Humains', () => {
+  it('Q34: the Cadavre réanimé strikes every 2.7 s', () => {
+    expect((DEFS.cadavre as UnitDef).attack!.cooldown).toBe(2.7);
+  });
+});

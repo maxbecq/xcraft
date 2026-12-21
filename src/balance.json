@@ -61,7 +61,7 @@
     "grandconseil": {"cls": "S", "hp": 4500, "armor": 7, "sight": 14, "supply": 12, "cost": {"minerals": 500, "energy": 300}, "buildTime": 60, "bunker": 6},
     "grandealchimisterie": {"cls": "S", "hp": 3600, "armor": 1, "sight": 11, "supply": 0, "cost": {"minerals": 250, "energy": 500}, "buildTime": 45},
     "cuve": {"cls": "M", "mana": [200, 100, 0.5], "hp": 170, "armor": 0, "speed": 2, "sight": 9, "supply": 2, "cost": {"minerals": 500, "energy": 350}, "buildTime": 50, "attack": {"damage": 36, "vs": [36, 36, 36, 36, 36, 36], "range": 7, "cooldown": 3.5, "air": false, "splash": 0.6}},
-    "cadavre": {"cls": "BL", "hp": 140, "armor": 1, "speed": 2, "sight": 5, "supply": 0, "cost": {"minerals": 0, "energy": 0}, "buildTime": 1, "attack": {"damage": 12, "vs": [12, 12, 9, 9, 6, 6], "range": 0.1, "cooldown": 2.2}, "lifetime": 30},
+    "cadavre": {"cls": "BL", "hp": 140, "armor": 1, "speed": 2, "sight": 5, "supply": 0, "cost": {"minerals": 0, "energy": 0}, "buildTime": 1, "attack": {"damage": 12, "vs": [12, 12, 9, 9, 6, 6], "range": 0.1, "cooldown": 2.7}, "lifetime": 30},
     "cocktail": { "cost": { "minerals": 300, "energy": 300 }, "buildTime": 60 },
     "regenerant": { "cost": { "minerals": 300, "energy": 300 }, "buildTime": 60 },
     "acide": { "cost": { "minerals": 300, "energy": 300 }, "buildTime": 60 },

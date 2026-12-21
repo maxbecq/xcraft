@@ -34,7 +34,7 @@ describe('Adrien 20/12, Humains', () => {
     ];
     for (const [k, vs, cd] of table) expect([u(k).attack!.vs, u(k).attack!.damage, u(k).attack!.cooldown], k).toEqual([vs, vs[0], cd]);
     // The Cadavre réanimé: no cadence in the mail, its 2.2 kept.
-    expect(u('cadavre').attack).toMatchObject({ vs: [12, 12, 9, 9, 6, 6], cooldown: 2.2 });
+    expect(u('cadavre').attack).toMatchObject({ vs: [12, 12, 9, 9, 6, 6], cooldown: 2.7 }); // Adrien 21/12, Q34
     expect(BALANCE.rules.upgrades.scarabeAttack).toMatchObject({ damage: 14, vs: [14, 11, 14, 11, 7, 7], cooldown: 1.5 });
     expect(BALANCE.rules.upgrades.pegaseAir.cooldown).toBe(2.9);
     expect(BALANCE.rules.upgrades.charlourd.vs).toEqual([60, 60, 60, 60, 60, 60]);
