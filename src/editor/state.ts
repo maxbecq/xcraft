@@ -4,7 +4,7 @@
  * part draws itself again.
  */
 import type { Dir } from '../map';
-import { LOOKS } from '../data';
+import { ICON_LOOKS, LOOKS } from '../data';
 import { MAPS } from '../maps';
 import { fromGameFile, type MapFile2 } from './format2';
 import type { Triggers } from '../sim/triggers';
@@ -135,6 +135,6 @@ export const REGION_COLORS = [0x6fb3ff, 0xd9534f, 0x5fbf6a, 0xe3a33b, 0xb05fd6, 
 const NO_ICON = new Set(['casernevol', 'cadavre', 'orbemob', 'podsup', 'elembase', 'fantome', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob', 'drakegeant', 'transporteur', 'portetemporelle']);
 /** The icon file's name for a type (no request for a file that is not there: QA, 2026-11-27, three 404 online). */
 export function iconOf(type: string): string {
-  while (NO_ICON.has(type) && LOOKS[type]) type = LOOKS[type];
+  while (NO_ICON.has(type) && (LOOKS[type] ?? ICON_LOOKS[type])) type = LOOKS[type] ?? ICON_LOOKS[type];
   return type;
 }
