@@ -356,7 +356,8 @@ function modelBox(name: string, o: Object3D): Box3 {
   return b.clone();
 }
 /** Per module, after import: a turn about the vertical (radians) and a scale, for a model that is not to the convention. */
-const WEAPON_TUNE: Record<string, { yaw?: number; scale?: number }> = {};
+// `pitch` (rad): the module raised toward the sky. The Lance-roquettes as an « orgue de Staline » (the user 22/12, backlog 424).
+const WEAPON_TUNE: Record<string, { yaw?: number; scale?: number; pitch?: number }> = { zw_roquettes: { pitch: 0.6 } };
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
 function weaponModule(e: Entity, _world?: World): string {
   if (e.type === 'dronecombat') return 'zw_mitrailleuse'; // its one gun, a module like the others: no socle keeps a built-in one
@@ -1549,6 +1550,7 @@ export class EntityRenderer {
     const tip = new Vector3((own.min.x + own.max.x) / 2, (own.min.y + own.max.y) / 2, own.max.z);
     // In the body's frame (which faces glTF +Z, as the module does): it follows its heading, gait, lean, tier and fall.
     o.rotation.y = fit.yaw ?? 0;
+    if (fit.pitch) (o.rotation.order = 'YXZ'), (o.rotation.x = -fit.pitch);
     const support = ZSUPPORTS[e.type];
     if (support && templates.has(support.model)) {
       // On the building's mount: the weapon is the mount's child, at its plate.

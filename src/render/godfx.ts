@@ -635,6 +635,9 @@ void main() {
 #ifdef GREEN
   // (Osiris's blow, the user 16/12: his fluorescent green, its heart white-hot)
   vec3 c = vec3(0.2, 1.0, 0.6) * heart * 0.8 + vec3(0.9, 1.0, 0.95) * pow(heart, 3.0) * 0.9;
+#elif defined(BLUE)
+  // (the Isdaris shield recharge, backlog 411: a soft white-blue)
+  vec3 c = vec3(0.3, 0.7, 1.0) * heart * 0.8 + vec3(0.92, 0.97, 1.0) * pow(heart, 3.0) * 0.85;
 #else
   vec3 c = vec3(0.55, 0.18, 1.0) * heart * 0.8 + vec3(0.95, 0.8, 1.0) * pow(heart, 3.0) * 0.75;
 #endif
@@ -654,6 +657,8 @@ void main() {
   // deep, saturated violets that stand out on pale sand (the v6 came out milky pink on it), one hue throughout
 #ifdef GREEN
   vec3 deep = vec3(0.02, 0.36, 0.22), violet = vec3(0.1, 0.72, 0.45), bright = vec3(0.6, 1.0, 0.8);
+#elif defined(BLUE)
+  vec3 deep = vec3(0.05, 0.25, 0.55), violet = vec3(0.3, 0.62, 0.95), bright = vec3(0.78, 0.92, 1.0);
 #else
   vec3 deep = vec3(0.24, 0.04, 0.55), violet = vec3(0.46, 0.12, 0.88), bright = vec3(0.72, 0.42, 1.0);
 #endif
@@ -697,7 +702,7 @@ export class Tethers {
   }
 
   /** This frame (and the next `hold` seconds, asked for once): from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to over `fade` s); `green`: Osiris's green in place of Frigg's violet. */
-  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number, green = false, fade = 0.4, hold = 0): void {
+  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number, green: boolean | 'blue' = false, fade = 0.4, hold = 0): void {
     let t = this.keyed.get(key);
     if (!t) {
       const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) }, uMist: { value: this.painted('fx-brume-bande.png') }, uErode: { value: this.painted('fx-brume-erosion.png') } };
@@ -707,7 +712,7 @@ export class Tethers {
           new ShaderMaterial({
             vertexShader: TETHER_VERT,
             fragmentShader: TETHER_FRAG,
-            defines: { ...(core ? { CORE: '' } : {}), ...(green ? { GREEN: '' } : {}) },
+            defines: { ...(core ? { CORE: '' } : {}), ...(green === 'blue' ? { BLUE: '' } : green ? { GREEN: '' } : {}) },
             uniforms: u,
             transparent: true,
             blending: core ? AdditiveBlending : NormalBlending,

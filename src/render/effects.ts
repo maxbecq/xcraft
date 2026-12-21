@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { type Box3, BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { KitSparks } from './kitsparks';
@@ -215,9 +215,9 @@ export const ARRIVAL = { fade: 0.55, drop: 0.9, sweep: 1.1, solid: 0.9 };
  * Réservoir); obus: the Pégase's cannon; roquette: the Tour's anti-air rockets; carreau: the Plésiosaure's ballista;
  * rocher: the Ankylosaure's Trébuchet; flamme: a flamethrower at arm's length (none since the Belluaire rides, 07/12).
  */
-type Ammo = 'balle' | 'dard' | 'grenade' | 'fiole' | 'bombe' | 'obus' | 'roquette' | 'carreau' | 'rocher' | 'flamme' | 'obusz' | 'orbepsy' | 'disque' | 'plasma' | 'lance' | 'feu' | 'epine';
+type Ammo = 'balle' | 'dard' | 'grenade' | 'fiole' | 'bombe' | 'obus' | 'roquette' | 'carreau' | 'rocher' | 'flamme' | 'obusz' | 'orbepsy' | 'disque' | 'plasma' | 'lance' | 'feu' | 'epine' | 'fusee' | 'obusvert' | 'trait' | 'roquettez';
 const AMMO: Record<string, Ammo> = {
-  auxiliaire: 'balle', scarabee: 'balle', bourdon: 'balle', soigneur: 'dard', phalangiste: 'grenade', alchimiste: 'fiole', cuve: 'bombe',
+  auxiliaire: 'balle', scarabee: 'balle', bourdon: 'fusee', soigneur: 'dard', phalangiste: 'grenade', alchimiste: 'fiole', cuve: 'bombe',
   pegase: 'obus', tour: 'roquette', plesiosaure: 'carreau', ankylosaure: 'rocher',
 };
 /** Lobbed shots: seconds in the air per tile, height of the arc per tile, head size, smoke behind. */
@@ -236,6 +236,11 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   lance: { pace: 0.05, arc: 0.08, size: 0.1, smoke: 0, color: 0xfff0c0 },
   feu: { pace: 0.08, arc: 0.1, size: 0.65, smoke: 20, color: 0xff7a20 },
   epine: { pace: 0.06, arc: 0.12, size: 0.1, smoke: 0, color: 0x7a8a40 },
+  // Solid missiles drawn as models (Effects.missile), their trails their own (flyLob), backlog 405-407 and 424 (22/12).
+  fusee: { pace: 0.05, arc: 0.12, size: 0.15, smoke: 34, color: 0xd8e07a },
+  obusvert: { pace: 0.04, arc: 0.08, size: 0.3, smoke: 26, color: 0x9aff4a },
+  trait: { pace: 0.06, arc: 0.05, size: 0.12, smoke: 10, color: 0xf0e4cc },
+  roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 90, color: 0xffa040 },
 };
 
 /**
@@ -548,7 +553,7 @@ export class Effects {
   private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
   private readonly hammerFlares: HammerFlares;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
-  private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
+  private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D; seed?: number }[] = [];
   /** Solid projectiles (the Golem's boulder, the Walkyrie's spear): shared geometry and materials, and spears stuck
    * in what they hit a moment. */
   private readonly boulderGeo = rockGeometry();
@@ -582,6 +587,46 @@ export class Effects {
     const g = new Group();
     g.add(new Mesh(this.shaftGeo, this.shaftMat), new Mesh(this.tipGeo, this.tipMat));
     return g;
+  }
+  /** Solid missiles, built once each and cloned (shared geometry and materials), nose along +Z: flyLob turns them along
+   * their flight. fusee: the Bourdon's small brass rocket; obusvert: the Pégase's iron shell with toxic green joints;
+   * trait: the Plésiosaure's ballista bolt; roquettez: a Z rocket of rusted iron. */
+  private readonly missiles = new Map<string, Object3D>();
+  private missile(kind: 'fusee' | 'obusvert' | 'trait' | 'roquettez'): Object3D {
+    let m = this.missiles.get(kind);
+    if (!m) {
+      const g = new Group();
+      const mat = (color: number, metal: number, rough: number, emissive = 0) => new MeshStandardMaterial({ color, metalness: metal, roughness: rough, emissive });
+      const along = (geo: BufferGeometry, z: number) => geo.rotateX(Math.PI / 2).translate(0, 0, z);
+      const rocket = (len: number, r: number, body: MeshStandardMaterial, nose: MeshStandardMaterial, fin: MeshStandardMaterial) => {
+        g.add(new Mesh(along(new CylinderGeometry(r, r, len, 8), 0), body), new Mesh(along(new ConeGeometry(r, len * 0.35, 8), len * 0.675), nose));
+        for (let k = 0; k < 3; k++) {
+          const f = new Mesh(new BoxGeometry(r * 0.2, r * 1.5, len * 0.22).translate(0, r * 1.2, -len * 0.4), fin);
+          f.rotation.z = (k * Math.PI * 2) / 3;
+          g.add(f);
+        }
+      };
+      if (kind === 'fusee') rocket(0.26, 0.032, mat(0xa8782e, 0.8, 0.4), mat(0xb83a22, 0.3, 0.5), mat(0x3a3632, 0.7, 0.55));
+      else if (kind === 'roquettez') rocket(0.42, 0.055, mat(0x7a4426, 0.45, 0.85), mat(0x4a2e20, 0.5, 0.8), mat(0x5a3422, 0.45, 0.9));
+      else if (kind === 'obusvert') {
+        const iron = mat(0x3a3632, 0.7, 0.55);
+        const glow = mat(0x6adf2a, 0.2, 0.5, 0x4ab81a);
+        g.add(new Mesh(along(new CylinderGeometry(0.075, 0.075, 0.26, 12), 0), iron), new Mesh(along(new SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.13), iron));
+        for (const z of [-0.08, 0.04]) g.add(new Mesh(along(new CylinderGeometry(0.08, 0.08, 0.035, 12), z), glow));
+      } else {
+        const wood = mat(0x8a5a32, 0, 0.9);
+        g.add(new Mesh(along(new CylinderGeometry(0.022, 0.022, 0.85, 6), 0), wood), new Mesh(along(new ConeGeometry(0.045, 0.16, 4), 0.5), mat(0x55565c, 0.85, 0.35)));
+        const feather = mat(0xe0d6c0, 0, 0.9);
+        for (let k = 0; k < 3; k++) {
+          const f = new Mesh(new BoxGeometry(0.006, 0.09, 0.18).translate(0, 0.045, -0.33), feather);
+          f.rotation.z = (k * Math.PI * 2) / 3;
+          g.add(f);
+        }
+      }
+      g.traverse((o) => ((o as Mesh).castShadow = true));
+      this.missiles.set(kind, (m = g));
+    }
+    return m.clone();
   }
   /** A gust of wind on its way: wisps to blow along its path, now and then a leaf or dust carried off. */
   private gust: { at: Vector3; left: number; leaf: boolean; way: Vector3; prev?: Vector3 }[] = [];
@@ -3146,6 +3191,9 @@ export class Effects {
         const mended = healer?.type === 'pretresse' ? (at(s.x2, s.y2, healer) ?? healer) : undefined;
         if (mended && !this.mended.has(mended.id)) this.holyLight(healer!, mended);
         if (mended) return void (this.mended.has(mended.id) || this.mended.set(mended.id, MENDED_S));
+        // Recharge des boucliers, a Voyageur's or a Réserve psy's (backlog 411, track A, the user 22/12)
+        const charged = healer && (healer.def as { shieldCharge?: boolean }).shieldCharge ? at(s.x2, s.y2, healer) : undefined;
+        if (charged) return void this.rechargeBeam(healer!, charged);
       }
       const hand = (s.id !== undefined && this.muzzle(s.id)) || from;
       const way = to.clone().sub(hand);
@@ -3225,14 +3273,27 @@ export class Effects {
         this.streaks.spawn(0xffe0a0, from, to, flight * 0.8, 0.05, 0.5, 0.06, 0.9);
         this.hits.push({ at: to, color: 0x9aff9a, left: flight * 0.8 });
         return true;
-      case 'carreau': // a heavy bolt: a long thick streak, then dust where it strikes
-        this.streaks.spawn(0xffd9a0, from, to, flight * 1.3, 0.05, 1.6, 0.17, 1);
-        this.hits.push({ at: to, color: camp, left: flight * 1.3 });
-        this.later.push({ t: flight * 1.3, fn: () => this.matterBlow('carreau', from, to) });
+      case 'carreau': // the Plésiosaure's ballista bolt (backlog 407, track A, the user 22/12): a wooden shaft, iron head
+        // and fletching flying in a flat arc, a thin wake of air and no glow; dust where it strikes (flyLob)
+        this.lobs.push({ ammo: 'trait', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
+        this.lobs[this.lobs.length - 1].solid!.scale.setScalar(1.4); // a ballista's bolt, read at the game's distance
+        return true;
+      case 'fusee': // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering
+        // trails, a yellow-green alchemical smoke at their tail, each bursting a beat after the last
+        this.flash(muzzle, camp, 0.8);
+        for (let k = 0; k < 4; k++)
+          this.lobs.push({ ammo: 'fusee', from: muzzle.clone().add(rnd(0.08)), to: to.clone().add(rnd(0.3)), age: -k * 0.09, flight: Math.max(0.2, dist * LOBS.fusee!.pace), arc: Math.max(0.2, dist * LOBS.fusee!.arc), chem: false, spill: 0, solid: this.missile('fusee'), seed: Math.random() * 6.28 });
         return true;
     }
     const lob = LOBS[ammo]!;
     const chem = !!world && s.id !== undefined && ['alchimiste', 'cuve', 'tour'].includes(s.type ?? '') && world.level(world.entities.get(s.id)?.owner ?? -1, 'armeschimiques') > 0;
+    // Munitions alchimiques (ex-Char lourd) researched: the Pégase's shells green (backlog 406, track A, the user 22/12).
+    if (ammo === 'obus' && world && s.id !== undefined && world.level(world.entities.get(s.id)?.owner ?? -1, 'charlourd') > 0) {
+      this.flash(muzzle, 0x9aff4a, 1.4);
+      for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, i % 2 ? 0x8ab84a : 0x6a625a, muzzle.clone().add(rnd(0.15)), rnd(0.5).setY(0.4), 1.2, 0.3, 0.9, 0.6, -0.1, false);
+      this.lobs.push({ ammo: 'obusvert', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.obusvert!.pace), arc: Math.max(0.3, dist * LOBS.obusvert!.arc), chem, spill: 0, solid: this.missile('obusvert') });
+      return true;
+    }
     if (ammo === 'obus') {
       // The Incineratus fires: a big flash and a puff of smoke at the barrel.
       this.flash(muzzle, camp, 1.8);
@@ -3280,7 +3341,8 @@ export class Effects {
       this.heavyBeam(muzzle, to);
       return true;
     }
-    this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
+    if (kit === 'roquettes') this.flash(muzzle, 0xffa040, 1);
+    else this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
     const flight = Math.min(0.3, Math.max(0.06, dist / 30));
     switch (kit) {
       case 'mitrailleuse': // a burst of three short green tracers
@@ -3295,8 +3357,11 @@ export class Effects {
         this.streaks.spawn(0xffffff, muzzle, to, 0, 0.12, 0, 0.04, 1);
         this.hits.push({ at: to, color: 0x7affb8, left: 0 });
         return true;
-      case 'roquettes': // two rockets with green exhaust, in a slight arc
-        for (let k = 0; k < 2; k++) this.lobs.push({ ammo: 'roquette', from: muzzle.clone().add(rnd(0.1)), to: to.clone().add(rnd(0.25)), age: -k * 0.08, flight: Math.max(0.2, dist * 0.06), arc: Math.max(0.3, dist * 0.06), chem: false, spill: 0, color: Z_GREEN });
+      case 'roquettes': // two rusty finned rockets (backlog 424, track A, the user 22/12: « orienter un peu le lance roquette
+        // vers le haut à la manière d'un orgue de Staline »): off the raised rack, high over and down on the foe, a flame
+        // behind and a thick smoke that stays; a ball of fire where they land (flyLob)
+        for (let k = 0; k < 2; k++)
+          this.lobs.push({ ammo: 'roquettez', from: muzzle.clone().add(rnd(0.06)), to: to.clone().add(rnd(0.3)), age: -k * 0.12, flight: Math.max(0.35, dist * LOBS.roquettez!.pace), arc: Math.max(1, dist * LOBS.roquettez!.arc), chem: false, spill: 0, solid: this.missile('roquettez') });
         return true;
       case 'canonx04': // a heavy shell high in the air, a big blast the size of its splash
         this.lobs.push({ ammo: 'obusz', from: muzzle.clone(), to: to.clone(), age: 0, flight: Math.max(0.4, dist * 0.09), arc: Math.max(1, dist * 0.3), chem: false, spill: 0, color: Z_GREEN });
@@ -4326,6 +4391,8 @@ export class Effects {
     const k = Math.min(1, l.age / l.flight);
     const at = l.from.clone().lerp(l.to, k);
     at.y += 4 * l.arc * k * (1 - k);
+    // the Bourdon's rockets waver a little on their way (backlog 405 B), never at either end
+    if (l.seed !== undefined) at.addScaledVector(new Vector3(l.to.z - l.from.z, 0, l.from.x - l.to.x).normalize(), Math.sin(l.age * 24 + l.seed) * 0.08 * Math.sin(Math.PI * k));
     if (l.solid) {
       if (!l.solid.parent) this.scene.add(l.solid);
       if (l.prev && at.distanceToSquared(l.prev) > 1e-8) l.solid.lookAt(l.solid.position.clone().add(at.clone().sub(l.prev)));
@@ -4335,12 +4402,13 @@ export class Effects {
     if (k < 1 && l.solid) {
       if (l.prev && l.ammo === 'lance') this.streaks.spawn(0xfff0c0, l.prev, at, 0, 0.12, 0, 0.05, 0.7);
       if (l.ammo === 'rocher' && l.prev) this.spawn(this.tex.smoke, 0xb8a888, at.clone(), new Vector3(0, 0.2, 0), 0.6, 0.3, 0.7, 0.5, 0, false);
+      if (l.prev) this.missileTrail(l, at, dt);
       l.prev = at;
       return true;
     }
     if (l.solid) {
       // A spear stays planted in what it hit a moment; a boulder is gone in its dust.
-      if (l.ammo === 'lance' || l.ammo === 'epine') this.stuck.push({ obj: l.solid, left: 0.8 });
+      if (l.ammo === 'lance' || l.ammo === 'epine' || l.ammo === 'trait') this.stuck.push({ obj: l.solid, left: 0.8 });
       else this.scene.remove(l.solid);
     }
     if (k < 1) {
@@ -4361,6 +4429,35 @@ export class Effects {
     }
     const p = l.to;
     switch (l.ammo) {
+      case 'fusee': // a small burst in the air: a flash, a puff of yellow-grey smoke, a few sparks falling
+        this.flash(p, 0xffc060, 0.9);
+        for (let i = 0; i < 3; i++) this.spawn(this.tex.smoke, i % 2 ? 0xb8b890 : 0x8a8a6a, p.clone().add(rnd(0.15)), rnd(0.5), 1, 0.25, 0.8, 0.6, 0, false);
+        for (let i = 0; i < 5; i++) this.spawn(this.tex.glow, 0xffc060, p.clone(), rnd(2).setY(1 + Math.random()), 0.3, 0.08, 0.02, 1, 9, true);
+        break;
+      case 'obusvert': { // the shell breaks: green liquid splashed, shards of its glass joints, a chemical mist low on the ground
+        const ground = p.clone().setY(heightAt(this.map, p.x, p.z) + 0.05);
+        this.flash(p, 0x9aff4a, 0.6);
+        this.grains(p, 0x6ac81e, 18, 1.8, 2.6, 0.07, 0.3, 1.2);
+        this.grains(p, 0xd8efe6, 8, 2, 2.2, 0.05, 0.15, 0.9);
+        this.grains(p, 0x3a3632, 5, 1.6, 2, 0.06, 0.5, 1);
+        this.vapour(ground, 0x9ab83a, 22, 1.4, 1.6, 1.1, 0.05, 0.55);
+        this.decal(ground.clone().setY(ground.y - 0.02), 0.9, 0x2c3a0c, 12);
+        break;
+      }
+      case 'trait': // the bolt drives in: dust and splinters where it strikes
+        this.matterBlow('carreau', l.from, p);
+        break;
+      case 'roquettez': { // a ball of fire, black smoke, scraps of iron, a burnt patch
+        const ground = p.clone().setY(heightAt(this.map, p.x, p.z) + 0.03);
+        // its own ball of fire: drawn flames, not explosion()'s glows and cubes of debris
+        this.flash(p, 0xffa040, 1.4);
+        for (let i = 0; i < 12; i++) this.spawn(this.tex.flame, i % 2 ? 0xff6a10 : 0xffc040, p.clone().add(rnd(0.25)), rnd(1.2).setY(1.2 + Math.random()), 0.45 + Math.random() * 0.2, 0.45, 0.12, 1, 0, false);
+        for (let i = 0; i < 5; i++) this.spawn(this.tex.smoke, 0x2e2a26, p.clone().add(rnd(0.25)), rnd(0.5).setY(0.9 + Math.random() * 0.6), 1.6 + Math.random() * 0.6, 0.4, 1.4, 0.75, 0, false);
+        this.grains(p, 0x5a3422, 8, 2.4, 3, 0.07, 0.4, 1.1);
+        this.grains(p, 0x8a7a62, 10, 2, 2.4, 0.06, 0.6, 1);
+        this.decal(ground, 1, 0x1a1410, 12);
+        break;
+      }
       case 'epine': // a thorn bites: a puff of green and bark
         for (let i = 0; i < 4; i++) this.spawn(this.tex.glow, i % 2 ? 0x9ad060 : 0xd8e0a0, p.clone(), rnd(1.5).setY(0.8), 0.25, 0.08, 0.02, 1, 9, true);
         break;
@@ -4422,6 +4519,57 @@ export class Effects {
     // Armes chimiques: a green cloud stays a moment where it lands.
     if (l.chem) this.cloud(p, 0x8aff4a, 10, 0.6, 0.2, 2, 0.6);
     return false;
+  }
+
+  /**
+   * Recharge des boucliers (backlog 411, track A « Faisceau Thresh », the user 22/12): a soft white-blue stream tapered
+   * at both ends (godfx Tethers, as Frigg's) from the giver's body to the one it charges, held a moment and following
+   * both; as it reaches it, its shield lights up in a thin geodesic shell (isfx Holos).
+   */
+  private rechargeBeam(h: Entity, t: Entity): void {
+    // each body's middle measured once (Units.centre walks its meshes), then carried with it as it moves
+    const mid = (e: Entity) => {
+      const foot = this.at(e.x, e.y, 0);
+      const c = this.centre(e.id);
+      return c ? c.sub(foot) : new Vector3(0, (soars(e) ? this.air(e.x, e.y) : 0) + 0.6, 0);
+    };
+    const [dh, dt] = [mid(h), mid(t)];
+    const src = () => this.at(h.x, h.y, 0).add(dh);
+    const dst = () => this.at(t.x, t.y, 0).add(dt);
+    const key = {};
+    const HOLD = 0.6; // (s)
+    for (let k = 0; k < HOLD; k += 1 / 90) this.later.push({ t: k, fn: () => this.tethers.put(key, src(), dst(), 0x8ad8ff, 0.6, 1, 'blue', 0.1) });
+    const r = t.def.kind === 'building' ? (t.def as { size: number }).size * 0.6 : t.radius / FP + 0.35;
+    this.later.push({ t: 0.2, fn: () => this.holos.flash('sphere', dst(), r, 0, 0x9ae0ff, 0.8) });
+  }
+
+  /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
+  private missileTrail(l: (typeof this.lobs)[number], at: Vector3, dt: number): void {
+    const back = l.prev!.clone().sub(at).normalize();
+    const tail = at.clone().addScaledVector(back, l.ammo === 'roquettez' ? 0.26 : l.ammo === 'trait' ? 0.4 : 0.16);
+    const lob = LOBS[l.ammo]!;
+    l.spill += dt * lob.smoke;
+    switch (l.ammo) {
+      case 'fusee': // a thin pale trail, a yellow-green smoke at its tail, a spark of its fuse
+        this.streaks.spawn(0xe8e4c8, l.prev!, at, 0, 0.35, 0, 0.025, 0.6);
+        this.spawn(this.tex.glow, 0xffc060, tail, new Vector3(), 0.05, 0.1, 0.05, 1, 0, true);
+        for (; l.spill >= 1; l.spill--) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xc8d08a : 0xa8b87a, tail.clone().add(rnd(0.03)), new Vector3(0, 0.15, 0), 0.6, 0.06, 0.35, 0.5, 0, false);
+        break;
+      case 'obusvert': // a wake of green vapour curling off it
+        for (; l.spill >= 1; l.spill--) {
+          const a = l.age * 18;
+          this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0x9ad84a : 0x7ab83a, tail.clone().add(rnd(0.04)), new Vector3(Math.cos(a) * 0.35, 0.25, Math.sin(a) * 0.35), 0.8, 0.1, 0.5, 0.55, 0, false);
+        }
+        break;
+      case 'trait': // a thin wake of disturbed air, a grain now and then; no glow
+        this.streaks.spawn(0xf4ecdc, l.prev!, at, 0, 0.18, 0, 0.02, 0.35);
+        for (; l.spill >= 1; l.spill--) this.spawn(this.tex.smoke, 0xe8dcc4, tail.clone(), new Vector3(), 0.35, 0.05, 0.2, 0.35, 0, false);
+        break;
+      case 'roquettez': // a flame behind it and a thick, lingering smoke
+        for (let i = 0; i < 2; i++) this.spawn(this.tex.flame, i ? 0xff6a10 : 0xffd060, tail.clone().add(rnd(0.03)), back.clone().multiplyScalar(1.5), 0.14, 0.3, 0.08, 1, 0, false);
+        for (; l.spill >= 1; l.spill--) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0x4a443c : 0x6a6258, tail.clone().add(rnd(0.05)), new Vector3(0, 0.12, 0), 1.8 + Math.random() * 0.6, 0.25, 1.2, 0.85, 0, false);
+        break;
+    }
   }
 
   /** Proposal stage only: the shots as they were, for the before pictures. */
