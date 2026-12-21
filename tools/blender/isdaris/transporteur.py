@@ -52,17 +52,26 @@ def hh(y):   # hauteur de la coque au-dessus du pont
     if y < YA: return max(0.004, H * nez(y) ** 0.75)
     return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
 lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
-corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y)) for y in lin(Y0, YA, 16)], M)]
+corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y)) for y in lin(Y0 + 0.07, YA, 16)], M)]  # la joue, en retrait sous le capot
 corps.append(anneaux("plaque_milieu", [demi(y, W * 1.05, H * 1.07) for y in (YA - 0.06, YB)], M))
 corps.append(anneaux("plaque_arriere", [demi(y, hw(y), hh(y)) for y in lin(YB - 0.04, YT, 10)], M, (True, False)))
 # capot avant (le détail du Voyageur repris, l'utilisateur 22/12) : une plaque de marbre posée sur l'avant, plus large que la
 # coque, qui s'arrête sur une couture courbe : basse près du nez, elle remonte en diagonale sur le flanc jusqu'à la bande du
 # milieu. Sous elle, la joue de la coque ; son bord fait une lèvre en surplomb.
-KC = 1.06
-def P(y, t, k=1.0): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))
-def ts(y): return math.pi * (0.13 + 0.17 * max(0.0, min(1.0, (y - Y0) / (YA - 0.06 - Y0))) ** 0.8)
-YCAP = lin(Y0 + 0.015, YA - 0.06, 16)
-corps.append(anneaux("capot", [[P(y, ts(y), 0.99)] + [P(y, t, KC) for t in lin(ts(y), math.pi - ts(y), 12)] + [P(y, math.pi - ts(y), 0.99)] for y in YCAP], M))
+KC = 1.09
+def P(y, t, k=KC): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))
+def Q(y, t, k=1.0): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))   # sur la joue
+YCAP = lin(Y0 + 0.06, YA - 0.06, 18)
+def ts(y): return math.pi * (0.12 + 0.3 * max(0.0, min(1.0, (y - YCAP[0]) / (YCAP[-1] - YCAP[0]))) ** 1.6)
+corps.append(anneaux("capot", [[P(y, t) for t in lin(ts(y), math.pi - ts(y), 14)] for y in YCAP], M, (False, False)))
+# la marche sous la lèvre (arête nette : maillage à part) et le méplat du nez
+for side in (0, 1):
+    tt = (lambda y: ts(y)) if side == 0 else (lambda y: math.pi - ts(y))
+    vs = [q for y in YCAP for q in (P(y, tt(y)), Q(y, tt(y)))]
+    fs = [[2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1] for i in range(len(YCAP) - 1)]
+    o = mesh("capot_levre", vs, fs, M, 0); corps.append(o)
+y = YCAP[0]
+corps.append(mesh("capot_meplat", [Q(y, ts(y))] + [P(y, t) for t in lin(ts(y), math.pi - ts(y), 14)] + [Q(y, math.pi - ts(y))], [list(range(16))], M, 0))
 # fuseaux : la coque se prolonge en deux fuseaux arrondis jusqu'aux réacteurs
 XN, ZN = 0.18, ZC + 0.19
 def rond(x, y, z, r, n=16): return [(x + r * math.cos(2 * math.pi * q / n), y, z + r * math.sin(2 * math.pi * q / n)) for q in range(n)]
@@ -75,12 +84,12 @@ for s in (-1, 1):
     corps.append(anneaux("reacteur_chapeau", [rond(x, 0.93, ZN, 0.145), rond(x, 1.0, ZN, 0.145), rond(x, 1.04, ZN, 0.12), rond(x, 1.06, ZN, 0.07)], M))
     fx.append(cyl_y("fx_reacteur", x, ZN, 0.128, 0.77, 0.93, RE))
 # ventre bleu : une demi-coque sous le pont qui suit le contour de la coque, fond aplati
-def vw(y): return hw(y) * (0.93 if y < 0.2 else 0.93 + 0.17 * min(1.0, (y - 0.2) / 0.3))
+def vw(y): return hw(y) * (0.82 if y < 0.2 else 0.82 + 0.28 * min(1.0, (y - 0.2) / 0.3))
 def vd(y): return 0.19 * min(1.0, nez(y) ** 0.5 if y < YA else 1.0) * (math.sqrt(max(0.0, 1 - (max(0.0, y - 0.55) / 0.22) ** 2)) if y > 0.55 else 1.0)
 def vsec(y, k=12):
     w, d = vw(y), max(0.005, vd(y))
     return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, ZC + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
-corps.append(anneaux("ventre", [vsec(y) for y in lin(-0.98, 0.77, 18)], BL))
+corps.append(anneaux("ventre", [vsec(y) for y in lin(-1.0, 0.77, 20)], BL))
 # ailerons : lames de marbre effilées, pointe vers l'avant, collées au flanc (en haut sur la bande, en bas à l'arrière)
 def lame(nom, y0, y1, L, tilt, ax, az, s, t0=0.07, t1=0.02):
     c, n_ = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
@@ -109,9 +118,12 @@ def ligne(nom, pts, w=0.014, h=0.006):
     return anneaux(nom, [[(x - w, y, z), (x + w, y, z), (x + w, y, z + h), (x - w, y, z + h)] for x, y, z in pts], CY, smooth=False)
 def ligne_v(nom, pts, w=0.014, h=0.006):
     return anneaux(nom, [[(x, y, z - w), (x + h, y, z - w), (x + h, y, z + w), (x, y, z + w)] for x, y, z in pts], CY, smooth=False)
-A = 0.6 * math.pi
-dos = [(KC * hw(y) * math.cos(A), y, ZC + KC * hh(y) * math.sin(A) + 0.004) for y in lin(Y0 + 0.1, YA - 0.04, 12)]
-lumiere = [ligne("trait_dos", dos)]
+def bande(nom, ys, tf, dt, kf):
+    pts = [(kf(y, tf(y) - dt), kf(y, tf(y) + dt)) for y in ys]
+    vs = [q for pr in pts for q in pr]
+    return mesh(nom, vs, [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(pts) - 1)], CY, 0)
+YD_ = lin(Y0 + 0.08, YA - 0.08, 18)
+lumiere = [bande("trait_dos", YD_, lambda y: math.pi * (0.64 - 0.06 * (y - YD_[0]) / (YD_[-1] - YD_[0])), 0.022, lambda y, t: P(y, t, KC + 0.006))]
 for y, kw, kh in ((YA - 0.06, 1.05, 1.07), (YB - 0.04, 1.0, 1.0)):
     w0, h0 = (W * kw, H * kh) if kw > 1 else (hw(y), hh(y))
     lumiere.append(anneaux("trait_joint", [demi(y - 0.012, w0 * 1.012, h0 * 1.02 + 0.004), demi(y + 0.012, w0 * 1.012, h0 * 1.02 + 0.004)], CY, (False, False)))
@@ -121,11 +133,10 @@ for s in (-1, 1):
         lumiere.append(box("fente_ventre", x0, y0 + 0.12, ZC - 0.075, 0.012, 0.24, 0.022, CY, 0))
 for (p0, p1), (c, n_), s in lames:
     lumiere.append(anneaux("trait_aileron", [[(x - 0.012, y, z), (x + 0.012, y, z), (x + 0.012, y, z + 0.005), (x - 0.012, y, z + 0.005)] for x, y, z in (p0, p1)], CY, smooth=False))
-# la couture cyan sous la lèvre du capot, des deux côtés
+# la couture cyan, logée dans le creux sous la lèvre, des deux côtés
 for side in (0, 1):
-    pts = [(P(y, ts(y) - 0.07 if side == 0 else math.pi - ts(y) + 0.07, 1.006), P(y, ts(y) - 0.015 if side == 0 else math.pi - ts(y) + 0.015, 1.006)) for y in YCAP[1:]]
-    vs = [q for pr in pts for q in pr]; fs = [[2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1] if side else [2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(pts) - 1)]
-    lumiere.append(mesh("trait_couture", vs, fs, CY, 0))
+    tt = (lambda y: ts(y) - 0.045) if side == 0 else (lambda y: math.pi - ts(y) + 0.045)
+    lumiere.append(bande("trait_couture", YCAP[1:], tt, 0.025, lambda y, t: Q(y, t, 1.008)))
 l = group("lueur_traits", lumiere); bbox_uv(l)
 # la lueur sous le ventre, puis le halo au sol
 dv = vd(0.0)
@@ -139,7 +150,7 @@ T = (0, -0.05, 0.32)
 shot(R("34"), -40, T, 2.4, RES, 35, sun=2.4, amb=0.45)
 shot(R("34b"), 38, T, 2.4, RES, 35, sun=2.4, amb=0.45)
 shot(R("profil"), 90, T, 2.4, RES, 5, sun=2.4, amb=0.45)
-shot(R("avant"), 38, (-0.05, -0.7, 0.32), 1.3, RES, 25, sun=2.4, amb=0.45)
+shot(R("avant"), 40, (0.0, -0.62, 0.36), 1.05, RES, 32, sun=2.4, amb=0.45)
 shot(R("dessus"), 0, T, 2.4, RES, 89.9, sun=2.4, amb=0.45)
 export(os.path.join(here, "transporteur.glb"))
 tris = sum(len(q.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for q in o.data.polygons)
