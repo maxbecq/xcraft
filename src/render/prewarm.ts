@@ -1,4 +1,4 @@
-import { primeBatches } from './batch';
+import { primeBatches, unbatched } from './batch';
 import { type DirectionalLight, DoubleSide, type Material, Mesh, MeshBasicMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
 import { type Cost, DEFS } from '../data';
@@ -293,6 +293,13 @@ const PASSES: ((c: PassContext) => void)[] = [
     m.renderer.shadowMap.needsUpdate = true;
     m.renderer.render(scene, m.rig.camera);
   },
+  // The same with every part drawn on its own: the warm-up draws its catalogue instanced (trust), and in play most
+  // kinds stand alone, drawn plain; their plain programs and plain shadows' (compileAsync draws no shadow) made here.
+  ({ m, scene }) =>
+    unbatched(scene, () => {
+      m.renderer.shadowMap.needsUpdate = true;
+      m.renderer.render(scene, m.rig.camera);
+    }),
   // The buildings' depth and the silhouettes, one per side; not where they are off (the basse level): their programs
   // and their depth buffer, the size of the picture, would be kept for nothing.
   ({ m, scene, into }) => {
@@ -564,6 +571,9 @@ export class LateWarm {
     this.scene.environment = m.scene.environment;
     this.shapes = new EntityRenderer(this.scene, map);
     this.shapes.keepRings(true);
+    // Its parts drawn instanced, alone as they are, as in loading's warm-up: their instanced programs and instanced
+    // shadows made too (a kind of two or more in play drew its first shadow mid-game); the plain ones in the pass after.
+    this.shapes.batch.trust = true;
     try {
       this.shapes.sync(spare, 0, new Set(), m.player, () => true, () => true);
     } catch {
