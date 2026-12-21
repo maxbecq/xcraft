@@ -36,4 +36,27 @@ describe('workers on the fields (backlog 141, Q29 B)', () => {
     expect(ours.order).toMatchObject({ kind: 'gather' });
     expect(ours.order?.kind === 'gather' && ours.order.target).not.toBe(f.id);
   });
+
+  it('every field mined by another player\'s workers: ours waits at its own, not back and forth', () => {
+    const w = createMatch(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const fields = [...w.entities.values()].filter((e) => e.type === 'minerai' && Math.hypot(e.x - home.x, e.y - home.y) < 12 * FP);
+    for (const s of [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'serf')) w.remove(s);
+    // Two of theirs a field.
+    const theirs = fields.flatMap((f) => [0, 1].map(() => ({ s: w.spawn('serf', 1, f.x, f.y + FP), f })));
+    w.step(theirs.map(({ s, f }) => ({ player: 1, kind: 'smart' as const, ids: [s.id], x: f.x, y: f.y, target: f.id })));
+    for (let i = 0; i < ticks(2); i++) w.step([]);
+    const f = fields[0];
+    const ours = w.spawn('serf', 0, f.x, f.y - FP);
+    w.step([{ player: 0, kind: 'smart', ids: [ours.id], x: f.x, y: f.y, target: f.id }]);
+    let switches = 0;
+    let last = f.id;
+    for (let i = 0; i < ticks(20); i++) {
+      w.step([]);
+      const t = ours.order?.kind === 'gather' ? ours.order.target : last;
+      if (t !== last) switches++;
+      last = t;
+    }
+    expect(switches).toBeLessThanOrEqual(2);
+  });
 });
