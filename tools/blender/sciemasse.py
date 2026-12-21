@@ -4,7 +4,8 @@ braided grip in the fist, a capped pommel with a cyan window behind it, a rivete
 grille running to the hub, the hub a riveted ring round a segmented cyan crown and a domed cap, a plus-shaped bracket
 riveted over a thin turned disc, hooked teeth glowing cyan round it. Its hub sits two disc radii from the fist, as on the
 board. Held along glTF +Z (Blender -Y) from the grip at the origin, the disc in the swing's plane (glTF YZ, thin along X).
-Usage: Blender -b --factory-startup -P tools/blender/sciemasse.py -- out.glb, then bash tools/meshy/compress.sh out.glb
+Usage: Blender -b --factory-startup -P tools/blender/sciemasse.py -- out.glb, then SIZE=1024 bash tools/meshy/compress.sh out.glb
+(one atlas for the whole saw: 1024 px keeps its rivets and teeth)
 """
 import math
 import sys
@@ -19,7 +20,7 @@ out = sys.argv[sys.argv.index("--") + 1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 R0 = 0.105  # the disc's rim, where the teeth start
-TIP = 0.015  # the teeth's height
+TIP = 0.012  # the teeth's height, about half their pitch as on board B2
 HUB = -0.235  # the hub from the fist: about two radii, as on board B2
 TEETH = 30
 GROW = 1.35
@@ -117,20 +118,9 @@ brass = mat("brass", (0.07, 0.045, 0.015), 0.0, 0.55)
 grip = mat("grip", (0.015, 0.012, 0.01), 0.0, 0.85)
 slot = mat("slot", (0.004, 0.004, 0.005), 0.0, 0.9)
 cyan = mat("glow", (0.004, 0.04, 0.06), 0.0, 0.5, glow=1.1, light=(0.03, 0.55, 0.8))
-# the teeth lit to a near-white core as on the board, and a soft cyan halo round them (two see-through rings in the disc's
-# plane, fading outward): the vigie 22/12, « les dents cyan sont des triangles plats sans halo »
-edge = mat("edge", (0.01, 0.1, 0.14), 0.0, 0.4, glow=1.3, light=(0.08, 0.7, 1.0))
-
-
-def halo(name, alpha):
-    m = mat(name, (0.004, 0.05, 0.08), 0.0, 0.5, glow=0.45, light=(0.03, 0.45, 0.7))
-    m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
-    m.blend_method = "BLEND"
-    return m
-
-
-haze = halo("halo", 0.22)
-haze2 = halo("halo2", 0.08)
+# the teeth bare steel, not cyan (the user 22/12: « ne pas les texturer en cyan, mais en métal »), a little lighter
+# than the disc where they were ground sharp
+teethsteel = mat("teeth", (0.11, 0.112, 0.115), 0.0, 0.4)
 
 # the pommel behind the fist: two steel caps round a cyan window, four bars across it
 cyl("pommelcap", 0.045, 0.057, 0.027, dark, seg=16)
@@ -164,14 +154,16 @@ for side in (-1, 1):
 disc("disc", 0, R0, 0.008, turned, seg=64)
 for r in (0.064, 0.074, 0.088):
     ring("turning", 0, r, r + 0.0025, 0.011, slot, seg=64)
-ring("rim", 0, R0 - 0.008, R0 + 0.002, 0.01, cyan, seg=64)
 w = 2 * math.pi / TEETH
 for k in range(TEETH):
     a = k * w
-    prof = [(R0 - 0.004, 0), (R0 + 0.001, 0.06), (R0 + 0.004, 0.25), (R0 + 0.008, 0.5), (R0 + 0.012, 0.72), (R0 + TIP, 0.9), (R0 + 0.01, 0.9), (R0 + 0.004, 0.92), (R0, 0.95), (R0 - 0.004, 1)]  # a hooked tooth, its round gullet
-    flat("tooth", [polar(r, a + f * w) for r, f in prof], 0, 0.01, edge)
-ring("halo", 0, R0 + 0.002, R0 + TIP + 0.006, 0.0006, haze, seg=64)
-ring("halo2", 0, R0 + TIP + 0.006, R0 + TIP + 0.016, 0.0006, haze2, seg=64)
+    # board B2's tooth (the user 22/12: « suivant exactement le motif de la 2D »): a long back rising in a gentle convex
+    # curve from the gullet, a sharp tip hooked forward, then a concave face curling back under it into a round gullet,
+    # all on a plain steel band round the disc
+    back = [(R0 + 0.002 + (TIP - 0.002) * math.sin(math.pi / 2 * f / 0.8) ** 1.5, f) for f in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)]
+    hook = [(R0 + TIP - 0.0015, 0.77), (R0 + 0.008, 0.755), (R0 + 0.0055, 0.76), (R0 + 0.0035, 0.8), (R0 + 0.0025, 0.86), (R0 + 0.002, 0.93), (R0 + 0.002, 1.0)]
+    prof = [(R0 - 0.006, 0.0)] + back + hook + [(R0 - 0.006, 1.0)]
+    flat("tooth", [polar(r, a - f * w) for r, f in prof], 0, 0.005, teethsteel)  # ground thinner than the disc
 # the hub on both faces: a riveted steel ring, a segmented cyan crown inside it, a domed cap
 for side in (-1, 1):
     x = side * 0.008
@@ -217,23 +209,15 @@ for o in bpy.context.scene.objects:
 # painted (the user 22/12: « plaquer une belle texture peinte pour améliorer le réalisme »): each material's colour baked
 # into its own image, as on board B2: Mistral's painted turned disc, worn steel and braided leather, then the edges worn
 # bright and the creases dark with grime
-def paint(o, base, kind):
-    import random
-    rnd = random.Random(kind)
-    bpy.context.view_layer.objects.active = o
-    for p in bpy.context.scene.objects:
-        p.select_set(p == o)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.01)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    m = o.data.materials[0]
+def paint(m, atlas):
+    """The material's colour, as a graph ending in an emission, its target the shared atlas (baked by the caller)."""
+    kind = m.name
     nt = m.node_tree
     N, L = nt.nodes, nt.links
     bsdf = N["Principled BSDF"]
-    img = bpy.data.images.new(kind, 1024, 1024)
+    base = tuple(bsdf.inputs["Base Color"].default_value[:3])
     tex = N.new("ShaderNodeTexImage")
-    tex.image = img
+    tex.image = atlas
     N.active = tex
     co = N.new("ShaderNodeTexCoord")
 
@@ -267,7 +251,12 @@ def paint(o, base, kind):
     # the painted maps (Mistral, from board B2's description: tools/blender/sciemasse/), each scaled to the material's own
     # tone so the saw keeps the dark steel the control review asked for (21/12), its detail the painting's
     maps = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sciemasse")
-    pic = bpy.data.images.load(os.path.join(maps, {"turned": "disque", "grip": "cuir"}.get(kind, "acier") + ".jpg"))
+    if kind in ("glow", "slot"):  # the cyan lights and the dark slots stay flat colours
+        em = N.new("ShaderNodeEmission")
+        em.inputs["Color"].default_value = (*base, 1)
+        L.new(em.outputs[0], N["Material Output"].inputs["Surface"])
+        return
+    pic = bpy.data.images.load(os.path.join(maps, {"turned": "disque", "grip": "cuir", "teeth": "dents"}.get(kind, "metal") + ".jpg"))
     px = np.empty(len(pic.pixels), dtype=np.float32)
     pic.pixels.foreach_get(px)
     mean = (px.reshape(-1, 4)[:, :3] ** 2.2).mean()  # the node samples it linear
@@ -291,10 +280,13 @@ def paint(o, base, kind):
         L.new(co.outputs["Object"], sc_.inputs[0])
         L.new(sc_.outputs[0], paint_.inputs["Vector"])
         k = 1.0
+    hs = N.new("ShaderNodeHueSaturation")  # the steel's painted blue cast greyed, its rust kept faint
+    hs.inputs["Saturation"].default_value = 0.35 if kind not in ("grip", "brass") else 1.0
+    L.new(paint_.outputs["Color"], hs.inputs["Color"])
     tint = N.new("ShaderNodeVectorMath")
     tint.operation = "MULTIPLY"
     tint.inputs[1].default_value = tuple(c * k / mean for c in base)
-    L.new(paint_.outputs["Color"], tint.inputs[0])
+    L.new(hs.outputs["Color"], tint.inputs[0])
     col = tint.outputs[0]
     # worn edges: where the bevelled normal leaves the face's, polished bright
     bev = node("ShaderNodeBevel", Radius=0.0025 * GROW)
@@ -310,26 +302,56 @@ def paint(o, base, kind):
     col = mix((0.02, 0.012, 0.006), col, math_("POWER", ao.outputs["AO"], 1.2))  # warm grime, as the board's
     em = N.new("ShaderNodeEmission")
     L.new(col, em.inputs["Color"])
-    outn = N["Material Output"]
-    keep = outn.inputs["Surface"].links[0].from_socket
-    L.new(em.outputs[0], outn.inputs["Surface"])
-    bpy.ops.object.bake(type="EMIT", margin=6)
-    L.new(keep, outn.inputs["Surface"])
-    L.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    for n in list(N):
-        if n not in (bsdf, outn, tex):
-            N.remove(n)
-    img.pack()
+    L.new(em.outputs[0], N["Material Output"].inputs["Surface"])
 
 
+# one painted texture for the whole saw, not a set of materials (the user 22/12: « refaire avec une texture peinte
+# plutôt que des matériaux »): the parts joined into one mesh, unwrapped into one atlas, every material's painted colour
+# baked into it, the cyan lights into a second (emissive) atlas, then one material reads both
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"
 sc.cycles.samples = 16
 sc.cycles.device = "CPU"
-for o in list(sc.objects):
-    m = o.data.materials[0]
-    if m.name in ("steel", "turned", "gunmetal", "silver", "brass", "grip"):
-        paint(o, tuple(m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3]), m.name)
+for o in sc.objects:
+    o.select_set(o.type == "MESH")
+saw = next(o for o in sc.objects if o.type == "MESH")
+bpy.context.view_layer.objects.active = saw
+bpy.ops.object.join()
+saw.name = "sciemasse"
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004)
+bpy.ops.object.mode_set(mode="OBJECT")
+atlas = bpy.data.images.new("sciemasse", 2048, 2048)
+lights = bpy.data.images.new("sciemasse-glow", 1024, 1024)
+mats = list(saw.data.materials)
+glow_light = tuple(cyan.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value[:3])
+for m in mats:
+    paint(m, atlas)
+bpy.ops.object.bake(type="EMIT", margin=8)
+for m in mats:  # the lights alone: the cyan parts their light, the rest black
+    N, L = m.node_tree.nodes, m.node_tree.links
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*glow_light, 1) if m == cyan else (0, 0, 0, 1)
+    L.new(em.outputs[0], N["Material Output"].inputs["Surface"])
+    t = N.new("ShaderNodeTexImage")
+    t.image = lights
+    N.active = t
+bpy.ops.object.bake(type="EMIT", margin=8)
+one = bpy.data.materials.new("sciemasse")
+one.use_nodes = True
+N, L = one.node_tree.nodes, one.node_tree.links
+b = N["Principled BSDF"]
+b.inputs["Metallic"].default_value = 0.0
+b.inputs["Roughness"].default_value = 0.5
+for img, sock in ((atlas, b.inputs["Base Color"]), (lights, b.inputs["Emission Color"])):
+    t = N.new("ShaderNodeTexImage")
+    t.image = img
+    img.pack()
+    L.new(t.outputs["Color"], sock)
+b.inputs["Emission Strength"].default_value = 1.1
+saw.data.materials.clear()
+saw.data.materials.append(one)
 # out of the props' rim light (models.ts arm): the disc's flat faces, seen edge-on by the high camera, went white whole
 for o in bpy.context.scene.objects:
     o["noRim"] = True
