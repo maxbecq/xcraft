@@ -775,21 +775,30 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (e.statue > 0) e.cooldown = idiv(e.cooldown * BALANCE.rules.upgrades.statue.rate, 100);
   if (e.pace > 0 || e.heavy > 0) e.cooldown = Math.max(1, idiv(e.cooldown * this.paceOf(e)[1], 100));
   this.hit(e, t, a);
-  // Z Arc électrique: more enemies in reach, in front of the shooter (within 67.5° of its line to the target).
+  // Z Arc électrique (Adrien 20/12): the bolt leaps from the target to the enemy unit or building nearest it, then once
+  // more, three targets in all, each leap within the shooter's range; no enemy that near, no leap. Fired at one of its
+  // own, it leaps to enemies only.
   if (a.targets && a.targets > 1) {
-    const [fx, fy] = [t.x - e.x, t.y - e.y];
-    const reach = toFp(a.range) + e.radius;
-    const front = (o: Entity) => {
-      const [ox, oy] = [o.x - e.x, o.y - e.y];
-      const dot = fx * ox + fy * oy;
-      // cos² 67.5° ≈ 0.146, in floats only to compare (the result is a yes or no, the same everywhere).
-      return dot > 0 && dot * dot >= 0.146 * (fx * fx + fy * fy) * (ox * ox + oy * oy);
-    };
-    const more = [...this.entities.values()]
-      .filter((o) => o !== t && o.def.kind === 'unit' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && reaches(a, flies(o)) && this.sees(e.owner, o) && dist(e.x, e.y, o.x, o.y) <= reach + o.radius && front(o))
-      .sort((x, y) => dist(e.x, e.y, x.x, x.y) - dist(e.x, e.y, y.x, y.y) || x.id - y.id)
-      .slice(0, a.targets - 1);
-    for (const o of more) this.hit(e, o, a);
+    const struck = new Set([t.id]);
+    let from = t;
+    for (let n = 1; n < a.targets; n++) {
+      let next: Entity | undefined;
+      let best = Infinity;
+      for (const o of this.entities.values()) {
+        if (struck.has(o.id) || o === e || o.hp <= 0 || o.inside || o.def.kind === 'resource' || (o.phased > 0 && o.def.kind === 'building')) continue;
+        if (!this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o)) continue;
+        const g = this.gap(from, o);
+        if (g <= toFp(a.range) && (g < best || (g === best && o.id < next!.id))) [next, best] = [o, g];
+      }
+      if (!next) break;
+      struck.add(next.id);
+      const shots = this.shots.length;
+      this.hit(e, next, a);
+      // Drawn from the target it leaps from.
+      const shot = this.shots[shots];
+      if (shot && shot.id === e.id) [shot.x1, shot.y1, shot.air1] = [from.x, from.y, flies(from)];
+      from = next;
+    }
   }
 }
 

@@ -52,7 +52,7 @@ export interface Attack {
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
    * between the shooter and its target and behind it. */
   flame?: boolean;
-  /** Z Arc électrique: strikes up to this many enemies at once, in front of the shooter. */
+  /** Z Arc électrique: this many targets in all, the bolt leaping from each to the enemy nearest it (Adrien 20/12). */
   targets?: number;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
   selfHit?: boolean;
@@ -954,7 +954,7 @@ const BASE: Record<string, object> = {
   rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
-  rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
+  rarc: research('Arc électrique', 'A', "Un éclair qui rebondit de sa cible sur l'ennemi le plus proche, trois cibles en tout.", { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches.', { supreme: 1 }, 'z'),
   raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
   rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),

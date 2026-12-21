@@ -234,6 +234,25 @@ describe('Z', () => {
     expect(w.spawn('zespion', 0, 34 * FP, 30 * FP).maxHp).toBe(200);
   });
 
+  it("the Arc électrique fired at one of its own leaps to enemies only, and not at all with none in reach (Adrien 20/12)", () => {
+    const w = createMatch(['z', 'humains']);
+    const at = (type: string, owner: number, x: number, y: number) => w.spawn(type, owner, x * FP, y * FP);
+    const arc = Object.assign(at('quadripode', 0, 40, 40), { kit: 'arc' });
+    const own = at('quadripode', 0, 43, 40);
+    const friend = at('quadripode', 0, 44, 41);
+    const foe = at('auxiliaire', 1, 46, 40);
+    w.step([]); // vision
+    for (const u of [own, friend, foe]) u.hp = u.maxHp;
+    w.strike(arc, own);
+    expect([own.hp < own.maxHp, friend.hp, foe.hp < foe.maxHp]).toEqual([true, friend.maxHp, true]);
+    const alone = at('auxiliaire', 1, 80, 80);
+    const lone = Object.assign(at('quadripode', 0, 76, 80), { kit: 'arc' });
+    w.step([]);
+    const shots = w.shots.length;
+    w.strike(lone, alone);
+    expect(w.shots.length - shots).toBe(1);
+  });
+
   it("Z.doc's other weapons: Déchiqueteur, Jet sonique, Arc électrique, Canon X-04, Réparateur, Accumulateur", () => {
     const w = createMatch(['z', 'humains']);
     const at = (type: string, owner: number, x: number, y: number, kit = '') => {
@@ -252,15 +271,17 @@ describe('Z', () => {
     w.strike(jet, target);
     expect(target.hp).toBeLessThan(target.maxHp);
     expect(between.hp).toBeLessThan(hp);
-    // Arc électrique: up to three targets in front.
+    // Arc électrique (Adrien 20/12): the bolt leaps from its target to the enemy nearest it, then once more, each leap
+    // within the shooter's range: three targets in all, behind the shooter too.
     const arc = at('quadripode', 0, 40, 40, 'arc');
-    const foes = [at('auxiliaire', 1, 43, 40), at('auxiliaire', 1, 43, 41), at('auxiliaire', 1, 43, 39), at('auxiliaire', 1, 37, 40)];
+    const foes = [at('auxiliaire', 1, 44, 40), at('auxiliaire', 1, 44, 42), at('auxiliaire', 1, 39, 41), at('auxiliaire', 1, 44, 48)];
     w.step([]); // vision
     for (const f of foes) f.hp = f.maxHp;
     arc.cooldown = 0;
     w.strike(arc, foes[0]);
-    expect(foes.filter((f) => f.hp < f.maxHp)).toHaveLength(3);
-    expect(foes[3].hp).toBe(foes[3].maxHp); // behind it
+    // 44,40 then 44,42 (nearest it), then 39,41 (the nearest to 44,42 left, behind the shooter); not the fourth, out of reach.
+    expect(foes.map((f) => f.hp < f.maxHp)).toEqual([true, true, true, false]);
+    expect(w.shots.slice(-2).map((s) => [s.x1, s.y1])).toEqual([[foes[0].x, foes[0].y], [foes[1].x, foes[1].y]]);
     // Canon X-04: nothing nearer than its minimum range 2 (Adrien 20/12); no Coléoptère takes it.
     const cannon = at('quadripode', 0, 50, 50, 'canonx04');
     const close = at('auxiliaire', 1, 50.8, 50);
