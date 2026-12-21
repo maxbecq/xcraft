@@ -210,11 +210,13 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
   // Once per map and planet (the editor draws a map in pieces, each read the whole of it).
   if (bridges?.map !== map || bridges.b !== B) {
-    const u = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
-    bridges = { map, b: B, under: u, roots: u && !B.space ? bridgeRoots(map) : null };
+    const span = !B.space && !!B.chasm.void && !!map.arch?.includes(1) ? bridgeWindows(map) : null;
+    const u = B.space ? undersides(map) : (span?.upper ?? null);
+    bridges = { map, b: B, under: u, span: span && { along: span.along, radius: span.radius }, roots: span ? bridgeRoots(map) : null };
     setQuakeFade(bridges.roots ? map : null);
   }
   under = bridges.under;
+  windows = bridges.span;
   const ground = new Builder();
   // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
   // (The violet gardens' walls project their picture by their normal, layeredWalls: uv by position only, so their
@@ -387,12 +389,19 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         else if (tileAt(map, x + dx, y + dy)) [bb, ba] = drawnEdge(map, x + dx, y + dy, (e + 2) % 4);
         else [ba, bb] = [Math.min(ta, tb) - skirt, Math.min(ta, tb) - skirt]; // skirt around the map (an asteroid's thick edge)
         if (ta <= ba + 0.01 && tb <= bb + 0.01) continue;
+        // A bridge's window: under it the fin of rock again, from the window's bottom down into the dark.
+        const fin = !!windows && !!deck && !!map.arch?.[y * map.width + x] && (!tileAt(map, x + dx, y + dy) || chasm(x + dx, y + dy));
+        // Its circle column by column, between the edge's two grid vertices.
+        const [i0, i1] = [v0[1] * (map.width + 1) + v0[0], v1[1] * (map.width + 1) + v1[0]];
+        const hole = (t: number) => windowAt(windows!.along[i0] + (windows!.along[i1] - windows!.along[i0]) * t, windows!.radius[i0] + (windows!.radius[i1] - windows!.radius[i0]) * t);
+        const pierced = fin && [0, 0.25, 0.5, 0.75, 1].some((t) => hole(t)[1] < BRIDGE_ROOT - 0.01);
         const p0 = new Vector2(x + CORNER_POS[c[0]][0], y + CORNER_POS[c[0]][1]);
         const p1 = new Vector2(x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]);
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
-        cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
+        cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e), false, pierced ? (t) => [0, hole(t)[0]] : undefined);
+        if (pierced) cliffWall(bridgeWalls!, p0, p1, ta, tb, ta - BRIDGE_ROOT, tb - BRIDGE_ROOT, new Vector2(dx, dy), false, false, false, true, (t) => [hole(t)[1], Math.max(hole(t)[2], hole(t)[1] + 0.05)]);
       }
     }
   }
@@ -432,7 +441,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     // chasm's walls, so the vault's curve shows against the void.
     const flankMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
     if (B.mixed) layeredWalls(flankMat, gMap);
-    abyss(flankMat, B.chasm.void!, BRIDGE_ROOT * 0.8);
+    abyss(flankMat, B.chasm.void!, BRIDGE_ROOT, BRIDGE_ROOT * 0.3); // lit down past its window, its piers lost in the dark
     shaken(flankMat);
     const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
     flanks.receiveShadow = flanks.castShadow = true;
@@ -496,10 +505,10 @@ function fusedWalls(m: MeshStandardMaterial, ground: Texture): void {
  * A bottomless chasm's walls (StarCraft II's height fog): below the ground's level they fade into the void's colour,
  * gone `deep` below (three levels), so the chasm has no floor to see.
  */
-function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT): void {
+function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT, from = 0.1): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `abyss${deep}${key()}`;
+  m.customProgramCacheKey = () => `abyss${deep}-${from}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.abyssColor = { value: dark };
@@ -515,7 +524,7 @@ function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT): v
       .replace(
         '#include <fog_fragment>',
         `{
-          float deep = smoothstep(-0.1, -${deep.toFixed(2)}, vAbyss.y);
+          float deep = smoothstep(-${from.toFixed(2)}, -${deep.toFixed(2)}, vAbyss.y);
           // In the output's colours (sRGB straight to the screen, without post): the void's sheet below is drawn so.
           gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(abyssColor, 1.0)).rgb, deep);
         }
@@ -739,7 +748,9 @@ function moltenLava(m: MeshBasicMaterial): MeshBasicMaterial {
 
 let leanMap: GameMap;
 /** A map's natural bridges, worked out once for all its pieces (buildTerrain). */
-let bridges: { map: GameMap; b: Biome; under: Float32Array | null; roots: Float32Array | null } | null = null;
+let bridges: { map: GameMap; b: Biome; under: Float32Array | null; span: typeof windows; roots: Float32Array | null } | null = null;
+/** Natural bridges' windows (Les Ponts), per grid vertex: how far from its span's crown, and the window's radius; null elsewhere. */
+let windows: { along: Float32Array; radius: Float32Array } | null = null;
 
 /** Space (Astéroïdes): rock thickness under each grid vertex, set by buildTerrain; null elsewhere. */
 let under: Float32Array | null = null;
@@ -747,7 +758,95 @@ let under: Float32Array | null = null;
 const ARCH_SLAB = 0.9;
 /** Over a bottomless chasm an arch is a giant natural bridge (Les Ponts): thick at its crown, its roots lost in the dark. */
 const BRIDGE_SLAB = 2.6;
-const BRIDGE_ROOT = 14;
+const BRIDGE_ROOT = 20;
+/** How far a bridge's window edge goes in under it from each flank (tiles): the rock's thickness seen through it. */
+const WINDOW_DEPTH = 0.6;
+/** How thick the band of rock under a bridge's window is at its middle (world units). */
+const WINDOW_SILL = 2.2;
+
+/**
+ * A giant natural bridge over a bottomless chasm (Les Ponts, the user's pick 21/12: a fin of rock pierced by a round
+ * window, its piers flaring down into the dark, after the arches of Arches National Park). Per grid vertex: `upper`,
+ * the rock's depth down to the window's top (its full depth where there is none), and `lower`, where the rock
+ * starts again under the window (= upper where there is none). The window: a circle centred on the span's crown,
+ * as wide as most of the span, its top BRIDGE_SLAB under the bridge's top.
+ */
+function bridgeWindows(map: GameMap): { upper: Float32Array; along: Float32Array; radius: Float32Array } {
+  const { width: W, height: H } = map;
+  const land = (i: number) => !map.chasm?.[i];
+  // How far each arch tile lies from the plain ground it springs from (tiles, diagonal steps 1.41: its own length).
+  const d = new Float32Array(W * H).fill(Infinity);
+  const q: number[] = [];
+  for (let i = 0; i < W * H; i++) if (land(i) && !map.arch?.[i]) (d[i] = 0), q.push(i);
+  for (let k = 0; k < q.length; k++) {
+    const i = q[k];
+    const x = i % W;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const [nx, ny] = [x + dx, Math.floor(i / W) + dy];
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      const nd = d[i] + (dx && dy ? 1.41 : 1);
+      if (!map.arch?.[j] || nd >= d[j]) continue;
+      d[j] = nd;
+      q.push(j);
+    }
+  }
+  // Each bridge's crown: the farthest its tiles get from the rims.
+  const crown = new Float32Array(W * H);
+  const seen = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (!map.arch?.[i] || seen[i]) continue;
+    const part = [i];
+    seen[i] = 1;
+    for (let k = 0; k < part.length; k++) {
+      const a = part[k];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = (a % W) + dx;
+        const j = a + dy * W + dx;
+        if (nx < 0 || nx >= W || j < 0 || j >= W * H || seen[j] || !map.arch?.[j]) continue;
+        seen[j] = 1;
+        part.push(j);
+      }
+    }
+    const top = Math.max(...part.map((a) => (Number.isFinite(d[a]) ? d[a] : 0)));
+    for (const a of part) crown[a] = top;
+  }
+  // Per grid vertex, from the arch tiles round it: how far from the crown along the span (their mean distance from
+  // the rims), and the window's radius there; cliffWall draws the circle column by column (windowAt), not by tiles.
+  const along = new Float32Array((W + 1) * (H + 1));
+  const radius = new Float32Array((W + 1) * (H + 1));
+  for (let vz = 0; vz <= H; vz++) {
+    for (let vx = 0; vx <= W; vx++) {
+      let [sum, n, top] = [0, 0, 0];
+      for (const [x, y] of [[vx - 1, vz - 1], [vx, vz - 1], [vx, vz], [vx - 1, vz]]) {
+        const i = y * W + x;
+        if (x < 0 || y < 0 || x >= W || y >= H || !map.arch?.[i] || !Number.isFinite(d[i])) continue;
+        sum += d[i];
+        n++;
+        top = Math.max(top, crown[i]);
+      }
+      if (!n) continue;
+      along[vz * (W + 1) + vx] = top - sum / n;
+      radius[vz * (W + 1) + vx] = Math.min(4, 0.6 * top); // the middle of the span, broad piers left at its ends
+    }
+  }
+  const upper = new Float32Array((W + 1) * (H + 1));
+  for (let i = 0; i < upper.length; i++) upper[i] = windowAt(along[i], radius[i])[0];
+  return { upper, along, radius };
+}
+
+/**
+ * A bridge's window at `h` from its crown, of radius `r`: the rock's depth to its top, to its bottom, and to the foot
+ * of the band of rock under it (all BRIDGE_ROOT outside it): that band's underside a second, flatter arch, so the
+ * piers flare down and out to the rims.
+ */
+function windowAt(h: number, r: number): [number, number, number] {
+  if (r < 1 || Math.abs(h) >= r) return [BRIDGE_ROOT, BRIDGE_ROOT, BRIDGE_ROOT];
+  const k = Math.sqrt(r * r - h * h) * 1.1; // a little taller than wide: an eroded window, not a porthole
+  const sill = BRIDGE_SLAB + r * 1.1 + k;
+  const band = sill + WINDOW_SILL;
+  return [BRIDGE_SLAB + r * 1.1 - k, sill, band + (BRIDGE_ROOT - band) * Math.pow(Math.abs(h) / r, 2.5)];
+}
 
 /**
  * How thick the rock is under each grid vertex, on a map floating over space: an island's full depth (ragged, so its
@@ -928,7 +1027,7 @@ function byCut(c: Vector2): boolean {
  * cliff has no such band and keeps its plain lean.
  * Shared end points lean along the terrain's downhill direction, so neighbouring faces always meet.
  */
-function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true, plumb = false, jag = false): void {
+function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true, plumb = false, jag = false, sill = false, cut?: (t: number) => [number, number]): void {
   // The top follows the ground's rim, pushed in and out like the plateau's edge (see rimShift).
   const [c0, c1] = [p0, p1];
   const s0 = rimShift(p0.x, p0.y);
@@ -941,7 +1040,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const cols: Color[][] = [];
   const fuses: number[][] = [];
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
-  const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
+  // `sill`: a bridge's fin under its window, its top the window's bottom edge (bare rock there, nothing of the ground).
+  const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb && !sill;
   const rows = B.mixed ? 12 : WALL_ROWS; // a rounded edge needs more of them
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
@@ -952,7 +1052,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // A natural bridge's flank, deeper than the chasm's walls: their rows down to the chasm walls' foot, then its own
   // below it, so at an abutment the two walls' rows lie at the same heights.
   const floorAt = -B.chasm.depth * LEVEL_HEIGHT;
-  const refMin = deep ? Math.max(Math.min(b0, b1), floorAt) : Math.min(b0, b1);
+  const refMin = deep && !sill ? Math.max(Math.min(b0, b1), floorAt) : Math.min(b0, b1);
   const spacing = isLite() ? 0.4 : 0.2;
   const upper = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - refMin - head) / spacing)) : 0;
   const lower = deep && Math.min(b0, b1) < refMin ? Math.ceil((refMin - Math.min(b0, b1)) / spacing) : 0;
@@ -969,8 +1069,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const j = jag ? edgeJag(c0.x + (c1.x - c0.x) * t, c0.y + (c1.y - c0.y) * t, t) : 0;
     const px = c0.x + (c1.x - c0.x) * t + sh.x + Math.abs(out.x) * j;
     const pz = c0.y + (c1.y - c0.y) * t + sh.y + Math.abs(out.y) * j;
-    const top = t0 + (t1 - t0) * t;
-    const bottom = b0 + (b1 - b0) * t - 0.08;
+    // `cut`: a bridge's window, its top and foot (depths under the wall's straight top) set column by column.
+    const line = t0 + (t1 - t0) * t;
+    const top = cut ? line - cut(t)[0] : line;
+    const bottom = cut ? line - cut(t)[1] - 0.08 : b0 + (b1 - b0) * t - 0.08;
     // Shared end points lean along the downhill direction of their (unshifted) grid corner.
     const corner = i === 0 ? c0 : c1;
     const turned = d0.clone().lerp(d1, t);
@@ -999,7 +1101,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const rock = strip && built && !B.space;
     // A natural bridge's flank, deeper than the chasm's walls (Les Ponts): shaped as they are down to their foot, by the
     // same depth, so where it meets one at an abutment the two columns lie on each other (Codex 22/12: 0.10 apart).
-    const ref = deep ? Math.max(bottom, floorAt - 0.08) : bottom;
+    const ref = deep && !sill ? Math.max(bottom, floorAt - 0.08) : bottom;
     const [footBack, , rim] = reach(1, ref);
     const footOver = rim + footBack;
     const want = CLIFF_FOOT * (0.7 + 0.3 * noise(px * 0.9, pz * 0.9, 1, 53));
@@ -1016,7 +1118,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       const sl = Math.min(1, j / rows);
       // The violet gardens: the wall leaves its top slowly, so the edge is worn round, as on the mock-ups.
       const y = deep ? (j <= rows ? top - head * (B.mixed ? Math.pow(sl, 2.2) : sl) : j - rows <= upper ? top - head - ((top - head - ref) * (j - rows)) / upper : ref - ((ref - bottom) * (j - rows - upper)) / lower) : top + (bottom - top) * (B.mixed ? Math.pow(sl, 2.2) : sl);
-      const s = deep ? Math.min(1, (top - y) / (top - ref)) : sl;
+      const s = deep ? Math.min(1, (top - y) / Math.max(1e-6, top - ref)) : sl;
       const [reached, n] = reach(s, y);
       const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
       // A deep wall's rows lie close (0.2): its bumps up and down kept under their spacing, or rows cross and fold the
@@ -1044,13 +1146,13 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       const f = k - Math.floor(k);
       if (d) back += (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.22 * d + (noise(px * 0.45 + y * 0.08, pz * 0.45 - y * 0.08, 1, 93) - 0.5) * 0.5 * d;
       // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
-      const tuck = B.mixed && j === 0 ? 0.04 : 0;
+      const tuck = B.mixed && j === 0 && !sill ? 0.04 : 0;
       row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5, pz + dir.y * (back - tuck)));
       const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
-        const drift = 1 - Math.min(1, sl / 0.4); // the rock showing below: a ramp's sides border it (mock-up 1)
+        const drift = sill ? 0 : 1 - Math.min(1, sl / 0.4); // the rock showing below: a ramp's sides border it (mock-up 1)
         // Where it is sand, the ground's own grey and none of the rock's mottling, so its edge does not show.
         const lit = LEVEL_LIGHT[Math.max(0, Math.min(2, Math.round(top / LEVEL_HEIGHT)))]; // as the ground it runs on from
         c.lerp(B.sand, drift).multiplyScalar((1 + (n + m - 0.43) * 0.35 * (1 - drift)) * (1 + (lit - 1) * drift));
@@ -1072,7 +1174,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       }
       // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened);
       // none at the abutments, where it meets the rim's wall, which stays put (quakeFade, Codex 22/12: 144 points).
-      if (w.shakes) frow.push(Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
+      if (w.shakes) frow.push(sill ? 0 : Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
       crow.push(c);
     }
     grid.push(row);
@@ -1088,6 +1190,19 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // A flank's rows below the chasm's floor where its own foot is no lower: no height, nothing to draw.
       if (grid[i][j].equals(grid[i][j + 1]) && grid[i + 1][j].equals(grid[i + 1][j + 1])) continue;
       w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused || w.shakes ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined, wind);
+    }
+  }
+  // A bridge's window has the rock's thickness: its edge carried in under the bridge (its vault) or over its sill, so
+  // it reads as a hole through a fin of rock, not a cut in a sheet.
+  if (cut && !sill) {
+    const k = sill ? 0 : 1;
+    const edge = sill ? 0 : rows + more;
+    const inward = new Vector3(-out.x, 0, -out.y).multiplyScalar(WINDOW_DEPTH);
+    const lit = (c: Color) => c.clone().multiplyScalar(sill ? 0.8 : 0.6);
+    for (let i = 0; i < WALL_SEGMENTS; i++) {
+      if (cut(i / WALL_SEGMENTS)[k] >= BRIDGE_ROOT - 0.01 && cut((i + 1) / WALL_SEGMENTS)[k] >= BRIDGE_ROOT - 0.01) continue;
+      const [a, b] = [grid[i][edge], grid[i + 1][edge]];
+      w.quad([a, b, b.clone().add(inward), a.clone().add(inward)], [cols[i][edge], cols[i + 1][edge], cols[i + 1][edge], cols[i][edge]].map(lit), new Vector3(0, sill ? 1 : -1, 0), true, w.shakes ? [0, 0, 0, 0] : undefined);
     }
   }
 }
