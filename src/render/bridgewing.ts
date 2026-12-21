@@ -149,15 +149,15 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const top = map.level[part[0]] * LEVEL_HEIGHT;
 
     // The rock as a distance field in the bridge's own frame: s along its middle line (0 and span at the rims), y under
-    // its top, t across (to its left). Three pieces blended smoothly (a rounded slab under the top, a vault round the
-    // window's top half, two feet flaring out under the rims as they go down into the dark), the window cut out and
-    // open at its bottom, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
+    // its top, t across (to its left). Three pieces blended smoothly (a rounded slab under the top, a ring round an
+    // oval window, two short feet flaring out by its bottom), the window cut out, the rock stopped a little under it, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
     const c = span / 2;
     // Strata index at a height: layers about 0.9 high, of uneven thickness (a 1D noise in y only).
     const strata = (y: number) => -y / 0.9 + 0.45 * Math.sin(1.3 * y) + 0.25 * Math.sin(3.1 * y + 1);
     const R = Math.max(1.2, span * 0.3); // the window: 0.6 of the span across, compact
     const RY = Math.max(1.1, R * 0.8);
     const wy = -(WINDOW_TOP + RY); // its middle
+    const bottom = wy - RY - 2.5; // the wing's own bottom, under the window
     const RING = Math.max(1.6, Math.min(3, span * 0.11)); // the ring's thickness round it
     const feetHalf = [half(Math.max(0, c - R)), half(Math.min(span, c + R))];
     const sdf = (s0: number, y: number, t: number, hw = half(Math.min(span, Math.max(0, s0)))) => {
@@ -168,18 +168,19 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       };
       // The crown: the slab fills from the top down to the window's top, to the top's edges.
       const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
-      // The vault round the window, cut under its bottom curve (no closed loop down there).
-      const ring = Math.max(across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9), wy - RY * 0.7 - y);
+      // The ring round the window, closed: the rock under it goes out by the colour, darker down.
+      const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
       let d = smin(ring, slab, 1.5);
       for (const [g, hwr] of [[-1, feetHalf[0]], [1, feetHalf[1]]]) {
-        // A foot, each side on its own: a rounded trapezoid whose outer side flares out going down, past the rim, into the dark.
+        // A foot, each side: short and compact, flaring out from the window's middle down to its bottom, its own bottom round.
         const a = (s0 - c) * g;
-        const outer = Math.min(span / 2 + FEET - 1, c + RING * 0.6 + 0.5 * Math.max(0, -y - WINDOW_TOP));
-        const foot = Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP, -depth - y);
+        const outer = Math.min(span / 2 + FEET - 1, c + RING * 0.6 + 0.8 * Math.max(0, wy - y));
+        const foot = smax(Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP), bottom - y, 1.5);
         d = smin(d, across(foot, hwr * 1.15, Math.min(hwr, 1.6)), 3.4);
       }
-      // The window, open at its bottom: the feet go down apart.
-      d = smax(d, -smin(ellipse(s0 - c, y - wy, R, RY), roundBox(s0 - c, y - wy + depth, R * 0.4, depth, 0.5), 1.6), 0.9);
+      // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
+      d = smax(d, bottom - y, 1.2);
+      d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
       // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
       const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
       const k = strata(y);
