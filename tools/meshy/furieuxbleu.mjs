@@ -116,21 +116,43 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
     if (bx < 0) throw new Error('no free block for the rim');
     console.log('rim block', bx, by, 'of', W, H);
     for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) for (let a = 0; a < 3; a++) px[((by + j) * W + bx + i) * 3 + a] = Math.round(mean[2][a]);
-    const UMAX = { 5121: 255, 5123: 65535, 5120: 127, 5122: 32767 };
+    // The rim rebuilt clean (the user, 21/12 on A2: « c'est encore un peu hésitant ici », « la lume ce n'est pas très
+    // net »): Meshy's rim triangles, ragged where its decimation crossed the edge, give way to a plain band round the
+    // socle just outside them, straight along its foot and its top, a narrow blue ledge on top and a ring under it, all
+    // mapped to that block of plain blue; the marble's lip overhanging the old edge falls behind the band.
+    const ys = rimTris.flatMap((t) => [0, 1, 2].map((k) => pos.getElement(idx[t + k], [])[1])).sort((a, b) => a - b);
+    const R = Math.max(...rimTris.flatMap((t) => [0, 1, 2].map((k) => { const q = pos.getElement(idx[t + k], []); return Math.hypot(q[0], q[2]); }))) * 1.003;
+    const yB = ys[0], yT = ys[Math.floor(0.9 * ys.length)];
+    console.log('rim band r', R.toFixed(3), 'y', yB.toFixed(3), yT.toFixed(3));
     const attrs = p.listSemantics().map((sem) => [sem, p.getAttribute(sem)]);
+    for (const [sem, a] of attrs) if (a.getComponentType() !== 5126) throw new Error(`${sem}: not float`);
     const arrs = attrs.map(([, a]) => Array.from(a.getArray()));
-    const newIdx = Array.from(idx);
+    const tmpl = idx[rimTris[0]];
+    const gone = new Set(rimTris);
+    const newIdx = [];
+    for (let t = 0; t < idx.length; t += 3) if (!gone.has(t)) newIdx.push(idx[t], idx[t + 1], idx[t + 2]);
     let n = pos.getCount();
-    for (const t of rimTris)
-      for (let k = 0; k < 3; k++) {
-        const v = idx[t + k];
-        attrs.forEach(([sem, a], m) => {
-          const e = a.getElementSize(), src = arrs[m].slice(v * e, v * e + e);
-          arrs[m].push(...(sem === 'TEXCOORD_0' ? [(bx + 16) / W, (by + 16) / H].map((u) => (a.getNormalized() ? Math.round(u * UMAX[a.getComponentType()]) : u)) : src));
-        });
-        newIdx[t + k] = n++;
-      }
-    attrs.forEach(([, a], m) => a.setArray(new (a.getArray().constructor)(arrs[m])));
+    const vert = (P, N) => {
+      attrs.forEach(([sem, a], m) => {
+        const e = a.getElementSize();
+        arrs[m].push(...(sem === 'POSITION' ? P : sem === 'NORMAL' ? N : sem === 'TEXCOORD_0' ? [(bx + 16) / W, (by + 16) / H] : arrs[m].slice(tmpl * e, tmpl * e + e)));
+      });
+      return n++;
+    };
+    const SEG = 128, LEDGE = 0.025;
+    for (let k = 0; k < SEG; k++) {
+      const a0 = (2 * Math.PI * k) / SEG, a1 = (2 * Math.PI * (k + 1)) / SEG;
+      const c0 = [Math.cos(a0), Math.sin(a0)], c1 = [Math.cos(a1), Math.sin(a1)];
+      // the band, facing out
+      const q = [[c0, yB], [c1, yB], [c1, yT], [c0, yT]].map(([c, y]) => vert([R * c[0], y, R * c[1]], [c[0], 0, c[1]]));
+      newIdx.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+      // the ledge on top, facing up, and the ring under the foot, facing down
+      const t = [[c0, R], [c1, R], [c1, R - LEDGE], [c0, R - LEDGE]].map(([c, r]) => vert([r * c[0], yT, r * c[1]], [0, 1, 0]));
+      newIdx.push(t[0], t[2], t[1], t[0], t[3], t[2]);
+      const b = [[c0, R], [c1, R], [c1, R * 0.8], [c0, R * 0.8]].map(([c, r]) => vert([r * c[0], yB, r * c[1]], [0, -1, 0]));
+      newIdx.push(b[0], b[1], b[2], b[0], b[2], b[3]);
+    }
+    attrs.forEach(([, a], m) => a.setArray(new Float32Array(arrs[m])));
     p.getIndices().setArray(n > 65535 ? new Uint32Array(newIdx) : new Uint16Array(newIdx));
   }
   const out = execFileSync('magick', ['-size', `${W}x${H}`, '-depth', '8', 'rgb:-', '-quality', '92', 'webp:-'], { input: px, maxBuffer: 1 << 28 });
