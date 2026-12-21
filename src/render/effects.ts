@@ -254,6 +254,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
   const arc = Math.max(0.3, from.distanceTo(to) * lob.arc);
   return out.subVectors(to, from).setY(to.y - from.y + 4 * arc).normalize();
 }
+/** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
+const BALISTE_SHOT = new Map<number, number>();
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
 /** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
@@ -2627,9 +2629,13 @@ export class Effects {
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12): its last 3 s of reload,
+      // once it has fired (the 3 s it should stand still for are the sim's, not done yet).
+      const charging = e.type === 'baliste' && e.cooldown > 0 && e.cooldown <= ticks(3) && performance.now() - (BALISTE_SHOT.get(e.id) ?? -1e9) < 8000;
+      const any = charging || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
+      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), t, dt);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
       // shield of light on the ground at the feet of each unit it covers (the user 06/12: « Les icônes suffisent »).
       if (aura) {
@@ -3201,6 +3207,7 @@ export class Effects {
       for (let i = 0; i < 10; i++) this.spawn(this.tex.glow, i % 3 ? 0xffffff : 0xe8fff0, to.clone().add(rnd(0.35)).setY(to.y - 0.4), new Vector3(0, 1.2 + Math.random() * 0.6, 0), 1, 0.16, 0.05, 1, 0, true);
       return;
     }
+    if (s.type === 'baliste' && s.id !== undefined) BALISTE_SHOT.set(s.id, performance.now());
     const ammo = s.type ? AMMO[s.type] : undefined;
     // A Human's round leaves the point of what it holds (a barrel, a staff's orb), when its model holds one.
     // A passenger shooting out of a Scarabée has no model shown: its hidden hand was where it boarded, the rounds fell
@@ -4461,11 +4468,30 @@ export class Effects {
       case 'epine': // a thorn bites: a puff of green and bark
         for (let i = 0; i < 4; i++) this.spawn(this.tex.glow, i % 2 ? 0x9ad060 : 0xd8e0a0, p.clone(), rnd(1.5).setY(0.8), 0.25, 0.08, 0.02, 1, 9, true);
         break;
-      case 'feu': // the fireball bursts in flames
-        this.flash(p, 0xff7a20, 2);
-        for (let i = 0; i < 14; i++) this.spawn(this.tex.flame, i % 2 ? 0xff6a10 : 0xffc040, p.clone().add(rnd(0.3)), rnd(1.5).setY(1.5 + Math.random()), 0.6, 0.4, 0.1, 1, 0, false);
-        for (let i = 0; i < 4; i++) this.spawn(this.tex.smoke, 0x3a3430, p.clone().add(rnd(0.3)), rnd(0.4).setY(0.7), 1.4, 0.3, 1, 0.6, -0.1, false);
+      case 'feu': { // the fireball bursts, then a brief fire on the ground over its splash (backlog 418, track A, the user
+        // 22/12): low flames across its 0.75 tiles for about a second and a half, smoke curling up, embers; a black patch left, fading
+        const g = p.clone().setY(heightAt(this.map, p.x, p.z) + 0.03);
+        const R = 0.75;
+        this.flash(p, 0xff7a20, 0.9);
+        for (let i = 0; i < 6; i++) this.spawn(this.tex.flame, i % 2 ? 0xff6a10 : 0xffc040, p.clone().add(rnd(0.2)), rnd(1).setY(1 + Math.random()), 0.45, 0.35, 0.08, 1, 0, false);
+        for (let k = 0; k < 15; k++)
+          this.later.push({
+            t: k * 0.1,
+            fn: () => {
+              const fade = 1 - k / 15;
+              for (let i = 0; i < 10 * this.density; i++) {
+                const a = Math.random() * 6.2832;
+                const d = Math.sqrt(Math.random()) * R;
+                const at = g.clone().add(new Vector3(Math.cos(a) * d, 0.04, Math.sin(a) * d));
+                this.spawn(this.tex.flame, i % 2 ? 0xff6a10 : 0xffb030, at, new Vector3((Math.random() - 0.5) * 0.3, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3), 0.35 + Math.random() * 0.25, 0.22 + 0.3 * fade, 0.05, 1, 0, false);
+              }
+              if (k % 2 === 0) this.spawn(this.tex.smoke, 0x2e2a26, g.clone().add(rnd(R * 0.4)).setY(g.y + 0.35), new Vector3(Math.sin(k * 1.7) * 0.3, 0.7, Math.cos(k * 1.7) * 0.3), 1.6, 0.25, 1.1, 0.55 * fade + 0.15, -0.05, false);
+              if (k % 3 === 0) for (let i = 0; i < 3; i++) this.spawn(this.tex.glow, 0xffa040, g.clone().add(rnd(R * 0.5)).setY(g.y + 0.15), rnd(0.5).setY(1 + Math.random()), 0.6, 0.04, 0.015, 1, 2, true);
+            },
+          });
+        this.decal(g, R * 2.1, 0x14100c, 5);
         break;
+      }
       case 'lance': // the spear strikes: a gold glint, a few sparks
         this.flash(p, GOLD, 1.2);
         for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, p.clone(), rnd(2).setY(1 + Math.random()), 0.3, 0.1, 0.02, 1, 9, true);
@@ -4541,6 +4567,45 @@ export class Effects {
     for (let k = 0; k < HOLD; k += 1 / 90) this.later.push({ t: k, fn: () => this.tethers.put(key, src(), dst(), 0x8ad8ff, 0.6, 1, 'blue', 0.1) });
     const r = t.def.kind === 'building' ? (t.def as { size: number }).size * 0.6 : t.radius / FP + 0.35;
     this.later.push({ t: 0.2, fn: () => this.holos.flash('sphere', dst(), r, 0, 0x9ae0ff, 0.8) });
+  }
+
+  /**
+   * The Baliste gathering its shot (backlog 414, track C « Laser dans la brume », the user 22/12): a pale blue mist
+   * swirling round its barrel, crossed by thin sheets of white-blue light turning slowly round it, denser toward the
+   * mouth and as the shot comes (k, 0 to 1). Mist of matter (smoke) and lines of light, no glowing balls.
+   */
+  private balisteCharge(e: Entity, foot: Vector3, k: number, t: number, dt: number): void {
+    // its barrel along its facing, at mid height (it has no muzzle node of its own: render/units.ts muzzle)
+    const r = e.radius / FP;
+    const mouth = this.muzzle(e.id) ?? this.hand(e.id, 0.7, 0, 1.15, r);
+    const back = this.hand(e.id, 0.7, 0, 0, r);
+    if (!mouth) return;
+    const axis = mouth.clone().sub(back ?? foot).setY(0);
+    if (axis.lengthSq() < 1e-6) return;
+    axis.normalize();
+    const side = new Vector3(-axis.z, 0, axis.x);
+    const up = new Vector3(0, 1, 0);
+    const L = 1.3; // the barrel's length (tiles), back from its mouth
+    const around = (u: number, a: number, rad: number) => mouth.clone().addScaledVector(axis, -L * (1 - u)).addScaledVector(side, Math.cos(a) * rad).addScaledVector(up, Math.sin(a) * rad);
+    // the mist: grains of pale vapour set turning round the barrel, more toward its mouth
+    for (let n = dt * (40 + 80 * k) * this.density; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const u = Math.sqrt(Math.random());
+      const a = Math.random() * 6.2832;
+      const rad = 0.26 + 0.18 * Math.random();
+      const at = around(u, a, rad);
+      const spin = side.clone().multiplyScalar(-Math.sin(a)).addScaledVector(up, Math.cos(a)).multiplyScalar(1.1);
+      this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xcfe6ff : 0x9cc8f0, at, spin.addScaledVector(axis, 0.25), 0.6, 0.2, 0.5, 0.5 + 0.35 * k, 0, false);
+    }
+    // the sheets of light: short arcs running round it, slowly, a few at a time
+    for (let n = dt * (16 + 40 * k) * this.density; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const u = 0.25 + 0.75 * Math.sqrt(Math.random());
+      const a = t * 2.2 + u * 9 + Math.random() * 0.6;
+      const rad = 0.3 + 0.08 * Math.sin(t * 3 + u * 5);
+      const c = Math.random() < 0.4 ? 0xffffff : 0x6ac8ff;
+      for (let j = 0; j < 3; j++) this.streaks.spawn(c, around(u + j * 0.02, a + j * 0.5, rad), around(u + (j + 1) * 0.02, a + (j + 1) * 0.5, rad), 0, 0.3, 0, 0.04, 0.7 + 0.3 * k);
+    }
   }
 
   /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
