@@ -110,7 +110,7 @@ ELBOW = float(env("SPHINX_ELBOW", "0.1"))  # the elbow joint's height: its skin 
 FORE_LEN = float(env("SPHINX_FORE_LEN", "1.3"))  # the fore arms drawn out (the Meshy's are short to lie flat)
 STRETCH = ("fl_low", "fr_low")  # the bones scaled (their scale is keyed)
 WIDE = float(env("SPHINX_WIDE", "1.7"))  # the hind feet out from the flank (x of the standing foot)
-HOCK_Y = float(env("SPHINX_HOCK_Y", "0.24"))  # how far back the hocks lie, tucked under the rump (H)
+HOCK_Y = float(env("SPHINX_HOCK_Y", "-0.16"))  # where the hocks lie (H; + back): drawn well forward under the flank (user, 22/12)
 HIND_HOCK = {n: V(FOOT[n].x / H * WIDE, HOCK_Y, 0.06) for n in ("bl", "br")}
 # Down off the rump and round the +x haunch at once, forward along the flank: nothing out behind but its root.
 TAIL_LAY = [(0.2, 0.15, -1.0), (0.7, 0.1, -0.7), (0.6, -0.6, 0.0), (0.2, -1.0, 0.0), (-0.2, -1.0, 0.0)]
