@@ -50,7 +50,8 @@ export function glow(model: Object3D, color: number, k: number): void {
       body.add(mesh);
       shells.push({ mesh, strength });
     }
-    model.userData.glowShells = shells;
+    // none found (all see-through while cloaked or phased): not kept, tried again once it is solid (Fable review 22/12)
+    if (shells.length) model.userData.glowShells = shells;
   }
   for (const s of shells) {
     s.strength.value = k;

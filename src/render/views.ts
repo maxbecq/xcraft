@@ -562,6 +562,10 @@ export function setPhaseHolo(v: View, on: boolean, dt: number): void {
       n.material = Array.isArray(n.material) ? n.material.map(one) : one(n.material);
     });
     const twin = v.model.clone(true);
+    // (not the shield recharge's shell in the twin: Fable review 22/12)
+    const shellsOf: Object3D[] = [];
+    twin.traverse((n) => { if (n.name === 'fx_glow') shellsOf.push(n); });
+    for (const n of shellsOf) n.removeFromParent();
     const saved: PhaseHolo['saved'] = [];
     swap(v.model, 0, saved);
     // Light casts no shadow.
