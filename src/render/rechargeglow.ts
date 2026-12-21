@@ -13,10 +13,12 @@ import { haloShape } from './models';
 const PUSH = 0.05;
 
 type Shell = { mesh: Mesh; strength: { value: number } };
+/** Each model's shells, out of its userData: a model's clone (Object3D.copy) would serialise them whole (Fable review 22/12). */
+const SHELLS = new WeakMap<Object3D, Shell[]>();
 
 /** A model's glow at `k` (0 to 1) this frame, in `color`; made the first time, hidden at 0. */
 export function glow(model: Object3D, color: number, k: number): void {
-  let shells = model.userData.glowShells as Shell[] | undefined;
+  let shells = SHELLS.get(model);
   if (!shells) {
     if (k <= 0) return;
     shells = [];
@@ -51,7 +53,7 @@ export function glow(model: Object3D, color: number, k: number): void {
       shells.push({ mesh, strength });
     }
     // none found (all see-through while cloaked or phased): not kept, tried again once it is solid (Fable review 22/12)
-    if (shells.length) model.userData.glowShells = shells;
+    if (shells.length) SHELLS.set(model, shells);
   }
   for (const s of shells) {
     s.strength.value = k;
