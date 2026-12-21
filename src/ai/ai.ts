@@ -1042,13 +1042,15 @@ export class AI {
     const only = REPAIR[f.worker]?.only;
     if (only && this.settled(ctx.home)) {
       const home = ctx.home;
+      const sent = new Set<number>(); // one Moissonneur to one Transporteur (Codex)
       for (const t of ctx.mine.filter((u) => u.type !== f.worker && only.includes(u.type) && !u.inside && u.hp < (u.maxHp * 6) / 10 && this.world.tick - u.lastHit > ticks(5) && dist(u.x, u.y, home.x, home.y) < 20 * FP)) {
         if (serfs.some((s) => s.order?.kind === 'repair' && s.order.target === t.id)) continue;
         const part = (n: number) => Math.ceil((n * REPAIR[f.worker].percent * (t.maxHp - t.hp)) / (100 * t.maxHp));
         const [cost, energy] = [part((t.def as UnitDef).cost.minerals), part((t.def as UnitDef).cost.energy)];
         if (ctx.minerals - ctx.low - cost < 200 || ctx.energy < energy) continue;
-        const s = serfs.filter((s) => s.order?.kind === 'gather').sort((a, b) => dist(a.x, a.y, t.x, t.y) - dist(b.x, b.y, t.x, t.y) || a.id - b.id)[0];
+        const s = serfs.filter((s) => s.order?.kind === 'gather' && !sent.has(s.id)).sort((a, b) => dist(a.x, a.y, t.x, t.y) - dist(b.x, b.y, t.x, t.y) || a.id - b.id)[0];
         if (!s) continue;
+        sent.add(s.id);
         ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: t.x, y: t.y, target: t.id }, { player: this.player, kind: 'stop', ids: [t.id] });
         // Out of the army from this turn on, as from the next ones (`mended`): no move to the rally behind the stop.
         if (ctx.army.includes(t)) ctx.army.splice(ctx.army.indexOf(t), 1);
@@ -1845,6 +1847,9 @@ export class AI {
       fl.leaving = !there;
       if (fl.leaving) {
         if (b.queue.length) ctx.out.push({ player: this.player, kind: 'cancel', ids: [b.id] });
+        // Its sheltered Serfs would fly with it (Adrien 21/12, Q39): out first, they stay to mine (Codex: the Refuge's own
+        // unload may come later in the same turn).
+        else if (mine.some((u) => u.inside === b.id)) ctx.out.push({ player: this.player, kind: 'unload', ids: [b.id] });
         else if (b.abilityCd === 0) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'envol' });
       } else if ((dest === fl.rush || dest === fl.out) && enemy) {
         // Out: its units wait by it, on its side toward the enemy, for the next wave.
@@ -2224,7 +2229,9 @@ export class AI {
       // The gods detect only with the Perception since Adrien 21/12 (Q59): against a side that hides, one god sees first.
       const seer = ctx.enemyCloaks && !gods.some((e) => e.arts.includes('artperception'));
       const role = (e: Entity) => [...(seer ? ['artperception'] : []), ...((e.def as UnitDef).attack && isMelee((e.def as UnitDef).attack!) ? ['artresistance', 'artforce'] : ['artforce', 'artagilite'])].filter((t) => !e.arts.includes(t) && !e.queue.includes(t));
-      const g = arte && gods.filter((e) => this.world.artefacts(e) < BALANCE.rules.upgrades.artefacts.max && role(e).length).sort((a, b) => Number(a.type === 'thor') - Number(b.type === 'thor') || a.id - b.id)[0];
+      // Within the Artefacterie's reach (its 12, checked when given): one out with the wave held the order for good (Codex).
+      const near = (e: Entity) => !!arte && !e.inside && dist(e.x, e.y, arte.x, arte.y) <= BALANCE.rules.upgrades.artefacts.range * FP;
+      const g = arte && gods.filter((e) => near(e) && this.world.artefacts(e) < BALANCE.rules.upgrades.artefacts.max && role(e).length).sort((a, b) => Number(a.type === 'thor') - Number(b.type === 'thor') || a.id - b.id)[0];
       if (arte && g) {
         const t = role(g)[0];
         const cost = (DEFS[t] as UpgradeDef).cost;

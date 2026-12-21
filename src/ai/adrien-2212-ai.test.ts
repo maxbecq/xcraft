@@ -55,6 +55,7 @@ describe('AI, Adrien 21/12', () => {
     const [porte] = of(w, 0, 'asgaard');
     w.tick = thinkTick(20);
     const arte = w.spawn('artefacterie', 0, porte.x + 8 * FP, porte.y);
+    w.spawn('seth', 0, arte.x + 30 * FP, arte.y); // out of the Artefacterie's 12, ahead in the order (Codex)
     const apollon = w.spawn('apollon', 0, arte.x + 3 * FP, arte.y);
     const [ob] = of(w, 1, 'obelisque');
     w.spawn('portail', 1, ob.x + 6 * FP, ob.y); // it trains the Assassin, who hides
@@ -89,13 +90,12 @@ describe('AI, Adrien 21/12', () => {
     const ai = new AI(w, 0);
     orders(w, ai, 10); // its Moissonneurs to work
     [p.minerals, p.energy] = [3000, 3000];
-    const t = w.spawn('transporteur', 0, ob.x + 6 * FP, ob.y + 6 * FP);
-    t.hp = Math.floor(t.maxHp / 3);
-    const hp = t.hp;
+    const ts = [6, 9].map((d) => Object.assign(w.spawn('transporteur', 0, ob.x + d * FP, ob.y + 6 * FP), { hp: 116 }));
     for (let i = 0; i < ticks(6); i++) w.step([]);
     const cmds = orders(w, ai, 10);
-    const fix = cmds.find((c): c is Extract<Command, { kind: 'smart' }> => c.kind === 'smart' && c.target === t.id);
-    expect(of(w, 0, 'moissonneur').map((m) => m.id)).toContain(fix?.ids[0]);
-    expect(t.hp).toBeGreaterThan(hp);
+    const fixers = ts.map((t) => cmds.find((c): c is Extract<Command, { kind: 'smart' }> => c.kind === 'smart' && c.target === t.id)?.ids[0]);
+    for (const id of fixers) expect(of(w, 0, 'moissonneur').map((m) => m.id)).toContain(id);
+    expect(fixers[0]).not.toBe(fixers[1]); // one Moissonneur each (Codex)
+    for (const t of ts) expect(t.hp).toBeGreaterThan(116);
   });
 });
