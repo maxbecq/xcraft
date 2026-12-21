@@ -1318,6 +1318,7 @@ function start(): void {
     firstDraw.hide([scene, fxScene], rig.camera, post.sceneTarget);
     post.render();
     firstDraw.show();
+    units.batch.settle(renderer, rig.camera, post.sceneTarget);
     if (shook) {
       rig.camera.position.sub(SHAKE_V);
       rig.camera.updateMatrixWorld();

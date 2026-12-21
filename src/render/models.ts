@@ -2228,6 +2228,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().some((m) => m.transparent) && (o.renderOrder = 2));
           if (isGod(d)) dropGodCircle(gltf.scene);
         }
+        // A Z building's weapon mount: its 24 plain parts (steel, rust, lit rings) one mesh, before the weathering, which
+        // its lit parts skip as before (litBare).
+        if (type.startsWith('zsupport_')) mergePlain(gltf.scene, undefined, 'zsupport', undefined, true);
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
         // Bright silhouette edges on everything but mineral fields, stronger on units.
         if (!type.startsWith('minerai') && !noRim(type)) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
@@ -2764,13 +2767,13 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
  * (team, team_glow, team_canvas: model() swaps their materials), the textured ones and those under a node named by
  * `keep` (parts that move or are looked up by name) stay apart.
  */
-function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: MeshStandardMaterial) => void): void {
+function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: MeshStandardMaterial) => void, litBare = false): void {
   group.updateMatrixWorld(true);
   const into = group.matrixWorld.clone().invert();
   const kept = (o: Object3D | null): boolean => !!o && o !== group && (!!keep?.test(o.name) || kept(o.parent));
   const meshes: Mesh[] = [];
   group.traverse((o) => o instanceof Mesh && !(o instanceof SkinnedMesh) && !Array.isArray(o.material) && !o.children.length && !kept(o) && !/^team|^tag$|^meshy$/.test(o.material.name) && meshes.push(o));
-  const one = oneSurface(meshes.map((o) => [o, into.clone().multiply(o.matrixWorld)]), key, dress);
+  const one = oneSurface(meshes.map((o) => [o, into.clone().multiply(o.matrixWorld)]), key, dress, litBare);
   if (!one) return;
   for (const o of meshes) o.removeFromParent();
   group.add(one);

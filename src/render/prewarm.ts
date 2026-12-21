@@ -1,3 +1,4 @@
+import { primeBatches } from './batch';
 import { type DirectionalLight, DoubleSide, type Material, Mesh, MeshBasicMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
 import { type Cost, DEFS } from '../data';
@@ -87,6 +88,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   if (m.stop?.()) return;
   const shapes = new EntityRenderer(scene, map);
   shapes.keepRings(true);
+  shapes.batch.trust = true; // its parts drawn instanced at once, their programs made here (primeBatches)
   try {
     shapes.sync(spare, 0, new Set(), m.player, () => true, () => true);
   } catch (e) {
@@ -131,6 +133,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
     // The programs are made as the call begins, for the target then set (tone mapping and colour space differ by
     // target); it is let go before waiting for them, so a match started meanwhile draws where it should.
     const known = new Set(renderer.info.programs);
+    primeBatches(scene);
     renderer.setRenderTarget(into);
     // The effects' scene too, with its own lights (none): the passes below draw only the world's.
     const compiled = Promise.all([renderer.compileAsync(scene, rig.camera), renderer.compileAsync(post.fx, rig.camera)]);
@@ -250,6 +253,7 @@ export function compiling(renderer: WebGLRenderer, body: () => void): Promise<Pr
         o.material = over;
       });
     try {
+      primeBatches(scene as Scene); // the instanced programs of what the draw would batch
       waits.push(renderer.compileAsync(scene, camera));
     } finally {
       for (const [o, mat] of swapped) o.material = mat;

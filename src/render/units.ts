@@ -45,6 +45,7 @@ import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, pla
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
+import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
@@ -874,6 +875,8 @@ export class EntityRenderer {
 
   /** Every view's contact discs, one draw. */
   private readonly contacts: ContactShadows;
+  /** The views' identical parts, one draw a kind (render/batch.ts). */
+  readonly batch: Batcher;
   /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
   private readonly grass: GaiaGrass;
   /** The light each Dieux unit casts on the ground, in its player's colour. */
@@ -881,6 +884,7 @@ export class EntityRenderer {
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
+    this.batch = new Batcher(scene, () => this.allRoots());
     this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
     this.glow = new GroundGlow(scene, (x, z) => heightAt(map, x, z));
   }
@@ -1309,6 +1313,7 @@ export class EntityRenderer {
     }
     this.views.clear();
     this.contacts.dispose();
+    this.batch.dispose();
     this.grass.dispose();
     this.glow.dispose();
   }
@@ -2875,6 +2880,10 @@ export class EntityRenderer {
 
   get roots(): Object3D[] {
     return [...this.views.values()].map((v) => v.root);
+  }
+
+  private *allRoots(): Iterable<Object3D> {
+    for (const v of this.views.values()) yield v.root;
   }
 
   /** Mutation (the user, 06/12; 08/12: « En l'air »): the Jeune Drake curled up in a translucent egg where it flies, swelling and beating. */
