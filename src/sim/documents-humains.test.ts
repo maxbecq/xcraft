@@ -59,7 +59,7 @@ describe('Humans, by the 2010 sheet', () => {
     w.players[0].upgrades.charlourd = 1;
     t.hp = t.maxHp;
     w.hit(p, t, attack('pegase'));
-    expect(t.maxHp - t.hp).toBe(29);
+    expect(t.maxHp - t.hp).toBe(60); // Munitions alchimiques (Adrien 20/12): 60 to all
   });
 
   it("the Scie d'assaut adds 15 against heavy machines, nothing against the light biologicals", () => {

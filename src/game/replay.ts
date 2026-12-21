@@ -163,9 +163,24 @@ export function parseReplay(text: string): Replay | string {
 // 42: a research level only once the one below is had, none of its line already queued (the user 20/12, as in SC2).
 // 43: modules pause as soon as their host dies; units rally to an unseen enemy's last known position
 //     (Codex review of the Totem, 20/12).
-// 44: a tick's planning stops at so many search nodes (planIn, backlog 152): units sent far set out over the next
+// 44: Adrien 20/12 for every side: the Divinité class (D), the harvesters' attack (I M 5, IL MM 3, S D 2, every 2.5 s),
+//     a repair order of its own (Réparer).
+// 45: Adrien 20/12 for the Humains: new attacks and cadences, Refuge (4 serfs) in both Casernes, Mort aux faibles,
+//     Lames empoisonnées on I, IL and D only, Munitions alchimiques (60 to all) splashing with Armes chimiques;
+//     for the Isdaris: their numbers; robots build nothing, the Obélisque projected; the Rappel after the
+//     Orbe de commandement; the Baliste rooted after its shots and its Tir d'obus; the Béhémoth's three rays; the
+//     Transporteur and the Drone de protection in place of the Drone protecteur; the Porte temporelle in place of the
+//     Couloir; the Voyageur recharges units only; the Trône phases 15 of supply at most;
+//     for the Z: the weapons' new values and the Canon X-04's minimum range, the Arc électrique's leaping
+//     bolt, the Optimisation perfectionnée a research, the ground and flying socles' armour apart, the Hexapode N3;
+//     for the Dieux: the units' and gods' numbers (each god level its own table, time between blows, splash),
+//     the Golem's two attacks, Fontaine du Nil on the Titan and the Yggdrasill, four more Artefacterie improvements
+//     within 12 tiles, Levée de bouclier, Nuée on machines, Retour à la vie, an aimed Rayon de mort.
+// 46: a worker finding its field busy goes to one fewer are bound for, else waits there (backlog 141, Q29 B);
+//     a Canon X-04 under an attack-move lets a target too near be and keeps on its way.
+// 47: a tick's planning stops at so many search nodes (planIn, backlog 152): units sent far set out over the next
 //     ticks.
-export const REPLAY_RULES = 44;
+export const REPLAY_RULES = 47;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

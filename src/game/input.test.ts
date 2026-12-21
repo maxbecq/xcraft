@@ -635,3 +635,19 @@ it('a Double énergétique goes with the army as the unit it copies (point 363)'
     expect(input.fighter(copy)).toBe(true);
   }
 });
+
+describe('a double click on a Z socle (Adrien 20/12)', () => {
+  const socle = (id: number, type: string, kit: string, tier: number) =>
+    ({ id, owner: 0, type, kit, tier, def: { kind: 'unit', weaponLevel: 1 }, order: null }) as unknown as Entity;
+  const all = [socle(1, 'quadripode', 'laser', 1), socle(2, 'quadripode', 'laser', 3), socle(3, 'quadripode', '', 1), socle(4, 'hexapode', 'laser', 1)];
+  const input = bare({ player: 0, world: { entities: new Map(all.map((e) => [e.id, e])) }, onScreen: () => true });
+
+  it('takes the socles of its kind with its weapon, whatever their tier', () => {
+    expect(input.sameOnScreen('quadripode', all[0])).toEqual([1, 2]);
+    expect(input.sameOnScreen('quadripode', all[2])).toEqual([3]);
+  });
+
+  it('Ctrl takes them all, whatever they carry', () => {
+    expect(input.sameOnScreen('quadripode')).toEqual([1, 2, 3]);
+  });
+});

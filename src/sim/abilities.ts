@@ -147,6 +147,12 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.camo = ticks(ab.duration);
   } else if (name === 'courroux') {
     e.charged = ticks(ab.duration);
+  } else if (name === 'levee') {
+    // Levée de bouclier (Adrien 20/12): her side round her, she too, more armour for a while; the stronger one kept.
+    for (const t of around(ab.radius!, (t) => t.owner === e.owner)) {
+      t.guardArmor = Math.max(t.guard > 0 ? t.guardArmor : 0, ab.damage!);
+      t.guard = ticks(ab.duration);
+    }
   } else if (name === 'cridegueurre') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) {
       t.warPct = Math.max(t.war > 0 ? t.warPct : 0, ab.damage!);
@@ -174,24 +180,6 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.held = Math.max(e.held, e.evolving);
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
-  } else if (name === 'rayonmort') {
-    // A chain (équilibreur 01/12): the enemy unit nearest Hadès within his sight, then each time the one nearest the last
-    // victim within that victim's sight, none twice, up to 4, 6 or 8 by his level; it ends when there is none.
-    const hit = new Set<number>();
-    let from: Entity = e;
-    while (hit.size < ab.max!) {
-      const reach = toFp((from.def as UnitDef).sight);
-      const [fx, fy] = [from.x, from.y];
-      const next = [...this.entities.values()]
-        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && !this.hushed(e, ab, name, t.x, t.y) && dist(t.x, t.y, fx, fy) <= reach)
-        .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
-      if (!next) break;
-      hit.add(next.id);
-      this.hit(e, next, { damage: ab.damage!, range: 99, cooldown: 0 });
-      this.shots.push({ x1: fx, y1: fy, x2: next.x, y2: next.y, kind: 'ranged' });
-      from = next;
-    }
-    if (!hit.size) return;
   } else if (name!.startsWith('forme')) {
     // Mutation: another form, its wounds kept; a flyer only lands on open ground.
     const into = FORMS[name!];
@@ -254,6 +242,13 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
       this.corpses.splice(this.corpses.indexOf(c), 1);
       this.spawn(c.type, e.owner, c.x, c.y);
     }
+  } else if (name === 'boosttransport') {
+    // Adrien 20/12: the Transporteur at 3.8 for 15 s, over the units in its way (movement.ts aloft).
+    e.boost = ticks(ab.duration);
+    e.speed = speedPerTick(ab.speed!);
+  } else if (name === 'zoneprotection') {
+    // Adrien 20/12: its dome, round it wherever it goes, for 30 s (World.guarded).
+    e.dome = ticks(ab.duration);
   } else {
     if (def.ability === 'stimulant') {
       if (e.hp <= STIM_HP) return;
@@ -341,30 +336,8 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
   return [Math.min(map.width * FP - FP / 2, Math.max(FP / 2, x)), Math.min(map.height * FP - FP / 2, Math.max(FP / 2, y))];
 }
 
-/**
- * The Couloir temporel's far end: the Espion named (the client's pick, its model clicked), if it is one of the caster's
- * own, alive, outside, and not the caster itself; never another in its place (Codex 29/11: a neighbour, or the nearest
- * of ours to the point, was taken instead, the energy spent all the same).
- */
-export function couloirEnd(this: World, e: Entity, id: number | undefined): Entity | undefined {
-  const o = id === undefined ? undefined : this.entities.get(id);
-  // Not a Double énergétique: no way out through a decoy (équilibreur 11/12, Q2 B).
-  return o && o !== e && o.type === 'espion' && !o.illusion && o.owner === e.owner && o.hp > 0 && !o.inside ? o : undefined;
-}
-
-/**
- * Couloir temporel (équilibreur 05/12): can a walker come out by this Observateur? Over ground it can stand on, or within
- * 3 tiles of some (place then sets it down there); further over a chasm or water, no.
- */
-export function landing(this: World, o: Entity): boolean {
-  const [tx, ty] = [tileOf(o.x), tileOf(o.y)];
-  if (this.grid.stands(tx, ty)) return true;
-  const [nx, ny] = this.grid.nearestOpen(tx, ty);
-  return this.grid.stands(nx, ny) && Math.max(Math.abs(nx - tx), Math.abs(ny - ty)) <= BALANCE.rules.couloirReach;
-}
-
 const RESOLVED_AIMS = new Set([
-  'gel', 'double', 'couloir', 'deflagration', 'dissipation', 'soumission', 'transfusion',
+  'gel', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion',
   'foudre', 'jetdesable', 'teleportgaia', 'teleportgroupe', 'renvoi', 'acidedissolvant',
   'regenerant', 'peauderoc', 'reanimation',
 ]);
@@ -427,9 +400,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   let made: number | undefined; // the Double énergétique's copy, for its cast's effect (render)
   [x, y] = onMap(this.map, x, y);
   const ab = spell(name, e.lvl);
-  const near = (test: (t: Entity) => boolean) =>
+  // `body`: within the radius of its edge, not its middle (a unit clicked on).
+  const near = (test: (t: Entity) => boolean, body = false) =>
     [...this.entities.values()]
-      .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) && test(t))
+      .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + (body ? t.radius : 0) && test(t))
       .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
   if (e.illusion) return false;
   if (this.hushedAim(e, name, x, y)) return (this.castHushed = true), false;
@@ -545,14 +519,15 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     }
     if (!any) return false;
   } else if (name === 'couloir') {
-    // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s; the one named only
-    // (couloirEnd), checked again here: dead since the order, nothing is spent and no tunnel is touched (Codex 29/11).
-    const other = this.couloirEnd(e, target);
-    if (!other || targetHushed(other)) return false;
-    // Équilibreur 05/12: several Observateurs may open one to the same one, none closing another; a caster's new
-    // corridor replaces only its own last one.
-    this.tunnels = this.tunnels.filter((t) => t.a !== e.id);
-    this.tunnels.push({ owner: e.owner, a: e.id, b: other.id, left: ticks(ab.duration), crossed: 0, supply: 0 });
+    // Porte temporelle (Adrien 20/12): on ground a unit may walk, rising 20 s (Discord 20/12), for 100 minerals and 75
+    // gas more. Its Observateur holds it (World.gates): its last gate gives way to this one.
+    const size = (DEFS.portetemporelle as BuildingDef).size;
+    const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
+    if (!this.canPlace('portetemporelle', tx, ty, e.owner)) return this.say(e.owner, 'Porte temporelle : terrain impraticable.'), true;
+    if (!this.pay(e.owner, DEFS.portetemporelle as BuildingDef)) return true;
+    const g = this.site('portetemporelle', e.owner, tx, ty);
+    g.gate = e.id;
+    e.gate = g.id;
   } else if (name === 'deflagration') {
     const t = [...this.entities.values()]
       .filter((t) => t.def.kind !== 'resource' && t.hp > 0 && this.hostile(t.owner, e.owner) && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
@@ -606,6 +581,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
       if (t.camo > 0 && abilitiesOf(t.def as UnitDef).some((n) => n === 'camouflage' || n === 'camouflagewalkyrie') && t.abilityCd > t.camo) t.abilityCd -= t.camo;
       t.camo = 0;
       t.war = 0;
+      t.guard = 0;
       t.skin = 0;
       t.reflect = 0;
       t.invuln = 0;
@@ -624,6 +600,25 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.charmOwner = t.owner;
     t.charm = ticks(ab.duration);
     this.turn(t, e.owner);
+  } else if (name === 'rayonmort') {
+    // A chain (équilibreur 01/12) from the enemy the player aims at (Adrien 20/12), then each time the one nearest the
+    // last victim within that victim's sight, none twice, up to 4, 6 or 8 by his level; it ends when there is none.
+    const first = near((t) => this.hostile(t.owner, e.owner) && this.sees(e.owner, t), true)[0];
+    if (!first || targetHushed(first)) return false;
+    const hit = new Set<number>();
+    let [from, next]: [Entity, Entity | undefined] = [e, first];
+    while (next) {
+      hit.add(next.id);
+      this.hit(e, next, { damage: ab.damage!, range: 99, cooldown: 0 });
+      this.shots.push({ x1: from.x, y1: from.y, x2: next.x, y2: next.y, kind: 'ranged' });
+      if (hit.size >= ab.max!) break;
+      from = next;
+      const reach = toFp((from.def as UnitDef).sight);
+      const [fx, fy] = [from.x, from.y];
+      next = [...this.entities.values()]
+        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && !this.hushed(e, ab, name, t.x, t.y) && dist(t.x, t.y, fx, fy) <= reach)
+        .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
+    }
   } else if (name === 'transfusion') {
     // Adrien 06/12: all of Gaïa's energy, as many hp to another god of the side (or an ally's).
     // Clicked on its body, its edge too (Fable 06/12); one already whole takes nothing.
@@ -733,6 +728,28 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const [c] = this.corpses.splice(i, 1);
     const u = this.spawn('cadavre', e.owner, c.x, c.y);
     u.ttl = ticks(ab.duration);
+  } else if (name === 'posedrone') {
+    // Adrien 20/12: a Drone de protection set down on the spot, for 75 minerals more, gone after 35 s (its lifetime).
+    if (!this.grid.open(tileOf(x), tileOf(y))) return false;
+    const p = this.players[e.owner];
+    if (p.minerals < (ab.minerals ?? 0)) return this.say(e.owner, 'Pas assez de minerais.'), true;
+    p.minerals -= ab.minerals ?? 0;
+    const d = this.spawn('droneprotecteur', e.owner, x, y);
+    d.stand = true;
+    made = d.id;
+  } else if (name === 'tirobus') {
+    // Adrien 20/12: no nearer than its minimum range; the Baliste stands still 3 s, charging, then fires the shell
+    // straight to the zone's middle; its recharge starts at the impact.
+    const d = dist(e.x, e.y, x, y);
+    if (d < toFp(ab.min!)) return this.say(e.owner, `${ab.name} : cible trop proche.`), true;
+    const charge = ticks(ab.duration);
+    const flight = Math.max(1, ticks(d / FP / ab.speed!));
+    e.rooted = Math.max(e.rooted, charge);
+    e.cooldown = Math.max(e.cooldown, charge);
+    this.shells.push({ owner: e.owner, x, y, next: this.tick + charge + flight, hits: 2 });
+    e.abilityCd = charge + flight + ticks(ab.cooldown);
+    this.casts.push({ kind: name, x, y });
+    return true;
   } else if (name === 'napalm') {
     // Équilibreur 05/12: on a machine (M) or a heavy machine (MM) only, 75 hp off an enemy, 75 back to an ally.
     const t = near((t) => clsOf(t) === 'M' || clsOf(t) === 'MM')[0];
@@ -831,6 +848,23 @@ export function orbitalHit(this: World, s: World['strikes'][number]): void {
   const ab = ABILITIES.canonorbital;
   for (const t of [...this.entities.values()]) if (t.def.kind !== 'resource' && t.hp > 0 && !t.inside && dist(t.x, t.y, s.x, s.y) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, s.owner);
   this.casts.push({ kind: 'canonorbital', x: s.x, y: s.y });
+}
+
+/**
+ * A wave of a Tir d'obus énergétique (Adrien 20/12): its damage to every unit and building in the zone, allies and its
+ * own side too, whatever their class; at the first, the machines (M, MM) still standing are held 3 s.
+ */
+export function shellHit(this: World, s: World['shells'][number]): void {
+  const ab = ABILITIES.tirobus;
+  const first = s.hits === 2;
+  for (const t of [...this.entities.values()]) {
+    if (t.def.kind === 'resource' || t.hp <= 0 || t.inside || dist(t.x, t.y, s.x, s.y) > toFp(ab.radius!)) continue;
+    this.hurt(t, ab.damage!, s.owner);
+    if (first && t.hp > 0 && t.def.kind === 'unit' && (clsOf(t) === 'M' || clsOf(t) === 'MM')) t.held = Math.max(t.held, ticks(ab.duration));
+  }
+  s.hits--;
+  s.next = this.tick + ticks(ab.delay!);
+  this.casts.push({ kind: 'tirobus', x: s.x, y: s.y });
 }
 
 /** Of two paces in percent, the stronger: the farther from 100 %. */
@@ -1008,6 +1042,8 @@ export function walled(this: World, x1: number, y1: number, x2: number, y2: numb
 /** Caserne volante: takes off, a slow flyer; anything queued must be finished or cancelled first. */
 export function takeOff(this: World, b: Entity): void {
   if (b.queue.length) return void this.say(b.owner, 'Production en cours.');
+  // The Serfs sheltered by its Refuge (Adrien 20/12) step out before it rises.
+  for (const u of [...this.entities.values()]) if (u.inside === b.id) this.leave(u);
   this.transmute(b, 'casernevol');
 }
 
@@ -1081,9 +1117,17 @@ export function centreK(this: World, b: Entity, kind: string, x: number, y: numb
   this.casts.push({ kind, x: t.x, y: t.y });
 }
 
+const ART = BALANCE.rules.upgrades.artefacts;
+/** Endurance (Adrien 20/12): a tenth more hp, its wounds kept. */
+export function endure(g: Entity): void {
+  const more = idiv(g.maxHp * ART.endurance, 100);
+  g.maxHp += more;
+  g.hp += more;
+}
+
 /**
- * The Artefacterie (balance designer 2026-11-22, like the Centre K): gives the improvement to the own god nearest the
- * point, wherever it stands, 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
+ * The Artefacterie (balance designer 2026-11-22): gives the improvement to the own god nearest the point, within 12
+ * tiles of it (Adrien 20/12), 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
  */
 export function artefact(this: World, b: Entity, kind: string, x: number, y: number): void {
   const ab = ABILITIES[kind];
@@ -1093,11 +1137,14 @@ export function artefact(this: World, b: Entity, kind: string, x: number, y: num
     .filter((t) => t.owner === b.owner && t.hp > 0 && !t.inside && (t.def as UnitDef).levels && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
     .sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
   if (!g) return void this.say(b.owner, 'Aucun dieu visé.');
+  // Only a god near it, not anywhere as with the Centre K (Adrien 20/12).
+  if (dist(g.x, g.y, b.x, b.y) > toFp(ART.range) + g.radius) return void this.say(b.owner, `${g.def.name} est à plus de ${ART.range} cases de l\u2019Artefacterie.`);
   if (this.artefacts(g) >= max) return void this.say(b.owner, `${max} améliorations au plus par dieu.`);
   // Never the same one twice on a god (équilibreur 05/12).
   if (g.arts.includes(kind) || g.queue.includes(kind)) return void this.say(b.owner, `${g.def.name} a déjà ${ab.name}.`);
   if (!this.pay(b.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
   g.arts.push(kind);
+  if (kind === 'artendurance') endure(g);
   if (g.boost === 0) g.speed = this.baseSpeed(g);
   this.say(b.owner, `${g.def.name} : ${ab.name} (${g.arts.length}/${max}).`, 'done');
   b.abilityCd = ticks(ab.cooldown);
@@ -1146,7 +1193,9 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
     const g = BALANCE.rules.godMana;
     const thor = e.type === 'thor' ? g.thor : undefined;
     const max = thor?.max ?? g.max;
-    return [max[Math.min(max.length, e.lvl) - 1], thor?.start ?? max[0] / 2, g.regen];
+    // Intelligence (Adrien 20/12): more a second.
+    const wit = e.arts.length ? e.arts.filter((a) => a === 'artintelligence').length * ART.intelligence : 0;
+    return [max[Math.min(max.length, e.lvl) - 1], thor?.start ?? max[0] / 2, g.regen + wit];
   }
   const w = e.kit ? WEAPONS[e.kit]?.mana : undefined;
   if (!w) return undefined;

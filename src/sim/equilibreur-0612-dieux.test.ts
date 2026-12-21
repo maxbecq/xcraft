@@ -40,10 +40,10 @@ describe('Adrien 06/12, Dieux', () => {
     expect([p.minerals, p.energy]).toEqual([1000, 1000]);
   });
 
-  it('33: Isis heals no more, her reach 5 / 6 / 7; only her Résurrection is left with her ultimate', () => {
+  it('33: Isis heals no more, her reach 6 / 7 / 8 since Adrien 20/12; only her Résurrection is left with her ultimate', () => {
     expect(abilitiesOf(unit('isis'))).toEqual(['resurrection', 'amonra', 'retourasgaard']);
     expect(unit('isis').heal).toBeUndefined();
-    expect(unit('isis').levels!.range).toEqual([5, 6, 7]);
+    expect(unit('isis').levels!.range).toEqual([6, 7, 8]);
   });
 
   it('38: Gaïa keeps her artefacts when she rises again', () => {
@@ -110,7 +110,7 @@ describe('Adrien 06/12, Dieux', () => {
     expect([sphinx.x, sphinx.y]).toEqual([60 * FP, 60 * FP]);
   });
 
-  it('the statue (Adrien 06/12 19 h 52, Q3): its 25 s cooldown counts only from its return to flesh', () => {
+  it('the statue (Adrien 06/12 19 h 52, Q3): its cooldown (40 s since 20/12) counts only from its return to flesh', () => {
     const w = createMatch(['dieux', 'humains']);
     w.players[0].upgrades.peauroc = 1;
     const sphinx = w.spawn('sphinx', 0, 60 * FP, 60 * FP);
@@ -119,10 +119,10 @@ describe('Adrien 06/12, Dieux', () => {
       expect(sphinx.abilityCd).toBe(0);
       w.step([]);
     }
-    expect(sphinx.abilityCd).toBe(ticks(25));
-    for (let i = 1; i < ticks(25); i++) w.step([]);
+    expect(sphinx.abilityCd).toBe(ticks(40));
+    for (let i = 1; i < ticks(40); i++) w.step([]);
     w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
-    expect(sphinx.statue).toBe(0); // 25 s after its return, less one tick: still recharging
+    expect(sphinx.statue).toBe(0); // 40 s after its return, less one tick: still recharging
     w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
     expect(sphinx.statue).toBeGreaterThan(0);
   });

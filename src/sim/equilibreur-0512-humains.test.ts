@@ -105,15 +105,12 @@ describe('équilibreur 05/12, general rules', () => {
 describe('équilibreur 05/12, Humains', () => {
   it('the new numbers', () => {
     const u = (k: string) => DEFS[k] as UnitDef;
-    expect(u('auxiliaire').attack!.vs).toEqual([13, 10, 10, 7, 3]);
-    expect(u('phalangiste').attack!.cooldown).toBe(1.5);
-    expect(u('soigneur').attack!.vs).toEqual([10, 10, 8, 8, 8]);
+    // Attack values and cadences since Adrien's 20/12 mail: see equilibreur-2012-humains.test.ts.
     expect(DEFS.casernevolante).toMatchObject({ cost: { minerals: 150, energy: 0 } });
     expect(u('alchimiste').cost).toEqual({ minerals: 250, energy: 200 });
-    expect(u('cadavre').attack!.vs).toEqual([12, 8, 4, 2, 2]);
     expect(DEFS.grandconseil).toMatchObject({ cost: { minerals: 500, energy: 300 } });
     expect(ABILITIES.gazeuphorisants.drain).toBe(20);
-    expect(u('cuve').attack).toMatchObject({ range: 7, cooldown: 2.9 });
+    expect(u('cuve').attack!.range).toBe(7);
     expect(u('plesiosaure').speed).toBe(2.9);
     expect(u('plesiosaure').detector).toBeUndefined();
     expect(u('plesiosaure').attack!.air).toBe(true);
@@ -473,7 +470,7 @@ describe('équilibreur 05/12, Humains', () => {
 
   it('every unit with no attack keeps up with an attack-move; not a worker, a mine nor the Caserne volante aloft', () => {
     const w = createMatch(['humains', 'isdaris']);
-    for (const [k, o] of [['dirigeable', 0], ['voyageur', 1], ['droneprotecteur', 1], ['espion', 1]] as const) expect(w.weapon(w.spawn(k, o, 30 * FP, 30 * FP))?.escort, k).toBe(true);
+    for (const [k, o] of [['dirigeable', 0], ['voyageur', 1], ['espion', 1]] as const) expect(w.weapon(w.spawn(k, o, 30 * FP, 30 * FP))?.escort, k).toBe(true);
     for (const k of ['minechimique', 'casernevol']) expect(w.weapon(w.spawn(k, 0, 30 * FP, 30 * FP)), k).toBeUndefined();
     // On an attack-move it goes along, and stops by the fight.
     const d = w.spawn('dirigeable', 0, 30 * FP, 40 * FP);

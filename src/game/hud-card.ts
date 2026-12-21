@@ -1,7 +1,7 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { baseBuildingType, type Command, cdOf, type Entity, type World } from '../sim/world';
+import { baseBuildingType, type Command, cdOf, type Entity, REPAIR, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
 import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
@@ -208,6 +208,9 @@ export function buttonsFor(h: Hud): Button[] {
       const inside = [...h.world.entities.values()].filter((u) => ids.includes(u.inside)).length;
       list.push({ label: `Débarquer (${inside})`, cmd: 'debarquer', key: 'D', reason: inside ? undefined : "Personne à l'intérieur", action: () => cmd({ kind: 'unload', ids }) });
     }
+    // Adrien 20/12: the harvesters of the four sides repair from a button too (« notamment pour pouvoir réparer les
+    // véhicules de transport »); what each may repair stays theirs (REPAIR).
+    if (all.some((u) => REPAIR[u.type])) list.push({ label: 'Réparer', cmd: 'reparer', key: 'R', action: () => h.setTargeting(true, false, 'repair') });
     if (h.workers().length) {
       list.push({ label: 'Construire', cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
       // The alternative interface shows every building at once, as a tree: no second, « advanced » list.
@@ -248,7 +251,7 @@ export function buttonsFor(h: Hud): Button[] {
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Attaque en faisceau comes with the Laser lourd; the Feu circulaire with its research.
-    const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
+    const fire = (u: Entity) => u.type === 'discobole' && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
     // The Lunettes alchimistiques (équilibreur 05/12) with their research.
     const glasses = (u: Entity) => u.type === 'dirigeable' && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
     for (const p of new Set(units.filter((u) => !u.illusion).flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['attaqueenfaisceau'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
@@ -364,12 +367,22 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // The Intelligence trains its drones on D, the Assimilateur buys its Déchiqueteur on D (and its Canon X-04 on X).
     list.push({ label: `Débarquer (${inside}/${b.def.bunker * same.length})`, cmd: 'debarquer', key: b.def.trains ? 'X' : b.def.weapons ? 'U' : 'D', reason: inside ? undefined : 'Personne à l\'intérieur', action: () => cmd({ kind: 'unload', ids }) });
   }
+  // Porte temporelle (Adrien 20/12): the hold of all the side's gates, let out by this one.
+  if (b.type === 'portetemporelle' && b.buildLeft === 0) {
+    const inside = h.world.load(b);
+    list.push({ label: `Débarquer (${inside}/${h.world.room(b)})`, cmd: 'debarquer', key: 'D', reason: inside ? undefined : 'Personne à l\'intérieur', action: () => cmd({ kind: 'unload', ids: [b.id] }) });
+  }
   // A building's abilities, once researched if they must be.
   for (const name of abilitiesOf(b.def as BuildingDef)) {
     const a = ABILITIES[name];
     // Behind an extension, the buildings that carry it (the Orbe's Observatoire, the Trône's).
     // Lier à un autre portail (équilibreur 05/12): gone from a Portail once bought.
     const able = same.filter((o) => !h.world.needs(h.player, a.research, o) && !(name === 'lierportail' && o.portalLink));
+    // Behind a building still to raise (the Rappel's Orbe de commandement, Adrien 20/12): greyed, and why.
+    if (!able.length && a.research && DEFS[a.research]?.kind === 'building') {
+      list.push({ label: a.name, key: a.hotkey, reason: h.world.needs(h.player, a.research), cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: () => {}, ability: name });
+      continue;
+    }
     if (!able.length) continue;
     // The Trône's group transfer only once a group is phased (équilibreur 24/11).
     if (name === 'transfertgroupe' && !h.world.phaseGroups.some((g) => g.owner === h.player)) continue;
@@ -511,21 +524,17 @@ const FOLDED = new Set(['nanoassembleur']);
 
 
 /**
- * The Psycho-assembleur's card (équilibreur 24/11: too many buttons): its units under
- * « Unités », its research (not its extensions) under « Recherches », each a sub-menu with a way back; the rest as it was.
+ * The Psycho-assembleur's card (équilibreur 24/11: too many buttons): its research (not its extensions) under
+ * « Recherches », a sub-menu with a way back; its units on the card itself (Adrien 20/12: the « Unités » tab gone).
  */
-function folded(h: Hud, b: Entity, list: Button[]): Button[] {
-  const unit = (x: Button) => !!x.icon && !!(b.def as BuildingDef).trains?.includes(x.icon);
+function folded(h: Hud, _b: Entity, list: Button[]): Button[] {
   const research = (x: Button) => !!x.type && DEFS[x.type]?.kind === 'upgrade' && !(DEFS[x.type] as UpgradeDef).host;
   const open = h.subMenu && h.subMenu.sel === h.selKey ? h.subMenu.kind : null;
   const back: Button = { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.subMenu = null) };
-  if (open === 'units') return [...list.filter(unit), back];
   if (open === 'research') return [...list.filter(research), back];
-  const rest = list.filter((x) => !unit(x) && !research(x));
-  const sub = (kind: 'units' | 'research') => () => (h.subMenu = { sel: h.selKey, kind });
-  const lead: Button[] = [{ label: 'Unités', cmd: 'unites', key: 'U', action: sub('units') }];
+  const rest = list.filter((x) => !research(x));
   // A generic flask, not one of the research's own pictures (point 340, 13/12).
-  if (list.some(research)) lead.push({ label: 'Recherches', cmd: 'recherches', key: 'R', action: sub('research') });
+  const lead: Button[] = list.some(research) ? [{ label: 'Recherches', cmd: 'recherches', key: 'R', action: () => (h.subMenu = { sel: h.selKey, kind: 'research' }) }] : [];
   return [...lead, ...rest];
 }
 

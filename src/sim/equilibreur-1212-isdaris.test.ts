@@ -209,13 +209,13 @@ describe('Silence des ions at resolved targets', () => {
     const blocked = w.spawn('auxiliaire', 1, ...at(41, 60));
     silenceAt(w, blocked.x, blocked.y);
     w.vision[0].revealAt(hades.x, hades.y, FP, 5, true);
-    w.cast(hades, 'rayonmort');
+    w.castAt(hades, 'rayonmort', blocked.x, blocked.y); // aimed since Adrien 20/12
     expect(blocked.hp).toBe(blocked.maxHp);
     expect(hades.mana).toBe(toFp(140));
 
     const clear = w.spawn('auxiliaire', 1, ...at(42, 60));
     w.vision[0].revealAt(hades.x, hades.y, FP, 5, true);
-    w.cast(hades, 'rayonmort');
+    w.castAt(hades, 'rayonmort', clear.x, clear.y);
     expect(blocked.hp).toBe(blocked.maxHp);
     expect(clear.hp).toBeLessThan(clear.maxHp);
     expect(hades.mana).toBe(0);

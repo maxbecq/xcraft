@@ -91,9 +91,9 @@ describe('équilibreur 05/12, Z', () => {
 describe('équilibreur 06/12, Z (réponses aux questions 18 à 22)', () => {
   it('Lance-roquettes, Laser lourd and Canon X-04 keep their range tables; level 5 adds what level 4 added', () => {
     const at = (k: string) => [1, 2, 3, 4, 5].map((l) => weaponAt(k, l)!.range);
-    expect(at('roquettes')).toEqual([4, 5, 6, 7, 8]);
+    expect(at('roquettes')).toEqual([5, 6, 7, 8, 9]);
     expect(at('laserlourd')).toEqual([5, 5.75, 6.5, 7.25, 8]);
-    expect(at('canonx04')).toEqual([7, 9, 10, 12, 14]);
+    expect(at('canonx04')).toEqual([7, 8, 9, 10, 11]);
     // Damage: the same step again at level 5 (machine gun 14: +1 a level; Canon X-04 against BL 19: +1).
     expect([3, 4, 5].map((l) => weaponAt('mitrailleuse', l)!.damage)).toEqual([16, 17, 18]);
     expect(weaponAt('canonx04', 5)!.vs![4] - weaponAt('canonx04', 4)!.vs![4]).toBe(weaponAt('canonx04', 4)!.vs![4] - weaponAt('canonx04', 3)!.vs![4]);

@@ -9,10 +9,10 @@ const run = (w: World, seconds: number) => {
 };
 
 describe('équilibreur 28/11, Isdaris', () => {
-  it('Créature: 12, normal (12 light, 9 armoured, 9 mechanical, 6 massive, 3 buildings)', () => {
+  it('Créature: I M 11, IL MM 8, S D 5 (Adrien 20/12)', () => {
     const a = (DEFS.creature as UnitDef).attack!;
-    expect(a.damage).toBe(12);
-    expect(a.vs!.slice(0, 5)).toEqual([12, 9, 9, 6, 3]);
+    expect(a.damage).toBe(11);
+    expect(a.vs).toEqual([11, 8, 11, 8, 5, 5]);
   });
 
   it('Espion: 200 minerals, 100 energy', () => {
@@ -47,18 +47,6 @@ describe('équilibreur 28/11, Isdaris', () => {
     expect(w.players[0].energy).toBe(500);
   });
 
-  it('Couloir temporel: both Espions picked, a click on the far one links them, from corner to corner of the map', () => {
-    const w = createMatch(['isdaris', 'humains']);
-    const a = Object.assign(w.spawn('espion', 0, 4 * FP, 4 * FP), { mana: 1 << 30 });
-    const b = Object.assign(w.spawn('espion', 0, 90 * FP, 90 * FP), { mana: 1 << 30 });
-    // A click on its drawing names it (Codex 29/11), wherever the ground under it lies.
-    w.step([{ player: 0, kind: 'ability', ids: [a.id, b.id], name: 'couloir', target: b.id }]);
-    run(w, 0.5);
-    expect(w.tunnelOf(a)).toBeDefined();
-    expect(w.tunnelOf(b)).toBe(w.tunnelOf(a));
-    // It did not fly there: cast from where it stood.
-    expect(a.x).toBe(4 * FP);
-  });
 
   it('Disque tournoyant: no research left anywhere, the Chasseur discobole has it from the start', () => {
     expect(DEFS.disque).toBeUndefined();

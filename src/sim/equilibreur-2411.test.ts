@@ -57,7 +57,7 @@ describe('équilibreur 23-24/11, Z', () => {
     octo.tier = 2;
     expect(kitLevel(octo)).toBe(5);
     octo.kit = 'laserlourd';
-    expect(w.weapon(octo)!.damage).toBe(73); // équilibreur 01/12: 53 + 4 × 5
+    expect(w.weapon(octo)!.damage).toBe(86); // Adrien 20/12: 62 + 4 × 6
     expect(w.weapon(octo)!.range).toBe(8); // its own table (équilibreur 06/12)
     octo.kit = 'reparateur';
     expect(w.healRate(octo)).toBe(4); // équilibreur 05/12: 4 hp/s at every level
@@ -105,11 +105,11 @@ describe('équilibreur 23-24/11, Humains', () => {
 describe('équilibreur 24/11, Isdaris numbers and tree', () => {
   it('the units as he set them', () => {
     const u = (t: string) => DEFS[t] as UnitDef;
-    expect([u('creature').attack!.cooldown, u('archer').attack!.cooldown, u('druide').attack!.cooldown, u('assassin').attack!.cooldown, u('chimere').attack!.cooldown]).toEqual([1.1, 1.4, 2.2, 2.1, 1.4]); // the Archer 1.4 since 01/12
+    expect([u('creature').attack!.cooldown, u('archer').attack!.cooldown, u('druide').attack!.cooldown, u('assassin').attack!.cooldown, u('chimere').attack!.cooldown]).toEqual([1.3, 1.9, 2.8, 2.7, 1.8]); // Adrien 20/12
     expect([u('archer').buildTime, u('archer').requires]).toEqual([30, { miniportail: 1 }]);
-    expect([u('discobole').attack!.cooldown, u('discobole').attack!.range, u('discobole').attack!.air]).toEqual([2.5, 7, false]);
-    expect([u('dragon').speed, u('dragon').attack!.cooldown, u('dragon').attack!.range, u('dragon').ability]).toEqual([1.8, 2.2, 10, undefined]); // 01/12
-    expect([u('behemoth').sight, u('behemoth').attack!.range, u('behemoth').speed, u('behemoth').attack!.cooldown]).toEqual([11, 6, 1.9, 2]);
+    expect([u('discobole').attack!.cooldown, u('discobole').attack!.range, u('discobole').attack!.air]).toEqual([2.7, 7, false]); // 2.7: Adrien 20/12
+    expect([u('dragon').speed, u('dragon').attack!.cooldown, u('dragon').attack!.range, u('dragon').ability]).toEqual([1.7, 4.4, 10, undefined]); // Adrien 20/12
+    expect([u('behemoth').sight, u('behemoth').attack!.range, u('behemoth').speed, u('behemoth').attack!.cooldown]).toEqual([11, 6, 1.9, 2.7]); // 2.7: Adrien 20/12
     expect(u('voyageur').mana![0]).toBe(250);
     expect((DEFS.miniportail as UnitDef).cost).toEqual({ minerals: 250, energy: 0 });
     expect((DEFS.renvoi as UnitDef).requires).toEqual({ pyramide: 1, totem: 1 }); // 05/12
@@ -204,20 +204,6 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect(hp - foe.hp).toBe(110 - blocked(110, (DEFS.legionnaire as UnitDef).armor));
   });
 
-  it('a Drone protecteur takes 2 off every blow to its allies round it, itself too', () => {
-    const w = isd();
-    expect((DEFS.nanoassembleur as BuildingDef).trains).toContain('droneprotecteur');
-    const g = w.spawn('droneprotecteur', 0, 40 * FP, 40 * FP);
-    const ally = w.spawn('archer', 0, 42 * FP, 40 * FP);
-    const far = w.spawn('archer', 0, 50 * FP, 40 * FP);
-    for (const u of [g, ally, far]) u.shield = 0;
-    const [a0, f0] = [ally.hp, far.hp];
-    w.hurt(ally, 10);
-    w.hurt(far, 10);
-    expect(a0 - ally.hp).toBe(8);
-    expect(f0 - far.hp).toBe(10);
-  });
-
   it('Disque tournoyant: built in, no research (équilibreur 28/11), 30 % of the blow round the target (05/12)', () => {
     const w = isd();
     const disc = w.spawn('discobole', 0, 40 * FP, 40 * FP);
@@ -240,47 +226,9 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect(200 * FP - foe.mana).toBe((hp - foe.hp) * FP);
   });
 
-  it('Couloir temporel: Espion to Espion, a right click through, closed after 5 crossings', () => {
-    const w = isd();
-    w.players[0].upgrades.couloir = 1;
-    const a = Object.assign(w.spawn('espion', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
-    const b = w.spawn('espion', 0, 80 * FP, 80 * FP);
-    w.castAt(a, 'couloir', b.x, b.y, b.id);
-    expect(w.tunnelOf(a)).toBeDefined();
-    const u = w.spawn('creature', 0, 31 * FP, 30 * FP);
-    for (let k = 0; k < 5; k++) {
-      const [from] = k % 2 ? [b] : [a];
-      w.step([{ player: 0, kind: 'smart', ids: [u.id], x: from.x, y: from.y, target: from.id }]);
-      run(w, 3);
-      expect(dist(u.x, u.y, (k % 2 ? a : b).x, (k % 2 ? a : b).y)).toBeLessThan(3 * FP);
-    }
-    run(w, 0.1);
-    expect(w.tunnelOf(a)).toBeUndefined();
-  });
 
   // Codex, 2026-11-26 (final review): the way out was always south of the far Espion, so a flyer came out past the
   // map's edge when it hovered there (place() keeps walkers on open tiles only).
-  it('Couloir temporel: out beyond the far Espion along the way in, never off the map, the same turned round', () => {
-    const outs: number[][] = [];
-    for (const turned of [false, true]) {
-      const w = isd();
-      const S = w.map.width * FP;
-      const at = (x: number, y: number): [number, number] => (turned ? [S - x, S - y] : [x, y]);
-      w.players[0].upgrades.couloir = 1;
-      const a = Object.assign(w.spawn('espion', 0, ...at(11 * FP + FP / 2, S - 20 * FP)), { mana: 1 << 30 });
-      const b = w.spawn('espion', 0, ...at(11 * FP + FP / 2, S - FP / 2));
-      w.castAt(a, 'couloir', b.x, b.y, b.id);
-      const u = w.spawn('dragon', 0, ...at(12 * FP, S - 20 * FP));
-      w.step([{ player: 0, kind: 'smart', ids: [u.id], x: a.x, y: a.y, target: a.id }]);
-      run(w, 2);
-      expect(w.tunnelOf(a)!.crossed).toBe(1);
-      expect(u.x >= 0 && u.y >= 0 && u.x < S && u.y < S, `turned ${turned}: ${u.x},${u.y}`).toBe(true);
-      expect(dist(u.x, u.y, b.x, b.y)).toBeLessThan(2 * FP);
-      outs.push(at(u.x, u.y));
-    }
-    // A unit apart at most: a flyer's goal is held within [0, size - 1] (plan), not [1, size - 1], at the map's edge.
-    for (const k of [0, 1]) expect(Math.abs(outs[1][k] - outs[0][k])).toBeLessThanOrEqual(1);
-  });
 
   // The Portail's research is its Laboratoire's own, the Psycho-assembleur's its Totem's (point 321): a unit and a
   // research at once, each in its own building.
@@ -293,9 +241,9 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     psy.exts.push('totem');
     const totem = Object.assign(w.spawn('modtotem', 0, 42 * FP, 29 * FP), { host: psy.id });
     w.players[0].minerals = w.players[0].energy = 9999;
-    w.step([{ player: 0, kind: 'train', ids: [psy.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [totem.id], type: 'assembleuratk1' }]);
+    w.step([{ player: 0, kind: 'train', ids: [psy.id], type: 'discobole' }, { player: 0, kind: 'train', ids: [totem.id], type: 'assembleuratk1' }]);
     w.step([]);
-    expect([psy.queue, totem.queue]).toEqual([['droneprotecteur'], ['assembleuratk1']]);
+    expect([psy.queue, totem.queue]).toEqual([['discobole'], ['assembleuratk1']]);
     expect(psy.trainLeft).toBeGreaterThan(0);
     expect(totem.trainLeft).toBeGreaterThan(0);
   });
@@ -313,7 +261,7 @@ describe('équilibreur 24/11, defences aimed by hand', () => {
     friend.shield = 0;
     const hp = friend.hp;
     foe.held = 1 << 20;
-    run(w, 1.2);
+    run(w, 1.7); // its cadence 1.5 since Adrien 20/12
     expect(friend.hp).toBeLessThan(hp);
     w.step([{ player: 0, kind: 'stop', ids: [orbe.id] }]);
     expect(orbe.focus).toBe(0);
@@ -352,24 +300,6 @@ describe('revue Codex du 26/11', () => {
     expect(w.materialisable(0, 'portail', tx + 30, ty)).toBe(true); // canPlace refuses it there anyway
   });
 
-  it('2. the Couloir temporel lets no more than 8 of supply through, and never by a dead Espion', () => {
-    const { w } = isd();
-    w.players[0].upgrades.couloir = 1;
-    const a = Object.assign(w.spawn('espion', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
-    const b = w.spawn('espion', 0, 70 * FP, 70 * FP);
-    w.castAt(a, 'couloir', b.x, b.y, b.id);
-    const [one, two] = [w.spawn('behemoth', 0, 31 * FP, 30 * FP), w.spawn('behemoth', 0, 30 * FP, 31 * FP)];
-    w.step([{ player: 0, kind: 'smart', ids: [one.id], x: a.x, y: a.y, target: a.id }]);
-    run(w, 2);
-    expect(w.tunnelOf(a)!.supply).toBe(5);
-    w.step([{ player: 0, kind: 'smart', ids: [two.id], x: a.x, y: a.y, target: a.id }]);
-    run(w, 2);
-    expect(dist(one.x, one.y, b.x, b.y)).toBeLessThan(8 * FP);
-    expect(dist(two.x, two.y, a.x, a.y)).toBeLessThan(8 * FP); // refused: 5 + 5 > 8
-    expect(w.tunnelOf(a)!.crossed).toBe(1);
-    b.hp = 0;
-    expect(w.tunnelOf(a)).toBeUndefined();
-  });
 
   it('3. a site one tick from done, its zone gone between two checks, is lost', () => {
     const { w, ob } = isd();
@@ -513,18 +443,6 @@ describe('équilibreur, réponses du 26/11', () => {
     expect(w.powered(0, orbe.x, orbe.y)).toBe(true);
   });
 
-  it('a robot pays a third more, in the zone too; an Obélisque in the zone its price', () => {
-    const w = createMatch(['isdaris', 'humains']);
-    const p = w.players[0];
-    p.minerals = 5000;
-    const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
-    const robot = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'moissonneur')!;
-    let spot: [number, number] | undefined;
-    for (let r = 5; r < 14 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) for (const dy of [-r, r]) if (!spot && w.canPlace('obelisque', ob.tx + dx, ob.ty + dy, 0) && w.materialisable(0, 'obelisque', ob.tx + dx, ob.ty + dy)) spot = [ob.tx + dx, ob.ty + dy];
-    w.step([{ player: 0, kind: 'build', ids: [robot.id], type: 'obelisque', tx: spot![0], ty: spot![1] }]);
-    for (let i = 0; i < ticks(40) && p.minerals === 5000; i++) w.step([]);
-    expect(5000 - p.minerals).toBe(w.beaconCost(DEFS.obelisque as BuildingDef).minerals);
-  });
 
   it('a building raising an extension trains and researches nothing else meanwhile', () => {
     const w = createMatch(['isdaris', 'humains']);

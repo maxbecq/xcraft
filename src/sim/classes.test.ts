@@ -8,7 +8,7 @@ const at = (tx: number, ty: number) => [tx * FP + FP / 2, ty * FP + FP / 2] as c
 
 /** The six target classes of the 2010 sheets: each attack has a value against each. */
 describe('damage classes (fiches 2010)', () => {
-  it('a Légionnaire deals 20 to light biological targets, 15 to armoured ones and machines, 5 to buildings (équilibreur 01/12)', () => {
+  it('a Légionnaire deals 20 to light biological targets and machines, 15 to armoured ones, 10 to buildings (Adrien 20/12)', () => {
     const w = new World(createMap());
     const leg = w.spawn('legionnaire', 0, ...at(40, 60));
     const a = w.weapon(leg)!;
@@ -22,8 +22,8 @@ describe('damage classes (fiches 2010)', () => {
     expect([DEFS.serf, DEFS.phalangiste, DEFS.bourdon, DEFS.caserne].map((d) => (d as UnitDef).cls)).toEqual(['BL', 'BA', 'M', 'S']);
     expect(loss('serf')).toBe(20);
     expect(loss('phalangiste')).toBe(15);
-    expect(loss('bourdon')).toBe(15);
-    expect(loss('caserne')).toBe(5);
+    expect(loss('bourdon')).toBe(20);
+    expect(loss('caserne')).toBe(10);
   });
 
   it("a Z weapon's five values follow its level, scaled as the socles' were", () => {
@@ -31,7 +31,7 @@ describe('damage classes (fiches 2010)', () => {
     const quad = w.spawn('quadripode', 0, ...at(40, 60));
     quad.kit = 'roquettes';
     const a = w.weapon(quad)!;
-    // Lance-roquettes N1 (équilibreur 01/12).
-    expect(a.vs).toEqual([14, 14, 35, 28, 42]);
+    // Lance-roquettes N1 (Adrien 20/12).
+    expect(a.vs).toEqual([15, 45, 15, 45, 30, 30]);
   });
 });

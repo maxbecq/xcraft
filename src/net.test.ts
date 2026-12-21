@@ -180,36 +180,6 @@ describe('lockstep between two browsers', () => {
       }
   });
 
-  it('opens a Couloir to the Espion named only, on both sides (Codex 29/11)', () => {
-    const ticks = 80;
-    const spies = (w: World, p: number) => [...w.entities.values()].filter((e) => e.owner === p && e.type === 'espion').sort((a, b) => a.id - b.id);
-    const setup = (w: World) => {
-      for (const p of [0, 1]) {
-        w.players[p].upgrades.couloir = 1;
-        const hq = [...w.entities.values()].find((e) => e.owner === p && e.def.kind === 'building')!;
-        for (const k of [0, 1, 2]) w.spawn('espion', p, hq.x + k * 4 * FP, hq.y + 6 * FP).mana = 500 * FP;
-      }
-    };
-    const orders = (w: World, p: number): Command[] => {
-      const [a1, , c1] = spies(w, p);
-      const foe = spies(w, 1 - p)[0];
-      if (w.tick === 10) return [{ player: p, kind: 'ability', ids: [a1.id], name: 'couloir', target: foe.id }];
-      if (w.tick === 11) return [{ player: p, kind: 'ability', ids: [a1.id], name: 'couloir', target: a1.id }];
-      if (w.tick === 30) return [{ player: p, kind: 'ability', ids: [a1.id], name: 'couloir', target: c1.id }];
-      return [];
-    };
-    const factions: Faction[] = ['isdaris', 'isdaris'];
-    const [a, b] = play(ticks, { latency: () => 80, lost: () => false }, orders, factions, setup);
-    expect(a.log).toEqual(b.log);
-    expect(fingerprint(a.world)).toBe(fingerprint(b.world));
-    expect(fingerprint(replay(a.log, ticks, factions, setup))).toBe(fingerprint(a.world));
-    for (const side of [a, b])
-      for (const p of [0, 1]) {
-        const [a1, b1, c1] = spies(side.world, p);
-        expect(side.world.tunnelOf(a1)).toMatchObject({ a: a1.id, b: c1.id });
-        expect(side.world.tunnelOf(b1)).toBeUndefined();
-      }
-  });
 
   it('keeps both games identical when orders are queued with Shift and taken out one by one, past the queue limit', () => {
     const ticks = 400;

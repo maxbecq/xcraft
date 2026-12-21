@@ -84,7 +84,7 @@ describe('Scarabée amélioré (fiche 2010)', () => {
     const before = s.speed;
     w.players[0].upgrades.scarabeassaut = 1;
     expect(w.baseSpeed(s)).toBeGreaterThan(before);
-    expect(w.weapon(s)!.vs).toEqual([15, 11, 11, 8, 4]);
+    expect(w.weapon(s)!.vs).toEqual([14, 11, 14, 11, 7, 7]); // Adrien 20/12
     // One born after the research has it too.
     const late = w.spawn('scarabee', 0, ...at(44, 60));
     expect(late.speed).toBe(w.baseSpeed(late));

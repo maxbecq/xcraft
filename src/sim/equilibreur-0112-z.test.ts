@@ -18,21 +18,21 @@ describe('the balancer 01/12, Z', () => {
   it('each socle level adds 10 % of the level-1 value, truncated, at least 1', () => {
     expect([66, 15, 38, 45, 4].map((v) => socleLevel(v, 2) - v)).toEqual([6, 1, 3, 4, 1]);
     expect(socleLevel(15, 4)).toBe(18);
-    expect(weaponAt('roquettes', 1)!.vs).toEqual([14, 14, 35, 28, 42]);
-    expect(weaponAt('roquettes', 2)!.vs).toEqual([15, 15, 38, 30, 46]);
-    expect(weaponAt('roquettes', 4)!.vs).toEqual([17, 17, 44, 34, 54]);
+    expect(weaponAt('roquettes', 1)!.vs).toEqual([15, 45, 15, 45, 30, 30]);
+    expect(weaponAt('roquettes', 2)!.vs).toEqual([16, 49, 16, 49, 33, 33]);
+    expect(weaponAt('roquettes', 4)!.vs).toEqual([18, 57, 18, 57, 39, 39]);
     // Level 5 adds the same step again (équilibreur 06/12); past it, level 5.
-    expect(weaponAt('roquettes', 5)!.vs).toEqual([18, 18, 47, 36, 58]);
+    expect(weaponAt('roquettes', 5)!.vs).toEqual([19, 61, 19, 61, 42, 42]);
     expect(weaponAt('roquettes', 9)!.vs).toEqual(weaponAt('roquettes', 5)!.vs);
-    expect(weaponAt('laserlourd', 5)!.vs).toEqual([73, 73, 98, 98, 98]);
+    expect(weaponAt('laserlourd', 5)!.vs).toEqual([86, 86, 86, 86, 86, 86]);
     expect(weaponAt('laserlourd', 6)!.vs).toEqual(weaponAt('laserlourd', 5)!.vs);
-    // The new level-1 values.
-    expect(weaponAt('dechiqueteur', 1)!.vs![4]).toBe(12);
-    expect(weaponAt('flammes', 1)!.vs).toEqual([18, 18, 24, 24, 24]);
-    expect(weaponAt('jetsonique', 1)!.vs).toEqual([45, 45, 60, 60, 60]);
-    expect(weaponAt('laserlourd', 1)!.vs).toEqual([53, 53, 70, 70, 70]);
-    expect(weaponAt('arc', 1)!.vs).toEqual([12, 12, 16, 16, 16]);
-    expect(weaponAt('canonx04', 1)!.vs).toEqual([19, 38, 38, 75, 150]);
+    // The level-1 values (Adrien 20/12).
+    expect(weaponAt('dechiqueteur', 1)!.vs).toEqual([48, 48, 36, 36, 24, 36]);
+    expect(weaponAt('flammes', 1)!.vs).toEqual([21, 21, 21, 21, 21, 21]);
+    expect(weaponAt('jetsonique', 1)!.vs).toEqual([53, 53, 53, 53, 53, 53]);
+    expect(weaponAt('laserlourd', 1)!.vs).toEqual([62, 62, 62, 62, 62, 62]);
+    expect(weaponAt('arc', 1)!.vs).toEqual([14, 14, 14, 14, 14, 14]);
+    expect(weaponAt('canonx04', 1)!.vs).toEqual([19, 19, 19, 38, 75, 38]);
   });
 
   it('no Déchiqueteur offered on a flying socle (answer 2: D)', () => {
@@ -89,16 +89,18 @@ describe('the balancer 01/12, Z', () => {
     expect(w.spawn('zespion', 0, 34 * FP, 30 * FP).maxHp).toBe(spy.maxHp + 60);
   });
 
-  it('the Centre d\'optimisation: its Optimisation perfectionnée by default, no research, any range', () => {
+  it('the Centre d\'optimisation: the Optimisation perfectionnée a research again, no passive, any range (Adrien 20/12)', () => {
     const d = DEFS.optimisation as BuildingDef;
-    expect(d.researches ?? []).toHaveLength(0);
-    expect(d.passives).toContain('optimisationp');
-    expect(DEFS.optimisationp).toBeUndefined();
+    expect(d.researches).toEqual(['optimisationp', 'deploiement']);
+    expect(d.passives ?? []).toHaveLength(0);
+    expect((DEFS.centrerecherche as BuildingDef).researches).not.toContain('deploiement');
+    expect(DEFS.optimisationp).toMatchObject({ kind: 'upgrade', cost: { minerals: 300, energy: 300 }, buildTime: 60 });
     const w = zMatch();
     w.players[0].upgrades.rquadripode = 2;
+    w.spawn('optimisation', 0, 100 * FP, 100 * FP); // standing, not researched: no faster
     const slow = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
     w.step([{ player: 0, kind: 'evolve', ids: [slow.id] }]);
-    w.spawn('optimisation', 0, 100 * FP, 100 * FP);
+    w.players[0].upgrades.optimisationp = 1;
     const fast = w.spawn('quadripode', 0, 22 * FP, 20 * FP);
     w.step([{ player: 0, kind: 'evolve', ids: [fast.id] }]);
     expect(slow.evolving).toBe(ticks(8) - 2); // counted down in both steps
@@ -122,7 +124,7 @@ describe('the balancer 01/12, Z', () => {
 
   it('a socle with a Canon X-04 sees as far as it shoots', () => {
     const w = zMatch();
-    // T2, level 5: 7 + 40 % = 9.8 (équilibreur 05/12), past its sight of 9.
+    // T2, level 5: 7 + 4 (Adrien 20/12: +1 a level), past its sight of 9.
     const o = Object.assign(w.spawn('octopode', 0, 64 * FP, 64 * FP), { tier: 2 });
     const range = weaponAt('canonx04', 5)!.range;
     expect(range).toBeGreaterThan((DEFS.octopode as UnitDef).sight);
@@ -166,7 +168,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
     w.strike(shooter, target);
 
     // Air and ground both qualify. Secondary damage uses the victim's own damage class, rounded down.
-    expect(crossed.map((u, i) => hp[i] - u.hp)).toEqual([53, 35, 26, 26, 26, 0, 0, 0]);
+    expect(crossed.map((u, i) => hp[i] - u.hp)).toEqual([62, 31, 31, 31, 31, 0, 0, 0]);
     expect(w.shots.at(-1)).toMatchObject({
       id: shooter.id, beamSweep: 5 * FP,
       beamImpacts: [ally, enemy, straddles, endpoint].map(({ x, y }, i) => ({ x, y, air: i === 0 })),
@@ -210,7 +212,7 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
       w.strike(shooter, target);
 
       const damage = [target, ally, enemy, blocked].map((e) => e.maxHp + e.maxShield - e.hp - e.shield);
-      expect(damage).toEqual([67, 34, 34, 0]);
+      expect(damage).toEqual([59, 30, 30, 0]);
       expect(w.shots.at(-1)?.beamImpacts).toEqual(
         [ally, enemy].map(({ x, y, id }) => ({ x, y, id, air: false })),
       );
@@ -257,8 +259,8 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
 
     w.strike(shooter, target);
 
-    expect(flyer.maxHp - flyer.hp).toBe(35);
-    expect(walker.maxHp - walker.hp).toBe(26);
+    expect(flyer.maxHp - flyer.hp).toBe(31);
+    expect(walker.maxHp - walker.hp).toBe(31);
     expect(w.shots.at(-1)?.beamImpacts).toEqual([
       { x: flyer.x, y: flyer.y, air: true, id: flyer.id },
       { x: walker.x, y: walker.y, air: false, id: walker.id },
@@ -298,15 +300,15 @@ describe('Attaque en faisceau du Laser lourd, point 324', () => {
 
     w.operate(tower);
 
-    expect(targetHp - target.hp).toBe(54); // 77 damage against structures, less the Conseil's armour.
-    expect(atRange.maxHp - atRange.hp).toBe(29); // Its body's inner edge touches the 5.75-tile arc exactly.
+    expect(targetHp - target.hp).toBe(48); // 68 damage against structures, less the Conseil's armour.
+    expect(atRange.maxHp - atRange.hp).toBe(34); // Its body's inner edge touches the 5.75-tile arc exactly.
     expect(atTargetRadius.hp).toBe(atTargetRadius.maxHp);
-    expect(buildingHp - building.hp).toBe(37); // Half of 77, less the Tour's armour.
+    expect(buildingHp - building.hp).toBe(33); // Half of 68, less the Tour's armour.
     expect(resource.lastHit).toBe(resourceHit);
     expect(w.shots.at(-1)).toMatchObject({ id: tower.id, beamSweep: 5.75 * FP });
 
     tower.cooldown = 0;
     w.operate(tower);
-    expect(targetHp - target.hp).toBe(108);
+    expect(targetHp - target.hp).toBe(96);
   });
 });

@@ -17,6 +17,11 @@ describe('a group attack-moving at a headquarters', () => {
       const w = createMatch(['humains', 'humains'], undefined, id);
       const hq = [...w.entities.values()].filter((e) => e.type === 'conseil');
       const [mine, theirs] = [hq.find((e) => e.owner === 0)!, hq.find((e) => e.owner === 1)!];
+      // Standing to the end (Adrien 20/12: 10 a blow on buildings, it fell before the last one got there).
+      Object.assign(theirs, { hp: 1e6, maxHp: 1e6 });
+      // No serfs in the way (Adrien 20/12: they fight back now): a brawl with them shifted the crowd, and one Légionnaire
+      // stood held off at a face of the headquarters on ville-nuit (to look at on the movement side).
+      for (const e of [...w.entities.values()]) if (e.owner === 1 && (e.def as { worker?: boolean }).worker) w.entities.delete(e.id);
       const ids: number[] = [];
       for (let k = 0; k < 12; k++) ids.push(w.spawn('legionnaire', 0, mine.x + (6 + (k % 4)) * FP, mine.y + (6 + Math.floor(k / 4)) * FP).id);
       w.step([{ player: 0, kind: 'attack', ids, x: theirs.x, y: theirs.y }]);

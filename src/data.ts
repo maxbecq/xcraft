@@ -21,8 +21,9 @@ const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsoni
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
 
-/** The five target classes: light and armoured biological, mechanical, massive mechanical, structure (no heroic one since the équilibreur's 01/12). */
-export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S'] as const;
+/** The target classes: light and armoured biological (I, IL), mechanical, massive mechanical, structure (no heroic one
+ * since the équilibreur's 01/12), and the gods' Divinité (D, Adrien 20/12; till each side's values come, worth what S is). */
+export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S', 'D'] as const;
 export type DamageClass = (typeof CLASSES)[number];
 
 export interface Attack {
@@ -51,12 +52,18 @@ export interface Attack {
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
    * between the shooter and its target and behind it. */
   flame?: boolean;
-  /** Z Arc électrique: strikes up to this many enemies at once, in front of the shooter. */
+  /** Z Arc électrique: this many targets in all, the bolt leaping from each to the enemy nearest it (Adrien 20/12). */
   targets?: number;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
   selfHit?: boolean;
+  /** Z Canon X-04 (Adrien 20/12): fires at nothing nearer than this, edge to edge. */
+  minRange?: number;
   /** Strikes only targets of these classes (the Golem: structures and heavy machines, équilibreur 2026-11-22). */
   only?: DamageClass[];
+  /** Strikes nothing nearer than this (tiles, gap between bodies): the Golem's blocks (Adrien 20/12). */
+  min?: number;
+  /** A second attack, always there beside this one, for what this one does not strike (the Golem's fists, Adrien 20/12). */
+  second?: Attack;
   /** Never strikes, nor shown: an unarmed unit's reach, so it keeps up with an attack-move (équilibreur 05/12: 0 at 6). */
   escort?: boolean;
   /** A melee blow whatever its reach (the melee gods strike at 2.5, équilibreur 05/12); without it, a reach under 1. */
@@ -68,7 +75,7 @@ export const isMelee = (a: Attack): boolean => a.melee ?? a.range < 1;
 
 /** Can this attack reach that target, flying or not? */
 export function reaches(a: Attack, flying: boolean): boolean {
-  return flying ? (a.air ?? !isMelee(a)) : a.ground !== false;
+  return (flying ? (a.air ?? !isMelee(a)) : a.ground !== false) || (!!a.second && reaches(a.second, flying));
 }
 
 /** A weapon that fights: not the unseen 0 at 6 an unarmed unit keeps up with an attack-move by (équilibreur 05/12). */
@@ -170,6 +177,10 @@ interface GodLevels {
   damage?: number[];
   /** Its attack's reach by level (équilibreur 05/12: Apollon, Isis, Hadès +1, Frigg +0.5 a level). */
   range?: number[];
+  /** Adrien 20/12: its blow by class, its time between blows and its splash, each level's own. */
+  vs?: number[][];
+  cooldown?: number[];
+  splash?: number[];
   /** Hp healed each second, a pulse a second (Isis: balance designer 2026-11-22). */
   heal?: number[];
   cost: Cost[];
@@ -321,6 +332,10 @@ export interface AbilityDef {
   supply?: number;
   /** Most units it moves at once. */
   max?: number;
+  /** Tir d'obus (Adrien 20/12): the nearest point it may aim at (tiles), the second wave's delay (s), the shell's speed (tiles/s). */
+  min?: number;
+  delay?: number;
+  speed?: number;
   /** Percent of its damage it does to buildings (Pluie de feu: balance designer 2026-11-22). */
   building?: number;
   /** Dieux: an ultimate spell, cast free once the Temple primordial has charged it for this mythology. */
@@ -331,7 +346,7 @@ export interface AbilityDef {
 
 /** Dieux: the three mythologies, each three gods (notice 1.2-1); all three standing charge its ultimate spell. */
 /** The Artefacterie's improvements, given from it to a god anywhere (2 at most per god, never the same twice: équilibreur 05/12). */
-export const ARTEFACTS = ['artforce', 'artresistance', 'artagilite', 'artvitesse'];
+export const ARTEFACTS = ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance'];
 
 export type Mythology = 'scandinave' | 'grec' | 'egyptien';
 export const MYTHS: Record<Mythology, { gods: string[]; spell: string; name: string }> = {
@@ -416,9 +431,6 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // The Humains' three (the balancer, 2026-11-22), on the building each comes from.
   presenceechevins: { name: 'Présence des Échevins', effect: `Effet permanent : vos troupes à ${BALANCE.rules.upgrades.conseilAura.radius} cases du Conseil gagnent +${BALANCE.rules.upgrades.conseilAura.damage} d'attaque.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  // Équilibreur 01/12: the Optimisation perfectionnée, no longer a research: the Centre d'optimisation's own, from the
-  // moment it stands, on every socle wherever it is.
-  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : tant qu'un Centre d'optimisation tient, vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, où qu'ils soient.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   attaqueenfaisceau: { name: 'Attaque en faisceau', effect: `La cible reçoit 100 % des dégâts du tir. Deux faisceaux balaient ensuite chacun ${LASER_SWEEP_DEGREES}° de part et d’autre de la cible, à sa distance du tireur, dans la limite de la portée de l’arme. Chaque autre unité au sol ou en vol et chaque autre bâtiment traversés reçoivent 50 % des dégâts une seule fois, alliés comme ennemis.`, hotkey: '', cooldown: 0, duration: 0 },
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -426,13 +438,19 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Balance designer 2026-11-22: the Soin heals by itself, switched off and on again from this button.
   // Équilibreur 05/12: the Corbeau's detection shown, as the Tour's; the Walkyrie's two passives.
   detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  mortauxfaibles: { name: 'Mort aux faibles', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   pourfendeuse: { name: 'Pourfendeuse', effect: 'Effet permanent : ignore l\'armure de l\'unité frappée, dieux compris (pas celle des bâtiments).', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   autosoin: { name: 'Soin automatique', effect: 'Active ou coupe le soin automatique des alliés blessés (pas des machines).', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
-  artforce: { name: 'Force', effect: `Sur un dieu, où qu'il soit : il frappe ${BALANCE.rules.upgrades.artefacts.force} % plus fort. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'G', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artforce.cost } as AbilityDef,
-  artresistance: { name: 'Résistance', effect: `Sur un dieu, où qu'il soit : +${BALANCE.rules.upgrades.artefacts.resistance} d'armure. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'J', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artresistance.cost } as AbilityDef,
-  artagilite: { name: 'Agilité', effect: `Sur un dieu, où qu'il soit : ${BALANCE.rules.upgrades.artefacts.agilite} % de temps en moins entre deux coups. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
-  artvitesse: { name: 'Vitesse', effect: `Sur un dieu, où qu'il soit : il se déplace ${BALANCE.rules.upgrades.artefacts.vitesse} % plus vite. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
+  artforce: { name: 'Force', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : il frappe ${BALANCE.rules.upgrades.artefacts.force} % plus fort. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'G', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artforce.cost } as AbilityDef,
+  artresistance: { name: 'Résistance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.resistance} d'armure. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'J', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artresistance.cost } as AbilityDef,
+  artagilite: { name: 'Agilité', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : ${BALANCE.rules.upgrades.artefacts.agilite} % de temps en moins entre deux coups. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
+  artvitesse: { name: 'Vitesse', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : il se déplace ${BALANCE.rules.upgrades.artefacts.vitesse} % plus vite. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
+  // Adrien 20/12: four more, as dear.
+  artintelligence: { name: 'Intelligence', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.intelligence} d'énergie par seconde. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'I', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artintelligence.cost } as AbilityDef,
+  artendurance: { name: 'Endurance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.endurance} % de points de vie. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'E', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artendurance.cost } as AbilityDef,
+  artperception: { name: 'Perception', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.perception} de vision, et il détecte. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'P', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artperception.cost } as AbilityDef,
+  artpuissance: { name: 'Puissance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : ses coups frappent en zone, de rayon ${BALANCE.rules.upgrades.artefacts.puissance} (ou +${BALANCE.rules.upgrades.artefacts.puissance} à sa zone). Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'U', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artpuissance.cost } as AbilityDef,
   /** Z Centre K (Z.doc): takes control of an enemy machine for 50 s, until it dies or the Centre K falls. */
   // Équilibreur 05/12, Lunettes alchimistiques: the Dirigeable's detection (équilibreur 12/12), shown on their card.
   lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.rules.upgrades.lunettes} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -443,7 +461,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
    * Isdaris unit but the Robots moissonneurs and the Créatures. `duration` is the channel. Équilibreur 05/12: aimed at a
    * zone (its radius, for the cursor), 100 s of rest, 25 s less a level of Cercle d'énergie.
    */
-  rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par niveau de Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, ...BALANCE.abilities.rappel },
+  rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par niveau de Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, research: 'orbecommandement', ...BALANCE.abilities.rappel }, // its Orbe de commandement first (Adrien 20/12)
   /** Portail (équilibreur 05/12): once per Portail, bound to another; the Isdaris units go through from one to the other. */
   lierportail: { name: 'Lier à un autre portail', effect: "Visez un autre de vos Portails : les unités isdaris qui se rendent sur l'un passent aussitôt par l'autre, et prennent ce raccourci d'elles-mêmes. Une seule fois par Portail.", hotkey: 'K', target: 'point', ...BALANCE.abilities.lierportail } as AbilityDef,
   /** Belluaire (notice): a sweeping blow that hits every enemy on the ground around it. */
@@ -492,7 +510,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Passives shown as an icon (équilibreur 24/11).
   singularite: { name: 'Attaque de singularité', effect: 'Effet permanent : chaque attaque du Druide retire autant d\'énergie que de points de vie à sa cible.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   disquetournoyant: { name: 'Disque tournoyant', effect: `Effet permanent : chaque attaque inflige ${BALANCE.abilities.disquetournoyant.damage} % de ses dégâts à tout ce qui se trouve à ${BALANCE.abilities.disquetournoyant.radius} cases autour de la cible, unités et bâtiments, alliés compris.`, hotkey: '', ...BALANCE.abilities.disquetournoyant } as AbilityDef,
-  protection: { name: 'Bouclier protecteur', effect: `Effet permanent : les unités alliées à ${BALANCE.abilities.protection.radius} cases du drone (lui compris) subissent ${BALANCE.abilities.protection.damage} dégâts de moins par coup.`, hotkey: '', ...BALANCE.abilities.protection } as AbilityDef,
+  // The Transporteur's (Adrien 20/12).
+  boosttransport: { name: 'Boost', effect: `Vitesse ${BALANCE.abilities.boosttransport.speed} pendant ${BALANCE.abilities.boosttransport.duration} s ; il passe par-dessus les unités, alliées ou ennemies, mais ni les bâtiments, ni les divinités, ni le relief.`, hotkey: 'B', ...BALANCE.abilities.boosttransport },
+  zoneprotection: { name: 'Zone de protection', effect: `Pendant ${BALANCE.abilities.zoneprotection.duration} s, un dôme de ${BALANCE.abilities.zoneprotection.radius} cases autour du Transporteur : lui et les unités et bâtiments alliés dedans subissent ${BALANCE.abilities.zoneprotection.damage} dégâts de moins par coup.`, hotkey: 'Z', ...BALANCE.abilities.zoneprotection },
+  posedrone: { name: 'Drone de protection', effect: `Pose au point visé un Drone de protection immobile, qui disparaît après ${BALANCE.abilities.posedrone.duration} s.`, hotkey: 'O', target: 'point', ...BALANCE.abilities.posedrone },
   dansesoldat: { name: 'Danse du soldat', effect: `Effet permanent : l'Assassin ne subit que ${BALANCE.rules.upgrades.danseDuSoldat} % des dégâts.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   voiledeflecteur: { name: 'Voile', effect: `Effet permanent : rend invisibles les unités alliées, au sol comme en vol, à ${BALANCE.units.deflecteur.cloakAura} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurorbe: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.orbe.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -504,9 +525,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Porte-disques, Chimère, Dragon (notice): a short-range teleport. */
   teleport: { name: 'Téléportation', effect: 'Une courte téléportation au point visé.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleport },
   /** Baliste plasma and Chasseur Discobole (équilibreur 01/12): once researched, a lasting zone round them, seen by all. */
+  tirobus: { name: 'Tir d\u2019obus énergétique', effect: `La Baliste s'immobilise ${BALANCE.abilities.tirobus.duration} s puis tire un obus : deux vagues de ${BALANCE.abilities.tirobus.damage} dégâts à ${BALANCE.abilities.tirobus.delay} s d'écart sur tout ce qui est dans la zone, alliés compris ; les machines (M, MM) survivantes sont immobilisées ${BALANCE.abilities.tirobus.duration} s. Portée ${BALANCE.abilities.tirobus.range}, au moins ${BALANCE.abilities.tirobus.min}.`, hotkey: 'O', target: 'point', research: 'obusenergetique', ...BALANCE.abilities.tirobus },
   feucirculaire: { name: 'Feu circulaire', effect: `Effet permanent : les unités ennemies à ${BALANCE.abilities.feucirculaire.radius} cases subissent ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde.`, hotkey: '', research: 'feucirculaire', ...BALANCE.abilities.feucirculaire },
-  /** Espion (notice): with another Espion, a time corridor: the units round this one appear by the other. */
-  couloir: { name: 'Couloir temporel', effect: 'Relie cet Observateur à un autre des vôtres pendant 30 s : un clic droit sur lui fait passer l\'unité près de l\'Observateur visé, que d\'autres couloirs peuvent aussi rejoindre ; le couloir se ferme après 5 passages ou 8 de ravitaillement. Au-dessus d\'un terrain impraticable, l\'Observateur visé ne reçoit les unités qu\'à 3 cases au plus d\'un terrain praticable.', hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
+  /** Observateur (Adrien 20/12): a Porte temporelle where it aims; the gates of a side share one hold. */
+  couloir: { name: 'Porte temporelle', effect: `Ouvre une Porte temporelle au point visé, sur un terrain praticable (${BALANCE.units.portetemporelle.cost.minerals} minerais et ${BALANCE.units.portetemporelle.cost.energy} gaz de plus) : l'Observateur ne bouge plus et ne récupère plus d'énergie tant qu'elle tient. Toutes vos Portes partagent une soute de ${BALANCE.abilities.couloir.supply} de ravitaillement : une unité entrée par l'une sort par n'importe laquelle. Si toutes tombent, les unités dedans sont perdues.`, hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
   /** Voyageur (notice): a cloak of negative energy over itself and the allies round it. */
   manteau: { name: 'Manteau', effect: 'Un manteau d\'énergie négative sur le Voyageur et les alliés autour.', hotkey: 'M', research: 'manteau', ...BALANCE.abilities.manteau },
   /** Voyageur (notice): itself and the allies round it appear by the friendly building nearest the point. */
@@ -522,7 +544,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Trône (notice, Relais de canon orbital): a plasma beam from orbit on a point an Espion watches. */
   canonorbital: { name: 'Canon orbital', effect: 'Un rayon de plasma depuis l\'orbite, sur un point qu\'un Observateur surveille.', hotkey: 'C', research: 'relais', ...BALANCE.abilities.canonorbital },
   /** Trône (notice, Porte de déphasage): the Isdaris units round the point phase out for a while. */
-  portedephasage: { name: 'Porte de déphasage', effect: 'Les unités Isdaris autour du point se déphasent un moment.', hotkey: 'P', research: 'porte', ...BALANCE.abilities.portedephasage },
+  portedephasage: { name: 'Porte de déphasage', effect: `Les unités Isdaris autour du point se déphasent un moment, jusqu'à ${BALANCE.abilities.portedephasage.supply} de ravitaillement.`, hotkey: 'P', research: 'porte', ...BALANCE.abilities.portedephasage },
   /** Notice: the second, optional step of the Porte de déphasage: the group still phased is sent anywhere, out of phase. */
   transfertgroupe: { name: 'Transfert du groupe', effect: 'Téléporte où l\'on veut le groupe encore déphasé par la Porte ; il y arrive hors de sa forme déphasée.', hotkey: 'G', research: 'porte', target: 'point', cooldown: 0, duration: 0 },
   /** Char Pégase (notice): takes off (shooting only at flyers) or lands. */
@@ -546,6 +568,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Odin (notice, « Foudre puissante »): a bolt on the enemy nearest the point, which it stuns. */
   foudre: { name: 'Foudre puissante', effect: 'Un éclair sur l\'ennemi visé, qu\'il étourdit.', hotkey: 'F', target: 'point', ...BALANCE.abilities.foudre },
   /** Athéna (notice): she and the troops round her hit much harder for a while. */
+  retourvie: { name: 'Retour à la vie', effect: `Effet permanent : tué, Osiris revient à la vie sur place avec ${BALANCE.rules.upgrades.retourvie.hp.join(' / ')} PV, son énergie, son niveau et ses améliorations ; puis il lui faut ${BALANCE.rules.upgrades.retourvie.cooldown.join(' / ')} s, selon son niveau, avant de pouvoir revenir encore.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  levee: { name: 'Levée de bouclier', effect: 'Athéna et les troupes autour gagnent de l\'armure un moment : +1 / +2 / +3 à 8 / 9 / 10 cases, 40 / 50 / 60 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.levee },
   cridegueurre: { name: 'Cri de guerre', effect: 'Athéna et les troupes autour frappent plus fort un moment : +10 / +20 / +30 % à 3 / 3,5 / 4 cases, 20 / 25 / 30 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.cridegueurre },
   /** Isis (notice): raises allies fallen lately round her (`max` of them). */
   // Équilibreur 05/12: one fallen soldier (light or heavy infantry, never a god), by hand or on its own (right click).
@@ -555,17 +579,17 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Frigg (notice): she and the troops round her vanish from sight, long. */
   voile: { name: 'Voile de nuage', effect: 'Frigg et les troupes autour deviennent invisibles un long moment, même en s\'éloignant d\'elle.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
   /** Hadès (notice): a ray that splits to strike every enemy unit he sees. */
-  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon qui rebondit d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'self', ...BALANCE.abilities.rayonmort },
+  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon lancé sur l’ennemi visé, qui rebondit ensuite d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'point', ...BALANCE.abilities.rayonmort },
   /** Hadès (notice): travels under ground to the point. */
   voyage: { name: 'Voyage souterrain', effect: 'Hadès voyage sous terre jusqu\'au point visé.', hotkey: 'V', target: 'point', ...BALANCE.abilities.voyage },
   /** Hadès (notice): ghosts that cannot be hurt rise round him, for a while. */
   /** Osiris (notice): a swarm round him that hurts the enemies and gives him their life. */
-  nuee: { name: 'Nuée nauséabonde', effect: 'Une nuée blesse les ennemis autour d\'Osiris et lui rend leur vie.', hotkey: 'N', target: 'self', ...BALANCE.abilities.nuee },
+  nuee: { name: 'Nuée nauséabonde', effect: 'Une nuée blesse les ennemis autour d\'Osiris et lui rend leur vie. Si virulente qu\'elle s\'attaque également aux unités mécaniques (I, IL, M et MM).', hotkey: 'N', target: 'self', ...BALANCE.abilities.nuee },
   /** Yggdrasill (notice, Déracinement): uproots to walk, and takes root again at the point. */
   deraciner: { name: 'Déraciner', effect: 'S\'arrache du sol pour marcher ; on le replante ensuite au point voulu.', hotkey: 'E', target: 'self', research: 'deracinement', ...BALANCE.abilities.deraciner },
   /** Isdaris Orbe plasma (notice: « capable de se déplacer lentement » ; fiche: Redéploiement, 50 minerals, every 35 s). */
   /** Intelligence centrale (notice): the drones nearby shelter inside. */
-  refuge: { name: 'Refuge', effect: 'Les serfs proches s\'abritent dans le Conseil, six au plus.', hotkey: 'R', target: 'self', ...BALANCE.abilities.refuge },
+  refuge: { name: 'Refuge', effect: 'Les serfs proches s\'abritent dans le bâtiment : six au plus dans le Conseil, quatre dans la Caserne.', hotkey: 'R', target: 'self', ...BALANCE.abilities.refuge },
   redeploiement: { name: 'Redéploiement', effect: 'Vers un point de la zone de construction : l’Orbe reste immobile et ne tire plus 17 s, est téléportée, puis 17 s encore.', hotkey: 'R', target: 'point', ...BALANCE.abilities.redeploiement },
   ancrer: { name: 'Reposer', effect: 'Se repose au point visé, dans un champ d’énergie, et tire de nouveau peu après.', hotkey: 'R', target: 'point', ...BALANCE.abilities.ancrer },
   enraciner: { name: 'Enraciner', effect: 'Reprend racine au point visé.', hotkey: 'E', target: 'point', ...BALANCE.abilities.enraciner },
@@ -646,19 +670,19 @@ function gridModule(name: string, ext: string): object {
 const BASE: Record<string, object> = {
   serf: { kind: 'unit', name: 'Serf', radius: 0.375, worker: true, faction: 'humains', hotkey: 'S' },
   auxiliaire: { kind: 'unit', name: 'Auxiliaire', radius: 0.375, faction: 'humains', hotkey: 'A' },
-  legionnaire: { kind: 'unit', name: 'Légionnaire-scieur', radius: 0.375, faction: 'humains', hotkey: 'L' },
+  legionnaire: { kind: 'unit', name: 'Légionnaire', radius: 0.375, faction: 'humains', hotkey: 'L' },
   soigneur: { kind: 'unit', name: 'Soigneur', radius: 0.375, requires: { alchimisterie: 1 }, ability: 'peauderoc', abilities: ['autosoin'], faction: 'humains', hotkey: 'O' },
   // Mod: grenades alchimiques, 30 (20 against living targets: nearly all units), +10 here against buildings.
-  phalangiste: { kind: 'unit', name: 'Phalangiste', radius: 0.4, requires: { forge: 1 }, ability: 'napalm', faction: 'humains', hotkey: 'P' },
+  phalangiste: { kind: 'unit', name: 'Phalange', radius: 0.4, requires: { forge: 1 }, ability: 'napalm', faction: 'humains', hotkey: 'P' },
   conseil: { kind: 'building', name: 'Conseil des Échevins', size: 4, passives: ['presenceechevins'], trains: ['serf'], dropoff: true, morphs: ['grandconseil'], abilities: ['refuge'], faction: 'humains', hotkey: 'C' },
   // Notice: « Grand Conseil », the one planning office: while it stands, every unit is produced faster.
   grandconseil: { kind: 'building', name: 'Grand Conseil', size: 4, passives: ['presenceechevins', 'planificationindustrielle'], trains: ['serf'], dropoff: true, morphOnly: true, unique: true, abilities: ['refuge'], requires: { caserne: 1 }, requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'G' },
   grenier: { kind: 'building', name: 'Grenier', size: 2, morphs: ['silo'], faction: 'humains', hotkey: 'G' },
   // The balancer (2026-11-22): each Grenier may become a Grenier à silo, no research needed: +200 HP, +5 supply.
   silo: { kind: 'building', name: 'Grenier à silo', size: 2, morphOnly: true, faction: 'humains', hotkey: 'S' },
-  caserne: { kind: 'building', name: 'Caserne', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphs: ['casernevolante'], faction: 'humains', hotkey: 'K' },
+  caserne: { kind: 'building', name: 'Caserne', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphs: ['casernevolante'], abilities: ['refuge'], faction: 'humains', hotkey: 'K' },
   // Notice: a Caserne turned into one that takes off and lands at will, to set up behind the enemy.
-  casernevolante: { kind: 'building', name: 'Caserne volante', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphOnly: true, ability: 'envol', faction: 'humains', hotkey: 'V' },
+  casernevolante: { kind: 'building', name: 'Caserne volante', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphOnly: true, ability: 'envol', abilities: ['refuge'], faction: 'humains', hotkey: 'V' },
   casernevol: { kind: 'unit', name: 'Caserne volante (en vol)', radius: 1.4, flying: true, mechanical: true, ability: 'atterrissage', faction: 'humains', hotkey: 'V' },
   mine: { kind: 'building', name: 'Mine', size: 3, faction: 'humains', hotkey: 'M' },
   // Mod: « Guilde métallurgique » (the notice's Forge).
@@ -710,7 +734,7 @@ const BASE: Record<string, object> = {
   allosaure: { kind: 'unit', name: 'Allosaure', radius: 0.9, beast: true, ability: 'festin', requires: { creaturium: 1, dressageallosaures: 1 }, faction: 'humains', hotkey: 'L' },
   // Notice: « Belluaire », a halberdier on a reptile, deadly to infantry, nearly useless against machines; trained in the
   // Caserne once a Créaturium stands (mod: a flamethrower, 15 +25 against living targets).
-  belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage', 'filet'], faction: 'humains', hotkey: 'B' },
+  belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage', 'filet'], passives: ['mortauxfaibles'], faction: 'humains', hotkey: 'B' },
   ...upgrades('melee', 'Attaque corps à corps', 'C'),
   ...upgrades('ranged', 'Attaque à distance', 'D'),
   ...upgrades('armor', 'Armure infanterie', 'A'),
@@ -720,10 +744,10 @@ const BASE: Record<string, object> = {
   // (the balancer, 2026-11-22), kept for old replays: Entraînement groupé (the Marché's « production groupée »), Œil perçant.
   canonsscies: research('Canons sciés', 'N', 'Auxiliaires : +1 de portée.', { caserne: 1 }),
   // No longer offered (équilibreur 01/12: the Légionnaire has its point of armour from the start); kept for old replays.
-  cuirasse: research('Cuirasse', 'U', 'Légionnaires-scieurs : +1 d\'armure.', { caserne: 1 }),
-  scieassaut: research("Scie d'assaut", 'S', 'Légionnaires-scieurs : +15 dégâts contre les bâtiments et les véhicules massifs.', { caserne: 1 }),
+  cuirasse: research('Cuirasse', 'U', 'Légionnaires : +1 d\'armure.', { caserne: 1 }),
+  scieassaut: research("Scie d'assaut", 'S', 'Légionnaires : +15 dégâts contre les bâtiments et les véhicules massifs, +1 armure.', { caserne: 1 }),
   // Équilibreur 05/12: needs the Alchimisterie, not the Créaturium.
-  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent les unités organiques et frappent aussi les ennemis au contact devant eux (30°).', { alchimisterie: 1 }),
+  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent l\'infanterie (I, IL) et les divinités (D), et frappent aussi les ennemis au contact devant eux (30°).', { alchimisterie: 1 }),
   // Équilibreur 05/12: the Forge céleste is an extension of the Forge it is researched in, that one's alone.
   observation: { ...(research('Forge céleste', 'B', 'Cette Forge peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'forge' },
   // Équilibreur 05/12: no prerequisite; Bourdons and Plésiosaures detect invisible units, a passive on their card.
@@ -736,12 +760,12 @@ const BASE: Record<string, object> = {
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
-  charlourd: research('Char lourd', 'L', 'Chars Pégase : au sol, 29 dégâts aux fantassins, 58 aux machines lourdes, 87 aux machines et bâtiments ; +1 armure, +50 points de vie.'),
+  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques) ; +1 armure, +50 points de vie.'),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),
   acide: research('Acide anti-structure', 'Q', 'Les Réservoirs de substances peuvent dissoudre un bâtiment ennemi sous l\'acide.'),
-  chargenapalm: research('Charge de napalm', 'H', 'Les Phalangistes lancent la Charge de napalm sur les véhicules.'),
+  chargenapalm: research('Charge de napalm', 'H', 'Les Phalanges lancent la Charge de napalm sur les véhicules.'),
   decollage: research('Décollage', 'D', 'Les Chars Pégase peuvent décoller (tir anti-aérien) et atterrir.', { grandconseil: 1 }),
   // No longer offered (the balancer, 2026-11-22: the Dirigeable carries on its own); kept for old replays.
   chargement: research('Chargement', 'C', "Les Bourdons embarquent jusqu'à quatre fantassins, ou un véhicule (Scarabée, Char Pégase)."),
@@ -749,16 +773,21 @@ const BASE: Record<string, object> = {
   trebuchet: research('Trébuchet intégré', 'T', 'Les Ankylosaures bombardent les bâtiments de loin : 88 dégâts aux bâtiments au lieu de 11.'),
 
   // ---------------------------------------------------------------- Isdaris
-  moissonneur: { kind: 'unit', name: 'Robot moissonneur', radius: 0.375, builds: ['obelisque', 'recepteur'], worker: true, mechanical: true, faction: 'isdaris', hotkey: 'S' },
+  // Adrien 20/12: the robots build nothing any more (an Obélisque comes by Projection spatiale, World.project).
+  moissonneur: { kind: 'unit', name: 'Robot moissonneur', radius: 0.375, builds: [], worker: true, mechanical: true, faction: 'isdaris', hotkey: 'S' },
   // Équilibreur 24/11: only from a Portail with its Miniportail.
   archer: { kind: 'unit', name: 'Archer', radius: 0.375, requires: { miniportail: 1 }, faction: 'isdaris', hotkey: 'A' },
   creature: { kind: 'unit', name: 'Créature', radius: 0.3, ability: 'enfouissement', faction: 'isdaris', hotkey: 'C' },
   druide: { kind: 'unit', name: 'Druide', radius: 0.375, requires: { laboratoire: 1 }, abilities: ['double', 'concentration', 'silence'], passives: ['singularite'], faction: 'isdaris', hotkey: 'D' },
   // Mod: « Sombre ». Shield 70 instead of the mod's 210: it still one-shots workers, but 4 auxiliaires win once it is detected.
   assassin: { kind: 'unit', name: 'Assassin', radius: 0.375, cloaked: true, requires: { autel: 1 }, ability: 'chocmental', passives: ['dansesoldat'], faction: 'isdaris', hotkey: 'X' },
-  obelisque: { kind: 'building', name: 'Obélisque', size: 4, builds: Object.keys(BALANCE.rules.materialisation.cooldown), trains: ['moissonneur'], researches: ['cercle1', 'cercle2'], dropoff: true, warp: true, ability: 'rappel', abilities: ['bouclierplasma'], faction: 'isdaris', hotkey: 'O' }, // Cercle d'énergie here (équilibreur 24/11)
+  // Adrien 20/12: no Obélisque materialises another one.
+  obelisque: { kind: 'building', name: 'Obélisque', size: 4, builds: Object.keys(BALANCE.rules.materialisation.cooldown).filter((t) => t !== 'obelisque'), trains: ['moissonneur'], researches: ['cercle1', 'cercle2'], dropoff: true, warp: true, ability: 'rappel', abilities: ['bouclierplasma'], faction: 'isdaris', hotkey: 'O' }, // Cercle d'énergie here (équilibreur 24/11)
   emetteur: { kind: 'building', name: 'Émetteur', size: 2, warp: true, morphs: ['pylonesanglant', 'deflecteur'], faction: 'isdaris', hotkey: 'E' },
   // Notice: an Émetteur turned « Déflecteur »: an aura of invisibility over the allied infantry and vehicles round it.
+  // Adrien 20/12 (Discord the same day: 20 s, destructible while it rises): an Observateur's gate, its shared hold of 8.
+  // Its size is not given (2 for now), nor a model (the Émetteur's for now).
+  portetemporelle: { kind: 'building', name: 'Porte temporelle', size: 2, warp: true, morphOnly: true, faction: 'isdaris', hotkey: '' },
   deflecteur: { kind: 'building', name: 'Déflecteur', size: 2, requires: { orbecommandement: 1 }, warp: true, morphOnly: true, passives: ['voiledeflecteur'], faction: 'isdaris', hotkey: 'D' },
   // Mod: an Émetteur turned into a « Pylône sanglant » (annihilateur de matière: 200 every 6.6 s, range 10, ground only).
   // The mod asks for an Orbe de commandement, not in the game yet: a Nano-assembleur stands in.
@@ -787,7 +816,7 @@ const BASE: Record<string, object> = {
   // effectuer l'ensemble des recherches disponibles pour le psycho-assembleur : les mêmes que celles actuellement disponibles »).
   modtotem: {
     kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '',
-    researches: ['assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
+    researches: ['assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'obusenergetique', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
   },
   // The Orbe de commandement's and the Trône's extensions as modules on their grid (point 321, GRID_HOSTS).
   modobservatoire: gridModule('Observatoire', 'observatoire'),
@@ -802,7 +831,7 @@ const BASE: Record<string, object> = {
   modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire'), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
-    kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['droneprotecteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
+    kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['transporteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
     // Point 321 (équilibreur 12/12): its extensions only, its research in its Totem (modtotem); no « Recherches » tab left.
     researches: ['assembleur', 'balise', 'totem'],
   },
@@ -823,7 +852,8 @@ const BASE: Record<string, object> = {
   // Point 321 (équilibreur 12/12): « Le Chasseur discobole peut désormais être construit sans aucun addon prérequis ».
   discobole: { kind: 'unit', name: 'Chasseur Discobole', radius: 0.5, mechanical: true, ability: 'teleport', passives: ['disquetournoyant'], faction: 'isdaris', hotkey: 'D' },
   // Notice: « Baliste plasma », a levitating ion cannon, slower but tougher than the Porte-disques (mod « Baliste »).
-  baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, faction: 'isdaris', hotkey: 'B' },
+  // Adrien 20/12: rooted 1.2 s after each shot (World.rooted), and the Tir d'obus énergétique once researched at the Totem.
+  baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, abilities: ['tirobus'], faction: 'isdaris', hotkey: 'B' },
   // Notice: « Espion », an unarmed scout that detects hidden units and opens time corridors (mod « Prisme »).
   espion: { kind: 'unit', name: 'Observateur', radius: 0.4, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'couloir', abilities: ['ciblage'], faction: 'isdaris', hotkey: 'E' },
   // Notice: « Dragon », the Chimère made for space battles: plasma concentrators against flyers only, long range.
@@ -833,8 +863,11 @@ const BASE: Record<string, object> = {
   // Notice: « Béhémoth », a flying fortress with a building's shield and unmatched firepower; it can phase out.
   behemoth: { kind: 'unit', name: 'Béhémoth', radius: 1.1, flying: true, mechanical: true, requires: { balise: 1, pyramide: 1, trone: 1 }, ability: 'dephasage', faction: 'isdaris', hotkey: 'H' },
 
-  // Équilibreur 24/11 (Isdaris.doc): unarmed, it shields the allies round it; drawn as a small Baliste for now.
-  droneprotecteur: { kind: 'unit', name: 'Drone protecteur', radius: 0.4, mechanical: true, passives: ['protection'], faction: 'isdaris', hotkey: 'P' },
+  // Adrien 20/12: the Drone protecteur is gone; its type is now the Drone de protection, still and armed, that only a
+  // Transporteur's spell sets down, for 35 s. Drawn with the Drone protecteur's model (the mail's wish).
+  droneprotecteur: { kind: 'unit', name: 'Drone de protection', radius: 0.4, mechanical: true, lifetime: BALANCE.abilities.posedrone.duration, faction: 'isdaris', hotkey: 'P' },
+  // Adrien 20/12: hovering on the ground, it carries 8 of supply. No model of its own yet: the Voyageur's for now.
+  transporteur: { kind: 'unit', name: 'Transporteur', radius: 0.7, mechanical: true, requires: { assembleur: 1 }, abilities: ['boosttransport', 'zoneprotection', 'posedrone'], faction: 'isdaris', hotkey: 'R' },
   // Mod: « Chimère » (green Nano-assembleur), a flying hunter: ion blaster, 21 a second, air and ground.
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
   // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
@@ -854,8 +887,9 @@ const BASE: Record<string, object> = {
   ...upgrades('assembleurarmor', 'Blindage assembleur', 'J', { totem: 1 }, 'isdaris'),
   teleportation: isd('Téléportation', 'P', 'Le Voyageur téléporte un groupe auprès d\'un bâtiment ami.', { totem: 1 }),
   manteau: isd('Manteau', 'O', "Le Voyageur rend invisibles les unités qui l'entourent.", { totem: 1 }),
-  feucirculaire: isd('Feu circulaire', 'F', `Baliste plasma et Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
-  couloir: isd('Couloir temporel', 'C', "Des Observateurs font passer des unités jusqu'à un autre Observateur.", { totem: 1 }),
+  feucirculaire: isd('Feu circulaire', 'F', `Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
+  obusenergetique: isd('Obus énergétique', 'B', 'La Baliste plasma gagne le Tir d\u2019obus énergétique.', { totem: 1 }),
+  couloir: isd('Couloir temporel', 'C', 'Les Observateurs ouvrent des Portes temporelles, qui partagent une soute de 8 de ravitaillement.', { totem: 1 }),
   autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', place: 6 }),
   pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, Béhémoth (avec la Balise et le Trône), et recherches avancées.', 'orbecommandement', { type: 'modpyramide', place: 8 }),
   observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', place: 2 }),
@@ -866,7 +900,7 @@ const BASE: Record<string, object> = {
   // Totem; greyed there till the Autel or the Pyramide stands. The Canon plasma lourd is gone.
   chocmental: isd('Choc mental', 'M', "L'Assassin tétanise un ennemi.", { autel: 1, laboratoire: 1 }),
   boostgenetique: isd('Boost génétique', 'G', 'Créatures : plus de PV, de cadence et de vitesse.', { autel: 1, laboratoire: 1 }),
-  teleportrapide: isd('Téléportation rapide', 'T', 'Porte-disques, Chimères, Dragons : téléportation deux fois plus fréquente.', { pyramide: 1, totem: 1 }),
+  teleportrapide: isd('Téléportation rapide', 'T', `Porte-disques, Chimères, Dragons : téléportation deux fois plus fréquente, +${BALANCE.rules.upgrades.teleportrapideRange} de portée.`, { pyramide: 1, totem: 1 }),
   dephasage: isd('Module déphasant', 'D', 'Le Béhémoth se déphase : invulnérable, sans attaquer.', { pyramide: 1, totem: 1 }),
   renvoi: isd('Sphère de renvoi', 'S', 'Le Voyageur protège un allié qui renvoie une part des dégâts.', { pyramide: 1, totem: 1 }),
   omniscience: isd('Omniscience', 'N', `Observateurs (anciens Espions) : vision +${BALANCE.rules.upgrades.omniscience}.`, { pyramide: 1, totem: 1 }),
@@ -905,7 +939,7 @@ const BASE: Record<string, object> = {
   tourelle: { kind: 'building', name: 'Tourelle', size: 2, absorbs: true, addon: true, weapons: TURRET_WEAPONS, faction: 'z', hotkey: 'T' },
   centresocles: {
     kind: 'building', name: 'Centre de socles', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'S',
-    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
+    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rhexapode3', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
   },
   armement: {
     kind: 'building', name: "Centre d'armement", size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'R',
@@ -913,9 +947,13 @@ const BASE: Record<string, object> = {
   },
   centrerecherche: {
     kind: 'building', name: 'Centre de recherche', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'podsuperieur', 'invistemp', 'megaespion'],
+    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'podsuperieur', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, passives: ['optimisationp'], faction: 'z', hotkey: 'O' },
+  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 },
+    // Adrien 20/12: the Optimisation perfectionnée a research again, its passive gone; the Déploiement rapide from the
+    // Centre de recherche.
+    researches: ['optimisationp', 'deploiement'], faction: 'z', hotkey: 'O',
+  },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, unique: true, needsPower: true, requires: { optimisation: 1 }, faction: 'z', hotkey: 'K',
@@ -933,13 +971,18 @@ const BASE: Record<string, object> = {
   rquadripode2: tier('rquadripode', 'Quadripode', 2, 'Q'),
   rquadripode3: tier('rquadripode', 'Quadripode', 3, 'Q'),
   rhexapode2: tier('rhexapode', 'Hexapode', 2, 'H'),
+  // Adrien 20/12: the Hexapode N3, a socle of level 4 for its weapon without the Centre d'optimisation.
+  rhexapode3: { ...tier('rhexapode', 'Hexapode', 3, 'H'), requires: { supreme: 1 } },
   rcoleoptere2: tier('rcoleoptere', 'Coléoptère', 2, 'L'),
   rcoleoptere3: tier('rcoleoptere', 'Coléoptère', 3, 'L'),
   ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z'),
   ...upgrades('zdist', 'Attaque à distance', 'D', undefined, 'z'),
-  ...upgrades('zblindage', 'Blindage des socles', 'B', undefined, 'z'),
+  // Adrien 20/12: the ground socles only; the flying ones have their own line.
+  ...upgrades('zblindage', 'Blindage des socles terrestres', 'B', undefined, 'z'),
+  ...upgrades('zblindageair', 'Blindage des socles aériens', 'A', undefined, 'z'),
   titane: research('Blindage de titane', 'T', 'Blindage des bâtiments +2.', undefined, 'z'),
   deploiement: research('Déploiement rapide', 'R', 'Les bâtiments se construisent 20 % plus vite.', undefined, 'z'),
+  optimisationp: research('Optimisation perfectionnée', 'P', `Les socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite.`, undefined, 'z'),
   // Équilibreur (22/11): once researched, every Espion is invisible for good (was a 20 s ability).
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
   // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.
@@ -951,7 +994,7 @@ const BASE: Record<string, object> = {
   rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
-  rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
+  rarc: research('Arc électrique', 'A', "Un éclair qui rebondit de sa cible sur l'ennemi le plus proche, trois cibles en tout.", { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches.', { supreme: 1 }, 'z'),
   raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
   rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),
@@ -972,7 +1015,7 @@ const BASE: Record<string, object> = {
   // Odin « Thor OU Apollon + Seth »). Odin's war aura and Athéna's protection aura are
   // passive (rules.auraguerre, rules.auraprotection).
   odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
-  athena: { kind: 'unit', name: 'Athéna', radius: 1.2, passives: ['auraprotection'], trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'cridegueurre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
+  athena: { kind: 'unit', name: 'Athéna', radius: 1.2, trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'levee', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
   isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
   /** Odin's ravens: fast flying scouts, invisible, that see the invisible. */
   corbeau: { kind: 'unit', name: 'Corbeau', radius: 0.35, flying: true, beast: true, cloaked: true, passives: ['detecteurcorbeau'], faction: 'dieux', hotkey: 'C' },
@@ -998,7 +1041,7 @@ const BASE: Record<string, object> = {
   /** Frigg ignores the ground (cliffs, water): she flies. */
   frigg: { kind: 'unit', name: 'Frigg', radius: 1.12, trains: ['nain', 'walkyrie'], unique: true, abilities: ['soumission', 'voile', 'jormungand', 'retourasgaard'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['thor', 'odin'], faction: 'dieux', hotkey: 'F' },
   hades: { kind: 'unit', name: 'Hadès', radius: 1.28, trains: ['minotaure', 'titan'], unique: true, abilities: ['rayonmort', 'voyage', 'tempetezeus', 'retourasgaard'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['apollon', 'athena'], faction: 'dieux', hotkey: 'D' },
-  osiris: { kind: 'unit', name: 'Osiris', radius: 1.36, trains: ['sphinx', 'immortel'], unique: true, abilities: ['amonra', 'retourasgaard'], ability: 'nuee', requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['seth', 'isis'], faction: 'dieux', hotkey: 'R' },
+  osiris: { kind: 'unit', name: 'Osiris', radius: 1.36, trains: ['sphinx', 'immortel'], unique: true, passives: ['retourvie'], abilities: ['amonra', 'retourasgaard'], ability: 'nuee', requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['seth', 'isis'], faction: 'dieux', hotkey: 'R' },
   /** Frigg's flying warrior: a double sword thrown from the air; vanishes a while. */
   walkyrie: { kind: 'unit', name: 'Walkyrie', radius: 0.45, flying: true, ability: 'camouflagewalkyrie', passives: ['chasseuse', 'pourfendeuse'], faction: 'dieux', hotkey: 'W' },
   /** Hadès's demigod: lightning from afar, razes buildings. */
@@ -1031,7 +1074,7 @@ const BASE: Record<string, object> = {
   /** Avatar of Jörmungand (ultimate): a giant serpent for a while; eats the dead to heal. */
   jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 20, faction: 'dieux', hotkey: 'J' },
   /** Frigg's Artefacterie (unique): the gods buy improvements wherever they are (ARTEFACTS). */
-  artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, unique: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
+  artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
   antre: { kind: 'building', name: 'Antre', size: 4, dropoff: true, warp: true, faction: 'dieux', hotkey: 'N' },
   // Balance designer 2026-11-22: 4 Esprits inside to run, a quarter of the yield each.
   puitsdivin: { kind: 'building', name: 'Puits', size: 3, warp: true, bunker: 4, faction: 'dieux', hotkey: 'P' },
@@ -1055,6 +1098,10 @@ const BASE: Record<string, object> = {
   artresistance: research('Résistance', 'J', 'Le dieu gagne de l’armure.', { artefacterie: 1 }, 'dieux'),
   artagilite: research('Agilité', 'K', 'Le dieu frappe plus vite.', { artefacterie: 1 }, 'dieux'),
   artvitesse: research('Vitesse', 'Q', 'Le dieu se déplace plus vite.', { artefacterie: 1 }, 'dieux'),
+  artintelligence: research('Intelligence', 'I', 'Le dieu regagne plus vite son énergie.', { artefacterie: 1 }, 'dieux'),
+  artendurance: research('Endurance', 'E', 'Le dieu gagne des points de vie.', { artefacterie: 1 }, 'dieux'),
+  artperception: research('Perception', 'P', 'Le dieu voit plus loin et détecte.', { artefacterie: 1 }, 'dieux'),
+  artpuissance: research('Puissance', 'U', 'Les coups du dieu frappent en zone.', { artefacterie: 1 }, 'dieux'),
   // A god's next level, queued at the god itself; its price and time are the god's own (UnitDef.levels).
   niveau: research('Niveau divin', 'L', 'Le dieu monte d’un niveau : vie, armure, dégâts et vitesse ; il invoque et bâtit plus vite.', undefined, 'dieux'),
 
@@ -1142,6 +1189,8 @@ interface WeaponStats {
   flame?: boolean;
   targets?: number;
   selfHit?: boolean;
+  /** No target nearer than this (Canon X-04, Adrien 20/12). */
+  minRange?: number;
   heal?: number[];
   healRange?: number[];
   healTargets?: number[];
@@ -1173,6 +1222,7 @@ export function weaponAt(key: string, level: number): Attack | undefined {
   if (w.flame) a.flame = true;
   if (w.targets) a.targets = w.targets;
   if (w.selfHit) a.selfHit = true;
+  if (w.minRange) a.minRange = w.minRange;
   return a;
 }
 const weaponDef = (key: string, name: string, hotkey: string, research?: string, ground?: boolean): WeaponDef => ({
@@ -1241,7 +1291,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', transporteur: 'voyageur', portetemporelle: 'emetteur' };
 /** Size of those stand-in models against the original's. */
 // belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
 export const LOOK_SCALE: Record<string, number> = {

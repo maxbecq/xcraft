@@ -263,6 +263,9 @@ export interface Entity {
   /** Cri de guerre (Athéna): ticks left, and the damage it adds, in percent. */
   war: number;
   warPct: number;
+  /** Levée de bouclier (Athéna, Adrien 20/12): ticks left, and the armour it adds. */
+  guard: number;
+  guardArmor: number;
   /** Soumission divine (Frigg): ticks left under another's control, and the owner it goes back to. */
   charm: number;
   charmOwner: number;
@@ -279,6 +282,13 @@ export interface Entity {
   paceAtk: number;
   /** Ticks left in a Gravité alourdie aura, renewed at each of its pulses: a slow of its own, beside `pace`. */
   heavy: number;
+  /** Ticks left rooted to the spot (Adrien 20/12): a Baliste after each shot and while it charges its Obus, an M or MM
+   * unit the Obus left standing. */
+  rooted: number;
+  /** Transporteur: ticks left of its Zone de protection (Adrien 20/12). */
+  dome: number;
+  /** Observateur: the Porte temporelle it holds open, or 0 (Adrien 20/12). */
+  gate: number;
   /** Ticks left blinded by Amon-Râ: it sees only what touches it. */
   blind: number;
   /** Fantôme of the Armée des enfers: damage dealt so far (it vanishes past rules.upgrades.fantomeDamage). */
@@ -342,6 +352,8 @@ export type Command =
   | { player: number; kind: 'stop'; ids: number[] }
   /** Hold position: stop, and from then on only shoot what comes within reach, never step out to chase. */
   | { player: number; kind: 'hold'; ids: number[] }
+  /** The workers named repair that thing of their side (Adrien 20/12: a button of its own, a transport too). */
+  | { player: number; kind: 'repair'; ids: number[]; target: number }
   /** Patrol between where each unit stands and (x, y), fighting what comes into sight on the way. */
   | { player: number; kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
   | { player: number; kind: 'build'; ids: number[]; type: string; tx: number; ty: number; queue?: boolean }
@@ -457,8 +469,10 @@ interface Lists {
   councils: Entity[];
   odins: Entity[];
   athenas: Entity[];
-  /** Drones protecteurs (équilibreur 24/11). */
+  /** Transporteurs, whose Zone de protection guards what stands round them (Adrien 20/12). */
   guards: Entity[];
+  /** Portes temporelles (Adrien 20/12). */
+  gates: Entity[];
   shielded: Entity[];
   /** Everything with a power field (buildings.ts powerNetwork), illusions included, in the entities' order. */
   powers: Entity[];
@@ -485,8 +499,8 @@ export class World {
   phaseGroups: { owner: number; ids: number[]; left: number }[] = [];
   /** Canon orbital shots on their way: they strike when `left` runs out. */
   strikes: { owner: number; x: number; y: number; left: number }[] = [];
-  /** Couloirs temporels between two Espions (équilibreur 24/11): crossings and supply through so far. */
-  tunnels: { owner: number; a: number; b: number; left: number; crossed: number; supply: number }[] = [];
+  /** Tirs d'obus énergétique (Adrien 20/12): the shell's centre, its next wave's tick, the waves left. */
+  shells: { owner: number; x: number; y: number; next: number; hits: number }[] = [];
   /** Orbes plasma on their way (Redéploiement, équilibreur 24/11): the tile they go to, the ticks before they go. */
   redeploys: { id: number; tx: number; ty: number; left: number }[] = [];
   readonly vision: Vision[];
@@ -557,7 +571,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, detourAt: 0, squeeze: 0, round: 0, barredUntil: 0, inside: 0, ignore: 0, ignoreUntil: 0, behind: 0, behindUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, stalled: false, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, guard: 0, guardArmor: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, rooted: 0, dome: 0, gate: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     e.mana = toFp(this.manaOf(e)?.[1] ?? 0);
     if (size) {
@@ -667,8 +681,8 @@ export class World {
     for (const r of this.recalls) if (--r.left === 0) this.land(r);
     this.recalls = this.recalls.filter((r) => r.left > 0);
     for (const s of this.strikes) if (--s.left === 0) this.orbitalHit(s);
-    for (const t of this.tunnels) t.left--;
-    this.tunnels = this.tunnels.filter((t) => t.left > 0 && this.entities.has(t.a) && this.entities.has(t.b));
+    for (const s of this.shells) if (s.next === this.tick) this.shellHit(s);
+    this.shells = this.shells.filter((s) => s.hits > 0);
     for (const r of this.redeploys) if (--r.left === 0) this.redeployed(r);
     this.redeploys = this.redeploys.filter((r) => r.left > 0);
     this.strikes = this.strikes.filter((s) => s.left > 0);
@@ -699,7 +713,8 @@ export class World {
       // A Normal second's regain spread exactly over its 20 / 1.4 ticks: each tick adds what the running total gained by
       // it, so no rounding is lost (36 a tick was 0.502 a second, 35 0.488).
       // A Double énergétique's energy does not come back either (équilibreur 11/12, Q2 B: no regeneration).
-      if (mana && !e.illusion && e.mana < toFp(mana[0])) {
+      // Nor an Observateur's while it holds a Porte temporelle open (Adrien 20/12).
+      if (mana && !e.illusion && !e.gate && e.mana < toFp(mana[0])) {
         const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
         e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
       }
@@ -717,11 +732,14 @@ export class World {
       if (e.skin > 0) e.skin--;
       if (e.charged > 0) e.charged--;
       if (e.war > 0) e.war--;
+      if (e.guard > 0) e.guard--;
       if (e.swarm > 0) e.swarm--;
       if (e.statue > 0 && --e.statue === 0) this.unstone(e);
       if (e.chill > 0 && --e.chill === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
       if (e.pace > 0 && --e.pace === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
       if (e.heavy > 0 && --e.heavy === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
+      if (e.rooted > 0) e.rooted--;
+      if (e.dome > 0) e.dome--;
       if (e.charm > 0 && --e.charm === 0) this.turn(e, e.charmOwner);
       // Once a second, staggered: Osiris's putrid aura and swarm, the Fontaine du Nil.
       if ((this.tick + e.id) % ticks(1) === 0) this.pulse(e);
@@ -818,6 +836,8 @@ export class World {
     if (e.illusionSight || e.owner < 0) return 0;
     if (e.type === 'espion' && this.level(e.owner, 'omniscience')) return BALANCE.rules.upgrades.omniscience;
     if (e.type === 'zespion' && this.level(e.owner, 'megaespion')) return BALANCE.rules.z.megaEspion.sight;
+    // Perception (Adrien 20/12).
+    if (e.arts.length) return e.arts.filter((a) => a === 'artperception').length * BALANCE.rules.upgrades.artefacts.perception;
     return 0;
   }
 
@@ -907,8 +927,26 @@ export class World {
   /** Recent bodies (Réanimation), dropped after 20 s. */
   corpses: { x: number; y: number; tick: number; owner: number; type: string }[] = [];
 
+  /**
+   * Portes temporelles (Adrien 20/12). One goes when its Observateur dies, is taken, holds another or is given any order
+   * (the player's own: it has none of its own); the Observateur is free again once its gate is down. All the gates of a
+   * side share one hold: those in a gate that falls move to another of that side, standing, or die with the last one.
+   */
+  private gateKeep(): void {
+    const gates = this.listed().gates;
+    for (const g of gates) {
+      const o = this.entities.get(g.gate);
+      if (g.hp > 0 && (!o || o.hp <= 0 || o.owner !== g.owner || o.gate !== g.id || o.order)) g.hp = 0;
+      if (g.hp > 0) continue;
+      if (o?.gate === g.id) o.gate = 0;
+      const next = gates.find((n) => n !== g && n.owner === g.owner && n.hp > 0 && n.buildLeft === 0);
+      for (const u of this.entities.values()) if (u.inside === g.id && u.hp > 0) next ? (u.inside = next.id) : (u.hp = 0);
+    }
+  }
+
   private bury(): void {
     this.corpses = this.corpses.filter((c) => this.tick - c.tick < ticks(20));
+    this.gateKeep();
     // A flying transport shot down takes its passengers with it; a ground one lets them out (équilibreur 01/12).
     for (const t of this.entities.values()) {
       if (t.hp > 0 || t.def.kind !== 'unit' || !flies(t)) continue;
@@ -917,6 +955,16 @@ export class World {
     // No copy: only the entity at hand leaves the map, which a Map's iteration allows.
     for (const e of this.entities.values()) {
       if (e.hp > 0 || e.def.kind === 'resource') continue;
+      // Retour à la vie (Osiris, Adrien 20/12): up again where he fell, his energy, level and artefacts his own.
+      if (e.type === 'osiris' && !e.illusion && this.players[e.owner] && (e.spellCd.retourvie ?? 0) <= this.tick) {
+        const R = BALANCE.rules.upgrades.retourvie;
+        e.hp = Math.min(e.maxHp, R.hp[e.lvl - 1]);
+        e.spellCd.retourvie = this.tick + ticks(R.cooldown[e.lvl - 1]);
+        e.poison = 0;
+        this.say(e.owner, 'Osiris revient à la vie.', 'done');
+        this.casts.push({ kind: 'retourvie', x: e.x, y: e.y });
+        continue;
+      }
       // A unit taken for a while (Soumission, Canon IEM) dies its own player's.
       const owner = e.charm ? e.charmOwner : e.seizedLeft ? e.seizedFrom : e.owner;
       this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), hitBy: e.lastHitBy, ...(e.illusion ? { illusion: true } : {}) });
@@ -988,6 +1036,8 @@ export class World {
       // Her artefacts kept (Adrien 06/12).
       if (r.arts?.length) {
         g.arts = [...r.arts];
+        for (const a of g.arts) if (a === 'artendurance') abilities.endure(g);
+        g.hp = g.maxHp;
         g.speed = this.baseSpeed(g);
       }
       this.say(r.owner, `${DEFS[r.type].name} est de retour.`, 'done');
@@ -1234,7 +1284,7 @@ export class World {
   private lists: Lists | null = null;
   listed(): Lists {
     if (this.lists) return this.lists;
-    const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], shielded: [], powers: [] };
+    const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], gates: [], shielded: [], powers: [] };
     for (const e of this.entities.values()) {
       if ((e.def as BuildingDef).dropoff) l.dropoffs.push(e);
       if ((e.def as BuildingDef).power) l.powers.push(e);
@@ -1247,23 +1297,11 @@ export class World {
       else if (e.type === 'conseil' || e.type === 'grandconseil') l.councils.push(e);
       else if (e.type === 'odin') l.odins.push(e);
       else if (e.type === 'athena') l.athenas.push(e);
-      else if (e.type === 'droneprotecteur') l.guards.push(e);
+      else if (e.type === 'transporteur') l.guards.push(e);
+      else if (e.type === 'portetemporelle') l.gates.push(e);
       if (e.maxShield > 0) l.shielded.push(e);
     }
     return (this.lists = l);
-  }
-  /**
-   * The Couloir temporel an Observateur is an end of, if open: the one it opened first (out by the Observateur it aims
-   * at), else the latest opened to it (out by that one's caster). Équilibreur 05/12: several may lead to one Observateur.
-   */
-  tunnelOf(e: Entity, ok: (far: Entity) => boolean = () => true): World['tunnels'][number] | undefined {
-    // Both ends standing and still ours (Codex 26/11: a dead Espion served as a way out until removed).
-    const up = (id: number) => {
-      const s = this.entities.get(id);
-      return !!s && s.hp > 0;
-    };
-    const open = (t: World['tunnels'][number]) => t.left > 0 && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner && ok(this.entities.get(t.a === e.id ? t.b : t.a)!);
-    return this.tunnels.find((t) => t.a === e.id && open(t)) ?? [...this.tunnels].reverse().find((t) => t.b === e.id && open(t));
   }
 
   /** The lists are out of date (an entity came, went, changed type or gained a shield). */
@@ -1362,8 +1400,9 @@ export class World {
         const [x, y] = ally ? [ally.x, ally.y] : [o.x, o.y];
         // Aimed at a building: its edge is near enough (a big one's middle may be out of reach).
         const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - y) * 2 <= (b.def as BuildingDef).size * FP);
-        // The Couloir temporel reaches anywhere on the map (équilibreur 28/11).
-        if (o.ability !== 'couloir' && (on ? this.gap(e, on) : dist(e.x, e.y, x, y)) > toFp(ab.range ?? 0)) {
+        // Téléportation rapide: +2 to the jump's reach (Adrien 20/12).
+        const bonus = o.ability === 'teleport' && this.level(e.owner, 'teleportrapide') ? BALANCE.rules.upgrades.teleportrapideRange : 0;
+        if ((on ? this.gap(e, on) : dist(e.x, e.y, x, y)) > toFp((ab.range ?? 0) + bonus)) {
           if (this.goTo(e, x, y)) this.setOrder(e, null);
           return;
         }
@@ -1386,40 +1425,6 @@ export class World {
       }
       case 'enter': {
         const b = this.entities.get(o.target);
-        // A walker takes a corridor whose far end it can come out by, if one is open (Fable review of 05/12).
-        const tunnel = b && b.type === 'espion' ? (soars(e) ? undefined : this.tunnelOf(b, (o) => this.landing(o))) ?? this.tunnelOf(b) : undefined;
-        if (tunnel) {
-          // Couloir temporel (équilibreur 24/11): at the Espion, out beside the other one; closed after 5 crossings or
-          // 8 of supply.
-          if (this.gap(e, b!) > FP) return this.chase(e, b!);
-          const other = this.entities.get(tunnel.a === b!.id ? tunnel.b : tunnel.a)!;
-          // Équilibreur 05/12: a walker comes out only within 3 tiles of ground it can stand on, else it stays.
-          if (!soars(e) && !this.landing(other)) {
-            this.say(e.owner, "Couloir temporel : l'Observateur survole un terrain impraticable.");
-            return this.setOrder(e, null);
-          }
-          // Within its 8 of supply, the unit counted before it goes (Codex 26/11: two Béhémoths of 5 went through).
-          const supply = (e.def as UnitDef).supply ?? 0;
-          if (tunnel.supply + supply > ABILITIES.couloir.supply!) {
-            this.say(e.owner, 'Couloir temporel : trop de ravitaillement.');
-            return this.setOrder(e, null);
-          }
-          // Out beyond the far Espion, on along the way in (it turns with the map), within the map (Codex, 2026-11-26:
-          // always south, a flyer came out past the map's edge).
-          // The two Espions on one point: on along the unit's own way to the first (Codex final, 2026-11-27: south, the
-          // scene's own frame); the unit on that point too, place leans as it does with no way (from the centre).
-          let [dx, dy, d] = [other.x - b!.x, other.y - b!.y, dist(b!.x, b!.y, other.x, other.y)];
-          if (d === 0) [dx, dy, d] = [b!.x - e.x, b!.y - e.y, dist(e.x, e.y, b!.x, b!.y)];
-          const reach = other.radius + e.radius;
-          const [ox, oy] = d > 0 ? [idiv(dx * reach, d), idiv(dy * reach, d)] : [0, 0];
-          const inMap = (v: number, n: number) => Math.max(1, Math.min(n * FP - 1, v)); // 1 and n - 1: one turned into the other
-          this.place(e, inMap(other.x + ox, this.map.width), inMap(other.y + oy, this.map.height), d > 0 ? [dx, dy] : [other.x - e.x, other.y - e.y]);
-          this.teleports.push({ phase: 'end', owner: e.owner, x1: b!.x, y1: b!.y, x2: other.x, y2: other.y, ids: [e.id] });
-          tunnel.crossed++;
-          tunnel.supply += supply;
-          if (tunnel.crossed >= ABILITIES.couloir.max! || tunnel.supply >= ABILITIES.couloir.supply!) tunnel.left = 0;
-          return;
-        }
         const room = b && this.room(b);
         // Checked again on arrival: a Scarabée may have been lifted into a Bourdon meanwhile, or filled.
         if (!b || !room || b.hp <= 0 || b.owner !== e.owner || !this.boards(e, b)) return this.setOrder(e, null);
