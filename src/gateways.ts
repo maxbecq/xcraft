@@ -26,6 +26,10 @@ const GATEWAY_HALF = { round: [5.4, 1.95], portico: [4.75, 1.85] } as const;
 /** How far past its stair's head the round arch stands on a map where nearer, a pier's socle juts out over the cliff
  * below (point 433, the user, 21/12: option A, « OK »): the Grand Sanctuary's, two tiles back on its top ground. */
 const ARCH_ALONG = new Map([['sanctuaire-grand', 2.6]]);
+/** How many more tiles of the portico's ground must stand in front of it, nobody walking there, on a map where its
+ * socles would else stand at the cliff's very edge (point 433, the user, 21/12: « avancer cette falaise un peu plus
+ * franchement »): the Grand Sanctuary's plateau pushed a row further out, the portico kept where it stood. */
+const PORTICO_FRONT = new Map([['sanctuaire-grand', 1]]);
 
 const hyp = (x: number, z: number) => Math.sqrt(x * x + z * z);
 
@@ -108,8 +112,9 @@ export function gatewaysOf(map: GameMap, walked = walkedTiles(map)): Gateway[] {
   if (pc >= 0) {
     const from = chosen[pc].head;
     // ground nobody walks, with none walked behind it either (up the screen) nor at its foot: it can hide nobody
+    const front = 1 + (PORTICO_FRONT.get(map.id ?? '') ?? 0);
     const blind = (x: number, y: number) => {
-      for (let j = y - 5; j <= y + 1; j++) for (let i = x - 5; i <= x + 1; i++) if (i < 0 || j < 0 || i >= W || j >= H || walked[j * W + i]) return false;
+      for (let j = y - 5; j <= y + front; j++) for (let i = x - 5; i <= x + 1; i++) if (i < 0 || j < 0 || i >= W || j >= H || walked[j * W + i]) return false;
       return true;
     };
     const spots: Gateway['head'][] = [];
