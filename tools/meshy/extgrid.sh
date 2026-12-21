@@ -15,3 +15,8 @@ for t in modrelais modconcentrateur; do SIZE=1024 bash tools/meshy/compress.sh "
 # The Relais's heart and basin keep their triangles through Blender's delimits: cut under 10 000 in all (polygon budget
 # of 21/12, a repeated module) by meshoptimizer.
 node tools/meshy/decimate.mjs public/models/modrelais-meshy.glb public/models/modrelais-meshy.glb 9800
+# The Concentrateur's marble pillars tore under Blender's collapse (HD review, 21/12): it is cut instead from its 0.9.287
+# glb (archived with the sources, CONC_SRC) by meshoptimizer, which keeps their shape.
+CONC_SRC=${CONC_SRC:-/Users/keub/Documents/INFORMATIQUE/xcraft-sources-3d/glb-avant-reduction-0.9.287/modconcentrateur-meshy.glb}
+node tools/meshy/decimate.mjs "$CONC_SRC" public/models/modconcentrateur-meshy.glb 9800
+SIZE=1024 bash tools/meshy/compress.sh public/models/modconcentrateur-meshy.glb

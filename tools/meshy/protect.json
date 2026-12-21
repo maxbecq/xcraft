@@ -176,5 +176,16 @@
   "fine": {
    "casque": 0.45
   }
+ },
+ "grandconseil-meshy": {
+  "keep": [
+   "or",
+   "bronze"
+  ]
+ },
+ "zw_laserlourd": {
+  "keep": [
+   "glow"
+  ]
  }
 }

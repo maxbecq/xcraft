@@ -78,5 +78,12 @@ Proposition, sans frais et sans compte nouveau :
 
 Douze modèles ont été allégés sous les seuils de l'inventaire 0.9.287 : pod, modrelais, modconcentrateur, centrerecherche, assimilateur, zw_dechiqueteur, zw_dechiqueteur_anneau, zw_laserlourd, bourdon, jormungandr, casernevolante et grandconseil.
 - Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/xcraft-sources-3d/glb-avant-reduction-0.9.287/`, avec leurs empreintes dans `sha256.txt`. Les .blend recréés de `blend/` gardent la version pleine.
-- modrelais et modconcentrateur sont refaits depuis leurs .sculta par `tools/meshy/extgrid.sh`.
-- Les dix autres sont coupés par `tools/meshy/decimate.mjs`, avec un budget de 14 000 pour les bâtiments, 3 800 pour les armes Z et 5 800 pour bourdon et jormungandr.
+- modrelais est refait depuis son .sculta par `tools/meshy/extgrid.sh`. modconcentrateur, refait d'abord de la même façon, avait ses piliers de marbre déchirés en gros plan : il est coupé à 9 800 triangles depuis son .glb d'avant par `tools/meshy/decimate.mjs` (fin de `extgrid.sh`).
+- Les dix autres sont coupés par `tools/meshy/decimate.mjs`, avec un budget de 14 000 pour les bâtiments (14 800 pour grandconseil, dont la dorure et le bronze restent entiers, `protect.json`, sinon la balustrade du dôme disparaît), 3 800 pour les armes Z (3 950 pour zw_laserlourd, dont les parties lumineuses restent entières) et 5 800 pour bourdon et jormungandr.
+
+Le Furieux et le Furieux déraciné, le 22/12 :
+- L'utilisateur a demandé de garder le feuillage et de simplifier le tronc. Le feuillage et les yeux sont gardés tels quels.
+- Le tronc (bois, fanion, socle) est coupé par `tools/meshy/furieuxtronc.py`, sans sortir de ses îlots d'UV : de 20 606 à 10 303 triangles pour le Furieux, de 15 404 à 7 702 pour le déraciné.
+- Leur texture est ensuite repeinte par `tools/meshy/furieuxbleu.mjs` : le bleu ne reste que sur le fanion, et le rebord du socle passe en pierre.
+- Leurs .glb d'avant sont rangés avec les autres dans `glb-avant-reduction-0.9.287/`.
+- Ils dépassent encore le seuil d'une unité, à cause du feuillage gardé : 49 697 et 47 096 triangles.
