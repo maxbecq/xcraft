@@ -96,6 +96,8 @@ export function gather(this: World, e: Entity, o: Extract<Order, { kind: 'gather
           field = other;
           o.target = other.id;
           e.goal = null;
+          // Its wait was for the field it leaves, as above.
+          delete o.waits;
         }
       }
       return void this.goNear(e, field.tx, field.ty, 1);

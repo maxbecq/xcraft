@@ -82,4 +82,23 @@ describe('workers on the fields (backlog 141, Q29 B)', () => {
     // Not queued behind ours at a busy field: on to the free one.
     expect(waiter.order).toMatchObject({ kind: 'gather', target: free.id });
   });
+
+  it('a worker that waited, finding no way to its field, looks again at the free one it goes to once that is taken', () => {
+    const w = createMatch(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    for (const s of [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'serf')) w.remove(s);
+    const fields = [...w.entities.values()].filter((e) => e.type === 'minerai' && Math.hypot(e.x - home.x, e.y - home.y) < 12 * FP);
+    const waiter = w.spawn('serf', 0, home.x, home.y + 3 * FP);
+    const byDist = fields.slice().sort((a, b) => Math.hypot(a.x - waiter.x, a.y - waiter.y) - Math.hypot(b.x - waiter.x, b.y - waiter.y) || a.id - b.id);
+    // Its field the farthest, given up (no way in); the free one it then goes to, the nearest, taken by one of ours.
+    const [taken, far] = [byDist[0], byDist[byDist.length - 1]];
+    waiter.order = { kind: 'gather', target: far.id, phase: 'go', timer: 0, waits: true };
+    waiter.stuck = 3;
+    const miner = w.spawn('serf', 0, taken.x, taken.y + FP);
+    w.step([{ player: 0, kind: 'smart', ids: [miner.id], x: taken.x, y: taken.y, target: taken.id }]);
+    expect(waiter.order).toMatchObject({ kind: 'gather', target: taken.id });
+    for (let i = 0; i < ticks(6); i++) w.step([]);
+    // Not queued behind ours: on to another free field.
+    expect(waiter.order?.kind === 'gather' && waiter.order.target).not.toBe(taken.id);
+  });
 });
