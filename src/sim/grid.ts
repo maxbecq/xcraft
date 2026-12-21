@@ -508,6 +508,19 @@ export class Grid {
     return this.search;
   }
   private readonly heap = new Heap();
+  /**
+   * Search nodes taken so far (findPathFrom's, nearestDoors'): the work of the searches, which their count does not tell
+   * (a road across a map of winding paths took 12 000, one next door 20), for the ticks' share of it (planIn).
+   */
+  nodes = 0;
+  /** The eight steps (DX, DY) as index offsets, for a map `offsW` wide. */
+  private offs = new Int32Array(8);
+  private offsW = -1;
+  private offsFor(w: number): Int32Array {
+    for (let d = 0; d < 8; d++) this.offs[d] = DY[d] * w + DX[d];
+    this.offsW = w;
+    return this.offs;
+  }
 
   findPath(sx: number, sy: number, gx: number, gy: number, climb = false): number[] {
     const w = this.width;
@@ -520,6 +533,24 @@ export class Grid {
   pathReached = false;
   /** Whether the last findPathFrom gave up past its `limit`: every way to the goal costs more (its path is []). */
   pathCut = false;
+
+  /** A search spared (a region known otherwise): counted as run, as planIn counts the searches of a plan. */
+  spared(): void {
+    this.search++;
+  }
+
+  /**
+   * The tiles the last findPathFrom came to (either half of a pinched one), 1 each. Of a search that neither got to its
+   * goal nor gave up (pathCut), every tile its starts lead to: their whole region.
+   */
+  lastReach(): Uint8Array {
+    const n = this.width * this.height;
+    const out = new Uint8Array(n);
+    const { seen } = this;
+    const run = this.search;
+    if (seen.length === 2 * n) for (let i = 0; i < n; i++) if (seen[i] === run || seen[i + n] === run) out[i] = 1;
+    return out;
+  }
 
   /**
    * The search nodes of tile `s` for point `p` (findPathFrom): itself, or for a pinched tile the half `p` lies in (n
@@ -608,16 +639,28 @@ export class Grid {
         const [x, y] = [t % w, Math.floor(t / w)];
         heap.push(hAt(x, y), v, tieAt(x, y));
       }
+    // The loop below as hAt and tieAt, written out: a node's place by one division, its neighbours by offsets, the
+    // heuristic for one goal and the tie inline (the frame's largest work at six AIs late on, backlog 152). The same
+    // numbers pushed in the same order: the same nodes popped, the same path.
+    const one = goals.length === 1;
+    const offs = w === this.offsW ? this.offs : this.offsFor(w);
     while (heap.size > 0) {
       const cur = heap.pop();
+      this.nodes++;
       if (done[cur] === run) continue;
       done[cur] = run;
       const ct = cur >= n ? cur - n : cur;
-      const cx = ct % w;
-      const cy = Math.floor(ct / w);
-      const hc = hAt(cx, cy);
+      const cy = (ct / w) | 0;
+      const cx = ct - cy * w;
+      let hc: number;
+      if (one) {
+        const dx = cx > gx0 ? cx - gx0 : gx0 - cx;
+        const dy = cy > gy0 ? cy - gy0 : gy0 - cy;
+        hc = 10 * (dx + dy) - 6 * (dx < dy ? dx : dy);
+      } else hc = hAt(cx, cy);
+      const gc = g[cur];
       // Cheapest left dearer than the limit (h never overestimates): so is any way to the goal (backlog 144).
-      if (g[cur] + hc > limit) {
+      if (gc + hc > limit) {
         this.pathCut = true;
         return [];
       }
@@ -631,27 +674,37 @@ export class Grid {
         break;
       }
       const open = steps[ct];
+      if (open === 0) continue;
       // Out of a pinched tile by the half it came in by only.
       const out = pinched && pinch[ct] ? (cur >= n ? 1 : 0) : -1;
       for (let d = 0; d < 8; d++) {
         if (!(open & (1 << d))) continue;
         if (out >= 0 && this.half(ct, DX[d], DY[d]) !== out) continue;
-        const nx = cx + DX[d];
-        const ny = cy + DY[d];
-        let ni = ny * w + nx;
+        let ni = ct + offs[d];
         // canStep's buildings: the tile stepped onto, and for a diagonal the two it passes between.
-        if (blocked[ni] !== 0 || (d >= 4 && (blocked[cy * w + nx] !== 0 || blocked[ny * w + cx] !== 0))) continue;
+        if (blocked[ni] !== 0 || (d >= 4 && (blocked[ct + DX[d]] !== 0 || blocked[ct + offs[d] - DX[d]] !== 0))) continue;
         if (pinched && pinch[ni]) {
           const v = this.half(ni, -DX[d], -DY[d]);
           if (v < 0) continue;
           ni += v * n;
         }
-        const ng = g[cur] + (d < 4 ? 10 : 14);
+        const ng = gc + (d < 4 ? 10 : 14);
         if (seen[ni] === run && ng >= g[ni]) continue;
         seen[ni] = run;
         g[ni] = ng;
         from[ni] = cur;
-        heap.push(ng + hAt(nx, ny), ni, tieAt(nx, ny));
+        const nx = cx + DX[d];
+        const ny = cy + DY[d];
+        let h: number;
+        if (one) {
+          const dx = nx > gx0 ? nx - gx0 : gx0 - nx;
+          const dy = ny > gy0 ? ny - gy0 : gy0 - ny;
+          h = 10 * (dx + dy) - 6 * (dx < dy ? dx : dy);
+        } else h = hAt(nx, ny);
+        const rx = 2 * nx + 1 - ox;
+        const ry = 2 * ny + 1 - oy;
+        const cross = lx * ry - ly * rx;
+        heap.push(ng + h, ni, ((cross < 0 ? -cross : cross) * 2 + (cross < 0 ? 1 : 0)) * 0x4000000 + (0x2000000 - (lx * rx + ly * ry)));
       }
     }
     const path: number[] = [];
@@ -676,10 +729,16 @@ export class Grid {
     let layer = starts.flatMap((s) => (pinch[s] ? [s, s + n] : [s]));
     for (const s of layer) seen[s] = run;
     while (layer.length) {
-      const found = [...new Set(layer.map((v) => v % n))].filter(door);
+      // The layer's tiles in the order first met (a pinched tile's two halves are one), those `door` takes.
+      const found: number[] = [];
+      for (const v of layer) {
+        const t = v >= n ? v - n : v;
+        if (!found.includes(t) && door(t)) found.push(t);
+      }
       if (found.length) return found;
       // A pinched tile is no one's region alone: kept out of `flood` (World.shut), a unit in its other half still
       // searches (Codex keepOff review 2).
+      this.nodes += layer.length;
       if (flood) for (const v of layer) if (!pinch[v % n]) flood.push(v);
       const next: number[] = [];
       for (const cur of layer) {
@@ -796,16 +855,6 @@ class Heap {
     this.size = this.seq = 0;
   }
 
-  private less(i: number, j: number): boolean {
-    return this.pri[i] < this.pri[j] || (this.pri[i] === this.pri[j] && this.ord[i] < this.ord[j]);
-  }
-
-  private move(from: number, to: number): void {
-    this.pri[to] = this.pri[from];
-    this.ord[to] = this.ord[from];
-    this.val[to] = this.val[from];
-  }
-
   /** `tie` orders entries of equal priority (lowest first); without it, the order they came in. */
   push(priority: number, value: number, tie = this.seq): void {
     if (this.size === this.pri.length) {
@@ -817,19 +866,22 @@ class Heap {
       [this.pri, this.ord, this.val] = [grow(this.pri, (n) => new Int32Array(n)), grow(this.ord, (n) => new Float64Array(n)), grow(this.val, (n) => new Int32Array(n))];
     }
     // Sift up with a hole: the new entry is written once, where it lands.
-    const { pri, ord } = this;
+    const { pri, ord, val } = this;
     const o = tie;
     this.seq++;
     let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (!(priority < pri[p] || (priority === pri[p] && o < ord[p]))) break;
-      this.move(p, i);
+      const pp = pri[p];
+      if (!(priority < pp || (priority === pp && o < ord[p]))) break;
+      pri[i] = pp;
+      ord[i] = ord[p];
+      val[i] = val[p];
       i = p;
     }
     pri[i] = priority;
     ord[i] = o;
-    this.val[i] = value;
+    val[i] = value;
   }
 
   pop(): number {
@@ -846,9 +898,17 @@ class Heap {
         const l = 2 * i + 1;
         if (l >= last) break;
         const r = l + 1;
-        const m = r < last && this.less(r, l) ? r : l;
-        if (!(pri[m] < lp || (pri[m] === lp && ord[m] < lo))) break;
-        this.move(m, i);
+        let m = l;
+        if (r < last) {
+          const pr = pri[r];
+          const pl = pri[l];
+          if (pr < pl || (pr === pl && ord[r] < ord[l])) m = r;
+        }
+        const pm = pri[m];
+        if (!(pm < lp || (pm === lp && ord[m] < lo))) break;
+        pri[i] = pm;
+        ord[i] = ord[m];
+        val[i] = val[m];
         i = m;
       }
       pri[i] = lp;

@@ -1287,7 +1287,7 @@ export class World {
    * (`late`); the wait that makes one of those (`bar`) and the longest wait met (`most`), which sets the next tick's
    * bar. Lasting from a tick to the next: in the fingerprint.
    */
-  planning: { at: number; all: number; own: number[]; late: number; bar: number; most: number } = { at: -1, all: 0, own: [], late: 0, bar: 0, most: 0 };
+  planning: { at: number; all: number; own: number[]; late: number; bar: number; most: number; nodes: number; ownNodes: number[]; lateNodes: number } = { at: -1, all: 0, own: [], late: 0, bar: 0, most: 0, nodes: 0, ownNodes: [], lateNodes: 0 };
   /** Set by tryMove: its step was refused by a cliff's limit alone (Grid.keepOff), not by the terrain or a building. Read at once by follow; not part of the game's state. */
   heldOff = false;
   /** Per rectangle (movement.ts doorstep), the regions this tick's searches found no way into it from. */

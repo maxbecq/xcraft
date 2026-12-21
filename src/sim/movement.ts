@@ -188,23 +188,31 @@ export function planIn(this: World, e: Entity, planning: () => void): boolean {
   const walks = !soars(e);
   const p = this.planning;
   // The turn of those kept waiting longest comes first: as long as the longest wait of the tick before (WAIT at least).
-  if (p.at !== this.tick) [p.at, p.all, p.own, p.late, p.bar, p.most] = [this.tick, 0, [], 0, Math.max(WAIT, p.at === this.tick - 1 ? p.most : 0), 0];
+  if (p.at !== this.tick) [p.at, p.all, p.own, p.late, p.bar, p.most, p.nodes, p.ownNodes, p.lateNodes] = [this.tick, 0, [], 0, Math.max(WAIT, p.at === this.tick - 1 ? p.most : 0), 0, 0, [], 0];
   // A share of its own for each player: one who orders a crowd about at every tick holds up nobody else's units.
   // And one for the units that waited longest, whatever the orders given since: an order given again every other
   // tick sent the whole group back to the end of the line, the last of 200 never setting out (Fable review 1).
-  const late = e.waited >= p.bar && p.late < LATE_PLANS;
-  const spent = walks && p.all >= PLANS && (p.own[e.owner + 1] ?? 0) >= OWN_PLANS;
+  // And whatever the counts, so many search nodes a tick (NODES), then each player's own (OWN_NODES): a search's count
+  // does not tell its work, and four roads across a map of winding paths, 12 000 nodes each, held a tick 18 ms
+  // (backlog 152). The late ones' share apart (LATE_NODES), its first search always: a unit never waits for good.
+  const late = e.waited >= p.bar && p.late < LATE_PLANS && p.lateNodes < LATE_NODES;
+  const spent = walks && ((p.all >= PLANS && (p.own[e.owner + 1] ?? 0) >= OWN_PLANS) || (p.nodes >= NODES && (p.ownNodes[e.owner + 1] ?? 0) >= OWN_NODES));
   if (spent && !late) {
     p.most = Math.max(p.most, ++e.waited);
     return false;
   }
   e.waited = 0;
   const before = this.grid.searches;
+  const nodes = this.grid.nodes;
   planning();
   if (walks) {
     const cost = 1 + (this.grid.searches - before) * SEARCH_COST;
-    if (spent) p.late += cost;
-    else {
+    if (spent) {
+      p.late += cost;
+      p.lateNodes += this.grid.nodes - nodes;
+    } else {
+      p.nodes += this.grid.nodes - nodes;
+      p.ownNodes[e.owner + 1] = (p.ownNodes[e.owner + 1] ?? 0) + this.grid.nodes - nodes;
       p.all += cost;
       p.own[e.owner + 1] = (p.own[e.owner + 1] ?? 0) + cost;
     }
@@ -221,6 +229,10 @@ const PLANS = 80;
 const OWN_PLANS = 20;
 const LATE_PLANS = 40;
 const SEARCH_COST = 10;
+/** Search nodes planned a tick (planIn), past which units wait their turn; each player's own share; the late ones'. */
+const NODES = 10_000;
+const OWN_NODES = 2_500;
+const LATE_NODES = 6_000;
 /** Ticks waited before a unit's turn comes first (goTo). */
 const WAIT = 4;
 /** Ticks a long path stays lent (pathFor), while the grid stays as it was: the units that wait their turn borrow it too. */
@@ -404,10 +416,20 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     let r = within;
     // From a pinched tile or a blocked one (under an ore field), none: never in a region, and a blocked tile on its edge
     // would be the next units' end (Codex review 2).
-    if (!r && starts.every((t) => !g.pinched(t) && g.open(t % w, Math.floor(t / w)))) {
+    if (!r && starts.length && starts.every((t) => !g.pinched(t) && g.open(t % w, Math.floor(t / w)))) {
       const flood: number[] = [];
-      const goal = new Set(goals);
-      if (!g.nearestDoors(starts, (t) => goal.has(t), flood).length) r = keepRegion(this, flood, starts);
+      if (!goals.some((t) => g.pinched(t))) {
+        // The search just flooded it all, uncut, and got to none of its goals (each one node, none pinched): its tiles
+        // are the region, not flooded a second time (23 000 nodes more on a large map, backlog 152). In the tiles'
+        // order: the region is a set, its edge searched for the least of keys no two tiles share.
+        const reach = g.lastReach();
+        for (let t = 0; t < reach.length; t++) if (reach[t] && !g.pinched(t)) flood.push(t);
+        g.spared(); // counted as the flood it spares (planIn's count of searches)
+        r = keepRegion(this, flood, starts);
+      } else {
+        const goal = new Set(goals);
+        if (!g.nearestDoors(starts, (t) => goal.has(t), flood).length) r = keepRegion(this, flood, starts);
+      }
     }
     if (r && !r.failed.includes(key)) r.failed.push(key);
     if (r && outside(r)) return edgeWay(r);
@@ -433,9 +455,14 @@ function keepRegion(w: World, flood: number[], starts: number[]): World['regions
   const g = w.grid;
   const tiles = new Set(flood);
   if (!flood.length || !starts.every((t) => tiles.has(t) && g.open(t % g.width, Math.floor(t / g.width)))) return undefined;
-  const out = (x: number, y: number) => x < 0 || y < 0 || x >= g.width || y >= g.height || !tiles.has(y * g.width + x);
+  // Marked in a grid of its own, not asked of the set eight times a tile (3 ms a region of a large map, backlog 152).
+  const [gw, gh] = [g.width, g.height];
+  const marked = new Uint8Array(gw * gh);
+  for (const t of flood) marked[t] = 1;
+  const out = (x: number, y: number) => x < 0 || y < 0 || x >= gw || y >= gh || marked[y * gw + x] === 0;
   const edge = flood.filter((t) => {
-    const [x, y] = [t % g.width, Math.floor(t / g.width)];
+    const y = Math.floor(t / gw);
+    const x = t - y * gw;
     return out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1) || out(x - 1, y - 1) || out(x + 1, y - 1) || out(x - 1, y + 1) || out(x + 1, y + 1);
   });
   const r = { tiles, list: flood, edge, failed: [], at: w.tick, changes: g.changes };

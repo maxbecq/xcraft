@@ -163,7 +163,9 @@ export function parseReplay(text: string): Replay | string {
 // 42: a research level only once the one below is had, none of its line already queued (the user 20/12, as in SC2).
 // 43: modules pause as soon as their host dies; units rally to an unseen enemy's last known position
 //     (Codex review of the Totem, 20/12).
-export const REPLAY_RULES = 43;
+// 44: a tick's planning stops at so many search nodes (planIn, backlog 152): units sent far set out over the next
+//     ticks.
+export const REPLAY_RULES = 44;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

@@ -183,3 +183,24 @@ it('lineWalkable: the case of the review, a centre past the right edge after its
   expect(g.lineWalkable(c(0), c(0), c(g.width), c(0))).toBe((g as unknown as { line: (...a: number[]) => boolean }).line(c(0), c(0), c(g.width), c(0)));
   expect(g.lineWalkable(c(0), c(0), c(0), c(1))).toBe(inside);
 });
+
+it('lastReach: a search that gets nowhere marks every tile its start leads to, and only those', () => {
+  for (const def of Object.values(MAPS)) {
+    const g = new Grid(buildMap(def));
+    const w = g.width;
+    // A blocked ring round a corner of the map: from inside, the rest of the map is out of reach.
+    for (let i = 0; i <= 12; i++) g.blocked[12 * w + i] = g.blocked[i * w + 12] = 1;
+    const start = [...Array(12 * 12).keys()].map((k) => (k % 12) + Math.floor(k / 12) * w).find((t) => g.open(t % w, Math.floor(t / w)));
+    if (start === undefined) continue;
+    const far = (g.height - 2) * w + w - 2;
+    g.findPathFrom([start], [far], 2 * (start % w) + 1, 2 * Math.floor(start / w) + 1, 2 * (far % w) + 1, 2 * Math.floor(far / w) + 1);
+    expect(g.pathReached, def.id).toBe(false);
+    const reach = g.lastReach();
+    const flood: number[] = [];
+    g.nearestDoors([start], () => false, flood);
+    const want = new Uint8Array(w * g.height);
+    for (const v of flood) want[v % (w * g.height)] = 1;
+    for (let t = 0; t < want.length; t++) if (!g.pinched(t) && reach[t] !== want[t]) expect([def.id, t, reach[t]]).toEqual([def.id, t, want[t]]);
+    expect(reach[far], def.id).toBe(0);
+  }
+});

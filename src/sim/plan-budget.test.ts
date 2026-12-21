@@ -153,7 +153,9 @@ describe('a goal no way reaches, searched once for the region (night review 01/1
     expect(short).toBeLessThanOrEqual(gap === 1 ? 3 : 2);
     // 51 searches in formation, 89 spread out (from further, over 40 tiles by 20). 82 and 107 since point 367: the
     // first there stand, those after go round them, and one held a second plans again (the worst tick unchanged).
-    expect(all).toBeLessThan(gap === 1 ? 90 : 115);
+    // 118 spread out since the tick's planning stops at so many nodes (backlog 152, 21/12): a few set out a tick or two
+    // later, round those already there.
+    expect(all).toBeLessThan(gap === 1 ? 90 : 125);
     expect(u.filter((e) => e.order).length).toBe(0);
     // At the plateau's foot: within 8.1 tiles in formation, each sent to its own slot over the plateau (3.7 in a block
     // round its middle).
