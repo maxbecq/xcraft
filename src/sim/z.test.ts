@@ -294,6 +294,12 @@ describe('Z', () => {
     cannon.order = { kind: 'attackMove', x: 70 * FP, y: 50 * FP, target: close.id };
     w.strike(cannon, close);
     expect(cannon.order).toMatchObject({ kind: 'attackMove', x: 70 * FP, target: 0 });
+    // Hit by that one from inside its minimum range: it keeps its way (it planned it anew at each blow, in stutters).
+    cannon.goal = { x: 70 * FP, y: 50 * FP } as typeof cannon.goal;
+    w.hit(close, cannon, w.weapon(close)!);
+    expect(cannon.order).toMatchObject({ kind: 'attackMove', target: 0 });
+    expect(cannon.goal).not.toBeNull();
+    cannon.hp = cannon.maxHp;
     cannon.cooldown = 0;
     w.strike(cannon, far);
     expect(far.hp).toBeLessThan(far.maxHp);

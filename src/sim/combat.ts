@@ -1148,7 +1148,10 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an
   // unreachable target (calmUntil), unless the shooter is the very one they just gave up on.
   const o = t.order;
-  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil)) {
+  // Not at one inside its minimum range (the Canon X-04): it could not shoot it, and planned its way anew at each blow.
+  const tw = this.weapon(t);
+  const tooNear = (mr: number | undefined) => !!mr && this.gap(t, e) < toFp(mr);
+  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil) && !(tw && tooNear(against(tw, e).minRange))) {
     const current = this.entities.get(o.target);
     if (!current || current.hp <= 0 || this.rank(current) > this.rank(e)) {
       o.target = e.id;
