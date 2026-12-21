@@ -263,7 +263,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // the team's colour.
   serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
   // The Cadavre réanimé's own body (point 408, board A: the dead serf), on the Serf's skeleton and clips (rigto.py), empty-handed.
-  cadavre: { height: 0.72, rim: 0 },
+  // 15 % taller than the Serf it was, drawn only: its footprint and stats unchanged (the user 22/12, « Go option B »)
+  cadavre: { height: 0.83, rim: 0 },
   // a scutum on the left arm, in the team's colour; Scie d'assaut puts a scie-masse in its hand (point 402, board B2 chosen
   // by the user 21/12, tools/blender/sciemasse.py)
   legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'] },
