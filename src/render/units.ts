@@ -9,7 +9,7 @@ import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, type KeyframeTrack, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry, LinearFilter,
+  MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry, LinearFilter, MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
 import { PLACE_MARKS } from './module-places';
@@ -5624,7 +5624,6 @@ export class EntityRenderer {
     let hover = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     if (e.type === 'moissonneur') {
       reaperArms(v, e);
-      if (v.cargo?.visible) v.cargo.rotation.y += dt * 1.2; // its crystal turns slowly (427)
     }
     if (e.type === 'orbemob') orbCharge(v, e, dt);
     if (e.type === 'drone') droneArm(v, e, dt);
@@ -8380,9 +8379,14 @@ function lump(r: number, detail: number, amp: number, seed: number): BufferGeome
 function reaperCrystal(pivot: Object3D): Object3D | undefined {
   const frame = pivot.getObjectByName('bras_d')?.parent;
   if (!frame) return undefined;
-  // The user 21/12: « plus irrégulier et ressembler à une roche », as wide as the gap between the arms.
-  const ore = new MeshStandardMaterial({ color: 0xf2b81c, emissive: 0xd08000, emissiveIntensity: 0.3, roughness: 0.55, metalness: 0.1, flatShading: true });
-  const g = new Mesh(lump(0.17, 1, 0.26, 1), ore);
+  // The user 21/12: « plus irrégulier et ressembler à une roche », as wide as the gap between the arms; held, so it
+  // does not turn; « sinon un effet de translucidité, au moins de la brillance »: a see-through glossy shell (clearcoat,
+  // no transmission pass) over a smaller glowing heart of the same stone.
+  const shell = new MeshPhysicalMaterial({ color: 0xffc62a, emissive: 0xc07000, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1, transparent: true, opacity: 0.6, depthWrite: false, flatShading: true });
+  const heart = new MeshStandardMaterial({ color: 0xffd040, emissive: 0xffa000, emissiveIntensity: 1.4, roughness: 0.4, flatShading: true });
+  const g = new Mesh(lump(0.17, 1, 0.26, 1), shell);
+  g.add(new Mesh(lump(0.11, 0, 0.3, 4), heart));
+  g.renderOrder = 1;
   g.name = 'cargo';
   g.scale.set(1.05, 0.9, 0.95);
   // Between the two arms, a little above their hanging tips (measured on moissonneur-meshy.glb).
