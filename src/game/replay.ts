@@ -180,7 +180,12 @@ export function parseReplay(text: string): Replay | string {
 //     a Canon X-04 under an attack-move lets a target too near be and keeps on its way.
 // 47: a tick's planning stops at so many search nodes (planIn, backlog 152): units sent far set out over the next
 //     ticks; a rooted Baliste is not pushed either.
-export const REPLAY_RULES = 47;
+// 48: Adrien's answers of 21/12 (Q30-Q62): Odin's tables by level and his Cri de guerre, his war aura gone; the
+//     Rayon de mort's first shot at Hadès's attack range; the gods detect only with the Perception; the Titan mended
+//     by every healer; no Soumission aimed at a god; the Cadavre réanimé at 2.7 s; the Pégase's +50 hp and +1 armour
+//     its own; Serfs aboard the flying Caserne; four in every Refuge; the Transporteur at 550 / 200 and 2 of supply,
+//     repaired by the Moissonneur; the Z drones, Espion and Barge under the Blindages.
+export const REPLAY_RULES = 48;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
