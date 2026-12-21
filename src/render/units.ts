@@ -8377,33 +8377,54 @@ export const V427 = (() => {
   }
 })();
 
-/** The Robot moissonneur's full load: a yellow crystal between its arms (V427 c1 a shard, c2 a cluster, c3 a gem). */
+/** A lumpy stone: a geodesic ball whose corners are pushed in and out by a fixed hash, so the same rock every time. */
+function lump(r: number, detail: number, amp: number, seed: number): BufferGeometry {
+  const geo = new IcosahedronGeometry(r, detail);
+  const p = geo.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    // Hash the rounded corner, not the index: the copies of one corner move together and the stone stays closed.
+    const h = Math.sin(Math.round(x * 1e4) * 0.1271 + Math.round(y * 1e4) * 0.3117 + Math.round(z * 1e4) * 0.0747 + seed) * 43758.5453;
+    const k = 1 + amp * (2 * (h - Math.floor(h)) - 1);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** The Robot moissonneur's full load: a yellow stone between its arms (V427 c1 a nugget, c2 a faceted block, c3 crystals in grey rock). */
 function reaperCrystal(pivot: Object3D): Object3D | undefined {
   const style = V427.match(/c(\d)/)?.[1] ?? '1';
   const frame = pivot.getObjectByName('bras_d')?.parent;
   if (style === '0' || !frame) return undefined;
-  const glow = { 1: 0.45, 2: 0.7, 3: 1.25 }[style] ?? 0.45;
-  const m = new MeshStandardMaterial({ color: 0xffcf2a, emissive: 0xffa000, emissiveIntensity: glow, roughness: 0.18, metalness: 0, flatShading: true });
+  // The user 21/12: « plus irrégulier et ressembler à une roche », still as wide as the gap between the arms.
+  const ore = new MeshStandardMaterial({ color: 0xf2b81c, emissive: 0xd08000, emissiveIntensity: 0.3, roughness: 0.55, metalness: 0.1, flatShading: true });
   const g = new Group();
   g.name = 'cargo';
-  const shard = (r: number, tall: number, x: number, y: number, tilt: number) => {
-    const o = new Mesh(new OctahedronGeometry(r), m);
-    o.scale.set(1, tall, 1);
-    o.position.set(x, y, 0);
-    o.rotation.z = tilt;
+  const put = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+    const o = new Mesh(geo, mat);
+    o.position.set(x, y, z);
+    o.scale.set(sx, sy, sz);
+    o.rotation.set(x * 9, y * 7, z * 5);
     g.add(o);
   };
   if (style === '2') {
-    shard(0.045, 2.4, 0, 0.01, 0);
-    shard(0.03, 2, 0.042, -0.02, -0.5);
-    shard(0.028, 1.9, -0.04, -0.025, 0.45);
+    put(lump(0.15, 0, 0.32, 2), ore, 0, 0, 0, 1.15, 0.95, 1);
+    put(lump(0.08, 0, 0.35, 5), ore, 0.1, 0.07, 0.03);
+    put(lump(0.07, 0, 0.35, 8), ore, -0.11, -0.05, -0.02);
   } else if (style === '3') {
-    const gem = new Mesh(new IcosahedronGeometry(0.075, 0), m);
-    gem.scale.set(1, 1.3, 1);
-    g.add(gem);
-  } else shard(0.18, 1.15, 0, 0, 0); // the user 22/12: « il doit occuper la largeur entre les bras »
+    put(lump(0.16, 1, 0.22, 3), new MeshStandardMaterial({ color: 0x6e665c, roughness: 0.95, flatShading: true }), 0, -0.02, 0, 1.1, 0.8, 1);
+    const shard = new MeshStandardMaterial({ color: 0xffcf2a, emissive: 0xffa000, emissiveIntensity: 0.5, roughness: 0.2, flatShading: true });
+    for (const [x, y, z, t, r] of [[0, 0.09, 0, 0, 0.07], [0.09, 0.06, 0.04, -0.6, 0.055], [-0.09, 0.05, -0.03, 0.55, 0.06], [0.03, 0.02, 0.12, 0.2, 0.05], [-0.04, 0.03, -0.12, -0.3, 0.045]]) {
+      const o = new Mesh(new OctahedronGeometry(r), shard);
+      o.scale.set(0.7, 2, 0.7);
+      o.position.set(x, y, z);
+      o.rotation.set(z * 4, 0, t);
+      g.add(o);
+    }
+  } else put(lump(0.17, 1, 0.26, 1), ore, 0, 0, 0, 1.05, 0.9, 0.95);
   // Between the two arms, a little above their hanging tips (measured on moissonneur-meshy.glb).
-  g.position.set(0, style === '1' ? 0.19 : 0.25, 0.27);
+  g.position.set(0, 0.19, 0.27);
   g.visible = false;
   frame.add(g);
   return g;
