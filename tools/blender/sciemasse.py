@@ -117,6 +117,20 @@ brass = mat("brass", (0.07, 0.045, 0.015), 0.0, 0.55)
 grip = mat("grip", (0.015, 0.012, 0.01), 0.0, 0.85)
 slot = mat("slot", (0.004, 0.004, 0.005), 0.0, 0.9)
 cyan = mat("glow", (0.004, 0.04, 0.06), 0.0, 0.5, glow=1.1, light=(0.03, 0.55, 0.8))
+# the teeth lit to a near-white core as on the board, and a soft cyan halo round them (two see-through rings in the disc's
+# plane, fading outward): the vigie 22/12, « les dents cyan sont des triangles plats sans halo »
+edge = mat("edge", (0.01, 0.1, 0.14), 0.0, 0.4, glow=1.3, light=(0.08, 0.7, 1.0))
+
+
+def halo(name, alpha):
+    m = mat(name, (0.004, 0.05, 0.08), 0.0, 0.5, glow=0.45, light=(0.03, 0.45, 0.7))
+    m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = alpha
+    m.blend_method = "BLEND"
+    return m
+
+
+haze = halo("halo", 0.22)
+haze2 = halo("halo2", 0.08)
 
 # the pommel behind the fist: two steel caps round a cyan window, four bars across it
 cyl("pommelcap", 0.045, 0.057, 0.027, dark, seg=16)
@@ -155,7 +169,9 @@ w = 2 * math.pi / TEETH
 for k in range(TEETH):
     a = k * w
     prof = [(R0 - 0.004, 0), (R0 + 0.001, 0.06), (R0 + 0.004, 0.25), (R0 + 0.008, 0.5), (R0 + 0.012, 0.72), (R0 + TIP, 0.9), (R0 + 0.01, 0.9), (R0 + 0.004, 0.92), (R0, 0.95), (R0 - 0.004, 1)]  # a hooked tooth, its round gullet
-    flat("tooth", [polar(r, a + f * w) for r, f in prof], 0, 0.01, cyan)
+    flat("tooth", [polar(r, a + f * w) for r, f in prof], 0, 0.01, edge)
+ring("halo", 0, R0 + 0.002, R0 + TIP + 0.006, 0.0006, haze, seg=64)
+ring("halo2", 0, R0 + TIP + 0.006, R0 + TIP + 0.016, 0.0006, haze2, seg=64)
 # the hub on both faces: a riveted steel ring, a segmented cyan crown inside it, a domed cap
 for side in (-1, 1):
     x = side * 0.008
@@ -265,7 +281,7 @@ def paint(o, base, kind):
         L.new(math_("ADD", math_("MULTIPLY", math_("SUBTRACT", sep.outputs["Y"], HUB * GROW), 0.5 / (R0 * GROW)), 0.5), comb.inputs["X"])
         L.new(math_("ADD", math_("MULTIPLY", sep.outputs["Z"], 0.5 / (R0 * GROW)), 0.5), comb.inputs["Y"])
         L.new(comb.outputs[0], paint_.inputs["Vector"])
-        k = 1.8  # the board's lit turned steel reads lighter than the parts round it
+        k = 1.0  # the board's lit turned steel reads lighter than the parts round it
     else:
         paint_.projection = "BOX"
         paint_.projection_blend = 0.3
