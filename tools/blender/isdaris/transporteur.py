@@ -47,16 +47,14 @@ Y0, YA, YB, YT = -1.1, 0.12, 0.38, 0.8      # nez, fin de la plaque avant, fin d
 fn = lambda y: max(0.0, min(1.0, (y - Y0) / (YA - Y0)))   # 0 à la pointe du nez, 1 à la fin de la plaque avant
 DN = 0.07   # le nez plonge (21/12 : « la courbe finale du nez devrait plonger davantage »)
 def zc(y): return ZC - DN * (1 - fn(y)) ** 3 if y < YA else ZC
-# le bout du nez arrondi comme la 2D (22/12) : près de la pointe, l'exposant passe de 1 à 0,6 (tangente verticale, bout rond)
-def arr(y): return 0.6 + 0.4 * min(1.0, fn(y) / 0.35) ** 2
-def hw(y):   # demi-largeur de la coque ; avant en pointe (21/12), bout arrondi (22/12)
-    if y < YA: return max(0.004, W * (1 - (1 - fn(y)) ** 2.2) ** arr(y))
+def hw(y):   # demi-largeur de la coque ; avant large et émoussé, une grosse ogive ronde comme la 2D (v10, 22/12)
+    if y < YA: return max(0.004, W * (1 - (1 - fn(y)) ** 4) ** 0.4)
     return max(0.01, W * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.5) / (YT - 0.5)) ** 2)))
 def hh(y):   # hauteur de la coque au-dessus du pont
-    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 1.8) ** (0.9 * arr(y)))
+    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 3.5) ** 0.5)
     return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
 lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
-corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y), z=zc(y)) for y in lin(Y0 + 0.07, YA, 16)], M)]  # la joue, en retrait sous le capot
+corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y), z=zc(y)) for y in lin(Y0, YA, 18)], M)]  # la joue, en retrait sous le capot
 corps.append(anneaux("plaque_milieu", [demi(y, W * 1.05, H * 1.07) for y in (YA - 0.06, YB)], M))
 corps.append(anneaux("plaque_arriere", [demi(y, hw(y), hh(y)) for y in lin(YB - 0.04, YT, 10)], M, (True, False)))
 # capot avant (le détail du Voyageur repris, l'utilisateur 22/12) : une plaque de marbre posée sur l'avant, plus large que la
@@ -65,7 +63,7 @@ corps.append(anneaux("plaque_arriere", [demi(y, hw(y), hh(y)) for y in lin(YB - 
 KC = 1.09
 def P(y, t, k=KC): return (k * hw(y) * math.cos(t), y, zc(y) + k * hh(y) * math.sin(t))
 def Q(y, t, k=1.0): return (k * hw(y) * math.cos(t), y, zc(y) + k * hh(y) * math.sin(t))   # sur la joue
-YCAP = lin(Y0 + 0.012, YA - 0.06, 20)
+YCAP = lin(Y0 + 0.002, YA - 0.06, 18)   # depuis la pointe : plus de creux entre capot et joue (v10)
 # couture bombée vers le haut (21/12) : elle s'aplatit vers l'arrière et, vers l'avant, plonge jusqu'au socle bleu sans se
 # redresser (v7) ; devant ce point le capot descend jusqu'au socle et finit en pointe
 YS = -0.74
