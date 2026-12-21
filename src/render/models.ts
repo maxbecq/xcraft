@@ -1552,6 +1552,21 @@ function fableLights(scene: Object3D): void {
       m.emissiveIntensity = 1.4;
       o.userData.noShadow = true;
       o.userData.noPick = true;
+    } else if (m.name === 'porte_faille' && !m.userData.swirl) {
+      // The Porte temporelle's eye (point 415, the user 21/12: « l'animation de l'oeil du portail »): its vortex turns
+      // slowly about its middle, the core breathing.
+      m.userData.swirl = true;
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.veinTime = veinTime;
+        shader.fragmentShader = `uniform float veinTime;\n${shader.fragmentShader}`.replace(
+          '#include <emissivemap_fragment>',
+          ShaderChunk.emissivemap_fragment.replace(
+            'texture2D( emissiveMap, vEmissiveMapUv )',
+            `texture2D( emissiveMap, 0.5 + mat2(cos(veinTime * -0.5), sin(veinTime * -0.5), -sin(veinTime * -0.5), cos(veinTime * -0.5)) * (vEmissiveMapUv - 0.5) )`,
+          ) + '\n  totalEmissiveRadiance *= 0.92 + 0.12 * sin(veinTime * 1.6);',
+        );
+      };
+      m.customProgramCacheKey = () => 'porte_faille';
     } else if (m.name.endsWith('_lueur') && !m.userData.vein) {
       m.userData.vein = true;
       // The Portail's was 4: it whitened the lintel. The new Portail's slit and rings, a deep blue, stay as bright as on
