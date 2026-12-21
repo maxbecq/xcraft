@@ -44,6 +44,14 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
   const spins = top('spin_').filter((o) => o.name !== 'spin_anneau').sort((a, b) => a.name.localeCompare(b.name)).map((o, i) => ({
     o, q0: o.quaternion.clone(), axis: o.name === 'spin_plaques' || o.name === 'spin_orbite' ? new Vector3(0, 1, 0) : new Vector3(i % 2 ? 0 : 1, 0, i % 2 ? 1 : 0), speed: i % 2 ? -1.25 : 0.8,
   }));
+  // The Porte temporelle's shards in the trial where they keep the same face to the eye (`orbite_*`, the user 21/12):
+  // carried round the vertical through their node's origin as spin_orbite turns, the node moved, not turned.
+  body.updateMatrixWorld(true);
+  const orbits = top('orbite_').map((o) => {
+    const c = o.parent!.worldToLocal(new Box3().setFromObject(o).getCenter(new Vector3()));
+    return { o, p0: o.position.clone(), r: c.sub(o.position) };
+  });
+  const up = new Vector3(0, 1, 0), at = new Vector3();
   // The Émetteur's top (`float_fut`, its origin on the building's axis) turns slowly on itself (the user, 07/12).
   if (turnTop) for (const o of floats.filter((f) => f.name === 'float_fut')) spins.push({ o, q0: o.quaternion.clone(), axis: new Vector3(0, 1, 0), speed: 0.35 });
   // The Déflecteur's veils (`fx_voile_*`) turn slowly round the building (the user's wish, 2026-11-27): hung on a
@@ -74,7 +82,7 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
     const box = new Box3().setFromObject(body).applyMatrix4(new Matrix4().copy(holder.matrixWorld).invert());
     field = deflectorField(holder, box, seed);
   }
-  if (!floats.length && !spins.length && !pivots.size) return null;
+  if (!floats.length && !spins.length && !pivots.size && !orbits.length) return null;
   const boxes = floats.map((f) => new Box3().setFromObject(f).expandByScalar(0.1));
   const inFloat = (o: Object3D) => {
     for (let p = o.parent; p; p = p.parent) if (floats.includes(p)) return true;
@@ -102,6 +110,7 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
       const k = Math.sin(t * 0.9 + phase);
       for (const p of parts) p.o.position.y = p.y + p.amp * k;
       for (const s of spins) s.o.quaternion.copy(s.q0).multiply(turn.setFromAxisAngle(s.axis, t * s.speed + phase));
+      for (const s of orbits) s.o.position.copy(s.p0).add(at.copy(s.r).applyAxisAngle(up, t * 0.8 + phase)).sub(s.r);
       for (const p of pivots) p.rotation.y = t * (globe.length ? 0.25 : 0.35) + phase;
     },
   };

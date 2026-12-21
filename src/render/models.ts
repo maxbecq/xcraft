@@ -1189,12 +1189,18 @@ class Fx extends Mesh {
   }
 }
 let vortex: ShaderMaterial | undefined;
+let fluxMap: Texture | undefined;
+function vortexFlux(): Texture {
+  if (fluxMap) return fluxMap;
+  fluxMap = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/vortex-flux.jpg`);
+  fluxMap.colorSpace = SRGBColorSpace;
+  fluxMap.wrapS = fluxMap.wrapT = RepeatWrapping;
+  fluxMap.anisotropy = 8;
+  return fluxMap;
+}
 function vortexMaterial(): ShaderMaterial {
   if (vortex) return vortex;
-  const flux = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/vortex-flux.jpg`);
-  flux.colorSpace = SRGBColorSpace;
-  flux.wrapS = flux.wrapT = RepeatWrapping;
-  flux.anisotropy = 8;
+  const flux = vortexFlux();
   vortex = new ShaderMaterial({
     uniforms: { veinTime, flux: { value: flux }, built: BUILT },
     transparent: true,
@@ -1554,16 +1560,57 @@ function fableLights(scene: Object3D): void {
       o.userData.noPick = true;
     } else if (m.name === 'porte_faille' && !m.userData.swirl) {
       // The Porte temporelle's eye (point 415, the user 21/12: « l'animation de l'oeil du portail »): its vortex turns
-      // slowly about its middle, the core breathing.
+      // slowly about its middle, the core breathing. Then « une fausse impression de profondeur comme on a fait avec la
+      // porte d'Asgard »: the vortex's dark gaps open on a tunnel narrowing away behind the almond, as the Asgaard's
+      // (vortexMaterial), its far end the same vortex smaller, turning the other way. The eye's ray in the almond's
+      // terms comes from the face's own derivatives (both faces, any turn of the model). The almond spans uv 0.5 ± 0.317
+      // across and 0.5 ± 0.423 up (tools/blender/isdaris/portetemporelle.py: 0.95 by 2.2, uv = 0.5 + x / 1.5, z / 2.6).
       m.userData.swirl = true;
       m.onBeforeCompile = (shader) => {
         shader.uniforms.veinTime = veinTime;
-        shader.fragmentShader = `uniform float veinTime;\n${shader.fragmentShader}`.replace(
+        shader.uniforms.porteFlux = { value: vortexFlux() };
+        shader.fragmentShader = `uniform float veinTime;\nuniform sampler2D porteFlux;\n${shader.fragmentShader}`.replace(
           '#include <emissivemap_fragment>',
-          ShaderChunk.emissivemap_fragment.replace(
-            'texture2D( emissiveMap, vEmissiveMapUv )',
-            `texture2D( emissiveMap, 0.5 + mat2(cos(veinTime * -0.5), sin(veinTime * -0.5), -sin(veinTime * -0.5), cos(veinTime * -0.5)) * (vEmissiveMapUv - 0.5) )`,
-          ) + '\n  totalEmissiveRadiance *= 0.92 + 0.12 * sin(veinTime * 1.6);',
+          `{
+            float t = veinTime;
+            vec2 uv = vEmissiveMapUv;
+            vec3 at = -vViewPosition;
+            vec3 q0 = dFdx(at), q1 = dFdy(at);
+            vec2 s0 = dFdx(uv), s1 = dFdy(uv);
+            vec3 N = cross(q0, q1);
+            float det = dot(N, N);
+            N = normalize(N);
+            vec3 gu = (s0.x * cross(q1, N) + s1.x * cross(N, q0)) * inversesqrt(max(det, 1e-20));
+            vec3 gv = (s0.y * cross(q1, N) + s1.y * cross(N, q0)) * inversesqrt(max(det, 1e-20));
+            vec3 R = isOrthographic ? vec3(0.0, 0.0, -1.0) : normalize(at);
+            // One unit deeper (the almond's half width) moves the ray by d across it, in its own units (1 at its rim).
+            vec2 d = vec2(dot(gu, R) / max(length(gu), 1e-9), dot(gv, R) / max(length(gv), 1e-9) * 0.43) / max(abs(dot(N, R)), 0.08) * 0.45;
+            d *= min(1.0, 3.0 / max(length(d), 1e-3));
+            vec2 p = (uv - 0.5) * vec2(3.16, 2.36);
+            const float NARROW = 0.3;
+            const float FAR = 1.8;
+            float A = dot(d, d) - NARROW * NARROW, B = 2.0 * (dot(p, d) + NARROW), C = dot(p, p) - 1.0;
+            float D = B * B - 4.0 * A * C;
+            float z = abs(A) < 1e-4 ? -C / B : (-B + sqrt(max(D, 0.0))) / (2.0 * A);
+            if (D < 0.0 || z < 0.0) z = 1e3;
+            float zw = min(z, FAR);
+            vec2 q = p + d * zw;
+            float qa = atan(q.y, q.x), qr = atan(-q.y, -q.x);
+            vec2 wuv = vec2(qa * 3.0 / 6.2831853 + zw * 0.3 + t * 0.02, zw * 0.55 - t * 0.12);
+            vec2 alt = vec2(qr * 3.0 / 6.2831853 + zw * 0.3, wuv.y);
+            bool front = abs(qa) < 2.0;
+            vec3 wall = textureGrad(porteFlux, wuv, dFdx(front ? wuv : alt), dFdy(front ? wuv : alt)).rgb;
+            wall = (vec3(0.01, 0.03, 0.14) + wall * vec3(0.55, 0.78, 1.1) * 1.7) * exp(-zw * 1.2);
+            vec2 e = (p + d * FAR) / (1.0 - NARROW * FAR);
+            float ca = cos(t * 0.35), sa = sin(t * 0.35);
+            vec3 end = texture2D(emissiveMap, 0.5 + mat2(ca, sa, -sa, ca) * e * 0.5).rgb * 0.7;
+            end += vec3(0.75, 0.88, 1.0) * exp(-length(e) * 3.0) * (0.7 + 0.25 * sin(t * 1.6));
+            vec3 deep = mix(end, wall, smoothstep(FAR + 0.05, FAR - 0.35, z));
+            float c = cos(t * -0.5), sn = sin(t * -0.5);
+            vec3 face = texture2D(emissiveMap, 0.5 + mat2(c, sn, -sn, c) * (uv - 0.5)).rgb;
+            float lit = smoothstep(0.2, 0.55, dot(face, vec3(0.3, 0.5, 0.2)));
+            totalEmissiveRadiance *= mix(deep, face, lit * 0.85) * (0.92 + 0.12 * sin(t * 1.6));
+          }`,
         );
       };
       m.customProgramCacheKey = () => 'porte_faille';

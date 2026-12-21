@@ -99,29 +99,38 @@ def eclat(L, w, t):
 
 
 R = 1.18
-eclats = []
+eclats, parts = [], []
 for ang, z, L, tilt in ((-16, ZC + 0.8, 1.1, -28), (192, ZC + 0.05, 0.9, 24), (18, ZC - 0.85, 0.85, 38)):
     a = math.radians(ang)
     Mx = Matrix.Translation((R * math.cos(a), R * math.sin(a), z)) @ Matrix.Rotation(math.radians(tilt), 4, "Y")
-    for o in eclat(L, 0.4, 0.2):
+    une = eclat(L, 0.4, 0.2)
+    for o in une:
         o.data.transform(Mx); eclats.append(o)
-so = group("spin_orbite", eclats); box_uv(so, 1.5)
+    parts.append(une)
+# ORBITE=fixe (essai demandé le 21/12) : chaque éclat est son propre nœud orbite_N, porté autour de la verticale sans tourner sur
+# lui-même (render/life.ts), sa face bleue toujours vers le spectateur ; sinon tous ensemble dans spin_orbite, qui tourne
+FIXE = os.environ.get("ORBITE") == "fixe"
+if FIXE: orbite = [group(f"orbite_{i + 1}", une) for i, une in enumerate(parts)]
+else: orbite = [group("spin_orbite", eclats)]
+for o in orbite: box_uv(o, 1.5)
+so = orbite[0]
 halo = disque("fx_halo", 0.85, 0.01, HAL, 32)
 
 # le plan de la faille face à la caméra du jeu (azimut 45°) ; l'orbite des éclats tourne avec
-for o in (fp, so):
+for o in (fp, *orbite):
     o.data.transform(Matrix.Rotation(math.radians(45), 4, "Z"))
 
 RES = int(os.environ.get("RES", 1536)); T = (0, 0, 1.85)
 os.makedirs(os.path.join(here, "rendus"), exist_ok=True)
 shot(os.path.join(here, "rendus", "portetemporelle-34.png"), 45, T, 4.2, RES, 30, sun=2.4, amb=0.45)
 shot(os.path.join(here, "rendus", "portetemporelle-profil.png"), 135, T, 4.2, RES, 20, sun=2.4, amb=0.45)
-so.rotation_euler = (0, 0, math.radians(60))  # une pose : les éclats ont tourné
-shot(os.path.join(here, "rendus", "portetemporelle-pose.png"), 45, T, 4.2, RES, 30, sun=2.4, amb=0.45)
-so.rotation_euler = (0, 0, 0)
+if not FIXE:
+    so.rotation_euler = (0, 0, math.radians(60))  # une pose : les éclats ont tourné
+    shot(os.path.join(here, "rendus", "portetemporelle-pose.png"), 45, T, 4.2, RES, 30, sun=2.4, amb=0.45)
+    so.rotation_euler = (0, 0, 0)
 export(os.path.join(here, "portetemporelle.glb"))
 tris = sum(len(q.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for q in o.data.polygons)
 names = sorted(o.name for o in bpy.data.objects if o.type == "MESH")
 print("TRIS", tris, "OBJETS", names)
-assert names == ["float_porte", "fx_halo", "spin_orbite"], names
+assert names == ["float_porte", "fx_halo"] + (["orbite_1", "orbite_2", "orbite_3"] if FIXE else ["spin_orbite"]), names
 assert tris < 4000, tris
