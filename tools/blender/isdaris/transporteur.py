@@ -44,26 +44,30 @@ def cyl_y(nom, x, z, r, y0, y1, mat, n=16, caps=(True, True), r1=None):
 
 W, H = 0.36, 0.3
 Y0, YA, YB, YT = -1.1, 0.12, 0.38, 0.8      # nez, fin de la plaque avant, fin de la bande du milieu, queue
-nez = lambda y: math.sqrt(max(0.0, 1 - ((y - YA) / (Y0 - YA)) ** 2))
-def hw(y):   # demi-largeur de la coque
-    if y < YA: return max(0.004, W * nez(y) ** 0.7)
+fn = lambda y: max(0.0, min(1.0, (y - Y0) / (YA - Y0)))   # 0 à la pointe du nez, 1 à la fin de la plaque avant
+DN = 0.07   # le nez plonge (21/12 : « la courbe finale du nez devrait plonger davantage »)
+def zc(y): return ZC - DN * (1 - fn(y)) ** 3 if y < YA else ZC
+def hw(y):   # demi-largeur de la coque ; avant en pointe (21/12)
+    if y < YA: return max(0.004, W * (1 - (1 - fn(y)) ** 2.2))
     return max(0.01, W * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.5) / (YT - 0.5)) ** 2)))
 def hh(y):   # hauteur de la coque au-dessus du pont
-    if y < YA: return max(0.004, H * nez(y) ** 0.75)
+    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 1.8) ** 0.9)
     return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
 lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
-corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y)) for y in lin(Y0 + 0.07, YA, 16)], M)]  # la joue, en retrait sous le capot
+corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y), z=zc(y)) for y in lin(Y0 + 0.07, YA, 16)], M)]  # la joue, en retrait sous le capot
 corps.append(anneaux("plaque_milieu", [demi(y, W * 1.05, H * 1.07) for y in (YA - 0.06, YB)], M))
 corps.append(anneaux("plaque_arriere", [demi(y, hw(y), hh(y)) for y in lin(YB - 0.04, YT, 10)], M, (True, False)))
 # capot avant (le détail du Voyageur repris, l'utilisateur 22/12) : une plaque de marbre posée sur l'avant, plus large que la
 # coque, qui s'arrête sur une couture courbe : basse près du nez, elle remonte en diagonale sur le flanc jusqu'à la bande du
 # milieu. Sous elle, la joue de la coque ; son bord fait une lèvre en surplomb.
 KC = 1.09
-def P(y, t, k=KC): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))
-def Q(y, t, k=1.0): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))   # sur la joue
-YCAP = lin(Y0 + 0.06, YA - 0.06, 18)
-# couture bombée vers le haut (21/12) : elle part du socle bleu sous le nez, monte vite puis s'aplatit vers l'arrière
-def ts(y): return math.pi * (0.02 + 0.3 * (1 - (1 - max(0.0, min(1.0, (y - YCAP[0]) / (YCAP[-1] - YCAP[0])))) ** 4))
+def P(y, t, k=KC): return (k * hw(y) * math.cos(t), y, zc(y) + k * hh(y) * math.sin(t))
+def Q(y, t, k=1.0): return (k * hw(y) * math.cos(t), y, zc(y) + k * hh(y) * math.sin(t))   # sur la joue
+YCAP = lin(Y0 + 0.012, YA - 0.06, 20)
+# couture bombée vers le haut (21/12) : elle s'aplatit vers l'arrière et, vers l'avant, plonge jusqu'au socle bleu sans se
+# redresser (v7) ; devant ce point le capot descend jusqu'au socle et finit en pointe
+YS = -0.74
+def ts(y): return math.pi * 0.32 * (1 - (1 - max(0.0, min(1.0, (y - YS) / (YCAP[-1] - YS)))) ** 3)
 corps.append(anneaux("capot", [[P(y, t) for t in lin(ts(y), math.pi - ts(y), 14)] for y in YCAP], M, (False, False)))
 # la marche sous la lèvre (arête nette : maillage à part) et le méplat du nez
 for side in (0, 1):
@@ -86,11 +90,12 @@ for s in (-1, 1):
     fx.append(cyl_y("fx_reacteur", x, ZN, 0.128, 0.77, 0.93, RE))
 # ventre bleu : une demi-coque sous le pont qui suit le contour de la coque, fond aplati
 def vw(y): return hw(y) * (0.82 if y < 0.2 else 0.82 + 0.28 * min(1.0, (y - 0.2) / 0.3))
-def vd(y): return 0.19 * min(1.0, nez(y) ** 0.5 if y < YA else 1.0) * (math.sqrt(max(0.0, 1 - (max(0.0, y - 0.55) / 0.22) ** 2)) if y > 0.55 else 1.0)
+YV = -0.9   # le ventre bleu s'arrête en retrait du nez (21/12)
+def vd(y): return 0.19 * min(1.0, ((y - YV) / 0.35) ** 0.5 if y < YV + 0.35 else 1.0) * (math.sqrt(max(0.0, 1 - (max(0.0, y - 0.55) / 0.22) ** 2)) if y > 0.55 else 1.0)
 def vsec(y, k=12):
     w, d = vw(y), max(0.005, vd(y))
     return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, ZC + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
-corps.append(anneaux("ventre", [vsec(y) for y in lin(-1.0, 0.77, 20)], BL))
+corps.append(anneaux("ventre", [vsec(y) for y in lin(YV, 0.77, 20)], BL))
 # ailerons : lames de marbre effilées, pointe vers l'avant, collées au flanc (en haut sur la bande, en bas à l'arrière)
 def lame(nom, y0, y1, L, tilt, ax, az, sweep, s, t0=0.06):
     """Aile profilée (21/12 : « plus aérodynamiques ») : bord d'attaque arrondi, profil épais devant et fin au bord de fuite,
@@ -117,10 +122,11 @@ for s in (-1, 1):
         o, li, cn = lame("aileron", *args, s); corps.append(o); lames.append((li, cn, s))
 # canon sous le nez, à gauche, niché sous la lèvre du capot dans un renfoncement du ventre : culasse de marbre, collier bleu, bagues cyan
 CX, CZ = -0.1, ZC - 0.07
-corps += [box("canon_niche", CX, -0.975, CZ - 0.05, 0.12, 0.03, 0.1, CREUX, 0.008),
-          cyl_y("canon_culasse", CX, CZ, 0.042, -1.05, -0.95, M, 14), cyl_y("canon", CX, CZ, 0.026, -1.25, -1.05, M, 10),
-          cyl_y("canon_collier", CX, CZ, 0.042, -1.19, -1.15, BL, 12)]
-fx += [cyl_y("fx_canon", CX, CZ, 0.022, -1.265, -1.25, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, -1.03, -1.015, CY, 14)]
+CY0 = YV + 0.1   # culasse logée dans l'avant du ventre (v7 : le ventre recule)
+corps += [box("canon_niche", CX, CY0, CZ - 0.05, 0.12, 0.03, 0.1, CREUX, 0.008),
+          cyl_y("canon_culasse", CX, CZ, 0.042, CY0 - 0.1, CY0, M, 14), cyl_y("canon", CX, CZ, 0.026, CY0 - 0.3, CY0 - 0.1, M, 10),
+          cyl_y("canon_collier", CX, CZ, 0.042, CY0 - 0.24, CY0 - 0.2, BL, 12)]
+fx += [cyl_y("fx_canon", CX, CZ, 0.022, CY0 - 0.315, CY0 - 0.3, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, CY0 - 0.08, CY0 - 0.065, CY, 14)]
 b = group("base", corps); box_uv(b, 0.55)
 # traits cyan : le dos de la plaque avant, les joints des plaques, son bord bas, les fentes du ventre, le liseré des ailerons
 def ligne(nom, pts, w=0.014, h=0.006):
@@ -145,7 +151,7 @@ for (p0, p1), (c, n_), s in lames:
 # la couture cyan, logée dans le creux sous la lèvre, des deux côtés
 for side in (0, 1):
     tt = (lambda y: ts(y) - 0.045) if side == 0 else (lambda y: math.pi - ts(y) + 0.045)
-    lumiere.append(bande("trait_couture", YCAP[1:], tt, 0.025, lambda y, t: Q(y, t, 1.008)))
+    lumiere.append(bande("trait_couture", [y for y in YCAP if y > YS] , tt, 0.025, lambda y, t: Q(y, t, 1.008)))
 l = group("lueur_traits", lumiere); bbox_uv(l)
 # la lueur sous le ventre, puis le halo au sol
 dv = vd(0.0)
