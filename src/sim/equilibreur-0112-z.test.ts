@@ -89,16 +89,18 @@ describe('the balancer 01/12, Z', () => {
     expect(w.spawn('zespion', 0, 34 * FP, 30 * FP).maxHp).toBe(spy.maxHp + 60);
   });
 
-  it('the Centre d\'optimisation: its Optimisation perfectionnée by default, no research, any range', () => {
+  it('the Centre d\'optimisation: the Optimisation perfectionnée a research again, no passive, any range (Adrien 20/12)', () => {
     const d = DEFS.optimisation as BuildingDef;
-    expect(d.researches ?? []).toHaveLength(0);
-    expect(d.passives).toContain('optimisationp');
-    expect(DEFS.optimisationp).toBeUndefined();
+    expect(d.researches).toEqual(['optimisationp', 'deploiement']);
+    expect(d.passives ?? []).toHaveLength(0);
+    expect((DEFS.centrerecherche as BuildingDef).researches).not.toContain('deploiement');
+    expect(DEFS.optimisationp).toMatchObject({ kind: 'upgrade', cost: { minerals: 300, energy: 300 }, buildTime: 60 });
     const w = zMatch();
     w.players[0].upgrades.rquadripode = 2;
+    w.spawn('optimisation', 0, 100 * FP, 100 * FP); // standing, not researched: no faster
     const slow = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
     w.step([{ player: 0, kind: 'evolve', ids: [slow.id] }]);
-    w.spawn('optimisation', 0, 100 * FP, 100 * FP);
+    w.players[0].upgrades.optimisationp = 1;
     const fast = w.spawn('quadripode', 0, 22 * FP, 20 * FP);
     w.step([{ player: 0, kind: 'evolve', ids: [fast.id] }]);
     expect(slow.evolving).toBe(ticks(8) - 2); // counted down in both steps

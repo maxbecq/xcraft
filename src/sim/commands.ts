@@ -426,8 +426,8 @@ export function apply(this: World, c: Command): void {
       return;
     }
     case 'evolve': {
-      // Z.doc: in the field, for a reduced price, standing still a few seconds; a standing Centre d'optimisation speeds
-      // it up (équilibreur 01/12: its Optimisation perfectionnée, no research, any range).
+      // Z.doc: in the field, for a reduced price, standing still a few seconds; the Optimisation perfectionnée speeds it
+      // up, a research of the Centre d'optimisation again (Adrien 20/12).
       for (const e of units) {
         const next = this.nextTier(e);
         if (!next || e.evolving) continue;
@@ -437,7 +437,7 @@ export function apply(this: World, c: Command): void {
         }
         if (!this.pay(c.player, next)) return;
         const t = ticks(next.buildTime);
-        e.evolving = this.builtCounts(c.player).get('optimisation') ? idiv(t * 100, 100 + BALANCE.rules.z.optimisationSpeedup) : t;
+        e.evolving = this.level(c.player, 'optimisationp') ? idiv(t * 100, 100 + BALANCE.rules.z.optimisationSpeedup) : t;
         e.held = e.evolving;
         this.setOrder(e, null);
       }

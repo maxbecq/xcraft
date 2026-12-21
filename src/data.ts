@@ -419,9 +419,6 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // The Humains' three (the balancer, 2026-11-22), on the building each comes from.
   presenceechevins: { name: 'Présence des Échevins', effect: `Effet permanent : vos troupes à ${BALANCE.rules.upgrades.conseilAura.radius} cases du Conseil gagnent +${BALANCE.rules.upgrades.conseilAura.damage} d'attaque.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  // Équilibreur 01/12: the Optimisation perfectionnée, no longer a research: the Centre d'optimisation's own, from the
-  // moment it stands, on every socle wherever it is.
-  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : tant qu'un Centre d'optimisation tient, vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, où qu'ils soient.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   attaqueenfaisceau: { name: 'Attaque en faisceau', effect: `La cible reçoit 100 % des dégâts du tir. Deux faisceaux balaient ensuite chacun ${LASER_SWEEP_DEGREES}° de part et d’autre de la cible, à sa distance du tireur, dans la limite de la portée de l’arme. Chaque autre unité au sol ou en vol et chaque autre bâtiment traversés reçoivent 50 % des dégâts une seule fois, alliés comme ennemis.`, hotkey: '', cooldown: 0, duration: 0 },
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -908,7 +905,7 @@ const BASE: Record<string, object> = {
   tourelle: { kind: 'building', name: 'Tourelle', size: 2, absorbs: true, addon: true, weapons: TURRET_WEAPONS, faction: 'z', hotkey: 'T' },
   centresocles: {
     kind: 'building', name: 'Centre de socles', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'S',
-    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
+    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rhexapode3', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
   },
   armement: {
     kind: 'building', name: "Centre d'armement", size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'R',
@@ -916,9 +913,13 @@ const BASE: Record<string, object> = {
   },
   centrerecherche: {
     kind: 'building', name: 'Centre de recherche', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'podsuperieur', 'invistemp', 'megaespion'],
+    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'podsuperieur', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, passives: ['optimisationp'], faction: 'z', hotkey: 'O' },
+  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 },
+    // Adrien 20/12: the Optimisation perfectionnée a research again, its passive gone; the Déploiement rapide from the
+    // Centre de recherche.
+    researches: ['optimisationp', 'deploiement'], faction: 'z', hotkey: 'O',
+  },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, unique: true, needsPower: true, requires: { optimisation: 1 }, faction: 'z', hotkey: 'K',
@@ -936,13 +937,18 @@ const BASE: Record<string, object> = {
   rquadripode2: tier('rquadripode', 'Quadripode', 2, 'Q'),
   rquadripode3: tier('rquadripode', 'Quadripode', 3, 'Q'),
   rhexapode2: tier('rhexapode', 'Hexapode', 2, 'H'),
+  // Adrien 20/12: the Hexapode N3, a socle of level 4 for its weapon without the Centre d'optimisation.
+  rhexapode3: { ...tier('rhexapode', 'Hexapode', 3, 'H'), requires: { supreme: 1 } },
   rcoleoptere2: tier('rcoleoptere', 'Coléoptère', 2, 'L'),
   rcoleoptere3: tier('rcoleoptere', 'Coléoptère', 3, 'L'),
   ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z'),
   ...upgrades('zdist', 'Attaque à distance', 'D', undefined, 'z'),
-  ...upgrades('zblindage', 'Blindage des socles', 'B', undefined, 'z'),
+  // Adrien 20/12: the ground socles only; the flying ones have their own line.
+  ...upgrades('zblindage', 'Blindage des socles terrestres', 'B', undefined, 'z'),
+  ...upgrades('zblindageair', 'Blindage des socles aériens', 'A', undefined, 'z'),
   titane: research('Blindage de titane', 'T', 'Blindage des bâtiments +2.', undefined, 'z'),
   deploiement: research('Déploiement rapide', 'R', 'Les bâtiments se construisent 20 % plus vite.', undefined, 'z'),
+  optimisationp: research('Optimisation perfectionnée', 'P', `Les socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite.`, undefined, 'z'),
   // Équilibreur (22/11): once researched, every Espion is invisible for good (was a 20 s ability).
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
   // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.

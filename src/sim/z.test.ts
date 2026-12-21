@@ -3,6 +3,7 @@ import { AI } from '../ai/ai';
 import { type BuildingDef, DEFS, KIT, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, TICK_RATE, ticks, tileOf } from './fixed';
 import { addonSlots } from './buildings';
+import { kitLevel } from './combat';
 import { commandOk } from './validate';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
@@ -114,9 +115,9 @@ describe('Z', () => {
     expect(w.weapon(quad)!.damage).toBe(15); // machine gun N2: 14 + 10 % (équilibreur 01/12)
     evolve();
     expect(quad.evolving).toBe(0); // T3 not researched
-    // Optimisation perfectionnée: 50 % faster, a standing Centre d'optimisation's own (équilibreur 01/12).
+    // Optimisation perfectionnée: 50 % faster, a research again (Adrien 20/12).
     p.upgrades.rquadripode = 3;
-    w.spawn('optimisation', 0, 60 * FP, 60 * FP);
+    p.upgrades.optimisationp = 1;
     evolve();
     expect(quad.evolving).toBe(Math.floor((ticks(10) * 100) / 150) - 1); // counted down once in the step
     run(w, 7);
@@ -872,5 +873,45 @@ describe('Z, revue du 23/11', () => {
     run(w, 3);
     expect(near.hp).toBeGreaterThan(100);
     expect(far.hp).toBe(100);
+  });
+});
+
+describe('Z on Adrien 20/12', () => {
+  it('the Blindage des socles for the ground socles only, the flying ones on their own line', () => {
+    const w = createMatch(['z', 'humains']);
+    const p = w.players[0];
+    const [quad, cole, drone] = ['quadripode', 'coleoptere', 'dronecombat'].map((t, i) => w.spawn(t, 0, (20 + 2 * i) * FP, 20 * FP));
+    p.upgrades.zblindage = 2;
+    expect([quad, cole, drone].map((e) => w.armorBonus(e))).toEqual([2, 0, 0]);
+    p.upgrades.zblindageair = 3;
+    expect([quad, cole, drone].map((e) => w.armorBonus(e))).toEqual([2, 3, 0]);
+    expect(['zblindageair1', 'zblindageair2', 'zblindageair3'].map((k) => (DEFS[k] as UpgradeDef).cost)).toEqual([
+      { minerals: 250, energy: 250 }, { minerals: 375, energy: 375 }, { minerals: 500, energy: 500 },
+    ]);
+  });
+
+  it('the Hexapode N3, after the Intelligence suprême: 440 hp, armour 2, its weapon at level 4', () => {
+    expect((DEFS.rhexapode3 as UpgradeDef).requires).toEqual({ supreme: 1 });
+    const w = createMatch(['z', 'humains']);
+    const p = w.players[0];
+    p.minerals = p.energy = 5000;
+    const hexa = Object.assign(w.spawn('hexapode', 0, 22 * FP, 20 * FP), { kit: 'laser' });
+    p.upgrades.rhexapode = 2;
+    w.step([{ player: 0, kind: 'evolve', ids: [hexa.id] }]);
+    run(w, 11);
+    expect(hexa.tier).toBe(2);
+    w.step([{ player: 0, kind: 'evolve', ids: [hexa.id] }]);
+    run(w, 11);
+    expect(hexa.tier).toBe(2); // N3 not researched
+    p.upgrades.rhexapode = 3;
+    const minerals = p.minerals;
+    w.step([{ player: 0, kind: 'evolve', ids: [hexa.id] }]);
+    expect(minerals - p.minerals).toBe(150);
+    run(w, 11);
+    expect(hexa.tier).toBe(3);
+    expect(hexa.maxHp).toBe(440);
+    expect(w.armorBonus(hexa)).toBe(1); // armour 1 -> 2
+    expect(kitLevel(hexa)).toBe(4);
+    expect(w.weapon(hexa)!.damage).toBe(18); // Laser N4: 15 + 3
   });
 });
