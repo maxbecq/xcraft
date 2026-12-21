@@ -43,7 +43,7 @@ import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
-import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
+import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
@@ -827,6 +827,9 @@ function towerPivot(gun: Object3D | undefined): Object3D | null {
   pivot.attach(gun);
   return pivot;
 }
+
+/** A Sphinx's last ticks in stone (at 20 a second), as long as its stone takes to go: it gets up meanwhile. */
+const STONE_TICKS = Math.round(STONE_S * TICK_RATE);
 
 export class EntityRenderer {
   /**
@@ -4556,7 +4559,8 @@ export class EntityRenderer {
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') {
-        setStone(v, e.statue > 0, dt);
+        // Its stone goes in its last STONE_S, as it gets up (animate): free at the end, it is up.
+        setStone(v, e.statue > STONE_TICKS, dt);
         const line = stoneLine(v);
         if (line) STONE_LINES.set(e.id, line[0]);
         else STONE_LINES.delete(e.id);
@@ -5420,7 +5424,14 @@ export class EntityRenderer {
       // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
       // In its Mutation cocoon it lies still (the user 06/12: « le drake doit être immobile dedans »).
       if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, v.cocoon ? 0 : moving || attacking ? 1.3 : 1);
-      else if (moving) {
+      else if (e.type === 'sphinx' && e.statue > 0 && e.statue <= STONE_TICKS && has(CLIP.stand)) {
+        // Getting up as its stone goes (the user 22/12: « en même temps que la dissipation de l'effet pierre »), in step
+        // with the ticks left: up when the sim frees it, not held a moment longer.
+        play(v, CLIP.stand, 0);
+        const up = v.clips!.get(CLIP.stand)!;
+        up.time = up.getClip().duration * Math.min(1, Math.max(0, 1 - (e.statue - tickAlpha) / STONE_TICKS));
+        v.stillSince = t;
+      } else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
         const stride = SAURIAN_STRIDE[e.type] ?? CLIP_STRIDE[e.type];
         const pace = stride ? (def.speed * GAME_SPEED * v.clips!.get(CLIP.walk)!.getClip().duration) / stride : (def.speed * GAME_SPEED) / WALK_STRIDE;

@@ -53,6 +53,16 @@ describe('getting up (the Sphinx, 22/12: one paw after the other)', () => {
     expect(v.playing!.time).toBeCloseTo(2 - up, 5);
   });
 
+  it('a stand held in step with its stone (timeScale 0) gives way to the walk as soon as asked', () => {
+    const { v, mixer } = sphinx();
+    play(v, 'rest', 0);
+    play(v, 'stand', 0);
+    v.playing!.time = 1.9; // not quite at its end when the sim frees it
+    mixer.update(0.05);
+    play(v, 'walk', 2);
+    expect(name(v)).toBe('walk');
+  });
+
   it('leaves a character without a stand clip as it was', () => {
     const { v } = sphinx(false);
     play(v, 'rest');

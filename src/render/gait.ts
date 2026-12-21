@@ -308,7 +308,8 @@ export function play(v: View, name: string, timeScale = 1): void {
       if (from === 'sit') at = Math.max(0, stand.getClip().duration - sit.time);
       next = stand;
       timeScale = STAND_PACE;
-    } else if (from === 'stand' && stand.time < stand.getClip().duration - 0.02) return;
+      // A stand driven by the stone's last ticks (timeScale 0, units.ts) is over when the sim frees it.
+    } else if (from === 'stand' && stand.timeScale > 0 && stand.time < stand.getClip().duration - 0.02) return;
   } else if (name === 'sit' && from === 'stand' && stand) at = Math.max(0, next.getClip().duration - stand.time);
   next.timeScale = timeScale;
   if (v.playing === next) return;

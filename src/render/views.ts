@@ -630,7 +630,7 @@ function stoneOf(m: Material): Material {
 }
 
 /** Seconds the stone takes to climb from the paws to the top (and to fall back down when it ends). */
-const STONE_S = 1.4;
+export const STONE_S = 1.4;
 
 /**
  * A unit turning to grey stone (a Sphinx in Forme de statue) or back to itself (the user 08/12, on the mock-up: the stone
