@@ -6,8 +6,12 @@
  * - Left arm: its idle and walk folded the forearm back onto the shoulder, so it read as missing. It is laid forward
  *   and down instead, the hand over the raptor's withers (HAND, from the hips, the mesh's frame: x his left, z
  *   forward), solved for in the armature, the same in every clip but his fall.
- * - Reins: two thin leather cords from that hand to its bit, arched just over the raptor's neck, bending
- *   with the hand at one end, the neck between and the head at the other.
+ * - Reins: two thin leather cords from that hand to the bit at the corners of the raptor's mouth (the user 21/12:
+ *   « les rênes ne sont pas connectées au bon endroit »), each along its own side of the neck, bending with the hand at one end,
+ *   the neck between and the mouth as its own skin moves at the other.
+ * - Saddle (the user 21/12: « réparer la selle »): the rider's seat was left a hole, filled by flat green patches;
+ *   a saddle is draped over them, a leather seat on the back, a blue cloth with gold edges down both flanks, a little
+ *   clear of the body and bound as the body is beneath it.
  * Run after belluaire-raptor.mjs. Usage: node tools/meshy/belluaire-seat.mjs in.glb out.glb
  */
 import { NodeIO } from '@gltf-transform/core';
@@ -17,8 +21,11 @@ import { Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 
 const DROP = 0.052;
 const HAND = new Vector3(0.06, 0.08, 0.13);
-const MOUTH = [new Vector3(0.043, -0.155, 0.86), new Vector3(-0.057, -0.155, 0.86)]; // the bit's rings, the mesh's frame
+const MOUTH = [new Vector3(0.043, -0.158, 0.85), new Vector3(-0.057, -0.158, 0.85)]; // the mouth's corners, the mesh's frame
+const JAW = new Vector3(0, -0.175, 0.76); // behind the jaw, under the helmet's back edge (x: the side's)
 const LEATHER = [0.3172, 0.7316]; // a dark brown strap's texel in the atlas
+const SADDLE = { z0: -0.075, z1: 0.44, y0: -0.3, x0: -0.005, side: 2.3, clear: 0.007 }; // its span, the body's axis, how far round
+const CLOTH = { seat: [0.3228, 0.708], gold: [0.1821, 0.4424], blue: [0.3892, 0.54] }; // flat texels of the atlas
 const REIN = 0.0045; // its thickness (radius)
 
 await MeshoptDecoder.ready;
@@ -144,7 +151,6 @@ const blend = (js, ws) => new Matrix4().fromArray(skins[0].elements.map((_, e) =
 const atRest = (js, ws) => Binv.clone().multiply(blend(js, ws)); // bound → at rest, the mesh's frame
 const jHand = joints.indexOf(named('rider_LeftHand'));
 const jNeck = joints.indexOf(named('neck'));
-const jHead = joints.indexOf(named('head'));
 const handRest = handAt().applyMatrix4(Binv);
 const raptor = [];
 for (let i = 0; i < pos.getCount(); i++) {
@@ -153,21 +159,59 @@ for (let i = 0; i < pos.getCount(); i++) {
   if (moved.has(joints[j[w.indexOf(Math.max(...w))]])) continue;
   raptor.push(new Vector3().fromArray(pos.getElement(i, [])).applyMatrix4(atRest(j, w)));
 }
-const bits = MOUTH.map((v) => v.clone().applyMatrix4(atRest([jHead], [1])));
-const skinAt = (ja, wa, jb, wb) => blend([ja, jb], [wa, wb]).invert().multiply(B); // at rest → bound
+// the body's own skin about a point (bound), from its nearest vertices: joint → weight
+const body = [];
+for (let i = 0; i < pos.getCount(); i++) {
+  const j = J.getElement(i, []);
+  const w = W.getElement(i, []);
+  if (!moved.has(joints[j[w.indexOf(Math.max(...w))]])) body.push({ p: new Vector3().fromArray(pos.getElement(i, [])), j, w });
+}
+const skinNear = (p, k = 6) => {
+  const near = body.map((b) => [b.p.distanceToSquared(p), b]).sort((a, b) => a[0] - b[0]).slice(0, k);
+  const m = new Map();
+  for (const [, b] of near) b.j.forEach((jj, q) => b.w[q] && m.set(jj, (m.get(jj) ?? 0) + b.w[q] / k));
+  return m;
+};
+const top4 = (m) => {
+  const e = [...m].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const t = e.reduce((s, x) => s + x[1], 0);
+  while (e.length < 4) e.push([0, 0]);
+  return [e.map((x) => x[0]), e.map((x) => x[1] / t)];
+};
+const mix = (a, wa, b, wb) => {
+  const m = new Map();
+  for (const [x, w] of [...[...a].map(([j, v]) => [j, v * wa]), ...[...b].map(([j, v]) => [j, v * wb])]) m.set(x, (m.get(x) ?? 0) + w);
+  return top4(m);
+};
+const mouths = MOUTH.map((v) => skinNear(v, 4));
+const bits = MOUTH.map((v, i) => v.clone().applyMatrix4(atRest(...top4(mouths[i]))));
+const skinAt = (js, ws) => blend(js, ws).invert().multiply(B); // at rest → bound
 const verts = [];
 const tris = [];
 const N = 28;
-for (const bit of bits) {
-  // over the neck's top half-way, the cord just clear of it
+bits.forEach((bit, b) => {
+  // its way, each point just clear of the raptor's side (the bit's side): from the hand along the neck half-way, under
+  // the helmet's back edge behind the jaw, to the mouth's corner, outside the head all the way (not hidden in it)
+  const sgn = Math.sign(bit.x - SADDLE.x0);
+  const clear = (p, gap) => {
+    let side = -Infinity;
+    for (const v of raptor) if (Math.abs(v.z - p.z) < 0.02 && Math.abs(v.y - p.y) < 0.02) side = Math.max(side, sgn * v.x);
+    return new Vector3(sgn * (side + gap), p.y, p.z);
+  };
   const mid = handRest.clone().lerp(bit, 0.5);
-  let crest = -Infinity;
-  for (const v of raptor) if (Math.hypot(v.x - mid.x, v.z - mid.z) < 0.05) crest = Math.max(crest, v.y);
-  const ctrl = new Vector3(mid.x, 2 * (crest + 2 * REIN) - (handRest.y + bit.y) / 2, mid.z);
+  const ways = [handRest, clear(mid, 2 * REIN), clear(JAW.clone().setX(0), 2 * REIN), clear(bit, REIN)];
+  // a Catmull-Rom curve through them
+  const at = (u) => {
+    const s = Math.min(ways.length - 1.0001, u * (ways.length - 1));
+    const i = Math.floor(s);
+    const f = s - i;
+    const [p0, p1, p2, p3] = [ways[Math.max(0, i - 1)], ways[i], ways[i + 1], ways[Math.min(ways.length - 1, i + 2)]];
+    return p1.clone().multiplyScalar(2).add(p2.clone().sub(p0).multiplyScalar(f)).add(p0.clone().multiplyScalar(2).sub(p1.clone().multiplyScalar(5)).add(p2.clone().multiplyScalar(4)).sub(p3).multiplyScalar(f * f)).add(p1.clone().multiplyScalar(3).sub(p0).sub(p2.clone().multiplyScalar(3)).add(p3).multiplyScalar(f * f * f)).multiplyScalar(0.5);
+  };
   const path = [];
   for (let k = 0; k <= N; k++) {
     const t = k / N;
-    const p = handRest.clone().multiplyScalar((1 - t) ** 2).addScaledVector(ctrl, 2 * t * (1 - t)).addScaledVector(bit, t * t);
+    const p = at(t);
     path.push(p);
   }
   const base = verts.length;
@@ -177,13 +221,14 @@ for (const bit of bits) {
     const u = new Vector3(0, 1, 0).cross(dir).normalize();
     const v = dir.clone().cross(u);
     // held by the hand at its very end only, then lying on the neck, the head's at the bit
-    const [ja, jb, wb] = t < 0.6 ? [jHand, jNeck, Math.min(1, t / 0.12)] : [jNeck, jHead, (t - 0.6) / 0.4];
+    const a = t < 0.6 ? Math.min(1, t / 0.12) : (t - 0.6) / 0.4;
+    const [js, ws] = t < 0.6 ? mix(new Map([[jHand, 1]]), 1 - a, new Map([[jNeck, 1]]), a) : mix(new Map([[jNeck, 1]]), 1 - a, mouths[b], a);
     // bound so that it shows there idle: the hand is not where it was bound (the arm laid forward)
-    const M = skinAt(ja, 1 - wb, jb, wb);
+    const M = skinAt(js, ws);
     for (let q = 0; q < 4; q++) {
       const a = (q * Math.PI) / 2;
       const n = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
-      verts.push({ POSITION: p.clone().addScaledVector(n, REIN).applyMatrix4(M).toArray(), NORMAL: n.clone().transformDirection(M).toArray(), TEXCOORD_0: LEATHER, JOINTS_0: [ja, jb, 0, 0], WEIGHTS_0: [1 - wb, wb, 0, 0] });
+      verts.push({ POSITION: p.clone().addScaledVector(n, REIN).applyMatrix4(M).toArray(), NORMAL: n.clone().transformDirection(M).toArray(), TEXCOORD_0: LEATHER, JOINTS_0: js, WEIGHTS_0: ws });
     }
   });
   for (let k = 0; k < N; k++)
@@ -192,7 +237,57 @@ for (const bit of bits) {
       const b = base + k * 4 + ((q + 1) % 4);
       tris.push(a, b, a + 4, b, b + 4, a + 4);
     }
+});
+const nReins = verts.length;
+
+// --- saddle: a shell round the body's axis (bound frame), z along it, θ from the top (0) down either flank
+const NZ = 24;
+const NT = 40;
+// its lower corners rounded: it hangs less far down at both ends
+const reach = (i) => SADDLE.side * (1 - 0.3 * ((2 * i) / NZ - 1) ** 4);
+const rays = Array.from({ length: NZ + 1 }, (_, i) => Array.from({ length: NT + 1 }, (_, k) => [SADDLE.z0 + ((SADDLE.z1 - SADDLE.z0) * i) / NZ, reach(i) * ((2 * k) / NT - 1)]));
+// the body's outermost reach along each ray, max-filtered and smoothed so no flap or shard pokes through
+let R = rays.map((row) => row.map(([z, th]) => {
+  let r = 0;
+  for (const { p } of body) {
+    if (Math.abs(p.z - z) > 0.025) continue;
+    const dx = p.x - SADDLE.x0;
+    const dy = p.y - SADDLE.y0;
+    if (Math.abs(Math.atan2(dx, dy) - th) < 0.12) r = Math.max(r, Math.hypot(dx, dy));
+  }
+  return r;
+}));
+const around = (G, f) => G.map((row, i) => row.map((_, k) => f([-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dk) => G[Math.min(NZ, Math.max(0, i + di))][Math.min(NT, Math.max(0, k + dk))])))));
+// rays that met nothing (the old hole) take their neighbours' reach
+for (let left = true; left; ) {
+  left = false;
+  R = around(R, (v) => (v[4] ? v[4] : v.some((x) => x) ? v.filter((x) => x).reduce((s, x) => s + x, 0) / v.filter((x) => x).length : ((left = true), 0)));
 }
+R = around(R, (v) => Math.max(...v));
+for (let n = 0; n < 2; n++) R = around(R, (v) => v.reduce((s, x) => s + x, 0) / v.length);
+const at = (i, k) => {
+  const [z, th] = rays[i][k];
+  const r = R[i][k] + SADDLE.clear;
+  return new Vector3(SADDLE.x0 + r * Math.sin(th), SADDLE.y0 + r * Math.cos(th), z);
+};
+const P = rays.map((row, i) => row.map((_, k) => at(i, k)));
+const Nrm = rays.map((row, i) => row.map((_, k) => {
+  const dz = P[Math.min(NZ, i + 1)][k].clone().sub(P[Math.max(0, i - 1)][k]);
+  const dt = P[i][Math.min(NT, k + 1)].clone().sub(P[i][Math.max(0, k - 1)]);
+  return dz.cross(dt).normalize(); // outward
+}));
+const Sk = P.map((row) => row.map((p) => top4(skinNear(p))));
+const band = (th, i) => (Math.abs(th) < 0.42 ? CLOTH.seat : Math.abs(th) < 0.5 || Math.abs(th) > reach(i + 0.5) - 0.1 || i === 0 || i === NZ - 1 ? CLOTH.gold : CLOTH.blue);
+for (let i = 0; i < NZ; i++)
+  for (let k = 0; k < NT; k++) {
+    // a cell's own four corners: one flat texel per cell, no texel blended across the atlas
+    const uv = band((rays[i][k][1] + rays[i + 1][k + 1][1]) / 2, i);
+    const base = verts.length;
+    for (const [a, c] of [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]])
+      verts.push({ POSITION: P[a][c].toArray(), NORMAL: Nrm[a][c].toArray(), TEXCOORD_0: uv, JOINTS_0: Sk[a][c][0], WEIGHTS_0: Sk[a][c][1] });
+    tris.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+console.log('saddle', verts.length - nReins, 'vertices');
 const n0 = pos.getCount();
 for (const k of prim.listSemantics()) {
   const a = prim.getAttribute(k);
