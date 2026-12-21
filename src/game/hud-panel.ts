@@ -248,18 +248,13 @@ function stats(h: Hud, e: Entity): string {
 
 const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', D: 'Divinité' };
 
-/** Attack bonuses that are not research: Présence des Échevins, Odin's war aura, the Robot moissonneur's upgrade. */
+/** Attack bonuses that are not research: Présence des Échevins, the Robot moissonneur's upgrade. */
 function auras(h: Hud, e: Entity): number {
   const w = h.world;
   const U = BALANCE.rules.upgrades;
   let n = e.type === 'moissonneur' ? w.level(e.owner, 'robots') * U.robots : 0;
   if (e.def.kind !== 'unit') return n;
   if (w.nearCouncil(e)) n += U.conseilAura.damage;
-  if (w.players[e.owner]?.faction === 'dieux') {
-    let odin = 0;
-    for (const g of w.listed().odins) if (g.owner === e.owner && g.hp > 0 && Math.hypot(g.x - e.x, g.y - e.y) <= U.auraguerre.radius[g.lvl - 1] * FP) odin = Math.max(odin, U.auraguerre.damage[g.lvl - 1]);
-    n += odin;
-  }
   return n;
 }
 

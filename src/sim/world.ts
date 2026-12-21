@@ -467,7 +467,6 @@ interface Lists {
   dropoffs: Entity[];
   fields: Entity[];
   councils: Entity[];
-  odins: Entity[];
   athenas: Entity[];
   /** Transporteurs, whose Zone de protection guards what stands round them (Adrien 20/12). */
   guards: Entity[];
@@ -1284,7 +1283,7 @@ export class World {
   private lists: Lists | null = null;
   listed(): Lists {
     if (this.lists) return this.lists;
-    const l: Lists = { dropoffs: [], fields: [], councils: [], odins: [], athenas: [], guards: [], gates: [], shielded: [], powers: [] };
+    const l: Lists = { dropoffs: [], fields: [], councils: [], athenas: [], guards: [], gates: [], shielded: [], powers: [] };
     for (const e of this.entities.values()) {
       if ((e.def as BuildingDef).dropoff) l.dropoffs.push(e);
       if ((e.def as BuildingDef).power) l.powers.push(e);
@@ -1295,7 +1294,6 @@ export class World {
       }
       if (e.type === 'minerai') l.fields.push(e);
       else if (e.type === 'conseil' || e.type === 'grandconseil') l.councils.push(e);
-      else if (e.type === 'odin') l.odins.push(e);
       else if (e.type === 'athena') l.athenas.push(e);
       else if (e.type === 'transporteur') l.guards.push(e);
       else if (e.type === 'portetemporelle') l.gates.push(e);

@@ -155,7 +155,7 @@ describe('Dieux', () => {
     expect(of(w, 0, 'pretresse')).toHaveLength(1);
   });
 
-  it("Odin's aura: harder blows round him; Athéna's aura gone (Adrien 20/12)", () => {
+  it("Odin's aura gone for the Cri de guerre (Adrien 21/12, Q30/Q54); Athéna's aura gone (Adrien 20/12)", () => {
     const w = createMatch(['dieux', 'humains']);
     const nain = w.spawn('nain', 0, 30 * FP, 30 * FP);
     const bare = w.armorBonus(nain);
@@ -169,8 +169,13 @@ describe('Dieux', () => {
       return before - dummy.hp;
     };
     const plain = hit();
-    Object.assign(w.spawn('odin', 0, 33 * FP, 31 * FP), { mana: 1 << 30 }); // within his aura's 4 at his first level
-    expect(hit()).toBe(plain + BALANCE.rules.upgrades.auraguerre.damage[0]);
+    const odin = Object.assign(w.spawn('odin', 0, 32 * FP, 31 * FP), { mana: 1 << 30 }); // within the Cri's 3
+    expect(hit()).toBe(plain);
+    expect((DEFS.odin as UnitDef).passives ?? []).not.toContain('auraguerre');
+    expect((DEFS.athena as UnitDef).abilities).not.toContain('cridegueurre');
+    w.step([{ player: 0, kind: 'ability', ids: [odin.id], name: 'cridegueurre', x: odin.x, y: odin.y }]);
+    expect(nain.war).toBeGreaterThan(0);
+    expect(hit()).toBe(plain + Math.floor((plain * spell('cridegueurre', 1).damage!) / 100));
   });
 
   it('Foudre stuns, Levée de bouclier (Athéna, Adrien 20/12) shields, Résurrection raises the fallen (Soins divins gone, équilibreur 05/12)', () => {
@@ -804,27 +809,4 @@ describe('the automatic Soin (balance designer, 2026-11-22)', () => {
     expect(pretresse.order?.kind).not.toBe('heal');
     expect(pretresse.mana).toBeGreaterThanOrEqual(mana); // its stone mends it, not her
   });
-});
-
-it.each(['odin', 'nain'])("checks the live shelter of %s for Odin's aura after a Zeus strike", (passengerType) => {
-  const w = createMatch(['dieux', 'humains']);
-  const nain = w.spawn('nain', 0, 30.5 * FP, 40.5 * FP);
-  const target = w.spawn('auxiliaire', 1, nain.x + FP, nain.y);
-  const attack = w.weapon(nain)!;
-  const plain = w.aside(nain, target, attack);
-  const odin = w.spawn('odin', 0, nain.x, nain.y + FP);
-  const passenger = passengerType === 'odin' ? odin : nain;
-  const carrier = w.spawn('drakegeant', 0, passenger.x, passenger.y);
-  passenger.inside = carrier.id;
-  carrier.hp = 1;
-  w.zeus.push({ owner: 1, x: carrier.x, y: carrier.y, r: FP / 4, at: w.tick, damage: 50, building: 50 });
-  expect(w.aside(nain, target, attack)).toBeGreaterThan(plain);
-
-  const index = w.index.bind(w);
-  w.index = () => {
-    expect(carrier.hp).toBeLessThanOrEqual(0);
-    expect(w.aside(nain, target, attack)).toBe(plain);
-    index();
-  };
-  w.step([]);
 });

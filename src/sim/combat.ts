@@ -887,16 +887,6 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   if (e.type === 'moissonneur') upgrade += this.level(e.owner, 'robots') * U.robots;
   // The Échevins' presence (2010 sheet): +1 to the attack of the units within 13 of one of their Conseils.
   if (e.def.kind === 'unit' && this.nearCouncil(e)) upgrade += U.conseilAura.damage;
-  // Odin's war aura: the Dieux units round him (him too) hit harder, by his level; the strongest one counts.
-  if (e.def.kind === 'unit' && this.players[e.owner]?.faction === 'dieux' && e.hp > 0 && !this.fallen.has(e.id) && !this.stranded.has(e.id) && !this.shelterFallen(e)) {
-    const G = U.auraguerre;
-    let aura = 0;
-    for (const g of this.listed().odins) {
-      if (g.owner !== e.owner || g.hp <= 0 || this.fallen.has(g.id) || this.stranded.has(g.id) || this.shelterFallen(g)) continue;
-      if (dist(g.x, g.y, e.x, e.y) <= toFp(G.radius[g.lvl - 1])) aura = Math.max(aura, G.damage[g.lvl - 1]);
-    }
-    upgrade += aura;
-  }
   return base + bonus + upgrade;
 }
 

@@ -433,7 +433,6 @@ export const ABILITIES: Record<string, AbilityDef> = {
   planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   attaqueenfaisceau: { name: 'Attaque en faisceau', effect: `La cible reçoit 100 % des dégâts du tir. Deux faisceaux balaient ensuite chacun ${LASER_SWEEP_DEGREES}° de part et d’autre de la cible, à sa distance du tireur, dans la limite de la portée de l’arme. Chaque autre unité au sol ou en vol et chaque autre bâtiment traversés reçoivent 50 % des dégâts une seule fois, alliés comme ennemis.`, hotkey: '', cooldown: 0, duration: 0 },
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   // Balance designer 2026-11-22: the Soin heals by itself, switched off and on again from this button.
   // Équilibreur 05/12: the Corbeau's detection shown, as the Tour's; the Walkyrie's two passives.
@@ -570,7 +569,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Athéna (notice): she and the troops round her hit much harder for a while. */
   retourvie: { name: 'Retour à la vie', effect: `Effet permanent : tué, Osiris revient à la vie sur place avec ${BALANCE.rules.upgrades.retourvie.hp.join(' / ')} PV, son énergie, son niveau et ses améliorations ; puis il lui faut ${BALANCE.rules.upgrades.retourvie.cooldown.join(' / ')} s, selon son niveau, avant de pouvoir revenir encore.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   levee: { name: 'Levée de bouclier', effect: 'Athéna et les troupes autour gagnent de l\'armure un moment : +1 / +2 / +3 à 8 / 9 / 10 cases, 40 / 50 / 60 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.levee },
-  cridegueurre: { name: 'Cri de guerre', effect: 'Athéna et les troupes autour frappent plus fort un moment : +10 / +20 / +30 % à 3 / 3,5 / 4 cases, 20 / 25 / 30 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.cridegueurre },
+  cridegueurre: { name: 'Cri de guerre', effect: 'Odin et les troupes autour frappent plus fort un moment : +10 / +20 / +30 % à 3 / 3,5 / 4 cases, 20 / 25 / 30 s, selon son niveau.', hotkey: 'G', target: 'self', ...BALANCE.abilities.cridegueurre },
   /** Isis (notice): raises allies fallen lately round her (`max` of them). */
   // Équilibreur 05/12: one fallen soldier (light or heavy infantry, never a god), by hand or on its own (right click).
   resurrection: { name: 'Résurrection', effect: 'Relève un fantassin allié tombé depuis peu autour d\'Isis (infanterie légère ou lourde, jamais un dieu). Clic droit ou Alt + touche : automatique.', hotkey: 'R', target: 'self', ...BALANCE.abilities.resurrection },
@@ -1012,9 +1011,8 @@ const BASE: Record<string, object> = {
   apollon: { kind: 'unit', name: 'Apollon', radius: 1.12, trains: ['minotaure'], unique: true, abilities: ['lumiereardente', 'tempetezeus', 'retourasgaard'], ability: 'pluiedefeu', faction: 'dieux', hotkey: 'A' },
   seth: { kind: 'unit', name: 'Seth', radius: 1.1, trains: ['sphinx'], unique: true, abilities: ['jetdesable', 'amonra', 'retourasgaard'], ability: 'tempete', faction: 'dieux', hotkey: 'S' },
   // Second rank (notice): two first-rank gods standing open it, or the one before it in its mythology (équilibreur 05/12:
-  // Odin « Thor OU Apollon + Seth »). Odin's war aura and Athéna's protection aura are
-  // passive (rules.auraguerre, rules.auraprotection).
-  odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
+  // Odin « Thor OU Apollon + Seth »). Odin's war aura gone for Athéna's Cri de guerre (Adrien 21/12, Q30/Q54).
+  odin: { kind: 'unit', name: 'Odin', radius: 1.36, trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['cridegueurre', 'jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
   athena: { kind: 'unit', name: 'Athéna', radius: 1.2, trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'levee', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
   isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
   /** Odin's ravens: fast flying scouts, invisible, that see the invisible. */

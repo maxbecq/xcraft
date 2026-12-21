@@ -2469,15 +2469,13 @@ export class Effects {
    * sickly miasme round Osiris's Nuée, a Sphinx in Forme de statue turned to stone (render/units.ts) with dust, a sand
    * swirl round a machine under a Jet de sable, heat shimmering off a unit under a Lumière ardente, a sun disc over a
    * unit Amon-Râ blinds, gold arcs over a unit Odin's Foudre holds, blocks of ice on a unit the Glace slows, runes of
-   * light at the reach of Odin's and Athéna's auras, motes rising off the allies a Fontaine du Nil heals, a sand vortex
+   * a shield of light under the units Athéna's Levée de bouclier covers, motes rising off the allies a Fontaine du Nil heals, a sand vortex
    * over a Tempête de sable. Render only.
    */
   private godSpells(world: World, sees: (e: Entity) => boolean, alpha: number, dt: number): void {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
     const U = BALANCE.rules.upgrades;
-    const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
-    const lords = odins.length + athenas.length > 0;
     let ice = 0;
     // A building caved in (fire B, the user 08/12): dust and charred beams thrown as it falls, then the flames of the
     // fires (burn) standing tall on the heap, cinders falling back and flakes of ash drifting, dying down with its heat.
@@ -2576,26 +2574,16 @@ export class Effects {
     const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
-      const aura = (lords || e.guard > 0) && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
+      const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
-      // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
-      // cercle. Les icônes suffisent »): no ring at their reach; a small sign of light on the ground at the feet of
-      // each unit they cover, a gold sword for the war aura, a blue shield for the protection.
+      // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
+      // shield of light on the ground at the feet of each unit it covers (the user 06/12: « Les icônes suffisent »).
       if (aura) {
-        const under = (gods: Entity[], reach: number[]) => gods.some((g) => g.owner === e.owner && Math.hypot(g.x - e.x, g.y - e.y) <= reach[g.lvl - 1] * FP);
-        // Athéna's aura gone (Adrien 20/12): the shield now marks who her Levée de bouclier covers, for want of its own effect.
-        const [war, guard] = [under(odins, U.auraguerre.radius), e.guard > 0];
         const y = heightAt(this.map, x, z) + 0.06;
         const d = (r + 0.28) * 0.7;
-        // The war aura's sword floats over the head of each unit it covers (the user 19/12, on the audit: « Il faut que
-        // l'icône flotte au dessus de la tête de chaque unité bénéficiaire »), bobbing a little, turned to the eye.
-        if (war && this.eye) {
-          const head = (this.top(e.id) ?? foot.y + tall) + 0.45 + 0.05 * Math.sin(t * 2.2 + seed);
-          this.groundFx.put(`war${e.id}`, 'glyph', new Vector3(x, head, z), 0.85, 0xffb040, 0, 1.3, 0, this.eye.quaternion);
-        }
-        if (guard) this.groundFx.put(`guard${e.id}`, 'glyph', new Vector3(x + d, y, z + d), 0.8, 0x7cc8ff, 1, 1);
+        this.groundFx.put(`guard${e.id}`, 'glyph', new Vector3(x + d, y, z + d), 0.8, 0x7cc8ff, 1, 1);
       }
       // Retour à Asgaard, the 2 s the god waits (the user 19/12, on the audit's mock-up: « Maintenant fais une vidéo avec
       // ta proposition »): thin gold rays standing round it, and its body coming undone into gold dust from the feet up,
