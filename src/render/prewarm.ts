@@ -13,7 +13,7 @@ import { burstSamples, EntityRenderer, toLight } from './units';
 /** Keep the warm-up material copies alive so their programs stay. */
 const WARM_KEEP: Material[] = [];
 import { hitTint } from './views';
-import { picturesOf, type Program, programsSince, sliced, useOnce } from './firstuse';
+import { pictureSwaps, picturesOf, type Program, programsSince, sliced, type Swap, useOnce, withoutPictures } from './firstuse';
 import { drawXray } from './xray';
 
 /** What the match's warm-up draws with: the match's own renderer, scene, camera and sun. */
@@ -43,6 +43,8 @@ interface Prewarm {
   ghosts?: boolean;
   /** How far the warm-up has gone, 0 to 1 (the loading bar). */
   progress?: (f: number) => void;
+  /** False: the warm-up in play makes the programs only, no picture sent (phones below haute, firstuse.ts withoutPictures). */
+  pictures?: boolean;
 }
 
 /** compileScene's stages, as shares of its time (the loading bar; prod build, CPU slowed 4 times, 10/12). */
@@ -488,6 +490,9 @@ export class LateWarm {
   /** The type's pictures not yet sent to the graphics chip, sent before its first draw, a few a frame: sent by the draw,
    * a type's all went in one frame (30 to 110 ms of it, CPU slowed 4 times). */
   private pictures: Texture[] = [];
+  /** Phones below haute: the type's pictures and their stand-ins (firstuse.ts withoutPictures), for the pass swapsFor. */
+  private swaps: Swap[] = [];
+  private swapsFor = -1;
   /** Programs just compiled in parallel, not used yet: their first use asks the graphics driver for their uniforms one
    * by one, each answer awaited (up to 140 ms of a frame for one, CPU slowed 4 times); asked a program a frame here. */
   private fresh: Program[] = [];
@@ -583,7 +588,8 @@ export class LateWarm {
     stableShadowDepth(this.scene);
     this.meshes = [];
     this.scene.traverse((o) => void (o instanceof Mesh && this.meshes.push(o)));
-    this.pictures = picturesOf(this.scene);
+    this.pictures = m.pictures === false ? [] : picturesOf(this.scene);
+    this.swapsFor = -1;
     for (const o of this.shapes.roots) o.visible = false;
     [this.pass, this.mesh] = [0, 0];
     if (!this.meshes.length) this.done();
@@ -609,7 +615,10 @@ export class LateWarm {
     let pending: Promise<Program[]> | null = null;
     try {
       this.scene.add(...lights); // taken from the match's scene for this draw, given back below
-      const run = () => overview(m, this.scene, m.post.sceneTarget, () => PASSES[this.pass]({ m, scene: this.scene, shapes, into: m.post.sceneTarget, gods: true }), false);
+      const pass = () => overview(m, this.scene, m.post.sceneTarget, () => PASSES[this.pass]({ m, scene: this.scene, shapes, into: m.post.sceneTarget, gods: true }), false);
+      // The pictures found again for each pass: the ghosts' brings materials of its own.
+      if (m.pictures === false && this.swapsFor !== this.pass) [this.swaps, this.swapsFor] = [pictureSwaps(this.scene), this.pass];
+      const run = m.pictures === false ? () => withoutPictures(this.swaps, pass) : pass;
       if (compile) pending = compiling(m.renderer, run);
       else run();
     } catch {
@@ -633,5 +642,6 @@ export class LateWarm {
     this.shapes = null;
     this.meshes = [];
     this.pictures = [];
+    this.swaps = [];
   }
 }

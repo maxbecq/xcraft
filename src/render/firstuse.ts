@@ -1,4 +1,4 @@
-import { Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { Mesh, type Object3D, type Texture, TextureSource, type WebGLRenderer } from 'three';
 
 /**
  * What a shader program or a picture costs the first time it is drawn, paid ahead (the match's warm-up, the portraits'),
@@ -50,4 +50,67 @@ export function picturesOf(root: Object3D): Texture[] {
     for (const mat of [o.material].flat()) for (const v of Object.values(mat)) if ((v as Texture | null)?.isTexture && (v as Texture).image) found.add(v as Texture);
   });
   return [...found];
+}
+
+/** A picture three would send whole: an image, a canvas or a bitmap (not a render target's, a data texture's). */
+const sent = (v: unknown): v is Texture => {
+  const im = (v as Texture | null)?.isTexture ? (v as Texture).image : undefined;
+  return !!im && ((typeof HTMLImageElement !== 'undefined' && im instanceof HTMLImageElement) || (typeof HTMLCanvasElement !== 'undefined' && im instanceof HTMLCanvasElement) || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap));
+};
+let blank: TextureSource<HTMLCanvasElement> | null = null;
+const standIns = new WeakMap<Texture, Texture>();
+const isStandIn = new WeakSet<Texture>();
+/** A picture's stand-in: the same in everything a program is made of (its kind, channel, colour space, a big colour
+ * picture read as plain bytes: gltf.ts quick), its pixels one blank pixel. */
+function standIn(t: Texture): Texture {
+  let s = standIns.get(t);
+  if (s) return s;
+  if (!blank) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    blank = new TextureSource(c);
+    blank.needsUpdate = true; // sent once (three sends nothing of a version 0)
+  }
+  s = t.clone();
+  s.source = blank;
+  const video = t as Texture & { isVideoTexture?: boolean };
+  if (video.isVideoTexture) Object.assign(s, { isVideoTexture: true, update: () => {} });
+  standIns.set(t, s);
+  isStandIn.add(s);
+  return s;
+}
+
+/** A picture of a material, and its stand-in. */
+export type Swap = [Record<string, unknown>, string, Texture, Texture];
+
+/** The pictures of `root`'s meshes, each with its stand-in (see withoutPictures). */
+export function pictureSwaps(root: Object3D): Swap[] {
+  const swaps: Swap[] = [];
+  const seen = new Set<unknown>();
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    for (const mat of [o.material].flat() as unknown as Record<string, unknown>[]) {
+      if (seen.has(mat)) continue;
+      seen.add(mat);
+      for (const [k, v] of Object.entries(mat)) if (sent(v) && !isStandIn.has(v)) swaps.push([mat, k, v, standIn(v)]);
+    }
+  });
+  return swaps;
+}
+
+/**
+ * `body` run with the pictures of `root`'s meshes (or the swaps pictureSwaps found) swapped for stand-ins of one
+ * pixel: the same programs made and used, nothing of the pictures sent to the graphics chip. Phones below haute, the
+ * warm-up in play (prewarm.ts LateWarm): it sent every type of every side, whether it would show or not (point 434,
+ * 0.9.287: a four-player Sanctuaire on an iPhone killed for want of memory, 288 MB of pictures on the graphics chip);
+ * a type sends its own on its first show. The pictures are back once `body` is done: the materials are the views'.
+ */
+export function withoutPictures<T>(root: Object3D | Swap[], body: () => T): T {
+  const swaps = Array.isArray(root) ? root : pictureSwaps(root);
+  for (const [mat, k, , s] of swaps) mat[k] = s;
+  try {
+    return body();
+  } finally {
+    for (const [mat, k, t] of swaps) mat[k] = t;
+  }
 }
