@@ -98,3 +98,53 @@ describe('a worn lip', () => {
     setBiome(BIOMES.desert);
   });
 });
+
+// Codex, 22/12: a natural bridge's flank (Les Ponts) went deeper than the chasm's walls and was shaped by its own
+// depth, so at the abutments it parted from the wall it meets (0.10 tile at y -1, near 57,51).
+describe('a natural bridge', () => {
+  it('meets the chasm\'s walls at its abutments, its flank and theirs joined all the way down', async () => {
+    const { buildMap, MAPS } = await import('./maps');
+    const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+    vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
+    setBiome(BIOMES.violet);
+    const map = buildMap(MAPS['les-ponts'], 2, 'violet');
+    // The ground, the chasm's walls, then the bridges' top and their flanks.
+    const [, walls, , flanks] = buildTerrain(map).children as Mesh[];
+    // Where a surface crosses the height y: the points where its triangles' edges do.
+    const section = (m: Mesh, y: number) => {
+      const p = m.geometry.getAttribute('position');
+      const idx = m.geometry.getIndex();
+      const at = (k: number) => (idx ? idx.getX(k) : k);
+      const out: [number, number][] = [];
+      for (let t = 0; t < (idx ? idx.count : p.count); t += 3) {
+        const v = [0, 1, 2].map((k) => [p.getX(at(t + k)), p.getY(at(t + k)), p.getZ(at(t + k))]);
+        for (const [A, B] of [[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]]) {
+          if ((A[1] - y) * (B[1] - y) >= 0) continue;
+          const f = (y - A[1]) / (B[1] - A[1]);
+          out.push([A[0] + (B[0] - A[0]) * f, A[2] + (B[2] - A[2]) * f]);
+        }
+      }
+      return out;
+    };
+    // The grid corners where an arch tile, a plain one and the chasm meet: the abutments' edges.
+    const W = map.width;
+    const corners: [number, number][] = [];
+    for (let z = 1; z < W; z++)
+      for (let x = 1; x < W; x++) {
+        const t = [[x - 1, z - 1], [x, z - 1], [x - 1, z], [x, z]].map(([a, b]) => b * W + a);
+        if (t.some((i) => map.arch?.[i]) && t.some((i) => map.chasm?.[i]) && t.some((i) => !map.chasm?.[i] && !map.arch?.[i])) corners.push([x, z]);
+      }
+    expect(corners.length).toBeGreaterThan(4);
+    for (const y of [-1, -2, -3, -4]) {
+      const [a, b] = [section(walls, y), section(flanks, y)];
+      for (const [cx, cz] of corners) {
+        const near = (s: [number, number][]) => s.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 1.2);
+        let gap = Infinity;
+        for (const [x, z] of near(b)) for (const [u, w] of near(a)) gap = Math.min(gap, Math.hypot(x - u, z - w));
+        if (gap < Infinity) expect(gap, `${cx},${cz} y ${y}`).toBeLessThan(0.005);
+      }
+    }
+    setBiome(BIOMES.desert);
+  });
+});

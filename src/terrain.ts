@@ -870,7 +870,14 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const head = LEVEL_HEIGHT;
   // By levels only (not the worn lip's drop), so two walls meeting at a corner have the same rows: no slit between.
   // (Every 0.4 at the basse level: half the rows.)
-  const more = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - Math.min(b0, b1) - head) / (isLite() ? 0.4 : 0.2))) : 0;
+  // A natural bridge's flank, deeper than the chasm's walls: their rows down to the chasm walls' foot, then its own
+  // below it, so at an abutment the two walls' rows lie at the same heights.
+  const floorAt = -B.chasm.depth * LEVEL_HEIGHT;
+  const refMin = deep ? Math.max(Math.min(b0, b1), floorAt) : Math.min(b0, b1);
+  const spacing = isLite() ? 0.4 : 0.2;
+  const upper = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - refMin - head) / spacing)) : 0;
+  const lower = deep && Math.min(b0, b1) < refMin ? Math.ceil((refMin - Math.min(b0, b1)) / spacing) : 0;
+  const more = upper + lower;
   // Each end leans along its grid corner's downhill direction; the columns between turn from one to the other, so a
   // wall along a staircase of tiles leans as one slope instead of a saw's teeth (StarCraft II: no ruled lines).
   const endDir = (c: Vector2) => (Number.isInteger(c.x) && Number.isInteger(c.y) ? downhill(c.x, c.y, out) : out);
@@ -911,7 +918,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     // Rock walls: the foot ends inside the band no unit walks. Short of this column's share of it (70 to 100 %, by
     // broad noise), the base flares out to it, as scree does; past the band, the wall is eased back into it.
     const rock = strip && built && !B.space;
-    const [footBack, , rim] = reach(1, bottom);
+    // A natural bridge's flank, deeper than the chasm's walls (Les Ponts): shaped as they are down to their foot, by the
+    // same depth, so where it meets one at an abutment the two columns lie on each other (Codex 22/12: 0.10 apart).
+    const ref = deep ? Math.max(bottom, floorAt - 0.08) : bottom;
+    const [footBack, , rim] = reach(1, ref);
     const footOver = rim + footBack;
     const want = CLIFF_FOOT * (0.7 + 0.3 * noise(px * 0.9, pz * 0.9, 1, 53));
     // Only where the wall stands half a level high or more, growing to its full share at three quarters: the
@@ -926,8 +936,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // sl: down the wall's head (all of it, but on a chasm's deep wall); s: down the whole wall.
       const sl = Math.min(1, j / rows);
       // The violet gardens: the wall leaves its top slowly, so the edge is worn round, as on the mock-ups.
-      const y = deep ? (j <= rows ? top - head * (B.mixed ? Math.pow(sl, 2.2) : sl) : top - head - ((top - head - bottom) * (j - rows)) / more) : top + (bottom - top) * (B.mixed ? Math.pow(sl, 2.2) : sl);
-      const s = deep ? (top - y) / (top - bottom) : sl;
+      const y = deep ? (j <= rows ? top - head * (B.mixed ? Math.pow(sl, 2.2) : sl) : j - rows <= upper ? top - head - ((top - head - ref) * (j - rows)) / upper : ref - ((ref - bottom) * (j - rows - upper)) / lower) : top + (bottom - top) * (B.mixed ? Math.pow(sl, 2.2) : sl);
+      const s = deep ? Math.min(1, (top - y) / (top - ref)) : sl;
       const [reached, n] = reach(s, y);
       const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
       // A deep wall's rows lie close (0.2): its bumps up and down kept under their spacing, or rows cross and fold the
@@ -1232,13 +1242,16 @@ function bridgeDeck(deck: Builder): Mesh {
   mat.polygonOffsetUnits = -4;
   mat.customProgramCacheKey = () => 'bridge-deck';
   mat.onBeforeCompile = (shader) => {
+    // Thor's blows shake it as they do the ground under and round it (quakeLift).
+    shader.uniforms.lavaTime = lavaTime;
+    shader.uniforms.groundQuakes = groundQuakes;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vRock;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;');
+      .replace('#include <common>', `#include <common>\nattribute float fuse;\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;\nvQuake = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
     // The rock's edge follows its own picture (its ridges show first), not a soft cross-fade.
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vRock;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, vRock + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
+      .replace('#include <common>', `#include <common>\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1.0 + quakeLift(vQuake).y;\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, vRock + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
   };
   const m = deck.mesh(mat, true);
   m.receiveShadow = true;
@@ -1319,7 +1332,9 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
   land.userData.noPick = true;
   // Beyond the land, a plain black sheet, so the background never shows.
   const sheet = new Mesh(new PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: B.chasm.void ?? 0x000000, toneMapped: false }));
-  sheet.position.set(map.width / 2, Math.min(-6, -B.chasm.depth * LEVEL_HEIGHT - 0.5), map.height / 2);
+  // Under a natural bridge's flanks too (Les Ponts), so it does not cut them off before they fade into the dark.
+  const bridges = !!B.chasm.void && !!map.arch?.includes(1) && !B.space;
+  sheet.position.set(map.width / 2, Math.min(-6, -B.chasm.depth * LEVEL_HEIGHT - 0.5, bridges ? -BRIDGE_ROOT - 0.5 : 0), map.height / 2);
   sheet.material.userData.fogged = true;
   sheet.userData.noPick = true;
   g.add(land, sheet);
