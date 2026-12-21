@@ -29,13 +29,15 @@ export function weather(m: Material, amount: number): void {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vec4 wp = vec4(transformed, 1.0);
+        vec3 wn = objectNormal;
         #ifdef USE_INSTANCING
           wp = instanceMatrix * wp;
+          wn = mat3(instanceMatrix) * wn; // an instanced part's own turn (render/batch.ts): its streaks on its own sides
         #endif
         vHeight = transformed.y; // height on the model itself: props on a high deck get grime at their feet too
         wp = modelMatrix * wp;
         vWPos = wp.xyz;
-        vWNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+        vWNormal = normalize(mat3(modelMatrix) * wn);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
