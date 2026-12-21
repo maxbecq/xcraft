@@ -8,7 +8,7 @@ import { bridgeWings, type Wing } from './render/bridgewing';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { layeredWalls, mixedGround } from './render/mixedground';
-import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures } from './render/textures';
+import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
 // Wasteland palette per cliff level, plus darker patches blended in by noise.
@@ -431,13 +431,13 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
-  if (deck && !deck.empty) g.add(bridgeDeck(deck, rMap, rNormal));
+  if (deck && !deck.empty) g.add(bridgeDeck(deck, ...rockTopTextures()));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {
-    // A natural bridge's flanks: the chasm's layered rock, warmed as its top, sinking into the dark far lower than the
+    // A natural bridge's flanks: its arch's rock, sinking into the dark far lower than the
     // chasm's walls, so the vault's curve shows against the void.
-    const flankMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
-    if (B.mixed) layeredWalls(flankMat, gMap);
+    // In the arch's rock, not the walls' tints (no lip between the top and the wing).
+    const flankMat = new MeshStandardMaterial({ map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
     abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
     shaken(flankMat);
     const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
@@ -1380,7 +1380,7 @@ function shaken(m: Material): void {
 }
 
 /**
- * A giant natural bridge's top (Les Ponts): the rock of its arch, same picture and colour (the user's pick, piste C), so
+ * A giant natural bridge's top (Les Ponts): the rock of its arch seen from above, same grain and colour (the user's pick, piste C), so
  * the bridge reads as one block of stone; over the rims it springs from, laid on the ground and fading into it (`fuse`).
  */
 function bridgeDeck(deck: Builder, rock: Texture, bumps: Texture): Mesh {
@@ -1406,7 +1406,7 @@ function bridgeDeck(deck: Builder, rock: Texture, bumps: Texture): Mesh {
   return m;
 }
 const BRIDGE_TINT = WING_ROCK.clone().multiplyScalar(1.25); // the arch's rock, over the ground's lit vertex colours
-const BRIDGE_FLANK = new Color(0xf4e6dc);
+const BRIDGE_FLANK = WING_ROCK.clone();
 /** How far (tiles) a natural bridge's bare rock spreads over the rims it springs from. */
 const BRIDGE_ROOTS = 3.5;
 

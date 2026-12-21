@@ -259,3 +259,9 @@ export function rockTextures(style?: string): [Texture, Texture] {
   const shade = (h: number) => 0.7 + h * 0.45;
   return bake(512, height, shade, 9);
 }
+
+/** The same rock seen from above (a natural bridge's top): its grain without the strata, which only read on a wall. */
+let rockTop: [Texture, Texture] | undefined;
+export function rockTopTextures(): [Texture, Texture] {
+  return (rockTop ??= bake(512, (u, v) => fbm(u, v, 5, 4, 53) * 0.7 + 0.175 + fbm(u, v, 2, 32, 61) * 0.15, (h) => 0.7 + h * 0.45, 9));
+}
