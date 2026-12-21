@@ -52,10 +52,12 @@ export interface Attack {
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
    * between the shooter and its target and behind it. */
   flame?: boolean;
-  /** Z Arc électrique: strikes up to this many enemies at once, in front of the shooter. */
+  /** Z Arc électrique: this many targets in all, the bolt leaping from each to the enemy nearest it (Adrien 20/12). */
   targets?: number;
   /** Z Canon X-04: fired at a target in contact, the shooter takes the blast too. */
   selfHit?: boolean;
+  /** Z Canon X-04 (Adrien 20/12): fires at nothing nearer than this, edge to edge. */
+  minRange?: number;
   /** Strikes only targets of these classes (the Golem: structures and heavy machines, équilibreur 2026-11-22). */
   only?: DamageClass[];
   /** Never strikes, nor shown: an unarmed unit's reach, so it keeps up with an attack-move (équilibreur 05/12: 0 at 6). */
@@ -421,9 +423,6 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // The Humains' three (the balancer, 2026-11-22), on the building each comes from.
   presenceechevins: { name: 'Présence des Échevins', effect: `Effet permanent : vos troupes à ${BALANCE.rules.upgrades.conseilAura.radius} cases du Conseil gagnent +${BALANCE.rules.upgrades.conseilAura.damage} d'attaque.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  // Équilibreur 01/12: the Optimisation perfectionnée, no longer a research: the Centre d'optimisation's own, from the
-  // moment it stands, on every socle wherever it is.
-  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : tant qu'un Centre d'optimisation tient, vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, où qu'ils soient.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   attaqueenfaisceau: { name: 'Attaque en faisceau', effect: `La cible reçoit 100 % des dégâts du tir. Deux faisceaux balaient ensuite chacun ${LASER_SWEEP_DEGREES}° de part et d’autre de la cible, à sa distance du tireur, dans la limite de la portée de l’arme. Chaque autre unité au sol ou en vol et chaque autre bâtiment traversés reçoivent 50 % des dégâts une seule fois, alliés comme ennemis.`, hotkey: '', cooldown: 0, duration: 0 },
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -925,7 +924,7 @@ const BASE: Record<string, object> = {
   tourelle: { kind: 'building', name: 'Tourelle', size: 2, absorbs: true, addon: true, weapons: TURRET_WEAPONS, faction: 'z', hotkey: 'T' },
   centresocles: {
     kind: 'building', name: 'Centre de socles', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'S',
-    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
+    researches: ['rquadripode', 'rquadripode2', 'rquadripode3', 'rhexapode', 'rhexapode2', 'rhexapode3', 'rcoleoptere', 'rcoleoptere2', 'rcoleoptere3', 'roctopode', 'roctopode2', 'rmastodonte', 'rmastodonte2', 'rbarge', 'rbarge2'],
   },
   armement: {
     kind: 'building', name: "Centre d'armement", size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'R',
@@ -933,9 +932,13 @@ const BASE: Record<string, object> = {
   },
   centrerecherche: {
     kind: 'building', name: 'Centre de recherche', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'podsuperieur', 'invistemp', 'megaespion'],
+    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'zblindageair1', 'zblindageair2', 'zblindageair3', 'titane', 'podsuperieur', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, passives: ['optimisationp'], faction: 'z', hotkey: 'O' },
+  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 },
+    // Adrien 20/12: the Optimisation perfectionnée a research again, its passive gone; the Déploiement rapide from the
+    // Centre de recherche.
+    researches: ['optimisationp', 'deploiement'], faction: 'z', hotkey: 'O',
+  },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, unique: true, needsPower: true, requires: { optimisation: 1 }, faction: 'z', hotkey: 'K',
@@ -953,13 +956,18 @@ const BASE: Record<string, object> = {
   rquadripode2: tier('rquadripode', 'Quadripode', 2, 'Q'),
   rquadripode3: tier('rquadripode', 'Quadripode', 3, 'Q'),
   rhexapode2: tier('rhexapode', 'Hexapode', 2, 'H'),
+  // Adrien 20/12: the Hexapode N3, a socle of level 4 for its weapon without the Centre d'optimisation.
+  rhexapode3: { ...tier('rhexapode', 'Hexapode', 3, 'H'), requires: { supreme: 1 } },
   rcoleoptere2: tier('rcoleoptere', 'Coléoptère', 2, 'L'),
   rcoleoptere3: tier('rcoleoptere', 'Coléoptère', 3, 'L'),
   ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z'),
   ...upgrades('zdist', 'Attaque à distance', 'D', undefined, 'z'),
-  ...upgrades('zblindage', 'Blindage des socles', 'B', undefined, 'z'),
+  // Adrien 20/12: the ground socles only; the flying ones have their own line.
+  ...upgrades('zblindage', 'Blindage des socles terrestres', 'B', undefined, 'z'),
+  ...upgrades('zblindageair', 'Blindage des socles aériens', 'A', undefined, 'z'),
   titane: research('Blindage de titane', 'T', 'Blindage des bâtiments +2.', undefined, 'z'),
   deploiement: research('Déploiement rapide', 'R', 'Les bâtiments se construisent 20 % plus vite.', undefined, 'z'),
+  optimisationp: research('Optimisation perfectionnée', 'P', `Les socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite.`, undefined, 'z'),
   // Équilibreur (22/11): once researched, every Espion is invisible for good (was a 20 s ability).
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
   // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.
@@ -971,7 +979,7 @@ const BASE: Record<string, object> = {
   rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
-  rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
+  rarc: research('Arc électrique', 'A', "Un éclair qui rebondit de sa cible sur l'ennemi le plus proche, trois cibles en tout.", { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches.', { supreme: 1 }, 'z'),
   raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
   rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),
@@ -1162,6 +1170,8 @@ interface WeaponStats {
   flame?: boolean;
   targets?: number;
   selfHit?: boolean;
+  /** No target nearer than this (Canon X-04, Adrien 20/12). */
+  minRange?: number;
   heal?: number[];
   healRange?: number[];
   healTargets?: number[];
@@ -1193,6 +1203,7 @@ export function weaponAt(key: string, level: number): Attack | undefined {
   if (w.flame) a.flame = true;
   if (w.targets) a.targets = w.targets;
   if (w.selfHit) a.selfHit = true;
+  if (w.minRange) a.minRange = w.minRange;
   return a;
 }
 const weaponDef = (key: string, name: string, hotkey: string, research?: string, ground?: boolean): WeaponDef => ({

@@ -88,7 +88,7 @@ export function empower(this: World, u: Entity, type: string): void {
 export function armorBonus(this: World, t: Entity): number {
   const d = t.def as UnitDef;
   const faction = this.players[t.owner].faction;
-  let bonus = faction === 'z' ? (t.def.kind === 'building' ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : this.level(t.owner, 'zblindage')) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
+  let bonus = faction === 'z' ? (t.def.kind === 'building' ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : d.weaponLevel || d.transport ? this.level(t.owner, flies(t) ? 'zblindageair' : 'zblindage') : 0) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
   if (t.type === 'moissonneur') bonus += this.level(t.owner, 'robots') * BALANCE.rules.upgrades.robots;
   // Peau de roc (the balancer, 2026-11-22): +5 armour, shown with the rest.
   if (t.skin > 0) bonus += SKIN_REDUCTION;
@@ -763,6 +763,8 @@ export function strike(this: World, e: Entity, t: Entity): void {
   const a = this.weapon(e);
   if (!a) return;
   if (!hits(a, t)) return this.setOrder(e, null);
+  // Too near for the Canon X-04 (Adrien 20/12: minimum range 2): it lets the target be, for another within its reach.
+  if (a.minRange && this.gap(e, t) < toFp(a.minRange)) return this.setOrder(e, null);
   if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
   e.shortTicks = 0;
   e.goal = null;
@@ -800,21 +802,30 @@ export function strike(this: World, e: Entity, t: Entity): void {
       if (o.hp > 0) this.hit(e, o, a);
     }
   }
-  // Z Arc électrique: more enemies in reach, in front of the shooter (within 67.5° of its line to the target).
+  // Z Arc électrique (Adrien 20/12): the bolt leaps from the target to the enemy unit or building nearest it, then once
+  // more, three targets in all, each leap within the shooter's range; no enemy that near, no leap. Fired at one of its
+  // own, it leaps to enemies only.
   if (a.targets && a.targets > 1) {
-    const [fx, fy] = [t.x - e.x, t.y - e.y];
-    const reach = toFp(a.range) + e.radius;
-    const front = (o: Entity) => {
-      const [ox, oy] = [o.x - e.x, o.y - e.y];
-      const dot = fx * ox + fy * oy;
-      // cos² 67.5° ≈ 0.146, in floats only to compare (the result is a yes or no, the same everywhere).
-      return dot > 0 && dot * dot >= 0.146 * (fx * fx + fy * fy) * (ox * ox + oy * oy);
-    };
-    const more = [...this.entities.values()]
-      .filter((o) => o !== t && o.def.kind === 'unit' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && reaches(a, flies(o)) && this.sees(e.owner, o) && dist(e.x, e.y, o.x, o.y) <= reach + o.radius && front(o))
-      .sort((x, y) => dist(e.x, e.y, x.x, x.y) - dist(e.x, e.y, y.x, y.y) || x.id - y.id)
-      .slice(0, a.targets - 1);
-    for (const o of more) this.hit(e, o, a);
+    const struck = new Set([t.id]);
+    let from = t;
+    for (let n = 1; n < a.targets; n++) {
+      let next: Entity | undefined;
+      let best = Infinity;
+      for (const o of this.entities.values()) {
+        if (struck.has(o.id) || o === e || o.hp <= 0 || o.inside || o.def.kind === 'resource' || (o.phased > 0 && o.def.kind === 'building')) continue;
+        if (!this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o)) continue;
+        const g = this.gap(from, o);
+        if (g <= toFp(a.range) && (g < best || (g === best && o.id < next!.id))) [next, best] = [o, g];
+      }
+      if (!next) break;
+      struck.add(next.id);
+      const shots = this.shots.length;
+      this.hit(e, next, a);
+      // Drawn from the target it leaps from.
+      const shot = this.shots[shots];
+      if (shot && shot.id === e.id) [shot.x1, shot.y1, shot.air1] = [from.x, from.y, flies(from)];
+      from = next;
+    }
   }
 }
 
@@ -1225,6 +1236,8 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
     if (t.id === e.ignore && this.tick < e.ignoreUntil) continue;
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);
+    // The Canon X-04 (Adrien 20/12): nothing closer than its minimum range.
+    if (a?.minRange && d < toFp(a.minRange)) continue;
     // No rank brings the score under d: past the best already, it cannot win (rank costs a weapon lookup).
     if (d > range || d > bestScore + slack || !this.sees(e.owner, t)) continue;
     const score = d + [0, 3 * FP, 8 * FP][this.rank(t)];

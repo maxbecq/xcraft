@@ -166,11 +166,13 @@ export function parseReplay(text: string): Replay | string {
 // 44: Adrien 20/12 for every side: the Divinité class (D), the harvesters' attack (I M 5, IL MM 3, S D 2, every 2.5 s),
 //     a repair order of its own (Réparer).
 // 45: Adrien 20/12 for the Humains: new attacks and cadences, Refuge (4 serfs) in both Casernes, Mort aux faibles,
-//     Lames empoisonnées on I, IL and D only, Munitions alchimiques (60 to all) splashing with Armes chimiques.
-//     and for the Isdaris: their numbers; robots build nothing, the Obélisque projected; the Rappel after the
+//     Lames empoisonnées on I, IL and D only, Munitions alchimiques (60 to all) splashing with Armes chimiques;
+//     for the Isdaris: their numbers; robots build nothing, the Obélisque projected; the Rappel after the
 //     Orbe de commandement; the Baliste rooted after its shots and its Tir d'obus; the Béhémoth's three rays; the
 //     Transporteur and the Drone de protection in place of the Drone protecteur; the Porte temporelle in place of the
-//     Couloir; the Voyageur recharges units only; the Trône phases 15 of supply at most.
+//     Couloir; the Voyageur recharges units only; the Trône phases 15 of supply at most;
+//     for the Z: the weapons' new values and the Canon X-04's minimum range, the Arc électrique's leaping
+//     bolt, the Optimisation perfectionnée a research, the ground and flying socles' armour apart, the Hexapode N3.
 export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */

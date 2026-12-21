@@ -621,10 +621,12 @@ export class Input {
     return { time: again ? 0 : now, type: `#${hit.id}` };
   }
 
-  /** Our things of a kind in view; picked from an idle worker (`of`, a double click), the idle ones only. */
+  /** Our things of a kind in view; picked from an idle worker (`of`, a double click), the idle ones only. From a Z socle
+   * (a double click), the socles of its kind with its weapon only, whatever their tier (Adrien 20/12). */
   private sameOnScreen(type: string, of?: Entity): number[] {
     const idle = !!of && idleWorker(of, this.player);
-    return [...this.world.entities.values()].filter((e) => e.owner === this.player && e.type === type && (!idle || idleWorker(e, this.player)) && this.onScreen(e)).map((e) => e.id);
+    const armed = !!of && of.def.kind === 'unit' && !!(of.def as UnitDef).weaponLevel;
+    return [...this.world.entities.values()].filter((e) => e.owner === this.player && e.type === type && (!idle || idleWorker(e, this.player)) && (!armed || e.kit === of.kit) && this.onScreen(e)).map((e) => e.id);
   }
 
   private onScreen(e: Entity): boolean {
