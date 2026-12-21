@@ -2575,7 +2575,7 @@ export class Effects {
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || (e.type === 'elemair' && AIR_LOOK === 'b') || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || (e.type === 'elemair' && (AIR_LOOK === 'b' || AIR_LOOK === 'rubans')) || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
@@ -2626,7 +2626,7 @@ export class Effects {
         if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, at.clone().add(rnd(r * 0.7).setY((Math.random() - 0.4) * height * 0.7)), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
       }
       // Point 419, look b (models.ts AIR_LOOK): sand and leaves carried round the air Élémentaire's whirl, climbing it.
-      if (e.type === 'elemair' && AIR_LOOK === 'b') for (let n = 0; n < 2; n++) if (chance(30)) {
+      if (e.type === 'elemair' && (AIR_LOOK === 'b' || AIR_LOOK === 'rubans')) for (let n = 0; n < 2; n++) if (chance(30)) {
         const a = Math.random() * Math.PI * 2;
         const rr = r * (0.5 + 0.6 * Math.random());
         const leaf = Math.random() < 0.25;

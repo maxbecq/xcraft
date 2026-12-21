@@ -347,7 +347,8 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 // Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
+// The air Élémentaire as a spirit of wind ribbons, point 419 piste E (tools/blender/dieux/elemair_rubans.py).
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair', elemair: 'rubans' };
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
@@ -541,6 +542,7 @@ const ETHER_FLOW: Record<string, string> = {
  * - b, whirlwind: the white cloud, its lower body turning into a spinning funnel, sand and leaves carried round it
  *   (render/effects.ts).
  * - c, mint gust: a pale green, white speed streaks blowing through it.
+ * - rubans: piste E, a new model of white and mint wind ribbons (ALT_MODEL), sand and leaves carried round it as b.
  */
 export const AIR_LOOK = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('alt') ?? '';
 {
