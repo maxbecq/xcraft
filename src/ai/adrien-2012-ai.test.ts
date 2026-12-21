@@ -133,6 +133,29 @@ describe('AI, Adrien 20/12: Isdaris', () => {
     expect(ai.think().some((c) => c.kind === 'unload' && c.ids[0] === gate.id)).toBe(true);
   });
 
+  it('the main dry: the Obélisque\'s price kept from the units only with a soldier to see its site, 45 s at most', () => {
+    const { w, ob } = base();
+    for (const f of [...w.entities.values()].filter((e) => e.type === 'minerai' && dist(e.x, e.y, ob.x, ob.y) < 16 * FP)) f.amount = 0;
+    w.players[0].minerals = 2000;
+    w.players[0].energy = 2000;
+    look(w);
+    const ai = new AI(w, 0);
+    // Soldiers (the robots are trained whatever is saved for).
+    const trains = (cmds: Command[]) => cmds.some((c) => c.kind === 'train' && c.type !== 'moissonneur');
+    // No soldier out of the waves: nobody to see the site, the units trained (one of them goes).
+    expect(trains(ai.think())).toBe(true);
+    // A soldier at home: kept for the Obélisque, then, 45 s on, the units again.
+    w.spawn('creature', 0, ob.x + 5 * FP, ob.y);
+    w.players[0].minerals = 2000;
+    w.tick += 10;
+    look(w);
+    const ai2 = new AI(w, 0);
+    expect(trains(ai2.think())).toBe(false);
+    w.tick += 10 * Math.ceil(ticks(46) / 10);
+    w.players[0].minerals = 2000;
+    expect(trains(ai2.think())).toBe(true);
+  });
+
   it('two Observateurs only once the Couloir temporel is researched', () => {
     const { w, ob } = base();
     w.players[0].minerals = w.players[0].energy = 3000;

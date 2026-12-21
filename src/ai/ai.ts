@@ -304,6 +304,8 @@ export class AI {
   private gateAsked = new Map<number, number>();
   /** When the hold was last asked out with no front gate: again only 5 s on (review 21/12: asked at every turn). */
   private holdOutAsked = -1e9;
+  /** Since when the Obélisque's price has been kept from the units, the base running dry (-1: not kept). */
+  private awaitingSince = -1;
   private rushes: boolean;
   private readonly seed: number;
   /** The rush's strike group: units made at the hidden Caserne volante, sent together at a point away from the enemy
@@ -1220,7 +1222,12 @@ export class AI {
     // Isdaris, the base running dry: its price in the bank, the Obélisque to project is kept from the units (trained before the buildings, they
     // took it back each time the bank reached it, and no base came while the main ran dry: mirror game, 21/12), and
     // while its site waits to be seen.
-    const awaiting = f === FACTIONS.isdaris && outpost === 'obelisque' && expand && dry && ctx.minerals >= outpostPrice;
+    // Only with a soldier out of the waves to go and see its site, and 45 s at most (Fable review: with none, or the site
+    // camped, it held every unit for good); again once the bank has dropped below the price.
+    const hold = f === FACTIONS.isdaris && outpost === 'obelisque' && expand && dry && ctx.minerals >= outpostPrice && army.some((u) => !this.wave.has(u.id));
+    if (!hold) this.awaitingSince = -1;
+    else if (this.awaitingSince < 0) this.awaitingSince = w.tick;
+    const awaiting = hold && w.tick - this.awaitingSince < ticks(45);
     const saving = awaiting || (expand && dry && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (expand && army.filter((u) => !this.wave.has(u.id)).length >= (opened && !this.homeThreat ? (f === FACTIONS.isdaris ? Infinity : f === FACTIONS.dieux ? DIEUX_NATURAL_GUARD : 6) : 8) && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (noHq && allowed(f.hq) && ctx.minerals < (DEFS[f.hq] as BuildingDef).cost.minerals && w.tick - this.lastIncome < ticks(60) && this.fieldsNear(buildings) > 0) || (allowed(f.hq) && !this.settled(home) && (this.raisers > 0 || buildings.some((b) => kin(b, f.hq) && b.buildLeft > 0 && ((b.def as BuildingDef).absorbs || (b.def as BuildingDef).warp))) && (building(f.hq) || (this.rebuildable && !!this.spot(f.hq, home))));
     // Saving for the expansion: no production building for floating minerals (the Isdaris spent 1 150 on a fifth Portail
     // at 7:17, their natural, 1 330 by robot, never came and their main ran dry at 8:00, the game lost).
