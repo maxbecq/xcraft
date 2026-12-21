@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, InstancedMesh, MathUtils, Matrix4, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, Quaternion, type Scene, Vector3 } from 'three';
+import { BoxGeometry, Color, InstancedMesh, MathUtils, Matrix4, MeshBasicMaterial, Quaternion, type Scene, Vector3 } from 'three';
 
 /** A grain of molten metal thrown from a weld. */
 type Grain = { at: Vector3; vel: Vector3; age: number; life: number; size: number; floor: number; heat: number; landed: boolean };
@@ -12,7 +12,7 @@ const C = new Color();
 const UP = new Vector3(0, 1, 0);
 const AXIS = new Vector3(0, 0, 1);
 /** Its colour as it cools (1 hot, 0 cold): white-yellow, yellow, orange, dark red, then the dark grey of slag. */
-export const COOLING: [number, Color][] = [
+const COOLING: [number, Color][] = [
   [1, new Color(1.6, 1.45, 1.1)],
   [0.75, new Color(1.3, 0.85, 0.3)],
   [0.5, new Color(1, 0.42, 0.08)],
@@ -38,12 +38,9 @@ export class KitSparks {
   private readonly live: Grain[] = [];
   readonly mesh: InstancedMesh;
 
-  /**
-   * `palette` its colour as it cools; `lit`: chips of matter lit by the sun (shards, tumbling, not drawn along their
-   * flight) instead of hot grains glowing; `grain` scales their size, `rate` how many a second.
-   */
-  constructor(scene: Scene, private readonly palette = COOLING, private readonly lit = false, private readonly grain = 1, private readonly rate = 160) {
-    this.mesh = new InstancedMesh(lit ? new OctahedronGeometry(0.7) : new BoxGeometry(1, 1, 1), lit ? new MeshStandardMaterial({ roughness: 0.25, flatShading: true }) : new MeshBasicMaterial({ toneMapped: false }), MAX);
+  /** `palette` its colour as it cools, `grain` scales their size, `rate` how many a second. */
+  constructor(scene: Scene, private readonly palette = COOLING, private readonly grain = 1, private readonly rate = 160) {
+    this.mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ toneMapped: false }), MAX);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.userData.noPick = true;
@@ -92,10 +89,9 @@ export class KitSparks {
       g.heat = Math.max(0, g.heat);
       const speed = g.landed ? 0 : g.vel.length();
       // stretched along its flight: as long as it goes in 1/60 s, at least round
-      const long = this.lit ? g.size * 1.5 : Math.max(g.size, speed / 60);
+      const long = Math.max(g.size, speed / 60);
       const fade = 1 - MathUtils.smoothstep(g.age / g.life, 0.8, 1);
-      if (this.lit) Q.setFromAxisAngle(D.set(1, 0.6, 0.3).normalize(), g.age * 9 + g.life * 7); // a chip tumbles
-      else Q.setFromUnitVectors(AXIS, speed > 1e-4 ? D.copy(g.vel).divideScalar(speed) : UP);
+      Q.setFromUnitVectors(AXIS, speed > 1e-4 ? D.copy(g.vel).divideScalar(speed) : UP);
       S.set(g.size * fade, g.size * fade, long * fade + 1e-5);
       this.mesh.setMatrixAt(n, M.compose(g.at, Q, S));
       this.mesh.setColorAt(n++, cooled(g.heat, C, this.palette));

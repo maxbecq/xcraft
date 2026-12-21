@@ -4906,19 +4906,13 @@ export class Effects {
     this.weldSparks.weld(p, normal, ground, dt, this.density);
   }
 
-  /** The Robot moissonneur's sparks at work (427, style s1 to s3 of V427): every frame it mines. */
-  private reapSparks?: Record<string, KitSparks>;
-  reap(style: string, tips: Vector3[], fwd: Vector3, ground: number, dt: number): void {
-    const k = (this.reapSparks ??= {
-      // s1: hot grains of metal, as a weld's (KitSparks), larger: seen at the game's height, not a close-up's
-      s1: new KitSparks(this.scene, undefined, false, 2.5, 200),
-      // s2: hot grains of the Isdaris cyan, white at heart cooling to slate
-      s2: new KitSparks(this.scene, [[1, new Color(1.3, 1.6, 1.7)], [0.7, new Color(0.3, 1.1, 1.5)], [0.4, new Color(0.05, 0.45, 0.9)], [0, new Color(0.08, 0.1, 0.14)]], false, 2.5, 200),
-      // s3: chips of the yellow crystal, lit, thrown up off the field by its arms
-      s3: new KitSparks(this.scene, [[1, new Color(1, 0.82, 0.2)], [0, new Color(0.85, 0.6, 0.12)]], true, 7, 45),
-    });
-    if (style === 's1' || style === 's2') for (const p of tips) k[style].weld(p, fwd.clone().setY(0.35).normalize(), ground, dt, this.density);
-    else if (style === 's3') for (const p of tips) k.s3.weld(p, fwd.clone().setY(0.9).normalize(), ground, dt, this.density);
+  /** The Robot moissonneur's sparks at work (427): hot grains of the Isdaris cyan off its arms, white at heart cooling to
+   * slate, larger than a weld's (seen at the game's height, not a close-up's); every frame it mines. */
+  private reapSparks?: KitSparks;
+  reap(tips: Vector3[], fwd: Vector3, ground: number, dt: number): void {
+    const k = (this.reapSparks ??= new KitSparks(this.scene, [[1, new Color(1.3, 1.6, 1.7)], [0.7, new Color(0.3, 1.1, 1.5)], [0.4, new Color(0.05, 0.45, 0.9)], [0, new Color(0.08, 0.1, 0.14)]], 2.5, 200));
+    const normal = fwd.clone().setY(0.35).normalize();
+    for (const p of tips) k.weld(p, normal, ground, dt, this.density);
   }
 
   /**
@@ -5189,7 +5183,7 @@ export class Effects {
     this.deathBeams.step(dt);
     this.chips.step(dt);
     this.weldSparks.step(dt);
-    if (this.reapSparks) for (const k of Object.values(this.reapSparks)) k.step(dt);
+    this.reapSparks?.step(dt);
     this.nets.step(dt);
     this.charts.step(dt);
     this.pulses.step(dt);

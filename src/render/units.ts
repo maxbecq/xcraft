@@ -8361,22 +8361,6 @@ function swingPart(m: Object3D, key: string, th: number, weight: (x: number, y: 
   a.mesh.geometry.computeBoundingSphere();
 }
 
-/** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
- * moment de l'arc »): its two thin arms, hanging clear of its body on either side (measured on moissonneur-meshy.glb),
- * swung forward about their shoulders to point level at the foe as the hit lands, then let down. */
-/**
- * Point 427 (vigie 22/12): « Animation d'étincelles à ajouter au robot moissonneur. Il doit avoir un cristal jaune entre
- * ses bras lorsqu'il est plein. » Options to show the user, picked by localStorage `xc427` (e.g. 'c2s3'; c0/s0: as before).
- * shortcut: the knob goes once the user picks one, the chosen option made the only one.
- */
-export const V427 = (() => {
-  try {
-    return globalThis.localStorage?.getItem('xc427') ?? 'c1s2';
-  } catch {
-    return 'c1s2';
-  }
-})();
-
 /** A lumpy stone: a geodesic ball whose corners are pushed in and out by a fixed hash, so the same rock every time. */
 function lump(r: number, detail: number, amp: number, seed: number): BufferGeometry {
   const geo = new IcosahedronGeometry(r, detail);
@@ -8392,37 +8376,15 @@ function lump(r: number, detail: number, amp: number, seed: number): BufferGeome
   return geo;
 }
 
-/** The Robot moissonneur's full load: a yellow stone between its arms (V427 c1 a nugget, c2 a faceted block, c3 crystals in grey rock). */
+/** The Robot moissonneur's full load: a lumpy yellow stone between its arms (427, the user's pick C1 on 21/12). */
 function reaperCrystal(pivot: Object3D): Object3D | undefined {
-  const style = V427.match(/c(\d)/)?.[1] ?? '1';
   const frame = pivot.getObjectByName('bras_d')?.parent;
-  if (style === '0' || !frame) return undefined;
-  // The user 21/12: « plus irrégulier et ressembler à une roche », still as wide as the gap between the arms.
+  if (!frame) return undefined;
+  // The user 21/12: « plus irrégulier et ressembler à une roche », as wide as the gap between the arms.
   const ore = new MeshStandardMaterial({ color: 0xf2b81c, emissive: 0xd08000, emissiveIntensity: 0.3, roughness: 0.55, metalness: 0.1, flatShading: true });
-  const g = new Group();
+  const g = new Mesh(lump(0.17, 1, 0.26, 1), ore);
   g.name = 'cargo';
-  const put = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
-    const o = new Mesh(geo, mat);
-    o.position.set(x, y, z);
-    o.scale.set(sx, sy, sz);
-    o.rotation.set(x * 9, y * 7, z * 5);
-    g.add(o);
-  };
-  if (style === '2') {
-    put(lump(0.15, 0, 0.32, 2), ore, 0, 0, 0, 1.15, 0.95, 1);
-    put(lump(0.08, 0, 0.35, 5), ore, 0.1, 0.07, 0.03);
-    put(lump(0.07, 0, 0.35, 8), ore, -0.11, -0.05, -0.02);
-  } else if (style === '3') {
-    put(lump(0.16, 1, 0.22, 3), new MeshStandardMaterial({ color: 0x6e665c, roughness: 0.95, flatShading: true }), 0, -0.02, 0, 1.1, 0.8, 1);
-    const shard = new MeshStandardMaterial({ color: 0xffcf2a, emissive: 0xffa000, emissiveIntensity: 0.5, roughness: 0.2, flatShading: true });
-    for (const [x, y, z, t, r] of [[0, 0.09, 0, 0, 0.07], [0.09, 0.06, 0.04, -0.6, 0.055], [-0.09, 0.05, -0.03, 0.55, 0.06], [0.03, 0.02, 0.12, 0.2, 0.05], [-0.04, 0.03, -0.12, -0.3, 0.045]]) {
-      const o = new Mesh(new OctahedronGeometry(r), shard);
-      o.scale.set(0.7, 2, 0.7);
-      o.position.set(x, y, z);
-      o.rotation.set(z * 4, 0, t);
-      g.add(o);
-    }
-  } else put(lump(0.17, 1, 0.26, 1), ore, 0, 0, 0, 1.05, 0.9, 0.95);
+  g.scale.set(1.05, 0.9, 0.95);
   // Between the two arms, a little above their hanging tips (measured on moissonneur-meshy.glb).
   g.position.set(0, 0.19, 0.27);
   g.visible = false;
@@ -8430,6 +8392,9 @@ function reaperCrystal(pivot: Object3D): Object3D | undefined {
   return g;
 }
 
+/** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
+ * moment de l'arc »): its two thin arms, hanging clear of its body on either side (measured on moissonneur-meshy.glb),
+ * swung forward about their shoulders to point level at the foe as the hit lands, then let down. */
 function reaperArms(v: View, e: Entity): void {
   const k = blowPhase(e, 450);
   // brought up level at the foe as the spark flies, not raised overhead (the user 07/12: « il doit juste les placer à
