@@ -10,11 +10,11 @@ here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 from kit import *
 
 reset()
-M = marble_img("marbre-v2.jpg")
+M = marble_img("marbre-v3.jpg")
 BL = flat("transporteur_bleu", (0.02, 0.2, 0.9), 0.35)
 CY = glow("transporteur_lueur", (0.25, 0.85, 1.0), 2.2)
 RE = glow("fx_reacteur_lueur", (0.05, 0.7, 1.0), 1.6)
-HAL = glow("transporteur_halo", (0.3, 0.85, 1.0), 1.2); HAL.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.22; HAL.blend_method = "BLEND"
+HAL = glow("transporteur_halo", (0.3, 0.85, 1.0), 1.2); HAL.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.35; HAL.blend_method = "BLEND"
 ZC = 0.35   # le pont : haut du ventre, pied des plaques
 
 
@@ -41,61 +41,92 @@ def cyl_y(nom, x, z, r, y0, y1, mat, n=16, caps=(True, True), r1=None):
     return anneaux(nom, [ring(y0, r), ring(y1, r1)], mat, caps)
 
 
-W, H = 0.44, 0.42
-Y0, YA, YB, YC, YD = -1.1, 0.12, 0.2, 0.46, 0.86      # nez, fin de la plaque avant, bande du milieu, arrière
+W, H = 0.36, 0.3
+Y0, YA, YB, YT = -1.1, 0.12, 0.38, 0.8      # nez, fin de la plaque avant, fin de la bande du milieu, queue
 nez = lambda y: math.sqrt(max(0.0, 1 - ((y - YA) / (Y0 - YA)) ** 2))
-avant = [demi(Y0 + (YA - Y0) * i / 14, max(0.004, W * nez(Y0 + (YA - Y0) * i / 14) ** 0.55), max(0.004, H * nez(Y0 + (YA - Y0) * i / 14) ** 0.75)) for i in range(15)]
-corps = [anneaux("plaque_avant", avant, M)]
-corps.append(anneaux("plaque_milieu", [demi(y, W * 1.05, H * 1.08) for y in (YA - 0.06, YC)], M))
-corps.append(anneaux("plaque_arriere", [demi(YC - 0.04, W * 0.98, H * 0.98), demi(YD, W * 0.72, H * 0.55)], M))
-# le ventre bleu : un trapèze qui suit le plan de la coque, plus étroit en bas
-def ventre(y):
-    w = W * 0.97 * (nez(y) ** 0.55 if y < YA else 1.0 - 0.25 * max(0, y - YC) / (YD - YC))
-    return [(w, y, ZC + 0.002), (-w, y, ZC + 0.002), (-w * 0.8, y, ZC - 0.15), (w * 0.8, y, ZC - 0.15)]
-corps.append(anneaux("ventre", [ventre(Y0 + 0.12 + (YD - Y0 - 0.12) * i / 12) for i in range(13)], BL, smooth=False))
-# ailerons en flèche : avant (petits) et arrière (grands), plats, légèrement relevés
-def aileron(nom, y0, y1, l, s):
-    xs = W * 0.95
-    p = [(s * xs, y0, ZC + 0.02), (s * (xs + l), y0 + 0.24, ZC + 0.12), (s * (xs + l), y1 + 0.14, ZC + 0.12), (s * xs, y1, ZC + 0.02)]
-    top = [(x, y, z + (0.09 if abs(x) < W else 0.04)) for x, y, z in p]
-    return mesh(nom, p + top, [[0, 1, 2, 3][::-1 if s > 0 else 1], [4, 5, 6, 7][::1 if s > 0 else -1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], M, 0.006)
-for s in (-1, 1):
-    corps += [aileron("aileron_av", -0.16, 0.1, 0.2, s), aileron("aileron_ar", 0.4, 0.72, 0.3, s)]
-# réacteurs : fût de marbre, bague bleue, chambre cyan, chapeau de marbre
+def hw(y):   # demi-largeur de la coque
+    if y < YA: return max(0.004, W * nez(y) ** 0.7)
+    return max(0.01, W * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.5) / (YT - 0.5)) ** 2)))
+def hh(y):   # hauteur de la coque au-dessus du pont
+    if y < YA: return max(0.004, H * nez(y) ** 0.75)
+    return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
+lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
+corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y)) for y in lin(Y0, YA, 16)], M)]
+corps.append(anneaux("plaque_milieu", [demi(y, W * 1.05, H * 1.07) for y in (YA - 0.06, YB)], M))
+corps.append(anneaux("plaque_arriere", [demi(y, hw(y), hh(y)) for y in lin(YB - 0.04, YT, 10)], M, (True, False)))
+# fuseaux : la coque se prolonge en deux fuseaux arrondis jusqu'aux réacteurs
+XN, ZN = 0.18, ZC + 0.19
+def rond(x, y, z, r, n=16): return [(x + r * math.cos(2 * math.pi * q / n), y, z + r * math.sin(2 * math.pi * q / n)) for q in range(n)]
 fx = []
 for s in (-1, 1):
-    x, z = s * 0.21, ZC + 0.3
-    corps += [cyl_y("reacteur_fut", x, z, 0.13, 0.3, 0.62, M), cyl_y("reacteur_bague", x, z, 0.142, 0.62, 0.72, BL),
-              cyl_y("reacteur_chapeau", x, z, 0.142, 0.96, 1.06, M)]
-    fx.append(cyl_y("fx_reacteur", x, z, 0.12, 0.72, 0.96, RE))
-# canon fin sous le nez, à gauche
-corps.append(cyl_y("canon", -0.14, ZC - 0.07, 0.032, -1.22, -0.8, M, 10))
-fx.append(cyl_y("fx_canon", -0.14, ZC - 0.07, 0.024, -1.235, -1.22, CY, 10))
-b = group("base", corps); box_uv(b, 0.9)
-# traits cyan : la ligne du dos de la plaque avant, les joints des plaques, des tirets sur le ventre
-def ligne(nom, pts, w=0.014, h=0.006):
-    rs = []
-    for i, (x, y, z) in enumerate(pts):
-        rs.append([(x - w, y, z), (x + w, y, z), (x + w, y, z + h), (x - w, y, z + h)])
-    return anneaux(nom, rs, CY, smooth=False)
-dos = [(-W * nez(y) ** 0.55 * math.cos(0.6 * math.pi), y, ZC + H * nez(y) ** 0.75 * math.sin(0.6 * math.pi) + 0.004) for y in [Y0 + 0.12 + (YA - Y0 - 0.14) * i / 12 for i in range(13)]]
-lumiere = [ligne("trait_dos", dos)]
-for y, k in ((YA - 0.06, 1.05 * 1.012), (YC - 0.04, 0.98 * 1.012)):
-    lumiere.append(anneaux("trait_joint", [demi(y - 0.01, W * k, H * k * 1.02 + 0.004), demi(y + 0.01, W * k, H * k * 1.02 + 0.004)], CY, (False, False)))
+    x = s * XN
+    fus = [rond(x, y, ZN, 0.135 * math.sin(math.pi / 2 * min(1.0, (y + 0.1) / 0.55)) ** 0.6 + 0.004) for y in lin(-0.1, 0.64, 8)]
+    corps.append(anneaux("fuseau", fus, M, (False, True)))
+    corps += [cyl_y("reacteur_bague", x, ZN, 0.15, 0.62, 0.71, BL), cyl_y("reacteur_col", x, ZN, 0.138, 0.71, 0.77, M)]
+    corps.append(anneaux("reacteur_chapeau", [rond(x, 0.93, ZN, 0.145), rond(x, 1.0, ZN, 0.145), rond(x, 1.04, ZN, 0.12), rond(x, 1.06, ZN, 0.07)], M))
+    fx.append(cyl_y("fx_reacteur", x, ZN, 0.128, 0.77, 0.93, RE))
+# ventre bleu : une demi-coque sous le pont qui suit le contour de la coque, fond aplati
+def vw(y): return hw(y) * (0.98 if y < 0.2 else 0.98 + 0.12 * min(1.0, (y - 0.2) / 0.3))
+def vd(y): return 0.19 * min(1.0, nez(y) ** 0.5 if y < YA else 1.0) * (math.sqrt(max(0.0, 1 - (max(0.0, y - 0.55) / 0.22) ** 2)) if y > 0.55 else 1.0)
+def vsec(y, k=12):
+    w, d = vw(y), max(0.005, vd(y))
+    return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, ZC + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
+corps.append(anneaux("ventre", [vsec(y) for y in lin(Y0 + 0.06, 0.77, 18)], BL))
+# ailerons : lames de marbre effilées, pointe vers l'avant, collées au flanc (en haut sur la bande, en bas à l'arrière)
+def lame(nom, y0, y1, L, tilt, ax, az, s, t0=0.07, t1=0.02):
+    c, n_ = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    pl = [(y1, 0.0), (y0 + 0.08, 0.0), (y0, L), (y1 - 0.06, L * 0.8)]
+    def P(u, v, t): return (s * (ax + v * c - t * n_), u, az + v * n_ + t * c)
+    th = lambda v: t0 + (t1 - t0) * v / L
+    vs = [P(u, v, th(v) / 2) for u, v in pl] + [P(u, v, -th(v) / 2) for u, v in pl]
+    f = [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]
+    if s < 0: f = [q[::-1] for q in f]
+    o = mesh(nom, vs, f, M, 0.006)
+    li = [P(y0 + 0.1 + (y1 - 0.18 - y0 - 0.1) * i, L * 0.62, th(L * 0.62) / 2 + 0.002) for i in (0, 1)]
+    return o, li, (c, n_)
+lames = []
 for s in (-1, 1):
-    for y0 in (-0.55, 0.0, 0.5):
-        lumiere.append(box("trait_ventre", s * (W * 0.885 + 0.004), y0, ZC - 0.07, 0.008, 0.22, 0.02, CY, 0))
-    lumiere.append(box("trait_aileron", s * (W + 0.16), 0.62, ZC + 0.158, 0.02, 0.22, 0.006, CY, 0))
+    for args in ((-0.3, 0.32, 0.2, 48, 0.22, ZC + 0.24), (0.12, 0.8, 0.2, 6, 0.35, ZC - 0.03)):
+        o, li, cn = lame("aileron", *args, s); corps.append(o); lames.append((li, cn, s))
+# canon fin sous le nez, à gauche : fourreau de marbre, collier bleu, bague cyan
+CX, CZ = -0.15, ZC - 0.07
+corps += [cyl_y("canon_fourreau", CX, CZ, 0.06, -0.98, -0.78, M, 14), cyl_y("canon", CX, CZ, 0.03, -1.25, -0.98, M, 10),
+          cyl_y("canon_collier", CX, CZ, 0.045, -1.17, -1.11, BL, 12)]
+fx.append(cyl_y("fx_canon", CX, CZ, 0.024, -1.265, -1.25, CY, 10))
+b = group("base", corps); box_uv(b, 0.55)
+# traits cyan : le dos de la plaque avant, les joints des plaques, son bord bas, les fentes du ventre, le liseré des ailerons
+def ligne(nom, pts, w=0.014, h=0.006):
+    return anneaux(nom, [[(x - w, y, z), (x + w, y, z), (x + w, y, z + h), (x - w, y, z + h)] for x, y, z in pts], CY, smooth=False)
+def ligne_v(nom, pts, w=0.014, h=0.006):
+    return anneaux(nom, [[(x, y, z - w), (x + h, y, z - w), (x + h, y, z + w), (x, y, z + w)] for x, y, z in pts], CY, smooth=False)
+A = 0.6 * math.pi
+dos = [(hw(y) * math.cos(A), y, ZC + hh(y) * math.sin(A) + 0.004) for y in lin(Y0 + 0.1, YA - 0.04, 12)]
+lumiere = [ligne("trait_dos", dos)]
+for y, kw, kh in ((YA - 0.06, 1.05, 1.07), (YB - 0.04, 1.0, 1.0)):
+    w0, h0 = (W * kw, H * kh) if kw > 1 else (hw(y), hh(y))
+    lumiere.append(anneaux("trait_joint", [demi(y - 0.012, w0 * 1.012, h0 * 1.02 + 0.004), demi(y + 0.012, w0 * 1.012, h0 * 1.02 + 0.004)], CY, (False, False)))
+for s in (-1, 1):
+    bord = [(s * (hw(y) * math.cos(0.12) + 0.003), y, ZC + hh(y) * math.sin(0.12)) for y in lin(Y0 + 0.2, YA - 0.08, 10)]
+    lumiere.append(ligne_v("trait_bord", [(x - 0.003 if s > 0 else x - 0.003, y, z) for x, y, z in bord], 0.01, 0.006))
+    for y0 in (-0.6, -0.15, 0.3):
+        x0 = s * (vw(y0 + 0.12) * 0.985)
+        lumiere.append(box("fente_ventre", x0, y0 + 0.12, ZC - 0.075, 0.012, 0.24, 0.022, CY, 0))
+for (p0, p1), (c, n_), s in lames:
+    lumiere.append(anneaux("trait_aileron", [[(x - 0.012, y, z), (x + 0.012, y, z), (x + 0.012, y, z + 0.005), (x - 0.012, y, z + 0.005)] for x, y, z in (p0, p1)], CY, smooth=False))
 l = group("lueur_traits", lumiere); bbox_uv(l)
+# la lueur sous le ventre, puis le halo au sol
+dv = vd(0.0)
+fv = disque("fx_ventre", 0.3, ZC - dv - 0.004, RE, 24, (0, -0.05)); fv.scale = (1, 2.6, 1); bpy.context.view_layer.objects.active = fv; fv.select_set(True); bpy.ops.object.transform_apply(scale=True)
+fx.append(fv)
 for o in fx: bbox_uv(o)
-h = disque("fx_halo", 0.55, 0.01, HAL, 24); h.scale = (1, 1.9, 1); bpy.context.view_layer.objects.active = h; h.select_set(True); bpy.ops.object.transform_apply(scale=True)
+h = disque("fx_halo", 0.3, 0.01, HAL, 24); h.scale = (1, 2.6, 1); bpy.context.view_layer.objects.active = h; h.select_set(True); bpy.ops.object.transform_apply(scale=True)
 
 RES = int(os.environ.get("RES", 1600)); R = lambda n: os.path.join(here, "rendus", f"transporteur-{n}.png")
-T = (0, -0.05, 0.4)
-shot(R("34"), -40, T, 2.9, RES, 30, sun=2.4, amb=0.45)
-shot(R("34b"), 40, T, 2.9, RES, 30, sun=2.4, amb=0.45)
-shot(R("profil"), 90, T, 2.9, RES, 5, sun=2.4, amb=0.45)
-shot(R("dessus"), 0, T, 2.9, RES, 89.9, sun=2.4, amb=0.45)
+T = (0, -0.05, 0.32)
+shot(R("34"), -40, T, 2.4, RES, 35, sun=2.4, amb=0.45)
+shot(R("34b"), 38, T, 2.4, RES, 35, sun=2.4, amb=0.45)
+shot(R("profil"), 90, T, 2.4, RES, 5, sun=2.4, amb=0.45)
+shot(R("dessus"), 0, T, 2.4, RES, 89.9, sun=2.4, amb=0.45)
 export(os.path.join(here, "transporteur.glb"))
 tris = sum(len(q.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for q in o.data.polygons)
 print("TRIS", tris, "OBJETS", sorted(o.name for o in bpy.data.objects if o.type == "MESH"))
