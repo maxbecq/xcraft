@@ -136,11 +136,11 @@ describe('a natural bridge', () => {
         if (t.some((i) => map.arch?.[i]) && t.some((i) => map.chasm?.[i]) && t.some((i) => !map.chasm?.[i] && !map.arch?.[i])) corners.push([x, z]);
       }
     expect(corners.length).toBeGreaterThan(4);
-    // Every quarter tile down to where the flanks stop (BRIDGE_FLANK_DEPTH under the top, less a row: their last ones
+    // Every tenth of a tile down to where the flanks stop (BRIDGE_FLANK_DEPTH under the top, less a row: their last ones
     // end unevenly; the rock below is the bridge's wing, render/bridgewing.ts).
     const top = map.level[map.arch!.indexOf(1)] * LEVEL_HEIGHT;
-    const foot = top - BRIDGE_FLANK_DEPTH + 0.5;
-    const ys = Array.from({ length: Math.floor((-1 - foot) / 0.25) + 1 }, (_, k) => -1 - k * 0.25);
+    const foot = top - BRIDGE_FLANK_DEPTH + 0.3;
+    const ys = Array.from({ length: Math.floor((top - 0.1 - foot) / 0.1) + 1 }, (_, k) => top - 0.1 - k * 0.1);
     expect(ys.length).toBeGreaterThan(1);
     for (const y of ys) {
       const [a, b] = [section(walls, y), section(flanks, y)];

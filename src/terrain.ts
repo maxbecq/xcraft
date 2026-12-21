@@ -396,7 +396,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
-        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? Math.max(ta, tb) + CHASM_FADE : undefined;
+        // By a bridge's ends, short as its flanks: below, its wing's legs are the rock (their lips hung in its window).
+        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? (archNear(map, x, y, 4) ? BRIDGE_FLANK_DEPTH : Math.max(ta, tb) + CHASM_FADE) : undefined;
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
       }
     }
@@ -559,7 +560,9 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
         if (!map.chasm?.[ty * map.width + tx]) continue;
         const [a, b, c, d] = [tx, ty, tx + 1, ty + 1]; // the walls lean out over its edges
         pos.push(a, y, b, a, y, d, c, y, d, a, y, b, c, y, d, c, y, b);
-        near.push(lip(a, b), lip(a, d), lip(c, d), lip(a, b), lip(c, d), lip(c, b));
+        // By a natural bridge, faint: there the veils hung in front of its wing.
+        const k = archNear(map, tx, ty, 3) ? 0.25 : 1;
+        near.push(lip(a, b) * k, lip(a, d) * k, lip(c, d) * k, lip(a, b) * k, lip(c, d) * k, lip(c, b) * k);
       }
     if (!pos.length) return;
     const geo = new BufferGeometry();
@@ -765,7 +768,13 @@ const ARCH_SLAB = 0.9;
 const BRIDGE_SLAB = 2.6;
 const BRIDGE_ROOT = 14;
 /** How far a bridge's flanks go under its top: the rock below is its wing. */
-export const BRIDGE_FLANK_DEPTH = 2.4;
+export const BRIDGE_FLANK_DEPTH = 1.6;
+
+/** Whether a natural bridge's tile lies within r tiles of (x, y). */
+function archNear(map: GameMap, x: number, y: number, r: number): boolean {
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (tileAt(map, x + i, y + j) && map.arch?.[(y + j) * map.width + x + i]) return true;
+  return false;
+}
 /** How deep a bridge's wing goes, into the dark. */
 /** How deep under the ground a bottomless chasm's walls are gone into the void's dark (abyss). */
 const CHASM_FADE = 3 * LEVEL_HEIGHT;
