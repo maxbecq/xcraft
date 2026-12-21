@@ -47,11 +47,11 @@ describe('équilibreur 01/12, general changes', () => {
     expect([15, 38, 30, 45, 66].map((v) => w.researched(p, a, v))).toEqual([1, 3, 3, 4, 6]);
   });
 
-  it('the harvesters of every side hit I 5, IL 4, M 4, MM 3, S 1', () => {
+  it('the harvesters of every side hit I M 5, IL MM 3, S D 2, every 2.5 s (Adrien 20/12)', () => {
     for (const k of ['serf', 'moissonneur', 'drone', 'esprit']) {
       const a = (DEFS[k] as UnitDef).attack!;
-      expect(a.vs).toEqual([5, 4, 4, 3, 1, 1]);
-      expect(a.damage).toBe(5);
+      expect(a.vs).toEqual([5, 3, 5, 3, 2, 2]);
+      expect([a.damage, a.cooldown]).toEqual([5, 2.5]);
     }
   });
 
