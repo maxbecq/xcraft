@@ -8,7 +8,7 @@ import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving } from './mixedground';
-import { currentBiome, outskirtHeight } from '../terrain';
+import { currentBiome, outskirtHeight, overVoid } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -119,6 +119,7 @@ export class Decor {
     }
     for (const { hq: [tx, ty] } of map.sites ?? []) clear(tx + 2, ty + 2, 5);
     if (clearOfVoid) for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.chasm?.[y * map.width + x] || map.arch?.[y * map.width + x]) clear(x, y, 2);
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.arch?.[y * map.width + x]) clear(x, y, 3); // a natural bridge's bare rock, roots included: nothing grows on it
     const rampClear = new Set(keepClear); // the ramps' corner rocks stand in the ramps' own margin, nowhere else kept clear
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.ramp[y * map.width + x]) clear(x, y, 2);
 
@@ -187,6 +188,7 @@ export class Decor {
     for (let y = -R; y < H + R; y += 2) {
       for (let x = -R; x < W + R; x += 2) {
         if (x >= -1 && y >= -1 && x <= W && y <= H) continue;
+        if (currentBiome().chasm.void && overVoid(this.map, x, y)) continue; // nothing beyond the map over a bottomless chasm
         const r = rand(x + 500, y + 500, 31);
         // The planet's own border pieces (Mars: mesas, ridges) out there too, a little more often.
         const own = this.border.slice(BORDER.length);
