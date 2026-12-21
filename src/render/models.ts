@@ -1125,30 +1125,12 @@ function marble(): Texture {
 
 /**
  * Point 426 (Discord 21/12: « Texture grise des socles d'extension Isdaris à améliorer »): the extensions' socles, their
- * empty places and links (gridMarble) were a flat grey. Variants for the user's choice, all on the buildings' veined
- * marble, its veins drawn finer and stronger (a slab's face holds the whole image): 'a' that marble alone; 'b' cut into
- * four slabs, seams and edges sunk; 'c' its veins lit cyan. 'b' until the user chooses.
+ * empty places and links (gridMarble) were a flat grey. The user, 21/12: « Il faut la même texture de marbre que le reste
+ * du bâtiment »: the buildings' marble exactly as fableLights sets it (its shared map, given in loadModels, 0.58, matte, rim).
  */
-const SOCLE_426 = 'b' as 'a' | 'b' | 'c';
-if (typeof document !== 'undefined') {
-  // its own copy of the image: tiled twice, the buildings' keep theirs (not in the tests: no image loader there)
-  gridMarble.map = marble();
-  gridMarble.map.repeat.set(2, 2);
-}
-// the user, 21/12: « blanc marbré et pas gris » — white ground, veins kept but lighter
-// 0.5: white still, under the bloom's threshold (post.ts) in the sun — at 0.6 its edges haloed (the user, 21/12: « moins de halo »)
-gridMarble.color.setScalar(SOCLE_426 === 'c' ? 0.3 : 0.5);
-gridMarble.customProgramCacheKey = () => `socle_${SOCLE_426}`;
-gridMarble.onBeforeCompile = (shader) => {
-  const veins = `float lum = dot(sampledDiffuseColor.rgb, vec3(0.333));
-  float vein = smoothstep(0.62, 0.4, lum);
-  diffuseColor.rgb = diffuse * mix(1.0, ${SOCLE_426 === 'c' ? '0.7' : '0.62'}, vein);`;
-  const slabs = `
-  float sx = abs(fract(vMapUv.x) - 0.5), sy = abs(fract(vMapUv.y) - 0.5);
-  diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.006, 0.02, 0.5 - max(sx, sy)));`;
-  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  ${veins}${SOCLE_426 === 'b' ? slabs : ''}`);
-  if (SOCLE_426 === 'c') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.1, 0.6, 1.0) * vein * 1.4;');
-};
+gridMarble.color.setScalar(0.58);
+gridMarble.roughness = 0.85;
+rimLight(gridMarble, 0.22);
 
 /**
  * The Porte d'Asgaard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
@@ -2026,6 +2008,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       hd.anisotropy = 4;
       marbleMap = hd;
     }
+  }
+  if (todo.some(isIsdaris) && typeof document !== 'undefined') { // the socles wear the buildings' own marble (point 426)
+    gridMarble.map = marbleMap ??= marble();
+    gridMarble.needsUpdate = true;
   }
   if (!eggShape && todo.some((t) => (DEFS[t] as { faction?: string } | undefined)?.faction === 'z')) {
     try {
