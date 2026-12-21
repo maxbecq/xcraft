@@ -296,8 +296,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   allosaure: { height: 1.21 },
   // Mounted on a raptor (the balancer's mail 05/12, the user 07/12: piste A, teinte 1 vert mousse, « coup de lance »):
   // Meshy t2.5, rigged as a saurian, its rider rigid on the spine, his lance couched and thrust to strike.
-  // Drawn 1.2× (1.15 before) so its rider stands at an Auxiliaire's size (point 403, the balancer's mail 20/12); radius unchanged.
-  belluaire: { height: 1.38 },
+  // Drawn 1.35× (1.15 before) so its rider stands at an Auxiliaire's size (point 403, the balancer's mail 20/12); radius unchanged.
+  belluaire: { height: 1.55 },
   creature: { height: 0.45 }, // four legs, rigged in Blender (tools/meshy/quadruped.py)
   assassin: { height: 0.9 },
   // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
