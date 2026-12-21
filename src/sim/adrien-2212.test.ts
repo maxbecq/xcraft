@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFS, spell, type UnitDef } from '../data';
-import { FP } from './fixed';
+import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity } from './world';
 
@@ -35,5 +35,25 @@ describe('Adrien 21/12, Dieux', () => {
     };
     expect(shot(1)).toBe(false); // 8.5 away: out of his 7, he walks up first
     expect(shot(3)).toBe(true);
+  });
+
+  it('Q59: no god detects any more, but one with the Perception does, over what he sees', () => {
+    for (const g of ['thor', 'apollon', 'seth', 'odin', 'athena', 'isis', 'frigg', 'hades', 'osiris', 'gaia']) expect((DEFS[g] as UnitDef).detector, g).toBeUndefined();
+    const w = createMatch(['dieux', 'dieux']);
+    const p = w.players[0];
+    p.minerals = p.energy = 5000;
+    const arte = w.spawn('artefacterie', 0, 30 * FP, 30 * FP);
+    const thor = w.spawn('thor', 0, 36 * FP, 30 * FP);
+    const sneak = w.spawn('walkyrie', 1, 44 * FP, 30 * FP); // 8 from Thor
+    sneak.camo = ticks(60);
+    const look = () => {
+      for (let i = 0; i < 4; i++) w.step([]);
+      return w.sees(0, sneak);
+    };
+    expect(look()).toBe(false);
+    arte.abilityCd = 0;
+    w.step([{ player: 0, kind: 'ability', ids: [arte.id], name: 'artperception', x: thor.x, y: thor.y }]);
+    expect(thor.arts).toContain('artperception');
+    expect(look()).toBe(true);
   });
 });
