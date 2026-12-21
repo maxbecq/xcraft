@@ -8371,9 +8371,9 @@ function swingPart(m: Object3D, key: string, th: number, weight: (x: number, y: 
  */
 export const V427 = (() => {
   try {
-    return globalThis.localStorage?.getItem('xc427') ?? 'c1s1';
+    return globalThis.localStorage?.getItem('xc427') ?? 'c1s2';
   } catch {
-    return 'c1s1';
+    return 'c1s2';
   }
 })();
 
@@ -8401,9 +8401,9 @@ function reaperCrystal(pivot: Object3D): Object3D | undefined {
     const gem = new Mesh(new IcosahedronGeometry(0.075, 0), m);
     gem.scale.set(1, 1.3, 1);
     g.add(gem);
-  } else shard(0.05, 2.2, 0, 0, 0);
+  } else shard(0.18, 1.15, 0, 0, 0); // the user 22/12: « il doit occuper la largeur entre les bras »
   // Between the two arms, a little above their hanging tips (measured on moissonneur-meshy.glb).
-  g.position.set(0, 0.25, 0.27);
+  g.position.set(0, style === '1' ? 0.19 : 0.25, 0.27);
   g.visible = false;
   frame.add(g);
   return g;
