@@ -29,8 +29,9 @@ export function fit(w: number, h: number, max: number): [number, number] {
  * stands a hundred pixels tall. On an iPhone a long game with the gods on the map loaded again by itself (the user,
  * 08/12): the page killed for want of memory.
  */
-function shrink(scenes: Object3D[], max: number): void {
+function shrink(scenes: Object3D[], max: number): Promise<unknown> {
   const done = new Set<Texture>();
+  const later: Promise<void>[] = [];
   for (const scene of scenes) scene.traverse((o) => {
     for (const m of [(o as Mesh).material].flat() as (Material | undefined)[]) for (const t of Object.values(m ?? {}) as (Texture | undefined)[]) {
       const image = t?.isTexture && !done.has(t) ? (t.image as (CanvasImageSource & { width: number; height: number }) | undefined) : undefined;
@@ -45,8 +46,34 @@ function shrink(scenes: Object3D[], max: number): void {
       (image as { close?: () => void }).close?.(); // an ImageBitmap's pixels go at once
       t.image = c;
       t.needsUpdate = true;
+      if (WEBKIT) later.push(asImage(c).then((im) => void (im && ((t.image = im), (t.needsUpdate = true)))));
     }
   });
+  return Promise.all(later);
+}
+
+/**
+ * A smaller copy made an image (lossless PNG), its canvas let go. On WebKit a canvas's pixels stay for good, on the
+ * graphics side (IOSurface): 51 MB on a four-player Sanctuaire, the iPhone's page killed for want of memory (point 434,
+ * 0.9.287). An image's decoded pixels may be dropped once on the graphics chip and decoded again if ever needed (a lost
+ * context given back), as the models' own pictures (WEBKIT above). Null if it could not be made: the canvas stays.
+ */
+function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> {
+  return new Promise<Blob | null>((done) => c.toBlob(done, 'image/png'))
+    .then(async (blob) => {
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      const im = new Image();
+      im.src = url;
+      try {
+        await im.decode();
+      } finally {
+        URL.revokeObjectURL(url); // the image keeps its own bytes
+      }
+      c.width = c.height = 0; // the canvas's pixels go at once
+      return im;
+    })
+    .catch(() => null);
 }
 
 /** Over this many pixels a model's colour picture is sent to the graphics chip as plain bytes (see quick); ?srgb8 keeps the sRGB upload. */
@@ -91,7 +118,8 @@ export class GLTFLoader extends Base {
   }
 
   override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {
-    super.parse(data, path, (gltf) => (SMALL && shrink(gltf.scenes, smallTexture), quick(gltf.scenes), onLoad(gltf)), onError);
+    // The smaller copies made images first (WebKit), the model handed over then.
+    super.parse(data, path, (gltf) => void (SMALL ? shrink(gltf.scenes, smallTexture) : Promise.resolve()).then(() => (quick(gltf.scenes), onLoad(gltf))).catch((e) => onError?.(e)), onError);
   }
 }
 export type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
