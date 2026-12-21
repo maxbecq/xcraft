@@ -73,3 +73,10 @@ Proposition, sans frais et sans compte nouveau :
 Écarté, sauf décision de l'utilisateur :
 - Git LFS sur GitHub : quota gratuit de 1 Go de stockage et 1 Go de transfert par mois. L'archive y entre à peine et chaque clone ou CI le consomme ; au-delà, c'est payant.
 - iCloud Drive : actif, 1,1 Go déjà utilisé. Le forfait n'est pas connu ; si la place manque, il faut payer.
+
+## Réduction des polygones du 21/12
+
+Douze modèles ont été allégés sous les seuils de l'inventaire 0.9.287 : pod, modrelais, modconcentrateur, centrerecherche, assimilateur, zw_dechiqueteur, zw_dechiqueteur_anneau, zw_laserlourd, bourdon, jormungandr, casernevolante et grandconseil.
+- Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/xcraft-sources-3d/glb-avant-reduction-0.9.287/`, avec leurs empreintes dans `sha256.txt`. Les .blend recréés de `blend/` gardent la version pleine.
+- modrelais et modconcentrateur sont refaits depuis leurs .sculta par `tools/meshy/extgrid.sh`.
+- Les dix autres sont coupés par `tools/meshy/decimate.mjs`, avec un budget de 14 000 pour les bâtiments, 3 800 pour les armes Z et 5 800 pour bourdon et jormungandr.
