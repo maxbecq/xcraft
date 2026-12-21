@@ -165,7 +165,11 @@ export function parseReplay(text: string): Replay | string {
 //     (Codex review of the Totem, 20/12).
 // 44: Adrien 20/12 for every side: the Divinité class (D), the harvesters' attack (I M 5, IL MM 3, S D 2, every 2.5 s),
 //     a repair order of its own (Réparer).
-export const REPLAY_RULES = 44;
+// 45: Adrien 20/12 for the Isdaris: their numbers; robots build nothing, the Obélisque projected; the Rappel after the
+//     Orbe de commandement; the Baliste rooted after its shots and its Tir d'obus; the Béhémoth's three rays; the
+//     Transporteur and the Drone de protection in place of the Drone protecteur; the Porte temporelle in place of the
+//     Couloir; the Voyageur recharges units only; the Trône phases 15 of supply at most.
+export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
