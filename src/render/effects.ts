@@ -256,6 +256,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
 const BALISTE_SHOT = new Map<number, number>();
+/** The fire auras (render/fireaura.ts) of the Minotaure Roi's axe in its orange trial: their own ids, by the unit's. */
+const AXE_FIRE_ID = -5_000_000;
 /** The Minotaure Roi's axe head at rest (model frame, minotaureroi-meshy.glb): its two edges and its far end (Effects.axeFire). */
 const AXE_HEAD: [number, number, number][] = [[-0.66, 0.31, 0.04], [-0.66, 0.31, 0.33], [-0.63, 0.06, 0.19]];
 /** The Z's green, and its hot core. */
@@ -741,6 +743,10 @@ export class Effects {
   top: (id: number) => number | undefined = () => undefined;
   /** A fire Élémentaire's body as drawn (world) and its facing: render/units.ts body. */
   body: (id: number) => { at: Vector3; heading: number } | undefined = () => undefined;
+  /** A unit's glow (render/units.ts glow, render/rechargeglow.ts): a fringe of light just past its outline. */
+  glow: (id: number, color: number, k: number) => void = () => undefined;
+  /** The Recharge des boucliers' glow round the one it charges, an option to compare (the user 23/12), off: the stream alone is the one validated. */
+  rechargeGlow = false;
   /** A model's middle as drawn (render/units.ts centre). */
   centre: (id: number) => Vector3 | undefined = () => undefined;
   private readonly badges: Badges;
@@ -756,6 +762,8 @@ export class Effects {
   private readonly infused = new Map<number, number>();
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
+  /** The Minotaure Roi's axe fire: the green-gold kept (416 C), or the orange trial to compare (the user 23/12). */
+  axeFlame: 'vertor' | 'orange' = 'vertor';
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
@@ -3289,7 +3297,7 @@ export class Effects {
       case 'carreau': // the Plésiosaure's ballista bolt (backlog 407, track A, the user 22/12): a wooden shaft, iron head
         // and fletching flying in a flat arc, a thin wake of air and no glow; dust where it strikes (flyLob)
         this.lobs.push({ ammo: 'trait', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
-        this.lobs[this.lobs.length - 1].solid!.scale.setScalar(1.4); // a ballista's bolt, read at the game's distance
+        this.lobs[this.lobs.length - 1].solid!.scale.setScalar(0.85); // a ballista's bolt, smaller (the user 23/12: « Diminuer la taille du carreau »)
         return true;
       case 'fusee': // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering
         // trails, a yellow-green alchemical smoke at their tail, each bursting a beat after the last
@@ -3786,9 +3794,17 @@ export class Effects {
       case 'discobole': // a spinning disc, flat and fast
         this.lobs.push({ ammo: 'disque', from: muzzle.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * 0.05), arc: 0.15, chem: false, spill: 0 });
         return true;
-      case 'baliste': // a blob of plasma lobbed, a splash where it lands
-        this.lobs.push({ ammo: 'plasma', from: muzzle.clone(), to: to.clone(), age: 0, flight: Math.max(0.3, dist * 0.09), arc: Math.max(0.4, dist * 0.25), chem: false, spill: 0 });
+      case 'baliste': { // its gathered shot let go (backlog 414, the user 23/12: « que le projectile parte en ligne droite du
+        // canon et soit plus brillant »): out of its barrel's mouth, a flash there, a bright bolt of plasma flying
+        // straight, a white core in a blue sheath, and its splash where it strikes
+        const mouth = (s.id !== undefined && this.balisteMouth(s.id)) || muzzle;
+        const d = mouth.distanceTo(to);
+        const flight = Math.max(0.12, d * 0.035);
+        this.flash(mouth, 0xbfe8ff, 1.1);
+        for (const [c, w] of [[0x6ac8ff, 0.2], [0xffffff, 0.08]] as const) this.streaks.spawn(c, mouth, to, flight, 0.1, 1.1, w, 1);
+        this.lobs.push({ ammo: 'plasma', from: mouth.clone(), to: to.clone(), age: 0, flight, arc: 0, chem: false, spill: 0 });
         return true;
+      }
       case 'pylonesanglant': { // a crimson beam from the sky on the target, a pillar of light
         // First a pulse up the tower's own red ray (Fable's model), then the strike falls on the target.
         this.streaks.spawn(0xff2a4a, muzzle, muzzle.clone().setY(muzzle.y + 7), 0, 0.3, 0, 0.12, 1);
@@ -4475,24 +4491,27 @@ export class Effects {
         for (let i = 0; i < 4; i++) this.spawn(this.tex.glow, i % 2 ? 0x9ad060 : 0xd8e0a0, p.clone(), rnd(1.5).setY(0.8), 0.25, 0.08, 0.02, 1, 9, true);
         break;
       case 'feu': { // the fireball bursts, then a brief fire on the ground over its splash (backlog 418, track A, the user
-        // 22/12): low flames across its 0.75 tiles for about a second and a half, smoke curling up, embers; a black patch left, fading
+        // 22/12), drawn with the napalm's own little fires (the fire Élémentaire's flipbook flames and their glow on the
+        // ground, render/fireaura.ts: the user 23/12, « on a passé 10 000 ans à trouver des animations de feu réaliste »):
+        // four across its 0.75 tiles, up at once and dying down after a second and a half, smoke curling up, embers;
+        // a black patch left, fading
         const g = p.clone().setY(heightAt(this.map, p.x, p.z) + 0.03);
         const R = 0.75;
         this.flash(p, 0xff7a20, 0.9);
-        for (let i = 0; i < 6; i++) this.spawn(this.tex.flame, i % 2 ? 0xff6a10 : 0xffc040, p.clone().add(rnd(0.2)), rnd(1).setY(1 + Math.random()), 0.45, 0.35, 0.08, 1, 0, false);
-        for (let k = 0; k < 15; k++)
+        for (let i = 0; i < 4; i++) {
+          const a = Math.random() * 1.5 + i * 2.1;
+          const d = i ? R * (0.4 + 0.2 * Math.random()) : 0;
+          const spot = new Vector3(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d);
+          spot.y = heightAt(this.map, spot.x, spot.z);
+          this.later.push({ t: i * 0.05, fn: () => void this.napalmFires.push({ id: NAPALM_FIRE_ID - this.napalmFireN++, at: spot, age: 0, life: 1.6 + Math.random() * 0.3, size: i ? 0.2 + Math.random() * 0.08 : 0.3 }) });
+        }
+        for (let k = 0; k < 15; k += 2)
           this.later.push({
             t: k * 0.1,
             fn: () => {
               const fade = 1 - k / 15;
-              for (let i = 0; i < 10 * this.density; i++) {
-                const a = Math.random() * 6.2832;
-                const d = Math.sqrt(Math.random()) * R;
-                const at = g.clone().add(new Vector3(Math.cos(a) * d, 0.04, Math.sin(a) * d));
-                this.spawn(this.tex.flame, i % 2 ? 0xff6a10 : 0xffb030, at, new Vector3((Math.random() - 0.5) * 0.3, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3), 0.35 + Math.random() * 0.25, 0.22 + 0.3 * fade, 0.05, 1, 0, false);
-              }
-              if (k % 2 === 0) this.spawn(this.tex.smoke, 0x2e2a26, g.clone().add(rnd(R * 0.4)).setY(g.y + 0.35), new Vector3(Math.sin(k * 1.7) * 0.3, 0.7, Math.cos(k * 1.7) * 0.3), 1.6, 0.25, 1.1, 0.55 * fade + 0.15, -0.05, false);
-              if (k % 3 === 0) for (let i = 0; i < 3; i++) this.spawn(this.tex.glow, 0xffa040, g.clone().add(rnd(R * 0.5)).setY(g.y + 0.15), rnd(0.5).setY(1 + Math.random()), 0.6, 0.04, 0.015, 1, 2, true);
+              this.spawn(this.tex.smoke, 0x2e2a26, g.clone().add(rnd(R * 0.4)).setY(g.y + 0.5), new Vector3(Math.sin(k * 1.7) * 0.3, 0.7, Math.cos(k * 1.7) * 0.3), 1.6, 0.25, 1.1, 0.55 * fade + 0.15, -0.05, false);
+              if (k % 3 === 0) for (let i = 0; i < 3; i++) this.chips.spawn(g.clone().add(rnd(R * 0.5)).setY(g.y + 0.15), rnd(0.6).setY(1.2 + Math.random()), 1.2, 0.025, SPARKS[0][i % 2], 3, 0.5, g.y - 0.1);
             },
           });
         this.decal(g, R * 2.1, 0x14100c, 5);
@@ -4571,6 +4590,8 @@ export class Effects {
     const key = {};
     const HOLD = 0.6; // (s)
     for (let k = 0; k < HOLD; k += 1 / 90) this.later.push({ t: k, fn: () => this.tethers.put(key, src(), dst(), 0x8ad8ff, 0.6, 1, 'blue', 0.1) });
+    // the option: the one charged glowing as the hover halo of old, up as the stream reaches it, then fading
+    if (this.rechargeGlow) for (let k = 0.15; k <= 1.2; k += 1 / 60) this.later.push({ t: k, fn: () => this.glow(t.id, 0x9ad8ff, k >= 1.2 - 1 / 60 ? 0 : 1.4 * Math.min(1, (k - 0.15) / 0.15) * Math.min(1, (1.2 - k) / 0.6)) });
   }
 
   /**
@@ -4586,25 +4607,29 @@ export class Effects {
     const [a, b, top] = edges as Vector3[];
     const mid = a.clone().add(b).multiplyScalar(0.5);
     const along = (u: number) => (u < 0.5 ? a.clone().lerp(top, u * 2) : top.clone().lerp(b, u * 2 - 1));
-    for (let n = dt * 70 * this.density; n > 0; n--) {
+    const orange = this.axeFlame === 'orange';
+    // the orange trial (the user 23/12: « Mettre un vrai feu orange pour voir »): the fire Élémentaire's own drawn flames
+    // and their glow (render/fireaura.ts), as the napalm's and the Élémentaire's fire on the ground
+    if (orange) this.fireAuras.step(AXE_FIRE_ID - e.id, mid, mid.y - 0.2, 0, 1.05, 0.2, this.density); // its foot just under the head, as it rides with it
+    else for (let n = dt * 70 * this.density; n > 0; n--) {
       if (n < 1 && Math.random() > n) break;
       const at = along(Math.random()).lerp(mid, Math.random() * 0.3).add(rnd(0.03));
       const c = Math.random();
       this.spawn(this.tex.flame, c < 0.45 ? 0xb8f060 : c < 0.8 ? 0xffd040 : 0x6ad040, at, new Vector3((Math.random() - 0.5) * 0.2, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2), 0.3 + Math.random() * 0.15, 0.16 + Math.random() * 0.1, 0.03, 1, 0, false);
     }
-    if (Math.random() < dt * 4 * this.density) this.spawn(this.tex.smoke, 0x8a9a70, mid.clone().add(rnd(0.05)).setY(mid.y + 0.1), new Vector3(0, 0.35, 0), 1, 0.08, 0.3, 0.3, 0, false);
+    if (Math.random() < dt * 4 * this.density) this.spawn(this.tex.smoke, orange ? 0x4a4440 : 0x8a9a70, mid.clone().add(rnd(0.05)).setY(mid.y + 0.1), new Vector3(0, 0.35, 0), 1, 0.08, 0.3, 0.3, 0, false);
     // the swing: where the head went since the last frame, fast enough, a band of flame along it that turns to smoke
     const last = this.axeLast.get(e.id);
     this.axeLast.set(e.id, mid.clone());
     if (!last || dt <= 0 || last.distanceTo(mid) / dt < 2.5 || last.distanceTo(mid) > 1.5) return;
     for (const p of [a, top, b]) {
       const from = p.clone().sub(mid).add(last);
-      this.streaks.spawn(Math.random() < 0.5 ? 0xd8f070 : 0xffc840, from, p, 0, 0.35, 0, 0.1, 0.9);
+      this.streaks.spawn(orange ? (Math.random() < 0.5 ? 0xffb040 : 0xff6a18) : Math.random() < 0.5 ? 0xd8f070 : 0xffc840, from, p, 0, 0.35, 0, 0.1, 0.9);
     }
     for (let i = 0; i < 4 * this.density; i++) {
       const at = last.clone().lerp(mid, Math.random()).add(rnd(0.08));
-      this.spawn(this.tex.flame, i % 2 ? 0xc8f060 : 0xffd040, at, new Vector3(0, 0.3, 0), 0.3, 0.16, 0.04, 0.9, 0, false);
-      this.spawn(this.tex.smoke, i % 2 ? 0x7a8a68 : 0x9aa888, at.clone(), new Vector3((Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3), 1.2, 0.1, 0.45, 0.45, 0, false);
+      if (!orange) this.spawn(this.tex.flame, i % 2 ? 0xc8f060 : 0xffd040, at, new Vector3(0, 0.3, 0), 0.3, 0.16, 0.04, 0.9, 0, false);
+      this.spawn(this.tex.smoke, orange ? (i % 2 ? 0x3a3430 : 0x5a524a) : i % 2 ? 0x7a8a68 : 0x9aa888, at.clone(), new Vector3((Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3), 1.2, 0.1, 0.45, 0.45, 0, false);
     }
   }
 
@@ -4613,12 +4638,18 @@ export class Effects {
    * swirling round its barrel, crossed by thin sheets of white-blue light turning slowly round it, denser toward the
    * mouth and as the shot comes (k, 0 to 1). Mist of matter (smoke) and lines of light, no glowing balls.
    */
+  /** The Baliste's barrel mouth (world): along its facing, at mid height (no muzzle node of its own: render/units.ts muzzle). */
+  private balisteMouth(id: number): Vector3 | undefined {
+    return this.muzzle(id) ?? this.hand(id, 0.7, 0, 2.1, (DEFS.baliste as UnitDef).radius);
+  }
+
   private balisteCharge(e: Entity, foot: Vector3, k: number, t: number, dt: number): void {
-    // its barrel along its facing, at mid height (it has no muzzle node of its own: render/units.ts muzzle)
-    const r = e.radius / FP;
-    const mouth = this.muzzle(e.id) ?? this.hand(e.id, 0.7, 0, 1.15, r);
-    const back = this.hand(e.id, 0.7, 0, 0, r);
+    const mouth = this.balisteMouth(e.id);
+    const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
+    // its mouth lighting up more and more as the shot comes (the user 23/12: « que le bout du canon brille aussi de plus
+    // en plus »)
+    this.spawn(this.tex.glow, k > 0.7 ? 0xffffff : 0x9ad8ff, mouth.clone(), new Vector3(), 0.05, 0.15 + 0.55 * k * k, 0.15 + 0.55 * k * k, 0.45 + 0.55 * k, 0, true);
     const axis = mouth.clone().sub(back ?? foot).setY(0);
     if (axis.lengthSq() < 1e-6) return;
     axis.normalize();
@@ -4650,7 +4681,7 @@ export class Effects {
   /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
   private missileTrail(l: (typeof this.lobs)[number], at: Vector3, dt: number): void {
     const back = l.prev!.clone().sub(at).normalize();
-    const tail = at.clone().addScaledVector(back, l.ammo === 'roquettez' ? 0.26 : l.ammo === 'trait' ? 0.4 : 0.16);
+    const tail = at.clone().addScaledVector(back, l.ammo === 'roquettez' ? 0.26 : l.ammo === 'trait' ? 0.25 : 0.16);
     const lob = LOBS[l.ammo]!;
     l.spill += dt * lob.smoke;
     switch (l.ammo) {

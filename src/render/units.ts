@@ -1,5 +1,6 @@
 import { YAW as CAMERA_YAW } from '../camera';
 import { GaiaGrass } from './grass';
+import { glow as glowShell } from './rechargeglow';
 import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
@@ -1244,6 +1245,12 @@ export class EntityRenderer {
   }
 
   /** The middle of a model as drawn this frame (world), its bob and hover included; none out of view. */
+  /** A unit's glow at `k` (0 to 1) this frame, in `color` (render/rechargeglow.ts): the Recharge des boucliers' option. */
+  glowAt(id: number, color: number, k: number): void {
+    const v = this.views.get(id);
+    if (v) glowShell(v.model, color, k);
+  }
+
   centre(id: number): Vector3 | undefined {
     const v = this.views.get(id);
     if (!v || !v.root.visible) return undefined;
