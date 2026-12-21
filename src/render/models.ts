@@ -3674,4 +3674,4 @@ function liftBeam(scene: Object3D): void {
   GRID_BEAMS.set('modrelais', share(ray)); // its geometry the template's: never freed with a view
 }
 /** Clip roles baked by tools/meshy/pack.py; only idle, walk and die are always there. */
-export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch', sit: 'sit', rest: 'rest' };
+export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch', sit: 'sit', stand: 'stand', rest: 'rest' };

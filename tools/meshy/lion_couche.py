@@ -67,6 +67,25 @@ def reach(a, b, t, pole):
     aim(b, t)
 
 
+def ik(a, b, t, pole, l2):
+    """Two bones from a's head to t, a of its own length, b of l2 (b drawn out by its scale), the joint toward pole."""
+    upd()
+    S = P[a].head.copy()
+    l1 = P[a].length
+    d = t - S
+    dist = max(1e-4, min(d.length, (l1 + l2) * 0.999))
+    u = d.normalized()
+    perp = pole - u * pole.dot(u)
+    perp.normalize()
+    al = math.acos(max(-1, min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))))
+    aim(a, S + (u * math.cos(al) + perp * math.sin(al)) * l1)
+    aim(b, t)
+
+
+def rest_dir(n):
+    return (B[n].tail_local - B[n].head_local).normalized()
+
+
 def paw(n, pitch=0.0):
     upd()
     pb = P[n]
@@ -106,17 +125,62 @@ def ground_tail(k):
         upd()
         to = at + Vector(d).normalized() * P[n].length
         to.z = max(0.05 * H, to.z) if i == 0 else 0.05 * H
-        aim(n, P[n].tail.lerp(to, k))
+        go = P[n].tail.lerp(to, k)
+        go.z = max(go.z, 0.05 * H)  # never through the ground on its way
+        aim(n, go)
         upd()
         at = P[n].tail.copy()
 
 
-def couch(k, fk=None, hk=None, breath=0.0, look=0.0):
-    """Lying by k (0 standing, 1 down); fk, hk: how far the fore and hind legs have gone (default k)."""
-    fk = k if fk is None else fk
-    hk = k if hk is None else hk
-    shift("hips", V(0, 0, -DROP * k + 0.004 * breath))
-    turn("spine", x=-PITCH * k + 0.008 * breath)
+BOW = float(env("SPHINX_BOW", "0.42"))  # the spine bowed down at the front while the rear still stands (rad)
+BOW_Y = float(env("SPHINX_BOW_Y", "0.06"))  # the hips forward meanwhile: the shoulders stay over the fore paws (H)
+LIFT_F, LIFT_H = 0.12, 0.06  # how high a fore paw, a hock, is lifted on its way (H)
+
+
+def fore(n, e):
+    """Fore leg n by e (0 standing, its paw where it stood; 1 lying as at Gizeh), lifted on its way, never under it."""
+    a, b, _, d = LEG[n]
+    upd()
+    S = P[a].head.copy()
+    l1, l2 = P[a].length, P[b].length
+    sc = 1 + (FORE_LEN - 1) * smooth(e)
+    # Lying: the elbow on the ground a little before the shoulder, the fore arm flat beyond it, drawn out by FORE_LEN.
+    dz = min(l1 * 0.999, S.z - ELBOW * H)
+    elbow = Vector((math.copysign(0.13 * H, FOOT[n].x), S.y - math.sqrt(max(0.0, l1 * l1 - dz * dz)), ELBOW * H))
+    down = elbow + Vector((0, -l2, 0.085 * H - ELBOW * H)).normalized() * l2 * FORE_LEN
+    w = FOOT[n].lerp(down, smooth(e))
+    w.z += LIFT_F * H * math.sin(math.pi * e)
+    pole = rest_dir(a).lerp((elbow - S).normalized(), smooth(e))
+    P[b].scale = (1, sc, 1)
+    ik(a, b, w, pole, l2 * sc)
+    upd()
+    W = P[d].head.copy()
+    go = rest_dir(d).lerp(Vector((0, -1, 0)), smooth(e)).normalized()
+    aim(d, W + go * P[d].length * sc)
+
+
+def hind(n, e):
+    """Hind leg n by e (0 standing on its foot; 1 folded under the haunch, the foot forward along the flank)."""
+    a, b, c, d = LEG[n]
+    hock = HOCK[n].lerp(HIND_HOCK[n], smooth(e))
+    hock.z += LIFT_H * H * math.sin(math.pi * e)
+    reach(a, b, hock, Vector((0, -1, 0.3)))
+    for bone, end in ((c, -0.005), (d, -0.02)):
+        upd()
+        A = P[bone].head.copy()
+        go = rest_dir(bone).lerp(Vector((0, -P[bone].length, end * H)).normalized(), smooth(e)).normalized()
+        aim(bone, A + go * P[bone].length)
+
+
+def couch(k, legs=None, front=None, rear=None, breath=0.0, look=0.0):
+    """Lying by k (0 standing, 1 down: head, neck, tail); legs: how far each leg has gone, front and rear: how far the
+    chest and the rump have come down (all default k). The chest first, bowed over the rear still standing, then the rump."""
+    legs = legs or {n: k for n in LEG}
+    front = k if front is None else front
+    rear = k if rear is None else rear
+    bow = smooth(front) * (1 - smooth(rear))
+    shift("hips", V(0, -BOW_Y * bow, -DROP * smooth(rear) + 0.004 * breath))
+    turn("spine", x=BOW * bow - PITCH * smooth(rear) + 0.008 * breath)
     # The neck upright, the head (modelled turned to +x) set straight and level, looking ahead.
     turn("neck", x=-NECK * k, z=0.04 * look)
     # The head set in the world, not on the raised neck: as modelled (rest), turned back by HEADZ, pitched by HEAD.
@@ -125,38 +189,24 @@ def couch(k, fk=None, hk=None, breath=0.0, look=0.0):
     want = Euler((HEAD, 0, -HEADZ + 0.05 * look)).to_quaternion() @ REST["head"].to_quaternion()
     q = hb.matrix.to_quaternion().slerp(want, k)
     hb.matrix = Matrix.Translation(hb.head) @ q.to_matrix().to_4x4()
-    upd()
     for n in ("fl", "fr"):
-        a, b, _, d = LEG[n]
-        e = smooth(fk)
-        upd()
-        S = P[a].head.copy()
-        l1, l2 = P[a].length, P[b].length
-        # The elbow on the ground a little before the shoulder: the upper arm slants forward, the fore arm lies flat beyond it.
-        dz = min(l1 * 0.999, S.z - ELBOW * H)
-        elbow = Vector((math.copysign(0.13 * H, FOOT[n].x), S.y - math.sqrt(max(0.0, l1 * l1 - dz * dz)), ELBOW * H))
-        aim(a, P[a].tail.lerp(elbow, e))
-        upd()
-        E = P[b].head.copy()
-        wrist = E + Vector((0, -l2, 0))
-        wrist.z = 0.085 * H
-        aim(b, P[b].tail.lerp(wrist, e))
-        P[b].scale = (1, 1 + (FORE_LEN - 1) * e, 1)
-        upd()
-        W = P[d].head.copy()
-        aim(d, P[d].tail.lerp(W + Vector((0, -P[d].length * FORE_LEN, 0.0)), e))
+        fore(n, legs[n])
     for n in ("bl", "br"):
-        a, b, c, d = LEG[n]
-        e = smooth(hk)
-        hock = HOCK[n].lerp(HIND_HOCK[n], e)
-        reach(a, b, hock, Vector((0, -1, 0.3)))
-        upd()
-        Hk = P[c].head.copy()
-        aim(c, P[c].tail.lerp(Hk + Vector((0, -P[c].length, -0.005 * H)), e))
-        upd()
-        A = P[d].head.copy()
-        aim(d, P[d].tail.lerp(A + Vector((0, -P[d].length, -0.02 * H)), e))
-    ground_tail(smooth(k))
+        hind(n, legs[n])
+    ground_tail(smooth(rear))
+
+
+WORST = {}  # the lowest point of each clip, after the lift
+LIFT = {}  # the most each clip had to be lifted
+
+
+def lowest():
+    """The lowest point of the skin (H) and the leg it belongs to."""
+    ev = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    i, z = min(enumerate(mesh.matrix_world @ v.co for v in ev.vertices), key=lambda p: p[1].z)
+    g = max(mesh.data.vertices[i].groups, key=lambda g: g.weight)
+    mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+    return z.z / H, mesh.vertex_groups[g.group].name
 
 
 def clip(name, frames, pose):
@@ -171,6 +221,16 @@ def clip(name, frames, pose):
         upd()
         pose(f / frames)
         upd()
+        # Whatever would still go under the ground lifts the whole body by as much: nothing sinks, at any frame.
+        low = sank = lowest()
+        if low[0] < 0:
+            shift("hips", V(0, 0, 0.001 - low[0]))
+            upd()
+            low = lowest()
+        WORST[name] = min(WORST.get(name, (9, 0)), (low[0], f))
+        LIFT[name] = min(LIFT.get(name, (9, 0)), (sank[0], f))
+        if name == "sit" and env("SPHINX_TRACE"):
+            print(f"TRACE {f} {sank[0]:.3f} {sank[1]}")
         for pb in P:
             pb.keyframe_insert("rotation_quaternion", frame=f + 1)
             pb.keyframe_insert("location", frame=f + 1)
@@ -179,9 +239,20 @@ def clip(name, frames, pose):
     return act
 
 
+# Lying down in four steps, one paw after the other (the user, 22/12: « qu'il pose au sol les pattes avant d'abord, l'une
+# après l'autre, puis les pattes arrières, l'une après l'autre »): left fore, right fore, left hind, right hind; the chest
+# comes down with the fore paws, the rump with the hind ones.
+STEPS = {"fl": (0.02, 0.24), "fr": (0.26, 0.48), "bl": (0.54, 0.75), "br": (0.77, 0.98)}
+
+
 def sit(t):
-    k = smooth(t / 0.85)
-    couch(k, fk=smooth((t - 0.15) / 0.75), hk=smooth(t / 0.6))
+    legs = {n: max(0.0, min(1.0, (t - a) / (b - a))) for n, (a, b) in STEPS.items()}
+    couch(smooth(t), legs=legs, front=(t - 0.02) / 0.48, rear=(t - 0.52) / 0.46)
+
+
+def stand(t):
+    """Getting up: lying down played back, right hind, left hind, right fore, left fore."""
+    sit(1 - t)
 
 
 def rest(t):
@@ -214,7 +285,9 @@ mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
 arm.animation_data_create()
 for a in list(bpy.data.actions):
     bpy.data.actions.remove(a)
-mine = [clip("sit", 40, sit), clip("rest", 120, rest)]
+mine = [clip("sit", 70, sit), clip("stand", 70, stand), clip("rest", 120, rest)]
+print("COUCHE lowest per clip (H, frame):", {k: (round(v[0], 4), v[1]) for k, v in WORST.items()})
+print("COUCHE before the lift:", {k: (round(v[0], 4), v[1]) for k, v in LIFT.items()})
 for a in mine:
     for s in a.slots:
         s.name_display = arm.name
@@ -249,11 +322,16 @@ if preview:
     s.camera = cam
     cam.data.type = "ORTHO"
     cam.data.ortho_scale = 2.2 * H
-    for view, d in (("profil", Vector((1, 0, 0.0001))), ("34", Vector((1, -1, 0.7))), ("dessus", Vector((0.0001, 0.0001, 1))), ("face", Vector((0.0001, -1, 0.15)))):
+    # SPHINX_STEPS: lying down step by step (each paw half way and set down), from either side.
+    steps = env("SPHINX_STEPS") == "1"
+    views = (("profil", Vector((1, 0, 0.0001))), ("34", Vector((1, -1, 0.7))), ("dessus", Vector((0.0001, 0.0001, 1))), ("face", Vector((0.0001, -1, 0.15))))
+    if steps:
+        views = (("34g", Vector((-1, -1, 0.7))), ("profil", Vector((1, 0, 0.0001))), ("34", Vector((1, -1, 0.7))))
+    for view, d in views:
         d = d.normalized()
         cam.location = Vector((0, -0.2 * H, 0.3 * H)) + d * 6
         cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-        for a, fr in ((mine[0], (1, 14, 27)), (mine[1], (1,))):
+        for a, fr in ((mine[0], (1, 9, 18, 26, 35, 46, 54, 62, 71)),) if steps else ((mine[0], (1, 24, 47)), (mine[2], (1,))):
             arm.animation_data.action = a
             if a.slots:
                 arm.animation_data.action_slot = a.slots[0]

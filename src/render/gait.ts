@@ -288,18 +288,43 @@ function reachFoot(l: InsectLeg, ik: LegIK, target: Vector3, air = false): void 
 /** Ground covered by one second of the walk clip at its natural pace, in tiles. */
 export const WALK_STRIDE = 1.1;
 
-/** Cross-fades a character to clip `name`, if it has it. */
+/** How much faster a character gets up than it lies down (its stand clip is its sit clip played back). */
+export const STAND_PACE = 1.5;
+
+/**
+ * Cross-fades a character to clip `name`, if it has it. One with a stand clip (the Sphinx: lying down played back, one
+ * paw after the other, the user 22/12) gets up through it whole before anything else once down, or on its way down.
+ */
 export function play(v: View, name: string, timeScale = 1): void {
-  const next = v.clips?.get(name);
+  let next = v.clips?.get(name);
   if (!next) return;
+  const from = v.playing?.getClip().name;
+  const stand = v.clips!.get('stand');
+  const sit = v.clips!.get('sit');
+  let at = 0;
+  if (stand && sit && name !== 'sit' && name !== 'rest' && name !== 'stand') {
+    if (from === 'rest' || from === 'sit') {
+      // Half way down, it gets up from where it is: stand and sit are the same frames, the other way round.
+      if (from === 'sit') at = Math.max(0, stand.getClip().duration - sit.time);
+      next = stand;
+      timeScale = STAND_PACE;
+    } else if (from === 'stand' && stand.time < stand.getClip().duration - 0.02) return;
+  } else if (name === 'sit' && from === 'stand' && stand) at = Math.max(0, next.getClip().duration - stand.time);
   next.timeScale = timeScale;
   if (v.playing === next) return;
   next.reset().play();
+  next.time = at;
   // Sitting down and getting up (the Sphinx's sit and rest clips) take their time; from sit to rest, the same pose, a
-  // statue straight into its rest pose more slowly; any other change is quick.
+  // statue straight into its rest pose more slowly; any other change is quick. Getting up starts from the pose it is in.
   if (v.playing) {
-    const from = v.playing.getClip().name;
-    const fade = name === 'sit' ? 0.3 : name === 'rest' ? (from === 'sit' ? 0.15 : 0.9) : from === 'rest' || from === 'sit' ? 0.5 : 0.2;
+    const n = next.getClip().name;
+    const fade =
+      n === 'stand' || (n === 'sit' && from === 'stand') ? 0.15
+      : n === 'sit' ? 0.3
+      : n === 'rest' ? (from === 'sit' ? 0.15 : 0.9)
+      : from === 'stand' ? 0.25
+      : from === 'rest' || from === 'sit' ? 0.5
+      : 0.2;
     next.crossFadeFrom(v.playing, fade, false);
   }
   v.playing = next;

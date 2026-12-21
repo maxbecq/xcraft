@@ -1038,8 +1038,9 @@ export class EntityRenderer {
    * its facing by however far its head (the `head` bone's tip, the snout) would reach past that edge.
    */
   /**
-   * Sits a character down: its sit clip once (the Sphinx lies down as at Gizeh, fore legs stretched out before it, hind
-   * legs folded along its flanks: tools/meshy/lion_couche.py), then its rest clip; a statue at once into its rest pose, held still.
+   * Sits a character down: its sit clip once (the Sphinx lies down as at Gizeh, one paw after the other, fore legs flat
+   * before it, hind legs folded under the haunch: tools/meshy/lion_couche.py), then its rest clip; a statue at once into
+   * its rest pose, held still. It gets up through its stand clip (play).
    */
   private sitDown(v: View, stone: boolean): void {
     const sit = v.clips!.get(CLIP.sit);
@@ -6994,7 +6995,7 @@ export class EntityRenderer {
     if (clips) {
       v.mixer = new AnimationMixer(body);
       v.clips = new Map(clips.map((c) => [c.name, v.mixer!.clipAction(c)]));
-      for (const once of [CLIP.die, CLIP.sit]) {
+      for (const once of [CLIP.die, CLIP.sit, CLIP.stand]) {
         const a = v.clips.get(once);
         if (!a) continue;
         a.setLoop(LoopOnce, 1);
