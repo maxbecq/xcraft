@@ -51,7 +51,7 @@ def hw(y):   # demi-largeur de la coque ; avant large et émoussé, une grosse o
     if y < YA: return max(0.004, W * (1 - (1 - fn(y)) ** 4) ** 0.4)
     return max(0.01, W * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.5) / (YT - 0.5)) ** 2)))
 def hh(y):   # hauteur de la coque au-dessus du pont
-    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 3.5) ** 0.5)
+    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 2.2) ** 0.75)   # profil plus doux, plus effilé (v13, 22/12)
     return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
 lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
 # la gueule de requin (v11-v12, 22/12 : « couper la carlingue à ce niveau ») : la coque de marbre s'arrête au-dessus d'une
@@ -134,9 +134,9 @@ for s in (-1, 1):
 CX, CZ = -0.1, ZC - 0.13   # abaissé : il sort du bleu (v12, 22/12 : « abaisser le canon, qui doit sortir de la partie bleue »)
 CY0 = -0.8   # culasse logée dans l'avant du ventre ; fixe (v11 : le ventre avance, le canon reste, la longueur aussi)
 corps += [box("canon_niche", CX, CY0, CZ - 0.05, 0.12, 0.03, 0.1, CREUX, 0.008),
-          cyl_y("canon_culasse", CX, CZ, 0.042, CY0 - 0.1, CY0, M, 14), cyl_y("canon", CX, CZ, 0.026, CY0 - 0.4, CY0 - 0.1, M, 10),   # allongé (v12)
+          cyl_y("canon_culasse", CX, CZ, 0.042, CY0 - 0.1, CY0, M, 14), cyl_y("canon", CX, CZ, 0.026, CY0 - 0.33, CY0 - 0.1, M, 10),   # allongé (v12), un peu raccourci (v13)
           cyl_y("canon_collier", CX, CZ, 0.042, CY0 - 0.24, CY0 - 0.2, BL, 12)]
-fx += [cyl_y("fx_canon", CX, CZ, 0.022, CY0 - 0.415, CY0 - 0.4, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, CY0 - 0.08, CY0 - 0.065, CY, 14)]
+fx += [cyl_y("fx_canon", CX, CZ, 0.022, CY0 - 0.345, CY0 - 0.33, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, CY0 - 0.08, CY0 - 0.065, CY, 14)]
 # dans la découpe : le bord du marbre (son épaisseur), puis le fond bleu en retrait jusqu'au socle
 KG = 0.94
 for side in (0, 1):
