@@ -32,7 +32,6 @@ import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
-import { Footprints } from './render/footprints';
 import { compileScene, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
 import { setFxLite } from './render/unitfx';
@@ -588,7 +587,6 @@ overlay.thick = TOUCH;
 const power = new PowerNet(scene, map, fog);
 const paving = new Paving(scene, map, fog, QUALITY_LEVEL !== 'basse');
 const modulePlaces = new ModulePlaces(scene, map);
-const footprints = new Footprints(scene, map, biome.id, QUALITY_LEVEL !== 'basse');
 document.body.insertBefore(overlay.canvas, renderer.domElement.nextSibling);
 
 /** Copies the player's fog of war to the terrain and minimap. */
@@ -1256,8 +1254,6 @@ function start(): void {
     units.hoverId = !TOUCH && !ATTRACT && hovered && world.entities.has(hovered.id) && sees(hovered) ? hovered.id : null;
     units.sync(world, acc / TICK, input.selected, PLAYER, sees, seenAt);
     lap('units');
-    footprints.update(world, sees, performance.now());
-    lap('footprints');
     hud.update();
     chat?.stayAbove(hud.mapSlot);
     lap('hud');

@@ -34,8 +34,6 @@ import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
-import { GAUGE } from './footprints';
-import { boxInParent } from './pivots';
 import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import { Uplink } from './uplink';
@@ -5463,7 +5461,7 @@ export class EntityRenderer {
     }
     // Track links running round their loop as the machine rolls: the bottom run still on the ground, the top one going
     // forward twice as fast as the body (tools/meshy/scarabparts.py).
-    const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][]; gauged: boolean } | null => {
+    const tracks = once(v.model.userData, 'tracks', (): { loop: number[]; links: Object3D[][] } | null => {
       const holder = v.model.getObjectByName('ztracks');
       const loop = holder?.userData.zloop as number[] | undefined;
       if (!holder || !loop) return null;
@@ -5472,7 +5470,7 @@ export class EntityRenderer {
         const m = /^ztread_(\d)_(\d+)$/.exec(o.name);
         if (m) links[Number(m[1])][Number(m[2])] = o;
       });
-      return { loop, links, gauged: false };
+      return { loop, links };
     });
     if (tracks) {
       const [fy, by, az, r, ox] = tracks.loop;
@@ -5500,18 +5498,6 @@ export class EntityRenderer {
           o.position.set(side ? ox : -ox, pz, -py);
           o.rotation.x = a;
         });
-      }
-      if (!tracks.gauged && !GAUGE.has(e.type)) {
-        // The prints' gauge, off the links as drawn: how far out the right-hand track runs and how wide, in the unit's
-        // own frame at its drawn size.
-        tracks.gauged = true;
-        // In the links' holder's frame (sideways is x there, as in the unit's), then to world size: the holder's scale
-        // over the unit's own (its heading turns, it does not scale).
-        const box = new Box3();
-        for (const o of tracks.links[1]) box.union(boxInParent(o));
-        const holder = tracks.links[1][0]?.parent;
-        const k = holder ? holder.getWorldScale(new Vector3()).x / v.model.getWorldScale(new Vector3()).x : 1;
-        if (!box.isEmpty()) GAUGE.set(e.type, [((box.min.x + box.max.x) / 2) * k, (box.max.x - box.min.x) * k, -box.min.z * k]);
       }
     }
     if (v.cart) {
