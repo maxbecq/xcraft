@@ -44,6 +44,28 @@ function emissiveVertices(p) {
   return lit;
 }
 
+/** Which vertices fetch team blue from their material's base colour (teamSkin's test, b - max(1.5 r, g)): with
+ * protect.json `team`, the triangles touching them are kept whole, so a cut never opens the Pod's blue band. */
+function teamVertices(p) {
+  const tex = p.getMaterial()?.getBaseColorTexture(), uv = p.getAttribute('TEXCOORD_0'), size = tex?.getSize();
+  if (!tex || !uv || !size) return null;
+  let px;
+  try {
+    px = execFileSync('magick', ['-', '-depth', '8', 'rgb:-'], { input: tex.getImage(), maxBuffer: 1 << 28 });
+  } catch {
+    return null;
+  }
+  const [w, h] = size, blue = new Uint8Array(uv.getCount()), t = [0, 0];
+  for (let i = 0; i < blue.length; i++) {
+    uv.getElement(i, t);
+    const x = Math.min(w - 1, Math.max(0, Math.floor((t[0] - Math.floor(t[0])) * w)));
+    const y = Math.min(h - 1, Math.max(0, Math.floor((t[1] - Math.floor(t[1])) * h)));
+    const o = (y * w + x) * 3;
+    if (px[o + 2] - Math.max(px[o] * 1.5, px[o + 1]) > 8) blue[i] = 1;
+  }
+  return blue;
+}
+
 const mul = (a, b) => {
   const o = new Array(16).fill(0);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
@@ -128,6 +150,12 @@ export async function decimate(src, dst, budget, weld = false) {
     for (const [x, y, z, r] of guard.spheres ?? [])
       for (let i = 0; i < n; i++)
         if (Math.hypot(part.world[i * 3] - x, part.world[i * 3 + 1] - y, part.world[i * 3 + 2] - z) < r) part.lock[i] = 1;
+    const team = guard.team ? teamVertices(p) : null;
+    if (team) {
+      const idx = p.getIndices().getArray();
+      for (let t = 0; t < idx.length; t += 3)
+        if (team[idx[t]] || team[idx[t + 1]] || team[idx[t + 2]]) part.lock[idx[t]] = part.lock[idx[t + 1]] = part.lock[idx[t + 2]] = 1;
+    }
     const lit = guard.glow ? emissiveVertices(p) : null;
     if (lit) {
       // The glowing faces whole: every vertex of a triangle that touches a lit texel.

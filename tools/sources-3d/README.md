@@ -80,6 +80,7 @@ Douze modèles ont été allégés sous les seuils de l'inventaire 0.9.287 : pod
 - Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/xcraft-sources-3d/glb-avant-reduction-0.9.287/`, avec leurs empreintes dans `sha256.txt`. Les .blend recréés de `blend/` gardent la version pleine.
 - modrelais est refait depuis son .sculta par `tools/meshy/extgrid.sh`. modconcentrateur, refait d'abord de la même façon, avait ses piliers de marbre déchirés en gros plan : il est coupé à 9 800 triangles depuis son .glb d'avant par `tools/meshy/decimate.mjs` (fin de `extgrid.sh`).
 - Les dix autres sont coupés par `tools/meshy/decimate.mjs`, avec un budget de 14 000 pour les bâtiments (14 800 pour grandconseil, dont la dorure et le bronze restent entiers, `protect.json`, sinon la balustrade du dôme disparaît), 3 800 pour les armes Z (3 950 pour zw_laserlourd, dont les parties lumineuses restent entières) et 5 800 pour bourdon et jormungandr.
+- Le pod (13 997 triangles) est recoupé le 22/12 avec `"team": true` dans `protect.json` : les triangles qui portent le bleu du joueur restent entiers, sinon la coupe ouvrait des trous dans sa bande bleue.
 
 Le Furieux et le Furieux déraciné, le 22/12 :
 - L'utilisateur a demandé de garder le feuillage et de simplifier le tronc. Le feuillage et les yeux sont gardés tels quels.

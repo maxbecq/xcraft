@@ -187,5 +187,8 @@
   "keep": [
    "glow"
   ]
+ },
+ "pod-meshy": {
+  "team": true
  }
 }
