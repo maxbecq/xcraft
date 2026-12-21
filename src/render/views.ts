@@ -156,7 +156,7 @@ export interface View {
   /** Z Plate-forme: the socle being built on its deck, fabricated layer by layer as training goes on. */
   fab?: { type: string; model: Object3D; plane: Plane; line: Mesh; bottom: number; top: number; total: number };
   /** The unit just finished on a Plate-forme's deck, waiting for its own view to take its place. */
-  handoff?: { type: string; owner: number; at: Vector3; yaw: number; time: number };
+  handoff?: { type: string; owner: number; at: Vector3; yaw: number; time: number; ramp?: [Vector3, Vector3] };
   /** A unit leaving the Plate-forme's deck: it rolls or walks from where it was built to its place outside. */
   emerge?: { from: Vector3; age: number; time: number; via?: Vector3[] };
   /** An Isdaris building materialising (render/materialise.ts). */

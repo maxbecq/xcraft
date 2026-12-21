@@ -145,6 +145,9 @@ const PLATFORM_HALF = 1.22;
 /** From its middle to its deck's back (its model's -z; its ramp runs out along +z): turned away from its Pod (Pod
  * amarré, the user 20/12: « rampe opposée »), the side a Pod's arm clamps on. */
 const PLATFORM_BACK = 1.39;
+/** Its ramp, along +z: the deck's front edge where it starts down, and its foot on the ground (point 432). */
+const PLATFORM_RAMP_TOP = 0.76;
+const PLATFORM_RAMP_FOOT = 1.39;
 /** The longest a Pod's arm gets: add-ons are built flush against the Pod (World.addonSpot), but a corner one stands
  * off on the diagonal, and its arm must still reach it (the user 20/12: « sur les tourelles d'angle, le vérin doit être
  * adapté pour atteindre la tourelle »). */
@@ -5132,7 +5135,15 @@ export class EntityRenderer {
     if (v.fab && v.fab.type !== type) {
       // Finished (not cancelled): the new unit drives off from here rather than appearing outside.
       if (v.fab.total > 0 && v.fab.plane.constant >= v.fab.top - (v.fab.top - v.fab.bottom) * 0.2)
-        v.handoff = { type: v.fab.type, owner: e.owner, at: v.fab.model.getWorldPosition(new Vector3()), yaw: v.model.rotation.y + v.fab.model.rotation.y, time: performance.now() };
+        v.handoff = {
+          type: v.fab.type,
+          owner: e.owner,
+          at: v.fab.model.getWorldPosition(new Vector3()),
+          yaw: v.model.rotation.y + v.fab.model.rotation.y,
+          time: performance.now(),
+          // point 432 (the user 21/12, option A): down its ramp, not straight off the deck's side
+          ramp: e.type === 'plateforme' ? [v.model.localToWorld(new Vector3(0, PLATFORM_DECK, PLATFORM_RAMP_TOP)), v.model.localToWorld(new Vector3(0, 0, PLATFORM_RAMP_FOOT))] : undefined,
+        };
       v.fab.model.removeFromParent();
       v.fab.line.removeFromParent();
       free(v.fab.model);
@@ -7027,6 +7038,23 @@ export class EntityRenderer {
         v.emerge = { from: h.at.clone(), age: 0, time: Math.min(1.6, Math.max(0.7, d / 1.5)) };
         v.heading = h.yaw;
         v.target = Math.atan2(to.x - h.at.x, to.z - h.at.z);
+        if (h.ramp) {
+          // Down the Plate-forme's ramp at a walk, then on round its deck if the place is behind (point 432).
+          const [top, foot] = h.ramp;
+          const via = [top, foot];
+          const out = foot.clone().sub(top).setY(0).normalize();
+          const back = to.clone().sub(foot).dot(out);
+          if (back < 0) {
+            const side = new Vector3(out.z, 0, -out.x);
+            const s = Math.sign(to.clone().sub(foot).dot(side)) || 1;
+            const aside = foot.clone().addScaledVector(side, s * 2.4).addScaledVector(out, 0.6);
+            via.push(aside);
+            if (back < -1) via.push(aside.clone().addScaledVector(out, Math.max(back, -3.6) - 0.6)); // along its side, not through it
+          }
+          const length = [h.at, ...via, to].slice(1).reduce((a, p, i, all) => a + p.distanceTo(i ? all[i - 1] : h.at), 0);
+          v.emerge = { from: h.at.clone(), age: 0, time: Math.min(3.6, Math.max(1.4, length / 1.2)), via };
+          v.target = Math.atan2(top.x - h.at.x, top.z - h.at.z);
+        }
         if (v.gait) [v.gait.x, v.gait.z] = [h.at.x, h.at.z];
         break;
       }
