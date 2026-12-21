@@ -2578,19 +2578,15 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     character.userData.staffFrame = true;
     weapon.userData.stand = character.getWorldQuaternion(new Quaternion()).invert().multiply(weapon.quaternion).toArray();
   }
-  // The researched prop (the Légionnaire's scie-masse) gripped in the fist, its haft held forward as on board B2, not
+  // The researched prop (the Légionnaire's scie-masse) gripped in the fist, along the closed fingers as on board B2, not
   // slanted up from the wrist like the sword it replaces (the user 21/12: « tenue en main, et pas accrochée en biais au
-  // bracelet »).
+  // bracelet »; 22/12: « refermer les doigts sur le manche »): the body's `fistgrip` node lies in the curled fingers
+  // (tools/meshy/fist.py, fistgrip.mjs), its +Z the haft's way.
   const fist = weapon.getObjectByName('researched');
-  if (fist && fore) {
-    const wrist = right.getWorldPosition(new Vector3());
-    const palm = wrist.clone().addScaledVector(wrist.clone().sub(fore.getWorldPosition(new Vector3())).normalize(), 0.07 * character.scale.x);
-    const ahead = character.getWorldDirection(new Vector3()).setY(0).normalize().add(new Vector3(0, 0.3, 0));
-    const hold = new Object3D();
-    hold.position.copy(palm);
-    hold.lookAt(palm.clone().add(ahead));
-    fist.position.copy(weapon.worldToLocal(palm.clone()));
-    fist.quaternion.copy(weapon.quaternion).invert().multiply(hold.quaternion);
+  const hold = character.getObjectByName('fistgrip');
+  if (fist && hold) {
+    fist.position.copy(weapon.worldToLocal(hold.getWorldPosition(new Vector3())));
+    fist.quaternion.copy(weapon.quaternion).invert().multiply(hold.getWorldQuaternion(new Quaternion()));
   }
   right.attach(weapon);
   // Its pose in the hand, to go back to when a drilling pose let it go.
