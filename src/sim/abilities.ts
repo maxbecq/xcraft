@@ -595,8 +595,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
   } else if (name === 'soumission') {
     // The enemy unit nearest the point (not a worker) changes side for a while. Never a god (Adrien 21/12, Q61): one
-    // aimed at, nearest the point, makes the spell miss rather than take another unit beside him.
-    const aimed = near((t) => this.hostile(t.owner, e.owner))[0];
+    // seen and clicked on (the point on his body) makes the spell miss rather than take another unit beside him.
+    const aimed = near((t) => this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius, true)[0];
     if (aimed && (aimed.def as UnitDef).unique) return false;
     const t = near((t) => this.hostile(t.owner, e.owner) && !(t.def as UnitDef).unique && !(t.def as UnitDef).worker && t.charm === 0 && !t.seizedLeft)[0];
     if (!t || targetHushed(t)) return false;

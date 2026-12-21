@@ -25,17 +25,19 @@ describe('Adrien 21/12, Dieux', () => {
   it("Q58: the Rayon de mort's first shot as far as Hadès's attack at his level, 7 / 8 / 9", () => {
     expect([1, 2, 3].map((l) => spell('rayonmort', l).range)).toEqual((DEFS.hades as UnitDef).levels!.range);
     expect([1, 2, 3].map((l) => spell('rayonmort', l).range)).toEqual([7, 8, 9]);
-    const shot = (lvl: number) => {
+    // Edge to edge, as his attack: `gap` tiles between Hadès's body and the Légionnaire's.
+    const shot = (lvl: number, gap: number) => {
       const w = createMatch(['dieux', 'humains']);
-      const hades = Object.assign(w.spawn('hades', 0, 30 * FP, 30 * FP), { mana: 1 << 30, lvl });
-      const foe = w.spawn('legionnaire', 1, 38.5 * FP, 30 * FP);
+      const hades = Object.assign(w.spawn('hades', 0, 30 * FP, 30 * FP), { mana: 1 << 30, lvl, held: ticks(5) });
+      const foe = Object.assign(w.spawn('legionnaire', 1, 30 * FP, 30 * FP), { held: ticks(5) });
+      foe.x = foe.px = hades.x + hades.radius + foe.radius + Math.round(gap * FP);
       for (let i = 0; i < 10; i++) w.step([]);
+      hades.held = 0;
       const mana = hades.mana;
       w.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort', x: foe.x, y: foe.y }]);
       return hades.mana < mana;
     };
-    expect(shot(1)).toBe(false); // 8.5 away: out of his 7, he walks up first
-    expect(shot(3)).toBe(true);
+    expect([shot(1, 6.8), shot(1, 7.3), shot(2, 7.3), shot(2, 8.3), shot(3, 8.8)]).toEqual([true, false, true, false, true]);
   });
 
   it('Q59: no god detects any more, but one with the Perception does, over what he sees', () => {
@@ -78,6 +80,12 @@ describe('Adrien 21/12, Dieux', () => {
     expect(Math.hypot(nain.x - x, nain.y - y)).toBeLessThanOrEqual(FP);
     w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'soumission', x, y }]);
     expect([osiris.owner, nain.owner, osiris.charm, nain.charm]).toEqual([1, 1, 0, 0]);
+    // A click on the god's body, more than a tile from his middle, the Nain nearer the point: still a miss.
+    const k = Math.trunc((osiris.radius * 15) / 16) / Math.hypot(nain.x - osiris.x, nain.y - osiris.y);
+    const [ex, ey] = [osiris.x + Math.trunc((nain.x - osiris.x) * k), osiris.y + Math.trunc((nain.y - osiris.y) * k)];
+    expect(Math.hypot(ex - osiris.x, ey - osiris.y)).toBeGreaterThan(FP);
+    w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'soumission', x: ex, y: ey }]);
+    expect([osiris.owner, nain.owner]).toEqual([1, 1]);
     w.step([{ player: 0, kind: 'ability', ids: [frigg.id], name: 'soumission', x: nain.x, y: nain.y }]);
     expect([osiris.owner, nain.owner]).toEqual([1, 0]);
   });
