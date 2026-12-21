@@ -70,8 +70,8 @@ export interface View {
   zshell?: { shell: ZShell; total: number };
   /** A Portail linked to another: its glass rippling and its tube of energy up to a satellite (render/uplink.ts). */
   uplink?: Uplink;
-  /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
-  rise?: { t: number; side: number };
+  /** Raised by Isis's Résurrection: getting up off its side since `at` (performance.now ms), and which side it lay on. */
+  rise?: { at: number; side: number };
   /** A Sphinx in Forme de statue: a grey stone skin over it, climbing from its paws (see setStone). */
   stone?: { skins: Mesh[]; level: { value: number }; k: number; lo: number; hi: number };
   /** A green glow over its whole body, its silhouette lit (setAura): a Transfusion reaching it. */

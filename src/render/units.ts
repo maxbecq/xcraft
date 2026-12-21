@@ -698,6 +698,29 @@ const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup' 
 const RAISE_REACH = 14;
 const RISE_S = 1.2;
 
+/**
+ * Where units fell, kept longer than their bodies stay drawn (the Résurrection raises the fallen of the last 20 s): only a
+ * unit standing where one of its kind and side fell gets up off its side. A Sphinx just trained near a Résurrection lay
+ * on its flank as if raised (backlog 417).
+ */
+export interface Fallen { type: string; owner: number; x: number; z: number; at: number }
+const FALLEN_KEEP_MS = 60_000;
+/** How far (tiles) the raised unit may stand from where it fell (spawn moves it off anything in its way). */
+const FALLEN_NEAR = 1;
+
+/** The fallen unit of this kind and side where (x, z) is, taken off the list; none: it was not raised. */
+export function takeFallen(fallen: Fallen[], type: string, owner: number, x: number, z: number, now: number): Fallen | undefined {
+  const i = fallen.findIndex((f) => f.type === type && f.owner === owner && now - f.at <= FALLEN_KEEP_MS && Math.hypot(f.x - x, f.z - z) <= FALLEN_NEAR);
+  return i < 0 ? undefined : fallen.splice(i, 1)[0];
+}
+
+/** A raised unit getting up off its side, by the clock and not by the frames it was drawn: hidden a while, it is up. */
+export function riseTilt(rise: { at: number; side: number }, now: number): { roll: number; drop: number; done: boolean } {
+  const t = (now - rise.at) / 1000;
+  const k = MathUtils.smootherstep(t, 0, RISE_S);
+  return { roll: rise.side * (Math.PI / 2) * 0.85 * (1 - k), drop: -0.12 * (1 - k), done: t >= RISE_S };
+}
+
 /** Flyers that keep level as they go, no nose-down lean nor bank in turns (the Chimère, the user 15/12: « ne pas pencher le
  * vaisseau lorsqu'il avance », then « elle doit rester à plat »). */
 const LEVEL = new Set(['chimere']);
@@ -859,6 +882,7 @@ export class EntityRenderer {
    */
   private ruinQueue: { v: View; id: number; wait: number; build?: Generator<void, Ruin, void> }[] = [];
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
+  private fallen: Fallen[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
@@ -4059,6 +4083,8 @@ export class EntityRenderer {
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
+          this.fallen = this.fallen.filter((f) => now - f.at <= FALLEN_KEEP_MS);
+          this.fallen.push({ type: v.type, owner: v.owner, x: v.root.position.x, z: v.root.position.z, at: now });
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
           // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinBuild).
           this.showRing(v, false);
@@ -4283,11 +4309,12 @@ export class EntityRenderer {
       // A unit in a new form keeps how high it flew over the scenery (a building lands its own way: flight 'down').
       if (fresh && old && e.def.kind === 'unit') v.fly = old.fly;
       // Raised by Isis this tick (a Résurrection cast near where it stands): it gets up off the ground.
-      if (fresh && e.def.kind === 'unit' && world.casts.some((c) => c.kind === 'resurrection' && Math.hypot(c.x - e.x, c.y - e.y) <= RAISE_REACH * FP)) {
+      // Only where one of its kind and side fell (takeFallen): not a unit just trained or come in near her.
+      if (fresh && e.def.kind === 'unit' && world.casts.some((c) => c.kind === 'resurrection' && Math.hypot(c.x - e.x, c.y - e.y) <= RAISE_REACH * FP) && takeFallen(this.fallen, e.type, e.owner, e.x / FP, e.y / FP, now)) {
         const x = e.x / FP, z = e.y / FP;
         // It is the body that lay there: that body goes, this one gets up from its side.
-        const body = this.dying.find((d) => d.v.type === e.type && d.v.root.position.distanceToSquared(new Vector3(x, d.v.root.position.y, z)) < 0.36);
-        v.rise = { t: 0, side: body?.side || (e.id % 2 ? 1 : -1) };
+        const body = this.dying.find((d) => d.v.type === e.type && d.v.owner === e.owner && d.v.root.position.distanceToSquared(new Vector3(x, d.v.root.position.y, z)) < FALLEN_NEAR * FALLEN_NEAR);
+        v.rise = { at: now, side: body?.side || (e.id % 2 ? 1 : -1) };
         if (body) body.age = 99;
         this.onRaise?.(new Vector3(x, heightAt(this.map, x, z), z));
       }
@@ -4541,11 +4568,10 @@ export class EntityRenderer {
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
         // Up off its side, slowly then steadier, as it lay where it fell.
-        v.rise.t += dt;
-        const k = MathUtils.smootherstep(v.rise.t, 0, RISE_S);
-        v.model.rotation.z = v.rise.side * (Math.PI / 2) * 0.85 * (1 - k);
-        v.model.position.y = -0.12 * (1 - k);
-        if (v.rise.t >= RISE_S) v.rise = undefined;
+        const r = riseTilt(v.rise, now);
+        v.model.rotation.z = r.roll;
+        v.model.position.y = r.drop;
+        if (r.done) v.rise = undefined;
       }
       // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
       if (e.type === 'minotaure') {
