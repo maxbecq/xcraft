@@ -162,7 +162,7 @@ const wellGlow = mat(0x9b5cff, { emissive: 0x5a20c0, roughness: 0.3 });
 const toxic = mat(0x9aff4a, { emissive: 0x3a9a10, roughness: 0.35 }); // the chemical mine's charge
 // The grid modules still waiting for their validated model (point 321): marble and a line of cyan light.
 export const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the models' marble (fableLights: 0.58)
-export const gridLine = mat(0x5ae0ff, { emissive: 0x1a6a9a, roughness: 0.4 });
+export const gridLine = mat(0x5ae0ff, { emissive: 0x0d3550, roughness: 0.4 }); // its glow halved (point 426, 21/12: less halo on the socles)
 /** Models built by tools/blender/models.py, by entity type. */
 export const templates = new Map<string, Group>();
 /**
@@ -1136,7 +1136,8 @@ if (typeof document !== 'undefined') {
   gridMarble.map.repeat.set(2, 2);
 }
 // the user, 21/12: « blanc marbré et pas gris » — white ground, veins kept but lighter
-gridMarble.color.setScalar(SOCLE_426 === 'c' ? 0.35 : 0.6);
+// 0.5: white still, under the bloom's threshold (post.ts) in the sun — at 0.6 its edges haloed (the user, 21/12: « moins de halo »)
+gridMarble.color.setScalar(SOCLE_426 === 'c' ? 0.3 : 0.5);
 gridMarble.customProgramCacheKey = () => `socle_${SOCLE_426}`;
 gridMarble.onBeforeCompile = (shader) => {
   const veins = `float lum = dot(sampledDiffuseColor.rgb, vec3(0.333));
