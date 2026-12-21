@@ -577,6 +577,8 @@ export const AIR_LOOK = typeof location === 'undefined' ? '' : new URLSearchPara
           gl_FragColor.rgb = vec3(0.5, 0.92, 0.55) * (0.5 + 0.6 * eLum) + vec3(0.9, 1.0, 0.9) * streak * 0.5;
         }`;
   if (AIR_LOOK === 'a') ETHER.elemair = [0.6, 0.1, 0.4];
+  // its mask and ribbons less see-through, so its face reads (the user 21/12: « on distingue mal la forme de son visage »)
+  if (AIR_LOOK === 'rubans') ETHER.elemair = [0.75, 0.12, 0.5]; // its glow down too: its white hair burnt in the bloom
   if (AIR_LOOK === 'b') ETHER.elemair = [0.35, 0.15, 0.8];
   if (AIR_LOOK === 'a') ETHER_FLOW.elemair += cloud;
   if (AIR_LOOK === 'b') ETHER_FLOW.elemair += white + funnel;
@@ -616,6 +618,30 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
 const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau']);
 // Point 419: its pale blue body read as its team band (teamMask) and kept its blue whatever the look; the band alone.
 if (AIR_LOOK) FLAT_BAND.add('elemair');
+/**
+ * The wind ribbons' flutter (piste E, the user 21/12: « il faut vraiment que ses cheveux ondulent et soient en mouvement
+ * quand il se déplace. Il faut aussi que les autres fibres de son corps soient en mouvement »): waves running down every
+ * ribbon, stronger to its loose end. How free a point is, its texture u (tools/blender/dieux/elemair_rubans.py): 0 at a
+ * ribbon's root, on the mask, the sash and the leaves, 1 at its end. Before skinning, so the rig carries it.
+ */
+function ribbonFlutter(m: MeshStandardMaterial): void {
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}flutter`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.veinTime = veinTime;
+    shader.vertexShader = `uniform float veinTime;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float free = smoothstep(0.08, 1.0, uv.x);
+        float run = veinTime * 5.0 - uv.x * 11.0 + position.x * 5.0 + position.z * 4.0;
+        transformed += vec3(sin(run), 0.55 * sin(run * 1.3 + 1.7), cos(run * 0.9 + 0.6)) * pow(free, 1.4) * 0.075;
+      }`);
+    // its eyes, the only near-black texels, solid: through the see-through mask they washed out to grey
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.06) gl_FragColor = vec4(0.01, 0.05, 0.06, 1.0);`);
+  };
+}
 function flatBand(m: MeshStandardMaterial): void {
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}flatband`;
@@ -2122,6 +2148,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
+            if (type === 'elemair' && AIR_LOOK === 'rubans' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(ribbonFlutter);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
