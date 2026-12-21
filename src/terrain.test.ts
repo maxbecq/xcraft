@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Mesh } from 'three';
+import type { Material, Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
-import { buildTerrain, setBiome } from './terrain';
+import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, setBiome } from './terrain';
+import { BRIDGE_JOINT_FUSE } from './render/bridgewing';
 import { BIOMES } from './render/biome';
 
 // Codex, 2026-11-26: the limit that eases a cliff's foot under the band also moved the wall's top row, which hangs
@@ -98,3 +99,159 @@ describe('a worn lip', () => {
     setBiome(BIOMES.desert);
   });
 });
+
+// Codex, 22/12: a natural bridge's flank (Les Ponts) went deeper than the chasm's walls and was shaped by its own
+// depth, so at the abutments it parted from the wall it meets (0.10 tile at y -1, near 57,51).
+describe('a natural bridge', () => {
+  it('meets the chasm\'s walls at its abutments, its flank and theirs joined down to where the flank stops', async () => {
+    const { buildMap, MAPS } = await import('./maps');
+    const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+    vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
+    setBiome(BIOMES.violet);
+    const map = buildMap(MAPS['les-ponts'], 2, 'violet');
+    // The ground, the chasm's walls, then the bridges' top and their flanks.
+    const [, walls, deck, flanks, ...rest] = buildTerrain(map).children as Mesh[];
+    const wings = rest.filter((m) => m.userData.noPick);
+    expect(wings.length).toBe(3);
+    // Where a surface crosses the height y: the points where its triangles' edges do.
+    const section = (m: Mesh, y: number) => {
+      const p = m.geometry.getAttribute('position');
+      const idx = m.geometry.getIndex();
+      const at = (k: number) => (idx ? idx.getX(k) : k);
+      const out: [number, number][] = [];
+      for (let t = 0; t < (idx ? idx.count : p.count); t += 3) {
+        const v = [0, 1, 2].map((k) => [p.getX(at(t + k)), p.getY(at(t + k)), p.getZ(at(t + k))]);
+        for (const [A, B] of [[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]]) {
+          if ((A[1] - y) * (B[1] - y) >= 0) continue;
+          const f = (y - A[1]) / (B[1] - A[1]);
+          out.push([A[0] + (B[0] - A[0]) * f, A[2] + (B[2] - A[2]) * f]);
+        }
+      }
+      return out;
+    };
+    // The grid corners where an arch tile, a plain one and the chasm meet: the abutments' edges.
+    const W = map.width;
+    const corners: [number, number][] = [];
+    for (let z = 1; z < W; z++)
+      for (let x = 1; x < W; x++) {
+        const t = [[x - 1, z - 1], [x, z - 1], [x - 1, z], [x, z]].map(([a, b]) => b * W + a);
+        if (t.some((i) => map.arch?.[i]) && t.some((i) => map.chasm?.[i]) && t.some((i) => !map.chasm?.[i] && !map.arch?.[i])) corners.push([x, z]);
+      }
+    expect(corners.length).toBeGreaterThan(4);
+    // Every tenth of a tile down to where the flanks stop (BRIDGE_FLANK_DEPTH under their top there, less a row: their
+    // last ones end unevenly; the rock below is the bridge's wing, render/bridgewing.ts). Codex 21/12: the bridge's top
+    // was taken at its tiles' level, above the flanks at the abutments, so no cut met them and none was checked. Now
+    // each corner from its own flanks' top, and every cut must meet both surfaces.
+    const fp0 = flanks.geometry.getAttribute('position');
+    let cuts = 0;
+    for (const [cx, cz] of corners) {
+      let ftop = -Infinity;
+      for (let k = 0; k < fp0.count; k++) if (Math.hypot(fp0.getX(k) - cx, fp0.getZ(k) - cz) < 1.2) ftop = Math.max(ftop, fp0.getY(k));
+      expect(ftop, `${cx},${cz}`).toBeGreaterThan(-Infinity);
+      for (let y = ftop - 0.05; y >= ftop - BRIDGE_FLANK_DEPTH + 0.15; y -= 0.1) {
+        const near = (s: [number, number][]) => s.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 1.2);
+        const [a, b] = [near(section(walls, y)), near(section(flanks, y))];
+        expect(a.length && b.length, `${cx},${cz} y ${y}: paroi ${a.length}, flanc ${b.length}`).toBeGreaterThan(0);
+        let gap = Infinity;
+        for (const [x, z] of b) for (const [u, w] of a) gap = Math.min(gap, Math.hypot(x - u, z - w));
+        expect(gap, `${cx},${cz} y ${y}`).toBeLessThan(0.005);
+        cuts++;
+      }
+    }
+    expect(cuts).toBeGreaterThanOrEqual(corners.length * 2);
+    // Thor strikes near an abutment (75, 10), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
+    // ring and jolt, eased by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
+    // bridge's top on its flank and the flank on the rim's wall, keep shut as the wave passes (Codex 22/12).
+    const a = 0.1;
+    const lift = (x: number, z: number) => {
+      const d = Math.hypot(x - 75, z - 10);
+      const r = d - a * 6;
+      const fade = 1 - a / 1.2;
+      const e = Math.min(1, Math.max(0, (10 - d) / 8));
+      return (0.24 * Math.exp(-r * r * 1.2) * fade * fade * e * e * (3 - 2 * e) + 0.07 * Math.sin(a * 70) * Math.exp(-a * 6) * Math.exp(-d * 0.45)) * quakeFadeAt(x, z);
+    };
+    const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`;
+    const points = (m: Mesh) => {
+      const p = m.geometry.getAttribute('position');
+      return new Set(Array.from({ length: p.count }, (_, k) => key(p.getX(k), p.getY(k), p.getZ(k))));
+    };
+    const rim = points(walls);
+    // The top's points by tenth of a tile, to find the one a flank's point lies on (the two drawn apart, a hair off).
+    const dp = deck.geometry.getAttribute('position');
+    const cells = new Map<string, number[]>();
+    const cell = (x: number, z: number) => `${Math.floor(x * 10)},${Math.floor(z * 10)}`;
+    for (let k = 0; k < dp.count; k++) cells.set(cell(dp.getX(k), dp.getZ(k)), [...(cells.get(cell(dp.getX(k), dp.getZ(k))) ?? []), k]);
+    const onDeck = (x: number, y: number, z: number) => {
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const k of cells.get(cell(x + i / 10, z + j / 10)) ?? []) if (Math.hypot(dp.getX(k) - x, dp.getZ(k) - z) < 0.03 && Math.abs(dp.getY(k) - y) < 0.05) return k;
+      return -1;
+    };
+    const fp = flanks.geometry.getAttribute('position');
+    const fuse = flanks.geometry.getAttribute('fuse');
+    let [onRim, onTop, shaken] = [0, 0, 0];
+    for (let k = 0; k < fp.count; k++) {
+      const [x, y, z] = [fp.getX(k), fp.getY(k), fp.getZ(k)];
+      const moved = lift(x, z) * fuse.getX(k);
+      if (Math.abs(moved) > 0.01) shaken++;
+      if (rim.has(key(x, y, z))) (onRim++, expect(moved, `rive ${x},${y},${z}`).toBe(0));
+      const d = onDeck(x, y, z);
+      if (d >= 0) (onTop++, expect(Math.abs(moved - lift(dp.getX(d), dp.getZ(d))), `tablier ${x},${y},${z}`).toBeLessThan(0.005));
+    }
+    // The wing under the flanks shakes as their foot does where it starts, less and less down it at their rate (Codex
+    // 21/12: it stood still and the joint opened), in its drawing and its shadow alike.
+    for (const w of wings) {
+      const wp = w.geometry.getAttribute('position');
+      const wf = w.geometry.getAttribute('fuse');
+      let most = 0;
+      for (let k = 0; k < wp.count; k++) most = Math.max(most, wf.getX(k));
+      expect(most).toBeCloseTo(1 - BRIDGE_FLANK_DEPTH / LEVEL_HEIGHT, 3);
+      const wt = wpTop(wp);
+      let mid = 0;
+      for (let k = 0; k < wp.count; k++) {
+        const f = wf.getX(k);
+        if (f > 0.01 && f < most - 0.01) (mid++, expect(Math.abs(f - (most - (wt - 0.4 - wp.getY(k)) / LEVEL_HEIGHT))).toBeLessThan(1e-4));
+      }
+      expect(mid).toBeGreaterThan(20);
+      expect((w.material as Material).customProgramCacheKey()).toContain('shaken');
+      expect(w.customDepthMaterial?.customProgramCacheKey()).toContain('shaken');
+    }
+    // Where the flanks' foot lies on a wing, both shaken alike: a point of its last rows (as little shaken as any of it)
+    // and one of the wing within 0.25 part by under 0.005 at the strongest blow (0.24 high), whatever the flank's
+    // height there (Codex 22/12: 0.69 on 0.60, so no foot as little shaken as the wing then). Higher up, the flank
+    // moves more than the wing behind it, over it, as the bridge's top does.
+    const wingAt = new Map<string, number[][]>();
+    const box = (x: number, y: number, z: number) => `${Math.floor(x * 4)},${Math.floor(y * 4)},${Math.floor(z * 4)}`;
+    for (const w of wings) {
+      const [wp, wf] = [w.geometry.getAttribute('position'), w.geometry.getAttribute('fuse')];
+      for (let k = 0; k < wp.count; k++) {
+        const b = box(wp.getX(k), wp.getY(k), wp.getZ(k));
+        wingAt.set(b, [...(wingAt.get(b) ?? []), [wp.getX(k), wp.getY(k), wp.getZ(k), wf.getX(k)]]);
+      }
+    }
+    let [pairs, apart] = [0, 0];
+    for (let k = 0; k < fp.count; k++) {
+      const [x, y, z] = [fp.getX(k), fp.getY(k), fp.getZ(k)];
+      if (fuse.getX(k) > BRIDGE_JOINT_FUSE + 1e-6) continue;
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (let l = -1; l <= 1; l++)
+            for (const [u, v, w, f] of wingAt.get(box(x + i / 4, y + j / 4, z + l / 4)) ?? [])
+              if (Math.hypot(u - x, v - y, w - z) < 0.25) (pairs++, (apart = Math.max(apart, 0.24 * Math.abs(f - fuse.getX(k)))));
+    }
+    expect(pairs).toBeGreaterThan(100);
+    expect(apart).toBeLessThan(0.005);
+    expect(onRim).toBeGreaterThan(20);
+    expect(onTop).toBeGreaterThan(20);
+    expect(shaken).toBeGreaterThan(20);
+    setBiome(BIOMES.desert);
+  });
+});
+
+/** The highest point of a mesh's positions. */
+function wpTop(p: { count: number; getY: (k: number) => number }): number {
+  let t = -Infinity;
+  for (let k = 0; k < p.count; k++) t = Math.max(t, p.getY(k));
+  return t;
+}

@@ -100,7 +100,8 @@ export function pickCopy(root: Object3D, size: number): Object3D {
   const copy = new Object3D();
   root.updateMatrixWorld(true);
   root.traverse((o) => {
-    if (!(o instanceof Mesh) || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh || (o as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+    // A mesh for the eye only (a natural bridge's wing) is no ground: rays go through it.
+    if (!(o instanceof Mesh) || o.userData.noPick || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh || (o as { isInstancedMesh?: boolean }).isInstancedMesh) return;
     const g = o.geometry as BufferGeometry;
     const plain = !Array.isArray(o.material) && !g.groups.length && g.drawRange.start === 0 && g.drawRange.count === Infinity;
     for (const part of (plain && split(g, size, 0)) || [g]) {

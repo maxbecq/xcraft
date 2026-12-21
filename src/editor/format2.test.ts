@@ -31,11 +31,84 @@ describe('format 2', () => {
       expect(b.ramp).toEqual(a.ramp);
       expect([...b.rampStep]).toEqual([...a.rampStep]);
       expect([...(b.chasm ?? new Uint8Array(a.level.length))]).toEqual([...(a.chasm ?? new Uint8Array(a.level.length))]);
+      expect([...(b.arch ?? new Uint8Array(a.level.length))]).toEqual([...(a.arch ?? new Uint8Array(a.level.length))]);
       expect(b.sites!.filter((s) => s.start).length).toBe(players);
       expect(f.players.length + f.bases.length).toBe(a.sites!.length);
       expect(f.symmetry).toBe(turnsOf(def, players).length === 4 ? 'rot90' : 'rot180');
     });
   }
+
+  // Codex 22/12: the editor dropped Les Ponts' arches on import, and its export lost their vaults and rock tops.
+  it('les-ponts : import puis export sans retouche, les arches gardées', () => {
+    const def = MAPS['les-ponts'];
+    const players = Math.max(...def.players);
+    const back = exported(parseMap(JSON.parse(JSON.stringify(fromGameFile(def))))).map;
+    expect(typeof checkMap(back)).toBe('object'); // the game takes it (a string: why it refuses)
+    const [a, b] = [buildMap(def, players, def.biome), buildMap(back, players, def.biome)];
+    expect(a.arch!.filter(Boolean).length).toBeGreaterThan(100);
+    expect([...b.arch!]).toEqual([...a.arch!]);
+    expect([...b.chasm!]).toEqual([...a.chasm!]);
+    expect([...b.level]).toEqual([...a.level]);
+  });
+
+  // Codex 22/12: an arch tile painted chasm showed void in the editor, and the export filled it again.
+  it('les-ponts : une arche repeinte en gouffre, le même vide à l\'aperçu et à l\'export', () => {
+    const def = MAPS['les-ponts'];
+    const players = Math.max(...def.players);
+    const f = fromGameFile(def);
+    for (const [x, y] of [[74, 10], [21, 85]]) {
+      expect(f.arch!.some(([ax, ay]) => ax === x && ay === y)).toBe(true);
+      f.tiles[y] = f.tiles[y].slice(0, x) + 'x' + f.tiles[y].slice(x + 1);
+    }
+    const shown = toGameMap(f);
+    const out = buildMap(exported(f).map, players, def.biome);
+    expect(shown.chasm![10 * 96 + 74]).toBe(1);
+    expect([...out.chasm!]).toEqual([...shown.chasm!]);
+    expect([...out.arch!]).toEqual([...shown.arch!]);
+    expect(parseMap(JSON.parse(JSON.stringify(f))).arch!.some(([x, y]) => x === 74 && y === 10)).toBe(false);
+  });
+
+  // Codex 22/12: a valid file of 301 chasm rectangles and one arch came out of the editor in 602 shapes, refused.
+  it('un fichier valide réexporté sans retouche tient dans la limite des formes', () => {
+    const def = structuredClone(MAPS['les-ponts']);
+    const pits = Array.from({ length: 31 * 10 }, (_, k) => [3 + 3 * (k % 31), 2 + 3 * Math.floor(k / 31)] as [number, number]).slice(0, 301);
+    def.terrain = [...pits.map((p) => ({ shape: 'rect' as const, from: p, to: p, chasm: true as const })), { shape: 'rect', from: [0, 0], to: [95, 47], fill: true, arch: true }];
+    const players = Math.max(...def.players);
+    const a = buildMap(def, players, def.biome);
+    const back = exported(fromGameFile(def)).map;
+    expect(back.terrain.length).toBeLessThanOrEqual(def.terrain.length);
+    const b = buildMap(back, players, def.biome);
+    expect([...b.arch!]).toEqual([...a.arch!]);
+    expect([...b.chasm!]).toEqual([...a.chasm!]);
+    expect([...b.level]).toEqual([...a.level]);
+  });
+
+  // Codex 22/12: 600 valid shapes (a two-tile chasm under one arch, a chasm beside it, 597 more apart) came out in 601.
+  it('un fichier de 600 formes réexporté sans retouche reste à 600', () => {
+    const def = structuredClone(MAPS['les-ponts']);
+    const apart = Array.from({ length: 47 * 13 }, (_, k) => [2 + 2 * (k % 47), 8 + 2 * Math.floor(k / 47)] as [number, number]).slice(0, 597);
+    def.terrain = [
+      { shape: 'rect', from: [10, 4], to: [10, 5], chasm: true },
+      { shape: 'rect', from: [10, 4], to: [10, 5], fill: true, arch: true },
+      { shape: 'rect', from: [12, 5], to: [12, 5], chasm: true },
+      ...apart.map((p) => ({ shape: 'rect' as const, from: p, to: p, chasm: true as const })),
+    ];
+    expect(def.terrain.length).toBe(600);
+    const players = Math.max(...def.players);
+    const a = buildMap(def, players, def.biome);
+    const back = exported(parseMap(JSON.parse(JSON.stringify(fromGameFile(def))))).map;
+    expect(back.terrain.length).toBe(600);
+    const b = buildMap(back, players, def.biome);
+    expect([...b.arch!]).toEqual([...a.arch!]);
+    expect([...b.chasm!]).toEqual([...a.chasm!]);
+    // Retouched, the relief is rebuilt from the tiles: the source shapes no longer drawn.
+    const f = fromGameFile(MAPS['les-ponts']);
+    const x = [...f.tiles[21]].findIndex((c, i) => i >= 30 && c !== 'x' && !f.arch?.some(([ax, ay]) => ax === i && ay === 21));
+    f.tiles[21] = f.tiles[21].slice(0, x) + 'x' + f.tiles[21].slice(x + 1);
+    const out = exported(f).map;
+    expect(out.terrain).not.toEqual(MAPS['les-ponts'].terrain);
+    expect(buildMap(out, players, def.biome).chasm![21 * 96 + x]).toBe(1);
+  });
 
   it('un monde d\'aperçu : QG, ouvriers, ressources et unités posées', () => {
     const f = blankMap(64);

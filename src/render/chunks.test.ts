@@ -54,4 +54,14 @@ describe('pickCopy', () => {
       expect(got && want && got.distanceTo(want)).toBeLessThan(1e-6);
     }
   });
+  it('leaves out a mesh drawn for the eye only (a natural bridge\'s wing): a ray goes through it to the ground', async () => {
+    const { Raycaster, Vector3 } = await import('three');
+    const root = new Group();
+    const land = new Mesh(new PlaneGeometry(32, 32).rotateX(-Math.PI / 2).translate(16, 0, 16), new MeshBasicMaterial());
+    const wing = new Mesh(new PlaneGeometry(32, 32).rotateX(-Math.PI / 2).translate(16, 2, 16), new MeshBasicMaterial());
+    wing.userData.noPick = true;
+    root.add(land, wing);
+    const ray = new Raycaster(new Vector3(10, 10, 10), new Vector3(0, -1, 0));
+    expect(ray.intersectObject(pickCopy(root, 8))[0]?.point.y).toBeCloseTo(0);
+  });
 });

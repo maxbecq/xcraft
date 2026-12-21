@@ -26,6 +26,10 @@ export interface MapFile2 {
   /** One string per row (y), one character per tile (x): '0', '1', '2' a level, 'x' a chasm. */
   tiles: string[];
   ramps: Ramp2[];
+  /** Natural arches' tiles (maps.ts `arch`): walked like ground, drawn as a bridge over the void. Kept from the game file, not painted. */
+  arch?: [number, number][];
+  /** The game file's own relief shapes it was read from: written back as they are while the relief is unchanged. */
+  shapes?: Shape[];
   /** Mineral tiles. */
   minerals: [number, number][];
   /** Top-left tiles of energy wells (3×3). */
@@ -174,6 +178,8 @@ export function toGameMap(f: MapFile2): GameMap {
       }
     }
   }
+  // Not on a tile painted chasm since (an arch is walked ground): the preview and the export the same void.
+  for (const [x, y] of f.arch ?? []) if (f.tiles[y][x] !== 'x') (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
   // Base spots: each start is its seat's corner; a free base belongs to the corner of the nearest start (the AI's order).
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
@@ -231,6 +237,8 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
     symmetry,
     tiles, ramps, minerals, wells,
+    shapes: structuredClone(def.terrain),
+    ...(map.arch?.some(Boolean) ? { arch: [...map.arch.keys()].filter((i) => map.arch![i]).map((i) => [i % n, Math.floor(i / n)] as [number, number]) } : {}),
     bases: sites.filter((s) => !seats.includes(s.hq)).map((s) => s.hq),
     players: seats.map((start, i) => {
       const s = def.seats?.[i];
@@ -298,6 +306,8 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
     ramps,
+    ...(Array.isArray(f.shapes) && f.shapes.length <= MAX_SHAPES ? { shapes: f.shapes } : {}),
+    ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => f.tiles![y][x] !== 'x') }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
     wells: list<[number, number]>(f.wells, pt, 'wells'),
     bases: list<[number, number]>(f.bases, pt, 'bases'),
@@ -375,6 +385,23 @@ export function firstUnits(f: MapFile2, i: number): (dx: number, dy: number) => 
   return (dx, dy) => rotateTile(n, ax + dx, ay + dy, turn);
 }
 
+/** Whether `shapes` draw the same relief as `map`'s own (levels, ramps, chasms, arches), for its most players. */
+function sameRelief(map: MapFile, shapes: Shape[]): boolean {
+  try {
+    const n = Math.max(...map.players);
+    const [a, b] = [buildMap(map, n, map.biome), buildMap({ ...map, terrain: shapes }, n, map.biome)];
+    const eq = (x?: ArrayLike<unknown> | null, y?: ArrayLike<unknown> | null) => {
+      const [p, q] = [Array.from(x ?? []), Array.from(y ?? [])];
+      const len = Math.max(p.length, q.length);
+      for (let i = 0; i < len; i++) if ((p[i] || 0) !== (q[i] || 0)) return false;
+      return true;
+    };
+    return eq(a.level, b.level) && eq(a.ramp, b.ramp) && eq(a.rampStep, b.rampStep) && eq(a.chasm, b.chasm) && eq(a.arch, b.arch) && eq(a.block, b.block);
+  } catch {
+    return false; // shapes the game cannot read: the rebuilt ones
+  }
+}
+
 export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   const notes: string[] = [];
   const n = f.size;
@@ -392,28 +419,33 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
 
   // Relief: rectangles over the kept tiles of each kind (ramps are drawn by their own shapes, after).
   const kind = (i: number) => (gm.ramp[i] ? -1 : gm.chasm?.[i] ? 3 : gm.level[i]);
+  // An arch's tile is its level, then chasm, then the arch filled over it (maps.ts: an arch only marks the void it spans).
+  const has = (i: number, k: number) => kind(i) === k || (k >= 3 && !!gm.arch?.[i]);
   const terrain: Shape[] = [];
   let lopsided = false;
-  for (const k of [1, 2, 3]) {
+  for (const k of [1, 2, 3, 4]) {
     const todo = new Uint8Array(n * n);
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         const orbit = tileOrbit(x, y);
         if (!same(first(orbit), [x, y])) continue;
-        if (orbit.some((p) => kind(key(p)) !== kind(y * n + x))) lopsided = true;
-        if (kind(y * n + x) === k) todo[y * n + x] = 1;
+        if (orbit.some((p) => kind(key(p)) !== kind(y * n + x) || !gm.arch?.[key(p)] !== !gm.arch?.[y * n + x])) lopsided = true;
+        if (has(y * n + x, k)) todo[y * n + x] = 1;
       }
     }
+    // An arch's fill may also cover tiles none of whose turned copies is chasm: it changes nothing there (maps.ts),
+    // so its rectangles grow across them, a file read in coming out no larger than it was (Codex 22/12: 302 → 602).
+    const free = (i: number) => todo[i] || (k === 4 && tileOrbit(i % n, Math.floor(i / n)).every((p) => !gm.chasm?.[key(p)]));
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         if (!todo[y * n + x]) continue;
         let w = 1;
-        while (x + w < n && todo[y * n + x + w]) w++;
+        while (x + w < n && free(y * n + x + w)) w++;
         let h = 1;
-        while (y + h < n && Array.from({ length: w }, (_, d) => todo[(y + h) * n + x + d]).every(Boolean)) h++;
+        while (y + h < n && Array.from({ length: w }, (_, d) => free((y + h) * n + x + d)).every(Boolean)) h++;
         for (let yy = y; yy < y + h; yy++) todo.fill(0, yy * n + x, yy * n + x + w);
         const rect = { shape: 'rect' as const, from: [x, y] as [number, number], to: [x + w - 1, y + h - 1] as [number, number] };
-        terrain.push(k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });
+        terrain.push(k === 4 ? { ...rect, fill: true, arch: true } : k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });
       }
     }
   }
@@ -426,7 +458,6 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
     if (!turns.every((q) => f.ramps.some((o) => sameRamp(o, turnRamp(n, r, q))))) lopsided = true;
   }
   terrain.push(...kept.map((r) => ({ shape: 'ramp' as const, at: r.at, up: r.up, width: r.width, level: r.level })));
-  if (terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${terrain.length} formes (${MAX_SHAPES} au plus).`);
   if (lopsided && f.symmetry !== 'none') notes.push('Relief ou rampes pas tout à fait symétriques : la part du joueur 1 fait foi.');
 
   // Bases: the first part's starts (players 1, 1 + parts…: maps.ts placeOf), then one free base of each turned group
@@ -508,6 +539,10 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (f.units.length) map.units = f.units.map((u) => ({ type: u.type, owner: u.owner, at: u.at }));
   if (f.decor.length) notes.push('Pas encore lu par le jeu : le décor posé à la main.');
   if (f.triggers?.triggers.length) map.triggers = structuredClone(f.triggers);
+  // The shapes the map was read from, while they still draw this relief: a file read in and written out unchanged
+  // is never refused for the rectangles rebuilt from its tiles (Codex 22/12: 600 shapes in, 601 out).
+  if (f.shapes && sameRelief(map, f.shapes)) map.terrain = structuredClone(f.shapes);
+  if (map.terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${map.terrain.length} formes (${MAX_SHAPES} au plus).`);
   return { map, notes };
 }
 
