@@ -66,6 +66,13 @@ const WRECK_ROOF = 0.12;
 /** Made-up ids, far below any entity's, for the napalm's fires on the ground (FireAuras keys its fires by id). */
 const NAPALM_FIRE_ID = -1_000_000;
 const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
+/** Who shows the Fontaine du Nil's healing motes: a wounded living unit that is infantry (I, IL), a god, or an uprooted
+ *  Yggdrasill, the one exception of type S (backlog 420, Adrien's mail of 20/12). Drawing only: who it heals is the sim's. */
+export const nileMended = (o: Entity): boolean => {
+  if (o.def.kind !== 'unit' || o.hp <= 0 || o.hp >= o.maxHp || (o.def as UnitDef).mechanical) return false;
+  const cls = (o.def as UnitDef).cls ?? 'BL';
+  return cls === 'BL' || cls === 'BA' || isGod(o.def) || o.type === 'protecteurmob' || o.type === 'furieuxmob';
+};
 /** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
  * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
 export const BEACON_FLYING = new Set<string>();
@@ -2605,12 +2612,13 @@ export class Effects {
           this.chips.spawn(at, out.setY(0.4 + Math.random() * 0.6), 1.1 + Math.random() * 0.7, 0.04 + Math.random() * 0.035, HOME_DUST[n % HOME_DUST.length], -0.5, 0.3, g.y, 1.2);
         }
       }
-      // Fontaine du Nil: motes rising off the allies it heals.
+      // Fontaine du Nil: motes rising off the allies it heals. Only on wounded infantry (I, IL), gods and uprooted
+      // Yggdrasills, and on a flyer itself rather than on the ground under it (backlog 420, Adrien's mail of 20/12).
       if (e.type === 'fontaine' && e.buildLeft === 0) {
         const R = U.fontaine.radius * FP;
         for (const o of world.entities.values()) {
-          if (o.owner !== e.owner || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || Math.hypot(o.x - e.x, o.y - e.y) > R || !chance(6)) continue;
-          this.spawn(this.tex.glow, 0x7affb0, this.at(o.x, o.y, 0.1).add(rnd(0.25).setY(0)), new Vector3(0, 1.2, 0), 1, 0.22, 0.06, 1, 0, true);
+          if (o.owner !== e.owner || !nileMended(o) || o.inside || Math.hypot(o.x - e.x, o.y - e.y) > R || !chance(6)) continue;
+          this.spawn(this.tex.glow, 0x7affb0, this.at(o.x, o.y, soars(o) ? this.air(o.x, o.y) + 0.2 : 0.1).add(rnd(0.25).setY(0)), new Vector3(0, 1.2, 0), 1, 0.22, 0.06, 1, 0, true);
         }
       }
       // Courroux du marteau: lightning crackling over Thor.
