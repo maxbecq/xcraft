@@ -255,14 +255,18 @@ type Grip = 'rifle' | 'pole' | 'drill' | 'hast' | 'staff';
 const templateClips = new Map<string, AnimationClip[]>();
 /** One flight loop played for every role: the Drake breathes the game's fire, its wings beating on. */
 const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLIP.walk, CLIP.attack].map((n) => Object.assign(clips[0].clone(), { name: n }));
-export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number }> = {
+/** `researched`: a research that swaps the held prop for another (`[research, prop]`): both sit in the hand, under 'held',
+ * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). */
+export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string] }> = {
   auxiliaire: { height: 0.86, weapon: 'fusil', grip: 'rifle' },
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
   serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
   // The Cadavre réanimé's own body (point 408, board A: the dead serf), on the Serf's skeleton and clips (rigto.py), empty-handed.
   cadavre: { height: 0.72, rim: 0 },
-  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum' }, // a scutum on the left arm, in the team's colour
+  // a scutum on the left arm, in the team's colour; Scie d'assaut puts a scie-masse in its hand (point 402, board B2 chosen
+  // by the user 21/12, tools/blender/sciemasse.py)
+  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'] },
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
@@ -2191,8 +2195,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           });
           if (skin) gltf.scene.traverse((o) => o instanceof SkinnedMesh && o.material !== skin && (o.userData.ownPaint = true));
           if (skin && character.weapon) {
-            const weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
+            let weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
             await hdSkin(character.weapon, weapon);
+            if (character.researched) {
+              const other = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.researched[1]}-meshy.glb`)).scene;
+              weapon.name = 'weapon';
+              other.name = 'researched';
+              other.visible = false;
+              weapon = new Group().add(weapon, other);
+            }
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
             arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle');

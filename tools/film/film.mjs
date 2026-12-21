@@ -206,7 +206,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research, kits, PLONG
         const x = cx + s / Math.SQRT2, y = cy - s / Math.SQRT2;
         const e = building ? w.site(t, 0, Math.round(x), Math.round(y)) : w.spawn(t, 0, Math.round(x * FP), Math.round(y * FP));
         if (e.ttl) e.ttl = 1e6; // une invocation (le Fantôme) dure tout le tournage
-        if (research && !building) w.empower(e, research);
+        if (research && !building) (w.players[0].upgrades[research] = 1), w.empower(e, research); // faite pour le joueur aussi (ce que le rendu lit : la scie-masse du Légionnaire)
         if (kits[i % kits.length]) e.kit = kits[i % kits.length]; // l'arme d'un socle Z (Tourelle, Assimilateur)
         if (building && site) e.__total = e.buildLeft;
         else if (building) (e.buildLeft = 0), (e.hp = e.maxHp); // fini d'emblée hors du plan « construction »

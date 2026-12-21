@@ -4736,6 +4736,15 @@ export class EntityRenderer {
         if (link) link.visible = !world.unplugged(e);
       }
       const wanted = weaponModule(e, world);
+      // A held prop swapped by a research (models.ts CHARACTERS researched): the Légionnaire's scie-masse once Scie d'assaut is.
+      const researched = CHARACTERS[e.type]?.researched;
+      if (researched) {
+        const after = once(v.model.userData, 'researched', () => v.model.getObjectByName('researched'));
+        const before = once(v.model.userData, 'weapon', () => v.model.getObjectByName('weapon'));
+        const on = e.owner >= 0 && world.level(e.owner, researched[0]) > 0;
+        if (after) after.visible = on;
+        if (before) before.visible = !on;
+      }
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {
         const gun = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
