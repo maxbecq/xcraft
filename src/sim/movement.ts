@@ -1058,7 +1058,7 @@ export function separate(this: World): void {
 }
 
 // A god paused (by an order, or waiting for room in the supply) is not summoning: it is pushed as any unit.
-const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
+const fixedInPlace = (e: Entity) => e.burrowed || e.rooted > 0 || (!!(e.def as UnitDef).levels && e.queue.length > 0 && !e.paused && !e.stalled);
 /** A god, or a building uprooted to walk (the Orbe plasma, the Yggdrasill): never pushed back by a foe (équilibreur 13/12, point 355). */
 const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');
 

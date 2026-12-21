@@ -33,6 +33,20 @@ describe('Adrien 20/12, Isdaris: the Baliste plasma', () => {
     expect(b.x).toBeLessThan(x);
   });
 
+  it('rooted, not pushed either: an ally standing in it leaves it where it is (Codex review 22/12)', () => {
+    const w = isd();
+    const b = w.spawn('baliste', 0, 40 * FP, 40 * FP);
+    const foe = w.spawn('legionnaire', 1, 50 * FP, 40 * FP);
+    foe.held = 1e6;
+    w.step([{ player: 0, kind: 'attack', ids: [b.id], x: foe.x, y: foe.y, target: foe.id }]);
+    for (let i = 0; i < ticks(3) && b.rooted === 0; i++) w.step([]);
+    w.step([{ player: 0, kind: 'move', ids: [b.id], x: 30 * FP, y: 40 * FP }]);
+    const [x, y] = [b.x, b.y];
+    w.spawn('baliste', 0, b.x + FP / 4, b.y + FP / 4);
+    run(w, b.rooted - 1);
+    expect([b.x, b.y]).toEqual([x, y]);
+  });
+
   it('Tir d’obus énergétique: researched at the Totem, 3 s still, two waves of 60 1.5 s apart, allies too, machines held', () => {
     expect((DEFS.modtotem as BuildingDef).researches).toContain('obusenergetique');
     expect(DEFS.obusenergetique).toMatchObject({ cost: { minerals: 300, energy: 300 }, buildTime: 60 });

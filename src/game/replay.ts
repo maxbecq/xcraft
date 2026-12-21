@@ -179,7 +179,7 @@ export function parseReplay(text: string): Replay | string {
 // 46: a worker finding its field busy goes to one fewer are bound for, else waits there (backlog 141, Q29 B);
 //     a Canon X-04 under an attack-move lets a target too near be and keeps on its way.
 // 47: a tick's planning stops at so many search nodes (planIn, backlog 152): units sent far set out over the next
-//     ticks.
+//     ticks; a rooted Baliste is not pushed either.
 export const REPLAY_RULES = 47;
 
 /** This build's version, written into the replays it saves. */
