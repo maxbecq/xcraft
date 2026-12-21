@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Material, Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
 import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, setBiome } from './terrain';
+import { BRIDGE_JOINT_FUSE } from './render/bridgewing';
 import { BIOMES } from './render/biome';
 
 // Codex, 2026-11-26: the limit that eases a cliff's foot under the band also moved the wall's top row, which hangs
@@ -210,12 +211,37 @@ describe('a natural bridge', () => {
       let mid = 0;
       for (let k = 0; k < wp.count; k++) {
         const f = wf.getX(k);
-        if (f > 0.01 && f < most - 0.01) (mid++, expect(Math.abs(f - (most - (wt - wp.getY(k)) / LEVEL_HEIGHT))).toBeLessThan(1e-4));
+        if (f > 0.01 && f < most - 0.01) (mid++, expect(Math.abs(f - (most - (wt - 0.4 - wp.getY(k)) / LEVEL_HEIGHT))).toBeLessThan(1e-4));
       }
       expect(mid).toBeGreaterThan(20);
       expect((w.material as Material).customProgramCacheKey()).toContain('shaken');
       expect(w.customDepthMaterial?.customProgramCacheKey()).toContain('shaken');
     }
+    // Where the flanks' foot lies on a wing, both shaken alike: a point of its last rows (as little shaken as any of it)
+    // and one of the wing within 0.25 part by under 0.005 at the strongest blow (0.24 high), whatever the flank's
+    // height there (Codex 22/12: 0.69 on 0.60, so no foot as little shaken as the wing then). Higher up, the flank
+    // moves more than the wing behind it, over it, as the bridge's top does.
+    const wingAt = new Map<string, number[][]>();
+    const box = (x: number, y: number, z: number) => `${Math.floor(x * 4)},${Math.floor(y * 4)},${Math.floor(z * 4)}`;
+    for (const w of wings) {
+      const [wp, wf] = [w.geometry.getAttribute('position'), w.geometry.getAttribute('fuse')];
+      for (let k = 0; k < wp.count; k++) {
+        const b = box(wp.getX(k), wp.getY(k), wp.getZ(k));
+        wingAt.set(b, [...(wingAt.get(b) ?? []), [wp.getX(k), wp.getY(k), wp.getZ(k), wf.getX(k)]]);
+      }
+    }
+    let [pairs, apart] = [0, 0];
+    for (let k = 0; k < fp.count; k++) {
+      const [x, y, z] = [fp.getX(k), fp.getY(k), fp.getZ(k)];
+      if (fuse.getX(k) > BRIDGE_JOINT_FUSE + 1e-6) continue;
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (let l = -1; l <= 1; l++)
+            for (const [u, v, w, f] of wingAt.get(box(x + i / 4, y + j / 4, z + l / 4)) ?? [])
+              if (Math.hypot(u - x, v - y, w - z) < 0.25) (pairs++, (apart = Math.max(apart, 0.24 * Math.abs(f - fuse.getX(k)))));
+    }
+    expect(pairs).toBeGreaterThan(100);
+    expect(apart).toBeLessThan(0.005);
     expect(onRim).toBeGreaterThan(20);
     expect(onTop).toBeGreaterThan(20);
     expect(shaken).toBeGreaterThan(20);

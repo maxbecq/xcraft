@@ -20,10 +20,19 @@ export interface Wing {
  * builds none again. Only the last call's kept. */
 let built = new Map<string, Wing | null>();
 
+/** Frees the wings kept: a map or a planet that has none (Codex 22/12: the last map's stayed held). */
+export function forgetBridgeWings(): void {
+  for (const w of built.values()) w?.geometry.dispose();
+  built = new Map();
+}
+
 /** How far under the bridge's top the wing starts (hidden by the bridge's short flanks down to there). */
 const WING_TOP = 0.8;
 /** How far a bridge's flanks go under its top over a wing (terrain.ts): the rock below is the wing. */
 export const BRIDGE_FLANK_DEPTH = 0.5;
+/** How much of Thor's quake a bridge's flank takes at its foot over a wing, and its wing at its top: the same, so the
+ * two never part where they meet (Codex 22/12: 0.69 and 0.60, each from its own height). terrain.ts and below. */
+export const BRIDGE_JOINT_FUSE = 1 - BRIDGE_FLANK_DEPTH / LEVEL_HEIGHT;
 /** How far past each rim the grid reaches, for the feet (tiles). */
 const FEET = 6;
 
@@ -80,14 +89,16 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         const [x, y] = [(part[k] % W) + dx, Math.floor(part[k] / W) + dy];
         if (arch(x, y) && !seen[y * W + x]) (seen[y * W + x] = 1), part.push(y * W + x);
       }
-    // What it is built from: its tiles, their level, and what lies round them (rims, void: its ends and half-width).
+    // What it is built from: its tiles, their level, and what lies round them (rims, void: its ends), and how far each
+    // arch tile there is from the void (its half-width), which can come from far off through another bridge's tiles
+    // touching it on a corner (Codex 22/12: a dig two tiles off reused a stale wing).
     const round = new Set<number>();
     for (const i of part)
       for (const [dx, dy] of [[0, 0], ...N8]) {
         const [x, y] = [(i % W) + dx, Math.floor(i / W) + dy];
         if (x >= 0 && y >= 0 && x < W && y < H) round.add(y * W + x);
       }
-    const key = [W, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0))].join(',');
+    const key = [W, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`)].join(',');
     let wing = built.get(key);
     if (wing === undefined) wing = oneWing(part);
     kept.set(key, wing);
@@ -220,16 +231,29 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     let hmax = 0.9;
     for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
     const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 1), hmax * 1.25 + 1] };
-    const N = Math.min(80, Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
-    const mc = new MarchingCubes(N, new MeshBasicMaterial(), false, false, 120000);
-    mc.isolation = 0;
+    // At most 80 cells a side (fewer in low quality, as its cells are coarser: Codex 22/12, a long bridge got as many).
+    const N = Math.min(Math.round((80 * 0.52) / cellSize), Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
+    const field = new Float32Array(N * N * N);
     const at = (i: number, r: number[]) => r[0] + ((r[1] - r[0]) * i) / (N - 1);
     const hws = Array.from({ length: N }, (_, x) => half(Math.min(span, Math.max(0, at(x, box.s)))));
     for (let z = 0; z < N; z++)
       for (let y = 0; y < N; y++)
         for (let x = 0; x < N; x++)
-          mc.field[z * N * N + y * N + x] = x < 1 || y < 1 || z < 1 || x > N - 3 || y > N - 3 || z > N - 3 ? -1 : -sdf(at(x, box.s), at(y, box.y), at(z, box.t), hws[x]);
-    mc.update();
+          field[z * N * N + y * N + x] = x < 1 || y < 1 || z < 1 || x > N - 3 || y > N - 3 || z > N - 3 ? -1 : -sdf(at(x, box.s), at(y, box.y), at(z, box.t), hws[x]);
+    // Its buffers as large as the surface needs: past them it counts on and leaves the rest unwritten (Codex 22/12: a
+    // long narrow bridge, 8 868 points not a number). Tried at the usual size, then again at the size it counted.
+    let cap = 120000;
+    let mc: MarchingCubes;
+    for (;;) {
+      mc = new MarchingCubes(N, new MeshBasicMaterial(), false, false, cap);
+      mc.isolation = 0;
+      mc.field.set(field);
+      mc.update();
+      if (mc.count <= cap * 3) break;
+      cap = Math.ceil(mc.count / 3) + 1;
+      mc.geometry.dispose();
+      (mc.material as MeshBasicMaterial).dispose();
+    }
     // From the grid's -1..1 to the frame; normals from the field's gradient, scaled by the cells, then laid as the line turns.
     const unit = (f: number, r: number[]) => r[0] + ((f + 1) * (N / 2) * (r[1] - r[0])) / (N - 1);
     const step = 0.38 * cellSize;
@@ -283,8 +307,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const [tx, tz] = dirAt(s0);
       pos.push(x, top + y, zz);
       // Thor's blows lift it as they do its top's flanks (all at their top, none a level down): at its own top as much
-      // as their foot, which it meets there, then less down it at their rate.
-      fuse.push(Math.min(1, Math.max(0, 1 - (BRIDGE_FLANK_DEPTH - WING_TOP - y) / LEVEL_HEIGHT)));
+      // as their foot (BRIDGE_JOINT_FUSE), which it meets there, the same 0.4 further down wherever that foot lies, then
+      // less down it at their rate.
+      fuse.push(Math.min(BRIDGE_JOINT_FUSE, Math.max(0, BRIDGE_JOINT_FUSE - (-WING_TOP - 0.4 - y) / LEVEL_HEIGHT)));
       nor.push(tx * ls - tz * lt, ly, tz * ls + tx * lt);
       // Ambient occlusion: how much rock there is just off the surface; strata shaded band by band.
       const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));

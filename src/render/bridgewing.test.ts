@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BufferGeometry, Color } from 'three';
 import type { GameMap } from '../map';
-import { bridgeWings } from './bridgewing';
+import { bridgeWings, forgetBridgeWings } from './bridgewing';
 
 // A chasm 30 tiles wide, plain ground round it; `bridge` marks the arch tiles over it.
 function chasmMap(bridge: (x: number, y: number) => boolean): GameMap {
@@ -66,4 +66,39 @@ describe('a natural bridge\'s wing (render/bridgewing.ts)', () => {
     const [b] = wingsOf(chasmMap(u));
     expect(againstLight(b.geometry)).toBeLessThan(45e-4);
   });
+
+  it('is the same through the cache as built anew when the void two tiles off changes (Codex 22/12: a stale one kept)', () => {
+    // A wide bridge, its upper row shorter, along a strip of ground; at that row's end, past a corner of ground, a lone
+    // tile of another bridge touching it on a corner only. How far that row is from the void goes through it, so
+    // through the void by it (20, 15), two tiles from the bridge.
+    const map = chasmMap((x, y) => (y >= 18 && y < 22) || (y === 17 && x < 20) || (x === 20 && y === 16));
+    const ground = (x: number, y: number) => (map.chasm![y * 40 + x] = map.arch![y * 40 + x] = 0);
+    for (let x = 5; x < 20; x++) ground(x, 16);
+    for (const [x, y] of [[19, 15], [21, 15], [21, 16], [20, 17], [21, 17]]) ground(x, y);
+    // Coarse, to be quick: the cache does not care.
+    const quick = () => bridgeWings(map, 22, new Color(0x8f7d83), new Color(0x463a42), 1.2).map((w) => w.geometry.getAttribute('position').array);
+    const fresh = () => (forgetBridgeWings(), quick());
+    const before = fresh();
+    ground(20, 15);
+    const [cached, cold] = [quick(), fresh()];
+    expect(cold[0].length === before[0].length && cold[0].every((v, k) => v === before[0][k])).toBe(false); // it does change
+    expect(cached.length).toBe(cold.length);
+    expect(cached[0].length).toBe(cold[0].length);
+    expect(cached[0].every((v, k) => v === cold[0][k])).toBe(true);
+  });
+
+  it('has room for all of a long narrow bridge\'s surface: every point a number (Codex 22/12: 8 868 not one)', () => {
+    // One tile wide, 71 long, over a chasm 96 tiles across.
+    const [W, H] = [100, 100];
+    const chasm = new Uint8Array(W * H);
+    const arch = new Uint8Array(W * H);
+    for (let y = 2; y < 98; y++) for (let x = 2; x < 98; x++) chasm[y * W + x] = 1;
+    for (let x = 2; x < 98; x++) arch[50 * W + x] = 1;
+    const map: GameMap = { width: W, height: H, level: new Uint8Array(W * H).fill(1), ramp: new Array(W * H).fill(null), rampStep: new Uint8Array(W * H), chasm, arch };
+    for (const cell of [0.52, 0.8]) {
+      const [w] = bridgeWings(map, 22, new Color(0x8f7d83), new Color(0x463a42), cell);
+      for (const name of ['position', 'normal', 'color', 'fuse']) expect(w.geometry.getAttribute(name).array.every(Number.isFinite), `${cell} ${name}`).toBe(true);
+    }
+  });
 });
+

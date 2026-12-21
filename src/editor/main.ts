@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
-import { buildTerrain, drawnWings, setBiome, tileColor } from '../terrain';
+import { buildTerrain, drawnBridgeTiles, drawnWings, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
 import { type GameMap, heightAt, rotateFootprint, rotateTile } from '../map';
 import { BIOMES } from '../render/biome';
@@ -175,6 +175,8 @@ let chunks: (Group | null)[] = [];
 let outskirtsPart: Group | null = null;
 /** The bridges' wings drawn (terrain.ts drawnWings): after a stroke, the pieces holding those gone or new drawn again. */
 let wingsDrawn: { id: string; at: [number, number] }[] = [];
+/** And the tiles over a wing and by one (terrain.ts drawnBridgeTiles): where these change, the flanks and rims' walls. */
+let bridgeTilesDrawn: ReturnType<typeof drawnBridgeTiles> = { winged: null, nearWing: null };
 
 /** Everything drawn again: a new file, a new planet, an undo. */
 function redrawAll(): void {
@@ -232,6 +234,21 @@ function redrawGround(which: 'all' | [number, number, number, number]): void {
     if (cx >= 0 && cy >= 0 && cx < n && cy < n && !done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
   }
   wingsDrawn = now;
+  // Its flanks cut short or whole, its rims' walls too, maybe far from the stroke (Codex 22/12): the pieces where that
+  // changed; all of them when the map's first wing comes or its last goes (every rim's wall by the chasm reads that).
+  const tiles = drawnBridgeTiles();
+  const old = bridgeTilesDrawn;
+  if (which !== 'all') {
+    if (!tiles.winged !== !old.winged) {
+      for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) if (!done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
+    } else if (tiles.winged && old.winged && tiles.winged.length === old.winged.length)
+      for (let i = 0; i < tiles.winged.length; i++) {
+        if (tiles.winged[i] === old.winged[i] && tiles.nearWing![i] === old.nearWing![i]) continue;
+        const [cx, cy] = [Math.floor((i % map.width) / CHUNK), Math.floor(Math.floor(i / map.width) / CHUNK)];
+        if (cx < n && cy < n && !done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
+      }
+  }
+  bridgeTilesDrawn = tiles;
   times.terrain = Math.round(performance.now() - t);
 }
 

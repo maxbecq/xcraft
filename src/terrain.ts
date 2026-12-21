@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { weld } from './render/weld';
-import { BRIDGE_FLANK_DEPTH, bridgeWings, type Wing } from './render/bridgewing';
+import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWings, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
@@ -215,6 +215,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const u = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
     // Low quality: a coarser grid under the bridges (about a third of the triangles, a third of the time).
     const wings = u && !B.space ? bridgeWings(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK, isLite() ? 0.8 : 0.52) : [];
+    if (!(u && !B.space)) forgetBridgeWings();
     let winged: Uint8Array | null = null;
     if (wings.length) {
       winged = new Uint8Array(map.width * map.height);
@@ -458,6 +459,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     flanks.customDepthMaterial.userData.own = true; // its own: freed with the mesh (the editor's pieces)
     shaken(flanks.customDepthMaterial);
     g.add(flanks);
+  }
+  // A block with no flank may still hold a wing's middle (Codex 22/12: one wide in its middle, narrow at its ends).
+  if (bridgeWalls && bridges!.wings.some((w) => !part.area || (w.at[0] >= x0 && w.at[0] < x1 && w.at[1] >= y0 && w.at[1] < y1))) {
     // Under each bridge its wing of rock, the flanks' rock, shaken with them by Thor's blows (its `fuse`, less down it).
     // The editor's pieces: each with the one whose bridge's middle it holds.
     const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9 });
@@ -474,6 +478,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       m.customDepthMaterial = wingDepth;
       // For the eye only: clicks and orders go to the ground and walls under it, not to this rock (pickCopy, the editor).
       m.userData.noPick = true;
+      m.raycast = () => {}; // not even tried (Codex 22/12: the editor's pointer tested its triangles at every move)
       g.add(m);
     }
   }
@@ -806,6 +811,13 @@ const RIM_SHORT = 0.4;
  * middle is): the editor draws again the pieces holding the ones gone or new after a stroke. */
 export function drawnWings(): { id: string; at: [number, number] }[] {
   return bridges?.wings.map((w) => ({ id: w.geometry.uuid, at: w.at })) ?? [];
+}
+
+/** The map last drawn's tiles with a wing under them, and those within 4 of one (their rims' walls cut short), null
+ * without: the editor draws again the pieces where these change after a stroke, and all of them when the map's first
+ * wing comes or its last goes (every rim's wall by the chasm reads that). */
+export function drawnBridgeTiles(): { winged: Uint8Array | null; nearWing: Uint8Array | null } {
+  return { winged: bridges?.winged ?? null, nearWing: bridges?.nearWing ?? null };
 }
 
 /** The tiles within r (a square) of a marked one. */
@@ -1162,7 +1174,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       }
       // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened);
       // none at the abutments, where it meets the rim's wall, which stays put (quakeFade, Codex 22/12: 144 points).
-      if (w.shakes) frow.push(Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
+      // Over a wing, from its top down to its foot where the wing takes it (BRIDGE_JOINT_FUSE), whatever its own height
+      // (Codex 22/12: its last row's height set it, 0.69 on 0.60, and the joint opened).
+      if (w.shakes) frow.push(w.short !== undefined ? Math.max(BRIDGE_JOINT_FUSE, 1 - ((top - y) / 0.3) * (1 - BRIDGE_JOINT_FUSE)) : Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
       crow.push(c);
     }
     grid.push(row);
