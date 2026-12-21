@@ -176,7 +176,9 @@ export function parseReplay(text: string): Replay | string {
 //     for the Dieux: the units' and gods' numbers (each god level its own table, time between blows, splash),
 //     the Golem's two attacks, Fontaine du Nil on the Titan and the Yggdrasill, four more Artefacterie improvements
 //     within 12 tiles, Levée de bouclier, Nuée on machines, Retour à la vie, an aimed Rayon de mort.
-export const REPLAY_RULES = 45;
+// 46: a worker finding its field busy goes to one fewer are bound for, else waits there (backlog 141, Q29 B);
+//     a Canon X-04 under an attack-move lets a target too near be and keeps on its way.
+export const REPLAY_RULES = 46;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
