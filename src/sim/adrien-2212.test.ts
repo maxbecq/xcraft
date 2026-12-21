@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, type UnitDef } from '../data';
+import { DEFS, spell, type UnitDef } from '../data';
 import { FP } from './fixed';
 import { createMatch } from './setup';
 import { type Entity } from './world';
@@ -19,5 +19,21 @@ describe('Adrien 21/12, Dieux', () => {
     expect(def.abilities).toContain('cridegueurre');
     expect(def.passives ?? []).not.toContain('auraguerre');
     expect((DEFS.athena as UnitDef).abilities).not.toContain('cridegueurre');
+  });
+
+  it("Q58: the Rayon de mort's first shot as far as Hadès's attack at his level, 7 / 8 / 9", () => {
+    expect([1, 2, 3].map((l) => spell('rayonmort', l).range)).toEqual((DEFS.hades as UnitDef).levels!.range);
+    expect([1, 2, 3].map((l) => spell('rayonmort', l).range)).toEqual([7, 8, 9]);
+    const shot = (lvl: number) => {
+      const w = createMatch(['dieux', 'humains']);
+      const hades = Object.assign(w.spawn('hades', 0, 30 * FP, 30 * FP), { mana: 1 << 30, lvl });
+      const foe = w.spawn('legionnaire', 1, 38.5 * FP, 30 * FP);
+      for (let i = 0; i < 10; i++) w.step([]);
+      const mana = hades.mana;
+      w.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort', x: foe.x, y: foe.y }]);
+      return hades.mana < mana;
+    };
+    expect(shot(1)).toBe(false); // 8.5 away: out of his 7, he walks up first
+    expect(shot(3)).toBe(true);
   });
 });
