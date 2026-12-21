@@ -19,10 +19,10 @@ from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lighten import read_glb_image, team_zone  # noqa: E402
 
-FACE_BOX = (0.80, 0.19, 0.975, 0.44)  # u0, v0, u1, v1 of the face's two halves on this atlas (from the top)
-EYES = ((0.8472, 0.2515), (0.9204, 0.3784))  # their pupils, same frame
-EYE_R = 0.0085  # of the atlas: some 4 px once compress.sh brings it to 512
-SKIN = np.array([0.50, 0.57, 0.48])  # the board's grey-green
+FACE_BOXES = ((0.03, 0.0, 0.20, 0.20), (0.85, 0.50, 1.0, 0.70))  # u0, v0, u1, v1 of the face's two halves on this atlas (from the top)
+EYES = ((0.086, 0.0957), (0.911, 0.5727))  # their pupils, same frame
+EYE_R = 0.005  # of the atlas: some 2.5 px once compress.sh brings it to 512
+SKIN = np.array([0.56, 0.58, 0.46])  # the board's grey-green
 EYE = np.array([1.0, 0.86, 0.35])  # the board's glowing yellow
 
 src, uvjson, base_out, emit_out = sys.argv[1:5]
@@ -41,11 +41,11 @@ for t in json.load(open(uvjson)):
     if z > 1.40 and abs(x) < 0.13 and y < 0.02 and t["n"][1] < -0.2:
         d.polygon([(u * W, (1 - v) * H) for u, v in t["uv"]], fill=255)
 # the triangles leave gaps (the cheeks, the jaw): grown over them, then held to the skin's own colours
-face = np.asarray(mask.filter(ImageFilter.MaxFilter(41)), dtype=np.float32) / 255
-skinlike = np.clip((0.14 - (hi - lo)) / 0.05, 0, 1) * np.clip((lum - 0.18) / 0.06, 0, 1) * np.clip((0.66 - lum) / 0.06, 0, 1)
+face = np.asarray(mask.filter(ImageFilter.MaxFilter(21)).filter(ImageFilter.GaussianBlur(6)), dtype=np.float32) / 255
+skinlike = np.clip((0.74 - lum) / 0.06, 0, 1)  # all but the pale hood's rags round it
 box = np.zeros((H, W), np.float32)
-u0, v0, u1, v1 = FACE_BOX
-box[int(v0 * H):int(v1 * H), int(u0 * W):int(u1 * W)] = 1
+for u0, v0, u1, v1 in FACE_BOXES:
+    box[int(v0 * H):int(v1 * H), int(u0 * W):int(u1 * W)] = 1
 face *= box * (1 - team) * skinlike
 
 # the cloth: pale and unsaturated, out of the face and the team colour
@@ -57,7 +57,7 @@ out = rgb * (1 - cloth[..., None]) + cream * cloth[..., None]
 
 # the face: its own shading kept, round the grey-green
 shade = np.clip(lum / max(float((lum * face).sum() / max(face.sum(), 1)), 1e-3), 0.55, 1.4)[..., None]
-out = out * (1 - face[..., None]) + np.clip(SKIN * shade * 1.1, 0, 1) * face[..., None]
+out = out * (1 - face[..., None]) + np.clip(SKIN * shade * 0.95, 0, 1) * face[..., None]
 
 # the eyes
 yy, xx = np.mgrid[0:H, 0:W]
