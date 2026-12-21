@@ -8,7 +8,9 @@
    the resources are two slim panes stuck in the top corners, each closed by a slanted marble edge (biais-*.svg); the top
    middle is free. Phone: no buttresses at the bottom; the commands' row above, the minimap (larger) and the sheet below,
    flush with the bottom; the top corners as on the computer.
-   Light drawn in hairlines, Montserrat (public/fonts, OFL). Veins of marble drift slowly in the glass (marbre.png, from
+   Light drawn in hairlines, Orbitron (public/fonts, OFL; the user's pick, 22/12, in place of Montserrat: wider, so its
+   sizes and spacing are a notch under Montserrat's were). The sheet's and the pause menu's glass is darker and lit like an
+   old science-fiction screen (the user, 22/12, « effet léger »): a blue halo round what is lit, fine dust, faint scanlines. Veins of marble drift slowly in the glass (marbre.png, from
    tools/hud/isdaris-marbre.mjs), the minimap's graduated crown turns, the command grid breathes, a ruler scrolls, a
    light sweeps the resources. A command hovered stays sharp, the others go slightly out of focus. A new selection's
    sheet writes itself in (hud-panel.ts restarts `.details.ecrit`).
@@ -18,7 +20,15 @@
    `:root body.isdaris.isdaris.mobile.mobile:not(.attract)` with !important, over style.css and hud-mobile.css. */
 
 :root body.isdaris.isdaris {
-  --isd-font: 'Montserrat', var(--deco-text), sans-serif;
+  --isd-font: 'Orbitron', var(--deco-text), sans-serif;
+  /* The old science-fiction screen of the sheet and the pause menu (the user, 22/12: the « effet léger » of
+     xcraft-revues/isdaris/fontes-2112/planche-polices-fond-sombre-isdaris.png): the glass darkened to about a third, its
+     blacks barely lifted towards teal, faint light scanlines, a fine dust of light specks and a few soft smudges. The
+     letters stay sharp: the light is under them, the halo in their own text-shadow (--isd-halo). */
+  --isd-sombre: linear-gradient(rgba(2, 7, 9, 0.68), rgba(2, 7, 9, 0.68));
+  --isd-ecran: repeating-linear-gradient(transparent 0 2px, rgba(150, 230, 255, 0.035) 2px 3px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.75 0 0 0 0 0.93 0 0 0 0 1 3 0 0 0 -2.05'/%3E%3C/filter%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.8 0 0 0 0 0.9 0.6 0 0 0 -0.26'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23t)'/%3E%3Crect width='180' height='180' filter='url(%23p)' opacity='0.5'/%3E%3C/svg%3E") 0 0 / 180px 180px repeat;
+  --isd-halo: 0 0 1px rgba(210, 248, 255, 0.55), 0 0 6px rgba(56, 230, 255, 0.5), 0 0 16px rgba(56, 230, 255, 0.22);
   --isd-fume: linear-gradient(rgba(6, 14, 17, 0.86), rgba(2, 6, 8, 0.93));
   --isd-filet: rgba(120, 225, 245, 0.55);
   /* Smoke over the marble's veins, so they show in the glass as on v7, dimmed. */
@@ -44,7 +54,7 @@
 }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tool {
   padding: 6px 10px 5px; background: none; border: 0; border-bottom: 1px solid rgba(190, 236, 245, 0.45); border-radius: 0;
-  font: 300 17px/1 var(--isd-font); letter-spacing: 0.26em; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.35); box-shadow: none;
+  font: 300 15px/1 var(--isd-font); letter-spacing: 0.22em; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.35); box-shadow: none;
 }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .tool[data-t="menu"] { border-bottom: 0; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tool:is(:hover, .vhover) { color: #fff; border-bottom-color: #38e6ff; text-shadow: 0 0 10px rgba(56, 230, 255, 0.7); }
@@ -54,7 +64,7 @@
   background: url('/hud/isdaris/biais-ressources.svg') left 0 top 0 / 26px 100% no-repeat, var(--isd-fume);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 13px 100%);
   border: 0; border-radius: 0; box-shadow: none; backdrop-filter: blur(5px);
-  font: 400 20px/1 var(--isd-font); letter-spacing: 0.03em;
+  font: 400 18px/1 var(--isd-font); letter-spacing: 0.03em;
 }
 /* The light that sweeps the resources, every 6 s. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar::after {
@@ -68,7 +78,7 @@
 /* The small label above each value. */
 :root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res::before {
   position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
-  font: 400 9px/1 var(--isd-font); letter-spacing: 0.2em; color: rgba(232, 248, 255, 0.88); white-space: nowrap;
+  font: 400 8.5px/1 var(--isd-font); letter-spacing: 0.16em; color: rgba(232, 248, 255, 0.88); white-space: nowrap;
 }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res::before { top: 7px; }
 :root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res.clock::before { content: 'TEMPS'; }
@@ -136,7 +146,7 @@
     grid-column: 3; padding: calc(var(--notch) + 2px) calc(var(--isd-cf) + 14px) 10px;
     background: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-cf) 100% no-repeat,
       url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-cf) 100% no-repeat,
-      var(--isd-voile), url('/hud/isdaris/marbre.png') 140px 60px / 960px 480px repeat, var(--isd-fume);
+      var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 140px 60px / 960px 480px repeat, var(--isd-fume);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card {
     grid-column: 5; padding: 12px 14px 18px calc(var(--isd-cf) + 12px); align-content: center;
@@ -197,12 +207,14 @@
 
 /* ---------------------------------------------------------------- the sheet: light written on the glass */
 
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel { font: 400 13px/1.45 var(--isd-font); color: #dffaff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel { font: 400 12px/1.45 var(--isd-font); color: #dffaff; text-shadow: var(--isd-halo); }
+/* Orbitron's figures are wide: the stats a notch smaller, so « Bâtiment Armure 6 Vue 15 » keeps one line beside a status. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .stats { font-size: 10.5px; gap: 2px 9px; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name {
-  margin: 4px 0 6px; font: 300 21px/1 var(--isd-font); letter-spacing: 0.24em; color: #eafcff; text-shadow: 0 0 8px rgba(56, 230, 255, 0.45);
+  margin: 4px 0 6px; font: 300 19px/1 var(--isd-font); letter-spacing: 0.2em; color: #eafcff; text-shadow: 0 0 1px rgba(220, 250, 255, 0.6), 0 0 8px rgba(56, 230, 255, 0.6), 0 0 20px rgba(56, 230, 255, 0.28);
 }
 /* A sheet with a status at its right (production, materialisation): the name gives up some size and spacing and keeps clear of it (its margin shorthand above would drop the base rule's margin-right). */
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .name { font-size: 15px; letter-spacing: 0.1em; margin-right: calc(36% + 16px); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .name { font-size: 14px; letter-spacing: 0.08em; margin-right: calc(36% + 16px); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .prod { width: 36%; }
 /* The selection's mark: the corner bracket the maquette puts before the name. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name::before {
@@ -213,13 +225,13 @@
   height: 5px; max-width: 360px; background: repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.12) 0 22px, transparent 22px 28px);
   border: 0; border-radius: 0; box-shadow: none;
 }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.hp, .bar) > div { background: repeating-linear-gradient(90deg, #38e6ff 0 22px, transparent 22px 28px); box-shadow: none; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.hp, .bar) > div { background: repeating-linear-gradient(90deg, #38e6ff 0 22px, transparent 22px 28px); box-shadow: none; filter: drop-shadow(0 0 3px rgba(56, 230, 255, 0.6)); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .hp.shield > div { background: repeating-linear-gradient(90deg, #d8f8ff 0 22px, transparent 22px 28px); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .hp.mana > div { background: repeating-linear-gradient(90deg, #b58cff 0 22px, transparent 22px 28px); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .bar > div { background: repeating-linear-gradient(90deg, #eafcff 0 22px, transparent 22px 28px); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .portrait {
   background: radial-gradient(ellipse at 50% 88%, rgba(56, 230, 255, 0.2), transparent 62%); border: 0; border-radius: 0; box-shadow: none;
-  filter: drop-shadow(0 0 6px rgba(56, 230, 255, 0.35));
+  filter: drop-shadow(0 0 8px rgba(56, 230, 255, 0.5));
 }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.tile, .queue span) { background: rgba(56, 230, 255, 0.05); border: 1px solid rgba(207, 239, 255, 0.35); border-radius: 0; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .tile:is(:hover, .vhover, .active) { border-color: #38e6ff; }
@@ -241,7 +253,7 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd {
   background: none; border: 1px solid rgba(207, 239, 255, 0.55); border-radius: 50%; box-shadow: none; color: #dffaff;
   aspect-ratio: 1; height: 100%; width: auto; justify-self: center;
-  font: 400 11px/1.05 var(--isd-font); text-shadow: none;
+  font: 400 10px/1.05 var(--isd-font); text-shadow: none;
   transition: filter 0.18s, transform 0.18s, border-color 0.18s, box-shadow 0.18s;
 }
 /* A bigger circle (point 295), its picture a little smaller in it so that no glyph reaches the rim (0.9.262 filled it). */
@@ -282,6 +294,9 @@
   border: 0 !important; box-shadow: inset 0 1px 0 var(--isd-filet), 0 -6px 18px rgba(0, 0, 0, 0.5) !important;
   backdrop-filter: blur(6px);
 }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-panel {
+  background: var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 40px 30px / 600px 300px repeat, var(--isd-fume) !important;
+}
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-card.bubble { border-radius: 14px !important; box-shadow: 0 0 0 1px var(--isd-filet), 0 6px 18px rgba(0, 0, 0, 0.55) !important; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) :is(.hud-bar, .hud-panel, .hud-card, .tools, .prod-panel) { font-family: var(--isd-font) !important; }
 
@@ -293,11 +308,11 @@
   background: url('/hud/isdaris/biais-ressources.svg') left 0 top 0 / 22px 100% no-repeat, var(--isd-fume) !important;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 11px 100%);
   border: 0 !important; border-radius: 0 !important; box-shadow: inset 0 -1px 0 var(--isd-filet) !important; backdrop-filter: blur(5px);
-  font: 400 16px/1 var(--isd-font) !important; letter-spacing: 0.03em; color: #eafcff;
+  font: 400 14.5px/1 var(--isd-font) !important; letter-spacing: 0.03em; color: #eafcff;
 }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res { position: relative; justify-content: center; margin: 0 !important; padding: 13px 8px 3px; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res:nth-child(even) { border-left: 1px solid rgba(190, 236, 245, 0.3); }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res::before { font-size: 7.5px; top: 3px; letter-spacing: 0.14em; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res::before { font-size: 7px; top: 3px; letter-spacing: 0.1em; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res:is(.min, .nrg, .sup) i { width: 17px; height: 17px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res.sup.full { color: #ff8a70; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] {
@@ -306,7 +321,7 @@
   padding: env(safe-area-inset-top) 30px 0 calc(12px + var(--inset-l)) !important; gap: 8px; border-radius: 0 !important; border: 0 !important;
   background: url('/hud/isdaris/biais-menu.svg') right 0 top 0 / 22px 100% no-repeat, var(--isd-fume) !important;
   clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%); box-shadow: inset 0 -1px 0 var(--isd-filet) !important;
-  font: 300 14px/1 var(--isd-font) !important; letter-spacing: 0.2em; color: #eafcff !important;
+  font: 300 13px/1 var(--isd-font) !important; letter-spacing: 0.16em; color: #eafcff !important;
 }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] svg { width: 20px; height: 20px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] span { display: inline !important; }
@@ -320,8 +335,8 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-toasts { top: calc(110px + env(safe-area-inset-top)); }
 
 /* The sheet and the commands, in light. */
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel { color: #dffaff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .name { font-weight: 300 !important; letter-spacing: 0.16em; color: #eafcff; text-transform: uppercase; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel { color: #dffaff; text-shadow: var(--isd-halo); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .name { font-weight: 300 !important; letter-spacing: 0.12em; color: #eafcff; text-transform: uppercase; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .portrait { background: radial-gradient(ellipse at 50% 88%, rgba(56, 230, 255, 0.2), transparent 62%); border: 0; box-shadow: none; filter: drop-shadow(0 0 6px rgba(56, 230, 255, 0.35)); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel :is(.tile, .queue span) { background: rgba(56, 230, 255, 0.05); border: 1px solid rgba(207, 239, 255, 0.35); border-radius: 0; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .bar { background: repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.12) 0 18px, transparent 18px 23px) !important; border: 0; border-radius: 0; }
@@ -428,17 +443,17 @@
     url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-pause-cf) 100% no-repeat,
     linear-gradient(var(--isd-filet), var(--isd-filet)) center top / calc(100% - 2 * var(--isd-pause-cf)) 1px no-repeat,
     linear-gradient(var(--isd-filet), var(--isd-filet)) center bottom / calc(100% - 2 * var(--isd-pause-cf)) 1px no-repeat,
-    var(--isd-voile), url('/hud/isdaris/marbre.png') 0 0 / 960px 480px repeat, var(--isd-fume);
-  box-shadow: none; backdrop-filter: blur(8px); font-family: var(--isd-font); color: #dffaff;
+    var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 0 0 / 960px 480px repeat, var(--isd-fume);
+  box-shadow: none; backdrop-filter: blur(8px); font-family: var(--isd-font); color: #dffaff; text-shadow: var(--isd-halo);
   /* The glass stops at the buttresses' slanted outer sides. */
   -webkit-mask: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-pause-cf) 100% no-repeat, url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-pause-cf) 100% no-repeat, linear-gradient(#000, #000) center / calc(100% - 2 * var(--isd-pause-cf)) 100% no-repeat;
   mask: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-pause-cf) 100% no-repeat, url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-pause-cf) 100% no-repeat, linear-gradient(#000, #000) center / calc(100% - 2 * var(--isd-pause-cf)) 100% no-repeat;
 }
 :root body.isdaris.isdaris:not(.attract) .pause-box h2 {
-  margin: 0 0 10px; font: 300 46px/1 var(--isd-font); letter-spacing: 0.3em; text-indent: 0.3em; color: #f2fbff; text-shadow: 0 0 12px rgba(56, 230, 255, 0.35);
+  margin: 0 0 10px; font: 300 42px/1 var(--isd-font); letter-spacing: 0.26em; text-indent: 0.26em; color: #f2fbff; text-shadow: 0 0 2px rgba(220, 250, 255, 0.6), 0 0 12px rgba(56, 230, 255, 0.6), 0 0 28px rgba(56, 230, 255, 0.3);
 }
 :root body.isdaris.isdaris:not(.attract) .pause-box button {
-  min-width: 300px; padding: 9px 24px; font: 400 15px/1.1 var(--isd-font); letter-spacing: 0.2em; text-transform: uppercase; color: #e6faff;
+  min-width: 300px; padding: 9px 24px; font: 400 14px/1.1 var(--isd-font); letter-spacing: 0.15em; text-transform: uppercase; color: #e6faff;
   background: rgba(4, 14, 17, 0.35); border: 1px solid rgba(160, 230, 245, 0.6); border-radius: 10px; box-shadow: none; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3);
   transition: border-color 0.15s, box-shadow 0.15s, color 0.15s;
 }
@@ -452,11 +467,11 @@
 
 /* The settings: hairline groups, cyan controls. */
 :root body.isdaris.isdaris:not(.attract) .pause-options fieldset { padding: 8px 14px 12px; background: rgba(4, 14, 17, 0.35); border: 1px solid rgba(207, 239, 255, 0.22); border-radius: 6px; }
-:root body.isdaris.isdaris:not(.attract) .pause-options legend { padding: 0 6px; font: 500 11px var(--isd-font); letter-spacing: 0.2em; text-transform: uppercase; color: #bff6ff; }
-:root body.isdaris.isdaris:not(.attract) .pause-options label { font: 400 13px/1.3 var(--isd-font); color: #dffaff; }
+:root body.isdaris.isdaris:not(.attract) .pause-options legend { padding: 0 6px; font: 500 10px var(--isd-font); letter-spacing: 0.16em; text-transform: uppercase; color: #bff6ff; }
+:root body.isdaris.isdaris:not(.attract) .pause-options label { font: 400 12px/1.3 var(--isd-font); color: #dffaff; }
 :root body.isdaris.isdaris:not(.attract) .pause-options output { color: #7ff2ff; }
 :root body.isdaris.isdaris:not(.attract) .pause-options input[type='checkbox'] { accent-color: #38e6ff; }
-:root body.isdaris.isdaris:not(.attract) .pause-options select { font: 13px var(--isd-font); color: #e6faff; background: rgba(4, 14, 17, 0.85); border: 1px solid rgba(160, 230, 245, 0.55); border-radius: 6px; }
+:root body.isdaris.isdaris:not(.attract) .pause-options select { font: 12px var(--isd-font); color: #e6faff; background: rgba(4, 14, 17, 0.85); border: 1px solid rgba(160, 230, 245, 0.55); border-radius: 6px; }
 :root body.isdaris.isdaris:not(.attract) .pause-options option { color: #e6faff; background: #061114; }
 :root body.isdaris.isdaris:not(.attract) .pause-options input[type='range']::-webkit-slider-runnable-track { height: 2px; border: 0; border-radius: 1px; background: rgba(207, 239, 255, 0.3); }
 :root body.isdaris.isdaris:not(.attract) .pause-options input[type='range']::-moz-range-track { height: 2px; border: 0; border-radius: 1px; background: rgba(207, 239, 255, 0.3); }
@@ -470,9 +485,9 @@
 :root body.isdaris.isdaris:not(.attract) .pause-options .switch input:checked + span::after { background: #e6fbff; box-shadow: 0 0 6px rgba(56, 230, 255, 0.8); }
 
 /* The controls' page: light written on the glass, the keys in hairline boxes. */
-:root body.isdaris.isdaris:not(.attract) .pause-box .help { max-width: 640px; font: 400 13px/1.6 var(--isd-font); color: #dffaff; text-shadow: none; }
-:root body.isdaris.isdaris:not(.attract) .pause-box .help h3 { margin: 10px 0 6px; font: 400 14px/1 var(--isd-font); letter-spacing: 0.24em; text-transform: uppercase; color: #bff6ff; text-align: center; }
-:root body.isdaris.isdaris:not(.attract) .pause-box .help kbd { padding: 0 5px; font: 500 11px/1.5 var(--isd-font); color: #e6faff; background: rgba(56, 230, 255, 0.06); border: 1px solid rgba(160, 230, 245, 0.55); border-radius: 4px; box-shadow: none; }
+:root body.isdaris.isdaris:not(.attract) .pause-box .help { max-width: 640px; font: 400 12px/1.6 var(--isd-font); color: #dffaff; text-shadow: none; }
+:root body.isdaris.isdaris:not(.attract) .pause-box .help h3 { margin: 10px 0 6px; font: 400 13px/1 var(--isd-font); letter-spacing: 0.2em; text-transform: uppercase; color: #bff6ff; text-align: center; }
+:root body.isdaris.isdaris:not(.attract) .pause-box .help kbd { padding: 0 5px; font: 500 10px/1.5 var(--isd-font); color: #e6faff; background: rgba(56, 230, 255, 0.06); border: 1px solid rgba(160, 230, 245, 0.55); border-radius: 4px; box-shadow: none; }
 
 /* Computer, Options open: the buttons on the left, the settings in one column on the right, scrolling (maquette). */
 @media (min-height: 561px) and (min-width: 821px) {
@@ -480,7 +495,7 @@
     display: grid; grid-template-columns: auto minmax(340px, 440px); grid-template-rows: auto repeat(9, min-content) 1fr; column-gap: 26px;
     width: auto; max-height: calc(92 * var(--vh)); padding-top: 24px; padding-bottom: 24px;
   }
-  :root body.isdaris.isdaris:not(.mobile, .attract) .pause-box:has(> .pause-options:not([hidden])) h2 { grid-column: 1 / -1; justify-self: center; font-size: 46px; margin: 0 0 10px; }
+  :root body.isdaris.isdaris:not(.mobile, .attract) .pause-box:has(> .pause-options:not([hidden])) h2 { grid-column: 1 / -1; justify-self: center; font-size: 42px; margin: 0 0 10px; }
   :root body.isdaris.isdaris:not(.mobile, .attract) .pause-box:has(> .pause-options:not([hidden])) > button { grid-column: 1; padding-top: 9px; padding-bottom: 9px; }
   :root body.isdaris.isdaris:not(.mobile, .attract) .pause-box > .pause-options:not([hidden]) {
     grid-column: 2; grid-row: 2 / -1; columns: auto; min-height: 0; overflow: auto; padding: 0 4px 0 26px;
@@ -491,7 +506,7 @@
 /* Phone (maquette): one column of buttons as wide as the pane, thinner buttresses. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) { --isd-pause-cf: 22px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .pause-box { width: min(calc(92 * var(--vw)), 380px); padding: 20px calc(var(--isd-pause-cf) + 14px) 22px; }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .pause-box h2 { font-size: 34px; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .pause-box h2 { font-size: 31px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .pause-box button { min-width: 0; width: 100%; padding: 12px 10px; font-size: 14px; letter-spacing: 0.16em; }
 /* Options open on the phone: the buttons two a row (hud layout of style.css), their words tighter. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { padding: 8px 4px; font-size: 11px; letter-spacing: 0.06em; }
