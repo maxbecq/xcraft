@@ -54,7 +54,16 @@ def hh(y):   # hauteur de la coque au-dessus du pont
     if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 3.5) ** 0.5)
     return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
 lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
-corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y), z=zc(y)) for y in lin(Y0, YA, 18)], M)]  # la joue, en retrait sous le capot
+# la gueule de requin (v11-v12, 22/12 : « couper la carlingue à ce niveau ») : la coque de marbre s'arrête au-dessus d'une
+# courbe en croissant sous le nez (gt, angle depuis le pont) ; dessous, en retrait, le bleu
+YG = lin(Y0 + 0.015, -0.5, 10)
+def gt(y):
+    if not YG[0] < y < YG[-1]: return 0.0
+    u = (y - YG[0]) / (YG[-1] - YG[0])
+    return 0.04 + 0.2 * math.sin(math.pi * u) ** 0.8 + 0.13 * (1 - abs(2 * u - 1)) ** 0.7 + 0.025
+def joue(y, k=14):
+    g = gt(y); return [(hw(y) * math.cos(t), y, zc(y) + hh(y) * math.sin(t)) for t in lin(g, math.pi - g, k)]
+corps = [anneaux("plaque_avant", [joue(y) for y in lin(Y0, YA, 18)], M)]  # la joue, en retrait sous le capot
 corps.append(anneaux("plaque_milieu", [demi(y, W * 1.05, H * 1.07) for y in (YA - 0.06, YB)], M))
 corps.append(anneaux("plaque_arriere", [demi(y, hw(y), hh(y)) for y in lin(YB - 0.04, YT, 10)], M, (True, False)))
 # capot avant (le détail du Voyageur repris, l'utilisateur 22/12) : une plaque de marbre posée sur l'avant, plus large que la
@@ -67,7 +76,7 @@ YCAP = lin(Y0 + 0.002, YA - 0.06, 18)   # depuis la pointe : plus de creux entre
 # couture bombée vers le haut (21/12) : elle s'aplatit vers l'arrière et, vers l'avant, plonge jusqu'au socle bleu sans se
 # redresser (v7) ; devant ce point le capot descend jusqu'au socle et finit en pointe
 YS = -0.74
-def ts(y): return math.pi * 0.32 * (1 - (1 - max(0.0, min(1.0, (y - YS) / (YCAP[-1] - YS)))) ** 3)
+def ts(y): return max(gt(y), math.pi * 0.32 * (1 - (1 - max(0.0, min(1.0, (y - YS) / (YCAP[-1] - YS)))) ** 3))
 corps.append(anneaux("capot", [[P(y, t) for t in lin(ts(y), math.pi - ts(y), 14)] for y in YCAP], M, (False, False)))
 # la marche sous la lèvre (arête nette : maillage à part) et le méplat du nez
 for side in (0, 1):
@@ -96,7 +105,7 @@ def vsec(y, k=12):
     w, d = vw(y), max(0.005, vd(y))
     # sous le pont, qui plonge avec le nez (zc) : le bleu ne perce pas la coque devant
     return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, zc(y) + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
-corps.append(anneaux("ventre", [vsec(y) for y in lin(YV, 0.77, 18)], BL))
+corps.append(anneaux("ventre", [vsec(y) for y in lin(YV, 0.77, 16)], BL))
 # ailerons : lames de marbre effilées, pointe vers l'avant, collées au flanc (en haut sur la bande, en bas à l'arrière)
 def lame(nom, y0, y1, L, tilt, ax, az, sweep, s, t0=0.06):
     """Aile profilée (21/12 : « plus aérodynamiques ») : bord d'attaque arrondi, profil épais devant et fin au bord de fuite,
@@ -122,21 +131,23 @@ for s in (-1, 1):
     for args in ((-0.3, 0.32, 0.2, 48, 0.22, ZC + 0.24, 0.22), (0.12, 0.8, 0.2, 6, 0.35, ZC - 0.03, 0.3)):
         o, li, cn = lame("aileron", *args, s); corps.append(o); lames.append((li, cn, s))
 # canon sous le nez, à gauche, niché sous la lèvre du capot dans un renfoncement du ventre : culasse de marbre, collier bleu, bagues cyan
-CX, CZ = -0.1, ZC - 0.07
+CX, CZ = -0.1, ZC - 0.13   # abaissé : il sort du bleu (v12, 22/12 : « abaisser le canon, qui doit sortir de la partie bleue »)
 CY0 = -0.8   # culasse logée dans l'avant du ventre ; fixe (v11 : le ventre avance, le canon reste, la longueur aussi)
 corps += [box("canon_niche", CX, CY0, CZ - 0.05, 0.12, 0.03, 0.1, CREUX, 0.008),
-          cyl_y("canon_culasse", CX, CZ, 0.042, CY0 - 0.1, CY0, M, 14), cyl_y("canon", CX, CZ, 0.026, CY0 - 0.3, CY0 - 0.1, M, 10),
+          cyl_y("canon_culasse", CX, CZ, 0.042, CY0 - 0.1, CY0, M, 14), cyl_y("canon", CX, CZ, 0.026, CY0 - 0.4, CY0 - 0.1, M, 10),   # allongé (v12)
           cyl_y("canon_collier", CX, CZ, 0.042, CY0 - 0.24, CY0 - 0.2, BL, 12)]
-fx += [cyl_y("fx_canon", CX, CZ, 0.022, CY0 - 0.315, CY0 - 0.3, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, CY0 - 0.08, CY0 - 0.065, CY, 14)]
-# la gueule de requin (v11, 22/12 : « une découpe dans la carlingue, pour donner un aspect plus requin ») : une fente sombre
-# sur le capot, du dessous du nez vers l'arrière, qui remonte sur le flanc puis redescend vers le socle bleu
-YG = lin(Y0 + 0.015, -0.5, 10)
-def ag(y): return 0.04 + 0.2 * math.sin(math.pi * (y - YG[0]) / (YG[-1] - YG[0])) ** 0.8
+fx += [cyl_y("fx_canon", CX, CZ, 0.022, CY0 - 0.415, CY0 - 0.4, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, CY0 - 0.08, CY0 - 0.065, CY, 14)]
+# dans la découpe : le bord du marbre (son épaisseur), puis le fond bleu en retrait jusqu'au socle
+KG = 0.94
 for side in (0, 1):
     tt = (lambda t: t) if side == 0 else (lambda t: math.pi - t)
-    vs = [P(y, tt(a), KC + 0.005) for y in YG for a in (ag(y), ag(y) + 0.13 * (1 - abs(2 * (y - YG[0]) / (YG[-1] - YG[0]) - 1)) ** 0.7 + 0.025)]
-    fs = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(YG) - 1)]
-    corps.append(mesh("gueule", vs, [f if side else f[::-1] for f in fs], CREUX, 0))
+    rg = [[Q(y, tt(gt(y))), Q(y, tt(gt(y)), KG), Q(y, tt(gt(y) / 2), KG), Q(y, tt(0.0), KG)] for y in YG]
+    fs = [[4 * i + j, 4 * i + j + 1, 4 * i + j + 5, 4 * i + j + 4] for i in range(len(YG) - 1) for j in range(3)]
+    o = mesh("gueule", [q for r in rg for q in r], [f if side else f[::-1] for f in fs], BL, 0)
+    o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
+    if M.name not in o.data.materials: o.data.materials.append(M)
+    for i, pg in enumerate(o.data.polygons): pg.material_index = 1 if i % 3 == 0 else 0
+    corps.append(o)
 b = group("base", corps); box_uv(b, 0.55)
 # traits cyan : le dos de la plaque avant, les joints des plaques, son bord bas, les fentes du ventre, le liseré des ailerons
 def ligne(nom, pts, w=0.014, h=0.006):
