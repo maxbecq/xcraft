@@ -62,7 +62,8 @@ KC = 1.09
 def P(y, t, k=KC): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))
 def Q(y, t, k=1.0): return (k * hw(y) * math.cos(t), y, ZC + k * hh(y) * math.sin(t))   # sur la joue
 YCAP = lin(Y0 + 0.06, YA - 0.06, 18)
-def ts(y): return math.pi * (0.12 + 0.3 * max(0.0, min(1.0, (y - YCAP[0]) / (YCAP[-1] - YCAP[0]))) ** 1.6)
+# couture bombée vers le haut (21/12) : elle part du socle bleu sous le nez, monte vite puis s'aplatit vers l'arrière
+def ts(y): return math.pi * (0.02 + 0.3 * (1 - (1 - max(0.0, min(1.0, (y - YCAP[0]) / (YCAP[-1] - YCAP[0])))) ** 4))
 corps.append(anneaux("capot", [[P(y, t) for t in lin(ts(y), math.pi - ts(y), 14)] for y in YCAP], M, (False, False)))
 # la marche sous la lèvre (arête nette : maillage à part) et le méplat du nez
 for side in (0, 1):
