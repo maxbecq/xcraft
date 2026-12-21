@@ -1014,8 +1014,8 @@ export class EntityRenderer {
    * its facing by however far its head (the `head` bone's tip, the snout) would reach past that edge.
    */
   /**
-   * Sits a character down: its sit clip once (the Sphinx: rump lowered over folding hind legs, fore paws stepping back),
-   * then its rest clip; a statue at once into its rest pose, held still.
+   * Sits a character down: its sit clip once (the Sphinx lies down as at Gizeh, fore legs stretched out before it, hind
+   * legs folded along its flanks: tools/meshy/lion_couche.py), then its rest clip; a statue at once into its rest pose, held still.
    */
   private sitDown(v: View, stone: boolean): void {
     const sit = v.clips!.get(CLIP.sit);
@@ -5448,7 +5448,7 @@ export class EntityRenderer {
         if (bent) this.holdBit(v);
         return;
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
-      // Sat down as on its board after 3 s still (the Sphinx: it sits down, then breathes), at once in stone, held still.
+      // Sat down as on its board after 3 s still (the Sphinx: it lies down as at Gizeh, then breathes), at once in stone, held still.
       else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
       else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
         // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers

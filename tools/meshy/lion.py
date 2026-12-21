@@ -10,6 +10,7 @@ Clips:
   attack: the sand breath: drawn up, then the head thrust forward and down.
   die:    the legs give, it rolls on its side.
   rest:   sitting as on the board (sphinx-F-2.png): on its haunches, fore legs straight, head high, tail curled round.
+          Then replaced by lying as at Gizeh, sit and rest both (tools/meshy/lion_couche.py, then splice-clips.mjs; 21/12).
 The model faces -Y (glTF +Z), feet on the ground, height 1.05 (tools/meshy/normalize.py, then teamred.py).
 Usage: Blender -b --factory-startup -P tools/meshy/lion.py -- in.glb out.glb [preview-prefix]
 """
