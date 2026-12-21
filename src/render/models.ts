@@ -3027,7 +3027,8 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     if (name === 'meshy') o.material = meshySkins.get(type)?.[teamMaterials.indexOf(team as MeshStandardMaterial)] ?? o.material;
     o.material = partSkins.get(`${type}:${name}`)?.[teamMaterials.indexOf(team as MeshStandardMaterial)] ?? o.material;
     const ti = teamMaterials.indexOf(team as MeshStandardMaterial);
-    if (name === 'team') o.material = o.geometry.getAttribute('color') ? ((noRim(type) ? teamPaintedBare : teamPainted)[ti] ?? team) : team;
+    // Point 409 (Adrien 20/12): the Robot moissonneur's blue bands wear the player's colour.
+    if (name === 'team' || name === 'moissonneur_bleu') o.material = o.geometry.getAttribute('color') ? ((noRim(type) ? teamPaintedBare : teamPainted)[ti] ?? team) : team;
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
