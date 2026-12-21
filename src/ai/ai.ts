@@ -825,7 +825,9 @@ export class AI {
     }
     const strikers = mine.filter((e) => this.strike.has(e.id));
     this.strike = new Set(strikers.map((e) => e.id));
-    const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && e.type !== 'casernevol' && !CARRIERS.includes(e.type) && !hunts.has(e.id) && !this.strike.has(e.id));
+    // A machine a worker of ours is repairing (a Transporteur, Adrien 21/12, Q62) waits for it, out of the army.
+    const mended = new Set(mine.flatMap((e) => (e.order?.kind === 'repair' ? [e.order.target] : [])));
+    const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && e.type !== 'casernevol' && !CARRIERS.includes(e.type) && !hunts.has(e.id) && !this.strike.has(e.id) && !mended.has(e.id));
     const buildings = mine.filter((e) => e.def.kind === 'building');
     // A building turned into another (Récepteur armé…) still counts as what it was.
     const count = (type: string) => buildings.filter((b) => b.type === type || (DEFS[type] as BuildingDef | undefined)?.morphs?.includes(b.type)).length + (type === 'orbe' ? mine.filter((e) => e.type === 'orbemob').length : 0) + (type === 'caserne' || type === 'casernevolante' ? mine.filter((e) => e.type === 'casernevol').length : 0) + builders.reduce((n, s) => n + [s.order, ...s.next].filter((o) => o?.kind === 'build' && o.type === type).length, 0);
@@ -1031,6 +1033,25 @@ export class AI {
         const s = this.builder(serfs.filter((s) => s.order?.kind === 'gather'), [b.tx, b.ty], (b.def as BuildingDef).size);
         if (!s) continue;
         ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: b.x, y: b.y, target: b.id });
+        ctx.minerals -= cost;
+        ctx.energy -= energy;
+      }
+    }
+    // The Moissonneur mends a Transporteur too (Adrien 21/12, Q62): one below 60 % near home and out of the fight for
+    // 5 s gets the nearest Moissonneur at work, with minerals to spare.
+    const only = REPAIR[f.worker]?.only;
+    if (only && this.settled(ctx.home)) {
+      const home = ctx.home;
+      for (const t of ctx.mine.filter((u) => u.type !== f.worker && only.includes(u.type) && !u.inside && u.hp < (u.maxHp * 6) / 10 && this.world.tick - u.lastHit > ticks(5) && dist(u.x, u.y, home.x, home.y) < 20 * FP)) {
+        if (serfs.some((s) => s.order?.kind === 'repair' && s.order.target === t.id)) continue;
+        const part = (n: number) => Math.ceil((n * REPAIR[f.worker].percent * (t.maxHp - t.hp)) / (100 * t.maxHp));
+        const [cost, energy] = [part((t.def as UnitDef).cost.minerals), part((t.def as UnitDef).cost.energy)];
+        if (ctx.minerals - ctx.low - cost < 200 || ctx.energy < energy) continue;
+        const s = serfs.filter((s) => s.order?.kind === 'gather').sort((a, b) => dist(a.x, a.y, t.x, t.y) - dist(b.x, b.y, t.x, t.y) || a.id - b.id)[0];
+        if (!s) continue;
+        ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: t.x, y: t.y, target: t.id }, { player: this.player, kind: 'stop', ids: [t.id] });
+        // Out of the army from this turn on, as from the next ones (`mended`): no move to the rally behind the stop.
+        if (ctx.army.includes(t)) ctx.army.splice(ctx.army.indexOf(t), 1);
         ctx.minerals -= cost;
         ctx.energy -= energy;
       }
@@ -2200,7 +2221,9 @@ export class AI {
       // Équilibreur 05/12: the gods that fight first (Thor, who stays home, last), each for its mission: at the front
       // (melee) armour then strength, at range strength then the pace of its blows.
       const arte = buildings.find((b) => b.type === 'artefacterie' && b.buildLeft === 0 && b.abilityCd === 0);
-      const role = (e: Entity) => ((e.def as UnitDef).attack && isMelee((e.def as UnitDef).attack!) ? ['artresistance', 'artforce'] : ['artforce', 'artagilite']).filter((t) => !e.arts.includes(t) && !e.queue.includes(t));
+      // The gods detect only with the Perception since Adrien 21/12 (Q59): against a side that hides, one god sees first.
+      const seer = ctx.enemyCloaks && !gods.some((e) => e.arts.includes('artperception'));
+      const role = (e: Entity) => [...(seer ? ['artperception'] : []), ...((e.def as UnitDef).attack && isMelee((e.def as UnitDef).attack!) ? ['artresistance', 'artforce'] : ['artforce', 'artagilite'])].filter((t) => !e.arts.includes(t) && !e.queue.includes(t));
       const g = arte && gods.filter((e) => this.world.artefacts(e) < BALANCE.rules.upgrades.artefacts.max && role(e).length).sort((a, b) => Number(a.type === 'thor') - Number(b.type === 'thor') || a.id - b.id)[0];
       if (arte && g) {
         const t = role(g)[0];
