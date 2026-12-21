@@ -347,8 +347,7 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 // Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
-// The air Élémentaire as a spirit of wind ribbons, point 419 piste E (tools/blender/dieux/elemair_rubans.py).
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair', elemair: 'rubans' };
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
@@ -480,7 +479,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
  * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
-const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.42, 0, 0.4], fantome: [0.4, 0.15, 0.5] };
+const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.35, 0.15, 0.8], elembase: [0.42, 0, 0.4], fantome: [0.4, 0.15, 0.5] };
 /**
  * Matter that moves within (the user, 03/12): the fire Élémentaire's flames licking up its body and flickering, the
  * water one's current flowing down through it with light rippling on it, so it no longer reads as the air one. In the
@@ -513,6 +512,21 @@ const ETHER_FLOW: Record<string, string> = {
           gl_FragColor.a *= mix(1.0, smoothstep(0.25, 0.85, fray + 0.25 * gust), smoothstep(0.2, 0.85, rim));
           gl_FragColor.a *= 0.8 + 0.2 * gust;
           gl_FragColor.rgb += vec3(0.85, 0.95, 1.0) * smoothstep(0.7, 1.0, gust) * 0.3;
+        }
+        // Point 419, a whirlwind (Adrien's mail 20/12: « le distinguer davantage que l'élémentaire d'eau »; the user 21/12
+        // chose « le B »): its blue gone to a translucent white, its legs into a funnel of streaks wound round it,
+        // spinning, thinning out to nothing at the bottom. Sand and leaves carried round it: render/effects.ts.
+        {
+          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+          gl_FragColor.rgb = mix(vec3(eLum), gl_FragColor.rgb, 0.1) * vec3(0.97, 0.99, 1.02) + 0.1;
+        }
+        {
+          vec3 q = vEPos;
+          float t = veinTime;
+          float low = smoothstep(0.15, -0.35, q.y);
+          float band = 0.5 + 0.5 * sin(atan(q.z, q.x) * 4.0 + q.y * 22.0 - t * 12.0);
+          gl_FragColor.a *= mix(1.0, smoothstep(0.45, 0.9, band) * smoothstep(-1.0, -0.4, q.y) * 1.3, low);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.92, 0.94, 0.96), low * 0.6);
         }`,
   // Milky ether turning slowly (the user, 03/12: no longer a plain white): cool depth in its folds so its masses read,
   // pale wisps drifting up through it, thinner where the mist thins.
@@ -535,55 +549,6 @@ const ETHER_FLOW: Record<string, string> = {
           gl_FragColor.a = min(1.0, gl_FragColor.a + ripple * 0.2);
         }`,
 };
-/**
- * Point 419 (Adrien's mail, 20/12: « graphiquement le distinguer davantage que l'élémentaire d'eau »): looks to choose
- * from for the air Élémentaire, on `?alt=` (a, b, c); none chosen yet, the current look by default.
- * - a, storm cloud: its blue gone, white on top and slate grey underneath, billowing.
- * - b, whirlwind: the white cloud, its lower body turning into a spinning funnel, sand and leaves carried round it
- *   (render/effects.ts).
- * - c, mint gust: a pale green, white speed streaks blowing through it.
- * - rubans: piste E, a new model of white and mint wind ribbons (ALT_MODEL), sand and leaves carried round it as b.
- */
-export const AIR_LOOK = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('alt') ?? '';
-{
-  // A storm cloud: white on top, slate grey underneath, billowing slowly (no blue: the water one is pale blue).
-  const cloud = `{
-          vec3 q = vEPos;
-          float t = veinTime;
-          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-          float billow = 0.5 + 0.5 * sin(q.x * 9.0 + t * 0.7) * sin(q.y * 8.0 - t * 0.5) * sin(q.z * 9.0 + t * 0.6);
-          float up = smoothstep(-0.6, 0.7, q.y + 0.25 * billow);
-          gl_FragColor.rgb = mix(vec3(0.36, 0.39, 0.44), vec3(0.97, 0.98, 1.0), up) * (0.75 + 0.35 * eLum);
-        }`;
-  const white = `{
-          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-          gl_FragColor.rgb = mix(vec3(eLum), gl_FragColor.rgb, 0.1) * vec3(0.97, 0.99, 1.02) + 0.1;
-        }`;
-  // Its legs gone into a spinning funnel: streaks wound round it, thinning out to nothing at the bottom.
-  const funnel = `{
-          vec3 q = vEPos;
-          float t = veinTime;
-          float low = smoothstep(0.15, -0.35, q.y);
-          float band = 0.5 + 0.5 * sin(atan(q.z, q.x) * 4.0 + q.y * 22.0 - t * 12.0);
-          gl_FragColor.a *= mix(1.0, smoothstep(0.45, 0.9, band) * smoothstep(-1.0, -0.4, q.y) * 1.3, low);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.92, 0.94, 0.96), low * 0.6);
-        }`;
-  // Mint gusts: a pale green body, white speed streaks blowing back through it.
-  const jade = `{
-          vec3 q = vEPos;
-          float t = veinTime;
-          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-          float streak = pow(0.5 + 0.5 * sin(q.y * 30.0 + q.z * 6.0 + t * 10.0), 10.0);
-          gl_FragColor.rgb = vec3(0.5, 0.92, 0.55) * (0.5 + 0.6 * eLum) + vec3(0.9, 1.0, 0.9) * streak * 0.5;
-        }`;
-  if (AIR_LOOK === 'a') ETHER.elemair = [0.6, 0.1, 0.4];
-  // its mask and ribbons less see-through, so its face reads (the user 21/12: « on distingue mal la forme de son visage »)
-  if (AIR_LOOK === 'rubans') ETHER.elemair = [0.75, 0.12, 0.5]; // its glow down too: its white hair burnt in the bloom
-  if (AIR_LOOK === 'b') ETHER.elemair = [0.35, 0.15, 0.8];
-  if (AIR_LOOK === 'a') ETHER_FLOW.elemair += cloud;
-  if (AIR_LOOK === 'b') ETHER_FLOW.elemair += white + funnel;
-  if (AIR_LOOK === 'c') ETHER_FLOW.elemair += jade;
-}
 function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number, number], flow = ''): void {
   m.transparent = true;
   m.emissiveMap = m.map;
@@ -615,45 +580,8 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
 }
 /** Élémentaires whose team band is one plain colour, its light and shade gone (the user, 04/12: "Couleur unie, pas
  * d'effet d'ombrage et de lumière pour le bandeau"; painted flat by tools/meshy/bandring.py FLAT). */
-const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau']);
-// Point 419: its pale blue body read as its team band (teamMask) and kept its blue whatever the look; the band alone.
-if (AIR_LOOK) FLAT_BAND.add('elemair');
-/**
- * The wind ribbons' flutter (piste E, the user 21/12: « il faut vraiment que ses cheveux ondulent et soient en mouvement
- * quand il se déplace. Il faut aussi que les autres fibres de son corps soient en mouvement »): waves running down every
- * ribbon, stronger to its loose end. How free a point is, its texture u (tools/blender/dieux/elemair_rubans.py): 0 at a
- * ribbon's root, on the mask, the sash and the leaves, 1 at its end. Before skinning, so the rig carries it.
- */
-function ribbonFlutter(m: MeshStandardMaterial): void {
-  const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${key}flutter`;
-  const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (shader, r) => {
-    prev.call(m, shader, r);
-    shader.uniforms.veinTime = veinTime;
-    shader.vertexShader = `uniform float veinTime;\nvarying float vFree;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vFree = uv.x;
-      {
-        float free = smoothstep(0.08, 1.0, uv.x);
-        float run = veinTime * 5.0 - uv.x * 11.0 + position.x * 5.0 + position.z * 4.0;
-        transformed += vec3(sin(run), 0.55 * sin(run * 1.3 + 1.7), cos(run * 0.9 + 0.6)) * pow(free, 1.4) * 0.075;
-      }`);
-    // Its ribbons (the user 21/12: « plus translucides, bleues, avec des bouts qui se perdent dans la transparence (donc
-    // pas de fin brusque) »): tinted a pale sky blue, more see-through, fading out to nothing toward their loose ends.
-    // Its mask too (u 0; the user 21/12: « Il faut que le visage soit cohérent avec le reste »): the same blue, a little
-    // brighter and less see-through than the ribbons, so its facets and beak still read. Not the team sash (teamMask)
-    // nor the warm dry leaves. Its eyes, the only near-black texels, solid: through the see-through mask they washed out.
-    shader.fragmentShader = `varying float vFree;\n${shader.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
-      {
-        float blue = step(diffuseColor.r * 0.9, diffuseColor.b) * (1.0 - teamMask);
-        float face = 1.0 - step(0.01, vFree);
-        float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.45, 1.0) * (0.55 + mix(0.55, 0.4, face) * lum), blue);
-        gl_FragColor.a *= mix(1.0, mix(0.7 * (1.0 - smoothstep(0.55, 0.98, vFree)), 0.82, face), blue);
-      }
-      if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.06) gl_FragColor = vec4(0.01, 0.05, 0.06, 1.0);`);
-  };
-}
+// elemair (point 419): its pale blue body read as its team band (teamMask) and kept its blue under its white; the band alone.
+const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau', 'elemair']);
 function flatBand(m: MeshStandardMaterial): void {
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}flatband`;
@@ -2160,7 +2088,6 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
-            if (type === 'elemair' && AIR_LOOK === 'rubans' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(ribbonFlutter);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
