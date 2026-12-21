@@ -195,6 +195,117 @@ for o in bpy.context.scene.objects:
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for o in bpy.context.scene.objects:
     o.data.transform(__import__("mathutils").Matrix.Scale(GROW, 4))
+# painted (the user 22/12: « plaquer une belle texture peinte pour améliorer le réalisme »): each material's colour baked
+# into its own image, as on board B2: the disc turned in fine rings, two bright sheens across it, the steel mottled and
+# scratched, its edges worn bright, its creases dark with grime, the grip's braid
+def paint(o, base, kind):
+    import random
+    rnd = random.Random(kind)
+    bpy.context.view_layer.objects.active = o
+    for p in bpy.context.scene.objects:
+        p.select_set(p == o)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.01)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    m = o.data.materials[0]
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links
+    bsdf = N["Principled BSDF"]
+    img = bpy.data.images.new(kind, 1024, 1024)
+    tex = N.new("ShaderNodeTexImage")
+    tex.image = img
+    N.active = tex
+    co = N.new("ShaderNodeTexCoord")
+
+    def node(t, **kw):
+        n = N.new(t)
+        for k, v in kw.items():
+            setattr(n, k, v) if hasattr(n, k) else None
+            if k in n.inputs:
+                n.inputs[k].default_value = v
+        return n
+
+    def math_(op, a, b):
+        n = N.new("ShaderNodeMath")
+        n.operation = op
+        for i, v in enumerate((a, b)):
+            L.new(v, n.inputs[i]) if not isinstance(v, (int, float)) else setattr(n.inputs[i], "default_value", v)
+        return n.outputs[0]
+
+    def mix(a, b, f):
+        n = N.new("ShaderNodeMix")
+        n.data_type = "RGBA"
+        for v, sock in ((f, n.inputs[0]), (a, n.inputs[6]), (b, n.inputs[7])):
+            L.new(v, sock) if not isinstance(v, (int, float, tuple)) else setattr(sock, "default_value", v if not isinstance(v, tuple) else (*v, 1))
+        return n.outputs[2]
+
+    def scaled(c, k):
+        return tuple(min(1.0, x * k) for x in c)
+
+    noise = node("ShaderNodeTexNoise", Scale=90.0, Detail=8.0, Roughness=0.6)
+    L.new(co.outputs["Object"], noise.inputs["Vector"])
+    mottle = math_("MULTIPLY", math_("SUBTRACT", noise.outputs["Fac"], 0.5), 1.2)
+    col = mix(base, scaled(base, 1.6), math_("ADD", mottle, 0.5))
+    # scratches: thin stretched noise lines, a little brighter
+    scr = node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="DIAGONAL", Scale=70.0, Distortion=3.0, **{"Detail Scale": 2.0})
+    L.new(co.outputs["Object"], scr.inputs["Vector"])
+    line = math_("GREATER_THAN", scr.outputs["Fac"], 0.985)
+    col = mix(col, scaled(base, 2.0), math_("MULTIPLY", line, 0.35))
+    if kind == "turned":
+        # the disc's faces: rings round the hub axis (Blender x), and two sheens across, as the board's lit turned steel
+        sep = N.new("ShaderNodeSeparateXYZ")
+        L.new(co.outputs["Object"], sep.inputs[0])
+        comb = N.new("ShaderNodeCombineXYZ")
+        L.new(math_("SUBTRACT", sep.outputs["Y"], HUB * GROW), comb.inputs["X"])
+        L.new(sep.outputs["Z"], comb.inputs["Y"])
+        rings = node("ShaderNodeTexWave", wave_type="RINGS", rings_direction="SPHERICAL", Scale=55.0, Distortion=0.4)
+        L.new(comb.outputs[0], rings.inputs["Vector"])
+        col = mix(col, scaled(base, 0.55), math_("MULTIPLY", math_("POWER", rings.outputs["Fac"], 3.0), 0.8))
+        ang = math_("ARCTAN2", sep.outputs["Z"], math_("SUBTRACT", sep.outputs["Y"], HUB * GROW))
+        cosn = N.new("ShaderNodeMath")
+        cosn.operation = "COSINE"
+        L.new(math_("MULTIPLY", math_("SUBTRACT", ang, 0.6), 1.0), cosn.inputs[0])
+        band = math_("POWER", math_("ABSOLUTE", cosn.outputs[0], 0), 8.0)
+        col = mix(col, scaled(base, 2.4), math_("MULTIPLY", band, 0.8))
+    if kind == "grip":
+        braid = node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="DIAGONAL", Scale=60.0)
+        L.new(co.outputs["Object"], braid.inputs["Vector"])
+        col = mix(col, scaled(base, 2.5), math_("MULTIPLY", braid.outputs["Fac"], 0.6))
+    # worn edges: where the bevelled normal leaves the face's, polished bright
+    bev = node("ShaderNodeBevel", Radius=0.0025 * GROW)
+    geo = N.new("ShaderNodeNewGeometry")
+    dot = N.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    L.new(bev.outputs[0], dot.inputs[0])
+    L.new(geo.outputs["Normal"], dot.inputs[1])
+    edge = math_("MINIMUM", math_("MULTIPLY", math_("SUBTRACT", 1.0, dot.outputs["Value"]), 60.0), 1.0)
+    col = mix(col, scaled(base, 4.0 if kind != "grip" else 1.6), math_("MULTIPLY", edge, math_("ADD", math_("MULTIPLY", noise.outputs["Fac"], 0.8), 0.2)))
+    # grime in the creases
+    ao = node("ShaderNodeAmbientOcclusion", Distance=0.012 * GROW)
+    col = mix((0.02, 0.012, 0.006), col, math_("POWER", ao.outputs["AO"], 1.2))  # warm grime, as the board's
+    em = N.new("ShaderNodeEmission")
+    L.new(col, em.inputs["Color"])
+    outn = N["Material Output"]
+    keep = outn.inputs["Surface"].links[0].from_socket
+    L.new(em.outputs[0], outn.inputs["Surface"])
+    bpy.ops.object.bake(type="EMIT", margin=6)
+    L.new(keep, outn.inputs["Surface"])
+    L.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    for n in list(N):
+        if n not in (bsdf, outn, tex):
+            N.remove(n)
+    img.pack()
+
+
+sc = bpy.context.scene
+sc.render.engine = "CYCLES"
+sc.cycles.samples = 16
+sc.cycles.device = "CPU"
+for o in list(sc.objects):
+    m = o.data.materials[0]
+    if m.name in ("steel", "turned", "gunmetal", "silver", "brass", "grip"):
+        paint(o, tuple(m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3]), m.name)
 # out of the props' rim light (models.ts arm): the disc's flat faces, seen edge-on by the high camera, went white whole
 for o in bpy.context.scene.objects:
     o["noRim"] = True
