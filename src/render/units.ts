@@ -126,7 +126,8 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // the Drake géant's in step with its drawn size (LOOK_SCALE).
 // Z base units (the user, 11/12: « cercle de sélection à revérifier, notamment drone d'attaque »): round the body drawn
 // (UNIT_SCALE over its model), legs and hull included, not the sim radius × 1.5 they spilled out of (the Espion's, too wide).
-const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.6, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
+// The Drone built in Blender (c04521e4) reaches 0.74 out: its ring 0.75.
+const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.75, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
