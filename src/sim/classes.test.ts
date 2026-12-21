@@ -32,6 +32,6 @@ describe('damage classes (fiches 2010)', () => {
     quad.kit = 'roquettes';
     const a = w.weapon(quad)!;
     // Lance-roquettes N1 (équilibreur 01/12).
-    expect(a.vs).toEqual([14, 14, 35, 28, 42]);
+    expect(a.vs).toEqual([14, 14, 35, 28, 42, 42]);
   });
 });

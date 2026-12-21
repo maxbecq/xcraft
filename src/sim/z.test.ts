@@ -138,7 +138,7 @@ describe('Z', () => {
     p.minerals = 1000;
     const turret = w.spawn('tourelle', 0, 30 * FP, 30 * FP);
     const assim = w.spawn('assimilateur', 0, 34 * FP, 30 * FP);
-    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 12, 8, 5], range: 4.4, cooldown: 1 }); // machine gun N2, range +10 % (équilibreur 05/12)
+    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 12, 8, 5, 5], range: 4.4, cooldown: 1 }); // machine gun N2, range +10 % (équilibreur 05/12)
     expect(w.weapon(assim)).toBeUndefined();
     w.step([{ player: 0, kind: 'arm', ids: [assim.id], weapon: 'laser' }]);
     expect(assim.kit).toBe(''); // not researched
@@ -404,10 +404,10 @@ describe('Z', () => {
     const w = createMatch(['z', 'humains']);
     const quad = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
     const hexa = w.spawn('hexapode', 0, 22 * FP, 20 * FP);
-    expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4], range: 4, cooldown: 1 }); // machine gun N1
+    expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4, 4], range: 4, cooldown: 1 }); // machine gun N1
     expect(w.weapon(hexa)!.damage).toBe(15); // N2
     hexa.kit = 'roquettes';
-    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46], range: 5, cooldown: 2 }); // N2, its own table (équilibreur 06/12)
+    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46, 46], range: 5, cooldown: 2 }); // N2, its own table (équilibreur 06/12)
     quad.kit = 'laser';
     expect(w.weapon(quad)!.damage).toBe(20); // N1
   });

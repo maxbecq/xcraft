@@ -21,8 +21,9 @@ const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsoni
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
 
-/** The five target classes: light and armoured biological, mechanical, massive mechanical, structure (no heroic one since the équilibreur's 01/12). */
-export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S'] as const;
+/** The target classes: light and armoured biological (I, IL), mechanical, massive mechanical, structure (no heroic one
+ * since the équilibreur's 01/12), and the gods' Divinité (D, Adrien 20/12; till each side's values come, worth what S is). */
+export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S', 'D'] as const;
 export type DamageClass = (typeof CLASSES)[number];
 
 export interface Attack {

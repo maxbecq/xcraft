@@ -18,21 +18,21 @@ describe('the balancer 01/12, Z', () => {
   it('each socle level adds 10 % of the level-1 value, truncated, at least 1', () => {
     expect([66, 15, 38, 45, 4].map((v) => socleLevel(v, 2) - v)).toEqual([6, 1, 3, 4, 1]);
     expect(socleLevel(15, 4)).toBe(18);
-    expect(weaponAt('roquettes', 1)!.vs).toEqual([14, 14, 35, 28, 42]);
-    expect(weaponAt('roquettes', 2)!.vs).toEqual([15, 15, 38, 30, 46]);
-    expect(weaponAt('roquettes', 4)!.vs).toEqual([17, 17, 44, 34, 54]);
+    expect(weaponAt('roquettes', 1)!.vs).toEqual([14, 14, 35, 28, 42, 42]);
+    expect(weaponAt('roquettes', 2)!.vs).toEqual([15, 15, 38, 30, 46, 46]);
+    expect(weaponAt('roquettes', 4)!.vs).toEqual([17, 17, 44, 34, 54, 54]);
     // Level 5 adds the same step again (équilibreur 06/12); past it, level 5.
-    expect(weaponAt('roquettes', 5)!.vs).toEqual([18, 18, 47, 36, 58]);
+    expect(weaponAt('roquettes', 5)!.vs).toEqual([18, 18, 47, 36, 58, 58]);
     expect(weaponAt('roquettes', 9)!.vs).toEqual(weaponAt('roquettes', 5)!.vs);
-    expect(weaponAt('laserlourd', 5)!.vs).toEqual([73, 73, 98, 98, 98]);
+    expect(weaponAt('laserlourd', 5)!.vs).toEqual([73, 73, 98, 98, 98, 98]);
     expect(weaponAt('laserlourd', 6)!.vs).toEqual(weaponAt('laserlourd', 5)!.vs);
     // The new level-1 values.
     expect(weaponAt('dechiqueteur', 1)!.vs![4]).toBe(12);
-    expect(weaponAt('flammes', 1)!.vs).toEqual([18, 18, 24, 24, 24]);
-    expect(weaponAt('jetsonique', 1)!.vs).toEqual([45, 45, 60, 60, 60]);
-    expect(weaponAt('laserlourd', 1)!.vs).toEqual([53, 53, 70, 70, 70]);
-    expect(weaponAt('arc', 1)!.vs).toEqual([12, 12, 16, 16, 16]);
-    expect(weaponAt('canonx04', 1)!.vs).toEqual([19, 38, 38, 75, 150]);
+    expect(weaponAt('flammes', 1)!.vs).toEqual([18, 18, 24, 24, 24, 24]);
+    expect(weaponAt('jetsonique', 1)!.vs).toEqual([45, 45, 60, 60, 60, 60]);
+    expect(weaponAt('laserlourd', 1)!.vs).toEqual([53, 53, 70, 70, 70, 70]);
+    expect(weaponAt('arc', 1)!.vs).toEqual([12, 12, 16, 16, 16, 16]);
+    expect(weaponAt('canonx04', 1)!.vs).toEqual([19, 38, 38, 75, 150, 150]);
   });
 
   it('no Déchiqueteur offered on a flying socle (answer 2: D)', () => {

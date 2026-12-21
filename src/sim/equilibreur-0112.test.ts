@@ -5,11 +5,11 @@ import { noRegen } from './noregen';
 import { createMatch } from './setup';
 
 describe('équilibreur 01/12, general changes', () => {
-  it('no heroic class: five classes, five values to every attack', () => {
-    expect([...CLASSES]).toEqual(['BL', 'BA', 'M', 'MM', 'S']);
+  it('no heroic class; the Divinité since Adrien 20/12: six classes, six values to every attack', () => {
+    expect([...CLASSES]).toEqual(['BL', 'BA', 'M', 'MM', 'S', 'D']);
     for (const d of Object.values(DEFS)) {
       const a = (d as UnitDef).attack;
-      if (a?.vs) expect(a.vs).toHaveLength(5);
+      if (a?.vs) expect(a.vs).toHaveLength(6);
     }
   });
 
@@ -50,7 +50,7 @@ describe('équilibreur 01/12, general changes', () => {
   it('the harvesters of every side hit I 5, IL 4, M 4, MM 3, S 1', () => {
     for (const k of ['serf', 'moissonneur', 'drone', 'esprit']) {
       const a = (DEFS[k] as UnitDef).attack!;
-      expect(a.vs).toEqual([5, 4, 4, 3, 1]);
+      expect(a.vs).toEqual([5, 4, 4, 3, 1, 1]);
       expect(a.damage).toBe(5);
     }
   });

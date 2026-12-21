@@ -1,6 +1,6 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, isMelee, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity, World } from '../sim/world';
@@ -186,8 +186,7 @@ function stats(h: Hud, e: Entity): string {
   // A lasting effect on its pace (Gaz euphorisants, Lumière ardente…): its share more or less, shown (équilibreur 05/12).
   const paced = (pct: number) => (e.pace > 0 && pct !== 100 ? ` <em title="Effet temporaire">${pct > 100 ? '+' : ''}${pct - 100} %</em>` : '');
   // What it is, for the attacks' tables (équilibreur 24/11).
-  // A god is of class S, the buildings' (it takes their damage): named a god, its class in the tooltip.
-  parts.push(isGod(e.def) ? `<span title="Type : dégâts reçus comme un bâtiment">Dieu</span>` : `<span title="Type">${CLASS_NAMES[clsOf(e)]}</span>`);
+  parts.push(`<span title="Type">${CLASS_NAMES[clsOf(e)]}</span>`);
   const w = h.world.weapon(e);
   const a = w?.escort ? undefined : w; // an unarmed unit's reach is not shown (équilibreur 05/12)
   if (a) {
@@ -196,7 +195,7 @@ function stats(h: Hud, e: Entity): string {
     const extra = e.owner >= 0 ? auras(h, e) : 0;
     const up = (v: number) => (e.owner >= 0 ? h.world.researched(e, a, v) : 0) + extra;
     const light = h.world.classValue(e, a, 0);
-    // The Trébuchet's 88 is for buildings only (équilibreur 01/12): a god, of class S too, takes the plain value.
+    // The Trébuchet's 88 is for buildings only (équilibreur 01/12): a unit of class S (the Yggdrasill) takes the plain value.
     const trebuchet = e.type === 'ankylosaure' && a.vs && h.world.classValue(e, a, CLASSES.indexOf('S')) !== a.vs[CLASSES.indexOf('S')];
     const row = (c: (typeof CLASSES)[number], i: number) => {
       const v = h.world.classValue(e, a, i);
@@ -247,7 +246,7 @@ function stats(h: Hud, e: Entity): string {
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
 }
 
-const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment' };
+const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', D: 'Divinité' };
 
 /** Attack bonuses that are not research: Présence des Échevins, Odin's war aura, the Robot moissonneur's upgrade. */
 function auras(h: Hud, e: Entity): number {

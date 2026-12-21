@@ -105,12 +105,12 @@ describe('équilibreur 05/12, general rules', () => {
 describe('équilibreur 05/12, Humains', () => {
   it('the new numbers', () => {
     const u = (k: string) => DEFS[k] as UnitDef;
-    expect(u('auxiliaire').attack!.vs).toEqual([13, 10, 10, 7, 3]);
+    expect(u('auxiliaire').attack!.vs).toEqual([13, 10, 10, 7, 3, 3]);
     expect(u('phalangiste').attack!.cooldown).toBe(1.5);
-    expect(u('soigneur').attack!.vs).toEqual([10, 10, 8, 8, 8]);
+    expect(u('soigneur').attack!.vs).toEqual([10, 10, 8, 8, 8, 8]);
     expect(DEFS.casernevolante).toMatchObject({ cost: { minerals: 150, energy: 0 } });
     expect(u('alchimiste').cost).toEqual({ minerals: 250, energy: 200 });
-    expect(u('cadavre').attack!.vs).toEqual([12, 8, 4, 2, 2]);
+    expect(u('cadavre').attack!.vs).toEqual([12, 8, 4, 2, 2, 2]);
     expect(DEFS.grandconseil).toMatchObject({ cost: { minerals: 500, energy: 300 } });
     expect(ABILITIES.gazeuphorisants.drain).toBe(20);
     expect(u('cuve').attack).toMatchObject({ range: 7, cooldown: 2.9 });

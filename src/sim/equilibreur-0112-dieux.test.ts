@@ -26,9 +26,9 @@ describe('équilibreur 01/12, Dieux', () => {
   it("a god's values by class are its level 1; they grow with its damage, rounded down", () => {
     const w = createMatch(['dieux', 'humains']);
     const thor = w.spawn('thor', 0, 30 * FP, 30 * FP);
-    expect(w.weapon(thor)!.vs).toEqual([32, 24, 24, 16, 8]);
+    expect(w.weapon(thor)!.vs).toEqual([32, 24, 24, 16, 8, 8]);
     thor.lvl = 3; // damage 32 → 51
-    expect(w.weapon(thor)!.vs).toEqual([51, 38, 38, 25, 12]);
+    expect(w.weapon(thor)!.vs).toEqual([51, 38, 38, 25, 12, 12]);
   });
 
   it('Rayon de mort: 120 on the nearest to Hadès, then on the nearest to each victim, 4 at most at level 1', () => {
@@ -69,7 +69,7 @@ describe('équilibreur 01/12, Dieux', () => {
     const w = createMatch(['dieux', 'humains']);
     const old = w.spawn('minotaure', 0, 30 * FP, 30 * FP);
     expect(clsOf(old)).toBe('BL');
-    expect(w.weapon(old)!.vs).toEqual([40, 30, 30, 20, 10]);
+    expect(w.weapon(old)!.vs).toEqual([40, 30, 30, 20, 10, 10]);
     expect(DEFS.coupuissant.name).toBe('Minotaure Roi');
     expect((DEFS.coupuissant as UpgradeDef).cost).toEqual({ minerals: 275, energy: 225 });
     expect((DEFS.coupuissant as UpgradeDef).buildTime).toBe(50);
@@ -80,7 +80,7 @@ describe('équilibreur 01/12, Dieux', () => {
     for (const m of [old, born]) {
       expect(clsOf(m)).toBe('BA');
       expect(m.maxHp).toBe((DEFS.minotaure as UnitDef).hp);
-      expect(w.weapon(m)!.vs).toEqual([40, 40, 30, 30, 30]);
+      expect(w.weapon(m)!.vs).toEqual([40, 40, 30, 30, 30, 30]);
     }
     const dummy = w.spawn('grenier', 1, 30 * FP, 32 * FP);
     const blows = new Set<number>();
@@ -114,7 +114,7 @@ describe('équilibreur 01/12, Dieux', () => {
     const eau = w.spawn('elemeau', 0, 30 * FP, 30 * FP);
     const a = w.weapon(eau)!;
     expect(a.range).toBe(8);
-    expect(a.vs).toEqual([12, 12, 9, 9, 9]);
+    expect(a.vs).toEqual([12, 12, 9, 9, 9, 9]);
     const ground = hardy(w, 'legionnaire', 1, 34, 30);
     expect(hits(a, ground)).toBe(true);
     expect(hits(a, w.spawn('bourdon', 1, 36 * FP, 36 * FP))).toBe(false);

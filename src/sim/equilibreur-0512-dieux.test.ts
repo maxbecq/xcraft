@@ -138,16 +138,16 @@ describe('équilibreur 05/12, Dieux', () => {
     expect([unit('minotaure').speed, unit('minotaure').sight]).toEqual([2, 9]);
     expect([ABILITIES.statue.cooldown, BALANCE.rules.upgrades.statue.armor]).toEqual([25, 4]);
     const d = unit('drake');
-    expect([d.name, d.hp, d.armor, d.sight, d.cost, d.attack!.vs, d.attack!.splash]).toEqual(['Jeune Drake', 425, 3, 7, { minerals: 425, energy: 150 }, [32, 32, 24, 24, 24], 1]);
+    expect([d.name, d.hp, d.armor, d.sight, d.cost, d.attack!.vs, d.attack!.splash]).toEqual(['Jeune Drake', 425, 3, 7, { minerals: 425, energy: 150 }, [32, 32, 24, 24, 24, 24], 1]);
     const g = unit('drakegeant');
-    expect([g.hp, g.armor, g.sight, g.attack!.range, g.attack!.vs, g.attack!.splash]).toEqual([675, 4, 9, 3.5, [44, 44, 33, 33, 33], 1.5]);
-    expect(unit('elembase').attack!.vs).toEqual([8, 6, 6, 4, 2]);
+    expect([g.hp, g.armor, g.sight, g.attack!.range, g.attack!.vs, g.attack!.splash]).toEqual([675, 4, 9, 3.5, [44, 44, 33, 33, 33, 33], 1.5]);
+    expect(unit('elembase').attack!.vs).toEqual([8, 6, 6, 4, 2, 2]);
     const fire = unit('elementaire').attack!;
-    expect([fire.vs, fire.range, fire.cooldown]).toEqual([[9, 9, 23, 18, 27], 4.5, 1.6]);
+    expect([fire.vs, fire.range, fire.cooldown]).toEqual([[9, 9, 23, 18, 27, 27], 4.5, 1.6]);
     expect(unit('immortel').cost).toEqual({ minerals: 620, energy: 210 });
     expect([unit('titan').speed, unit('titan').armor, unit('titan').attack!.range]).toEqual([2, 4, 7]);
     expect(unit('walkyrie').cost).toEqual({ minerals: 325, energy: 225 });
-    expect([unit('jormungandr').attack!.vs, unit('jormungandr').lifetime, ABILITIES.jormungand.duration]).toEqual([[200, 150, 150, 100, 50], 20, 20]);
+    expect([unit('jormungandr').attack!.vs, unit('jormungandr').lifetime, ABILITIES.jormungand.duration]).toEqual([[200, 150, 150, 100, 50, 50], 20, 20]);
     expect((DEFS.coupuissant as UpgradeDef).cost).toEqual({ minerals: 275, energy: 225 });
   });
 
