@@ -47,11 +47,13 @@ Y0, YA, YB, YT = -1.1, 0.12, 0.38, 0.8      # nez, fin de la plaque avant, fin d
 fn = lambda y: max(0.0, min(1.0, (y - Y0) / (YA - Y0)))   # 0 à la pointe du nez, 1 à la fin de la plaque avant
 DN = 0.07   # le nez plonge (21/12 : « la courbe finale du nez devrait plonger davantage »)
 def zc(y): return ZC - DN * (1 - fn(y)) ** 3 if y < YA else ZC
-def hw(y):   # demi-largeur de la coque ; avant en pointe (21/12)
-    if y < YA: return max(0.004, W * (1 - (1 - fn(y)) ** 2.2))
+# le bout du nez arrondi comme la 2D (22/12) : près de la pointe, l'exposant passe de 1 à 0,6 (tangente verticale, bout rond)
+def arr(y): return 0.6 + 0.4 * min(1.0, fn(y) / 0.35) ** 2
+def hw(y):   # demi-largeur de la coque ; avant en pointe (21/12), bout arrondi (22/12)
+    if y < YA: return max(0.004, W * (1 - (1 - fn(y)) ** 2.2) ** arr(y))
     return max(0.01, W * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.5) / (YT - 0.5)) ** 2)))
 def hh(y):   # hauteur de la coque au-dessus du pont
-    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 1.8) ** 0.9)
+    if y < YA: return max(0.004, H * (1 - (1 - fn(y)) ** 1.8) ** (0.9 * arr(y)))
     return max(0.01, H * math.sqrt(max(0.0, 1 - (max(0.0, y - 0.4) / (YT - 0.4)) ** 2)))
 lin = lambda a, b, n: [a + (b - a) * i / n for i in range(n + 1)]
 corps = [anneaux("plaque_avant", [demi(y, hw(y), hh(y), z=zc(y)) for y in lin(Y0 + 0.07, YA, 16)], M)]  # la joue, en retrait sous le capot
@@ -142,10 +144,15 @@ lumiere = [bande("trait_dos", YD_, lambda y: math.pi * (0.5 + 0.15 * (1 - (y - Y
 for y, kw, kh in ((YA - 0.06, 1.05, 1.07), (YB - 0.04, 1.0, 1.0)):
     w0, h0 = (W * kw, H * kh) if kw > 1 else (hw(y), hh(y))
     lumiere.append(anneaux("trait_joint", [demi(y - 0.012, w0 * 1.012, h0 * 1.02 + 0.004), demi(y + 0.012, w0 * 1.012, h0 * 1.02 + 0.004)], CY, (False, False)))
+# fentes du ventre : bandes posées sur le flanc bleu, qui en suivent la courbe (22/12 : « doivent suivre la forme de la carlingue »)
+def flanc(y, a, k=1.012):
+    w, d = vw(y), max(0.005, vd(y))
+    return (k * w * math.cos(a) ** 0.5, y, ZC + 0.002 - k * d * math.sin(a) ** 0.35)
 for s in (-1, 1):
     for y0 in (-0.6, -0.15, 0.3):
-        x0 = s * (vw(y0 + 0.12) * 0.985)
-        lumiere.append(box("fente_ventre", x0, y0 + 0.12, ZC - 0.075, 0.012, 0.24, 0.022, CY, 0))
+        ys = lin(y0, y0 + 0.24, 6)
+        vs = [(s * x, y, z) for y in ys for x, _, z in (flanc(y, 0.045), flanc(y, 0.11))]
+        lumiere.append(mesh("fente_ventre", vs, [[2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1][::s] for i in range(len(ys) - 1)], CY, 0))
 for (p0, p1), (c, n_), s in lames:
     lumiere.append(anneaux("trait_aileron", [[(x - 0.012, y, z), (x + 0.012, y, z), (x + 0.012, y, z + 0.005), (x - 0.012, y, z + 0.005)] for x, y, z in (p0, p1)], CY, smooth=False))
 # la couture cyan, logée dans le creux sous la lèvre, des deux côtés
@@ -154,13 +161,20 @@ for side in (0, 1):
     lumiere.append(bande("trait_couture", [y for y in YCAP if y > YS] , tt, 0.025, lambda y, t: Q(y, t, 1.008)))
 l = group("lueur_traits", lumiere); bbox_uv(l)
 # la lueur sous le ventre, puis le halo au sol
-# la lueur sous le ventre suit le dessous de la partie bleue sans en dépasser (21/12) : une bande sous son fond
-YF = lin(YV + 0.1, 0.72, 12)
-vf = [(sx * 0.78 * vw(y), y, ZC - vd(y) - 0.004) for y in YF for sx in (-1, 1)]
-fv = mesh("fx_ventre", vf, [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(YF) - 1)], RE, 0)
-fx.append(fv)
+# plus de plaque cyan nette sous le ventre (22/12 : « une lueur diffuse sous le ventre ») : seul le halo, qui s'estompe du
+# milieu vers le bord (en jeu : fableHalo ; ici le même dégradé pour les rendus)
+nt = HAL.node_tree; bs = nt.nodes["Principled BSDF"]
+tc, mp, gr, pw = (nt.nodes.new(t) for t in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexGradient", "ShaderNodeMath"))
+mp.inputs["Location"].default_value = (-1, -1, 0); mp.inputs["Scale"].default_value = (2, 2, 1); gr.gradient_type = "SPHERICAL"
+pw.operation = "POWER"; pw.inputs[1].default_value = 2.0
+nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], gr.inputs["Vector"])
+nt.links.new(gr.outputs["Fac"], pw.inputs[0]); nt.links.new(pw.outputs[0], bs.inputs["Alpha"])
+bs.inputs["Emission Strength"].default_value = 3.0   # la lueur se voit comme sur la 2D
 for o in fx: bbox_uv(o)
-h = disque("fx_halo", 0.3, 0.01, HAL, 24); h.scale = (1, 2.6, 1); bpy.context.view_layer.objects.active = h; h.select_set(True); bpy.ops.object.transform_apply(scale=True)
+# plus large que la coque et les ailerons : la lueur déborde autour du ventre comme sur la 2D (22/12) ; pas plus longue
+# que le vaisseau, et au sol (point le plus bas : le modèle est posé dessus), pour ne changer ni son échelle ni sa hauteur
+h = disque("fx_halo", 0.3, 0.01, HAL, 24)
+h.scale = (3.2, 3.4, 1); bpy.context.view_layer.objects.active = h; h.select_set(True); bpy.ops.object.transform_apply(scale=True)
 
 RES = int(os.environ.get("RES", 1600)); R = lambda n: os.path.join(here, "rendus", f"transporteur-{n}.png")
 T = (0, -0.05, 0.32)

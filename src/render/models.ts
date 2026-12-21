@@ -5,7 +5,7 @@ import { gaiaDress } from './gaia';
 import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
-  Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
+  Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3, Quaternion,
 } from 'three';
@@ -1542,7 +1542,11 @@ function fableLights(scene: Object3D): void {
       ripple(m, 1.5, 0.02);
     } else if (/_halo(_arme|_porte)?$/.test(m.name)) {
       // Red under the Pylône sanglant (its halo is red in Blender), cyan elsewhere.
-      o.material = halos.get(m) ?? halos.set(m, fableHalo(m.emissive.r > m.emissive.b ? new Color(1.0, 0.12, 0.08) : undefined)).get(m)!;
+      // The Transporteur's, stronger and wider-spread: the diffuse glow under its belly as on its board (412, 22/12), seen
+      // round the hull that hides its middle; laid over the ground rather than added (added, cyan on sand turned white).
+      o.material = halos.get(m) ?? halos.set(m, m.name === 'transporteur_halo' ? fableHalo(new Color(0.1, 0.85, 1.0), 2.0, 1.0, 1.1, NormalBlending) : fableHalo(m.emissive.r > m.emissive.b ? new Color(1.0, 0.12, 0.08) : undefined)).get(m)!;
+      // and lifted off the ground (in world units), so the relief does not swallow it; still under the belly
+      if (m.name === 'transporteur_halo') o.position.y += 0.07 / (o.parent?.getWorldScale(new Vector3()).y ?? 1);
       o.userData.noPick = true;
       o.userData.noShadow = true;
     } else if ((m.name === 'voile' || m.name === 'verre') && !m.userData.ripple) {
@@ -1722,7 +1726,7 @@ function groundGlow(): ShaderMaterial {
 }
 
 /** A thin cyan glow under a floating part (the Obélisque's shaft, the Trône's crown): small, faint, fading from the middle. */
-function fableHalo(color = new Color(0.1, 0.65, 1.0)): ShaderMaterial {
+function fableHalo(color = new Color(0.1, 0.65, 1.0), spread = 2.6, fall = 2.0, strength = 0.3, blending: Blending = AdditiveBlending): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { color: { value: color }, veinTime },
     vertexShader: VEIN_UV_VERTEX,
@@ -1730,12 +1734,12 @@ function fableHalo(color = new Color(0.1, 0.65, 1.0)): ShaderMaterial {
       varying vec2 vUv;
       varying float vVein;
       void main() {
-        float a = pow(max(0.0, 1.0 - length(vUv - 0.5) * 2.6), 2.0) * 0.3 * vVein;
+        float a = pow(max(0.0, 1.0 - length(vUv - 0.5) * ${spread.toFixed(2)}), ${fall.toFixed(2)}) * ${strength.toFixed(2)} * vVein;
         gl_FragColor = vec4(color, a);
       }`,
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    blending,
     side: DoubleSide,
   });
 }
