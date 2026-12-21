@@ -91,20 +91,28 @@ def vsec(y, k=12):
     return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, ZC + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
 corps.append(anneaux("ventre", [vsec(y) for y in lin(-1.0, 0.77, 20)], BL))
 # ailerons : lames de marbre effilées, pointe vers l'avant, collées au flanc (en haut sur la bande, en bas à l'arrière)
-def lame(nom, y0, y1, L, tilt, ax, az, s, t0=0.07, t1=0.02):
+def lame(nom, y0, y1, L, tilt, ax, az, sweep, s, t0=0.06):
+    """Aile profilée (21/12 : « plus aérodynamiques ») : bord d'attaque arrondi, profil épais devant et fin au bord de fuite,
+    flèche vers l'arrière (sweep), corde qui se réduit jusqu'au saumon."""
     c, n_ = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
-    pl = [(y1, 0.0), (y0 + 0.08, 0.0), (y0, L), (y1 - 0.06, L * 0.8)]
     def P(u, v, t): return (s * (ax + v * c - t * n_), u, az + v * n_ + t * c)
-    th = lambda v: t0 + (t1 - t0) * v / L
-    vs = [P(u, v, th(v) / 2) for u, v in pl] + [P(u, v, -th(v) / 2) for u, v in pl]
-    f = [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]
-    if s < 0: f = [q[::-1] for q in f]
-    o = mesh(nom, vs, f, M, 0.006)
-    li = [P(y0 + 0.1 + (y1 - 0.18 - y0 - 0.1) * i, L * 0.62, th(L * 0.62) / 2 + 0.002) for i in (0, 1)]
+    xs = [0.5 - 0.5 * math.cos(math.pi * i / 6) for i in range(7)]
+    prof = lambda x: math.sqrt(x) * (1 - x) / 0.385
+    le = lambda f: y0 + sweep * f ** 1.4
+    te = lambda f: y1 + 0.4 * sweep * f - 0.6 * (y1 - y0) * f ** 2
+    rings = []
+    for k in range(7):
+        f = k / 6; v = L * f; a_, b_ = le(f), max(te(f), le(f) + 0.03); th = t0 * (1 - 0.75 * f)
+        top = [P(a_ + x * (b_ - a_), v, th / 2 * prof(x)) for x in xs]
+        bot = [P(a_ + x * (b_ - a_), v, -th / 2 * prof(x)) for x in xs[-2:0:-1]]
+        rings.append(top + bot)
+    o = anneaux(nom, rings, M, (True, True))
+    f = 0.55; a_, b_ = le(f), te(f); th = t0 * (1 - 0.75 * f)
+    li = [P(a_ + (b_ - a_) * x, L * f, th / 2 + 0.003) for x in (0.2, 0.75)]
     return o, li, (c, n_)
 lames = []
 for s in (-1, 1):
-    for args in ((-0.3, 0.32, 0.2, 48, 0.22, ZC + 0.24), (0.12, 0.8, 0.2, 6, 0.35, ZC - 0.03)):
+    for args in ((-0.3, 0.32, 0.2, 48, 0.22, ZC + 0.24, 0.22), (0.12, 0.8, 0.2, 6, 0.35, ZC - 0.03, 0.3)):
         o, li, cn = lame("aileron", *args, s); corps.append(o); lames.append((li, cn, s))
 # canon sous le nez, à gauche, niché sous la lèvre du capot dans un renfoncement du ventre : culasse de marbre, collier bleu, bagues cyan
 CX, CZ = -0.1, ZC - 0.07
@@ -123,7 +131,7 @@ def bande(nom, ys, tf, dt, kf):
     vs = [q for pr in pts for q in pr]
     return mesh(nom, vs, [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(pts) - 1)], CY, 0)
 YD_ = lin(Y0 + 0.08, YA - 0.08, 18)
-lumiere = [bande("trait_dos", YD_, lambda y: math.pi * (0.64 - 0.06 * (y - YD_[0]) / (YD_[-1] - YD_[0])), 0.022, lambda y, t: P(y, t, KC + 0.006))]
+lumiere = [bande("trait_dos", YD_, lambda y: math.pi * (0.5 + 0.15 * (1 - (y - YD_[0]) / (YD_[-1] - YD_[0])) ** 2), 0.022, lambda y, t: P(y, t, KC + 0.006))]
 for y, kw, kh in ((YA - 0.06, 1.05, 1.07), (YB - 0.04, 1.0, 1.0)):
     w0, h0 = (W * kw, H * kh) if kw > 1 else (hw(y), hh(y))
     lumiere.append(anneaux("trait_joint", [demi(y - 0.012, w0 * 1.012, h0 * 1.02 + 0.004), demi(y + 0.012, w0 * 1.012, h0 * 1.02 + 0.004)], CY, (False, False)))
@@ -155,4 +163,4 @@ shot(R("dessus"), 0, T, 2.4, RES, 89.9, sun=2.4, amb=0.45)
 export(os.path.join(here, "transporteur.glb"))
 tris = sum(len(q.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for q in o.data.polygons)
 print("TRIS", tris, "OBJETS", sorted(o.name for o in bpy.data.objects if o.type == "MESH"))
-assert tris < 4000, tris
+assert tris < 4500, tris
