@@ -397,7 +397,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
         // By a bridge's ends, short as its flanks: below, its wing's legs are the rock (their lips hung in its window).
-        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? (archNear(map, x, y, 4) ? BRIDGE_FLANK_DEPTH : Math.max(ta, tb) + CHASM_FADE) : undefined;
+        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? (archNear(map, x, y, 4) ? RIM_SHORT : Math.max(ta, tb) + CHASM_FADE) : undefined;
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
       }
     }
@@ -768,7 +768,9 @@ const ARCH_SLAB = 0.9;
 const BRIDGE_SLAB = 2.6;
 const BRIDGE_ROOT = 14;
 /** How far a bridge's flanks go under its top: the rock below is its wing. */
-export const BRIDGE_FLANK_DEPTH = 1.6;
+export const BRIDGE_FLANK_DEPTH = 1;
+/** How far the rims' walls go down by a natural bridge: below, its wing's legs are the rock. */
+const RIM_SHORT = 1.6;
 
 /** Whether a natural bridge's tile lies within r tiles of (x, y). */
 function archNear(map: GameMap, x: number, y: number, r: number): boolean {
@@ -780,7 +782,7 @@ function archNear(map: GameMap, x: number, y: number, r: number): boolean {
 const CHASM_FADE = 3 * LEVEL_HEIGHT;
 const WING_DEPTH = 22;
 /** How deep under the ground a wing is gone into the void's dark (its feet fade out as on the user's pick, piste C). */
-const WING_FADE = 15;
+const WING_FADE = 12;
 
 /**
  * How thick the rock is under each grid vertex, on a map floating over space: an island's full depth (ragged, so its
