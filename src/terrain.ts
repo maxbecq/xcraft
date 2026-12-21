@@ -208,7 +208,13 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   rimCache.clear();
   footCache.clear();
   // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
-  under = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
+  // Once per map and planet (the editor draws a map in pieces, each read the whole of it).
+  if (bridges?.map !== map || bridges.b !== B) {
+    const u = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
+    bridges = { map, b: B, under: u, roots: u && !B.space ? bridgeRoots(map) : null };
+    setQuakeFade(bridges.roots ? map : null);
+  }
+  under = bridges.under;
   const ground = new Builder();
   // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
   // (The violet gardens' walls project their picture by their normal, layeredWalls: uv by position only, so their
@@ -252,7 +258,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     });
   const bridgeWalls = deck ? new Builder(!!B.cliff) : null; // its flanks, lit further down than the chasm's walls
   if (bridgeWalls) bridgeWalls.shakes = true;
-  const rockV = deck ? bridgeRoots(map) : null;
+  const rockV = deck ? bridges.roots : null;
   // How much of the bridge's rock covers a point (1 on the span, fading over the rims), read between grid corners.
   const rockAt = (px: number, pz: number) => {
     if (!rockV) return 0;
@@ -432,6 +438,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     flanks.receiveShadow = flanks.castShadow = true;
     // Its shadow shaken as it is (stableShadowDepth leaves a mesh's own depth material be).
     flanks.customDepthMaterial = new MeshDepthMaterial();
+    flanks.customDepthMaterial.userData.own = true; // its own: freed with the mesh (the editor's pieces)
     shaken(flanks.customDepthMaterial);
     g.add(flanks);
   }
@@ -606,6 +613,8 @@ export const groundQuakes = { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, -9
 /** GLSL for both stages of the ground: quakeLift(world xz) = (lift in world units, brightness change). */
 const QUAKE_GLSL = `uniform float lavaTime;
 uniform vec4 groundQuakes[4];
+uniform sampler2D quakeFade;
+uniform vec2 quakeFadeSize;
 float qHash(float n) { return fract(sin(n) * 43758.5453); }
 vec2 quakeLift(vec2 p) {
   vec2 r = vec2(0.0);
@@ -629,8 +638,69 @@ vec2 quakeLift(vec2 p) {
     float k = abs(fract(s + j * 0.3) - 0.5) * d * 0.7;
     r.y -= (1.0 - smoothstep(0.02, 0.06 + d * 0.02, k)) * 0.6 * last + exp(-d * d * 2.0) * 0.35 * last;
   }
+  // Eased to nothing at a natural bridge's abutments (quakeFade): its top, its flanks and the ground round it alike,
+  // the rim's walls staying put (Codex 22/12: the joints opened, one or the other, as the blow passed).
+  if (r.x != 0.0) r.x *= smoothstep(0.9, 1.0, texture2D(quakeFade, (p + 0.5) / quakeFadeSize).r);
   return r;
 }`;
+
+/** Per grid corner, how much a quake lifts the ground (0 at a bridge's abutments, 1 elsewhere): see quakeFadeAt. */
+export const quakeFade = { value: fadeTexture(new Uint8Array([255]), 1, 1) };
+export const quakeFadeSize = { value: new Vector2(1, 1) };
+function fadeTexture(data: Uint8Array, w: number, h: number): DataTexture {
+  const t = new DataTexture(data, w, h, RedFormat);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.unpackAlignment = 1; // rows of any width
+  t.needsUpdate = true;
+  return t;
+}
+/** What the shaders read from quakeFade at world x, z (QUAKE_GLSL): the share of a quake's lift there. */
+export function quakeFadeAt(x: number, z: number): number {
+  const t = quakeFade.value;
+  const [w, h] = [t.image.width, t.image.height];
+  const d = t.image.data as Uint8Array;
+  const [fx, fz] = [Math.min(w - 1, Math.max(0, x)), Math.min(h - 1, Math.max(0, z))];
+  const [ix, iz] = [Math.min(w - 2, Math.floor(fx)), Math.min(h - 2, Math.floor(fz))];
+  if (w < 2 || h < 2) return 1;
+  const [u, v] = [fx - ix, fz - iz];
+  const at = (a: number, b: number) => d[b * w + a] / 255;
+  const k = (at(ix, iz) * (1 - u) + at(ix + 1, iz) * u) * (1 - v) + (at(ix, iz + 1) * (1 - u) + at(ix + 1, iz + 1) * u) * v;
+  const e = Math.min(1, Math.max(0, (k - 0.9) / 0.1));
+  return e * e * (3 - 2 * e);
+}
+/** A natural bridge's abutments for quakeFade: the corners where its span, the plain ground and the chasm meet. */
+function setQuakeFade(map: GameMap | null): void {
+  quakeFade.value.dispose();
+  if (!map?.arch) {
+    quakeFade.value = fadeTexture(new Uint8Array([255]), 1, 1);
+    quakeFadeSize.value.set(1, 1);
+    return;
+  }
+  const { width: W, height: H } = map;
+  const data = new Uint8Array((W + 1) * (H + 1)).fill(255);
+  for (let vz = 0; vz <= H; vz++)
+    for (let vx = 0; vx <= W; vx++) {
+      let [arch, land, void_] = [false, false, false];
+      for (let y = vz - 1; y <= vz; y++)
+        for (let x = vx - 1; x <= vx; x++) {
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const i = y * W + x;
+          if (map.arch[i]) arch = true;
+          else if (map.chasm?.[i]) void_ = true;
+          else land = true;
+        }
+      if (arch && land && void_) data[vz * (W + 1) + vx] = 0;
+    }
+  quakeFade.value = fadeTexture(data, W + 1, H + 1);
+  quakeFadeSize.value.set(W + 1, H + 1);
+}
+/** The uniforms QUAKE_GLSL reads. */
+function quakeUniforms(shader: { uniforms: Record<string, { value: unknown }> }): void {
+  shader.uniforms.lavaTime = lavaTime;
+  shader.uniforms.groundQuakes = groundQuakes;
+  shader.uniforms.quakeFade = quakeFade;
+  shader.uniforms.quakeFadeSize = quakeFadeSize;
+}
 
 /** A hammer blow on the ground at world x, z: takes the oldest of the four slots. */
 export function quakeGround(x: number, z: number): void {
@@ -668,6 +738,8 @@ function moltenLava(m: MeshBasicMaterial): MeshBasicMaterial {
 }
 
 let leanMap: GameMap;
+/** A map's natural bridges, worked out once for all its pieces (buildTerrain). */
+let bridges: { map: GameMap; b: Biome; under: Float32Array | null; roots: Float32Array | null } | null = null;
 
 /** Space (Astéroïdes): rock thickness under each grid vertex, set by buildTerrain; null elsewhere. */
 let under: Float32Array | null = null;
@@ -843,14 +915,6 @@ function downhill(vx: number, vz: number, fallback: Vector2): Vector2 {
   return d.lengthSq() > 1e-6 ? d.normalize() : fallback;
 }
 
-/** Whether a grid corner touches plain ground (neither chasm nor arch): where a bridge's flank meets the rim's wall. */
-function abutment(c: Vector2): boolean {
-  if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) return false;
-  const w = leanMap.width;
-  for (let y = c.y - 1; y <= c.y; y++) for (let x = c.x - 1; x <= c.x; x++) if (tileAt(leanMap, x, y) && !leanMap.chasm?.[y * w + x] && !leanMap.arch?.[y * w + x]) return true;
-  return false;
-}
-
 /** Whether a diagonal cliff (a cut tile) touches this grid corner. */
 function byCut(c: Vector2): boolean {
   if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) return true; // a diagonal wall's own middle points
@@ -1007,8 +1071,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (!w.shakes) frow.push(Math.max(0, f));
       }
       // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened);
-      // not its end on an abutment, whose points it shares with the rim's wall, which stays put (Codex 22/12, 144 points).
-      if (w.shakes) frow.push(ends && abutment(corner) ? 0 : Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
+      // none at the abutments, where it meets the rim's wall, which stays put (quakeFade, Codex 22/12: 144 points).
+      if (w.shakes) frow.push(Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
       crow.push(c);
     }
     grid.push(row);
@@ -1136,8 +1200,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
     if (sand) shader.uniforms.dunePic = { value: dunePicture(sand) };
     shader.uniforms.mapSize = { value: new Vector2(map?.width ?? 1, map?.height ?? 1) };
     if (lite) shader.uniforms.noiseMap = { value: noiseTexture() };
-    shader.uniforms.lavaTime = lavaTime;
-    shader.uniforms.groundQuakes = groundQuakes;
+    quakeUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\n${QUAKE_GLSL}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
@@ -1263,8 +1326,7 @@ function shaken(m: Material): void {
   m.customProgramCacheKey = () => `shaken${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
-    shader.uniforms.lavaTime = lavaTime;
-    shader.uniforms.groundQuakes = groundQuakes;
+    quakeUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\n${QUAKE_GLSL}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (fuse > 0.0) transformed.y += quakeLift(position.xz).x * fuse;');
@@ -1285,8 +1347,7 @@ function bridgeDeck(deck: Builder): Mesh {
   mat.customProgramCacheKey = () => 'bridge-deck';
   mat.onBeforeCompile = (shader) => {
     // Thor's blows shake it as they do the ground under and round it (quakeLift).
-    shader.uniforms.lavaTime = lavaTime;
-    shader.uniforms.groundQuakes = groundQuakes;
+    quakeUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;\nvQuake = position.xz;\ntransformed.y += quakeLift(position.xz).x;');

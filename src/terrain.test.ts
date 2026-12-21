@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
-import { buildTerrain, setBiome } from './terrain';
+import { buildTerrain, quakeFadeAt, setBiome } from './terrain';
 import { BIOMES } from './render/biome';
 
 // Codex, 2026-11-26: the limit that eases a cliff's foot under the band also moved the wall's top row, which hangs
@@ -110,7 +110,7 @@ describe('a natural bridge', () => {
     setBiome(BIOMES.violet);
     const map = buildMap(MAPS['les-ponts'], 2, 'violet');
     // The ground, the chasm's walls, then the bridges' top and their flanks.
-    const [, walls, , flanks] = buildTerrain(map).children as Mesh[];
+    const [, walls, deck, flanks] = buildTerrain(map).children as Mesh[];
     // Where a surface crosses the height y: the points where its triangles' edges do.
     const section = (m: Mesh, y: number) => {
       const p = m.geometry.getAttribute('position');
@@ -148,23 +148,48 @@ describe('a natural bridge', () => {
         if (gap < Infinity) expect(gap, `${cx},${cz} y ${y}`).toBeLessThan(0.005);
       }
     }
-    // Thor's quake lifts a flank by its `fuse` and leaves the rim's walls put: none of the points the two share takes any
-    // (Codex 22/12: 144 of them did, the joint opened at the abutments as the blow passed).
-    const wp = walls.geometry.getAttribute('position');
+    // Thor strikes near an abutment (75, 10), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
+    // ring and jolt, eased by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
+    // bridge's top on its flank and the flank on the rim's wall, keep shut as the wave passes (Codex 22/12).
+    const a = 0.1;
+    const lift = (x: number, z: number) => {
+      const d = Math.hypot(x - 75, z - 10);
+      const r = d - a * 6;
+      const fade = 1 - a / 1.2;
+      const e = Math.min(1, Math.max(0, (10 - d) / 8));
+      return (0.24 * Math.exp(-r * r * 1.2) * fade * fade * e * e * (3 - 2 * e) + 0.07 * Math.sin(a * 70) * Math.exp(-a * 6) * Math.exp(-d * 0.45)) * quakeFadeAt(x, z);
+    };
     const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`;
-    const rim = new Set(Array.from({ length: wp.count }, (_, k) => key(wp.getX(k), wp.getY(k), wp.getZ(k))));
+    const points = (m: Mesh) => {
+      const p = m.geometry.getAttribute('position');
+      return new Set(Array.from({ length: p.count }, (_, k) => key(p.getX(k), p.getY(k), p.getZ(k))));
+    };
+    const rim = points(walls);
+    // The top's points by tenth of a tile, to find the one a flank's point lies on (the two drawn apart, a hair off).
+    const dp = deck.geometry.getAttribute('position');
+    const cells = new Map<string, number[]>();
+    const cell = (x: number, z: number) => `${Math.floor(x * 10)},${Math.floor(z * 10)}`;
+    for (let k = 0; k < dp.count; k++) cells.set(cell(dp.getX(k), dp.getZ(k)), [...(cells.get(cell(dp.getX(k), dp.getZ(k))) ?? []), k]);
+    const onDeck = (x: number, y: number, z: number) => {
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const k of cells.get(cell(x + i / 10, z + j / 10)) ?? []) if (Math.hypot(dp.getX(k) - x, dp.getZ(k) - z) < 0.03 && Math.abs(dp.getY(k) - y) < 0.05) return k;
+      return -1;
+    };
     const fp = flanks.geometry.getAttribute('position');
     const fuse = flanks.geometry.getAttribute('fuse');
-    let shared = 0;
-    let shaken = 0;
+    let [onRim, onTop, shaken] = [0, 0, 0];
     for (let k = 0; k < fp.count; k++) {
-      if (fuse.getX(k) > 0) shaken++;
-      if (!rim.has(key(fp.getX(k), fp.getY(k), fp.getZ(k)))) continue;
-      shared++;
-      expect(fuse.getX(k), `${fp.getX(k)},${fp.getY(k)},${fp.getZ(k)}`).toBe(0);
+      const [x, y, z] = [fp.getX(k), fp.getY(k), fp.getZ(k)];
+      const moved = lift(x, z) * fuse.getX(k);
+      if (Math.abs(moved) > 0.01) shaken++;
+      if (rim.has(key(x, y, z))) (onRim++, expect(moved, `rive ${x},${y},${z}`).toBe(0));
+      const d = onDeck(x, y, z);
+      if (d >= 0) (onTop++, expect(Math.abs(moved - lift(dp.getX(d), dp.getZ(d))), `tablier ${x},${y},${z}`).toBeLessThan(0.005));
     }
-    expect(shared).toBeGreaterThan(20);
-    expect(shaken).toBeGreaterThan(1000);
+    expect(onRim).toBeGreaterThan(20);
+    expect(onTop).toBeGreaterThan(20);
+    expect(shaken).toBeGreaterThan(20);
     setBiome(BIOMES.desert);
   });
 });

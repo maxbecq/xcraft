@@ -83,6 +83,33 @@ describe('format 2', () => {
     expect([...b.level]).toEqual([...a.level]);
   });
 
+  // Codex 22/12: 600 valid shapes (a two-tile chasm under one arch, a chasm beside it, 597 more apart) came out in 601.
+  it('un fichier de 600 formes réexporté sans retouche reste à 600', () => {
+    const def = structuredClone(MAPS['les-ponts']);
+    const apart = Array.from({ length: 47 * 13 }, (_, k) => [2 + 2 * (k % 47), 8 + 2 * Math.floor(k / 47)] as [number, number]).slice(0, 597);
+    def.terrain = [
+      { shape: 'rect', from: [10, 4], to: [10, 5], chasm: true },
+      { shape: 'rect', from: [10, 4], to: [10, 5], fill: true, arch: true },
+      { shape: 'rect', from: [12, 5], to: [12, 5], chasm: true },
+      ...apart.map((p) => ({ shape: 'rect' as const, from: p, to: p, chasm: true as const })),
+    ];
+    expect(def.terrain.length).toBe(600);
+    const players = Math.max(...def.players);
+    const a = buildMap(def, players, def.biome);
+    const back = exported(parseMap(JSON.parse(JSON.stringify(fromGameFile(def))))).map;
+    expect(back.terrain.length).toBe(600);
+    const b = buildMap(back, players, def.biome);
+    expect([...b.arch!]).toEqual([...a.arch!]);
+    expect([...b.chasm!]).toEqual([...a.chasm!]);
+    // Retouched, the relief is rebuilt from the tiles: the source shapes no longer drawn.
+    const f = fromGameFile(MAPS['les-ponts']);
+    const x = [...f.tiles[21]].findIndex((c, i) => i >= 30 && c !== 'x' && !f.arch?.some(([ax, ay]) => ax === i && ay === 21));
+    f.tiles[21] = f.tiles[21].slice(0, x) + 'x' + f.tiles[21].slice(x + 1);
+    const out = exported(f).map;
+    expect(out.terrain).not.toEqual(MAPS['les-ponts'].terrain);
+    expect(buildMap(out, players, def.biome).chasm![21 * 96 + x]).toBe(1);
+  });
+
   it('un monde d\'aperçu : QG, ouvriers, ressources et unités posées', () => {
     const f = blankMap(64);
     f.minerals.push([20, 20]);

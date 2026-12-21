@@ -28,6 +28,8 @@ export interface MapFile2 {
   ramps: Ramp2[];
   /** Natural arches' tiles (maps.ts `arch`): walked like ground, drawn as a bridge over the void. Kept from the game file, not painted. */
   arch?: [number, number][];
+  /** The game file's own relief shapes it was read from: written back as they are while the relief is unchanged. */
+  shapes?: Shape[];
   /** Mineral tiles. */
   minerals: [number, number][];
   /** Top-left tiles of energy wells (3×3). */
@@ -235,6 +237,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
     symmetry,
     tiles, ramps, minerals, wells,
+    shapes: structuredClone(def.terrain),
     ...(map.arch?.some(Boolean) ? { arch: [...map.arch.keys()].filter((i) => map.arch![i]).map((i) => [i % n, Math.floor(i / n)] as [number, number]) } : {}),
     bases: sites.filter((s) => !seats.includes(s.hq)).map((s) => s.hq),
     players: seats.map((start, i) => {
@@ -303,6 +306,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
     ramps,
+    ...(Array.isArray(f.shapes) && f.shapes.length <= MAX_SHAPES ? { shapes: f.shapes } : {}),
     ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => f.tiles![y][x] !== 'x') }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
     wells: list<[number, number]>(f.wells, pt, 'wells'),
@@ -381,6 +385,23 @@ export function firstUnits(f: MapFile2, i: number): (dx: number, dy: number) => 
   return (dx, dy) => rotateTile(n, ax + dx, ay + dy, turn);
 }
 
+/** Whether `shapes` draw the same relief as `map`'s own (levels, ramps, chasms, arches), for its most players. */
+function sameRelief(map: MapFile, shapes: Shape[]): boolean {
+  try {
+    const n = Math.max(...map.players);
+    const [a, b] = [buildMap(map, n, map.biome), buildMap({ ...map, terrain: shapes }, n, map.biome)];
+    const eq = (x?: ArrayLike<unknown> | null, y?: ArrayLike<unknown> | null) => {
+      const [p, q] = [Array.from(x ?? []), Array.from(y ?? [])];
+      const len = Math.max(p.length, q.length);
+      for (let i = 0; i < len; i++) if ((p[i] || 0) !== (q[i] || 0)) return false;
+      return true;
+    };
+    return eq(a.level, b.level) && eq(a.ramp, b.ramp) && eq(a.rampStep, b.rampStep) && eq(a.chasm, b.chasm) && eq(a.arch, b.arch) && eq(a.block, b.block);
+  } catch {
+    return false; // shapes the game cannot read: the rebuilt ones
+  }
+}
+
 export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   const notes: string[] = [];
   const n = f.size;
@@ -437,7 +458,6 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
     if (!turns.every((q) => f.ramps.some((o) => sameRamp(o, turnRamp(n, r, q))))) lopsided = true;
   }
   terrain.push(...kept.map((r) => ({ shape: 'ramp' as const, at: r.at, up: r.up, width: r.width, level: r.level })));
-  if (terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${terrain.length} formes (${MAX_SHAPES} au plus).`);
   if (lopsided && f.symmetry !== 'none') notes.push('Relief ou rampes pas tout à fait symétriques : la part du joueur 1 fait foi.');
 
   // Bases: the first part's starts (players 1, 1 + parts…: maps.ts placeOf), then one free base of each turned group
@@ -519,6 +539,10 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (f.units.length) map.units = f.units.map((u) => ({ type: u.type, owner: u.owner, at: u.at }));
   if (f.decor.length) notes.push('Pas encore lu par le jeu : le décor posé à la main.');
   if (f.triggers?.triggers.length) map.triggers = structuredClone(f.triggers);
+  // The shapes the map was read from, while they still draw this relief: a file read in and written out unchanged
+  // is never refused for the rectangles rebuilt from its tiles (Codex 22/12: 600 shapes in, 601 out).
+  if (f.shapes && sameRelief(map, f.shapes)) map.terrain = structuredClone(f.shapes);
+  if (map.terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${map.terrain.length} formes (${MAX_SHAPES} au plus).`);
   return { map, notes };
 }
 

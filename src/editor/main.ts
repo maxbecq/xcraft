@@ -195,6 +195,7 @@ const freeMesh = (root: Object3D) =>
     const m = o as Mesh;
     m.geometry?.dispose();
     for (const mat of m.material ? ([] as Material[]).concat(m.material) : []) mat.dispose(); // the pictures stay: terrain.ts keeps them per planet
+    if (m.customDepthMaterial?.userData.own) m.customDepthMaterial.dispose(); // a bridge flank's shaken shadow (not a shared one)
   });
 
 /** Draws the terrain again: all of it, or the pieces the rectangle reaches. */
@@ -558,7 +559,11 @@ function setTile(x: number, y: number, c: string): void {
   if (row[x] === c) return;
   f.tiles[y] = row.slice(0, x) + c + row.slice(x + 1);
   // Painted over, an arch is gone: a chasm is void, a level plain ground.
-  if (f.arch?.some(([ax, ay]) => ax === x && ay === y)) f.arch = f.arch.filter(([ax, ay]) => ax !== x || ay !== y);
+  if (f.arch?.some(([ax, ay]) => ax === x && ay === y)) {
+    f.arch = f.arch.filter(([ax, ay]) => ax !== x || ay !== y);
+    // The whole bridge drawn again: its vault's depth and its rock's roots read all its span (terrain.ts undersides).
+    groundDirty = 'all';
+  }
   touched(x, y, x + 1, y + 1);
 }
 /** Tile (x, y) and its copies under the symmetry. */
