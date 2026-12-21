@@ -2988,8 +2988,9 @@ function brace(character: Group, clips: AnimationClip[], board: Group): void {
   board.position.sub(centre); // its middle on the holder's origin
   board.applyMatrix4(turn);
   holder.add(board);
-  // Held a little out from the hand, on the outside of the forearm, the face outwards.
-  holder.position.copy(hand.getWorldPosition(new Vector3())).addScaledVector(face, 0.06 * size.z);
+  // Held out from the hand, on the outside of the forearm, the face outwards: far enough that the fist, the forearm and
+  // the crest stay behind it as he kneels (the user 22/12: « le bras passe à travers le bouclier »).
+  holder.position.copy(hand.getWorldPosition(new Vector3())).addScaledVector(face, 0.34 * size.z);
   holder.updateMatrixWorld(true);
   hand.attach(holder);
   mixer.stopAllAction();
