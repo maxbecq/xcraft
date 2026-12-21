@@ -1692,10 +1692,13 @@ export class AI {
     const barracks = buildings.filter((b) => !f.gods && kin(b, f.barracks) && b.buildLeft === 0 && !(this.flyer?.leaving && b.id === this.flyer.id));
     if (barracks.length && barracks.every((b) => b.queue.length === 0)) this.stalledSince ??= w.tick;
     else this.stalledSince = undefined;
-    const held = !this.easy && f !== FACTIONS.z && this.stalledSince !== undefined && w.tick - this.stalledSince >= ticks(20) ? 0 : ctx.keep + gatewaysKeep + zKeep + advancedKeep;
+    const stalled = !this.easy && f !== FACTIONS.z && this.stalledSince !== undefined && w.tick - this.stalledSince >= ticks(20);
+    const held = stalled ? 0 : ctx.keep + gatewaysKeep + zKeep + advancedKeep;
     for (const c of barracks) {
       if (!c.rally) ctx.out.push({ player: this.player, kind: 'smart', ids: [c.id], x: rally.x, y: rally.y });
-      if (saving || c.queue.length > (this.easy ? 0 : 1) || this.room(ctx) <= 0) continue;
+      // The savings for the next base too: the Humains' Casernes stood idle 1 to 2 minutes with 1 000 minerals and more,
+      // those savings going into other buildings meanwhile (Adrien 21/12, backlog 444).
+      if ((saving && !stalled) || c.queue.length > (this.easy ? 0 : 1) || this.room(ctx) <= 0) continue;
       // The invisible raiders counted too (out of the army, their cap was never reached).
       const type = this.nextUnit(Math.max(0, ctx.energy - unitReserve), [...army, ...ctx.raiders, ...ctx.hunters, ...ctx.strikers], ctx.minerals - held, c, this.room(ctx), Math.max(0, ctx.energy - reserve));
       const def = DEFS[type] as UnitDef;

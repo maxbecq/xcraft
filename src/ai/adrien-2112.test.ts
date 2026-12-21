@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SLOW_OFF } from '../slow-tests';
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import { AI } from './ai';
@@ -20,4 +21,20 @@ describe('IA : remarques d’Adrien du 21/12', () => {
     }
     expect(cast).toBe(true);
   });
+
+  it.skipIf(SLOW_OFF)('444 : les Casernes humaines ne restent pas vides plus de 30 s pendant l’épargne pour la base suivante', () => {
+    // Carrefour, Humains against Dieux, hard: from 5:40 to 7:30 the Casernes stood idle with up to 1 100 minerals.
+    const w = createMatch(['humains', 'dieux'], undefined, 'carrefour');
+    const ais = [new AI(w, 0, undefined, 'hard'), new AI(w, 1, undefined, 'hard')];
+    let since = -1;
+    let worst = 0;
+    while (w.winner === null && w.tick < ticks(8 * 60)) {
+      w.step(ais.flatMap((a) => a.think()));
+      const casernes = [...w.entities.values()].filter((b) => b.owner === 0 && b.type === 'caserne' && b.buildLeft === 0);
+      if (casernes.length && casernes.every((b) => b.queue.length === 0) && w.players[0].minerals >= 100) since = since < 0 ? w.tick : since;
+      else since = -1;
+      if (since >= 0) worst = Math.max(worst, w.tick - since);
+    }
+    expect(worst).toBeLessThan(ticks(30));
+  }, 180_000);
 });
