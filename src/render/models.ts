@@ -640,14 +640,16 @@ function ribbonFlutter(m: MeshStandardMaterial): void {
       }`);
     // Its ribbons (the user 21/12: « plus translucides, bleues, avec des bouts qui se perdent dans la transparence (donc
     // pas de fin brusque) »): tinted a pale sky blue, more see-through, fading out to nothing toward their loose ends.
-    // Not the mask (u 0), the team sash (teamMask) nor the warm dry leaves. Its eyes, the only near-black texels, solid:
-    // through the see-through mask they washed out to grey.
+    // Its mask too (u 0; the user 21/12: « Il faut que le visage soit cohérent avec le reste »): the same blue, a little
+    // brighter and less see-through than the ribbons, so its facets and beak still read. Not the team sash (teamMask)
+    // nor the warm dry leaves. Its eyes, the only near-black texels, solid: through the see-through mask they washed out.
     shader.fragmentShader = `varying float vFree;\n${shader.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
       {
-        float ribbon = step(0.01, vFree) * step(diffuseColor.r * 0.9, diffuseColor.b) * (1.0 - teamMask);
+        float blue = step(diffuseColor.r * 0.9, diffuseColor.b) * (1.0 - teamMask);
+        float face = 1.0 - step(0.01, vFree);
         float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.45, 1.0) * (0.55 + 0.55 * lum), ribbon);
-        gl_FragColor.a *= mix(1.0, 0.7 * (1.0 - smoothstep(0.55, 0.98, vFree)), ribbon);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.45, 1.0) * (0.55 + mix(0.55, 0.4, face) * lum), blue);
+        gl_FragColor.a *= mix(1.0, mix(0.7 * (1.0 - smoothstep(0.55, 0.98, vFree)), 0.82, face), blue);
       }
       if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.06) gl_FragColor = vec4(0.01, 0.05, 0.06, 1.0);`);
   };
