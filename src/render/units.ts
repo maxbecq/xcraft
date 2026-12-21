@@ -3358,15 +3358,8 @@ export class EntityRenderer {
       c.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(c, shader, rd);
       c.customProgramCacheKey = () => m.customProgramCacheKey();
       charred.set(m, c);
-      // writing nothing till the pieces show (below): render state only, the same shader program
-      silent.set(c, c.depthWrite);
-      [c.colorWrite, c.depthWrite] = [false, false];
       return c;
     };
-    /** Its burnt copies, writing nothing till its pieces show, and whether each wrote depth. */
-    const silent = new Map<Material, boolean>();
-    /** Pieces drawn before they show: whether their meshes cast a shadow. */
-    const held: [Mesh, boolean][] = [];
     const cx0 = (box.min.x + box.max.x) / 2, cz0 = (box.min.z + box.max.z) / 2;
     const footAt = ground + h * 0.12;
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
@@ -3617,15 +3610,8 @@ export class EntityRenderer {
         obj.add(m);
       }
       obj.userData.noPick = true;
-      // Shown with the others at the last step, the building still standing till then. Drawn from now on, though,
-      // writing nothing (no colour, depth or shadow; never in the occlusion), when all its materials are its own burnt copies: its
-      // buffers go to the graphics chip a piece a step, not all in the frame it shows (a phone's frame held then).
-      if (meshes.every((m) => [m.material].flat().every((x) => silent.has(x as Material)))) {
-        for (const m of meshes) {
-          held.push([m, m.castShadow]);
-          m.castShadow = false;
-        }
-      } else obj.visible = false;
+      // (shown with the others at the last step, the building still standing till then)
+      obj.visible = false;
       this.scene.add(obj);
       const dir = out.clone().applyAxisAngle(UP, (Math.random() - 0.5) * 0.9);
       const s = Math.sqrt(size);
@@ -3680,8 +3666,6 @@ export class EntityRenderer {
       });
       yield;
     }
-    for (const [m, cast] of held) m.castShadow = cast;
-    for (const [m, depthWrite] of silent) [m.colorWrite, m.depthWrite] = [true, depthWrite];
     for (const p of pieces) p.obj.visible = true;
     for (const o of extra) o.visible = false;
     v.model.visible = false;
