@@ -631,14 +631,24 @@ function ribbonFlutter(m: MeshStandardMaterial): void {
   m.onBeforeCompile = (shader, r) => {
     prev.call(m, shader, r);
     shader.uniforms.veinTime = veinTime;
-    shader.vertexShader = `uniform float veinTime;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+    shader.vertexShader = `uniform float veinTime;\nvarying float vFree;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vFree = uv.x;
       {
         float free = smoothstep(0.08, 1.0, uv.x);
         float run = veinTime * 5.0 - uv.x * 11.0 + position.x * 5.0 + position.z * 4.0;
         transformed += vec3(sin(run), 0.55 * sin(run * 1.3 + 1.7), cos(run * 0.9 + 0.6)) * pow(free, 1.4) * 0.075;
       }`);
-    // its eyes, the only near-black texels, solid: through the see-through mask they washed out to grey
-    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+    // Its ribbons (the user 21/12: « plus translucides, bleues, avec des bouts qui se perdent dans la transparence (donc
+    // pas de fin brusque) »): tinted a pale sky blue, more see-through, fading out to nothing toward their loose ends.
+    // Not the mask (u 0), the team sash (teamMask) nor the warm dry leaves. Its eyes, the only near-black texels, solid:
+    // through the see-through mask they washed out to grey.
+    shader.fragmentShader = `varying float vFree;\n${shader.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      {
+        float ribbon = step(0.01, vFree) * step(diffuseColor.r * 0.9, diffuseColor.b) * (1.0 - teamMask);
+        float lum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.45, 1.0) * (0.55 + 0.55 * lum), ribbon);
+        gl_FragColor.a *= mix(1.0, 0.7 * (1.0 - smoothstep(0.55, 0.98, vFree)), ribbon);
+      }
       if (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) < 0.06) gl_FragColor = vec4(0.01, 0.05, 0.06, 1.0);`);
   };
 }
