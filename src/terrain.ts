@@ -770,7 +770,7 @@ const BRIDGE_ROOT = 14;
 /** How far a bridge's flanks go under its top: the rock below is its wing. */
 export const BRIDGE_FLANK_DEPTH = 0.5;
 /** How far the rims' walls go down by a natural bridge: below, its wing's legs are the rock. */
-const RIM_SHORT = 1.6;
+const RIM_SHORT = 0.4;
 
 /** Whether a natural bridge's tile lies within r tiles of (x, y). */
 function archNear(map: GameMap, x: number, y: number, r: number): boolean {

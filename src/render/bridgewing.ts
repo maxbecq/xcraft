@@ -149,10 +149,12 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const top = map.level[part[0]] * LEVEL_HEIGHT;
 
     // The rock as a distance field in the bridge's own frame: s along its middle line (0 and span at the rims), y under
-    // its top, t across (to its left). Three pieces blended smoothly (an oval ring round a wide window, a rounded slab
-    // under the top joining it there, two feet bulging out under the rims and narrowing down into the dark), the
-    // window cut out, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
+    // its top, t across (to its left). Three pieces blended smoothly (a rounded slab under the top, a vault round the
+    // window's top half, two feet flaring out under the rims as they go down into the dark), the window cut out and
+    // open at its bottom, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
     const c = span / 2;
+    // Strata index at a height: layers about 0.9 high, of uneven thickness (a 1D noise in y only).
+    const strata = (y: number) => -y / 0.9 + 0.45 * Math.sin(1.3 * y) + 0.25 * Math.sin(3.1 * y + 1);
     const R = Math.max(1.2, span * 0.3); // the window: 0.6 of the span across, compact
     const RY = Math.max(1.1, R * 0.8);
     const wy = -(WINDOW_TOP + RY); // its middle
@@ -164,30 +166,32 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         const [ax, ay] = [d2 + r, Math.abs(t) - w + r];
         return Math.min(Math.max(ax, ay), 0) + Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) - r;
       };
-      const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
       // The crown: the slab fills from the top down to the window's top, to the top's edges.
       const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
+      // The vault round the window, cut under its bottom curve (no closed loop down there).
+      const ring = Math.max(across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9), wy - RY * 0.7 - y);
       let d = smin(ring, slab, 1.5);
       for (const [g, hwr] of [[-1, feetHalf[0]], [1, feetHalf[1]]]) {
-        // A foot, under the ring's side: a shoulder bulging out under the rim, then a leg narrowing down into the dark.
-        const u = (s0 - c) * g - R - RING * 0.5; // out from the ring's side
-        const shoulder = ellipse(u - 1.4, y - wy - RY * 0.2, 3.8, 3.4);
-        const k = Math.min(1, Math.max(0, (wy - y) / (depth + wy)));
-        const leg = Math.max(Math.abs(u - 0.6 * k) - (RING * 0.35 + 1.1 * (1 - k)), y - wy + RY * 0.4, -depth - y);
-        d = smin(d, across(smin(shoulder, leg, 1.2), hwr * (1.15 - 0.3 * k), Math.min(hwr, 1.6)), 3.4);
+        // A foot, each side on its own: a rounded trapezoid whose outer side flares out going down, past the rim, into the dark.
+        const a = (s0 - c) * g;
+        const outer = Math.min(span / 2 + FEET - 1, c + RING * 0.6 + 0.5 * Math.max(0, -y - WINDOW_TOP));
+        const foot = Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP, -depth - y);
+        d = smin(d, across(foot, hwr * 1.15, Math.min(hwr, 1.6)), 3.4);
       }
-      d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
-      // Erosion: broad bumps, and strata 0.9 high, each a ledge and a groove.
-      const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28 + Math.sin(2.7 * s0 - 1.9 * y + 2.3 * t) * 0.08;
-      const k = y / 0.9 + Math.sin(0.35 * s0 + 0.3 * t) * 0.8;
-      d += n - (Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2) - 0.5) * 0.18;
+      // The window, open at its bottom: the feet go down apart.
+      d = smax(d, -smin(ellipse(s0 - c, y - wy, R, RY), roundBox(s0 - c, y - wy + depth, R * 0.4, depth, 0.5), 1.6), 0.9);
+      // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
+      const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
+      const k = strata(y);
+      const tender = 0.5 + 0.5 * Math.sin(Math.floor(k) * 12.9898);
+      d += n + tender * 0.22 * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
       return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
-    // The grid: the bridge's box, its feet and some, about 0.46 a cell along it (finer across: the grid is a cube).
+    // The grid: the bridge's box, its feet and some, about 0.52 a cell along it (finer across: the grid is a cube).
     let hmax = 0.9;
     for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
     const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 1), hmax * 1.25 + 1] };
-    const N = Math.min(80, Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / 0.46)));
+    const N = Math.min(80, Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / 0.52)));
     const mc = new MarchingCubes(N, new MeshBasicMaterial(), false, false, 120000);
     mc.isolation = 0;
     const at = (i: number, r: number[]) => r[0] + ((r[1] - r[0]) * i) / (N - 1);
@@ -218,10 +222,10 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       nor.push(tx * ns - tz * nt, ny, tz * ns + tx * nt);
       // Ambient occlusion: how much rock there is just off the surface; strata shaded band by band.
       const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));
-      const k = -y / 0.9 + Math.sin(0.35 * s0 + 0.3 * t) * 0.8;
+      const k = strata(y);
       const band = 0.9 + 0.2 * Math.sin(Math.floor(k) * 12.9898) * 0.5;
       const shade = (0.45 + 0.55 * ao) * band * (0.72 + 0.28 * Math.sin(Math.PI * (k - Math.floor(k))));
-      const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.15, 1 - Math.max(0, -y - 7) / 9));
+      const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.06, 1 - Math.max(0, -y - 4) / 6));
       col.push(cc.r, cc.g, cc.b);
       uv.push((s0 + t) / 3, y / 3);
     }
