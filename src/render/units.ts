@@ -4085,7 +4085,8 @@ export class EntityRenderer {
       if (d.v.mixer && d.v.playing === d.v.clips?.get(CLIP.die)) {
         // Animated characters play their own fall, sped up to DIE_S, and settle a little lower, so a clip that
         // ends kneeling still reads as down.
-        d.v.mixer.update(dt);
+        // (off the view the clip's time is kept, as pose does, and played the frame it is seen again)
+        this.pose(d.v, dt);
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
         d.v.model.position.y = -sink;
@@ -4877,6 +4878,9 @@ export class EntityRenderer {
     // whose view is a small part of the map). Back in view they are worked out again; who asks for a part's place
     // meanwhile (getWorldPosition, boneAt) gets it worked out on the spot.
     this.parked = parkOffView(this.views.values(), this.inView);
+    // The dying too (a quarter of all the nodes worked out again late in a 4v4, décor figé 21/12): they are no longer in
+    // views, but their fall waits off the view the same way.
+    if (this.dying.length) this.parked.push(...parkOffView(this.dying.map((d) => d.v), this.inView));
     this.live = true;
   }
 
