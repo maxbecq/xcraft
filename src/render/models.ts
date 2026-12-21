@@ -2578,6 +2578,20 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     character.userData.staffFrame = true;
     weapon.userData.stand = character.getWorldQuaternion(new Quaternion()).invert().multiply(weapon.quaternion).toArray();
   }
+  // The researched prop (the Légionnaire's scie-masse) gripped in the fist, its haft held forward as on board B2, not
+  // slanted up from the wrist like the sword it replaces (the user 21/12: « tenue en main, et pas accrochée en biais au
+  // bracelet »).
+  const fist = weapon.getObjectByName('researched');
+  if (fist && fore) {
+    const wrist = right.getWorldPosition(new Vector3());
+    const palm = wrist.clone().addScaledVector(wrist.clone().sub(fore.getWorldPosition(new Vector3())).normalize(), 0.07 * character.scale.x);
+    const ahead = character.getWorldDirection(new Vector3()).setY(0).normalize().add(new Vector3(0, 0.3, 0));
+    const hold = new Object3D();
+    hold.position.copy(palm);
+    hold.lookAt(palm.clone().add(ahead));
+    fist.position.copy(weapon.worldToLocal(palm.clone()));
+    fist.quaternion.copy(weapon.quaternion).invert().multiply(hold.quaternion);
+  }
   right.attach(weapon);
   // Its pose in the hand, to go back to when a drilling pose let it go.
   weapon.userData.rest = [...weapon.position.toArray(), ...weapon.quaternion.toArray()];
