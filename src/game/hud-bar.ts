@@ -2,7 +2,7 @@
 import { shortCount } from './settings';
 import { type BuildingDef, DEFS, FACTIONS, type UnitDef } from '../data';
 import { ticks } from '../sim/fixed';
-import { img } from './glyphs';
+import { img, queuePicture } from './glyphs';
 import { updateAltProd } from './hud-altprod';
 import { TEAM_COLORS } from '../render/models';
 import type { Hud } from './hud';
@@ -75,7 +75,7 @@ export function updateProd(h: Hud): void {
     h.prodList.innerHTML = producers.length
       ? producers
           .map((e) => {
-            const queue = e.queue.map((t, i) => `<span class="cancel${i ? '' : ' now'}" data-of="${e.id}" data-slot="${i}" title="${DEFS[t].name}. Clic : annuler">${img(t, DEFS[t].name)}${i > 1 ? '' : '<i></i>'}</span>`).join('');
+            const queue = e.queue.map((t, i) => `<span class="cancel${i ? '' : ' now'}" data-of="${e.id}" data-slot="${i}" title="${DEFS[t].name}. Clic : annuler">${queuePicture(h.world.players[e.owner].faction, t, DEFS[t].name)}${i > 1 ? '' : '<i></i>'}</span>`).join('');
             return `<button class="prod-row${e.queue.length ? '' : ' idle'}" data-id="${e.id}" title="${e.def.name}${e.queue.length ? '' : ' : à l’arrêt'}"><span class="who">${img(e.type, e.def.name)}</span>${queue || '<em>à l’arrêt</em>'}${e.queue.length ? '<b class="left"></b>' : ''}</button>`;
           })
           .join('')

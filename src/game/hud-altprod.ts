@@ -9,7 +9,7 @@
 import { type BuildingDef, type Cost, DEFS, type UnitDef } from '../data';
 import { FP } from '../sim/fixed';
 import type { Entity } from '../sim/world';
-import { img } from './glyphs';
+import { img, queuePicture } from './glyphs';
 import type { Hud } from './hud';
 import { showTip } from './hud-card';
 import { secondsLeft } from './hud-panel';
@@ -56,7 +56,7 @@ export function updateAltProd(h: Hud): void {
               })
               .join('');
             const queue = es
-              .flatMap((e) => e.queue.map((t, i) => `<span class="cancel${i ? '' : ' now'}" data-of="${e.id}" data-slot="${i}" title="${DEFS[t].name}. Clic : annuler">${img(t, DEFS[t].name)}${i ? '' : '<i></i>'}</span>`))
+              .flatMap((e) => e.queue.map((t, i) => `<span class="cancel${i ? '' : ' now'}" data-of="${e.id}" data-slot="${i}" title="${DEFS[t].name}. Clic : annuler">${queuePicture(h.world.players[e.owner].faction, t, DEFS[t].name)}${i ? '' : '<i></i>'}</span>`))
               .join('');
             const busy = es.filter((e) => e.queue.length).length;
             return `<div class="prod-kind"><button class="kind" data-ids="${ids}" title="Sélectionner : ${es[0].def.name}">${img(type, es[0].def.name)}<b>${es[0].def.name}</b>${es.length > 1 ? `<em>×${es.length}</em>` : ''}${busy ? `<small class="left" data-of="${es.find((e) => e.queue.length)!.id}"></small>` : ''}</button>${units ? `<div class="makes">${units}</div>` : ''}${queue ? `<div class="queue">${queue}</div>` : ''}</div>`;

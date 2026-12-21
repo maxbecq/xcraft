@@ -1,5 +1,5 @@
 /** The HUD's pictures: things' icons and the Z commands' pictograms; and its element maker. */
-import { ICON_LOOKS, LOOKS } from '../data';
+import { DEFS, ICON_LOOKS, LOOKS, type UpgradeDef, WEAPONS } from '../data';
 import FIT from './icon-fit.json';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from './glyphs-camps';
 
@@ -136,4 +136,44 @@ export function pictogram(d: string): string {
 /** A Z weapon's pictogram (WEAPON_GLYPHS), the one drawing used on the weapon panel, the command card and tooltips. */
 export function weaponIcon(k?: string): string {
   return pictogram(WEAPON_GLYPHS[k ?? ''] ?? '');
+}
+
+/** Spells shown by a painted picture of their effect (public/icons/sort-<spell>.png, 13/12). */
+/** The Humains' painted spells (the others still wear their ivory silhouette). */
+const HUMAINS_SPELL_PICTURE = new Set(['peauderoc', 'napalm', 'explosiftoxique', 'regenerant', 'reanimation', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve', 'festin', 'filet', 'minealchimique']);
+/** The Z's LED-drawn pictures (13/12): the Laser lourd's fan of rays (point 345). */
+const Z_SPELL_PICTURE = new Set(['attaqueenfaisceau']);
+const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie',
+  // The Élémentaire's four forms: a bust of the elemental it turns into, after its game model (point 338, the user 14/12: « C, sans brassard »).
+  'formefeu', 'formeeau', 'formeterre', 'formeair']);
+/** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
+const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant', posedrone: 'droneprotecteur' };
+
+/** Humains abilities drawn as files (icons/cmd/humains) though their pictogram is not in HUMAINS_GLYPHS. */
+const DRAWN_MORE = new Set(['refuge', 'regenerant', 'festin', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve']);
+
+/** What a command's picture is drawn from (the command card's Button, or a type alone). */
+export interface Pictured { icon?: string; weapon?: string; cmd?: string; ability?: string; type?: string }
+
+/** A command's picture: what it makes, its weapon, its order's pictogram (the side's) or its research's. */
+export function commandPicture(faction: string, b: Pictured): string {
+  const key = (b.ability ?? b.type ?? '').replace(/\d+$/, '');
+  const glyph = GLYPHS[key];
+  if (!b.icon && !b.weapon && !b.cmd && HUMAINS_SPELL_PICTURE.has(key) && faction === 'humains') return img(`sort-${key}`, '');
+  // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
+  if (!b.icon && !b.weapon && !b.cmd && (key in HUMAINS_GLYPHS || DRAWN_MORE.has(key)) && faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
+  if (!b.icon && !b.weapon && !b.cmd && SPELL_PICTURE.has(key) && faction === 'dieux') return img(`sort-${key}`, '');
+  if (!b.icon && !b.weapon && !b.cmd && Z_SPELL_PICTURE.has(key) && faction === 'z') return img(`sort-${key}`, '');
+  if (!b.icon && !b.weapon && !b.cmd && UNIT_OF_ABILITY[key]) return img(UNIT_OF_ABILITY[key], '');
+  return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
+}
+
+/** A thing in a production queue: a unit's or building's icon, a research's or extension's command picture (the same as
+ * its button; backlog 431: the Portail's extensions had no file and were left blank in the queue). */
+export function queuePicture(faction: string, t: string, alt: string): string {
+  if (DEFS[t]?.kind !== 'upgrade') return img(t, alt);
+  // A Z weapon's research shows that weapon's pictogram, as its button (hud-card's research list).
+  const line = (DEFS[t] as UpgradeDef).line;
+  const weapon = Object.keys(WEAPONS).find((k) => WEAPONS[k].research === line || WEAPONS[k].research === t);
+  return commandPicture(faction, { type: t, weapon }) || img(t, alt);
 }

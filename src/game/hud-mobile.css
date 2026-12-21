@@ -82,7 +82,7 @@
 :root body.mobile.mobile .hud-panel .name { font-size: 16px !important; margin: 0 36px 4px 0 !important; } /* right margin: clear of the × (a padding let long names paint under it) */
 :root body.mobile.mobile .hud-panel :is(.info, .sub) { font-size: 12px !important; }
 :root body.mobile.mobile .hud-panel :is(.queue span, .tile) { width: 32px !important; height: 32px !important; }
-:root body.mobile.mobile .hud-panel :is(.queue img, .tile img) { width: 30px !important; height: 30px !important; }
+:root body.mobile.mobile .hud-panel :is(.queue img, .tile img), :root body.mobile.mobile .hud-panel :is(.queue .ico-weapon, .tile img) { width: 30px !important; height: 30px !important; }
 /* A long queue (5 orders) wraps inside the narrow sheet instead of running out of it on the right. */
 :root body.mobile.mobile .hud-panel .queue { flex-wrap: wrap; gap: 3px; min-width: 0; }
 /* …and never widens the sheet's text (the name then ran under the × again). */

@@ -4,7 +4,7 @@ import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, 
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity, World } from '../sim/world';
-import { img, weaponIcon } from './glyphs';
+import { img, queuePicture, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { subTabs } from './hud-ergo';
 
@@ -109,7 +109,7 @@ export function updatePanel(h: Hud): void {
       html += `<div class="queue">${e.queue
         .map((t, i) => {
           const name = e.kits[i] ? `${DEFS[t].name} : ${WEAPONS[e.kits[i]].name}` : DEFS[t].name;
-          return own ? `<span class="cancel" data-of="${e.id}" data-slot="${i}" title="${name}. Clic : annuler">${img(t, name)}</span>` : `<span>${img(t, name)}</span>`;
+          return own ? `<span class="cancel" data-of="${e.id}" data-slot="${i}" title="${name}. Clic : annuler">${queuePicture(h.world.players[e.owner].faction, t, name)}</span>` : `<span>${queuePicture(h.world.players[e.owner].faction, t, name)}</span>`;
         })
         .join('')}</div></div>`;
     } else if (h.world.unplugged(e)) {

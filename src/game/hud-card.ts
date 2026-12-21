@@ -4,27 +4,12 @@ import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, ty
 import { baseBuildingType, type Command, cdOf, type Entity, REPAIR, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
 import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
-import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
-import { HUMAINS_GLYPHS } from './glyphs-camps';
+import { commandPicture, img, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { aboardTiles, insideLabel, restShare, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
 import { lacking, lockWord, zConsole } from './hud-z';
 import { techTree, type TreeNode } from './techtree';
-
-/** Spells shown by a painted picture of their effect (public/icons/sort-<spell>.png, 13/12). */
-/** The Humains' painted spells (the others still wear their ivory silhouette). */
-const HUMAINS_SPELL_PICTURE = new Set(['peauderoc', 'napalm', 'explosiftoxique', 'regenerant', 'reanimation', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve', 'festin', 'filet', 'minealchimique']);
-/** The Z's LED-drawn pictures (13/12): the Laser lourd's fan of rays (point 345). */
-const Z_SPELL_PICTURE = new Set(['attaqueenfaisceau']);
-const SPELL_PICTURE = new Set(['foudre', 'pluiedefeu', 'tempetezeus', 'tempete', 'nuee', 'courroux', 'lumiereardente', 'jetdesable', 'amonra', 'cridegueurre', 'resurrection', 'rayonmort', 'voyage', 'soumission', 'voile', 'transfusion', 'teleportgaia', 'retourasgaard', 'chouette', 'dissipation', 'autosoin', 'camouflagewalkyrie',
-  // The Élémentaire's four forms: a bust of the elemental it turns into, after its game model (point 338, the user 14/12: « C, sans brassard »).
-  'formefeu', 'formeeau', 'formeterre', 'formeair']);
-/** Abilities whose button shows the unit they call or turn into (the Avatar of Jörmungand, the Giant Drake) instead of a pictogram. */
-const UNIT_OF_ABILITY: Record<string, string> = { jormungand: 'jormungandr', mutationdrake: 'drakegeant' };
-
-/** Humains abilities drawn as files (icons/cmd/humains) though their pictogram is not in HUMAINS_GLYPHS. */
-const DRAWN_MORE = new Set(['refuge', 'regenerant', 'festin', 'gazeuphorisants', 'acidedissolvant', 'explosioncuve']);
 
 export interface Button {
   label: string;
@@ -655,15 +640,7 @@ function onlyOwn(h: Hud): boolean {
 
 /** A command's picture: what it makes, its weapon, its order's pictogram (the player's side's) or its research's. */
 export function picture(h: Hud, b: Button): string {
-  const key = (b.ability ?? b.type ?? '').replace(/\d+$/, '');
-  const glyph = GLYPHS[key];
-  if (!b.icon && !b.weapon && !b.cmd && HUMAINS_SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'humains') return img(`sort-${key}`, '');
-  // The Humains' abstract pictures are drawn files (ivory silhouettes, 12/12), one per ability, upgrade or order.
-  if (!b.icon && !b.weapon && !b.cmd && (key in HUMAINS_GLYPHS || DRAWN_MORE.has(key)) && h.world.players[h.player].faction === 'humains') return `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/humains/${key}.svg" alt="">`;
-  if (!b.icon && !b.weapon && !b.cmd && SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'dieux') return img(`sort-${key}`, '');
-  if (!b.icon && !b.weapon && !b.cmd && Z_SPELL_PICTURE.has(key) && h.world.players[h.player].faction === 'z') return img(`sort-${key}`, '');
-  if (!b.icon && !b.weapon && !b.cmd && UNIT_OF_ABILITY[key]) return img(UNIT_OF_ABILITY[key], '');
-  return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${h.world.players[h.player].faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
+  return commandPicture(h.world.players[h.player].faction, b);
 }
 
 /** One command button; `extra` goes inside it, after the cost, and `style` on it (a tree node's place). */
