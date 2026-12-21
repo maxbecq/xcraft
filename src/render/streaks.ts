@@ -26,7 +26,8 @@ export class Streaks {
   private readonly tail = new Vector3();
   private readonly mid = new Vector3();
 
-  constructor(private readonly capacity: number) {
+  /** `ink`: drawn over what is behind, not added to it: a dark edge that reads on pale sand and white stone. */
+  constructor(private readonly capacity: number, ink = false) {
     this.active = new Uint8Array(capacity);
     this.line = new Float32Array(capacity * 6);
     this.course = new Float32Array(capacity * 6);
@@ -79,8 +80,9 @@ export class Streaks {
             float body = smoothstep(0.0, 1.0, across);
             float core = pow(across, 6.0);
             float along = mix(0.25, 1.0, vUv.x);
-            vec3 c = (vColor.rgb * body + vec3(core)) * along;
-            gl_FragColor = vec4(c * vColor.a, 0.0);
+            ${ink ? `float a = body * along * vColor.a;
+            gl_FragColor = vec4(vColor.rgb * a, a);` : `vec3 c = (vColor.rgb * body + vec3(core)) * along;
+            gl_FragColor = vec4(c * vColor.a, 0.0);`}
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`,

@@ -519,6 +519,8 @@ interface Debris {
 export class Effects {
   /** Every particle, one draw call (render/particles.ts). */
   private readonly streaks = new Streaks(MAX_STREAKS);
+  /** Dark-edged lines under the bright ones, so they read on pale ground and white stone (the Baliste's arcs). */
+  private readonly inkStreaks = new Streaks(1024, true);
   private readonly fireAuras: FireAuras;
   /** Destroyed buildings' explosions and the fire on their heaps (render/blast.ts). */
   private readonly blasts: Blasts;
@@ -806,6 +808,8 @@ export class Effects {
     fx.add(this.particles.mesh);
     fx.add(this.flyParts.mesh);
     fx.add(this.streaks.mesh);
+    this.inkStreaks.mesh.renderOrder = this.streaks.mesh.renderOrder - 1;
+    fx.add(this.inkStreaks.mesh);
     this.fireAuras = new FireAuras(fx, scene);
     this.blasts = new Blasts(scene, (id, at, h, r) => this.fireAuras.step(id, at, heightAt(this.map, at.x, at.z), 0, h, r, this.density));
     this.raiseCircles = new RaiseCircles(scene);
@@ -871,6 +875,10 @@ export class Effects {
     bit.userData.keep = true;
     sprite.position.copy(at);
     streak.position.copy(at);
+    const ink = new Mesh(this.inkStreaks.mesh.geometry, this.inkStreaks.mesh.material);
+    ink.frustumCulled = false;
+    ink.userData.keep = true;
+    ink.position.copy(at);
     stain.position.copy(at);
     mark.position.copy(at);
     bit.position.copy(at);
@@ -879,7 +887,7 @@ export class Effects {
     // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
     const fire = [...this.blasts.samples(), this.fireAuras.sample()];
     for (const o of fire) o.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample(), ...charts, ...fire];
+    return [sprite, streak, ink, stain, mark, bit, Prisms.sample(), ...charts, ...fire];
   }
 
   /** Collects the effects of the tick that just ran. */
@@ -4684,30 +4692,52 @@ export class Effects {
     const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
     // its mouth ring itself lights up (render/units.ts ringAt, from the entity loop); here, electricity wrapped round the
-    // whole barrel (the user 23/12: « La fumée n'est pas nécessaire, il faut que l'électricité entoure tout le canon »):
-    // jagged arcs crawling round it from its breech to its mouth, more and brighter as the shot comes
+    // whole barrel, base to mouth (the user 23/12: « il faut que l'électricité entoure tout le canon », then « doit aller
+    // jusqu'à la base du canon. S'inspirer plus de l'effet thresh »): thin sharp jagged arcs crawling round it, and
+    // gleams running along it from its base to its mouth, a bright head and a fading tail, more as the shot comes
     const axis = mouth.clone().sub(back ?? foot).setY(0);
     if (axis.lengthSq() < 1e-6) return;
     axis.normalize();
     const side = new Vector3(-axis.z, 0, axis.x);
     const up = new Vector3(0, 1, 0);
-    const L = 1.4; // the barrel's length (tiles), back from its mouth
+    const L = 2.5; // the barrel's length (tiles), back from its mouth to its base on the mount
     const around = (u: number, a: number, rad: number) => mouth.clone().addScaledVector(axis, -L * (1 - u)).addScaledVector(side, Math.cos(a) * rad).addScaledVector(up, Math.sin(a) * rad);
-    for (let n = dt * (30 + 90 * k) * this.density; n > 0; n--) {
+    for (let n = dt * (40 + 100 * k) * this.density; n > 0; n--) {
       if (n < 1 && Math.random() > n) break;
       const u = Math.random();
       const a = Math.random() * 6.2832;
       const turn = (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.8); // round it, a third to most of a turn
-      const crawl = (Math.random() - 0.5) * 0.35; // and along it a little
+      const crawl = (Math.random() - 0.5) * 0.2; // and along it a little
       const steps = 7;
-      const c = Math.random() < 0.35 + 0.4 * k ? 0xffffff : 0x6ac8ff;
-      const life = 0.07 + 0.05 * Math.random();
+      const c = Math.random() < 0.2 + 0.3 * k ? 0xbff2ff : 0x38c4ff;
+      const life = 0.06 + 0.04 * Math.random();
       let p = around(u, a, 0.19);
       for (let j = 1; j <= steps; j++) {
-        const q = around(Math.min(1, Math.max(0, u + (crawl * j) / steps)), a + (turn * j) / steps, 0.17 + Math.random() * 0.06);
-        this.streaks.spawn(c, p, q, 0, life, 0, 0.05 + 0.04 * k, 0.8 + 0.2 * k);
+        const q = around(Math.min(1, Math.max(0, u + (crawl * j) / steps)), a + (turn * j) / steps, 0.17 + Math.random() * 0.05);
+        this.inkStreaks.spawn(0x06286a, p, q, 0, life, 0, 0.07 + 0.04 * k, 1);
+        this.streaks.spawn(c, p, q, 0, life, 0, 0.022 + 0.02 * k, 0.85 + 0.15 * k);
         p = q;
       }
+    }
+    // the running gleams: two strands wound round the barrel, lit segment by segment from the base, each segment
+    // fading behind the head, so a sharp tapered streak of light runs up to the mouth
+    for (let n = dt * (2.5 + 6 * k) * this.density; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const a0 = Math.random() * 6.2832;
+      const spin = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 3); // turns round it over its length (rad)
+      const SEG = 18;
+      const run = 0.32 - 0.12 * k; // s from base to mouth, quicker as the shot comes
+      for (const strand of [0, Math.PI])
+        for (let j = 0; j < SEG; j++) {
+          const u0 = j / SEG, u1 = (j + 1) / SEG;
+          const p = around(u0, a0 + strand + spin * u0, 0.2);
+          const q = around(u1, a0 + strand + spin * u1, 0.2);
+          this.later.push({ t: run * u0, fn: () => {
+            this.inkStreaks.spawn(0x06306e, p, q, 0, 0.18, 0, 0.08 + 0.04 * k, 1);
+            this.streaks.spawn(0x7ad8ff, p, q, 0, 0.12, 0, 0.03 + 0.02 * k, 1);
+            this.streaks.spawn(0x4ac8ff, p, q, 0, 0.22, 0, 0.012, 0.9);
+          } });
+        }
     }
   }
 
@@ -5206,6 +5236,7 @@ export class Effects {
       return !!head;
     });
     this.streaks.update(dt);
+    this.inkStreaks.update(dt);
     this.skips = this.skips.filter((k) => {
       if ((k.left -= dt) > 0) return true;
       const to = k.at.clone().addScaledVector(k.way, 0.06 + Math.random() * 0.12);
