@@ -205,8 +205,6 @@ describe('Isdaris', () => {
       const w = createMatch([...factions]);
       // A strict mirror, with buildings placed in mirror too, can stay even to the time limit: one side gathers a little less.
       // Isdaris vs Humans on the wider plateaus with the AI's early wave (ee9aaf0) also mined the map out even: same cure.
-      // The mirror after Adrien's rules of 20/12 (robots build nothing, the Obélisque projected): one side's robots all
-      // killed at minute 24 by a raid, the raiders buried at its base, neither army moved again; a little more of a gap.
       if (factions[0] === factions[1] || factions[0] === 'isdaris') w.players[1].handicap = 95;
       const ais = [new AI(w, 0), new AI(w, 1)];
       while (w.winner === null && w.tick < ticks(35 * 60)) w.step(ais.flatMap((a) => a.think()));

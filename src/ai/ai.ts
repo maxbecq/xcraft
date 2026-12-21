@@ -299,6 +299,9 @@ export class AI {
   /** The Caserne volante's rush is played once a game (flyBarracks), and not every game: drawn with the game's seed
    * (Adrien 19/12, « pas nécessairement systématique »). */
   private rushed = false;
+  /** Isdaris: the Observateur kept at home for the Porte temporelle there (gates), and when a gate was last asked for. */
+  private gateKeeper: number | undefined;
+  private gateAsked = new Map<number, number>();
   private rushes: boolean;
   private readonly seed: number;
   /** The rush's strike group: units made at the hidden Caserne volante, sent together at a point away from the enemy
@@ -600,7 +603,25 @@ export class AI {
     this.guard(ctx);
     this.advance(ctx);
     this.giants(ctx);
-    return ctx.out;
+    const before = ctx.out.length;
+    this.gates(ctx);
+    const gated = ctx.out.splice(before);
+    // An Observateur holding a Porte temporelle is given no order: any order closes its gate (Adrien 20/12). Nor the
+    // one kept home for it, but by gates.
+    // Observateurs holding a gate, and soldiers on their way into one: no other order for them.
+    const holding = new Set(ctx.mine.filter((u) => u.def.kind === 'unit' && (u.gate || (u.order?.kind === 'enter' && w.entities.get(u.order.target)?.type === 'portetemporelle'))).map((u) => u.id));
+    if (this.gateKeeper !== undefined) holding.add(this.gateKeeper);
+    // Any order closes an Observateur's gate: none to one opening its gate this turn either.
+    for (const c of gated) if (c.kind === 'ability') c.ids.forEach((id) => holding.add(id));
+    if (!holding.size) return [...ctx.out, ...gated];
+    return [
+      ...ctx.out.flatMap((c) => {
+        if (!c.ids.length || !c.ids.some((id) => holding.has(id))) return [c];
+        const ids = c.ids.filter((id) => !holding.has(id));
+        return ids.length ? [{ ...c, ids }] : [];
+      }),
+      ...gated,
+    ];
   }
 
   /**
@@ -1587,7 +1608,8 @@ export class AI {
       // The one in training counted too (its second line: no third Espion for a cap of two, Fable review 19/12).
       const own = (u: string) => mine.filter((o) => o.type === u).length + t.queue.filter((q) => q === u).length;
       // The Observateurs' second one (Couloir temporel) with one base too from minute 12 (équilibreur 05/12: unused).
-      const unarmed = (u: string) => (abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && (buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 || ctx.minute >= 12) ? 2 : 1);
+      // Two once the Couloir temporel is researched: one Porte temporelle at home, one with the wave (gates).
+      const unarmed = (u: string) => (abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && w.level(this.player, ABILITIES.couloir.research ?? 'couloir') ? 2 : 1);
       // The Dragon only against an enemy strong in flyers (équilibreur 05/12).
       // Humains, Blindés: Scarabées and Bourdons in numbers.
       const more = (u: string) => (this.strategy.id === 'blindes' ? (BLINDES[u] ?? 0) : 0);
@@ -2215,7 +2237,11 @@ export class AI {
     // Nor a scout alone (its strength 1 against a home left empty called the escorts back and raised the Mur d'énergie).
     this.danger = threat && threat.armed.length && army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
     // The Z's Intelligence only: the Humains' Conseil has a Refuge too (the balancer, 2026-11-22), left to the player for now.
-    const shelters = buildings.filter((b) => b.buildLeft === 0 && (b.def as BuildingDef).dropoff && (b.def as BuildingDef).bunker && (b.def as BuildingDef).faction === 'z');
+    // The Z Intelligence; the Humains' Conseil and Casernes with their Refuge (Adrien 20/12: the Caserne too).
+    const zShelter = (b: Entity) => !!(b.def as BuildingDef).dropoff && !!(b.def as BuildingDef).bunker && (b.def as BuildingDef).faction === 'z';
+    const shelters = buildings.filter((b) => b.buildLeft === 0 && (zShelter(b) || abilitiesOf(b.def as BuildingDef).includes('refuge')));
+    // Workers in its reach still outside and not on their way in: the Refuge asked again only for them.
+    const outside = (b: Entity) => serfs.some((d) => !d.inside && !(d.order?.kind === 'enter' && d.order.target === b.id) && dist(d.x, d.y, b.x, b.y) <= (ABILITIES.refuge.radius ?? 8) * FP + ((b.def as BuildingDef).size * FP) / 2 && w.boards(d, b));
     // The danger gone, the sheltered drones come out (back to work as idle workers).
     // A raid of flyers the army cannot shoot still sends the drones near it into shelter, if its arms hit the ground (a
     // Drake over the mineral line, the drones left outside).
@@ -2230,7 +2256,9 @@ export class AI {
         const r = (a.range + 1) * FP;
         return this.toEdge(e, b) <= r + 2 * FP || exposed.some((d) => dist(d.x, d.y, e.x, e.y) <= r);
       });
-      if (hide) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'refuge' });
+      if (hide) {
+        if (outside(b)) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'refuge' });
+      }
       else if (mine.some((u) => u.inside === b.id)) ctx.out.push({ player: this.player, kind: 'unload', ids: [b.id] });
     }
     if (threat) {
@@ -2339,7 +2367,10 @@ export class AI {
       // drones inside).
       const danger = !this.easy && strength(atHome) < threat.strength / 2 && (threat.count > 4 || (!fought && threat.strength > 1)) && threat.armed.some((e) => !!w.fightsWith(e) && reaches(w.fightsWith(e)!, false));
       for (const b of shelters) {
-        if (danger && near(b)) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'refuge' });
+        // The Humains' serfs fight a raid on the ground (their Refuge is for the flyers they cannot hit, above).
+        if (danger && near(b) && zShelter(b)) {
+          if (outside(b)) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'refuge' });
+        }
         else if (mine.some((u) => u.inside === b.id)) ctx.out.push({ player: this.player, kind: 'unload', ids: [b.id] });
       }
     } else if (((!this.easy || minute >= LEVELS.easy.attackMinute) && (atHome.length >= Math.ceil(Math.min(this.easy ? LEVELS.easy.maxWave : MAX_WAVE, this.plan.wave + this.waves * this.plan.waveGrowth) / (this.lastResult >= 1.3 && !this.easy ? 2 : 1)) || (atHome.length >= 6 && supply.used >= 190) || ((atHome.length > 0 || gods.length > 0) && this.starved(buildings, ctx.p.minerals) && (gods.length > 0 || atHome.length * 2 >= this.plan.wave || !this.affordable(ctx))) || (minute >= 10 && (atHome.length >= this.plan.wave || this.waves > 0) && this.dominates(atHome)))) && this.sends(atHome, ctx)) {
@@ -2353,6 +2384,8 @@ export class AI {
       const cap = this.easy ? LEVELS.easy.maxWave : Infinity;
       // Not the Barge, which ferries the waves on its own (barge).
       for (const u of atHome) {
+        // The Observateur holding the Porte temporelle at home (gates) stays there.
+        if (u.id === this.gateKeeper) continue;
         // A Baliste plasma with a big enough wave only (équilibreur 05/12), else at home, a defence.
         // An Accumulateur sent home (advance) joins only once back at the rally point.
         if ((u.kit === 'accumulateur' || u.kits.includes('accumulateur')) && dist(u.x, u.y, ctx.rally.x, ctx.rally.y) > 8 * FP) continue;
@@ -3316,7 +3349,8 @@ export class AI {
       if (u.abilityCd > 0 || u.held || u.illusion || w.busy(u)) continue;
       const near = around(foes, u.x, u.y, 9 * FP);
       // The Cuve's acid and the Accumulateur's Gel are for buildings, enemy soldiers around or not.
-      if (!near.length && !w.abilitiesFor(u).some((n) => n === 'acidedissolvant' || n === 'gel')) continue;
+      // The Baliste's shell reaches 16 tiles: enemies farther than the 9 looked at.
+      if (!near.length && !w.abilitiesFor(u).some((n) => n === 'acidedissolvant' || n === 'gel' || n === 'tirobus')) continue;
       // One cooldown for all of a unit's powers: the Accumulateur's rarer ones first, or the Vacarme, ready on any
       // crowd, took every turn and the Cône and the Gravité never came.
       for (const name of w.abilitiesFor(u).slice().sort((a, b) => Number(FIRST.includes(b)) - Number(FIRST.includes(a)) || FIRST.indexOf(a) - FIRST.indexOf(b))) {
@@ -3499,6 +3533,29 @@ export class AI {
         } else if (name === 'posermine') {
           // Pégase on the ground: a mine under it when enemy walkers come close.
           if (!u.airborne && u.charges > 0 && around(near, u.x, u.y, 6 * FP).filter((f) => !flies(f)).length >= 2) cmd = self(u, name);
+        } else if (name === 'tirobus') {
+          // Baliste (Adrien 20/12): the shell on the thickest crowd of three enemies or more, never nearer than its least
+          // range, and none of ours within its zone or a tile and a half of it (it strikes them too, 1.5 s later).
+          const [lo, hi] = [toFp(ab.min ?? 0) + radius, toFp(ab.range ?? 0)];
+          const pool = foes.filter((f) => !f.inside && dist(f.x, f.y, u.x, u.y) >= lo && dist(f.x, f.y, u.x, u.y) <= hi);
+          const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
+          if (best && best[1] >= 3 && !around(army, best[0].x, best[0].y, radius + (3 * FP) / 2).length) cmd = at(u, name, best[0]);
+        } else if (name === 'zoneprotection') {
+          // Transporteur (Adrien 20/12): its dome over a fight, three of ours at least in it.
+          if (!u.dome && near.length >= 2 && around(army, u.x, u.y, radius).length >= 3) cmd = self(u, name);
+        } else if (name === 'posedrone') {
+          // Transporteur: a Drone de protection set down two tiles toward the nearest enemy, three of ours fighting there,
+          // with 75 minerals to spare above a worker's price.
+          const foe = near.slice().sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y) || a.id - b.id)[0];
+          const spare = w.players[this.player].minerals >= (ab.minerals ?? 0) + (DEFS[this.faction.worker] as UnitDef).cost.minerals;
+          if (foe && spare && around(army, u.x, u.y, 6 * FP).length >= 3) {
+            const d = Math.max(dist(foe.x, foe.y, u.x, u.y), 1);
+            const k = Math.min(1, (2 * FP) / d);
+            cmd = { player: this.player, kind: 'ability', ids: [u.id], name, x: u.x + Math.trunc((foe.x - u.x) * k), y: u.y + Math.trunc((foe.y - u.y) * k) };
+          }
+        } else if (name === 'boosttransport') {
+          // Transporteur: away at 3.8, over the crowd, once badly hurt under fire.
+          if (!u.boost && (u.hp + u.shield) * 10 < (u.maxHp + u.maxShield) * 4 && w.tick - u.lastHit < ticks(2)) cmd = self(u, name);
         } else if (name === 'decollage') {
           // Pégase: up against flyers only, down again once none is left.
           const air = near.some((f) => flies(f));
@@ -3512,6 +3569,78 @@ export class AI {
       }
     }
     return out;
+  }
+
+  /**
+   * Isdaris, the Porte temporelle (Adrien 20/12): with the Couloir temporel and two Observateurs, one opens a gate at
+   * the rally point and stays there, the other one where the wave fights, far from home. Both open, the soldiers
+   * waiting at home go in by the first (one hold of 8 for all the gates) and come out by the second, into the wave.
+   */
+  private gates(ctx: Turn): void {
+    const { w, army, mine, home, rally } = ctx;
+    const spies = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir'));
+    if (this.faction !== FACTIONS.isdaris || this.easy || w.needs(this.player, ABILITIES.couloir.research) || spies.length < 2) {
+      this.gateKeeper = undefined;
+      return;
+    }
+    // The one at home kept while it lives; else the one nearest the rally point holding no gate out with a wave.
+    let keeper = spies.find((u) => u.id === this.gateKeeper);
+    if (!keeper) {
+      keeper = spies.filter((u) => !u.gate || dist(u.x, u.y, rally.x, rally.y) < 8 * FP).sort((a, b) => dist(a.x, a.y, rally.x, rally.y) - dist(b.x, b.y, rally.x, rally.y) || a.id - b.id)[0];
+      if (!keeper) return;
+      this.gateKeeper = keeper.id;
+    }
+    this.wave.delete(keeper.id);
+    const front = spies.find((u) => u !== keeper && this.wave.has(u.id));
+    const gateOf = (u: Entity | undefined) => (u?.gate ? w.entities.get(u.gate) : undefined);
+    const price = (DEFS.portetemporelle as BuildingDef).cost;
+    // Its price and the Observateur's energy, one asked for at a time (a refused spot is tried again 10 s later).
+    const open = (u: Entity) => {
+      if (ctx.minerals < price.minerals || ctx.energy < price.energy || u.mana < toFp(ABILITIES.couloir.mana ?? 0) || w.tick - (this.gateAsked.get(u.id) ?? -1e9) < ticks(10)) return;
+      // The nearest ground in its reach where the gate stands (on the Observateur's own tile it may not).
+      const size = (DEFS.portetemporelle as BuildingDef).size;
+      const reach = Math.max(0, (ABILITIES.couloir.range ?? 0) - 1);
+      const [ux, uy] = [Math.floor(u.x / FP), Math.floor(u.y / FP)];
+      let at: [number, number] | undefined;
+      for (let r = 0; r <= reach && !at; r++)
+        for (let dy = -r; dy <= r && !at; dy++)
+          for (let dx = -r; dx <= r && !at; dx++)
+            if (Math.max(Math.abs(dx), Math.abs(dy)) === r && w.canPlace('portetemporelle', ux + dx - (size >> 1), uy + dy - (size >> 1), this.player)) at = [ux + dx, uy + dy];
+      if (!at) return;
+      ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'couloir', x: at[0] * FP + FP / 2, y: at[1] * FP + FP / 2 });
+      ctx.minerals -= price.minerals;
+      ctx.energy -= price.energy;
+      this.gateAsked.set(u.id, w.tick);
+    };
+    const homeGate = gateOf(keeper);
+    if (!homeGate) {
+      if (dist(keeper.x, keeper.y, rally.x, rally.y) > 3 * FP) {
+        if (!(keeper.order?.kind === 'move' && dist(keeper.order.x, keeper.order.y, rally.x, rally.y) < FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [keeper.id], x: rally.x, y: rally.y });
+      } else open(keeper);
+    }
+    const frontGate = gateOf(front);
+    // Far from home, with the wave's armed front round it.
+    if (!frontGate && front && dist(front.x, front.y, home.x, home.y) > 25 * FP && army.filter((o) => this.wave.has(o.id) && !!w.fightsWith(o) && dist(o.x, o.y, front.x, front.y) < 10 * FP).length >= 3) open(front);
+    if (!homeGate || !frontGate) return;
+    if (homeGate.buildLeft > 0 || frontGate.buildLeft > 0) return;
+    // In the hold: out by the gate with the wave, and into the wave.
+    const aboard = mine.filter((u) => u.inside && w.entities.get(u.inside)?.type === 'portetemporelle');
+    if (aboard.length) {
+      ctx.out.push({ player: this.player, kind: 'unload', ids: [frontGate.id] });
+      for (const u of aboard) this.wave.add(u.id);
+      return;
+    }
+    if (this.homeThreat) return;
+    // Soldiers by the home gate (waiting there, or just off with the wave), as many as the hold takes.
+    let room = w.room(homeGate) - w.load(homeGate);
+    const go: number[] = [];
+    for (const u of army.filter((o) => o !== keeper && o !== front && !!w.fightsWith(o) && o.order?.kind !== 'enter' && dist(o.x, o.y, homeGate.x, homeGate.y) < 8 * FP && w.boards(o, homeGate)).sort((a, b) => a.id - b.id)) {
+      const sup = (u.def as UnitDef).supply;
+      if (sup > room) continue;
+      room -= sup;
+      go.push(u.id);
+    }
+    if (go.length >= 2) ctx.out.push({ player: this.player, kind: 'smart', ids: go, x: homeGate.x, y: homeGate.y, target: homeGate.id });
   }
 
   /**
