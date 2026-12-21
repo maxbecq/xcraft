@@ -34,6 +34,16 @@ if len(args) > 2:  # the sharper source in its place, same UVs
 W, H = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
 
+# user 22/12: « rendre plus vivace la couleur bois de la coque »: the warm browns (red over green over blue, already
+# a little saturated, not the cream balloon) more saturated and a little lighter
+WOOD_SAT, WOOD_LIFT = 1.6, 1.12
+rgb = px[..., :3]
+mx, mn = rgb.max(-1), rgb.min(-1)
+wood = (rgb[..., 0] >= rgb[..., 1]) & (rgb[..., 1] >= rgb[..., 2]) & (mx - mn > 0.28 * np.maximum(mx, 1e-4)) & (mx < 0.6)
+g = rgb.mean(-1, keepdims=True)
+px[..., :3] = np.where(wood[..., None], np.clip((g + (rgb - g) * WOOD_SAT) * WOOD_LIFT, 0, 1), rgb)
+print("WOOD", int(wood.sum()))
+
 bm = bmesh.new()
 bm.from_mesh(me)
 bm.faces.ensure_lookup_table()
