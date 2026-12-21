@@ -59,4 +59,27 @@ describe('workers on the fields (backlog 141, Q29 B)', () => {
     }
     expect(switches).toBeLessThanOrEqual(2);
   });
+
+  it('a worker that waited at a field run dry, sent to a busy one, looks again for a free one there', () => {
+    const w = createMatch(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    for (const s of [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'serf')) w.remove(s);
+    const fields = [...w.entities.values()].filter((e) => e.type === 'minerai' && Math.hypot(e.x - home.x, e.y - home.y) < 12 * FP);
+    const f = fields[0];
+    const waiter = w.spawn('serf', 0, f.x, f.y - FP);
+    // Every field but its own and the farthest one mined by one of ours.
+    const byDist = fields.filter((x) => x !== f).sort((a, b) => Math.hypot(a.x - waiter.x, a.y - waiter.y) - Math.hypot(b.x - waiter.x, b.y - waiter.y) || a.id - b.id);
+    const free = byDist[byDist.length - 1];
+    const busy = byDist.slice(0, -1);
+    const miners = busy.map((x) => w.spawn('serf', 0, x.x, x.y + FP));
+    w.step(miners.map((m, i) => ({ player: 0, kind: 'smart' as const, ids: [m.id], x: busy[i].x, y: busy[i].y, target: busy[i].id })));
+    for (let i = 0; i < ticks(1); i++) w.step([]);
+    expect(busy.every((x) => x.miner)).toBe(true);
+    // One waiting at the first field; then it runs dry.
+    waiter.order = { kind: 'gather', target: f.id, phase: 'go', timer: 0, waits: true };
+    f.amount = 0;
+    for (let i = 0; i < ticks(6); i++) w.step([]);
+    // Not queued behind ours at a busy field: on to the free one.
+    expect(waiter.order).toMatchObject({ kind: 'gather', target: free.id });
+  });
 });

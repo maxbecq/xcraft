@@ -73,6 +73,8 @@ export function gather(this: World, e: Entity, o: Extract<Order, { kind: 'gather
       field = other;
       o.target = other.id;
       e.goal = null;
+      // Its wait was for the field it leaves: at the new one, busy, it looks again for one fewer are bound for.
+      delete o.waits;
     } else if (!field || field.amount <= 0) {
       return this.setOrder(e, null);
     }
