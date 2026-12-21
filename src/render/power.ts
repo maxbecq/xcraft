@@ -388,6 +388,13 @@ function pcbTextures(): NonNullable<typeof pcb> {
   return pcb;
 }
 
+/**
+ * What the drawn network is laid out from: the nodes, then the buildings fed by them, apart. One list after the other
+ * gave the same key when a Pod (fed) became a Pod supérieur (a node) under the same id, last of the fed and then last of
+ * the nodes: its creep was not drawn until something else changed (Adrien 21/12, Q48).
+ */
+export const networkKey = (nodes: readonly { id: number }[], fed: readonly { id: number }[]): string => `${nodes.map((e) => e.id).join(',')}|${fed.map((e) => e.id).join(',')}`;
+
 /** The creep's material, before its shader patch. */
 const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().map, emissiveMap: pcbTextures().glow, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
 
@@ -535,7 +542,7 @@ export class PowerNet {
       const nodes = world.players.flatMap((p) => world.powerNetwork(p.id)).filter(sees);
       // Z buildings outside the network's nodes get a powered link too, so they join the key.
       const fed = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && !(e.def as BuildingDef).power && world.players[e.owner]?.faction === 'z' && sees(e));
-      const key = [...nodes, ...fed].map((e) => e.id).join(',');
+      const key = networkKey(nodes, fed);
       if (key !== this.key) this.rebuild(nodes, world, fed, key);
     }
     // Selected, a little fainter than while placing (0.95): the ring was too strong on its own (the user's remark, 0.9.177).
