@@ -84,8 +84,9 @@ function cut(m: Material, front: { value: number }): Material {
   return c;
 }
 
-/** Starts a view's materialisation; `root` is the view's root, the frame the sparks live in. */
-export function materialise(body: Object3D, root: Object3D): Materialising {
+/** Starts a view's materialisation; `root` is the view's root, the frame the sparks live in; `hide`: a part's name, kept
+ * out of sight till the end (a module's link, its place's slab standing for it: module-places.ts, point 428). */
+export function materialise(body: Object3D, root: Object3D, hide?: string): Materialising {
   root.updateMatrixWorld(true);
   const box = new Box3().setFromObject(body);
   const front = { value: -1e3 };
@@ -96,8 +97,11 @@ export function materialise(body: Object3D, root: Object3D): Materialising {
   const lines: LineSegments[] = [];
   const hidden: Object3D[] = [];
   const meshes: Mesh[] = [];
+  const kept = hide ? body.getObjectByName(hide) : undefined;
+  if (kept?.visible) hidden.push(kept);
   body.traverse((o) => {
     if (!(o as Mesh).isMesh) return;
+    for (let a: Object3D | null = o; a && kept; a = a.parent) if (a === kept) return;
     if (isEffect(o)) {
       if (o.visible) hidden.push(o);
       return;

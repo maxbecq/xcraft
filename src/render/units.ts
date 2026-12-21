@@ -18,6 +18,7 @@ import { stableShadowDepth } from './shadowdepth';
 import { abilitiesOf, type BuildingDef, cultureOf, DEFS, HARVEST, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, MODULES, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
+import { SOCLES_428 } from './module-places';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
@@ -6895,7 +6896,8 @@ export class EntityRenderer {
       root.add(made.footing, ...made.storeys);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
-      mat = materialise(body, root);
+      // A module rising on its place's slab: its own link hidden, the slab's stands for it (module-places.ts, 428).
+      mat = materialise(body, root, SOCLES_428 && (e.def as BuildingDef).moduleOf ? 'grid_liaison' : undefined);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && e.type === 'antre') {
       // The Antre: a mound of the local earth swells, then the rock pierces it (render/swell.ts; the user, 05/12).
       const b = currentBiome();

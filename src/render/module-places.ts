@@ -4,11 +4,13 @@
  * si les addons ne sont pas encore construits »): an empty platform where the module will be drawn (turned and pulled
  * in with it, models.ts moduleSeat), the future extension's sign on it in cyan. Drawing only.
  */
-import { BoxGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, SRGBColorSpace } from 'three';
+import { BoxGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, SRGBColorSpace } from 'three';
 import { type BuildingDef, DEFS, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
+import { ticks } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
+import { type Materialising, materialise, materialiseEnd, materialiseStep } from './materialise';
 import { gridLine, gridMarble, moduleLink, moduleSeat, PLATE_TOP, templates } from './models';
 
 /**
@@ -116,6 +118,7 @@ function mark(side: number, ext: string): Group {
   const glyph = add(new PlaneGeometry(side * 0.64, side * 0.64).rotateX(-Math.PI / 2), sign(ext), 0.15);
   glyph.castShadow = glyph.receiveShadow = false;
   glyph.userData.glyph = true;
+  glyph.name = 'glyph';
   g.traverse((o) => {
     o.userData.noPick = true;
   });
@@ -125,8 +128,43 @@ function mark(side: number, ext: string): Group {
 /** Each building's marks laid out, by its id: broken up with it when it is destroyed (units.ts ruinBuild). */
 export const PLACE_MARKS = new Map<number, Group[]>();
 
+/**
+ * Points 425 and 428 (the user, Discord 21/12), each way shown before his pick (localStorage `xcraft-socles-425` and
+ * `xcraft-socles-428`: A, B or C; none: as before).
+ * 425, the places marked while their building rises: A laid from the start, B rising with it (their skeleton with its
+ * skeleton, their marble just after its foot), C materialising once it is nearly done.
+ * 428, a place's slab kept while its module rises on it (the module's own link hidden till then, units.ts): A its glyph
+ * kept to the end, B its glyph fading as the module's skeleton grows, C as B, its cyan edge lit and beating.
+ */
+const option = (n: number): string => {
+  try {
+    return /^[ABC]$/.test(localStorage.getItem(`xcraft-socles-${n}`) ?? '') ? localStorage.getItem(`xcraft-socles-${n}`)! : '';
+  } catch {
+    return '';
+  }
+};
+export const SOCLES_425 = option(425);
+export const SOCLES_428 = option(428);
+/** 428's cyan edge, lit while a module rises on it (C). */
+const litLine = gridLine.clone();
+litLine.emissive.set(0x3ad0ff);
+
+interface Placed {
+  g: Group;
+  host: number;
+  ext: string;
+  link: Object3D | null;
+  /** Materialising with its building (425 B, C). */
+  rise?: Materialising;
+  /** Its own glyph and edges, once changed (428). */
+  glyph?: Mesh;
+  edges: Mesh[];
+}
+
+const progress = (e: Entity) => (e.buildLeft > 0 ? 1 - e.buildLeft / Math.max(1, ticks((e.def as BuildingDef).buildTime)) : 1);
+
 export class ModulePlaces {
-  private readonly marks = new Map<string, Group>();
+  private readonly marks = new Map<string, Placed>();
   private tick = -1;
   private lookedAt = 0;
 
@@ -138,16 +176,24 @@ export class ModulePlaces {
   update(world: World, sees: (e: Entity) => boolean): void {
     // Looked at again on a new tick, and every half second besides (the fog revealed while paused), as power.ts.
     const t = performance.now() / 1000;
-    if (world.tick === this.tick && t - this.lookedAt < 0.5) return;
-    [this.tick, this.lookedAt] = [world.tick, t];
+    if (world.tick !== this.tick || t - this.lookedAt >= 0.5) {
+      [this.tick, this.lookedAt] = [world.tick, t];
+      this.layout(world, sees);
+    }
+    if (SOCLES_425 || SOCLES_428) this.animate(world, t);
+  }
+
+  private layout(world: World, sees: (e: Entity) => boolean): void {
     const live = new Set<string>();
     for (const b of world.entities.values()) {
       const mods = MODULES[b.type];
       // (kept while it dies: broken up with it, units.ts ruinBuild)
-      if (!mods || b.def.kind !== 'building' || b.buildLeft > 0 || !sees(b)) continue;
+      if (!mods || b.def.kind !== 'building' || (b.buildLeft > 0 && !SOCLES_425) || !sees(b)) continue;
       for (const [ext, type, [dx, dy]] of mods) {
-        // Raised or rising, or its place shut (a rock, an older building: the extension would be refused).
-        if (world.moduleOf(b, ext) || !world.moduleRoom(b, ext)) continue;
+        // Raised or rising (rising kept, 428), or its place shut (a rock, an older building: the extension would be
+        // refused; a module that outlived the building there, 425).
+        const m = world.moduleOf(b, ext);
+        if (m ? !(SOCLES_428 && m.buildLeft > 0) : !world.moduleRoom(b, ext)) continue;
         // Laid out again once the module's model is in: until then its seat and link are the placeholder's.
         const key = `${b.id}|${type}|${templates.has(type)}`;
         live.add(key);
@@ -166,12 +212,18 @@ export class ModulePlaces {
         const link = moduleLink(type);
         if (link) g.add(link);
         this.scene.add(g);
-        this.marks.set(key, g);
+        const placed: Placed = { g, host: b.id, ext, link, edges: [] };
+        // Its glyph out of the cut (a basic material, which the cut's shader does not fit): lit once its slab stands.
+        if (b.buildLeft > 0 && SOCLES_425 !== 'A') placed.rise = materialise(g, g, 'glyph');
+        this.marks.set(key, placed);
         PLACE_MARKS.set(b.id, [...(PLACE_MARKS.get(b.id) ?? []), g]);
       }
     }
-    for (const [key, g] of this.marks) {
+    for (const [key, placed] of this.marks) {
       if (live.has(key)) continue;
+      const { g } = placed;
+      if (placed.rise) materialiseEnd(placed.rise);
+      if (placed.glyph) (placed.glyph.material as Material).dispose();
       g.removeFromParent();
       g.traverse((o) => (o as Mesh).geometry?.dispose());
       this.marks.delete(key);
@@ -180,5 +232,42 @@ export class ModulePlaces {
       if (left.length) PLACE_MARKS.set(id, left);
       else PLACE_MARKS.delete(id);
     }
+  }
+
+  /** Each frame: the marks rising with their building (425), those a module rises on (428). */
+  private animate(world: World, t: number): void {
+    for (const placed of this.marks.values()) {
+      const b = world.entities.get(placed.host);
+      if (!b) continue;
+      if (placed.rise) {
+        const p = progress(b);
+        // B: their skeleton with the building's (its first 30 %), their marble over the next tenth; C: over its last fifth.
+        const k = SOCLES_425 === 'B' ? (p < 0.3 ? p : 0.3 + ((p - 0.3) / 0.1) * 0.7) : (p - 0.8) / 0.2;
+        placed.g.visible = k > 0;
+        materialiseStep(placed.rise, Math.min(1, Math.max(0, k)), placed.g.position.y);
+        const glyph = placed.g.getObjectByName('glyph');
+        if (glyph) glyph.visible = k >= 1;
+        if (p >= 1) {
+          materialiseEnd(placed.rise);
+          placed.rise = undefined;
+          placed.g.visible = true;
+        }
+      }
+      const m = SOCLES_428 && b.buildLeft === 0 ? world.moduleOf(b, placed.ext) : undefined;
+      if (!m || m.buildLeft === 0) continue;
+      // The module's own link hidden while it rises (units.ts): this one stands for it.
+      if (!placed.glyph) {
+        let glyph: Mesh | undefined;
+        placed.g.traverse((o) => {
+          if (o.userData.glyph) glyph = o as Mesh;
+          else if ((o as Mesh).material === gridLine) placed.edges.push(o as Mesh);
+        });
+        if (glyph) glyph.material = (glyph.material as Material).clone();
+        placed.glyph = glyph;
+        if (SOCLES_428 === 'C') for (const o of placed.edges) o.material = litLine;
+      }
+      if (SOCLES_428 !== 'A' && placed.glyph) (placed.glyph.material as MeshBasicMaterial).opacity = Math.max(0, 1 - progress(m) / 0.3);
+    }
+    litLine.emissiveIntensity = 2.5 + 1.5 * Math.sin(t * 4);
   }
 }
