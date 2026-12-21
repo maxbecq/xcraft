@@ -232,6 +232,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     mc.update();
     // From the grid's -1..1 to the frame; normals from the field's gradient, scaled by the cells, then laid as the line turns.
     const unit = (f: number, r: number[]) => r[0] + ((f + 1) * (N / 2) * (r[1] - r[0])) / (N - 1);
+    const step = 0.38 * cellSize;
     const cell = [(box.s[1] - box.s[0]) / (N - 1), (box.y[1] - box.y[0]) / (N - 1), (box.t[1] - box.t[0]) / (N - 1)];
     const pos: number[] = [];
     const nor: number[] = [];
@@ -266,13 +267,25 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       let [ns, ny, nt] = [mc.normalArray[v * 3] / cell[0], mc.normalArray[v * 3 + 1] / cell[1], mc.normalArray[v * 3 + 2] / cell[2]];
       const l = Math.hypot(ns, ny, nt) || 1;
       [ns, ny, nt] = [ns / l, ny / l, nt / l];
+      // The light's normal from the field itself at the point (a tetrahedron of samples, a step apart), not from the
+      // grid's differences, which turn more faces against their light (Codex 21/12). The step goes with the cell: finer,
+      // the field's small bumps the mesh has not got would turn as many. The colour's shading keeps the grid's normal.
+      const [ga, gb, gc, gd] = [
+        sdf(s0 + step, y - step, t - step),
+        sdf(s0 - step, y - step, t + step),
+        sdf(s0 - step, y + step, t - step),
+        sdf(s0 + step, y + step, t + step),
+      ];
+      let [ls, ly, lt] = [ga - gb - gc + gd, -ga - gb + gc + gd, -ga + gb - gc + gd];
+      const ll = Math.hypot(ls, ly, lt);
+      [ls, ly, lt] = ll > 1e-9 ? [ls / ll, ly / ll, lt / ll] : [ns, ny, nt];
       const [x, zz] = place(s0, t);
       const [tx, tz] = dirAt(s0);
       pos.push(x, top + y, zz);
       // Thor's blows lift it as they do its top's flanks (all at their top, none a level down): at its own top as much
       // as their foot, which it meets there, then less down it at their rate.
       fuse.push(Math.min(1, Math.max(0, 1 - (BRIDGE_FLANK_DEPTH - WING_TOP - y) / LEVEL_HEIGHT)));
-      nor.push(tx * ns - tz * nt, ny, tz * ns + tx * nt);
+      nor.push(tx * ls - tz * lt, ly, tz * ls + tx * lt);
       // Ambient occlusion: how much rock there is just off the surface; strata shaded band by band.
       const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));
       const k = strata(y);
