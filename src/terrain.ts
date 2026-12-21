@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { weld } from './render/weld';
-import { bridgeWings, type Wing } from './render/bridgewing';
+import { BRIDGE_FLANK_DEPTH, bridgeWings, type Wing } from './render/bridgewing';
+export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { layeredWalls, mixedGround } from './render/mixedground';
@@ -210,9 +211,17 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   footCache.clear();
   // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
   // Once per map and planet (the editor draws a map in pieces, each read the whole of it).
-  if (bridges?.map !== map || bridges.b !== B) {
+  if (bridges?.map !== map || bridges.b !== B || bridges.lite !== isLite()) {
     const u = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
-    bridges = { map, b: B, under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings: u && !B.space ? bridgeWings(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK) : [] };
+    // Low quality: a coarser grid under the bridges (about a third of the triangles, a third of the time).
+    const wings = u && !B.space ? bridgeWings(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK, isLite() ? 0.8 : 0.52) : [];
+    let winged: Uint8Array | null = null;
+    if (wings.length) {
+      winged = new Uint8Array(map.width * map.height);
+      for (const w of wings) for (const i of w.tiles) winged[i] = 1;
+    }
+    const arches = map.arch?.includes(1) ? Uint8Array.from(map.arch, (a, i) => (a && tileAt(map, i % map.width, Math.floor(i / map.width)) ? 1 : 0)) : null;
+    bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, nearWing: winged && spread(winged, map.width, map.height, 4), nearArch: arches && spread(arches, map.width, map.height, 3) };
     setQuakeFade(bridges.roots ? map : null);
   }
   under = bridges.under;
@@ -258,7 +267,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       return c[i].clone().multiplyScalar(edge ? 0.72 : 1);
     });
   const bridgeWalls = deck ? new Builder(!!B.cliff) : null; // its flanks, lit further down than the chasm's walls
-  if (bridgeWalls) (bridgeWalls.shakes = true), (bridgeWalls.short = BRIDGE_FLANK_DEPTH);
+  if (bridgeWalls) bridgeWalls.shakes = true;
   const rockV = deck ? bridges.roots : null;
   // How much of the bridge's rock covers a point (1 on the span, fading over the rims), read between grid corners.
   const rockAt = (px: number, pz: number) => {
@@ -397,7 +406,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
         // By a bridge's ends, short as its flanks: below, its wing's legs are the rock (their lips hung in its window).
-        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? (archNear(map, x, y, 4) ? RIM_SHORT : Math.max(ta, tb) + CHASM_FADE) : undefined;
+        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? (bridges!.nearWing?.[y * map.width + x] ? RIM_SHORT : Math.max(ta, tb) + CHASM_FADE) : undefined;
+        // A bridge's flanks stop short only over a wing (a short bridge has none: its flanks go down as before).
+        if (bridgeWalls) bridgeWalls.short = bridges!.winged?.[y * map.width + x] ? BRIDGE_FLANK_DEPTH : undefined;
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
       }
     }
@@ -447,15 +458,22 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     flanks.customDepthMaterial.userData.own = true; // its own: freed with the mesh (the editor's pieces)
     shaken(flanks.customDepthMaterial);
     g.add(flanks);
-    // Under each bridge its wing of rock, still (its top hidden behind the flanks, which shake), the flanks' rock.
+    // Under each bridge its wing of rock, the flanks' rock, shaken with them by Thor's blows (its `fuse`, less down it).
     // The editor's pieces: each with the one whose bridge's middle it holds.
     const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9 });
     // Its own strata in its colours (render/bridgewing.ts): none of the walls' layered sand, read from their blue.
     abyss(wingMat, B.chasm.void!, WING_FADE, 5);
+    shaken(wingMat);
+    const wingDepth = new MeshDepthMaterial();
+    wingDepth.userData.own = true;
+    shaken(wingDepth);
     for (const wing of bridges!.wings) {
       if (part.area && !(wing.at[0] >= x0 && wing.at[0] < x1 && wing.at[1] >= y0 && wing.at[1] < y1)) continue;
       const m = new Mesh(wing.geometry.clone(), wingMat);
       m.receiveShadow = m.castShadow = true;
+      m.customDepthMaterial = wingDepth;
+      // For the eye only: clicks and orders go to the ground and walls under it, not to this rock (pickCopy, the editor).
+      m.userData.noPick = true;
       g.add(m);
     }
   }
@@ -561,7 +579,7 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
         const [a, b, c, d] = [tx, ty, tx + 1, ty + 1]; // the walls lean out over its edges
         pos.push(a, y, b, a, y, d, c, y, d, a, y, b, c, y, d, c, y, b);
         // By a natural bridge, faint: there the veils hung in front of its wing.
-        const k = archNear(map, tx, ty, 3) ? 0.25 : 1;
+        const k = bridges?.map === map && bridges.nearArch?.[ty * map.width + tx] ? 0.25 : 1;
         near.push(lip(a, b) * k, lip(a, d) * k, lip(c, d) * k, lip(a, b) * k, lip(c, d) * k, lip(c, b) * k);
       }
     if (!pos.length) return;
@@ -758,7 +776,20 @@ function moltenLava(m: MeshBasicMaterial): MeshBasicMaterial {
 
 let leanMap: GameMap;
 /** A map's natural bridges, worked out once for all its pieces (buildTerrain). */
-let bridges: { map: GameMap; b: Biome; under: Float32Array | null; roots: Float32Array | null; wings: Wing[] } | null = null;
+let bridges: {
+  map: GameMap;
+  b: Biome;
+  lite: boolean;
+  under: Float32Array | null;
+  roots: Float32Array | null;
+  wings: Wing[];
+  /** Tiles within 4 of a bridge that has a wing (its rims' walls cut short there), and within 3 of any bridge (the mist
+   * faint there): once per map, none without bridges. */
+  nearWing: Uint8Array | null;
+  nearArch: Uint8Array | null;
+  /** A bridge's tiles that have a wing under them (its flanks cut short): a short one has none and keeps its flanks. */
+  winged: Uint8Array | null;
+} | null = null;
 
 /** Space (Astéroïdes): rock thickness under each grid vertex, set by buildTerrain; null elsewhere. */
 let under: Float32Array | null = null;
@@ -767,15 +798,25 @@ const ARCH_SLAB = 0.9;
 /** Over a bottomless chasm an arch is a giant natural bridge (Les Ponts): thick at its crown, its roots lost in the dark. */
 const BRIDGE_SLAB = 2.6;
 const BRIDGE_ROOT = 14;
-/** How far a bridge's flanks go under its top: the rock below is its wing. */
-export const BRIDGE_FLANK_DEPTH = 0.5;
 /** How far the rims' walls go down by a natural bridge: below, its wing's legs are the rock. */
 const RIM_SHORT = 0.4;
 
 /** Whether a natural bridge's tile lies within r tiles of (x, y). */
-function archNear(map: GameMap, x: number, y: number, r: number): boolean {
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (tileAt(map, x + i, y + j) && map.arch?.[(y + j) * map.width + x + i]) return true;
-  return false;
+/** The bridges' wings of the map last drawn (an id for each, the same while it is not built again, and where its
+ * middle is): the editor draws again the pieces holding the ones gone or new after a stroke. */
+export function drawnWings(): { id: string; at: [number, number] }[] {
+  return bridges?.wings.map((w) => ({ id: w.geometry.uuid, at: w.at })) ?? [];
+}
+
+/** The tiles within r (a square) of a marked one. */
+function spread(mark: Uint8Array, W: number, H: number, r: number): Uint8Array {
+  const row = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) if (mark[y * W + x]) for (let i = Math.max(0, x - r); i <= Math.min(W - 1, x + r); i++) row[y * W + i] = 1;
+  const out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) if (row[y * W + x]) for (let j = Math.max(0, y - r); j <= Math.min(H - 1, y + r); j++) out[j * W + x] = 1;
+  return out;
 }
 /** How deep a bridge's wing goes, into the dark. */
 /** How deep under the ground a bottomless chasm's walls are gone into the void's dark (abyss). */

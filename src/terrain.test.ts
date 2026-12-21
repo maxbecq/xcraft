@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Mesh } from 'three';
+import type { Material, Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
 import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, setBiome } from './terrain';
 import { BIOMES } from './render/biome';
@@ -110,7 +110,9 @@ describe('a natural bridge', () => {
     setBiome(BIOMES.violet);
     const map = buildMap(MAPS['les-ponts'], 2, 'violet');
     // The ground, the chasm's walls, then the bridges' top and their flanks.
-    const [, walls, deck, flanks] = buildTerrain(map).children as Mesh[];
+    const [, walls, deck, flanks, ...rest] = buildTerrain(map).children as Mesh[];
+    const wings = rest.filter((m) => m.userData.noPick);
+    expect(wings.length).toBe(3);
     // Where a surface crosses the height y: the points where its triangles' edges do.
     const section = (m: Mesh, y: number) => {
       const p = m.geometry.getAttribute('position');
@@ -136,21 +138,27 @@ describe('a natural bridge', () => {
         if (t.some((i) => map.arch?.[i]) && t.some((i) => map.chasm?.[i]) && t.some((i) => !map.chasm?.[i] && !map.arch?.[i])) corners.push([x, z]);
       }
     expect(corners.length).toBeGreaterThan(4);
-    // Every tenth of a tile down to where the flanks stop (BRIDGE_FLANK_DEPTH under the top, less a row: their last ones
-    // end unevenly; the rock below is the bridge's wing, render/bridgewing.ts).
-    const top = map.level[map.arch!.indexOf(1)] * LEVEL_HEIGHT;
-    const foot = top - BRIDGE_FLANK_DEPTH + 0.3;
-    const ys = Array.from({ length: Math.floor((top - 0.1 - foot) / 0.1) + 1 }, (_, k) => top - 0.1 - k * 0.1);
-    expect(ys.length).toBeGreaterThan(1);
-    for (const y of ys) {
-      const [a, b] = [section(walls, y), section(flanks, y)];
-      for (const [cx, cz] of corners) {
+    // Every tenth of a tile down to where the flanks stop (BRIDGE_FLANK_DEPTH under their top there, less a row: their
+    // last ones end unevenly; the rock below is the bridge's wing, render/bridgewing.ts). Codex 21/12: the bridge's top
+    // was taken at its tiles' level, above the flanks at the abutments, so no cut met them and none was checked. Now
+    // each corner from its own flanks' top, and every cut must meet both surfaces.
+    const fp0 = flanks.geometry.getAttribute('position');
+    let cuts = 0;
+    for (const [cx, cz] of corners) {
+      let ftop = -Infinity;
+      for (let k = 0; k < fp0.count; k++) if (Math.hypot(fp0.getX(k) - cx, fp0.getZ(k) - cz) < 1.2) ftop = Math.max(ftop, fp0.getY(k));
+      expect(ftop, `${cx},${cz}`).toBeGreaterThan(-Infinity);
+      for (let y = ftop - 0.05; y >= ftop - BRIDGE_FLANK_DEPTH + 0.15; y -= 0.1) {
         const near = (s: [number, number][]) => s.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 1.2);
+        const [a, b] = [near(section(walls, y)), near(section(flanks, y))];
+        expect(a.length && b.length, `${cx},${cz} y ${y}: paroi ${a.length}, flanc ${b.length}`).toBeGreaterThan(0);
         let gap = Infinity;
-        for (const [x, z] of near(b)) for (const [u, w] of near(a)) gap = Math.min(gap, Math.hypot(x - u, z - w));
-        if (gap < Infinity) expect(gap, `${cx},${cz} y ${y}`).toBeLessThan(0.005);
+        for (const [x, z] of b) for (const [u, w] of a) gap = Math.min(gap, Math.hypot(x - u, z - w));
+        expect(gap, `${cx},${cz} y ${y}`).toBeLessThan(0.005);
+        cuts++;
       }
     }
+    expect(cuts).toBeGreaterThanOrEqual(corners.length * 2);
     // Thor strikes near an abutment (75, 10), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
     // ring and jolt, eased by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
     // bridge's top on its flank and the flank on the rim's wall, keep shut as the wave passes (Codex 22/12).
@@ -190,9 +198,34 @@ describe('a natural bridge', () => {
       const d = onDeck(x, y, z);
       if (d >= 0) (onTop++, expect(Math.abs(moved - lift(dp.getX(d), dp.getZ(d))), `tablier ${x},${y},${z}`).toBeLessThan(0.005));
     }
+    // The wing under the flanks shakes as their foot does where it starts, less and less down it at their rate (Codex
+    // 21/12: it stood still and the joint opened), in its drawing and its shadow alike.
+    for (const w of wings) {
+      const wp = w.geometry.getAttribute('position');
+      const wf = w.geometry.getAttribute('fuse');
+      let most = 0;
+      for (let k = 0; k < wp.count; k++) most = Math.max(most, wf.getX(k));
+      expect(most).toBeCloseTo(1 - BRIDGE_FLANK_DEPTH / LEVEL_HEIGHT, 3);
+      const wt = wpTop(wp);
+      let mid = 0;
+      for (let k = 0; k < wp.count; k++) {
+        const f = wf.getX(k);
+        if (f > 0.01 && f < most - 0.01) (mid++, expect(Math.abs(f - (most - (wt - wp.getY(k)) / LEVEL_HEIGHT))).toBeLessThan(1e-4));
+      }
+      expect(mid).toBeGreaterThan(20);
+      expect((w.material as Material).customProgramCacheKey()).toContain('shaken');
+      expect(w.customDepthMaterial?.customProgramCacheKey()).toContain('shaken');
+    }
     expect(onRim).toBeGreaterThan(20);
     expect(onTop).toBeGreaterThan(20);
     expect(shaken).toBeGreaterThan(20);
     setBiome(BIOMES.desert);
   });
 });
+
+/** The highest point of a mesh's positions. */
+function wpTop(p: { count: number; getY: (k: number) => number }): number {
+  let t = -Infinity;
+  for (let k = 0; k < p.count; k++) t = Math.max(t, p.getY(k));
+  return t;
+}

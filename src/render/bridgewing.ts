@@ -12,10 +12,18 @@ export interface Wing {
   geometry: BufferGeometry;
   /** Where the bridge's middle is (tiles): the editor draws a wing with the piece of map holding it. */
   at: [number, number];
+  /** Its bridge's tiles (indices into the map): under them, and by their ends, the wing is the rock. */
+  tiles: number[];
 }
+
+/** Wings already built, by what they are built from (a bridge's tiles and the ground round them): an edit far off
+ * builds none again. Only the last call's kept. */
+let built = new Map<string, Wing | null>();
 
 /** How far under the bridge's top the wing starts (hidden by the bridge's short flanks down to there). */
 const WING_TOP = 0.8;
+/** How far a bridge's flanks go under its top over a wing (terrain.ts): the rock below is the wing. */
+export const BRIDGE_FLANK_DEPTH = 0.5;
 /** How far past each rim the grid reaches, for the feet (tiles). */
 const FEET = 6;
 
@@ -39,8 +47,9 @@ const roundBox = (x: number, y: number, a: number, b: number, r: number) => {
   return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
 };
 
-/** Every natural bridge's wing on `map` (its `arch` tiles over the chasm), `depth` deep under its top. */
-export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Color): Wing[] {
+/** Every natural bridge's wing on `map` (its `arch` tiles over the chasm), `depth` deep under its top; `cellSize`: the
+ * grid's step along it (coarser: fewer triangles, quicker). A bridge too short or with one end only gets none. */
+export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Wing[] {
   const { width: W, height: H } = map;
   const arch = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.arch?.[y * W + x];
   const plain = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !map.arch?.[y * W + x] && !map.chasm?.[y * W + x];
@@ -59,6 +68,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     }
   }
   const wings: Wing[] = [];
+  const kept = new Map<string, Wing | null>();
   const seen = new Uint8Array(W * H);
   for (let i0 = 0; i0 < W * H; i0++) {
     if (!map.arch?.[i0] || seen[i0]) continue;
@@ -70,6 +80,24 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         const [x, y] = [(part[k] % W) + dx, Math.floor(part[k] / W) + dy];
         if (arch(x, y) && !seen[y * W + x]) (seen[y * W + x] = 1), part.push(y * W + x);
       }
+    // What it is built from: its tiles, their level, and what lies round them (rims, void: its ends and half-width).
+    const round = new Set<number>();
+    for (const i of part)
+      for (const [dx, dy] of [[0, 0], ...N8]) {
+        const [x, y] = [(i % W) + dx, Math.floor(i / W) + dy];
+        if (x >= 0 && y >= 0 && x < W && y < H) round.add(y * W + x);
+      }
+    const key = [W, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0))].join(',');
+    let wing = built.get(key);
+    if (wing === undefined) wing = oneWing(part);
+    kept.set(key, wing);
+    if (wing) wings.push(wing);
+  }
+  for (const [k, w] of built) if (w && !kept.has(k)) w.geometry.dispose();
+  built = kept;
+  return wings;
+
+  function oneWing(part: number[]): Wing | null {
     const ends = part.filter((i) => N8.slice(0, 4).some(([dx, dy]) => plain((i % W) + dx, Math.floor(i / W) + dy)));
     const group = new Map<number, number>();
     const groups: number[][] = [];
@@ -81,7 +109,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         for (const f of ends) if (!group.has(f) && Math.max(Math.abs((f % W) - (g[k] % W)), Math.abs(Math.floor(f / W) - Math.floor(g[k] / W))) <= 1) (group.set(f, groups.length), g.push(f));
       groups.push(g);
     }
-    if (groups.length < 2) continue;
+    if (groups.length < 2) return null;
     const mid = (g: number[]) => [g.reduce((s, i) => s + (i % W), 0) / g.length + 0.5, g.reduce((s, i) => s + Math.floor(i / W), 0) / g.length + 0.5];
     let [ga, gb, far] = [0, 1, -1];
     for (let a = 0; a < groups.length; a++)
@@ -109,7 +137,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         }
         bfs.push(j);
       }
-    if (hit < 0) continue;
+    if (hit < 0) return null;
     let pts: [number, number][] = [];
     for (let j = hit; j >= 0; j = from.get(j)!) pts.unshift([(j % W) + 0.5, Math.floor(j / W) + 0.5]);
     // From the rims' edges, not the end tiles' middles.
@@ -117,11 +145,11 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     pts[0] = [(pts[0][0] + ea[0]) / 2, (pts[0][1] + ea[1]) / 2];
     pts[pts.length - 1] = [(pts[pts.length - 1][0] + eb[0]) / 2, (pts[pts.length - 1][1] + eb[1]) / 2];
     for (let r = 0; r < 4; r++) pts = pts.map((p, k) => (k === 0 || k === pts.length - 1 ? p : [(pts[k - 1][0] + 2 * p[0] + pts[k + 1][0]) / 4, (pts[k - 1][1] + 2 * p[1] + pts[k + 1][1]) / 4]));
-    if (pts.length < 2) continue;
+    if (pts.length < 2) return null;
     const len = [0];
     for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
     const span = len[len.length - 1];
-    if (span < 3) continue;
+    if (span < 3) return null;
     // Its half-width along the line, read from the tiles under it, smoothed.
     const halfAt = (s: number) => {
       const [x, z] = along(s);
@@ -188,11 +216,11 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       d += n + (0.12 + tender * 0.22) * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
       return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
-    // The grid: the bridge's box, its feet and some, about 0.52 a cell along it (finer across: the grid is a cube).
+    // The grid: the bridge's box, its feet and some, about cellSize a cell along it (finer across: the grid is a cube).
     let hmax = 0.9;
     for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
     const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 1), hmax * 1.25 + 1] };
-    const N = Math.min(80, Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / 0.52)));
+    const N = Math.min(80, Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
     const mc = new MarchingCubes(N, new MeshBasicMaterial(), false, false, 120000);
     mc.isolation = 0;
     const at = (i: number, r: number[]) => r[0] + ((r[1] - r[0]) * i) / (N - 1);
@@ -209,17 +237,41 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const nor: number[] = [];
     const col: number[] = [];
     const uv: number[] = [];
+    const fuse: number[] = [];
+    // The line's direction at s.
+    const dirAt = (s0: number) => {
+      const [ax, az] = along(s0 - 0.4);
+      const [bx, bz] = along(s0 + 0.4);
+      return norm(bx - ax, bz - az);
+    };
+    // A point of the frame (s, t) on the map. In a tight turn, never as far across on its inner side as the turn's middle:
+    // past it the rock would fold back over itself (faces turned inside out, Codex 21/12). A gentle bend is never near it.
+    const place = (s0: number, t: number): [number, number] => {
+      const [x, zz] = along(s0);
+      const [tx, tz] = dirAt(s0);
+      const [cx0, cz0] = along(s0 - 1.5);
+      const [cx1, cz1] = along(s0 + 1.5);
+      const [ua, ub] = [norm(x - cx0, zz - cz0), norm(cx1 - x, cz1 - zz)];
+      const turn = Math.acos(Math.min(1, ua[0] * ub[0] + ua[1] * ub[1]));
+      const inner = Math.sign((ub[0] - ua[0]) * -tz + (ub[1] - ua[1]) * tx);
+      // The turn's radius there (over arcs of 1.5): across past half of it on the inner side, eased so it never gets there.
+      const r = turn > 1e-4 ? 1.5 / turn : Infinity;
+      const ti = t * inner;
+      const ta = ti > r / 2 ? inner * (r / 2) * (2 - Math.exp(1 - (2 * ti) / r)) : t;
+      // Across = up × along turned (-tz, tx), as the frame's t.
+      return [x - tz * ta, zz + tx * ta];
+    };
     for (let v = 0; v < mc.count; v++) {
       const [s0, y, t] = [unit(mc.positionArray[v * 3], box.s), unit(mc.positionArray[v * 3 + 1], box.y), unit(mc.positionArray[v * 3 + 2], box.t)];
       let [ns, ny, nt] = [mc.normalArray[v * 3] / cell[0], mc.normalArray[v * 3 + 1] / cell[1], mc.normalArray[v * 3 + 2] / cell[2]];
       const l = Math.hypot(ns, ny, nt) || 1;
       [ns, ny, nt] = [ns / l, ny / l, nt / l];
-      const [x, zz] = along(s0);
-      const [ax, az] = along(s0 - 0.4);
-      const [bx, bz] = along(s0 + 0.4);
-      const [tx, tz] = norm(bx - ax, bz - az);
-      // Across = up × along turned (-tz, tx), as the frame's t.
-      pos.push(x - tz * t, top + y, zz + tx * t);
+      const [x, zz] = place(s0, t);
+      const [tx, tz] = dirAt(s0);
+      pos.push(x, top + y, zz);
+      // Thor's blows lift it as they do its top's flanks (all at their top, none a level down): at its own top as much
+      // as their foot, which it meets there, then less down it at their rate.
+      fuse.push(Math.min(1, Math.max(0, 1 - (BRIDGE_FLANK_DEPTH - WING_TOP - y) / LEVEL_HEIGHT)));
       nor.push(tx * ns - tz * nt, ny, tz * ns + tx * nt);
       // Ambient occlusion: how much rock there is just off the surface; strata shaded band by band.
       const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));
@@ -237,10 +289,10 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     out.setAttribute('normal', new Float32BufferAttribute(nor, 3));
     out.setAttribute('color', new Float32BufferAttribute(col, 3));
     out.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    out.setAttribute('fuse', new Float32BufferAttribute(fuse, 1));
     const m = along(span / 2);
-    wings.push({ geometry: out, at: [m[0], m[1]] });
+    return { geometry: out, at: [m[0], m[1]], tiles: part };
   }
-  return wings;
 }
 
 function norm(x: number, z: number): [number, number] {

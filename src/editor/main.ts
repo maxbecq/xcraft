@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
-import { buildTerrain, setBiome, tileColor } from '../terrain';
+import { buildTerrain, drawnWings, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
 import { type GameMap, heightAt, rotateFootprint, rotateTile } from '../map';
 import { BIOMES } from '../render/biome';
@@ -173,6 +173,8 @@ const terrainRoot = new Group();
 scene.add(terrainRoot);
 let chunks: (Group | null)[] = [];
 let outskirtsPart: Group | null = null;
+/** The bridges' wings drawn (terrain.ts drawnWings): after a stroke, the pieces holding those gone or new drawn again. */
+let wingsDrawn: { id: string; at: [number, number] }[] = [];
 
 /** Everything drawn again: a new file, a new planet, an undo. */
 function redrawAll(): void {
@@ -210,15 +212,26 @@ function redrawGround(which: 'all' | [number, number, number, number]): void {
     terrainRoot.add(outskirtsPart);
   }
   const [x0, y0, x1, y1] = which === 'all' ? [0, 0, f.size, f.size] : which;
-  for (let cy = Math.max(0, Math.floor(y0 / CHUNK)); cy <= Math.min(n - 1, Math.floor((y1 - 1) / CHUNK)); cy++) {
-    for (let cx = Math.max(0, Math.floor(x0 / CHUNK)); cx <= Math.min(n - 1, Math.floor((x1 - 1) / CHUNK)); cx++) {
-      const old = chunks[cy * n + cx];
-      if (old) (terrainRoot.remove(old), freeMesh(old));
-      const part = buildTerrain(map, undefined, { area: [cx * CHUNK, cy * CHUNK, Math.min(f.size, (cx + 1) * CHUNK), Math.min(f.size, (cy + 1) * CHUNK)], outskirts: false });
-      chunks[cy * n + cx] = part;
-      terrainRoot.add(part);
-    }
+  const draw = (cx: number, cy: number) => {
+    const old = chunks[cy * n + cx];
+    if (old) (terrainRoot.remove(old), freeMesh(old));
+    const part = buildTerrain(map, undefined, { area: [cx * CHUNK, cy * CHUNK, Math.min(f.size, (cx + 1) * CHUNK), Math.min(f.size, (cy + 1) * CHUNK)], outskirts: false });
+    chunks[cy * n + cx] = part;
+    terrainRoot.add(part);
+  };
+  const done = new Set<number>();
+  for (let cy = Math.max(0, Math.floor(y0 / CHUNK)); cy <= Math.min(n - 1, Math.floor((y1 - 1) / CHUNK)); cy++)
+    for (let cx = Math.max(0, Math.floor(x0 / CHUNK)); cx <= Math.min(n - 1, Math.floor((x1 - 1) / CHUNK)); cx++) (draw(cx, cy), done.add(cy * n + cx));
+  // A stroke by a bridge's end can make its wing another, or none, or one where there was none: the wing is drawn
+  // with the piece holding its middle, maybe far from the stroke. Those pieces, for wings gone or new, drawn again.
+  const now = drawnWings();
+  const ids = new Set(now.map((w) => w.id));
+  const was = new Set(wingsDrawn.map((w) => w.id));
+  for (const w of [...wingsDrawn.filter((w) => !ids.has(w.id)), ...now.filter((w) => !was.has(w.id))]) {
+    const [cx, cy] = [Math.floor(w.at[0] / CHUNK), Math.floor(w.at[1] / CHUNK)];
+    if (cx >= 0 && cy >= 0 && cx < n && cy < n && !done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
   }
+  wingsDrawn = now;
   times.terrain = Math.round(performance.now() - t);
 }
 
@@ -711,7 +724,7 @@ const ground = new Plane(new Vector3(0, 1, 0), 0);
 function tileUnder(e: { clientX: number; clientY: number }): [number, number] | null {
   const r = canvas.getBoundingClientRect();
   raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam());
-  const hit = raycaster.intersectObject(terrainRoot, true)[0]?.point;
+  const hit = raycaster.intersectObject(terrainRoot, true).find((h) => !h.object.userData.noPick)?.point; // not a bridge's wing: for the eye only
   const p = hit ?? raycaster.ray.intersectPlane(ground, new Vector3());
   if (!p) return null;
   const x = Math.floor(p.x);
