@@ -20,7 +20,7 @@ const WING_TOP = 0.8;
 const FEET = 6;
 
 /** Where the window's top is, under the bridge's top. */
-const WINDOW_TOP = 1.1;
+const WINDOW_TOP = 3.2;
 
 /** Smooth union and intersection of two distances (k: how wide the blend). */
 const smin = (a: number, b: number, k: number) => {
@@ -153,10 +153,10 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     // under the top joining it there, two feet bulging out under the rims and narrowing down into the dark), the
     // window cut out, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
     const c = span / 2;
-    const R = Math.max(1.3, span * 0.4); // the window: 0.8 of the span across
-    const RY = Math.max(1.2, R * 0.62);
+    const R = Math.max(1.2, span * 0.3); // the window: 0.6 of the span across, compact
+    const RY = Math.max(1.1, R * 0.8);
     const wy = -(WINDOW_TOP + RY); // its middle
-    const RING = Math.max(1.8, Math.min(3.6, span * 0.14)); // the ring's thickness round it
+    const RING = Math.max(1.6, Math.min(3, span * 0.11)); // the ring's thickness round it
     const feetHalf = [half(Math.max(0, c - R)), half(Math.min(span, c + R))];
     const sdf = (s0: number, y: number, t: number, hw = half(Math.min(span, Math.max(0, s0)))) => {
       const across = (d2: number, w: number, r: number) => {
@@ -165,15 +165,16 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         return Math.min(Math.max(ax, ay), 0) + Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) - r;
       };
       const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
-      const slab = across(roundBox(s0 - c, y + 1.2, c + 0.6, 1.2, 0.8), hw, Math.min(hw, 1.4));
-      let d = smin(ring, slab, 1.3);
+      // The crown: the slab fills from the top down to the window's top, to the top's edges.
+      const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
+      let d = smin(ring, slab, 1.5);
       for (const [g, hwr] of [[-1, feetHalf[0]], [1, feetHalf[1]]]) {
         // A foot, under the ring's side: a shoulder bulging out under the rim, then a leg narrowing down into the dark.
         const u = (s0 - c) * g - R - RING * 0.5; // out from the ring's side
-        const shoulder = ellipse(u - 1.1, y + 3.4, 2.8, 2.6);
+        const shoulder = ellipse(u - 1.4, y - wy - RY * 0.2, 3.8, 3.4);
         const k = Math.min(1, Math.max(0, (wy - y) / (depth + wy)));
-        const leg = Math.max(Math.abs(u - 0.6 * k) - (RING * 0.75 + 0.9 * (1 - k)), y - wy, -depth - y);
-        d = smin(d, across(smin(shoulder, leg, 1.6), hwr * (1.1 - 0.2 * k), Math.min(hwr, 1.6)), 2.6);
+        const leg = Math.max(Math.abs(u - 0.6 * k) - (RING * 0.35 + 1.1 * (1 - k)), y - wy + RY * 0.4, -depth - y);
+        d = smin(d, across(smin(shoulder, leg, 1.2), hwr * (1.15 - 0.3 * k), Math.min(hwr, 1.6)), 3.4);
       }
       d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
       // Erosion: broad bumps, and strata 0.9 high, each a ledge and a groove.
@@ -220,7 +221,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const k = -y / 0.9 + Math.sin(0.35 * s0 + 0.3 * t) * 0.8;
       const band = 0.9 + 0.2 * Math.sin(Math.floor(k) * 12.9898) * 0.5;
       const shade = (0.45 + 0.55 * ao) * band * (0.72 + 0.28 * Math.sin(Math.PI * (k - Math.floor(k))));
-      const cc = rock.clone().lerp(dark, Math.min(1, -y / 18) * 0.6).multiplyScalar(shade);
+      const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.15, 1 - Math.max(0, -y - 7) / 9));
       col.push(cc.r, cc.g, cc.b);
       uv.push((s0 + t) / 3, y / 3);
     }
