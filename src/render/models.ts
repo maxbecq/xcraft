@@ -1135,15 +1135,16 @@ if (typeof document !== 'undefined') {
   gridMarble.map = marble();
   gridMarble.map.repeat.set(2, 2);
 }
-gridMarble.color.setScalar(SOCLE_426 === 'c' ? 0.2 : 0.4);
+// the user, 21/12: « blanc marbré et pas gris » — white ground, veins kept but lighter
+gridMarble.color.setScalar(SOCLE_426 === 'c' ? 0.35 : 0.6);
 gridMarble.customProgramCacheKey = () => `socle_${SOCLE_426}`;
 gridMarble.onBeforeCompile = (shader) => {
   const veins = `float lum = dot(sampledDiffuseColor.rgb, vec3(0.333));
   float vein = smoothstep(0.62, 0.4, lum);
-  diffuseColor.rgb = diffuse * mix(1.0, ${SOCLE_426 === 'c' ? '0.6' : '0.45'}, vein);`;
+  diffuseColor.rgb = diffuse * mix(1.0, ${SOCLE_426 === 'c' ? '0.7' : '0.62'}, vein);`;
   const slabs = `
   float sx = abs(fract(vMapUv.x) - 0.5), sy = abs(fract(vMapUv.y) - 0.5);
-  diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(0.006, 0.02, 0.5 - max(sx, sy)));`;
+  diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.006, 0.02, 0.5 - max(sx, sy)));`;
   shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  ${veins}${SOCLE_426 === 'b' ? slabs : ''}`);
   if (SOCLE_426 === 'c') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.1, 0.6, 1.0) * vein * 1.4;');
 };
