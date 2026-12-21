@@ -625,6 +625,9 @@ const OWN_METAL = new Set<string>();
 /** Units whose dull texture is revived (teamSkin's `revive`): its warm browns not pushed back as leather, more
  * saturation and light (the Plésiosaure, backlog 407, the user 23/12: « revivifier les couleurs du modèle »). */
 const REVIVED = new Set(['plesiosaure']);
+/** Human units painted dull all over, out of the shiny soldiers' grading: the Cadavre réanimé's grey-brown dead skin (board A,
+ * point 408) read as polished steel (bluish grey, glossy) where it was neutral and as leather (darkened) where it was warm. */
+const DULL = new Set(['cadavre']);
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
 const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'optimisation', 'vacarme', 'nain', 'gaia']);
@@ -2222,7 +2225,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               scene: share(gltf.scene),
               clips: gltf.animations,
               // The ivory tint is the Isdaris armour's; the Sphinx's ivory fur stays ivory, its sash alone in the team colour.
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim, OWN_METAL.has(type)))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, (!isHuman(type) && !isDieux(type)) || DULL.has(type), false, isHuman(type), noRim(type) ? 0 : character.rim, OWN_METAL.has(type)))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
