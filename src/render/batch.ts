@@ -325,7 +325,8 @@ export function instanceAware(m: Material): void {
     if ((sh as { instancing?: boolean }).instancing) sh.vertexShader = instanced(sh.vertexShader);
   };
   wrapped.set(wrapper, before);
-  if (!Object.hasOwn(m, 'customProgramCacheKey'))
+  // (three's own key copied onto a copy made before its source was aware (Material.copy): as good as none)
+  if (!Object.hasOwn(m, 'customProgramCacheKey') || m.customProgramCacheKey === Material.prototype.customProgramCacheKey)
     m.customProgramCacheKey = function (this: Material) {
       // three's own key, the patch function's text: that of the patch under the wrappers, whichever material
       // carries this key (a copy given it keeps its program)

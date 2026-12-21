@@ -152,6 +152,19 @@ describe('a copy of an instanced material (a hit flash)', () => {
   });
 });
 
+describe('a copy made before its source was aware (Codex review 22/12)', () => {
+  it('three\'s own key copied onto it counts as none: two patches, two keys', () => {
+    const a = new MeshStandardMaterial();
+    const b = new MeshStandardMaterial();
+    a.onBeforeCompile = ((sh: { vertexShader: string }) => void (sh.vertexShader += '\n// a')) as MeshStandardMaterial['onBeforeCompile'];
+    b.onBeforeCompile = ((sh: { vertexShader: string }) => void (sh.vertexShader += '\n// b')) as MeshStandardMaterial['onBeforeCompile'];
+    for (const m of [a, b]) m.customProgramCacheKey = MeshStandardMaterial.prototype.customProgramCacheKey;
+    instanceAware(a);
+    instanceAware(b);
+    expect(a.customProgramCacheKey()).not.toBe(b.customProgramCacheKey());
+  });
+});
+
 describe('the warm-up drawn plain', () => {
   it('every batcher of the scene off for the draw, as it was after', () => {
     const scene = new Scene();
