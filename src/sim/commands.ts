@@ -140,6 +140,14 @@ export function apply(this: World, c: Command): void {
         this.setOrder(e, null);
       });
       return;
+    case 'repair': {
+      // The repair a right click gives (smart), from its button (Adrien 20/12).
+      const t = this.entities.get(c.target);
+      const menders = units.filter((e) => (e.def as UnitDef).worker && t && t !== e && t.owner === e.owner && t.hp < t.maxHp && t.buildLeft === 0 && repairs(e.type, t));
+      if (!menders.length) return void this.say(c.player, t && t.hp >= t.maxHp ? 'Rien à réparer.' : 'Ne peut pas réparer cela.');
+      for (const e of menders) this.setOrder(e, { kind: 'repair', target: t!.id, owedM: 0, owedE: 0 });
+      return;
+    }
     case 'patrol': {
       const fighters = units.filter((e) => this.weapon(e) || this.healRate(e));
       const [ox, oy] = this.formation(fighters, undefined, [c.x, c.y]);

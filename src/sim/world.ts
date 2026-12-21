@@ -342,6 +342,8 @@ export type Command =
   | { player: number; kind: 'stop'; ids: number[] }
   /** Hold position: stop, and from then on only shoot what comes within reach, never step out to chase. */
   | { player: number; kind: 'hold'; ids: number[] }
+  /** The workers named repair that thing of their side (Adrien 20/12: a button of its own, a transport too). */
+  | { player: number; kind: 'repair'; ids: number[]; target: number }
   /** Patrol between where each unit stands and (x, y), fighting what comes into sight on the way. */
   | { player: number; kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
   | { player: number; kind: 'build'; ids: number[]; type: string; tx: number; ty: number; queue?: boolean }

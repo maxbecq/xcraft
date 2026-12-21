@@ -1,7 +1,7 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { baseBuildingType, type Command, cdOf, type Entity, type World } from '../sim/world';
+import { baseBuildingType, type Command, cdOf, type Entity, REPAIR, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
 import { NEED_PREVIOUS, PAUSED_LINE } from '../sim/commands';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
@@ -208,6 +208,9 @@ export function buttonsFor(h: Hud): Button[] {
       const inside = [...h.world.entities.values()].filter((u) => ids.includes(u.inside)).length;
       list.push({ label: `Débarquer (${inside})`, cmd: 'debarquer', key: 'D', reason: inside ? undefined : "Personne à l'intérieur", action: () => cmd({ kind: 'unload', ids }) });
     }
+    // Adrien 20/12: the harvesters of the four sides repair from a button too (« notamment pour pouvoir réparer les
+    // véhicules de transport »); what each may repair stays theirs (REPAIR).
+    if (all.some((u) => REPAIR[u.type])) list.push({ label: 'Réparer', cmd: 'reparer', key: 'R', action: () => h.setTargeting(true, false, 'repair') });
     if (h.workers().length) {
       list.push({ label: 'Construire', cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
       // The alternative interface shows every building at once, as a tree: no second, « advanced » list.

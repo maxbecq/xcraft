@@ -17,6 +17,7 @@ const FIELDS: Record<string, Record<string, string>> = {
   rally: { x: 'n', y: 'n', target: 'n?' },
   stop: {},
   hold: {},
+  repair: { target: 'n' },
   patrol: { x: 'n', y: 'n', queue: 'b?' },
   build: { type: 's', tx: 'n', ty: 'n', queue: 'b?' },
   train: { type: 's', weapon: 's?', slot: 'n?' },

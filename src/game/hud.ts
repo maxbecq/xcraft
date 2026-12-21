@@ -5,7 +5,7 @@ import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import { PlaceGrid } from '../render/placegrid';
 import { PlaceGhost } from '../render/place-ghost';
-import type { Command, Entity, GameEvent, World } from '../sim/world';
+import { type Command, type Entity, type GameEvent, REPAIR, type World } from '../sim/world';
 import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
@@ -540,6 +540,12 @@ export class Hud {
       // Bouger (the alternative interface's card): a plain move to the point, as a right click on the ground.
       this.issue({ player: this.player, kind: 'move', ids: this.input.own().map((e) => e.id), x: Math.round(x * FP), y: Math.round(z * FP), queue });
       return this.input.showMove(x, z);
+    }
+    if (this.aimed === 'repair') {
+      // Réparer: the thing clicked, by the selected workers that may mend it (the simulation says if none can).
+      this.audio.play('order');
+      const ids = this.input.own().filter((e) => REPAIR[e.type]).map((e) => e.id);
+      return void (target ? this.issue({ player: this.player, kind: 'repair', ids, target: target.id }) : undefined);
     }
     if (this.aimed === 'patrol') {
       // Patrol: between where each unit stands and the point clicked.
