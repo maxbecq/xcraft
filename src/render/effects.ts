@@ -4702,18 +4702,21 @@ export class Effects {
     const up = new Vector3(0, 1, 0);
     const L = 2.5; // the barrel's length (tiles), back from its mouth to its base on the mount
     const around = (u: number, a: number, rad: number) => mouth.clone().addScaledVector(axis, -L * (1 - u)).addScaledVector(side, Math.cos(a) * rad).addScaledVector(up, Math.sin(a) * rad);
-    const turns = 3.5 + 3 * k; // spires over the barrel, tighter as the shot comes
+    const turns = 5 + 3 * k; // spires over the barrel, tighter as the shot comes, so it looks wrapped
     const phase = (performance.now() / 1000) * (6 + 14 * k); // rad: the spires run towards the mouth, quicker near the shot
     const SEG = 14; // segments per turn
     const n = Math.ceil(turns * SEG);
-    const life = Math.max(0.03, dt * 1.5);
+    const life = Math.max(0.04, dt * 2.5); // they fade over their life: long enough to be bright when drawn
+    const w = 0.2 + 0.14 * k; // ribbons of light, not threads (the user 23/12: « Pas assez lumineux, intense, épais »)
+    // a dark blue band as wide as the ribbon under it, so its cyan stays cyan on the white barrel instead of adding up to white
     let p = around(0, -phase, 0.23);
     for (let j = 1; j <= n; j++) {
       const u = j / n;
       const q = around(u, 6.2832 * turns * u - phase, 0.23);
-      this.inkStreaks.spawn(0x06286a, p, q, 0, life, 0, 0.17 + 0.05 * k, 1);
-      this.streaks.spawn(0x38c4ff, p, q, 0, life, 0, 0.11 + 0.04 * k, 0.85 + 0.15 * k);
-      this.streaks.spawn(0xe8fbff, p, q, 0, life, 0, 0.035 + 0.015 * k, 1);
+      this.inkStreaks.spawn(0x041c4a, p, q, 0, life, 0, w + 0.03, 1);
+      this.streaks.spawn(0x0048b0, p, q, 0, life, 0, w * 1.7, 0.1 + 0.15 * k); // a close halo round each spire
+      this.streaks.spawn(0x0096f0, p, q, 0, life, 0, w, 0.45 + 0.4 * k); // brighter and brighter up to the shot
+      this.streaks.spawn(0x50d8ff, p, q, 0, life, 0, 0.03 + 0.03 * k, 0.45 + 0.25 * k);
       p = q;
     }
   }
