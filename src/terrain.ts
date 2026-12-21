@@ -451,7 +451,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     // The editor's pieces: each with the one whose bridge's middle it holds.
     const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9 });
     // Its own strata in its colours (render/bridgewing.ts): none of the walls' layered sand, read from their blue.
-    abyss(wingMat, B.chasm.void!, WING_FADE, 5);
+    abyss(wingMat, B.chasm.void!, WING_FADE, 2);
     for (const wing of bridges!.wings) {
       if (part.area && !(wing.at[0] >= x0 && wing.at[0] < x1 && wing.at[1] >= y0 && wing.at[1] < y1)) continue;
       const m = new Mesh(wing.geometry.clone(), wingMat);
@@ -782,7 +782,7 @@ function archNear(map: GameMap, x: number, y: number, r: number): boolean {
 const CHASM_FADE = 3 * LEVEL_HEIGHT;
 const WING_DEPTH = 22;
 /** How deep under the ground a wing is gone into the void's dark (its feet fade out as on the user's pick, piste C). */
-const WING_FADE = 17;
+const WING_FADE = 11;
 /** A wing's rock, light and rosy as on the user's pick (piste C), darker down it. */
 const WING_ROCK = new Color(0x9c8084);
 const WING_ROCK_DARK = new Color(0x4c3a40);

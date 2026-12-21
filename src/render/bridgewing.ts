@@ -1,15 +1,12 @@
-import { BufferGeometry, type Color, ExtrudeGeometry, Float32BufferAttribute, Path, Shape } from 'three';
-import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
+import { BufferGeometry, type Color, Float32BufferAttribute, MeshBasicMaterial } from 'three';
+import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
-import { fbm } from './textures';
-import { weld } from './weld';
 
 /**
  * The rock under a giant natural bridge (Les Ponts; the user's pick 21/12, piste C, after the arches of Arches
- * National Park): a fin of rock pierced by a round window, a band of rock under it, and feet flaring down and out into
- * the dark, reaching well under both rims. Its outline is drawn in the vertical plane along the bridge's middle line
- * (from rim to rim, so a diagonal or curved bridge gets no staircase), extruded across the bridge's width with rounded,
- * bulging sides, then roughened and stepped in strata. For the eye only.
+ * National Park): a ring of rock round a wide oval window, wrapping under the bridge's top, on two feet that bulge out
+ * under the rims and narrow down into the dark. Built in the bridge's own frame along its middle line (rim to rim, so a
+ * diagonal or curved bridge gets no staircase) as a distance field, eroded in strata. For the eye only.
  */
 export interface Wing {
   geometry: BufferGeometry;
@@ -19,13 +16,27 @@ export interface Wing {
 
 /** How far under the bridge's top the wing starts (hidden by the bridge's short flanks down to there). */
 const WING_TOP = 0.8;
-/** How far the feet reach under each rim (tiles). */
-const FEET = 4.5;
+/** How far past each rim the grid reaches, for the feet (tiles). */
+const FEET = 6;
 
-const noise = (x: number, z: number, scale: number, seed: number) => fbm((((x / scale) % 1024) + 1024) % 1024 / 1024, (((z / scale) % 1024) + 1024) % 1024 / 1024, 3, 1024, seed);
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
+/** Where the window's top is, under the bridge's top. */
+const WINDOW_TOP = 1.1;
+
+/** Smooth union and intersection of two distances (k: how wide the blend). */
+const smin = (a: number, b: number, k: number) => {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - (h * h * k) / 4;
+};
+const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
+/** An ellipse's distance, near enough (exact on its axes, good close to it). */
+const ellipse = (x: number, y: number, a: number, b: number) => {
+  const k0 = Math.hypot(x / a, y / b);
+  const k1 = Math.hypot(x / (a * a), y / (b * b));
+  return k1 > 0 ? (k0 * (k0 - 1)) / k1 : -Math.min(a, b);
+};
+const roundBox = (x: number, y: number, a: number, b: number, r: number) => {
+  const [qx, qy] = [Math.abs(x) - a + r, Math.abs(y) - b + r];
+  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
 };
 
 /** Every natural bridge's wing on `map` (its `arch` tiles over the chasm), `depth` deep under its top. */
@@ -137,93 +148,91 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     };
     const top = map.level[part[0]] * LEVEL_HEIGHT;
 
-    // The outline, in (u along the line from the first foot's end, y under the bridge's top).
-    const L = span + 2 * FEET;
-    const c = L / 2;
-    // A ring, as on the user's pick (piste C): a wide oval window whose round top comes up near the bridge's top, a thin
-    // band of rock under it, and legs that bulge out under the rims and spread into the dark, all of one piece.
-    const R = Math.min(11, Math.max(1.3, span * 0.4));
-    const RY = Math.max(1.2, R * 0.8);
-    const winTop = 1.2;
-    const wmid = winTop + RY;
-    const low = wmid + RY + 2.5; // the band's underside at the middle
-    const under = (u: number) => -(low + (depth - low) * Math.pow(Math.min(1, Math.abs(u - c) / (span * 0.4)), 2.5));
-    // The outer edge: out from under the rim in a round shoulder, then down and a little back in, into the dark.
-    const bell = (d: number) => FEET * (0.4 * Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (d - 0.8) / 5))) - 0.3 * smooth(6, 20, d));
-    const shape = new Shape();
-    shape.moveTo(FEET - 0.3, -WING_TOP);
-    shape.lineTo(FEET + span + 0.3, -WING_TOP);
-    for (let d = WING_TOP + 0.5; d < depth; d += 0.5) shape.lineTo(FEET + span + 0.3 + bell(d), -d);
-    shape.lineTo(L, -depth);
-    for (let u = c + span * 0.4; u >= c - span * 0.4; u -= 0.5) shape.lineTo(u, under(u));
-    shape.lineTo(0, -depth);
-    for (let d = depth - 0.5; d > WING_TOP; d -= 0.5) shape.lineTo(FEET - 0.3 - bell(d), -d);
-    shape.closePath();
-    const hole = new Path();
-    hole.absellipse(c, -wmid, R, RY, 0, Math.PI * 2, true, 0);
-    shape.holes.push(hole);
-    // The outline's points, every quarter tile: how far a point is inside the rock, to round it like a pillow.
-    const rim: [number, number][] = [];
-    for (const path of [shape.getPoints(40), hole.getPoints(80)])
-      for (let k = 0; k < path.length; k++) {
-        const [a, b] = [path[k], path[(k + 1) % path.length]];
-        const n = Math.max(1, Math.ceil(a.distanceTo(b) / 0.25));
-        for (let j = 0; j < n; j++) rim.push([a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n]);
+    // The rock as a distance field in the bridge's own frame: s along its middle line (0 and span at the rims), y under
+    // its top, t across (to its left). Three pieces blended smoothly (an oval ring round a wide window, a rounded slab
+    // under the top joining it there, two feet bulging out under the rims and narrowing down into the dark), the
+    // window cut out, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
+    const c = span / 2;
+    const R = Math.max(1.3, span * 0.4); // the window: 0.8 of the span across
+    const RY = Math.max(1.2, R * 0.62);
+    const wy = -(WINDOW_TOP + RY); // its middle
+    const RING = Math.max(1.8, Math.min(3.6, span * 0.14)); // the ring's thickness round it
+    const feetHalf = [half(Math.max(0, c - R)), half(Math.min(span, c + R))];
+    const sdf = (s0: number, y: number, t: number, hw = half(Math.min(span, Math.max(0, s0)))) => {
+      const across = (d2: number, w: number, r: number) => {
+        // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
+        const [ax, ay] = [d2 + r, Math.abs(t) - w + r];
+        return Math.min(Math.max(ax, ay), 0) + Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) - r;
+      };
+      const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
+      const slab = across(roundBox(s0 - c, y + 1.2, c + 0.6, 1.2, 0.8), hw, Math.min(hw, 1.4));
+      let d = smin(ring, slab, 1.3);
+      for (const [g, hwr] of [[-1, feetHalf[0]], [1, feetHalf[1]]]) {
+        // A foot, under the ring's side: a shoulder bulging out under the rim, then a leg narrowing down into the dark.
+        const u = (s0 - c) * g - R - RING * 0.5; // out from the ring's side
+        const shoulder = ellipse(u - 1.1, y + 3.4, 2.8, 2.6);
+        const k = Math.min(1, Math.max(0, (wy - y) / (depth + wy)));
+        const leg = Math.max(Math.abs(u - 0.6 * k) - (RING * 0.75 + 0.9 * (1 - k)), y - wy, -depth - y);
+        d = smin(d, across(smin(shoulder, leg, 1.6), hwr * (1.1 - 0.2 * k), Math.min(hwr, 1.6)), 2.6);
       }
-    const inside = (u: number, y: number) => {
-      let m = Infinity;
-      for (const [a, b] of rim) m = Math.min(m, (a - u) * (a - u) + (b - y) * (b - y));
-      return Math.sqrt(m);
+      d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
+      // Erosion: broad bumps, and strata 0.9 high, each a ledge and a groove.
+      const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28 + Math.sin(2.7 * s0 - 1.9 * y + 2.3 * t) * 0.08;
+      const k = y / 0.9 + Math.sin(0.35 * s0 + 0.3 * t) * 0.8;
+      d += n - (Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2) - 0.5) * 0.18;
+      return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
-    let g: BufferGeometry = new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.6, bevelSegments: 3, curveSegments: 40, steps: 1 });
-    g.deleteAttribute('normal');
-    g = new TessellateModifier(0.7, 8).modify(g.index ? g.toNonIndexed() : g);
-    const p = g.getAttribute('position');
+    // The grid: the bridge's box, its feet and some, about 0.46 a cell along it (finer across: the grid is a cube).
+    let hmax = 0.9;
+    for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
+    const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 1), hmax * 1.25 + 1] };
+    const N = Math.min(80, Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / 0.46)));
+    const mc = new MarchingCubes(N, new MeshBasicMaterial(), false, false, 120000);
+    mc.isolation = 0;
+    const at = (i: number, r: number[]) => r[0] + ((r[1] - r[0]) * i) / (N - 1);
+    const hws = Array.from({ length: N }, (_, x) => half(Math.min(span, Math.max(0, at(x, box.s)))));
+    for (let z = 0; z < N; z++)
+      for (let y = 0; y < N; y++)
+        for (let x = 0; x < N; x++)
+          mc.field[z * N * N + y * N + x] = x < 1 || y < 1 || z < 1 || x > N - 3 || y > N - 3 || z > N - 3 ? -1 : -sdf(at(x, box.s), at(y, box.y), at(z, box.t), hws[x]);
+    mc.update();
+    // From the grid's -1..1 to the frame; normals from the field's gradient, scaled by the cells, then laid as the line turns.
+    const unit = (f: number, r: number[]) => r[0] + ((f + 1) * (N / 2) * (r[1] - r[0])) / (N - 1);
+    const cell = [(box.s[1] - box.s[0]) / (N - 1), (box.y[1] - box.y[0]) / (N - 1), (box.t[1] - box.t[0]) / (N - 1)];
     const pos: number[] = [];
+    const nor: number[] = [];
     const col: number[] = [];
     const uv: number[] = [];
-    for (let k = 0; k < p.count; k++) {
-      let [u, y] = [p.getX(k), p.getY(k)];
-      const edge = inside(u, y);
-      const zn = Math.max(-1, Math.min(1, (p.getZ(k) - 0.5) / 0.85)); // -1 to 1 across the bridge
-      const d = -y;
-      // Rough rock: bumps, and bands 0.9 high each swelling out to a rounded ledge (the chasm's walls' strata).
-      const n = noise(u * 1.1 + zn * 3.7, d + 40, 1.3, 11) - 0.5;
-      const strata = d / 0.9 + (noise(u * 0.3, 50 + zn, 1, 91) - 0.5) * 1.6;
-      const f = strata - Math.floor(strata);
-      const ledge = (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.6;
-      u += (noise(u * 0.9 + 7, d * 0.9 + 70, 1, 13) - 0.5) * 0.5;
-      y = Math.min(-WING_TOP, y + (noise(u * 0.9 + 17, d * 0.9 + 20, 1, 17) - 0.5) * 0.35); // never over the bridge's top
-      // Across: the bridge's own width under its flanks, bulging below them, the feet flaring wider and wider down.
-      const out = Math.max(0, Math.max(FEET - u, u - FEET - span) / FEET);
-      // Across, round as a pillow: thin at the outline's edges, full a few tiles in. The rock wraps under the bridge's lip
-      // and round the window (its intrados a rounded roll), no flat band, no sharp edge. Read before the roughening.
-      const bulge = (0.4 + 0.75 * Math.sqrt(Math.min(1, edge / 3.5))) * (1 - 0.12 * smooth(10, depth, d));
-      const flare = 1 + 0.25 * out * smooth(1, 9, d); // little: under the rims the feet stay behind the chasm's walls
-      const s = Math.min(span, Math.max(0, u - FEET));
-      const lateral = zn * half(s) * bulge * flare + Math.sign(zn) * Math.pow(Math.abs(zn), 3) * (n * 1.1 + ledge);
-      const [x, z] = along(u - FEET);
-      const e = 0.4;
-      const [ax, az] = along(u - FEET - e);
-      const [bx, bz] = along(u - FEET + e);
+    for (let v = 0; v < mc.count; v++) {
+      const [s0, y, t] = [unit(mc.positionArray[v * 3], box.s), unit(mc.positionArray[v * 3 + 1], box.y), unit(mc.positionArray[v * 3 + 2], box.t)];
+      let [ns, ny, nt] = [mc.normalArray[v * 3] / cell[0], mc.normalArray[v * 3 + 1] / cell[1], mc.normalArray[v * 3 + 2] / cell[2]];
+      const l = Math.hypot(ns, ny, nt) || 1;
+      [ns, ny, nt] = [ns / l, ny / l, nt / l];
+      const [x, zz] = along(s0);
+      const [ax, az] = along(s0 - 0.4);
+      const [bx, bz] = along(s0 + 0.4);
       const [tx, tz] = norm(bx - ax, bz - az);
-      // Across = up × along turned (-tz, tx): the extrusion's own turn kept, its faces still facing out.
-      pos.push(x - tz * lateral, top + y, z + tx * lateral);
-      const shade = (1 + (noise(Math.floor(strata) * 3.1, 5, 1, 95) - 0.5) * 0.6) * (0.85 + n * 0.35) * (0.62 + 0.38 * Math.sin(Math.PI * f)); // each band's groove darker (its shade, as ambient occlusion)
-      // Under the rims darker and darker: there the chasm's own walls, gone black in the void, hang in front of the feet.
-      const cc = rock.clone().lerp(dark, Math.min(1, d / 18) * 0.6).multiplyScalar(shade * (1 - 0.45 * Math.min(1, out * 1.6)));
+      // Across = up × along turned (-tz, tx), as the frame's t.
+      pos.push(x - tz * t, top + y, zz + tx * t);
+      nor.push(tx * ns - tz * nt, ny, tz * ns + tx * nt);
+      // Ambient occlusion: how much rock there is just off the surface; strata shaded band by band.
+      const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));
+      const k = -y / 0.9 + Math.sin(0.35 * s0 + 0.3 * t) * 0.8;
+      const band = 0.9 + 0.2 * Math.sin(Math.floor(k) * 12.9898) * 0.5;
+      const shade = (0.45 + 0.55 * ao) * band * (0.72 + 0.28 * Math.sin(Math.PI * (k - Math.floor(k))));
+      const cc = rock.clone().lerp(dark, Math.min(1, -y / 18) * 0.6).multiplyScalar(shade);
       col.push(cc.r, cc.g, cc.b);
-      uv.push((u + lateral) / 3, y / 3);
+      uv.push((s0 + t) / 3, y / 3);
     }
-    let out = new BufferGeometry();
+    mc.geometry.dispose();
+    (mc.material as MeshBasicMaterial).dispose();
+    const out = new BufferGeometry();
     out.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new Float32BufferAttribute(nor, 3));
     out.setAttribute('color', new Float32BufferAttribute(col, 3));
     out.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    out = weld(out);
-    out.computeVertexNormals();
     const m = along(span / 2);
     wings.push({ geometry: out, at: [m[0], m[1]] });
-    g.dispose();
   }
   return wings;
 }
