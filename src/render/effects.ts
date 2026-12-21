@@ -3516,20 +3516,20 @@ export class Effects {
 
   /**
    * Apollon's arrows in flight, magic along with them (the user 06/12, after a sheet of projectiles; the violet one; then
-   * a single trail, no helix): a glowing violet ball at its head, sparks falling off, a faint violet light on the ground
-   * under it; the arrow itself stays, gold, its violet trail a streak (godShot). Held particles, nothing past the flight.
+   * a single trail, no helix): a glowing ball at its head, sparks falling off, a faint light on the ground under it;
+   * the arrow itself stays, gold, its trail a streak (godShot). All white since 21/12 (421, the user: « tout en blanc »). Held particles, nothing past the flight.
    */
   private arrowMagic(dt: number): void {
     this.arrows = this.arrows.filter((a) => {
       a.age += dt;
       a.u = Math.min(1, a.age / a.flight);
       const head = a.from.clone().addScaledVector(a.dir, a.u * a.dist);
-      this.hold(this.tex.glow, ARROW_VIOLET, head, 0.55, 0.9, dt, true);
-      this.hold(this.tex.glow, 0xf4e8ff, head, 0.2, 1, dt, true);
+      this.hold(this.tex.glow, ARROW_LIGHT, head, 0.55, 0.9, dt, true);
+      this.hold(this.tex.glow, 0xffffff, head, 0.2, 1, dt, true);
       // Its light on the ground under it, faint.
-      this.hold(this.tex.glow, 0x7a3aff, head.clone().setY(heightAt(this.map, head.x, head.z) + 0.05), 1.3, 0.22, dt, true);
+      this.hold(this.tex.glow, ARROW_LIGHT, head.clone().setY(heightAt(this.map, head.x, head.z) + 0.05), 1.3, 0.22, dt, true);
       for (let n = Math.random() < dt * 60 * this.density ? 1 + (Math.random() < 0.5 ? 1 : 0) : 0; n > 0; n--)
-        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xd8b0ff : ARROW_VIOLET, head.clone().add(rnd(0.08)), rnd(0.7).addScaledVector(a.dir, -1.2), 0.4, 0.07, 0.02, 1, 1.5, true);
+        this.spawn(this.tex.glow, ARROW_LIGHT, head.clone().add(rnd(0.08)), rnd(0.7).addScaledVector(a.dir, -1.2), 0.4, 0.07, 0.02, 1, 1.5, true);
       return a.u < 1;
     });
   }
@@ -3577,13 +3577,13 @@ export class Effects {
     switch (type) {
       case 'apollon': // a golden arrow of sunlight, on the line he drew it along (the user, 04/12: not at the ground)
         to = this.aimAt(e.id) ?? to;
-        this.flash(from, ARROW_VIOLET, 1.2);
+        this.flash(from, ARROW_LIGHT, 1.2);
         this.streaks.spawn(0xffe070, from, to, flight, 0.06, 1.3, 0.14, 1);
         // A single straight violet trail behind it (the user 06/12: « enlever les fils en double hélice. Traînée
         // simple »), longer and wider than the gold arrow so the arrow shows inside it. White as his arrow, not violet
         // (421, the user 21/12: « Le trait doit être blanc comme la flèche et pas violet »).
         this.streaks.spawn(0xffffff, from, to, flight, 0.12, 2.4, 0.24, 0.75);
-        this.hits.push({ at: to, color: 0xb070ff, left: flight });
+        this.hits.push({ at: to, color: ARROW_LIGHT, left: flight });
         {
           // The magic going along with it (the user 06/12, after a sheet of projectiles: « s'inspirer de l'effet violet
           // pour accompagner la flèche d'Apollon de magie », « tentons le violet »), drawn as it flies (arrowMagic).
@@ -5457,8 +5457,8 @@ export class Effects {
   }
 }
 
-/** The violet of the magic along Apollon's arrows. */
-const ARROW_VIOLET = 0xa860ff;
+/** The light of the magic along Apollon's arrows: white since 21/12 (421, the user: « tout en blanc »), violet before. */
+const ARROW_LIGHT = 0xffffff;
 
 function rnd(r: number): Vector3 {
   return new Vector3((Math.random() - 0.5) * 2 * r, (Math.random() - 0.5) * 2 * r, (Math.random() - 0.5) * 2 * r);
