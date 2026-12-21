@@ -1,9 +1,12 @@
-"""The Sphinx lying down as the Sphinx of Gizeh (backlog 417, Adrien's mail of 20/12: « le mettre automatiquement dans la
-pose du Sphinx de Gizeh », « au repos ses pattes disparaissent dans le sol »), in place of sitting on its rump:
+"""The Sphinx at rest as the Sphinx of Gizeh (backlog 417, Adrien's mail of 20/12: « le mettre automatiquement dans la
+pose du Sphinx de Gizeh », « au repos ses pattes disparaissent dans le sol »; the user's annotation of 21/12: « les pattes
+doivent être au sol, le buste droit, les pattes arrière pliées vers l'avant »), in place of sitting on its rump:
   sit:  lying down from standing (1.3 s): the hind legs folding under the haunch, the chest coming down, the fore legs
         reaching forward flat on the ground, the head coming up, the tail laid round.
-  rest: lying as at Gizeh: belly on the ground, fore legs stretched out flat before it, hind legs folded along its
-        flanks, head high and looking ahead; it breathes. The Forme de statue holds its first frame.
+  rest: as at Gizeh: fore legs flat on the ground before it (the forearm lengthened 1.3 times so they reach it), chest
+        just above the ground and upright, back nearly level, rump on the ground, hind legs folded under the haunch with
+        the foot forward along the flank, head high and looking ahead; it breathes. The Forme de statue holds its first
+        frame.
 Its other clips are left as they are. Runs on the rigged model (tools/meshy/lion.py), decoded of its meshopt first
 (Blender reads none); only the two clips are taken from what it writes, by tools/meshy/splice-clips.mjs.
 Usage: Blender -b --factory-startup -P tools/meshy/lion_couche.py -- plain.glb out.glb [preview-prefix]
@@ -75,15 +78,23 @@ def smooth(e):
     return e * e * e * (e * (6 * e - 15) + 10)
 
 
-# Lying: how far the body comes down (its belly on the ground), where the fore wrists lie (flat, out before the chest),
-# where the hind hocks and ankles lie (folded along the flank, the long rear foot flat, pointing forward).
-DROP = float(__import__("os").environ.get("SPHINX_DROP", "0.35"))
-SCAP = float(__import__("os").environ.get("SPHINX_SCAP", "0.09"))
-PITCH = float(__import__("os").environ.get("SPHINX_PITCH", "0.18"))
-FORE = {n: V(FOOT[n].x / H * 1.05, -0.86, 0.065) for n in ("fl", "fr")}
-HIND_HOCK = {n: V(FOOT[n].x / H * 1.35, 0.36, 0.05) for n in ("bl", "br")}
-HIND_ANKLE = {n: V(FOOT[n].x / H * 1.35, 0.2, 0.055) for n in ("bl", "br")}
-TAIL_LAY = [(0.0, 0.3, -1.0), (0.6, 0.6, -0.4), (0.8, 0.2, 0.0), (0.5, -0.8, 0.0), (0.0, -1.0, 0.0)]
+# Lying as at Gizeh: the rear down on the ground, the chest kept up on the upper arms (elbows on the ground under the
+# shoulders), the fore arms and paws flat out before it, the neck upright and the head level; the hind legs folded under
+# the haunch, the long rear foot flat along the flank, pointing forward.
+env = __import__("os").environ.get
+DROP = float(env("SPHINX_DROP", "0.26"))  # the hips come down by this much (H)
+PITCH = float(env("SPHINX_PITCH", "0.1"))  # the spine raised at the front (rad)
+NECK = float(env("SPHINX_NECK", "0.55"))  # the neck drawn up (rad)
+HEAD = float(env("SPHINX_HEAD", "0.0"))  # the head pitched in the world (rad; + nose up)
+HEADZ = float(env("SPHINX_HEADZ", "0.5"))  # the head turned back from its modelled +x turn (rad)
+ELBOW = float(env("SPHINX_ELBOW", "0.1"))  # the elbow joint's height: its skin then rests on the ground (H)
+FORE_LEN = float(env("SPHINX_FORE_LEN", "1.3"))  # the fore arms drawn out (the Meshy's are short to lie flat)
+STRETCH = ("fl_low", "fr_low")  # the bones scaled (their scale is keyed)
+WIDE = float(env("SPHINX_WIDE", "1.7"))  # the hind feet out from the flank (x of the standing foot)
+HOCK_Y = float(env("SPHINX_HOCK_Y", "0.24"))  # how far back the hocks lie, tucked under the rump (H)
+HIND_HOCK = {n: V(FOOT[n].x / H * WIDE, HOCK_Y, 0.06) for n in ("bl", "br")}
+# Down off the rump and round the +x haunch at once, forward along the flank: nothing out behind but its root.
+TAIL_LAY = [(0.2, 0.15, -1.0), (0.7, 0.1, -0.7), (0.6, -0.6, 0.0), (0.2, -1.0, 0.0), (-0.2, -1.0, 0.0)]
 
 
 def ground_tail(k):
@@ -105,25 +116,46 @@ def couch(k, fk=None, hk=None, breath=0.0, look=0.0):
     fk = k if fk is None else fk
     hk = k if hk is None else hk
     shift("hips", V(0, 0, -DROP * k + 0.004 * breath))
-    turn("spine", x=-PITCH * k + 0.008 * breath)  # the chest raised a little: it is deeper than the belly
-    # The head up and level, looking ahead: the neck drawn up, the head (modelled turned to +x) set straight.
-    turn("neck", x=-0.25 * k, z=0.04 * look)
-    turn("head", x=0.18 * k, z=-0.22 * k + 0.05 * look)
+    turn("spine", x=-PITCH * k + 0.008 * breath)
+    # The neck upright, the head (modelled turned to +x) set straight and level, looking ahead.
+    turn("neck", x=-NECK * k, z=0.04 * look)
+    # The head set in the world, not on the raised neck: as modelled (rest), turned back by HEADZ, pitched by HEAD.
+    upd()
+    hb = P["head"]
+    want = Euler((HEAD, 0, -HEADZ + 0.05 * look)).to_quaternion() @ REST["head"].to_quaternion()
+    q = hb.matrix.to_quaternion().slerp(want, k)
+    hb.matrix = Matrix.Translation(hb.head) @ q.to_matrix().to_4x4()
     upd()
     for n in ("fl", "fr"):
         a, b, _, d = LEG[n]
-        to = FOOT[n].lerp(FORE[n], smooth(fk)) + V(0, 0, 0.05 * math.sin(math.pi * fk))
-        shift(a, V(0, 0, SCAP * k))  # the shoulder blade rides up the ribcage as the chest settles: the brisket clears the ground
-        reach(a, b, to, Vector((0, 1, 0.1)))
-        paw(d, -0.1 * smooth(fk))
+        e = smooth(fk)
+        upd()
+        S = P[a].head.copy()
+        l1, l2 = P[a].length, P[b].length
+        # The elbow on the ground a little before the shoulder: the upper arm slants forward, the fore arm lies flat beyond it.
+        dz = min(l1 * 0.999, S.z - ELBOW * H)
+        elbow = Vector((math.copysign(0.13 * H, FOOT[n].x), S.y - math.sqrt(max(0.0, l1 * l1 - dz * dz)), ELBOW * H))
+        aim(a, P[a].tail.lerp(elbow, e))
+        upd()
+        E = P[b].head.copy()
+        wrist = E + Vector((0, -l2, 0))
+        wrist.z = 0.085 * H
+        aim(b, P[b].tail.lerp(wrist, e))
+        P[b].scale = (1, 1 + (FORE_LEN - 1) * e, 1)
+        upd()
+        W = P[d].head.copy()
+        aim(d, P[d].tail.lerp(W + Vector((0, -P[d].length * FORE_LEN, 0.0)), e))
     for n in ("bl", "br"):
         a, b, c, d = LEG[n]
         e = smooth(hk)
-        ankle = FOOT[n].lerp(HIND_ANKLE[n], e)
         hock = HOCK[n].lerp(HIND_HOCK[n], e)
         reach(a, b, hock, Vector((0, -1, 0.3)))
-        aim(c, ankle)
-        paw(d, 0.0)
+        upd()
+        Hk = P[c].head.copy()
+        aim(c, P[c].tail.lerp(Hk + Vector((0, -P[c].length, -0.005 * H)), e))
+        upd()
+        A = P[d].head.copy()
+        aim(d, P[d].tail.lerp(A + Vector((0, -P[d].length, -0.02 * H)), e))
     ground_tail(smooth(k))
 
 
@@ -135,12 +167,15 @@ def clip(name, frames, pose):
         for pb in P:
             pb.rotation_quaternion = (1, 0, 0, 0)
             pb.location = (0, 0, 0)
+            pb.scale = (1, 1, 1)
         upd()
         pose(f / frames)
         upd()
         for pb in P:
             pb.keyframe_insert("rotation_quaternion", frame=f + 1)
             pb.keyframe_insert("location", frame=f + 1)
+            if pb.name in STRETCH:
+                pb.keyframe_insert("scale", frame=f + 1)
     return act
 
 
@@ -164,7 +199,9 @@ ev = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
 zs = [(mesh.matrix_world @ v.co) for v in ev.vertices]
 low = min(p.z for p in zs)
 belly = min(p.z for p in zs if abs(p.x) < 0.06 * H and -0.4 * H < p.y < 0.25 * H)
-print(f"COUCHE lowest {low / H:.3f} belly {belly / H:.3f} (H units)")
+rump = min(p.z for p in zs if p.y > 0.25 * H and abs(p.x) < 0.1 * H)
+chest = min(p.z for p in zs if -0.55 * H < p.y < -0.3 * H and abs(p.x) < 0.06 * H)
+print(f"COUCHE lowest {low / H:.3f} belly {belly / H:.3f} rump {rump / H:.3f} chest {chest / H:.3f} (H units)")
 groups = {g.index: g.name for g in mesh.vertex_groups}
 under = {}
 for v, p in zip(mesh.data.vertices, zs):
@@ -192,8 +229,11 @@ print("COUCHE", dst)
 
 if preview:
     s = bpy.context.scene
+    # SPHINX_ALPHA: no floor, a see-through background (the views laid on a sheet at the reference's scale).
+    alpha = env("SPHINX_ALPHA") == "1"
+    s.render.film_transparent = alpha
     s.render.engine = "BLENDER_EEVEE"
-    s.render.resolution_x, s.render.resolution_y = 520, 360
+    s.render.resolution_x, s.render.resolution_y = 1040, 720
     s.world = bpy.data.worlds.new("w")
     s.world.use_nodes = True
     s.world.node_tree.nodes["Background"].inputs[0].default_value = (0.8, 0.8, 0.8, 1)
@@ -202,7 +242,8 @@ if preview:
     bm = __import__("bmesh").new()
     __import__("bmesh").ops.create_grid(bm, x_segments=1, y_segments=1, size=2 * H)
     bm.to_mesh(floor.data)
-    s.collection.objects.link(floor)
+    if not alpha:
+        s.collection.objects.link(floor)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     s.collection.objects.link(cam)
     s.camera = cam
