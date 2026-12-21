@@ -6,7 +6,7 @@ import { KitSparks } from './kitsparks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, KIT, LASER_SWEEP_DEGREES, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, KIT, LASER_SWEEP_DEGREES, MINOTAURE_ROI, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
@@ -256,6 +256,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
 const BALISTE_SHOT = new Map<number, number>();
+/** The Minotaure Roi's axe head at rest (model frame, minotaureroi-meshy.glb): its two edges and its far end (Effects.axeFire). */
+const AXE_HEAD: [number, number, number][] = [[-0.66, 0.31, 0.04], [-0.66, 0.31, 0.33], [-0.63, 0.06, 0.19]];
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
 /** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
@@ -752,6 +754,8 @@ export class Effects {
   private readonly repairs = new Map<string, { from: number; to: number; left: number }>();
   /** Gods a Transfusion just reached, by id: seconds of healing lights left round them (Effects.infusion). */
   private readonly infused = new Map<number, number>();
+  /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
+  private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
@@ -2632,10 +2636,12 @@ export class Effects {
       // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12): its last 3 s of reload,
       // once it has fired (the 3 s it should stand still for are the sim's, not done yet).
       const charging = e.type === 'baliste' && e.cooldown > 0 && e.cooldown <= ticks(3) && performance.now() - (BALISTE_SHOT.get(e.id) ?? -1e9) < 8000;
-      const any = charging || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      const king = e.def === MINOTAURE_ROI;
+      const any = charging || king || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), t, dt);
+      if (king) this.axeFire(e, dt);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
       // shield of light on the ground at the feet of each unit it covers (the user 06/12: « Les icônes suffisent »).
       if (aura) {
@@ -4550,7 +4556,7 @@ export class Effects {
   /**
    * Recharge des boucliers (backlog 411, track A « Faisceau Thresh », the user 22/12): a soft white-blue stream tapered
    * at both ends (godfx Tethers, as Frigg's) from the giver's body to the one it charges, held a moment and following
-   * both; as it reaches it, its shield lights up in a thin geodesic shell (isfx Holos).
+   * both. No shell lit on arrival: the user, 23/12 « Inutile de mettre l'effet géode ».
    */
   private rechargeBeam(h: Entity, t: Entity): void {
     // each body's middle measured once (Units.centre walks its meshes), then carried with it as it moves
@@ -4565,8 +4571,41 @@ export class Effects {
     const key = {};
     const HOLD = 0.6; // (s)
     for (let k = 0; k < HOLD; k += 1 / 90) this.later.push({ t: k, fn: () => this.tethers.put(key, src(), dst(), 0x8ad8ff, 0.6, 1, 'blue', 0.1) });
-    const r = t.def.kind === 'building' ? (t.def as { size: number }).size * 0.6 : t.radius / FP + 0.35;
-    this.later.push({ t: 0.2, fn: () => this.holos.flash('sphere', dst(), r, 0, 0x9ae0ff, 0.8) });
+  }
+
+  /**
+   * The Minotaure Roi's axe on fire (backlog 416, track C « Feu divin vert-or », the user 23/12): pale green and gold
+   * flames licking up round its double head as it holds it, and as it swings, a short arc of flame left behind it that
+   * goes into green-grey smoke. Flames of matter (the flame texture, not additive), no glowing balls.
+   */
+  private axeFire(e: Entity, dt: number): void {
+    // the axe's head (its own part, merged with the body: tools/meshy/heldprop.py), measured on minotaureroi-meshy.glb
+    // at rest, its head down at the haft's lower end: its two edges and its far end, model frame
+    const edges = AXE_HEAD.map((p) => this.skin(e.id, 'meshy', p));
+    if (edges.some((p) => !p)) return;
+    const [a, b, top] = edges as Vector3[];
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const along = (u: number) => (u < 0.5 ? a.clone().lerp(top, u * 2) : top.clone().lerp(b, u * 2 - 1));
+    for (let n = dt * 70 * this.density; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const at = along(Math.random()).lerp(mid, Math.random() * 0.3).add(rnd(0.03));
+      const c = Math.random();
+      this.spawn(this.tex.flame, c < 0.45 ? 0xb8f060 : c < 0.8 ? 0xffd040 : 0x6ad040, at, new Vector3((Math.random() - 0.5) * 0.2, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.2), 0.3 + Math.random() * 0.15, 0.16 + Math.random() * 0.1, 0.03, 1, 0, false);
+    }
+    if (Math.random() < dt * 4 * this.density) this.spawn(this.tex.smoke, 0x8a9a70, mid.clone().add(rnd(0.05)).setY(mid.y + 0.1), new Vector3(0, 0.35, 0), 1, 0.08, 0.3, 0.3, 0, false);
+    // the swing: where the head went since the last frame, fast enough, a band of flame along it that turns to smoke
+    const last = this.axeLast.get(e.id);
+    this.axeLast.set(e.id, mid.clone());
+    if (!last || dt <= 0 || last.distanceTo(mid) / dt < 2.5 || last.distanceTo(mid) > 1.5) return;
+    for (const p of [a, top, b]) {
+      const from = p.clone().sub(mid).add(last);
+      this.streaks.spawn(Math.random() < 0.5 ? 0xd8f070 : 0xffc840, from, p, 0, 0.35, 0, 0.1, 0.9);
+    }
+    for (let i = 0; i < 4 * this.density; i++) {
+      const at = last.clone().lerp(mid, Math.random()).add(rnd(0.08));
+      this.spawn(this.tex.flame, i % 2 ? 0xc8f060 : 0xffd040, at, new Vector3(0, 0.3, 0), 0.3, 0.16, 0.04, 0.9, 0, false);
+      this.spawn(this.tex.smoke, i % 2 ? 0x7a8a68 : 0x9aa888, at.clone(), new Vector3((Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3), 1.2, 0.1, 0.45, 0.45, 0, false);
+    }
   }
 
   /**
