@@ -27,16 +27,24 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
   // Each texel's zone, from the triangle drawn on it: 0 none, 1 wood, 2 socle, 3 the pennant, 4 the rim kept blue. Where
   // triangles share texels (Meshy's atlas overlaps), the pennant wins, then the wood, the socle, the rim: a root drawn
   // on the rim's blue loses it.
+  // A texel inside a triangle beats one only in another's gutter, so a root's gutter no longer browns the rim's blue
+  // (the user, 21/12 on A: « refaire la texture du pourtour »).
   const RANK = [0, 3, 2, 4, 1];
-  const zone = new Uint8Array(W * H);
+  const core = new Uint8Array(W * H), gut = new Uint8Array(W * H);
+  const rimTris = [];
   const pos = p.getAttribute('POSITION'), uv = p.getAttribute('TEXCOORD_0'), idx = p.getIndices().getArray();
   for (let t = 0; t < idx.length; t += 3) {
     const P = [0, 1, 2].map((k) => pos.getElement(idx[t + k], [])), U = [0, 1, 2].map((k) => uv.getElement(idx[t + k], []).map((v, j) => v * (j ? H : W)));
     const c = [0, 1, 2].map((a) => (P[0][a] + P[1][a] + P[2][a]) / 3);
     const socle = planted && c[1] < SOCLE_TOP;
     const pennant = Math.hypot(c[0] - cx, c[1] - cy, c[2] - cz) < cr;
-    const rim = ring && socle && Math.hypot(c[0], c[2]) > RIM; // by its radius alone: roots lie on the socle too
+    // by its radius and its facing outwards: roots lie on the socle too, and overhang its edge
+    const e1 = [0, 1, 2].map((a) => P[1][a] - P[0][a]), e2 = [0, 1, 2].map((a) => P[2][a] - P[0][a]);
+    const nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const side = (nrm[0] * c[0] + nrm[2] * c[2]) / (Math.hypot(...nrm) * Math.hypot(c[0], c[2]) || 1);
+    const rim = ring && socle && Math.hypot(c[0], c[2]) > RIM && (side > 0.5 || nrm[1] < -0.5 * Math.hypot(...nrm)) && nrm[1] < 0.5 * Math.hypot(...nrm);
     const z = pennant ? 3 : rim ? 4 : socle ? 2 : 1;
+    if (z === 4) rimTris.push(t);
     // Its texels, and the gutter round them.
     const x0 = Math.max(0, Math.floor(Math.min(...U.map((u) => u[0]))) - 3), x1 = Math.min(W - 1, Math.ceil(Math.max(...U.map((u) => u[0]))) + 3);
     const y0 = Math.max(0, Math.floor(Math.min(...U.map((u) => u[1]))) - 3), y1 = Math.min(H - 1, Math.ceil(Math.max(...U.map((u) => u[1]))) + 3);
@@ -48,14 +56,16 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
       for (let x = x0; x <= x1; x++) {
         const X = x + 0.5, Y = y + 0.5;
         const l1 = flat ? 0 : ((X - ax) * (qy - ay) - (qx - ax) * (Y - ay)) / d, l2 = flat ? 0 : ((bx - ax) * (Y - ay) - (X - ax) * (by - ay)) / d;
-        if (l1 >= -pad && l2 >= -pad && l1 + l2 <= 1 + pad && RANK[z] > RANK[zone[y * W + x]]) zone[y * W + x] = z;
+        const zs = l1 >= 0 && l2 >= 0 && l1 + l2 <= 1 ? core : gut;
+        if (l1 >= -pad && l2 >= -pad && l1 + l2 <= 1 + pad && RANK[z] > RANK[zs[y * W + x]]) zs[y * W + x] = z;
       }
   }
+  const zone = core.map((z, i) => z || gut[i]);
   // The bark's and the marble's own colour: the mean of their texels with no blue in them.
-  const mean = [1, 2].map((z) => {
+  const mean = [1, 2, 4].map((z) => {
     const s = [0, 0, 0, 0];
     for (let i = 0; i < W * H; i++)
-      if (zone[i] === z && blue(px[i * 3] / 255, px[i * 3 + 1] / 255, px[i * 3 + 2] / 255) < -0.05) s[0] += px[i * 3], s[1] += px[i * 3 + 1], s[2] += px[i * 3 + 2], s[3]++;
+      if (zone[i] === z && (z === 4 ? -1 : 1) * blue(px[i * 3] / 255, px[i * 3 + 1] / 255, px[i * 3 + 2] / 255) < (z === 4 ? -0.2 : -0.05)) s[0] += px[i * 3], s[1] += px[i * 3 + 1], s[2] += px[i * 3 + 2], s[3]++;
     return s.slice(0, 3).map((v) => v / Math.max(1, s[3]));
   });
   // On the wood the blue is mostly the atlas's ground showing at the seams: filled from the nearest wood texels that are
@@ -65,6 +75,8 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
   for (let i = 0; i < W * H; i++)
     if (zone[i] === 1) (k[i] = smooth(-0.15, -0.02, blue(px[i * 3] / 255, px[i * 3 + 1] / 255, px[i * 3 + 2] / 255))), (todo[i] = k[i] > 0 ? 1 : 0);
     else if (zone[i] === 2) k[i] = smooth(-0.3, -0.15, blue(px[i * 3] / 255, px[i * 3 + 1] / 255, px[i * 3 + 2] / 255));
+    // the rim kept blue: its brown seams and patches filled from the blue round them
+    else if (zone[i] === 4) (k[i] = 1 - smooth(0.05, 0.2, blue(px[i * 3] / 255, px[i * 3 + 1] / 255, px[i * 3 + 2] / 255))), (todo[i] = k[i] > 0 ? 1 : 0);
   const fill = Uint8Array.from(px);
   for (let pass = 0; pass < 24; pass++) {
     const next = [];
@@ -85,9 +97,41 @@ for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
   }
   for (let i = 0; i < W * H; i++) {
     if (!k[i]) continue;
-    const c = zone[i] === 2 ? mean[1].map((v) => v * 0.8) : todo[i] ? mean[0] : [fill[i * 3], fill[i * 3 + 1], fill[i * 3 + 2]];
+    const c = zone[i] === 2 ? mean[1].map((v) => v * 0.8) : todo[i] ? mean[zone[i] === 4 ? 2 : 0] : [fill[i * 3], fill[i * 3 + 1], fill[i * 3 + 2]];
     for (let a = 0; a < 3; a++) px[i * 3 + a] = Math.round(px[i * 3 + a] * (1 - k[i]) + c[a] * k[i]);
     painted++;
+  }
+  // The rim drawn from one plain patch of its own blue (the user, 21/12 on A: « refaire la texture du pourtour »): its
+  // atlas islands left seams of bark and marble along their edges, so its triangles get vertices of their own, all
+  // mapped to the centre of a 32x32 block of the atlas, empty or the rim's own, painted the rim's mean blue
+  // (big enough to survive the texture's downsizing and its mipmaps).
+  if (rimTris.length) {
+    let bx = -1, by = -1;
+    for (let y = 0; y + 32 < H && bx < 0; y += 4)
+      for (let x = 0; x + 32 < W; x += 4) {
+        let free = true;
+        for (let j = 0; j < 32 && free; j++) for (let i = 0; i < 32 && free; i++) free = [0, 4].includes(zone[(y + j) * W + x + i]);
+        if (free) { (bx = x), (by = y); break; }
+      }
+    if (bx < 0) throw new Error('no free block for the rim');
+    console.log('rim block', bx, by, 'of', W, H);
+    for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) for (let a = 0; a < 3; a++) px[((by + j) * W + bx + i) * 3 + a] = Math.round(mean[2][a]);
+    const UMAX = { 5121: 255, 5123: 65535, 5120: 127, 5122: 32767 };
+    const attrs = p.listSemantics().map((sem) => [sem, p.getAttribute(sem)]);
+    const arrs = attrs.map(([, a]) => Array.from(a.getArray()));
+    const newIdx = Array.from(idx);
+    let n = pos.getCount();
+    for (const t of rimTris)
+      for (let k = 0; k < 3; k++) {
+        const v = idx[t + k];
+        attrs.forEach(([sem, a], m) => {
+          const e = a.getElementSize(), src = arrs[m].slice(v * e, v * e + e);
+          arrs[m].push(...(sem === 'TEXCOORD_0' ? [(bx + 16) / W, (by + 16) / H].map((u) => (a.getNormalized() ? Math.round(u * UMAX[a.getComponentType()]) : u)) : src));
+        });
+        newIdx[t + k] = n++;
+      }
+    attrs.forEach(([, a], m) => a.setArray(new (a.getArray().constructor)(arrs[m])));
+    p.getIndices().setArray(n > 65535 ? new Uint32Array(newIdx) : new Uint16Array(newIdx));
   }
   const out = execFileSync('magick', ['-size', `${W}x${H}`, '-depth', '8', 'rgb:-', '-quality', '92', 'webp:-'], { input: px, maxBuffer: 1 << 28 });
   tex.setImage(new Uint8Array(out)).setMimeType('image/webp');

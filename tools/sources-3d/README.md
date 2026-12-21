@@ -85,6 +85,6 @@ Douze modèles ont été allégés sous les seuils de l'inventaire 0.9.287 : pod
 Le Furieux et le Furieux déraciné, le 22/12 :
 - L'utilisateur a demandé de garder le feuillage et de simplifier le tronc. Le feuillage et les yeux sont gardés tels quels.
 - Le tronc (bois, fanion, socle) est coupé par `tools/meshy/furieuxtronc.py`, sans sortir de ses îlots d'UV : de 20 606 à 10 303 triangles pour le Furieux, de 15 404 à 7 702 pour le déraciné.
-- Leur texture est ensuite repeinte par `tools/meshy/furieuxbleu.mjs` : le bleu ne reste que sur le fanion, et le rebord du socle passe en pierre.
+- Leur texture est ensuite repeinte par `tools/meshy/furieuxbleu.mjs` : le bleu ne reste que sur le fanion et, pour le Furieux planté (variante A, `anneau`), sur le pourtour du socle, peint d un bleu uni (21/12).
 - Leurs .glb d'avant sont rangés avec les autres dans `glb-avant-reduction-0.9.287/`.
 - Ils dépassent encore le seuil d'une unité, à cause du feuillage gardé : 49 697 et 47 096 triangles.
