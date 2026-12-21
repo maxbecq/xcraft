@@ -1,8 +1,11 @@
 // The Intelligence centrale's dish taken off its roof (point 423, Adrien 20/12: « supprimer l'antenne blanche sur le
 // toit »): every triangle whose centre lies within a vertical cylinder about the model's axis and above a height, in
-// model space (Y up), is dropped. The few dome-top triangles left whose UVs point outside the dome's painted disc (at
-// the base's foot) are sent into it, as if cast on it from above. With a fifth argument, the body's colour texture is replaced by that image (a
-// webp, as the game's models carry: tools/blender/z_intelligence_toit.py repaints the dome top).
+// model space (Y up), is dropped. When the base goes too (a texture given: B, C), the few dome-top triangles left whose
+// UVs point outside the dome's painted disc are sent into it, on a plane map fitted to the dome's own UVs; the fifth
+// argument replaces the body's colour texture (a webp, as the game's models carry: tools/blender/z_intelligence_toit.py
+// repaints the dome top).
+// In the game: option A, the dish and its mast off, the base kept (the user 22/12: « Ok »), made from 0.9.287's model:
+//   node tools/meshy/intelligence423.mjs <0.9.287 intelligence-meshy.glb> public/models/intelligence-meshy.glb 0.75 2.79
 // Usage: node tools/meshy/intelligence423.mjs in.glb out.glb <radius> <height> [colour.webp]
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -33,7 +36,7 @@ for (const node of doc.getRoot().listNodes()) {
       const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
       if (cy > H && Math.hypot(cx, cz) < R) { cut++; continue; }
       keep.push(tri[t], tri[t + 1], tri[t + 2]);
-      if (!uv || cy < H - 0.12 || Math.hypot(cx, cz) > R) continue;
+      if (!tex || !uv || cy < H - 0.12 || Math.hypot(cx, cz) > R) continue;  // only with the base gone (B, C)
       const u = [0, 1, 2].map((j) => uv.getElement(tri[t + j], []));
       const [mu, mv] = [0, 1].map((j) => (u[0][j] + u[1][j] + u[2][j]) / 3 * 2048);
       const stray = Math.hypot(mu - 212, mv - 1068) > 150;
