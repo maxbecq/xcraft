@@ -110,6 +110,29 @@ describe('AI, Adrien 20/12: Isdaris', () => {
     expect(home.filter((u) => boarded.has(u.id) && u.hp > 0 && !u.inside && dist(u.x, u.y, gate.x, gate.y) < 25 * FP).length).toBeGreaterThanOrEqual(3);
   });
 
+  it('the hold asked out once in 5 s, not at every turn, with no front gate', () => {
+    const { w, ob } = base();
+    w.players[0].upgrades.couloir = 1;
+    const gate = w.spawn('portetemporelle', 0, ob.x + 6 * FP, ob.y);
+    gate.buildLeft = 0;
+    // Held by its one Observateur (none left with the wave): no front gate.
+    const spy = w.spawn('espion', 0, gate.x, gate.y);
+    spy.gate = gate.id;
+    gate.gate = spy.id;
+    const inside = w.spawn('creature', 0, gate.x, gate.y);
+    inside.inside = gate.id;
+    look(w);
+    const ai = new AI(w, 0);
+    let unloads = 0;
+    for (let i = 0; i < 6; i++) {
+      unloads += ai.think().filter((c) => c.kind === 'unload' && c.ids[0] === gate.id).length;
+      w.tick += 10;
+    }
+    expect(unloads).toBe(1);
+    w.tick += 10 * Math.ceil(ticks(5) / 10);
+    expect(ai.think().some((c) => c.kind === 'unload' && c.ids[0] === gate.id)).toBe(true);
+  });
+
   it('two Observateurs only once the Couloir temporel is researched', () => {
     const { w, ob } = base();
     w.players[0].minerals = w.players[0].energy = 3000;

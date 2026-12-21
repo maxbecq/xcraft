@@ -302,6 +302,8 @@ export class AI {
   /** Isdaris: the Observateur kept at home for the Porte temporelle there (gates), and when a gate was last asked for. */
   private gateKeeper: number | undefined;
   private gateAsked = new Map<number, number>();
+  /** When the hold was last asked out with no front gate: again only 5 s on (review 21/12: asked at every turn). */
+  private holdOutAsked = -1e9;
   private rushes: boolean;
   private readonly seed: number;
   /** The rush's strike group: units made at the hidden Caserne volante, sent together at a point away from the enemy
@@ -3583,7 +3585,10 @@ export class AI {
       this.gateKeeper = undefined;
       // Any still in the hold out by a gate standing.
       const gate = this.faction === FACTIONS.isdaris && mine.some((u) => u.inside && w.entities.get(u.inside)?.type === 'portetemporelle') ? mine.find((b) => b.type === 'portetemporelle' && b.buildLeft === 0) : undefined;
-      if (gate) ctx.out.push({ player: this.player, kind: 'unload', ids: [gate.id] });
+      if (gate && w.tick - this.holdOutAsked >= ticks(5)) {
+        ctx.out.push({ player: this.player, kind: 'unload', ids: [gate.id] });
+        this.holdOutAsked = w.tick;
+      }
       return;
     }
     // The one at home kept while it lives; else the one nearest the rally point holding no gate out with a wave.
@@ -3625,7 +3630,10 @@ export class AI {
     // In the hold with no front gate standing (its Observateur fallen or gone back): out at home (review 21/12).
     const aboard = mine.filter((u) => u.inside && w.entities.get(u.inside)?.type === 'portetemporelle');
     if (aboard.length && !(frontGate && frontGate.buildLeft === 0) && homeGate && homeGate.buildLeft === 0) {
-      ctx.out.push({ player: this.player, kind: 'unload', ids: [homeGate.id] });
+      if (w.tick - this.holdOutAsked >= ticks(5)) {
+        ctx.out.push({ player: this.player, kind: 'unload', ids: [homeGate.id] });
+        this.holdOutAsked = w.tick;
+      }
       return;
     }
     // Far from home, with the wave's armed front round it.
