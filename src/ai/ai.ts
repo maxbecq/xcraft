@@ -4063,6 +4063,8 @@ export class AI {
     const sy = oy === 0 ? (ox < 0 ? 1 : -1) : oy < 0 ? 1 : -1;
     let first: [number, number] | undefined; // fallback when no spread-out spot is left
     let partial: [number, number, number] | undefined; // a building with modules: the spot with the most places open
+    // The places kept for modules (reservedTiles): a corridor through one closes once its module rises.
+    const kept = w.reservedTiles();
     for (let r = near ? 1 : 4; r < 14; r++) {
       for (let i = -r; i <= r; i++) {
         for (const [dx, dy] of [[i, r], [r, i], [i, -r], [-r, i]]) {
@@ -4089,6 +4091,8 @@ export class AI {
           if (def.power && !def.morphOnly && first === undefined && room === (MODULES[type]?.length ?? 0) && this.walkable(home, ax, ay) && !(type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP }))) first = [tx, ty];
           if (def.power && this.crowdsField(tx + def.size / 2, ty + def.size / 2, def.power)) continue;
           if (!this.walkable(home, ax, ay)) continue;
+          // Nor where it closes a pocket of ground, the module places kept counted as built.
+          if (this.pockets(type, tx, ty, kept)) continue;
           // A headquarters raised again away from its sites: not under an enemy's guns (its last drone died on the way).
           if (type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP })) continue;
           if (MODULES[type] && room < MODULES[type].length) {
@@ -4241,6 +4245,46 @@ export class AI {
     for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if (!g.open(x, y)) return false;
     return true;
   }
+
+  /**
+   * Would a building set at (tx, ty), with its modules' places, shut a pocket of open ground off from the rest of the
+   * map, every module place kept counted as built? The corridor round each building passed over the places kept for
+   * modules: once they rose, an Isdaris AI's army stood for good in a pocket its Cuve génétique closed (mirror, 21/12).
+   */
+  private pockets(type: string, tx: number, ty: number, kept: Set<number>): boolean {
+    const g = this.world.grid;
+    const W = g.width;
+    const parts: [number, number, number][] = [[tx, ty, (DEFS[type] as BuildingDef).size], ...(MODULES[type] ?? []).map(([, m, [dx, dy]]) => [tx + dx, ty + dy, (DEFS[m] as BuildingDef).size] as [number, number, number])];
+    const inside = (x: number, y: number) => parts.some(([px, py, ps]) => x >= px && y >= py && x < px + ps && y < py + ps);
+    const free = (x: number, y: number) => g.inside(x, y) && g.open(x, y) && !kept.has(y * W + x) && !inside(x, y);
+    // Enough ground reached from a tile beside it: no pocket there.
+    const ENOUGH = 150;
+    const big = new Set<number>();
+    for (const [px, py, ps] of parts) {
+      for (let y = py - 1; y <= py + ps; y++) {
+        for (let x = px - 1; x <= px + ps; x++) {
+          if (!free(x, y) || big.has(y * W + x)) continue;
+          const seen = new Set<number>([y * W + x]);
+          const todo = [y * W + x];
+          while (todo.length && seen.size < ENOUGH) {
+            const t = todo.pop()!;
+            const [cx, cy] = [t % W, Math.floor(t / W)];
+            for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+              const n = ny * W + nx;
+              if (!seen.has(n) && free(nx, ny)) {
+                seen.add(n);
+                todo.push(n);
+              }
+            }
+          }
+          if (seen.size < ENOUGH) return true;
+          for (const t of seen) big.add(t);
+        }
+      }
+    }
+    return false;
+  }
+
 
   /** Buildings keep two tiles away from ramps, or they can wall the army in its own base. */
   private closeToRamp(tx: number, ty: number, size: number): boolean {
