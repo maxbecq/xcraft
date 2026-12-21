@@ -50,6 +50,18 @@ export function primeBatches(scene: Scene): void {
   onScene.get(scene)?.forEach((b) => b.prime());
 }
 
+/** `body` drawn with every part of the scene's batchers on its own (the warm-up's plain programs, shadows' included). */
+export function unbatched(scene: Scene, body: () => void): void {
+  const all = [...(onScene.get(scene) ?? [])];
+  const was = all.map((b) => b.off);
+  for (const b of all) b.off = true;
+  try {
+    body();
+  } finally {
+    all.forEach((b, i) => (b.off = was[i]));
+  }
+}
+
 export class Batcher {
   /** Kinds by geometry, material, then layers and shadow flags. */
   private readonly kinds = new Map<BufferGeometry, Map<Material, Map<number, Group>>>();
@@ -290,6 +302,13 @@ export class Batcher {
 }
 
 const aware = new WeakSet<Material>();
+/** Each wrapper instanceAware made, and the patch it wraps. */
+const wrapped = new WeakMap<Material['onBeforeCompile'], Material['onBeforeCompile']>();
+/** A material's patch under the wrappers: what its programs' key is made of, wrapped or not. */
+const unwrapped = (f: Material['onBeforeCompile']): Material['onBeforeCompile'] => {
+  while (wrapped.has(f)) f = wrapped.get(f)!;
+  return f;
+};
 /**
  * A material's shader patches made to read an instance's place where they read the part's: in its instanced program,
  * `modelMatrix`, `modelViewMatrix` and `normalMatrix` in the patched vertex shader (three's own chunks, still
@@ -298,15 +317,19 @@ const aware = new WeakSet<Material>();
 export function instanceAware(m: Material): void {
   if (aware.has(m)) return;
   aware.add(m);
+  // A copy carrying an aware material's wrapper and key (views.ts hitTint): aware already, not wrapped twice.
+  if (wrapped.has(m.onBeforeCompile)) return;
   const before = m.onBeforeCompile;
   const wrapper: Material['onBeforeCompile'] = function (this: Material, sh, r) {
     before.call(this, sh, r);
     if ((sh as { instancing?: boolean }).instancing) sh.vertexShader = instanced(sh.vertexShader);
   };
+  wrapped.set(wrapper, before);
   if (!Object.hasOwn(m, 'customProgramCacheKey'))
     m.customProgramCacheKey = function (this: Material) {
-      // three's own key, the patch function's text: that of the function this one wraps
-      return (this.onBeforeCompile === wrapper ? before : this.onBeforeCompile).toString();
+      // three's own key, the patch function's text: that of the patch under the wrappers, whichever material
+      // carries this key (a copy given it keeps its program)
+      return unwrapped(this.onBeforeCompile).toString();
     };
   m.onBeforeCompile = wrapper;
 }

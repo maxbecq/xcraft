@@ -1,6 +1,6 @@
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Scene, ShaderMaterial, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
-import { Batcher, instanceAware, instanced } from './batch';
+import { Batcher, instanceAware, instanced, unbatched } from './batch';
 
 describe('identical parts drawn instanced', () => {
   const renderer = { info: { render: { frame: 0 } } } as unknown as WebGLRenderer;
@@ -123,6 +123,46 @@ describe('a part taken off the draw', () => {
     }
     scene.onAfterRender(renderer, scene, undefined as never, undefined as never, undefined as never, undefined as never);
     expect(halos).toBe(2);
+    b.dispose();
+  });
+});
+
+describe('a copy of an instanced material (a hit flash)', () => {
+  it('keeps its source key, wrapped once', () => {
+    const src = new MeshStandardMaterial();
+    const patch = (sh: { vertexShader: string }) => void (sh.vertexShader += '\n// patched');
+    src.onBeforeCompile = patch as MeshStandardMaterial['onBeforeCompile'];
+    instanceAware(src);
+    const key = src.customProgramCacheKey();
+    const copy = src.clone();
+    copy.onBeforeCompile = src.onBeforeCompile;
+    copy.customProgramCacheKey = src.customProgramCacheKey;
+    instanceAware(copy);
+    expect(copy.onBeforeCompile).toBe(src.onBeforeCompile);
+    expect(copy.customProgramCacheKey()).toBe(key);
+    expect(key).toBe(patch.toString());
+    // a copy wrapping the source's patch in one of its own (a merged mesh's glow put out) keeps that one's key too
+    const own = src.clone();
+    const glowOut = ((sh, r) => src.onBeforeCompile.call(own, sh, r)) as MeshStandardMaterial['onBeforeCompile'];
+    own.onBeforeCompile = glowOut;
+    own.customProgramCacheKey = src.customProgramCacheKey;
+    const before = own.customProgramCacheKey();
+    instanceAware(own);
+    expect(own.customProgramCacheKey()).toBe(before);
+  });
+});
+
+describe('the warm-up drawn plain', () => {
+  it('every batcher of the scene off for the draw, as it was after', () => {
+    const scene = new Scene();
+    const a = new Batcher(scene, () => []);
+    const b = new Batcher(scene, () => []);
+    b.off = true; // a dev's before/after
+    let during: boolean[] = [];
+    unbatched(scene, () => (during = [a.off, b.off]));
+    expect(during).toEqual([true, true]);
+    expect([a.off, b.off]).toEqual([false, true]);
+    a.dispose();
     b.dispose();
   });
 });
