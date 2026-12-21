@@ -534,6 +534,52 @@ const ETHER_FLOW: Record<string, string> = {
           gl_FragColor.a = min(1.0, gl_FragColor.a + ripple * 0.2);
         }`,
 };
+/**
+ * Point 419 (Adrien's mail, 20/12: « graphiquement le distinguer davantage que l'élémentaire d'eau »): looks to choose
+ * from for the air Élémentaire, on `?alt=` (a, b, c); none chosen yet, the current look by default.
+ * - a, storm cloud: its blue gone, white on top and slate grey underneath, billowing.
+ * - b, whirlwind: the white cloud, its lower body turning into a spinning funnel, sand and leaves carried round it
+ *   (render/effects.ts).
+ * - c, mint gust: a pale green, white speed streaks blowing through it.
+ */
+export const AIR_LOOK = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('alt') ?? '';
+{
+  // A storm cloud: white on top, slate grey underneath, billowing slowly (no blue: the water one is pale blue).
+  const cloud = `{
+          vec3 q = vEPos;
+          float t = veinTime;
+          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+          float billow = 0.5 + 0.5 * sin(q.x * 9.0 + t * 0.7) * sin(q.y * 8.0 - t * 0.5) * sin(q.z * 9.0 + t * 0.6);
+          float up = smoothstep(-0.6, 0.7, q.y + 0.25 * billow);
+          gl_FragColor.rgb = mix(vec3(0.36, 0.39, 0.44), vec3(0.97, 0.98, 1.0), up) * (0.75 + 0.35 * eLum);
+        }`;
+  const white = `{
+          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+          gl_FragColor.rgb = mix(vec3(eLum), gl_FragColor.rgb, 0.1) * vec3(0.97, 0.99, 1.02) + 0.1;
+        }`;
+  // Its legs gone into a spinning funnel: streaks wound round it, thinning out to nothing at the bottom.
+  const funnel = `{
+          vec3 q = vEPos;
+          float t = veinTime;
+          float low = smoothstep(0.15, -0.35, q.y);
+          float band = 0.5 + 0.5 * sin(atan(q.z, q.x) * 4.0 + q.y * 22.0 - t * 12.0);
+          gl_FragColor.a *= mix(1.0, smoothstep(0.45, 0.9, band) * smoothstep(-1.0, -0.4, q.y) * 1.3, low);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.92, 0.94, 0.96), low * 0.6);
+        }`;
+  // Mint gusts: a pale green body, white speed streaks blowing back through it.
+  const jade = `{
+          vec3 q = vEPos;
+          float t = veinTime;
+          float eLum = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+          float streak = pow(0.5 + 0.5 * sin(q.y * 30.0 + q.z * 6.0 + t * 10.0), 10.0);
+          gl_FragColor.rgb = vec3(0.5, 0.92, 0.55) * (0.5 + 0.6 * eLum) + vec3(0.9, 1.0, 0.9) * streak * 0.5;
+        }`;
+  if (AIR_LOOK === 'a') ETHER.elemair = [0.6, 0.1, 0.4];
+  if (AIR_LOOK === 'b') ETHER.elemair = [0.35, 0.15, 0.8];
+  if (AIR_LOOK === 'a') ETHER_FLOW.elemair += cloud;
+  if (AIR_LOOK === 'b') ETHER_FLOW.elemair += white + funnel;
+  if (AIR_LOOK === 'c') ETHER_FLOW.elemair += jade;
+}
 function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number, number], flow = ''): void {
   m.transparent = true;
   m.emissiveMap = m.map;
@@ -566,6 +612,8 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
 /** Élémentaires whose team band is one plain colour, its light and shade gone (the user, 04/12: "Couleur unie, pas
  * d'effet d'ombrage et de lumière pour le bandeau"; painted flat by tools/meshy/bandring.py FLAT). */
 const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau']);
+// Point 419: its pale blue body read as its team band (teamMask) and kept its blue whatever the look; the band alone.
+if (AIR_LOOK) FLAT_BAND.add('elemair');
 function flatBand(m: MeshStandardMaterial): void {
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}flatband`;

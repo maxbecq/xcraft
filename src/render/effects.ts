@@ -1,4 +1,4 @@
-import { TEAM_COLORS } from './models';
+import { AIR_LOOK, TEAM_COLORS } from './models';
 import { type Box3, BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
@@ -2575,7 +2575,7 @@ export class Effects {
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || (e.type === 'elemair' && AIR_LOOK === 'b') || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
@@ -2624,6 +2624,15 @@ export class Effects {
         const at = body?.at ?? foot.clone().setY(foot.y + height * 0.5);
         this.fireAuras.step(e.id, at, heightAt(this.map, at.x, at.z), body?.heading ?? 0, height, r, this.density);
         if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, at.clone().add(rnd(r * 0.7).setY((Math.random() - 0.4) * height * 0.7)), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
+      }
+      // Point 419, look b (models.ts AIR_LOOK): sand and leaves carried round the air Élémentaire's whirl, climbing it.
+      if (e.type === 'elemair' && AIR_LOOK === 'b') for (let n = 0; n < 2; n++) if (chance(30)) {
+        const a = Math.random() * Math.PI * 2;
+        const rr = r * (0.5 + 0.6 * Math.random());
+        const leaf = Math.random() < 0.25;
+        const at = foot.clone().add(new Vector3(Math.cos(a) * rr, Math.random() * tall * 0.45, Math.sin(a) * rr));
+        const v = new Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(2.2).addScaledVector(new Vector3(Math.cos(a), 0, Math.sin(a)), -0.5).setY(0.7 + Math.random() * 0.5);
+        this.spawn(this.tex.smoke, leaf ? (Math.random() < 0.5 ? 0x8a9a40 : 0x9a7a50) : 0xc8b48c, at, v, 0.7 + Math.random() * 0.4, leaf ? 0.09 : 0.08, leaf ? 0.09 : 0.2, leaf ? 1 : 0.7, -0.3, false);
       }
       if (this.treeMorph.has(e.id)) this.treeMotes(e, foot, r, t, dt, chance);
       // Thor's hammer (mock-up v5, the user 05/12): its light is its own surface's (render/thorhammer.ts hammerAura);
