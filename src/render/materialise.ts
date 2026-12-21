@@ -1,9 +1,10 @@
 import {
-  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, LineBasicMaterial, LineSegments, Mesh, Points, PointsMaterial,
+  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, LineBasicMaterial, LineSegments, Mesh, MeshDepthMaterial, Points, PointsMaterial,
   Sphere, Vector3, type Intersection, type Material, type Raycaster, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
 import { creases } from './creases';
 import { owned, SHARED, standsFor } from './models';
+import { stableShadowDepth } from './shadowdepth';
 
 /**
  * An Isdaris building materialising (the user's pick B, 2026-11-26): its own creases grow up from the ground as a cyan
@@ -29,6 +30,8 @@ export interface Materialising {
   sparks: Points;
   /** Model vertices in the view's frame, sorted by height (x, y, z triplets), for the sparks. */
   verts: Float32Array;
+  /** Its shadow cut at the marble's front, when it casts one while it rises (a module, point 428). */
+  depth?: MeshDepthMaterial;
 }
 
 const SKELETON = 0.3; // share of the build the skeleton takes to grow
@@ -84,9 +87,22 @@ function cut(m: Material, front: { value: number }): Material {
   return c;
 }
 
+/** The shadow of the marble risen so far: nothing above the front (no shadow at all while only the skeleton stands). */
+function cutDepth(front: { value: number }): MeshDepthMaterial {
+  const d = owned(new MeshDepthMaterial());
+  d.onBeforeCompile = (sh) => {
+    sh.uniforms.uFront = front;
+    sh.vertexShader = `varying float vMatY;\n${sh.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>\n vMatY = (modelMatrix * vec4(transformed, 1.0)).y;`);
+    sh.fragmentShader = `uniform float uFront;\nvarying float vMatY;\n${sh.fragmentShader}`.replace('void main() {', 'void main() {\n  if (vMatY > uFront) discard;');
+  };
+  d.customProgramCacheKey = () => 'materialise-depth';
+  return d;
+}
+
 /** Starts a view's materialisation; `root` is the view's root, the frame the sparks live in; `hide`: a part's name, kept
- * out of sight till the end (a module's link, its place's slab standing for it: module-places.ts, point 428). */
-export function materialise(body: Object3D, root: Object3D, hide?: string): Materialising {
+ * out of sight till the end (a module's link, its place's slab standing for it: module-places.ts, point 428); `shadow`:
+ * its shadow grows with its marble instead of waiting for the end (a module, the user 21/12 on 428). */
+export function materialise(body: Object3D, root: Object3D, hide?: string, shadow = false): Materialising {
   root.updateMatrixWorld(true);
   const box = new Box3().setFromObject(body);
   const front = { value: -1e3 };
@@ -112,11 +128,13 @@ export function materialise(body: Object3D, root: Object3D, hide?: string): Mate
   const toRoot = root.matrixWorld.clone().invert();
   const v = new Vector3();
   const pts: number[] = [];
+  const depth = shadow ? cutDepth(front) : undefined;
   for (const mesh of meshes) {
     originals.push([mesh, mesh.material, mesh.castShadow]);
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, front)) : cut(mesh.material, front);
     copies.push(...([] as Material[]).concat(mesh.material));
-    mesh.castShadow = false;
+    if (depth && mesh.castShadow) mesh.customDepthMaterial = depth;
+    else mesh.castShadow = false;
     mesh.userData.noAo = true;
     // The raycast keeps only what is built (the invisible rest took clicks: through a Portail's future arch).
     const raycast = mesh.raycast.bind(mesh);
@@ -163,7 +181,7 @@ export function materialise(body: Object3D, root: Object3D, hide?: string): Mate
   sparks.geometry.boundingSphere.radius += 0.2;
   root.add(sparks);
   for (const c of copies) c.visible = false;
-  return { front, edge, bottom: box.min.y - root.position.y, top: box.max.y - root.position.y, originals, copies, lines, hidden, sparks, verts, footing };
+  return { front, edge, bottom: box.min.y - root.position.y, top: box.max.y - root.position.y, originals, copies, lines, hidden, sparks, verts, footing, depth };
 }
 
 /** One frame at build progress p (0..1), the root standing at height `ground`. */
@@ -203,6 +221,10 @@ export function materialiseEnd(m: Materialising): void {
     const copies = mesh.material;
     mesh.material = material;
     mesh.castShadow = shadow;
+    if (m.depth && mesh.customDepthMaterial === m.depth) {
+      mesh.customDepthMaterial = undefined;
+      stableShadowDepth(mesh); // its own kind's again (shadowdepth.ts)
+    }
     mesh.userData.noAo = false;
     delete (mesh as { raycast?: unknown }).raycast; // back to Mesh.prototype.raycast
     for (const c of ([] as Material[]).concat(copies)) c.dispose();
@@ -215,4 +237,5 @@ export function materialiseEnd(m: Materialising): void {
   for (const o of m.hidden) o.visible = true;
   m.sparks.removeFromParent();
   m.sparks.geometry.dispose();
+  m.depth?.dispose();
 }
