@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, spell, type UnitDef } from '../data';
+import { ABILITIES, DEFS, spell, type UnitDef } from '../data';
 import { FP, ticks } from './fixed';
 import { noRegen } from './noregen';
 import { createMatch } from './setup';
@@ -123,5 +123,13 @@ describe('Adrien 21/12, Humains', () => {
     for (let i = 0; i < ticks(8); i++) w.step([]);
     expect(serfs.filter((s) => s.inside === c.id)).toHaveLength(4);
     expect((DEFS.grandconseil as { bunker?: number }).bunker).toBe(4);
+  });
+});
+
+describe('Adrien 21/12, Isdaris', () => {
+  it('Q41: the Transporteur at 550 / 200, 2 of supply, 0.5 energy a second, none of its spells with a cooldown', () => {
+    const d = DEFS.transporteur as UnitDef;
+    expect([d.cost, d.supply, d.mana![2], d.buildTime]).toEqual([{ minerals: 550, energy: 200 }, 2, 0.5, 45]);
+    for (const a of ['boosttransport', 'zoneprotection', 'posedrone']) expect(ABILITIES[a].cooldown, a).toBe(0);
   });
 });

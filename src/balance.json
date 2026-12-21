@@ -86,7 +86,7 @@
     "orbe": { "cls": "S", "hp": 200, "shield": 300, "armor": 1, "sight": 8, "supply": 0, "cost": { "minerals": 375, "energy": 0 }, "buildTime": 35, "attack": { "damage": 25, "vs": [25, 25, 25, 25, 25, 25], "range": 7, "cooldown": 1.5}, "detector": 8 },
     "orbemob": { "cls": "S", "hp": 200, "shield": 300, "armor": 1, "speed": 0.2, "sight": 8, "supply": 0, "cost": { "minerals": 0, "energy": 0 }, "buildTime": 1, "detector": 8, "attack": { "damage": 25, "vs": [25, 25, 25, 25, 25, 25], "range": 7, "cooldown": 1.5} },
     "droneprotecteur": {"cls": "M", "hp": 50, "shield": 50, "armor": 0, "speed": 0, "sight": 5, "supply": 0, "cost": {"minerals": 75, "energy": 0}, "buildTime": 0, "attack": {"damage": 15, "vs": [15, 15, 15, 15, 15, 15], "range": 5, "cooldown": 1.5, "air": true}},
-    "transporteur": {"cls": "MM", "mana": [150, 75, 0.5], "hp": 350, "shield": 150, "armor": 1, "speed": 2.5, "sight": 10, "supply": 3, "cost": {"minerals": 300, "energy": 150}, "buildTime": 45, "transport": [8], "attack": {"damage": 28, "vs": [28, 21, 28, 21, 14, 14], "range": 6, "cooldown": 2, "air": true}},
+    "transporteur": {"cls": "MM", "mana": [150, 75, 0.5], "hp": 350, "shield": 150, "armor": 1, "speed": 2.5, "sight": 10, "supply": 2, "cost": {"minerals": 550, "energy": 200}, "buildTime": 45, "transport": [8], "attack": {"damage": 28, "vs": [28, 21, 28, 21, 14, 14], "range": 6, "cooldown": 2, "air": true}},
     "modassembleur": {"hp": 800, "shield": 800},
     "modbalise": {"hp": 800, "shield": 800},
     "modtotem": {"hp": 800, "shield": 800},
