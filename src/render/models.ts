@@ -456,6 +456,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // and Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts), the
   // Béhémoth's lens of piste C v2 (the user, 07/12)
   'discobole', 'droneprotecteur', 'behemoth',
+  // the Transporteur, point 412 option 4 (the user, 22/12): tools/blender/isdaris/transporteur.py
+  'transporteur',
   // the Trône's grid modules validated by the user (point 321, 14/12): DA Isdaris's Sculta models (tools/meshy/extgrid.sh);
   // the Orbe's and the Porte de déphasage wait for theirs (placeholder below)
   'modrelais', 'modconcentrateur',

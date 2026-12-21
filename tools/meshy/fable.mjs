@@ -30,13 +30,14 @@ const MODELS = {
   discobole: { footprint: 1.1 }, // a monowheel 1.1 high, 1.8 in the game (units are drawn 1.65 times larger); the old Discobole stood 1.0
   moissonneur: { footprint: 0.6 }, // the Sonde (board B, 10/12), its arms (`bras_g`, `bras_d`) turned about their shoulders; the old one 0.6 across
   droneprotecteur: { footprint: 0.7 }, // its plates 0.7 across, its top 0.6 above the ground (1.15 and 1.0 in the game)
+  transporteur: { footprint: 1.4 }, // point 412, option 4 (the user, 22/12): hull 1.4 long with its engines
   behemoth: { footprint: 1.9 }, // its lens 1.9 across (3.1 in the game, radius 1.1 against the Drone's 0.4), its halo on the ground
   // Grid modules of the Trône (point 321), Sculta + peint.py by DA Isdaris (tools/blender/isdaris/sculta/<file>.sculta,
   // construit.sh), validated by the user 14/12; 2 tiles wide (data.ts GRID_MODULE_SIZE). Then simplify (see extgrid.sh).
   modrelais: { footprint: 2.1, file: 'relais' }, // its socle 2.8 across; fx_rayon, the beam to the sky, lit only as the Canon orbital fires
   modconcentrateur: { footprint: 2.1, file: 'concentrateur' }, // fx_cuve_*: the hanging tank, its fluid pulsing (provisional)
 };
-const TEAM = new Set(['bleu', 'obelisque_bleu', 'orbe_bleu', 'emetteur_bleu', 'reserve_bleu', 'recepteur_bleu', 'orbecmd_bleu', 'discobole_bleu', 'drone_bleu', 'assembleur_bleu', 'behemoth_bleu']);
+const TEAM = new Set(['bleu', 'obelisque_bleu', 'orbe_bleu', 'emetteur_bleu', 'reserve_bleu', 'recepteur_bleu', 'orbecmd_bleu', 'discobole_bleu', 'drone_bleu', 'assembleur_bleu', 'behemoth_bleu', 'transporteur_bleu']);
 
 const [src, out, ...only] = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);

@@ -1289,7 +1289,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', transporteur: 'voyageur', portetemporelle: 'emetteur' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', portetemporelle: 'emetteur' };
 /** Size of those stand-in models against the original's. */
 // belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
 export const LOOK_SCALE: Record<string, number> = {
