@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture } from 'three';
+import { type BufferGeometry, type Camera, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture } from 'three';
 import { hdSkin } from './hd';
 import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
@@ -65,6 +65,27 @@ function shadeStones(geo: BufferGeometry): BufferGeometry {
   return g;
 }
 
+/**
+ * The map's blocks (tiles a side) the scenery is sorted by: each frame only the blocks round the view are drawn (cull).
+ * Each piece stays one InstancedMesh, so as many draw calls as before; a phone drew the whole map's rocks and plants,
+ * twice with their shadows, a million triangles a frame (WebKit, 21/12).
+ */
+const BLOCK = 8;
+/** Around the view's ground (tiles): a tall tree standing beyond the top edge, a shadow cast from past a side. */
+const MARGIN = 8;
+const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+const CULL_P = new Vector3();
+const CULL_D = new Vector3();
+
+/** One piece's instances, sorted by block: all of them (`mats`, `cols`), each block's first (`start`), each placed one's slot (`at`). */
+interface Sorted {
+  ims: InstancedMesh[];
+  mats: Float32Array[];
+  cols: (Float32Array | null)[];
+  start: Int32Array;
+  at: Int32Array;
+}
+
 interface Placed {
   type: string;
   tx: number;
@@ -92,6 +113,9 @@ export function voidWithin(map: GameMap, x: number, z: number, r: number): boole
 export class Decor {
   private readonly placed: Placed[] = [];
   private readonly meshes = new Map<string, InstancedMesh[]>();
+  private readonly sorted: Sorted[] = [];
+  /** The blocks last drawn, as a key; emptied to have them copied again. */
+  private drawn = '';
   readonly root = new Object3D();
   private readonly city: boolean;
 
@@ -376,6 +400,7 @@ export class Decor {
           return im;
         });
         this.meshes.set(type, ims);
+        this.sortByBlock(list, ims);
         continue;
       }
       const node = gltf.scene.getObjectByName(type) ?? gardenPiece(type);
@@ -459,8 +484,81 @@ export class Decor {
         return im;
       });
       this.meshes.set(type, ims);
+      this.sortByBlock(list, ims);
     }
     scene.add(this.root);
+  }
+
+  /** The instances of `ims` (placed as `list`) set out block by block, row by row, to be drawn a few blocks at a time. */
+  private sortByBlock(list: Placed[], ims: InstancedMesh[]): void {
+    const bw = Math.ceil(this.map.width / BLOCK), bh = Math.ceil(this.map.height / BLOCK);
+    const block = list.map((p) => Math.min(bh - 1, Math.max(0, Math.floor(p.ty / BLOCK))) * bw + Math.min(bw - 1, Math.max(0, Math.floor(p.tx / BLOCK))));
+    const order = list.map((_, i) => i).sort((a, b) => block[a] - block[b] || a - b);
+    const start = new Int32Array(bw * bh + 1);
+    for (const b of block) start[b + 1]++;
+    for (let b = 0; b < bw * bh; b++) start[b + 1] += start[b];
+    const at = new Int32Array(list.length);
+    order.forEach((i, k) => (at[i] = k));
+    const reorder = (src: ArrayLike<number>, size: number) => {
+      const out = new Float32Array(list.length * size);
+      order.forEach((i, k) => {
+        for (let q = 0; q < size; q++) out[k * size + q] = src[i * size + q];
+      });
+      return out;
+    };
+    const mats = ims.map((im) => reorder(im.instanceMatrix.array, 16));
+    const cols = ims.map((im) => (im.instanceColor ? reorder(im.instanceColor.array, 3) : null));
+    ims.forEach((im, k) => {
+      (im.instanceMatrix.array as Float32Array).set(mats[k]);
+      if (cols[k]) (im.instanceColor!.array as Float32Array).set(cols[k]!);
+    });
+    this.sorted.push({ ims, mats, cols, start, at });
+  }
+
+  /**
+   * Each frame: only the blocks round what `camera` sees (its ground, MARGIN more on every side) are drawn, copied to
+   * the front of each piece's instances; nothing to do while the view stays over the same blocks.
+   */
+  cull(camera: Camera): void {
+    if (!this.sorted.length) return;
+    camera.getWorldDirection(CULL_D);
+    if (CULL_D.y > -1e-3) return;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, y] of CORNERS) {
+      CULL_P.set(x, y, -1).unproject(camera);
+      CULL_P.addScaledVector(CULL_D, -CULL_P.y / CULL_D.y);
+      x0 = Math.min(x0, CULL_P.x), x1 = Math.max(x1, CULL_P.x), z0 = Math.min(z0, CULL_P.z), z1 = Math.max(z1, CULL_P.z);
+    }
+    const bw = Math.ceil(this.map.width / BLOCK), bh = Math.ceil(this.map.height / BLOCK);
+    const bx0 = Math.max(0, Math.floor((x0 - MARGIN) / BLOCK)), bx1 = Math.min(bw - 1, Math.floor((x1 + MARGIN) / BLOCK));
+    const by0 = Math.max(0, Math.floor((z0 - MARGIN) / BLOCK)), by1 = Math.min(bh - 1, Math.floor((z1 + MARGIN) / BLOCK));
+    const key = `${bx0},${bx1},${by0},${by1}`;
+    if (key === this.drawn) return;
+    this.drawn = key;
+    for (const { ims, mats, cols, start } of this.sorted) {
+      ims.forEach((im, k) => {
+        const m = im.instanceMatrix.array as Float32Array;
+        const c = im.instanceColor?.array as Float32Array | undefined;
+        let n = 0;
+        for (let by = by0; by <= by1 && bx0 <= bx1; by++) {
+          const from = start[by * bw + bx0], to = start[by * bw + bx1 + 1];
+          m.set(mats[k].subarray(from * 16, to * 16), n * 16);
+          if (c && cols[k]) c.set(cols[k]!.subarray(from * 3, to * 3), n * 3);
+          n += to - from;
+        }
+        im.count = n;
+        im.visible = n > 0;
+        im.instanceMatrix.clearUpdateRanges();
+        im.instanceMatrix.addUpdateRange(0, n * 16);
+        im.instanceMatrix.needsUpdate = true;
+        if (im.instanceColor) {
+          im.instanceColor.clearUpdateRanges();
+          im.instanceColor.addUpdateRange(0, n * 3);
+          im.instanceColor.needsUpdate = true;
+        }
+        im.boundingSphere = null; // worked out again over the blocks drawn
+      });
+    }
   }
 
   /** Hides scenery under a new building's footprint. */
@@ -471,10 +569,12 @@ export class Decor {
       const i = counters.get(p.type) ?? 0;
       counters.set(p.type, i + 1);
       if (p.tx < tx - 1 || p.ty < ty - 1 || p.tx > tx + size || p.ty > ty + size) continue;
-      for (const im of this.meshes.get(p.type) ?? []) {
-        im.setMatrixAt(i, zero);
-        im.instanceMatrix.needsUpdate = true;
-      }
+      const ims = this.meshes.get(p.type) ?? [];
+      const set = this.sorted.find((s) => s.ims === ims);
+      if (!set) continue;
+      // in all of them, sorted by block; copied to those drawn at the next cull
+      for (const m of set.mats) zero.toArray(m, set.at[i] * 16);
+      this.drawn = '';
     }
   }
 }

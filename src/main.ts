@@ -1314,6 +1314,7 @@ function start(): void {
       rig.camera.position.add(SHAKE_V);
       rig.camera.updateMatrixWorld();
     }
+    decor.cull(rig.camera);
     firstDraw.hide([scene, fxScene], rig.camera, post.sceneTarget);
     post.render();
     firstDraw.show();
@@ -1371,6 +1372,7 @@ function start(): void {
     // Paused: the world, units and effects stand still; the picture is still drawn under the menu.
     // A network game never pauses: the other player is still playing.
     if (paused && !net) {
+      decor.cull(rig.camera);
       post.render();
       rec.idle();
     }
