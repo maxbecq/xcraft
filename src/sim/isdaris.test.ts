@@ -95,7 +95,7 @@ describe('Isdaris', () => {
     archer.shield = 20;
     archer.hp = 70;
     const legion = w.spawn('legionnaire', 1, ...at(41, 60));
-    run(w, 1.5);
+    run(w, 2); // two blows: the shield's, then the body's (a blow every 1.5 s since Adrien 20/12)
     expect(archer.shield).toBe(0);
     w.remove(legion);
     const hp = archer.hp;

@@ -29,6 +29,8 @@ export const BIOBALL = BALANCE.ai.plan as Plan;
 export const DIFFICULTY: Record<string, number> = BALANCE.ai.difficulty;
 
 const THINK_EVERY = 10; // ticks
+/** Room for soldiers in a building: a Caserne's Refuge (Adrien 20/12) takes serfs only, so it is no Fortin to the AI. */
+const fortRoom = (d: BuildingDef): number => (!d.dropoff && abilitiesOf(d).includes('refuge') ? 0 : (d.bunker ?? 0));
 /** Seconds a worker on its way to a field may stand still before it is sent to another field. */
 const STUCK_SECONDS = 5;
 /** Tiles within which a stuck worker looks for another field. */
@@ -1110,7 +1112,7 @@ export class AI {
     // One that needs the tech building waits for its first unit (the Orbe de commandement took all the energy of the first Discobole).
     for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= from && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
     // Humans: a Fortin by the rally point, manned by four soldiers kept back from the waves.
-    const bunker = f.buildable.find((t) => (DEFS[t] as BuildingDef).bunker && !(DEFS[t] as BuildingDef).dropoff && !(DEFS[t] as BuildingDef).energyRate);
+    const bunker = f.buildable.find((t) => fortRoom(DEFS[t] as BuildingDef) && !(DEFS[t] as BuildingDef).dropoff && !(DEFS[t] as BuildingDef).energyRate);
     if (bunker && minute > 5 && count(bunker) - buildings.filter((b) => b.type === bunker && this.outpost(b)).length === 0 && count(f.barracks) >= 2 && !building(bunker)) wants.push(bunker);
     // Expand to the natural once the main is running, then to the map's next free base every few minutes, or
     // sooner when the bases run dry (as many as the map offers, up to MAX_BASES).
@@ -1322,14 +1324,14 @@ export class AI {
       if (ctx.energy < def.cost.energy) continue;
       // A Fortin, a tower or an Orbe plasma at the top of the base's ramp, on its plateau (équilibreur 05/12); the
       // Fortin by the rally point where the base has none.
-      const guards = (DEFS[type] as BuildingDef).bunker || ((type === f.defense || type === f.detector) && type !== f.supply && !(DEFS[type] as BuildingDef).addon);
+      const guards = fortRoom(DEFS[type] as BuildingDef) || ((type === f.defense || type === f.detector) && type !== f.supply && !(DEFS[type] as BuildingDef).addon);
       const ramp = guards ? this.rampOf(home) : undefined;
       // The Fortin behind a building of ours by the ramp, if one stands there, as a shield (within 10 tiles of the ramp).
-      const shield = (DEFS[type] as BuildingDef).bunker && ramp ? this.behind(ramp, buildings, home) : undefined;
+      const shield = fortRoom(DEFS[type] as BuildingDef) && ramp ? this.behind(ramp, buildings, home) : undefined;
       const sheltered = shield && this.spot(type, home, shield, true);
       const close = sheltered && dist((sheltered[0] + def.size / 2) * FP, (sheltered[1] + def.size / 2) * FP, ramp!.x, ramp!.y) <= 10 * FP ? sheltered : null;
       // The main base full (the Portails' module places, point 321, kept a third of it), round another base of ours.
-      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, (DEFS[type] as BuildingDef).bunker ? this.rallyPoint(home) : undefined) || (MODULES[type] && !guards ? this.aside(type, home, buildings) : null);
+      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, fortRoom(DEFS[type] as BuildingDef) ? this.rallyPoint(home) : undefined) || (MODULES[type] && !guards ? this.aside(type, home, buildings) : null);
       // Isdaris (fiche 2010, mod): an Obélisque at rest materialises it, on a spot its side sees; the robots only beam
       // down Obélisques and Récepteurs, for a third more, where no Obélisque can.
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
@@ -1539,7 +1541,7 @@ export class AI {
     // Man the Fortins with soldiers waiting at home (the Z Intelligence shelters drones only). With no income left
     // they come out and join the last waves: a crew sat in its Fortin to the time limit while one new soldier at a
     // time walked out to die.
-    const bunkers = buildings.filter((o) => (o.def as BuildingDef).bunker && !(o.def as BuildingDef).dropoff && !(o.def as BuildingDef).energyRate && o.buildLeft === 0);
+    const bunkers = buildings.filter((o) => fortRoom(o.def as BuildingDef) && !(o.def as BuildingDef).dropoff && !(o.def as BuildingDef).energyRate && o.buildLeft === 0);
     if (bunkers.length && this.starved(buildings, ctx.p.minerals)) {
       const manned = bunkers.filter((b) => mine.some((u) => u.inside === b.id));
       if (manned.length) ctx.out.push({ player: this.player, kind: 'unload', ids: manned.map((b) => b.id) });
@@ -4179,7 +4181,7 @@ export class AI {
   /** The point just behind our finished building nearest the ramp (within 8 tiles, on the base's plateau), seen from the ramp. */
   private behind(ramp: { x: number; y: number }, buildings: Entity[], home: Entity): { x: number; y: number } | undefined {
     const b = buildings
-      .filter((o) => o.buildLeft === 0 && !(o.def as BuildingDef).bunker && dist(o.x, o.y, ramp.x, ramp.y) < 8 * FP && this.onPlateau(home, Math.floor(o.x / FP), Math.floor(o.y / FP), 1))
+      .filter((o) => o.buildLeft === 0 && !fortRoom(o.def as BuildingDef) && dist(o.x, o.y, ramp.x, ramp.y) < 8 * FP && this.onPlateau(home, Math.floor(o.x / FP), Math.floor(o.y / FP), 1))
       .sort((a, c) => dist(a.x, a.y, ramp.x, ramp.y) - dist(c.x, c.y, ramp.x, ramp.y) || a.id - c.id)[0];
     if (!b) return undefined;
     const d = Math.max(dist(b.x, b.y, ramp.x, ramp.y), 1);
@@ -4426,7 +4428,7 @@ export class AI {
 
   /** Armed soldiers manning a building (a Fortin's crew shoots from inside). */
   private crew(b: Entity): Entity[] {
-    if (!(b.def as BuildingDef).bunker) return [];
+    if (!fortRoom(b.def as BuildingDef)) return [];
     // Every crew of the tick sorted out in one look through the entities (the world does not move while the AI thinks),
     // not one look a building: asked for every building seen, at every thought (backlog 152).
     const w = this.world;

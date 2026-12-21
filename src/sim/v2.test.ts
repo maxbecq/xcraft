@@ -64,7 +64,7 @@ describe('Forge upgrades', () => {
     expect(hit('legionnaire', 'serf', () => {})).toBe(20);
     expect(hit('legionnaire', 'serf', (w) => (w.players[0].upgrades.melee = 2))).toBe(24); // +10 % per level
     expect(hit('legionnaire', 'serf', (w) => (w.players[0].upgrades.ranged = 3))).toBe(20); // wrong line
-    expect(hit('auxiliaire', 'serf', (w) => (w.players[0].upgrades.ranged = 1))).toBe(14); // équilibreur 05/12: 13 against BL; +1 per level
+    expect(hit('auxiliaire', 'serf', (w) => (w.players[0].upgrades.ranged = 1))).toBe(13); // Adrien 20/12: 12 against I; +1 per level
     expect(hit('legionnaire', 'serf', (w) => (w.players[1].upgrades.armor = 3))).toBe(17);
   });
 });
@@ -120,7 +120,7 @@ describe('invisibility and detection', () => {
   });
 
   // Danse du soldat (20 Nov 2026): the auxiliaires' shots deal two thirds; it took 5 of them before.
-  it('a detected assassin loses to 6 auxiliaires but beats 5', () => {
+  it('a detected assassin loses to 8 auxiliaires but beats 7', () => {
     const fight = (n: number) => {
       const w = new World(createMap());
       w.players[1].faction = 'isdaris';
@@ -134,9 +134,9 @@ describe('invisibility and detection', () => {
       return w.entities.has(sin.id);
     };
     // Équilibreur 24/11: the Assassin strikes every 2.1 s (was 1.25); 01/12: 84 against light infantry, light itself:
-    // 6 auxiliaires now beat it.
-    expect(fight(6)).toBe(false);
-    expect(fight(5)).toBe(true);
+    // 6 auxiliaires now beat it. Adrien 20/12: the Auxiliaire 12 every 1.5 s, it takes 8.
+    expect(fight(8)).toBe(false);
+    expect(fight(7)).toBe(true);
   });
 
   it('a tower under construction does not detect', () => {

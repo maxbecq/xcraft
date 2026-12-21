@@ -165,7 +165,9 @@ export function parseReplay(text: string): Replay | string {
 //     (Codex review of the Totem, 20/12).
 // 44: Adrien 20/12 for every side: the Divinité class (D), the harvesters' attack (I M 5, IL MM 3, S D 2, every 2.5 s),
 //     a repair order of its own (Réparer).
-export const REPLAY_RULES = 44;
+// 45: Adrien 20/12 for the Humains: new attacks and cadences, Refuge (4 serfs) in both Casernes, Mort aux faibles,
+//     Lames empoisonnées on I, IL and D only, Munitions alchimiques (60 to all) splashing with Armes chimiques.
+export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

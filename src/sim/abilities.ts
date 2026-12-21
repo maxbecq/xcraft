@@ -1008,6 +1008,8 @@ export function walled(this: World, x1: number, y1: number, x2: number, y2: numb
 /** Caserne volante: takes off, a slow flyer; anything queued must be finished or cancelled first. */
 export function takeOff(this: World, b: Entity): void {
   if (b.queue.length) return void this.say(b.owner, 'Production en cours.');
+  // The Serfs sheltered by its Refuge (Adrien 20/12) step out before it rises.
+  for (const u of [...this.entities.values()]) if (u.inside === b.id) this.leave(u);
   this.transmute(b, 'casernevol');
 }
 

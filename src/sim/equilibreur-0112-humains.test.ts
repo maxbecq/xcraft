@@ -47,12 +47,12 @@ describe('équilibreur 01/12, Humains', () => {
     }
   });
 
-  it('the Ankylosaure: 11 on a structure, 88 with the Trébuchet, thrown as a shot', () => {
+  it('the Ankylosaure: 33 on a structure (Adrien 20/12), 88 with the Trébuchet, thrown as a shot', () => {
     const w = humans();
     const a = w.spawn('ankylosaure', 0, 40 * FP, 40 * FP);
     const atk = (DEFS.ankylosaure as UnitDef).attack!;
     const s = CLASSES.indexOf('S');
-    expect(w.classValue(a, atk, s)).toBe(11);
+    expect(w.classValue(a, atk, s)).toBe(33);
     const hq = [...w.entities.values()].find((e) => e.owner === 1 && e.def.kind === 'building')!;
     w.hit(a, hq, atk);
     expect(w.shots.at(-1)!.kind).toBe('melee');
@@ -61,13 +61,13 @@ describe('équilibreur 01/12, Humains', () => {
     expect(w.classValue(a, atk, CLASSES.indexOf('BL'))).toBe(44);
     w.hit(a, hq, atk);
     expect(w.shots.at(-1)!.kind).toBe('ranged');
-    // Not on a god, though gods are of class S too: its plain 11.
+    // Not on a god (class D since Adrien 20/12): its plain D value 33, not the Trébuchet's 88.
     const w2 = createMatch(['humains', 'dieux']);
     w2.players[0].upgrades.trebuchet = 1;
     const a2 = w2.spawn('ankylosaure', 0, 40 * FP, 40 * FP);
     const thor = Object.assign(w2.spawn('thor', 1, 41 * FP, 40 * FP), { hp: 5000, maxHp: 5000 });
     w2.hit(a2, thor, atk);
-    expect(5000 - thor.hp).toBeLessThan(20);
+    expect(5000 - thor.hp).toBeLessThanOrEqual(33);
   });
 
   it('the Régénérant: no research, one ally only', () => {

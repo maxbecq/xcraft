@@ -29,8 +29,8 @@ describe('équilibreur 03/12', () => {
     const alone = Object.assign(w.spawn('legionnaire', 1, v.x + 2 * FP, v.y + 2 * FP), { hp: 1000, maxHp: 1000, held: ticks(30) });
     w.clouds.push({ owner: 0, x: both.x, y: both.y - 2 * FP, r: 2 * FP + FP / 2, damage: 37, hits: 10, next: w.tick });
     for (let i = 0; i < ticks(5); i++) w.step([]);
-    // The one in both zones lost no more than a full cloud's burn a second (37 less its armour, 1) over 5 s.
-    expect(1000 - both.hp).toBeLessThanOrEqual(6 * 36);
+    // The one in both zones lost no more than a full cloud's burn a second (37; its armour 0 since Adrien 20/12) over 5 s.
+    expect(1000 - both.hp).toBeLessThanOrEqual(6 * 37);
     expect(1000 - alone.hp).toBeGreaterThan(0);
   });
 

@@ -59,13 +59,13 @@ describe('the balancer, Humains', () => {
     expect(w.lacks(0, 'ranged3')).toBe('');
   });
 
-  it('numbers: supply 12 (Conseil, Grand Conseil), Grand Conseil armour 7, Légionnaire 22 s at 1.1, Soigneur 50 mana, Belluaire 2.9, Plésiosaure 2 / 3 / 2.5', () => {
+  it('numbers: supply 12 (Conseil, Grand Conseil), Grand Conseil armour 7, Légionnaire 22 s at 1.5, Soigneur 50 mana, Belluaire 2.9, Plésiosaure 2 / 3 / 3.2', () => {
     const d = (t: string) => DEFS[t] as UnitDef;
     expect([d('conseil').supply, d('grandconseil').supply, d('grandconseil').armor]).toEqual([12, 12, 7]);
-    expect([d('legionnaire').buildTime, d('legionnaire').attack!.cooldown]).toEqual([22, 1.1]);
+    expect([d('legionnaire').buildTime, d('legionnaire').attack!.cooldown]).toEqual([22, 1.5]); // Adrien 20/12
     expect(d('soigneur').mana![0]).toBe(50);
     expect(d('belluaire').speed).toBe(2.9);
-    expect([d('plesiosaure').supply, d('plesiosaure').attack!.range, d('plesiosaure').attack!.cooldown]).toEqual([2, 3, 2.5]);
+    expect([d('plesiosaure').supply, d('plesiosaure').attack!.range, d('plesiosaure').attack!.cooldown]).toEqual([2, 3, 3.2]); // Adrien 20/12
     expect([d('alchimisterie').cost.energy, d('grandealchimisterie').cost.energy]).toEqual([150, 500]);
     expect(d('scieassaut').cost).toEqual({ minerals: 200, energy: 200 });
   });
@@ -148,7 +148,7 @@ describe('the balancer, Humains', () => {
     expect((DEFS.pegase as UnitDef).abilities ?? []).not.toContain('posermine');
     w.step([{ player: 0, kind: 'ability', ids: [p.id], name: 'decollage' }]);
     expect(p.airborne).toBe(true);
-    expect(w.weapon(p)).toMatchObject({ cooldown: 2.3, air: true, ground: false });
+    expect(w.weapon(p)).toMatchObject({ cooldown: 2.9, air: true, ground: false }); // Adrien 20/12
     expect(w.baseSpeed(p)).toBe(speedPerTick(2.4));
     expect(p.speed).toBe(speedPerTick(2.4));
   });

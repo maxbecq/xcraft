@@ -427,6 +427,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Balance designer 2026-11-22: the Soin heals by itself, switched off and on again from this button.
   // Équilibreur 05/12: the Corbeau's detection shown, as the Tour's; the Walkyrie's two passives.
   detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  mortauxfaibles: { name: 'Mort aux faibles', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   pourfendeuse: { name: 'Pourfendeuse', effect: 'Effet permanent : ignore l\'armure de l\'unité frappée, dieux compris (pas celle des bâtiments).', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   autosoin: { name: 'Soin automatique', effect: 'Active ou coupe le soin automatique des alliés blessés (pas des machines).', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
@@ -566,7 +567,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   deraciner: { name: 'Déraciner', effect: 'S\'arrache du sol pour marcher ; on le replante ensuite au point voulu.', hotkey: 'E', target: 'self', research: 'deracinement', ...BALANCE.abilities.deraciner },
   /** Isdaris Orbe plasma (notice: « capable de se déplacer lentement » ; fiche: Redéploiement, 50 minerals, every 35 s). */
   /** Intelligence centrale (notice): the drones nearby shelter inside. */
-  refuge: { name: 'Refuge', effect: 'Les serfs proches s\'abritent dans le Conseil, six au plus.', hotkey: 'R', target: 'self', ...BALANCE.abilities.refuge },
+  refuge: { name: 'Refuge', effect: 'Les serfs proches s\'abritent dans le bâtiment : six au plus dans le Conseil, quatre dans la Caserne.', hotkey: 'R', target: 'self', ...BALANCE.abilities.refuge },
   redeploiement: { name: 'Redéploiement', effect: 'Vers un point de la zone de construction : l’Orbe reste immobile et ne tire plus 17 s, est téléportée, puis 17 s encore.', hotkey: 'R', target: 'point', ...BALANCE.abilities.redeploiement },
   ancrer: { name: 'Reposer', effect: 'Se repose au point visé, dans un champ d’énergie, et tire de nouveau peu après.', hotkey: 'R', target: 'point', ...BALANCE.abilities.ancrer },
   enraciner: { name: 'Enraciner', effect: 'Reprend racine au point visé.', hotkey: 'E', target: 'point', ...BALANCE.abilities.enraciner },
@@ -647,19 +648,19 @@ function gridModule(name: string, ext: string): object {
 const BASE: Record<string, object> = {
   serf: { kind: 'unit', name: 'Serf', radius: 0.375, worker: true, faction: 'humains', hotkey: 'S' },
   auxiliaire: { kind: 'unit', name: 'Auxiliaire', radius: 0.375, faction: 'humains', hotkey: 'A' },
-  legionnaire: { kind: 'unit', name: 'Légionnaire-scieur', radius: 0.375, faction: 'humains', hotkey: 'L' },
+  legionnaire: { kind: 'unit', name: 'Légionnaire', radius: 0.375, faction: 'humains', hotkey: 'L' },
   soigneur: { kind: 'unit', name: 'Soigneur', radius: 0.375, requires: { alchimisterie: 1 }, ability: 'peauderoc', abilities: ['autosoin'], faction: 'humains', hotkey: 'O' },
   // Mod: grenades alchimiques, 30 (20 against living targets: nearly all units), +10 here against buildings.
-  phalangiste: { kind: 'unit', name: 'Phalangiste', radius: 0.4, requires: { forge: 1 }, ability: 'napalm', faction: 'humains', hotkey: 'P' },
+  phalangiste: { kind: 'unit', name: 'Phalange', radius: 0.4, requires: { forge: 1 }, ability: 'napalm', faction: 'humains', hotkey: 'P' },
   conseil: { kind: 'building', name: 'Conseil des Échevins', size: 4, passives: ['presenceechevins'], trains: ['serf'], dropoff: true, morphs: ['grandconseil'], abilities: ['refuge'], faction: 'humains', hotkey: 'C' },
   // Notice: « Grand Conseil », the one planning office: while it stands, every unit is produced faster.
   grandconseil: { kind: 'building', name: 'Grand Conseil', size: 4, passives: ['presenceechevins', 'planificationindustrielle'], trains: ['serf'], dropoff: true, morphOnly: true, unique: true, abilities: ['refuge'], requires: { caserne: 1 }, requiresAny: { of: ['forge', 'alchimisterie'], count: 1 }, faction: 'humains', hotkey: 'G' },
   grenier: { kind: 'building', name: 'Grenier', size: 2, morphs: ['silo'], faction: 'humains', hotkey: 'G' },
   // The balancer (2026-11-22): each Grenier may become a Grenier à silo, no research needed: +200 HP, +5 supply.
   silo: { kind: 'building', name: 'Grenier à silo', size: 2, morphOnly: true, faction: 'humains', hotkey: 'S' },
-  caserne: { kind: 'building', name: 'Caserne', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphs: ['casernevolante'], faction: 'humains', hotkey: 'K' },
+  caserne: { kind: 'building', name: 'Caserne', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphs: ['casernevolante'], abilities: ['refuge'], faction: 'humains', hotkey: 'K' },
   // Notice: a Caserne turned into one that takes off and lands at will, to set up behind the enemy.
-  casernevolante: { kind: 'building', name: 'Caserne volante', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphOnly: true, ability: 'envol', faction: 'humains', hotkey: 'V' },
+  casernevolante: { kind: 'building', name: 'Caserne volante', size: 3, trains: ['auxiliaire', 'legionnaire', 'soigneur', 'phalangiste', 'belluaire'], morphOnly: true, ability: 'envol', abilities: ['refuge'], faction: 'humains', hotkey: 'V' },
   casernevol: { kind: 'unit', name: 'Caserne volante (en vol)', radius: 1.4, flying: true, mechanical: true, ability: 'atterrissage', faction: 'humains', hotkey: 'V' },
   mine: { kind: 'building', name: 'Mine', size: 3, faction: 'humains', hotkey: 'M' },
   // Mod: « Guilde métallurgique » (the notice's Forge).
@@ -711,7 +712,7 @@ const BASE: Record<string, object> = {
   allosaure: { kind: 'unit', name: 'Allosaure', radius: 0.9, beast: true, ability: 'festin', requires: { creaturium: 1, dressageallosaures: 1 }, faction: 'humains', hotkey: 'L' },
   // Notice: « Belluaire », a halberdier on a reptile, deadly to infantry, nearly useless against machines; trained in the
   // Caserne once a Créaturium stands (mod: a flamethrower, 15 +25 against living targets).
-  belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage', 'filet'], faction: 'humains', hotkey: 'B' },
+  belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage', 'filet'], passives: ['mortauxfaibles'], faction: 'humains', hotkey: 'B' },
   ...upgrades('melee', 'Attaque corps à corps', 'C'),
   ...upgrades('ranged', 'Attaque à distance', 'D'),
   ...upgrades('armor', 'Armure infanterie', 'A'),
@@ -721,10 +722,10 @@ const BASE: Record<string, object> = {
   // (the balancer, 2026-11-22), kept for old replays: Entraînement groupé (the Marché's « production groupée »), Œil perçant.
   canonsscies: research('Canons sciés', 'N', 'Auxiliaires : +1 de portée.', { caserne: 1 }),
   // No longer offered (équilibreur 01/12: the Légionnaire has its point of armour from the start); kept for old replays.
-  cuirasse: research('Cuirasse', 'U', 'Légionnaires-scieurs : +1 d\'armure.', { caserne: 1 }),
-  scieassaut: research("Scie d'assaut", 'S', 'Légionnaires-scieurs : +15 dégâts contre les bâtiments et les véhicules massifs.', { caserne: 1 }),
+  cuirasse: research('Cuirasse', 'U', 'Légionnaires : +1 d\'armure.', { caserne: 1 }),
+  scieassaut: research("Scie d'assaut", 'S', 'Légionnaires : +15 dégâts contre les bâtiments et les véhicules massifs, +1 armure.', { caserne: 1 }),
   // Équilibreur 05/12: needs the Alchimisterie, not the Créaturium.
-  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent les unités organiques et frappent aussi les ennemis au contact devant eux (30°).', { alchimisterie: 1 }),
+  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent l\'infanterie (I, IL) et les divinités (D), et frappent aussi les ennemis au contact devant eux (30°).', { alchimisterie: 1 }),
   // Équilibreur 05/12: the Forge céleste is an extension of the Forge it is researched in, that one's alone.
   observation: { ...(research('Forge céleste', 'B', 'Cette Forge peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'forge' },
   // Équilibreur 05/12: no prerequisite; Bourdons and Plésiosaures detect invisible units, a passive on their card.
@@ -737,12 +738,12 @@ const BASE: Record<string, object> = {
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
-  charlourd: research('Char lourd', 'L', 'Chars Pégase : au sol, 29 dégâts aux fantassins, 58 aux machines lourdes, 87 aux machines et bâtiments ; +1 armure, +50 points de vie.'),
+  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques) ; +1 armure, +50 points de vie.'),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),
   acide: research('Acide anti-structure', 'Q', 'Les Réservoirs de substances peuvent dissoudre un bâtiment ennemi sous l\'acide.'),
-  chargenapalm: research('Charge de napalm', 'H', 'Les Phalangistes lancent la Charge de napalm sur les véhicules.'),
+  chargenapalm: research('Charge de napalm', 'H', 'Les Phalanges lancent la Charge de napalm sur les véhicules.'),
   decollage: research('Décollage', 'D', 'Les Chars Pégase peuvent décoller (tir anti-aérien) et atterrir.', { grandconseil: 1 }),
   // No longer offered (the balancer, 2026-11-22: the Dirigeable carries on its own); kept for old replays.
   chargement: research('Chargement', 'C', "Les Bourdons embarquent jusqu'à quatre fantassins, ou un véhicule (Scarabée, Char Pégase)."),

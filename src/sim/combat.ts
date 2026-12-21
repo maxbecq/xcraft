@@ -38,6 +38,9 @@ function aloft(a: Attack): Attack {
 /** The shooters Armes chimiques gives a zone to. */
 const CHEMICAL = ['alchimiste', 'cuve', 'tour'];
 
+/** What a Belluaire's Lame empoisonnée poisons (Adrien 20/12): units of class I, IL or D only. */
+const poisoned = (t: Entity): boolean => t.def.kind === 'unit' && ['BL', 'BA', 'D'].includes(clsOf(t));
+
 export function nearCouncil(this: World, e: Entity): boolean {
   const r = toFp(BALANCE.rules.upgrades.conseilAura.radius);
   for (const b of this.listed().councils) if (b.owner === e.owner && b.buildLeft === 0 && dist(b.x, b.y, e.x, e.y) <= r) return true;
@@ -90,6 +93,8 @@ export function armorBonus(this: World, t: Entity): number {
   // Peau de roc (the balancer, 2026-11-22): +5 armour, shown with the rest.
   if (t.skin > 0) bonus += SKIN_REDUCTION;
   if (t.type === 'pegase' && this.level(t.owner, 'charlourd')) bonus += BALANCE.rules.upgrades.charlourd.armor;
+  // Scie d'assaut (Adrien 20/12): +1 armour to the Légionnaire, its attack bonus unchanged.
+  if (t.type === 'legionnaire' && this.level(t.owner, 'scieassaut')) bonus += BALANCE.rules.upgrades.scieassautArmor;
   if (d.levels) bonus += d.levels.armor[t.lvl - 1] - d.armor;
   bonus += t.arts.filter((a) => a === 'artresistance').length * BALANCE.rules.upgrades.artefacts.resistance;
   if (t.statue > 0) bonus += BALANCE.rules.upgrades.statue.armor;
@@ -799,8 +804,9 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   const U = BALANCE.rules.upgrades;
   const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical || t.statue > 0;
   // Fiches 2010: the attack's value against the target's class; else the plain damage, more or less against machines.
-  // The Walkyrie's Chasseuse (équilibreur 05/12): every side's harvesters struck as light infantry.
-  const cls = CLASSES.indexOf(e.type === 'walkyrie' && (t.def as UnitDef).worker ? 'BL' : clsOf(t));
+  // The Walkyrie's Chasseuse (équilibreur 05/12) and the Belluaire's Mort aux faibles (Adrien 20/12): every side's
+  // harvesters struck as light infantry.
+  const cls = CLASSES.indexOf((e.type === 'walkyrie' || e.type === 'belluaire') && (t.def as UnitDef).worker ? 'BL' : clsOf(t));
   // The Trébuchet's 88 is for buildings only, not the gods of class S (Fable 02/12).
   const base = e.type === 'ankylosaure' && t.def.kind !== 'building' && a.vs ? a.vs[cls] : this.classValue(e, a, cls);
   let bonus = a.vs ? 0 : (machine ? (a.vsMechanical ?? 0) : 0) + (t.def.kind === 'building' ? (a.vsStructure ?? 0) : 0);
@@ -824,7 +830,7 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   return base + bonus + upgrade;
 }
 
-/** An attack's base value against a class (index in CLASSES); Char lourd (2010 sheet): the Pégase on the ground 29/29/87/58/87/29. */
+/** An attack's base value against a class (index in CLASSES); Munitions alchimiques (ex-Char lourd, Adrien 20/12): the Pégase on the ground 60 to all. */
 export function classValue(this: World, e: Entity, a: Attack, cls: number): number {
   if (e.type === 'pegase' && !e.airborne && e.owner >= 0 && this.level(e.owner, 'charlourd')) return BALANCE.rules.upgrades.charlourd.vs[cls];
   // Trébuchet (équilibreur 01/12): the Ankylosaure's blow on a structure, 11 without it, 88 with it.
@@ -894,7 +900,6 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   // A Double énergétique's blow (équilibreur 11/12): seen, as its original's, and nothing more.
   if (e.illusion) return void this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
   const U = BALANCE.rules.upgrades;
-  const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical;
   const value = this.blow(e, t, a);
   // Cri de guerre first, then Seth, the Artefacterie's Force last (their rounding in this order).
   let damage = this.boost(e, value, false);
@@ -1008,7 +1013,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   }
   // Lames empoisonnées: a Belluaire's blade poisons living units.
   if (e.type === 'belluaire' && this.level(e.owner, 'lamesempoisonnees')) {
-    if (t.def.kind === 'unit' && !machine) t.poison = ticks(U.poison.seconds);
+    if (poisoned(t)) t.poison = ticks(U.poison.seconds);
     // Équilibreur 01/12: the poisoned blade also strikes every enemy in melee reach in front of it, within 30° (15° a side).
     const [fx, fy] = [t.x - e.x, t.y - e.y];
     const flen = dist(e.x, e.y, t.x, t.y);
@@ -1020,13 +1025,14 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
       const cross = Math.abs((o.x - e.x) * fy - (o.y - e.y) * fx);
       if (dot <= 0 || (cross - o.radius * flen) * 1000 > 268 * dot) continue;
       this.hurt(o, this.aside(e, o, a), e.owner);
-      if (!(o.def as UnitDef).mechanical) o.poison = ticks(U.poison.seconds);
+      if (poisoned(o)) o.poison = ticks(U.poison.seconds);
     }
   }
   // Area weapons splash, half damage, on the ground units round the target. Armes chimiques (the balancer, 2026-11-22):
   // the Alchimiste, the Réservoir and the Tour alchimistique hit a zone of radius 1, allies too, on the target's own
   // level (the Tour shoots flyers).
-  const chemical = CHEMICAL.includes(e.type) && this.level(e.owner, 'armeschimiques') > 0;
+  // Adrien 20/12: the Char pégase's Munitions alchimiques too (on the ground), not its own gun.
+  const chemical = (CHEMICAL.includes(e.type) || (e.type === 'pegase' && !e.airborne && this.level(e.owner, 'charlourd') > 0)) && this.level(e.owner, 'armeschimiques') > 0;
   const splash = chemical ? Math.max(a.splash ?? 0, U.chemicalSplash) : a.splash;
   // The Baliste plasma's and the Drake's (équilibreur 01/12) hurt allies too, as the chemical weapons do.
   const allies = chemical || a.allies;

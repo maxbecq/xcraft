@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, DEFS, GRID_HOSTS, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, GRID_HOSTS, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
@@ -340,6 +340,8 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // Équilibreur 06/12: anyone on foot takes shelter in a Fortin, a Légionnaire, a Belluaire or a Serf too; only the
   // shooters fire from it (shelter).
   if (b.type === 'fortin') return !d.mechanical && !d.beast && !flies(e);
+  // Refuge of the Caserne and the Caserne volante (Adrien 20/12): its Serfs only, four of them, as in the Conseil.
+  if (b.def.kind === 'building' && abilitiesOf(b.def as BuildingDef).includes('refuge')) return !!d.worker;
   if (d.worker || d.mechanical || d.beast) return false;
   return (this.fightsWith(e)?.range ?? 0) > 1;
 }
