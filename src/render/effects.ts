@@ -2103,8 +2103,10 @@ export class Effects {
       const worn = wornColours(e);
       if (worn.length) this.wore.set(e.id, worn);
       else this.wore.delete(e.id);
-      const putrid = e.type === 'osiris' || (e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0);
-      const lasting = putrid || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit' || this.infused.has(e.id);
+      // (Osiris has no flies round him any more, only in his Nuée: the user 22/12, after Adrien's mail of 20/12, backlog 422:
+      // « Graphiquement enlever les mouches autour de lui ne les laisser que pour l'effet du sort Nuée nauséabonde »)
+      const putrid = e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0;
+      const lasting = putrid || e.swarm > 0 || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit' || this.infused.has(e.id);
       if (!lasting) continue;
       const { foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Peau de roc: stones floating a little off the body, drifting slowly round it and bobbing (the user, 07/12).
@@ -2185,7 +2187,7 @@ export class Effects {
       // some two seconds at each end.
       const nueeK = e.swarm > 0 ? Math.min(1, (ticks(BALANCE.abilities.nuee.duration) - e.swarm) / (2.5 * TICK_RATE), e.swarm / (2.5 * TICK_RATE)) : 0;
       if (nueeK > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3, nueeK);
-      // (His Aura putride gives way to it, and comes back as it thins.)
+      // (An Immortel's Aura putride gives way to it, and comes back as it thins.)
       if (putrid && nueeK < 1) this.swarms(e, foot, r, tall, t, dt, seed, 0, 1 - nueeK);
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
@@ -2860,7 +2862,7 @@ export class Effects {
   }
 
   /**
-   * Aura putride, Osiris's and the Immortel's once researched (the user 06/12: « mouches plus petites, avec des
+   * Aura putride, an Immortel's once researched (Osiris's own is gone: backlog 422; his Nuée keeps it) (the user 06/12: « mouches plus petites, avec des
    * trajectoires plus imprévisibles, et qui entourent complètement Osiris », then « est-ce que ça peut prendre la forme
    * d'un nuage de particules plus dense ? »): a dense cloud of small black flies wrapping the whole body from its feet
    * to over its head, thicker near it, each darting in straight dashes from one random point near its own to the next
@@ -2872,7 +2874,7 @@ export class Effects {
     const top = this.hand(e.id, 1, 0, 0, 0);
     const h = top ? Math.max(tall, top.y - foot.y) : tall;
     const q = Math.min(1, this.density + 0.2);
-    const n = Math.round(k * (nuee ? 900 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
+    const n = Math.round(k * (nuee ? 900 : 220) * q);
     // Out to where it hurts (the user 06/12: « une étendue cohérente avec la surface des dégâts infligés »): the sim
     // reaches the bodies whose edge is within putride.radius of its own (sim/combat.ts pulse, edge to edge).
     const reach = r + (nuee || BALANCE.rules.upgrades.putride.radius);
@@ -2895,10 +2897,6 @@ export class Effects {
     // (the view is orthographic: its projection gives the world size of a pixel, wherever).
     const px = this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0;
     const fly = Math.max(nuee ? 0.075 : 0.06, 4 * px);
-    // Osiris's own cloud (the user 16/12: « Le sombre associé au nuage qui l'accompagne doit être atténué. Le nuage doit
-    // être un peu fluorescent »): his flies his green, one in four paler, his murk a faint green one; the Immortel's and
-    // the Nuée's stay black.
-    const osiris = !nuee && e.type === 'osiris';
     // (each fly lives a frame and a half: out of view, none made)
     for (let i = 0; i < (this.inView(foot.x, foot.z) ? n : 0); i++) {
       // Its dashes last 0.08 to 0.35 s, each its own, the clock of each fly offset.
@@ -2910,14 +2908,14 @@ export class Effects {
       const [x0, y0, z0] = spot(i, k);
       const [x1, y1, z1] = spot(i, k + 1);
       this.flyAt.set(x0 + (x1 - x0) * ease, y0 + (y1 - y0) * ease, z0 + (z1 - z0) * ease);
-      this.flyParts.spawn(MAX_FLIES, this.tex.smoke, osiris ? (i % 4 ? 0x2a8a5c : OSIRIS_GLOW) : 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
+      this.flyParts.spawn(MAX_FLIES, this.tex.smoke, 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
     }
     // The murk: soft dark puffs up the body, drifting slowly round it.
-    const puffs = nuee ? 0 : Math.round((e.type === 'osiris' ? 9 : 6) * q); // (the Nuée's fog is out over its zone)
+    const puffs = nuee ? 0 : Math.round(6 * q); // (the Nuée's fog is out over its zone)
     for (let i = 0; i < puffs; i++) {
       const a = (i / puffs) * 6.2832 + t * 0.3 * (i % 2 ? 1 : -1) + seed;
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
-      this.hold(this.tex.smoke, osiris ? 0x1e4a34 : 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, (osiris ? 0.25 : 0.6) * k, dt, false);
+      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6 * k, dt, false);
     }
     this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.45 : 0.3) * k, dt, false);
     // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
