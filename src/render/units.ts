@@ -2821,6 +2821,11 @@ export class EntityRenderer {
   rootsOf(faction: string): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === faction).map((v) => v.root);
   }
+  /** The warm-up's (render/prewarm.ts): the models of the views of these types (buildings and units), to compile the
+   * cuts their transitions draw them with. */
+  modelsOf(type: string): Object3D[] {
+    return [...this.views.values()].filter((v) => v.type === type).map((v) => v.model);
+  }
   /** The warm-up's (render/prewarm.ts): the Dieux units' roots, to compile the light of a god's death and of their
    * coming in (toLight) before the match. */
   godRoots(): Object3D[] {

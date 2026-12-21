@@ -1,4 +1,4 @@
-import { type DirectionalLight, DoubleSide, type Material, Mesh, type Object3D, Plane, Scene, type Texture, Vector3, type WebGLRenderer } from 'three';
+import { type DirectionalLight, DoubleSide, type Material, Mesh, MeshBasicMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
 import { type Cost, DEFS } from '../data';
 import { FP } from '../sim/fixed';
@@ -265,6 +265,23 @@ export function compiling(renderer: WebGLRenderer, body: () => void): Promise<Pr
   return Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, COMPILE_WAIT_MS))]).then(() => fresh);
 }
 
+/**
+ * The cuts the transitions draw a model with (units.ts), by the type cut: how many clipping planes, intersected or not,
+ * and whether its shadow is cut too. Each is a program of its own per material, which compiled when the transition
+ * first played: the Récepteur armed (assemblyStart: its model hidden in a prism of five planes intersected, its slabs
+ * kept between six) held a frame 1 s (point 397, mesures du 20/12 rejouées). The Émetteur's laser is left out: its
+ * shader is its own (onBeforeCompile), compiled in a frame of 30 ms.
+ */
+const CUTS: Record<string, { planes: number; intersect: boolean; shadows: boolean }[]> = {
+  recepteurarme: [
+    { planes: 5, intersect: true, shadows: false },
+    { planes: 6, intersect: false, shadows: true },
+  ],
+  conseil: [{ planes: 1, intersect: false, shadows: true }], // its dome cut as the Grand conseil's comes down (crownStart)
+  // an Élémentaire changing form (shiftStart): the new body between two planes, the old one too, or out of the band
+  ...Object.fromEntries(['elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair'].map((t) => [t, [{ planes: 2, intersect: false, shadows: true }, { planes: 2, intersect: true, shadows: false }]])),
+};
+
 /** The warm-up's draws, each the programs of one way of showing the catalogue. */
 const PASSES: ((c: PassContext) => void)[] = [
   // the scene as it is, and the shadow pass's programs (the map is only drawn when asked for)
@@ -307,6 +324,69 @@ const PASSES: ((c: PassContext) => void)[] = [
     m.renderer.shadowMap.needsUpdate = true;
     m.renderer.render(scene, m.rig.camera);
     for (const [o, mat] of whole) o.material = mat;
+  },
+  // Every model a transition cuts, with each of its cuts (CUTS), drawn as it is and through the ambient occlusion's
+  // normal pass, which takes the planes of a cut body (post.ts lendPlanes). Planes that cut nothing, as the Z pass's. The
+  // copies are left to go, never freed: their programs stay (keepPrograms). Only the meshes shown are cut: in play,
+  // LateWarm shows one at a time.
+  ({ m, scene, shapes }) => {
+    for (const [type, cuts] of Object.entries(CUTS))
+      for (const model of shapes.modelsOf(type))
+      for (const c of cuts) {
+        const planes = Array.from({ length: c.planes }, () => new Plane(new Vector3(0, -1, 0), 1e6));
+        const cut = (mat: Material) => Object.assign(mat.clone(), { clippingPlanes: planes, clipIntersection: c.intersect, clipShadows: c.shadows });
+        const whole: [Mesh, Material | Material[]][] = [];
+        model.traverse((o) => {
+          if (!(o instanceof Mesh) || !o.visible || [o.material].flat().some((x) => (x as ShaderMaterial).isShaderMaterial)) return;
+          whole.push([o, o.material]);
+          o.material = Array.isArray(o.material) ? o.material.map(cut) : cut(o.material);
+        });
+        m.renderer.shadowMap.needsUpdate = true;
+        m.renderer.render(scene, m.rig.camera);
+        const normal = m.post.normalMaterial;
+        if (normal) {
+          [normal.clippingPlanes, normal.clipIntersection] = [planes, c.intersect];
+          scene.overrideMaterial = normal;
+          try {
+            m.renderer.render(scene, m.rig.camera);
+          } finally {
+            scene.overrideMaterial = null;
+            [normal.clippingPlanes, normal.clipIntersection] = [null, false];
+          }
+        }
+        for (const [o, mat] of whole) o.material = mat;
+      }
+  },
+  // The shadows of those cuts, for the whole catalogue, at loading: a cut whose shadow is cut too needs depth programs
+  // of its own, which LateWarm can only compile one by one in a frame (compileAsync draws no shadow): a Récepteur armed
+  // readied in play still held frames 124 ms and 52 ms for them. The depth programs hang on the mesh (its
+  // customDepthMaterial) and on what its material lends a shadow (side, cut-out), not on its colour: each mesh drawn
+  // under a plain copy of those, so the colour adds few programs.
+  ({ m, scene, gods: inPlay }) => {
+    if (inPlay) return;
+    for (const n of new Set(Object.values(CUTS).flat().filter((c) => c.shadows).map((c) => c.planes))) {
+      const planes = Array.from({ length: n }, () => new Plane(new Vector3(0, -1, 0), 1e6));
+      const plain = new Map<string, MeshBasicMaterial>();
+      const standIn = (mat: Material) => {
+        const { map, alphaMap, alphaTest, side, shadowSide } = mat as MeshBasicMaterial;
+        const key = [map && alphaTest > 0, !!alphaMap, alphaTest > 0, side, shadowSide].join();
+        if (!plain.has(key))
+          plain.set(key, new MeshBasicMaterial({ map: alphaTest > 0 ? map : null, alphaMap, alphaTest, side, shadowSide, clippingPlanes: planes, clipShadows: true }));
+        return plain.get(key)!;
+      };
+      const whole: [Mesh, Material | Material[]][] = [];
+      scene.traverse((o) => {
+        if (!(o instanceof Mesh) || !o.castShadow || [o.material].flat().some((x) => (x as ShaderMaterial).isShaderMaterial)) return;
+        whole.push([o, o.material]);
+        o.material = Array.isArray(o.material) ? o.material.map(standIn) : standIn(o.material);
+      });
+      try {
+        m.renderer.shadowMap.needsUpdate = true;
+        m.renderer.render(scene, m.rig.camera);
+      } finally {
+        for (const [o, mat] of whole) o.material = mat;
+      }
+    }
   },
   // Every god turned to light, as when one dies (units.ts toLight): its own programs, which the first god to fall
   // compiled in play, a second's freeze just as its death began. The copies are kept: freeing them would free their
