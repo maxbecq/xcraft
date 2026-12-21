@@ -2618,7 +2618,13 @@ export class Effects {
         const R = U.fontaine.radius * FP;
         for (const o of world.entities.values()) {
           if (o.owner !== e.owner || !nileMended(o) || o.inside || Math.hypot(o.x - e.x, o.y - e.y) > R || !chance(6)) continue;
-          this.spawn(this.tex.glow, 0x7affb0, this.at(o.x, o.y, soars(o) ? this.air(o.x, o.y) + 0.2 : 0.1).add(rnd(0.25).setY(0)), new Vector3(0, 1.2, 0), 1, 0.22, 0.06, 1, 0, true);
+          // Around its head (the user 22/12: « Les bulles doivent être autour de la tête »): a ring just under the model's
+          // top, drifting up a little.
+          const head = this.at(o.x, o.y, soars(o) ? this.air(o.x, o.y) + 0.5 : 0.5);
+          const t = this.top(o.id);
+          if (t !== undefined) head.setY(t - 0.08);
+          const a = Math.random() * 6.28;
+          this.spawn(this.tex.glow, 0x7affb0, head.add(new Vector3(Math.cos(a) * 0.2, (Math.random() - 0.5) * 0.12, Math.sin(a) * 0.2)), new Vector3(0, 0.35, 0), 0.9, 0.16, 0.05, 1, 0, true);
         }
       }
       // Courroux du marteau: lightning crackling over Thor.
