@@ -20,7 +20,7 @@ const run = (w: World, n: number) => {
 describe('équilibreur 05/12, Isdaris: the numbers', () => {
   it('as he set them', () => {
     expect([unit('moissonneur').hp, unit('moissonneur').shield]).toEqual([75, 0]);
-    expect(unit('discobole').shield).toBe(300);
+    expect(unit('discobole').shield).toBe(200); // Adrien 20/12
     expect([unit('baliste').hp, unit('baliste').cost]).toEqual([250, { minerals: 600, energy: 200 }]);
     expect([unit('dragon').sight, unit('dragon').cost]).toEqual([11, { minerals: 630, energy: 300 }]);
     expect(unit('chimere').cost).toEqual({ minerals: 450, energy: 350 });
@@ -62,6 +62,7 @@ describe('équilibreur 05/12, Isdaris: Obélisque', () => {
       const w = isd();
       const [ob] = of(w, 0, 'obelisque');
       if (level) w.players[0].upgrades.cercle = level;
+      w.spawn('orbecommandement', 0, 70 * FP, 70 * FP); // the Rappel's prerequisite (Adrien 20/12)
       w.spawn('archer', 0, 40 * FP, 40 * FP);
       w.step([{ player: 0, kind: 'ability', ids: [ob.id], name: 'rappel', x: 40 * FP, y: 40 * FP }]);
       // Counted from the end of its 4 s of channel (general rule of the Humains lot, équilibreur 05/12).
@@ -122,79 +123,6 @@ describe('équilibreur 05/12, Isdaris: research moved off the Orbe de commandeme
     w.step([{ player: 0, kind: 'train', ids: [lab.id], type: 'chocmental' }]);
     expect(lab.queue).toEqual(['chocmental']);
     expect(w.players[0].minerals).toBe(m - (DEFS.chocmental as UpgradeDef).cost.minerals);
-  });
-});
-
-describe('équilibreur 05/12, Isdaris: Couloirs temporels to one Observateur', () => {
-  const setup = () => {
-    const w = isd();
-    w.players[0].upgrades.couloir = 1;
-    const a = Object.assign(w.spawn('espion', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
-    const b = Object.assign(w.spawn('espion', 0, 30 * FP, 50 * FP), { mana: 1 << 30 });
-    const c = w.spawn('espion', 0, 60 * FP, 60 * FP);
-    return { w, a, b, c };
-  };
-  /** Sends `u` into the corridor at `by`; what its side was told meanwhile. */
-  const cross = (w: World, u: Entity, by: Entity) => {
-    const heard: string[] = [];
-    for (let i = 0; i < ticks(5) && dist(u.x, u.y, by.x, by.y) < 10 * FP; i++) {
-      w.step(i ? [] : [{ player: 0, kind: 'smart', ids: [u.id], target: by.id, x: by.x, y: by.y }]);
-      heard.push(...w.events.filter((e) => e.player === 0).map((e) => e.text));
-    }
-    return heard;
-  };
-
-  it('two Observateurs open one each to a third: neither closes the other, both lead there', () => {
-    const { w, a, b, c } = setup();
-    w.castAt(a, 'couloir', c.x, c.y, c.id);
-    w.castAt(b, 'couloir', c.x, c.y, c.id);
-    expect(w.tunnels.length).toBe(2);
-    const u = w.spawn('creature', 0, 31 * FP, 30 * FP);
-    const v = w.spawn('creature', 0, 31 * FP, 50 * FP);
-    cross(w, u, a);
-    cross(w, v, b);
-    expect(dist(u.x, u.y, c.x, c.y)).toBeLessThan(3 * FP);
-    expect(dist(v.x, v.y, c.x, c.y)).toBeLessThan(3 * FP);
-    // A caster's new corridor replaces only its own.
-    w.castAt(a, 'couloir', b.x, b.y, b.id);
-    expect(w.tunnels.filter((t) => t.a === a.id).map((t) => t.b)).toEqual([b.id]);
-    expect(w.tunnels.some((t) => t.a === b.id && t.b === c.id)).toBe(true);
-  });
-
-  it('over ground no one can stand on: within 3 tiles of some, the walker lands there; further, refused and said', () => {
-    for (const [hole, ok] of [[2, true], [3, false]] as const) {
-      const { w, a, c } = setup();
-      const [cx, cy] = [Math.floor(c.x / FP), Math.floor(c.y / FP)];
-      for (let y = cy - hole; y <= cy + hole; y++) for (let x = cx - hole; x <= cx + hole; x++) w.grid.blocked[y * w.grid.width + x]++;
-      w.castAt(a, 'couloir', c.x, c.y, c.id);
-      const u = w.spawn('creature', 0, 31 * FP, 30 * FP);
-      const heard = cross(w, u, a);
-      if (ok) {
-        expect(dist(u.x, u.y, c.x, c.y), `hole ${hole}`).toBeLessThan(6 * FP);
-        expect(w.grid.stands(Math.floor(u.x / FP), Math.floor(u.y / FP))).toBe(true);
-      } else {
-        expect(dist(u.x, u.y, a.x, a.y), `hole ${hole}`).toBeLessThan(3 * FP);
-        expect(heard).toContain("Couloir temporel : l'Observateur survole un terrain impraticable.");
-      }
-    }
-  });
-});
-
-describe('équilibreur 05/12, Isdaris: Couloirs, another way out (Fable review)', () => {
-  it('the latest corridor out over a chasm: a walker takes another that lands, and only then is refused', () => {
-    const w = isd();
-    w.players[0].upgrades.couloir = 1;
-    const target = Object.assign(w.spawn('espion', 0, 40 * FP, 40 * FP), { mana: 1 << 30 });
-    const good = Object.assign(w.spawn('espion', 0, 30 * FP, 60 * FP), { mana: 1 << 30 });
-    const bad = Object.assign(w.spawn('espion', 0, 70 * FP, 70 * FP), { mana: 1 << 30 });
-    const [bx, by] = [Math.floor(bad.x / FP), Math.floor(bad.y / FP)];
-    for (let y = by - 4; y <= by + 4; y++) for (let x = bx - 4; x <= bx + 4; x++) w.grid.blocked[y * w.grid.width + x]++;
-    w.castAt(good, 'couloir', target.x, target.y, target.id);
-    w.castAt(bad, 'couloir', target.x, target.y, target.id);
-    const u = w.spawn('creature', 0, 41 * FP, 40 * FP);
-    w.step([{ player: 0, kind: 'smart', ids: [u.id], target: target.id, x: target.x, y: target.y }]);
-    for (let i = 0; i < ticks(3) && dist(u.x, u.y, target.x, target.y) < 10 * FP; i++) w.step([]);
-    expect(dist(u.x, u.y, good.x, good.y)).toBeLessThan(3 * FP);
   });
 });
 

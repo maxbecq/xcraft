@@ -92,11 +92,12 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     expect(copy.maxHp - copy.hp).toBeGreaterThan(real.maxHp - real.hp);
   });
 
-  it("a Drone protecteur's double guards nobody", () => {
-    const { w, copy } = double('droneprotecteur');
+  it("a Transporteur's double guards nobody, its dome up or not", () => {
+    const { w, copy } = double('transporteur');
+    copy.dome = 1000;
     const ally = w.spawn('archer', 0, copy.x + FP, copy.y);
     expect(w.guarded(ally)).toBe(false);
-    w.spawn('droneprotecteur', 0, copy.x, copy.y + FP);
+    w.spawn('transporteur', 0, copy.x, copy.y + FP).dome = 1000;
     w.unlist();
     expect(w.guarded(ally)).toBe(true);
   });
@@ -132,13 +133,6 @@ describe('Double énergétique: no passive (équilibreur 11/12, Q2 B)', () => {
     expect(ally.shield).toBe(0);
   });
 
-  it("an Observateur's double is no way out for a Couloir temporel", () => {
-    const { w, copy } = double('espion');
-    const caster = w.spawn('espion', 0, ...at(30, 60));
-    expect(w.couloirEnd(caster, copy.id)).toBeUndefined();
-    const real = w.spawn('espion', 0, ...at(50, 60));
-    expect(w.couloirEnd(caster, real.id)).toBe(real);
-  });
 
   it("a Gaïa's double, once gone, brings no Gaïa back, raises nothing and leaves the summoning free", () => {
     const { w, copy } = double('gaia');

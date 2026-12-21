@@ -322,6 +322,10 @@ export interface AbilityDef {
   supply?: number;
   /** Most units it moves at once. */
   max?: number;
+  /** Tir d'obus (Adrien 20/12): the nearest point it may aim at (tiles), the second wave's delay (s), the shell's speed (tiles/s). */
+  min?: number;
+  delay?: number;
+  speed?: number;
   /** Percent of its damage it does to buildings (Pluie de feu: balance designer 2026-11-22). */
   building?: number;
   /** Dieux: an ultimate spell, cast free once the Temple primordial has charged it for this mythology. */
@@ -445,7 +449,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
    * Isdaris unit but the Robots moissonneurs and the Créatures. `duration` is the channel. Équilibreur 05/12: aimed at a
    * zone (its radius, for the cursor), 100 s of rest, 25 s less a level of Cercle d'énergie.
    */
-  rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par niveau de Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, ...BALANCE.abilities.rappel },
+  rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par niveau de Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, research: 'orbecommandement', ...BALANCE.abilities.rappel }, // its Orbe de commandement first (Adrien 20/12)
   /** Portail (équilibreur 05/12): once per Portail, bound to another; the Isdaris units go through from one to the other. */
   lierportail: { name: 'Lier à un autre portail', effect: "Visez un autre de vos Portails : les unités isdaris qui se rendent sur l'un passent aussitôt par l'autre, et prennent ce raccourci d'elles-mêmes. Une seule fois par Portail.", hotkey: 'K', target: 'point', ...BALANCE.abilities.lierportail } as AbilityDef,
   /** Belluaire (notice): a sweeping blow that hits every enemy on the ground around it. */
@@ -494,7 +498,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Passives shown as an icon (équilibreur 24/11).
   singularite: { name: 'Attaque de singularité', effect: 'Effet permanent : chaque attaque du Druide retire autant d\'énergie que de points de vie à sa cible.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   disquetournoyant: { name: 'Disque tournoyant', effect: `Effet permanent : chaque attaque inflige ${BALANCE.abilities.disquetournoyant.damage} % de ses dégâts à tout ce qui se trouve à ${BALANCE.abilities.disquetournoyant.radius} cases autour de la cible, unités et bâtiments, alliés compris.`, hotkey: '', ...BALANCE.abilities.disquetournoyant } as AbilityDef,
-  protection: { name: 'Bouclier protecteur', effect: `Effet permanent : les unités alliées à ${BALANCE.abilities.protection.radius} cases du drone (lui compris) subissent ${BALANCE.abilities.protection.damage} dégâts de moins par coup.`, hotkey: '', ...BALANCE.abilities.protection } as AbilityDef,
+  // The Transporteur's (Adrien 20/12).
+  boosttransport: { name: 'Boost', effect: `Vitesse ${BALANCE.abilities.boosttransport.speed} pendant ${BALANCE.abilities.boosttransport.duration} s ; il passe par-dessus les unités, alliées ou ennemies, mais ni les bâtiments, ni les divinités, ni le relief.`, hotkey: 'B', ...BALANCE.abilities.boosttransport },
+  zoneprotection: { name: 'Zone de protection', effect: `Pendant ${BALANCE.abilities.zoneprotection.duration} s, un dôme de ${BALANCE.abilities.zoneprotection.radius} cases autour du Transporteur : lui et les unités et bâtiments alliés dedans subissent ${BALANCE.abilities.zoneprotection.damage} dégâts de moins par coup.`, hotkey: 'Z', ...BALANCE.abilities.zoneprotection },
+  posedrone: { name: 'Drone de protection', effect: `Pose au point visé un Drone de protection immobile, qui disparaît après ${BALANCE.abilities.posedrone.duration} s.`, hotkey: 'O', target: 'point', ...BALANCE.abilities.posedrone },
   dansesoldat: { name: 'Danse du soldat', effect: `Effet permanent : l'Assassin ne subit que ${BALANCE.rules.upgrades.danseDuSoldat} % des dégâts.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   voiledeflecteur: { name: 'Voile', effect: `Effet permanent : rend invisibles les unités alliées, au sol comme en vol, à ${BALANCE.units.deflecteur.cloakAura} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurorbe: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.orbe.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -506,9 +513,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Porte-disques, Chimère, Dragon (notice): a short-range teleport. */
   teleport: { name: 'Téléportation', effect: 'Une courte téléportation au point visé.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleport },
   /** Baliste plasma and Chasseur Discobole (équilibreur 01/12): once researched, a lasting zone round them, seen by all. */
+  tirobus: { name: 'Tir d\u2019obus énergétique', effect: `La Baliste s'immobilise ${BALANCE.abilities.tirobus.duration} s puis tire un obus : deux vagues de ${BALANCE.abilities.tirobus.damage} dégâts à ${BALANCE.abilities.tirobus.delay} s d'écart sur tout ce qui est dans la zone, alliés compris ; les machines (M, MM) survivantes sont immobilisées ${BALANCE.abilities.tirobus.duration} s. Portée ${BALANCE.abilities.tirobus.range}, au moins ${BALANCE.abilities.tirobus.min}.`, hotkey: 'O', target: 'point', research: 'obusenergetique', ...BALANCE.abilities.tirobus },
   feucirculaire: { name: 'Feu circulaire', effect: `Effet permanent : les unités ennemies à ${BALANCE.abilities.feucirculaire.radius} cases subissent ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde.`, hotkey: '', research: 'feucirculaire', ...BALANCE.abilities.feucirculaire },
-  /** Espion (notice): with another Espion, a time corridor: the units round this one appear by the other. */
-  couloir: { name: 'Couloir temporel', effect: 'Relie cet Observateur à un autre des vôtres pendant 30 s : un clic droit sur lui fait passer l\'unité près de l\'Observateur visé, que d\'autres couloirs peuvent aussi rejoindre ; le couloir se ferme après 5 passages ou 8 de ravitaillement. Au-dessus d\'un terrain impraticable, l\'Observateur visé ne reçoit les unités qu\'à 3 cases au plus d\'un terrain praticable.', hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
+  /** Observateur (Adrien 20/12): a Porte temporelle where it aims; the gates of a side share one hold. */
+  couloir: { name: 'Porte temporelle', effect: `Ouvre une Porte temporelle au point visé, sur un terrain praticable (${BALANCE.units.portetemporelle.cost.minerals} minerais et ${BALANCE.units.portetemporelle.cost.energy} gaz de plus) : l'Observateur ne bouge plus et ne récupère plus d'énergie tant qu'elle tient. Toutes vos Portes partagent une soute de ${BALANCE.abilities.couloir.supply} de ravitaillement : une unité entrée par l'une sort par n'importe laquelle. Si toutes tombent, les unités dedans sont perdues.`, hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
   /** Voyageur (notice): a cloak of negative energy over itself and the allies round it. */
   manteau: { name: 'Manteau', effect: 'Un manteau d\'énergie négative sur le Voyageur et les alliés autour.', hotkey: 'M', research: 'manteau', ...BALANCE.abilities.manteau },
   /** Voyageur (notice): itself and the allies round it appear by the friendly building nearest the point. */
@@ -524,7 +532,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Trône (notice, Relais de canon orbital): a plasma beam from orbit on a point an Espion watches. */
   canonorbital: { name: 'Canon orbital', effect: 'Un rayon de plasma depuis l\'orbite, sur un point qu\'un Observateur surveille.', hotkey: 'C', research: 'relais', ...BALANCE.abilities.canonorbital },
   /** Trône (notice, Porte de déphasage): the Isdaris units round the point phase out for a while. */
-  portedephasage: { name: 'Porte de déphasage', effect: 'Les unités Isdaris autour du point se déphasent un moment.', hotkey: 'P', research: 'porte', ...BALANCE.abilities.portedephasage },
+  portedephasage: { name: 'Porte de déphasage', effect: `Les unités Isdaris autour du point se déphasent un moment, jusqu'à ${BALANCE.abilities.portedephasage.supply} de ravitaillement.`, hotkey: 'P', research: 'porte', ...BALANCE.abilities.portedephasage },
   /** Notice: the second, optional step of the Porte de déphasage: the group still phased is sent anywhere, out of phase. */
   transfertgroupe: { name: 'Transfert du groupe', effect: 'Téléporte où l\'on veut le groupe encore déphasé par la Porte ; il y arrive hors de sa forme déphasée.', hotkey: 'G', research: 'porte', target: 'point', cooldown: 0, duration: 0 },
   /** Char Pégase (notice): takes off (shooting only at flyers) or lands. */
@@ -751,16 +759,21 @@ const BASE: Record<string, object> = {
   trebuchet: research('Trébuchet intégré', 'T', 'Les Ankylosaures bombardent les bâtiments de loin : 88 dégâts aux bâtiments au lieu de 11.'),
 
   // ---------------------------------------------------------------- Isdaris
-  moissonneur: { kind: 'unit', name: 'Robot moissonneur', radius: 0.375, builds: ['obelisque', 'recepteur'], worker: true, mechanical: true, faction: 'isdaris', hotkey: 'S' },
+  // Adrien 20/12: the robots build nothing any more (an Obélisque comes by Projection spatiale, World.project).
+  moissonneur: { kind: 'unit', name: 'Robot moissonneur', radius: 0.375, builds: [], worker: true, mechanical: true, faction: 'isdaris', hotkey: 'S' },
   // Équilibreur 24/11: only from a Portail with its Miniportail.
   archer: { kind: 'unit', name: 'Archer', radius: 0.375, requires: { miniportail: 1 }, faction: 'isdaris', hotkey: 'A' },
   creature: { kind: 'unit', name: 'Créature', radius: 0.3, ability: 'enfouissement', faction: 'isdaris', hotkey: 'C' },
   druide: { kind: 'unit', name: 'Druide', radius: 0.375, requires: { laboratoire: 1 }, abilities: ['double', 'concentration', 'silence'], passives: ['singularite'], faction: 'isdaris', hotkey: 'D' },
   // Mod: « Sombre ». Shield 70 instead of the mod's 210: it still one-shots workers, but 4 auxiliaires win once it is detected.
   assassin: { kind: 'unit', name: 'Assassin', radius: 0.375, cloaked: true, requires: { autel: 1 }, ability: 'chocmental', passives: ['dansesoldat'], faction: 'isdaris', hotkey: 'X' },
-  obelisque: { kind: 'building', name: 'Obélisque', size: 4, builds: Object.keys(BALANCE.rules.materialisation.cooldown), trains: ['moissonneur'], researches: ['cercle1', 'cercle2'], dropoff: true, warp: true, ability: 'rappel', abilities: ['bouclierplasma'], faction: 'isdaris', hotkey: 'O' }, // Cercle d'énergie here (équilibreur 24/11)
+  // Adrien 20/12: no Obélisque materialises another one.
+  obelisque: { kind: 'building', name: 'Obélisque', size: 4, builds: Object.keys(BALANCE.rules.materialisation.cooldown).filter((t) => t !== 'obelisque'), trains: ['moissonneur'], researches: ['cercle1', 'cercle2'], dropoff: true, warp: true, ability: 'rappel', abilities: ['bouclierplasma'], faction: 'isdaris', hotkey: 'O' }, // Cercle d'énergie here (équilibreur 24/11)
   emetteur: { kind: 'building', name: 'Émetteur', size: 2, warp: true, morphs: ['pylonesanglant', 'deflecteur'], faction: 'isdaris', hotkey: 'E' },
   // Notice: an Émetteur turned « Déflecteur »: an aura of invisibility over the allied infantry and vehicles round it.
+  // Adrien 20/12 (Discord the same day: 20 s, destructible while it rises): an Observateur's gate, its shared hold of 8.
+  // Its size is not given (2 for now), nor a model (the Émetteur's for now).
+  portetemporelle: { kind: 'building', name: 'Porte temporelle', size: 2, warp: true, morphOnly: true, faction: 'isdaris', hotkey: '' },
   deflecteur: { kind: 'building', name: 'Déflecteur', size: 2, requires: { orbecommandement: 1 }, warp: true, morphOnly: true, passives: ['voiledeflecteur'], faction: 'isdaris', hotkey: 'D' },
   // Mod: an Émetteur turned into a « Pylône sanglant » (annihilateur de matière: 200 every 6.6 s, range 10, ground only).
   // The mod asks for an Orbe de commandement, not in the game yet: a Nano-assembleur stands in.
@@ -789,7 +802,7 @@ const BASE: Record<string, object> = {
   // effectuer l'ensemble des recherches disponibles pour le psycho-assembleur : les mêmes que celles actuellement disponibles »).
   modtotem: {
     kind: 'building', name: 'Totem', size: 1, warp: true, morphOnly: true, moduleOf: 'totem', faction: 'isdaris', hotkey: '',
-    researches: ['assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
+    researches: ['assembleuratk1', 'assembleuratk2', 'assembleuratk3', 'assembleurarmor1', 'assembleurarmor2', 'assembleurarmor3', 'manteau', 'feucirculaire', 'obusenergetique', 'teleportrapide', 'dephasage', 'renvoi', 'omniscience'],
   },
   // The Orbe de commandement's and the Trône's extensions as modules on their grid (point 321, GRID_HOSTS).
   modobservatoire: gridModule('Observatoire', 'observatoire'),
@@ -804,7 +817,7 @@ const BASE: Record<string, object> = {
   modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire'), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
-    kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['droneprotecteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
+    kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['transporteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
     // Point 321 (équilibreur 12/12): its extensions only, its research in its Totem (modtotem); no « Recherches » tab left.
     researches: ['assembleur', 'balise', 'totem'],
   },
@@ -825,7 +838,8 @@ const BASE: Record<string, object> = {
   // Point 321 (équilibreur 12/12): « Le Chasseur discobole peut désormais être construit sans aucun addon prérequis ».
   discobole: { kind: 'unit', name: 'Chasseur Discobole', radius: 0.5, mechanical: true, ability: 'teleport', passives: ['disquetournoyant'], faction: 'isdaris', hotkey: 'D' },
   // Notice: « Baliste plasma », a levitating ion cannon, slower but tougher than the Porte-disques (mod « Baliste »).
-  baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, faction: 'isdaris', hotkey: 'B' },
+  // Adrien 20/12: rooted 1.2 s after each shot (World.rooted), and the Tir d'obus énergétique once researched at the Totem.
+  baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, abilities: ['tirobus'], faction: 'isdaris', hotkey: 'B' },
   // Notice: « Espion », an unarmed scout that detects hidden units and opens time corridors (mod « Prisme »).
   espion: { kind: 'unit', name: 'Observateur', radius: 0.4, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'couloir', abilities: ['ciblage'], faction: 'isdaris', hotkey: 'E' },
   // Notice: « Dragon », the Chimère made for space battles: plasma concentrators against flyers only, long range.
@@ -835,8 +849,11 @@ const BASE: Record<string, object> = {
   // Notice: « Béhémoth », a flying fortress with a building's shield and unmatched firepower; it can phase out.
   behemoth: { kind: 'unit', name: 'Béhémoth', radius: 1.1, flying: true, mechanical: true, requires: { balise: 1, pyramide: 1, trone: 1 }, ability: 'dephasage', faction: 'isdaris', hotkey: 'H' },
 
-  // Équilibreur 24/11 (Isdaris.doc): unarmed, it shields the allies round it; drawn as a small Baliste for now.
-  droneprotecteur: { kind: 'unit', name: 'Drone protecteur', radius: 0.4, mechanical: true, passives: ['protection'], faction: 'isdaris', hotkey: 'P' },
+  // Adrien 20/12: the Drone protecteur is gone; its type is now the Drone de protection, still and armed, that only a
+  // Transporteur's spell sets down, for 35 s. Drawn with the Drone protecteur's model (the mail's wish).
+  droneprotecteur: { kind: 'unit', name: 'Drone de protection', radius: 0.4, mechanical: true, lifetime: BALANCE.abilities.posedrone.duration, faction: 'isdaris', hotkey: 'P' },
+  // Adrien 20/12: hovering on the ground, it carries 8 of supply. No model of its own yet: the Voyageur's for now.
+  transporteur: { kind: 'unit', name: 'Transporteur', radius: 0.7, mechanical: true, requires: { assembleur: 1 }, abilities: ['boosttransport', 'zoneprotection', 'posedrone'], faction: 'isdaris', hotkey: 'R' },
   // Mod: « Chimère » (green Nano-assembleur), a flying hunter: ion blaster, 21 a second, air and ground.
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
   // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
@@ -856,8 +873,9 @@ const BASE: Record<string, object> = {
   ...upgrades('assembleurarmor', 'Blindage assembleur', 'J', { totem: 1 }, 'isdaris'),
   teleportation: isd('Téléportation', 'P', 'Le Voyageur téléporte un groupe auprès d\'un bâtiment ami.', { totem: 1 }),
   manteau: isd('Manteau', 'O', "Le Voyageur rend invisibles les unités qui l'entourent.", { totem: 1 }),
-  feucirculaire: isd('Feu circulaire', 'F', `Baliste plasma et Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
-  couloir: isd('Couloir temporel', 'C', "Des Observateurs font passer des unités jusqu'à un autre Observateur.", { totem: 1 }),
+  feucirculaire: isd('Feu circulaire', 'F', `Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
+  obusenergetique: isd('Obus énergétique', 'B', 'La Baliste plasma gagne le Tir d\u2019obus énergétique.', { totem: 1 }),
+  couloir: isd('Couloir temporel', 'C', 'Les Observateurs ouvrent des Portes temporelles, qui partagent une soute de 8 de ravitaillement.', { totem: 1 }),
   autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement', { type: 'modautel', place: 6 }),
   pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, Béhémoth (avec la Balise et le Trône), et recherches avancées.', 'orbecommandement', { type: 'modpyramide', place: 8 }),
   observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', place: 2 }),
@@ -868,7 +886,7 @@ const BASE: Record<string, object> = {
   // Totem; greyed there till the Autel or the Pyramide stands. The Canon plasma lourd is gone.
   chocmental: isd('Choc mental', 'M', "L'Assassin tétanise un ennemi.", { autel: 1, laboratoire: 1 }),
   boostgenetique: isd('Boost génétique', 'G', 'Créatures : plus de PV, de cadence et de vitesse.', { autel: 1, laboratoire: 1 }),
-  teleportrapide: isd('Téléportation rapide', 'T', 'Porte-disques, Chimères, Dragons : téléportation deux fois plus fréquente.', { pyramide: 1, totem: 1 }),
+  teleportrapide: isd('Téléportation rapide', 'T', `Porte-disques, Chimères, Dragons : téléportation deux fois plus fréquente, +${BALANCE.rules.upgrades.teleportrapideRange} de portée.`, { pyramide: 1, totem: 1 }),
   dephasage: isd('Module déphasant', 'D', 'Le Béhémoth se déphase : invulnérable, sans attaquer.', { pyramide: 1, totem: 1 }),
   renvoi: isd('Sphère de renvoi', 'S', 'Le Voyageur protège un allié qui renvoie une part des dégâts.', { pyramide: 1, totem: 1 }),
   omniscience: isd('Omniscience', 'N', `Observateurs (anciens Espions) : vision +${BALANCE.rules.upgrades.omniscience}.`, { pyramide: 1, totem: 1 }),
@@ -1243,7 +1261,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', transporteur: 'voyageur', portetemporelle: 'emetteur' };
 /** Size of those stand-in models against the original's. */
 // belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
 export const LOOK_SCALE: Record<string, number> = {

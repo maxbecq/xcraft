@@ -167,6 +167,10 @@ export function parseReplay(text: string): Replay | string {
 //     a repair order of its own (Réparer).
 // 45: Adrien 20/12 for the Humains: new attacks and cadences, Refuge (4 serfs) in both Casernes, Mort aux faibles,
 //     Lames empoisonnées on I, IL and D only, Munitions alchimiques (60 to all) splashing with Armes chimiques.
+//     and for the Isdaris: their numbers; robots build nothing, the Obélisque projected; the Rappel after the
+//     Orbe de commandement; the Baliste rooted after its shots and its Tir d'obus; the Béhémoth's three rays; the
+//     Transporteur and the Drone de protection in place of the Drone protecteur; the Porte temporelle in place of the
+//     Couloir; the Voyageur recharges units only; the Trône phases 15 of supply at most.
 export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */

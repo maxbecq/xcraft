@@ -1,6 +1,6 @@
 import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
-import { dist, FP, ticks } from '../sim/fixed';
+import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
 import { DEFS, FACTIONS } from '../data';
@@ -666,77 +666,20 @@ describe('AI Isdaris blind spots', () => {
     expect(turn(ai, w).b.gatewaysKeep).toBeGreaterThanOrEqual(200);
   });
 
-  it('an expansion is saved for up to what a robot pays for it (1330, not 1000)', () => {
+  it('an expansion is saved for up to its Projection spatiale (1000, Adrien 20/12; a robot paid 1330 before)', () => {
     const w = createMatch(['isdaris', 'humains']);
     const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
     for (let i = 0; i < 12; i++) w.spawn('moissonneur', 0, ob.x + (i - 6) * FP, ob.y + 4 * FP);
     for (let i = 0; i < 8; i++) w.spawn('creature', 0, ob.x + (i - 4) * FP, ob.y - 6 * FP);
     w.tick = thinkTick(11);
-    w.players[0].minerals = 1100;
+    w.players[0].minerals = 900;
     const ai = new AI(w, 0);
     (ai as unknown as { lastIncome: number }).lastIncome = w.tick;
     const { n } = turn(ai, w);
     expect(n.wants).toContain('obelisque');
     expect(n.saving).toBe(true);
   });
-  it('the Couloir temporel sends the reinforcements gathered by the Espion at home through to the one with the wave', () => {
-    const w = createMatch(['isdaris', 'humains']);
-    const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
-    // No research asked for: the Couloir is the Espion's own power, and no building researches « couloir » (QA 0.9.196).
-    // No robot near the rally point (the corridor would take it too).
-    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'moissonneur') w.remove(e);
-    w.tick = thinkTick(20);
-    const ai = new AI(w, 0);
-    const rally = (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(ob);
-    const gate = w.spawn('espion', 0, rally.x, rally.y);
-    gate.mana = 1e9;
-    for (let i = 0; i < 5; i++) w.spawn('creature', 0, rally.x + ((i % 3) - 1) * FP, rally.y + Math.floor(i / 3) * FP);
-    const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
-    const scout = w.spawn('espion', 0, foe.x - 10 * FP, foe.y - 10 * FP);
-    const state = ai as unknown as { wave: Set<number>; waves: number };
-    state.wave.add(scout.id);
-    // The wave's armed front round it.
-    for (let i = 0; i < 3; i++) state.wave.add(w.spawn('creature', 0, foe.x - (11 + i) * FP, foe.y - 11 * FP).id);
-    state.waves = 1;
-    const cmds = ai.think();
-    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'ability', ids: [gate.id], name: 'couloir', target: scout.id }));
-    // The tunnel opens to the Espion out with the wave (Codex 29/11: none opened before), and the reinforcements go
-    // through it, by an order to enter, not on foot.
-    const crowd = [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'creature' && dist(e.x, e.y, rally.x, rally.y) < 4 * FP);
-    w.step(cmds);
-    let entered = false;
-    for (let i = 0; i < 160; i++) {
-      const out = ai.think();
-      entered ||= out.some((c) => c.kind === 'smart' && c.target === gate.id && crowd.some((u) => c.ids.includes(u.id)));
-      w.step(out);
-    }
-    expect(entered).toBe(true);
-    // Through: by the far Espion's side of the map in 8 s, a walk of minutes (they then join the wave's attack).
-    expect(w.tunnelOf(gate)?.crossed).toBeGreaterThanOrEqual(4);
-    expect(crowd.filter((u) => u.hp > 0 && dist(u.x, u.y, scout.x, scout.y) < 20 * FP).length).toBeGreaterThanOrEqual(4);
-  });
 
-  it('the Couloir temporel takes a Baliste and four Créatures (8 of supply, 5 crossings), not three', () => {
-    const w = createMatch(['isdaris', 'humains']);
-    const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
-    w.players[0].upgrades.couloir = 1;
-    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'moissonneur') w.remove(e);
-    w.tick = thinkTick(20);
-    const ai = new AI(w, 0);
-    const rally = (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(ob);
-    const gate = w.spawn('espion', 0, rally.x, rally.y);
-    gate.mana = 1e9;
-    // All five within its radius (ABILITIES.couloir.radius, on a ring round it).
-    const crowd = [0, 1, 2, 3, 4].map((i) => w.spawn(i ? 'creature' : 'baliste', 0, rally.x + Math.round(FP * Math.cos((i * 2 * Math.PI) / 5)), rally.y + Math.round(FP * Math.sin((i * 2 * Math.PI) / 5))));
-    const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
-    const scout = w.spawn('espion', 0, foe.x - 10 * FP, foe.y - 10 * FP);
-    const state = ai as unknown as { wave: Set<number>; waves: number; couloirRun: { ids: number[] } | null };
-    state.wave.add(scout.id);
-    for (let i = 0; i < 3; i++) state.wave.add(w.spawn('creature', 0, foe.x - (11 + i) * FP, foe.y - 11 * FP).id);
-    state.waves = 1;
-    expect(ai.think()).toContainEqual(expect.objectContaining({ kind: 'ability', name: 'couloir', target: scout.id }));
-    expect(state.couloirRun?.ids.sort()).toEqual(crowd.map((u) => u.id).sort());
-  });
 
   it('the Rappel comes from the Obélisque, whatever other building has a power of its own', () => {
     const w = createMatch(['isdaris', 'humains']);
@@ -744,6 +687,7 @@ describe('AI Isdaris blind spots', () => {
     w.remove(ob);
     w.spawn('orbe', 0, ob.x + 8 * FP, ob.y);
     const ob2 = w.spawn('obelisque', 0, ob.x, ob.y);
+    w.spawn('orbecommandement', 0, ob.x - 8 * FP, ob.y); // the Rappel's prerequisite (Adrien 20/12)
     w.players[0].energy = 1000;
     w.tick = thinkTick(15);
     const ai = new AI(w, 0);
@@ -847,20 +791,6 @@ describe('AI Isdaris, the équilibreur rules', () => {
     expect(new AI(w, 0).think()).toContainEqual(expect.objectContaining({ kind: 'ability', ids: [ob.id], name: 'bouclierplasma', x: portail.x, y: portail.y }));
   });
 
-  it('trains a Drone protecteur for every eight soldiers', () => {
-    const { w, ob } = base();
-    const pa = w.spawn('nanoassembleur', 0, ob.x + 8 * FP, ob.y);
-    for (let i = 0; i < 16; i++) w.spawn('creature', 0, ob.x - 6 * FP, ob.y + (i - 8) * FP / 2);
-    w.spawn('droneprotecteur', 0, ob.x - 4 * FP, ob.y);
-    // Its first tech unit fielded already: the Discobole, free of any extension since point 321, would come first.
-    w.spawn('discobole', 0, ob.x - 4 * FP, ob.y + 2 * FP);
-    for (let i = 0; i < 4; i++) w.spawn('reservepsy', 0, ob.x + (i - 2) * 4 * FP, ob.y - 9 * FP);
-    w.tick = thinkTick(14);
-    w.players[0].minerals = 3000;
-    w.players[0].energy = 3000;
-    const cmds = new AI(w, 0).think();
-    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'train', ids: [pa.id], type: 'droneprotecteur' }));
-  });
 
   it('a Psycho-assembleur with its Assembleur inférieur trains a second unit alongside the first (point 321)', () => {
     const { w, ob } = base();

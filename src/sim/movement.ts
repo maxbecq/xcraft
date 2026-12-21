@@ -624,6 +624,8 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
 
 /** Advances along the path; true once it is exhausted. `replan`: a unit held still or blocked may plan anew. */
 export function follow(this: World, e: Entity, replan = true): boolean {
+  // Rooted (a Baliste after its shot, Adrien 20/12): it keeps its way, and waits.
+  if (e.rooted > 0) return false;
   if (e.path.length === 0) return true;
   // Two units heading for the same waypoint from either side of it (a group following one path, QA B1): tryMove never
   // fails, separate pushes them back as far as they step, so blockedTicks never rose and they stood there for good. A
@@ -917,7 +919,7 @@ export function separate(this: World): void {
     const e = units[i];
     x0[i] = e.x;
     y0[i] = e.y;
-    air[i] = soars(e) ? 1 : 0;
+    air[i] = aloft(e) ? 1 : 0;
     tall[i] = !air[i] && isGod(e.def) ? 1 : 0;
     const k = key(tileOf(e.x) >> 1, tileOf(e.y) >> 1);
     let b = index.get(k);
@@ -1036,6 +1038,12 @@ const massive = (e: Entity) => isGod(e.def) || e.type.endsWith('mob');
 /** On its way: a goal and a way there (a fight's chase too), not standing at a fight or idle. goNear's last straight step counts as standing: as a walk, 1 unit in 800 on Carrefour never got to its slot (Fable review). */
 const walks = (e: Entity) => !!e.goal && e.path.length > 0;
 /** Goes round an ally standing in its way rather than pushing it (point 367): on the ground, by the way found tile by tile. */
+/**
+ * Met by the flyers' bodies rather than the walkers': a flyer, and a Transporteur under its Boost (Adrien 20/12: it
+ * passes over the units, still walking the ground's ways and not over the gods, which stand as tall as the flyers).
+ */
+const aloft = (e: Entity) => soars(e) || (e.type === 'transporteur' && e.boost > 0);
+
 const roundsAllies = (e: Entity) => walks(e) && !soars(e) && !climbs(e);
 /**
  * `e` not pushed by `m` (point 367, Q16): by a foe walking, while it stands; a god or an uprooted building by any other
@@ -1070,10 +1078,10 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // other push as any pair.
   // A unit is all but never pushed (équilibreur 14/12, Q16, point 367): never by a foe walking into it, a god included,
   // nor by an ally walking, which goes round it, unless it bars that walk outright (found so, separate).
-  const over = soars(a) !== soars(b);
+  const over = aloft(a) !== aloft(b);
   const foes = this.hostile(a.owner, b.owner);
-  const fa = fixedInPlace(a) || (over && !soars(a)) || stands(this, a, b, foes);
-  const fb = fixedInPlace(b) || (over && !soars(b)) || stands(this, b, a, foes);
+  const fa = fixedInPlace(a) || (over && !aloft(a)) || stands(this, a, b, foes);
+  const fb = fixedInPlace(b) || (over && !aloft(b)) || stands(this, b, a, foes);
   if (fa && fb) return;
   const pa = fa ? 0 : fb ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
   const pb = overlap - pa;

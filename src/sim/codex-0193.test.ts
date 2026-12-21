@@ -76,63 +76,6 @@ describe('unqueue names the order by its number (Codex 0.9.193, 1)', () => {
   });
 });
 
-describe('the Couloir temporel opens only to the Espion named (Codex 0.9.193, 2)', () => {
-  const espions = () => {
-    const w = createMatch(['isdaris', 'humains']);
-    w.players[0].upgrades.couloir = 1;
-    const a = Object.assign(w.spawn('espion', 0, 10 * FP, 10 * FP), { mana: 500 * FP });
-    const b = Object.assign(w.spawn('espion', 0, 80 * FP, 80 * FP), { mana: 500 * FP });
-    const d = Object.assign(w.spawn('espion', 0, 80 * FP, 20 * FP), { mana: 500 * FP });
-    const foe = w.spawn('espion', 1, 40 * FP, 40 * FP);
-    // A tunnel already open between b and d.
-    w.castAt(b, 'couloir', d.x, d.y, d.id);
-    return { w, a, b, d, foe };
-  };
-  const cast = (w: World, id: number, target: number | undefined) => {
-    w.step([{ player: 0, kind: 'ability', ids: [id], name: 'couloir', target }]);
-    run(w, 0.5);
-  };
-  const pairs = (w: World) => w.tunnels.map((t) => [t.a, t.b]);
-
-  it('named the caster, an enemy Espion, one dead, or none: nothing opens, nothing spent, the open tunnel kept', () => {
-    for (const pick of ['caster', 'foe', 'dead', 'none'] as const) {
-      const s = espions();
-      const dead = s.w.spawn('espion', 0, 30 * FP, 70 * FP);
-      s.w.remove(dead);
-      const target = { caster: s.a.id, foe: s.foe.id, dead: dead.id, none: undefined }[pick];
-      const [mana, before] = [s.a.mana, pairs(s.w)];
-      cast(s.w, s.a.id, target);
-      expect(s.w.tunnelOf(s.a), pick).toBeUndefined();
-      expect(s.a.mana, pick).toBeGreaterThanOrEqual(mana);
-      expect(pairs(s.w), pick).toEqual(before);
-    }
-  });
-
-  it('named an Espion of ours: it opens to that one, never a neighbour', () => {
-    const s = espions();
-    // Another of ours right by d: the one named is taken.
-    const near = s.w.spawn('espion', 0, s.d.x + FP, s.d.y);
-    cast(s.w, s.a.id, s.d.id);
-    expect(s.w.tunnelOf(s.a)).toMatchObject({ a: s.a.id, b: s.d.id });
-    expect(s.w.tunnelOf(near)).toBeUndefined();
-  });
-
-  it('the one named dead before the cast: cancelled, nothing spent, no neighbour taken', () => {
-    const s = espions();
-    const near = s.w.spawn('espion', 0, s.d.x + 2 * FP, s.d.y);
-    // The order given, its target killed in the same tick, before the cast.
-    const mana = s.a.mana;
-    s.w.apply({ player: 0, kind: 'ability', ids: [s.a.id], name: 'couloir', target: s.d.id });
-    expect(s.a.order?.kind).toBe('cast');
-    s.d.hp = 0;
-    s.w.remove(s.d);
-    run(s.w, 0.5);
-    expect(s.w.tunnelOf(s.a)).toBeUndefined();
-    expect(s.w.tunnelOf(near)).toBeUndefined();
-    expect(s.a.mana).toBeGreaterThanOrEqual(mana);
-  });
-});
-
 describe('a paused god and what holds it (Codex 0.9.193, 3 and weak 1)', () => {
   const pausedThor = () => {
     const w = createMatch(['dieux', 'humains']);

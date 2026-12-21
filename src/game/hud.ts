@@ -69,6 +69,8 @@ export class Hud {
   /** Production buildings with an empty queue: a click goes through them one by one. */
   readonly idleProd = el('button', 'chip idle-prod');
   idleProdCount = 0;
+  /** Isdaris: Projection spatiale d'Obélisque, under the supply (Adrien 20/12), no hotkey yet. */
+  readonly projection = el('button', 'projection');
   /** The production panel (F3 or its button): every producer of ours, what it makes and how far along, idle ones dimmed;
    * a click on a row selects that producer and shows it. */
   readonly prodToggle = el('button', 'chip prod-toggle');
@@ -184,7 +186,16 @@ export class Hud {
     };
     new ResizeObserver(drawer).observe(this.card);
     new MutationObserver(drawer).observe(this.card, { attributes: true, attributeFilter: ['class'] });
-    document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab);
+    document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab, this.projection);
+    // Projection spatiale d'Obélisque (Adrien 20/12): an Obélisque for its price, placed anywhere the player sees.
+    this.projection.hidden = spectator || world.players[player]?.faction !== 'isdaris';
+    this.projection.textContent = 'Projection d’Obélisque';
+    this.projection.title = `Projection spatiale d’Obélisque : ${(DEFS.obelisque as BuildingDef).cost.minerals} minerai, partout où l’on voit`;
+    this.projection.addEventListener('click', () => {
+      this.audio.play('click');
+      this.placing = 'obelisque';
+      this.buildMenu = false;
+    });
     this.tab.hidden = true;
     this.tab.title = 'Afficher les panneaux';
     this.tab.addEventListener('click', () => (this.touchedAt = performance.now()));
@@ -441,9 +452,7 @@ export class Hud {
   /** Mouse clicks on the map while placing a building or choosing an attack target. */
   click(button: number, ground: Vector3 | null, shift: boolean, target?: Entity): boolean {
     if (this.targeting) {
-      // An Espion aimed by the Couloir is taken by its model, even with no ground under it (over the void; Codex 29/11).
-      const spy = this.aimed === 'couloir' && target?.type === 'espion' ? target : undefined;
-      if (button === 0 && (ground || spy)) this.aim(ground?.x ?? spy!.x / FP, ground?.z ?? spy!.y / FP, target, shift);
+      if (button === 0 && ground) this.aim(ground.x, ground.z, target, shift);
       if (!shift || button === 2) this.setTargeting(false);
       if (button === 2) this.altGone = false; // cancelled: no choice made, the panel back
       return true;
@@ -553,9 +562,6 @@ export class Hud {
       return this.issue({ player: this.player, kind: 'patrol', ids: this.input.own().map((e) => e.id), x: Math.round(x * FP), y: Math.round(z * FP), queue });
     }
     if (!this.scanning) return this.attack(x, z, target, queue);
-    // Couloir temporel: the Espion clicked (its model, drawn above the ground) is named; the simulation takes it or
-    // nothing, never another near the point (Codex 29/11).
-    if (this.aimed === 'couloir') return this.issue({ player: this.player, kind: 'ability', ids: this.input.own().map((e) => e.id), name: this.aimed, target: target?.type === 'espion' ? target.id : undefined });
     issueAimedAbility(this, this.aimed, x, z, target);
   }
 

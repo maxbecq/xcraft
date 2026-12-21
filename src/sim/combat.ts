@@ -283,10 +283,10 @@ export function pulse(this: World, e: Entity): void {
     }
     e.hp = Math.min(e.maxHp, e.hp + taken);
   }
-  // Feu circulaire (équilibreur 01/12): a lasting zone round the Baliste plasma and the Chasseur Discobole.
-  if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && this.level(e.owner, 'feucirculaire')) {
+  // Feu circulaire (équilibreur 01/12): a lasting zone round the Chasseur Discobole (the Baliste's taken off, Adrien 20/12).
+  if (e.type === 'discobole' && e.owner >= 0 && this.level(e.owner, 'feucirculaire')) {
     const F = ABILITIES.feucirculaire;
-    // 4 hp a second as written: shield first, no armour (Fable 02/12); not from inside a transport.
+    // Its damage a second as written (6, Adrien 20/12): shield first, no armour (Fable 02/12); not from inside a transport.
     if (!e.inside)
       for (const t of this.entities.values()) {
         if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || t.invuln > 0 || t.phased > 0 || !this.hostile(t.owner, e.owner) || this.gap(e, t) > toFp(F.radius!)) continue;
@@ -357,7 +357,7 @@ function protectedDamage(w: World, t: Entity, damage: number, pierce = false): P
   // Nuage de nanites, Ciblage, Drone protecteur and Régénérant, in their usual order.
   if (t.def.kind === 'unit' && (t.def as UnitDef).mechanical && w.coned(t)) damage = idiv(damage, 2);
   if (t.marked > 0) damage += idiv(damage * ABILITIES.ciblage.damage!, 100);
-  if (t.def.kind === 'unit' && w.guarded(t)) damage = Math.max(1, damage - ABILITIES.protection.damage!);
+  if (w.guarded(t)) damage = Math.max(1, damage - ABILITIES.zoneprotection.damage!);
   if (t.ferveur > 0) damage = Math.max(1, idiv(damage * BALANCE.rules.upgrades.regenerantTaken, 100));
   const shieldArmor = !pierce && t.shield > 0 && w.players[t.owner]?.faction === 'isdaris'
     ? w.level(t.owner, 'bouclier') * BALANCE.rules.upgrades.bouclierArmor : 0;
@@ -481,10 +481,13 @@ export function resolveFuseImpacts(this: World, impacts: FuseImpact[]): void {
   for (const [owner, building] of alerts) attackAlert(this, owner, building);
 }
 
-/** A unit within a Drone protecteur's reach, of the drone's side (the drone itself too). */
+/**
+ * Under a Transporteur's Zone de protection (Adrien 20/12): a unit or a building of its side or an ally's within the
+ * dome's reach of it (the Transporteur itself too). A building by its centre.
+ */
 export function guarded(this: World, t: Entity): boolean {
-  const r = toFp(ABILITIES.protection.radius!);
-  for (const g of this.listed().guards) if (g.owner === t.owner && g.hp > 0 && !g.inside && dist(g.x, g.y, t.x, t.y) <= r) return true;
+  const r = toFp(ABILITIES.zoneprotection.radius!);
+  for (const g of this.listed().guards) if (g.dome > 0 && g.hp > 0 && !g.inside && !this.hostile(g.owner, t.owner) && dist(g.x, g.y, t.x, t.y) <= r) return true;
   return false;
 }
 
@@ -524,6 +527,8 @@ export function rechargeShields(this: World, e: Entity): void {
   for (const t of this.cells ? this.around(e.x, e.y, toFp(range + 3)) : this.listed().shielded) {
     if (t === e || t.owner !== e.owner || t.hp <= 0 || t.inside || t.shield >= t.maxShield || this.gap(e, t) > toFp(range)) continue;
     if ((t.def.kind === 'building' && t.buildLeft > 0) || this.silenced(t.x, t.y)) continue;
+    // The Voyageur recharges units only, not buildings (Adrien 20/12).
+    if (e.type === 'voyageur' && t.def.kind !== 'unit') continue;
     if (!best || t.maxShield - t.shield > best.maxShield - best.shield || (t.maxShield - t.shield === best.maxShield - best.shield && t.id < best.id)) best = t;
   }
   if (!best) return;
@@ -778,6 +783,23 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (e.statue > 0) e.cooldown = idiv(e.cooldown * BALANCE.rules.upgrades.statue.rate, 100);
   if (e.pace > 0 || e.heavy > 0) e.cooldown = Math.max(1, idiv(e.cooldown * this.paceOf(e)[1], 100));
   this.hit(e, t, a);
+  // Adrien 20/12: the Baliste plasma may not move for 1.2 s after each shot.
+  if (e.type === 'baliste') e.rooted = ticks(BALANCE.rules.balisteRoot);
+  // Adrien 20/12: the Béhémoth's three rays. Its target named by the player takes all three; otherwise (A-move, or no
+  // order) the two other rays go to the next nearest enemies in reach, units or buildings, all round. Short of them,
+  // the rays left fall on its target too (the mail does not say).
+  if (e.type === 'behemoth') {
+    const named = e.order?.kind === 'attack' && !e.order.auto;
+    const reach = toFp(a.range);
+    const more = named ? [] : [...this.entities.values()]
+      .filter((o) => o !== t && o.def.kind !== 'resource' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && hits(a, o) && this.sees(e.owner, o) && this.gap(e, o) <= reach)
+      .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
+      .slice(0, 2);
+    for (let i = 0; i < 2; i++) {
+      const o = more[i] ?? t;
+      if (o.hp > 0) this.hit(e, o, a);
+    }
+  }
   // Z Arc électrique: more enemies in reach, in front of the shooter (within 67.5° of its line to the target).
   if (a.targets && a.targets > 1) {
     const [fx, fy] = [t.x - e.x, t.y - e.y];

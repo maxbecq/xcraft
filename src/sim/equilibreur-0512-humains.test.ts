@@ -470,7 +470,7 @@ describe('équilibreur 05/12, Humains', () => {
 
   it('every unit with no attack keeps up with an attack-move; not a worker, a mine nor the Caserne volante aloft', () => {
     const w = createMatch(['humains', 'isdaris']);
-    for (const [k, o] of [['dirigeable', 0], ['voyageur', 1], ['droneprotecteur', 1], ['espion', 1]] as const) expect(w.weapon(w.spawn(k, o, 30 * FP, 30 * FP))?.escort, k).toBe(true);
+    for (const [k, o] of [['dirigeable', 0], ['voyageur', 1], ['espion', 1]] as const) expect(w.weapon(w.spawn(k, o, 30 * FP, 30 * FP))?.escort, k).toBe(true);
     for (const k of ['minechimique', 'casernevol']) expect(w.weapon(w.spawn(k, 0, 30 * FP, 30 * FP)), k).toBeUndefined();
     // On an attack-move it goes along, and stops by the fight.
     const d = w.spawn('dirigeable', 0, 30 * FP, 40 * FP);

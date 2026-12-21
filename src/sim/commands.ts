@@ -23,7 +23,9 @@ export function owned(this: World, c: Command): Entity[] {
 /** « Requiert : … » while the research is not done, for a message or a greyed button; nothing once it is. An extension: on `at` (hasExt). */
 export function needs(this: World, player: number, research?: string, at?: Entity): string | undefined {
   if (!research) return undefined;
-  const done = (DEFS[research] as UpgradeDef).host ? this.hasExt(player, research, at) : this.level(player, research) > 0;
+  // A building to stand, finished (the Rappel's Orbe de commandement, Adrien 20/12).
+  const built = DEFS[research].kind === 'building' && [...this.entities.values()].some((b) => b.owner === player && b.type === research && b.buildLeft === 0 && b.hp > 0);
+  const done = DEFS[research].kind === 'building' ? built : (DEFS[research] as UpgradeDef).host ? this.hasExt(player, research, at) : this.level(player, research) > 0;
   return done ? undefined : `Requiert : ${DEFS[research].name}`;
 }
 
@@ -170,6 +172,8 @@ export function apply(this: World, c: Command): void {
       // Not out of a flying transport shot down before the commands: its passengers go down with it (bury), unloaded or not.
       for (const b of [...buildings, ...units].filter((b) => !(this.fallen.has(b.id) && b.def.kind === 'unit' && flies(b))))
         for (const u of [...this.entities.values()]) {
+          // Porte temporelle (Adrien 20/12): one hold for all the side's gates, let out by the one standing (not rising).
+          if (b.type === 'portetemporelle' && b.buildLeft === 0 && u.inside !== b.id && this.entities.get(u.inside)?.type === 'portetemporelle' && this.entities.get(u.inside)!.owner === b.owner) u.inside = b.id;
           if (u.inside !== b.id || (c.unit !== undefined && u.id !== c.unit)) continue;
           this.leave(u);
           // Équilibreur 01/12: serfs let out of the Conseil des Échevins go by its rally point, as those it trains.
@@ -226,6 +230,8 @@ export function apply(this: World, c: Command): void {
         }
         return this.materialise(obelisk, c.type, c.tx, c.ty);
       }
+      // Projection spatiale d'Obélisque (Adrien 20/12): raised by no one, from the button under the supply.
+      if (!worker && c.type === 'obelisque' && this.players[c.player].faction === 'isdaris') return this.project(c.player, c.tx, c.ty);
       // Morphs come out of a building's queue, Z add-ons out of a Pod: no worker raises them.
       if (!worker || bdef?.kind !== 'building' || bdef.faction !== this.players[c.player].faction || bdef.morphOnly || bdef.addon) return;
       const lack = this.lacks(c.player, c.type);
@@ -502,17 +508,13 @@ export function apply(this: World, c: Command): void {
           if (!permitted.length && casters.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
           return void permitted.forEach((e) => this.cast(e, c.name));
         }
-        // Couloir temporel: aimed at an Espion named by the command (`target`, the one clicked, its model too), cast from
-        // where it is; none of ours alive, or the caster itself: nothing spent, no neighbour taken instead (Codex 29/11).
-        const couloir = c.name === 'couloir';
         const namedAlly = c.name === 'peauderoc' && c.target !== undefined;
-        const aimed = couloir ? this.entities.get(c.target ?? -1) : namedAlly ? this.rockSkinTarget(c.player, c.target!) : undefined;
-        if (couloir && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Observateurs.');
+        const aimed = namedAlly ? this.rockSkinTarget(c.player, c.target!) : undefined;
         if (namedAlly && !aimed) return void this.say(c.player, `${ab.name} : rien à viser ici.`);
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
-        const permitted = casters.filter((e) => (!couloir || e !== aimed) && !(aimed ? this.hushed(e, spell(c.name!, e.lvl), c.name, x, y) : this.hushedAim(e, c.name!, x, y)));
+        const permitted = casters.filter((e) => !(aimed ? this.hushed(e, spell(c.name!, e.lvl), c.name, x, y) : this.hushedAim(e, c.name!, x, y)));
         if (!permitted.length) return void this.say(c.player, 'Silence des ions : impossible ici.');
         permitted.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
         const e = permitted[0];
@@ -615,7 +617,14 @@ export function apply(this: World, c: Command): void {
       if (kind === 'murenergie') this.wall(c.player, b, ax, ay, ab.radius!, ticks(ab.duration));
       if (kind === 'portedephasage') {
         const ids: number[] = [];
-        for (const u of this.entities.values()) if (u.owner === c.player && u.def.kind === 'unit' && dist(u.x, u.y, ax, ay) <= toFp(ab.radius!)) {
+        // Up to 15 of supply (Adrien 20/12), the nearest to the point first (then the oldest).
+        const near = [...this.entities.values()].filter((u) => u.owner === c.player && u.def.kind === 'unit' && dist(u.x, u.y, ax, ay) <= toFp(ab.radius!));
+        near.sort((a, b) => dist(a.x, a.y, ax, ay) - dist(b.x, b.y, ax, ay) || a.id - b.id);
+        let room = ab.supply!;
+        for (const u of near) {
+          const s = (u.def as UnitDef).supply;
+          if (s > room) continue;
+          room -= s;
           u.phased = ticks(ab.duration);
           ids.push(u.id);
         }
@@ -650,10 +659,7 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
       this.setOrder(e, { kind: 'repair', target: t.id, owedM: 0, owedE: 0 });
     } else if (worker && t && t.owner === e.owner && t.def.kind === 'building' && t.buildLeft > 0 && !(t.def as BuildingDef).warp && !(t.def as BuildingDef).absorbs) {
       this.setOrder(e, { kind: 'construct', target: t.id });
-    } else if (t && t !== e && t.owner === e.owner && t.type === 'espion' && this.tunnelOf(t)) {
-      // Couloir temporel (équilibreur 24/11): up to the Espion, then out by the other one.
-      this.setOrder(e, { kind: 'enter', target: t.id });
-    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant' || t?.type === 'fortin') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
+    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant' || t?.type === 'fortin' || t?.type === 'portetemporelle') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
       // Into a transport, a worker too (équilibreur 23-24/11), and a Fortin (06/12).
       this.setOrder(e, { kind: 'enter', target: t.id });
     } else if (worker && t && t.owner === e.owner && (t.def as BuildingDef).energyRate && this.room(t) && t.buildLeft === 0 && this.boards(e, t)) {
@@ -816,6 +822,17 @@ export function materialise(this: World, o: Entity, type: string, tx: number, ty
   // The rest is half the building's time (the mod's figure), for this slot alone.
   const rest = (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
   o.spellCd[slot] = this.tick + ticks(rest);
+}
+
+/** Projection spatiale d'Obélisque (Adrien 20/12): an Obélisque for its price (1 000 minerals), anywhere its side sees. */
+export function project(this: World, player: number, tx: number, ty: number): void {
+  const def = DEFS.obelisque as BuildingDef;
+  if (!this.canPlace('obelisque', tx, ty, player)) return void this.say(player, this.misplaced(def, tx, ty, player));
+  // Its middle seen, as for a materialisation (one of its four middle tiles).
+  const [lo, hi] = [(def.size - 1) >> 1, def.size >> 1];
+  if (![lo, hi].some((dx) => [lo, hi].some((dy) => this.vision[player].visible(tx + dx, ty + dy)))) return void this.say(player, 'Il faut voir l’emplacement.');
+  if (!this.pay(player, def)) return;
+  this.site('obelisque', player, tx, ty);
 }
 
 /** The Obélisque's materialisation slots (spellCd keys): one, and one more a level of Cercle d'énergie (équilibreur 01/12). */

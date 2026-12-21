@@ -2354,16 +2354,16 @@ export class Effects {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
     for (const e of world.entities.values()) {
-      // Équilibreur 01/12: the Drone protecteur's zone and the Feu circulaire's, drawn for every player who sees the unit.
-      const guard = e.type === 'droneprotecteur';
-      const fire = (e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
+      // Équilibreur 01/12: the Feu circulaire's zone, and the Zone de protection's (Adrien 20/12), drawn for every player who sees the unit.
+      const guard = e.dome > 0;
+      const fire = e.type === 'discobole' && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
       const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.veil > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, building, r, tall, seed, onBody } = this.frame(e, alpha);
       // Bouclier protecteur: a slow ring of pale blue motes on the ground at the drone's reach (its centre's distance).
       // Feu circulaire: a flickering ring of embers at 1.5 from the machine's edge (World.gap), as the sim measures it.
       if (guard || fire) {
-        const R = guard ? ABILITIES.protection.radius! : r + ABILITIES.feucirculaire.radius!;
+        const R = guard ? ABILITIES.zoneprotection.radius! : r + ABILITIES.feucirculaire.radius!;
         const p = foot.clone().setY(heightAt(this.map, x, z) + 0.1);
         const n = Math.round(R * 9);
         for (let i = 0; i < n; i++) {

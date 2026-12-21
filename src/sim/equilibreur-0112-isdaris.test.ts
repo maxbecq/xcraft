@@ -10,20 +10,20 @@ const life = (e: Entity) => e.hp + e.shield;
 
 describe('équilibreur 01/12, Isdaris: the numbers', () => {
   it('Archer, Druide, Discobole, Baliste plasma, Chimère, Assassin, Dragon', () => {
-    expect(unit('archer').attack).toMatchObject({ damage: 21, vs: [21, 21, 28, 28, 28, 28], cooldown: 1.4, range: 4.5 });
+    expect(unit('archer').attack).toMatchObject({ damage: 21, vs: [21, 21, 21, 21, 21, 21], cooldown: 1.9, range: 4.5 }); // Adrien 20/12
     expect(unit('archer').speed).toBe(2.3);
     expect(unit('druide').cls).toBe('BA');
-    expect(unit('druide').attack!.vs).toEqual([14, 14, 18, 18, 18, 18]);
-    expect(unit('discobole').attack!.vs).toEqual([30, 30, 40, 40, 40, 40]);
-    expect(unit('baliste').attack).toMatchObject({ damage: 20, vs: [20, 40, 40, 80, 160, 160], cooldown: 5, range: 16, splash: 1, allies: true });
+    expect(unit('druide').attack!.vs).toEqual([16, 16, 16, 16, 16, 16]); // Adrien 20/12
+    expect(unit('discobole').attack!.vs).toEqual([35, 35, 35, 35, 35, 35]); // Adrien 20/12
+    expect(unit('baliste').attack).toMatchObject({ damage: 40, vs: [40, 80, 80, 80, 160, 80], cooldown: 6, range: 16, splash: 1, allies: true }); // Adrien 20/12
     expect(unit('baliste').speed).toBe(1.5);
     expect(unit('baliste').cost).toEqual({ minerals: 600, energy: 200 }); // 05/12
-    expect(unit('chimere').attack!.vs).toEqual([18, 18, 24, 24, 24, 24]);
+    expect(unit('chimere').attack!.vs).toEqual([22, 22, 22, 22, 22, 22]); // Adrien 20/12
     expect(unit('assassin').cls).toBe('BL');
-    expect(unit('assassin').attack!.vs).toEqual([84, 56, 28, 14, 14, 14]);
-    expect(unit('dragon').attack).toMatchObject({ vs: [75, 75, 100, 100, 100, 100], cooldown: 2.2 });
-    expect(unit('dragon').speed).toBe(1.8);
-    expect((DEFS.feucirculaire as UpgradeDef).cost).toEqual({ minerals: 300, energy: 300 });
+    expect(unit('assassin').attack!.vs).toEqual([84, 84, 56, 56, 28, 56]); // Adrien 20/12
+    expect(unit('dragon').attack).toMatchObject({ vs: [50, 50, 50, 75, 75, 75], cooldown: 4.4 }); // Adrien 20/12
+    expect(unit('dragon').speed).toBe(1.7);
+    expect((DEFS.feucirculaire as UpgradeDef).cost).toEqual({ minerals: 200, energy: 200 }); // Adrien 20/12
     expect((DEFS.robots as UpgradeDef).cost).toEqual({ minerals: 300, energy: 300 });
   });
 });
@@ -41,8 +41,8 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(life(far)).toBe(f0);
   });
 
-  it('Feu circulaire: 4 a second to the enemies within 1.5 of a Baliste or a Discobole, once researched', () => {
-    for (const type of ['baliste', 'discobole']) {
+  it('Feu circulaire: its damage a second to the enemies within 1.5 of a Discobole, once researched (the Baliste no longer: Adrien 20/12)', () => {
+    for (const type of ['discobole']) {
       const w = createMatch(['isdaris', 'humains']);
       const b = w.spawn(type, 0, 20 * FP, 20 * FP);
       const near = w.spawn('serf', 1, 21 * FP + FP / 2, 20 * FP);
@@ -68,6 +68,15 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
       const h0 = host.hp;
       w.pulse(b);
       expect(h0 - host.hp).toBe(1);
+    }
+    // The Baliste's taken off (Adrien 20/12).
+    {
+      const w = createMatch(['isdaris', 'humains']);
+      const b = w.spawn('baliste', 0, 20 * FP, 20 * FP);
+      const near = w.spawn('serf', 1, 21 * FP + FP / 2, 20 * FP);
+      w.players[0].upgrades.feucirculaire = 1;
+      w.pulse(b);
+      expect(near.hp).toBe(near.maxHp);
     }
     // No longer an ability to cast.
     expect(unit('baliste').ability).toBeUndefined();
@@ -135,6 +144,7 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     const dragon = w.spawn('dragon', 0, x, y + FP);
     const creature = w.spawn('creature', 0, x - FP, y);
     const robot = w.spawn('moissonneur', 0, x, y - FP);
+    w.spawn('orbecommandement', 0, 70 * FP, 70 * FP); // the Rappel's prerequisite (Adrien 20/12)
     const energy = w.players[0].energy;
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], name: 'rappel', x, y }]);
     const ids = w.recalls[0].ids;
