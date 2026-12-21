@@ -5331,6 +5331,7 @@ export class EntityRenderer {
       }
       if (moving || attacking) v.stillSince = undefined;
       if (e.type === 'ankylosaure') catapultArm(v, e, attacking && !!v.model.userData.lobbing);
+      if (e.type === 'plesiosaure') crossbowKick(v, e, attacking);
       const flying = soars(e);
       // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
       // In its Mutation cocoon it lies still (the user 06/12: « le drake doit être immobile dedans »).
@@ -8555,6 +8556,26 @@ function catapultArm(v: View, e: Entity, lobbing: boolean): void {
   // both hang from bones, so each keeps its rest turn: turned from it about x, the model's own
   tilt(driver, LEVER_LEAN * pull);
   tilt(lever, LEVER_TILT * pull); // further than his fist goes: seen from the game's height
+}
+/** The Plésiosaure's crossbow (its rig's `arbalete` piece, godrig.ts) as it shoots (backlog 407, the user 23/12:
+ * « Il faudrait une animation de l'arbalète correspondante »): drawn back a little as the shot comes, kicked back
+ * and up at the shot, then eased home. */
+const BOW_DRAW_MS = 500;
+const BOW_KICK_MS = 70;
+const BOW_HOME_MS = 450;
+function crossbowKick(v: View, e: Entity, attacking: boolean): void {
+  const bow = once(v.model.userData, 'crossbow', () => v.model.getObjectByName('grig_arbalete'));
+  if (!bow) return;
+  const rest = (bow.userData.rest ??= bow.position.clone()) as Vector3;
+  let k = 0;
+  if (attacking) {
+    const { left, since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+    if (since >= 0 && since < BOW_KICK_MS + BOW_HOME_MS) k = since < BOW_KICK_MS ? since / BOW_KICK_MS : 1 - MathUtils.smoothstep(since, BOW_KICK_MS, BOW_KICK_MS + BOW_HOME_MS);
+    else if (left < BOW_DRAW_MS) k = -0.25 * MathUtils.smoothstep(BOW_DRAW_MS - left, 0, BOW_DRAW_MS);
+  }
+  // it points along +z: back is -z, and a turn about x by a negative angle lifts its tip
+  bow.position.set(rest.x, rest.y, rest.z - 0.12 * k);
+  bow.rotation.x = -0.35 * Math.max(0, k);
 }
 function tilt(o: Object3D | null, angle: number): void {
   if (!o) return;

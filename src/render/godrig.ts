@@ -48,6 +48,9 @@ export interface RigSpec {
   freeSwing?: number;
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
   wings?: [number, number, number?];
+  /** A part fused in the mesh moved whole on a bone of its own (`grig_<name>`, under the torso, its pivot at `at`):
+   * every vertex inside the box lo..hi (model frame). The Plésiosaure's crossbow, recoiling as it shoots (units.ts). */
+  piece?: { name: string; lo: [number, number, number]; hi: [number, number, number]; at: [number, number, number] };
   /** fly: a big flyer's wingbeat, wide and fast as it sets off, slow with glides on the way, steady in a hover. */
   glide?: boolean;
   /** Ground covered in one full cycle (two steps), at most. */
@@ -487,7 +490,7 @@ export const RIGS: Record<string, RigSpec> = {
   corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
-  plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true },
+  plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true, piece: { name: 'arbalete', lo: [-0.13, 0.47, -0.12], hi: [0.13, 0.6, 0.25], at: [0, 0.49, -0.01] } },
   jormungandr: { kind: 'serpent', hip: 0.2 },
   // The uprooted Yggdrasills (tools/meshy/yggmob.py): the roots below the trunk's foot crawl, the trunk and crown stay.
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
@@ -608,6 +611,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const neck = spec.head ? node('neck', torso, 0, spec.head[0], spec.head[1]) : undefined;
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
+  const piece = spec.piece ? node(spec.piece.name, torso, ...spec.piece.at) : undefined;
   const segs: Object3D[] = [];
   if (spec.kind === 'serpent') {
     let parent: Object3D = root;
@@ -676,7 +680,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       const top = node(`skirt_${skirt.length}`, hips, 0, spec.hip);
       skirt.push(top, node(`skirt_${skirt.length + 1}`, top, 0, spec.knee));
     }
-  bones.push(...capes, ...skirt, ...(neck ? [neck] : []), ...legs, ...shins, ...feet, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
+  bones.push(...capes, ...skirt, ...(neck ? [neck] : []), ...legs, ...shins, ...feet, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows, ...(piece ? [piece] : []));
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -737,6 +741,11 @@ export function procRig(scene: Group, spec: RigSpec): void {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
       weigh(spec, p, w, { root, hips, torso, neck, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
+      const pc = spec.piece;
+      if (piece && pc && [p.x, p.y, p.z].every((v, k) => v >= pc.lo[k] && v <= pc.hi[k])) {
+        w.fill(0);
+        w[index(piece)] = 1;
+      }
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
       const robe = robes ? robes.getX(i) : 0;

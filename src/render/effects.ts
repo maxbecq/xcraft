@@ -512,7 +512,7 @@ export class Effects {
   /** Destroyed buildings' explosions and the fire on their heaps (render/blast.ts). */
   private readonly blasts: Blasts;
   /** The Charge de napalm's little fires on the ground, drawn as the fire Élémentaire's (FireAuras, by made-up ids). */
-  private napalmFires: { id: number; at: Vector3; age: number; life: number; size: number }[] = [];
+  private napalmFires: { id: number; at: Vector3; age: number; life: number; size: number; up?: number; out?: number }[] = [];
   private napalmFireN = 0;
   private readonly raiseCircles: RaiseCircles;
   private readonly sandStorms: SandStorms;
@@ -2271,7 +2271,7 @@ export class Effects {
     // The napalm's little fires: up quickly, then dying down to nothing.
     this.napalmFires = this.napalmFires.filter((f) => {
       f.age += dt;
-      const k = Math.min(1, f.age / 0.3) * Math.min(1, (f.life - f.age) / 1.2);
+      const k = Math.min(1, f.age / (f.up ?? 0.3)) * Math.min(1, (f.life - f.age) / (f.out ?? 1.2));
       if (k <= 0) return false;
       this.fireAuras.step(f.id, f.at.clone().setY(f.at.y + 0.2 * k), f.at.y, f.id, 0.7 * k + 0.1, f.size * (0.4 + 0.6 * k), this.density);
       return true;
@@ -4493,28 +4493,29 @@ export class Effects {
       case 'feu': { // the fireball bursts, then a brief fire on the ground over its splash (backlog 418, track A, the user
         // 22/12), drawn with the napalm's own little fires (the fire Élémentaire's flipbook flames and their glow on the
         // ground, render/fireaura.ts: the user 23/12, « on a passé 10 000 ans à trouver des animations de feu réaliste »):
-        // four across its 0.75 tiles, up at once and dying down after a second and a half, smoke curling up, embers;
-        // a black patch left, fading
+        // eight across its 0.75 tiles, up at once and gone within a second (the user 23/12: « Mettre plus de flammes sur
+        // toute la zone et les faire disparaître plus vite »), smoke curling up, embers; burnt patches left, uneven
+        // blots (the stains' own shape: a plain decal is a polygon, « des disques étranges au sol, géométriques »)
         const g = p.clone().setY(heightAt(this.map, p.x, p.z) + 0.03);
         const R = 0.75;
         this.flash(p, 0xff7a20, 0.9);
-        for (let i = 0; i < 4; i++) {
-          const a = Math.random() * 1.5 + i * 2.1;
-          const d = i ? R * (0.4 + 0.2 * Math.random()) : 0;
+        for (let i = 0; i < 8; i++) {
+          const a = Math.random() * 0.8 + i * 2.4;
+          const d = i ? R * (i < 4 ? 0.35 : 0.7) * (0.8 + 0.3 * Math.random()) : 0;
           const spot = new Vector3(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d);
           spot.y = heightAt(this.map, spot.x, spot.z);
-          this.later.push({ t: i * 0.05, fn: () => void this.napalmFires.push({ id: NAPALM_FIRE_ID - this.napalmFireN++, at: spot, age: 0, life: 1.6 + Math.random() * 0.3, size: i ? 0.2 + Math.random() * 0.08 : 0.3 }) });
+          this.later.push({ t: i * 0.03, fn: () => void this.napalmFires.push({ id: NAPALM_FIRE_ID - this.napalmFireN++, at: spot, age: 0, life: 0.8 + Math.random() * 0.3, size: i ? 0.18 + Math.random() * 0.08 : 0.28, up: 0.08, out: 0.45 }) });
+          if (i % 2 === 0) this.decal(spot.clone().setY(spot.y + 0.03), 0.5 + Math.random() * 0.3, 0x14100c, 5, this.stain);
         }
-        for (let k = 0; k < 15; k += 2)
+        for (let k = 0; k < 10; k += 2)
           this.later.push({
             t: k * 0.1,
             fn: () => {
-              const fade = 1 - k / 15;
+              const fade = 1 - k / 10;
               this.spawn(this.tex.smoke, 0x2e2a26, g.clone().add(rnd(R * 0.4)).setY(g.y + 0.5), new Vector3(Math.sin(k * 1.7) * 0.3, 0.7, Math.cos(k * 1.7) * 0.3), 1.6, 0.25, 1.1, 0.55 * fade + 0.15, -0.05, false);
               if (k % 3 === 0) for (let i = 0; i < 3; i++) this.chips.spawn(g.clone().add(rnd(R * 0.5)).setY(g.y + 0.15), rnd(0.6).setY(1.2 + Math.random()), 1.2, 0.025, SPARKS[0][i % 2], 3, 0.5, g.y - 0.1);
             },
           });
-        this.decal(g, R * 2.1, 0x14100c, 5);
         break;
       }
       case 'lance': // the spear strikes: a gold glint, a few sparks
@@ -4640,16 +4641,20 @@ export class Effects {
    */
   /** The Baliste's barrel mouth (world): along its facing, at mid height (no muzzle node of its own: render/units.ts muzzle). */
   private balisteMouth(id: number): Vector3 | undefined {
-    return this.muzzle(id) ?? this.hand(id, 0.7, 0, 2.1, (DEFS.baliste as UnitDef).radius);
+    return this.muzzle(id) ?? this.hand(id, 0.6, 0, 2.3, (DEFS.baliste as UnitDef).radius);
   }
 
   private balisteCharge(e: Entity, foot: Vector3, k: number, t: number, dt: number): void {
     const mouth = this.balisteMouth(e.id);
     const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
-    // its mouth lighting up more and more as the shot comes (the user 23/12: « que le bout du canon brille aussi de plus
-    // en plus »)
-    this.spawn(this.tex.glow, k > 0.7 ? 0xffffff : 0x9ad8ff, mouth.clone(), new Vector3(), 0.05, 0.15 + 0.55 * k * k, 0.15 + 0.55 * k * k, 0.45 + 0.55 * k, 0, true);
+    // its mouth, the hole itself, lighting up more and more as the shot comes, very bright at the end (the user 23/12:
+    // « que le bout du canon brille aussi de plus en plus », then « Il faut que le trou du canon devienne très brillant »):
+    // a white heart in the hole, a blue light round it
+    const heart = 0.12 + 0.3 * Math.sqrt(k), halo = 0.3 + 0.8 * k;
+    this.spawn(this.tex.glow, 0x7ac8ff, mouth.clone(), new Vector3(), 0.05, halo, halo, 0.4 + 0.6 * k, 0, true);
+    this.spawn(this.tex.glow, 0xffffff, mouth.clone(), new Vector3(), 0.05, heart, heart, 0.8 + 0.2 * k, 0, true);
+    if (k > 0.4) this.spawn(this.tex.glow, 0xffffff, mouth.clone(), new Vector3(), 0.05, heart * 1.6, heart * 1.6, Math.min(1, (k - 0.4) * 2.5), 0, true);
     const axis = mouth.clone().sub(back ?? foot).setY(0);
     if (axis.lengthSq() < 1e-6) return;
     axis.normalize();
