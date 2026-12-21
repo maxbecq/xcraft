@@ -747,6 +747,8 @@ export class Effects {
   body: (id: number) => { at: Vector3; heading: number } | undefined = () => undefined;
   /** A unit's glow (render/units.ts glow, render/rechargeglow.ts): a fringe of light just past its outline. */
   glow: (id: number, color: number, k: number) => void = () => undefined;
+  /** The Baliste's mouth ring lit up k times over (render/units.ts ringAt). */
+  mouthRing: (id: number, k: number) => void = () => undefined;
   /** A model's middle as drawn (render/units.ts centre). */
   centre: (id: number) => Vector3 | undefined = () => undefined;
   private readonly badges: Badges;
@@ -2644,9 +2646,11 @@ export class Effects {
       const charging = e.type === 'baliste' && e.cooldown > 0 && e.cooldown <= ticks(3) && performance.now() - (BALISTE_SHOT.get(e.id) ?? -1e9) < 8000;
       const king = e.def === MINOTAURE_ROI;
       const any = charging || king || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
+      // its mouth ring brighter and brighter as the shot comes, 7 times over at the end, back as built once it fires
+      if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * (1 - e.cooldown / ticks(3)) ** 2 : 0);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
-      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), t, dt);
+      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), dt);
       if (king) this.axeFire(e, dt);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
       // shield of light on the ground at the feet of each unit it covers (the user 06/12: « Les icônes suffisent »).
@@ -4625,51 +4629,43 @@ export class Effects {
   }
 
   /**
-   * The Baliste gathering its shot (backlog 414, track C « Laser dans la brume », the user 22/12): a pale blue mist
-   * swirling round its barrel, crossed by thin sheets of white-blue light turning slowly round it, denser toward the
-   * mouth and as the shot comes (k, 0 to 1). Mist of matter (smoke) and lines of light, no glowing balls.
+   * The Baliste gathering its shot (backlog 414, the user 22/12 and 23/12): its mouth ring brighter and brighter, and
+   * electricity wrapped round its whole barrel, more as the shot comes (k, 0 to 1). No mist, no ball of light.
    */
   /** The Baliste's barrel mouth (world): along its facing, at mid height (no muzzle node of its own: render/units.ts muzzle). */
   private balisteMouth(id: number): Vector3 | undefined {
     return this.muzzle(id) ?? this.hand(id, 0.6, 0, 2.3, (DEFS.baliste as UnitDef).radius);
   }
 
-  private balisteCharge(e: Entity, foot: Vector3, k: number, t: number, dt: number): void {
+  private balisteCharge(e: Entity, foot: Vector3, k: number, dt: number): void {
     const mouth = this.balisteMouth(e.id);
     const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
-    // its mouth, the hole itself, lighting up more and more as the shot comes, very bright at the end (the user 23/12:
-    // « que le bout du canon brille aussi de plus en plus », then « Il faut que le trou du canon devienne très brillant »):
-    // a white heart in the hole, a blue light round it
-    const heart = 0.12 + 0.3 * Math.sqrt(k), halo = 0.3 + 0.8 * k;
-    this.spawn(this.tex.glow, 0x7ac8ff, mouth.clone(), new Vector3(), 0.05, halo, halo, 0.4 + 0.6 * k, 0, true);
-    this.spawn(this.tex.glow, 0xffffff, mouth.clone(), new Vector3(), 0.05, heart, heart, 0.8 + 0.2 * k, 0, true);
-    if (k > 0.4) this.spawn(this.tex.glow, 0xffffff, mouth.clone(), new Vector3(), 0.05, heart * 1.6, heart * 1.6, Math.min(1, (k - 0.4) * 2.5), 0, true);
+    // its mouth ring itself lights up (render/units.ts ringAt, from the entity loop); here, electricity wrapped round the
+    // whole barrel (the user 23/12: « La fumée n'est pas nécessaire, il faut que l'électricité entoure tout le canon »):
+    // jagged arcs crawling round it from its breech to its mouth, more and brighter as the shot comes
     const axis = mouth.clone().sub(back ?? foot).setY(0);
     if (axis.lengthSq() < 1e-6) return;
     axis.normalize();
     const side = new Vector3(-axis.z, 0, axis.x);
     const up = new Vector3(0, 1, 0);
-    const L = 1.3; // the barrel's length (tiles), back from its mouth
+    const L = 1.4; // the barrel's length (tiles), back from its mouth
     const around = (u: number, a: number, rad: number) => mouth.clone().addScaledVector(axis, -L * (1 - u)).addScaledVector(side, Math.cos(a) * rad).addScaledVector(up, Math.sin(a) * rad);
-    // the mist: grains of pale vapour set turning round the barrel, more toward its mouth
-    for (let n = dt * (40 + 80 * k) * this.density; n > 0; n--) {
+    for (let n = dt * (30 + 90 * k) * this.density; n > 0; n--) {
       if (n < 1 && Math.random() > n) break;
-      const u = Math.sqrt(Math.random());
+      const u = Math.random();
       const a = Math.random() * 6.2832;
-      const rad = 0.26 + 0.18 * Math.random();
-      const at = around(u, a, rad);
-      const spin = side.clone().multiplyScalar(-Math.sin(a)).addScaledVector(up, Math.cos(a)).multiplyScalar(1.1);
-      this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xcfe6ff : 0x9cc8f0, at, spin.addScaledVector(axis, 0.25), 0.6, 0.2, 0.5, 0.5 + 0.35 * k, 0, false);
-    }
-    // the sheets of light: short arcs running round it, slowly, a few at a time
-    for (let n = dt * (16 + 40 * k) * this.density; n > 0; n--) {
-      if (n < 1 && Math.random() > n) break;
-      const u = 0.25 + 0.75 * Math.sqrt(Math.random());
-      const a = t * 2.2 + u * 9 + Math.random() * 0.6;
-      const rad = 0.3 + 0.08 * Math.sin(t * 3 + u * 5);
-      const c = Math.random() < 0.4 ? 0xffffff : 0x6ac8ff;
-      for (let j = 0; j < 3; j++) this.streaks.spawn(c, around(u + j * 0.02, a + j * 0.5, rad), around(u + (j + 1) * 0.02, a + (j + 1) * 0.5, rad), 0, 0.3, 0, 0.04, 0.7 + 0.3 * k);
+      const turn = (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.8); // round it, a third to most of a turn
+      const crawl = (Math.random() - 0.5) * 0.35; // and along it a little
+      const steps = 7;
+      const c = Math.random() < 0.35 + 0.4 * k ? 0xffffff : 0x6ac8ff;
+      const life = 0.07 + 0.05 * Math.random();
+      let p = around(u, a, 0.19);
+      for (let j = 1; j <= steps; j++) {
+        const q = around(Math.min(1, Math.max(0, u + (crawl * j) / steps)), a + (turn * j) / steps, 0.17 + Math.random() * 0.06);
+        this.streaks.spawn(c, p, q, 0, life, 0, 0.05 + 0.04 * k, 0.8 + 0.2 * k);
+        p = q;
+      }
     }
   }
 

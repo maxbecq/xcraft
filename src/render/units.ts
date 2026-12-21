@@ -1244,11 +1244,49 @@ export class EntityRenderer {
     return skin.localToWorld(p);
   }
 
-  /** The middle of a model as drawn this frame (world), its bob and hover included; none out of view. */
-  /** A unit's glow at `k` (0 to 1) this frame, in `color` (render/rechargeglow.ts): the Recharge des boucliers' option. */
+  /** A unit's glow at `k` (0 to 1) this frame, in `color` (render/rechargeglow.ts): the Recharge des boucliers' halo. */
   glowAt(id: number, color: number, k: number): void {
     const v = this.views.get(id);
     if (v) glowShell(v.model, color, k);
+  }
+
+  /**
+   * The Baliste's cyan mouth ring lit up `k` times over (0: as built), as its shot gathers (backlog 414, the user 23/12:
+   * « c'est en faisant en sorte que le halo cyan devienne de plus en plus brillant »). Its glowing lines are one mesh
+   * (`baliste_lueur`); the ring is the part of it at the barrel's far end, the rest (its side stripes) left alone.
+   */
+  ringAt(id: number, k: number): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    const ring = once(v.model.userData, 'mouthRing', () => {
+      let mesh: Mesh | undefined;
+      v.model.traverse((o) => {
+        const m = o as Mesh;
+        if (!mesh && m.isMesh && (m.name.includes('lueur') || ((m.material as Material).name ?? '').includes('lueur'))) mesh = m;
+      });
+      if (!mesh) return undefined;
+      const g = mesh.geometry;
+      if (!g.getAttribute('aRing')) {
+        // the ring: the last 7% of the mesh along the barrel (+z), measured on baliste-meshy.glb
+        const p = g.getAttribute('position');
+        g.computeBoundingBox();
+        const { min, max } = g.boundingBox!;
+        const a = new Float32Array(p.count);
+        for (let i = 0; i < p.count; i++) a[i] = MathUtils.smoothstep((p.getZ(i) - min.z) / (max.z - min.z), 0.9, 0.95);
+        g.setAttribute('aRing', new BufferAttribute(a, 1));
+      }
+      const m = (mesh.material as MeshStandardMaterial).clone();
+      const charge = { value: 0 };
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.uCharge = charge;
+        shader.vertexShader = `attribute float aRing;\nvarying float vRing;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRing = aRing;');
+        shader.fragmentShader = `uniform float uCharge;\nvarying float vRing;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 + uCharge * vRing;\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), min(0.6, uCharge * 0.1) * vRing);');
+      };
+      m.customProgramCacheKey = () => 'baliste-ring';
+      mesh.material = m;
+      return charge;
+    });
+    if (ring) ring.value = k;
   }
 
   centre(id: number): Vector3 | undefined {
@@ -8562,7 +8600,7 @@ function catapultArm(v: View, e: Entity, lobbing: boolean): void {
  * and up at the shot, then eased home. */
 const BOW_DRAW_MS = 500;
 const BOW_KICK_MS = 70;
-const BOW_HOME_MS = 650;
+const BOW_HOME_MS = 700;
 function crossbowKick(v: View, e: Entity, attacking: boolean): void {
   const bow = once(v.model.userData, 'crossbow', () => v.rig?.root.getObjectByName('grig_arbalete')); // the rig's bones hang off its skeleton, not the model
   if (!bow) return;
@@ -8573,9 +8611,10 @@ function crossbowKick(v: View, e: Entity, attacking: boolean): void {
     if (since >= 0 && since < BOW_KICK_MS + BOW_HOME_MS) k = since < BOW_KICK_MS ? since / BOW_KICK_MS : 1 - MathUtils.smoothstep(since, BOW_KICK_MS, BOW_KICK_MS + BOW_HOME_MS);
     else if (left < BOW_DRAW_MS) k = -0.25 * MathUtils.smoothstep(BOW_DRAW_MS - left, 0, BOW_DRAW_MS);
   }
-  // it points along +z: back is -z, and a turn about x by a negative angle lifts its tip
-  bow.position.set(rest.x, rest.y, rest.z - 0.03 * k);
-  bow.rotation.x = -0.3 * Math.max(0, k);
+  // it points along +z: back is -z, and a turn about x by a negative angle lifts its tip; drawn, it dips down at the
+  // foe below it (k < 0), so the kick swings it from aimed down to tipped up
+  bow.position.set(rest.x, rest.y, rest.z - 0.18 * k);
+  bow.rotation.x = k < 0 ? -1.0 * k : -0.6 * k;
 }
 function tilt(o: Object3D | null, angle: number): void {
   if (!o) return;

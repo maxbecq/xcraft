@@ -583,6 +583,9 @@ const REST = new Vector3();
  * (1 700 matrix uploads a frame in a battle of 160 Dieux, a third more render time). A copy (models.ts model) clones
  * the bones and binds its own skeleton; the view moves them and works out their matrices (stepRig).
  */
+/** How far past each face of a RigSpec.piece's box its bone's hold is eased (model units). */
+const PIECE_EASE = 0.035;
+
 export function procRig(scene: Group, spec: RigSpec): void {
   scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene);
@@ -742,9 +745,12 @@ export function procRig(scene: Group, spec: RigSpec): void {
       w.fill(0);
       weigh(spec, p, w, { root, hips, torso, neck, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
       const pc = spec.piece;
-      if (piece && pc && [p.x, p.y, p.z].every((v, k) => v >= pc.lo[k] && v <= pc.hi[k])) {
-        w.fill(0);
-        w[index(piece)] = 1;
+      // eased over a band at the box's faces: the faces joining it to the rest bend as it moves instead of tearing into
+      // a long sheet (the Plésiosaure's crossbow, kicked back, drew one to its gunner)
+      const f = piece && pc ? [p.x, p.y, p.z].reduce((t, v, k) => t * smooth(pc.lo[k] - PIECE_EASE, pc.lo[k] + PIECE_EASE, v) * (1 - smooth(pc.hi[k] - PIECE_EASE, pc.hi[k] + PIECE_EASE, v)), 1) : 0;
+      if (f > 0) {
+        for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+        w[index(piece!)] += f;
       }
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
