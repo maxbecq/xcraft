@@ -182,5 +182,19 @@
    "cyan_drone_glow",
    "feu_drone_glow"
   ]
+ },
+ "grandconseil-meshy": {
+  "keep": [
+   "or",
+   "bronze"
+  ]
+ },
+ "zw_laserlourd": {
+  "keep": [
+   "glow"
+  ]
+ },
+ "pod-meshy": {
+  "team": true
  }
 }

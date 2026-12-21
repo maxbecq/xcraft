@@ -73,3 +73,18 @@ Proposition, sans frais et sans compte nouveau :
 Écarté, sauf décision de l'utilisateur :
 - Git LFS sur GitHub : quota gratuit de 1 Go de stockage et 1 Go de transfert par mois. L'archive y entre à peine et chaque clone ou CI le consomme ; au-delà, c'est payant.
 - iCloud Drive : actif, 1,1 Go déjà utilisé. Le forfait n'est pas connu ; si la place manque, il faut payer.
+
+## Réduction des polygones du 21/12
+
+Douze modèles ont été allégés sous les seuils de l'inventaire 0.9.287 : pod, modrelais, modconcentrateur, centrerecherche, assimilateur, zw_dechiqueteur, zw_dechiqueteur_anneau, zw_laserlourd, bourdon, jormungandr, casernevolante et grandconseil.
+- Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/xcraft-sources-3d/glb-avant-reduction-0.9.287/`, avec leurs empreintes dans `sha256.txt`. Les .blend recréés de `blend/` gardent la version pleine.
+- modrelais est refait depuis son .sculta par `tools/meshy/extgrid.sh`. modconcentrateur, refait d'abord de la même façon, avait ses piliers de marbre déchirés en gros plan : il est coupé à 9 800 triangles depuis son .glb d'avant par `tools/meshy/decimate.mjs` (fin de `extgrid.sh`).
+- Les dix autres sont coupés par `tools/meshy/decimate.mjs`, avec un budget de 14 000 pour les bâtiments (14 800 pour grandconseil, dont la dorure et le bronze restent entiers, `protect.json`, sinon la balustrade du dôme disparaît), 3 800 pour les armes Z (3 950 pour zw_laserlourd, dont les parties lumineuses restent entières) et 5 800 pour bourdon et jormungandr.
+- Le pod (13 997 triangles) est recoupé le 22/12 avec `"team": true` dans `protect.json` : les triangles qui portent le bleu du joueur restent entiers, sinon la coupe ouvrait des trous dans sa bande bleue.
+
+Le Furieux et le Furieux déraciné, le 22/12 :
+- L'utilisateur a demandé de garder le feuillage et de simplifier le tronc. Le feuillage et les yeux sont gardés tels quels.
+- Le tronc (bois, fanion, socle) est coupé par `tools/meshy/furieuxtronc.py`, sans sortir de ses îlots d'UV : de 20 606 à 10 303 triangles pour le Furieux, de 15 404 à 7 702 pour le déraciné.
+- Leur texture est ensuite repeinte par `tools/meshy/furieuxbleu.mjs` : le bleu ne reste que sur le fanion et, pour le Furieux planté (variante A, `anneau`), sur le pourtour du socle, peint d un bleu uni (21/12).
+- Leurs .glb d'avant sont rangés avec les autres dans `glb-avant-reduction-0.9.287/`.
+- Ils dépassent encore le seuil d'une unité, à cause du feuillage gardé : 49 697 et 47 096 triangles.
