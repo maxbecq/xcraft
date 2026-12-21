@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFS, spell, type UnitDef } from '../data';
 import { FP, ticks } from './fixed';
+import { noRegen } from './noregen';
 import { createMatch } from './setup';
 import { type Entity } from './world';
 
@@ -55,5 +56,14 @@ describe('Adrien 21/12, Dieux', () => {
     w.step([{ player: 0, kind: 'ability', ids: [arte.id], name: 'artperception', x: thor.x, y: thor.y }]);
     expect(thor.arts).toContain('artperception');
     expect(look()).toBe(true);
+  });
+
+  it('Q60: the Titan, heavy infantry, mended by the healers too', () => {
+    noRegen();
+    const w = createMatch(['dieux', 'humains']);
+    const titan = Object.assign(w.spawn('titan', 0, 30 * FP, 30 * FP), { hp: 100 });
+    Object.assign(w.spawn('pretresse', 0, 32 * FP, 30 * FP), { mana: 1 << 30 });
+    for (let i = 0; i < ticks(4); i++) w.step([]);
+    expect(titan.hp).toBeGreaterThan(100);
   });
 });

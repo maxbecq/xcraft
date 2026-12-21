@@ -14,16 +14,16 @@ const ESCORT: Attack = { ...(BALANCE.rules.escort as Attack), escort: true };
 
 export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.def as UnitDef | BuildingDef).cls ?? 'BL'));
 
-/** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM); the Titan too,
- * of stone though heavy infantry since 03/12 (the balancer changed its damage table, not what mends it). */
-export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanical || clsOf(t) === 'M' || clsOf(t) === 'MM' || t.type === 'titan';
+/** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM). Not the Titan,
+ * heavy infantry that every healer mends (Adrien 21/12, Q60). */
+export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanical || clsOf(t) === 'M' || clsOf(t) === 'MM';
 /** What a Soin heals (healers, Soins divins, the Fontaine): a living unit that is no machine, checked at each pulse. */
 export const healable = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !machineLike(t);
 
 /** The Yggdrasill, rooted or not, at each of its stages: the Fontaine du Nil heals it though a structure (Adrien 20/12). */
 const YGGDRASILL = new Set(['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob']);
-/** What the Fontaine du Nil heals: what a Soin heals, the Titan and the Yggdrasill too (Adrien 20/12). */
-export const nileHeals = (t: Entity): boolean => healable(t) || (t.hp > 0 && (t.type === 'titan' || (YGGDRASILL.has(t.type) && t.buildLeft === 0)));
+/** What the Fontaine du Nil heals: what a Soin heals, the Yggdrasill too (Adrien 20/12). */
+export const nileHeals = (t: Entity): boolean => healable(t) || (t.hp > 0 && YGGDRASILL.has(t.type) && t.buildLeft === 0);
 
 const SWARMED: DamageClass[] = ['BL', 'BA', 'M', 'MM'];
 

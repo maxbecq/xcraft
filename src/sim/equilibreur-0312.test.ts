@@ -17,8 +17,8 @@ describe('équilibreur 03/12', () => {
     const w = createMatch(['dieux', 'humains']);
     const titan = w.spawn('titan', 0, 30 * FP, 30 * FP);
     expect(clsOf(titan)).toBe('BA');
-    // Still of stone: no Soin mends it (its damage table only changed).
-    expect(healable(titan)).toBe(false);
+    // Every healer mends it since Adrien 21/12 (Q60).
+    expect(healable(titan)).toBe(true);
   });
 
   it('a Balise de vacarme and a toxic cloud on the same unit: the hurt of one only, each second', () => {
