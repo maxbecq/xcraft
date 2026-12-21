@@ -31,11 +31,25 @@ describe('format 2', () => {
       expect(b.ramp).toEqual(a.ramp);
       expect([...b.rampStep]).toEqual([...a.rampStep]);
       expect([...(b.chasm ?? new Uint8Array(a.level.length))]).toEqual([...(a.chasm ?? new Uint8Array(a.level.length))]);
+      expect([...(b.arch ?? new Uint8Array(a.level.length))]).toEqual([...(a.arch ?? new Uint8Array(a.level.length))]);
       expect(b.sites!.filter((s) => s.start).length).toBe(players);
       expect(f.players.length + f.bases.length).toBe(a.sites!.length);
       expect(f.symmetry).toBe(turnsOf(def, players).length === 4 ? 'rot90' : 'rot180');
     });
   }
+
+  // Codex 22/12: the editor dropped Les Ponts' arches on import, and its export lost their vaults and rock tops.
+  it('les-ponts : import puis export sans retouche, les arches gardées', () => {
+    const def = MAPS['les-ponts'];
+    const players = Math.max(...def.players);
+    const back = exported(parseMap(JSON.parse(JSON.stringify(fromGameFile(def))))).map;
+    expect(typeof checkMap(back)).toBe('object'); // the game takes it (a string: why it refuses)
+    const [a, b] = [buildMap(def, players, def.biome), buildMap(back, players, def.biome)];
+    expect(a.arch!.filter(Boolean).length).toBeGreaterThan(100);
+    expect([...b.arch!]).toEqual([...a.arch!]);
+    expect([...b.chasm!]).toEqual([...a.chasm!]);
+    expect([...b.level]).toEqual([...a.level]);
+  });
 
   it('un monde d\'aperçu : QG, ouvriers, ressources et unités posées', () => {
     const f = blankMap(64);

@@ -26,6 +26,8 @@ export interface MapFile2 {
   /** One string per row (y), one character per tile (x): '0', '1', '2' a level, 'x' a chasm. */
   tiles: string[];
   ramps: Ramp2[];
+  /** Natural arches' tiles (maps.ts `arch`): walked like ground, drawn as a bridge over the void. Kept from the game file, not painted. */
+  arch?: [number, number][];
   /** Mineral tiles. */
   minerals: [number, number][];
   /** Top-left tiles of energy wells (3×3). */
@@ -174,6 +176,7 @@ export function toGameMap(f: MapFile2): GameMap {
       }
     }
   }
+  for (const [x, y] of f.arch ?? []) (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
   // Base spots: each start is its seat's corner; a free base belongs to the corner of the nearest start (the AI's order).
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
@@ -231,6 +234,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
     symmetry,
     tiles, ramps, minerals, wells,
+    ...(map.arch?.some(Boolean) ? { arch: [...map.arch.keys()].filter((i) => map.arch![i]).map((i) => [i % n, Math.floor(i / n)] as [number, number]) } : {}),
     bases: sites.filter((s) => !seats.includes(s.hq)).map((s) => s.hq),
     players: seats.map((start, i) => {
       const s = def.seats?.[i];
@@ -298,6 +302,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
     ramps,
+    ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch') }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
     wells: list<[number, number]>(f.wells, pt, 'wells'),
     bases: list<[number, number]>(f.bases, pt, 'bases'),
@@ -392,16 +397,18 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
 
   // Relief: rectangles over the kept tiles of each kind (ramps are drawn by their own shapes, after).
   const kind = (i: number) => (gm.ramp[i] ? -1 : gm.chasm?.[i] ? 3 : gm.level[i]);
+  // An arch's tile is its level, then chasm, then the arch filled over it (maps.ts: an arch only marks the void it spans).
+  const has = (i: number, k: number) => kind(i) === k || (k >= 3 && !!gm.arch?.[i]);
   const terrain: Shape[] = [];
   let lopsided = false;
-  for (const k of [1, 2, 3]) {
+  for (const k of [1, 2, 3, 4]) {
     const todo = new Uint8Array(n * n);
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         const orbit = tileOrbit(x, y);
         if (!same(first(orbit), [x, y])) continue;
-        if (orbit.some((p) => kind(key(p)) !== kind(y * n + x))) lopsided = true;
-        if (kind(y * n + x) === k) todo[y * n + x] = 1;
+        if (orbit.some((p) => kind(key(p)) !== kind(y * n + x) || !gm.arch?.[key(p)] !== !gm.arch?.[y * n + x])) lopsided = true;
+        if (has(y * n + x, k)) todo[y * n + x] = 1;
       }
     }
     for (let y = 0; y < n; y++) {
@@ -413,7 +420,7 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
         while (y + h < n && Array.from({ length: w }, (_, d) => todo[(y + h) * n + x + d]).every(Boolean)) h++;
         for (let yy = y; yy < y + h; yy++) todo.fill(0, yy * n + x, yy * n + x + w);
         const rect = { shape: 'rect' as const, from: [x, y] as [number, number], to: [x + w - 1, y + h - 1] as [number, number] };
-        terrain.push(k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });
+        terrain.push(k === 4 ? { ...rect, fill: true, arch: true } : k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });
       }
     }
   }

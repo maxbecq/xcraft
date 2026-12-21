@@ -251,6 +251,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       return c[i].clone().multiplyScalar(edge ? 0.72 : 1);
     });
   const bridgeWalls = deck ? new Builder(!!B.cliff) : null; // its flanks, lit further down than the chasm's walls
+  if (bridgeWalls) bridgeWalls.shakes = true;
   const rockV = deck ? bridgeRoots(map) : null;
   // How much of the bridge's rock covers a point (1 on the span, fading over the rims), read between grid corners.
   const rockAt = (px: number, pz: number) => {
@@ -424,6 +425,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const flankMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
     if (B.mixed) layeredWalls(flankMat, gMap);
     abyss(flankMat, B.chasm.void!, BRIDGE_ROOT * 0.8);
+    shaken(flankMat);
     const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
     flanks.receiveShadow = flanks.castShadow = true;
     g.add(bridgeDeck(deck), flanks);
@@ -942,7 +944,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       const m = (noise(px * 1.3 - y, pz * 1.3 + y, 1, 17) - 0.5) * built;
       // A deep wall's rows lie close (0.2): its bumps up and down kept under their spacing, or rows cross and fold the
       // face open (dark slits, 19/12).
-      const lift = j === 0 || j === rows + more ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : 0.4);
+      // None from the row a deep wall shares with the others at the chasm's floor down (a flank's own rows below it):
+      // that row at one fixed height on both, the rows under it never folding back up (Codex 22/12, 0.021 and 0.024).
+      const lift = j === 0 || j === rows + more || (deep && j >= rows + upper) ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : 0.4);
       // The scree spreads low on the wall (the base flares, the top keeps its line).
       let back = reached + scree * Math.pow(s, 2.2);
       if (rock && rim + back > 0) {
@@ -987,8 +991,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         const f = Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         c.lerp(ground, Math.max(0, f));
-        frow.push(Math.max(0, f));
+        if (!w.shakes) frow.push(Math.max(0, f));
       }
+      // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened).
+      if (w.shakes) frow.push(Math.min(1, Math.max(0, 1 - (top - y) / LEVEL_HEIGHT)));
       crow.push(c);
     }
     grid.push(row);
@@ -1001,7 +1007,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const wind = deep ? ((c1.y - c0.y) * out.x - (c1.x - c0.x) * out.y >= 0 ? 1 : -1) : undefined;
   for (let i = 0; i < WALL_SEGMENTS; i++) {
     for (let j = 0; j < rows + more; j++) {
-      w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined, wind);
+      // A flank's rows below the chasm's floor where its own foot is no lower: no height, nothing to draw.
+      if (grid[i][j].equals(grid[i][j + 1]) && grid[i + 1][j].equals(grid[i + 1][j + 1])) continue;
+      w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused || w.shakes ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined, wind);
     }
   }
 }
@@ -1047,6 +1055,8 @@ class Builder {
   /** Per vertex, how much of the ground's look a wall takes (fusedWalls); empty when none. */
   private readonly fuse: number[] = [];
   private fused = false;
+  /** A natural bridge's flanks: `fuse` holds how much of Thor's quake (quakeLift) each point takes, 1 at the top. */
+  shakes = false;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
 
@@ -1229,6 +1239,21 @@ export function outskirtHeight(map: GameMap, x: number, z: number): number {
  * reads as one block of stone; over the rims it springs from, laid on the ground and fading into it (vertex `fuse`).
  */
 let bridgeRock: [Texture, Texture] | undefined;
+/** Thor's blows lift a bridge's flank as they do its top (bridgeDeck), by its `fuse`: all of it at the top row, none a level down. */
+function shaken(m: MeshStandardMaterial): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `shaken${key()}`;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.uniforms.lavaTime = lavaTime;
+    shader.uniforms.groundQuakes = groundQuakes;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float fuse;\n${QUAKE_GLSL}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += quakeLift(position.xz).x * fuse;');
+  };
+}
+
 function bridgeDeck(deck: Builder): Mesh {
   const [rock, bumps] = (bridgeRock ??= groundImages('asteroides', 0.55)); // cracked bare bedrock, seen from above
   for (const t of [rock, bumps]) {

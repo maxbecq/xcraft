@@ -136,7 +136,10 @@ describe('a natural bridge', () => {
         if (t.some((i) => map.arch?.[i]) && t.some((i) => map.chasm?.[i]) && t.some((i) => !map.chasm?.[i] && !map.arch?.[i])) corners.push([x, z]);
       }
     expect(corners.length).toBeGreaterThan(4);
-    for (const y of [-1, -2, -3, -4]) {
+    // Every quarter tile down to the chasm walls' foot (the floor, less 0.08), the row the two share just over it included.
+    const foot = -BIOMES.violet.chasm.depth * LEVEL_HEIGHT - 0.08;
+    const ys = [...Array.from({ length: Math.floor((-1 - foot) / 0.25) + 1 }, (_, k) => -1 - k * 0.25), foot + 0.002];
+    for (const y of ys) {
       const [a, b] = [section(walls, y), section(flanks, y)];
       for (const [cx, cz] of corners) {
         const near = (s: [number, number][]) => s.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 1.2);
