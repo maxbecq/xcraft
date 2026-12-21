@@ -1270,7 +1270,8 @@ export class EntityRenderer {
     // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
     const now = performance.now();
     // Spread by id over a quarter second: measured all in one frame, a fight's gods held it up together.
-    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000 + (id % 8) * 32) h = undefined;
+    // Off the view its pose waits (pose, parkOffView): measured again only once it is back in, the frame it comes back.
+    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000 + (id % 8) * 32 && this.inView(v.root.position.x, v.root.position.z)) h = undefined;
     if (h === undefined) {
       // The Isdaris rigs need their inverse bind matrices refreshed before sampling the posed vertices.
       if (isdarisUnit) v.root.updateMatrixWorld(true);
@@ -4620,12 +4621,20 @@ export class EntityRenderer {
         }
       }
       if (e.def.kind === 'unit') {
-        v.model.rotation.y = v.heading;
-        const seen = !!v.mixer && this.inView(v.root.position.x, v.root.position.z);
+        // (written only when it changed: each write works its quaternion out again, for every unit on the map)
+        if (v.model.rotation.y !== v.heading) v.model.rotation.y = v.heading;
+        const shown = this.inView(v.root.position.x, v.root.position.z);
+        const seen = !!v.mixer && shown;
         if (seen) this.crowdNext++;
         // Its whole step skipped, IK included: its bones hold last frame's finished pose, nothing piles up on them.
-        if (seen && this.crowd > this.halfAt && !picked && (e.id + skinClock.frame) & 1 && !this.near(v.root.position.x, v.root.position.z)) v.lag = (v.lag ?? 0) + dt;
-        else {
+        // Off the view and its margin, the same: its clips are chosen again and its time caught up as it comes back in.
+        if (v.mixer && !picked && (!shown || (this.crowd > this.halfAt && (e.id + skinClock.frame) & 1 && !this.near(v.root.position.x, v.root.position.z)))) {
+          v.lag = (v.lag ?? 0) + dt;
+          // still since when, kept as animate keeps it: a Sphinx left alone out of view is sat down when it comes back in
+          const o = e.order?.kind;
+          if (e.x !== e.px || e.y !== e.py || v.emerge || (e.cooldown > 0 && (o === 'attack' || o === 'attackMove' || o === 'heal'))) v.stillSince = undefined;
+          else v.stillSince ??= now / 1000;
+        } else {
           this.animate(v, e, dt + (v.lag ?? 0));
           v.lag = 0;
         }

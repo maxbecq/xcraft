@@ -1246,7 +1246,7 @@ function start(): void {
     const seen = rig.footprint();
     const [x0, x1] = [Math.min(...seen.map((p) => p.x)) - 9, Math.max(...seen.map((p) => p.x)) + 9];
     const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 9, Math.max(...seen.map((p) => p.z)) + 9];
-    units.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    units.inView = effects.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     // Round the middle of the view, a third of its narrow side across: kept at full rate in a crowd (units.halfAt).
     const r = (rig.viewHeight * Math.min(1, aspect)) / 6;
     const { x: cx, z: cz } = rig.target;
