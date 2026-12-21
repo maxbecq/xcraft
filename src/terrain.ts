@@ -431,7 +431,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
-  if (deck && !deck.empty) g.add(bridgeDeck(deck));
+  if (deck && !deck.empty) g.add(bridgeDeck(deck, rMap, rNormal));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {
     // A natural bridge's flanks: the chasm's layered rock, warmed as its top, sinking into the dark far lower than the
@@ -449,7 +449,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     g.add(flanks);
     // Under each bridge its wing of rock, still (its top hidden behind the flanks, which shake), the flanks' rock.
     // The editor's pieces: each with the one whose bridge's middle it holds.
-    const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9 });
+    const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9 });
     // Its own strata in its colours (render/bridgewing.ts): none of the walls' layered sand, read from their blue.
     abyss(wingMat, B.chasm.void!, WING_FADE, 5);
     for (const wing of bridges!.wings) {
@@ -784,8 +784,10 @@ const WING_DEPTH = 22;
 /** How deep under the ground a wing is gone into the void's dark (its feet fade out as on the user's pick, piste C). */
 const WING_FADE = 17;
 /** A wing's rock, light and rosy as on the user's pick (piste C), darker down it. */
-const WING_ROCK = new Color(0x9c8084);
-const WING_ROCK_DARK = new Color(0x4c3a40);
+const WING_ROCK = new Color(0x8f7d83);
+const WING_ROCK_DARK = new Color(0x463a42);
+/** Its picture's relief: soft, as on the pick. */
+const WING_RELIEF = 0.7;
 
 /**
  * How thick the rock is under each grid vertex, on a map floating over space: an island's full depth (ragged, so its
@@ -1363,11 +1365,6 @@ export function outskirtHeight(map: GameMap, x: number, z: number): number {
   return edge * (1 - t) + far * t;
 }
 
-/**
- * A giant natural bridge's top (Les Ponts): bare cracked bedrock, paler and warmer than the ground around, so the bridge
- * reads as one block of stone; over the rims it springs from, laid on the ground and fading into it (vertex `fuse`).
- */
-let bridgeRock: [Texture, Texture] | undefined;
 /** Thor's blows lift a bridge's flank as they do its top (bridgeDeck), by its `fuse`: all of it at the top row, none a level down. */
 function shaken(m: Material): void {
   const prev = m.onBeforeCompile;
@@ -1382,13 +1379,12 @@ function shaken(m: Material): void {
   };
 }
 
-function bridgeDeck(deck: Builder): Mesh {
-  const [rock, bumps] = (bridgeRock ??= groundImages('asteroides', 0.55)); // cracked bare bedrock, seen from above
-  for (const t of [rock, bumps]) {
-    t.center.set(0.5, 0.5);
-    t.rotation = 0.35; // its slabs not lined up with the tiles
-  }
-  const mat = new MeshStandardMaterial({ vertexColors: true, map: rock, normalMap: bumps, normalScale: new Vector2(1.6, 1.6), color: BRIDGE_TINT, roughness: 0.9, transparent: true });
+/**
+ * A giant natural bridge's top (Les Ponts): the rock of its arch, same picture and colour (the user's pick, piste C), so
+ * the bridge reads as one block of stone; over the rims it springs from, laid on the ground and fading into it (`fuse`).
+ */
+function bridgeDeck(deck: Builder, rock: Texture, bumps: Texture): Mesh {
+  const mat = new MeshStandardMaterial({ vertexColors: true, map: rock, normalMap: bumps, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), color: BRIDGE_TINT, roughness: 0.9, transparent: true });
   // Laid over the ground on the rims: drawn in front of it, never fighting it.
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -1;
@@ -1409,7 +1405,7 @@ function bridgeDeck(deck: Builder): Mesh {
   m.receiveShadow = true;
   return m;
 }
-const BRIDGE_TINT = new Color(2.3, 1.95, 1.7); // over the asteroids' bare rock, dark: pale and warm
+const BRIDGE_TINT = WING_ROCK.clone().multiplyScalar(1.25); // the arch's rock, over the ground's lit vertex colours
 const BRIDGE_FLANK = new Color(0xf4e6dc);
 /** How far (tiles) a natural bridge's bare rock spreads over the rims it springs from. */
 const BRIDGE_ROOTS = 3.5;

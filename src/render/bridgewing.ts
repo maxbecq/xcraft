@@ -152,8 +152,8 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     // its top, t across (to its left). Three pieces blended smoothly (a rounded slab under the top, a ring round an
     // oval window, two short feet flaring out by its bottom), the window cut out, the rock stopped a little under it, eroded by bumps and strata. Meshed by marching cubes, then laid along the line.
     const c = span / 2;
-    // Strata index at a height: layers about 0.9 high, of uneven thickness (a 1D noise in y only).
-    const strata = (y: number) => -y / 0.9 + 0.45 * Math.sin(1.3 * y) + 0.25 * Math.sin(3.1 * y + 1);
+    // Strata index at a height: layers about 0.9 high, a little uneven (a 1D noise in y only).
+    const strata = (y: number) => -y / 0.9 + 0.2 * Math.sin(1.3 * y) + 0.1 * Math.sin(3.1 * y + 1);
     const R = Math.max(1.2, span * 0.3); // the window: 0.6 of the span across, compact
     const RY = Math.max(1.1, R * 0.8);
     const wy = -(WINDOW_TOP + RY); // its middle
@@ -185,7 +185,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
       const k = strata(y);
       const tender = 0.5 + 0.5 * Math.sin(Math.floor(k) * 12.9898);
-      d += n + tender * 0.22 * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
+      d += n + (0.12 + tender * 0.22) * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
       return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
     // The grid: the bridge's box, its feet and some, about 0.52 a cell along it (finer across: the grid is a cube).
@@ -225,7 +225,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));
       const k = strata(y);
       const band = 0.9 + 0.2 * Math.sin(Math.floor(k) * 12.9898) * 0.5;
-      const shade = (0.45 + 0.55 * ao) * band * (0.72 + 0.28 * Math.sin(Math.PI * (k - Math.floor(k))));
+      const shade = (0.45 + 0.55 * ao) * band * (0.62 + 0.38 * Math.sin(Math.PI * (k - Math.floor(k))));
       const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.06, 1 - Math.max(0, -y - 4) / 6));
       col.push(cc.r, cc.g, cc.b);
       uv.push((s0 + t) / 3, y / 3);
