@@ -4,7 +4,7 @@ import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import type { Effects } from './effects';
-import type { EntityRenderer } from './units';
+import { type EntityRenderer, V427 } from './units';
 import { FLY_HEIGHT } from '../data';
 import { currentBiome } from '../terrain';
 import { researching } from './unitfx';
@@ -59,6 +59,12 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
         const tz = z + ((t.y / FP - z) / d) * 0.32;
         effects.sparks(new Vector3(tx, heightAt(map, tx, tz) + 0.05, tz), dt);
       }
+    }
+    // The Robot moissonneur at work: sparks off its arms (427, the option the user picks: V427).
+    const reap = V427.match(/s[1-9]/)?.[0];
+    if (reap && e.type === 'moissonneur' && o?.kind === 'gather' && o.phase === 'mine' && sees(e)) {
+      const r = units.reaperTips(e.id);
+      if (r) effects.reap(reap, r.tips, r.fwd, heightAt(map, e.x / FP, e.y / FP), dt);
     }
     if (e.type === 'plateforme' && e.buildLeft === 0 && e.trainLeft > 0 && DEFS[e.queue[0]]?.kind === 'unit' && sees(e)) {
       // Welding on the deck while it assembles a unit: blue sparks from the tip of the arm's torch as it sweeps over

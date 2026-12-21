@@ -1215,6 +1215,14 @@ export class EntityRenderer {
     return this.views.get(id)?.model.getObjectByName('zarm_0_weld')?.getWorldPosition(new Vector3());
   }
 
+  /** The Robot moissonneur's arm tips (world) and the way it faces, for its sparks (427). */
+  reaperTips(id: number): { tips: Vector3[]; fwd: Vector3 } | undefined {
+    const m = this.views.get(id)?.model;
+    const arms = ['bras_g', 'bras_d'].map((n) => m?.getObjectByName(n)).filter(Boolean) as Object3D[];
+    if (!m || !arms.length) return undefined;
+    return { tips: arms.map((a) => a.localToWorld(new Vector3(0, -0.29, 0.15))), fwd: m.getWorldDirection(new Vector3()).setY(0).normalize() };
+  }
+
   /**
    * How far a body is drawn off its place (world tiles): a weighty one trailing it (drift), Thor standing back to strike
    * (standOff). Its ring, bars and box selection go with the body: the body is right (the user, 04/12).
@@ -5614,7 +5622,10 @@ export class EntityRenderer {
     // Hovering robots float; walkers bounce with their stride.
     const flying = soars(e);
     let hover = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
-    if (e.type === 'moissonneur') reaperArms(v, e);
+    if (e.type === 'moissonneur') {
+      reaperArms(v, e);
+      if (v.cargo?.visible) v.cargo.rotation.y += dt * 1.2; // its crystal turns slowly (427)
+    }
     if (e.type === 'orbemob') orbCharge(v, e, dt);
     if (e.type === 'drone') droneArm(v, e, dt);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
@@ -6715,6 +6726,7 @@ export class EntityRenderer {
     root.add(pivot);
     // Selection: a bright ring with a soft halo outside it.
     const r = ringRadius(e);
+    if (e.type === 'moissonneur') reaperCrystal(pivot);
     if ((e.def as { worker?: boolean }).worker && !pivot.getObjectByName('cargo')) {
       const cargo = new Mesh(new SphereGeometry(0.11, 6, 4), ore);
       cargo.name = 'cargo';
@@ -8352,6 +8364,51 @@ function swingPart(m: Object3D, key: string, th: number, weight: (x: number, y: 
 /** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
  * moment de l'arc »): its two thin arms, hanging clear of its body on either side (measured on moissonneur-meshy.glb),
  * swung forward about their shoulders to point level at the foe as the hit lands, then let down. */
+/**
+ * Point 427 (vigie 22/12): « Animation d'étincelles à ajouter au robot moissonneur. Il doit avoir un cristal jaune entre
+ * ses bras lorsqu'il est plein. » Options to show the user, picked by localStorage `xc427` (e.g. 'c2s3'; c0/s0: as before).
+ * shortcut: the knob goes once the user picks one, the chosen option made the only one.
+ */
+export const V427 = (() => {
+  try {
+    return globalThis.localStorage?.getItem('xc427') ?? 'c1s1';
+  } catch {
+    return 'c1s1';
+  }
+})();
+
+/** The Robot moissonneur's full load: a yellow crystal between its arms (V427 c1 a shard, c2 a cluster, c3 a gem). */
+function reaperCrystal(pivot: Object3D): Object3D | undefined {
+  const style = V427.match(/c(\d)/)?.[1] ?? '1';
+  const frame = pivot.getObjectByName('bras_d')?.parent;
+  if (style === '0' || !frame) return undefined;
+  const glow = { 1: 0.45, 2: 0.7, 3: 1.25 }[style] ?? 0.45;
+  const m = new MeshStandardMaterial({ color: 0xffcf2a, emissive: 0xffa000, emissiveIntensity: glow, roughness: 0.18, metalness: 0, flatShading: true });
+  const g = new Group();
+  g.name = 'cargo';
+  const shard = (r: number, tall: number, x: number, y: number, tilt: number) => {
+    const o = new Mesh(new OctahedronGeometry(r), m);
+    o.scale.set(1, tall, 1);
+    o.position.set(x, y, 0);
+    o.rotation.z = tilt;
+    g.add(o);
+  };
+  if (style === '2') {
+    shard(0.045, 2.4, 0, 0.01, 0);
+    shard(0.03, 2, 0.042, -0.02, -0.5);
+    shard(0.028, 1.9, -0.04, -0.025, 0.45);
+  } else if (style === '3') {
+    const gem = new Mesh(new IcosahedronGeometry(0.075, 0), m);
+    gem.scale.set(1, 1.3, 1);
+    g.add(gem);
+  } else shard(0.05, 2.2, 0, 0, 0);
+  // Between the two arms, a little above their hanging tips (measured on moissonneur-meshy.glb).
+  g.position.set(0, 0.25, 0.27);
+  g.visible = false;
+  frame.add(g);
+  return g;
+}
+
 function reaperArms(v: View, e: Entity): void {
   const k = blowPhase(e, 450);
   // brought up level at the foe as the spark flies, not raised overhead (the user 07/12: « il doit juste les placer à
