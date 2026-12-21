@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { dist, FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
+import { DEFS, type UnitDef } from '../data';
 import { AI } from './ai';
+import { reaches } from './strategy';
 
 /** The AI with Adrien's rules of 20/12: what each side's new powers are used for. */
 const thinkTick = (min: number) => ticks(min * 60) - (ticks(min * 60) % 10);
@@ -121,5 +123,16 @@ describe('AI, Adrien 20/12: Isdaris', () => {
     w.tick += 10;
     look(w);
     expect(trains(new AI(w, 0).think())).toBe(true);
+  });
+});
+
+describe('AI, Adrien 20/12: the Golem', () => {
+  it('is no anti-air for the AI: its blocks strike buildings only, its fists are melee', () => {
+    const a = (DEFS.golem as UnitDef).attack!;
+    expect(reaches(a, true)).toBe(false);
+    expect(reaches(a, false)).toBe(true);
+    // Others as before: the Archer shoots flyers, the Créature does not.
+    expect(reaches((DEFS.archer as UnitDef).attack!, true)).toBe(true);
+    expect(reaches((DEFS.creature as UnitDef).attack!, true)).toBe(false);
   });
 });

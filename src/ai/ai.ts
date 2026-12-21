@@ -1,8 +1,8 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, MODULES, arms, isMelee, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, MODULES, arms, isMelee, RAPPEL, raises, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
-import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
+import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, reaches, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies } from '../sim/world';
 import { edible } from '../sim/abilities';
 

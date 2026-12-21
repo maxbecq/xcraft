@@ -6,7 +6,14 @@
  * never leave a god alone. AI behaviour only: no rule or statistic of the game changes here.
  */
 import BALANCE from '../balance.json';
-import { arms, CLASSES, DEFS, type Faction, FACTIONS, reaches, type UnitDef } from '../data';
+import { arms, type Attack, CLASSES, DEFS, type Faction, FACTIONS, reaches as reachesDef, type UnitDef } from '../data';
+
+/**
+ * What an attack can hit, flyers or not, as the sim's `reaches`; but one that strikes only buildings (the Golem's
+ * blocks: range 11, only S) counts for no flyer: the AI took the Golem for anti-air (Fable review, the user 21/12).
+ */
+export const reaches = (a: Attack, flying: boolean): boolean =>
+  flying ? (!(a.only && a.only.every((c: string) => c === 'S')) && reachesDef({ ...a, second: undefined }, true)) || (!!a.second && reaches(a.second, true)) : reachesDef(a, false);
 
 export interface Strategy {
   /** Key and name shown in reports. */
