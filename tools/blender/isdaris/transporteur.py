@@ -90,12 +90,13 @@ for s in (-1, 1):
     fx.append(cyl_y("fx_reacteur", x, ZN, 0.128, 0.77, 0.93, RE))
 # ventre bleu : une demi-coque sous le pont qui suit le contour de la coque, fond aplati
 def vw(y): return hw(y) * (0.82 if y < 0.2 else 0.82 + 0.28 * min(1.0, (y - 0.2) / 0.3))
-YV = -0.9   # le ventre bleu s'arrête en retrait du nez (21/12)
+YV = -1.04   # le ventre bleu avance sous le nez, comme sur la 2D (v11, 22/12 : « allonger la partie bleue vers l'avant »)
 def vd(y): return 0.19 * min(1.0, ((y - YV) / 0.35) ** 0.5 if y < YV + 0.35 else 1.0) * (math.sqrt(max(0.0, 1 - (max(0.0, y - 0.55) / 0.22) ** 2)) if y > 0.55 else 1.0)
 def vsec(y, k=12):
     w, d = vw(y), max(0.005, vd(y))
-    return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, ZC + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
-corps.append(anneaux("ventre", [vsec(y) for y in lin(YV, 0.77, 20)], BL))
+    # sous le pont, qui plonge avec le nez (zc) : le bleu ne perce pas la coque devant
+    return [(w * math.copysign(abs(math.cos(math.pi * q / k)) ** 0.5, math.cos(math.pi * q / k)), y, zc(y) + 0.002 - d * abs(math.sin(math.pi * q / k)) ** 0.35) for q in range(k + 1)][::-1]
+corps.append(anneaux("ventre", [vsec(y) for y in lin(YV, 0.77, 18)], BL))
 # ailerons : lames de marbre effilées, pointe vers l'avant, collées au flanc (en haut sur la bande, en bas à l'arrière)
 def lame(nom, y0, y1, L, tilt, ax, az, sweep, s, t0=0.06):
     """Aile profilée (21/12 : « plus aérodynamiques ») : bord d'attaque arrondi, profil épais devant et fin au bord de fuite,
@@ -122,11 +123,20 @@ for s in (-1, 1):
         o, li, cn = lame("aileron", *args, s); corps.append(o); lames.append((li, cn, s))
 # canon sous le nez, à gauche, niché sous la lèvre du capot dans un renfoncement du ventre : culasse de marbre, collier bleu, bagues cyan
 CX, CZ = -0.1, ZC - 0.07
-CY0 = YV + 0.1   # culasse logée dans l'avant du ventre (v7 : le ventre recule)
+CY0 = -0.8   # culasse logée dans l'avant du ventre ; fixe (v11 : le ventre avance, le canon reste, la longueur aussi)
 corps += [box("canon_niche", CX, CY0, CZ - 0.05, 0.12, 0.03, 0.1, CREUX, 0.008),
           cyl_y("canon_culasse", CX, CZ, 0.042, CY0 - 0.1, CY0, M, 14), cyl_y("canon", CX, CZ, 0.026, CY0 - 0.3, CY0 - 0.1, M, 10),
           cyl_y("canon_collier", CX, CZ, 0.042, CY0 - 0.24, CY0 - 0.2, BL, 12)]
 fx += [cyl_y("fx_canon", CX, CZ, 0.022, CY0 - 0.315, CY0 - 0.3, CY, 10), cyl_y("fx_canon_bague", CX, CZ, 0.046, CY0 - 0.08, CY0 - 0.065, CY, 14)]
+# la gueule de requin (v11, 22/12 : « une découpe dans la carlingue, pour donner un aspect plus requin ») : une fente sombre
+# sur le capot, du dessous du nez vers l'arrière, qui remonte sur le flanc puis redescend vers le socle bleu
+YG = lin(Y0 + 0.015, -0.5, 10)
+def ag(y): return 0.04 + 0.2 * math.sin(math.pi * (y - YG[0]) / (YG[-1] - YG[0])) ** 0.8
+for side in (0, 1):
+    tt = (lambda t: t) if side == 0 else (lambda t: math.pi - t)
+    vs = [P(y, tt(a), KC + 0.005) for y in YG for a in (ag(y), ag(y) + 0.13 * (1 - abs(2 * (y - YG[0]) / (YG[-1] - YG[0]) - 1)) ** 0.7 + 0.025)]
+    fs = [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(YG) - 1)]
+    corps.append(mesh("gueule", vs, [f if side else f[::-1] for f in fs], CREUX, 0))
 b = group("base", corps); box_uv(b, 0.55)
 # traits cyan : le dos de la plaque avant, les joints des plaques, son bord bas, les fentes du ventre, le liseré des ailerons
 def ligne(nom, pts, w=0.014, h=0.006):
@@ -145,7 +155,7 @@ for y, kw, kh in ((YA - 0.06, 1.05, 1.07), (YB - 0.04, 1.0, 1.0)):
 # fentes du ventre : bandes posées sur le flanc bleu, qui en suivent la courbe (22/12 : « doivent suivre la forme de la carlingue »)
 def flanc(y, a, k=1.012):
     w, d = vw(y), max(0.005, vd(y))
-    return (k * w * math.cos(a) ** 0.5, y, ZC + 0.002 - k * d * math.sin(a) ** 0.35)
+    return (k * w * math.cos(a) ** 0.5, y, zc(y) + 0.002 - k * d * math.sin(a) ** 0.35)
 for s in (-1, 1):
     for y0 in (-0.6, -0.15, 0.3):
         ys = lin(y0, y0 + 0.24, 6)
