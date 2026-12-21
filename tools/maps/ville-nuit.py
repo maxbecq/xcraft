@@ -72,12 +72,14 @@ street([(47, 16.5), (117, 16.5)], 6)
 
 # Two gas wells a base (the balancer, 2026-11-28), the second at the other end of the fields.
 # Minerals in the shape of the other maps' main bases (relative to the headquarters' top-left tile).
-ARC = [(-5, 1), (-5, 0), (-5, -1), (-5, -2), (-5, -3), (-4, -4), (-3, -5), (-2, -5), (-1, -5), (0, -5)]  # 10 fields a base (the balancer, 2026-11-26)
+ARC = [(-6, 1), (-6, 0), (-5, -1), (-5, -2), (-4, -3), (-3, -4), (-2, -5), (-1, -5), (0, -6), (1, -6)]  # 10 fields a base (the balancer, 2026-11-26), on an arc round the HQ
+NATURAL = [(-6, 6), (-6, 5), (-6, 4), (-6, 3), (-6, 1), (-6, 0), (-6, -2), (-5, -3), (-4, -4), (-3, -5)]  # arcs, as on Astéroïdes (same distance to the HQ as the old rows)
+THIRD = [(-2, -6), (-1, -6), (0, -6), (1, -6), (3, -6), (4, -6), (6, -6), (7, -5), (8, -4), (9, -3)]
 bases = [
     {"name": "départ", "start": True, "hq": [12, 12], "minerals": [[12 + dx, 12 + dy] for dx, dy in ARC], "wells": [[17, 6], [5, 15]]},
-    {"name": "naturelle", "hq": [12, 56], "minerals": [[6, 53 + k] for k in range(10)], "wells": [[19, 64], [7, 64]]},
-    {"name": "troisième", "hq": [58, 14], "minerals": [[56 + k, 8] for k in range(10)], "wells": [[66, 20], [52, 10]]},
-    {"name": "avancée", "hq": [102, 14], "minerals": [[100 + k, 8] for k in range(10)], "wells": [[95, 21], [96, 9]]},
+    {"name": "naturelle", "hq": [12, 56], "minerals": [[12 + dx, 56 + dy] for dx, dy in NATURAL], "wells": [[19, 64], [7, 64]]},
+    {"name": "troisième", "hq": [58, 14], "minerals": [[58 + dx, 14 + dy] for dx, dy in THIRD], "wells": [[66, 20], [52, 10]]},
+    {"name": "avancée", "hq": [102, 14], "minerals": [[102 + dx, 14 + dy] for dx, dy in THIRD], "wells": [[95, 21], [96, 9]]},
 ]
 
 out = {

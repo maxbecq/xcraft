@@ -5,8 +5,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const src = JSON.parse(readFileSync('src/maps/trois-contre-trois.json', 'utf8'));
 /** The new start's first units: south of its headquarters (the default spot is closed ground there). */
 const WORKERS = [55, 42];
-/** A natural like the test map's own: its headquarters at (x, y), ten minerals in a row above, a well each side. */
-const natural = (name, x, y = 40) => ({ name, hq: [x, y], minerals: Array.from({ length: 10 }, (_, i) => [x - 3 + i, y - 5]), wells: [[x + 7, y + 1], [x - 6, y + 1]] });
+/** The test map's naturals' fields, from their headquarters' tile: an arc above it, as on Astéroïdes. */
+const ARC = [[-4, -2], [-4, -3], [-2, -4], [-1, -5], [1, -6], [3, -6], [5, -5], [6, -4], [8, -3], [8, -2]];
+/** A natural like the test map's own: its headquarters at (x, y), ten minerals on an arc above, a well each side. */
+const natural = (name, x, y = 40) => ({ name, hq: [x, y], minerals: ARC.map(([dx, dy]) => [x + dx, y + dy]), wells: [[x + 7, y + 1], [x - 6, y + 1]] });
 const map = {
   ...src,
   id: 'quatre-contre-quatre',
