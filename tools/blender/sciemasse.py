@@ -63,12 +63,13 @@ def axle(name, y, r, thick, m, seg=24):
 
 # painted, not metallic, as the scie and the scutum (Meshy, metalness 0), and in linear values: 0.34 is already a light
 # grey on screen, and the game brightens human props by 1.4 (models.ts), so the whole saw read white at the game's size
-steel = mat("steel", (0.09, 0.1, 0.11), 0.0, 0.55)
-dark = mat("gunmetal", (0.025, 0.027, 0.032), 0.0, 0.6)
+steel = mat("steel", (0.03, 0.033, 0.038), 0.0, 0.65)  # board B2's dark steel disc: lighter read white-cyan in the teeth's glow
+dark = mat("gunmetal", (0.05, 0.055, 0.062), 0.0, 0.6)
 brass = mat("brass", (0.07, 0.045, 0.015), 0.0, 0.55)
 grip = mat("grip", (0.02, 0.012, 0.008), 0.0, 0.8)
 # a dark teal lit from within: a bright cyan base, lit by the sun and brightened, read white before it even glowed
-cyan = mat("glow", (0.004, 0.04, 0.06), 0.0, 0.5, glow=2.5, light=(0.03, 0.55, 0.8))
+# the cyan on the teeth, the hub and the cell alone, and held low: brighter, its bloom spilled over the whole disc and haft
+cyan = mat("glow", (0.004, 0.04, 0.06), 0.0, 0.5, glow=1.1, light=(0.03, 0.55, 0.8))
 
 y_disc = -HAFT
 # the haft: a leather grip, a brass collar, a gunmetal shaft with a cyan cell, the motor housing at its end
@@ -76,8 +77,8 @@ cyl("grip", 0.07, -0.08, 0.018, grip)
 cyl("pommel", 0.07, 0.095, 0.026, brass, r2=0.018)
 cyl("collar", -0.08, -0.11, 0.026, brass)
 cyl("shaft", -0.11, y_disc + 0.06, 0.019, dark)
-cyl("cell", -0.17, -0.27, 0.022, cyan)
-for y in (-0.165, -0.275):
+cyl("cell", -0.19, -0.24, 0.021, cyan)
+for y in (-0.185, -0.245):
     cyl("cellring", y + 0.008, y - 0.008, 0.026, brass)
 axle("housing", y_disc, 0.05, 0.075, dark)
 # the disc: a thin steel plate, cyan teeth round it, a brass hub on both faces
