@@ -128,6 +128,9 @@ body[class] .cmd:not(.has-icon) small { white-space: nowrap; font-size: 10px; le
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6); font: 600 20px/1 var(--title); letter-spacing: 0.04em;
 }
 .res { display: flex; align-items: center; gap: 6px; }
+/* Isdaris: Projection spatiale d'Obélisque, under the supply (Adrien 20/12). */
+.projection { position: fixed; top: 40px; right: 16px; padding: 4px 10px; cursor: pointer; background: var(--plate); border: 2px solid var(--edge); border-top: 0; border-radius: 0 0 6px 6px; color: #ffe3a6; font: 600 13px/1 var(--title); }
+.projection:hover { filter: brightness(1.25); }
 .res i { display: inline-block; width: 14px; height: 14px; }
 .res.min i { background: linear-gradient(135deg, #b9ecff, #2f8fd0); clip-path: polygon(50% 0, 100% 40%, 75% 100%, 25% 100%, 0 40%); }
 .res.nrg i { background: linear-gradient(#e6c8ff, #7a30ff); clip-path: polygon(55% 0, 15% 55%, 45% 55%, 35% 100%, 85% 40%, 55% 40%); }

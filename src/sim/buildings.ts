@@ -318,6 +318,7 @@ export function repairOnCreep(this: World): void {
 /** Room in a bunker or carrier: Fortin, Scarabée, Drake géant; the Barge, the Dirigeable and the Drake géant by the supply they carry. */
 export function room(this: World, b: Entity): number {
   if (b.type === 'drakegeant') return BALANCE.rules.upgrades.drakegeant.room;
+  if (b.type === 'portetemporelle') return ABILITIES.couloir.supply!;
   // Z Barge: supply carried, by tier (Z.doc).
   const transport = (b.def as UnitDef).transport;
   if (transport) return transport[b.tier - 1];
@@ -333,6 +334,8 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // Z Barge: any ground unit of its side, machines too.
   // The Drake géant (équilibreur 05/12): 6 of supply, or one god alone, which takes it all.
   if (b.type === 'drakegeant') return !flies(e) && (!(e.def as UnitDef).levels || this.load(b) === 0);
+  // Porte temporelle (Adrien 20/12): as a ground transport, but no Orbe plasma.
+  if (b.type === 'portetemporelle') return !flies(e) && e.type !== 'orbemob';
   if ((b.def as UnitDef).transport) return !flies(e);
   // Z Refuge (notice): the Intelligence shelters its drones, and only them; the Assimilateur takes 3 to run fully, the
   // Dieux' Puits 4 Esprits.
@@ -631,6 +634,8 @@ export function shelter(this: World, e: Entity): void {
   const b = this.entities.get(e.inside);
   // Shot down in the air, its passengers die with it (équilibreur 01/12); out of a ground one, they step out.
   if (b && b.hp <= 0 && b.def.kind === 'unit' && flies(b)) return void (e.hp = 0);
+  // Out of a Porte temporelle fallen, into another of the side's, or lost (World.gateKeep, Adrien 20/12).
+  if (b && b.hp <= 0 && b.type === 'portetemporelle') return;
   if (!b || b.hp <= 0) return this.leave(e);
   // Carried along; nobody shoots out of a flying transport.
   e.x = e.px = b.x;
@@ -825,10 +830,12 @@ export function besideTile(this: World, b: Entity, toward: { x: number; y: numbe
 
 /** What a carrier holds: units, or for a Z Barge, their supply. */
 export function load(this: World, b: Entity, extra?: Entity): number {
-  const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant';
+  // Portes temporelles (Adrien 20/12): every gate of the side holds what any of them holds.
+  const gates = b.type === 'portetemporelle' ? new Set(this.listed().gates.filter((g) => g.owner === b.owner).map((g) => g.id)) : undefined;
+  const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant' || !!gates;
   // A god in a Drake géant fills it (équilibreur 05/12).
   const weigh = (u: Entity) => (b.type === 'drakegeant' ? ((u.def as UnitDef).levels ? this.room(b) : Math.max(1, (u.def as UnitDef).supply)) : barge ? (u.def as UnitDef).supply : 1);
   let n = extra ? weigh(extra) : 0;
-  for (const u of this.entities.values()) if (u.inside === b.id) n += weigh(u);
+  for (const u of this.entities.values()) if (gates ? gates.has(u.inside) : u.inside === b.id) n += weigh(u);
   return n;
 }

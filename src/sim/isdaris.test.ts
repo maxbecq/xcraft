@@ -48,18 +48,31 @@ describe('Isdaris', () => {
     expect(of(w, 0, 'reservepsy')).toHaveLength(1);
   });
 
-  it('a robot beams down an Obélisque within its sight, out of the zone for a third more (fiche 2010, équilibreur 24/11)', () => {
+  it('Projection spatiale d’Obélisque: 1000 minerals, anywhere seen; no robot nor Obélisque raises one (Adrien 20/12)', () => {
     const w = createMatch(['isdaris', 'humains']);
     const p = w.players[0];
     p.minerals = 5000;
     const robot = of(w, 0, 'moissonneur')[0];
+    const [ob] = of(w, 0, 'obelisque');
+    // A spot out of the zone, seen by an Archer sent there.
     let spot: [number, number] | undefined;
-    for (let r = 14; r < 40 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) for (const dy of [-r, r]) if (!spot && w.canPlace('obelisque', 12 + dx, 12 + dy, 0) && !w.powered(0, (14 + dx) * FP, (14 + dy) * FP)) spot = [12 + dx, 12 + dy];
-    w.step([{ player: 0, kind: 'build', ids: [robot.id], type: 'obelisque', tx: spot![0], ty: spot![1] }]);
-    for (let i = 0; i < ticks(60) && of(w, 0, 'obelisque').length < 2; i++) w.step([]);
+    const seen = (tx: number, ty: number) => w.vision[0].visible(tx + 2, ty + 2);
+    for (let r = 18; r < 40 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) for (const dy of [-r, r]) if (!spot && w.canPlace('obelisque', 12 + dx, 12 + dy, 0) && !w.powered(0, (14 + dx) * FP, (14 + dy) * FP)) spot = [12 + dx, 12 + dy];
+    w.spawn('archer', 0, ...at(spot![0] + 2, spot![1] + 5));
+    w.step([]);
+    expect(seen(...spot!)).toBe(true);
+    // Out of sight: refused.
+    let hidden: [number, number] | undefined;
+    for (let r = 20; r < 60 && !hidden; r++) for (let dx = -r; dx <= r && !hidden; dx++) for (const dy of [-r, r]) if (!hidden && w.canPlace('obelisque', 12 + dx, 12 + dy, 0) && !seen(12 + dx, 12 + dy)) hidden = [12 + dx, 12 + dy];
+    w.step([{ player: 0, kind: 'build', ids: [], type: 'obelisque', tx: hidden![0], ty: hidden![1] }]);
+    expect(of(w, 0, 'obelisque')).toHaveLength(1);
+    // Neither a robot nor the Obélisque raises one: the order, from them, is a projection all the same.
+    expect((DEFS.moissonneur as { builds?: string[] }).builds).toEqual([]);
+    expect((DEFS.obelisque as BuildingDef).builds).not.toContain('obelisque');
+    w.step([{ player: 0, kind: 'build', ids: [robot.id, ob.id], type: 'obelisque', tx: spot![0], ty: spot![1] }]);
+    expect(robot.order?.kind).not.toBe('build');
     expect(of(w, 0, 'obelisque')).toHaveLength(2);
-    expect(p.minerals).toBe(5000 - w.beaconCost(DEFS.obelisque as BuildingDef).minerals);
-    expect(w.beaconCost(DEFS.obelisque as BuildingDef).minerals).toBe(1330);
+    expect(p.minerals).toBe(5000 - 1000);
   });
 
   it('power only through emitters linked to the obelisk', () => {
@@ -116,6 +129,7 @@ describe('Isdaris', () => {
   it('Rappel brings the army units near the target back beside the Obélisque after a channel', () => {
     const w = createMatch(['isdaris', 'humains']);
     const [ob] = of(w, 0, 'obelisque');
+    w.spawn('orbecommandement', 0, ...at(70, 70)); // the Rappel's prerequisite (Adrien 20/12)
     const p = w.players[0];
     p.energy = 250;
     const army = [w.spawn('archer', 0, ...at(40, 60)), w.spawn('druide', 0, ...at(41, 61)), w.spawn('archer', 0, ...at(44, 60))];
@@ -154,6 +168,7 @@ describe('Isdaris', () => {
   it('Rappel does nothing without units in the zone, and needs no energy (équilibreur 01/12)', () => {
     const w = createMatch(['isdaris', 'humains']);
     const [ob] = of(w, 0, 'obelisque');
+    w.spawn('orbecommandement', 0, ...at(70, 70)); // the Rappel's prerequisite (Adrien 20/12)
     const archer = w.spawn('archer', 0, ...at(40, 60));
     w.players[0].energy = 0;
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], x: 70 * FP, y: 70 * FP }]);
@@ -166,6 +181,7 @@ describe('Isdaris', () => {
 
   it('the AI recalls a wave that is losing far from home', () => {
     const w = createMatch(['isdaris', 'humains']);
+    w.spawn('orbecommandement', 0, ...at(70, 70)); // the Rappel's prerequisite (Adrien 20/12)
     const ai = new AI(w, 0);
     w.players[0].energy = 300;
     while (w.tick < 8) w.step([]);
@@ -189,10 +205,12 @@ describe('Isdaris', () => {
       const w = createMatch([...factions]);
       // A strict mirror, with buildings placed in mirror too, can stay even to the time limit: one side gathers a little less.
       // Isdaris vs Humans on the wider plateaus with the AI's early wave (ee9aaf0) also mined the map out even: same cure.
-      if (factions[0] === factions[1] || factions[0] === 'isdaris') w.players[1].handicap = 95;
+      // The mirror after Adrien's rules of 20/12 (robots build nothing, the Obélisque projected): one side's robots all
+      // killed at minute 24 by a raid, the raiders buried at its base, neither army moved again; a little more of a gap.
+      if (factions[0] === factions[1] || factions[0] === 'isdaris') w.players[1].handicap = factions[0] === factions[1] ? 85 : 95;
       const ais = [new AI(w, 0), new AI(w, 1)];
       while (w.winner === null && w.tick < ticks(35 * 60)) w.step(ais.flatMap((a) => a.think()));
-      expect(w.winner).not.toBeNull();
+      expect(w.winner, String(factions)).not.toBeNull();
     }
   }, 90_000);
 

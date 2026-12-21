@@ -26,6 +26,13 @@ export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
     h.placing = null;
     return;
   }
+  // Projection spatiale d'Obélisque (Adrien 20/12): raised by no one, wherever the player sees.
+  if (h.placing === 'obelisque' && h.world.players[h.player].faction === 'isdaris') {
+    if (!spot) return;
+    h.issue({ player: h.player, kind: 'build', ids: [], type: 'obelisque', tx: spot[0], ty: spot[1] });
+    if (!shift) h.placing = null;
+    return;
+  }
   const worker = h.workers().find((w) => raises(w.def as UnitDef, h.placing!));
   // An extractor clicked away from any well: said, not silently dropped (the well may hide behind the main building).
   if (ground && !spot && worker) {

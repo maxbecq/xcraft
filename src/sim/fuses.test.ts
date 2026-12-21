@@ -256,16 +256,16 @@ describe('simultaneous blasts', () => {
     }
   });
 
-  it('keeps the protection of a Drone hit by both blasts for the entire batch', () => {
+  it("keeps the protection of a Transporteur's dome hit by both blasts for the entire batch", () => {
     for (const turn of [false, true]) {
       for (const reverse of [false, true]) {
         const w = createMatch(['humains', 'isdaris']);
         const x = (offset: number) => turn ? (w.map.width - 30.5 - offset) * FP : (30.5 + offset) * FP;
         const y = (turn ? w.map.height - 40.5 : 40.5) * FP;
         for (const dx of reverse ? [4, -4] : [-4, 4]) w.spawn('cuve', 0, x(dx), y).fuse = 1;
-        const guard = w.spawn('droneprotecteur', 1, x(1.5), y);
+        const guard = Object.assign(w.spawn('transporteur', 1, x(1.5), y), { hp: 1, shield: 0, dome: 1000 });
         const disc = w.spawn('discobole', 1, x(5), y);
-        disc.shield = 155;
+        disc.shield = 204;
         disc.held = 10;
         w.step([]);
         expect(w.entities.has(guard.id)).toBe(false);
@@ -343,7 +343,7 @@ describe('simultaneous blasts', () => {
 
       w.step([]);
       expect(w.casts.filter((c) => c.kind === 'minechimique')).toHaveLength(2);
-      expect([disc.hp, disc.shield]).toEqual([150, 0]);
+      expect([disc.hp, disc.shield]).toEqual([disc.maxHp - 50, 0]);
       expect([disc.reflect, disc.reflectLeft]).toEqual([0, 0]);
     }
   });

@@ -74,7 +74,7 @@ export function issueAimedAbility(h: Hud, name: string | undefined, x: number, z
 }
 
 /** Aims that are not a spell at a spot: never cast at once under the cursor (a rally point, a patrol, a landing). */
-const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage', 'couloir']); // Couloir: an Espion clicked, not a point
+const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage']);
 /** Where the last rapid cast went (tiles): a held key casts again only once the cursor has moved off it. */
 let lastCast: { x: number; z: number } | null = null;
 /** Tiles the cursor must move, the key held, before the next caster casts. */

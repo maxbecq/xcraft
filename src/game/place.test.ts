@@ -9,7 +9,8 @@ const { place } = await import('./hud-place');
 describe('placing an extractor', () => {
   it('a Récepteur clicked on bare ground, far from any well: no order, and the player is told why', () => {
     const w = createMatch(['isdaris', 'z']);
-    const robot = w.spawn('moissonneur', 0, 60 * FP, 60 * FP);
+    // Robots build nothing since Adrien 20/12: the Obélisque materialises.
+    const robot = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
     const said: string[] = [];
     const issued: unknown[] = [];
     const hud = { world: w, player: 0, placing: 'recepteur', input: { selected: new Set() }, workers: () => [robot], issue: (c: unknown) => issued.push(c), notify: (e: { text: string }[]) => said.push(...e.map((x) => x.text)) };

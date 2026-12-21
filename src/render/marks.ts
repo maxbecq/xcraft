@@ -53,8 +53,8 @@ function auras(world: World, seen: (x: number, y: number) => boolean, alpha: num
   for (const e of world.entities.values()) {
     if (e.hp <= 0 || e.inside || !seen(e.x, e.y)) continue;
     const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
-    if (e.type === 'droneprotecteur') dome(x, z, ABILITIES.protection.radius!);
-    else if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0) fire(x, z, e.radius / FP + ABILITIES.feucirculaire.radius!, e.id);
+    if (e.dome > 0) dome(x, z, ABILITIES.zoneprotection.radius!);
+    else if (e.type === 'discobole' && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0) fire(x, z, e.radius / FP + ABILITIES.feucirculaire.radius!, e.id);
   }
 }
 

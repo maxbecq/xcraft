@@ -94,7 +94,9 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     expect(card(w, [totem]).find((b) => b.type === 'assembleuratk1')?.reason).toBeUndefined();
     const own = card(w, [nano]);
     expect(own.some((b) => b.label === 'Recherches' || b.type === 'assembleuratk1')).toBe(false);
-    expect(own.some((b) => b.label === 'Unités')).toBe(true);
+    // Adrien 20/12: no « Unités » tab either, its units on the card itself.
+    expect(own.some((b) => b.label === 'Unités')).toBe(false);
+    expect(own.some((b) => b.label.includes('Discobole'))).toBe(true);
   });
 
   it('« Lier à un autre portail » once: gone from the Portail once bought', () => {

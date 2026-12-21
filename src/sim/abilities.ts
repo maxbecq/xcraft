@@ -254,6 +254,13 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
       this.corpses.splice(this.corpses.indexOf(c), 1);
       this.spawn(c.type, e.owner, c.x, c.y);
     }
+  } else if (name === 'boosttransport') {
+    // Adrien 20/12: the Transporteur at 3.8 for 15 s, over the units in its way (movement.ts aloft).
+    e.boost = ticks(ab.duration);
+    e.speed = speedPerTick(ab.speed!);
+  } else if (name === 'zoneprotection') {
+    // Adrien 20/12: its dome, round it wherever it goes, for 30 s (World.guarded).
+    e.dome = ticks(ab.duration);
   } else {
     if (def.ability === 'stimulant') {
       if (e.hp <= STIM_HP) return;
@@ -341,30 +348,8 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
   return [Math.min(map.width * FP - FP / 2, Math.max(FP / 2, x)), Math.min(map.height * FP - FP / 2, Math.max(FP / 2, y))];
 }
 
-/**
- * The Couloir temporel's far end: the Espion named (the client's pick, its model clicked), if it is one of the caster's
- * own, alive, outside, and not the caster itself; never another in its place (Codex 29/11: a neighbour, or the nearest
- * of ours to the point, was taken instead, the energy spent all the same).
- */
-export function couloirEnd(this: World, e: Entity, id: number | undefined): Entity | undefined {
-  const o = id === undefined ? undefined : this.entities.get(id);
-  // Not a Double énergétique: no way out through a decoy (équilibreur 11/12, Q2 B).
-  return o && o !== e && o.type === 'espion' && !o.illusion && o.owner === e.owner && o.hp > 0 && !o.inside ? o : undefined;
-}
-
-/**
- * Couloir temporel (équilibreur 05/12): can a walker come out by this Observateur? Over ground it can stand on, or within
- * 3 tiles of some (place then sets it down there); further over a chasm or water, no.
- */
-export function landing(this: World, o: Entity): boolean {
-  const [tx, ty] = [tileOf(o.x), tileOf(o.y)];
-  if (this.grid.stands(tx, ty)) return true;
-  const [nx, ny] = this.grid.nearestOpen(tx, ty);
-  return this.grid.stands(nx, ny) && Math.max(Math.abs(nx - tx), Math.abs(ny - ty)) <= BALANCE.rules.couloirReach;
-}
-
 const RESOLVED_AIMS = new Set([
-  'gel', 'double', 'couloir', 'deflagration', 'dissipation', 'soumission', 'transfusion',
+  'gel', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion',
   'foudre', 'jetdesable', 'teleportgaia', 'teleportgroupe', 'renvoi', 'acidedissolvant',
   'regenerant', 'peauderoc', 'reanimation',
 ]);
@@ -545,14 +530,15 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     }
     if (!any) return false;
   } else if (name === 'couloir') {
-    // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s; the one named only
-    // (couloirEnd), checked again here: dead since the order, nothing is spent and no tunnel is touched (Codex 29/11).
-    const other = this.couloirEnd(e, target);
-    if (!other || targetHushed(other)) return false;
-    // Équilibreur 05/12: several Observateurs may open one to the same one, none closing another; a caster's new
-    // corridor replaces only its own last one.
-    this.tunnels = this.tunnels.filter((t) => t.a !== e.id);
-    this.tunnels.push({ owner: e.owner, a: e.id, b: other.id, left: ticks(ab.duration), crossed: 0, supply: 0 });
+    // Porte temporelle (Adrien 20/12): on ground a unit may walk, rising 20 s (Discord 20/12), for 100 minerals and 75
+    // gas more. Its Observateur holds it (World.gates): its last gate gives way to this one.
+    const size = (DEFS.portetemporelle as BuildingDef).size;
+    const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
+    if (!this.canPlace('portetemporelle', tx, ty, e.owner)) return this.say(e.owner, 'Porte temporelle : terrain impraticable.'), true;
+    if (!this.pay(e.owner, DEFS.portetemporelle as BuildingDef)) return true;
+    const g = this.site('portetemporelle', e.owner, tx, ty);
+    g.gate = e.id;
+    e.gate = g.id;
   } else if (name === 'deflagration') {
     const t = [...this.entities.values()]
       .filter((t) => t.def.kind !== 'resource' && t.hp > 0 && this.hostile(t.owner, e.owner) && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
@@ -733,6 +719,28 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const [c] = this.corpses.splice(i, 1);
     const u = this.spawn('cadavre', e.owner, c.x, c.y);
     u.ttl = ticks(ab.duration);
+  } else if (name === 'posedrone') {
+    // Adrien 20/12: a Drone de protection set down on the spot, for 75 minerals more, gone after 35 s (its lifetime).
+    if (!this.grid.open(tileOf(x), tileOf(y))) return false;
+    const p = this.players[e.owner];
+    if (p.minerals < (ab.minerals ?? 0)) return this.say(e.owner, 'Pas assez de minerais.'), true;
+    p.minerals -= ab.minerals ?? 0;
+    const d = this.spawn('droneprotecteur', e.owner, x, y);
+    d.stand = true;
+    made = d.id;
+  } else if (name === 'tirobus') {
+    // Adrien 20/12: no nearer than its minimum range; the Baliste stands still 3 s, charging, then fires the shell
+    // straight to the zone's middle; its recharge starts at the impact.
+    const d = dist(e.x, e.y, x, y);
+    if (d < toFp(ab.min!)) return this.say(e.owner, `${ab.name} : cible trop proche.`), true;
+    const charge = ticks(ab.duration);
+    const flight = Math.max(1, ticks(d / FP / ab.speed!));
+    e.rooted = Math.max(e.rooted, charge);
+    e.cooldown = Math.max(e.cooldown, charge);
+    this.shells.push({ owner: e.owner, x, y, next: this.tick + charge + flight, hits: 2 });
+    e.abilityCd = charge + flight + ticks(ab.cooldown);
+    this.casts.push({ kind: name, x, y });
+    return true;
   } else if (name === 'napalm') {
     // Équilibreur 05/12: on a machine (M) or a heavy machine (MM) only, 75 hp off an enemy, 75 back to an ally.
     const t = near((t) => clsOf(t) === 'M' || clsOf(t) === 'MM')[0];
@@ -831,6 +839,23 @@ export function orbitalHit(this: World, s: World['strikes'][number]): void {
   const ab = ABILITIES.canonorbital;
   for (const t of [...this.entities.values()]) if (t.def.kind !== 'resource' && t.hp > 0 && !t.inside && dist(t.x, t.y, s.x, s.y) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, s.owner);
   this.casts.push({ kind: 'canonorbital', x: s.x, y: s.y });
+}
+
+/**
+ * A wave of a Tir d'obus énergétique (Adrien 20/12): its damage to every unit and building in the zone, allies and its
+ * own side too, whatever their class; at the first, the machines (M, MM) still standing are held 3 s.
+ */
+export function shellHit(this: World, s: World['shells'][number]): void {
+  const ab = ABILITIES.tirobus;
+  const first = s.hits === 2;
+  for (const t of [...this.entities.values()]) {
+    if (t.def.kind === 'resource' || t.hp <= 0 || t.inside || dist(t.x, t.y, s.x, s.y) > toFp(ab.radius!)) continue;
+    this.hurt(t, ab.damage!, s.owner);
+    if (first && t.hp > 0 && t.def.kind === 'unit' && (clsOf(t) === 'M' || clsOf(t) === 'MM')) t.held = Math.max(t.held, ticks(ab.duration));
+  }
+  s.hits--;
+  s.next = this.tick + ticks(ab.delay!);
+  this.casts.push({ kind: 'tirobus', x: s.x, y: s.y });
 }
 
 /** Of two paces in percent, the stronger: the farther from 100 %. */

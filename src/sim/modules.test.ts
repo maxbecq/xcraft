@@ -122,34 +122,34 @@ describe("the Psycho-assembleur's modules", () => {
     research(w, b.id, 'assembleur');
     step(w, w.trainTime(b, 'assembleur') + 2);
     const before = w.players[0].minerals;
-    for (const type of ['baliste', 'droneprotecteur', 'discobole']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
-    expect(b.queue).toEqual(['baliste', 'droneprotecteur', 'discobole']);
+    for (const type of ['baliste', 'discobole', 'discobole']) w.step([{ player: 0, kind: 'train', ids: [b.id], type }]);
+    expect(b.queue).toEqual(['baliste', 'discobole', 'discobole']);
     mod(w, 'modassembleur')!.hp = 0;
     step(w, 2);
     expect(b.exts).toEqual([]);
-    expect(b.queue).toEqual(['droneprotecteur', 'discobole']);
+    expect(b.queue).toEqual(['discobole', 'discobole']);
     const price = (t: string) => (DEFS[t] as { cost: { minerals: number } }).cost.minerals;
-    expect(w.players[0].minerals).toBe(before - price('droneprotecteur') - price('discobole'));
-    step(w, w.trainTime(b, 'droneprotecteur') + w.trainTime(b, 'discobole') + 5);
+    expect(w.players[0].minerals).toBe(before - price('discobole') - price('discobole'));
+    step(w, w.trainTime(b, 'discobole') + w.trainTime(b, 'discobole') + 5);
     expect([...w.entities.values()].some((e) => e.type === 'baliste')).toBe(false);
-    expect([...w.entities.values()].filter((e) => e.type === 'droneprotecteur' || e.type === 'discobole').length).toBe(2);
+    expect([...w.entities.values()].filter((e) => e.type === 'discobole' || e.type === 'discobole').length).toBe(2);
   });
 
   // The second line's time kept when its head falls with a module, or frozen while it cannot run (Fable review 19/12).
-  it('the Balise lost under a Chimère: the Drone of the second line comes first with its time left', () => {
+  it('the Balise lost under a Chimère: the Discobole of the second line comes first with its time left', () => {
     const { w, b } = setup();
     for (const ext of ['assembleur', 'balise']) {
       research(w, b.id, ext);
       step(w, w.trainTime(b, ext) + 2);
     }
     expect(b.exts).toEqual(['assembleur', 'balise']);
-    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'chimere' }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'chimere' }, { player: 0, kind: 'train', ids: [b.id], type: 'discobole' }]);
     step(w, 10);
     const left = b.trainLeft2;
     expect(left).toBeGreaterThan(0);
     mod(w, 'modbalise')!.hp = 0;
     w.step([]);
-    expect(b.queue).toEqual(['droneprotecteur']);
+    expect(b.queue).toEqual(['discobole']);
     expect(b.trainLeft2).toBe(0);
     expect(Math.abs(b.trainLeft - left)).toBeLessThanOrEqual(2);
   });
@@ -158,11 +158,11 @@ describe("the Psycho-assembleur's modules", () => {
     const { w, b } = setup();
     research(w, b.id, 'assembleur');
     step(w, w.trainTime(b, 'assembleur') + 2);
-    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [b.id], type: 'discobole' }]);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'discobole' }, { player: 0, kind: 'train', ids: [b.id], type: 'discobole' }]);
     step(w, 10);
     mod(w, 'modassembleur')!.hp = 0;
     step(w, 2);
-    expect(b.queue).toEqual(['droneprotecteur', 'discobole']);
+    expect(b.queue).toEqual(['discobole', 'discobole']);
     const frozen = b.trainLeft2;
     expect(frozen).toBeGreaterThan(0);
     step(w, 5);
@@ -174,17 +174,17 @@ describe("the Psycho-assembleur's modules", () => {
 
   it('the Assembleur inférieur: the Psycho-assembleur makes two units at once (point 321, équilibreur 12/12)', () => {
     const { w, b } = setup();
-    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
+    w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'discobole' }, { player: 0, kind: 'train', ids: [b.id], type: 'discobole' }]);
     step(w, 3);
     expect(b.trainLeft2).toBe(0); // none without it
     const { w: w2, b: b2 } = setup();
     research(w2, b2.id, 'assembleur');
     step(w2, w2.trainTime(b2, 'assembleur') + 2);
-    for (let i = 0; i < 2; i++) w2.step([{ player: 0, kind: 'train', ids: [b2.id], type: 'droneprotecteur' }]);
+    for (let i = 0; i < 2; i++) w2.step([{ player: 0, kind: 'train', ids: [b2.id], type: 'discobole' }]);
     step(w2, 3);
     expect(b2.trainLeft2).toBeGreaterThan(0);
-    step(w2, w2.trainTime(b2, 'droneprotecteur') + 2);
-    expect([...w2.entities.values()].filter((e) => e.type === 'droneprotecteur').length).toBe(2);
+    step(w2, w2.trainTime(b2, 'discobole') + 2);
+    expect([...w2.entities.values()].filter((e) => e.type === 'discobole').length).toBe(2);
   });
 
   it('fills both lines at the supply cap and keeps the third unit waiting', () => {
@@ -271,13 +271,13 @@ describe("the Psycho-assembleur's modules", () => {
     research(w, b.id, 'assembleuratk1');
     expect(b.queue).toEqual([]); // not the building's any more
     research(w, totem.id, 'assembleuratk1');
-    research(w, b.id, 'droneprotecteur');
-    expect([totem.queue, b.queue]).toEqual([['assembleuratk1'], ['droneprotecteur']]);
+    research(w, b.id, 'discobole');
+    expect([totem.queue, b.queue]).toEqual([['assembleuratk1'], ['discobole']]);
     step(w, 5);
     totem.hp = 0;
     step(w, 2);
     expect(b.exts).toEqual([]);
-    expect(b.queue).toEqual(['droneprotecteur']);
+    expect(b.queue).toEqual(['discobole']);
     expect(w.level(0, 'assembleuratk')).toBe(0);
     expect(w.researchable(0, 'assembleuratk1')).toBe(true);
   });
@@ -330,7 +330,7 @@ describe("the Psycho-assembleur's modules", () => {
     step(w, 3);
     const before = [w.players[0].minerals, w.players[0].energy];
     b.hp = 0;
-    w.step([{ player: 0, kind: 'cancel', ids: [b.id], slot: 0 }, { player: 0, kind: 'train', ids: [b.id], type: 'droneprotecteur' }]);
+    w.step([{ player: 0, kind: 'cancel', ids: [b.id], slot: 0 }, { player: 0, kind: 'train', ids: [b.id], type: 'discobole' }]);
     expect([w.players[0].minerals, w.players[0].energy]).toEqual(before);
     expect(w.entities.has(b.id)).toBe(false);
     expect(mod(w, 'modbalise')).toBeUndefined();
