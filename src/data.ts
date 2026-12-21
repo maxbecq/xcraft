@@ -759,7 +759,7 @@ const BASE: Record<string, object> = {
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
-  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques) ; +1 armure, +50 points de vie.'),
+  charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques).'),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),

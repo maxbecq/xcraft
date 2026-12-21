@@ -125,7 +125,7 @@ describe('équilibreur 05/12, Humains', () => {
     expect(DEFS.lunettes).toMatchObject({ cost: { minerals: 200, energy: 200 }, buildTime: 60 });
   });
 
-  it('the Char Pégase: 8 in the air too, sight 10 up there, and +50 hp with Char lourd', () => {
+  it('the Char Pégase: 8 in the air too, sight 10 up there; Munitions alchimiques add no hit points (Adrien 21/12, Q35)', () => {
     const w = match();
     const pg = w.spawn('pegase', 0, 30 * FP, 30 * FP);
     pg.airborne = true;
@@ -133,8 +133,8 @@ describe('équilibreur 05/12, Humains', () => {
     const hp = pg.maxHp;
     w.players[0].upgrades.charlourd = 1;
     w.empower(pg, 'charlourd');
-    expect(pg.maxHp).toBe(hp + 50);
-    expect(w.spawn('pegase', 0, 32 * FP, 30 * FP).maxHp).toBe(hp + 50);
+    expect(pg.maxHp).toBe(hp);
+    expect(w.spawn('pegase', 0, 32 * FP, 30 * FP).maxHp).toBe(hp);
   });
 
   it('the Scie d’assaut shows in the Légionnaire’s values against MM and S', () => {

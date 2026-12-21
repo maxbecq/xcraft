@@ -87,4 +87,14 @@ describe('Adrien 21/12, Humains', () => {
   it('Q34: the Cadavre réanimé strikes every 2.7 s', () => {
     expect((DEFS.cadavre as UnitDef).attack!.cooldown).toBe(2.7);
   });
+
+  it('Q35: Munitions alchimiques change the shells only; the Pégase has the +50 hit points and +1 armour of its own', () => {
+    const w = createMatch(['humains', 'dieux']);
+    const pg = w.spawn('pegase', 0, 30 * FP, 30 * FP);
+    expect([pg.maxHp, (DEFS.pegase as UnitDef).armor]).toEqual([710, 3]);
+    const armor = w.armorBonus(pg);
+    w.players[0].upgrades.charlourd = 1;
+    const after = w.spawn('pegase', 0, 34 * FP, 30 * FP);
+    expect([after.maxHp, w.armorBonus(after), w.armorBonus(pg)]).toEqual([710, armor, armor]);
+  });
 });

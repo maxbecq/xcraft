@@ -83,10 +83,6 @@ export function empower(this: World, u: Entity, type: string): void {
     u.def = MINOTAURE_ROI;
     u.maxHp += U.minotaureRoi.hp;
     u.hp += U.minotaureRoi.hp;
-  } else if (type === 'charlourd' && u.type === 'pegase') {
-    // Char lourd (équilibreur 05/12): +50 hp too, the wounds kept.
-    u.maxHp += U.charlourd.hp;
-    u.hp += U.charlourd.hp;
   } else if (type === 'boostgenetique' && u.type === 'creature') {
     u.maxHp += U.boost.hp;
     u.hp += U.boost.hp;
@@ -102,7 +98,6 @@ export function armorBonus(this: World, t: Entity): number {
   if (t.type === 'moissonneur') bonus += this.level(t.owner, 'robots') * BALANCE.rules.upgrades.robots;
   // Peau de roc (the balancer, 2026-11-22): +5 armour, shown with the rest.
   if (t.skin > 0) bonus += SKIN_REDUCTION;
-  if (t.type === 'pegase' && this.level(t.owner, 'charlourd')) bonus += BALANCE.rules.upgrades.charlourd.armor;
   // Scie d'assaut (Adrien 20/12): +1 armour to the Légionnaire, its attack bonus unchanged.
   if (t.type === 'legionnaire' && this.level(t.owner, 'scieassaut')) bonus += BALANCE.rules.upgrades.scieassautArmor;
   if (d.levels) bonus += d.levels.armor[t.lvl - 1] - d.armor;

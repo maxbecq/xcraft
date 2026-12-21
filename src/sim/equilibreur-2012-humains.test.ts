@@ -38,7 +38,7 @@ describe('Adrien 20/12, Humains', () => {
     expect(BALANCE.rules.upgrades.scarabeAttack).toMatchObject({ damage: 14, vs: [14, 11, 14, 11, 7, 7], cooldown: 1.5 });
     expect(BALANCE.rules.upgrades.pegaseAir.cooldown).toBe(2.9);
     expect(BALANCE.rules.upgrades.charlourd.vs).toEqual([60, 60, 60, 60, 60, 60]);
-    expect([u('pegase').hp, u('pegase').armor, u('legionnaire').armor, u('belluaire').supply]).toEqual([660, 2, 0, 2]);
+    expect([u('pegase').hp, u('pegase').armor, u('legionnaire').armor, u('belluaire').supply]).toEqual([710, 3, 0, 2]); // the Pégase +50 / +1 of its own (Adrien 21/12, Q35)
     expect(CLASSES).toHaveLength(6);
   });
 
