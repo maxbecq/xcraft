@@ -132,4 +132,19 @@ describe('Adrien 21/12, Isdaris', () => {
     expect([d.cost, d.supply, d.mana![2], d.buildTime]).toEqual([{ minerals: 550, energy: 200 }, 2, 0.5, 45]);
     for (const a of ['boosttransport', 'zoneprotection', 'posedrone']) expect(ABILITIES[a].cooldown, a).toBe(0);
   });
+
+  it('Q62: the Moissonneur repairs the Transporteur; a right click on a hurt one repairs, on a whole one boards (as in SC2)', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const robot = w.spawn('moissonneur', 0, 30 * FP, 30 * FP);
+    const t = w.spawn('transporteur', 0, 33 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'smart', ids: [robot.id], x: t.x, y: t.y, target: t.id }]);
+    expect(robot.order?.kind).toBe('enter');
+    w.step([{ player: 0, kind: 'stop', ids: [robot.id] }]);
+    t.hp -= 100;
+    w.step([{ player: 0, kind: 'smart', ids: [robot.id], x: t.x, y: t.y, target: t.id }]);
+    expect(robot.order?.kind).toBe('repair');
+    for (let i = 0; i < 200; i++) w.step([]);
+    expect(t.hp).toBeGreaterThan(t.maxHp - 100);
+    expect(robot.inside).toBe(0);
+  });
 });

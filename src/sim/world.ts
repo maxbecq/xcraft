@@ -63,13 +63,13 @@ export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).ho
 export const cdOf = (b: Entity, name: string, tick: number): number =>
   name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'lierportail' ? (b.portalLink ? 1 : 0) : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
 /** Workers that repair, by type: hp a second, share of the worth a full repair costs, machines as well as buildings. */
-/** `only`: the one type it repairs (équilibreur 05/12: the Robots moissonneurs mend each other, nothing else). */
-export const REPAIR: Record<string, { hp: number; percent: number; units: boolean; only?: string }> = { ...BALANCE.rules.repair, moissonneur: BALANCE.rules.repairMoissonneur };
+/** `only`: the types it repairs (équilibreur 05/12: the Robots moissonneurs mend each other; the Transporteur too, Adrien 21/12, Q62). */
+export const REPAIR: Record<string, { hp: number; percent: number; units: boolean; only?: string[] }> = { ...BALANCE.rules.repair, moissonneur: BALANCE.rules.repairMoissonneur };
 /** Can a worker of this type repair that (own, finished, wounded) thing? */
 export const repairs = (type: string, t: Entity): boolean => {
   const R = REPAIR[type];
   if (!R) return false;
-  if (R.only) return t.type === R.only;
+  if (R.only) return R.only.includes(t.type);
   return t.def.kind === 'building' || (R.units && !!(t.def as UnitDef).mechanical);
 };
 
