@@ -3580,8 +3580,9 @@ export class Effects {
         this.flash(from, ARROW_VIOLET, 1.2);
         this.streaks.spawn(0xffe070, from, to, flight, 0.06, 1.3, 0.14, 1);
         // A single straight violet trail behind it (the user 06/12: « enlever les fils en double hélice. Traînée
-        // simple »), longer and wider than the gold arrow so the arrow shows inside it.
-        this.streaks.spawn(0x9a50ff, from, to, flight, 0.12, 2.4, 0.24, 0.75);
+        // simple »), longer and wider than the gold arrow so the arrow shows inside it. White as his arrow, not violet
+        // (421, the user 21/12: « Le trait doit être blanc comme la flèche et pas violet »).
+        this.streaks.spawn(0xffffff, from, to, flight, 0.12, 2.4, 0.24, 0.75);
         this.hits.push({ at: to, color: 0xb070ff, left: flight });
         {
           // The magic going along with it (the user 06/12, after a sheet of projectiles: « s'inspirer de l'effet violet

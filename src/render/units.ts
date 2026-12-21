@@ -6238,18 +6238,10 @@ export class EntityRenderer {
     // 421 (Adrien 20/12: « ses bras qui se remettent dans une position invraisemblable après l'attaque »): his rig sets
     // his arms back about one axis only (x: no armsDown for him) and leaves his bow forearm, so the shot's lift and
     // twist stayed on after the last arrow, the string arm up by his head. Both arms' y and z and the bow forearm let
-    // back to rest under the shot each frame (the shot laid over them by `armsOn`).
-    const tir = TIR_VARIANT();
-    if (tir !== 'old') {
-      bowArm.rotation.y = bowArm.rotation.z = 0;
-      handArm.rotation.y = handArm.rotation.z = 0;
-      bowFore.quaternion.identity();
-    }
-    // B: after his last arrow, on guard a while, an arrow nocked, before lowering his bow
-    if (shooting) ud.guard = TIR_GUARD;
-    else if (tir === 'B' && ((ud.guard as number | undefined) ?? 0) > 0) ud.guard = (ud.guard as number) - dt;
-    const guarding = !shooting && tir === 'B' && ((ud.guard as number | undefined) ?? 0) > 0;
-    if (guarding) shooting = true, t = TIR_GUARD_AT;
+    // back to rest under the shot each frame (the shot laid over them by `on`).
+    bowArm.rotation.y = bowArm.rotation.z = 0;
+    handArm.rotation.y = handArm.rotation.z = 0;
+    bowFore.quaternion.identity();
     if (shooting) ud.drawT = t;
     const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
     const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
@@ -6263,13 +6255,10 @@ export class EntityRenderer {
     const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
     v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest
     v.model.updateMatrixWorld(true);
-    const [d0, d1, d2] = tir === 'C' ? SHOT_DRAW_C : SHOT_DRAW;
+    const [d0, d1, d2] = SHOT_DRAW;
     // (his draw where it was as he stops, not snapped to full: his arms went there at once as they let go)
-    const tt = tir === 'old' ? (shooting ? t : 9) : ((ud.drawT as number | undefined) ?? 9);
+    const tt = (ud.drawT as number | undefined) ?? 9;
     const open = tt < d0 ? 1 : tt < d1 ? 1 - ease((tt - d0) / (d1 - d0)) : tt < d2 ? ease((tt - d1) / (d2 - d1)) : 1;
-    // C: his bow lowered between two arrows, raised again to draw
-    const low = tir === 'C' && tt >= d0 && tt < d1 ? Math.sin((Math.PI * (tt - d0)) / (d1 - d0)) * TIR_LOW : 0;
-    const armsOn = on * (1 - low);
     const at = ud.bowAt as Vector3 | undefined;
     // The rest pose: the bow upright in his fist, its string straight (the walk has the arms).
     r.torso.rotation.set(0, 0, 0);
@@ -6313,13 +6302,13 @@ export class EntityRenderer {
       const wa = w.dot(aim);
       const grip = anchor.clone().addScaledVector(aim, -wa + Math.sqrt(Math.max(0, wa * wa - w.lengthSq() + reach * reach)));
       const side = aim.clone().cross(UP).normalize(); // to his bow side, away from his chest
-      reachArm(bowArm, bowFore, shoulder(bowI), bowRest[0], bowRest[1], grip, new Vector3(0, -1, 0).addScaledVector(side, 0.6), armsOn);
+      reachArm(bowArm, bowFore, shoulder(bowI), bowRest[0], bowRest[1], grip, new Vector3(0, -1, 0).addScaledVector(side, 0.6), on);
       r.root.updateMatrixWorld(true);
       // the bow upright across the line, its belly to the foe (at rest it faces out to his right: bowTurn)
       const up = UP.clone().addScaledVector(aim, -aim.y).normalize();
       const want = basis(up, aim).multiply(basis(UP, new Vector3(0, 0, 1).applyAxisAngle(UP, -(sp.bowTurn ?? 0))).invert());
       const rest = r.grip.parent!.getWorldQuaternion(new Quaternion()).invert();
-      r.grip.quaternion.copy(rest.clone().slerp(rest.clone().multiply(want), armsOn));
+      r.grip.quaternion.copy(rest.clone().slerp(rest.clone().multiply(want), on));
       r.root.updateMatrixWorld(true);
       const held = skin.on(r.haft ?? r.grip, sp.grip);
       // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
@@ -6328,7 +6317,7 @@ export class EntityRenderer {
       // flung straight back at the loose, level, not up over his shoulder when he shoots down
       const loose = full.clone().addScaledVector(new Vector3(aim.x, 0, aim.z).normalize(), -SHOT_LOOSE).addScaledVector(side, -0.08);
       const hold = tt < d0 ? full.clone().lerp(loose, ease(tt / d0)) : tt < d1 ? loose.clone().lerp(nock, ease((tt - d0) / (d1 - d0))) : tt < d2 ? nock.clone().lerp(full, ease((tt - d1) / (d2 - d1))) : full;
-      reachArm(handArm, handFore, shoulder(1 - bowI), handRest[0], handRest[1], hold, aim.clone().negate().addScaledVector(UP, -0.7), armsOn);
+      reachArm(handArm, handFore, shoulder(1 - bowI), handRest[0], handRest[1], hold, aim.clone().negate().addScaledVector(UP, -0.7), on);
       r.root.updateMatrixWorld(true);
       const [top, bottom] = nocksAt();
       // his string in his fingers from the nocking to the loose, the arrow on it resting on his bow by his fist
@@ -8765,14 +8754,6 @@ const SHOT_BONES = ['Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 
 /** His string hand, seconds after an arrow: flung back by (SHOT_LOOSE back from his chin), at the string by the bow
  * (SHOT_NOCK of the way from his chin to his bow, his chest to his foe), drawn to his chin, where it holds until the next. */
 const SHOT_DRAW = [0.1, 0.45, 0.95];
-/** 421, the corrections shown (temporary: one kept once chosen): A his arms let back to rest after his last arrow; B
- * A and on guard TIR_GUARD s after it, an arrow nocked (at TIR_GUARD_AT s of the draw); C A and his bow lowered between
- * two arrows (TIR_LOW of the way to rest), drawn later (SHOT_DRAW_C); 'old' as before. */
-const TIR_VARIANT = (): string => (globalThis as { __apollonTir?: string }).__apollonTir ?? 'A';
-const TIR_GUARD = 1.2;
-const TIR_GUARD_AT = 0.6;
-const TIR_LOW = 0.6;
-const SHOT_DRAW_C = [0.1, 1.15, 1.7];
 const SHOT_NOCK = 0.8;
 /** His chin, from his head bone (0) down to his neck bone (1). */
 const SHOT_CHIN = 0.6;
