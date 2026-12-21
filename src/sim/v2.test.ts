@@ -120,7 +120,7 @@ describe('invisibility and detection', () => {
   });
 
   // Danse du soldat (20 Nov 2026): the auxiliaires' shots deal two thirds; it took 5 of them before.
-  it('a detected assassin loses to 8 auxiliaires but beats 7', () => {
+  it('a detected assassin loses to 7 auxiliaires but beats 6', () => {
     const fight = (n: number) => {
       const w = new World(createMap());
       w.players[1].faction = 'isdaris';
@@ -134,9 +134,10 @@ describe('invisibility and detection', () => {
       return w.entities.has(sin.id);
     };
     // Équilibreur 24/11: the Assassin strikes every 2.1 s (was 1.25); 01/12: 84 against light infantry, light itself:
-    // 6 auxiliaires now beat it. Adrien 20/12: the Auxiliaire 12 every 1.5 s, it takes 8.
-    expect(fight(8)).toBe(false);
-    expect(fight(7)).toBe(true);
+    // 6 auxiliaires now beat it. Adrien 20/12: the Auxiliaire 12 every 1.5 s (8 needed), the Assassin every 2.7 s
+    // (6 needed); both together: 7.
+    expect(fight(7)).toBe(false);
+    expect(fight(6)).toBe(true);
   });
 
   it('a tower under construction does not detect', () => {
