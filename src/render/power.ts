@@ -563,6 +563,8 @@ export class PowerNet {
       // A module (an extension's) rises without one either (Adrien, Discord 14/12: « la construction d'un addon ne
       // génère pas l'émission d'un faisceau depuis le sommet d'un Obélisque »).
       if ((b.def as BuildingDef).moduleOf) continue;
+      // Nor does the Orbe plasma: nothing on the ground while it is built (point 410, mail d'Adrien du 20/12).
+      if (b.type === 'orbe') continue;
       let source: Entity | undefined;
       let best = Infinity;
       for (const o of world.entities.values()) {
