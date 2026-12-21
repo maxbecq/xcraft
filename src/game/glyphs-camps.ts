@@ -109,6 +109,8 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   amonra: 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2M10 12h4',
   chouette: 'M5 4l3 3h8l3-3v10a7 7 0 0 1-14 0zM7.9 11a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0M12.9 11a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0M11 15l1 1 1-1',
   courroux: 'M3 8l5-5 5 5-5 5zM10 10l9 9M17 21l4-4M17 3l2-2M21 7l2-1',
+  retourvie: 'M12 3v6M9 6h6M4 21c0-5 3-8 8-8s8 3 8 8z',
+  levee: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM12 21V3M5 11h14',
   cridegueurre: 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
   deraciner: 'M8 8a4 4 0 1 1 8 0 4 4 0 0 1-8 0M12 12v5M12 14l-4 3M12 14l4 3M6 21l2-2M18 21l-2-2M21 10V3M18 6l3-3 3 3',
   dissipation: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
@@ -160,4 +162,8 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   artresistance: 'M10 3l6 2.5v5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8v-5zM19 14v6M16 17h6',
   artagilite: 'M2 6h9M2 10h7M2 14h9M13 4l5 5-5 5M19 14v6M16 17h6',
   artvitesse: 'M3 15h11l3-3c-5 0-9-2-12-7L3 6zM19 14v6M16 17h6',
+  artintelligence: 'M9 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM6 20h6M19 14v6M16 17h6',
+  artendurance: 'M9 18s-7-4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5-7 9-7 9zM19 14v6M16 17h6',
+  artperception: 'M1 10s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM10 10m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M19 14v6M16 17h6',
+  artpuissance: 'M10 1v4M10 15v4M1 10h4M15 10h4M4 4l3 3M13 13l3 3M10 10m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M19 14v6M16 17h6',
 };

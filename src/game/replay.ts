@@ -172,7 +172,10 @@ export function parseReplay(text: string): Replay | string {
 //     Transporteur and the Drone de protection in place of the Drone protecteur; the Porte temporelle in place of the
 //     Couloir; the Voyageur recharges units only; the Trône phases 15 of supply at most;
 //     for the Z: the weapons' new values and the Canon X-04's minimum range, the Arc électrique's leaping
-//     bolt, the Optimisation perfectionnée a research, the ground and flying socles' armour apart, the Hexapode N3.
+//     bolt, the Optimisation perfectionnée a research, the ground and flying socles' armour apart, the Hexapode N3;
+//     for the Dieux: the units' and gods' numbers (each god level its own table, time between blows, splash),
+//     the Golem's two attacks, Fontaine du Nil on the Titan and the Yggdrasill, four more Artefacterie improvements
+//     within 12 tiles, Levée de bouclier, Nuée on machines, Retour à la vie, an aimed Rayon de mort.
 export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */

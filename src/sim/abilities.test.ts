@@ -210,7 +210,8 @@ describe('powers from inside a Fortin (notice)', () => {
     // No god goes into a shelter in a game; put Apollon in one to check the reach the command takes.
     const w = new World(createMap());
     const fort = w.spawn('fortin', 0, 40 * FP, 60 * FP);
-    const god = Object.assign(w.spawn('apollon', 0, fort.x, fort.y), { mana: 1 << 30, inside: fort.id });
+    // Its bow held (its reach 5 since Adrien 20/12 takes the foe from the Fortin): only the spell may hurt.
+    const god = Object.assign(w.spawn('apollon', 0, fort.x, fort.y), { mana: 1 << 30, inside: fort.id, cooldown: ticks(60) });
     // 8.25 from the Fortin's middle: beyond level 1's 7 + the edge 1, within level 3's 7.5 + 1.
     const foe = Object.assign(w.spawn('legionnaire', 1, fort.x + 8.25 * FP, fort.y), { hp: 1000, maxHp: 1000, held: ticks(30) });
     w.step([{ player: 0, kind: 'ability', ids: [god.id], name: 'pluiedefeu', x: foe.x, y: foe.y }]);

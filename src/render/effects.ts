@@ -2572,7 +2572,7 @@ export class Effects {
     const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
-      const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
+      const aura = (lords || e.guard > 0) && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
@@ -2581,7 +2581,8 @@ export class Effects {
       // each unit they cover, a gold sword for the war aura, a blue shield for the protection.
       if (aura) {
         const under = (gods: Entity[], reach: number[]) => gods.some((g) => g.owner === e.owner && Math.hypot(g.x - e.x, g.y - e.y) <= reach[g.lvl - 1] * FP);
-        const [war, guard] = [under(odins, U.auraguerre.radius), under(athenas, U.auraprotection.radius)];
+        // Athéna's aura gone (Adrien 20/12): the shield now marks who her Levée de bouclier covers, for want of its own effect.
+        const [war, guard] = [under(odins, U.auraguerre.radius), e.guard > 0];
         const y = heightAt(this.map, x, z) + 0.06;
         const d = (r + 0.28) * 0.7;
         // The war aura's sword floats over the head of each unit it covers (the user 19/12, on the audit: « Il faut que

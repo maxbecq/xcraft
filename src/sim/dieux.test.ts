@@ -7,6 +7,7 @@ import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Command, type Entity, World } from './world';
 import { noRegen } from './noregen';
+import { against } from './combat';
 
 /** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
 const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
@@ -154,12 +155,13 @@ describe('Dieux', () => {
     expect(of(w, 0, 'pretresse')).toHaveLength(1);
   });
 
-  it("Odin's aura and Athéna's: harder blows and more armour round them", () => {
+  it("Odin's aura: harder blows round him; Athéna's aura gone (Adrien 20/12)", () => {
     const w = createMatch(['dieux', 'humains']);
     const nain = w.spawn('nain', 0, 30 * FP, 30 * FP);
     const bare = w.armorBonus(nain);
     Object.assign(w.spawn('athena', 0, 32 * FP, 30 * FP), { mana: 1 << 30 });
-    expect(w.armorBonus(nain)).toBe(bare + BALANCE.rules.upgrades.auraprotection.armor[0]);
+    expect(w.armorBonus(nain)).toBe(bare);
+    expect((DEFS.athena as UnitDef).passives ?? []).not.toContain('auraprotection');
     const dummy = w.spawn('grenier', 1, 30 * FP, 32 * FP);
     const hit = () => {
       const before = dummy.hp;
@@ -171,7 +173,7 @@ describe('Dieux', () => {
     expect(hit()).toBe(plain + BALANCE.rules.upgrades.auraguerre.damage[0]);
   });
 
-  it('Foudre stuns, Cri de guerre strengthens, Résurrection raises the fallen (Soins divins gone, équilibreur 05/12)', () => {
+  it('Foudre stuns, Levée de bouclier (Athéna, Adrien 20/12) shields, Résurrection raises the fallen (Soins divins gone, équilibreur 05/12)', () => {
     const w = createMatch(['dieux', 'humains']);
     const odin = Object.assign(w.spawn('odin', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const foe = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
@@ -180,8 +182,9 @@ describe('Dieux', () => {
     expect(foe.held).toBeGreaterThan(0);
     const athena = Object.assign(w.spawn('athena', 0, 50 * FP, 50 * FP), { mana: 1 << 30 });
     const nain = w.spawn('nain', 0, 51 * FP, 50 * FP);
-    w.step([{ player: 0, kind: 'ability', ids: [athena.id], name: 'cridegueurre' }]);
-    expect(nain.war).toBeGreaterThan(0);
+    w.step([{ player: 0, kind: 'ability', ids: [athena.id], name: 'levee' }]);
+    expect(nain.guard).toBeGreaterThan(ticks(39));
+    expect(nain.guardArmor).toBe(1);
     const isis = Object.assign(w.spawn('isis', 0, 70 * FP, 50 * FP), { mana: 1 << 30 });
     expect(ABILITIES.soinsdivins).toBeUndefined();
     expect((DEFS.isis as UnitDef).abilities).not.toContain('soinsdivins');
@@ -219,7 +222,7 @@ describe('Dieux', () => {
     const b = w2.spawn('legionnaire', 1, 31 * FP, 33 * FP);
     run(w2, 0.5);
     const [ha, hb] = [a.hp, b.hp];
-    w2.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort' }]);
+    w2.step([{ player: 0, kind: 'ability', ids: [hades.id], name: 'rayonmort', x: a.x, y: a.y }]);
     expect(a.hp).toBeLessThan(ha);
     expect(b.hp).toBeLessThan(hb);
     expect((DEFS.hades as UnitDef).abilities).not.toContain('armeeenfers');
@@ -261,6 +264,7 @@ describe('Dieux', () => {
     run(w, 10);
     const charged = w.players[0].ultimates!.egyptien!;
     expect(charged).toBeGreaterThan(0);
+    osiris.spellCd.retourvie = 1e9; // his Retour à la vie spent (Adrien 20/12): he dies for good
     osiris.hp = 0;
     run(w, 5);
     expect(w.players[0].ultimates!.egyptien).toBe(charged); // stopped, not lost
@@ -287,7 +291,7 @@ describe('Dieux', () => {
     expect(of(w, 0, 'jormungandr')).toHaveLength(1);
   });
 
-  it('the Artefacterie gives up to 2 improvements to a god clicked on anywhere, never the same twice (équilibreur 05/12)', () => {
+  it('the Artefacterie gives up to 2 improvements to a god within 12 of it (Adrien 20/12), never the same twice (équilibreur 05/12)', () => {
     const w = createMatch(['dieux', 'humains']);
     const p = w.players[0];
     p.minerals = p.energy = 5000;
@@ -297,6 +301,9 @@ describe('Dieux', () => {
       arte.abilityCd = 0;
       w.step([{ player: 0, kind: 'ability', ids: [arte.id], name: t, x: thor.x, y: thor.y }]);
     };
+    give('artforce');
+    expect(thor.arts).toEqual([]); // too far
+    w.place(thor, 30 * FP, 20 * FP);
     give('artforce');
     expect(thor.arts).toEqual(['artforce']);
     expect(w.busy(thor)).toBe(false); // nothing queued at the god: it walks on
@@ -564,7 +571,7 @@ describe('Élémentaire (notice: « faible et chétive »)', () => {
     // XC.doc 2008: 200 PV, 12 in melee, weaker than any of its forms.
     expect(base.maxHp).toBe(200);
     for (const f of ['elemeau', 'elemterre']) expect((DEFS[f] as UnitDef).attack!.damage).toBeGreaterThanOrEqual(12);
-    expect((DEFS.elementaire as UnitDef).attack!.damage).toBe(9); // the fire form, from afar (équilibreur 05/12: I IL 9)
+    expect((DEFS.elementaire as UnitDef).attack!.damage).toBe(18); // the fire form, from afar (Adrien 20/12: 18 on any target)
     w.step([{ player: 0, kind: 'ability', ids: [base.id], name: 'formeair' }]);
     expect(base.type).toBe('elemair');
     const a = w.spawn('elembase', 0, 60 * FP, 30 * FP);
@@ -583,18 +590,34 @@ describe('Élémentaire (notice: « faible et chétive »)', () => {
 });
 
 describe('Golem (notice: « dégâts aberrants aux bâtiments »)', () => {
-  it('its 70 more go to buildings only, not to machines', () => {
+  it('two attacks always there (Adrien 20/12): its blocks, 140 on structures, and its fists, 18 / 35 on the rest', () => {
     const w = createMatch(['dieux', 'humains']);
     const g = w.spawn('golem', 0, 30 * FP, 30 * FP);
     const a = w.weapon(g)!;
     const loss = (type: string) => {
       const t = w.spawn(type, 1, 40 * FP, 40 * FP);
       const before = t.hp;
-      w.hit(g, t, { ...a, splash: 0 });
-      return before - t.hp;
+      const b = against(a, t);
+      w.hit(g, t, { ...b, splash: 0 });
+      return [b === a ? 'blocks' : 'fists', before - t.hp];
     };
-    expect(loss('caserne')).toBe(140 - blocked(140, (DEFS.caserne as BuildingDef).armor));
-    expect(loss('pegase')).toBe(70 - blocked(70, (DEFS.pegase as UnitDef).armor));
+    expect(loss('caserne')).toEqual(['blocks', 140 - blocked(140, (DEFS.caserne as BuildingDef).armor)]);
+    expect(loss('pegase')).toEqual(['fists', 35 - blocked(35, (DEFS.pegase as UnitDef).armor)]);
+    expect(loss('auxiliaire')).toEqual(['fists', 18 - blocked(18, (DEFS.auxiliaire as UnitDef).armor)]);
+    expect([a.min, a.range, a.cooldown, a.second!.range, a.second!.cooldown, (DEFS.golem as UnitDef).sight]).toEqual([3, 11, 4.4, 0.1, 4.4, 9]);
+  });
+
+  it('too near a building for its blocks, it steps back to 3 and throws them', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const g = w.spawn('golem', 0, 40 * FP, 40 * FP);
+    const b = w.spawn('caserne', 1, 40 * FP + g.radius + 3 * FP, 40 * FP);
+    w.place(g, b.x - (DEFS.caserne as BuildingDef).size * FP / 2 - g.radius - FP, b.y);
+    expect(w.gap(g, b)).toBeLessThan(3 * FP);
+    const hp = b.hp;
+    w.step([{ player: 0, kind: 'attack', ids: [g.id], x: b.x, y: b.y, target: b.id }]);
+    run(w, 8);
+    expect(w.gap(g, b)).toBeGreaterThanOrEqual(3 * FP);
+    expect(b.hp).toBeLessThan(hp);
   });
 });
 
