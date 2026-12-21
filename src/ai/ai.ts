@@ -2568,6 +2568,15 @@ export class AI {
       const ours = this.power(escort.map((u) => [u.hp + u.shield, this.dps(u)]));
       const theirs = this.power(near.map((e) => [e.hp + e.shield, this.dps(e)]));
       if (ours >= d.escort * theirs) continue;
+      // Nearly dead with no escort, far from home: Retour à Asgaard, by the Porte in 2 s, its energy spent (Adrien 21/12,
+      // backlog 439: the AI never cast it, its gods died walking back).
+      const porte = w.porte(this.player);
+      if (g.hp * 4 < g.maxHp && !escort.length && porte && dist(g.x, g.y, porte.x, porte.y) > 20 * FP && abilitiesOf(g.def as UnitDef).includes('retourasgaard') && w.ready(g, 'retourasgaard') && !w.busy(g) && !w.homings.some((h) => h.id === g.id && h.at >= w.tick)) {
+        this.wave.delete(g.id);
+        ctx.out.push({ player: this.player, kind: 'ability', ids: [g.id], name: 'retourasgaard' });
+        sent.add(g.id);
+        continue;
+      }
       if (g.hp * 2 < g.maxHp) {
         if (g.order?.kind === 'move' && dist(g.order.x, g.order.y, rally.x, rally.y) < 2 * FP) continue;
         this.wave.delete(g.id);
