@@ -23,6 +23,7 @@ import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
 import { EntityRenderer, rubbleSamples, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
+import { zLcdChange } from './game/z-lcd';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
@@ -48,6 +49,7 @@ import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
 // After style.css: the Machines' retro console outweighs its older Z look.
 import './game/hud-z.css';
+import './game/hud-z-lcd.css';
 // The same for the Humans' alembic console.
 import './game/hud-humains.css';
 // And the Isdaris « Cartographe » console (classic desktop interface only).
@@ -666,6 +668,8 @@ const setPaused = (on: boolean) => {
   if (on) (hud.tip.hidden = true), (hud.tipPinned = null); // a pinned tooltip must not hide the menu
   if (on) pointer.release(); // the menu wants the real cursor
   else pointer.take();
+  // The Z's LCD screen shows the match's time in its title band (game/hud-z-lcd.css).
+  if (on) pause.querySelector<HTMLElement>('h2')!.dataset.t = hud.bar.querySelector('.clock')?.textContent ?? '';
   pause.hidden = !on;
   if (!on) helpText.hidden = pauseOptions.hidden = true;
 };
@@ -1073,6 +1077,7 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
 /** A control field changed: kept, and live in the match. False for any other field. */
 function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (accessChange(field)) return true;
+  if (zLcdChange(field)) return true;
   const tool = field.dataset.sandbox as SandboxTool | undefined;
   if (tool && tool in SANDBOX_TOOLS) {
     if (field.type === 'checkbox') {

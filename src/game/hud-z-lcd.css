@@ -1,0 +1,110 @@
+/* « Interface Z : écran LCD » (the Options' box, off unless picked; :root.zlcd, computers only: never on the touch interface, body.mobile): the Machines'
+   interface as one green LCD screen, the maquette v2 the user validated on 22/12 (xcraft-revues/z/interface-lcd-2112,
+   planche-z-lcd-vert-B-v2): the GRiD layout (menu-lcd-2) in the green phosphor (menu-lcd-1). Pure black screens,
+   inverted bands (solid green, dark lettering) for the titles, the resources and the selection, the text in bright
+   phosphor with a halo and a slight smear, as an old LCD bleeds. Frames, the map and the layout stay hud-z.css's; the
+   Déphasage I21's glitches (end of hud-z.css) play on it as before.
+   Every rule starts `:root.zlcd body.z.z:not(.mobile)` so it wins over hud-z.css's `:root body.z.z`. */
+
+:root.zlcd body.z.z:not(.mobile) {
+  --lk: #04120a; /* lettering on a lit band */
+  /* The bleed: a tight halo, a wide one, and a smear to the right. */
+  --bleed: 0 0 4px rgba(77, 255, 126, 0.4), 0 0 1px rgba(77, 255, 126, 0.25);
+  --band-bleed: 0 0 5px rgba(77, 255, 126, 0.35);
+  /* The maquette's face: Share Tech Mono, thin and plain (Doto's dots read as a pattern on a lit band). */
+  --vt: 'Share Tech Mono', 'VT323', monospace;
+  --lcd: 'Share Tech Mono', 'VT323', ui-monospace, Menlo, monospace;
+  --band-text: 0 0 1px rgba(4, 18, 10, 0.6);
+}
+
+/* ---------------------------------------------------------------- the top: resources as a lit band, the menu key */
+:root.zlcd body.z.z:not(.mobile) .hud-bar { background: var(--g); border-color: var(--g); box-shadow: var(--band-bleed); }
+:root.zlcd body.z.z:not(.mobile) .hud-bar .res { color: var(--lk); text-shadow: var(--band-text); }
+:root.zlcd body.z.z:not(.mobile) .hud-bar .res::after { color: var(--lk); opacity: 0.8; }
+:root.zlcd body.z.z:not(.mobile) .hud-bar .res i { background: var(--lk) !important; filter: none; }
+:root.zlcd body.z.z:not(.mobile) .hud-bar .res.sup.full { color: #5a0d00; }
+
+/* The menu key, the tabs and the chips: black cells, a lit rule, bright lettering; pointed at, a lit band. */
+:root.zlcd body.z.z:not(.mobile) :is(.tool, .tools .tool, .chip) {
+  background: #000; border-color: var(--g3); color: var(--g); text-shadow: var(--bleed); box-shadow: none;
+}
+:root.zlcd body.z.z:not(.mobile) .chip :is(b, kbd) { color: var(--g); text-shadow: var(--bleed); }
+:root.zlcd body.z.z:not(.mobile) :is(.tool, .tools .tool, .chip):is(:hover, .vhover) {
+  background: var(--g); color: var(--lk); text-shadow: none; box-shadow: var(--band-bleed);
+}
+:root.zlcd body.z.z:not(.mobile) .chip:is(:hover, .vhover) :is(b, kbd) { color: var(--lk); text-shadow: none; }
+
+/* ---------------------------------------------------------------- the screens */
+
+/* The map's title: a lit band. */
+:root.zlcd body.z.z:not(.mobile) .console > .map-slot::before {
+  z-index: 6; top: 6px; padding: 2px 6px 1px; border: 0; background: var(--g); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
+}
+
+/* The sheet: the name on a lit band across, then the figures in bright phosphor, as written (no capitals). */
+:root.zlcd body.z.z:not(.mobile) .hud-panel .name {
+  position: relative; z-index: 6; /* over the screen's scanlines (.slot::after) */
+  padding: 2px 8px 1px; background: var(--g); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
+}
+:root.zlcd body.z.z:not(.mobile) .hud-panel .name small { color: var(--lk); }
+:root.zlcd body.z.z:not(.mobile) .hud-panel :is(.sub, .info, .stats) { color: var(--g); text-shadow: var(--bleed); text-transform: none; letter-spacing: 0.04em; opacity: 1; }
+:root.zlcd body.z.z:not(.mobile) .hud-panel .info.off-creep { color: var(--zamber); }
+:root.zlcd body.z.z:not(.mobile) .hud-panel .hp > div { filter: drop-shadow(0 0 4px var(--g)) drop-shadow(2px 0 2px rgba(77, 255, 126, 0.5)); }
+/* Wide screens: the figures in two columns (on narrow ones hud-z.css hides them). */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root.zlcd body.z.z:not(.mobile) .hud-panel :is(.info, .stats, .sub) { font-size: 17px; line-height: 21px; font-weight: 400; }
+  :root.zlcd body.z.z:not(.mobile) .hud-panel .name { font-size: 20px; line-height: 22px; font-weight: 400; }
+  /* One unit or building: the maquette's grid. The name on its band across, then every figure (the health's and the
+     stats', .stats unboxed) three lines a column, the health bar beside the health's line. */
+  :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) {
+    display: grid; grid-template-columns: max-content max-content max-content 1fr; grid-template-rows: auto repeat(3, auto); grid-auto-flow: column;
+    grid-auto-columns: max-content; align-content: start; gap: 2px 64px;
+  }
+  :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.name, .prod, .hp.shield, .hp.mana) { grid-column: 1 / -1; }
+  :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .name { margin-bottom: 6px; }
+  :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 2; align-self: center; width: 190px; margin: 0; }
+  :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats { display: contents; }
+  :root.zlcd body.z.z:not(.mobile) .hud-bar { font-size: 24px; }
+  :root.zlcd body.z.z:not(.mobile) .hud-bar .res::after { font-size: 14px; }
+  :root.zlcd body.z.z:not(.mobile) .console > .map-slot::before { font-size: 17px; }
+  :root.zlcd body.z.z:not(.mobile) :is(.tool, .tools .tool) { font-size: 18px; }
+}
+
+/* The command card: lit rules, bright pictures and letters. */
+:root.zlcd body.z.z:not(.mobile) .cmd:not(.off), :root.zlcd body.z.z:not(.mobile) .hud-card.tree > .node:not(.off) {
+  background: #000; border-color: var(--g3); text-shadow: var(--bleed); box-shadow: none;
+}
+:root.zlcd body.z.z:not(.mobile) .cmd:not(.off) :is(kbd, small) { color: var(--g); text-shadow: var(--bleed); }
+:root.zlcd body.z.z:not(.mobile) :is(.cmd, .hud-card.tree > .node):not(.off):is(:hover, .vhover) { background: var(--g); text-shadow: none; box-shadow: var(--band-bleed); }
+:root.zlcd body.z.z:not(.mobile) .cmd:not(.off):is(:hover, .vhover) :is(kbd, small) { color: var(--lk); text-shadow: none; }
+
+/* ---------------------------------------------------------------- the pause menu */
+/* Only the frame kept, a black screen inside laid out as the GRiD's: the title on a lit band with the match's time
+   (h2[data-t], main.ts), the choices as plain lines, the one pointed at on a lit bar across, a rule, then a lit band
+   at the foot saying how to use it. */
+:root.zlcd body.z.z:not(.mobile) .pause-box {
+  align-items: stretch; gap: 0; min-width: 440px; padding: 16px; border: 0; background: #000;
+  box-shadow: inset 0 0 0 10px #1d1d20, inset 0 0 0 11px #55555b, inset 0 0 0 13px #0b0b0c,
+    0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a, 0 0 0 8px #1d1d20, 0 0 0 9px #0b0b0c, 0 14px 40px 10px rgba(0, 0, 0, 0.8);
+}
+:root.zlcd body.z.z:not(.mobile) .pause-box h2 {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin: 0 0 12px; padding: 6px 12px 4px;
+  border: 0; border-radius: 0; outline: 0; background: var(--g); box-shadow: var(--band-bleed); animation: none; /* style.css's blink dimmed the band */
+  font: 400 32px/1 var(--vt); letter-spacing: 0.06em; color: var(--lk); text-shadow: var(--band-text);
+}
+:root.zlcd body.z.z:not(.mobile) .pause-box h2::after { content: attr(data-t); }
+:root.zlcd body.z.z:not(.mobile) .pause-box > button {
+  margin: 0; padding: 6px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left;
+  font: 400 24px/1.1 var(--vt); letter-spacing: 0.06em; color: var(--g); text-shadow: var(--bleed);
+}
+:root.zlcd body.z.z:not(.mobile) .pause-box > button:is(:hover, .vhover, :focus-visible) { background: var(--g); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
+:root.zlcd body.z.z:not(.mobile) .pause-box::after {
+  /* The rule above, then the band (both drawn as backgrounds, a gap between). */
+  content: 'Clic  Choisir      Échap  Reprendre'; white-space: pre; margin-top: 14px; padding: 29px 12px 10px;
+  background: linear-gradient(var(--g), var(--g)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--g), var(--g)) 0 100% / 100% calc(100% - 16px) no-repeat;
+  filter: drop-shadow(0 0 4px rgba(77, 255, 126, 0.35));
+  font: 400 18px/1 var(--vt); letter-spacing: 0.04em; color: var(--lk); text-align: center;
+}
+/* The controls and options screens inside: black, no bezel of their own. */
+:root.zlcd body.z.z:not(.mobile) .pause-box :is(.help, .pause-options) { border: 1px solid var(--gdim); border-radius: 0; background: #000; box-shadow: none; outline: 0; }
+:root.zlcd body.z.z:not(.mobile) .pause-box .help { color: var(--g); text-shadow: var(--bleed); }
