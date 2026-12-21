@@ -23,6 +23,7 @@ import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
+import { Coils } from './coil';
 
 /** How long one breath of the Sphinx pours: most of its 1.5 s between blows, so its stream looks unbroken. */
 const BREATH_S = 1.3;
@@ -776,6 +777,8 @@ export class Effects {
   /** The bolt laid on each Plésiosaure's crossbow, by its id, and those drawn this frame (Effects.loadedBolt). */
   private readonly loaded = new Map<number, Object3D>();
   private readonly loadedSeen = new Set<number>();
+  /** The Baliste's coil of laser light while it gathers its shot (Effects.balisteCharge). */
+  private readonly coils: Coils;
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
@@ -804,6 +807,7 @@ export class Effects {
   private readonly sheets = new Map<string, { f: FireSheets; seen: boolean }>();
 
   constructor(fx: Scene, private readonly scene: Scene, private readonly map: GameMap, private readonly audio: Audio) {
+    this.coils = new Coils(scene);
     this.prisms = new Prisms(scene);
     fx.add(this.particles.mesh);
     fx.add(this.flyParts.mesh);
@@ -2660,6 +2664,7 @@ export class Effects {
     const homing = new Map(world.homings.filter((h) => h.at > world.tick).map((h) => [h.id, (h.at - world.tick) / TICK_RATE]));
     for (const [id, bolt] of this.loaded) if (!this.loadedSeen.has(id)) (this.scene.remove(bolt), this.loaded.delete(id));
     this.loadedSeen.clear();
+    this.coils.endFrame();
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
@@ -2672,7 +2677,7 @@ export class Effects {
       if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * (1 - e.cooldown / ticks(3)) ** 2 : 0);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
-      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), dt);
+      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3));
       if (king) this.axeFire(e, dt);
       if (e.type === 'plesiosaure') this.loadedBolt(e);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
@@ -4687,38 +4692,21 @@ export class Effects {
     return this.muzzle(id) ?? this.hand(id, 0.6, 0, 2.3, (DEFS.baliste as UnitDef).radius);
   }
 
-  private balisteCharge(e: Entity, foot: Vector3, k: number, dt: number): void {
+  private balisteCharge(e: Entity, foot: Vector3, k: number): void {
     const mouth = this.balisteMouth(e.id);
     const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
     // its mouth ring itself lights up (render/units.ts ringAt, from the entity loop); here, a coil of laser light wound
     // round the whole barrel, base to mouth (the user 23/12: « comme une bobine de lumière laser », after the cyan
-    // banded sphere of the qzforge VFX vault): full luminous spires, cyan with a white core over a dark blue edge,
-    // running from the base to the mouth, tighter and quicker as the shot comes. Redrawn every frame, short-lived.
+    // banded sphere of the qzforge VFX vault): full luminous bands, saturated cyan with a paler core and a thin dark rim,
+    // running from the base to the mouth, tighter, quicker and brighter as the shot comes (render/coil.ts).
     const axis = mouth.clone().sub(back ?? foot).setY(0);
     if (axis.lengthSq() < 1e-6) return;
     axis.normalize();
-    const side = new Vector3(-axis.z, 0, axis.x);
-    const up = new Vector3(0, 1, 0);
     const L = 2.5; // the barrel's length (tiles), back from its mouth to its base on the mount
-    const around = (u: number, a: number, rad: number) => mouth.clone().addScaledVector(axis, -L * (1 - u)).addScaledVector(side, Math.cos(a) * rad).addScaledVector(up, Math.sin(a) * rad);
     const turns = 5 + 3 * k; // spires over the barrel, tighter as the shot comes, so it looks wrapped
     const phase = (performance.now() / 1000) * (6 + 14 * k); // rad: the spires run towards the mouth, quicker near the shot
-    const SEG = 14; // segments per turn
-    const n = Math.ceil(turns * SEG);
-    const life = Math.max(0.04, dt * 2.5); // they fade over their life: long enough to be bright when drawn
-    const w = 0.2 + 0.14 * k; // ribbons of light, not threads (the user 23/12: « Pas assez lumineux, intense, épais »)
-    // a dark blue band as wide as the ribbon under it, so its cyan stays cyan on the white barrel instead of adding up to white
-    let p = around(0, -phase, 0.23);
-    for (let j = 1; j <= n; j++) {
-      const u = j / n;
-      const q = around(u, 6.2832 * turns * u - phase, 0.23);
-      this.inkStreaks.spawn(0x041c4a, p, q, 0, life, 0, w + 0.03, 1);
-      this.streaks.spawn(0x0048b0, p, q, 0, life, 0, w * 1.7, 0.1 + 0.15 * k); // a close halo round each spire
-      this.streaks.spawn(0x0096f0, p, q, 0, life, 0, w, 0.45 + 0.4 * k); // brighter and brighter up to the shot
-      this.streaks.spawn(0x50d8ff, p, q, 0, life, 0, 0.03 + 0.03 * k, 0.45 + 0.25 * k);
-      p = q;
-    }
+    this.coils.draw(e.id, mouth, axis, L, 0.23, turns, phase, 0.18 + 0.12 * k, k); // a mesh, so its bands keep sharp edges
   }
 
   /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
