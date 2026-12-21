@@ -1289,7 +1289,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', portetemporelle: 'emetteur' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake' };
 /** Types with a model of their own but no icon yet: the icon of the type they looked like before (the Transporteur, point 412). */
 export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur' };
 /** Size of those stand-in models against the original's. */

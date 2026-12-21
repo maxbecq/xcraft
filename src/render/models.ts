@@ -465,6 +465,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'discobole', 'droneprotecteur', 'behemoth',
   // the Transporteur, point 412 option 4 (the user, 22/12): tools/blender/isdaris/transporteur.py
   'transporteur',
+  // the Porte temporelle, point 415 piste 3 (the user, 21/12): tools/blender/isdaris/portetemporelle.py; its shards orbit (life.ts)
+  'portetemporelle',
   // the Trône's grid modules validated by the user (point 321, 14/12): DA Isdaris's Sculta models (tools/meshy/extgrid.sh);
   // the Orbe's and the Porte de déphasage wait for theirs (placeholder below)
   'modrelais', 'modconcentrateur',

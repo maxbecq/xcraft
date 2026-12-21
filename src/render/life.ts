@@ -39,10 +39,10 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
   const floats = top('float_');
   // The Orbe's rings (`spin_*`), each turning about one of its own diameters, the two opposite ways at their own
   // speeds, as a gyroscope (Fable's proposal): modelled flat in their local XZ plane, so X and Z are diameters.
-  // The Drone protecteur's plates (`spin_plaques`) orbit about the vertical; the Discobole's wheel (`spin_anneau`) rolls
+  // The Drone protecteur's plates (`spin_plaques`) and the Porte temporelle's shards (`spin_orbite`) orbit about the vertical; the Discobole's wheel (`spin_anneau`) rolls
   // with its travel instead (units.ts wheels).
   const spins = top('spin_').filter((o) => o.name !== 'spin_anneau').sort((a, b) => a.name.localeCompare(b.name)).map((o, i) => ({
-    o, q0: o.quaternion.clone(), axis: o.name === 'spin_plaques' ? new Vector3(0, 1, 0) : new Vector3(i % 2 ? 0 : 1, 0, i % 2 ? 1 : 0), speed: i % 2 ? -1.25 : 0.8,
+    o, q0: o.quaternion.clone(), axis: o.name === 'spin_plaques' || o.name === 'spin_orbite' ? new Vector3(0, 1, 0) : new Vector3(i % 2 ? 0 : 1, 0, i % 2 ? 1 : 0), speed: i % 2 ? -1.25 : 0.8,
   }));
   // The Émetteur's top (`float_fut`, its origin on the building's axis) turns slowly on itself (the user, 07/12).
   if (turnTop) for (const o of floats.filter((f) => f.name === 'float_fut')) spins.push({ o, q0: o.quaternion.clone(), axis: new Vector3(0, 1, 0), speed: 0.35 });
