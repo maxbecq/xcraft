@@ -6896,9 +6896,7 @@ export class EntityRenderer {
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
       // A module rising on its place's slab: its own link hidden, the slab's stands for it (module-places.ts, 428).
-      // Its shadow growing with it (the user 21/12, on 428).
-      const module = !!(e.def as BuildingDef).moduleOf;
-      mat = materialise(body, root, module ? 'grid_liaison' : undefined, module);
+      mat = materialise(body, root, (e.def as BuildingDef).moduleOf ? 'grid_liaison' : undefined);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && e.type === 'antre') {
       // The Antre: a mound of the local earth swells, then the rock pierces it (render/swell.ts; the user, 05/12).
       const b = currentBiome();

@@ -11,7 +11,8 @@ import { stableShadowDepth } from './shadowdepth';
  * skeleton (first 30 % of the build), then the marble rises behind a cyan front with sparks on it (the rest), each
  * following the true build progress. The model's own lights (halos, veil, beams) wait for the end.
  * The cut is in world height, so it fits every model, Meshy or Blender; the materials are this view's own copies,
- * given back at the end. Shadows and ambient occlusion would draw the whole model, cut or not: off until then.
+ * given back at the end. Ambient occlusion would draw the whole model, cut or not: off until then. Its shadow is the
+ * marble's risen so far (none while only the skeleton stands; the user 21/12, on 428: « Je veux le même effet partout »).
  * Its lights (skeleton, band, sparks) toned down by about 30 %: their bloom haloed the whole site (the user's remark, 0.9.182).
  */
 export interface Materialising {
@@ -30,8 +31,8 @@ export interface Materialising {
   sparks: Points;
   /** Model vertices in the view's frame, sorted by height (x, y, z triplets), for the sparks. */
   verts: Float32Array;
-  /** Its shadow cut at the marble's front, when it casts one while it rises (a module, point 428). */
-  depth?: MeshDepthMaterial;
+  /** Its shadow cut at the marble's front. */
+  depth: MeshDepthMaterial;
 }
 
 const SKELETON = 0.3; // share of the build the skeleton takes to grow
@@ -100,9 +101,8 @@ function cutDepth(front: { value: number }): MeshDepthMaterial {
 }
 
 /** Starts a view's materialisation; `root` is the view's root, the frame the sparks live in; `hide`: a part's name, kept
- * out of sight till the end (a module's link, its place's slab standing for it: module-places.ts, point 428); `shadow`:
- * its shadow grows with its marble instead of waiting for the end (a module, the user 21/12 on 428). */
-export function materialise(body: Object3D, root: Object3D, hide?: string, shadow = false): Materialising {
+ * out of sight till the end (a module's link, its place's slab standing for it: module-places.ts, point 428). */
+export function materialise(body: Object3D, root: Object3D, hide?: string): Materialising {
   root.updateMatrixWorld(true);
   const box = new Box3().setFromObject(body);
   const front = { value: -1e3 };
@@ -128,13 +128,12 @@ export function materialise(body: Object3D, root: Object3D, hide?: string, shado
   const toRoot = root.matrixWorld.clone().invert();
   const v = new Vector3();
   const pts: number[] = [];
-  const depth = shadow ? cutDepth(front) : undefined;
+  const depth = cutDepth(front);
   for (const mesh of meshes) {
     originals.push([mesh, mesh.material, mesh.castShadow]);
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, front)) : cut(mesh.material, front);
     copies.push(...([] as Material[]).concat(mesh.material));
-    if (depth && mesh.castShadow) mesh.customDepthMaterial = depth;
-    else mesh.castShadow = false;
+    if (mesh.castShadow) mesh.customDepthMaterial = depth;
     mesh.userData.noAo = true;
     // The raycast keeps only what is built (the invisible rest took clicks: through a Portail's future arch).
     const raycast = mesh.raycast.bind(mesh);
@@ -215,13 +214,13 @@ export function materialiseStep(m: Materialising, p: number, ground: number): vo
   pos.needsUpdate = true;
 }
 
-/** Built: the shared materials back, shadows and effects back, the copies, lines and sparks freed. */
+/** Built: the shared materials back, shadows' own depth and effects back, the copies, lines and sparks freed. */
 export function materialiseEnd(m: Materialising): void {
   for (const [mesh, material, shadow] of m.originals) {
     const copies = mesh.material;
     mesh.material = material;
     mesh.castShadow = shadow;
-    if (m.depth && mesh.customDepthMaterial === m.depth) {
+    if (mesh.customDepthMaterial === m.depth) {
       mesh.customDepthMaterial = undefined;
       stableShadowDepth(mesh); // its own kind's again (shadowdepth.ts)
     }
@@ -237,5 +236,5 @@ export function materialiseEnd(m: Materialising): void {
   for (const o of m.hidden) o.visible = true;
   m.sparks.removeFromParent();
   m.sparks.geometry.dispose();
-  m.depth?.dispose();
+  m.depth.dispose();
 }
