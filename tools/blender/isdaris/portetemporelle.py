@@ -13,7 +13,7 @@ from mathutils import Matrix
 reset()
 M = marble_img("marbre-v3.jpg")
 BL = flat("porte_bleu", (0.03, 0.1, 0.55), 0.35)
-CY = glow("porte_lueur", (0.3, 0.85, 1.0), 2.0)
+CY = glow("porte_lueur", (0.3, 0.85, 1.0), 0.8)  # 21/12 : moins de bave sur le bleu en jeu (bloom)
 
 
 def faille_mat():
@@ -21,7 +21,7 @@ def faille_mat():
         n, L = nt.nodes, nt.links; p = n["Principled BSDF"]
         t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(os.path.join(here, "textures", "porte-faille.jpg"))
         p.inputs["Base Color"].default_value = (0.01, 0.02, 0.06, 1); p.inputs["Roughness"].default_value = 0.6
-        L.new(t.outputs["Color"], p.inputs["Emission Color"]); p.inputs["Emission Strength"].default_value = 1.4
+        L.new(t.outputs["Color"], p.inputs["Emission Color"]); p.inputs["Emission Strength"].default_value = 0.8
     return _mat("porte_faille", b)
 
 
@@ -70,9 +70,7 @@ for side in (lambda i: i < N // 2, lambda i: i >= N // 2):
     A = [lerp(IN[i], OUT[i], 0.38) for i in ii]; B = [lerp(IN[i], OUT[i], 0.86) for i in ii]
     for s in (-1, 1):
         porte.append(dalle("panneau", A, B, s * (D / 2 - 0.002), s * (D / 2 + 0.01), BL, ferme=False))
-        # fil cyan le long du bord extérieur du panneau
-        C = [lerp(IN[i], OUT[i], 0.9) for i in ii]; E = [lerp(IN[i], OUT[i], 0.95) for i in ii]
-        porte.append(dalle("fil", C, E, s * (D / 2 - 0.002), s * (D / 2 + 0.008), CY, ferme=False))
+        # pas de fil cyan au bord extérieur du panneau : trop fin en jeu, il crénelait le bord du bleu (21/12)
 for o in porte: box_uv(o, 1.5)  # avant d'ajouter la faille, qui garde ses UV
 # la faille : deux faces en amande, devant et derrière, UV centrés sur le tourbillon
 for s in (-1, 1):
