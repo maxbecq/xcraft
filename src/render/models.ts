@@ -2203,8 +2203,12 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // and only a faint rim (a strong warm one read as a pale yellow outline round every module).
           if (WEAPON_DISCS[type]) trimDisc(gltf.scene, WEAPON_DISCS[type]);
           // Its plain parts as one mesh (the Mitrailleuse's seven materials, on every Drone de combat: two draws); the
-          // moving or looked-up parts (arm, saw, tools, lit rings) stay apart. A kit's are already one mesh a node.
+          // moving or looked-up parts (arm, saw, tools, lit rings) stay apart. A kit's node by node: each joint of the
+          // Réparateur's arms and the radar move on their own (0.9.287: its 32 parts per socle and its corpse were
+          // +850 draws a frame at the test with 8 players; 10 after).
           if (type.startsWith('zw_')) mergePlain(gltf.scene, /^(zw_(arm|saw|tool)|zring|zlens)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
+          // As its parts: grey and out on a corpse, glow out under a hit's flash (views.ts asParts).
+          else mergeEachNode(gltf.scene, 'zkit', (m) => ((m.userData.asParts = true), weather(m, 0.05), rimLight(m, 0.1)));
           gltf.scene.traverse((o) => o instanceof Mesh && (weather(o.material as Material, 0.05), rimLight(o.material as Material, 0.1)));
           templates.set(type, share(gltf.scene));
           return;
@@ -2777,6 +2781,23 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
   if (!one) return;
   for (const o of meshes) o.removeFromParent();
   group.add(one);
+}
+
+/**
+ * Each node's own plain parts (a glTF mesh's primitives, one per material) as one mesh in its place (oneSurface), so
+ * a node that moves keeps moving all its parts; the others (textured, see-through, the team's) stay apart.
+ */
+function mergeEachNode(root: Object3D, key: string, dress: (m: MeshStandardMaterial) => void): void {
+  const nodes = new Set<Object3D>();
+  root.traverse((o) => o instanceof Mesh && o.parent && nodes.add(o.parent));
+  for (const node of nodes) {
+    const parts = node.children.filter((o): o is Mesh => o instanceof Mesh && !(o instanceof SkinnedMesh) && !o.children.length && plain(o.material) && !/^team|^tag$|^meshy$/.test(o.material.name));
+    // litBare: weather() left the lit parts alone
+    const one = oneSurface(parts.map((o) => [o, (o.updateMatrix(), o.matrix)]), key, dress, true);
+    if (!one) continue;
+    for (const o of parts) o.removeFromParent();
+    node.add(one);
+  }
 }
 
 /**
