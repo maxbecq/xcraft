@@ -256,6 +256,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
 const BALISTE_SHOT = new Map<number, number>();
+/** The Plésiosaure's crossbow mouth at rest (model frame, plesiosaure-meshy.glb, render/godrig.ts RIGS.plesiosaure.piece). */
+const CROSSBOW_MOUTH: [number, number, number] = [0, 0.515, 0.18];
 /** The fire auras (render/fireaura.ts) of the Minotaure Roi's axe: their own ids, by the unit's. */
 const AXE_FIRE_ID = -5_000_000;
 /** The Minotaure Roi's axe head at rest (model frame, minotaureroi-meshy.glb): its two edges and its far end (Effects.axeFire). */
@@ -3292,7 +3294,10 @@ export class Effects {
         return true;
       case 'carreau': // the Plésiosaure's ballista bolt (backlog 407, track A, the user 22/12): a wooden shaft, iron head
         // and fletching flying in a flat arc, a thin wake of air and no glow; dust where it strikes (flyLob)
-        this.lobs.push({ ammo: 'trait', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
+        // from its crossbow's mouth as posed, kicked back by the shot (render/units.ts crossbowKick; the user 23/12: the
+        // crossbow's animation « correspondante »)
+        const bow = (s.id !== undefined && this.skin(s.id, 'meshy', CROSSBOW_MOUTH)) || from;
+        this.lobs.push({ ammo: 'trait', from: bow.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
         this.lobs[this.lobs.length - 1].solid!.scale.setScalar(0.85); // a ballista's bolt, smaller (the user 23/12: « Diminuer la taille du carreau »)
         return true;
       case 'fusee': // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering

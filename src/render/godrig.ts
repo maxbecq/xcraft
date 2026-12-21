@@ -490,7 +490,7 @@ export const RIGS: Record<string, RigSpec> = {
   corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
-  plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true, piece: { name: 'arbalete', lo: [-0.13, 0.47, -0.12], hi: [0.13, 0.6, 0.25], at: [0, 0.49, -0.01] } },
+  plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true, piece: { name: 'arbalete', lo: [-0.13, 0.47, -0.12], hi: [0.13, 0.6, 0.25], at: [0, 0.53, -0.1] } },
   jormungandr: { kind: 'serpent', hip: 0.2 },
   // The uprooted Yggdrasills (tools/meshy/yggmob.py): the roots below the trunk's foot crawl, the trunk and crown stay.
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.

@@ -5331,7 +5331,6 @@ export class EntityRenderer {
       }
       if (moving || attacking) v.stillSince = undefined;
       if (e.type === 'ankylosaure') catapultArm(v, e, attacking && !!v.model.userData.lobbing);
-      if (e.type === 'plesiosaure') crossbowKick(v, e, attacking);
       const flying = soars(e);
       // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
       // In its Mutation cocoon it lies still (the user 06/12: « le drake doit être immobile dedans »).
@@ -5613,6 +5612,7 @@ export class EntityRenderer {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (v.rig.spec.kind === 'roots' && v.rig.spec.sway) trunkFx(v.model, v.rig);
+      if (e.type === 'plesiosaure') crossbowKick(v, e, fighting); // after the rig's pose: its crossbow bone is not one it moves
       // An arm stretched out to cast (Effects, the Prêtresse's Dissipation): out in 0.15 s, back in 0.3.
       const casting = CASTING.get(e.id);
       if (casting && v.rig.arms[1]) v.rig.arms[1].rotation.x = -1.5 * Math.min(1, (0.8 - casting) / 0.15, casting / 0.3);
@@ -8562,9 +8562,9 @@ function catapultArm(v: View, e: Entity, lobbing: boolean): void {
  * and up at the shot, then eased home. */
 const BOW_DRAW_MS = 500;
 const BOW_KICK_MS = 70;
-const BOW_HOME_MS = 450;
+const BOW_HOME_MS = 650;
 function crossbowKick(v: View, e: Entity, attacking: boolean): void {
-  const bow = once(v.model.userData, 'crossbow', () => v.model.getObjectByName('grig_arbalete'));
+  const bow = once(v.model.userData, 'crossbow', () => v.rig?.root.getObjectByName('grig_arbalete')); // the rig's bones hang off its skeleton, not the model
   if (!bow) return;
   const rest = (bow.userData.rest ??= bow.position.clone()) as Vector3;
   let k = 0;
@@ -8574,8 +8574,8 @@ function crossbowKick(v: View, e: Entity, attacking: boolean): void {
     else if (left < BOW_DRAW_MS) k = -0.25 * MathUtils.smoothstep(BOW_DRAW_MS - left, 0, BOW_DRAW_MS);
   }
   // it points along +z: back is -z, and a turn about x by a negative angle lifts its tip
-  bow.position.set(rest.x, rest.y, rest.z - 0.12 * k);
-  bow.rotation.x = -0.35 * Math.max(0, k);
+  bow.position.set(rest.x, rest.y, rest.z - 0.03 * k);
+  bow.rotation.x = -0.3 * Math.max(0, k);
 }
 function tilt(o: Object3D | null, angle: number): void {
   if (!o) return;
