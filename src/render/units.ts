@@ -457,8 +457,10 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * The Assassin and the Druide walk on their rigs' own Meshy walk, not a run (the user 15/12: « ils ont une animation de
  * course alors qu'ils marchent », « leur foulée soit moins ample »): one loop covers 1.42 and 1.48 at their drawn size,
  * UNIT_SCALE included (0.9 and 0.95 × 1.65; tools/meshy/foulee.py at k 1, which prints these). Measured without
- * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48 };
+ * UNIT_SCALE they played 1.65 times too fast (the user 15/12: « ralentir fortement l'animation de marche »).
+ * The Cadavre réanimé shambles (tools/meshy/zombiewalk.py at k 1.7, drawn 0.72 × 1.65; the user 21/12: « plus lente et
+ * proche de celle d'un zombie »): 1.63 a loop, about 1.7 loops a second at its speed where the Serf's walk ran 2.6. */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, creature: 1.4, seth: 2.86, osiris: 3.6, assassin: 1.42, druide: 1.48, cadavre: 1.63 };
 const STAFF_Q = new Quaternion();
 const STAFF_P = new Quaternion();
 /** The Druide's staff stands straight in its hand through every clip (the user 14/12: « le bâton semble mal tenu en
