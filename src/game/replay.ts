@@ -185,7 +185,9 @@ export function parseReplay(text: string): Replay | string {
 //     by every healer; no Soumission aimed at a god; the Cadavre réanimé at 2.7 s; the Pégase's +50 hp and +1 armour
 //     its own; Serfs aboard the flying Caserne; four in every Refuge; the Transporteur at 550 / 200 and 2 of supply,
 //     repaired by the Moissonneur; the Z drones, Espion and Barge under the Blindages.
-export const REPLAY_RULES = 48;
+// 49: Le Grand Sanctuaire (point 433): its round arch two tiles further on its top ground, which flyers go round there
+//     now, and the corner of its four high plateaus under the portico's pier raised to them (no longer walked).
+export const REPLAY_RULES = 49;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

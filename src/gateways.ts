@@ -23,6 +23,10 @@ interface Gateway {
 /** Half the footprint of each gateway's model as it stands (tiles, along its lintel then across), measured in game. */
 const GATEWAY_HALF = { round: [5.4, 1.95], portico: [4.75, 1.85] } as const;
 
+/** How far past its stair's head the round arch stands on a map where nearer, a pier's socle juts out over the cliff
+ * below (point 433, the user, 21/12: option A, « OK »): the Grand Sanctuary's, two tiles back on its top ground. */
+const ARCH_ALONG = new Map([['sanctuaire-grand', 2.6]]);
+
 const hyp = (x: number, z: number) => Math.sqrt(x * x + z * z);
 
 /** Where units can go: from every base, over level ground and up or down the ramps. */
@@ -128,9 +132,11 @@ export function gatewaysOf(map: GameMap, walked = walkedTiles(map)): Gateway[] {
     const fits = ([px, pz]: readonly [number, number]) => level(Math.floor(px), Math.floor(pz)) === head.top && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz));
     // just past the stair's head, or further on where a round top ground is too narrow there
     const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
-    let along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
+    const own = round ? ARCH_ALONG.get(map.id ?? '') : undefined;
+    const tries = own !== undefined ? [own] : [0.6, 1.6, 2.6];
+    let along = tries.find((a) => pairAt(a).every(fits));
     // a passage hemmed in by a higher cliff (the six-player map's middle): the piers drawn in closer
-    if (along === undefined && round) (span = half + 1), (along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits)));
+    if (along === undefined && round) (span = half + 1), (along = tries.find((a) => pairAt(a).every(fits)));
     if (along === undefined) continue;
     out.push({ head, round, x: head.x + dx * along, z: head.z + dy * along, piers: pairAt(along), span, ry: ux ? 0 : -Math.PI / 2 });
   }

@@ -30,6 +30,8 @@ export interface GameMap {
   sites?: Site[];
   /** A sanctuary (map file biome `sanctuaire`): its great gateways stand (gateways.ts), and flyers go round them. */
   sanctuary?: boolean;
+  /** The map file's id (maps.ts buildMap): the few rules made for one map only (gateways.ts). */
+  id?: string;
 }
 
 /** A base spot: its headquarters' top-left tile (5×5), the quarter turn it belongs to (-1: the middle, everyone's), and whether players start there
