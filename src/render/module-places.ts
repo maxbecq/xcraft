@@ -129,36 +129,20 @@ function mark(side: number, ext: string): Group {
 export const PLACE_MARKS = new Map<number, Group[]>();
 
 /**
- * Points 425 and 428 (the user, Discord 21/12), each way shown before his pick (localStorage `xcraft-socles-425` and
- * `xcraft-socles-428`: A, B or C; none: as before).
- * 425, the places marked while their building rises: A laid from the start, B rising with it (their skeleton with its
- * skeleton, their marble just after its foot), C materialising once it is nearly done.
- * 428, a place's slab kept while its module rises on it (the module's own link hidden till then, units.ts): A its glyph
- * kept to the end, B its glyph fading as the module's skeleton grows, C as B, its cyan edge lit and beating.
+ * Points 425 and 428 (the user, Discord 21/12, way B of each picked 22/12).
+ * 425: the places marked while their building rises, their skeleton with its skeleton, their marble just after its foot.
+ * 428: a place's slab kept while its module rises on it (the module's own link hidden till then, units.ts), its glyph
+ * fading as the module's skeleton grows.
  */
-const option = (n: number): string => {
-  try {
-    return /^[ABC]$/.test(localStorage.getItem(`xcraft-socles-${n}`) ?? '') ? localStorage.getItem(`xcraft-socles-${n}`)! : '';
-  } catch {
-    return '';
-  }
-};
-export const SOCLES_425 = option(425);
-export const SOCLES_428 = option(428);
-/** 428's cyan edge, lit while a module rises on it (C). */
-const litLine = gridLine.clone();
-litLine.emissive.set(0x3ad0ff);
-
 interface Placed {
   g: Group;
   host: number;
   ext: string;
   link: Object3D | null;
-  /** Materialising with its building (425 B, C). */
+  /** Materialising with its building (425). */
   rise?: Materialising;
-  /** Its own glyph and edges, once changed (428). */
+  /** Its own glyph, once given its own material (428). */
   glyph?: Mesh;
-  edges: Mesh[];
 }
 
 const progress = (e: Entity) => (e.buildLeft > 0 ? 1 - e.buildLeft / Math.max(1, ticks((e.def as BuildingDef).buildTime)) : 1);
@@ -180,7 +164,7 @@ export class ModulePlaces {
       [this.tick, this.lookedAt] = [world.tick, t];
       this.layout(world, sees);
     }
-    if (SOCLES_425 || SOCLES_428) this.animate(world, t);
+    this.animate(world);
   }
 
   private layout(world: World, sees: (e: Entity) => boolean): void {
@@ -188,12 +172,12 @@ export class ModulePlaces {
     for (const b of world.entities.values()) {
       const mods = MODULES[b.type];
       // (kept while it dies: broken up with it, units.ts ruinBuild)
-      if (!mods || b.def.kind !== 'building' || (b.buildLeft > 0 && !SOCLES_425) || !sees(b)) continue;
+      if (!mods || b.def.kind !== 'building' || !sees(b)) continue;
       for (const [ext, type, [dx, dy]] of mods) {
         // Raised or rising (rising kept, 428), or its place shut (a rock, an older building: the extension would be
         // refused; a module that outlived the building there, 425).
         const m = world.moduleOf(b, ext);
-        if (m ? !(SOCLES_428 && m.buildLeft > 0) : !world.moduleRoom(b, ext)) continue;
+        if (m ? m.buildLeft === 0 : !world.moduleRoom(b, ext)) continue;
         // Laid out again once the module's model is in: until then its seat and link are the placeholder's.
         const key = `${b.id}|${type}|${templates.has(type)}`;
         live.add(key);
@@ -212,9 +196,9 @@ export class ModulePlaces {
         const link = moduleLink(type);
         if (link) g.add(link);
         this.scene.add(g);
-        const placed: Placed = { g, host: b.id, ext, link, edges: [] };
+        const placed: Placed = { g, host: b.id, ext, link };
         // Its glyph out of the cut (a basic material, which the cut's shader does not fit): lit once its slab stands.
-        if (b.buildLeft > 0 && SOCLES_425 !== 'A') placed.rise = materialise(g, g, 'glyph');
+        if (b.buildLeft > 0) placed.rise = materialise(g, g, 'glyph');
         this.marks.set(key, placed);
         PLACE_MARKS.set(b.id, [...(PLACE_MARKS.get(b.id) ?? []), g]);
       }
@@ -235,14 +219,14 @@ export class ModulePlaces {
   }
 
   /** Each frame: the marks rising with their building (425), those a module rises on (428). */
-  private animate(world: World, t: number): void {
+  private animate(world: World): void {
     for (const placed of this.marks.values()) {
       const b = world.entities.get(placed.host);
       if (!b) continue;
       if (placed.rise) {
         const p = progress(b);
-        // B: their skeleton with the building's (its first 30 %), their marble over the next tenth; C: over its last fifth.
-        const k = SOCLES_425 === 'B' ? (p < 0.3 ? p : 0.3 + ((p - 0.3) / 0.1) * 0.7) : (p - 0.8) / 0.2;
+        // Their skeleton with the building's (its first 30 %), their marble over the next tenth.
+        const k = p < 0.3 ? p : 0.3 + ((p - 0.3) / 0.1) * 0.7;
         placed.g.visible = k > 0;
         materialiseStep(placed.rise, Math.min(1, Math.max(0, k)), placed.g.position.y);
         const glyph = placed.g.getObjectByName('glyph');
@@ -253,21 +237,18 @@ export class ModulePlaces {
           placed.g.visible = true;
         }
       }
-      const m = SOCLES_428 && b.buildLeft === 0 ? world.moduleOf(b, placed.ext) : undefined;
+      const m = b.buildLeft === 0 ? world.moduleOf(b, placed.ext) : undefined;
       if (!m || m.buildLeft === 0) continue;
       // The module's own link hidden while it rises (units.ts): this one stands for it.
       if (!placed.glyph) {
         let glyph: Mesh | undefined;
         placed.g.traverse((o) => {
           if (o.userData.glyph) glyph = o as Mesh;
-          else if ((o as Mesh).material === gridLine) placed.edges.push(o as Mesh);
         });
         if (glyph) glyph.material = (glyph.material as Material).clone();
         placed.glyph = glyph;
-        if (SOCLES_428 === 'C') for (const o of placed.edges) o.material = litLine;
       }
-      if (SOCLES_428 !== 'A' && placed.glyph) (placed.glyph.material as MeshBasicMaterial).opacity = Math.max(0, 1 - progress(m) / 0.3);
+      if (placed.glyph) (placed.glyph.material as MeshBasicMaterial).opacity = Math.max(0, 1 - progress(m) / 0.3);
     }
-    litLine.emissiveIntensity = 2.5 + 1.5 * Math.sin(t * 4);
   }
 }
