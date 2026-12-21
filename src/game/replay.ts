@@ -165,7 +165,9 @@ export function parseReplay(text: string): Replay | string {
 //     (Codex review of the Totem, 20/12).
 // 44: Adrien 20/12 for every side: the Divinité class (D), the harvesters' attack (I M 5, IL MM 3, S D 2, every 2.5 s),
 //     a repair order of its own (Réparer).
-export const REPLAY_RULES = 44;
+// 45: Adrien 20/12 for the Z: the weapons' new values and the Canon X-04's minimum range, the Arc électrique's leaping
+//     bolt, the Optimisation perfectionnée a research, the ground and flying socles' armour apart, the Hexapode N3.
+export const REPLAY_RULES = 45;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
