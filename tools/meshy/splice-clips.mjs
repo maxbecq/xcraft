@@ -27,7 +27,13 @@ const buffer = doc.getRoot().listBuffers()[0];
 for (const name of names) {
   const from = src.getRoot().listAnimations().find((a) => a.getName() === name);
   if (!from) throw new Error(`no clip ${name} in ${clipsPath}`);
-  doc.getRoot().listAnimations().filter((a) => a.getName() === name).forEach((a) => a.dispose());
+  // The old clip goes with its keys: its accessors are freed once nothing else uses them (else each splice grows the file).
+  for (const a of doc.getRoot().listAnimations().filter((a) => a.getName() === name)) {
+    const keys = new Set(a.listSamplers().flatMap((s) => [s.getInput(), s.getOutput()]));
+    a.listSamplers().forEach((s) => s.dispose());
+    a.dispose();
+    keys.forEach((k) => k && k.listParents().every((p) => p === doc.getRoot()) && k.dispose());
+  }
   const anim = doc.createAnimation(name);
   for (const ch of from.listChannels()) {
     const node = nodes.get(ch.getTargetNode()?.getName());

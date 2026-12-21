@@ -101,16 +101,18 @@ def smooth(e):
 # shoulders), the fore arms and paws flat out before it, the neck upright and the head level; the hind legs folded under
 # the haunch, the long rear foot flat along the flank, pointing forward.
 env = __import__("os").environ.get
-DROP = float(env("SPHINX_DROP", "0.26"))  # the hips come down by this much (H)
-PITCH = float(env("SPHINX_PITCH", "0.1"))  # the spine raised at the front (rad)
+DROP = float(env("SPHINX_DROP", "0.36"))  # the hips come down by this much (H): the rump on the ground, as a lion lies
+PITCH = float(env("SPHINX_PITCH", "0.33"))  # the spine raised at the front (rad)
 NECK = float(env("SPHINX_NECK", "0.55"))  # the neck drawn up (rad)
 HEAD = float(env("SPHINX_HEAD", "0.0"))  # the head pitched in the world (rad; + nose up)
 HEADZ = float(env("SPHINX_HEADZ", "0.5"))  # the head turned back from its modelled +x turn (rad)
 ELBOW = float(env("SPHINX_ELBOW", "0.1"))  # the elbow joint's height: its skin then rests on the ground (H)
 FORE_LEN = float(env("SPHINX_FORE_LEN", "1.3"))  # the fore arms drawn out (the Meshy's are short to lie flat)
 STRETCH = ("fl_low", "fr_low")  # the bones scaled (their scale is keyed)
-WIDE = float(env("SPHINX_WIDE", "1.7"))  # the hind feet out from the flank (x of the standing foot)
-HOCK_Y = float(env("SPHINX_HOCK_Y", "-0.16"))  # where the hocks lie (H; + back): drawn well forward under the flank (user, 22/12)
+WIDE = float(env("SPHINX_WIDE", "1.75"))  # the hind feet out from the flank (x of the standing foot): seen beside the belly
+HOCK_Y = float(env("SPHINX_HOCK_Y", "0.24"))  # where the hocks lie (H; + back): on the ground under the rump, the leg folded
+# in a Z as a lying lion's (thigh forward to the knee, shin back to the hock, the foot flat forward to the paw beside the
+# belly; the user, 21/12: « la position du sphinx n'est toujours pas la bonne pour le train arrière »)
 HIND_HOCK = {n: V(FOOT[n].x / H * WIDE, HOCK_Y, 0.06) for n in ("bl", "br")}
 # Down off the rump and round the +x haunch at once, forward along the flank: nothing out behind but its root.
 TAIL_LAY = [(0.2, 0.15, -1.0), (0.7, 0.1, -0.7), (0.6, -0.6, 0.0), (0.2, -1.0, 0.0), (-0.2, -1.0, 0.0)]
