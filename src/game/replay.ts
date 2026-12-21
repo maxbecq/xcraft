@@ -187,6 +187,7 @@ export function parseReplay(text: string): Replay | string {
 //     repaired by the Moissonneur; the Z drones, Espion and Barge under the Blindages.
 // 49: Le Grand Sanctuaire (point 433): its round arch two tiles further on its top ground, which flyers go round there
 //     now, and the corner of its four high plateaus under the portico's pier raised to them (no longer walked).
+//     Les Ponts: its chasm and bridges drawn as polygons, its minerals moved.
 export const REPLAY_RULES = 49;
 
 /** This build's version, written into the replays it saves. */

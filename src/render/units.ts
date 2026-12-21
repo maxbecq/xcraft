@@ -1317,14 +1317,18 @@ export class EntityRenderer {
         for (let i = 0; i < p.count; i++) a[i] = MathUtils.smoothstep((p.getZ(i) - min.z) / (max.z - min.z), 0.9, 0.95);
         g.setAttribute('aRing', new BufferAttribute(a, 1));
       }
-      const m = (mesh.material as MeshStandardMaterial).clone();
+      const src = mesh.material as MeshStandardMaterial;
+      const m = src.clone();
+      m.userData.owned = true;
       const charge = { value: 0 };
-      m.onBeforeCompile = (shader) => {
+      // (the clone keeps its source's own patch, the veins' breathing (veinGlow), under the ring's: Fable review 22/12)
+      m.onBeforeCompile = (shader, renderer) => {
+        src.onBeforeCompile(shader, renderer);
         shader.uniforms.uCharge = charge;
         shader.vertexShader = `attribute float aRing;\nvarying float vRing;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRing = aRing;');
         shader.fragmentShader = `uniform float uCharge;\nvarying float vRing;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 + uCharge * vRing;\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), min(0.6, uCharge * 0.1) * vRing);');
       };
-      m.customProgramCacheKey = () => 'baliste-ring';
+      m.customProgramCacheKey = () => `${src.customProgramCacheKey()}-baliste-ring`;
       mesh.material = m;
       return charge;
     });

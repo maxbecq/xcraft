@@ -34,6 +34,7 @@ export function glow(model: Object3D, color: number, k: number): void {
     for (const body of bodies) {
       const strength = { value: 0 };
       const material = shellMaterial(color, strength);
+      material.userData.owned = true; // freed with its unit (models.ts free)
       let mesh: Mesh;
       if (body instanceof SkinnedMesh) {
         const s = new SkinnedMesh(body.geometry, material);

@@ -478,7 +478,8 @@ export function setCloak(v: View, on: boolean, edge: CloakEdge = ''): void {
   unflash(v);
   v.cloak = [];
   v.model.traverse((o) => {
-    if (!(o instanceof Mesh) || !o.visible) return;
+    // (not the shield recharge's passing shell, rechargeglow.ts: Fable review 22/12)
+    if (!(o instanceof Mesh) || !o.visible || o.name === 'fx_glow') return;
     v.cloak!.push([o, o.material]);
     o.material = Array.isArray(o.material) ? o.material.map((m) => cloakOf(m, edge)) : cloakOf(o.material, edge);
   });
@@ -550,7 +551,7 @@ export function setPhaseHolo(v: View, on: boolean, dt: number): void {
     const mats: Material[] = [];
     const made = [new Map<Material, Material>(), new Map<Material, Material>()];
     const swap = (o: Object3D, i: number, save?: PhaseHolo['saved']) => o.traverse((n) => {
-      if (!(n instanceof Mesh) || !n.visible) return;
+      if (!(n instanceof Mesh) || !n.visible || n.name === 'fx_glow') return; // (not the shield recharge's shell)
       save?.push([n, n.material]);
       const one = (m: Material) => {
         let c = made[i].get(m);

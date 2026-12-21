@@ -97,6 +97,8 @@ export class Coils {
   private readonly geometry = strip();
   private readonly live = new Map<number, Pair>();
   private readonly seen = new Set<number>();
+  /** Pairs no longer drawn, hidden and kept for the next coil: their programs are not thrown away and rebuilt at each shot (Fable review 22/12). */
+  private readonly spare: Pair[] = [];
 
   constructor(private readonly scene: Scene) {}
 
@@ -123,8 +125,12 @@ export class Coils {
   draw(id: number, mouth: Vector3, axis: Vector3, len: number, radius: number, turns: number, phase: number, width: number, k: number): void {
     let pair = this.live.get(id);
     if (!pair) {
-      pair = { halo: this.make(HALO, true, 9), ribbon: this.make(RIBBON, false, 10) };
-      this.scene.add(pair.halo, pair.ribbon);
+      pair = this.spare.pop();
+      if (pair) pair.halo.visible = pair.ribbon.visible = true;
+      else {
+        pair = { halo: this.make(HALO, true, 9), ribbon: this.make(RIBBON, false, 10) };
+        this.scene.add(pair.halo, pair.ribbon);
+      }
       this.live.set(id, pair);
     }
     this.seen.add(id);
@@ -148,9 +154,8 @@ export class Coils {
   endFrame(): void {
     for (const [id, p] of this.live)
       if (!this.seen.has(id)) {
-        this.scene.remove(p.halo, p.ribbon);
-        p.halo.material.dispose();
-        p.ribbon.material.dispose();
+        p.halo.visible = p.ribbon.visible = false;
+        this.spare.push(p);
         this.live.delete(id);
       }
     this.seen.clear();

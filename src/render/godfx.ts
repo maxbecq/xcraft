@@ -674,7 +674,7 @@ void main() {
 #endif
 }`;
 
-type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean; fade: number; hold: number };
+type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; variant: string; age: number; k: number; alpha: number; seen: boolean; fade: number; hold: number };
 
 /**
  * Tethers: a stream of glowing mist from one body to another (Frigg's Soumission, the user 09/12 after a LoL hook, held
@@ -684,6 +684,8 @@ type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string,
  */
 export class Tethers {
   private readonly keyed = new Map<unknown, Tether>();
+  /** Tethers done with, hidden and kept by variant for the next: their programs are not thrown away and rebuilt each time (the shield recharge's, once a second: Fable review 22/12). */
+  private readonly spare = new Map<string, Tether[]>();
   private readonly geo = new PlaneGeometry(1, 1, 64, 1);
 
   private readonly textures = new Map<string, Texture>();
@@ -704,6 +706,17 @@ export class Tethers {
   /** This frame (and the next `hold` seconds, asked for once): from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to over `fade` s); `green`: Osiris's green in place of Frigg's violet. */
   put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number, green: boolean | 'blue' = false, fade = 0.4, hold = 0): void {
     let t = this.keyed.get(key);
+    const variant = green === 'blue' ? 'blue' : green ? 'green' : 'violet';
+    if (!t && (t = this.spare.get(variant)?.pop())) {
+      Object.assign(t, { age: 0, k: 0, alpha, seen: true, fade, hold });
+      t.u.uW.value = width;
+      (t.u.uColor.value as Color).set(color);
+      t.u.uTime.value = Math.random() * 10;
+      t.u.uHead.value = 0;
+      t.u.uK.value = 0;
+      for (const m of t.meshes) m.visible = true;
+      this.keyed.set(key, t);
+    }
     if (!t) {
       const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) }, uMist: { value: this.painted('fx-brume-bande.png') }, uErode: { value: this.painted('fx-brume-erosion.png') } };
       const meshes = [false, true].map((core, i) => {
@@ -727,7 +740,7 @@ export class Tethers {
         this.scene.add(mesh);
         return mesh;
       });
-      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true, fade, hold }));
+      this.keyed.set(key, (t = { meshes, u, variant, age: 0, k: 0, alpha, seen: true, fade, hold }));
     }
     // its ends set as soon as asked for: drawn before, it would stand from the world's origin (a stray upright stroke)
     (t.u.uA.value as Vector3).copy(from);
@@ -742,10 +755,10 @@ export class Tethers {
       t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / t.fade);
       t.age += dt;
       if (!t.seen && t.k <= 0) {
-        for (const m of t.meshes) {
-          m.removeFromParent();
-          m.material.dispose();
-        }
+        for (const m of t.meshes) m.visible = false;
+        let pool = this.spare.get(t.variant);
+        if (!pool) this.spare.set(t.variant, (pool = []));
+        pool.push(t);
         this.keyed.delete(key);
         continue;
       }
