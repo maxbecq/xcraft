@@ -23,14 +23,55 @@ const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
-const CLIFF_FOOT: [string, number][] = [['rocks_a', 0.22], ['rocks_b', 0.1], ['pebbles', 0.18]];
-/** Rocks along the top edge of cliffs, as on SC maps. */
-const CLIFF_TOP: [string, number][] = [['rocks_a', 0.14], ['pebbles', 0.16], ['rocks_b', 0.04]];
+/**
+ * The scenery placed as on StarCraft II's maps (study 391, xcraft-revues/cartes/decor-sc2; backlog point 400): along the
+ * cliffs' edges and the map's border, in continuous runs of mixed pieces, not strewn one by one over the open ground;
+ * bases, the ways from a town hall to its minerals, the resources and the ramps' mouths kept clear; the same scenery
+ * on every player's part of the map. Each table is [doodad, weight] for the pieces of a run.
+ */
+/** At a cliff's foot: stones fallen against the wall, a shrub or a dead tree among them. */
+const FOOT: [string, number][] = [['rocks_a', 3], ['pebbles', 3], ['rocks_b', 1.5], ['dry_bush', 1.5], ['dead_tree', 0.5]];
+/** Along a cliff's top edge, as on SC maps. */
+const TOP: [string, number][] = [['rocks_a', 2.5], ['pebbles', 3.5], ['rocks_b', 0.8], ['dry_bush', 2], ['dead_tree', 0.3]];
+/** Along the map's edge: bigger pieces, more of them plants. */
 // No car hulks, scrap, barrels nor tyres: the planets are not a junkyard (the user, 2026-11-29).
-const BORDER: [string, number][] = [['rocks_b', 0.12], ['dead_tree', 0.06], ['rocks_a', 0.08]];
-const OPEN: [string, number][] = [
-  ['pebbles', 0.08], ['dry_bush', 0.06], ['bones', 0.008], ['dead_tree', 0.008], ['rocks_a', 0.01],
-];
+const BORDER: [string, number][] = [['rocks_b', 3], ['rocks_a', 2], ['dead_tree', 1.5], ['dry_bush', 1.5], ['pebbles', 2]];
+/** The few small patches on open ground (SC2's older maps' rock gardens): never a piece alone. */
+const OPEN: [string, number][] = [['pebbles', 3], ['dry_bush', 3], ['rocks_a', 2], ['bones', 0.3], ['dead_tree', 0.5]];
+/** A planet's own pieces (Biome.decorAdd, chances per tile) weighed in with the tables above. */
+const ADD_WEIGHT = 40;
+/** Kept clear (tiles, as SC2's cells: a town hall is 5 × 5 on both): round a start, round a ramp's middle. */
+const START_CLEAR = 12;
+const RAMP_CLEAR = 6;
+
+/** A smooth noise in 0..1 over the tiles (value noise on rand's lattice), `k` its seed: where the runs lie. */
+function smooth(x: number, y: number, k: number): number {
+  const [ix, iy] = [Math.floor(x), Math.floor(y)];
+  const [fx, fy] = [x - ix, y - iy];
+  const [u, v] = [fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)];
+  const a = rand(ix, iy, k) + (rand(ix + 1, iy, k) - rand(ix, iy, k)) * u;
+  const b = rand(ix, iy + 1, k) + (rand(ix + 1, iy + 1, k) - rand(ix, iy + 1, k)) * u;
+  return a + (b - a) * v;
+}
+
+/** One draw from a weighted table, `r` in 0..1. */
+function pick(table: [string, number][], r: number): string {
+  let t = r * table.reduce((n, [, w]) => n + w, 0);
+  for (const [type, w] of table) if ((t -= w) < 0) return type;
+  return table[table.length - 1][0];
+}
+
+/** A piece to place, in player 0's part of the map: copied for the others by placeTurned(). */
+interface Spot {
+  type: string;
+  x: number;
+  z: number;
+  yaw: number;
+  /** The tile its draws were made from (the same for each of its copies). */
+  seed: [number, number];
+  /** Placed where the bases' and ramps' margins are kept clear all the same (a ramp's corner rocks). */
+  free?: boolean;
+}
 
 function rand(x: number, y: number, k: number): number {
   let h = Math.imul(x, 2246822519) ^ Math.imul(y, 3266489917) ^ Math.imul(k, 668265263);
@@ -110,6 +151,32 @@ export function voidWithin(map: GameMap, x: number, z: number, r: number): boole
   return false;
 }
 
+/** The middle of each ramp (its tiles' box), in tiles. */
+function rampMiddles(map: GameMap): [number, number][] {
+  const W = map.width;
+  const seen = new Uint8Array(W * map.height);
+  const out: [number, number][] = [];
+  for (let i = 0; i < W * map.height; i++) {
+    if (!map.ramp[i] || seen[i]) continue;
+    let [ax, ay, bx, by] = [W, map.height, 0, 0];
+    const todo = [i];
+    seen[i] = 1;
+    while (todo.length) {
+      const j = todo.pop()!;
+      const [x, y] = [j % W, Math.floor(j / W)];
+      [ax, ay, bx, by] = [Math.min(ax, x), Math.min(ay, y), Math.max(bx, x), Math.max(by, y)];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = (y + dy) * W + x + dx;
+        if (x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= map.height || seen[k] || !map.ramp[k]) continue;
+        seen[k] = 1;
+        todo.push(k);
+      }
+    }
+    out.push([(ax + bx + 1) / 2, (ay + by + 1) / 2]);
+  }
+  return out;
+}
+
 export class Decor {
   private readonly placed: Placed[] = [];
   private readonly meshes = new Map<string, InstancedMesh[]>();
@@ -124,38 +191,64 @@ export class Decor {
   private readonly palms: number;
   /** The other alien trees as fern trees (Biome.decorAdd.ferns). */
   private readonly ferns: boolean;
+  /** The quarter turns that copy player 0's part of the map for the others ([0]: none). */
+  private turns: number[] = [0];
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
   constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean } = {}) {
     const trial = treeTrial();
     this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
     this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
-    this.border = [...BORDER, ...(add.border ?? [])];
-    const open = [...OPEN, ...(add.open ?? [])];
+    const own = (t?: [string, number][]) => (t ?? []).map(([type, p]): [string, number] => [type, p * ADD_WEIGHT]);
+    this.border = [...BORDER, ...own(add.border)];
+    const open = [...OPEN, ...own(add.open)];
     this.city = !!streets;
     const keepClear = new Set<number>();
     const clear = (cx: number, cy: number, r: number) => {
       for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) keepClear.add(y * map.width + x);
     };
-    for (const e of world.entities.values()) {
-      if (e.def.kind === 'resource') clear(e.tx + 1, e.ty + 1, 3);
-      if (e.def.kind === 'building' && e.def.dropoff) clear(e.tx + 2, e.ty + 2, 6);
+    const round = (cx: number, cy: number, r: number) => {
+      for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) keepClear.add(y * map.width + x);
+    };
+    const resources = [...world.entities.values()].filter((e) => e.def.kind === 'resource');
+    for (const e of resources) clear(e.tx + 1, e.ty + 1, 3);
+    for (const e of world.entities.values()) if (e.def.kind === 'building' && e.def.dropoff) clear(e.tx + 2, e.ty + 2, 6);
+    for (const { hq: [tx, ty], start } of map.sites ?? []) {
+      const [cx, cy] = [tx + 2.5, ty + 2.5];
+      clear(tx + 2, ty + 2, 5);
+      if (start) round(cx, cy, START_CLEAR); // SC2: nothing within 12 cells of a start
+      // The way from the town hall to each of its minerals and wells, a tile and a half each side: the workers' lane.
+      for (const e of resources) {
+        const [ex, ey] = [e.tx + 1, e.ty + 1];
+        const d = Math.hypot(ex - cx, ey - cy);
+        if (d > 12) continue;
+        for (let t = 0; t <= d; t += 0.5) round(cx + ((ex - cx) * t) / d, cy + ((ey - cy) * t) / d, 1.5);
+      }
     }
-    for (const { hq: [tx, ty] } of map.sites ?? []) clear(tx + 2, ty + 2, 5);
     if (clearOfVoid) for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.chasm?.[y * map.width + x] || map.arch?.[y * map.width + x]) clear(x, y, 2);
     const rampClear = new Set(keepClear); // the ramps' corner rocks stand in the ramps' own margin, nowhere else kept clear
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.ramp[y * map.width + x]) clear(x, y, 2);
+    for (const [cx, cy] of rampMiddles(map)) round(cx, cy, RAMP_CLEAR); // SC2: the ramps' mouths open, 2 to 6 cells round
 
     if (streets) {
       this.lineStreets(streets, keepClear);
       return;
     }
+    // Player 0's part: each tile whose turned images all come after it (the map's symmetry, read off its bases).
+    const W = map.width;
+    const turns = map.width === map.height ? [...new Set((map.sites ?? []).map((t) => t.turn).filter((t) => t >= 0))] : [];
+    this.turns = turns.length ? turns : [0];
+    const spots: Spot[] = [];
+    const lv = (x: number, y: number) => tileAt(map, x, y)?.level;
     for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        if (keepClear.has(y * map.width + x) || cutCorner(map, x, y) >= 0 || map.chasm?.[y * map.width + x]) continue;
-        const level = tileAt(map, x, y)!.level;
+      for (let x = 0; x < W; x++) {
+        if (!this.first(x + 0.5, y + 0.5)) continue;
+        if (keepClear.has(y * W + x) || cutCorner(map, x, y) >= 0 || map.chasm?.[y * W + x] || map.ramp[y * W + x]) continue;
+        const level = lv(x, y)!;
+        const at = (dx: number, dy: number, k: number, type: string, off = 0.4) =>
+          spots.push({ type, x: x + 0.5 + dx + (rand(x, y, k) - 0.5) * off, z: y + 0.5 + dy + (rand(x, y, k + 1) - 0.5) * off, yaw: rand(x, y, k + 2) * Math.PI * 2, seed: [x, y] });
         // The lip of a bottomless chasm (StarCraft II): grit along it, and on the violet gardens a shrub now and then.
-        const voidSide = currentBiome().chasm.void ? [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => x + dx >= 0 && x + dx < map.width && !!map.chasm?.[(y + dy) * map.width + x + dx]) : [];
+        const voidSide = currentBiome().chasm.void ? [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => x + dx >= 0 && x + dx < W && !!map.chasm?.[(y + dy) * W + x + dx]) : [];
         for (const [dx, dy] of voidSide) {
           for (let k = 0; k < 2; k++) {
             const r = rand(x * 31 + dy * 7 + k * 3, y * 17 + dx * 5 + k * 11, 27); // spread wider: neighbouring tiles' draws ran alike
@@ -164,38 +257,38 @@ export class Decor {
             const type = r < 0.05 && currentBiome().mixed ? 'planter' : 'pebbles';
             // Back from the worn, meandering rim, just past the reach place() keeps a stone from the void at.
             const off = (isStone(type) ? LIP + 0.3 * this.scale(type, x, y) : 0.45) + 0.03 + rand(x, y, 53 + k * 8 + (dx + 1) * 3 + dy) * 0.15;
-            this.place(type, x, y, x + 0.5 + dx * (0.5 - off) + dy * along, y + 0.5 + dy * (0.5 - off) + dx * along);
+            spots.push({ type, x: x + 0.5 + dx * (0.5 - off) + dy * along, z: y + 0.5 + dy * (0.5 - off) + dx * along, yaw: rand(x, y, 5 + k) * Math.PI * 2, seed: [x, y] });
           }
         }
-        const higher = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (tileAt(map, x + dx, y + dy)?.level ?? -1) > level);
-        const lower = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (tileAt(map, x + dx, y + dy)?.level ?? 99) < level);
-        const border = x < 3 || y < 3 || x >= map.width - 3 || y >= map.height - 3;
-        if (higher) {
-          // Scree: stones fallen at the foot of the wall, against it.
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            if ((tileAt(map, x + dx, y + dy)?.level ?? -1) <= level) continue;
-            for (let k = 0; k < 2; k++) {
-              const r = rand(x * 3 + k, y * 5 + dx + 2 * dy, 21);
-              if (r > 0.75) continue;
-              const along = (rand(x + k, y, 23 + dx) - 0.5) * 0.9;
-              const off = 0.18 + rand(x, y + k, 25 + dy) * 0.22;
-              this.place(r < 0.3 ? 'rocks_a' : 'pebbles', x, y, x + 0.5 + dx * (0.5 - off) + dy * along, y + 0.5 + dy * (0.5 - off) + dx * along);
-            }
+        const four = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const higher = four.filter(([dx, dy]) => (lv(x + dx, y + dy) ?? -1) > level && !map.ramp[(y + dy) * W + x + dx]);
+        // Within a tile and a half of an edge: a cliff, a chasm's lip, the map's border (SC2: 62 % of the pieces there).
+        const ring = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy])).filter(([dx, dy]) => dx || dy);
+        const cliff = ring.some(([dx, dy]) => { const l = lv(x + dx, y + dy); return l !== undefined && l !== level && !map.ramp[(y + dy) * W + x + dx]; });
+        const lip = ring.some(([dx, dy]) => !!map.chasm?.[(y + dy) * W + x + dx]);
+        const border = x < 3 || y < 3 || x >= W - 3 || y >= map.height - 3;
+        if (cliff || lip || border) {
+          // In runs (SC2: three pieces in four in clusters of thirteen or more, the nearest a cell away): the noise
+          // picks where a run lies along the edge, and in a run each tile bears one or two pieces.
+          if (smooth(x / 4.5, y / 4.5, 71) < 0.44) continue;
+          const table = border && !cliff ? this.border : higher.length ? FOOT : TOP;
+          const n = 1 + Math.floor(rand(x, y, 73) * 1.7);
+          for (let k = 0; k < n; k++) {
+            const type = pick(table, rand(x, y, 75 + k));
+            // At a wall's foot the stones lie against it.
+            const [dx, dy] = higher.length && isStone(type) ? higher[Math.floor(rand(x, y, 77 + k) * higher.length)] : [0, 0];
+            at(dx * 0.3, dy * 0.3, 80 + k * 3, type, 0.8);
           }
+          continue;
         }
-        const table = higher ? CLIFF_FOOT : lower ? CLIFF_TOP : border ? this.border : open;
-        let r = rand(x, y, 1);
-        for (const [type, p] of table) {
-          if (r < p) {
-            this.place(type, x, y);
-            break;
-          }
-          r -= p;
-        }
+        // Open ground: only a few small patches, never a piece alone.
+        if (smooth(x / 3, y / 3, 91) < 0.82 || rand(x, y, 93) > 0.7) continue;
+        at(0, 0, 95, pick(open, rand(x, y, 97)), 0.7);
       }
     }
-    if (!currentBiome().sanctuary) this.rampCorners(rampClear); // the sanctuary's ramps are stairs between walls
-    if (!clearOfVoid) this.outskirts(); // beyond the edges is space: they would float
+    if (!currentBiome().sanctuary) this.rampCorners(rampClear, spots); // the sanctuary's ramps are stairs between walls
+    if (!clearOfVoid) this.outskirts(spots); // beyond the edges is space: they would float
+    for (const p of spots) this.placeTurned(p, keepClear);
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
     // placed, so a later load() of an older Decor (the editor) cannot lay its map's islands over this one's.
     if (currentBiome().mixed) {
@@ -204,22 +297,52 @@ export class Decor {
     }
   }
 
-  /** A few rocks and dead trees on the land beyond the map's edges, near it (further out it is dark). */
-  private outskirts(): void {
+  /**
+   * Rocks and trees on the land beyond the map's edges, near it (further out it is dark): denser than inside, and more
+   * of it plants (SC2: a fifth of the pieces stand outside, half of them plants).
+   */
+  private outskirts(spots: Spot[]): void {
     const { width: W, height: H } = this.map;
     const R = 4; // further out it is dark
+    // The planet's own border pieces (Mars: mesas, ridges) out there too.
+    const own = this.border.filter(([t]) => !BORDER.some(([b]) => b === t));
     for (let y = -R; y < H + R; y += 2) {
       for (let x = -R; x < W + R; x += 2) {
         if (x >= -1 && y >= -1 && x <= W && y <= H) continue;
         const r = rand(x + 500, y + 500, 31);
-        // The planet's own border pieces (Mars: mesas, ridges) out there too, a little more often.
-        const own = this.border.slice(BORDER.length);
-        if (r > (own.length ? 0.22 : 0.16)) continue;
+        if (r > (own.length ? 0.4 : 0.32)) continue;
         const px = x + rand(x + 500, y + 500, 33) * 2;
         const pz = y + rand(x + 500, y + 500, 35) * 2;
-        const type = r < 0.07 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : r < 0.16 ? 'dead_tree' : own[Math.floor(rand(x + 500, y + 500, 37) * own.length)][0];
-        this.place(type, x, y, px, pz, undefined, outskirtHeight(this.map, px, pz));
+        if (!this.first(px, pz)) continue;
+        const type = r < 0.08 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : r < 0.26 ? 'dead_tree' : r < 0.32 ? 'dry_bush' : own[Math.floor(rand(x + 500, y + 500, 37) * own.length)][0];
+        spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500] });
       }
+    }
+  }
+
+  /** Whether (x, z) lies in player 0's part: it comes before each of its turned images (by x, then z). */
+  private first(x: number, z: number): boolean {
+    return this.turns.every((q) => {
+      const [a, b] = this.turned(x, z, q);
+      return a > x + 1e-6 || (Math.abs(a - x) <= 1e-6 && b >= z - 1e-6);
+    });
+  }
+
+  /** A point turned `q` quarter turns about the map's middle (maps.ts turnPoint). */
+  private turned(x: number, z: number, q: number): [number, number] {
+    for (let k = 0; k < q % 4; k++) [x, z] = [this.map.width - z, x];
+    return [x, z];
+  }
+
+  /** A piece of player 0's part placed on each part (SC2's maps: the scenery the same for every player). */
+  private placeTurned(p: Spot, keepClear: Set<number>): void {
+    for (const q of this.turns) {
+      const [x, z] = this.turned(p.x, p.z, q);
+      const [tx, ty] = [Math.floor(x), Math.floor(z)];
+      const inside = tx >= 0 && ty >= 0 && tx < this.map.width && ty < this.map.height;
+      // A part of the map that is not quite the turned copy of the first (a centre base, a planet's own shapes).
+      if (inside && (this.map.chasm?.[ty * this.map.width + tx] || this.map.ramp[ty * this.map.width + tx] || (!p.free && keepClear.has(ty * this.map.width + tx)))) continue;
+      this.place(p.type, tx, ty, x, z, p.yaw - (q * Math.PI) / 2, inside ? undefined : outskirtHeight(this.map, x, z), p.seed);
     }
   }
 
@@ -299,7 +422,7 @@ export class Decor {
    * Rocks at the four corners of each ramp, where its sides meet the plateau above and the ground below (StarCraft
    * II's fillers between ramp and cliff): a ramp's ends read, its sides' joints hide.
    */
-  private rampCorners(keepClear: Set<number>): void {
+  private rampCorners(keepClear: Set<number>, spots: Spot[]): void {
     const m = this.map;
     const ramp = (x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && !!m.ramp[y * m.width + x];
     const seen = new Set<number>();
@@ -317,6 +440,7 @@ export class Decor {
             if (ramp(cx + dx, cy + dy) && !seen.has((cy + dy) * m.width + cx + dx)) seen.add((cy + dy) * m.width + cx + dx), todo.push([cx + dx, cy + dy]);
         }
         // Which way it climbs: along x when its own corners' heights differ along x.
+        if (!this.first((ax + bx + 1) / 2, (ay + by + 1) / 2)) continue; // each other part gets its turned copy
         const dir = tileAt(m, x, y)!.ramp;
         const along = dir === 'E' || dir === 'W';
         // Diagonally outside its corners: against the ends of its side walls, on the plateau above and at the foot below.
@@ -334,7 +458,7 @@ export class Decor {
               const at = ty * m.width + tx;
               // Not on another ramp (two side by side: not a corner), an arch, nor near the void (place() sees to it with a void planet).
               if (!tileAt(m, tx, ty) || m.chasm?.[at] || m.arch?.[at] || ramp(tx, ty) || keepClear.has(at)) continue;
-              this.place(n === 0 ? 'rocks_b' : 'pebbles', tx, ty, px, pz);
+              spots.push({ type: n === 0 ? 'rocks_b' : 'pebbles', x: px, z: pz, yaw: rand(x, y, 90 + k) * Math.PI * 2, seed: [x + k, y], free: true });
             }
           }
       }
@@ -342,24 +466,28 @@ export class Decor {
 
   /** A piece's size where place() draws it at random. */
   private scale(type: string, tx: number, ty: number): number {
-    return (0.8 + rand(tx, ty, 4) * 0.5) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
+    // SC2: rocks ±35 %, plants ±20 % (study 391).
+    const r = rand(tx, ty, 4);
+    return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }
 
-  private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number): void {
-    const scaled = yaw === undefined;
+  /** `seed`: the tile its draws are made from, when not its own (the turned copies of a piece, alike). */
+  private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number, seed?: [number, number]): void {
+    const scaled = yaw === undefined || !!seed;
+    const [sx, sy] = seed ?? [tx, ty];
     if (type === 'dead_tree' && treeTrial() === 'none') return; // the trial's bare ground, to cut the boards' trees from
     // The desert's crystal palms (desert-trees.ts) in the stead of some of its alien trees, which stay.
-    if (type === 'dead_tree' && rand(tx, ty, 61) < this.palms) {
-      type = `crystal_palm${Math.floor(rand(tx, ty, 62) * PALM_KINDS)}`;
-      yaw ??= (rand(tx, ty, 5) - 0.5) * 0.5; // nearly unturned: their crowns are fans made to face the fixed camera
+    if (type === 'dead_tree' && rand(sx, sy, 61) < this.palms) {
+      type = `crystal_palm${Math.floor(rand(sx, sy, 62) * PALM_KINDS)}`;
+      yaw = seed ? (rand(sx, sy, 5) - 0.5) * 0.5 : yaw ?? (rand(sx, sy, 5) - 0.5) * 0.5; // nearly unturned: their crowns are fans made to face the fixed camera
     } else if (type === 'dead_tree' && this.ferns) {
-      type = `fern_tree${Math.floor(rand(tx, ty, 62) * FERN_KINDS)}`;
-      yaw ??= (rand(tx, ty, 5) - 0.5) * 0.5; // their crosiers too are cards turned to the camera
+      type = `fern_tree${Math.floor(rand(sx, sy, 62) * FERN_KINDS)}`;
+      yaw = seed ? (rand(sx, sy, 5) - 0.5) * 0.5 : yaw ?? (rand(sx, sy, 5) - 0.5) * 0.5; // their crosiers too are cards turned to the camera
     }
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.
-    const s = scaled ? this.scale(type, tx, ty) : currentBiome().mixed && STONES.includes(type) ? 0.6 : 1;
+    const s = scaled ? this.scale(type, sx, sy) : currentBiome().mixed && STONES.includes(type) ? 0.6 : 1;
     // Over a bottomless chasm the rim is pulled in and meanders (terrain.ts rimShift, edgeJag): nothing within reach of it.
     // (A stone sits on the ground there; a plant's, tree's or bone's foot only needs solid ground under it, leaning over.)
     if (currentBiome().chasm.void && voidWithin(this.map, x, z, isStone(type) ? LIP + 0.3 * s : 0.45)) return;
@@ -471,6 +599,8 @@ export class Decor {
         const local = part.matrixWorld.clone(); // the doodad node sits at its first part: keep that offset too
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
+        // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
+        if (!varied && !own) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;

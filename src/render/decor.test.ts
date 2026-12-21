@@ -49,3 +49,33 @@ describe('the lip of a bottomless chasm', () => {
     setBiome(BIOMES.desert);
   });
 });
+
+// Backlog point 400 (study 391): the scenery placed as on StarCraft II's maps.
+describe('scenery placed as on StarCraft II', () => {
+  it('keeps the starts clear, lines the edges and is the same on each part of the map', () => {
+    const w = createMatch(['humains', 'humains'], undefined, 'le-col');
+    const m = w.map;
+    const placed = (new Decor(m, w) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed
+      .map((p) => ({ type: p.type, x: p.matrix.elements[12], z: p.matrix.elements[14] }))
+      .filter((p) => p.x >= 0 && p.z >= 0 && p.x < m.width && p.z < m.height);
+    expect(placed.length).toBeGreaterThan(200);
+    // Nothing but a ramp's corner rocks within 12 tiles of a start.
+    const starts = (m.sites ?? []).filter((s) => s.start).map((s) => [s.hq[0] + 2.5, s.hq[1] + 2.5]);
+    const near = placed.filter((p) => starts.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 12));
+    expect(near.length).toBeLessThan(placed.length * 0.01);
+    // Most of them within a tile and a half of a cliff, a chasm or the map's border.
+    const edge = (x: number, z: number) => {
+      const [tx, ty] = [Math.floor(x), Math.floor(z)];
+      if (tx < 2 || ty < 2 || tx >= m.width - 2 || ty >= m.height - 2) return true;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const j = (ty + dy) * m.width + tx + dx;
+        if (m.chasm?.[j] || (m.level[j] !== m.level[ty * m.width + tx] && !m.ramp[j])) return true;
+      }
+      return false;
+    };
+    expect(placed.filter((p) => edge(p.x, p.z)).length).toBeGreaterThan(placed.length * 0.55);
+    // Each piece's twin, turned half a turn (the map is rot180).
+    const twin = placed.filter((p) => placed.some((o) => o.type === p.type && Math.abs(o.x - (m.width - p.x)) < 0.05 && Math.abs(o.z - (m.height - p.z)) < 0.05));
+    expect(twin.length).toBeGreaterThan(placed.length * 0.9);
+  });
+});
