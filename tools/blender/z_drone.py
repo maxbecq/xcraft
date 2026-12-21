@@ -54,6 +54,20 @@ RUSTY = warm(worn(riveted("rouille_drone", FACE_IMG, (4.0, 2.2, 0.9), 2.8, metal
                           bare=(0.58, 0.5, 0.42)), stain=0.03, streak=0.08, k=4.0), FACE_IMG, 0.0)
 STEELD = warm(worn(riveted("acier_drone", FACE_IMG, (1.0, 0.98, 0.95), 3.5, metal=0.35, rough=0.6, bump=0.12, wear=0.6,
                            bare=(0.7, 0.65, 0.6)), 0.003, 0.03, 0.05, k=4.0), FACE_IMG, 0.0, 0.6)
+if GAME:
+    # the game's own plates (user 21/12 on the game's board: « Les textures sont à refaire avec Mistral. Le bras paraît
+    # très rouge, le reste du véhicule très sombre »): Mistral's light grey riveted steel for the cab, bin and frame,
+    # its muted brown-grey rust for the arm (unites-2012/drone/texture-mistral); tools/meshy/zungrade.py then undoes
+    # the game's Z grade on the bake, so the game shows these colours
+    MI_CAB = "../../unites-2012/drone/texture-mistral/tuile-cabine.png"
+    MI_ARM = "../../unites-2012/drone/texture-mistral/tuile-bras.png"
+    CAB = worn(riveted("cabine_drone", MI_CAB, (1.0, 1.0, 1.0), 3.0, metal=0.3, rough=0.6, bump=0.12, wear=0.95,
+                       bare=(0.78, 0.75, 0.7)), stain=0.03, streak=0.08, k=4.0)
+    RUSTY = worn(riveted("rouille_drone", MI_ARM, (1.3, 0.92, 0.66), 2.8, metal=0.2, rough=0.7, bump=0.12, wear=0.5,
+                         bare=(0.7, 0.64, 0.56)), stain=0.03, streak=0.08, k=4.0)
+    STEELD = worn(riveted("acier_drone", MI_CAB, (0.8, 0.79, 0.77), 3.5, metal=0.35, rough=0.6, bump=0.12, wear=0.6,
+                          bare=(0.75, 0.7, 0.65)), 0.003, 0.03, 0.05, k=4.0)
+    GRADE = (1.0, 1.0, 1.0)                     # no contrast added: it took the darks to black in the game
 COPPER = riveted("cuivre_drone", COPPER_IMG, (1.0, 0.8, 0.7), 3.0, metal=0.6, rough=0.4)
 TRACK = worn(riveted("chenille", STEEL_PLATES, (0.32, 0.31, 0.31), 4.0, metal=0.55, rough=0.6, wear=0.85,
                      bare=(0.42, 0.4, 0.38)), 0.003, 0.15, 0.2)
