@@ -154,8 +154,10 @@ for side in (0, 1):
     lumiere.append(bande("trait_couture", [y for y in YCAP if y > YS] , tt, 0.025, lambda y, t: Q(y, t, 1.008)))
 l = group("lueur_traits", lumiere); bbox_uv(l)
 # la lueur sous le ventre, puis le halo au sol
-dv = vd(0.0)
-fv = disque("fx_ventre", 0.3, ZC - dv - 0.004, RE, 24, (0, -0.05)); fv.scale = (1, 2.6, 1); bpy.context.view_layer.objects.active = fv; fv.select_set(True); bpy.ops.object.transform_apply(scale=True)
+# la lueur sous le ventre suit le dessous de la partie bleue sans en dépasser (21/12) : une bande sous son fond
+YF = lin(YV + 0.1, 0.72, 12)
+vf = [(sx * 0.78 * vw(y), y, ZC - vd(y) - 0.004) for y in YF for sx in (-1, 1)]
+fv = mesh("fx_ventre", vf, [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(len(YF) - 1)], RE, 0)
 fx.append(fv)
 for o in fx: bbox_uv(o)
 h = disque("fx_halo", 0.3, 0.01, HAL, 24); h.scale = (1, 2.6, 1); bpy.context.view_layer.objects.active = h; h.select_set(True); bpy.ops.object.transform_apply(scale=True)
