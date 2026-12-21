@@ -3465,7 +3465,7 @@ export class AI {
         } else if (name === 'statue') {
           // To stone while hurt under fire (15 s, it comes back by itself: Adrien 06/12).
           if (u.statue === 0 && u.hp * 2 < u.maxHp && w.tick - u.lastHit < ticks(2)) cmd = self(u, name);
-        } else if (name === 'cridegueurre') {
+        } else if (name === 'cridegueurre' || name === 'levee') {
           if (this.engaged(u) !== undefined && around(army, u.x, u.y, radius).length >= 4) cmd = self(u, name);
         } else if (name === 'soinsdivins') {
           if (around(army, u.x, u.y, radius).filter((a) => a.hp * 10 < a.maxHp * 7 && !(a.def as UnitDef).mechanical).length >= 3) cmd = self(u, name);

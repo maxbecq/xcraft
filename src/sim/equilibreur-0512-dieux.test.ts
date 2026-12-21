@@ -134,16 +134,16 @@ describe('équilibreur 05/12, Dieux', () => {
   });
 
   it('the units’ numbers: Nain, Minotaure, Sphinx, Jeune Drake, Élémentaires, Immortel, Titan, Walkyrie, Jörmungand', () => {
-    expect([unit('nain').attack!.cooldown, unit('nain').cost]).toEqual([1.4, { minerals: 120, energy: 0 }]);
+    expect([unit('nain').attack!.cooldown, unit('nain').cost]).toEqual([1.8, { minerals: 120, energy: 0 }]); // Adrien 20/12
     expect([unit('minotaure').speed, unit('minotaure').sight]).toEqual([2, 9]);
-    expect([ABILITIES.statue.cooldown, BALANCE.rules.upgrades.statue.armor]).toEqual([25, 4]);
+    expect([ABILITIES.statue.cooldown, BALANCE.rules.upgrades.statue.armor]).toEqual([40, 4]);
     const d = unit('drake');
-    expect([d.name, d.hp, d.armor, d.sight, d.cost, d.attack!.vs, d.attack!.splash]).toEqual(['Jeune Drake', 425, 3, 7, { minerals: 425, energy: 150 }, [32, 32, 24, 24, 24, 24], 1]);
+    expect([d.name, d.hp, d.armor, d.sight, d.cost, d.attack!.vs, d.attack!.splash]).toEqual(['Jeune Drake', 425, 3, 7, { minerals: 425, energy: 150 }, [32, 32, 32, 32, 32, 32], 1]);
     const g = unit('drakegeant');
-    expect([g.hp, g.armor, g.sight, g.attack!.range, g.attack!.vs, g.attack!.splash]).toEqual([675, 4, 9, 3.5, [44, 44, 33, 33, 33, 33], 1.5]);
-    expect(unit('elembase').attack!.vs).toEqual([8, 6, 6, 4, 2, 2]);
+    expect([g.hp, g.armor, g.sight, g.attack!.range, g.attack!.vs, g.attack!.splash]).toEqual([675, 4, 9, 3.5, [44, 44, 44, 44, 44, 44], 1.5]);
+    expect(unit('elembase').attack!.vs).toEqual([8, 6, 8, 6, 4, 4]);
     const fire = unit('elementaire').attack!;
-    expect([fire.vs, fire.range, fire.cooldown]).toEqual([[9, 9, 23, 18, 27, 27], 4.5, 1.6]);
+    expect([fire.vs, fire.range, fire.cooldown, fire.splash]).toEqual([[18, 18, 18, 18, 18, 18], 4.5, 2, 0.75]);
     expect(unit('immortel').cost).toEqual({ minerals: 620, energy: 210 });
     expect([unit('titan').speed, unit('titan').armor, unit('titan').attack!.range]).toEqual([2, 4, 7]);
     expect(unit('walkyrie').cost).toEqual({ minerals: 325, energy: 225 });
@@ -167,16 +167,16 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(seen).toEqual([1, 1.1, 1.2].map(speedPerTick));
   });
 
-  it('Apollon, Isis, Hadès +1 of reach a level, Frigg +0.5; Apollon’s spells too', () => {
+  it('Apollon, Isis, Hadès +1 of reach a level, Frigg +1 since Adrien 20/12; Apollon’s spells too', () => {
     const w = createMatch(['dieux', 'humains']);
     const reach = (g: string) => {
       const e = w.spawn(g, 0, 60 * FP, 60 * FP);
       return [1, 2, 3].map((l) => ((e.lvl = l), w.weapon(e)!.range));
     };
-    expect(reach('apollon')).toEqual([4, 5, 6]);
-    expect(reach('isis')).toEqual([5, 6, 7]);
-    expect(reach('hades')).toEqual([6, 7, 8]);
-    expect(reach('frigg')).toEqual([7, 7.5, 8]);
+    expect(reach('apollon')).toEqual([5, 6, 7]);
+    expect(reach('isis')).toEqual([6, 7, 8]);
+    expect(reach('hades')).toEqual([7, 8, 9]);
+    expect(reach('frigg')).toEqual([6, 7, 8]);
     expect([1, 2, 3].map((l) => spell('lumiereardente', l).range)).toEqual([8, 9, 10]);
   });
 
@@ -219,14 +219,14 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(w.sees(0, sneak)).toBe(true);
   });
 
-  it('the Jeune Drake mutates in 40 s for 175 / 250 into a Drake géant, which carries 6 of supply or one god', () => {
+  it('the Jeune Drake mutates in 40 s for 175 / 225 (Adrien 20/12) into a Drake géant, which carries 6 of supply or one god', () => {
     const w = createMatch(['dieux', 'humains']);
     const p = w.players[0];
     [p.minerals, p.energy] = [1000, 1000];
     const drake = w.spawn('drake', 0, 60 * FP, 60 * FP);
     expect(w.room(drake)).toBe(0);
     w.step([{ player: 0, kind: 'ability', ids: [drake.id], name: 'mutationdrake' }]);
-    expect([p.minerals, p.energy]).toEqual([825, 750]);
+    expect([p.minerals, p.energy]).toEqual([825, 775]);
     run(w, 39);
     expect(drake.type).toBe('drake');
     run(w, 1.5);

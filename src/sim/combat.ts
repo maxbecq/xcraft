@@ -20,8 +20,18 @@ export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanic
 /** What a Soin heals (healers, Soins divins, the Fontaine): a living unit that is no machine, checked at each pulse. */
 export const healable = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !machineLike(t);
 
+/** The Yggdrasill, rooted or not, at each of its stages: the Fontaine du Nil heals it though a structure (Adrien 20/12). */
+const YGGDRASILL = new Set(['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob']);
+/** What the Fontaine du Nil heals: what a Soin heals, the Titan and the Yggdrasill too (Adrien 20/12). */
+export const nileHeals = (t: Entity): boolean => healable(t) || (t.hp > 0 && (t.type === 'titan' || (YGGDRASILL.has(t.type) && t.buildLeft === 0)));
+
+const SWARMED: DamageClass[] = ['BL', 'BA', 'M', 'MM'];
+
 /** Can this attack strike that target: in the air or not, and of a class it may hit. */
-export const hits = (a: Attack, t: Entity): boolean => reaches(a, t.def.kind === 'unit' && flies(t)) && (!a.only || a.only.includes(clsOf(t)));
+const hitsOne = (a: Attack, t: Entity): boolean => (t.def.kind === 'unit' && flies(t) ? (a.air ?? !isMelee(a)) : a.ground !== false) && (!a.only || a.only.includes(clsOf(t)));
+export const hits = (a: Attack, t: Entity): boolean => hitsOne(a, t) || (!!a.second && hitsOne(a.second, t));
+/** Of an attack and its second (the Golem's, Adrien 20/12), the one that strikes this target. */
+export const against = (a: Attack, t: Entity): Attack => (a.second && !hitsOne(a, t) && hitsOne(a.second, t) ? a.second : a);
 
 /** Reach of the cell index beyond a search range, in tiles: the widest building's half plus a tick's walk. */
 const CELL_MARGIN = 4;
@@ -93,13 +103,11 @@ export function armorBonus(this: World, t: Entity): number {
   if (d.levels) bonus += d.levels.armor[t.lvl - 1] - d.armor;
   bonus += t.arts.filter((a) => a === 'artresistance').length * BALANCE.rules.upgrades.artefacts.resistance;
   if (t.statue > 0) bonus += BALANCE.rules.upgrades.statue.armor;
-  // Athéna's protection aura, the strongest of her side's in reach.
-  const A = BALANCE.rules.upgrades.auraprotection;
-  let aura = 0;
-  if (faction === 'dieux') for (const g of this.listed().athenas) if (g.owner === t.owner && g.hp > 0 && dist(g.x, g.y, t.x, t.y) <= toFp(A.radius[g.lvl - 1])) aura = Math.max(aura, A.armor[g.lvl - 1]);
+  // Athéna's Levée de bouclier (Adrien 20/12; her protection aura gone).
+  if (t.guard > 0) bonus += t.guardArmor;
   // Z socles: the armour their tier adds (Z.doc).
   if (t.tier > 1) bonus += d.tiers![t.tier - 2].armor - d.armor;
-  return bonus + aura;
+  return bonus;
 }
 
 /** A Z socle's next tier, if it has one. */
@@ -164,9 +172,14 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   }
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
-  if (a && (lv?.damage || lv?.range) && e.lvl > 1) return levelled(a, lv.damage?.[e.lvl - 1] ?? a.damage, lv.range?.[e.lvl - 1] ?? a.range);
+  // Puissance (Adrien 20/12): a splash of 1, or 1 more to its own.
+  const power = e.arts.length ? e.arts.filter((x) => x === 'artpuissance').length * BALANCE.rules.upgrades.artefacts.puissance : 0;
+  if (a && lv && (power || (e.lvl > 1 && (lv.damage || lv.range || lv.vs || lv.cooldown || lv.splash)))) {
+    const at = (v?: number[]) => (e.lvl > 1 ? v?.[e.lvl - 1] : undefined);
+    return levelled(a, { damage: at(lv.damage) ?? a.damage, range: at(lv.range) ?? a.range, vs: e.lvl > 1 ? lv.vs?.[e.lvl - 1] : undefined, cooldown: at(lv.cooldown) ?? a.cooldown, splash: (at(lv.splash) || a.splash || 0) + power });
+  }
   // A Sphinx in stone reaches 1 further (Adrien 06/12).
-  if (a && e.statue > 0) return levelled(a, a.damage, a.range + BALANCE.rules.upgrades.statue.range);
+  if (a && e.statue > 0) return levelled(a, { damage: a.damage, range: a.range + BALANCE.rules.upgrades.statue.range });
   if (a) return e.airborne ? aloft(a) : a;
   // Équilibreur 06/12: every unit with no attack, of any side (Dirigeable, Espion, Voyageur, Drone protecteur, Yggdrasill
   // uprooted…), keeps up with an attack-move as the Scarabée does; not a worker, a mine nor the Caserne volante aloft.
@@ -179,10 +192,12 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
  * class (équilibreur 01/12, given at level 1) grow as its damage does, rounded down; its reach by level too (05/12).
  */
 const LEVELLED = new Map<Attack, Map<string, Attack>>();
-function levelled(a: Attack, damage: number, range: number): Attack {
+function levelled(a: Attack, o: { damage: number; range: number; vs?: number[]; cooldown?: number; splash?: number }): Attack {
   const by = LEVELLED.get(a) ?? LEVELLED.set(a, new Map()).get(a)!;
-  const key = `${damage}:${range}`;
-  return by.get(key) ?? by.set(key, { ...a, damage, range, vs: a.vs?.map((v) => Math.floor((v * damage) / a.damage)) }).get(key)!;
+  const key = `${o.damage}:${o.range}:${o.vs ?? ''}:${o.cooldown ?? ''}:${o.splash ?? ''}`;
+  // A level's own table by class (Adrien 20/12), else the first level's grown as its damage does.
+  const vs = o.vs ?? a.vs?.map((v) => Math.floor((v * o.damage) / a.damage));
+  return by.get(key) ?? by.set(key, { ...a, damage: o.damage, range: o.range, vs, cooldown: o.cooldown ?? a.cooldown, splash: o.splash || a.splash }).get(key)!;
 }
 
 /** Walking speed per tick out of any boost: a god's that of its level. */
@@ -208,7 +223,9 @@ export function ascend(this: World, g: Entity, quiet = false): void {
   const lv = (g.def as UnitDef).levels;
   if (!lv || g.lvl >= lv.hp.length) return;
   g.lvl++;
-  const extra = lv.hp[g.lvl - 1] - lv.hp[g.lvl - 2];
+  // Endurance (Adrien 20/12) a tenth more of the new level's hp too.
+  const endured = g.arts.filter((a) => a === 'artendurance').length * BALANCE.rules.upgrades.artefacts.endurance;
+  const extra = idiv((lv.hp[g.lvl - 1] - lv.hp[g.lvl - 2]) * (100 + endured), 100);
   g.maxHp += extra;
   g.hp += extra;
   if (g.boost === 0) g.speed = this.baseSpeed(g);
@@ -272,6 +289,8 @@ export function pulse(this: World, e: Entity): void {
     let taken = 0;
     for (const t of this.entities.values()) {
       if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || !this.hostile(t.owner, e.owner) || this.gap(e, t) > toFp(ab.radius!)) continue;
+      // I, IL, M and MM, the machines too (Adrien 20/12): never a god nor a structure.
+      if (!SWARMED.includes(clsOf(t))) continue;
       const before = t.hp;
       this.hurt(t, ab.damage!, e.owner);
       taken += before - Math.max(0, t.hp);
@@ -309,7 +328,7 @@ export function pulse(this: World, e: Entity): void {
     }
   }
   if (e.type === 'fontaine' && e.buildLeft === 0) {
-    for (const t of this.entities.values()) if (healable(t) && !t.inside && t.owner === e.owner && t.hp < t.maxHp && dist(t.x, t.y, e.x, e.y) <= toFp(U.fontaine.radius)) t.hp = Math.min(t.maxHp, t.hp + U.fontaine.hp);
+    for (const t of this.entities.values()) if (nileHeals(t) && !t.inside && t.owner === e.owner && t.hp < t.maxHp && dist(t.x, t.y, e.x, e.y) <= toFp(U.fontaine.radius)) t.hp = Math.min(t.maxHp, t.hp + U.fontaine.hp);
   }
 }
 
@@ -750,10 +769,20 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
 
 /** Attacks if in range, otherwise closes in. */
 export function strike(this: World, e: Entity, t: Entity): void {
-  const a = this.weapon(e);
-  if (!a) return;
-  if (!hits(a, t)) return this.setOrder(e, null);
+  const w = this.weapon(e);
+  if (!w) return;
+  if (!hits(w, t)) return this.setOrder(e, null);
+  const a = against(w, t);
   if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
+  // Too near for it (the Golem's blocks, Adrien 20/12): it steps back to its least reach, straight away from the target.
+  if (a.min && this.gap(e, t) < toFp(a.min)) {
+    if (e.stand || e.held > 0) return this.setOrder(e, null);
+    const d = dist(e.x, e.y, t.x, t.y);
+    const [dx, dy] = d > 0 ? [e.x - t.x, e.y - t.y] : [FP, 0];
+    const want = toFp(a.min) + e.radius + t.radius + FP / 4;
+    const n = d > 0 ? d : FP;
+    if (!this.goTo(e, t.x + idiv(dx * want, n), t.y + idiv(dy * want, n))) return;
+  }
   e.shortTicks = 0;
   e.goal = null;
   e.path = [];

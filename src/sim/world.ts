@@ -263,6 +263,9 @@ export interface Entity {
   /** Cri de guerre (Athéna): ticks left, and the damage it adds, in percent. */
   war: number;
   warPct: number;
+  /** Levée de bouclier (Athéna, Adrien 20/12): ticks left, and the armour it adds. */
+  guard: number;
+  guardArmor: number;
   /** Soumission divine (Frigg): ticks left under another's control, and the owner it goes back to. */
   charm: number;
   charmOwner: number;
@@ -559,7 +562,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, detourAt: 0, squeeze: 0, round: 0, barredUntil: 0, inside: 0, ignore: 0, ignoreUntil: 0, behind: 0, behindUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, stalled: false, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, guard: 0, guardArmor: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     e.mana = toFp(this.manaOf(e)?.[1] ?? 0);
     if (size) {
@@ -719,6 +722,7 @@ export class World {
       if (e.skin > 0) e.skin--;
       if (e.charged > 0) e.charged--;
       if (e.war > 0) e.war--;
+      if (e.guard > 0) e.guard--;
       if (e.swarm > 0) e.swarm--;
       if (e.statue > 0 && --e.statue === 0) this.unstone(e);
       if (e.chill > 0 && --e.chill === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
@@ -820,6 +824,8 @@ export class World {
     if (e.illusionSight || e.owner < 0) return 0;
     if (e.type === 'espion' && this.level(e.owner, 'omniscience')) return BALANCE.rules.upgrades.omniscience;
     if (e.type === 'zespion' && this.level(e.owner, 'megaespion')) return BALANCE.rules.z.megaEspion.sight;
+    // Perception (Adrien 20/12).
+    if (e.arts.length) return e.arts.filter((a) => a === 'artperception').length * BALANCE.rules.upgrades.artefacts.perception;
     return 0;
   }
 
@@ -919,6 +925,16 @@ export class World {
     // No copy: only the entity at hand leaves the map, which a Map's iteration allows.
     for (const e of this.entities.values()) {
       if (e.hp > 0 || e.def.kind === 'resource') continue;
+      // Retour à la vie (Osiris, Adrien 20/12): up again where he fell, his energy, level and artefacts his own.
+      if (e.type === 'osiris' && !e.illusion && this.players[e.owner] && (e.spellCd.retourvie ?? 0) <= this.tick) {
+        const R = BALANCE.rules.upgrades.retourvie;
+        e.hp = Math.min(e.maxHp, R.hp[e.lvl - 1]);
+        e.spellCd.retourvie = this.tick + ticks(R.cooldown[e.lvl - 1]);
+        e.poison = 0;
+        this.say(e.owner, 'Osiris revient à la vie.', 'done');
+        this.casts.push({ kind: 'retourvie', x: e.x, y: e.y });
+        continue;
+      }
       // A unit taken for a while (Soumission, Canon IEM) dies its own player's.
       const owner = e.charm ? e.charmOwner : e.seizedLeft ? e.seizedFrom : e.owner;
       this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), hitBy: e.lastHitBy, ...(e.illusion ? { illusion: true } : {}) });
@@ -990,6 +1006,8 @@ export class World {
       // Her artefacts kept (Adrien 06/12).
       if (r.arts?.length) {
         g.arts = [...r.arts];
+        for (const a of g.arts) if (a === 'artendurance') abilities.endure(g);
+        g.hp = g.maxHp;
         g.speed = this.baseSpeed(g);
       }
       this.say(r.owner, `${DEFS[r.type].name} est de retour.`, 'done');

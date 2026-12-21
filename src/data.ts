@@ -58,6 +58,10 @@ export interface Attack {
   selfHit?: boolean;
   /** Strikes only targets of these classes (the Golem: structures and heavy machines, équilibreur 2026-11-22). */
   only?: DamageClass[];
+  /** Strikes nothing nearer than this (tiles, gap between bodies): the Golem's blocks (Adrien 20/12). */
+  min?: number;
+  /** A second attack, always there beside this one, for what this one does not strike (the Golem's fists, Adrien 20/12). */
+  second?: Attack;
   /** Never strikes, nor shown: an unarmed unit's reach, so it keeps up with an attack-move (équilibreur 05/12: 0 at 6). */
   escort?: boolean;
   /** A melee blow whatever its reach (the melee gods strike at 2.5, équilibreur 05/12); without it, a reach under 1. */
@@ -69,7 +73,7 @@ export const isMelee = (a: Attack): boolean => a.melee ?? a.range < 1;
 
 /** Can this attack reach that target, flying or not? */
 export function reaches(a: Attack, flying: boolean): boolean {
-  return flying ? (a.air ?? !isMelee(a)) : a.ground !== false;
+  return (flying ? (a.air ?? !isMelee(a)) : a.ground !== false) || (!!a.second && reaches(a.second, flying));
 }
 
 /** A weapon that fights: not the unseen 0 at 6 an unarmed unit keeps up with an attack-move by (équilibreur 05/12). */
@@ -171,6 +175,10 @@ interface GodLevels {
   damage?: number[];
   /** Its attack's reach by level (équilibreur 05/12: Apollon, Isis, Hadès +1, Frigg +0.5 a level). */
   range?: number[];
+  /** Adrien 20/12: its blow by class, its time between blows and its splash, each level's own. */
+  vs?: number[][];
+  cooldown?: number[];
+  splash?: number[];
   /** Hp healed each second, a pulse a second (Isis: balance designer 2026-11-22). */
   heal?: number[];
   cost: Cost[];
@@ -332,7 +340,7 @@ export interface AbilityDef {
 
 /** Dieux: the three mythologies, each three gods (notice 1.2-1); all three standing charge its ultimate spell. */
 /** The Artefacterie's improvements, given from it to a god anywhere (2 at most per god, never the same twice: équilibreur 05/12). */
-export const ARTEFACTS = ['artforce', 'artresistance', 'artagilite', 'artvitesse'];
+export const ARTEFACTS = ['artforce', 'artresistance', 'artagilite', 'artvitesse', 'artintelligence', 'artendurance', 'artperception', 'artpuissance'];
 
 export type Mythology = 'scandinave' | 'grec' | 'egyptien';
 export const MYTHS: Record<Mythology, { gods: string[]; spell: string; name: string }> = {
@@ -430,10 +438,15 @@ export const ABILITIES: Record<string, AbilityDef> = {
   chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   pourfendeuse: { name: 'Pourfendeuse', effect: 'Effet permanent : ignore l\'armure de l\'unité frappée, dieux compris (pas celle des bâtiments).', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   autosoin: { name: 'Soin automatique', effect: 'Active ou coupe le soin automatique des alliés blessés (pas des machines).', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
-  artforce: { name: 'Force', effect: `Sur un dieu, où qu'il soit : il frappe ${BALANCE.rules.upgrades.artefacts.force} % plus fort. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'G', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artforce.cost } as AbilityDef,
-  artresistance: { name: 'Résistance', effect: `Sur un dieu, où qu'il soit : +${BALANCE.rules.upgrades.artefacts.resistance} d'armure. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'J', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artresistance.cost } as AbilityDef,
-  artagilite: { name: 'Agilité', effect: `Sur un dieu, où qu'il soit : ${BALANCE.rules.upgrades.artefacts.agilite} % de temps en moins entre deux coups. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
-  artvitesse: { name: 'Vitesse', effect: `Sur un dieu, où qu'il soit : il se déplace ${BALANCE.rules.upgrades.artefacts.vitesse} % plus vite. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
+  artforce: { name: 'Force', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : il frappe ${BALANCE.rules.upgrades.artefacts.force} % plus fort. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'G', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artforce.cost } as AbilityDef,
+  artresistance: { name: 'Résistance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.resistance} d'armure. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'J', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artresistance.cost } as AbilityDef,
+  artagilite: { name: 'Agilité', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : ${BALANCE.rules.upgrades.artefacts.agilite} % de temps en moins entre deux coups. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
+  artvitesse: { name: 'Vitesse', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : il se déplace ${BALANCE.rules.upgrades.artefacts.vitesse} % plus vite. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
+  // Adrien 20/12: four more, as dear.
+  artintelligence: { name: 'Intelligence', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.intelligence} d'énergie par seconde. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'I', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artintelligence.cost } as AbilityDef,
+  artendurance: { name: 'Endurance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.endurance} % de points de vie. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'E', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artendurance.cost } as AbilityDef,
+  artperception: { name: 'Perception', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : +${BALANCE.rules.upgrades.artefacts.perception} de vision, et il détecte. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'P', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artperception.cost } as AbilityDef,
+  artpuissance: { name: 'Puissance', effect: `Sur un dieu à ${BALANCE.rules.upgrades.artefacts.range} cases au plus de l'Artefacterie : ses coups frappent en zone, de rayon ${BALANCE.rules.upgrades.artefacts.puissance} (ou +${BALANCE.rules.upgrades.artefacts.puissance} à sa zone). Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'U', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artpuissance.cost } as AbilityDef,
   /** Z Centre K (Z.doc): takes control of an enemy machine for 50 s, until it dies or the Centre K falls. */
   // Équilibreur 05/12, Lunettes alchimistiques: the Dirigeable's detection (équilibreur 12/12), shown on their card.
   lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.rules.upgrades.lunettes} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -547,6 +560,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Odin (notice, « Foudre puissante »): a bolt on the enemy nearest the point, which it stuns. */
   foudre: { name: 'Foudre puissante', effect: 'Un éclair sur l\'ennemi visé, qu\'il étourdit.', hotkey: 'F', target: 'point', ...BALANCE.abilities.foudre },
   /** Athéna (notice): she and the troops round her hit much harder for a while. */
+  retourvie: { name: 'Retour à la vie', effect: `Effet permanent : tué, Osiris revient à la vie sur place avec ${BALANCE.rules.upgrades.retourvie.hp.join(' / ')} PV, son énergie, son niveau et ses améliorations ; puis il lui faut ${BALANCE.rules.upgrades.retourvie.cooldown.join(' / ')} s, selon son niveau, avant de pouvoir revenir encore.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  levee: { name: 'Levée de bouclier', effect: 'Athéna et les troupes autour gagnent de l\'armure un moment : +1 / +2 / +3 à 8 / 9 / 10 cases, 40 / 50 / 60 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.levee },
   cridegueurre: { name: 'Cri de guerre', effect: 'Athéna et les troupes autour frappent plus fort un moment : +10 / +20 / +30 % à 3 / 3,5 / 4 cases, 20 / 25 / 30 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.cridegueurre },
   /** Isis (notice): raises allies fallen lately round her (`max` of them). */
   // Équilibreur 05/12: one fallen soldier (light or heavy infantry, never a god), by hand or on its own (right click).
@@ -561,7 +576,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   voyage: { name: 'Voyage souterrain', effect: 'Hadès voyage sous terre jusqu\'au point visé.', hotkey: 'V', target: 'point', ...BALANCE.abilities.voyage },
   /** Hadès (notice): ghosts that cannot be hurt rise round him, for a while. */
   /** Osiris (notice): a swarm round him that hurts the enemies and gives him their life. */
-  nuee: { name: 'Nuée nauséabonde', effect: 'Une nuée blesse les ennemis autour d\'Osiris et lui rend leur vie.', hotkey: 'N', target: 'self', ...BALANCE.abilities.nuee },
+  nuee: { name: 'Nuée nauséabonde', effect: 'Une nuée blesse les ennemis autour d\'Osiris et lui rend leur vie. Si virulente qu\'elle s\'attaque également aux unités mécaniques (I, IL, M et MM).', hotkey: 'N', target: 'self', ...BALANCE.abilities.nuee },
   /** Yggdrasill (notice, Déracinement): uproots to walk, and takes root again at the point. */
   deraciner: { name: 'Déraciner', effect: 'S\'arrache du sol pour marcher ; on le replante ensuite au point voulu.', hotkey: 'E', target: 'self', research: 'deracinement', ...BALANCE.abilities.deraciner },
   /** Isdaris Orbe plasma (notice: « capable de se déplacer lentement » ; fiche: Redéploiement, 50 minerals, every 35 s). */
@@ -973,7 +988,7 @@ const BASE: Record<string, object> = {
   // Odin « Thor OU Apollon + Seth »). Odin's war aura and Athéna's protection aura are
   // passive (rules.auraguerre, rules.auraprotection).
   odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
-  athena: { kind: 'unit', name: 'Athéna', radius: 1.2, passives: ['auraprotection'], trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'cridegueurre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
+  athena: { kind: 'unit', name: 'Athéna', radius: 1.2, trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'levee', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
   isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
   /** Odin's ravens: fast flying scouts, invisible, that see the invisible. */
   corbeau: { kind: 'unit', name: 'Corbeau', radius: 0.35, flying: true, beast: true, cloaked: true, passives: ['detecteurcorbeau'], faction: 'dieux', hotkey: 'C' },
@@ -999,7 +1014,7 @@ const BASE: Record<string, object> = {
   /** Frigg ignores the ground (cliffs, water): she flies. */
   frigg: { kind: 'unit', name: 'Frigg', radius: 1.12, trains: ['nain', 'walkyrie'], unique: true, abilities: ['soumission', 'voile', 'jormungand', 'retourasgaard'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['thor', 'odin'], faction: 'dieux', hotkey: 'F' },
   hades: { kind: 'unit', name: 'Hadès', radius: 1.28, trains: ['minotaure', 'titan'], unique: true, abilities: ['rayonmort', 'voyage', 'tempetezeus', 'retourasgaard'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['apollon', 'athena'], faction: 'dieux', hotkey: 'D' },
-  osiris: { kind: 'unit', name: 'Osiris', radius: 1.36, trains: ['sphinx', 'immortel'], unique: true, abilities: ['amonra', 'retourasgaard'], ability: 'nuee', requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['seth', 'isis'], faction: 'dieux', hotkey: 'R' },
+  osiris: { kind: 'unit', name: 'Osiris', radius: 1.36, trains: ['sphinx', 'immortel'], unique: true, passives: ['retourvie'], abilities: ['amonra', 'retourasgaard'], ability: 'nuee', requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['seth', 'isis'], faction: 'dieux', hotkey: 'R' },
   /** Frigg's flying warrior: a double sword thrown from the air; vanishes a while. */
   walkyrie: { kind: 'unit', name: 'Walkyrie', radius: 0.45, flying: true, ability: 'camouflagewalkyrie', passives: ['chasseuse', 'pourfendeuse'], faction: 'dieux', hotkey: 'W' },
   /** Hadès's demigod: lightning from afar, razes buildings. */
@@ -1032,7 +1047,7 @@ const BASE: Record<string, object> = {
   /** Avatar of Jörmungand (ultimate): a giant serpent for a while; eats the dead to heal. */
   jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 20, faction: 'dieux', hotkey: 'J' },
   /** Frigg's Artefacterie (unique): the gods buy improvements wherever they are (ARTEFACTS). */
-  artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, unique: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
+  artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
   antre: { kind: 'building', name: 'Antre', size: 4, dropoff: true, warp: true, faction: 'dieux', hotkey: 'N' },
   // Balance designer 2026-11-22: 4 Esprits inside to run, a quarter of the yield each.
   puitsdivin: { kind: 'building', name: 'Puits', size: 3, warp: true, bunker: 4, faction: 'dieux', hotkey: 'P' },
@@ -1056,6 +1071,10 @@ const BASE: Record<string, object> = {
   artresistance: research('Résistance', 'J', 'Le dieu gagne de l’armure.', { artefacterie: 1 }, 'dieux'),
   artagilite: research('Agilité', 'K', 'Le dieu frappe plus vite.', { artefacterie: 1 }, 'dieux'),
   artvitesse: research('Vitesse', 'Q', 'Le dieu se déplace plus vite.', { artefacterie: 1 }, 'dieux'),
+  artintelligence: research('Intelligence', 'I', 'Le dieu regagne plus vite son énergie.', { artefacterie: 1 }, 'dieux'),
+  artendurance: research('Endurance', 'E', 'Le dieu gagne des points de vie.', { artefacterie: 1 }, 'dieux'),
+  artperception: research('Perception', 'P', 'Le dieu voit plus loin et détecte.', { artefacterie: 1 }, 'dieux'),
+  artpuissance: research('Puissance', 'U', 'Les coups du dieu frappent en zone.', { artefacterie: 1 }, 'dieux'),
   // A god's next level, queued at the god itself; its price and time are the god's own (UnitDef.levels).
   niveau: research('Niveau divin', 'L', 'Le dieu monte d’un niveau : vie, armure, dégâts et vitesse ; il invoque et bâtit plus vite.', undefined, 'dieux'),
 

@@ -147,6 +147,12 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     e.camo = ticks(ab.duration);
   } else if (name === 'courroux') {
     e.charged = ticks(ab.duration);
+  } else if (name === 'levee') {
+    // Levée de bouclier (Adrien 20/12): her side round her, she too, more armour for a while; the stronger one kept.
+    for (const t of around(ab.radius!, (t) => t.owner === e.owner)) {
+      t.guardArmor = Math.max(t.guard > 0 ? t.guardArmor : 0, ab.damage!);
+      t.guard = ticks(ab.duration);
+    }
   } else if (name === 'cridegueurre') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) {
       t.warPct = Math.max(t.war > 0 ? t.warPct : 0, ab.damage!);
@@ -606,6 +612,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
       if (t.camo > 0 && abilitiesOf(t.def as UnitDef).some((n) => n === 'camouflage' || n === 'camouflagewalkyrie') && t.abilityCd > t.camo) t.abilityCd -= t.camo;
       t.camo = 0;
       t.war = 0;
+      t.guard = 0;
       t.skin = 0;
       t.reflect = 0;
       t.invuln = 0;
@@ -1081,9 +1088,17 @@ export function centreK(this: World, b: Entity, kind: string, x: number, y: numb
   this.casts.push({ kind, x: t.x, y: t.y });
 }
 
+const ART = BALANCE.rules.upgrades.artefacts;
+/** Endurance (Adrien 20/12): a tenth more hp, its wounds kept. */
+export function endure(g: Entity): void {
+  const more = idiv(g.maxHp * ART.endurance, 100);
+  g.maxHp += more;
+  g.hp += more;
+}
+
 /**
- * The Artefacterie (balance designer 2026-11-22, like the Centre K): gives the improvement to the own god nearest the
- * point, wherever it stands, 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
+ * The Artefacterie (balance designer 2026-11-22): gives the improvement to the own god nearest the point, within 12
+ * tiles of it (Adrien 20/12), 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
  */
 export function artefact(this: World, b: Entity, kind: string, x: number, y: number): void {
   const ab = ABILITIES[kind];
@@ -1093,11 +1108,14 @@ export function artefact(this: World, b: Entity, kind: string, x: number, y: num
     .filter((t) => t.owner === b.owner && t.hp > 0 && !t.inside && (t.def as UnitDef).levels && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
     .sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
   if (!g) return void this.say(b.owner, 'Aucun dieu visé.');
+  // Only a god near it, not anywhere as with the Centre K (Adrien 20/12).
+  if (dist(g.x, g.y, b.x, b.y) > toFp(ART.range) + g.radius) return void this.say(b.owner, `${g.def.name} est à plus de ${ART.range} cases de l\u2019Artefacterie.`);
   if (this.artefacts(g) >= max) return void this.say(b.owner, `${max} améliorations au plus par dieu.`);
   // Never the same one twice on a god (équilibreur 05/12).
   if (g.arts.includes(kind) || g.queue.includes(kind)) return void this.say(b.owner, `${g.def.name} a déjà ${ab.name}.`);
   if (!this.pay(b.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
   g.arts.push(kind);
+  if (kind === 'artendurance') endure(g);
   if (g.boost === 0) g.speed = this.baseSpeed(g);
   this.say(b.owner, `${g.def.name} : ${ab.name} (${g.arts.length}/${max}).`, 'done');
   b.abilityCd = ticks(ab.cooldown);
@@ -1146,7 +1164,9 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
     const g = BALANCE.rules.godMana;
     const thor = e.type === 'thor' ? g.thor : undefined;
     const max = thor?.max ?? g.max;
-    return [max[Math.min(max.length, e.lvl) - 1], thor?.start ?? max[0] / 2, g.regen];
+    // Intelligence (Adrien 20/12): more a second.
+    const wit = e.arts.length ? e.arts.filter((a) => a === 'artintelligence').length * ART.intelligence : 0;
+    return [max[Math.min(max.length, e.lvl) - 1], thor?.start ?? max[0] / 2, g.regen + wit];
   }
   const w = e.kit ? WEAPONS[e.kit]?.mana : undefined;
   if (!w) return undefined;

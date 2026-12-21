@@ -23,12 +23,12 @@ describe('équilibreur 01/12, Dieux', () => {
     expect(price('hades')).toEqual([{ minerals: 650, energy: 400 }, { minerals: 390, energy: 240 }, { minerals: 455, energy: 320 }]);
   });
 
-  it("a god's values by class are its level 1; they grow with its damage, rounded down", () => {
+  it("a god's values by class are each level's own since Adrien's 20/12 (they grew with its damage before)", () => {
     const w = createMatch(['dieux', 'humains']);
     const thor = w.spawn('thor', 0, 30 * FP, 30 * FP);
-    expect(w.weapon(thor)!.vs).toEqual([32, 24, 24, 16, 8, 8]);
-    thor.lvl = 3; // damage 32 → 51
-    expect(w.weapon(thor)!.vs).toEqual([51, 38, 38, 25, 12, 12]);
+    expect(w.weapon(thor)!.vs).toEqual([32, 24, 32, 24, 16, 16]);
+    thor.lvl = 3;
+    expect(w.weapon(thor)!.vs).toEqual([50, 38, 50, 38, 25, 25]);
   });
 
   it('Rayon de mort: 120 on the nearest to Hadès, then on the nearest to each victim, 4 at most at level 1', () => {
@@ -65,11 +65,11 @@ describe('équilibreur 01/12, Dieux', () => {
     expect(far.hp).toBe(5000);
   });
 
-  it('Minotaure Roi: heavy infantry, no more hp since 05/12, I IL 40 M MM S 30, no double blow any more', () => {
+  it('Minotaure Roi: heavy infantry, no more hp since 05/12, 36 on any target (Adrien 20/12), no double blow any more', () => {
     const w = createMatch(['dieux', 'humains']);
     const old = w.spawn('minotaure', 0, 30 * FP, 30 * FP);
     expect(clsOf(old)).toBe('BL');
-    expect(w.weapon(old)!.vs).toEqual([40, 30, 30, 20, 10, 10]);
+    expect(w.weapon(old)!.vs).toEqual([36, 27, 36, 27, 18, 18]);
     expect(DEFS.coupuissant.name).toBe('Minotaure Roi');
     expect((DEFS.coupuissant as UpgradeDef).cost).toEqual({ minerals: 275, energy: 225 });
     expect((DEFS.coupuissant as UpgradeDef).buildTime).toBe(50);
@@ -80,7 +80,7 @@ describe('équilibreur 01/12, Dieux', () => {
     for (const m of [old, born]) {
       expect(clsOf(m)).toBe('BA');
       expect(m.maxHp).toBe((DEFS.minotaure as UnitDef).hp);
-      expect(w.weapon(m)!.vs).toEqual([40, 40, 30, 30, 30, 30]);
+      expect(w.weapon(m)!.vs).toEqual([36, 36, 36, 36, 36, 36]);
     }
     const dummy = w.spawn('grenier', 1, 30 * FP, 32 * FP);
     const blows = new Set<number>();
@@ -108,16 +108,16 @@ describe('équilibreur 01/12, Dieux', () => {
     expect(flyer.hp).toBe(5000);
   });
 
-  it("Élémentaire d'eau: flies, range 8, shoots only ground targets, still slows", () => {
+  it("Élémentaire d'eau: flies, range 8, shoots air and ground since Adrien's 20/12, still slows", () => {
     const w = createMatch(['dieux', 'humains']);
     expect((DEFS.elemeau as UnitDef).flying).toBe(true);
     const eau = w.spawn('elemeau', 0, 30 * FP, 30 * FP);
     const a = w.weapon(eau)!;
     expect(a.range).toBe(8);
-    expect(a.vs).toEqual([12, 12, 9, 9, 9, 9]);
+    expect(a.vs).toEqual([12, 12, 12, 12, 12, 12]);
     const ground = hardy(w, 'legionnaire', 1, 34, 30);
     expect(hits(a, ground)).toBe(true);
-    expect(hits(a, w.spawn('bourdon', 1, 36 * FP, 36 * FP))).toBe(false);
+    expect(hits(a, w.spawn('bourdon', 1, 36 * FP, 36 * FP))).toBe(true);
     w.hit(eau, ground, a);
     expect(ground.chill).toBeGreaterThan(0);
   });
