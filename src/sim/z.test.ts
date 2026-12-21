@@ -892,9 +892,9 @@ describe('Z on Adrien 20/12', () => {
     const p = w.players[0];
     const [quad, cole, drone] = ['quadripode', 'coleoptere', 'dronecombat'].map((t, i) => w.spawn(t, 0, (20 + 2 * i) * FP, 20 * FP));
     p.upgrades.zblindage = 2;
-    expect([quad, cole, drone].map((e) => w.armorBonus(e))).toEqual([2, 0, 0]);
+    expect([quad, cole, drone].map((e) => w.armorBonus(e))).toEqual([2, 0, 2]); // the drones by the ground's (Adrien 21/12, Q52)
     p.upgrades.zblindageair = 3;
-    expect([quad, cole, drone].map((e) => w.armorBonus(e))).toEqual([2, 3, 0]);
+    expect([quad, cole, drone].map((e) => w.armorBonus(e))).toEqual([2, 3, 2]);
     expect(['zblindageair1', 'zblindageair2', 'zblindageair3'].map((k) => (DEFS[k] as UpgradeDef).cost)).toEqual([
       { minerals: 250, energy: 250 }, { minerals: 375, energy: 375 }, { minerals: 500, energy: 500 },
     ]);

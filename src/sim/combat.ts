@@ -90,11 +90,12 @@ export function empower(this: World, u: Entity, type: string): void {
   }
 }
 
-/** Armour from research: Armure infanterie for foot soldiers, Blindage véhicules for machines, Peau épaisse for saurians, and unit ones. */
+/** Armour from research: Armure infanterie for foot soldiers, Blindage véhicules for machines, Peau épaisse for saurians, and unit ones.
+ * Z: every unit of theirs by where it moves, the drones by the ground's, the Espion and the Barge by the air's (Adrien 21/12, Q52). */
 export function armorBonus(this: World, t: Entity): number {
   const d = t.def as UnitDef;
   const faction = this.players[t.owner].faction;
-  let bonus = faction === 'z' ? (t.def.kind === 'building' ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : d.weaponLevel || d.transport ? this.level(t.owner, flies(t) ? 'zblindageair' : 'zblindage') : 0) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
+  let bonus = faction === 'z' ? (t.def.kind === 'building' ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : d.faction === 'z' ? this.level(t.owner, flies(t) ? 'zblindageair' : 'zblindage') : 0) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
   if (t.type === 'moissonneur') bonus += this.level(t.owner, 'robots') * BALANCE.rules.upgrades.robots;
   // Peau de roc (the balancer, 2026-11-22): +5 armour, shown with the rest.
   if (t.skin > 0) bonus += SKIN_REDUCTION;

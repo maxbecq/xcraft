@@ -148,3 +148,16 @@ describe('Adrien 21/12, Isdaris', () => {
     expect(robot.inside).toBe(0);
   });
 });
+
+describe('Adrien 21/12, Z', () => {
+  it('Q52: the Drone and the Drone de combat by the ground armour, the Espion and the Barge by the air armour', () => {
+    const w = createMatch(['z', 'humains']);
+    const p = w.players[0];
+    const units = ['drone', 'dronecombat', 'zespion', 'barge'].map((t, i) => w.spawn(t, 0, (20 + 2 * i) * FP, 20 * FP));
+    expect(units.map((e) => w.armorBonus(e))).toEqual([0, 0, 0, 0]);
+    p.upgrades.zblindage = 2;
+    expect(units.map((e) => w.armorBonus(e))).toEqual([2, 2, 0, 0]);
+    p.upgrades.zblindageair = 3;
+    expect(units.map((e) => w.armorBonus(e))).toEqual([2, 2, 3, 3]);
+  });
+});
