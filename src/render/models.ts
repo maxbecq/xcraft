@@ -276,7 +276,7 @@ const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLI
 /** `researched`: a research that swaps the held prop for another (`[research, prop]`): both sit in the hand, under 'held',
  * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). */
 export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string] }> = {
-  auxiliaire: { height: 0.86, weapon: 'fusil', grip: 'rifle' },
+  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle' }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
   serf: { height: 0.66, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers, squat (piste B, tools/meshy/trapu.py) and smaller (0.72 before; 0.6 too small, the user 22/12); a wicker basket on its back
