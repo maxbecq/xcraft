@@ -192,6 +192,8 @@ const WEAPON_MOUNTS: Record<
   string,
   { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
 > = {
+  // On its hull's middle: its body rebuilt (22/12) counts the long gun out of its nose.
+  quadripode: { forward: -0.18 },
   // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
   // modules larger (the rocket pod most), halfway between its old spot forward and its sculpted gun's (the user 22/12).
   octopode: { size: 0.5, meleeSize: 1.1, forward: -0.06, grow: { '*': 1.3, zw_roquettes: 1.5 } },
@@ -303,7 +305,7 @@ const MAST_OFF = 0.2;
 /** Its mast, in the kit's frame: from its turntable up to its dish. */
 const MAST = [0.063, 0.33] as const;
 export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
-  quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, 0], size: 1.29 } },
+  quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, -0.18], size: 1.29 } },
   hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
   // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
