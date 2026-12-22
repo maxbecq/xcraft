@@ -951,6 +951,8 @@ const Z_FRAME_OPACITY = 0.35;
 function cutSolid(material: Material | Material[], plane: Plane): Material | Material[] {
   const cut = (m: Material) => {
     const c = standsFor(owned(m.clone()), m);
+    c.onBeforeCompile = m.onBeforeCompile; // clone() drops it: the Z's own grade, their paint pale till they were done
+    c.customProgramCacheKey = m.customProgramCacheKey;
     c.clippingPlanes = [plane];
     c.clipShadows = true;
     c.side = DoubleSide;
@@ -7176,7 +7178,7 @@ export class EntityRenderer {
         wheels.push({ o, r: (b.max.y - b.min.y) / 2, heavy: o.name === 'spin_anneau' });
       }
     });
-    const apart = e.type === 'octopode'; // eight legs close together: its feet step round where they stand, not gathered in
+    const apart = e.type === 'octopode' || e.type === 'hexapode'; // legs close together: their feet step round where they stand, not gathered in
     for (const l of insect ?? []) l.ik = legRig(l, pivot, apart ? 0 : undefined);
     const rigged = !!insect?.every((l) => l.ik);
     if (!rigged) for (const l of insect ?? []) l.ik = undefined;
