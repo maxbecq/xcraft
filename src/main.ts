@@ -23,7 +23,6 @@ import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
 import { EntityRenderer, rubbleSamples, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
-import { zLcdChange } from './game/z-lcd';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
@@ -1077,7 +1076,6 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
 /** A control field changed: kept, and live in the match. False for any other field. */
 function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (accessChange(field)) return true;
-  if (zLcdChange(field)) return true;
   const tool = field.dataset.sandbox as SandboxTool | undefined;
   if (tool && tool in SANDBOX_TOOLS) {
     if (field.type === 'checkbox') {
