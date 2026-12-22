@@ -128,7 +128,8 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // Z base units (the user, 11/12: « cercle de sélection à revérifier, notamment drone d'attaque »): round the body drawn
 // (UNIT_SCALE over its model), legs and hull included, not the sim radius × 1.5 they spilled out of (the Espion's, too wide).
 // The Drone built in Blender (c04521e4) reaches 0.74 out: its ring 0.75.
-const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.75, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
+// The Coléoptère built in Blender (22/12) reaches 0.81 out at its wings: 0.95, past their tips and its nose gun.
+const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.72, drone: 0.75, zespion: 0.42, quadripode: 0.9, hexapode: 1.15, octopode: 1.7, mastodonte: 1.8, barge: 1.3 };
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
@@ -189,12 +190,8 @@ WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model));
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
   string,
-  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
+  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
 > = {
-  // Its modules sank onto its back where they stood on its ridge (module units), the Jet sonique a little smaller.
-  mastodonte: { size: 0.5, grow: { zw_jetsonique: 0.85 }, sink: { zw_laser: 0.08, zw_arc: 0.12 } },
-  // Its modules at the Quadripode's proportion to its body (the Déchiqueteur aside: its rule is still open).
-  coleoptere: { grow: { '*': 0.7 }, sink: { zw_arc: 0.07 }, tools: 1.1 },
   // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
   // modules larger (the rocket pod most), towards the front of its long back.
   octopode: { size: 0.5, meleeSize: 1.1, forward: 0.08, grow: { '*': 1.3, zw_roquettes: 1.5 } },
@@ -209,24 +206,88 @@ const WEAPON_MOUNTS: Record<
   tourelle: { size: 0.6 },
 };
 /**
+ * The flyers whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
+ * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte.py,
+ * z_coleoptere.py GUN). In the body's frame: the middle of the snout's front face, and the module's scale.
+ */
+const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
+  mastodonte: { y: 0.27, z: 0.72, scale: 0.55 },
+  coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
+};
+/** Per module on a nose, in its own frame as loaded (models.ts WEAPON_DISCS): `foot`, the height its stand is cut off at;
+ * `axis`, its barrel's height; `back`, where the snout's face comes along it (what is behind sinks in the snout);
+ * `tip`, its muzzle's height if off that axis; `pitch` (rad, up), instead of WEAPON_TUNE's. */
+export const NOSE_FIT: Record<string, { foot: number; axis: number; back: number; tip?: number; pitch?: number; scale?: number }> = {
+  zw_mitrailleuse: { foot: 0.1, axis: 0.215, back: -0.1 },
+  zw_laser: { foot: 0.07, axis: 0.3, back: -0.2 },
+  zw_laserlourd: { foot: 0.14, axis: 0.31, back: -0.2, scale: 0.8 },
+  zw_jetsonique: { foot: 0.13, axis: 0.39, back: -0.2, scale: 0.85 },
+  zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
+  zw_arc: { foot: 0, axis: 0.13, back: -0.25, tip: 0.54, pitch: -0.5 }, // its raised arm brought level
+  zw_roquettes: { foot: 0.06, axis: 0.2, back: -0.2, scale: 0.9 },
+  zw_reparateur: { foot: 0.05, axis: 0.17, back: -0.1 },
+};
+/** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
+const NOSE_YAW = 0.9;
+/** A module's geometries without its stand, by the whole one: one copy for all, shared (NOSE_FIT). */
+const FOOTLESS = new WeakMap<BufferGeometry, BufferGeometry>();
+/** Takes a module's stand off: its faces wholly under `foot` (its own frame) go, those across it stop there. */
+function footless(o: Object3D, foot: number): void {
+  o.updateMatrixWorld(true);
+  const toModule = o.matrixWorld.clone().invert();
+  o.traverse((c) => {
+    const m = c as Mesh;
+    if (!m.isMesh) return;
+    let cut = FOOTLESS.get(m.geometry);
+    if (!cut) {
+      const at = new Matrix4().multiplyMatrices(toModule, m.matrixWorld);
+      const back = at.clone().invert();
+      cut = m.geometry.clone();
+      const pos = cut.getAttribute('position');
+      const under = new Uint8Array(pos.count);
+      const p = new Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        if (p.fromBufferAttribute(pos, i).applyMatrix4(at).y >= foot) continue;
+        under[i] = 1;
+        p.setY(foot).applyMatrix4(back);
+        pos.setXYZ(i, p.x, p.y, p.z);
+      }
+      const faces: number[] = [];
+      const index = m.geometry.index; // none on a merged module (models.ts mergePlain)
+      for (let t = 0; t < (index ?? pos).count; t += 3) {
+        const f = [t, t + 1, t + 2].map((i) => (index ? index.getX(i) : i));
+        if (!f.every((i) => under[i])) faces.push(...f);
+      }
+      cut.setIndex(faces);
+      cut.computeBoundingBox();
+      cut.computeBoundingSphere();
+      SHARED.add(cut);
+      FOOTLESS.set(m.geometry, cut);
+    }
+    m.geometry = cut;
+  });
+}
+/**
  * Kits Détection and Réparateur (backlog 358) on a Z socle that has them (e.support, KIT): public/models/kitdetection.glb
  * and kitreparateur.glb (tools/blender/z_kit_detection.py, z_kit_reparateur.py; their game version z_kit_low.py), each
  * modelled for a socle about 1 across, its front glTF +Z, its foot at its origin. Per socle, where each stands on its
  * body's top: `at` its spot from the body's centre in fractions of the body's width (x as modelled) and length (z, the
  * front +), `size` its scale against the body's width (the narrower of its two sides), `turn` a yaw (radians), `without`
  * the Réparateur's arms it leaves off (its third is set on the Quadripode's front corner: off a flyer's hull it hung in
- * the air). A socle
+ * the air), `seat` each of its arms set down on the hull under it. A socle
  * remodelled (z-3d-hd) changes its own line only. The Quadripode's are the ones the user saw on the boards (20/12): the
  * radar behind the exhausts at the back's left, the Réparateur on the back's middle, its arms down the flanks.
  */
-type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[] };
+type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean };
 export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
   quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, 0], size: 1.29 } },
   hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
-  coleoptere: { detection: { at: [-0.15, -0.3], size: 0.85 }, reparateur: { at: [0, 0], size: 1.1, without: ['bras3'] } },
+  // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
+  // arms smaller, each set down on the hull.
+  coleoptere: { detection: { at: [0, -0.17], size: 0.55 }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true } },
   octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
-  mastodonte: { detection: { at: [-0.15, -0.36], size: 1.0 }, reparateur: { at: [0, 0], size: 1.0, without: ['bras3'] } },
+  mastodonte: { detection: { at: [0, -0.275], size: 0.52 }, reparateur: { at: [0, 0.02], size: 0.43, without: ['bras3'], seat: true } },
 };
 const KIT_MODELS = ['kitdetection', 'kitreparateur'];
 WEAPON_MODELS.push(...KIT_MODELS);
@@ -362,6 +423,16 @@ function modelBox(name: string, o: Object3D): Box3 {
 /** Per module, after import: a turn about the vertical (radians) and a scale, for a model that is not to the convention. */
 // `pitch` (rad): the module raised toward the sky. The Lance-roquettes as an « orgue de Staline » (the user 22/12, backlog 424).
 const WEAPON_TUNE: Record<string, { yaw?: number; scale?: number; pitch?: number }> = { zw_roquettes: { pitch: 0.6 } };
+/** The Laser lourd's focusing rings (tools/blender/zw_laserlourd.py), breech to muzzle, each lit on its own; none on the others. */
+function ownRings(o: Object3D): MeshStandardMaterial[] | undefined {
+  const rings: MeshStandardMaterial[] = [];
+  for (let k = 0; o.getObjectByName(`zring_${k}`); k++) {
+    const ring = o.getObjectByName(`zring_${k}`) as Mesh;
+    rings.push((ring.material = owned((ring.material as MeshStandardMaterial).clone())));
+  }
+  return rings.length ? rings : undefined;
+}
+
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
 function weaponModule(e: Entity, _world?: World): string {
   if (e.type === 'dronecombat') return 'zw_mitrailleuse'; // its one gun, a module like the others: no socle keeps a built-in one
@@ -1504,6 +1575,13 @@ export class EntityRenderer {
             joints[0].visible = false;
             continue;
           }
+          if (p.seat) {
+            const from = body.worldToLocal(joints[0].getWorldPosition(new Vector3())).setY(box.max.y + 1);
+            const ray = new Raycaster(body.localToWorld(from), down);
+            ray.layers.enableAll();
+            const hit = ray.intersectObjects(parts, false)[0];
+            if (hit) joints[0].position.y = o.worldToLocal(hit.point.clone()).y;
+          }
           const tip = new Object3D();
           tip.position.set(...a.tip);
           joints[joints.length - 1].add(tip);
@@ -1566,6 +1644,11 @@ export class EntityRenderer {
       v.weapon = undefined;
     }
     if (!name || !templates.has(name)) return;
+    const nose = NOSE_MOUNTS[e.type];
+    if (nose) {
+      this.mountNose(v, e, name, nose);
+      return;
+    }
     const { body, parts, shapeKey, measured } = this.bodyShape(v, e);
     const { points } = measured;
     const box = measured.box.clone();
@@ -1733,7 +1816,7 @@ export class EntityRenderer {
         tool.position.sub(c);
         tool.parent!.add(holder);
         holder.add(tool);
-        holder.scale.setScalar(tune.tools ?? 2); // twice their size; less on the small Coléoptère, as its other modules
+        holder.scale.setScalar(2); // twice their size
         const at = new Vector3(centre.x + side * 0.3 * size.x, box.min.y + 0.5 * size.y, box.max.z + 0.22 * size.z).sub(o.position).divideScalar(unitScale);
         holder.position.copy(at);
         const shoulder = new Vector3(side * 0.17, 0.3, 0.05);
@@ -1745,13 +1828,27 @@ export class EntityRenderer {
       }
     }
     o.userData.yaw0 = o.rotation.y;
-    // The Laser lourd's focusing rings (tools/blender/zw_laserlourd.py), breech to muzzle, each lit on its own.
-    const rings: MeshStandardMaterial[] = [];
-    for (let k = 0; o.getObjectByName(`zring_${k}`); k++) {
-      const ring = o.getObjectByName(`zring_${k}`) as Mesh;
-      rings.push((ring.material = owned((ring.material as MeshStandardMaterial).clone())));
-    }
-    v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: rings.length ? rings : undefined };
+    v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o) };
+  }
+
+  /** Puts a flyer's module at its snout's end, small, without its stand (NOSE_MOUNTS): it turns about the snout's face. */
+  private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
+    const fit = NOSE_FIT[name];
+    const mod = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
+    const front = modelBox(name, mod).max.z;
+    footless(mod, fit.foot);
+    mod.rotation.x = -(fit.pitch ?? WEAPON_TUNE[name]?.pitch ?? 0);
+    mod.scale.setScalar(nose.scale * (fit.scale ?? 1));
+    mod.position.set(0, fit.axis, fit.back).multiplyScalar(-mod.scale.x).applyEuler(mod.rotation);
+    const o = new Group();
+    o.position.set(0, nose.y, nose.z);
+    o.add(mod);
+    o.traverse((m) => (m.userData.noPick = true));
+    o.userData.mounted = true;
+    o.userData.yawMost = NOSE_YAW;
+    v.model.children[0].add(o);
+    delete v.model.userData.top;
+    v.weapon = { name, o, mod, tip: new Vector3(0, fit.tip ?? fit.axis, front), rings: ownRings(o) };
   }
 
   /**
@@ -5791,6 +5888,9 @@ export class EntityRenderer {
     if (w.aim && now - (o.userData.aimAt ?? 0) < 2500 && o.parent) {
       const p = o.parent.worldToLocal(new Vector3(w.aim[0], o.getWorldPosition(new Vector3()).y, w.aim[1]));
       want = Math.atan2(p.x - o.position.x, p.z - o.position.z);
+      // A nose module turns only so far; its foe under the hull, behind the nose: straight ahead.
+      const most = o.userData.yawMost as number | undefined;
+      if (most) want = Math.abs(want) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, want));
     }
     const yaw0 = (o.userData.yaw0 as number | undefined) ?? 0;
     const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));

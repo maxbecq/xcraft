@@ -389,6 +389,7 @@ for sx in (-1, 1):
 
 # ---------------------------------------------------------------- the guns: a block in the snout, two barrels
 blob((0, -0.64, 0.28), (0.13, 0.1, 0.1), 3.0, MUSEAU, name="museau")
+_before = set(bpy.data.objects)
 for sx in (-1, 1):
     x = sx * 0.06
     cyl(0.055, 0.12, frame((x, -0.77, 0.27), Y), MUSEAU, 24, 0.008)
@@ -396,6 +397,7 @@ for sx in (-1, 1):
     for y in (-0.85, -1.0):
         cyl(0.049, 0.03, frame((x, y, 0.27), Y), DARK, 24, 0.004)
     cyl(0.028, 0.02, frame((x, -1.08, 0.27), Y), NOIR, 16, 0.0)
+GUN = set(bpy.data.objects) - _before
 
 # ---------------------------------------------------------------- the wings: a long leaf either side, rising outward,
 # a grey inner panel, a red outer one, a red leading edge behind; cyan strips; a red lamp at each root
@@ -576,4 +578,7 @@ for y in (-0.1, 0.1, 0.3, 0.5):
     rod((-0.18, y, 0.17), (0.18, y, 0.17), 0.016, STEELC, 10, 0.002)
 
 piece_colours(5)
+if GAME:  # its weapon module takes the nose gun's place (user 22/12; render/units.ts NOSE_MOUNTS); after piece_colours, whose tints go by order
+    for o in GUN:
+        bpy.data.objects.remove(o, do_unlink=True)
 done()

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { DEFS } from '../data';
+import { DEFS, type UnitDef } from '../data';
+import { NOSE_FIT } from './units';
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -69,7 +70,7 @@ it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
 
 // The Z Mastodonte and Coléoptère rebuilt in Blender (tools/blender/z_mastodonte.py, z_coleoptere.py game=, 22/12): one
 // draw for the baked body and one per glow, their cyan strips and eyes kept whole (tools/meshy/protect.json), cut fine
-// enough to keep the Mastodonte's nose and barrels and the Coléoptère's fin, the body's colour baked anew on the cut
+// enough to keep the Mastodonte's nose and the Coléoptère's fin, the body's colour baked anew on the cut
 // (tools/blender/z_cut.sh REBAKE=1).
 it('the Z Mastodonte and Coléoptère stay within their budget', () => {
   for (const [name, cap] of [['mastodonte', 16000], ['coleoptere', 10000]] as const) {
@@ -80,4 +81,9 @@ it('the Z Mastodonte and Coléoptère stay within their budget', () => {
     expect(draws, name).toBeLessThanOrEqual(4);
     expect(tris, name).toBeLessThanOrEqual(cap);
   }
+});
+
+// Their weapon takes the nose gun's place, without its stand (the user 22/12): each one they can carry has its fit there.
+it('every weapon of the Mastodonte and the Coléoptère fits their nose', () => {
+  for (const t of ['mastodonte', 'coleoptere']) for (const k of [...(DEFS[t] as UnitDef).weapons!, 'mitrailleuse']) expect(NOSE_FIT[`zw_${k}`], `${t} ${k}`).toBeDefined();
 });

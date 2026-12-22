@@ -434,6 +434,7 @@ for sx in (-1, 1):
 # ---------------------------------------------------------------- the gun: a stepped grey housing, four barrels;
 # narrower (user 22/12: « diminuer le diamètre de ce bloc de canons »): about three quarters across
 cyl(0.05, 0.06, frame((0, -0.62, 0.285), Y), NEZ, 24, 0.008)
+_before = set(bpy.data.objects)
 box((0.082, 0.18, 0.082), at(0, -0.72, 0.28), DARK, 0.01)
 for sx in (-1, 1):
     box((0.01, 0.15, 0.056), at(sx * 0.044, -0.72, 0.28), STEELC, 0.003)
@@ -442,6 +443,7 @@ for sx in (-1, 1):
         cyl(0.017, 0.16, frame((sx * 0.02, -0.88, 0.28 + sz * 0.02), Y), STEELC, 16, 0.003)
         cyl(0.02, 0.02, frame((sx * 0.02, -0.95, 0.28 + sz * 0.02), Y), DARK, 16, 0.003)
         cyl(0.01, 0.01, frame((sx * 0.02, -0.965, 0.28 + sz * 0.02), Y), NOIR, 12, 0.0)
+GUN = set(bpy.data.objects) - _before
 
 # ---------------------------------------------------------------- the wings, after the 2D's top view (user 21/12: « il
 # faut vraiment s'inspirer de la 2D vue de haut, il faut qu'elle ait une envergure un peu plus grande »): out to 0.81,
@@ -697,4 +699,7 @@ for sx in (-1, 1):
 blob((0, 0.2, 0.13), (0.1, 0.38, 0.04), 3.0, DARK, name="ventre")
 
 piece_colours(3)
+if GAME:  # its weapon module takes the nose gun's place (user 22/12; render/units.ts NOSE_MOUNTS); after piece_colours, whose tints go by order
+    for o in GUN:
+        bpy.data.objects.remove(o, do_unlink=True)
 done()

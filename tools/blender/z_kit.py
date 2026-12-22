@@ -183,7 +183,7 @@ def mirror4(fn):
 
 
 
-RIVET_DIR = "/Users/keub/Documents/INFORMATIQUE/xcraft-revues/z/peinture-1912/mistral/"
+RIVET_DIR = "/Users/keub/Documents/INFORMATIQUE/Xcraft/revues/z/peinture-1912/mistral/"
 
 
 def riveted(name, img, tint=(1.0, 1.0, 1.0), scale=0.5, metal=0.45, rough=0.55, wear=0.35, bump=0.5, bare=(0.32, 0.3, 0.28)):
