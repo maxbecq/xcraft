@@ -12,6 +12,13 @@ describe('the Z LCD screen', () => {
     for (const s of selectors) expect(s, s).toMatch(/^:root body\.z\.z\.z(:not\(\.mobile, \.alt\)|:not\(\.alt\)|\.mobile\.mobile)/);
   });
 
+  it('puts no filter on .tools itself: the menu button, fixed in the corner, would fall behind ARMÉE', () => {
+    const css = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
+    const blurred = [...css.matchAll(/([^{};]+)\{([^}]*)\}/g)].filter((m) => /(^|[;\s])(filter|transform|backdrop-filter)\s*:/.test(m[2])).flatMap((m) => m[1].split(/,(?![^(]*\))/).map((x) => x.trim()));
+    expect(blurred.some((s) => s.endsWith('.tools > *'))).toBe(true);
+    expect(blurred.filter((s) => s.endsWith('.tools'))).toEqual([]);
+  });
+
   it('is no longer an option: no box in the menus', () => {
     const menu = readFileSync('src/game/pausemenu.ts', 'utf8');
     expect(menu).not.toContain('zlcd');

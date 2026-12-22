@@ -31,7 +31,9 @@
   --band-text: 0 0 1px rgba(12, 44, 16, 0.8), 0 0 3px rgba(12, 44, 16, 0.45);
 }
 /* The LCD's softness: every screen a touch out of focus, as on the maquette. */
-:root body.z.z.z:not(.mobile, .alt) .hud-bar, :root body.z.z.z:not(.mobile, .alt) .hud-panel .details > :not(.name), :root body.z.z.z:not(.mobile, .alt) .tools, :root body.z.z.z:not(.mobile, .alt) .pause-box > * { filter: blur(0.35px); }
+:root body.z.z.z:not(.mobile, .alt) .hud-bar, :root body.z.z.z:not(.mobile, .alt) .hud-panel .details > :not(.name), :root body.z.z.z:not(.mobile, .alt) .tools > *, :root body.z.z.z:not(.mobile, .alt) .pause-box > * { filter: blur(0.35px); }
+/* (on what the tools hold, never on .tools itself: a filter there would hold the menu button, fixed in the screen's top
+   left corner, and drop it behind ARMÉE) */
 /* (the name's band itself unblurred: a filter would lift it under the screen's scanlines) */
 /* Doto's square dots (a `font` shorthand resets this, so the rules using one set it again). */
 :root body.z.z.z:not(.alt) *, :root body.z.z.z:not(.alt) *::before, :root body.z.z.z:not(.alt) *::after { font-variation-settings: 'ROND' 0; }
