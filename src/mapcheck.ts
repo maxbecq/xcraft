@@ -305,6 +305,16 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
   }
 }
 
+/** Relief shapes alone, checked as checkMap checks a map's « terrain » (the editor keeps a game file's own in its files). */
+export function checkTerrain(v: unknown, size: number): Shape[] | string {
+  try {
+    return bounded(list(v, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)), undefined);
+  } catch (e) {
+    if (e instanceof Refused) return e.message;
+    throw e;
+  }
+}
+
 /** The shapes, if the map they make costs no more to build than it could with 300 (MAX_TERRAIN_COST, MAX_RAGGED_CALM). */
 function bounded(shapes: Shape[], calm: number | undefined): Shape[] {
   const cost = shapes.reduce((k, s) => k + (s.shape === 'polygon' ? s.points.length : 1), 0);

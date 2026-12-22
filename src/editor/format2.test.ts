@@ -110,6 +110,18 @@ describe('format 2', () => {
     expect(buildMap(out, players, def.biome).chasm![21 * 96 + x]).toBe(1);
   });
 
+  it('un fichier de l\'éditeur garde ses formes d\'origine si le jeu les accepte, sinon les laisse de côté', () => {
+    const f = fromGameFile(MAPS['les-ponts']);
+    expect(parseMap(JSON.parse(JSON.stringify(f))).shapes).toEqual(MAPS['les-ponts'].terrain);
+    // A polygon of too many points (the game refuses it: it would be built at every export), a shape that is none.
+    const heavy = { shape: 'polygon', points: Array.from({ length: 5000 }, (_, i) => [i % 96, (i * 7) % 96]), chasm: true };
+    for (const shapes of [[heavy], [{ shape: 'rect', from: [0, 0], to: [1e9, 1e9], level: 1 }], [null], 'x']) {
+      const read = parseMap({ ...JSON.parse(JSON.stringify(f)), shapes });
+      expect(read.shapes).toBeUndefined();
+      expect(read.tiles).toEqual(f.tiles);
+    }
+  });
+
   it('un monde d\'aperçu : QG, ouvriers, ressources et unités posées', () => {
     const f = blankMap(64);
     f.minerals.push([20, 20]);

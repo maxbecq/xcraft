@@ -2,7 +2,7 @@ import { DEFS, type Faction, FACTIONS, HQ_MINERAL_GAP, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
 import { type Dir, type GameMap, RAMP_LENGTH, STEP, rotateFootprint, rotateTile } from '../map';
 import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, placeOf, turnsOf } from '../maps';
-import { parseMap as parseMapText, PLANETS } from '../mapcheck';
+import { checkTerrain, parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
  * Map file format 2: a tile grid, made for the editor (the game's format 3, src/maps.ts, is made to be written by hand).
@@ -296,6 +296,8 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
   const ramps = list<Ramp2>(f.ramps, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
   const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)) && (p.workers === undefined || (Array.isArray(p.workers) && p.workers.length === 2 && p.workers.every((v) => Number.isInteger(v) && Math.abs(v) < size))), 'players');
   if (players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`De 1 à ${MAX_PLAYERS} joueurs.`);
+  // Checked as the game checks them, or left out (the relief is then written from the tiles): toGameFile builds a map from them.
+  const shapes = f.shapes === undefined ? undefined : checkTerrain(f.shapes, size);
   return {
     format: 2,
     id: typeof f.id === 'string' && /^[a-z0-9-]{1,40}$/.test(f.id) ? f.id : 'carte-importee',
@@ -306,7 +308,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     symmetry: f.symmetry === 'rot90' || f.symmetry === 'rot180' ? f.symmetry : 'none',
     tiles: f.tiles,
     ramps,
-    ...(Array.isArray(f.shapes) && f.shapes.length <= MAX_SHAPES ? { shapes: f.shapes } : {}),
+    ...(Array.isArray(shapes) ? { shapes } : {}),
     ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => f.tiles![y][x] !== 'x') }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
     wells: list<[number, number]>(f.wells, pt, 'wells'),
