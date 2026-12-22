@@ -7,7 +7,7 @@ import { weld } from './render/weld';
 import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWings, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
-import { cragPicture, type Crags, crags } from './render/crags';
+import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { weather } from './render/weathering';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures } from './render/textures';
@@ -494,12 +494,14 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       // Its feet grow out of the chasm's walls: by them it wears their picture (render/crags.ts).
       const at = geometry.getAttribute('position');
       const pic = new Float32Array(at.count * 3);
+      const hollow = geometry.getAttribute('hollow');
+      geometry.deleteAttribute('hollow');
       for (let k = 0; k < at.count; k++) {
         const [px, py, pz] = [at.getX(k), at.getY(k), at.getZ(k)];
         const c = bridges!.crags!.column(px, pz);
         if (!c) continue;
         const [u, v, share] = bridges!.crags!.at(c, px, py, pz);
-        pic.set([u, v, share * (1 - smooth01((c.away - 0.8) / 2))], k * 3);
+        pic.set([u, v, share * (1 - smooth01((c.away - 0.8) / 2)) * (1 - hollow.getX(k))], k * 3);
       }
       geometry.setAttribute('pic', new Float32BufferAttribute(pic, 3));
       const m = new Mesh(geometry, wingMat);
@@ -621,11 +623,13 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
     geo.setAttribute('near', new Float32BufferAttribute(near, 1));
     const volutes = layer === 2;
+    const kept = volutes && bridges?.map === map && bridges.crags ? (bridges.flies ??= fliesOverVoid(map, y)) : null;
     const mat = new MeshBasicMaterial({ color: tint, transparent: true, depthWrite: false, opacity: volutes ? 1 : layer ? 0.35 : 0.5 });
-    mat.customProgramCacheKey = () => (volutes ? 'chasm-volutes' : 'chasm-mist');
+    mat.customProgramCacheKey = () => (volutes ? `chasm-volutes${kept ? '-kept' : ''}` : 'chasm-mist');
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.lavaTime = lavaTime;
       shader.uniforms.flyColor = { value: flies ?? tint };
+      if (kept) shader.uniforms.flyKept = { value: kept };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float near;\nvarying float vNear;\nvarying vec2 vMist;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNear = near;\nvMist = (modelMatrix * vec4(transformed, 1.0)).xz;');
@@ -634,7 +638,7 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
           varying vec2 vMist;
           varying float vNear;
           uniform float lavaTime;
-          uniform vec3 flyColor;
+          uniform vec3 flyColor;${kept ? '\n          uniform sampler2D flyKept;' : ''}
           float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float mNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -655,10 +659,10 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
           float rib = pow(smoothstep(0.2, 0.0, line), 1.8) * smoothstep(0.45, 0.72, mNoise(vMist * 0.09 + 3.3)) * (0.35 + 0.65 * vNear);
           rib *= smoothstep(0.1, 0.6, mNoise(vMist * 0.45 + vec2(0.03, -0.02) * lavaTime));
           // Fireflies: one now and then in a cell 1.4 tiles wide, wandering round its middle, flickering.
-          vec2 cell = floor(vMist / 1.4);
+          vec2 cell = floor(vMist / ${FLY_CELL.toFixed(1)});
           float h = mHash(cell);
-          vec2 at = (cell + 0.5 + 0.3 * vec2(sin(lavaTime * 0.31 + h * 40.0), cos(lavaTime * 0.27 + h * 70.0))) * 1.4;
-          float fly = step(h, 0.22) * smoothstep(0.07, 0.0, length(vMist - at)) * (0.6 + 0.4 * sin(lavaTime * 2.1 + h * 90.0));
+          vec2 at = (cell + 0.5 + 0.3 * vec2(sin(lavaTime * 0.31 + h * 40.0), cos(lavaTime * 0.27 + h * 70.0))) * ${FLY_CELL.toFixed(1)};
+          float fly = step(h, 0.22) * smoothstep(0.07, 0.0, length(vMist - at)) * (0.6 + 0.4 * sin(lavaTime * 2.1 + h * 90.0))${kept ? ' * texelFetch(flyKept, ivec2(cell), 0).r' : ''};
           diffuseColor.rgb = mix(diffuseColor.rgb * 1.1, flyColor * 1.6, clamp(fly * 2.0, 0.0, 1.0));
           diffuseColor.a *= max(rib * 0.42, fly);`
               : `diffuseColor.a *= smoothstep(0.8, 0.97, ridge) * smoothstep(0.35, 0.7, mNoise(vMist * 0.3 + 7.1)) * vNear * vNear;`
@@ -670,6 +674,36 @@ function chasmMist(map: GameMap, x0: number, y0: number, x1: number, y1: number,
     g.add(mesh);
   });
   return g;
+}
+
+/** How wide a firefly's cell is (tiles): each wanders 0.3 of it round its middle. */
+const FLY_CELL = 1.4;
+
+/**
+ * Round the natural bridges, which fireflies' cells are over the void as seen (255) and which would be before rock (0:
+ * the user, 22/12: « retirer les étoiles qui sont trop hautes et sont dans la roche »), the cliffs' or a bridge's.
+ */
+function fliesOverVoid(map: GameMap, y: number): DataTexture {
+  // The bridges' rock as seen, on a grid; not where it is lost in the dark.
+  const GRID = 0.4;
+  const key = (a: number, b: number) => Math.round(a / GRID) * 4096 + Math.round(b / GRID);
+  const rock = new Set<number>();
+  for (const { geometry } of bridges!.wings) {
+    const [p, hollow] = [geometry.getAttribute('position'), geometry.getAttribute('hollow')];
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > -WING_FADE * 0.75 && hollow.getX(i) < 0.6) rock.add(key(across(p.getX(i), p.getZ(i)), upView(p.getX(i), p.getY(i), p.getZ(i))));
+  }
+  const [w, h] = [Math.ceil(map.width / FLY_CELL), Math.ceil(map.height / FLY_CELL)];
+  const data = new Uint8Array(w * h).fill(255);
+  const reach = [-0.35, 0, 0.35];
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++)
+      for (const dx of reach) for (const dz of reach) {
+        const [x, z] = [(i + 0.5 + dx) * FLY_CELL, (j + 0.5 + dz) * FLY_CELL];
+        if (bridges!.crags!.behind(x, y, z) || rock.has(key(across(x, z), upView(x, y, z)))) data[j * w + i] = 0;
+      }
+  const t = new DataTexture(data, w, h, RedFormat);
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Seconds of lava flow, advanced each frame by main.ts (rendering only). */
@@ -819,6 +853,8 @@ let bridges: {
   wings: Wing[];
   /** Tiles within 3 of any bridge (the mist faint there): once per map, none without bridges. */
   nearArch: Uint8Array | null;
+  /** Which cells' fireflies show (fliesOverVoid), once asked. */
+  flies?: DataTexture;
   /** A bridge's tiles that have a wing under them (its flanks cut short): a short one has none and keeps its flanks. */
   winged: Uint8Array | null;
   /** The picture of the chasm's walls round the bridges (render/crags.ts), none on a map without a wing. */

@@ -54,4 +54,11 @@ describe('the picture on the chasm walls (Les Ponts)', () => {
     }
     expect(steps).toBeGreaterThan(40);
   });
+
+  it('says where the rock is drawn behind a point over the chasm: under the rim, not over it nor far down', () => {
+    const [x, z] = walls(0, 1).find(([a, b]) => c.column(a, b)?.share === 1)!;
+    expect(c.behind(x, -2, z)).toBe(true);
+    expect(c.behind(x, 1, z)).toBe(false);
+    expect(c.behind(x, -9, z)).toBe(false);
+  });
 });

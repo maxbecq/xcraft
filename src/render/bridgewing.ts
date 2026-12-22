@@ -1,5 +1,6 @@
 import { BufferGeometry, type Color, Float32BufferAttribute, MeshBasicMaterial } from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
+import { PITCH } from '../camera';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
 
 /**
@@ -49,6 +50,15 @@ const LAND_ROUND = 11;
 
 /** Where the window's top is, under the bridge's top. */
 const WINDOW_TOP = 3.2;
+
+/** The hollow under the middle bridge's back foot, as the user drew it on the screen (22/12: « creuser un peu ce rocher
+ * pour donner davantage, en perspective, la sensation de l'arche »): an arch, its middle across the view and up it from
+ * the bridge's own, its half-width and its height (tiles). The foot's outline stays. */
+const HOLLOW = { at: -4.2, up: -3.15, wide: 2.9, high: 3.7 };
+/** How much rock is left over it, under the bridge's top, and how far into the foot it goes. */
+const HOLLOW_ROOF = 1.3;
+const HOLLOW_DEEP = 3;
+const [SIN, COS] = [Math.sin(PITCH), Math.cos(PITCH)];
 
 /** Smooth union and intersection of two distances (k: how wide the blend). */
 const smin = (a: number, b: number, k: number) => {
@@ -138,7 +148,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     for (let k = 0; k < part.length; k++)
       for (let y = Math.max(0, ys[k] - LAND_ROUND); y <= Math.min(H - 1, ys[k] + LAND_ROUND); y++)
         for (let x = Math.max(0, xs[k] - LAND_ROUND); x <= Math.min(W - 1, xs[k] + LAND_ROUND); x++) if (plain(x, y)) beside.add(y * W + x);
-    const key = [W, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`), 'land', ...[...beside].sort((a, b) => a - b)].join(',');
+    const key = [W, H, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`), 'land', ...[...beside].sort((a, b) => a - b)].join(',');
     let wing = built.get(key);
     if (wing === undefined) wing = oneWing(part);
     kept.set(key, wing);
@@ -305,6 +315,24 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const [i, j] = [Math.floor(a), Math.floor(b)];
       return (land[i][j] * (1 - a + i) + land[i + 1][j] * (a - i)) * (1 - b + j) + (land[i][j + 1] * (1 - a + i) + land[i + 1][j + 1] * (a - i)) * (b - j);
     };
+    // The middle bridge's hollow: where a place stands across the view and towards it, from the bridge's middle.
+    const middle = along(c);
+    // One that runs towards the view: across it, the outline would not lie on its foot.
+    const run = norm(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
+    const hollowed = Math.hypot(middle[0] - W / 2, middle[1] - H / 2) < 2 && Math.abs(run[0] + run[1]) * Math.SQRT1_2 > 0.85;
+    const seen = land.map((row, i) => row.map((_, j) => {
+      const [x, z] = place(i * LAND - FEET, j * LAND - ACROSS);
+      return [(x - middle[0] - z + middle[1]) * Math.SQRT1_2, (x - middle[0] + z - middle[1]) * Math.SQRT1_2];
+    }));
+    // Below 0 in the hollow's outline, as seen; and how far a place is towards the view.
+    const hollowAt = (s0: number, y: number, t: number): [number, number] => {
+      const [a, b] = [Math.min(land.length - 1.001, Math.max(0, (s0 + FEET) / LAND)), Math.min(land[0].length - 1.001, Math.max(0, (t + ACROSS) / LAND))];
+      const [i, j] = [Math.floor(a), Math.floor(b)];
+      const [x, near] = [0, 1].map((k) => (seen[i][j][k] * (1 - a + i) + seen[i + 1][j][k] * (a - i)) * (1 - b + j) + (seen[i][j + 1][k] * (1 - a + i) + seen[i + 1][j + 1][k] * (a - i)) * (b - j));
+      const up = y * COS - near * SIN - HOLLOW.up;
+      const arch = up > 0 ? ellipse(x - HOLLOW.at, up, HOLLOW.wide, HOLLOW.high) : Math.abs(x - HOLLOW.at) - HOLLOW.wide;
+      return [smax(arch, y + HOLLOW_ROOF, 0.8), near];
+    };
     const sdf = (s0: number, y: number, t: number, own = half(Math.min(span, Math.max(0, s0)))) => {
       const flare = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
       const hw = own + flare;
@@ -331,6 +359,10 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
       // wider the lower, no edge between.
       d = smin(d, landAt(s0, t) + 0.5 + 4 * ease(tmax - 3, tmax - 0.5, Math.abs(t)), 0.8 + 4.2 * ease(0.6, 4, -y));
+      if (hollowed) {
+        const [arch, near] = hollowAt(s0, y, t);
+        d += HOLLOW_DEEP * ease(0, 1.1, -arch) * ease(1, 0, near);
+      }
       // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
       const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
       const k = strata(y);
@@ -374,6 +406,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const col: number[] = [];
     const uv: number[] = [];
     const fuse: number[] = [];
+    const hollow: number[] = [];
     for (let v = 0; v < mc.count; v++) {
       // The faces under the land: never seen.
       if (v % 3 === 0 && [0, 1, 2].every((k) => landAt(unit(mc.positionArray[(v + k) * 3], box.s), unit(mc.positionArray[(v + k) * 3 + 2], box.t)) < -0.35)) {
@@ -410,6 +443,11 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const band = 0.9 + 0.2 * Math.sin(Math.floor(k) * 12.9898) * 0.5;
       const shade = (0.45 + 0.55 * ao) * band * (0.62 + 0.38 * Math.sin(Math.PI * (k - Math.floor(k))));
       const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.06, 1 - Math.max(0, -y - 4) / 6));
+      // In the hollow the rock goes into the dark, and wears none of the cliffs' lit picture.
+      const [arch, near] = hollowed ? hollowAt(s0, y, t) : [1, 0];
+      const dim = near < 0.8 ? ease(0, 2.4, -arch) : 0;
+      hollow.push(dim);
+      cc.multiplyScalar(1 - 0.7 * dim);
       col.push(cc.r, cc.g, cc.b);
       // Along its sides as they splay out to its feet, one way at each end, so the picture is stretched on neither.
       uv.push((s0 + Math.min(1, Math.max(-1, (s0 - c) / (span * 0.2))) * Math.abs(t)) / 3, y / 3);
@@ -422,6 +460,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     out.setAttribute('color', new Float32BufferAttribute(col, 3));
     out.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     out.setAttribute('fuse', new Float32BufferAttribute(fuse, 1));
+    out.setAttribute('hollow', new Float32BufferAttribute(hollow, 1));
     const m = along(span / 2);
     return { geometry: out, at: [m[0], m[1]], tiles: part };
   }

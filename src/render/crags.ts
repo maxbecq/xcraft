@@ -14,11 +14,15 @@ export interface Crags {
   column: (x: number, z: number) => Column | null;
   /** Where a point hanging from that stretch lies in the picture (across: in turns of its row; down: tiles), and how much it wears of it there. */
   at: (c: Column, x: number, y: number, z: number) => [number, number, number];
+  /** Whether the cliffs' rock is drawn behind a point over the chasm, as seen. */
+  behind: (x: number, y: number, z: number) => boolean;
 }
 export interface Column { stretch: number; share: number; away: number }
 
 /** The picture's two rows, a bridge's left side and its right: how deep each is (tiles). */
 const DEEP = 6;
+/** How far down the picture its rock goes, the dark under it (tiles). */
+const DRAWN = 5.2;
 /** Over and under each row's drawing, so none bleeds into the other. */
 const MARGIN = 0.2;
 /** How far along the rim each row's two drawings go, one after the other and round again: the middle bridge's, another's. */
@@ -26,8 +30,8 @@ const WIDE = [[9.6, 10.6], [9.2, 14.4]] as const;
 
 const [SIN, COS] = [Math.sin(PITCH), Math.cos(PITCH)];
 /** Across the view, and up it. */
-const across = (x: number, z: number) => (x - z) * Math.SQRT1_2;
-const up = (x: number, y: number, z: number) => y * COS - (x + z) * Math.SQRT1_2 * SIN;
+export const across = (x: number, z: number) => (x - z) * Math.SQRT1_2;
+export const up = (x: number, y: number, z: number) => y * COS - (x + z) * Math.SQRT1_2 * SIN;
 const step = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -120,7 +124,20 @@ export function crags(map: GameMap, lip: (x: number, z: number) => [number, numb
       if (at) at.push(p);
       else near.set(k, [p]);
     }
+  /** How high up the view the rim is, across it at `t` along `s`. */
+  const rimAt = (s: Stretch, t: number): number => {
+    const f = Math.min(s.lip.length - 1.001, Math.max(0, (t - s.a) / STEP));
+    const k = Math.floor(f);
+    return s.lip[k] + ((s.lip[k + 1] ?? s.lip[k]) - s.lip[k]) * (f - k);
+  };
   return {
+    behind: (x, y, z) => {
+      const t = across(x, z);
+      return stretches.some((s) => {
+        const depth = rimAt(s, t) - up(x, y, z);
+        return t > s.a && t < s.b && depth > 0 && depth < DRAWN;
+      });
+    },
     column: (x, z) => {
       let [best, d] = [null as Place | null, Infinity];
       for (const p of near.get(Math.floor(z) * 4096 + Math.floor(x)) ?? []) {
@@ -136,9 +153,7 @@ export function crags(map: GameMap, lip: (x: number, z: number) => [number, numb
     at: (c, x, y, z) => {
       const s = stretches[c.stretch];
       const t = across(x, z);
-      const f = Math.min(s.lip.length - 1.001, Math.max(0, (t - s.a) / STEP));
-      const k = Math.floor(f);
-      const rimUp = s.lip[k] + ((s.lip[k + 1] ?? s.lip[k]) - s.lip[k]) * (f - k);
+      const rimUp = rimAt(s, t);
       const half = (s.b - s.a) / s.ways.length;
       const end = s.ways.length > 1 && t - s.a >= half ? 1 : 0;
       const way = s.ways[end];
