@@ -39,6 +39,13 @@ const FEET = 6;
 /** How much further out than the bridge's top its rock reaches on each side at its two ends, at its foot (tiles): it
  * stands on wide feet, seen past its rims, and is no wider than its top in its middle (the user, 22/12). */
 const FLARE = 2.4;
+/** How far to each side of its middle line it goes at most (tiles). */
+const ACROSS = 14;
+
+/** How far from a place the land's edge is looked for (tiles). */
+const REACH = 6;
+/** How far round a bridge the land shapes its feet (tiles): as far across as they go, and the blend with it. */
+const LAND_ROUND = 11;
 
 /** Where the window's top is, under the bridge's top. */
 const WINDOW_TOP = 3.2;
@@ -80,6 +87,29 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       if (nd < toVoid[y * W + x]) (toVoid[y * W + x] = nd), q.push(y * W + x);
     }
   }
+  // How far a place is from the land's edge, over the void or a bridge; under the land, below 0.
+  const isLand = (x: number, y: number) => plain(Math.min(W - 1, Math.max(0, x)), Math.min(H - 1, Math.max(0, y)));
+  const corners = new Map<number, number>();
+  const cornerShore = (cx: number, cy: number): number => {
+    const key = (cy + 64) * 8192 + cx + 64;
+    let d = corners.get(key);
+    if (d !== undefined) return d;
+    const inland = [[0, 0], [-1, 0], [0, -1], [-1, -1]].filter(([dx, dy]) => isLand(cx + dx, cy + dy)).length;
+    d = REACH;
+    if (inland && inland < 4) d = 0;
+    else
+      for (let y = cy - REACH; y < cy + REACH; y++)
+        for (let x = cx - REACH; x < cx + REACH; x++) if (isLand(x, y) !== !!inland) d = Math.min(d, Math.hypot(Math.max(0, x - cx, cx - x - 1), Math.max(0, y - cy, cy - y - 1)));
+    if (inland) d = -d;
+    corners.set(key, d);
+    return d;
+  };
+  const shoreAt = (x: number, y: number) => {
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [x - i, y - j];
+    return (cornerShore(i, j) * (1 - u) + cornerShore(i + 1, j) * u) * (1 - v) + (cornerShore(i, j + 1) * (1 - u) + cornerShore(i + 1, j + 1) * u) * v;
+  };
+  const shore = (x: number, y: number) => (2 * shoreAt(x, y) + shoreAt(x - 0.8, y) + shoreAt(x + 0.8, y) + shoreAt(x, y - 0.8) + shoreAt(x, y + 0.8)) / 6;
   const wings: Wing[] = [];
   const kept = new Map<string, Wing | null>();
   const seen = new Uint8Array(W * H);
@@ -102,7 +132,13 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         const [x, y] = [(i % W) + dx, Math.floor(i / W) + dy];
         if (x >= 0 && y >= 0 && x < W && y < H) round.add(y * W + x);
       }
-    const key = [W, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`)].join(',');
+    // And the land its feet spread along: its edge, wherever it runs near enough.
+    const [xs, ys] = [part.map((i) => i % W), part.map((i) => Math.floor(i / W))];
+    const beside = new Set<number>();
+    for (let k = 0; k < part.length; k++)
+      for (let y = Math.max(0, ys[k] - LAND_ROUND); y <= Math.min(H - 1, ys[k] + LAND_ROUND); y++)
+        for (let x = Math.max(0, xs[k] - LAND_ROUND); x <= Math.min(W - 1, xs[k] + LAND_ROUND); x++) if (plain(x, y)) beside.add(y * W + x);
+    const key = [W, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`), 'land', ...[...beside].sort((a, b) => a - b)].join(',');
     let wing = built.get(key);
     if (wing === undefined) wing = oneWing(part);
     kept.set(key, wing);
@@ -233,6 +269,42 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
       return k * k * (3 - 2 * k);
     };
+    // The line's direction at s.
+    const dirAt = (s0: number) => {
+      const [ax, az] = along(s0 - 0.4);
+      const [bx, bz] = along(s0 + 0.4);
+      return norm(bx - ax, bz - az);
+    };
+    // A point of the frame (s, t) on the map. In a tight turn, never as far across on its inner side as the turn's middle:
+    // past it the rock would fold back over itself (faces turned inside out, Codex 21/12). A gentle bend is never near it.
+    const place = (s0: number, t: number): [number, number] => {
+      const [x, zz] = along(s0);
+      const [tx, tz] = dirAt(s0);
+      const [cx0, cz0] = along(s0 - 1.5);
+      const [cx1, cz1] = along(s0 + 1.5);
+      const [ua, ub] = [norm(x - cx0, zz - cz0), norm(cx1 - x, cz1 - zz)];
+      const turn = Math.acos(Math.min(1, ua[0] * ub[0] + ua[1] * ub[1]));
+      const inner = Math.sign((ub[0] - ua[0]) * -tz + (ub[1] - ua[1]) * tx);
+      // The turn's radius there (over arcs of 1.5): across past half of it on the inner side, eased so it never gets there.
+      const r = turn > 1e-4 ? 1.5 / turn : Infinity;
+      const ti = t * inner;
+      const ta = ti > r / 2 ? inner * (r / 2) * (2 - Math.exp(1 - (2 * ti) / r)) : t;
+      // Across = up × along turned (-tz, tx), as the frame's t.
+      return [x - tz * ta, zz + tx * ta];
+    };
+    // How far across it goes.
+    let hmax = 0.9;
+    for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
+    const tmax = Math.min(ACROSS, hmax * 1.25 + 4 + FLARE);
+    // The land it springs from, in the frame: how far a place is from its edge (below 0: under it), the tiles' corners
+    // rounded off. Read once on a grid, as the frame's turns cost.
+    const LAND = 0.5;
+    const land = Array.from({ length: Math.ceil((span + 2 * FEET) / LAND) + 1 }, (_, i) => Array.from({ length: Math.ceil((2 * ACROSS) / LAND) + 1 }, (_, j) => shore(...place(i * LAND - FEET, j * LAND - ACROSS))));
+    const landAt = (s0: number, t: number) => {
+      const [a, b] = [Math.min(land.length - 1.001, Math.max(0, (s0 + FEET) / LAND)), Math.min(land[0].length - 1.001, Math.max(0, (t + ACROSS) / LAND))];
+      const [i, j] = [Math.floor(a), Math.floor(b)];
+      return (land[i][j] * (1 - a + i) + land[i + 1][j] * (a - i)) * (1 - b + j) + (land[i][j + 1] * (1 - a + i) + land[i + 1][j + 1] * (a - i)) * (b - j);
+    };
     const sdf = (s0: number, y: number, t: number, own = half(Math.min(span, Math.max(0, s0)))) => {
       const flare = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
       const hw = own + flare;
@@ -256,6 +328,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
       d = smax(d, bottom - y, 1.2);
       d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
+      // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
+      // wider the lower, no edge between.
+      d = smin(d, landAt(s0, t) + 0.5 + 4 * ease(tmax - 3, tmax - 0.5, Math.abs(t)), 0.8 + 4.2 * ease(0.6, 4, -y));
       // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
       const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
       const k = strata(y);
@@ -266,9 +341,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
     // The grid: the bridge's box, its feet and some, about cellSize a cell along it (finer across: the grid is a cube).
-    let hmax = 0.9;
-    for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
-    const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 2 + FLARE), hmax * 1.25 + 2 + FLARE] };
+    const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-tmax, tmax] };
     // At most 80 cells a side (fewer in low quality, as its cells are coarser: Codex 22/12, a long bridge got as many).
     const N = Math.min(Math.round((80 * 0.52) / cellSize), Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
     const field = new Float32Array(N * N * N);
@@ -301,30 +374,12 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const col: number[] = [];
     const uv: number[] = [];
     const fuse: number[] = [];
-    // The line's direction at s.
-    const dirAt = (s0: number) => {
-      const [ax, az] = along(s0 - 0.4);
-      const [bx, bz] = along(s0 + 0.4);
-      return norm(bx - ax, bz - az);
-    };
-    // A point of the frame (s, t) on the map. In a tight turn, never as far across on its inner side as the turn's middle:
-    // past it the rock would fold back over itself (faces turned inside out, Codex 21/12). A gentle bend is never near it.
-    const place = (s0: number, t: number): [number, number] => {
-      const [x, zz] = along(s0);
-      const [tx, tz] = dirAt(s0);
-      const [cx0, cz0] = along(s0 - 1.5);
-      const [cx1, cz1] = along(s0 + 1.5);
-      const [ua, ub] = [norm(x - cx0, zz - cz0), norm(cx1 - x, cz1 - zz)];
-      const turn = Math.acos(Math.min(1, ua[0] * ub[0] + ua[1] * ub[1]));
-      const inner = Math.sign((ub[0] - ua[0]) * -tz + (ub[1] - ua[1]) * tx);
-      // The turn's radius there (over arcs of 1.5): across past half of it on the inner side, eased so it never gets there.
-      const r = turn > 1e-4 ? 1.5 / turn : Infinity;
-      const ti = t * inner;
-      const ta = ti > r / 2 ? inner * (r / 2) * (2 - Math.exp(1 - (2 * ti) / r)) : t;
-      // Across = up × along turned (-tz, tx), as the frame's t.
-      return [x - tz * ta, zz + tx * ta];
-    };
     for (let v = 0; v < mc.count; v++) {
+      // The faces under the land: never seen.
+      if (v % 3 === 0 && [0, 1, 2].every((k) => landAt(unit(mc.positionArray[(v + k) * 3], box.s), unit(mc.positionArray[(v + k) * 3 + 2], box.t)) < -0.35)) {
+        v += 2;
+        continue;
+      }
       const [s0, y, t] = [unit(mc.positionArray[v * 3], box.s), unit(mc.positionArray[v * 3 + 1], box.y), unit(mc.positionArray[v * 3 + 2], box.t)];
       let [ns, ny, nt] = [mc.normalArray[v * 3] / cell[0], mc.normalArray[v * 3 + 1] / cell[1], mc.normalArray[v * 3 + 2] / cell[2]];
       const l = Math.hypot(ns, ny, nt) || 1;

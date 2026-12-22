@@ -1,33 +1,57 @@
 import { describe, expect, it } from 'vitest';
 import { buildMap, MAPS } from '../maps';
-import { crags, drawRock } from './crags';
+import { crags } from './crags';
 
-describe('the rocks of the chasm walls (Les Ponts)', () => {
+describe('the picture on the chasm walls (Les Ponts)', () => {
   const map = buildMap(MAPS['les-ponts'], 2, 'violet');
-  const { rocks, hollow, dark } = crags(map);
-  const all = [...rocks.values()].flat();
+  const { width: W, height: H } = map;
+  const c = crags(map);
+  const isVoid = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.chasm![y * W + x] && !map.arch![y * W + x];
+  const isLand = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !map.chasm![y * W + x] && !map.arch![y * W + x];
+  // The walls' middles, by the side they face.
+  const walls = (dx: number, dz: number) => {
+    const out: [number, number][] = [];
+    for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (isLand(x, y) && isVoid(x + dx, y + dz)) out.push([x + 0.5 + dx / 2, y + 0.5 + dz / 2]);
+    return out;
+  };
 
-  it('stand on land tiles, of very different widths', () => {
-    expect(all.length).toBeGreaterThan(40);
-    for (const i of rocks.keys()) expect(map.chasm![i] || map.arch![i]).toBeFalsy();
-    const wide = all.map((r) => r.wide);
-    expect(Math.max(...wide) / Math.min(...wide)).toBeGreaterThan(3);
+  it('covers the walls turned to the view, none of those turned away', () => {
+    const seen = [...walls(1, 0), ...walls(0, 1)].map(([x, z]) => c.column(x, z)?.share ?? 0);
+    expect(seen.length).toBeGreaterThan(40);
+    expect(seen.filter((s) => s > 0.9).length / seen.length).toBeGreaterThan(0.6);
+    // A wall turned away is one whose land lies towards the view all round it: a notch's far side is none.
+    const away = [...walls(-1, 0), ...walls(0, -1)].filter(([x, z]) => isVoid(Math.floor(x - 2), Math.floor(z - 2)) && isLand(Math.floor(x + 2), Math.floor(z + 2)));
+    expect(away.length).toBeGreaterThan(20);
+    for (const [x, z] of away) expect(c.column(x, z)?.share ?? 0).toBeLessThan(0.5);
   });
 
-  it('stay under the ground and off the bridges', () => {
-    const near = (x: number, z: number) => map.arch![Math.floor(z) * map.width + Math.floor(x)];
-    for (const rock of all) {
-      drawRock(rock, 0, false, (p) => {
-        for (const [x, y, z] of p) {
-          expect(y).toBeLessThanOrEqual(0);
-          // Above the bridges' own rock: no point of one in a bridge.
-          if (y > -1.2) expect(near(x, z)).toBeFalsy();
-        }
-      });
+  it('lies in its own row, nothing of it on the lip, all of it further down', () => {
+    for (const [x, z] of [...walls(1, 0), ...walls(0, 1)]) {
+      const col = c.column(x, z);
+      if (!col || col.share < 1) continue;
+      const rows = new Set<number>();
+      for (const y of [0.3, -0.5, -2, -4, -9]) {
+        const [u, v, share] = c.at(col, x, y, z);
+        expect([u, v, share].every(Number.isFinite)).toBe(true);
+        expect(v % 6).toBeGreaterThanOrEqual(0.2 - 1e-9);
+        expect(v % 6).toBeLessThanOrEqual(5.8 + 1e-9);
+        rows.add(Math.floor(v / 6));
+        if (y > 0) expect(share).toBeLessThan(1);
+      }
+      expect(rows.size).toBe(1);
     }
   });
 
-  it('leave the wall by a bridge as light as it was', () => {
-    for (let i = 0; i < map.arch!.length; i++) if (map.arch![i]) for (const at of [hollow, dark]) expect(at((i % map.width) + 0.5, Math.floor(i / map.width) + 0.5)).toBe(0);
+  it('runs on along the rim without a jump', () => {
+    // Along the middle bridge's walls, a step along the rim is as much along the picture.
+    const [w0, w1] = [9.6 + 10.6, 9.2 + 14.4];
+    const rim = [...walls(1, 0), ...walls(0, 1)].flatMap(([x, z]) => { const col = c.column(x, z); return col && col.share >= 1 ? [{ x, z, s: col.stretch, p: c.at(col, x, -3, z) }] : []; });
+    let steps = 0;
+    for (const a of rim) for (const b of rim) {
+      if (a === b || a.s !== b.s || Math.hypot(a.x - b.x, a.z - b.z) > 1.1 || Math.floor(a.p[1] / 6) !== Math.floor(b.p[1] / 6)) continue;
+      steps++;
+      expect(Math.abs(a.p[0] - b.p[0]) * (a.p[1] < 6 ? w0 : w1)).toBeLessThan(1.1);
+    }
+    expect(steps).toBeGreaterThan(40);
   });
 });

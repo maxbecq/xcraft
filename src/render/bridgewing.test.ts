@@ -42,13 +42,17 @@ describe('a natural bridge\'s wing (render/bridgewing.ts)', () => {
     // The same map read again, then a tile far from it changed: the same wing.
     expect(wingsOf(chasmMap(straight))[0].geometry).toBe(a.geometry);
     const far = chasmMap(straight);
-    far.chasm![30 * 40 + 30] = 0;
+    far.chasm![33 * 40 + 30] = 0;
     expect(wingsOf(far)[0].geometry).toBe(a.geometry);
     // A rim tile at its end made chasm: another wing.
     const rim = chasmMap(straight);
     rim.chasm![19 * 40 + 4] = 1;
     const [b] = wingsOf(rim);
     expect(b?.geometry).not.toBe(a.geometry);
+    // Ground by its foot, not touching it: its feet spread along it.
+    const beside = chasmMap(straight);
+    beside.chasm![24 * 40 + 6] = 0;
+    expect(wingsOf(beside)[0].geometry).not.toBe(a.geometry);
   });
 
   it('gives a bridge too short for one no wing, and says which tiles have one', () => {
