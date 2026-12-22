@@ -1,9 +1,9 @@
 import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, MODULES, arms, isMelee, RAPPEL, raises, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
-import { FP, dist, ticks, toFp } from '../sim/fixed';
+import { FP, dist, idiv, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, reaches, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
-import { type Command, type Entity, type World, REPAIR, cdOf, flies } from '../sim/world';
+import { type Command, type Entity, type World, REPAIR, cdOf, flies, soars } from '../sim/world';
 import { edible } from '../sim/abilities';
 
 /** How the AI plays; numbers are counts unless noted. */
@@ -632,6 +632,10 @@ export class AI {
     if (this.gateKeeper !== undefined) holding.add(this.gateKeeper);
     // Any order closes an Observateur's gate: none to one opening its gate this turn either.
     for (const c of gated) if (c.kind === 'ability') c.ids.forEach((id) => holding.add(id));
+    // Last, over any other order of this turn: out of the zones that hurt them (backlog 443).
+    const { out: dodges, kept } = this.dodge(ctx.mine, ctx.home, holding);
+    for (const c of dodges) c.ids.forEach((id) => holding.add(id));
+    for (const id of kept) holding.add(id);
     if (!holding.size) return [...ctx.out, ...gated];
     return [
       ...ctx.out.flatMap((c) => {
@@ -640,7 +644,73 @@ export class AI {
         return ids.length ? [{ ...c, ids }] : [];
       }),
       ...gated,
+      ...dodges,
     ];
+  }
+
+  /**
+   * Backlog 443 (Adrien, Discord 21/12, from the normal AI up): a unit of ours caught in a zone that hurts it walks out
+   * of it instead of standing in it. Toxic clouds (by the unit's edge), Pluies de feu, Tempêtes de Zeus brewing, Tirs
+   * d'obus and Canon orbital shots (by its centre) strike friend and foe, whoever cast them; an enemy Tempête de sable
+   * keeps ranged weapons from firing, so only those that shoot from afar leave it. Away from the zone's centre, unless
+   * that way leads to the enemy, off the map's edge into the zone or onto ground it cannot stand on: then towards home,
+   * else sideways. One already walking to a point out of every zone keeps that order, no other this turn (or the
+   * mining or the wave sent it back in each think). Not a unit that cannot walk now (held, frozen, rooted, burrowed,
+   * in stone, busy, still) nor one inside something. The ids it keeps on their way out, given nothing else.
+   */
+  private dodge(mine: Entity[], home: Entity, skip: Set<number>): { out: Command[]; kept: number[] } {
+    const out: Command[] = [];
+    const kept: number[] = [];
+    if (this.easy) return { out, kept };
+    const w = this.world;
+    const all: { x: number; y: number; r: number; edge?: boolean }[] = [
+      ...w.clouds.map((c) => ({ x: c.x, y: c.y, r: c.r, edge: true })),
+      ...w.rains,
+      ...w.zeus,
+      ...w.shells.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.tirobus.radius!) })),
+      ...w.strikes.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.canonorbital.radius!) })),
+    ];
+    const storms = w.storms.filter((z) => w.hostile(z.owner, this.player));
+    if (!all.length && !storms.length) return { out, kept };
+    const within = (u: Entity, x: number, y: number) => {
+      const z = all.find((z) => dist(x, y, z.x, z.y) <= z.r + (z.edge ? u.radius : 0));
+      if (z || !storms.length) return z;
+      const a = w.weapon(u);
+      return a && !isMelee(a) ? storms.find((z) => dist(x, y, z.x, z.y) <= z.r) : undefined;
+    };
+    const foes = this.visibleFoes().filter((e) => e.def.kind === 'unit');
+    const [mx, my] = [(w.map.width - 0.5) * FP, (w.map.height - 0.5) * FP];
+    for (const u of mine) {
+      if (u.def.kind !== 'unit' || u.hp <= 0 || u.inside || skip.has(u.id)) continue;
+      const z = within(u, u.x, u.y);
+      if (!z || u.speed <= 0 || u.held > 0 || u.frozen > 0 || u.rooted > 0 || u.burrowed || u.statue > 0 || w.busy(u)) continue;
+      if (u.order?.kind === 'move' && !within(u, u.order.x, u.order.y)) {
+        kept.push(u.id);
+        continue;
+      }
+      const far = z.r + u.radius + FP;
+      const point = (dx: number, dy: number): [number, number] | undefined => {
+        if (dx === 0 && dy === 0) return undefined;
+        const d = dist(0, 0, dx, dy);
+        const x = Math.min(Math.max(z.x + idiv(dx * far, d), FP / 2), mx);
+        const y = Math.min(Math.max(z.y + idiv(dy * far, d), FP / 2), my);
+        // Out of every zone, not only this one (two clouds side by side sent it from one into the other).
+        if (within(u, x, y)) return undefined;
+        if (!soars(u) && !w.grid.stands(Math.floor(x / FP), Math.floor(y / FP))) return undefined;
+        return [x, y];
+      };
+      const [ax, ay] = [u.x - z.x, u.y - z.y];
+      // The enemies about, by their centre: away from the zone must not be into them.
+      const near = foes.filter((e) => dist(e.x, e.y, u.x, u.y) <= 9 * FP);
+      const [fx, fy] = near.length ? [idiv(near.reduce((t, e) => t + e.x - u.x, 0), near.length), idiv(near.reduce((t, e) => t + e.y - u.y, 0), near.length)] : [0, 0];
+      const towards = ax * fx + ay * fy > 0;
+      const [hx, hy] = [home.x - z.x, home.y - z.y];
+      // Home across the zone (the unit on its far side): sideways first, not through it.
+      const across = ax * hx + ay * hy < 0;
+      const to = (!towards ? point(ax, ay) : undefined) ?? (across ? undefined : point(hx, hy)) ?? point(-ay, ax) ?? point(ay, -ax) ?? (across ? point(hx, hy) : undefined) ?? point(ax, ay);
+      if (to) out.push({ player: this.player, kind: 'move', ids: [u.id], x: to[0], y: to[1] });
+    }
+    return { out, kept };
   }
 
   /**
