@@ -116,7 +116,7 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
-// The Portail's hugs its body alone, 3 across, low enough to pass under its modules' platforms: they have rings of their
+// The Portail's hugs its body alone, 3 across, and passes over its modules' platforms, 0.5 high (RING_LIFT, RING_OVER): they have rings of their
 // own (the user, 22/12).
 // The Émetteur's slab is about 1.3 across from its middle (emetteur-meshy.glb, the same under the Déflecteur and the Pylône
 // sanglant): its ring 1.2 × that, round the slab (the user, 09/12).
@@ -381,7 +381,10 @@ function weaponModule(e: Entity, _world?: World): string {
 const AIR_RING_RISE: Record<string, number> = { chimere: 0.3, voyageur: 0.3 };
 /** A ring moved ahead of its unit, along its heading (tiles): the Créature's body leans forward over its legs (the user, 19/12, point 383). */
 const RING_AHEAD: Record<string, number> = { creature: 0.15 };
-const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05, portail: 0.05 };
+const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05, portail: 0.55 };
+/** Where a building's modules stand (their tiles' middles from its own, data.ts at): its ring clears their platforms on
+ * the ground each of them is laid at, higher than its own on a rough one (the user, 22/12: « qu'il passe au dessus des plateformes »). */
+export const RING_OVER: Record<string, [number, number][]> = { portail: [[0, -2], [2, 0.5], [-2, 0.5]] };
 /** A tree's own lights (its rune ring's glow, the Furieux's eyes…), hidden by grow, made to fade in instead of appearing at the end. */
 function fadeIn(g: Growing): [Object3D, Material, number][] {
   const fades: [Object3D, Material, number][] = [];
@@ -4722,7 +4725,7 @@ export class EntityRenderer {
           (thread.material as MeshBasicMaterial).opacity = 0.25 * (v.ring.userData.core as MeshBasicMaterial).opacity;
           (v.ring.userData.spot as Mesh).position.y = 0.06 - h;
         } else {
-          this.drape(v.ring, x + v.ring.position.x, z + v.ring.position.z, v.root.position.y);
+          this.drape(v.ring, x + v.ring.position.x, z + v.ring.position.z, v.root.position.y, RING_OVER[e.type]);
         }
       }
       if (e.def.kind === 'unit') {
@@ -6725,7 +6728,7 @@ export class EntityRenderer {
    * wall). It rises a little, up to RING_RISE, over a gentle rise round it (a ramp, a dune) so it does not sink into
    * it; a cliff it ignores (RING_CLIFF), so it never floats at the cliff top: the wall hides what is behind it.
    */
-  private drape(ring: Object3D, x: number, z: number, baseY: number): void {
+  private drape(ring: Object3D, x: number, z: number, baseY: number, over: [number, number][] = []): void {
     const k = ring.scale.x;
     const at = `${x.toFixed(2)},${z.toFixed(2)},${k.toFixed(2)}`;
     if (ring.userData.at === at) return;
@@ -6740,6 +6743,10 @@ export class EntityRenderer {
       if (h <= RING_CLIFF) top = Math.max(top, h); // a cliff beyond: not followed, it hides that bit instead
     }
     ring.position.y = Math.min(top, RING_RISE);
+    for (const [dx, dz] of over) {
+      // no module across a cliff: that place does not lift it
+      if (tileAt(this.map, Math.floor(x + dx), Math.floor(z + dz))?.level === tileAt(this.map, Math.floor(x), Math.floor(z))?.level) ring.position.y = Math.max(ring.position.y, heightAt(this.map, x + dx, z + dz) - baseY);
+    }
     for (const m of ring.children as Mesh[]) {
       if (m.userData.air || m.userData.flat) continue; // the flyer's thread and ground spot; already flat
       const pos = m.geometry.getAttribute('position');

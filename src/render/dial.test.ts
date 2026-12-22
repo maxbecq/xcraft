@@ -1,10 +1,10 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFS, LOOK_SCALE } from '../data';
+import { type BuildingDef, DEFS, depthOf, LOOK_SCALE, MODULES } from '../data';
 import { FP } from '../sim/fixed';
 import { dialThickening, haloBand, pixelsAlong, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './dial';
 import { HEXES } from './module-places';
-import { ringRadius, UNIT_SCALE } from './units';
+import { RING_OVER, ringRadius, UNIT_SCALE } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -90,6 +90,14 @@ describe("the Portail's ring", () => {
     const r = ringRadius({ type: 'portail', radius: 1.5 * FP, def: DEFS.portail });
     expect(r).toBeGreaterThan(Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z));
     expect(r).toBeLessThan(1.95);
+  });
+  it('clears the ground under each of its modules', () => {
+    const host = (DEFS.portail as BuildingDef).size;
+    const middles = MODULES.portail.map(([, type, [x, y]]) => {
+      const d = DEFS[type] as BuildingDef;
+      return [x + d.size / 2 - host / 2, y + depthOf(d) / 2 - host / 2];
+    });
+    expect([...RING_OVER.portail].sort()).toEqual(middles.sort());
   });
 });
 
