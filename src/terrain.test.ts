@@ -160,6 +160,9 @@ describe('a natural bridge', () => {
       }
     }
     expect(cuts).toBeGreaterThanOrEqual(corners.length * 2);
+    // The chasm's walls go on down there: cut short by a bridge, they left the void showing beside it (the user, 22/12).
+    const low = section(walls, -4);
+    for (const [cx, cz] of corners) expect(low.some(([x, z]) => Math.hypot(x - cx, z - cz) < 1.5), `${cx},${cz} : pas de paroi à -4`).toBe(true);
     // Thor strikes near an abutment (75, 10), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
     // ring and jolt, eased by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
     // bridge's top on its flank and the flank on the rim's wall, keep shut as the wave passes (Codex 22/12).
@@ -195,7 +198,8 @@ describe('a natural bridge', () => {
       const [x, y, z] = [fp.getX(k), fp.getY(k), fp.getZ(k)];
       const moved = lift(x, z) * fuse.getX(k);
       if (Math.abs(moved) > 0.01) shaken++;
-      if (rim.has(key(x, y, z))) (onRim++, expect(moved, `rive ${x},${y},${z}`).toBe(0));
+      // (Its lip only: lower, the chasm's wall goes on behind it by the abutments, still, as it moves over it.)
+      if (fuse.getX(k) > 0.8 && rim.has(key(x, y, z))) (onRim++, expect(moved, `rive ${x},${y},${z}`).toBe(0));
       const d = onDeck(x, y, z);
       if (d >= 0) (onTop++, expect(Math.abs(moved - lift(dp.getX(d), dp.getZ(d))), `tablier ${x},${y},${z}`).toBeLessThan(0.005));
     }

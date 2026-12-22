@@ -175,8 +175,8 @@ let chunks: (Group | null)[] = [];
 let outskirtsPart: Group | null = null;
 /** The bridges' wings drawn (terrain.ts drawnWings): after a stroke, the pieces holding those gone or new drawn again. */
 let wingsDrawn: { id: string; at: [number, number] }[] = [];
-/** And the tiles over a wing and by one (terrain.ts drawnBridgeTiles): where these change, the flanks and rims' walls. */
-let bridgeTilesDrawn: ReturnType<typeof drawnBridgeTiles> = { winged: null, nearWing: null };
+/** And the tiles over a wing (terrain.ts drawnBridgeTiles): where these change, the flanks and rims' walls. */
+let bridgeTilesDrawn: ReturnType<typeof drawnBridgeTiles> = null;
 
 /** Everything drawn again: a new file, a new planet, an undo. */
 function redrawAll(): void {
@@ -239,11 +239,11 @@ function redrawGround(which: 'all' | [number, number, number, number]): void {
   const tiles = drawnBridgeTiles();
   const old = bridgeTilesDrawn;
   if (which !== 'all') {
-    if (!tiles.winged !== !old.winged) {
+    if (!tiles !== !old) {
       for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) if (!done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
-    } else if (tiles.winged && old.winged && tiles.winged.length === old.winged.length)
-      for (let i = 0; i < tiles.winged.length; i++) {
-        if (tiles.winged[i] === old.winged[i] && tiles.nearWing![i] === old.nearWing![i]) continue;
+    } else if (tiles && old && tiles.length === old.length)
+      for (let i = 0; i < tiles.length; i++) {
+        if (tiles[i] === old[i]) continue;
         const [cx, cy] = [Math.floor((i % map.width) / CHUNK), Math.floor(Math.floor(i / map.width) / CHUNK)];
         if (cx < n && cy < n && !done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
       }
