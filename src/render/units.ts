@@ -178,7 +178,7 @@ function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: num
  * base on the ground plane, 0.9 across at its widest, pointing glTF +Z. A replacement that comes out turned or sized
  * otherwise is set right in WEAPON_TUNE, the code needing nothing else.
  */
-export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse', 'dechiqueteur_anneau'].map((k) => `zw_${k}`);
+export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse', 'dechiqueteur_anneau', 'roquettes_dos'].map((k) => `zw_${k}`);
 /** Buildings that buy a weapon carry it on a mount of their own (tools/blender/models.py zsupport_<type>): built 1
  * across for the building's width (times `fit`), its origin on the roof, the weapon on its plate `top` higher. */
 const ZSUPPORTS: Record<string, { model: string; top: number; fit?: number }> = {
@@ -247,20 +247,22 @@ export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale
 };
 /** The Quadripode's Lance-roquettes: one rack that turns to its target on its back (the user 22/12: « Le lance roquette
  * peut rester en une seule batterie orientable, sur le dos de l'unité. »), on the Tourelle's mount `wide` across, tilted
- * up by `pitch`. In the body's frame: the mount's foot on the back, and the module's scale. */
+ * up by `pitch`. In the body's frame: the mount's foot on the back, and the module's scale. The module without its rods
+ * (the user 22/12: « Retire les tiges de la batterie, on part du principe qu'elle est automatisée. »): BACK_ROCKETS
+ * (tools/blender/z_roquettes_dos.py). */
+const BACK_ROCKETS = 'zw_roquettes_dos';
 const BACK_RACK = { y: 0.67, z: -0.165, scale: 0.6, wide: 0.5, pitch: 0.25 };
 const RACK: Required<Cut> = { foot: 0.07, top: 0.36, from: -0.26, half: 0.26 };
-/** Geometries changed for a mount, by the whole one and the change (`key`): one copy for all, shared. */
-const RESHAPED = new WeakMap<BufferGeometry, Map<string, BufferGeometry>>();
+/** Geometries changed for a mount, by the whole one: one copy for all, shared. */
+const RESHAPED = new WeakMap<BufferGeometry, BufferGeometry>();
 /** Moves the points of `o`'s meshes (`move`, in o's own frame; true: this one is cut off), the faces wholly cut off gone. */
-function reshape(o: Object3D, move: (p: Vector3) => boolean, key = ''): void {
+function reshape(o: Object3D, move: (p: Vector3) => boolean): void {
   o.updateMatrixWorld(true);
   const toOwn = o.matrixWorld.clone().invert();
   o.traverse((c) => {
     const m = c as Mesh;
     if (!m.isMesh) return;
-    const known = RESHAPED.get(m.geometry) ?? new Map<string, BufferGeometry>();
-    let cut = known.get(key);
+    let cut = RESHAPED.get(m.geometry);
     if (!cut) {
       const at = new Matrix4().multiplyMatrices(toOwn, m.matrixWorld);
       const back = at.clone().invert();
@@ -283,7 +285,7 @@ function reshape(o: Object3D, move: (p: Vector3) => boolean, key = ''): void {
       cut.computeBoundingBox();
       cut.computeBoundingSphere();
       SHARED.add(cut);
-      RESHAPED.set(m.geometry, known.set(key, cut));
+      RESHAPED.set(m.geometry, cut);
     }
     m.geometry = cut;
   });
@@ -294,7 +296,7 @@ function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): 
     const { x, y, z } = p;
     p.set(Math.min(half, Math.max(-half, x)), Math.min(top, Math.max(foot, y)), Math.max(from, z));
     return p.x !== x || p.y !== y || p.z !== z;
-  }, `${foot}|${top}|${from}|${half}`);
+  });
 }
 /**
  * Kits Détection and Réparateur (backlog 358) on a Z socle that has them (e.support, KIT): public/models/kitdetection.glb
@@ -1950,7 +1952,9 @@ export class EntityRenderer {
       const cap = model(stand, teamMaterials[e.owner] ?? teamMaterials[0]);
       cap.scale.setScalar(wide);
       o.add(cap);
-      const { mod, front } = make({ foot: RACK.foot }); // seen all round: whole but its feet
+      const mod = model(BACK_ROCKETS, teamMaterials[e.owner] ?? teamMaterials[0]);
+      const front = modelBox(BACK_ROCKETS, mod).max.z;
+      o.add(mod);
       mod.rotation.x = -pitch;
       mod.scale.setScalar(scale);
       mod.position.set(0, -RACK.foot * scale, 0).applyEuler(mod.rotation).add(new Vector3(0, top * wide, 0));
