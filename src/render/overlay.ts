@@ -13,6 +13,8 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-cam
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
  * off the screen at the usual zoom (QA B2, 2026-11-27): it sits on the shaft, above the terrace, instead. */
 const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
+/** How far back from its middle the Plate-forme's bar clears (tiles): its deck's far corner and the arm there. */
+const PLATFORM_FAR = 0.95;
 /** How much thicker the bars over things are on a touch screen. */
 const THICK = 1.4;
 
@@ -214,6 +216,12 @@ export class Overlay {
       // the bar (the user, 19/12, point 383). The bar clears that rim, as far back as its selection ring.
       if (isdarisUnit && soars(e)) {
         const far = this.a.set(x, y, z).addScaledVector(this.back, ringRadius(e)).project(camera);
+        sy = Math.min(sy, ((1 - far.y) / 2) * h);
+      }
+      // The Z Plate-forme is wide and flat: its bar crossed its deck's far corner and the arm there (the user, 22/12, point
+      // 476). It clears them.
+      if (e.type === 'plateforme' && !this.thick) {
+        const far = this.a.set(x, y, z).addScaledVector(this.back, PLATFORM_FAR).project(camera);
         sy = Math.min(sy, ((1 - far.y) / 2) * h);
       }
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;
