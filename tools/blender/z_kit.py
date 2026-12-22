@@ -510,6 +510,45 @@ def shell(rings, mat, name="peau"):
     return finish(o, mat, 0.0, True)
 
 
+def turned(sections, x, z, n, close=False):
+    """A drum round Y about (x, z), n-sided, its steps real: each section (mat, [(y, r), ...]) a bare strip, no hidden
+    face, facing out where y grows (its inside listed back to front). close: its last radius run in to the axis."""
+    for mat, prof in sections:
+        bm = bmesh.new()
+        rs = [[bm.verts.new((x + r * math.cos(2 * math.pi * (k + 0.5) / n), y, z + r * math.sin(2 * math.pi * (k + 0.5) / n)))
+               for k in range(n)] for y, r in prof]
+        for a, b in zip(rs, rs[1:]):
+            for k in range(n):
+                j = (k + 1) % n
+                bm.faces.new((a[k], b[k], b[j], a[j]))
+        if close:
+            bm.faces.new(rs[-1])
+        me = bpy.data.meshes.new("tambour")
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(mat)
+        o = bpy.data.objects.new("tambour", me)
+        bpy.context.collection.objects.link(o)
+        for f in me.polygons:
+            f.use_smooth = True
+        me.set_sharp_from_angle(angle=0.6)
+
+
+def blades(x, y, z, r, count, mat):
+    """An engine's blades round its hub (their middles at y): thin boxes, or bare quads when LOW."""
+    for k in range(count):
+        a = 2 * math.pi * k / count
+        o = Vector((math.cos(a), 0, math.sin(a)))
+        m = frame(Vector((x, y, z)) + o * r * 0.53, o.cross(Vector((0, 1, 0))) * 0.3 + Vector((0, 1, 0)), o)
+        if not LOW:
+            box((r * 0.2, r * 0.66, 0.006), m, mat, 0.001)
+            continue
+        me = bpy.data.meshes.new("pale")
+        me.from_pydata([m @ Vector((sx * r * 0.1, sy * r * 0.33, 0.0)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 1, 2, 3)])
+        me.materials.append(mat)
+        bpy.context.collection.objects.link(bpy.data.objects.new("pale", me))
+
+
 def slab(x0, x1, outline, mat, bevel=0.003):
     """A block from x0 to x1 across, its side outline [(y, z), ...]."""
     return solid([(x, y, z) for x in (x0, x1) for y, z in outline], mat, bevel)
@@ -749,7 +788,7 @@ def done():
     print("triangles", tris(body), "+", sum(tris(p) for p in parts))
     if LOW:
         body.data.materials.clear()
-        body.data.materials.append(flat("meshy", (1.0, 1.0, 1.0), metal=0.35))
+        body.data.materials.append(flat("meshy", (1.0, 1.0, 1.0), *globals().get("PBR", (0.0, 0.35, 0.65))))
         os.makedirs(os.path.join(GAME, "low"), exist_ok=True)
         export([body] + parts, os.path.join(GAME, "low", f"{MODEL}-meshy.glb"))
         return
@@ -759,6 +798,9 @@ def done():
         bpy.ops.object.modifier_apply(modifier="dec")
         print("decimated to", tris(body))
     bake_body(body)
+    if globals().get("PBR"):  # a matt model stays matt in the game: (glow, metal, rough) of its body
+        b = body.data.materials[0].node_tree.nodes["Principled BSDF"]
+        b.inputs["Metallic"].default_value, b.inputs["Roughness"].default_value = PBR[1:]
     if globals().get("GRADE"):
         grade(body, *GRADE)
     if globals().get("HALO"):

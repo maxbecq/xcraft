@@ -15,7 +15,8 @@ MODEL, BUDGET = "coleoptere", 200000  # no cut here: tools/blender/z_cut.sh take
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
 HALO = True
-GRADE = (1.0, 1.25, 1.0)
+GRADE = None  # no grade and matt: see z_mastodonte.py
+PBR = (0.0, 0.0, 0.9)
 
 # the Drone's copper (v39) and its cab's dark steel, from the inside of one plate of its tile, mirrored seamless
 # (xcraft-revues/z/unites-2012/drone/texture-2d/tuile-drone-plaque*.png): no rivet grid, one plate = one piece
@@ -515,6 +516,28 @@ def wing(sx, t0, t1, f0, f1, mat, name, thick=1.0, nt=40, nf=6, outline=None, ai
     return finish(o, mat, 0.001)
 
 
+def strip(name, verts, faces, mat):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.materials.append(mat)
+    bpy.context.collection.objects.link(bpy.data.objects.new(name, me))
+
+
+def bar(a, b, r, mat, n=4):
+    """A bare tube from a to b, no ends: the lean machinery under the wings (user 22/12: « OK pour simplifier 1 et 2 »)."""
+    m = frame(a, b - a)
+    l = (b - a).length
+    strip("barre", [m @ Vector((r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), h)) for h in (0, l) for k in range(n)],
+          [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], mat)
+
+
+def tray(w, h, d, m, mat):
+    """A shallow open tray, w by h, its rim at m, d deep."""
+    q = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    vs = [m @ Vector((x * (w / 2 - g), y * (h / 2 - g), z)) for g, z in ((0.0, -d * 1.6), (0.0, 0.0), (0.006, 0.0), (0.006, -d)) for x, y in q]
+    strip("bac", vs, [(4 * a + k, 4 * a + (k + 1) % 4, 4 * a + 4 + (k + 1) % 4, 4 * a + 4 + k) for a in range(3) for k in range(4)] + [(12, 13, 14, 15)], mat)
+
+
 for sx in (-1, 1):
     # the wing's plates flush: front, stripe, back meeting along the same lines
     if LOW:                     # one skin, its plates painted
@@ -542,9 +565,12 @@ for sx in (-1, 1):
         return Vector((sx * x, fr - d, z + h * th / 2))
     # lean in game (user 22/12, zone 1): the same tubes and capsules, six-sided, no chamfer
     def run(t0, t1, h, d, r, mat, n=6):
-        n = 2 if LOW else n
+        if LOW:
+            for k in range(2):
+                bar(fp(t0 + (t1 - t0) * k / 2, h, d), fp(t0 + (t1 - t0) * (k + 1) / 2, h, d), r, mat)
+            return
         for k in range(n):
-            rod(fp(t0 + (t1 - t0) * k / n, h, d), fp(t0 + (t1 - t0) * (k + 1) / n, h, d), r, mat, 6 if LOW else 10, 0.0)
+            rod(fp(t0 + (t1 - t0) * k / n, h, d), fp(t0 + (t1 - t0) * (k + 1) / n, h, d), r, mat, 10, 0.0)
     for t0, t1, h0, h1, tubes in ((0.04, 0.5, -0.05, 0.9, (0.18, 0.42, 0.66)), (0.68, 0.84, 0.05, 0.75, (0.25, 0.5))):
         xa, fa, _, za, tha = under(t0)
         xb, fb, _, zb, thb = under(t1)
@@ -552,31 +578,45 @@ for sx in (-1, 1):
         span = (fp(t1, 0) - fp(t0, 0)).normalized()
         hh = (h1 - h0) / 2 * (tha + thb) / 2
         L_ = (xb - xa) + 0.012
-        box((L_, hh, 0.006), frame(c + Y * 0.006, -Y, UP), NOIR, 0.0)                     # its dark recess
-        for dz in (hh / 2 + 0.003, -hh / 2 - 0.003):                                       # the frame round it
+        if LOW:                                                                            # recess, frame: one stepped tray
+            tray(L_ + 0.008, hh + 0.012, 0.022, frame(c - Y * 0.01, -Y, UP), DARK)
+        if not LOW:
+            box((L_, hh, 0.006), frame(c + Y * 0.006, -Y, UP), NOIR, 0.0)                     # its dark recess
+        for dz in () if LOW else (hh / 2 + 0.003, -hh / 2 - 0.003):                                       # the frame round it
             box((L_, 0.006, 0.016), frame(c + UP * dz - Y * 0.002, -Y, UP), DARK, 0.002)
-        for dx in (L_ / 2, -L_ / 2):
+        for dx in () if LOW else (L_ / 2, -L_ / 2):
             box((0.008, hh + 0.012, 0.016), frame(c + Vector((sx * dx, 0, 0)) - Y * 0.002, -Y, UP), DARK, 0.002)
         for hk in tubes:
             hz = h0 + (h1 - h0) * hk
             run(t0 + 0.02, t1 - 0.02, hz, 0.008, 0.0045, CY, 4)
         for tk in [t0 + (t1 - t0) * k / 5 for k in range(1, 5)]:                           # bars across the tubes
+            if LOW:
+                bar(fp(tk, h0, 0.013), fp(tk, h1, 0.013), 0.0028, STEELC, 3)
+                continue
             box((0.004, hh, 0.004), frame(fp(tk, (h0 + h1) / 2, 0.012), -Y, UP), STEELC, 0.0)
     for h in (-0.45, -0.75):                                                               # the pipes under it
         run(0.04, 0.6, h, 0.006, 0.0065, STEELC)
     for t, h in ((0.14, -0.45), (0.3, -0.75), (0.42, -0.45)):                               # cyan capsules on them
         a, b = fp(t - 0.03, h, 0.006), fp(t + 0.03, h, 0.006)
-        rod(a, b, 0.0085, DARK, *((6, 0.0) if LOW else (12, 0.001)))
-        rod(a + (b - a) * 0.15, b - (b - a) * 0.15, 0.009, CY, 6 if LOW else 12, 0.0)
+        if LOW:
+            bar(a, b, 0.0085, DARK)
+            bar(a + (b - a) * 0.15, b - (b - a) * 0.15, 0.0095, CY)
+            continue
+        rod(a, b, 0.0085, DARK, 12, 0.001)
+        rod(a + (b - a) * 0.15, b - (b - a) * 0.15, 0.009, CY, 12, 0.0)
     for t, h, r, l in ((0.53, 0.35, 0.011, 0.07), (0.57, -0.35, 0.009, 0.08), (0.62, 0.45, 0.008, 0.05)):  # pistons
         a, b = fp(t - l / 1.3, h, 0.008), fp(t, h, 0.008)
-        rod(a, b, r, STEELC, *((6, 0.0) if LOW else (14, 0.002)))
-        rod(b, fp(t + l / 1.3, h, 0.008), r * 0.55, STEELC, *((6, 0.0) if LOW else (10, 0.001)))
-        rod(a, a + (b - a) * 0.2, r * 1.25, DARK, *((6, 0.0) if LOW else (14, 0.001)))
+        if LOW:
+            bar(a, b, r, STEELC, 5)
+            bar(b, fp(t + l / 1.3, h, 0.008), r * 0.55, STEELC)
+            continue
+        rod(a, b, r, STEELC, 14, 0.002)
+        rod(b, fp(t + l / 1.3, h, 0.008), r * 0.55, STEELC, 10, 0.001)
+        rod(a, a + (b - a) * 0.2, r * 1.25, DARK, 14, 0.001)
     run(0.5, 0.86, -0.1, 0.005, 0.004, NOIR)                                                # a cable run
     run(0.5, 0.86, -0.3, 0.005, 0.004, NOIR)
     for t in (0.18, 0.62):
-        box((0.05, 0.12, 0.008), at(fp(t, 0).x, (under(t)[1] + under(t)[2]) / 2, under(t)[3] - under(t)[4] / 2 - 0.002), CY, 0.002)
+        box((0.05, 0.12, 0.008), at(fp(t, 0).x, (under(t)[1] + under(t)[2]) / 2, under(t)[3] - under(t)[4] / 2 - 0.002), CY, 0.0 if LOW else 0.002)
     for t in (0.0, 0.93):
         x, fr, bk, z, th = under(t)
         cyl(0.017, 0.02, frame((sx * x, fr + 0.004, z), -Y), NOIR, 12, 0.0)
@@ -663,26 +703,23 @@ def fan(x, z, r, y0, y1):
     d'air à l'avant, la couronne d'éjection à l'arrière »), after the 2D: a thick rounded intake lip in front, the central
     crown in the engine's technical skin a little narrower, set between steel rings, a nozzle tapering behind."""
     yi, ye = y0 + 0.065, y1 - 0.075
-    # lean in game (user 22/12, zone 2): one raised ring in front, one behind, the steel ones painted; fewer facets
-    n = 24 if LOW else 40
-    tube(r * 1.04, r * 0.86, y0 + 0.012, yi, x, z, PAINT, n, r * 1.0, r * 0.86)          # the intake crown
-    ring(r * 0.95, r * 0.095, frame((x, y0 + 0.014, z), Y), PAINT, n)                       # its rounded lip
-    tube(r * 0.97, r * 0.86, yi, ye, x, z, SKIN, n)                                        # the central crown
-    tube(r * 1.0, r * 0.84, ye, y1, x, z, PAINT, n, r * 0.9, r * 0.8)                     # the exhaust crown
-    for y in () if LOW else (yi, ye):
-        tube(r * 1.015, r * 0.95, y - 0.007, y + 0.007, x, z, STEELC, 40)
-    tube(r * 0.92, r * 0.8, y1 - 0.004, y1 + 0.01, x, z, DARK, n)                          # the nozzle's dark rim
-    tube(r * 0.88, r * 0.84, y0 + 0.01, y1 - 0.01, x, z, STEELC, 24 if LOW else 32)             # the inner liner
+    # one turned drum, its rings really raised (user 22/12), few sides in game
+    n = 20 if LOW else 64
+    turned([(PAINT, [(y0 + 0.02, r * 0.86), (y0 - 0.008, r * 0.92), (y0 - 0.008, r * 0.99), (y0 + 0.014, r * 1.05), (yi - 0.008, r * 1.02), (yi - 0.008, r * (1.01 if LOW else 0.95))]),
+            *([] if LOW else [(SKIN, [(yi - 0.008, r * 0.95), (yi + 0.006, r * 0.95)])]),   # (a groove too thin to bake: painted)
+            (STEELC, [(yi - 0.008, r * 1.01) if LOW else (yi + 0.006, r * 0.95), (yi + 0.006, r * 1.01), (yi + 0.024, r * 1.01), (yi + 0.024, r * 0.95)]),
+            (SKIN, [(yi + 0.024, r * 0.95), (ye - 0.008, r * 0.95)]),
+            (PAINT, [(ye - 0.008, r * 0.95), (ye - 0.008, r * 1.03), (ye + 0.03, r * 1.02), (y1, r * 0.92)]),
+            (DARK, [(y1, r * 0.92), (y1 + 0.01, r * 0.9), (y1 + 0.01, r * 0.8)]),
+            (STEELC, [(y1 + 0.01, r * 0.8), (y0 + 0.02, r * 0.86)])], x, z, n)
     yb = y0 + (y1 - y0) * 0.35
-    for k in range(10):
-        a = 2 * math.pi * k / 10
-        o = Vector((math.cos(a), 0, math.sin(a)))
-        c = Vector((x, yb, z)) + o * r * 0.53
-        box((r * 0.2, r * 0.66, 0.006), frame(c, o.cross(Y) * 0.3 + Y, o), STEELC, 0.001)
+    blades(x, yb, z, r, 10, STEELC)
     # the glow inside, as on the 2D's front view: the duct's wall lit cyan behind the blades and a lit disc behind
     # them, the core round the hub
-    tube(r * 0.84, r * 0.8, yb + 0.03, y1 - 0.04, x, z, REACT, 12 if LOW else 32)
-    tube(r * 0.82, r * 0.2, yb + 0.05, yb + 0.06, x, z, REACT, 12 if LOW else 32)
+    turned([(REACT, [(y1 - 0.04, r * 0.79), (yb + 0.03, r * 0.79)]), (REACT, [(yb + 0.05, r * 0.79), (yb + 0.05, r * 0.2)])], x, z, 12)
+    if LOW:
+        turned([(STEELC, [(yb - 0.03 - r * 0.2, r * 0.05), (yb - 0.04, r * 0.16), (yb + 0.03, r * 0.2)])], x, z, 8)
+        return
     cyl(r * 0.2, 0.06, frame((x, yb, z), Y), STEELC, 16, 0.004)             # the hub
     ball(r * 0.17, (x, yb - 0.03, z), STEELC, 12, (1, 1.3, 1))
 
@@ -697,14 +734,14 @@ for sx in (-1, 1):
     # wing, rounded at its leading edge, drawn out to a thin trailing one
     zt, zb = z - th / 2 - 0.02, 0.2 + 0.13 * 0.93
     pl = []
-    for k in range(13):
-        v = k / 12
+    for k in range(5 if LOW else 13):
+        v = k / (4 if LOW else 12)
         yy = -0.13 + 0.25 * v
         w = 0.004 + 0.034 * math.sin(math.pi * v ** 0.7) ** 0.7
         for zz in (zb - 0.01, zt + 0.01):
             for xx in (-w / 2, w / 2):
                 pl.append(Vector((x0 + xx, yy, zz)))
-    solid(pl, GREYP, 0.004, "pylone")
+    solid(pl, GREYP, 0.0 if LOW else 0.004, "pylone")
     # the engines at the back, a dark exhaust
     cyl(0.085, 0.16, frame((sx * 0.15, 0.72, 0.3), Y), PAINT, 32, 0.01)
     cyl(0.088, 0.03, frame((sx * 0.15, 0.7, 0.3), Y), DARK, 32, 0.005)

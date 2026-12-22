@@ -73,7 +73,7 @@ it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
 // enough to keep the Mastodonte's nose and the Coléoptère's fin, the body's colour baked anew on the cut
 // (tools/blender/z_cut.sh REBAKE=1). Leaner since the user's remarks (22/12): their hulls one skin, exported with low=1.
 it('the Z Mastodonte and Coléoptère stay within their budget', () => {
-  for (const [name, cap] of [['mastodonte', 12000], ['coleoptere', 7500]] as const) {
+  for (const [name, cap] of [['mastodonte', 8000], ['coleoptere', 5500]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;

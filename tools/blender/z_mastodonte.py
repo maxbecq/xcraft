@@ -16,7 +16,10 @@ MODEL, BUDGET = "mastodonte", 200000  # no cut here: tools/blender/z_cut.sh take
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
 
 HALO = True
-GRADE = (1.0, 1.25, 1.0)
+# no grade: contrast about the whole atlas's mean, its black gaps in it, only lightened the paint (user 22/12: « plus clair
+# que mon souvenir. Pas suffisamment contrasté »); and matt, as the validated model
+GRADE = None
+PBR = (0.0, 0.0, 0.9)
 
 # the Drone's copper (v39) and its cab's dark steel, from the inside of one plate of its tile, mirrored seamless
 # (xcraft-revues/z/unites-2012/drone/texture-2d/tuile-drone-plaque*.png): no rivet grid, one plate = one piece
@@ -510,7 +513,9 @@ def tube(r0, r1, y0, y1, x, z, mat, n=32):
     return finish(o, mat, 0.004, True)
 
 
-SKIN_IMG = "../../unites-2012/mastodonte/texture-reacteur/tuile-reacteur.png"
+# (22/12: « La texture du réacteur sera à refaire »: the Coléoptère's engine tile, plates and pipes, in place of the
+# Mistral one, whose pale rims smeared into white stripes in game; the rings are now the drum's own)
+SKIN_IMG = "../../unites-2012/coleoptere/texture-reacteur/tuile-reacteur-raccord.png"
 
 
 def skin(name, r, xc, zc):
@@ -521,7 +526,7 @@ def skin(name, r, xc, zc):
     m = worn(riveted(name, SKIN_IMG, (2.0, 1.85, 1.7), 1.0, metal=0.35, rough=0.5, bump=0.25, wear=0.7,
                      bare=(0.55, 0.53, 0.5)), stain=0.03, streak=0.06, k=4.0)
     N, L = m.node_tree.nodes, m.node_tree.links
-    t = next(n for n in N if n.type == "TEX_IMAGE" and n.image and n.image.filepath.endswith("tuile-reacteur.png"))
+    t = next(n for n in N if n.type == "TEX_IMAGE" and n.image and n.image.filepath.endswith("tuile-reacteur-raccord.png"))
     for l in list(t.inputs["Vector"].links):
         L.remove(l)
     t.projection = "FLAT"
@@ -548,7 +553,7 @@ def skin(name, r, xc, zc):
     L.new(u, cb.inputs["X"])
     L.new(v, cb.inputs["Y"])
     L.new(cb.outputs["Vector"], t.inputs["Vector"])
-    return m
+    return matte(m, edge=0.004)
 
 
 def pod(c, r, y0, y1, mat, bands, face=True):
@@ -561,20 +566,32 @@ def pod(c, r, y0, y1, mat, bands, face=True):
     # hollow (user 21/12: « les réacteurs doivent être creux. On doit voir juste les pales et puis derrière c'est le
     # vide »): an open duct, steel blades round a hub a little way in; behind them now the cyan glow (22/12): the
     # duct's wall lit and a lit disc, the core round the hub
-    # the big ones lean in game (user 22/12, zone 2): two raised bands, the others painted; the glow in fewer facets
-    lean = LOW and r > 0.1
-    n = 24 if lean else 32
-    tube(r, r * 0.86, y0, y1, x, z, mat, n)
-    for y, m in (bands[0], bands[-1]) if lean else bands:
-        tube(r * 1.04, r * 0.99, y - 0.03, y + 0.03, x, z, m, n)
-    tube(r * 0.88, r * 0.84, y0 + 0.01, y1 - 0.01, x, z, STEELC, n)
+    # its rings really raised, in one turned drum (user 22/12: « mettre des anneaux en relief sans démultiplier le nombre
+    # de triangles »): few sides in game (LOW), the steps' own shape; between them, in the full model only, fine grooves
+    big = r > 0.1
+    n = (16 if big else 14) if LOW else 64
+    up, half = r * 1.07, 0.03 if big else 0.026
+    prof, y = [(DARK, [(y0, r * 0.86), (y0, r * 0.97), (y0 + 0.006, r)])], y0 + 0.006
+    for yb, m in bands:
+        gr = [y + (yb - half - y) * k for k in (0.33, 0.66)] if not LOW and yb - half - y > 0.05 else []
+        line = [(y, r)]
+        for g in gr:
+            line += [(g - 0.003, r), (g - 0.003, r * 0.965), (g + 0.003, r * 0.965), (g + 0.003, r)]
+        prof.append((mat, line + [(yb - half, r)]))
+        e = 0.0 if LOW else 0.004
+        prof.append((m, [(yb - half, r), (yb - half, up - e), (yb - half + e, up), (yb + half - e, up), (yb + half, up - e), (yb + half, r)] if e else
+                     [(yb - half, r), (yb - half, up), (yb + half, up), (yb + half, r)]))
+        y = yb + half
+    prof.append((mat, [(y, r), (y1, r * 0.95)]))
+    prof.append((DARK, [(y1, r * 0.95), (y1, r * 0.84), (y0 + 0.0, r * 0.86)]))
+    turned(prof, x, z, n)
     yb = y0 + 0.1
-    for k in range(12):
-        a = 2 * math.pi * k / 12
-        o = Vector((math.cos(a), 0, math.sin(a)))
-        box((r * 0.2, r * 0.66, 0.006), frame(Vector((x, yb, z)) + o * r * 0.53, o.cross(Y) * 0.3 + Y, o), STEELC, 0.001)
-    tube(r * 0.84, r * 0.8, yb + 0.05, y1 - 0.06, x, z, REACT, 12 if r > 0.1 else 16)
-    tube(r * 0.82, r * 0.2, yb + 0.07, yb + 0.08, x, z, REACT, 12 if r > 0.1 else 16)
+    blades(x, yb, z, r, 12, STEELC)
+    # (the lit wall and disc: bare strips)
+    turned([(REACT, [(y1 - 0.06, r * 0.8), (yb + 0.05, r * 0.8)]), (REACT, [(yb + 0.07, r * 0.2), (yb + 0.07, r * 0.8)][::-1])], x, z, 12 if big else 10)
+    if LOW:
+        turned([(STEELC, [(yb - 0.035 - r * 0.2, r * 0.05), (yb - 0.05, r * 0.16), (yb + 0.035, r * 0.2)])], x, z, 8)
+        return
     cyl(r * 0.2, 0.07, frame((x, yb, z), Y), STEELC, 16, 0.004)
     ball(r * 0.17, (x, yb - 0.035, z), STEELC, 12, (1, 1.3, 1))
 
@@ -589,11 +606,11 @@ for sx in (-1, 1):
     side = Y.cross(n).normalized()
     for d, size in ((side * 0.0095, (0.007, 0.114, 0.012)), (-side * 0.0095, (0.007, 0.114, 0.012)),
                     (Y * 0.0535, (0.026, 0.007, 0.012)), (-Y * 0.0535, (0.026, 0.007, 0.012))):
-        box(size, frame(c + d, n, Y), DARK, 0.001)
-    box((0.16, 0.3, 0.08), at(sx * 0.27, 0.1, 0.26), DARK, 0.015)            # the strut to the hull
+        box(size, frame(c + d, n, Y), DARK, 0.0 if LOW else 0.001)
+    box((0.16, 0.3, 0.08), at(sx * 0.27, 0.1, 0.26), DARK, 0.0 if LOW else 0.015)            # the strut to the hull
     pod((sx * 0.34, 0.4), 0.085, 0.62, 0.98, SKIN_SMALL, ((0.7, PAINT), (0.92, STEELC)))
-    cyl(0.07, 0.01, frame((sx * 0.34, 0.985, 0.4), Y), NOIR, 24, 0.0)        # the exhaust, dark
-    box((0.14, 0.24, 0.08), at(sx * 0.22, 0.78, 0.4), DARK, 0.012)
+    cyl(0.07, 0.01, frame((sx * 0.34, 0.985, 0.4), Y), NOIR, 14 if LOW else 24, 0.0)        # the exhaust, dark
+    box((0.14, 0.24, 0.08), at(sx * 0.22, 0.78, 0.4), DARK, 0.0 if LOW else 0.012)
     for k in range(3):
         rod((sx * (0.12 + k * 0.04), 0.5, 0.2), (sx * (0.16 + k * 0.04), 0.78, 0.3), 0.012, NOIR, 8, 0.0)
 blob((0, 0.15, 0.2), (0.2, 0.45, 0.06), 3.0, DARK, name="ventre")
