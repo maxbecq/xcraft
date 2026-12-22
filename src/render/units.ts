@@ -40,7 +40,7 @@ import { Cocoon } from './cocoon';
 import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
-import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, strideApart, walkCrouch } from './gait';
+import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
@@ -1200,15 +1200,17 @@ export class EntityRenderer {
    */
   /**
    * Sits a character down: its sit clip once (the Sphinx lies down as at Gizeh, one paw after the other, fore legs flat
-   * before it, hind legs folded under the haunch: tools/meshy/lion_couche.py), then its rest clip; a statue at once into
-   * its rest pose, held still. It gets up through its stand clip (play).
+   * before it, hind legs folded under the haunch: tools/meshy/lion_couche.py), then its rest clip; a statue lies down
+   * the same way, as fast as it gets up (STAND_PACE), then holds its rest pose still. Not a cross-fade straight into
+   * the rest pose: half way, the legs and tail went 0.29 into the ground (Adrien 22/12, 525). It gets up through its
+   * stand clip (play).
    */
   private sitDown(v: View, stone: boolean): void {
     const sit = v.clips!.get(CLIP.sit);
-    if (stone || !sit) return play(v, CLIP.rest, stone ? 0 : 1);
-    if (v.playing === v.clips!.get(CLIP.rest)) return play(v, CLIP.rest, 1);
-    if (v.playing !== sit) return play(v, CLIP.sit, 1);
-    if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, 1);
+    if (!sit) return play(v, CLIP.rest, stone ? 0 : 1);
+    if (v.playing === v.clips!.get(CLIP.rest)) return play(v, CLIP.rest, stone ? 0 : 1);
+    if (v.playing !== sit) return play(v, CLIP.sit, stone ? STAND_PACE : 1);
+    if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, stone ? 0 : 1);
   }
 
   /**
@@ -5745,8 +5747,9 @@ export class EntityRenderer {
         if (bent) this.holdBit(v);
         return;
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
-      // Sat down as on its board after 3 s still (the Sphinx: it lies down as at Gizeh, then breathes), at once in stone, held still.
-      else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
+      // Sat down as on its board after 3 s still, at once in stone, held still. The Sphinx lies down as at Gizeh only in
+      // stone: idle it stays on its four legs (Adrien 22/12, 537: getting up from rest it slid for 1-2 s on a move order).
+      else if (has(CLIP.rest) && !attacking && (e.statue > 0 || (e.type !== 'sphinx' && t - (v.stillSince ??= t) > 3))) this.sitDown(v, e.statue > 0);
       else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
         // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
         // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
