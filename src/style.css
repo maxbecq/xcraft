@@ -1038,6 +1038,7 @@ body:has(.prod-panel:not([hidden])) .perf { display: none; }
 /* Fighting stats of the selection: a wrapped row of small labels, research bonuses in gold. */
 .hud-panel .stats { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12px; line-height: 1.3; opacity: 0.85; }
 .hud-panel .stats em { font-style: normal; color: #ffd36a; }
+.hud-panel .stats .rng { display: none; } /* the range repeated after the attack: shown by the Z LCD only (hud-z-lcd.css) */
 /* A picture in the selection edged in red for half a second when that unit is hit. */
 /* The active kind of a mixed selection (Tab) stands out. */
 body .hud-panel .tile.active { transform: translateY(-3px); filter: brightness(1.25); box-shadow: 0 0 0 1px #ffd36a, 0 0 8px rgba(255, 211, 106, 0.6); }

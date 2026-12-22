@@ -27,5 +27,5 @@ it('shows the sight inherited by a Double of a T2 Barge', () => {
 
   updatePanel(hud);
 
-  expect(details.innerHTML).toContain('<span>Vue 10</span>');
+  expect(details.innerHTML).toContain('<span><span class="k">Vue</span> 10</span>');
 });

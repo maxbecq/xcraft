@@ -86,7 +86,7 @@ export function updatePanel(h: Hud): void {
     // points on the health's line, so the sheet keeps to the console's height.
     const mana = h.world.manaOf(e);
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
-    html += `<div class="info hpnum">${z && !h.mobile ? (e.def.kind === 'unit' ? 'Intégrité ' : 'Structure ') : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
+    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
   }
   // A god's summoning too (balance designer, mail of 2026-11-28: « faire apparaître la file de production »).
   if (e.def.kind === 'building' || e.queue.length) {
@@ -177,6 +177,9 @@ export function ultimatePct(h: Hud, m: Mythology): number {
  * Fighting stats of the selected unit or building, for anyone looking (spectators too): attack and armour with
  * their research bonus, range, rate of fire, speed and sight.
  */
+/** A figure's label in a cell of its own (the Z LCD sets labels and values in columns); the text reads as before. */
+const K = (label: string) => `<span class="k">${label}</span>${label ? ' ' : ''}`;
+
 function stats(h: Hud, e: Entity): string {
   const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR');
   const plus = (n: number) => (n > 0 ? ` <em>+${n}</em>` : '');
@@ -207,23 +210,26 @@ function stats(h: Hud, e: Entity): string {
     // Cri de guerre and the Artefacterie's Force, in percent on top (équilibreur 05/12: shown on who has them).
     const pct = (e.war > 0 ? e.warPct : 0) + art('artforce') * ART.force;
     const why = [e.war > 0 ? `Cri de guerre +${e.warPct} %` : '', art('artforce') ? `Force +${ART.force} %` : ''].filter(Boolean).join(', ');
-    parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}${why ? `&#10;${why}` : ''}">Attaque ${light}${plus(up(light))}${pct ? ` <em>+${pct} %</em>` : ''}</span>`);
     // With its research (Canons sciés: the balancer, 2026-11-22, wants it shown on the Auxiliaire).
     const reach = e.owner >= 0 ? h.world.rangeBonus(e) : 0;
     // A melee god's long reach (2.5, équilibreur 05/12) shown with it; a god's reach is that of its level.
-    parts.push(`<span title="Portée">${isMelee(a) ? (a.range >= 1 ? `Mêlée (${fmt(a.range)})` : 'Mêlée') : `Portée ${fmt(a.range)}${plus(reach)}`}</span>`);
+    const melee = a.range >= 1 ? `Mêlée (${fmt(a.range)})` : 'Mêlée';
+    // The range also after the attack, hidden but in the Z LCD (the maquette's « Attaque | 5 Mêlée »).
+    const rng = `<span class="rng">${isMelee(a) ? melee : `portée ${fmt(a.range)}${plus(reach)}`}</span>`;
+    parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}${why ? `&#10;${why}` : ''}">${K('Attaque')}${light}${plus(up(light))}${pct ? ` <em>+${pct} %</em>` : ''}${rng}</span>`);
+    parts.push(`<span title="Portée">${isMelee(a) ? melee : `${K('Portée')}${fmt(a.range)}${plus(reach)}`}</span>`);
     // Boost génétique shows on the Créature's numbers (équilibreur 24/11): 0.9 s, 3.1.
     const boosted = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0;
     // A pace's attack share is the time between blows: 80 % is 25 % quicker, shown as such.
     const quicker = e.pace > 0 ? Math.round(10000 / e.paceAtk) : 100;
     const quick = art('artagilite') * ART.agilite;
-    parts.push(`<span title="Temps entre deux coups${quick ? ` (Agilité −${quick} %)` : ''}">Cadence ${fmt((boosted ? BALANCE.rules.upgrades.boost.cooldown : (a.cooldown * (100 - quick)) / 100) * (e.pace > 0 ? e.paceAtk / 100 : 1))} s${quick ? ` <em>−${quick} %</em>` : ''}${paced(quicker)}</span>`);
+    parts.push(`<span title="Temps entre deux coups${quick ? ` (Agilité −${quick} %)` : ''}">${K('Cadence')}${fmt((boosted ? BALANCE.rules.upgrades.boost.cooldown : (a.cooldown * (100 - quick)) / 100) * (e.pace > 0 ? e.paceAtk / 100 : 1))} s${quick ? ` <em>−${quick} %</em>` : ''}${paced(quicker)}</span>`);
   }
-  if ((e.def as UnitDef).heal) parts.push(`<span>Soin ${(e.def as UnitDef).heal}</span>`);
+  if ((e.def as UnitDef).heal) parts.push(`<span>${K('Soin')}${(e.def as UnitDef).heal}</span>`);
   if ('armor' in e.def) {
     // The world's own armour research, read rather than copied (its cases are many).
     const bonus = e.owner >= 0 && (e.def.kind === 'unit' || (e.def.kind === 'building' && h.world.players[e.owner].faction === 'z')) ? h.world.armorBonus(e) : 0;
-    parts.push(`<span title="Chaque point bloque 5 % de chaque coup reçu, au moins sa valeur ; 1 point passe toujours">Armure ${e.def.armor}${plus(bonus)}</span>`);
+    parts.push(`<span title="Chaque point bloque 5 % de chaque coup reçu, au moins sa valeur ; 1 point passe toujours">${K('Armure')}${e.def.armor}${plus(bonus)}</span>`);
   }
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   // Archers composites (équilibreur 03/12): its +0.2 shown, as the range's +1.
@@ -233,11 +239,11 @@ function stats(h: Hud, e: Entity): string {
   const mega = e.type === 'zespion' && e.owner >= 0 && h.world.level(e.owner, 'megaespion') > 0 ? BALANCE.rules.z.megaEspion : undefined;
   const added = composite || mega?.speed || 0;
   const fast = art('artvitesse') * ART.vitesse;
-  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? tier?.speed ?? (e.def as UnitDef).speed + genetic)}${added ? ` <em>+${fmt(added)}</em>` : ''}${fast ? ` <em>+${fast} %</em>` : ''}${paced(e.paceMove)}</span>`);
+  if (e.def.kind === 'unit') parts.push(`<span>${K('Vitesse')}${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? tier?.speed ?? (e.def as UnitDef).speed + genetic)}${added ? ` <em>+${fmt(added)}</em>` : ''}${fast ? ` <em>+${fast} %</em>` : ''}${paced(e.paceMove)}</span>`);
   if ('sight' in e.def) {
     const sight = h.world.sightRadius(e);
     const bonus = Math.max(0, sight - h.world.baseSight(e));
-    parts.push(`<span>Vue ${fmt(sight - bonus)}${plus(bonus)}</span>`);
+    parts.push(`<span>${K('Vue')}${fmt(sight - bonus)}${plus(bonus)}</span>`);
   }
   // Dieux: the Artefacterie's improvements on this god (équilibreur 05/12, as the Centre K's kits).
   if (e.arts.length) parts.push(`<span title="Améliorations de l'Artefacterie">Artefacts : ${e.arts.map((x) => ABILITIES[x].name).join(', ')}</span>`);
