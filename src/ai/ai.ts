@@ -80,6 +80,8 @@ const REPELLED_RADIUS = 16;
 /** Wave groups fallen back outmatched from one target, and in how many seconds, for it to be shunned (backlog 442). */
 const FLIGHTS = 4;
 const FLIGHTS_IN = 90;
+/** Seconds within which groups falling back from one target are one retreat: they leave a few at a time, think after think. */
+const FLIGHT_GAP = 10;
 /** What a shunned building adds to the cost of taking it: any other first. */
 const SHUNNED = 1e6;
 /** Dieux soldiers at home the natural's saving starts from in its window, not six: their Branches guard the base, and
@@ -2874,7 +2876,7 @@ export class AI {
       // mass for it (Adrien 21/12, backlog 442: to and fro at a base dug in, two hundred supply against three).
       const target = this.enemyTarget(ctx.home);
       this.flights = this.flights.filter((f) => w.tick - f.at < ticks(FLIGHTS_IN));
-      if (target) {
+      if (target && !this.flights.some((f) => w.tick - f.at < ticks(FLIGHT_GAP) && dist(f.x, f.y, target.x, target.y) < REPELLED_RADIUS * FP)) {
         this.flights.push({ at: w.tick, x: target.x, y: target.y });
         if (this.flights.filter((f) => dist(f.x, f.y, target.x, target.y) < REPELLED_RADIUS * FP).length >= FLIGHTS) {
           this.heldOff.push({ x: target.x, y: target.y, until: w.tick + ticks(REPELLED_FOR) });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Faction, FACTIONS } from '../data';
 import type { Dir, GameMap } from '../map';
 import { FP, ticks } from '../sim/fixed';
-import { World } from '../sim/world';
+import { type Entity, World } from '../sim/world';
 import { AI } from './ai';
 
 /** The minor points of the review of 0.9.292 (backlog 440 to 443), each by a scene of its own. */
@@ -74,5 +74,39 @@ describe('breakOut and the energy walls', () => {
     expect([inner.gateOut(ctx, []), inner.wave.size]).toEqual([false, 0]);
     // With ground for it, one goes, in the wave.
     expect([inner.gateOut(ctx, [[34, 40]]), inner.wave.size]).toEqual([true, 1]);
+  });
+});
+
+describe('waves falling back', () => {
+  /** An Isdaris base (x 10) against a Conseil (x 60) and, far south, a Conseil with four Tours: the first is the target. */
+  function field() {
+    const w = flat();
+    w.players[0].faction = 'isdaris';
+    const home = w.spawn('obelisque', 0, 10 * FP, 40 * FP);
+    w.players[0].minerals = 300;
+    for (let i = 0; i < 4; i++) w.spawn('moissonneur', 0, 14 * FP, (38 + i) * FP);
+    const main = w.spawn('conseil', 1, 60 * FP, 40 * FP);
+    w.spawn('conseil', 1, 60 * FP, 74 * FP);
+    for (const x of [54, 58, 62, 66]) w.spawn('tour', 1, x * FP, 70 * FP);
+    const ai = new AI(w, 0, undefined, 'hard');
+    const inner = ai as unknown as { wave: Set<number>; outmatched(wave: Entity[]): Entity[]; enemyTarget(home: Entity): Entity | undefined; heldOff: unknown[] };
+    return { w, ai, inner, home, main };
+  }
+
+  it('one retreat, its groups leaving think after think, counts once: the target is not shunned', () => {
+    const { w, ai, inner, home, main } = field();
+    const group = Array.from({ length: 8 }, (_, i) => w.spawn('archer', 0, 46 * FP, (36 + i) * FP));
+    for (const u of group) inner.wave.add(u.id);
+    let left = 0;
+    // One archer more falls back at each think.
+    inner.outmatched = (wave) => {
+      const u = wave.find((o) => group.includes(o));
+      if (u) left++;
+      return u ? [u] : [];
+    };
+    run(w, ai, 9);
+    expect(left).toBeGreaterThanOrEqual(6);
+    expect(inner.heldOff).toEqual([]);
+    expect(inner.enemyTarget(home)).toBe(main);
   });
 });

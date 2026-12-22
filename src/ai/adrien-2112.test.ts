@@ -138,7 +138,8 @@ describe('IA : remarques d’Adrien du 21/12', () => {
     let elsewhere = false;
     for (let k = 0; k < 4 && !elsewhere; k++) {
       for (let i = 0; i < 3; i++) inner.wave.add(w.spawn('archer', 0, 46 * FP, (38 + i) * FP).id);
-      for (let t = 0; t < ticks(5) && !elsewhere; t++) {
+      // Far enough apart to be four retreats (FLIGHT_GAP).
+      for (let t = 0; t < ticks(12) && !elsewhere; t++) {
         w.step(ai.think());
         elsewhere = inner.enemyTarget(home) !== main;
       }
