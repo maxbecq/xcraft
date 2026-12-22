@@ -70,6 +70,15 @@ const LONG_ROAD = 40;
 const NATURAL_SAVING = 2;
 /** Isdaris Portails at most (three, then two a base standing below that), backlog 445. */
 const ISDARIS_PORTAILS = 5;
+/** Wave units shot from a cliff top they cannot answer, at least, for the wave there to fall back (withdraw, backlog 441). */
+const PINNED = 3;
+/** Seconds a unit has stood within a tile and a half of one spot, to be held there. */
+const PINNED_FOR = 4;
+/** Seconds the spot a wave was held off from is shunned, and the tiles round it (enemyTarget). */
+const REPELLED_FOR = 120;
+const REPELLED_RADIUS = 16;
+/** What a shunned building adds to the cost of taking it: any other first. */
+const SHUNNED = 1e6;
 /** Dieux soldiers at home the natural's saving starts from in its window, not six: their Branches guard the base, and
  *  with six their Antre (600) came at 8 to 10 minutes for a strategy's 3 to 5 (analysis of 19/12, src/analysis/plan.ts). */
 const DIEUX_NATURAL_GUARD = 3;
@@ -2508,7 +2517,14 @@ export class AI {
     // The Humans, who keep the AI as it was, compare a new wave with what they know too (in the games of 23/11 they
     // went at 15 against 42, and at the Z's base four times at a quarter to half its strength).
     const humans = d === LEGACY && this.faction === FACTIONS.humains;
-    if ((d === LEGACY && !humans) || this.easy) return true;
+    if (this.easy) return true;
+    // No wave nor reinforcement to a spot one was just held off from (withdraw, backlog 441) while it is shunned: into
+    // the same fire.
+    if (this.heldOff.length && ctx.supply.used < 190) {
+      const t = this.enemyTarget(ctx.home);
+      if (t && this.shunned(t)) return false;
+    }
+    if (d === LEGACY && !humans) return true;
     if (humans) this.knowFoes();
     const last = ctx.supply.used >= 190 || (this.starved(ctx.buildings, ctx.p.minerals) && !this.affordable(ctx));
     if (last) return true;
@@ -2773,6 +2789,37 @@ export class AI {
       fleeing.forEach((u) => this.wave.delete(u.id));
       const refuge = this.haven(buildings, rally) ?? rally;
       ctx.out.push({ player: this.player, kind: 'smart', ids: fleeing.map((u) => u.id), x: refuge.x, y: refuge.y });
+    }
+    // Held below a cliff and shot from its top by what it cannot see or reach (a ramp walled off): the ground units there
+    // fall back home, and the next waves aim at buildings away from that spot a while (Adrien 21/12, backlog 441: the
+    // army massed at the foot, under fire, and died there without stepping back).
+    if (!this.easy) {
+      const level = (e: Entity) => w.grid.level(Math.floor(e.x / FP), Math.floor(e.y / FP));
+      const above = (u: Entity) => {
+        const a = w.entities.get(u.lastAttacker);
+        if (!a || a.hp <= 0 || flies(u) || flies(a) || w.tick - u.lastHit >= ticks(2) || level(a) <= level(u)) return undefined;
+        const reach = w.fightsWith(u)?.range;
+        return !w.sees(this.player, a) || reach === undefined || dist(a.x, a.y, u.x, u.y) > toFp(reach + 1) + a.radius + u.radius ? a : undefined;
+      };
+      const wave = [...this.wave].map((id) => w.entities.get(id)).filter((u): u is Entity => !!u && !u.inside);
+      // Held: not a tile and a half away from where it stood PINNED_FOR seconds ago (one climbing an open ramp under the
+      // same fire goes on).
+      for (const id of this.still.keys()) if (!this.wave.has(id)) this.still.delete(id);
+      for (const u of wave) {
+        const s = this.still.get(u.id);
+        if (!s || dist(s.x, s.y, u.x, u.y) > (3 * FP) / 2) this.still.set(u.id, { x: u.x, y: u.y, at: w.tick });
+      }
+      const held = (u: Entity) => w.tick - this.still.get(u.id)!.at >= ticks(PINNED_FOR);
+      const shot = wave.filter(held).map((u) => [u, above(u)] as const).filter((p): p is readonly [Entity, Entity] => !!p[1]);
+      if (shot.length && shot.length >= Math.min(PINNED, wave.length)) {
+        const back = wave.filter((u) => !flies(u));
+        back.forEach((u) => this.wave.delete(u.id));
+        // The cliff top, and the target the way to which it holds.
+        const target = this.enemyTarget(ctx.home);
+        for (const p of [shot[0][1], ...(target ? [target] : [])]) this.heldOff.push({ x: p.x, y: p.y, until: w.tick + ticks(REPELLED_FOR) });
+        const refuge = this.haven(buildings, rally) ?? rally;
+        ctx.out.push({ player: this.player, kind: 'smart', ids: back.map((u) => u.id), x: refuge.x, y: refuge.y });
+      }
     }
 
     if (!this.easy) ctx.out.push(...this.raid(raiders));
@@ -4399,6 +4446,15 @@ export class AI {
     return best;
   }
   private readonly ramps = new Map<number, { x: number; y: number } | undefined>();
+  /** Spots a wave was held off from (withdraw), till `until`: the waves aim at buildings away from them meanwhile. */
+  private heldOff: { x: number; y: number; until: number }[] = [];
+  /** Where each wave unit stood still since (withdraw). */
+  private readonly still = new Map<number, { x: number; y: number; at: number }>();
+  /** By a spot a wave was held off from, while it is shunned. */
+  private shunned(e: Entity): boolean {
+    this.heldOff = this.heldOff.filter((r) => r.until > this.world.tick);
+    return this.heldOff.some((r) => dist(e.x, e.y, r.x, r.y) < REPELLED_RADIUS * FP);
+  }
 
   /** Not a spot given up after MAX_TRIES build orders. */
   private fresh(tx: number, ty: number, size: number): boolean {
@@ -4854,8 +4910,9 @@ export class AI {
     const blocker = this.blocker !== undefined ? w.entities.get(this.blocker) : undefined;
     if (blocker && blocker.hp > 0 && w.hostile(blocker.owner, this.player)) return blocker;
     this.blocker = undefined;
+    // Not by a spot a wave was held off from (withdraw), while it is shunned.
     const held = w.entities.get(focus.get(team) ?? 0);
-    if (held && held.hp > 0 && w.hostile(held.owner, this.player)) return held;
+    if (held && held.hp > 0 && w.hostile(held.owner, this.player) && !this.shunned(held)) return held;
     // The enemy building that costs least to reach and take: its defences (armed buildings and soldiers we know of
     // round it), then distance; a headquarters counts as half defended, since its fall hurts most.
     const known = [...w.entities.values()].filter((e) => w.hostile(e.owner, this.player) && (e.def.kind === 'building' || w.sees(this.player, e)));
@@ -4869,7 +4926,7 @@ export class AI {
       if (kin(b, FACTIONS[w.players[b.owner].faction].hq)) defence /= 2;
       let targeted = 0;
       for (const [t, id] of focus) if (t !== team && w.entities.get(id)?.owner === b.owner) targeted++;
-      const cost = defence + dist(b.x, b.y, home.x, home.y) / 20 + targeted * GANG_UP * this.k.gangUp;
+      const cost = defence + dist(b.x, b.y, home.x, home.y) / 20 + targeted * GANG_UP * this.k.gangUp + (this.shunned(b) ? SHUNNED : 0);
       if (cost < best) [pick, best] = [b, cost];
     }
     if (pick) focus.set(team, pick.id);

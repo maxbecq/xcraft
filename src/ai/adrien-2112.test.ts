@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SLOW_OFF } from '../slow-tests';
 import { FP, ticks } from '../sim/fixed';
+import { FACTIONS } from '../data';
+import { type Dir, type GameMap } from '../map';
 import { createMatch } from '../sim/setup';
+import { World } from '../sim/world';
 import { AI } from './ai';
 
 /** Adrien's notes on the AI of 21/12 (backlog 439 to 445). */
@@ -20,6 +23,31 @@ describe('IA : remarques d’Adrien du 21/12', () => {
       w.step(out);
     }
     expect(cast).toBe(true);
+  });
+
+  it('441 : une vague au pied d’une falaise, sous le feu d’en haut qu’elle ne voit pas, recule au lieu d’y mourir', () => {
+    // A plateau (x ≥ 50) with no way up: the Phalangistes on its edge shoot the wave below, which sees none of them.
+    const N = 80;
+    const level = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 50; x < N; x++) level[y * N + x] = 1;
+    const map: GameMap = { width: N, height: N, level, ramp: new Array<Dir | null>(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+    const w = new World(map, 2);
+    w.spawn(FACTIONS.humains.hq, 0, 10 * FP, 40 * FP);
+    w.spawn(FACTIONS.humains.hq, 1, 70 * FP, 40 * FP);
+    w.players[0].minerals = 2000;
+    for (let i = 0; i < 4; i++) w.spawn('serf', 0, 12 * FP, (36 + i) * FP);
+    const ai = new AI(w, 0, undefined, 'hard');
+    const wave = [
+      ...Array.from({ length: 8 }, (_, i) => w.spawn('legionnaire', 0, (44 + (i % 2)) * FP, (37 + (i >> 1)) * FP)),
+      ...Array.from({ length: 4 }, (_, i) => w.spawn('auxiliaire', 0, 43 * FP, (38 + i) * FP)),
+    ];
+    for (let i = 0; i < 6; i++) w.spawn('phalangiste', 1, 52 * FP, (37 + i) * FP);
+    for (const u of wave) (ai as unknown as { wave: Set<number> }).wave.add(u.id);
+    for (let t = 0; t < ticks(40); t++) w.step(ai.think());
+    // Before: all twelve dead at the cliff's foot within 33 s.
+    const alive = wave.filter((u) => w.entities.get(u.id));
+    expect(alive.length).toBeGreaterThanOrEqual(8);
+    expect(alive.every((u) => u.x < 40 * FP)).toBe(true);
   });
 
   it.skipIf(SLOW_OFF)('444 : les Casernes humaines ne restent pas vides plus de 30 s pendant l’épargne pour la base suivante', () => {
