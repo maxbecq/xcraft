@@ -27,6 +27,8 @@ export const BASE_MARKS: Record<string, { name: string; dim: number; lit?: numbe
   desert: { name: 'socle', dim: 0.7, rough: 0.88, relief: true },
   // a frozen basin: rimed slate round a pane of cracked ice, a paved floor drowned under it
   glace: { name: 'bassin', dim: 0.62, rough: 0.35, relief: true },
+  // a dark round of fitted plates, pale leaves inlaid, a thread of violet light
+  violet: { name: 'dalle', dim: 0.62, lit: 0.9, rough: 0.88, relief: true },
   // an old landing pad, flat, its paint white and worn
   lune: { name: 'alunissage', dim: 0.62, lit: 0.7 },
 };
