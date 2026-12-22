@@ -64,4 +64,15 @@ describe('breakOut and the energy walls', () => {
     run(w, ai, 10);
     expect(walls.map((b) => b.id)).toContain((ai as unknown as { wall?: { id: number } }).wall?.id);
   });
+
+  it('Isdaris with no ground for the gate outside: the Observateur does not join the wave', () => {
+    const { w, ai } = gap('isdaris');
+    const spies = [38, 40].map((y) => w.spawn('espion', 0, 18 * FP, y * FP));
+    const inner = ai as unknown as { wave: Set<number>; wall: unknown; gateOut(ctx: unknown, exits: [number, number][]): boolean };
+    inner.wall = { id: 0, key: '', region: new Uint8Array(N * N), exits: [] };
+    const ctx = { w, army: spies, out: [], minerals: 500, energy: 500 };
+    expect([inner.gateOut(ctx, []), inner.wave.size]).toEqual([false, 0]);
+    // With ground for it, one goes, in the wave.
+    expect([inner.gateOut(ctx, [[34, 40]]), inner.wave.size]).toEqual([true, 1]);
+  });
 });

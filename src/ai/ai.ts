@@ -4664,9 +4664,9 @@ export class AI {
     const spies = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir'));
     const front = spies.filter((u) => u.id !== this.gateKeeper).sort((a, b) => a.id - b.id)[0];
     if (spies.length < 2 || !front) return false;
-    // With the wave: gates lets the soldiers out by its gate into the wave.
-    this.wave.add(front.id);
     if (front.gate) {
+      // With the wave: gates lets the soldiers out by its gate into the wave.
+      this.wave.add(front.id);
       // The soldiers shut in, to the gate at home (gates takes them in by it from 8 tiles).
       const keeper = this.gateKeeper !== undefined ? w.entities.get(this.gateKeeper) : undefined;
       const home = keeper?.gate ? w.entities.get(keeper.gate) : undefined;
@@ -4685,6 +4685,8 @@ export class AI {
     let at: [number, number] | undefined;
     for (const [ex, ey] of exits) for (let dy = 1 - size; dy <= 0 && !at; dy++) for (let dx = 1 - size; dx <= 0 && !at; dx++) if (out(ex + dx, ey + dy)) at = [ex + dx + (size >> 1), ey + dy + (size >> 1)];
     if (!at) return false;
+    // Only once it goes out (above): with no ground for its gate, it left with the wave (review 0.9.292).
+    this.wave.add(front.id);
     const [x, y] = [at[0] * FP + FP / 2, at[1] * FP + FP / 2];
     const price = (DEFS.portetemporelle as BuildingDef).cost;
     if (dist(front.x, front.y, x, y) > Math.max(1, (ABILITIES.couloir.range ?? 0) - 1) * FP) {
