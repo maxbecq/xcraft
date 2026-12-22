@@ -1,6 +1,5 @@
-import { Box3, Object3D, Vector3 } from 'three';
+import { Box3, Matrix4, Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { boxInParent } from './pivots';
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -34,6 +33,28 @@ function load(name: string): Object3D {
   const root = new Object3D();
   for (const i of j.scenes[0].nodes) root.add(nodes[i]);
   return root;
+}
+
+/**
+ * tools/meshy/compress.sh quantises positions with meshopt, which moves each mesh node's origin to its mesh's middle;
+ * tools/meshy/pivots.py keeps each moving part as a node holding its pivot, its mesh in a child `<name>_geo`. A part's
+ * mesh is read through its children: the box its meshes fill, in its parent's frame.
+ */
+function boxInParent(o: Object3D): Box3 {
+  const box = new Box3();
+  const m = new Matrix4();
+  const walk = (n: Object3D, parent: Matrix4) => {
+    n.updateMatrix();
+    const at = m.clone().multiplyMatrices(parent, n.matrix);
+    const g = (n as { geometry?: { boundingBox: Box3 | null; computeBoundingBox(): void } }).geometry;
+    if (g) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      box.union(g.boundingBox!.clone().applyMatrix4(at));
+    }
+    for (const c of n.children) walk(c, at);
+  };
+  walk(o, new Matrix4());
+  return box;
 }
 
 const MOVING = /^(zrotor|zduct|zmast|zturret|ztread|zwheel|zstep|zvat|zpumper|zlever|zwing|armillaryb?|zshin_\d+_[lr]|zw_saw|cargo)(_\d+)*$/;
