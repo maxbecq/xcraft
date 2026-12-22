@@ -108,6 +108,17 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  // Point 469 (the user, 22/12): the Robot moissonneur raises nothing.
+  it('le Robot moissonneur n’a plus de bouton Construire ; le Serf garde le sien', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const robot = w.spawn('moissonneur', 0, 30 * FP, 30 * FP);
+    expect(card(w, [robot], false, false).map((b) => b.label)).toContain('Réparer');
+    for (const alt of [false, true]) for (const menu of [false, 'basic'] as const) expect(card(w, [robot], menu, alt).some((b) => ['Construire', 'Avancé'].includes(b.label) || b.icon)).toBe(false);
+    const h = hud(w, [w.spawn('serf', 1, 40 * FP, 40 * FP)], false, false);
+    Object.assign(h, { player: 1 });
+    expect(buttonsFor(h).some((b) => b.label === 'Construire')).toBe(true);
+  });
+
   // The user's remark on 0.9.214: the tree is the experimental interface's; the classic one keeps its grid, every side.
   it('en gameplay classique, aucun camp n’affiche l’arbre : la grille, Matérialiser ouvre la liste', () => {
     const w = createMatch(['isdaris', 'humains', 'z', 'dieux']);
