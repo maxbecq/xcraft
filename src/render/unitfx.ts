@@ -818,11 +818,14 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
   const group = new Group();
   // Per nozzle: a white-hot core, then a trail of cyan glows shrinking and fading back along the jet.
   const jets: Sprite[][] = [];
-  for (const x of [-0.36, 0.36]) {
+  // its two rear engines' nozzles on the Blender Mastodonte (tools/blender/z_mastodonte.py: x 0.34, 0.4 up, its back at
+  // 0.99), each 0.07 across: the jets narrower than on the old model's
+  const [NX, NY, NZ, W] = [0.34, 0.4, -0.99, 0.5];
+  for (const x of [-NX, NX]) {
     const trail: Sprite[] = [];
     for (let k = 0; k < 7; k++) {
       const s = new Sprite(owned(new SpriteMaterial({ map: warm(), transparent: true, depthWrite: false, blending: AdditiveBlending, color: k ? 0x28c8ff : 0xf0ffff })));
-      s.position.set(x, 0.68, -1.15);
+      s.position.set(x, NY, NZ);
       group.add(s);
       trail.push(s);
     }
@@ -844,8 +847,8 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
         const len = (0.2 + 0.9 * power) * f;
         for (const [k, s] of trail.entries()) {
           const u = k / (trail.length - 1);
-          s.position.z = -1.15 - len * u;
-          const size = (k ? 0.5 - 0.25 * u : 0.4) * (0.7 + 0.4 * power) * f;
+          s.position.z = NZ - len * u;
+          const size = (k ? 0.5 - 0.25 * u : 0.4) * (0.7 + 0.4 * power) * f * W;
           s.scale.set(size, size, 1);
           (s.material as SpriteMaterial).opacity = (k ? (0.7 - 0.5 * u) : 0.9) * (0.35 + 0.65 * power);
         }
