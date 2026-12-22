@@ -29,3 +29,25 @@ it('shows the sight inherited by a Double of a T2 Barge', () => {
 
   expect(details.innerHTML).toContain('<span><span class="k">Vue</span> 10</span>');
 });
+
+// Point 532 (balance designer, 22/12): the sheet shows the materialisations at rest only.
+it('shows an Obélisque\'s materialisations at rest only, and no block when all are ready', () => {
+  const world = new World(createMap());
+  const o = world.spawn('obelisque', 0, 40 * FP, 60 * FP);
+  world.players[0].upgrades.cercle = 1;
+  for (const mobile of [false, true]) {
+    const sheet = () => {
+      const details = { innerHTML: '' };
+      updatePanel({
+        world, player: 0, mobile, selKey: 'obelisque', writtenSel: 'obelisque',
+        input: { selected: new Set([o.id]) }, details,
+        portrait: { canvas: { hidden: false }, show() {}, render() {} },
+      } as unknown as Hud);
+      return details.innerHTML;
+    };
+    o.spellCd = {};
+    expect(sheet()).not.toMatch(/Matérialisation|class="prod/);
+    o.spellCd.materialisation2 = world.tick + 200;
+    expect(sheet().match(/Matérialisation[^<]*/g)).toEqual([expect.stringMatching(/^Matérialisation 2 · recharge \d+ s$/)]);
+  }
+});
