@@ -8459,8 +8459,8 @@ function reaperCrystal(pivot: Object3D): Object3D | undefined {
   // The user 21/12: « plus irrégulier et ressembler à une roche », as wide as the gap between the arms; held, so it
   // does not turn; « sinon un effet de translucidité, au moins de la brillance »: a see-through glossy shell (clearcoat,
   // no transmission pass) over a smaller glowing heart of the same stone.
-  const shell = new MeshPhysicalMaterial({ color: 0xffc62a, emissive: 0xc07000, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1, transparent: true, opacity: 0.6, depthWrite: false, flatShading: true });
-  const heart = new MeshStandardMaterial({ color: 0xffd040, emissive: 0xffa000, emissiveIntensity: 1.4, roughness: 0.4, flatShading: true });
+  const shell = owned(new MeshPhysicalMaterial({ color: 0xffc62a, emissive: 0xc07000, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1, transparent: true, opacity: 0.6, depthWrite: false, flatShading: true })); // freed with its view, as its heart
+  const heart = owned(new MeshStandardMaterial({ color: 0xffd040, emissive: 0xffa000, emissiveIntensity: 1.4, roughness: 0.4, flatShading: true }));
   const g = new Mesh(lump(0.17, 1, 0.26, 1), shell);
   g.add(new Mesh(lump(0.11, 0, 0.3, 4), heart));
   g.renderOrder = 1;
