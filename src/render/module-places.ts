@@ -5,7 +5,7 @@
  * in with it, models.ts moduleSeat), the future extension's sign on it in cyan. Drawing only.
  */
 import { BoxGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, SRGBColorSpace } from 'three';
-import { type BuildingDef, DEFS, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { ticks } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -183,7 +183,7 @@ export class ModulePlaces {
         live.add(key);
         if (this.marks.has(key)) continue;
         const size = (DEFS[type] as BuildingDef).size;
-        const [x, z] = [b.tx + dx + size / 2, b.ty + dy + size / 2];
+        const [x, z] = [b.tx + dx + size / 2, b.ty + dy + depthOf(DEFS[type] as BuildingDef) / 2];
         const g = new Group();
         g.position.set(x, heightAt(this.map, x, z), z);
         const seat = new Group();

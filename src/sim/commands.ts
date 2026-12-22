@@ -1,6 +1,6 @@
 /** Players' commands into orders: what World.step applies first each tick. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, FACTIONS, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, depthOf, type Faction, FACTIONS, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { onMap, recharge } from './abilities';
 import { healable, hits } from './combat';
 import { commandOk } from './validate';
@@ -558,7 +558,7 @@ export function apply(this: World, c: Command): void {
       if (b && c.name === 'bouclierplasma') {
         // Équilibreur 24/11: on the building clicked (the Obélisque itself if none), Isdaris, finished, in the zone.
         const ab = ABILITIES.bouclierplasma;
-        const at = c.x === undefined || c.y === undefined ? b : [...this.entities.values()].find((t) => t.owner === b.owner && t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - c.x!) <= ((t.def as BuildingDef).size * FP) / 2 && Math.abs(t.y - c.y!) <= ((t.def as BuildingDef).size * FP) / 2);
+        const at = c.x === undefined || c.y === undefined ? b : [...this.entities.values()].find((t) => t.owner === b.owner && t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - c.x!) <= ((t.def as BuildingDef).size * FP) / 2 && Math.abs(t.y - c.y!) <= (depthOf(t.def as BuildingDef) * FP) / 2);
         if (!at || at.buildLeft > 0 || (at.def as BuildingDef).faction !== 'isdaris') return void this.say(c.player, 'Visez un bâtiment isdaris achevé.');
         if (!this.powered(c.player, at.x, at.y)) return void this.say(c.player, 'Hors de la zone de construction.');
         // On an Orbe or a Trône, or one of their modules: the whole group (point 321).

@@ -28,7 +28,7 @@ import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
 import { setSmallTexture } from './render/gltf';
-import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
+import { type BuildingDef, DEFS, depthOf, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
@@ -394,7 +394,7 @@ const MINIMAP_PX: Record<string, number> = { z: 254, humains: 256, isdaris: 256,
 const minimap = new Minimap(map, rig, TOUCH ? (factions[PLAYER] === 'z' ? 210 : 164) : (MINIMAP_PX[factions[PLAYER]] ?? 164));
 
 const units = new EntityRenderer(scene, map);
-units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as { size: number }).size);
+units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as BuildingDef).size, depthOf(e.def as BuildingDef));
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
 const issue = (c: Command) => {
   if (!SPECTATE) pending.push(c);

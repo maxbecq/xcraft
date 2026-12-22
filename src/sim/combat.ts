@@ -1,6 +1,6 @@
 /** Combat: weapons and their upgrades, target search, attacks, damage, regeneration. */
 import BALANCE from '../balance.json';
-import { arms, KIT, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
+import { arms, KIT, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, depthOf, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { startSite } from './setup';
 import { type Order, flies, soars, type Entity, type Shot, type World } from './world';
@@ -1153,7 +1153,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
 export function chase(this: World, e: Entity, t: Entity): void {
   if (t.def.kind === 'building') {
     const fresh = !e.goal;
-    this.goNear(e, t.tx, t.ty, (t.def as BuildingDef).size);
+    this.goNear(e, t.tx, t.ty, (t.def as BuildingDef).size, depthOf(t.def as BuildingDef));
     // Its way planned now leads to the building.
     if (fresh && e.goal) e.chases = true;
     return;
@@ -1212,7 +1212,7 @@ export function gap(this: World, e: Entity, t: Entity): number {
   if (t.def.kind === 'unit') return dist(e.x, e.y, t.x, t.y) - e.radius - t.radius;
   const size = (t.def as BuildingDef).size;
   const nx = Math.max(t.tx * FP, Math.min(e.x, (t.tx + size) * FP));
-  const ny = Math.max(t.ty * FP, Math.min(e.y, (t.ty + size) * FP));
+  const ny = Math.max(t.ty * FP, Math.min(e.y, (t.ty + depthOf(t.def as BuildingDef)) * FP));
   return dist(e.x, e.y, nx, ny) - e.radius;
 }
 

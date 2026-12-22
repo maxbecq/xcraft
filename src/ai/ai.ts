@@ -1,4 +1,4 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, MODULES, arms, isMelee, RAPPEL, raises, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, depthOf, FACTIONS, halfOf, MODULES, arms, isMelee, RAPPEL, raises, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, idiv, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
@@ -3683,7 +3683,7 @@ export class AI {
         } else if (name === 'gel') {
           // Accumulateur: the enemy building in reach that shoots, or else that trains.
           const pick = [...w.entities.values()]
-            .filter((b) => b.def.kind === 'building' && b.hp > 0 && !b.frozen && w.hostile(b.owner, this.player) && w.sees(this.player, b) && ((b.def as BuildingDef).attack || b.queue.length) && dist(b.x, b.y, u.x, u.y) <= reach + ((b.def as BuildingDef).size * FP) / 2)
+            .filter((b) => b.def.kind === 'building' && b.hp > 0 && !b.frozen && w.hostile(b.owner, this.player) && w.sees(this.player, b) && ((b.def as BuildingDef).attack || b.queue.length) && dist(b.x, b.y, u.x, u.y) <= reach + halfOf(b.def as BuildingDef) * FP)
             .sort((a, b) => Number(!!(b.def as BuildingDef).attack) - Number(!!(a.def as BuildingDef).attack) || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
         } else if (name === 'cone') {
@@ -3695,7 +3695,7 @@ export class AI {
         } else if (name === 'acidedissolvant') {
           // The enemy building in reach with the most hit points left.
           const pick = [...w.entities.values()]
-            .filter((b) => b.def.kind === 'building' && b.hp > 0 && w.hostile(b.owner, this.player) && w.sees(this.player, b) && dist(b.x, b.y, u.x, u.y) <= reach + ((b.def as BuildingDef).size * FP) / 2)
+            .filter((b) => b.def.kind === 'building' && b.hp > 0 && w.hostile(b.owner, this.player) && w.sees(this.player, b) && dist(b.x, b.y, u.x, u.y) <= reach + halfOf(b.def as BuildingDef) * FP)
             .sort((a, b) => b.hp - a.hp || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
         } else if (name === 'explosioncuve') {
@@ -4510,7 +4510,7 @@ export class AI {
       .sort((a, c) => dist(a.x, a.y, ramp.x, ramp.y) - dist(c.x, c.y, ramp.x, ramp.y) || a.id - c.id)[0];
     if (!b) return undefined;
     const d = Math.max(dist(b.x, b.y, ramp.x, ramp.y), 1);
-    const k = (((b.def as BuildingDef).size / 2 + 2) * FP) / d;
+    const k = ((halfOf(b.def as BuildingDef) + 2) * FP) / d;
     return { x: b.x + Math.trunc((b.x - ramp.x) * k), y: b.y + Math.trunc((b.y - ramp.y) * k) };
   }
 
@@ -4592,12 +4592,12 @@ export class AI {
         let best: Entity | undefined;
         let far = Infinity;
         for (const b of ctx.buildings) {
-          const size = (b.def as BuildingDef).size;
+          const [size, depth] = [(b.def as BuildingDef).size, depthOf(b.def as BuildingDef)];
           if (this.isBase(b)) continue;
           // Round its footprint: ground of the base's region on one side, open ground out of it on the other, at the
           // same level or by a ramp (not the low ground below a cliff's edge).
           const ring: [number, number][] = [];
-          for (let y = b.ty - 1; y <= b.ty + size; y++) for (let x = b.tx - 1; x <= b.tx + size; x++) if ((x < b.tx || y < b.ty || x >= b.tx + size || y >= b.ty + size) && g.inside(x, y)) ring.push([x, y]);
+          for (let y = b.ty - 1; y <= b.ty + depth; y++) for (let x = b.tx - 1; x <= b.tx + size; x++) if ((x < b.tx || y < b.ty || x >= b.tx + size || y >= b.ty + depth) && g.inside(x, y)) ring.push([x, y]);
           const inner = ring.filter(([x, y]) => region[tile(x, y)]);
           const outer = ring.filter(([x, y]) => !region[tile(x, y)] && g.open(x, y));
           if (!inner.length || !outer.some(([x, y]) => inner.some(([ix, iy]) => g.level(ix, iy) === g.level(x, y) || ramp(x, y) || ramp(ix, iy)))) continue;
@@ -4607,7 +4607,7 @@ export class AI {
         if (best) {
           const size = (best.def as BuildingDef).size;
           const exits: [number, number][] = [];
-          for (let y = best.ty - 1; y <= best.ty + size; y++) for (let x = best.tx - 1; x <= best.tx + size; x++) if (g.inside(x, y) && !region[tile(x, y)] && g.open(x, y)) exits.push([x, y]);
+          for (let y = best.ty - 1; y <= best.ty + depthOf(best.def as BuildingDef); y++) for (let x = best.tx - 1; x <= best.tx + size; x++) if (g.inside(x, y) && !region[tile(x, y)] && g.open(x, y)) exits.push([x, y]);
           this.wall = { id: best.id, key: spotKey(best.tx, best.ty, size), region, exits };
         }
       }
@@ -4785,8 +4785,8 @@ export class AI {
     const [w, g] = [this.world, this.world.grid];
     const [level, kept] = [g.flatLevel(tx, ty), w.reservedTiles()];
     const fits = (m: string, dx: number, dy: number) => {
-      const size = (DEFS[m] as BuildingDef).size;
-      for (let y = ty + dy; y < ty + dy + size; y++) {
+      const { size } = DEFS[m] as BuildingDef;
+      for (let y = ty + dy; y < ty + dy + depthOf(DEFS[m] as BuildingDef); y++) {
         for (let x = tx + dx; x < tx + dx + size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== level || kept.has(y * g.width + x)) return false;
       }
       return true;
@@ -4808,14 +4808,15 @@ export class AI {
   private pockets(type: string, tx: number, ty: number, kept: Set<number>): boolean {
     const g = this.world.grid;
     const W = g.width;
-    const parts: [number, number, number][] = [[tx, ty, (DEFS[type] as BuildingDef).size], ...(MODULES[type] ?? []).map(([, m, [dx, dy]]) => [tx + dx, ty + dy, (DEFS[m] as BuildingDef).size] as [number, number, number])];
-    const inside = (x: number, y: number) => parts.some(([px, py, ps]) => x >= px && y >= py && x < px + ps && y < py + ps);
+    const part = (t: string, x: number, y: number): [number, number, number, number] => [x, y, (DEFS[t] as BuildingDef).size, depthOf(DEFS[t] as BuildingDef)];
+    const parts = [part(type, tx, ty), ...(MODULES[type] ?? []).map(([, m, [dx, dy]]) => part(m, tx + dx, ty + dy))];
+    const inside = (x: number, y: number) => parts.some(([px, py, ps, pd]) => x >= px && y >= py && x < px + ps && y < py + pd);
     const free = (x: number, y: number) => g.inside(x, y) && g.open(x, y) && !kept.has(y * W + x) && !inside(x, y);
     // Enough ground reached from a tile beside it: no pocket there.
     const ENOUGH = 150;
     const big = new Set<number>();
-    for (const [px, py, ps] of parts) {
-      for (let y = py - 1; y <= py + ps; y++) {
+    for (const [px, py, ps, pd] of parts) {
+      for (let y = py - 1; y <= py + pd; y++) {
         for (let x = px - 1; x <= px + ps; x++) {
           if (!free(x, y) || big.has(y * W + x)) continue;
           const seen = new Set<number>([y * W + x]);
@@ -4972,8 +4973,8 @@ export class AI {
 
   /** From a point to a building's footprint (its nearest edge or corner), as the simulation measures a shot. */
   private toEdge(e: { x: number; y: number }, b: Entity): number {
-    const half = (((b.def as BuildingDef).size ?? 0) * FP) / 2;
-    const [dx, dy] = [Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half)];
+    const def = b.def as BuildingDef;
+    const [dx, dy] = [Math.max(0, Math.abs(e.x - b.x) - (def.size * FP) / 2), Math.max(0, Math.abs(e.y - b.y) - (depthOf(def) * FP) / 2)];
     return Math.sqrt(dx * dx + dy * dy);
   }
 
@@ -5092,7 +5093,7 @@ export class AI {
       // Unless one of our flyers is there for it to shoot.
       if (flies(e) && !(w.fightsWith(e) && reaches(w.fightsWith(e)!, false)) && !(w.fightsWith(e) && ours.some((u) => dist(u.x, u.y, e.x, e.y) <= (w.fightsWith(e)!.range + ((u.def as UnitDef).radius ?? 0) + ((e.def as UnitDef).radius ?? 0) + 0.125) * FP))) continue;
       const reach = Math.max(DEFEND_RADIUS / 2, (arms((e.def as UnitDef).attack) ? (e.def as UnitDef).attack!.range : 0) * FP + 3 * FP);
-      if (!buildings.some((b) => dist(e.x, e.y, b.x, b.y) < reach + (((b.def as BuildingDef).size ?? 0) * FP) / 2)) continue;
+      if (!buildings.some((b) => dist(e.x, e.y, b.x, b.y) < reach + halfOf(b.def as BuildingDef) * FP)) continue;
       // Nor a raider on foot that cannot walk to us (across a cliff from a Pod, it kept a full wave home for good).
       // Unless its weapon reaches one of them from there (a Phalangiste firing across the cliff).
       // Its research's range too (Trébuchet intégré against buildings), as the simulation counts it.

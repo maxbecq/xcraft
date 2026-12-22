@@ -694,13 +694,13 @@ export class Decor {
   }
 
   /** Hides scenery under a new building's footprint. */
-  hideUnder(tx: number, ty: number, size: number): void {
+  hideUnder(tx: number, ty: number, size: number, depth = size): void {
     const zero = new Matrix4().makeScale(0, 0, 0);
     const counters = new Map<string, number>();
     for (const p of this.placed) {
       const i = counters.get(p.type) ?? 0;
       counters.set(p.type, i + 1);
-      if (p.tx < tx - 1 || p.ty < ty - 1 || p.tx > tx + size || p.ty > ty + size) continue;
+      if (p.tx < tx - 1 || p.ty < ty - 1 || p.tx > tx + size || p.ty > ty + depth) continue;
       const ims = this.meshes.get(p.type) ?? [];
       const set = this.sorted.find((s) => s.ims === ims);
       if (!set) continue;

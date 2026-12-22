@@ -1,6 +1,6 @@
 /** Buildings: placement, power network, production, research, morphs, bunkers and carriers. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, GRID_HOSTS, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
@@ -62,8 +62,8 @@ export function reservedTiles(this: World): Set<number> {
   const tiles = new Set<number>();
   for (const e of this.entities.values()) {
     for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
-      const size = (DEFS[type] as BuildingDef).size;
-      for (let y = e.ty + dy; y < e.ty + dy + size; y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) if (this.grid.inside(x, y)) tiles.add(y * this.grid.width + x);
+      const def = DEFS[type] as BuildingDef;
+      for (let y = e.ty + dy; y < e.ty + dy + depthOf(def); y++) for (let x = e.tx + dx; x < e.tx + dx + def.size; x++) if (this.grid.inside(x, y)) tiles.add(y * this.grid.width + x);
     }
   }
   KEPT.set(this, { at: this.grid.changes, tiles });
@@ -77,8 +77,8 @@ export function sharesModulePlace(this: World, type: string, tx: number, ty: num
   if (!mods) return false;
   const kept = this.reservedTiles();
   for (const [, m, [dx, dy]] of mods) {
-    const size = (DEFS[m] as BuildingDef).size;
-    for (let y = ty + dy; y < ty + dy + size; y++) for (let x = tx + dx; x < tx + dx + size; x++) if (this.grid.inside(x, y) && kept.has(y * this.grid.width + x) && !free?.(x, y, true)) return true;
+    const def = DEFS[m] as BuildingDef;
+    for (let y = ty + dy; y < ty + dy + depthOf(def); y++) for (let x = tx + dx; x < tx + dx + def.size; x++) if (this.grid.inside(x, y) && kept.has(y * this.grid.width + x) && !free?.(x, y, true)) return true;
   }
   return false;
 }
@@ -102,9 +102,9 @@ export function moduleRoomAt(this: World, tx: number, ty: number, ext: string, f
   const m = (DEFS[ext] as UpgradeDef).module;
   if (!m) return true;
   const at = m.at!; // set for every module once DEFS is built (data.ts, MODULES)
-  const [g, size] = [this.grid, (DEFS[m.type] as BuildingDef).size];
+  const [g, def] = [this.grid, DEFS[m.type] as BuildingDef];
   const level = g.flatLevel(tx, ty);
-  for (let y = ty + at[1]; y < ty + at[1] + size; y++) for (let x = tx + at[0]; x < tx + at[0] + size; x++) if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y))) || g.flatLevel(x, y) !== level) return false;
+  for (let y = ty + at[1]; y < ty + at[1] + depthOf(def); y++) for (let x = tx + at[0]; x < tx + at[0] + def.size; x++) if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y))) || g.flatLevel(x, y) !== level) return false;
   return true;
 }
 
@@ -749,7 +749,7 @@ export function rallyOn(this: World, u: Entity, b: Entity): void {
 
 /** A walk to the edge of a building or field, a tile out, on the side facing `from`. */
 export function beside(this: World, t: Entity, from: Entity): { kind: 'move'; x: number; y: number; arrive: number } {
-  const half = t.def.kind === 'unit' ? t.radius : idiv(((t.def as BuildingDef).size ?? 1) * FP, 2);
+  const half = t.def.kind === 'unit' ? t.radius : halfOf(t.def as BuildingDef) * FP;
   const dx = from.x - t.x;
   const dy = from.y - t.y;
   const len = dist(from.x, from.y, t.x, t.y) || 1;
@@ -809,13 +809,13 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
  * off, mirror-game.test, 20/12).
  */
 export function besideTile(this: World, b: Entity, toward: { x: number; y: number }, level = -1): [number, number] {
-  const size = (b.def as BuildingDef).size;
+  const [size, depth] = [(b.def as BuildingDef).size, depthOf(b.def as BuildingDef)];
   const [lx, ly] = [toward.x - b.x, toward.y - b.y];
-  let best = this.grid.nearestOpen(b.tx + size, b.ty + size, this.grid.level(b.tx, b.ty)); // walled in: closest open tile
+  let best = this.grid.nearestOpen(b.tx + size, b.ty + depth, this.grid.level(b.tx, b.ty)); // walled in: closest open tile
   let bestD = Infinity;
   let bestSide = Infinity;
   let bestAlong = -Infinity;
-  for (let y = b.ty - 1; y <= b.ty + size; y++) {
+  for (let y = b.ty - 1; y <= b.ty + depth; y++) {
     for (let x = b.tx - 1; x <= b.tx + size; x++) {
       if (!this.grid.open(x, y) || (level >= 0 && this.grid.level(x, y) !== level)) continue;
       const [cx, cy] = [x * FP + FP / 2, y * FP + FP / 2];

@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, type DataTexture, Group, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
-import type { BuildingDef } from '../data';
+import { type BuildingDef, halfOf } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -229,7 +229,7 @@ export class Paving {
  */
 export function pave(map: GameMap, own: Entity[], share: Map<number, number>): { p: Float32Array; uv: Float32Array; cov: Float32Array; index: number[] } {
   const pos = (e: Entity) => [e.x / FP, e.y / FP] as const;
-  const reach = (e: Entity) => ((e.def as BuildingDef).size / 2 + PLAZA) * (share.get(e.id) ?? 1);
+  const reach = (e: Entity) => (halfOf(e.def as BuildingDef) + PLAZA) * (share.get(e.id) ?? 1);
   // Streets: each building to the nearest one already linked, starting from the town hall.
   const hall = own.find((e) => (e.def as BuildingDef).dropoff) ?? own[0];
   const linked = [hall, ...own.filter((e) => e !== hall)];

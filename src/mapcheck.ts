@@ -1,5 +1,5 @@
 import { RAMP_LENGTH, STEP, type Street } from './map';
-import { DEFS, FACTIONS, type Faction } from './data';
+import { DEFS, depthOf, FACTIONS, type Faction } from './data';
 import type { BaseSpot, MapFile, PlacedUnit, SeatRules, Shape } from './maps';
 import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 
@@ -239,7 +239,7 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
   only(v, ['type', 'owner', 'at'], what);
   const d = typeof v.type === 'string' && Object.hasOwn(DEFS, v.type) ? DEFS[v.type] : undefined;
   if (!d || (d.kind !== 'unit' && d.kind !== 'building')) return refuse(`${what} : unité ou bâtiment inconnu.`);
-  return { type: v.type as string, owner: int(v.owner, -1, MAX_SEATS - 1, `${what}, owner`), at: tile(v.at, size, `${what}, at`, d.kind === 'building' ? d.size : 1) };
+  return { type: v.type as string, owner: int(v.owner, -1, MAX_SEATS - 1, `${what}, owner`), at: tile(v.at, size, `${what}, at`, d.kind === 'building' ? Math.max(d.size, depthOf(d)) : 1) };
 }
 
 /**

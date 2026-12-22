@@ -1,4 +1,4 @@
-import { DEFS, FACTIONS, START } from '../data';
+import { DEFS, depthOf, FACTIONS, START } from '../data';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import { World } from '../sim/world';
@@ -16,7 +16,7 @@ export function previewWorld(f: MapFile2, map: GameMap): { world: World; skipped
     const def = DEFS[type];
     if (!def || def.kind === 'upgrade') return skipped.push(type);
     const size = def.kind === 'unit' ? 0 : def.size;
-    if (tx + size > map.width || ty + size > map.height) return skipped.push(type);
+    if (tx + size > map.width || ty + (size && depthOf(def as { size: number })) > map.height) return skipped.push(type);
     try {
       if (size) world.spawn(type, owner, tx * FP, ty * FP);
       else world.spawn(type, owner, tx * FP + FP / 2, ty * FP + FP / 2);

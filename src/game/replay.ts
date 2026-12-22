@@ -188,7 +188,9 @@ export function parseReplay(text: string): Replay | string {
 // 49: Le Grand Sanctuaire (point 433): its round arch two tiles further on its top ground, which flyers go round there
 //     now, and the corner of its four high plateaus under the portico's pier raised to them (no longer walked).
 //     Les Ponts: its chasm and bridges drawn as polygons, its minerals moved.
-export const REPLAY_RULES = 49;
+// 50: the Portail's modules on tiles of their own (backlog 459): the Laboratoire 1 tile to the north, the Miniportail and
+//     the Cuve génétique 1 by 2 at the south of its east and west sides, no longer 2 by 2 at 3, 4 and 6.
+export const REPLAY_RULES = 50;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

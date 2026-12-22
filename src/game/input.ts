@@ -2,7 +2,7 @@ import { Box3, Raycaster, Vector2, Vector3, type Bone, type Camera, type Mesh, t
 import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
-import { type BuildingDef, type UnitDef } from '../data';
+import { type BuildingDef, depthOf, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
@@ -607,7 +607,7 @@ export class Input {
       if (e.owner !== this.player || e.def.kind !== 'building') continue;
       const size = (e.def as BuildingDef).size;
       const m = TAP_BUILDING_MARGIN;
-      if (ground.x >= e.tx - m && ground.x <= e.tx + size + m && ground.z >= e.ty - m && ground.z <= e.ty + size + m) return e;
+      if (ground.x >= e.tx - m && ground.x <= e.tx + size + m && ground.z >= e.ty - m && ground.z <= e.ty + depthOf(e.def as BuildingDef) + m) return e;
     }
     return undefined;
   }

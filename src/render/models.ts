@@ -13,7 +13,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, GRID_HOSTS, isGod, LOOK_SCALE, LOOKS, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, isGod, LOOK_SCALE, LOOKS, MODULES } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -3604,7 +3604,7 @@ function gridSeat(g: Group, type: string): void {
   if (!host || !at) return;
   const [hs, ms] = [(DEFS[host] as BuildingDef).size, (DEFS[type] as BuildingDef).size];
   // The building's middle seen from the module's, in tiles (x, then y as the world's z).
-  const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + ms / 2)];
+  const [hx, hz] = [hs / 2 - (at[0] + ms / 2), hs / 2 - (at[1] + depthOf(DEFS[type] as BuildingDef) / 2)];
   // The Psycho-assembleur's modules, drawn as they are, linked to it in marble too (the user 15/12: « Oui »).
   if (!GRID_HOSTS.includes(host)) {
     g.add(gridLink(ms, hx, hz, 1, 0.145));

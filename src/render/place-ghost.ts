@@ -6,7 +6,7 @@
  * solid gold ring (PlaceGrid.zone). One ghost, rebuilt only when the type changes; nothing here touches the simulation.
  */
 import { AdditiveBlending, BackSide, Color, type Group, type Material, Mesh, NormalBlending, RingGeometry, type Scene, ShaderMaterial, type SkinnedMesh } from 'three';
-import { type BuildingDef, DEFS, LOOK_SCALE, LOOKS, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, LOOK_SCALE, LOOKS, MODULES } from '../data';
 import { free, haloShape, hasModel, model, SHARED, teamMaterials } from './models';
 
 const OK = new Color(0x55ff66);
@@ -191,7 +191,7 @@ export class PlaceGhost {
       const k = g.scale.x;
       const mg = model(m, teamMaterials[0]);
       mg.scale.multiplyScalar((LOOK_SCALE[m] ?? 1) / k);
-      mg.position.set((dx + ms / 2 - hs / 2) / k, 0, (dy + ms / 2 - hs / 2) / k);
+      mg.position.set((dx + ms / 2 - hs / 2) / k, 0, (dy + depthOf(DEFS[m] as BuildingDef) / 2 - hs / 2) / k);
       g.add(mg);
       this.mods.set(m, { g: mg, shut: false });
     }

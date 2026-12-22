@@ -1,6 +1,6 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, halfOf, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
@@ -324,7 +324,7 @@ export function zeusStrike(this: World, z: World['zeus'][number]): void {
   for (const t of [...this.entities.values()]) {
     if (t.def.kind === 'resource' || t.hp <= 0 || t.inside) continue;
     const building = t.def.kind === 'building';
-    if (dist(t.x, t.y, z.x, z.y) > z.r + (building ? ((t.def as BuildingDef).size * FP) / 2 : 0)) continue;
+    if (dist(t.x, t.y, z.x, z.y) > z.r + (building ? halfOf(t.def as BuildingDef) * FP : 0)) continue;
     this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * (building ? z.building : z.damage), 100)), z.owner, true);
     this.shots.push({ x1: z.x, y1: z.y - 8 * FP, x2: t.x, y2: t.y, kind: 'ranged' });
   }
@@ -381,7 +381,7 @@ function teleportPlan(this: World, e: Entity, name: 'teleportgaia' | 'teleportgr
   if (!b) return;
   const solo = name === 'teleportgaia';
   const group = solo ? [e] : [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.stranded.has(t.id) && dist(t.x, t.y, e.x, e.y) <= toFp(ab.radius!)).slice(0, ab.max);
-  const half = ((b.def as BuildingDef).size * FP) / 2;
+  const half = halfOf(b.def as BuildingDef) * FP;
   const [mx, my] = [this.map.width * FP / 2, this.map.height * FP / 2];
   const side = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
   // Gaïa lands on the side toward the map's middle, including on tile edges.
@@ -423,7 +423,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   }
   if (name === 'gel') {
     // The enemy building nearest the point: no attack, no production, unhurt for a while.
-    const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + (t.def as BuildingDef).size / 2)).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
+    const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + halfOf(t.def as BuildingDef))).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
     if (!b || targetHushed(b)) return false;
     b.frozen = ticks(ab.duration);
   } else if (name === 'vacarme') {
@@ -692,7 +692,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     }
   } else if (name === 'acidedissolvant') {
     // A torrent of acid on the enemy building nearest the point.
-    const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + (t.def as BuildingDef).size / 2)).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
+    const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + halfOf(t.def as BuildingDef))).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
     if (!b || targetHushed(b)) return false;
     this.hurt(b, ab.damage!, e.owner);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
@@ -784,7 +784,7 @@ export function poisonClouds(this: World): void {
     for (const t of [...this.entities.values()]) {
       if (t.hp <= 0 || t.inside || t.def.kind === 'resource') continue;
       // A unit by its centre, as the spell always reached (Codex, 2026-11-26), a building by its footprint.
-      if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + ((t.def as BuildingDef).size * FP) / 2) {
+      if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + halfOf(t.def as BuildingDef) * FP) {
         if (!this.zoneFree(t)) continue;
         this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100), r.owner);
       }
@@ -1249,7 +1249,7 @@ export function abilitiesFor(this: World, e: Entity): string[] {
 export function linkPortal(this: World, b: Entity, x: number, y: number): void {
   const ab = ABILITIES.lierportail;
   if (b.type !== 'portail' || b.portalLink || b.buildLeft > 0) return;
-  const half = (t: Entity) => ((t.def as BuildingDef).size * FP) / 2;
+  const half = (t: Entity) => halfOf(t.def as BuildingDef) * FP;
   const t = [...this.entities.values()].find((t) => t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - x) <= half(t) && Math.abs(t.y - y) <= half(t));
   if (!t || t === b || t.type !== 'portail' || t.owner !== b.owner || t.buildLeft > 0) return void this.say(b.owner, 'Visez un autre de vos Portails.');
   if (t.portalLink === b.id) return void this.say(b.owner, 'Ces deux portails sont déjà liés.');

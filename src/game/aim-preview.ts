@@ -4,7 +4,7 @@
  * notice says « alliés compris »: Pluie de feu, Tempête de Zeus…) and some of ours or our allies' stand in it.
  */
 import { CircleGeometry, Mesh, MeshBasicMaterial, RingGeometry, type Scene } from 'three';
-import { ABILITIES, type BuildingDef, spell } from '../data';
+import { ABILITIES, type BuildingDef, halfOf, spell } from '../data';
 import { heightAt, type GameMap } from '../map';
 import { dist, FP, toFp } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -41,7 +41,7 @@ export function aimInfo(w: World, player: number, ids: Iterable<number>, name: s
     for (const t of w.entities.values()) {
       if (t.hp <= 0 || t.inside || t.owner < 0 || w.hostile(t.owner, player)) continue;
       // A spell that burns buildings too (Pluie de feu: `building`, its share) counts ours by their footprint, as World.rains (Codex 29/11).
-      if (t.def.kind === 'unit' ? dist(t.x, t.y, x, y) <= toFp(radius) : t.def.kind === 'building' && ab.building !== undefined && dist(t.x, t.y, x, y) <= toFp(radius) + ((t.def as BuildingDef).size * FP) / 2) allies++;
+      if (t.def.kind === 'unit' ? dist(t.x, t.y, x, y) <= toFp(radius) : t.def.kind === 'building' && ab.building !== undefined && dist(t.x, t.y, x, y) <= toFp(radius) + halfOf(t.def as BuildingDef) * FP) allies++;
     }
   return { caster, range, radius, allies };
 }

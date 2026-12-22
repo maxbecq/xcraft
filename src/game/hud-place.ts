@@ -1,6 +1,6 @@
 /** Building placement: the ghost and the grid under the cursor, and on a touch screen the pinned footprint with ✓ and ✕. */
 import { Vector3 } from 'three';
-import { ABILITIES, type BuildingDef, DEFS, MODULES, OBSERVATION, raises, spell, type UnitDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, depthOf, MODULES, OBSERVATION, raises, spell, type UnitDef } from '../data';
 import { heightAt } from '../map';
 import { addonSlots, type FreeTiles } from '../sim/buildings';
 import { FP, TICK_RATE } from '../sim/fixed';
@@ -198,7 +198,7 @@ function knownGround(h: Hud): { hidden: Set<number>; kept: Set<number> } {
     // Seen once, or not blocking its tiles (in the air, phased): nothing to hide.
     if (m.seen.has(e.id) || e.airborne || e.phased > 0) continue;
     const size = (e.def as BuildingDef).size;
-    for (let y = e.ty; y < e.ty + size; y++) for (let x = e.tx; x < e.tx + size; x++) m.hidden.add(y * w.map.width + x);
+    for (let y = e.ty; y < e.ty + depthOf(e.def as BuildingDef); y++) for (let x = e.tx; x < e.tx + size; x++) m.hidden.add(y * w.map.width + x);
   }
   // The module places (reservedTiles) of the hosts never seen, but those another host keeps too.
   const shown = new Set<number>();
@@ -206,7 +206,7 @@ function knownGround(h: Hud): { hidden: Set<number>; kept: Set<number> } {
     const into = e.owner !== h.player && !m.seen.has(e.id) ? m.kept : shown;
     for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
       const size = (DEFS[type] as BuildingDef).size;
-      for (let y = e.ty + dy; y < e.ty + dy + size; y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) into.add(y * w.map.width + x);
+      for (let y = e.ty + dy; y < e.ty + dy + depthOf(DEFS[type] as BuildingDef); y++) for (let x = e.tx + dx; x < e.tx + dx + size; x++) into.add(y * w.map.width + x);
     }
   }
   for (const i of shown) m.kept.delete(i);

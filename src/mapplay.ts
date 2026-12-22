@@ -1,4 +1,4 @@
-import { type BuildingDef, type Faction, FACTIONS } from './data';
+import { type BuildingDef, depthOf, type Faction, FACTIONS } from './data';
 import type { GameMap } from './map';
 import { buildMap, type MapFile, seatAt, turnsOf } from './maps';
 import { FP } from './sim/fixed';
@@ -101,6 +101,7 @@ function check(def: MapFile, players: number, w: World): string | null {
   // Buildings and resources first, then the units against them.
   for (const e of [...w.entities.values()].sort((a, b) => Number(a.def.kind === 'unit') - Number(b.def.kind === 'unit'))) {
     const size = e.def.kind === 'resource' ? (e.type === 'puits' ? 3 : 1) : e.def.kind === 'building' ? (e.def as BuildingDef).size : 1;
+    const depth = e.def.kind === 'building' ? depthOf(e.def as BuildingDef) : size;
     const what = e.type === 'puits' ? 'le puits' : e.type === 'minerai' ? 'le minerai' : hqs.includes(e) ? 'le QG' : e.def.name;
     // Units may stand together (they step apart), not on a building or a resource, nor over a chasm.
     if (e.def.kind === 'unit') {
@@ -108,7 +109,7 @@ function check(def: MapFile, players: number, w: World): string | null {
       if (!(e.def as { flying?: boolean }).flying && (w.map.chasm?.[uy * W + ux] || taken.has(uy * W + ux))) return `${what} en (${ux}, ${uy}) est mal placé (gouffre, bâtiment ou ressource).`;
       continue;
     }
-    for (let y = e.ty; y < e.ty + size; y++) {
+    for (let y = e.ty; y < e.ty + depth; y++) {
       for (let x = e.tx; x < e.tx + size; x++) {
         if (w.map.chasm?.[y * W + x]) return `${what} en (${e.tx}, ${e.ty}) est au-dessus d'un gouffre.`;
         const other = taken.get(y * W + x);

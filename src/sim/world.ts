@@ -1,6 +1,6 @@
 import BALANCE from '../balance.json';
 import { type Block, airBlocks, airExit } from './airway';
-import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, REHOOK_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
+import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, depthOf, type Faction, FACTIONS, halfOf, REHOOK_HOSTS, MODULES, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine, withKit } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
@@ -561,10 +561,10 @@ export class World {
   spawn(type: string, owner: number, x: number, y: number): Entity {
     const def = DEFS[type];
     if (def.kind === 'upgrade') throw new Error(`not an entity: ${type}`);
-    const size = def.kind === 'unit' ? 0 : def.size;
+    const [size, depth] = def.kind === 'unit' ? [0, 0] : [def.size, depthOf(def)];
     const e: Entity = {
       id: this.nextId++, owner, type, def, x, y, px: x, py: y,
-      radius: def.kind === 'unit' ? toFp(def.radius) : (size * FP) / 2,
+      radius: def.kind === 'unit' ? toFp(def.radius) : halfOf(def) * FP,
       speed: def.kind === 'unit' ? speedPerTick(def.speed) : 0, vel: 0, movedTick: -1, next: [],
       hp: 'hp' in def ? def.hp : 0, maxHp: 'hp' in def ? def.hp : 0,
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, detourAt: 0, squeeze: 0, round: 0, barredUntil: 0, inside: 0, ignore: 0, ignoreUntil: 0, behind: 0, behindUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
@@ -577,7 +577,7 @@ export class World {
       e.tx = tileOf(x);
       e.ty = tileOf(y);
       e.x = e.px = e.tx * FP + (size * FP) / 2;
-      e.y = e.py = e.ty * FP + (size * FP) / 2;
+      e.y = e.py = e.ty * FP + (depth * FP) / 2;
       this.block(e, 1);
     }
     this.entities.set(e.id, e);
@@ -659,8 +659,8 @@ export class World {
   }
 
   block(e: Entity, delta: number): void {
-    const size = (e.def as BuildingDef).size;
-    for (let y = e.ty; y < e.ty + size; y++) for (let x = e.tx; x < e.tx + size; x++) this.grid.blocked[y * this.grid.width + x] += delta;
+    const [size, depth] = [(e.def as BuildingDef).size, depthOf(e.def as BuildingDef)];
+    for (let y = e.ty; y < e.ty + depth; y++) for (let x = e.tx; x < e.tx + size; x++) this.grid.blocked[y * this.grid.width + x] += delta;
     this.grid.changes++;
   }
 
@@ -919,8 +919,8 @@ export class World {
       const seen = v.visible(tx, ty) || (e.x % FP === 0 && (v.visible(tx - 1, ty) || (e.y % FP === 0 && v.visible(tx - 1, ty - 1)))) || (e.y % FP === 0 && v.visible(tx, ty - 1));
       return seen && (!this.hidden(e) || this.detected[player].has(e.id));
     }
-    const size = (e.def as BuildingDef).size ?? 1;
-    for (let y = e.ty; y < e.ty + size; y++) for (let x = e.tx; x < e.tx + size; x++) if (this.vision[player].visible(x, y)) return true;
+    const [size, depth] = [(e.def as BuildingDef).size, depthOf(e.def as BuildingDef)];
+    for (let y = e.ty; y < e.ty + depth; y++) for (let x = e.tx; x < e.tx + size; x++) if (this.vision[player].visible(x, y)) return true;
     return false;
   }
 
@@ -1398,7 +1398,7 @@ export class World {
         }
         const [x, y] = ally ? [ally.x, ally.y] : [o.x, o.y];
         // Aimed at a building: its edge is near enough (a big one's middle may be out of reach).
-        const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - y) * 2 <= (b.def as BuildingDef).size * FP);
+        const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - y) * 2 <= depthOf(b.def as BuildingDef) * FP);
         // Téléportation rapide: +2 to the jump's reach (Adrien 20/12).
         const bonus = o.ability === 'teleport' && this.level(e.owner, 'teleportrapide') ? BALANCE.rules.upgrades.teleportrapideRange : 0;
         // The Rayon de mort as far as Hadès's attack (Adrien 21/12, Q58): edge to edge with the enemy it strikes first,
@@ -1433,7 +1433,7 @@ export class World {
         if (b.def.kind === 'unit') {
           // A carrier (Scarabée, Bourdon): walk up to it, wherever it goes.
           if (this.gap(e, b) > FP / 2) return this.chase(e, b);
-        } else if (!this.reachRect(e, b.tx, b.ty, (b.def as BuildingDef).size)) return void this.goNear(e, b.tx, b.ty, (b.def as BuildingDef).size);
+        } else if (!this.reachRect(e, b.tx, b.ty, (b.def as BuildingDef).size, depthOf(b.def as BuildingDef))) return void this.goNear(e, b.tx, b.ty, (b.def as BuildingDef).size, depthOf(b.def as BuildingDef));
         if (this.load(b, e) > room) {
           this.say(e.owner, `${b.def.name} : plein.`);
           return this.setOrder(e, null);
@@ -1500,9 +1500,9 @@ export class World {
       case 'repair': {
         const b = this.entities.get(o.target);
         if (!b || b.owner !== e.owner || b.hp <= 0 || b.hp >= b.maxHp || e.stuck > 5) return this.setOrder(e, null);
-        const size = b.def.kind === 'building' ? (b.def as BuildingDef).size : 0;
-        if (size ? !this.reachRect(e, b.tx, b.ty, size) : dist(e.x, e.y, b.x, b.y) > e.radius + b.radius + FP) {
-          if (size) this.goNear(e, b.tx, b.ty, size);
+        const [size, depth] = b.def.kind === 'building' ? [(b.def as BuildingDef).size, depthOf(b.def as BuildingDef)] : [0, 0];
+        if (size ? !this.reachRect(e, b.tx, b.ty, size, depth) : dist(e.x, e.y, b.x, b.y) > e.radius + b.radius + FP) {
+          if (size) this.goNear(e, b.tx, b.ty, size, depth);
           else this.goTo(e, b.x, b.y);
           return;
         }
@@ -1523,13 +1523,13 @@ export class World {
       case 'construct': {
         const b = this.entities.get(o.target);
         if (!b || b.buildLeft === 0 || e.stuck > 5) return this.setOrder(e, null);
-        if (!this.reachRect(e, b.tx, b.ty, (b.def as BuildingDef).size)) {
-          this.goNear(e, b.tx, b.ty, (b.def as BuildingDef).size);
+        if (!this.reachRect(e, b.tx, b.ty, (b.def as BuildingDef).size, depthOf(b.def as BuildingDef))) {
+          this.goNear(e, b.tx, b.ty, (b.def as BuildingDef).size, depthOf(b.def as BuildingDef));
           return;
         }
         // Fiche 2010 (Serf): each worker on site cuts the time left by 10 %, so n of them build (10/9)^(n-1) times as
         // fast. The one with the lowest id works for the whole crew, once a tick.
-        const crew = [...this.entities.values()].filter((w) => w.order?.kind === 'construct' && w.order.target === b.id && this.reachRect(w, b.tx, b.ty, (b.def as BuildingDef).size));
+        const crew = [...this.entities.values()].filter((w) => w.order?.kind === 'construct' && w.order.target === b.id && this.reachRect(w, b.tx, b.ty, (b.def as BuildingDef).size, depthOf(b.def as BuildingDef)));
         if (crew.some((w) => w.id < e.id)) return;
         let n = Math.min(crew.length, 10);
         // Équilibreur 05/12, Humains: each Serf helping the builder costs 1 mineral a second; those not paid for only watch.

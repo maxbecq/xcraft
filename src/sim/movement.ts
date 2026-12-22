@@ -14,22 +14,25 @@ const ROUND_BY = 6;
 export const climbs = (e: Entity): boolean => !!(e.support & KIT.patte);
 
 /** Distance from a unit's edge to a tile rectangle is within reach, and (on the ground) not across a cliff. */
-export function reachRect(this: World, e: Entity, tx: number, ty: number, size: number): boolean {
+export function reachRect(this: World, e: Entity, tx: number, ty: number, size: number, depth = size): boolean {
   const nx = Math.max(tx * FP, Math.min(e.x, (tx + size) * FP));
-  const ny = Math.max(ty * FP, Math.min(e.y, (ty + size) * FP));
+  const ny = Math.max(ty * FP, Math.min(e.y, (ty + depth) * FP));
   if (dist(e.x, e.y, nx, ny) > e.radius + REACH) return false;
-  return soars(e) || this.grid.canStep(tileOf(e.x), tileOf(e.y), ...rectTile(tx, ty, size, e.x, e.y), true);
+  return soars(e) || this.grid.canStep(tileOf(e.x), tileOf(e.y), ...rectTile(tx, ty, size, depth, e.x, e.y), true);
 }
 
+/** A tile rectangle's key in World.shut. */
+const rectKey = (w: number, tx: number, ty: number, size: number, depth: number): number => ((ty * w + tx) * 8 + size) * 8 + depth;
+
 /** The rectangle's tile nearest to a point. */
-function rectTile(tx: number, ty: number, size: number, x: number, y: number): [number, number] {
-  return [Math.max(tx, Math.min(tileOf(x), tx + size - 1)), Math.max(ty, Math.min(tileOf(y), ty + size - 1))];
+function rectTile(tx: number, ty: number, size: number, depth: number, x: number, y: number): [number, number] {
+  return [Math.max(tx, Math.min(tileOf(x), tx + size - 1)), Math.max(ty, Math.min(tileOf(y), ty + depth - 1))];
 }
 
 /** Walks to the point of a tile rectangle closest to the unit (callers stop once in reach). */
-export function goNear(this: World, e: Entity, tx: number, ty: number, size: number): void {
+export function goNear(this: World, e: Entity, tx: number, ty: number, size: number, depth = size): void {
   const nx = Math.max(tx * FP, Math.min(e.x, (tx + size) * FP));
-  const ny = Math.max(ty * FP, Math.min(e.y, (ty + size) * FP));
+  const ny = Math.max(ty * FP, Math.min(e.y, (ty + depth) * FP));
   // Plan to the tile just outside the edge: a point on the left or top edge belongs to the tile inside the
   // rectangle (tiles are floor(x)), on the right or bottom edge to the one outside; aiming inside from one side
   // only made units coming from the west or north take another path than those from the east or south.
@@ -41,17 +44,17 @@ export function goNear(this: World, e: Entity, tx: number, ty: number, size: num
   // review 01/12, point 1). Kept waiting, it has no way of its own yet and stands where it is.
   const planNear = () => {
     const out = (v: number, lo: number, hi: number) => (v === lo ? v - 1 : v === hi ? v + 1 : v);
-    const [ox, oy] = [out(nx, tx * FP, (tx + size) * FP), out(ny, ty * FP, (ty + size) * FP)];
+    const [ox, oy] = [out(nx, tx * FP, (tx + size) * FP), out(ny, ty * FP, (ty + depth) * FP)];
     // ...and only if that tile is at the rectangle's level: below a cliff, the rectangle is reached from the top.
     // A region found shut off from it this tick skips the path that would flood it again (see doorstep).
-    const closed = this.shutAt === this.tick ? this.shut.get((ty * this.grid.width + tx) * 8 + size) : undefined;
+    const closed = this.shutAt === this.tick ? this.shut.get(rectKey(this.grid.width, tx, ty, size, depth)) : undefined;
     // From every tile the body touches, as doorstep adds them.
     const shut = !!closed && startTiles(this.grid, e).every((t) => closed.has(t));
     // Held so far, held for doorstep's plan too: planned's own plan set the count back (Fable review).
     const blocked = e.blockedTicks;
-    if (!(!shut && this.grid.open(tileOf(ox), tileOf(oy)) && this.grid.canStep(tileOf(ox), tileOf(oy), ...rectTile(tx, ty, size, ox, oy), true) && this.planned(e, ox, oy))) {
+    if (!(!shut && this.grid.open(tileOf(ox), tileOf(oy)) && this.grid.canStep(tileOf(ox), tileOf(oy), ...rectTile(tx, ty, size, depth, ox, oy), true) && this.planned(e, ox, oy))) {
       e.blockedTicks = blocked;
-      this.doorstep(e, tx, ty, size, nx, ny);
+      this.doorstep(e, tx, ty, size, depth, nx, ny);
     }
   };
   if (!e.goal && !this.planIn(e, planNear)) return;
@@ -86,19 +89,19 @@ export function planned(this: World, e: Entity, x: number, y: number): boolean {
  * for the tick (World.shut): every unit of that region sent there this tick is spared it. With no door reached, no
  * path: the unit steps straight at the rectangle until held, and goNear counts it stuck.
  */
-export function doorstep(this: World, e: Entity, tx: number, ty: number, size: number, nx: number, ny: number): void {
+export function doorstep(this: World, e: Entity, tx: number, ty: number, size: number, depth: number, nx: number, ny: number): void {
   const g = this.grid;
   const w = g.width;
   // From every tile it touches, as pathFor (Codex 122a review 3: from floor's, a worker went round a Forge either way).
   const starts = startTiles(g, e);
   if (this.shutAt !== this.tick) [this.shut, this.shutAt] = [new Map(), this.tick];
-  const key = (ty * w + tx) * 8 + size;
+  const key = rectKey(w, tx, ty, size, depth);
   let doors: number[] = [];
-  const opens = (x: number, y: number) => g.open(x, y) && g.canStep(x, y, ...rectTile(tx, ty, size, x * FP + FP / 2, y * FP + FP / 2), true);
-  const ring = (x: number, y: number) => x >= tx - 1 && x <= tx + size && y >= ty - 1 && y <= ty + size && !(x >= tx && x < tx + size && y >= ty && y < ty + size);
+  const opens = (x: number, y: number) => g.open(x, y) && g.canStep(x, y, ...rectTile(tx, ty, size, depth, x * FP + FP / 2, y * FP + FP / 2), true);
+  const ring = (x: number, y: number) => x >= tx - 1 && x <= tx + size && y >= ty - 1 && y <= ty + depth && !(x >= tx && x < tx + size && y >= ty && y < ty + depth);
   // No door at all (every tile round it blocked, or across a cliff): nothing to search for, the region left unflooded.
   let any = false;
-  for (let y = ty - 1; y <= ty + size && !any; y++) for (let x = tx - 1; x <= tx + size && !any; x++) any = ring(x, y) && opens(x, y);
+  for (let y = ty - 1; y <= ty + depth && !any; y++) for (let x = tx - 1; x <= tx + size && !any; x++) any = ring(x, y) && opens(x, y);
   if (any && !starts.every((t) => this.shut.get(key)?.has(t))) {
     let flood: number[] = [];
     // A region kept (by pathFor, its way to the door just fell short, or here), with no door in it: shut, not flooded
@@ -110,7 +113,7 @@ export function doorstep(this: World, e: Entity, tx: number, ty: number, size: n
     const any0 = regionOf(this, starts);
     const kept = this.regions.find((r) => r.failed.includes(rect) && starts.every((t) => r.tiles.has(t))) ?? any0;
     let inside = !kept;
-    if (kept && !kept.failed.includes(rect)) for (let y = ty - 1; y <= ty + size && !inside; y++) for (let x = tx - 1; x <= tx + size && !inside; x++) inside = g.inside(x, y) && ring(x, y) && (kept.tiles.has(y * w + x) || g.pinched(y * w + x)) && opens(x, y);
+    if (kept && !kept.failed.includes(rect)) for (let y = ty - 1; y <= ty + depth && !inside; y++) for (let x = tx - 1; x <= tx + size && !inside; x++) inside = g.inside(x, y) && ring(x, y) && (kept.tiles.has(y * w + x) || g.pinched(y * w + x)) && opens(x, y);
     if (inside) {
       doors = g.nearestDoors(starts, (i) => ring(i % w, Math.floor(i / w)) && opens(i % w, Math.floor(i / w)), flood);
       // Kept past the tick too (Codex review 1: 200 units let in over three ticks flooded it three times, and again

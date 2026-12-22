@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, GRID_MODULE_SIZE, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, GRID_MODULE_SIZE, MODULES } from '../data';
 import { FP } from './fixed';
 import { createMatch } from './setup';
 import type { Entity, World } from './world';
@@ -15,7 +15,8 @@ const setup = (type = 'orbecommandement') => {
   const fits = (tx: number, ty: number) =>
     w.canPlace(type, tx, ty) &&
     MODULES[type].every(([, m, [dx, dy]]) => {
-      for (let y = ty + dy; y < ty + dy + S; y++) for (let x = tx + dx; x < tx + dx + S; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== g.flatLevel(tx, ty) || !(DEFS[m] as BuildingDef).moduleOf) return false;
+      const def = DEFS[m] as BuildingDef;
+      for (let y = ty + dy; y < ty + dy + depthOf(def); y++) for (let x = tx + dx; x < tx + dx + def.size; x++) if (!g.open(x, y) || g.flatLevel(x, y) !== g.flatLevel(tx, ty) || !def.moduleOf) return false;
       return true;
     });
   let at: [number, number] | undefined;
@@ -43,10 +44,10 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     ['trone', 'concentrateur', 'modconcentrateur', 4, -S, 700],
     ['trone', 'porte', 'modporte', -S, 4, 700],
     ['trone', 'relais', 'modrelais', 4, 4, 700],
-    // The Portail's (the user 15/12, off the mail's 7 and 9): Miniportail at 4, Cuve génétique at 6, Laboratoire at 3.
-    ['portail', 'miniportail', 'modminiportail', -S, 0, 800],
-    ['portail', 'cuvegenetique', 'modcuvegenetique', 3, 1, 600],
-    ['portail', 'laboratoire', 'modlaboratoire', 3, -S, 800],
+    // The Portail's, on its hexagonal platforms (backlog 459, the user 22/12).
+    ['portail', 'miniportail', 'modminiportail', 3, 1, 800],
+    ['portail', 'cuvegenetique', 'modcuvegenetique', -1, 1, 600],
+    ['portail', 'laboratoire', 'modlaboratoire', 1, -1, 800],
   ] as const)('%s: %s at its place, with the mail hit points and shield, nothing added to the building', (host, ext, type, dx, dy, hp) => {
     const { w, b } = setup(host);
     const [bhp, bshield] = [b.maxHp, b.maxShield];
@@ -231,5 +232,58 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     const [porte, relais] = [mod(w, 'modporte')!, mod(w, 'modrelais')!];
     expect(relais.buildLeft).toBeGreaterThan(0);
     expect(w.moduleGroup(porte).map((e) => e.id).sort()).toEqual([b.id, porte.id].sort());
+  });
+
+  it('the Portail and its three modules: 14 tiles, no more shut to walkers (backlog 459)', () => {
+    const { w, b } = setup('portail');
+    const before = w.grid.blocked.slice();
+    for (const ext of ['miniportail', 'cuvegenetique', 'laboratoire']) raise(w, b, ext);
+    const shut: string[] = [];
+    for (let y = b.ty - 3; y < b.ty + 6; y++) for (let x = b.tx - 3; x < b.tx + 6; x++) if (w.grid.blocked[y * w.grid.width + x] > before[y * w.grid.width + x]) shut.push(`${x - b.tx},${y - b.ty}`);
+    expect(shut.sort()).toEqual(['-1,1', '-1,2', '1,-1', '3,1', '3,2'].sort());
+    expect(shut.length + (b.def as BuildingDef).size ** 2).toBe(14);
+    // The tiles kept for them, the same.
+    expect(w.reservedTiles().size).toBe(5);
+    // Its units come out on open ground beside it, whichever side they are called to, and walk off.
+    for (const [dx, dy] of [[-9, 1], [9, 1], [1, -9], [1, 9]]) {
+      b.rally = { x: b.x + dx * FP, y: b.y + dy * FP };
+      const u = w.spawnBeside('phalangiste', b);
+      const [x, y] = [Math.floor(u.x / FP), Math.floor(u.y / FP)];
+      expect(w.grid.open(x, y)).toBe(true);
+      expect(Math.max(Math.abs(x - b.tx - 1), Math.abs(y - b.ty - 1))).toBe(2);
+    }
+  });
+
+  it('a module 1 tile by 2: walked round, reached and struck by its own footprint (backlog 459)', () => {
+    const { w, b } = setup('portail');
+    raise(w, b, 'miniportail');
+    const m = mod(w, 'modminiportail')!;
+    expect([m.x - m.tx * FP, m.y - m.ty * FP, m.radius]).toEqual([FP / 2, FP, 0.75 * FP]);
+    // Edge to edge: from the east and from the south, half a tile off either side.
+    const u = w.spawn('legionnaire', 1, m.x + FP + FP / 2, m.y);
+    expect(w.gap(u, m)).toBe(FP - u.radius);
+    [u.x, u.y] = [m.x, m.y + 2 * FP];
+    expect(w.gap(u, m)).toBe(FP - u.radius);
+    // Sent at it from afar, it comes up to it and strikes.
+    [u.x, u.y] = [m.x + 5 * FP, m.y + FP / 2];
+    [u.px, u.py] = [u.x, u.y];
+    const life = () => m.hp + m.shield;
+    const full = life();
+    w.step([{ player: 1, kind: 'attack', ids: [u.id], x: m.x, y: m.y, target: m.id }]);
+    step(w, 300);
+    expect(life()).toBeLessThan(full);
+    expect(w.grid.open(Math.floor(u.x / FP), Math.floor(u.y / FP))).toBe(true);
+  });
+
+  it('the Portail rebuilt in its place takes back its modules of 1 tile and 1 by 2 (backlog 459)', () => {
+    const { w, b } = setup('portail');
+    for (const ext of ['miniportail', 'cuvegenetique', 'laboratoire']) raise(w, b, ext);
+    const [tx, ty] = [b.tx, b.ty];
+    b.hp = 0;
+    step(w, 2);
+    expect(w.canPlace('portail', tx, ty, 0)).toBe(true);
+    const again = w.site('portail', 0, tx, ty);
+    (w as unknown as { hurry(e: Entity): void }).hurry(again);
+    expect([...again.exts].sort()).toEqual(['cuvegenetique', 'laboratoire', 'miniportail']);
   });
 });

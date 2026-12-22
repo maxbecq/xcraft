@@ -200,8 +200,9 @@ export interface BuildingDef {
   requires?: Record<string, number>;
   hp: number;
   armor: number;
-  /** Footprint, in tiles (square). */
+  /** Footprint, in tiles: square, or `size` along x by `depth` along y (the Portail's modules, backlog 459). */
   size: number;
+  depth?: number;
   sight: number;
   /** Supply provided (positive) or used (negative). */
   supply: number;
@@ -634,14 +635,19 @@ export const STIM_HP = BALANCE.rules.stimulantHp;
 // Équilibreur 23/11: no Tour alchimistique for level 3 either.
 const UPGRADE_REQUIRES: (Record<string, number> | undefined)[] = [undefined, undefined, undefined];
 
+/** A footprint's tiles along y (its `size` those along x). */
+export const depthOf = (d: { size: number; depth?: number }): number => d.depth ?? d.size;
+/** Half a footprint, in tiles, where a circle stands for it (a blast's reach, a building's radius): the mean of its two sides. */
+export const halfOf = (d: { size: number; depth?: number }): number => (d.size + depthOf(d)) / 4;
+
 /** What each thing is; its numbers come from balance.json (merged into DEFS below). */
 /**
  * Point 321 (équilibreur 12/12, « modif générales v3 »): an Orbe de commandement or a Trône stands at 5 of a tic-tac-toe
  * grid, its extensions' modules always at 3, 7 or 9. Provisional (the user has not settled them, 14/12): modules 2 by 2
  * tiles, 1-2-3 to the north (smaller y), 7-8-9 to the south, each module at its corner touching the building's. Change
- * them here. The Portail's Miniportail at 4 and Cuve génétique at 6 (the user 15/12: the Cuves' « arc-boutant » on the 6,
- * « une grande plateforme commune 3 et 6 », « le mini portail serait plus logique en 4 »), its Laboratoire at 3; a
- * departure from the mail's 7 and 9. The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
+ * them here. The Portail's sit on tiles of their own instead, on its hexagonal platforms (backlog 459, the user 22/12):
+ * its Laboratoire on 1 tile to the north, its Miniportail on 1 by 2 at the south of its east side, its Cuve génétique the
+ * same to the west: 14 tiles in all; a departure from the mail's 3, 7 and 9. The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
  * emplacements 2, 6 et 8 »; a departure from the mail, as the Psycho-assembleur's); on a side longer than the module,
  * the half tile left over goes round the building the same way (north eastward, east southward, south westward, west northward).
  */
@@ -662,8 +668,8 @@ function gridAt(place: 2 | 3 | 4 | 6 | 7 | 8 | 9, hostSize: number): [number, nu
   return [place === 7 ? -GRID_MODULE_SIZE : hostSize, place === 3 ? -GRID_MODULE_SIZE : hostSize];
 }
 /** A grid module (point 321): a building of its own at its place beside its host, raised by its extension. */
-function gridModule(name: string, ext: string): object {
-  return { kind: 'building', name, size: GRID_MODULE_SIZE, warp: true, morphOnly: true, moduleOf: ext, faction: 'isdaris', hotkey: '' };
+function gridModule(name: string, ext: string, size = GRID_MODULE_SIZE, depth?: number): object {
+  return { kind: 'building', name, size, ...(depth && { depth }), warp: true, morphOnly: true, moduleOf: ext, faction: 'isdaris', hotkey: '' };
 }
 
 const BASE: Record<string, object> = {
@@ -825,9 +831,9 @@ const BASE: Record<string, object> = {
   modporte: gridModule('Porte de déphasage', 'porte'),
   modrelais: gridModule('Relais de canon orbital', 'relais'),
   // The Portail's (point 321): the Laboratoire is where the Portail's research is done now (« c'est en son sein »).
-  modminiportail: gridModule('Miniportail', 'miniportail'),
-  modcuvegenetique: gridModule('Cuve génétique', 'cuvegenetique'),
-  modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire'), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
+  modminiportail: gridModule('Miniportail', 'miniportail', 1, 2),
+  modcuvegenetique: gridModule('Cuve génétique', 'cuvegenetique', 1, 2),
+  modlaboratoire: { ...gridModule('Laboratoire', 'laboratoire', 1), researches: ['portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites', 'chocmental', 'boostgenetique'] },
   // Mod: « Nano-assembleur » (needs a gateway), here making the Chasseur Discobole (its red upgrade in the mod).
   nanoassembleur: {
     kind: 'building', name: 'Psycho-assembleur', size: 3, requires: { portail: 1 }, trains: ['transporteur', 'discobole', 'baliste', 'espion', 'chimere', 'dragon', 'voyageur', 'behemoth'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'N',
@@ -870,9 +876,9 @@ const BASE: Record<string, object> = {
   // Mod: « Chimère » (green Nano-assembleur), a flying hunter: ion blaster, 21 a second, air and ground.
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
   // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
-  miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', place: 4 }),
-  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', place: 6 }),
-  laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail', { type: 'modlaboratoire', place: 3 }),
+  miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail', { type: 'modminiportail', at: [3, 1] }),
+  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail', { type: 'modcuvegenetique', at: [-1, 1] }),
+  laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail', { type: 'modlaboratoire', at: [1, -1] }),
   ...upgrades('portailatk', 'Attaque portail', 'K', { laboratoire: 1 }, 'isdaris'),
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),
