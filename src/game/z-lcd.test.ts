@@ -13,10 +13,10 @@ describe('« Interface Z : écran LCD »', () => {
     expect(zLcdChange({ dataset: { k: 'isdretro' } } as unknown as HTMLInputElement)).toBe(false);
   });
 
-  it('changes nothing while off nor on the touch interface: every rule hangs on :root.zlcd body.z.z:not(.mobile…)', () => {
+  it('changes nothing while off nor on the touch interface nor the experimental gameplay: every rule hangs on :root.zlcd body.z.z:not(.mobile, .alt)', () => {
     const css = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
     const selectors = [...css.matchAll(/([^{};]+)\{/g)].flatMap((m) => m[1].split(/,(?![^(]*\))/).map((s) => s.trim())).filter((s) => s && !s.startsWith('@'));
     expect(selectors.length).toBeGreaterThan(20);
-    for (const s of selectors) expect(s, s).toMatch(/^:root\.zlcd body\.z\.z:not\(\.mobile/);
+    for (const s of selectors) expect(s, s).toMatch(/^:root\.zlcd body\.z\.z:not\(\.mobile, \.alt\)/);
   });
 });
