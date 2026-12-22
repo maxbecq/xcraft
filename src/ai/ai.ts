@@ -1536,7 +1536,9 @@ export class AI {
       // Footprints compared by their middles (the same both ways round, whatever their sizes).
       const near = (c: { tx: number; ty: number; type: string }) => {
         const s2 = (DEFS[c.type] as BuildingDef).size;
-        return Math.abs(2 * c.tx + s2 - 2 * spot[0] - def.size) < s2 + def.size + 6 && Math.abs(2 * c.ty + s2 - 2 * spot[1] - def.size) < s2 + def.size + 6;
+        // Two buildings with modules: room for both their places, and the corridor between them.
+        const gap = s2 + def.size + (MODULES[type] && MODULES[c.type] ? 10 : 6);
+        return Math.abs(2 * c.tx + s2 - 2 * spot[0] - def.size) < gap && Math.abs(2 * c.ty + s2 - 2 * spot[1] - def.size) < gap;
       };
       if (taken || ctx.out.some((c) => c.kind === 'build' && near(c))) continue;
       // An Isdaris robot pays a third more than the building (fiche 2010).
@@ -4423,8 +4425,9 @@ export class AI {
     const [ox, oy] = [2 * (near ?? home).x - w.map.width * FP, 2 * (near ?? home).y - w.map.height * FP];
     const sx = ox === 0 ? (oy < 0 ? -1 : 1) : ox < 0 ? 1 : -1;
     const sy = oy === 0 ? (ox < 0 ? 1 : -1) : oy < 0 ? 1 : -1;
-    let first: [number, number] | undefined; // fallback when no spread-out spot is left
-    let partial: [number, number, number] | undefined; // a building with modules: the spot with the most places open
+    let first: [number, number, number] | undefined; // fallback when no spread-out spot is left
+    let partial: [number, number, number] | undefined; // fallback when a module place is shut or touched: the best score
+    const mods = MODULES[type]?.length ?? 0;
     // The places kept for modules (reservedTiles): a corridor through one closes once its module rises.
     const kept = w.reservedTiles();
     for (let r = near ? 1 : 4; r < 14; r++) {
@@ -4442,7 +4445,11 @@ export class AI {
           // A building with modules: their places too, or its extensions never rise (moduleRoom). None with every place
           // open (a full base): the spot with the most, even none, the rest of its checks passed (`partial`): the
           // building itself still counts (a tech, its abilities).
-          const room = MODULES[type] ? this.moduleSpots(type, tx, ty) : 0;
+          // The one-tile corridor holds round the module places too, its own and those kept: the models reach past their
+          // tiles, and a Laboratoire's slab ran under the Obélisque beside it (backlog 456). Failing that, a place
+          // touched rather than a place shut.
+          const room = mods ? this.moduleSpots(type, tx, ty) : 0;
+          const score = 8 * room + this.moduleGaps(type, tx, ty, kept) + (this.touches(kept, tx, ty, def.size) ? 0 : 1);
           // Round the base, only on its own plateau: once it was full, a spot on the low ground outside passed.
           if ((!near || plateau) && !this.onPlateau(home, tx, ty, def.size)) continue;
           if (this.closeToResources(tx, ty, def.size) || this.closeToRamp(tx, ty, def.size)) continue;
@@ -4450,22 +4457,21 @@ export class AI {
           // The road is measured to the footprint's middle tile, taken toward the same corner (the same in the mirror).
           const mid = (t: number, s: number) => t + (s > 0 ? Math.floor(def.size / 2) : Math.ceil(def.size / 2) - 1);
           const [ax, ay] = [mid(tx, sx), mid(ty, sy)];
-          if (def.power && !def.morphOnly && first === undefined && room === (MODULES[type]?.length ?? 0) && this.walkable(home, ax, ay) && !(type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP }))) first = [tx, ty];
+          if (def.power && !def.morphOnly && (first === undefined || score > first[2]) && room === mods && this.walkable(home, ax, ay) && !(type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP }))) first = [tx, ty, score];
           if (def.power && this.crowdsField(tx + def.size / 2, ty + def.size / 2, def.power)) continue;
-          if (!this.walkable(home, ax, ay)) continue;
+          if (!this.walkable(home, ax, ay) || (partial && score <= partial[2])) continue;
           // Nor where it closes a pocket of ground, the module places kept counted as built.
           if (this.pockets(type, tx, ty, kept)) continue;
           // A headquarters raised again away from its sites: not under an enemy's guns (its last drone died on the way).
           if (type === this.faction.hq && !this.safeSite(type, { x: (tx + def.size / 2) * FP, y: (ty + def.size / 2) * FP })) continue;
-          if (MODULES[type] && room < MODULES[type].length) {
-            if (!partial || room > partial[2]) partial = [tx, ty, room];
-            continue;
-          }
-          return [tx, ty];
+          if (score === 9 * mods + 1) return [tx, ty];
+          partial = [tx, ty, score];
         }
       }
     }
-    return first ?? (partial ? [partial[0], partial[1]] : null);
+    // Every module place open, one of them only touched: before a spot that crowds another field.
+    const left = partial && partial[2] >= 8 * mods ? partial : (first ?? partial);
+    return left ? [left[0], left[1]] : null;
   }
 
   /** Per base, the tiles of its plateau: those at its level that its tile reaches without leaving that level. */
@@ -4792,6 +4798,21 @@ export class AI {
       return true;
     };
     return MODULES[type].filter(([, m, [dx, dy]]) => fits(m, dx, dy)).length;
+  }
+
+  /** How many of those places have a clear corridor round them: no building nor `kept` place against them. */
+  private moduleGaps(type: string, tx: number, ty: number, kept: Set<number>): number {
+    return (MODULES[type] ?? []).filter(([, m, [dx, dy]]) => {
+      const size = (DEFS[m] as BuildingDef).size;
+      return this.clear(tx + dx - 1, ty + dy - 1, size + 2) && !this.touches(kept, tx + dx, ty + dy, size);
+    }).length;
+  }
+
+  /** Is one of these tiles in the footprint or in the one-tile corridor round it? */
+  private touches(tiles: Set<number>, tx: number, ty: number, size: number): boolean {
+    const W = this.world.grid.width;
+    for (let y = ty - 1; y <= ty + size; y++) for (let x = tx - 1; x <= tx + size; x++) if (tiles.has(y * W + x)) return true;
+    return false;
   }
 
   private clear(tx: number, ty: number, size: number): boolean {
