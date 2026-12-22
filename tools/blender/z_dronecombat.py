@@ -56,6 +56,7 @@ if LOW:  # for the game: one skin where the plates stand, the joints left to the
         return o
 
 
+BLUEP = quadri_paints(1 if DIRT is None else DIRT, "drone")[-1]   # the Quadripode's worn blue
 for m in (RUST, DARK, STEELC):
     per_piece(m)
 # v21: the hand-painted tiles of the Octopode and the Mastodonte (user 22/12 on them: « éviter un aspect tacheté, pas
@@ -353,7 +354,7 @@ for sx in (-1, 1):
     # the grey plate and its joint with the rust one: straight segments
     plaque(top(sx, (88, 201), (115, 167), (260, 167), (260, 226), (166, 236), (134, 262), (130, 284), (107, 327), (88, 330)), mat=STEELC, name="flanc_gris")
     plaque(top(sx, (88, 331), (107, 328), (130, 285), (134, 263), (166, 237), (260, 227), (260, 330), (170, 322), (113, 344)), name="flanc")
-    plaque(top(sx, (113, 345), (170, 323), (260, 331), (260, 520), (150, 520), (118, 452)), name="flanc_avant")
+    plaque(top(sx, (113, 345), (170, 323), (260, 331), (260, 520), (150, 520), (118, 452)), mat=BLUEP, name="flanc_avant")   # the player's colour (user 22/12)
     plaque(top(sx, (89, 335), (112, 345), (117, 452), (149, 521), (260, 521), (260, 640), (95, 640), (98, 504), (91, 420)), mat=STEELC, name="flanc_joue")
     # the flank: the long light and the short ones before and after it, between two dark rails; the rail steps up behind
     # round a short light of its own; angular plates below
