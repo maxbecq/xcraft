@@ -86,15 +86,17 @@ const smin = (a: number, b: number, k: number) => {
   return Math.min(a, b) - (h * h * k) / 4;
 };
 const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
+/** Math.hypot of two, without its cost: the field asks it some million times. */
+const len2 = (a: number, b: number) => Math.sqrt(a * a + b * b);
 /** An ellipse's distance, near enough (exact on its axes, good close to it). */
 const ellipse = (x: number, y: number, a: number, b: number) => {
-  const k0 = Math.hypot(x / a, y / b);
-  const k1 = Math.hypot(x / (a * a), y / (b * b));
+  const k0 = len2(x / a, y / b);
+  const k1 = len2(x / (a * a), y / (b * b));
   return k1 > 0 ? (k0 * (k0 - 1)) / k1 : -Math.min(a, b);
 };
 const roundBox = (x: number, y: number, a: number, b: number, r: number) => {
   const [qx, qy] = [Math.abs(x) - a + r, Math.abs(y) - b + r];
-  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+  return Math.min(Math.max(qx, qy), 0) + len2(Math.max(qx, 0), Math.max(qy, 0)) - r;
 };
 
 interface Drawn { pos: number[]; nor: number[]; col: number[]; uv: number[]; fuse: number; hollow: number[] }
@@ -105,7 +107,7 @@ const outline = (x: number, y: number) => {
   for (let i = 0, j = HOLLOW.length - 1; i < HOLLOW.length; j = i++) {
     const [[ax, ay], [bx, by]] = [HOLLOW[j], HOLLOW[i]];
     const k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
-    d = Math.min(d, Math.hypot(x - ax - (bx - ax) * k, y - ay - (by - ay) * k));
+    d = Math.min(d, len2(x - ax - (bx - ax) * k, y - ay - (by - ay) * k));
     if (ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)) inside = !inside;
   }
   return inside ? -d : d;
@@ -386,62 +388,79 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     }));
     // Where a place stands as seen from the bridge's middle: across, up, and towards the view.
     const viewAt = (s0: number, y: number, t: number): [number, number, number] => {
-      const [a, b] = [Math.min(land.length - 1.001, Math.max(0, (s0 + FEET) / LAND)), Math.min(land[0].length - 1.001, Math.max(0, (t + ACROSS) / LAND))];
-      const [i, j] = [Math.floor(a), Math.floor(b)];
-      const [x, near] = [0, 1].map((k) => (seen[i][j][k] * (1 - a + i) + seen[i + 1][j][k] * (a - i)) * (1 - b + j) + (seen[i][j + 1][k] * (1 - a + i) + seen[i + 1][j + 1][k] * (a - i)) * (b - j));
+      const [x, near] = seenAt(s0, t);
       return [x, y * COS - near * SIN, near];
     };
-    const sdf = (s0: number, y: number, t: number, own = half(Math.min(span, Math.max(0, s0))), as: 'hollowed' | 'stood' | 'smooth' = 'hollowed') => {
-      const flare = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
-      const hw = own + flare;
+    function seenAt(s0: number, t: number): [number, number] {
+      const [a, b] = [Math.min(land.length - 1.001, Math.max(0, (s0 + FEET) / LAND)), Math.min(land[0].length - 1.001, Math.max(0, (t + ACROSS) / LAND))];
+      const [i, j] = [Math.floor(a), Math.floor(b)];
+      const [p, q, u, v] = [seen[i][j], seen[i + 1][j], seen[i][j + 1], seen[i + 1][j + 1]];
+      const at = (k: number) => (p[k] * (1 - a + i) + q[k] * (a - i)) * (1 - b + j) + (u[k] * (1 - a + i) + v[k] * (a - i)) * (b - j);
+      return [at(0), at(1)];
+    }
+    type Rock = 'hollowed' | 'stood' | 'smooth';
+    const sdf = (s0: number, y: number, t: number, as: Rock = 'hollowed') => column(s0, t, as)(y);
+    // The field down one place of the frame: all that does not change with the height worked out once.
+    function column(s0: number, t: number, as: Rock = 'hollowed'): (y: number) => number {
+      const own = half(Math.min(span, Math.max(0, s0)));
+      const splay = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0)));
+      const at = Math.abs(t);
+      // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
       const across = (d2: number, w: number, r: number) => {
-        // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
-        const [ax, ay] = [d2 + r, Math.abs(t) - w + r];
-        return Math.min(Math.max(ax, ay), 0) + Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) - r;
+        const [ax, ay] = [d2 + r, at - w + r];
+        return Math.min(Math.max(ax, ay), 0) + len2(Math.max(ax, 0), Math.max(ay, 0)) - r;
       };
-      // The crown: the slab fills from the top down to the window's top, to the top's edges.
-      const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
-      // The ring round the window, closed: the rock under it goes out by the colour, darker down.
-      const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
-      let d = smin(ring, slab, 1.5);
-      for (const [g, hwr] of [[-1, feetHalf[0]], [1, feetHalf[1]]]) {
+      const shoreD = landAt(s0, t) + 0.5 + 4 * ease(tmax - 3, tmax - 0.5, at);
+      const [x, near] = hollowed && as === 'hollowed' ? seenAt(s0, t) : [0, 1];
+      const cut = near < 1 && x > HOLLOW[0][0] && x < HOLLOW[HOLLOW.length - 1][0] ? HOLLOW_DEEP * ease(1, 0, near) : 0;
+      const gully = 2.1 * s0 + 1.7 * Math.sin(0.8 * s0);
+      return (y) => {
+        const flare = splay * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
+        const hw = own + flare;
+        // The crown: the slab fills from the top down to the window's top, to the top's edges.
+        const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
+        // The ring round the window, closed: the rock under it goes out by the colour, darker down.
+        const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
+        let d = smin(ring, slab, 1.5);
         // A foot, each side: short and compact, flaring out from the window's middle down to its bottom, its own bottom round.
-        const a = (s0 - c) * g;
         const outer = Math.min(span / 2 + FEET - 1, c + RING * 0.6 + 0.8 * Math.max(0, wy - y));
-        const foot = smax(Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP), bottom - y, 1.5);
-        d = smin(d, across(foot, hwr * 1.15 + flare, Math.min(hwr, 1.6)), 3.4);
-      }
-      // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
-      d = smax(d, bottom - y, 1.2);
-      d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
-      // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
-      // wider the lower, no edge between.
-      d = smin(d, landAt(s0, t) + 0.5 + 4 * ease(tmax - 3, tmax - 0.5, Math.abs(t)), 0.8 + 4.2 * ease(0.6, 4, -y));
-      if (hollowed && as === 'hollowed') {
-        const [x, up, near] = viewAt(s0, y, t);
-        if (near < 1 && x > HOLLOW[0][0] && x < HOLLOW[HOLLOW.length - 1][0] && up < 0) d += HOLLOW_DEEP * ease(0, 0.4, -outline(x, up)) * ease(1, 0, near);
-      }
-      // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
-      const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
-      const k = strata(y);
-      const tender = 0.5 + 0.5 * Math.sin(Math.floor(k) * 12.9898);
-      // The feet's gullies, running down them.
-      if (flare > 0.05) d += Math.min(1, flare) * 0.25 * Math.max(0, Math.sin(2.1 * s0 + 0.5 * y + 1.7 * Math.sin(0.8 * s0))) ** 2;
-      if (as === 'smooth') return Math.max(d + 0.6 * n, y + WING_TOP);
-      d += n + (0.12 + tender * 0.22) * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
-      return Math.max(d, y + WING_TOP); // never over the bridge's top
-    };
+        for (let g = -1; g < 2; g += 2) {
+          const hwr = feetHalf[g < 0 ? 0 : 1];
+          const a = (s0 - c) * g;
+          const foot = smax(Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP), bottom - y, 1.5);
+          d = smin(d, across(foot, hwr * 1.15 + flare, Math.min(hwr, 1.6)), 3.4);
+        }
+        // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
+        d = smax(d, bottom - y, 1.2);
+        d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
+        // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
+        // wider the lower, no edge between.
+        d = smin(d, shoreD, 0.8 + 4.2 * ease(0.6, 4, -y));
+        const up = y * COS - near * SIN;
+        if (cut && up < 0) d += cut * ease(0, 0.4, -outline(x, up));
+        // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
+        const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
+        // The feet's gullies, running down them.
+        if (flare > 0.05) d += Math.min(1, flare) * 0.25 * Math.max(0, Math.sin(gully + 0.5 * y)) ** 2;
+        if (as === 'smooth') return Math.max(d + 0.6 * n, y + WING_TOP);
+        const k = strata(y);
+        const tender = 0.5 + 0.5 * Math.sin(Math.floor(k) * 12.9898);
+        d += n + (0.12 + tender * 0.22) * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
+        return Math.max(d, y + WING_TOP); // never over the bridge's top
+      };
+    }
     // The grid: the bridge's box, its feet and some, about cellSize a cell along it (finer across: the grid is a cube).
     const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-tmax, tmax] };
     // At most 80 cells a side (fewer in low quality, as its cells are coarser: Codex 22/12, a long bridge got as many).
     const N = Math.min(Math.round((80 * 0.52) / cellSize), Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
     const field = new Float32Array(N * N * N);
     const at = (i: number, r: number[]) => r[0] + ((r[1] - r[0]) * i) / (N - 1);
-    const hws = Array.from({ length: N }, (_, x) => half(Math.min(span, Math.max(0, at(x, box.s)))));
     for (let z = 0; z < N; z++)
-      for (let y = 0; y < N; y++)
-        for (let x = 0; x < N; x++)
-          field[z * N * N + y * N + x] = x < 1 || y < 1 || z < 1 || x > N - 3 || y > N - 3 || z > N - 3 ? -1 : -sdf(at(x, box.s), at(y, box.y), at(z, box.t), hws[x]);
+      for (let x = 0; x < N; x++) {
+        const edge = x < 1 || z < 1 || x > N - 3 || z > N - 3;
+        const down = edge ? null : column(at(x, box.s), at(z, box.t));
+        for (let y = 0; y < N; y++) field[z * N * N + y * N + x] = !down || y < 1 || y > N - 3 ? -1 : -down(at(y, box.y));
+      }
     // Its buffers as large as the surface needs: past them it counts on and leaves the rest unwritten (Codex 22/12: a
     // long narrow bridge, 8 868 points not a number). Tried at the usual size, then again at the size it counted.
     let cap = 120000;
@@ -470,10 +489,10 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const line = hollowed ? Array.from({ length: Math.ceil((span + 2 * FEET) / 0.5) + 1 }, (_, k) => along(k * 0.5 - FEET)) : [];
     function inFrame(x: number, z: number): [number, number] {
       let [best, d] = [0, Infinity];
-      line.forEach(([a, b], k) => {
-        const e = (a - x) ** 2 + (b - z) ** 2;
-        if (e < d) [best, d] = [k, e];
-      });
+      for (let k = 0; k < line.length; k++) {
+        const e = (line[k][0] - x) ** 2 + (line[k][1] - z) ** 2;
+        if (e < d) (best = k), (d = e);
+      }
       const s0 = best * 0.5 - FEET;
       const [tx, tz] = dirAt(s0);
       const [dx, dz] = [x - line[best][0], z - line[best][1]];
@@ -488,7 +507,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const at = (near: number) => {
         const [px, y, pz] = spot(x, up, near);
         const [s0, t] = inFrame(px, pz);
-        return y < 0 && Math.abs(t) < tmax ? sdf(s0, y, t, undefined, as) : 1;
+        return y < 0 && Math.abs(t) < tmax ? sdf(s0, y, t, as) : 1;
       };
       let near = from < 0.75 && at(from) > 0 ? from : 0.75;
       while (near > -14 && at(near) > 0) near -= 0.25;
