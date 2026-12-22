@@ -32,7 +32,7 @@ CY.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (
 OWN_GLOWS = {RED: ((1.0, 0.0, 0.0), 1.0), CY: ((0.0, 0.9, 1.0), 0.9)}
 
 if LOW:
-    lean_shapes({n: 0.008 for n in ("coque", "pod", "bassin", "cuisse", "tibia", "pied")})
+    lean_shapes({"coque": 0.008, "pod": 0.008, "bassin": 0.004, "cuisse": 0.008, "tibia": 0.008, "pied": 0.008})  # the pelvis less: its light stays out
 
 
 def lamp(p, r=0.012):
@@ -195,7 +195,7 @@ for sy in (-1, 1):
     for k in range(4):
         box((0.066, 0.006, 0.006), at(0, sy * 0.1085, 0.292 + k * 0.011), NOIR, 0.001)
     box((0.075, 0.012, 0.02), at(0, sy * 0.1, 0.348), DARK, 0.002)
-    box((0.06, 0.014, 0.012), at(0, sy * 0.101, 0.348), CY, 0.0)
+    box((0.06, 0.012, 0.014), frame((0, sy * 0.101, 0.348), Ys), CY, 0.0)
 for sx in (-1, 1):
     skin(BAS, [(Xp * sx, 0.06), (Yp, -0.062), (-Yp, -0.062)], RUST, name="bassin_plaque")
     for k in range(3):
