@@ -635,8 +635,12 @@ export class AI {
     // Any order closes an Observateur's gate: none to one opening its gate this turn either.
     for (const c of gated) if (c.kind === 'ability') c.ids.forEach((id) => holding.add(id));
     // Last, over any other order of this turn: out of the zones that hurt them (backlog 443).
-    const { out: dodges, kept } = this.dodge(ctx.mine, ctx.home, holding);
-    for (const c of dodges) c.ids.forEach((id) => holding.add(id));
+    const { out: dodges, kept } = this.dodge(ctx.mine, ctx.home, holding, ctx.out);
+    const dodging = new Set(dodges.flatMap((c) => c.ids));
+    // A building its builder leaves to get out: no try of that spot (three, and it was given up).
+    for (const c of ctx.out) if (c.kind === 'build' && c.ids.some((id) => dodging.has(id) || kept.includes(id))) this.untry(c);
+    for (const u of ctx.mine) if (dodging.has(u.id)) for (const o of [u.order, ...u.next]) if (o?.kind === 'build') this.untry(o);
+    for (const id of dodging) holding.add(id);
     for (const id of kept) holding.add(id);
     if (!holding.size) return [...ctx.out, ...gated];
     return [
@@ -659,8 +663,10 @@ export class AI {
    * else sideways. One already walking to a point out of every zone keeps that order, no other this turn (or the
    * mining or the wave sent it back in each think). Not a unit that cannot walk now (held, frozen, rooted, burrowed,
    * in stone, busy, still) nor one inside something. The ids it keeps on their way out, given nothing else.
+   * Nor one whose order takes it out anyway (review 0.9.292: `orders`, this turn's, were lost to the walk out): a god
+   * going home by a spell, a builder on its way to a site clear of every zone.
    */
-  private dodge(mine: Entity[], home: Entity, skip: Set<number>): { out: Command[]; kept: number[] } {
+  private dodge(mine: Entity[], home: Entity, skip: Set<number>, orders: Command[]): { out: Command[]; kept: number[] } {
     const out: Command[] = [];
     const kept: number[] = [];
     if (this.easy) return { out, kept };
@@ -674,11 +680,16 @@ export class AI {
     ];
     const storms = w.storms.filter((z) => w.hostile(z.owner, this.player));
     if (!all.length && !storms.length) return { out, kept };
-    const within = (u: Entity, x: number, y: number) => {
-      const z = all.find((z) => dist(x, y, z.x, z.y) <= z.r + (z.edge ? u.radius : 0));
+    const within = (u: Entity, x: number, y: number, margin = 0) => {
+      const z = all.find((z) => dist(x, y, z.x, z.y) <= z.r + (z.edge ? u.radius : 0) + margin);
       if (z || !storms.length) return z;
       const a = w.weapon(u);
-      return a && !isMelee(a) ? storms.find((z) => dist(x, y, z.x, z.y) <= z.r) : undefined;
+      return a && !isMelee(a) ? storms.find((z) => dist(x, y, z.x, z.y) <= z.r + margin) : undefined;
+    };
+    // A site no zone touches, the ground beside it where its builder stands neither.
+    const clear = (u: Entity, o: { type: string; tx: number; ty: number }) => {
+      const size = (DEFS[o.type] as BuildingDef).size;
+      return !within(u, o.tx * FP + idiv(size * FP, 2), o.ty * FP + idiv(size * FP, 2), idiv(size * 3 * FP, 4) + FP);
     };
     const foes = this.visibleFoes().filter((e) => e.def.kind === 'unit');
     const [mx, my] = [(w.map.width - 0.5) * FP, (w.map.height - 0.5) * FP];
@@ -686,7 +697,8 @@ export class AI {
       if (u.def.kind !== 'unit' || u.hp <= 0 || u.inside || skip.has(u.id)) continue;
       const z = within(u, u.x, u.y);
       if (!z || u.speed <= 0 || u.held > 0 || u.frozen > 0 || u.rooted > 0 || u.burrowed || u.statue > 0 || w.busy(u)) continue;
-      if (u.order?.kind === 'move' && !within(u, u.order.x, u.order.y)) {
+      if (orders.some((c) => (c.kind === 'ability' ? c.name === 'retourasgaard' || c.name === 'voyage' : c.kind === 'build' && !c.queue && clear(u, c)) && 'ids' in c && c.ids.includes(u.id))) continue;
+      if ((u.order?.kind === 'move' && !within(u, u.order.x, u.order.y)) || (u.order?.kind === 'build' && clear(u, u.order))) {
         kept.push(u.id);
         continue;
       }
@@ -4709,6 +4721,13 @@ export class AI {
 
   /** Bases that had a road out to the map's middle once. */
   private readonly roadOut = new Set<number>();
+
+  /** One build order fewer counted on a spot: it was taken back. */
+  private untry(o: { type: string; tx: number; ty: number }): void {
+    const k = spotKey(o.tx, o.ty, (DEFS[o.type] as BuildingDef).size);
+    const n = this.tried.get(k);
+    if (n) this.tried.set(k, n - 1);
+  }
 
   /** Not a spot given up after MAX_TRIES build orders. */
   private fresh(tx: number, ty: number, size: number): boolean {

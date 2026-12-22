@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Faction, FACTIONS } from '../data';
 import type { Dir, GameMap } from '../map';
 import { FP, ticks } from '../sim/fixed';
+import { createMatch } from '../sim/setup';
 import { type Command, type Entity, World } from '../sim/world';
 import { AI } from './ai';
 
@@ -145,5 +146,57 @@ describe('waves falling back', () => {
       expect(inner.wave.size).toBe(12);
       expect(inner.heldOff).toEqual([]);
     }
+  });
+});
+
+describe('the walk out of a zone and the other orders of the turn', () => {
+  it('a dying god under a Pluie de feu still goes home by Retour à Asgaard', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const ai = new AI(w, 0);
+    const [cx, cy] = [(w.map.width / 2) * FP, (w.map.height / 2) * FP];
+    const thor = w.spawn('thor', 0, cx, cy);
+    thor.hp = Math.floor(thor.maxHp / 5);
+    for (let i = 0; i < 8; i++) w.spawn('legionnaire', 1, cx + (3 + (i % 2)) * FP, cy + ((i % 4) - 2) * FP);
+    w.rains.push({ owner: 1, x: cx, y: cy, r: 3 * FP, damage: 1, building: 0, hits: 20, next: w.tick + ticks(1), gap: ticks(1) });
+    let cast = false;
+    for (let t = 0; t < ticks(3) && !cast; t++) {
+      const out = ai.think();
+      cast = out.some((c) => c.kind === 'ability' && c.name === 'retourasgaard' && c.ids.includes(thor.id));
+      w.step(out);
+    }
+    expect(cast).toBe(true);
+  });
+
+  type Inside = { dodge(mine: Entity[], home: Entity, skip: Set<number>, orders: Command[]): { out: Command[]; kept: number[] }; tried: Map<string, number> };
+  function builder() {
+    const w = createMatch(['humains', 'z']);
+    const ai = new AI(w, 0);
+    const mine = [...w.entities.values()].filter((e) => e.owner === 0);
+    const home = mine.find((e) => e.type === 'conseil')!;
+    const serf = mine.find((e) => e.type === 'serf')!;
+    const cloud = (r: number) => w.clouds.push({ owner: 1, x: serf.x - FP, y: serf.y, r: r * FP, damage: 0, hits: 200, next: w.tick + ticks(1) });
+    return { w, ai, mine, home, serf, cloud };
+  }
+
+  it('a builder sent to a site clear of the zone goes there; to one in it, it steps out', () => {
+    const { ai, home, serf, cloud } = builder();
+    cloud(3);
+    const [tx, ty] = [Math.floor(serf.x / FP), Math.floor(serf.y / FP)];
+    const build = (x: number): Command => ({ player: 0, kind: 'build', ids: [serf.id], type: 'grenier', tx: x, ty });
+    const dodge = (o: Command[]) => (ai as unknown as Inside).dodge([serf], home, new Set(), o);
+    expect(dodge([build(tx + 10)])).toEqual({ out: [], kept: [] });
+    expect(dodge([build(tx + 1)]).out.length).toBe(1);
+    // On its way there since an earlier turn: that order kept.
+    serf.order = { kind: 'build', type: 'grenier', tx: tx + 10, ty } as Entity['order'];
+    expect(dodge([])).toEqual({ out: [], kept: [serf.id] });
+  });
+
+  it('a base under a cloud: the sites its builders leave are not given up', () => {
+    const { w, ai, home, cloud } = builder();
+    cloud(1);
+    Object.assign(w.clouds[0], { x: home.x, y: home.y, r: 16 * FP });
+    w.players[0].minerals = 2000;
+    run(w, ai, 30);
+    expect([...(ai as unknown as Inside).tried.values()].filter((n) => n >= 3)).toEqual([]);
   });
 });
