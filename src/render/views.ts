@@ -227,7 +227,10 @@ export function hitTint(m: Material): Material {
   let t = lit.get(m);
   if (!t) {
     const s = m as MeshStandardMaterial;
-    if (s.isMeshStandardMaterial) {
+    // The Porte temporelle's eye (models.ts porte_faille) is drawn from its emissive map: without it its shader does not
+    // compile, and the eye went out for the length of the flash. It keeps its own light.
+    if (s.userData.swirl) t = m;
+    else if (s.isMeshStandardMaterial) {
       const c = s.clone();
       // A clone drops the shader patches (team paint, rims): the flash showed without them, and compiled a program
       // of its own mid-fight. The same patches, so the same program (but for an emissive map taken off).

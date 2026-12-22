@@ -1519,7 +1519,7 @@ function geodeGlow(scene: Object3D, at: (typeof GEODE)[string]): void {
   scene.add(halo);
 }
 
-function fableLights(scene: Object3D): void {
+export function fableLights(scene: Object3D): void {
   const halos = new Map<Material, ShaderMaterial>();
   const basins = new Map<Material, MeshStandardMaterial>();
   const basin = (m: MeshStandardMaterial) => {
