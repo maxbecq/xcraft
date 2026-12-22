@@ -1,6 +1,6 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, halfOf, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, depthOf, halfOf, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
@@ -1249,8 +1249,7 @@ export function abilitiesFor(this: World, e: Entity): string[] {
 export function linkPortal(this: World, b: Entity, x: number, y: number): void {
   const ab = ABILITIES.lierportail;
   if (b.type !== 'portail' || b.portalLink || b.buildLeft > 0) return;
-  const half = (t: Entity) => halfOf(t.def as BuildingDef) * FP;
-  const t = [...this.entities.values()].find((t) => t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - x) <= half(t) && Math.abs(t.y - y) <= half(t));
+  const t = [...this.entities.values()].find((t) => t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - x) * 2 <= (t.def as BuildingDef).size * FP && Math.abs(t.y - y) * 2 <= depthOf(t.def as BuildingDef) * FP);
   if (!t || t === b || t.type !== 'portail' || t.owner !== b.owner || t.buildLeft > 0) return void this.say(b.owner, 'Visez un autre de vos Portails.');
   if (t.portalLink === b.id) return void this.say(b.owner, 'Ces deux portails sont déjà liés.');
   const p = this.players[b.owner];

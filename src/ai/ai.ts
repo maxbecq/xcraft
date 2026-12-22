@@ -4853,21 +4853,21 @@ export class AI {
   /** How many of those places have a clear corridor round them: no building nor `kept` place against them. */
   private moduleGaps(type: string, tx: number, ty: number, kept: Set<number>): number {
     return (MODULES[type] ?? []).filter(([, m, [dx, dy]]) => {
-      const size = (DEFS[m] as BuildingDef).size;
-      return this.clear(tx + dx - 1, ty + dy - 1, size + 2) && !this.touches(kept, tx + dx, ty + dy, size);
+      const [size, depth] = [(DEFS[m] as BuildingDef).size, depthOf(DEFS[m] as BuildingDef)];
+      return this.clear(tx + dx - 1, ty + dy - 1, size + 2, depth + 2) && !this.touches(kept, tx + dx, ty + dy, size, depth);
     }).length;
   }
 
   /** Is one of these tiles in the footprint or in the one-tile corridor round it? */
-  private touches(tiles: Set<number>, tx: number, ty: number, size: number): boolean {
+  private touches(tiles: Set<number>, tx: number, ty: number, size: number, depth = size): boolean {
     const W = this.world.grid.width;
-    for (let y = ty - 1; y <= ty + size; y++) for (let x = tx - 1; x <= tx + size; x++) if (tiles.has(y * W + x)) return true;
+    for (let y = ty - 1; y <= ty + depth; y++) for (let x = tx - 1; x <= tx + size; x++) if (tiles.has(y * W + x)) return true;
     return false;
   }
 
-  private clear(tx: number, ty: number, size: number): boolean {
+  private clear(tx: number, ty: number, size: number, depth = size): boolean {
     const g = this.world.grid;
-    for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if (!g.open(x, y)) return false;
+    for (let y = ty; y < ty + depth; y++) for (let x = tx; x < tx + size; x++) if (!g.open(x, y)) return false;
     return true;
   }
 
