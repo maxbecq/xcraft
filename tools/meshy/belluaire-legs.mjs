@@ -22,7 +22,7 @@ const [src, dst] = process.argv.slice(2);
 const doc = await io.read(src);
 const root = doc.getRoot();
 const skin = root.listSkins()[0];
-const joints = skin.listJoints();
+let joints = skin.listJoints();
 const names = joints.map((j) => j.getName());
 const ibm = skin.getInverseBindMatrices();
 const head = (n) => new Vector3().setFromMatrixPosition(new Matrix4().fromArray(ibm.getElement(names.indexOf(n), [])).invert());
@@ -256,6 +256,84 @@ const FOLD = -0.6; // radians; negative: the clip's widest key is the shin's for
     }
   });
 }
+// --- toes of their own (the vigie 22/12: on landing, the toes stood upright and the raptor came down on the back of
+// its foot, the metatarsus flat like a skate). saurian.py gave each leg two bones, the shin carrying the whole foot:
+// each foot gets a toe bone at its ball, its toes on it. Through the walk the metatarsus leans forward no more than
+// LEAN from its rest, the toes laid flat on the ground while the foot is down (the claws staying where they bite) and
+// curled down by CURL in the air, the heel lifting behind as a running bird's.
+const node = (nm) => nodes.find((nd) => nd.getName() === nm);
+const LEAN = 0.6, CURL = 0.6, TOES_UP = 0.05; // radians; TOES_UP: the toes just raised as they meet the ground
+const toes = [];
+{
+  const arr = Array.from(ibm.getArray());
+  ['l', 'r'].forEach((L, f) => {
+    const low = node(`${L}_low`), kLow = names.indexOf(`${L}_low`);
+    const ibmLow = new Matrix4().fromArray(ibm.getElement(kLow, []));
+    const vs = feet[f], g0 = Math.min(...vs.map((i) => at(i).y));
+    const onLow = (i) => { const j = J.getElement(i, []), w = W.getElement(i, []); const q = j.indexOf(kLow); return q >= 0 ? w[q] : 0; };
+    const met = [];
+    for (let i = 0; i < n; i++) if (onLow(i) > 0.3 && at(i).y > g0 + 0.06 && at(i).y < g0 + 0.2) met.push(at(i).z);
+    met.sort((a, b) => a - b);
+    const ball = new Vector3(vs.reduce((t, i) => t + at(i).x, 0) / vs.length, g0 + 0.03, met[met.length >> 1] + 0.03);
+    // placed in the shin's frame so that, like every bone of this skin, its rest place times its bind matrix is the
+    // mesh's own placing
+    const local = ibmLow.clone().multiply(new Matrix4().makeTranslation(ball.x, ball.y, ball.z)), t = new Vector3(), r = new Quaternion(), sc = new Vector3();
+    local.decompose(t, r, sc);
+    const toe = doc.createNode(`${L}_toe`).setTranslation(t.toArray()).setRotation(r.toArray()).setScale(sc.toArray());
+    low.addChild(toe);
+    skin.addJoint(toe);
+    const kToe = names.push(`${L}_toe`) - 1;
+    arr.push(...new Matrix4().makeTranslation(-ball.x, -ball.y, -ball.z).elements);
+    // the toes: the foot's vertices ahead of the ball and low, fading in over 4 cm
+    let moved = 0;
+    for (let i = 0; i < n; i++) {
+      const p = at(i), wl = onLow(i);
+      if (!wl || p.y > ball.y + 0.05) continue;
+      const t = Math.max(0, Math.min(1, (p.z - (ball.z - 0.02)) / 0.04));
+      if (!t) continue;
+      const j = J.getElement(i, []), w = W.getElement(i, []), q = j.indexOf(kLow), free = w.findIndex((x) => x === 0);
+      if (t === 1 || free < 0) { if (t < 0.5) continue; j[q] = kToe; }
+      else { j[free] = kToe; w[free] = wl * t; w[q] = wl * (1 - t); }
+      J.setElement(i, j), W.setElement(i, w), moved++;
+    }
+    toes.push({ low, toe, moved });
+  });
+  ibm.setArray(new Float32Array(arr));
+  joints = skin.listJoints();
+  for (const { low, toe } of toes) nodes.push(toe), parentOf.set(toe, low);
+}
+{
+  const X = new Vector3(1, 0, 0), rot = (m) => { const q = new Quaternion(); m.decompose(new Vector3(), q, new Vector3()); return q; };
+  const w0 = worlds(null, 0);
+  const outs = toes.map(({ toe }) => {
+    const out = doc.createAccessor().setType('VEC4').setArray(new Float32Array(K * 4)).setBuffer(root.listBuffers()[0]);
+    const smp = doc.createAnimationSampler().setInput(times).setOutput(out).setInterpolation('LINEAR');
+    walk.addSampler(smp).addChannel(doc.createAnimationChannel().setTargetNode(toe).setTargetPath('rotation').setSampler(smp));
+    return out;
+  });
+  const lows = toes.map(({ low }) => walk.listChannels().find((c) => c.getTargetNode() === low && c.getTargetPath() === 'rotation').getSampler().getOutput());
+  for (let k = 0; k < K; k++) {
+    const t = times.getScalar(k);
+    // the metatarsus held back to LEAN: its downward line turned about the body's side axis
+    toes.forEach(({ low }, f) => {
+      const w = worlds(walk, t), down = new Vector3(0, -1, 0).applyQuaternion(rot(w.get(low)).multiply(rot(w0.get(low)).invert()));
+      const lean = Math.atan2(down.z, -down.y);
+      if (lean <= LEAN) return;
+      const parent = rot(w.get(parentOf.get(low))), mine = rot(w.get(low));
+      const fixed = parent.invert().multiply(new Quaternion().setFromAxisAngle(X, lean - LEAN).multiply(mine));
+      lows[f].setElement(k, fixed.toArray());
+    });
+    // the toes flat while low, curled in the air
+    const w = worlds(walk, t), lowest = Math.min(...at_(k).map((p) => p.lo));
+    toes.forEach(({ low, toe }, f) => {
+      const ballY = new Vector3().setFromMatrixPosition(w.get(low).clone().multiply(new Matrix4().makeTranslation(...toe.getTranslation())));
+      const h = ballY.y - lowest, s = Math.max(0, Math.min(1, (h - 0.02) / 0.06)), e = s * s * (3 - 2 * s);
+      const turn = new Quaternion().setFromAxisAngle(X, CURL * e - TOES_UP); // about the body's side, in the world
+      outs[f].setElement(k, rot(w.get(low)).invert().multiply(turn).multiply(rot(w0.get(low))).multiply(new Quaternion().fromArray(toe.getRotation())).toArray());
+    });
+  }
+}
+console.log('toes:', toes.map(({ toe, moved }) => `${toe.getName()} ${moved} vertices`).join(', '));
 const poses = Array.from({ length: K }, (_, k) => at_(k));
 const toParent = new Matrix4().copy(worlds(null, 0).get(parentOf.get(rootNode))).invert();
 const lifts = [];
