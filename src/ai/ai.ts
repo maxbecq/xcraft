@@ -2901,9 +2901,13 @@ export class AI {
     // army massed at the foot, under fire, and died there without stepping back).
     if (!this.easy) {
       const level = (e: Entity) => w.grid.level(Math.floor(e.x / FP), Math.floor(e.y / FP));
-      const above = (u: Entity) => {
+      const struck = (u: Entity) => {
         const a = w.entities.get(u.lastAttacker);
-        if (!a || a.hp <= 0 || flies(u) || flies(a) || w.tick - u.lastHit >= ticks(2) || level(a) <= level(u)) return undefined;
+        return !a || a.hp <= 0 || flies(u) || flies(a) || w.tick - u.lastHit >= ticks(2) || level(a) <= level(u) ? undefined : a;
+      };
+      const above = (u: Entity) => {
+        const a = struck(u);
+        if (!a) return undefined;
         const reach = w.fightsWith(u)?.range;
         return !w.sees(this.player, a) || reach === undefined || dist(a.x, a.y, u.x, u.y) > toFp(reach + 1) + a.radius + u.radius ? a : undefined;
       };
@@ -2915,13 +2919,14 @@ export class AI {
         const s = this.still.get(u.id);
         if (!s || dist(s.x, s.y, u.x, u.y) > (3 * FP) / 2) this.still.set(u.id, { x: u.x, y: u.y, at: w.tick });
       }
-      // One that strikes stands still too: it fights, it is not held.
-      const held = (u: Entity) => u.cooldown === 0 && w.tick - this.still.get(u.id)!.at >= ticks(PINNED_FOR);
+      // One striking a wall at the foot is held as well (backlog 487).
+      const held = (u: Entity) => w.tick - this.still.get(u.id)!.at >= ticks(PINNED_FOR);
       const shot = wave.filter(held).map((u) => [u, above(u)] as const).filter((p): p is readonly [Entity, Entity] => !!p[1]);
       // Not the whole wave for a lone gun up there, nor while more of it fight than are held (review 0.9.292: a Baliste on
-      // a plateau sent home a wave winning below).
+      // a plateau sent home a wave winning below). One shot from up there does not count as fighting, whatever it strikes:
+      // half a wave trading shots with the top, or all of it at a wall, kept the rest under fire (backlog 487).
       const guns = new Set(shot.map(([, a]) => a.id)).size;
-      const fighting = wave.filter((u) => u.cooldown > 0).length;
+      const fighting = wave.filter((u) => u.cooldown > 0 && !struck(u)).length;
       if (shot.length && shot.length >= Math.min(PINNED, wave.length) && shot.length > fighting && (guns > 1 || wave.length < PINNED)) {
         const back = wave.filter((u) => !flies(u));
         back.forEach((u) => this.wave.delete(u.id));

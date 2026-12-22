@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Faction, FACTIONS } from '../data';
 import type { Dir, GameMap } from '../map';
-import { FP, ticks } from '../sim/fixed';
+import { dist, FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import { type Command, type Entity, World } from '../sim/world';
 import { AI } from './ai';
@@ -112,7 +112,7 @@ describe('waves falling back', () => {
   });
 
   /** A plateau (x ≥ 50) with no way up, a wave at its foot; `guns` of the enemy on the edge, out of the wave's sight. */
-  function foot(guns: number, fight: boolean) {
+  function foot(guns: number, fight: boolean, set: (w: World, wave: Entity[], above: Entity[]) => void = () => {}) {
     const w = flat((x) => x >= 50);
     w.spawn('conseil', 0, 10 * FP, 40 * FP);
     w.spawn('conseil', 1, 70 * FP, 40 * FP);
@@ -130,6 +130,8 @@ describe('waves falling back', () => {
       if (i < 4) [u.lastAttacker, u.lastHit] = [above[i % guns].id, w.tick - 1];
       else if (fight) u.cooldown = 5;
     });
+    set(w, wave, above);
+    for (const u of wave) Object.assign(inner.still.get(u.id)!, { x: u.x, y: u.y });
     inner.outmatched = () => [];
     [inner.raid, inner.focus] = [() => [], () => []];
     const home = [...w.entities.values()].find((e) => e.owner === 0)!;
@@ -139,6 +141,28 @@ describe('waves falling back', () => {
 
   it('shot from a cliff top by several and held there: the wave falls back (Adrien, 441)', () => {
     expect(foot(2, false).wave.size).toBe(0);
+  });
+
+  it('half of it trading shots with the top, the melee held under it: the wave falls back (487, A)', () => {
+    const inner = foot(2, false, (w, wave, above) => {
+      w.sees = () => true;
+      wave.forEach((u, i) => {
+        const a = above[i % 2];
+        [u.lastAttacker, u.lastHit] = [a.id, w.tick - 1];
+        if (i < 6) u.x = u.px = 49 * FP;
+        else return;
+        u.y = u.py = a.y;
+        u.cooldown = 5;
+        // In reach of the one that shoots it: it answers.
+        expect(dist(u.x, u.y, a.x, a.y)).toBeLessThan(w.fightsWith(u)!.range * FP);
+      });
+    });
+    expect(inner.wave.size).toBe(0);
+  });
+
+  it('all of it at a wall under the cliff, shot from the top: the wave falls back (487, B)', () => {
+    const inner = foot(2, false, (w, wave, above) => wave.forEach((u, i) => ([u.lastAttacker, u.lastHit, u.cooldown] = [above[i % 2].id, w.tick - 1, 5])));
+    expect(inner.wave.size).toBe(0);
   });
 
   it('by a lone gun, or while most of it fights below: it stays, the target not shunned', () => {
