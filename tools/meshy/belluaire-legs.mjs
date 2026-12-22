@@ -164,7 +164,8 @@ const pushed = `${moved} vertices, out by ${OUT}`;
 // --- shorter strides, played faster (the user 22/12: « il faut accélérer l'animation de foulée »): each thigh's swing
 // in the walk clip narrowed by SWING about its rest, so one loop covers less ground and the game plays it faster for the
 // same speed with the planted foot still keeping pace (render/units.ts SAURIAN_STRIDE, measured on the film bench).
-const SWING = 0.7;
+// 0.7 first, then 0.5 (the user again 22/12: « accélérer encore l'animation »).
+const SWING = 0.5;
 const walk = root.listAnimations().find((a) => a.getName() === 'walk');
 for (const ch of walk.listChannels()) {
   const nd = ch.getTargetNode();

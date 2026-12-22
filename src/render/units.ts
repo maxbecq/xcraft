@@ -444,15 +444,15 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
 /**
  * The saurians' and the Sphinx's strides (ground covered by one loop of their walk clip, two steps). The Sphinx's clip
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
- * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little. The Belluaire's covers 3.1 at its
- * drawn size (1.86 × UNIT_SCALE): its clip's thighs swing 0.7 as wide as the 5.4 measured before (tools/meshy/
- * belluaire-legs.mjs), so its steps come faster (the user 22/12), and its metatarsi lean no further forward than 0.6 rad
- * with the toes laid flat on their own bones; on the bench the planted claws hold still through each step, where 3.4
- * now drags them forward about an eighth of the body's travel.
+ * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little. The Belluaire's covers 2.0 at its
+ * drawn size (1.86 × UNIT_SCALE): its clip's thighs swing half as wide as the 5.4 measured first (tools/meshy/
+ * belluaire-legs.mjs), so its steps come faster (the user 22/12, twice), and its metatarsi lean no further forward than
+ * 0.6 rad with the toes laid flat on their own bones; on the bench the planted claws keep within a tenth of the body's
+ * travel through each step, where 2.2 drags them forward about a quarter.
  */
 const FEAST_Q = new Quaternion();
 const FEAST_E = new Euler();
-const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 3.1 };
+const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.0 };
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
  * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. The Titan's heavy walk covers
  * 2.0 at 2.07 high (tools/blender/dieux/titan_rig.py), drawn 2.4: 2.32, about one loop a second at his pace (the user,
