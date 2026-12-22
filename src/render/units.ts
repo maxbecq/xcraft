@@ -316,6 +316,8 @@ const KIT_MODELS = ['kitdetection', 'kitreparateur'];
 WEAPON_MODELS.push(...KIT_MODELS);
 /** The radar's turn, rad/s: once every 3 s, as on the board's film. */
 const RADAR_SPIN = (2 * Math.PI) / 3;
+/** On a flyer, how far along the kit both arms stand: beside the wings, not in front of them. */
+const KIT_AIR_Z = -0.25;
 /** A Réparateur's arm at work (the user 20/12: « pointer sur un endroit de la carlingue, puis souder, puis se déplacer à
  * un autre endroit… puis revenir au premier en boucle »; « Il faut qu'ils se lèvent, et s'abaissent vraiment jusqu'à
  * toucher la carlingue. Puis 1/2 seconde ou 1 seconde selon la pose, puis ils bougent. »; then « le bras pourrait faire
@@ -330,11 +332,11 @@ const KIT_HOVER = 0.2;
 /** Its three arms (kitreparateur.glb): their joints' nodes from the base out, the tip from the last (the gripper's fingers
  * or the torch's nozzle) and whether it is a torch, when it starts after the hurt (s), its spots and the holds there (s).
  * A spot is a point of the kit (as modelled, glTF axes) whose nearest point of the hull it goes to, or a leg: the leg's
- * point nearest the arm's own tip. */
-const KIT_ARMS: { chain: string[]; tip: [number, number, number]; torch: boolean; start: number; spots: ([number, number, number] | 'leg')[]; holds: number[] }[] = [
-  { chain: ['bras1', 'bras1b', 'bras1c'], tip: [0.01, -0.145, 0.06], torch: false, start: 0.3, spots: [[-0.44, -0.075, 0.16], [-0.36, -0.05, 0.36], [-0.4, -0.05, -0.05]], holds: [1, 0.5, 1] },
-  { chain: ['bras2', 'bras2b', 'bras2c', 'bras2d'], tip: [-0.05, -0.2, 0.1], torch: true, start: 0, spots: [[0.41, -0.3, -0.2], 'leg', [0.36, -0.1, 0.1]], holds: [0.5, 1, 1] },
-  { chain: ['bras3', 'bras3b', 'bras3c'], tip: [-0.06, -0.08, -0.2], torch: true, start: 0.6, spots: [[0.44, -0.42, 0.46], [0.42, -0.3, 0.3], [0.3, -0.35, 0.6]], holds: [1, 0.5, 0.5] },
+ * point nearest the arm's own tip. `air`: its spots on a flyer, on the top of its wing, within the reach of kitFold. */
+const KIT_ARMS: { chain: string[]; tip: [number, number, number]; torch: boolean; start: number; spots: ([number, number, number] | 'leg')[]; holds: number[]; air: [number, number, number][] }[] = [
+  { chain: ['bras1', 'bras1b', 'bras1c'], tip: [0.01, -0.145, 0.06], torch: false, start: 0.3, spots: [[-0.44, -0.075, 0.16], [-0.36, -0.05, 0.36], [-0.4, -0.05, -0.05]], holds: [1, 0.5, 1], air: [[-0.46, 0, -0.34], [-0.45, 0, -0.45], [-0.38, 0, -0.5]] },
+  { chain: ['bras2', 'bras2b', 'bras2c', 'bras2d'], tip: [-0.05, -0.2, 0.1], torch: true, start: 0, spots: [[0.41, -0.3, -0.2], 'leg', [0.36, -0.1, 0.1]], holds: [0.5, 1, 1], air: [[0.5, 0, -0.34], [0.6, 0, -0.46], [0.48, 0, -0.5]] },
+  { chain: ['bras3', 'bras3b', 'bras3c'], tip: [-0.06, -0.08, -0.2], torch: true, start: 0.6, spots: [[0.44, -0.42, 0.46], [0.42, -0.3, 0.3], [0.3, -0.35, 0.6]], holds: [1, 0.5, 0.5], air: [] },
 ];
 const KV = new Vector3();
 const KW = new Vector3();
@@ -362,6 +364,42 @@ function kitReach(a: KitArm, to: Vector3, most: number): void {
   }
 }
 
+/** A flyer's arm folded so its tip is at `to` (world), all of it over the wing: kitReach leads the tip alone and its elbows
+ * went through the wing (the user 22/12: « Revoir l'animation du bras pour qu'il ne traverse pas l'aile »). In the upright
+ * plane from its base to the spot: a four-boned arm's shoulder straight up, then two bones with their elbow up, the last
+ * one coming down onto the spot. */
+function kitFold(a: KitArm, to: Vector3): void {
+  for (const n of a.joints) n.quaternion.identity();
+  a.joints[0].updateMatrixWorld(true);
+  const at = [...a.joints, a.tip].map((n) => n.getWorldPosition(new Vector3()));
+  const long = at.slice(1).map((p, i) => p.distanceTo(at[i]));
+  const up = new Vector3(0, 1, 0).transformDirection(a.body.matrixWorld);
+  const out = to.clone().sub(at[0]);
+  out.addScaledVector(up, -out.dot(up)).normalize();
+  const n = long.length;
+  const wrist = to.clone().addScaledVector(up, long[n - 1] * 0.94).addScaledVector(out, -long[n - 1] * 0.34);
+  const goal = [at[0]];
+  if (n > 3) goal.push(at[0].clone().addScaledVector(up, long[0]));
+  const from = goal[goal.length - 1];
+  const [l1, l2] = [long[n - 3], long[n - 2]];
+  const way = wrist.clone().sub(from);
+  const d = MathUtils.clamp(way.length(), Math.abs(l1 - l2) * 1.02, (l1 + l2) * 0.98);
+  way.normalize();
+  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const high = up.clone().addScaledVector(way, -up.dot(way)).normalize();
+  goal.push(from.clone().addScaledVector(way, along).addScaledVector(high, Math.sqrt(Math.max(0, l1 * l1 - along * along))));
+  goal.push(from.clone().addScaledVector(way, d));
+  goal.push(goal[goal.length - 1].clone().add(to).sub(wrist));
+  a.joints.forEach((j, i) => {
+    const o = j.getWorldPosition(new Vector3());
+    KV.copy((a.joints[i + 1] ?? a.tip).getWorldPosition(KW)).sub(o).normalize();
+    KQ.setFromUnitVectors(KV, goal[i + 1].clone().sub(goal[i]).normalize());
+    j.parent!.getWorldQuaternion(KP);
+    j.quaternion.premultiply(KP.clone().invert().multiply(KQ).multiply(KP));
+    j.updateMatrixWorld(true);
+  });
+}
+
 /** A spot's point in the world this frame (a leg's moves with it), and above it: out from the body and up, by `hover`. */
 function kitSpot(s: KitArm['spots'][number], body: Object3D, hover: number, over?: Vector3): Vector3 {
   const p = s.on.localToWorld(s.at.clone());
@@ -383,7 +421,7 @@ function kitStep(k: NonNullable<View['kits']>, hurt: boolean, dt: number): void 
     let t = k.clock - a.start;
     a.welding = false;
     if (!(hurt && t > 0)) {
-      for (const n of a.joints) n.quaternion.slerp(new Quaternion(), Math.min(1, dt * 4));
+      a.joints.forEach((n, i) => n.quaternion.slerp(a.still[i], Math.min(1, dt * 4)));
       continue;
     }
     const hover = KIT_HOVER * a.scale;
@@ -413,7 +451,8 @@ function kitStep(k: NonNullable<View['kits']>, hurt: boolean, dt: number): void 
       a.welding = a.torch && t - KIT_DOWN > 0.05 && t - KIT_DOWN < a.holds[i] - 0.05;
       a.normal.copy(above).sub(spot).normalize();
     }
-    kitReach(a, to, dt * 9);
+    if (a.fold) kitFold(a, to);
+    else kitReach(a, to, dt * 9);
   }
 }
 
@@ -1603,6 +1642,8 @@ export class EntityRenderer {
             continue;
           }
           if (p.seat) {
+            joints[0].position.z = KIT_AIR_Z;
+            joints[0].updateMatrixWorld(true);
             const from = body.worldToLocal(joints[0].getWorldPosition(new Vector3())).setY(box.max.y + 1);
             const ray = new Raycaster(body.localToWorld(from), down);
             ray.layers.enableAll();
@@ -1614,7 +1655,7 @@ export class EntityRenderer {
           joints[joints.length - 1].add(tip);
           tip.updateMatrixWorld(true);
           const restTip = o.worldToLocal(tip.getWorldPosition(new Vector3()));
-          const spots = a.spots.map((s) => {
+          const spots = (p.seat ? a.air : a.spots).map((s) => {
             if (s === 'leg' && legs.length) { // the leg's point nearest the arm's tip
               const near = tip.getWorldPosition(new Vector3());
               let best = { on: legs[0] as Object3D, at: new Vector3(), d: Infinity };
@@ -1645,7 +1686,15 @@ export class EntityRenderer {
             }
             return { on: body, at: at.clone() };
           });
-          k.arms.push({ joints, tip, torch: a.torch, start: a.start, spots, holds: a.holds, rest: o, restTip, body, scale: o.scale.x, welding: false, normal: new Vector3(0, 1, 0) });
+          const arm: KitArm = { joints, tip, torch: a.torch, start: a.start, spots, holds: a.holds, rest: o, restTip, body, scale: o.scale.x, welding: false, normal: new Vector3(0, 1, 0), fold: !!p.seat, still: [] };
+          if (arm.fold) { // at rest over its first spot: as modelled, its tip hung into the wing
+            const over = new Vector3();
+            kitSpot(spots[0], body, KIT_HOVER * arm.scale, over);
+            kitFold(arm, over);
+            restTip.copy(o.worldToLocal(over));
+          }
+          arm.still = joints.map((n) => n.quaternion.clone());
+          k.arms.push(arm);
         }
       }
     }

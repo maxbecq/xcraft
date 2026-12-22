@@ -23,6 +23,7 @@ import type { ZShell } from './zshell';
 export type KitArm = {
   joints: Object3D[]; tip: Object3D; torch: boolean; start: number; spots: { on: Object3D; at: Vector3 }[]; holds: number[];
   rest: Object3D; restTip: Vector3; body: Object3D; scale: number; welding: boolean; normal: Vector3;
+  fold: boolean; still: Quaternion[];
 };
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
