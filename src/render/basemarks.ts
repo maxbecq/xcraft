@@ -21,6 +21,8 @@ export const BASE_MARKS: Record<string, { name: string; dim: number; lit?: numbe
   villenuit: { name: 'neons', dim: 0.9, lit: 0.7 },
   // a chipped, worn seal of dark rock (no vein of the ground glows there: terrain.ts, coolSpots)
   volcan: { name: 'volcan', dim: 0.8, rough: 0.88, relief: true },
+  // a docking cradle: a ring of girders, six clamps, a socket
+  asteroides: { name: 'amarrage', dim: 0.8, lit: 0.9, rough: 0.55, relief: true },
 };
 
 /**
