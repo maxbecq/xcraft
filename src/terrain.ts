@@ -9,7 +9,7 @@ export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
 import { type Crags, crags, drawRock, SUNK } from './render/crags';
 import { weather } from './render/weathering';
-import { layeredWalls, mixedGround, ROCK_DIP } from './render/mixedground';
+import { layeredRock, platedRock, layeredWalls, mixedGround, ROCK_DIP } from './render/mixedground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -466,13 +466,15 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
-  if (deck && !deck.empty) g.add(bridgeDeck(deck, ...rockTopTextures()));
+  if (deck && !deck.empty) g.add(bridgeDeck(deck, !!bridges.wings.length));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {
     // A natural bridge's flanks: its arch's rock, sinking into the dark far lower than the
     // chasm's walls, so the vault's curve shows against the void.
     // In the arch's rock, not the walls' tints (no lip between the top and the wing).
-    const flankMat = new MeshStandardMaterial({ map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
+    const flankMat = bridges!.wings.length
+      ? new MeshStandardMaterial({ map: layeredRock(), roughness: 0.9, flatShading: true, color: WING_ROCK.clone().multiply(archRock()).multiply(LAYERED) })
+      : new MeshStandardMaterial({ map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
     abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
     shaken(flankMat);
     const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
@@ -487,9 +489,10 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (bridgeWalls && bridges!.wings.some((w) => !part.area || (w.at[0] >= x0 && w.at[0] < x1 && w.at[1] >= y0 && w.at[1] < y1))) {
     // Under each bridge its wing of rock, the flanks' rock, shaken with them by Thor's blows (its `fuse`, less down it).
     // The editor's pieces: each with the one whose bridge's middle it holds.
-    const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9 });
+    const rock = layeredRock();
+    const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rock, color: archRock().multiply(LAYERED), roughness: 0.9 });
     // Its own strata in its colours (render/bridgewing.ts): none of the walls' layered sand, read from their blue.
-    abyss(wingMat, B.chasm.void!, WING_FADE, 5);
+    abyss(wingMat, B.chasm.void!, WING_FADE, 2);
     shaken(wingMat);
     const wingDepth = new MeshDepthMaterial();
     wingDepth.userData.own = true;
@@ -856,11 +859,11 @@ function spread(mark: Uint8Array, W: number, H: number, r: number): Uint8Array {
 const chasmFade = () => (B.chasm.depth - 1) * LEVEL_HEIGHT;
 const WING_DEPTH = 22;
 /** How deep under the ground a wing is gone into the void's dark (its feet fade out as on the user's pick, piste C). */
-const WING_FADE = 17;
+const WING_FADE = 10;
 /** A wing's rock, light and rosy as on the user's pick (piste C), darker down it. */
-const WING_ROCK = new Color(0x8f7d83);
+const WING_ROCK = new Color(0x897f86);
 const WING_ROCK_DARK = new Color(0x463a42);
-/** Its picture's relief: soft, as on the pick. */
+/** The relief of a bridge's own picture, over no wing: soft, as on the pick. */
 const WING_RELIEF = 0.7;
 
 /**
@@ -1474,32 +1477,51 @@ function shaken(m: Material): void {
 
 /**
  * A giant natural bridge's top (Les Ponts): the rock of its arch seen from above, same grain and colour (the user's pick, piste C), so
- * the bridge reads as one block of stone; over the rims it springs from, laid on the ground and fading into it (`fuse`).
+ * the bridge reads as one block of stone (`plated`, over a wing: split in broad plates); over the rims it springs from, laid on the ground and fading into it (`fuse`).
  */
-function bridgeDeck(deck: Builder, rock: Texture, bumps: Texture): Mesh {
-  const mat = new MeshStandardMaterial({ vertexColors: true, map: rock, normalMap: bumps, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), color: BRIDGE_TINT, roughness: 0.9, transparent: true });
+function bridgeDeck(deck: Builder, plated: boolean): Mesh {
+  const [rock, bumps] = plated ? [layeredRock(), null] : rockTopTextures();
+  const mat = new MeshStandardMaterial({ vertexColors: true, map: rock, normalMap: bumps, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), color: plated ? PLATED_TINT : BRIDGE_TINT, roughness: 0.9, transparent: true });
   // Laid over the ground on the rims: drawn in front of it, never fighting it.
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -1;
   mat.polygonOffsetUnits = -4;
-  mat.customProgramCacheKey = () => 'bridge-deck';
+  mat.customProgramCacheKey = () => `bridge-deck${plated ? '-plated' : ''}`;
   mat.onBeforeCompile = (shader) => {
     // Thor's blows shake it as they do the ground under and round it (quakeLift).
     quakeUniforms(shader);
+    if (plated) shader.uniforms.plates = { value: platedRock() };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;\nvQuake = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
     // The rock's edge follows its own picture (its ridges show first), not a soft cross-fade.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1.0 + quakeLift(vQuake).y;\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, vRock + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${plated ? PLATES : ''}`)
+      .replace('#include <map_fragment>', `${plated ? 'diffuseColor.rgb *= bridgeRock(vQuake);' : '#include <map_fragment>'}\n` + 'diffuseColor.rgb *= 1.0 + quakeLift(vQuake).y;\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, vRock + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
   };
   const m = deck.mesh(mat, true);
   m.receiveShadow = true;
   return m;
 }
-const BRIDGE_TINT = WING_ROCK.clone().multiplyScalar(1.25); // the arch's rock, over the ground's lit vertex colours
-const BRIDGE_FLANK = WING_ROCK.clone();
+/** A natural bridge's top: bare rock split in broad plates, the beds' own grain on them, lighter and darker by place. */
+const PLATES = `
+uniform sampler2D plates;
+vec3 bridgeRock(vec2 at) {
+  vec2 p = vec2(at.x - at.y, at.x + at.y) * 0.7071; // across the view, then towards it
+  vec3 c = texture2D(plates, vec2(p.x / 10.0, -p.y / 8.0)).rgb;
+  c = pow(c * vec3(4.6, 4.9, 4.1), vec3(1.5)); // its joints deeper
+  float grain = dot(texture2D(map, vec2(p.x / 4.3, -p.y / 2.6)).rgb, vec3(0.3333)) / 0.21;
+  float broad = texture2D(map, vec2(p.x + p.y, p.y - p.x) / 23.0, 5.0).g / 0.19;
+  return c * mix(1.0, grain, 0.22) * mix(1.0, broad, 0.8);
+}`;
+const PLATED_TINT = WING_ROCK.clone().multiplyScalar(1.08);
+const BRIDGE_TINT = new Color(0x8f7d83).multiplyScalar(1.25); // the arch's rock, over the ground's lit vertex colours
+const BRIDGE_FLANK = new Color(0x8f7d83);
+/** The layered rock's picture is dark by itself: brought back to the colour it is laid on. */
+const LAYERED = new Color(3.9, 4.15, 3.5);
+/** What turns the arch's rock into the planet's own (the violet gardens': as it is), as wide as its feet show now. */
+const archRock = () => (B.mixed ? new Color(1, 1, 1) : new Color(B.rock.r / WING_ROCK.r, B.rock.g / WING_ROCK.g, B.rock.b / WING_ROCK.b).multiplyScalar(0.7));
 /** How far (tiles) a natural bridge's bare rock spreads over the rims it springs from. */
 const BRIDGE_ROOTS = 3.5;
 

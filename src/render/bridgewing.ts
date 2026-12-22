@@ -36,6 +36,10 @@ export const BRIDGE_JOINT_FUSE = 1 - BRIDGE_FLANK_DEPTH / LEVEL_HEIGHT;
 /** How far past each rim the grid reaches, for the feet (tiles). */
 const FEET = 6;
 
+/** How much further out than the bridge's top its rock reaches on each side at its two ends, at its foot (tiles): it
+ * stands on wide feet, seen past its rims, and is no wider than its top in its middle (the user, 22/12). */
+const FLARE = 2.4;
+
 /** Where the window's top is, under the bridge's top. */
 const WINDOW_TOP = 3.2;
 
@@ -186,6 +190,32 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       return sum / n;
     };
     const top = map.level[part[0]] * LEVEL_HEIGHT;
+    // How much further each side of its top lies from the middle line than that half-width (a bend's outer side), so the
+    // feet stand out past both its rims: read across the line to the void, smoothed.
+    const sides = [1, -1].map((g) => halves.map((h, k) => {
+      const s = Math.min(span, k * 0.5);
+      const [x, z] = along(s);
+      const [ax, az] = along(s - 0.4);
+      const [bx, bz] = along(s + 0.4);
+      const [tx, tz] = norm(bx - ax, bz - az);
+      let d = 0;
+      while (d < h + 1.8) {
+        const [i, j] = [Math.floor(x - tz * g * (d + 0.25)), Math.floor(z + tx * g * (d + 0.25))];
+        if (i < 0 || j < 0 || i >= W || j >= H || (map.chasm?.[j * W + i] && !map.arch?.[j * W + i])) break;
+        d += 0.25;
+      }
+      return Math.max(0, d - h);
+    }));
+    const eased = sides.map((own) => own.map((_, k) => {
+      const near = own.slice(Math.max(0, k - 3), k + 4);
+      return near.reduce((sum, v) => sum + v, 0) / near.length;
+    }));
+    const further = (s: number, g: number) => {
+      const own = eased[g > 0 ? 0 : 1];
+      const f = Math.min(own.length - 1, Math.max(0, s / 0.5));
+      const k = Math.min(own.length - 2, Math.floor(f));
+      return own[k] + (own[k + 1] - own[k]) * (f - k);
+    };
 
     // The rock as a distance field in the bridge's own frame: s along its middle line (0 and span at the rims), y under
     // its top, t across (to its left). Three pieces blended smoothly (a rounded slab under the top, a ring round an
@@ -199,7 +229,13 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const bottom = wy - RY - 2.5; // the wing's own bottom, under the window
     const RING = Math.max(1.6, Math.min(3, span * 0.11)); // the ring's thickness round it
     const feetHalf = [half(Math.max(0, c - R)), half(Math.min(span, c + R))];
-    const sdf = (s0: number, y: number, t: number, hw = half(Math.min(span, Math.max(0, s0)))) => {
+    const ease = (a: number, b: number, v: number) => {
+      const k = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return k * k * (3 - 2 * k);
+    };
+    const sdf = (s0: number, y: number, t: number, own = half(Math.min(span, Math.max(0, s0)))) => {
+      const flare = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
+      const hw = own + flare;
       const across = (d2: number, w: number, r: number) => {
         // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
         const [ax, ay] = [d2 + r, Math.abs(t) - w + r];
@@ -215,7 +251,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         const a = (s0 - c) * g;
         const outer = Math.min(span / 2 + FEET - 1, c + RING * 0.6 + 0.8 * Math.max(0, wy - y));
         const foot = smax(Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP), bottom - y, 1.5);
-        d = smin(d, across(foot, hwr * 1.15, Math.min(hwr, 1.6)), 3.4);
+        d = smin(d, across(foot, hwr * 1.15 + flare, Math.min(hwr, 1.6)), 3.4);
       }
       // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
       d = smax(d, bottom - y, 1.2);
@@ -224,13 +260,15 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
       const k = strata(y);
       const tender = 0.5 + 0.5 * Math.sin(Math.floor(k) * 12.9898);
+      // The feet's gullies, running down them.
+      if (flare > 0.05) d += Math.min(1, flare) * 0.25 * Math.max(0, Math.sin(2.1 * s0 + 0.5 * y + 1.7 * Math.sin(0.8 * s0))) ** 2;
       d += n + (0.12 + tender * 0.22) * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
       return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
     // The grid: the bridge's box, its feet and some, about cellSize a cell along it (finer across: the grid is a cube).
     let hmax = 0.9;
     for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
-    const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 1), hmax * 1.25 + 1] };
+    const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-(hmax * 1.25 + 2 + FLARE), hmax * 1.25 + 2 + FLARE] };
     // At most 80 cells a side (fewer in low quality, as its cells are coarser: Codex 22/12, a long bridge got as many).
     const N = Math.min(Math.round((80 * 0.52) / cellSize), Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
     const field = new Float32Array(N * N * N);
@@ -318,7 +356,8 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const shade = (0.45 + 0.55 * ao) * band * (0.62 + 0.38 * Math.sin(Math.PI * (k - Math.floor(k))));
       const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.06, 1 - Math.max(0, -y - 4) / 6));
       col.push(cc.r, cc.g, cc.b);
-      uv.push((s0 + t) / 3, y / 3);
+      // Along its sides as they splay out to its feet, one way at each end, so the picture is stretched on neither.
+      uv.push((s0 + Math.min(1, Math.max(-1, (s0 - c) / (span * 0.2))) * Math.abs(t)) / 3, y / 3);
     }
     mc.geometry.dispose();
     (mc.material as MeshBasicMaterial).dispose();

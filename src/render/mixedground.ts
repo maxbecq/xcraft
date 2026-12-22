@@ -18,6 +18,11 @@ function violetPictures(): NonNullable<typeof pics> {
   });
 }
 
+/** The layered rock's picture (its walls, and the top of a natural bridge). */
+export const layeredRock = (): Texture => violetPictures().cliff;
+/** Its plates, seen from above. */
+export const platedRock = (): Texture => violetPictures().ramp;
+
 /** World tiles one repeat of each picture covers (across, deep): the mock-ups' own scale, about 54 px a tile. */
 const SAND = 'vec2(9.3, -4.85)'; // deep axis flipped: the pictures' rows run down the screen
 const RAMP = 'vec2(1.5, -1.5)'; // drawn from above (codex imagegen), not foreshortened as the mock-ups' crops
