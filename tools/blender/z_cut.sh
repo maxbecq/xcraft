@@ -7,8 +7,14 @@ mkdir -p $W
 node tools/meshy/decimate.mjs $J/$t-meshy.glb $W/low.glb $n
 node tools/meshy/plainglb.mjs $W/low.glb $W/low-plain.glb
 while pgrep -x Blender >/dev/null; do sleep 20; done  # one Blender at a time
-/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/meshy/bakenormal.py -- $J/$t-meshy.glb $W/low-plain.glb $W/normale.png 1024 > $W/bake.log 2>&1
-node tools/meshy/addnormal.mjs $W/low.glb $W/normale.png $W/mid.glb
+if [ "$REBAKE" = 1 ]; then
+  # (REBAKE=1: a body whose atlas the cut cannot keep off, its UVs made anew and its colour baked again: tools/meshy/rebake.py)
+  /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/meshy/rebake.py -- $J/$t-meshy.glb $W/low-plain.glb $W/body.glb 2048 > $W/bake.log 2>&1
+  node tools/meshy/swapbody.mjs $W/low.glb $W/body.glb $W/mid.glb
+else
+  /Applications/Blender.app/Contents/MacOS/Blender -b -P tools/meshy/bakenormal.py -- $J/$t-meshy.glb $W/low-plain.glb $W/normale.png 1024 > $W/bake.log 2>&1
+  node tools/meshy/addnormal.mjs $W/low.glb $W/normale.png $W/mid.glb
+fi
 cp $W/mid.glb public/models/$t-meshy.glb
 SIZE=1024 bash tools/meshy/compress.sh public/models/$t-meshy.glb
 node tools/blender/z_cut.mjs public/models/$t-meshy.glb public/models/$t-meshy.glb

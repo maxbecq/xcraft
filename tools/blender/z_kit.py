@@ -401,6 +401,256 @@ def resave(col):
     col.pack()
 
 
+# ---------------------------------------------------------------- shared by the Z units (moved from z_drone.py, 20/12)
+import bmesh
+X = Vector((1, 0, 0))
+
+
+def worn(m, edge=0.004, stain=0.35, streak=0.5, k=10.0):
+    """Wear sized for a small unit: the bare edge band narrow, aged()'s blotches and rust streaks k times finer."""
+    m.node_tree.nodes["Bevel"].inputs["Radius"].default_value = edge
+    before = set(m.node_tree.nodes)
+    aged(m, stain, streak)
+    for n in m.node_tree.nodes:
+        if n not in before and n.type == "MAPPING":
+            n.inputs["Scale"].default_value = tuple(v * k for v in n.inputs["Scale"].default_value)
+    return m
+
+
+def warm(m, other, share, rust=0.75):
+    """The 2D's front view (user 20/12: « une texture plus belle et similaire à celle de la 2D vue de face »): plate
+    after plate differs, some swapped for the other riveted tile (cells of plate size, share of them), each a little
+    lighter or darker; warm orange rust gathers in the creases (ambient occlusion, kept by the bake)."""
+    N, L = m.node_tree.nodes, m.node_tree.links
+    t = next(n for n in N if n.type == "TEX_IMAGE")
+    mp = next(n for n in N if n.type == "MAPPING")
+    tinted = next(l.to_node for l in t.outputs["Color"].links if l.to_node.type == "MIX")
+    t2 = N.new("ShaderNodeTexImage")
+    t2.image = bpy.data.images.load(RIVET_DIR + other, check_existing=True)
+    t2.projection, t2.projection_blend = "BOX", 0.2
+    L.new(mp.outputs["Vector"], t2.inputs["Vector"])
+    co = N.new("ShaderNodeTexCoord")
+    vor = N.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 14.0
+    L.new(co.outputs["Object"], vor.inputs["Vector"])
+    sep = N.new("ShaderNodeSeparateColor")
+    L.new(vor.outputs["Color"], sep.inputs["Color"])
+    cell = N.new("ShaderNodeMapRange")
+    cell.inputs["From Min"].default_value, cell.inputs["From Max"].default_value = share - 0.03, share + 0.03
+    cell.inputs["To Min"].default_value, cell.inputs["To Max"].default_value = 1.0, 0.0
+    L.new(sep.outputs["Red"], cell.inputs["Value"])
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
+    L.new(cell.outputs["Result"], mix.inputs["Factor"])
+    L.new(t.outputs["Color"], mix.inputs[6])
+    L.new(t2.outputs["Color"], mix.inputs[7])
+    tone = N.new("ShaderNodeMapRange")                              # each plate a little lighter or darker
+    tone.inputs["To Min"].default_value, tone.inputs["To Max"].default_value = 0.7, 1.3
+    L.new(sep.outputs["Green"], tone.inputs["Value"])
+    mul = N.new("ShaderNodeMix"); mul.data_type, mul.blend_type = "RGBA", "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    L.new(mix.outputs[2], mul.inputs[6])
+    L.new(tone.outputs["Result"], mul.inputs[7])
+    bc = N.new("ShaderNodeBrightContrast")                          # crisper plates: the 2D's contrast
+    bc.inputs["Contrast"].default_value = 0.1
+    L.new(mul.outputs[2], bc.inputs["Color"])
+    L.new(bc.outputs["Color"], tinted.inputs[6])
+    bsdf = N["Principled BSDF"]
+    bsdf.inputs["Metallic"].default_value = min(bsdf.inputs["Metallic"].default_value, 0.25)   # its colour, not the sky's grey
+    bsdf.inputs["Specular IOR Level"].default_value = 0.35
+    p = N["Principled BSDF"]
+    src = p.inputs["Base Color"].links[0].from_socket
+    ao = N.new("ShaderNodeAmbientOcclusion")
+    ao.inputs["Distance"].default_value = 0.012
+    k = N.new("ShaderNodeMapRange")
+    k.inputs["From Min"].default_value, k.inputs["From Max"].default_value = 0.45, 0.95
+    k.inputs["To Min"].default_value, k.inputs["To Max"].default_value = rust, 0.0
+    L.new(ao.outputs["AO"], k.inputs["Value"])
+    rr = N.new("ShaderNodeMix"); rr.data_type = "RGBA"
+    L.new(k.outputs["Result"], rr.inputs["Factor"])
+    L.new(src, rr.inputs[6])
+    rr.inputs[7].default_value = (0.36, 0.16, 0.05, 1)
+    L.new(rr.outputs[2], p.inputs["Base Color"])
+    return m
+
+
+def solid(points, mat, bevel=0.003, name="piece"):
+    """The convex hull of points (metres): a faceted block."""
+    bm = bmesh.new()
+    for p in points:
+        bm.verts.new(p)
+    bmesh.ops.convex_hull(bm, input=bm.verts[:])
+    bmesh.ops.dissolve_limit(bm, angle_limit=0.01, verts=bm.verts[:], edges=bm.edges[:])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return finish(o, mat, bevel)
+
+
+def slab(x0, x1, outline, mat, bevel=0.003):
+    """A block from x0 to x1 across, its side outline [(y, z), ...]."""
+    return solid([(x, y, z) for x in (x0, x1) for y, z in outline], mat, bevel)
+
+
+def beam(p, q, w, h, mat, bevel=0.004, side=X):
+    """A square bar from p to q, w across (along side) and h deep."""
+    p, q = Vector(p), Vector(q)
+    return box((w, h, (q - p).length), frame((p + q) / 2, q - p, side.cross(q - p)), mat, bevel)
+
+
+def repaint(m, img, tint=(1.0, 1.0, 1.0), scale=None):
+    """Hand-painted tile in place of the photo ones (user 22/12, choice B: « texture peinte » from each 2D, plain from
+    afar, wear only on edges and in hollows): every image of m swapped for img (path from RIVET_DIR), the tint reset.
+    Run before calm(), which reads the image's mean."""
+    N = m.node_tree.nodes
+    im = bpy.data.images.load(RIVET_DIR + img, check_existing=True)
+    for t in [n for n in N if n.type == "TEX_IMAGE" and n.image]:
+        t.image = im
+    for mx in [n for n in N if n.type == "MIX" and n.blend_type == "MULTIPLY" and not n.inputs[7].links]:
+        mx.inputs[7].default_value = (*tint, 1)                       # riveted()'s tint (warm() relinks its input)
+    if scale:                                                         # tiles per metre: broad painted zones, not specks
+        for mp in [n for n in N if n.type == "MAPPING" and any(l.to_node.type == "TEX_IMAGE" for l in n.outputs["Vector"].links)
+                   or n.type == "MAPPING" and any(l.to_node.type == "VECT_MATH" for l in n.outputs["Vector"].links)]:
+            mp.inputs["Scale"].default_value = (scale, scale, scale)
+    return m
+
+
+def painted_sheen(m, amount, col=(0.3, 0.29, 0.28), scale=1.1):
+    """A highlight painted into the colour, not a material effect (user 22/12 on V10, the wing: « peindre le reflet avec
+    la texture pour lui donner une apparence un peu moins mate, sans passer par les effets de matériau »): soft broad
+    diagonal bands, lighter on the faces turned up, screened over the base colour; it survives the bake."""
+    N, L = m.node_tree.nodes, m.node_tree.links
+    p = N["Principled BSDF"]
+    if p.inputs["Base Color"].links:
+        src = p.inputs["Base Color"].links[0].from_socket
+    else:
+        rgb = N.new("ShaderNodeRGB"); rgb.outputs[0].default_value = p.inputs["Base Color"].default_value
+        src = rgb.outputs[0]
+    geo, sep = N.new("ShaderNodeNewGeometry"), N.new("ShaderNodeSeparateXYZ")
+    L.new(geo.outputs["Normal"], sep.inputs[0])
+    up = N.new("ShaderNodeMapRange")
+    up.inputs["From Min"].default_value, up.inputs["From Max"].default_value = 0.3, 1.0
+    L.new(sep.outputs["Z"], up.inputs["Value"])
+    co, wv = N.new("ShaderNodeTexCoord"), N.new("ShaderNodeTexWave")
+    wv.bands_direction = "DIAGONAL"
+    wv.inputs["Scale"].default_value, wv.inputs["Distortion"].default_value = scale, 1.5
+    L.new(co.outputs["Object"], wv.inputs["Vector"])
+    band = N.new("ShaderNodeMapRange")
+    band.inputs["From Min"].default_value, band.inputs["From Max"].default_value = 0.55, 0.95
+    L.new(wv.outputs["Fac"], band.inputs["Value"])
+    k = N.new("ShaderNodeMath"); k.operation = "MULTIPLY"
+    L.new(up.outputs[0], k.inputs[0]); L.new(band.outputs[0], k.inputs[1])
+    k2 = N.new("ShaderNodeMath"); k2.operation = "MULTIPLY"; k2.inputs[1].default_value = amount
+    L.new(k.outputs[0], k2.inputs[0])
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "SCREEN"
+    L.new(k2.outputs[0], mx.inputs[0]); L.new(src, mx.inputs[6]); mx.inputs[7].default_value = (*col, 1)
+    L.new(mx.outputs[2], p.inputs["Base Color"])
+
+
+def matte(m, rough=(0.95, 0.85), edge=None):
+    """Paint laid on a texture, not varnished plastic (user 22/12 on the painted V8: « des reflets qui font très matériau
+    3D avec finition non mate »): no metal, almost no specular, the roughness map pushed high; edge, if given, narrows the
+    worn edge band (the Bevel node's radius: « les lignes sont un peu floues par endroit »). Run last."""
+    N = m.node_tree.nodes
+    p = N["Principled BSDF"]
+    p.inputs["Metallic"].default_value = 0.0
+    p.inputs["Specular IOR Level"].default_value = 0.08
+    for r in [n for n in N if n.type == "MAP_RANGE" and any(l.to_socket == p.inputs["Roughness"] for l in n.outputs["Result"].links)]:
+        r.inputs["To Min"].default_value, r.inputs["To Max"].default_value = rough
+    if not p.inputs["Roughness"].links:
+        p.inputs["Roughness"].default_value = rough[0]
+    if edge is not None and "Bevel" in N:
+        N["Bevel"].inputs["Radius"].default_value = edge
+    return m
+
+
+def calm(m, keep=0.15, broad=(0.86, 1.1), scale=1.2, relief=0.25, stains=0.35, wide=6.0, swap=1.0):
+    """Plain metal from afar (user 22/12: « refaire les textures qui font très "mouchetées" plus que métal, de loin »):
+    the photo's colour drawn towards its own mean (only keep of its detail left; its relief kept for the bump), and the
+    plates' small random tones (warm()'s cells) replaced by broad, soft wear, lighter and darker over the whole unit."""
+    import numpy as np
+    N, L = m.node_tree.nodes, m.node_tree.links
+    for t in [n for n in N if n.type == "TEX_IMAGE" and n.image]:
+        px = np.array(t.image.pixels[:], dtype=np.float32).reshape(-1, 4)[::97, :3]
+        mean = px.mean(0)
+        if t.image.colorspace_settings.name == "sRGB":                 # pixels come encoded; the mix works linear
+            mean = np.where(mean <= 0.04045, mean / 12.92, ((mean + 0.055) / 1.055) ** 2.4)
+        mean = (*mean, 1.0)
+        outs = [l for l in t.outputs["Color"].links if l.to_node.type == "MIX"]
+        if not outs:
+            continue
+        flat = N.new("ShaderNodeMix"); flat.data_type = "RGBA"
+        flat.inputs["Factor"].default_value = 1.0 - keep
+        L.new(t.outputs["Color"], flat.inputs[6])
+        flat.inputs[7].default_value = mean
+        for l in outs:
+            to = l.to_socket
+            L.remove(l)
+            L.new(flat.outputs[2], to)
+    for bp in [n for n in N if n.type == "BUMP"]:                     # the photo's blotches shaded as relief, less
+        bp.inputs["Strength"].default_value *= relief
+    for nn in [n for n in N if n.type == "TEX_NOISE" and n.inputs["Vector"].links      # aged()'s blotches and streaks:
+               and n.inputs["Vector"].links[0].from_node.type == "MAPPING"]:          # wide and faint, not specks
+        mp = nn.inputs["Vector"].links[0].from_node
+        mp.inputs["Scale"].default_value = tuple(v / wide for v in mp.inputs["Scale"].default_value)
+        nn.inputs["Detail"].default_value = 2.0
+    for k in [n for n in N if n.type == "MATH" and n.operation == "MULTIPLY" and n.inputs[0].links
+              and n.inputs[0].links[0].from_node.type == "MAP_RANGE"
+              and n.inputs[0].links[0].from_node.inputs["Value"].links
+              and n.inputs[0].links[0].from_node.inputs["Value"].links[0].from_node.type == "TEX_NOISE"]:
+        k.inputs[1].default_value *= stains
+    co = N.new("ShaderNodeTexCoord")
+    nz = N.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = scale, 2.0
+    L.new(co.outputs["Object"], nz.inputs["Vector"])
+    for cell in [n for n in N if n.type == "MAP_RANGE" and n.inputs["Value"].links       # warm()'s swapped plates,
+                 and n.inputs["Value"].links[0].from_node.type == "SEPARATE_COLOR"        # only swap of their weight
+                 and n.inputs["Value"].links[0].from_socket.name == "Red"]:
+        cell.inputs["To Min"].default_value *= swap
+    for tone in [n for n in N if n.type == "MAP_RANGE" and n.inputs["Value"].links
+                 and n.inputs["Value"].links[0].from_node.type == "SEPARATE_COLOR"
+                 and n.inputs["Value"].links[0].from_socket.name == "Green"]:
+        L.remove(tone.inputs["Value"].links[0])
+        L.new(nz.outputs["Fac"], tone.inputs["Value"])
+        tone.inputs["From Min"].default_value, tone.inputs["From Max"].default_value = 0.35, 0.65
+        tone.inputs["To Min"].default_value, tone.inputs["To Max"].default_value = broad
+    return m
+
+
+def per_piece(m, spread=7.0):
+    """Each piece reads its own patch of the image: the "piece" colour attribute (one random colour per piece, kept
+    when the pieces are joined) shifts the image's coordinates."""
+    N, L = m.node_tree.nodes, m.node_tree.links
+    mp = next(n for n in N if n.type == "MAPPING" and n.inputs["Vector"].links
+              and n.inputs["Vector"].links[0].from_node.type == "TEX_COORD"
+              and any(l.to_node.type == "TEX_IMAGE" for l in n.outputs["Vector"].links))
+    at_ = N.new("ShaderNodeAttribute")
+    at_.attribute_name = "piece"
+    mul = N.new("ShaderNodeVectorMath"); mul.operation = "SCALE"
+    mul.inputs["Scale"].default_value = spread
+    L.new(at_.outputs["Vector"], mul.inputs[0])
+    add = N.new("ShaderNodeVectorMath"); add.operation = "ADD"
+    L.new(mp.outputs["Vector"], add.inputs[0])
+    L.new(mul.outputs["Vector"], add.inputs[1])
+    for l in list(mp.outputs["Vector"].links):
+        if l.to_node.type == "TEX_IMAGE":
+            to = l.to_socket
+            L.remove(l)
+            L.new(add.outputs["Vector"], to)
+
+
+def piece_colours(seed=7):
+    """One random colour per piece, the "piece" attribute per_piece() reads its own patch of the image with."""
+    rnd = random.Random(seed)
+    for o in bpy.data.objects:
+        if o.type == "MESH" and "piece" not in o.data.color_attributes:
+            a = o.data.color_attributes.new("piece", "FLOAT_COLOR", "POINT")
+            c = (rnd.random(), rnd.random(), rnd.random(), 1.0)
+            for v in a.data:
+                v.color = c
+
+
 def done():
     for o in RIVETS:
         finish(o, STEEL, 0, True)

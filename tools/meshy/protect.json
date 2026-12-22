@@ -196,5 +196,17 @@
  },
  "pod-meshy": {
   "team": true
+ },
+ "mastodonte-meshy": {
+  "keep": [
+   "cyan_masto_glow",
+   "yeux_masto_glow"
+  ]
+ },
+ "coleoptere-meshy": {
+  "keep": [
+   "cyan_coleo2_glow",
+   "yeux_coleo2_glow"
+  ]
  }
 }
