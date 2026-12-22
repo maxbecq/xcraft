@@ -109,11 +109,12 @@ it('the Z Mastodonte and Coléoptère stay within their budget', () => {
   }
 });
 
-// Their weapon takes the nose gun's place, without its stand (the user 22/12), the Lance-roquettes on their sides, the
+// Their weapon takes the nose gun's place, without its stand (the user 22/12), the Lance-roquettes under the flyers'
+// wings and on the Quadripode's back, the
 // Déchiqueteur its own claw: each other one they can carry has its fit there.
-it('every weapon of the Mastodonte, the Coléoptère and the Quadripode fits their nose or their sides', () => {
+it('every weapon of the Mastodonte, the Coléoptère and the Quadripode fits their nose, their wings or their back', () => {
   for (const t of ['mastodonte', 'coleoptere', 'quadripode']) {
-    expect(WING_RACKS[t], t).toBeDefined();
+    expect(!!WING_RACKS[t], t).toBe(t !== 'quadripode');
     for (const k of [...(DEFS[t] as UnitDef).weapons!, 'mitrailleuse']) if (k !== 'roquettes' && k !== 'dechiqueteur') expect(NOSE_FIT[`zw_${k}`], `${t} ${k}`).toBeDefined();
   }
 });

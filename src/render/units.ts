@@ -209,7 +209,8 @@ const WEAPON_MOUNTS: Record<
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte.py,
  * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
- * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount).
+ * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount),
+ * and its Lance-roquettes (BACK_RACK).
  * In the body's frame: the middle of the snout's front face, and the module's scale.
  */
 const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
@@ -237,25 +238,29 @@ export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: 
 };
 /** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
 const NOSE_YAW = 0.9;
-/** Their Lance-roquettes: not on the nose but two racks, under a flyer's wings (the user 22/12: « deux batteries
- * sous les ailes »), on the Quadripode's flanks (it has no wings), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right
- * one's top, and the module's scale. */
+/** The flyers' Lance-roquettes: not on the nose but two racks under their wings (the user 22/12: « deux batteries sous
+ * les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right one's
+ * top, and the module's scale. */
 export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale: number }> = {
   mastodonte: { x: 0.68, y: 0.6, z: -0.3, scale: 0.5 },
   coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
-  quadripode: { x: 0.21, y: 0.69, z: -0.07, scale: 0.36 },
 };
+/** The Quadripode's Lance-roquettes: one rack that turns to its target on its back (the user 22/12: « Le lance roquette
+ * peut rester en une seule batterie orientable, sur le dos de l'unité. »), on the Tourelle's mount `wide` across, tilted
+ * up by `pitch`. In the body's frame: the mount's foot on the back, and the module's scale. */
+const BACK_RACK = { y: 0.67, z: -0.165, scale: 0.6, wide: 0.5, pitch: 0.25 };
 const RACK: Required<Cut> = { foot: 0.07, top: 0.36, from: -0.26, half: 0.26 };
-/** Geometries changed for a mount, by the whole one: one copy for all, shared. */
-const RESHAPED = new WeakMap<BufferGeometry, BufferGeometry>();
+/** Geometries changed for a mount, by the whole one and the change (`key`): one copy for all, shared. */
+const RESHAPED = new WeakMap<BufferGeometry, Map<string, BufferGeometry>>();
 /** Moves the points of `o`'s meshes (`move`, in o's own frame; true: this one is cut off), the faces wholly cut off gone. */
-function reshape(o: Object3D, move: (p: Vector3) => boolean): void {
+function reshape(o: Object3D, move: (p: Vector3) => boolean, key = ''): void {
   o.updateMatrixWorld(true);
   const toOwn = o.matrixWorld.clone().invert();
   o.traverse((c) => {
     const m = c as Mesh;
     if (!m.isMesh) return;
-    let cut = RESHAPED.get(m.geometry);
+    const known = RESHAPED.get(m.geometry) ?? new Map<string, BufferGeometry>();
+    let cut = known.get(key);
     if (!cut) {
       const at = new Matrix4().multiplyMatrices(toOwn, m.matrixWorld);
       const back = at.clone().invert();
@@ -278,7 +283,7 @@ function reshape(o: Object3D, move: (p: Vector3) => boolean): void {
       cut.computeBoundingBox();
       cut.computeBoundingSphere();
       SHARED.add(cut);
-      RESHAPED.set(m.geometry, cut);
+      RESHAPED.set(m.geometry, known.set(key, cut));
     }
     m.geometry = cut;
   });
@@ -289,7 +294,7 @@ function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): 
     const { x, y, z } = p;
     p.set(Math.min(half, Math.max(-half, x)), Math.min(top, Math.max(foot, y)), Math.max(from, z));
     return p.x !== x || p.y !== y || p.z !== z;
-  });
+  }, `${foot}|${top}|${from}|${half}`);
 }
 /**
  * Kits Détection and Réparateur (backlog 358) on a Z socle that has them (e.support, KIT): public/models/kitdetection.glb
@@ -310,7 +315,7 @@ const MAST_OFF = 0.2;
 /** Its mast, in the kit's frame: from its turntable up to its dish. */
 const MAST = [0.063, 0.33] as const;
 export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
-  quadripode: { detection: { at: [-0.12, -0.25], size: 1.46, mast: MAST_OFF }, reparateur: { at: [0, 0], size: 1.29 } }, // no weapon on its back to see over
+  quadripode: { detection: { at: [-0.12, -0.25], size: 1.46, mast: MAST_OFF }, reparateur: { at: [0, 0], size: 1.29 } }, // only its rockets on its back to see over (mountKits)
   hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
   // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
@@ -1633,7 +1638,8 @@ export class EntityRenderer {
       k.o.push(o);
       if (name === 'kitdetection') {
         k.radar = o.getObjectByName('kit_radar') ?? undefined;
-        const { mast } = p;
+        // whole over the Quadripode's rockets, the one weapon on its back: its dish turned through them
+        const mast = e.type === 'quadripode' && v.weapon?.name === 'zw_roquettes' ? 0 : p.mast;
         if (mast && k.radar) reshape(k.radar, (q) => ((q.y -= mast * Math.min(1, Math.max(0, (q.y - MAST[0]) / (MAST[1] - MAST[0])))), false));
       }
       else {
@@ -1925,7 +1931,7 @@ export class EntityRenderer {
   }
 
   /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
-   * Lance-roquettes on its sides (WING_RACKS), held to them. */
+   * Lance-roquettes under a flyer's wings (WING_RACKS), held to them, or on the Quadripode's back (BACK_RACK). */
   private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
     const o = new Group();
     const make = (cut: Cut) => {
@@ -1937,8 +1943,21 @@ export class EntityRenderer {
     };
     let mods: Object3D[];
     let tip: Vector3;
-    if (name === 'zw_roquettes') {
-      const rack = WING_RACKS[e.type];
+    const rack = WING_RACKS[e.type];
+    if (name === 'zw_roquettes' && !rack) {
+      const { y, z, scale, wide, pitch } = BACK_RACK;
+      const { model: stand, top } = ZSUPPORTS.tourelle;
+      const cap = model(stand, teamMaterials[e.owner] ?? teamMaterials[0]);
+      cap.scale.setScalar(wide);
+      o.add(cap);
+      const { mod, front } = make({ foot: RACK.foot }); // seen all round: whole but its feet
+      mod.rotation.x = -pitch;
+      mod.scale.setScalar(scale);
+      mod.position.set(0, -RACK.foot * scale, 0).applyEuler(mod.rotation).add(new Vector3(0, top * wide, 0));
+      o.position.set(0, y, z);
+      mods = [mod];
+      tip = new Vector3(0, (RACK.foot + RACK.top) / 2, front);
+    } else if (name === 'zw_roquettes') {
       const made = [1, -1].map((side) => {
         const m = make(RACK);
         m.mod.position.set(side * rack.x, rack.y - RACK.top * rack.scale, rack.z);
@@ -5030,6 +5049,7 @@ export class EntityRenderer {
         setCloak(v, false); // the new module is cloaked with the rest next frame
         setStone(v, false);
         this.mount(v, e, wanted);
+        if (v.kits) v.kits.bits = -1; // set again: the radar's mast goes by the weapon (mountKits)
       }
       const kitBits = KIT_POSES[e.type] && !v.ghost ? e.support & (KIT.detection | KIT.reparateur) : 0;
       if (kitBits !== (v.kits?.bits ?? 0)) {
