@@ -102,8 +102,6 @@ const TARGET_FLASH_MS = 400;
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
 /** A Dieux unit's light on the ground, its reach as a share of its selection ring's radius (it has no edge: it fades out). */
 const GLOW_R = 1.7;
-/** The Portail's ring with its Cuve génétique, whose niche reaches past the socle: so much wider (2.25 tiles). */
-export const CUVE_RING = 2.25 / 1.95;
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 
 /**
@@ -116,8 +114,10 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // The Fable Obélisque's terrace (4.7 across, corners 3.3 out) hid the usual one (2.2) all but entirely (QA B2, 2026-11-27).
 // Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
-// or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 3 across;
+// or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
+// The Portail's hugs its body alone, 3 across, low enough to pass under its modules' platforms: they have rings of their
+// own (the user, 22/12).
 // The Émetteur's slab is about 1.3 across from its middle (emetteur-meshy.glb, the same under the Déflecteur and the Pylône
 // sanglant): its ring 1.2 × that, round the slab (the user, 09/12).
 // The planted Furieux's socle has a 1.42 radius (its model is scaled up past the Branche's): its ring round it, not under it, clear of it once lowered (RING_LIFT; the user, 04/12).
@@ -132,7 +132,7 @@ const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.75, zespion
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95 };
+const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95 };
 /** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476); the Portail's modules' platforms, set in towards it (portail_hex.py). */
 const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3] };
 
@@ -381,7 +381,7 @@ function weaponModule(e: Entity, _world?: World): string {
 const AIR_RING_RISE: Record<string, number> = { chimere: 0.3, voyageur: 0.3 };
 /** A ring moved ahead of its unit, along its heading (tiles): the Créature's body leans forward over its legs (the user, 19/12, point 383). */
 const RING_AHEAD: Record<string, number> = { creature: 0.15 };
-const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05 };
+const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05, portail: 0.05 };
 /** A tree's own lights (its rune ring's glow, the Furieux's eyes…), hidden by grow, made to fade in instead of appearing at the end. */
 function fadeIn(g: Growing): [Object3D, Material, number][] {
   const fades: [Object3D, Material, number][] = [];
@@ -4683,7 +4683,7 @@ export class EntityRenderer {
         d.uRot.value += turn / (d.uR.value + TICK_GAP);
         d.uRot2.value -= (0.7 * turn) / (d.uR.value + TICK_GAP + TICK_LONG + CROWN_OUT);
         // Round a human building site it widens to take in the scaffolding while it stands.
-        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : e.type === 'portail' && (e.exts.includes('cuvegenetique') || e.queue[0] === 'cuvegenetique') ? CUVE_RING : 1;
+        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);

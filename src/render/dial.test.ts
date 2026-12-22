@@ -4,7 +4,7 @@ import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
 import { dialThickening, haloBand, pixelsAlong, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './dial';
 import { HEXES } from './module-places';
-import { CUVE_RING, ringRadius, UNIT_SCALE } from './units';
+import { ringRadius, UNIT_SCALE } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -76,12 +76,20 @@ function bounds(file: string): Box3 {
 
 describe('the selection ring of a model wider than its footprint', () => {
   // The Grenier à silo's ring touched its walls (the user's remark of 2026-11-28); so did those scaled up by LOOK_SCALE.
-  it.each(['silo', 'creaturium', 'portail', 'supreme', 'grandconseil', 'grenier', 'caserne'])('stands clear of %s', (type) => {
+  it.each(['silo', 'creaturium', 'supreme', 'grandconseil', 'grenier', 'caserne'])('stands clear of %s', (type) => {
     const b = bounds(`public/models/${type}-meshy.glb`);
     const half = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * (LOOK_SCALE[type] ?? 1);
     const d = DEFS[type] as { size: number; kind: string };
-    // The Portail's: the wider ring it takes with the Cuve génétique.
-    expect(ringRadius({ type, radius: (d.size * FP) / 2, def: d }) * (type === 'portail' ? CUVE_RING : 1)).toBeGreaterThanOrEqual(1.15 * half);
+    expect(ringRadius({ type, radius: (d.size * FP) / 2, def: d })).toBeGreaterThanOrEqual(1.15 * half);
+  });
+});
+
+describe("the Portail's ring", () => {
+  it('goes round its body alone, inside its modules', () => {
+    const b = bounds('public/models/portail-meshy.glb');
+    const r = ringRadius({ type: 'portail', radius: 1.5 * FP, def: DEFS.portail });
+    expect(r).toBeGreaterThan(Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z));
+    expect(r).toBeLessThan(1.95);
   });
 });
 
