@@ -131,6 +131,11 @@
   filter: drop-shadow(0 0 2px rgba(122, 248, 148, 0.75)) drop-shadow(0 0 9px rgba(122, 248, 148, 0.45));
   font: 800 16px/1 var(--vt); font-variation-settings: 'ROND' 0; letter-spacing: 0.02em; color: var(--lk); text-align: center;
 }
+/* The options and the controls open under the choices, above the foot (the user's picks, 22/12). */
+:root.zlcd body.z.z:not(.mobile, .alt) .pause-box > :is(.pause-options, .help) { order: 1; margin-top: 12px; }
+/* The controls run long in Doto: they scroll inside, so the foot stays on the screen. */
+:root.zlcd body.z.z:not(.mobile, .alt) .pause-box > .help { max-height: calc(100vh - 560px); overflow-y: auto; scrollbar-color: var(--g3) #000; }
+:root.zlcd body.z.z:not(.mobile, .alt) .pause-box::after { order: 2; }
 /* The controls and options screens inside: black, no bezel of their own. */
 :root.zlcd body.z.z:not(.mobile, .alt) .pause-box :is(.help, .pause-options) { border: 1px solid var(--gdim); border-radius: 0; background: #000; box-shadow: none; outline: 0; }
 :root.zlcd body.z.z:not(.mobile, .alt) .pause-box .help { color: var(--g); text-shadow: var(--bleed); }
