@@ -414,6 +414,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         cliffs.short = wings && tileAt(map, x + dx, y + dy) && (chasm(x + dx, y + dy) || underDeck) ? Math.max(ta, tb) + chasmFade() : undefined;
         // A bridge's flanks stop short only over a wing (a short bridge has none: its flanks go down as before).
         if (bridgeWalls) bridgeWalls.short = bridges!.winged?.[y * map.width + x] ? BRIDGE_FLANK_DEPTH : undefined;
+        // Under a deck it starts a little lower, or its top showed through the bridge's as thin light lines (22/12).
+        cliffs.sunk = underDeck ? 0.12 : 0;
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
       }
     }
@@ -1147,7 +1149,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       if (d) back += (Math.pow(Math.sin(Math.PI * f), 2) - 0.5) * 0.22 * d + (noise(px * 0.45 + y * 0.08, pz * 0.45 - y * 0.08, 1, 93) - 0.5) * 0.5 * d;
       // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
       const tuck = B.mixed && j === 0 ? 0.04 : 0;
-      row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5, pz + dir.y * (back - tuck)));
+      // Sunk under a deck: its top alone, eased back over 0.6, so lower down its rows still meet the rim's.
+      const low = w.sunk * Math.max(0, 1 - (top - y) / 0.6);
+      row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5 - low, pz + dir.y * (back - tuck)));
       const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
@@ -1244,6 +1248,8 @@ class Builder {
   shakes = false;
   /** A natural bridge's flanks: how far under the top they go (cliffWall), the rock below being its wing. */
   short?: number;
+  /** How much lower a wall's top lies than the ground's edge (under a bridge's deck). */
+  sunk = 0;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
 
