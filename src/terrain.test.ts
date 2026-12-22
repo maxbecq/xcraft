@@ -112,7 +112,7 @@ describe('a natural bridge', () => {
     const map = buildMap(MAPS['les-ponts'], 2, 'violet');
     // The ground, the chasm's walls, then the bridges' top and their flanks.
     const [, walls, deck, flanks, ...rest] = buildTerrain(map).children as Mesh[];
-    const wings = rest.filter((m) => m.userData.noPick);
+    const wings = rest.filter((m) => m.userData.noPick && m.castShadow); // not the middle one's back, in no shadow
     expect(wings.length).toBe(3);
     // Where a surface crosses the height y: the points where its triangles' edges do.
     const section = (m: Mesh, y: number) => {

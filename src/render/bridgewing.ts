@@ -1,4 +1,4 @@
-import { BufferGeometry, type Color, Float32BufferAttribute, MeshBasicMaterial } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MeshBasicMaterial } from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { PITCH } from '../camera';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
@@ -11,6 +11,8 @@ import { type GameMap, LEVEL_HEIGHT } from '../map';
  */
 export interface Wing {
   geometry: BufferGeometry;
+  /** The back of the middle bridge's hollow, its strata in its colours (their alpha: how much shows out of the dark). */
+  back?: BufferGeometry;
   /** Where the bridge's middle is (tiles): the editor draws a wing with the piece of map holding it. */
   at: [number, number];
   /** Its bridge's tiles (indices into the map): under them, and by their ends, the wing is the rock. */
@@ -23,7 +25,7 @@ let built = new Map<string, Wing | null>();
 
 /** Frees the wings kept: a map or a planet that has none (Codex 22/12: the last map's stayed held). */
 export function forgetBridgeWings(): void {
-  for (const w of built.values()) w?.geometry.dispose();
+  for (const w of built.values()) w?.geometry.dispose(), w?.back?.dispose();
   built = new Map();
 }
 
@@ -51,13 +53,31 @@ const LAND_ROUND = 11;
 /** Where the window's top is, under the bridge's top. */
 const WINDOW_TOP = 3.2;
 
-/** The hollow under the middle bridge's back foot, as the user drew it on the screen (22/12: « creuser un peu ce rocher
- * pour donner davantage, en perspective, la sensation de l'arche »): an arch, its middle across the view and up it from
- * the bridge's own, its half-width and its height (tiles). The foot's outline stays. */
-const HOLLOW = { at: -4.2, up: -3.15, wide: 2.9, high: 3.7 };
-/** How much rock is left over it, under the bridge's top, and how far into the foot it goes. */
-const HOLLOW_ROOF = 1.3;
+/** The arch under the middle bridge's back foot, as the user picked it on the screen (22/12, sketch 3: « Je préfère
+ * cette version […] la forme générale de l'arche est la bonne »): its outline as seen, across the view and up it from
+ * the bridge's middle (tiles), from one foot over its crown to the other. The rock is hollowed inside it. */
+const HOLLOW: [number, number][] = [[-7.38, -8.2], [-7.33, -3.94], [-7.09, -2.63], [-6.87, -2.14], [-6.6, -1.73], [-6.24, -1.15], [-5.86, -0.78], [-5.42, -0.51], [-4.89, -0.38], [-4.3, -0.45], [-3.64, -0.71], [-3.07, -1.15], [-2.5, -1.89], [-2.14, -2.63], [-1.92, -3.94], [-1.87, -8.2]];
+/** How far down as seen its back shows before the void's dark. */
+const BACK_FOOT = -3;
+/** The cliffs' cold shade, for the back's strata. */
+const BACK_TINT = new Color(0x7b7690);
+/** How far into the foot it goes (tiles). */
 const HOLLOW_DEEP = 3;
+/** The folds down the rock over it, as seen, « moins régulières » than the sketch's: each a line, its places (across, up)
+ * downward, how wide its column turns into it, how deep it cuts, and whether it dies out before the arch. */
+const FOLDS: { line: [number, number][]; wide: number; deep: number; stops?: boolean }[] = [
+  { line: [[-6.42, 1.44], [-6.35, 0.98], [-6.15, 0.24], [-5.92, -0.41], [-5.68, -1.07]], wide: 0.17, deep: 0.4 },
+  { line: [[-5.86, 1.27], [-5.76, 0.82], [-5.58, 0.26], [-5.5, -0.14]], wide: 0.09, deep: 0.2, stops: true },
+  { line: [[-5.61, 1.8], [-5.43, 1.06], [-5.19, 0.32], [-4.99, -0.2], [-4.84, -0.74]], wide: 0.21, deep: 0.5 },
+  { line: [[-5.05, 0.9], [-5.02, 0.45], [-4.94, -0.09], [-4.76, -0.66]], wide: 0.08, deep: 0.26 },
+  { line: [[-4.73, 1.34], [-4.56, 0.82], [-4.45, 0.19]], wide: 0.12, deep: 0.28, stops: true },
+  { line: [[-4.37, 1.27], [-4.25, 0.78], [-4.05, 0.16], [-3.84, -0.41], [-3.64, -1.07]], wide: 0.16, deep: 0.42 },
+  { line: [[-3.84, 0.24], [-3.58, -0.2], [-3.22, -0.82], [-2.96, -1.4]], wide: 0.09, deep: 0.24 },
+];
+/** Where the rock over the arch is drawn anew with its folds, as seen: across from, to; how high up. Eased into the rest
+ * over `EASE` tiles. */
+const FACE = [-7.1, -2.3, 1.9];
+const EASE = 0.7;
 const [SIN, COS] = [Math.sin(PITCH), Math.cos(PITCH)];
 
 /** Smooth union and intersection of two distances (k: how wide the blend). */
@@ -75,6 +95,46 @@ const ellipse = (x: number, y: number, a: number, b: number) => {
 const roundBox = (x: number, y: number, a: number, b: number, r: number) => {
   const [qx, qy] = [Math.abs(x) - a + r, Math.abs(y) - b + r];
   return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+};
+
+interface Drawn { pos: number[]; nor: number[]; col: number[]; uv: number[]; fuse: number; hollow: number[] }
+
+/** How far a place is from the arch's outline, below 0 inside. */
+const outline = (x: number, y: number) => {
+  let [d, inside] = [Infinity, false];
+  for (let i = 0, j = HOLLOW.length - 1; i < HOLLOW.length; j = i++) {
+    const [[ax, ay], [bx, by]] = [HOLLOW[j], HOLLOW[i]];
+    const k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+    d = Math.min(d, Math.hypot(x - ax - (bx - ax) * k, y - ay - (by - ay) * k));
+    if (ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)) inside = !inside;
+  }
+  return inside ? -d : d;
+};
+/** How high the arch is at a place across the view, and past its sides, how high its feet are. */
+const archTop = (x: number) => {
+  const k = Math.max(1, HOLLOW.findIndex((p) => p[0] >= x));
+  const [a, b] = [HOLLOW[k - 1], HOLLOW[k]];
+  return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+};
+/** How deep the folds cut the rock at a place as seen (tiles), and how lit it is there (1: as the rock round them). */
+const folds = (x: number, y: number): [number, number] => {
+  let [cut, lit] = [0, 1];
+  for (const { line, wide, deep, stops } of FOLDS) {
+    const [y0, y1] = [line[0][1], line[line.length - 1][1]];
+    if (y > y0 || y < y1) continue;
+    const k = Math.max(1, line.findIndex((p) => p[1] <= y));
+    const [a, b] = [line[k - 1], line[k]];
+    const down = (y0 - y) / (y0 - y1);
+    const off = x - a[0] - ((b[0] - a[0]) * (a[1] - y)) / (a[1] - b[1]) - 0.05 * Math.sin(5.3 * y + 9 * wide) - 0.025 * Math.sin(13 * y + deep);
+    // Its column turns slowly into it, and the next starts at once.
+    const own = Math.min(1, down * 1.7) * (stops ? Math.min(1, (1 - down) * 2.5) : 1) * (0.85 + 0.15 * Math.sin(7 * y + 20 * wide));
+    const w = off < 0 ? wide * (0.6 + 0.4 * own) : 0.045;
+    const f = Math.exp(-((off / w) ** 2)) * own;
+    cut = Math.max(cut, f * deep);
+    // Dark in the fold, the next column's edge catching the light.
+    lit *= (1 - Math.min(0.92, 0.75 + 0.6 * deep) * (0.4 * f + 0.6 * own * Math.exp(-((off / 0.06) ** 2)))) * (off > 0 ? 1 + 1.3 * deep * own * Math.exp(-(((off - 0.15) / 0.11) ** 2)) : 1);
+  }
+  return [cut, lit];
 };
 
 /** Every natural bridge's wing on `map` (its `arch` tiles over the chasm), `depth` deep under its top; `cellSize`: the
@@ -154,7 +214,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     kept.set(key, wing);
     if (wing) wings.push(wing);
   }
-  for (const [k, w] of built) if (w && !kept.has(k)) w.geometry.dispose();
+  for (const [k, w] of built) if (w && !kept.has(k)) w.geometry.dispose(), w.back?.dispose();
   built = kept;
   return wings;
 
@@ -324,16 +384,14 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const [x, z] = place(i * LAND - FEET, j * LAND - ACROSS);
       return [(x - middle[0] - z + middle[1]) * Math.SQRT1_2, (x - middle[0] + z - middle[1]) * Math.SQRT1_2];
     }));
-    // Below 0 in the hollow's outline, as seen; and how far a place is towards the view.
-    const hollowAt = (s0: number, y: number, t: number): [number, number] => {
+    // Where a place stands as seen from the bridge's middle: across, up, and towards the view.
+    const viewAt = (s0: number, y: number, t: number): [number, number, number] => {
       const [a, b] = [Math.min(land.length - 1.001, Math.max(0, (s0 + FEET) / LAND)), Math.min(land[0].length - 1.001, Math.max(0, (t + ACROSS) / LAND))];
       const [i, j] = [Math.floor(a), Math.floor(b)];
       const [x, near] = [0, 1].map((k) => (seen[i][j][k] * (1 - a + i) + seen[i + 1][j][k] * (a - i)) * (1 - b + j) + (seen[i][j + 1][k] * (1 - a + i) + seen[i + 1][j + 1][k] * (a - i)) * (b - j));
-      const up = y * COS - near * SIN - HOLLOW.up;
-      const arch = up > 0 ? ellipse(x - HOLLOW.at, up, HOLLOW.wide, HOLLOW.high) : Math.abs(x - HOLLOW.at) - HOLLOW.wide;
-      return [smax(arch, y + HOLLOW_ROOF, 0.8), near];
+      return [x, y * COS - near * SIN, near];
     };
-    const sdf = (s0: number, y: number, t: number, own = half(Math.min(span, Math.max(0, s0)))) => {
+    const sdf = (s0: number, y: number, t: number, own = half(Math.min(span, Math.max(0, s0))), as: 'hollowed' | 'stood' | 'smooth' = 'hollowed') => {
       const flare = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
       const hw = own + flare;
       const across = (d2: number, w: number, r: number) => {
@@ -359,9 +417,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
       // wider the lower, no edge between.
       d = smin(d, landAt(s0, t) + 0.5 + 4 * ease(tmax - 3, tmax - 0.5, Math.abs(t)), 0.8 + 4.2 * ease(0.6, 4, -y));
-      if (hollowed) {
-        const [arch, near] = hollowAt(s0, y, t);
-        d += HOLLOW_DEEP * ease(0, 1.1, -arch) * ease(1, 0, near);
+      if (hollowed && as === 'hollowed') {
+        const [x, up, near] = viewAt(s0, y, t);
+        if (near < 1 && x > HOLLOW[0][0] && x < HOLLOW[HOLLOW.length - 1][0] && up < 0) d += HOLLOW_DEEP * ease(0, 0.4, -outline(x, up)) * ease(1, 0, near);
       }
       // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
       const n = Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t) * 0.28;
@@ -369,6 +427,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const tender = 0.5 + 0.5 * Math.sin(Math.floor(k) * 12.9898);
       // The feet's gullies, running down them.
       if (flare > 0.05) d += Math.min(1, flare) * 0.25 * Math.max(0, Math.sin(2.1 * s0 + 0.5 * y + 1.7 * Math.sin(0.8 * s0))) ** 2;
+      if (as === 'smooth') return Math.max(d + 0.6 * n, y + WING_TOP);
       d += n + (0.12 + tender * 0.22) * Math.pow(Math.sin(Math.PI * (k - Math.floor(k))), 2);
       return Math.max(d, y + WING_TOP); // never over the bridge's top
     };
@@ -406,17 +465,121 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const col: number[] = [];
     const uv: number[] = [];
     const fuse: number[] = [];
-    const hollow: number[] = [];
-    for (let v = 0; v < mc.count; v++) {
-      // The faces under the land: never seen.
-      if (v % 3 === 0 && [0, 1, 2].every((k) => landAt(unit(mc.positionArray[(v + k) * 3], box.s), unit(mc.positionArray[(v + k) * 3 + 2], box.t)) < -0.35)) {
-        v += 2;
-        continue;
-      }
-      const [s0, y, t] = [unit(mc.positionArray[v * 3], box.s), unit(mc.positionArray[v * 3 + 1], box.y), unit(mc.positionArray[v * 3 + 2], box.t)];
-      let [ns, ny, nt] = [mc.normalArray[v * 3] / cell[0], mc.normalArray[v * 3 + 1] / cell[1], mc.normalArray[v * 3 + 2] / cell[2]];
-      const l = Math.hypot(ns, ny, nt) || 1;
-      [ns, ny, nt] = [ns / l, ny / l, nt / l];
+    const hollow: number[] = []; // how little it wears the cliffs' picture, and how lit the folds leave it
+    // Where a place on the map stands in the frame.
+    const line = hollowed ? Array.from({ length: Math.ceil((span + 2 * FEET) / 0.5) + 1 }, (_, k) => along(k * 0.5 - FEET)) : [];
+    function inFrame(x: number, z: number): [number, number] {
+      let [best, d] = [0, Infinity];
+      line.forEach(([a, b], k) => {
+        const e = (a - x) ** 2 + (b - z) ** 2;
+        if (e < d) [best, d] = [k, e];
+      });
+      const s0 = best * 0.5 - FEET;
+      const [tx, tz] = dirAt(s0);
+      const [dx, dz] = [x - line[best][0], z - line[best][1]];
+      return [s0 + dx * tx + dz * tz, dz * tx - dx * tz];
+    }
+    // A place seen at (x, up), that near to the view.
+    function spot(x: number, up: number, near: number): [number, number, number] {
+      return [middle[0] + (near + x) * Math.SQRT1_2, (up + near * SIN) / COS, middle[1] + (near - x) * Math.SQRT1_2];
+    }
+    // How near to the view the rock is first met there, or null; looked for from `from` on, if that is not in it.
+    function meet(x: number, up: number, as: 'stood' | 'smooth', from = 0.75): number | null {
+      const at = (near: number) => {
+        const [px, y, pz] = spot(x, up, near);
+        const [s0, t] = inFrame(px, pz);
+        return y < 0 && Math.abs(t) < tmax ? sdf(s0, y, t, undefined, as) : 1;
+      };
+      let near = from < 0.75 && at(from) > 0 ? from : 0.75;
+      while (near > -14 && at(near) > 0) near -= 0.25;
+      if (near <= -14) return null;
+      for (let step = 0.125, r = 0; r < 5; r++, step /= 2) near += at(near) > 0 ? -step : step;
+      return near;
+    }
+    // How much of the face over the arch is drawn anew at a place as seen: none by its edges.
+    function faceAt(x: number, up: number): number {
+      return ease(0, EASE, Math.min(x - FACE[0], FACE[1] - x, FACE[2] - up));
+    }
+    // The face over the arch, down to its lip: the rock with few strata, its folds running down it, drawn along the view
+    // so each lies where the user's sketch has it.
+    function hollowFace() {
+      const [nx, ny] = [Math.ceil((FACE[1] - FACE[0]) / (cellSize / 11)), Math.ceil(40 * (0.52 / cellSize))];
+      const rows = Array.from({ length: nx + 1 }, (_, i) => {
+        const x = FACE[0] + ((FACE[1] - FACE[0]) * i) / nx;
+        const foot = archTop(x) - 0.02 + 0.03 * Math.sin(9 * x) + 0.02 * Math.sin(23 * x);
+        let last = 0.75;
+        return Array.from({ length: ny + 1 }, (_, j) => {
+          const up = foot + ((FACE[2] - foot) * j) / ny;
+          const [stood, smooth] = [meet(x, up, 'stood', last), meet(x, up, 'smooth', last)];
+          last = stood === null ? 0.75 : stood + 1;
+          if (stood === null || smooth === null) return null;
+          const w = faceAt(x, up);
+          const [deep, lit] = folds(x, up);
+          const near = stood + (smooth - stood) * w - deep * w;
+          const [px, y, pz] = spot(x, up, near);
+          return { at: [px, y, pz], x, up, lit: 1 + (lit - 1) * w, w };
+        });
+      });
+      const drawn = rows.map((row, i) => row.map((p, j): Drawn | null => {
+        const [a, b, c2, e] = [rows[Math.max(0, i - 1)][j], rows[Math.min(nx, i + 1)][j], row[Math.max(0, j - 1)], row[Math.min(ny, j + 1)]];
+        if (!p || !a || !b || !c2 || !e) return null;
+        const [u, v] = [[0, 1, 2].map((k) => b.at[k] - a.at[k]), [0, 1, 2].map((k) => e.at[k] - c2.at[k])];
+        const m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const l = Math.hypot(m[0], m[1], m[2]) || 1;
+        const y = p.at[1];
+        const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(0.95 * p.lit * Math.max(0.06, 1 - Math.max(0, -y - 4) / 6));
+        const col = [cc.r, cc.g, cc.b];
+        if (p.w < 1) {
+          // By its edges, shaded as the rock it goes on from.
+          const [s0, t] = inFrame(p.at[0], p.at[2]);
+          const [tx, tz] = dirAt(s0);
+          const own = point(s0, y, t, (tx * m[0] + tz * m[2]) / l, m[1] / l, (tx * m[2] - tz * m[0]) / l).col;
+          for (let k = 0; k < 3; k++) col[k] = own[k] + (col[k] - own[k]) * p.w;
+        }
+        return { pos: [p.at[0], top + y, p.at[2]], nor: m.map((k) => k / l), col, uv: [p.up / 5, (p.x + 0.35 * p.up) / 10], fuse: shakenAt(y), hollow: [0, p.lit] };
+      }));
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < ny; j++) {
+          const [a, b, c2, e] = [drawn[i][j], drawn[i + 1][j], drawn[i][j + 1], drawn[i + 1][j + 1]];
+          if (a && b && c2) put(a), put(b), put(c2);
+          if (b && c2 && e) put(b), put(e), put(c2);
+        }
+    }
+    // The hollow's back: the rock as it stood, seen through the arch, set in a little; flat strata, dark under the lip and
+    // gone into the void lower down.
+    function hollowBack(): BufferGeometry {
+      const [xs, ups] = [HOLLOW.map((p) => p[0]), HOLLOW.map((p) => p[1])];
+      const [x0, x1, up1, up0] = [Math.min(...xs) - 0.2, Math.max(...xs) + 0.2, Math.max(...ups) + 0.2, BACK_FOOT];
+      const [nx, ny] = [Math.ceil((x1 - x0) / (cellSize / 4)), Math.ceil((up1 - up0) / (cellSize / 8))];
+      const rows = Array.from({ length: ny + 1 }, (_, j) => Array.from({ length: nx + 1 }, (_, i): number[] | null => {
+        const [x, up] = [x0 + ((x1 - x0) * i) / nx, up1 - ((up1 - up0) * j) / ny];
+        const inside = -outline(x, up);
+        if (inside < -0.25) return null;
+        const near = meet(x, up, 'stood');
+        if (near === null) return null;
+        const [px, y, pz] = spot(x, up, near - 0.5);
+        const wave = up + 0.05 * Math.sin(1.1 * x) + 0.025 * Math.sin(3.7 * x + 5 * up);
+        const flat = (0.5 + 0.5 * Math.sin(15 * wave + 1.6 * Math.sin(4.1 * wave))) * (0.75 + 0.25 * Math.sin(2.3 * x + 3 * up));
+        const cc = rock.clone().lerp(BACK_TINT, 0.8).multiplyScalar((0.14 + 0.34 * flat) * ease(0.05, 0.6, inside));
+        return [px, top + y, pz, cc.r, cc.g, cc.b, ease(-0.1, 0.05, inside) * ease(up0, up0 + 1.9, up), x / 3, up / 3];
+      }));
+      const faces: number[][] = [];
+      for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++) {
+          const [a, b, c2, e] = [rows[j][i], rows[j][i + 1], rows[j + 1][i], rows[j + 1][i + 1]];
+          if (a && b && c2) faces.push(a, c2, b);
+          if (b && c2 && e) faces.push(b, c2, e);
+        }
+      const geo = new BufferGeometry();
+      geo.setAttribute('position', new Float32BufferAttribute(faces.flatMap((p) => p.slice(0, 3)), 3));
+      geo.setAttribute('color', new Float32BufferAttribute(faces.flatMap((p) => p.slice(3, 7)), 4));
+      geo.setAttribute('uv', new Float32BufferAttribute(faces.flatMap((p) => p.slice(7)), 2));
+      return geo;
+    }
+    const put = (p: Drawn) => (pos.push(...p.pos), nor.push(...p.nor), col.push(...p.col), uv.push(...p.uv), fuse.push(p.fuse), hollow.push(...p.hollow));
+    const shakenAt = (y: number) => Math.min(BRIDGE_JOINT_FUSE, Math.max(0, BRIDGE_JOINT_FUSE - (-WING_TOP - 0.4 - y) / LEVEL_HEIGHT));
+    // One point of the surface as drawn, from its place and its grid's normal.
+    const point = (s0: number, y: number, t: number, ns: number, ny: number, nt: number): Drawn => {
       // The light's normal from the field itself at the point (a tetrahedron of samples, a step apart), not from the
       // grid's differences, which turn more faces against their light (Codex 21/12). The step goes with the cell: finer,
       // the field's small bumps the mesh has not got would turn as many. The colour's shading keeps the grid's normal.
@@ -431,12 +594,10 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       [ls, ly, lt] = ll > 1e-9 ? [ls / ll, ly / ll, lt / ll] : [ns, ny, nt];
       const [x, zz] = place(s0, t);
       const [tx, tz] = dirAt(s0);
-      pos.push(x, top + y, zz);
       // Thor's blows lift it as they do its top's flanks (all at their top, none a level down): at its own top as much
       // as their foot (BRIDGE_JOINT_FUSE), which it meets there, the same 0.4 further down wherever that foot lies, then
       // less down it at their rate.
-      fuse.push(Math.min(BRIDGE_JOINT_FUSE, Math.max(0, BRIDGE_JOINT_FUSE - (-WING_TOP - 0.4 - y) / LEVEL_HEIGHT)));
-      nor.push(tx * ls - tz * lt, ly, tz * ls + tx * lt);
+      const shaken = shakenAt(y);
       // Ambient occlusion: how much rock there is just off the surface; strata shaded band by band.
       const ao = Math.min(1, Math.max(0, sdf(s0 + ns * 0.9, y + ny * 0.9, t + nt * 0.9) / 0.9));
       const k = strata(y);
@@ -444,14 +605,36 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       const shade = (0.45 + 0.55 * ao) * band * (0.62 + 0.38 * Math.sin(Math.PI * (k - Math.floor(k))));
       const cc = rock.clone().lerp(dark, Math.min(1, Math.max(0, -y - 4) / 8)).multiplyScalar(shade * Math.max(0.06, 1 - Math.max(0, -y - 4) / 6));
       // In the hollow the rock goes into the dark, and wears none of the cliffs' lit picture.
-      const [arch, near] = hollowed ? hollowAt(s0, y, t) : [1, 0];
-      const dim = near < 0.8 ? ease(0, 2.4, -arch) : 0;
-      hollow.push(dim);
-      cc.multiplyScalar(1 - 0.7 * dim);
-      col.push(cc.r, cc.g, cc.b);
+      let dim = 0;
+      if (hollowed) {
+        const [x, up, near] = viewAt(s0, y, t);
+        if (near < 0.8) {
+          // Dark behind the arch's lip.
+          dim = ease(0, 0.06, -outline(x, up));
+          cc.multiplyScalar(1 - 0.95 * dim);
+        }
+      }
       // Along its sides as they splay out to its feet, one way at each end, so the picture is stretched on neither.
-      uv.push((s0 + Math.min(1, Math.max(-1, (s0 - c) / (span * 0.2))) * Math.abs(t)) / 3, y / 3);
+      return { pos: [x, top + y, zz], nor: [tx * ls - tz * lt, ly, tz * ls + tx * lt], col: [cc.r, cc.g, cc.b], uv: [(s0 + Math.min(1, Math.max(-1, (s0 - c) / (span * 0.2))) * Math.abs(t)) / 3, y / 3], fuse: shaken, hollow: [dim, 1] };
+    };
+    for (let v = 0; v < mc.count; v++) {
+      // The faces under the land: never seen.
+      if (v % 3 === 0 && [0, 1, 2].every((k) => landAt(unit(mc.positionArray[(v + k) * 3], box.s), unit(mc.positionArray[(v + k) * 3 + 2], box.t)) < -0.35)) {
+        v += 2;
+        continue;
+      }
+      const corners = [0, 1, 2].map((k) => {
+        const i = (v + k) * 3;
+        const [ns, ny, nt] = [mc.normalArray[i] / cell[0], mc.normalArray[i + 1] / cell[1], mc.normalArray[i + 2] / cell[2]];
+        const l = Math.hypot(ns, ny, nt) || 1;
+        return [unit(mc.positionArray[i], box.s), unit(mc.positionArray[i + 1], box.y), unit(mc.positionArray[i + 2], box.t), ns / l, ny / l, nt / l] as [number, number, number, number, number, number];
+      });
+      v += 2;
+      // In the hollow, behind its back, or under the face drawn anew over it.
+      if (hollowed && corners.map((p) => viewAt(p[0], p[1], p[2])).every(([x, up, near]) => near < 1 && (outline(x, up) < -0.4 || faceAt(x, up) > 0.03))) continue;
+      for (const p of corners) put(point(...p));
     }
+    if (hollowed) hollowFace();
     mc.geometry.dispose();
     (mc.material as MeshBasicMaterial).dispose();
     const out = new BufferGeometry();
@@ -460,9 +643,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     out.setAttribute('color', new Float32BufferAttribute(col, 3));
     out.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     out.setAttribute('fuse', new Float32BufferAttribute(fuse, 1));
-    out.setAttribute('hollow', new Float32BufferAttribute(hollow, 1));
+    out.setAttribute('hollow', new Float32BufferAttribute(hollow, 2));
     const m = along(span / 2);
-    return { geometry: out, at: [m[0], m[1]], tiles: part };
+    return { geometry: out, back: hollowed ? hollowBack() : undefined, at: [m[0], m[1]], tiles: part };
   }
 }
 

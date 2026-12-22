@@ -493,7 +493,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       const geometry = wing.geometry.clone();
       // Its feet grow out of the chasm's walls: by them it wears their picture (render/crags.ts).
       const at = geometry.getAttribute('position');
-      const pic = new Float32Array(at.count * 3);
+      const pic = new Float32Array(at.count * 4);
       const hollow = geometry.getAttribute('hollow');
       geometry.deleteAttribute('hollow');
       for (let k = 0; k < at.count; k++) {
@@ -501,9 +501,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const c = bridges!.crags!.column(px, pz);
         if (!c) continue;
         const [u, v, share] = bridges!.crags!.at(c, px, py, pz);
-        pic.set([u, v, share * (1 - smooth01((c.away - 0.8) / 2)) * (1 - hollow.getX(k))], k * 3);
+        pic.set([u, v, share * (1 - smooth01((c.away - 0.8) / 2)) * (1 - hollow.getX(k)), hollow.getY(k)], k * 4);
       }
-      geometry.setAttribute('pic', new Float32BufferAttribute(pic, 3));
+      geometry.setAttribute('pic', new Float32BufferAttribute(pic, 4));
       const m = new Mesh(geometry, wingMat);
       m.receiveShadow = m.castShadow = true;
       m.customDepthMaterial = wingDepth;
@@ -511,6 +511,12 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       m.userData.noPick = true;
       m.raycast = () => {}; // not even tried (Codex 22/12: the editor's pointer tested its triangles at every move)
       g.add(m);
+      if (!wing.back) continue;
+      // See-through, so it goes out into the void, and neither shaded by the ambient occlusion nor in the shadows.
+      const back = new Mesh(wing.back.clone(), new MeshBasicMaterial({ vertexColors: true, map: rock, transparent: true, depthWrite: false }));
+      back.userData.noPick = true;
+      back.raycast = () => {};
+      g.add(back);
     }
   }
   if (pit && !B.space && (part.outskirts ?? !part.area)) g.add(outskirts(map, gMap, gNormal, rMap));

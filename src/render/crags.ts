@@ -172,7 +172,7 @@ export function crags(map: GameMap, lip: (x: number, z: number) => [number, numb
 let pic: Texture | undefined;
 /**
  * Lays the cliffs' picture on a wall (attribute `pic`: where in it, and how much of it), in its own light: its shadows are
- * drawn. `rock`: another planet's rock, whose colour it takes. `foot`: on a bridge's foot, whose own rock shows where the
+ * drawn. A fourth number in it: how lit it is there (1 without). `rock`: another planet's rock, whose colour it takes. `foot`: on a bridge's foot, whose own rock shows where the
  * picture is dark. Chained after terrain.ts abyss(), whose dark it takes over.
  */
 export function cragPicture(m: MeshStandardMaterial, rock: Color | null, foot = false): void {
@@ -186,10 +186,10 @@ export function cragPicture(m: MeshStandardMaterial, rock: Color | null, foot = 
     shader.uniforms.cragMap = { value: pic };
     if (rock) shader.uniforms.cragRock = { value: rock.clone().multiplyScalar(1 / MEAN) };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 pic;\nvarying vec3 vPic;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 pic;\nvarying vec4 vPic;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPic = pic;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vPic;\nuniform sampler2D cragMap;${rock ? '\nuniform vec3 cragRock;' : ''}\nfloat cragK = 0.0;\nfloat cragRocky = 0.0;`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vPic;\nuniform sampler2D cragMap;${rock ? '\nuniform vec3 cragRock;' : ''}\nfloat cragK = 0.0;\nfloat cragRocky = 0.0;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vPic.z > 0.0) {
           vec3 c = texture2D(cragMap, vec2(vPic.x, 1.0 - vPic.y / ${(DEEP * 2).toFixed(1)})).rgb;
@@ -197,6 +197,7 @@ export function cragPicture(m: MeshStandardMaterial, rock: Color | null, foot = 
           cragRocky = smoothstep(0.001, 0.012, lum);
           cragK = vPic.z${foot ? ' * mix(cragRocky, 1.0, smoothstep(0.4, 0.9, vPic.z))' : ''};
           ${rock ? 'c = cragRock * lum;' : ''}
+          c *= vPic.w;
           diffuseColor.rgb *= 1.0 - cragK;
           totalEmissiveRadiance = mix(totalEmissiveRadiance, c * ${LIT.toFixed(2)}, cragK);
           normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), cragK));
