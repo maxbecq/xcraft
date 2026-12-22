@@ -279,7 +279,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   auxiliaire: { height: 0.86, weapon: 'fusil', grip: 'rifle' },
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
-  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
+  serf: { height: 0.6, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers, squat (piste B, tools/meshy/trapu.py) and smaller (0.72 before, the user 22/12); a wicker basket on its back
   // The Cadavre réanimé's own body (point 408, board A: the dead serf), on the Serf's skeleton and clips (rigto.py), empty-handed.
   // 15 % taller than the Serf it was, drawn only: its footprint and stats unchanged (the user 22/12, « Go option B »)
   cadavre: { height: 0.83, rim: 0 },
