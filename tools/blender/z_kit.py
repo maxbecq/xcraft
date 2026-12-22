@@ -391,6 +391,26 @@ def grade(body, sat=1.0, contrast=1.0, detail=0.0):
     resave(col)
 
 
+def vivid(body, contrast, mid, power, sat):
+    """The baked colour made lively (the Octopode, user 22/12: « la texture rouille orange est paradoxalement plus vivante
+    et intéressante »): contrast about a set grey mid, its rust deepened by power, its saturation about the luminance; the
+    team blue and the cyan keep their own (zKeep, tools/meshy/zungrade.py)."""
+    import numpy as np
+    col = body_colour(body)
+    c = np.array(col.pixels[:], np.float32).reshape(-1, 4)
+    v = np.clip(mid + (c[:, :3] - mid) * contrast, 0.0, 1.0)
+    v = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+    t = np.clip((v[:, 2:] - np.maximum(v[:, :1] * 1.5, v[:, 1:2]) - 0.03) / 0.09, 0.0, 1.0)
+    keep, own = t * t * (3 - 2 * t), v
+    v = v ** power
+    lum = v @ np.array((0.3, 0.59, 0.11), np.float32)
+    v = np.clip(lum[:, None] + (v - lum[:, None]) * sat, 0.0, 1.0)
+    v = own * keep + v * (1 - keep)
+    c[:, :3] = np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
+    col.pixels[:] = c.ravel()
+    resave(col)
+
+
 def resave(col):
     """Write a changed baked image over its file, and have the export take it (not the packed copy)."""
     path = bpy.path.abspath(col.filepath_raw)
@@ -489,6 +509,187 @@ def solid(points, mat, bevel=0.003, name="piece"):
     return finish(o, mat, bevel)
 
 
+def hull_mesh(points):
+    """The convex hull of points as a bmesh, flat faces merged, normals out."""
+    bm = bmesh.new()
+    for p in points:
+        bm.verts.new(p)
+    bmesh.ops.convex_hull(bm, input=bm.verts[:])
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.dissolve_limit(bm, angle_limit=0.01, verts=bm.verts[:], edges=bm.edges[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def skin(points, planes, mat, t=0.008, gap=0.002, bevel=0.002, name="plaque"):
+    """An armour plate that is a piece of a block's own surface, bent over its edges: the hull of points, kept where
+    n.p >= d for every (n, d) of planes, thickened t outwards; gap is half the joint left with its neighbour."""
+    bm = hull_mesh(points)
+    for n, d in planes:
+        n = Vector(n)
+        d, n = d / n.length, n.normalized()
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=n * (d + gap), plane_no=-n, clear_outer=True)
+    assert bm.faces, name
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    s = o.modifiers.new("s", "SOLIDIFY")
+    s.thickness, s.offset, s.use_even_offset = t, 1.0, True
+    return finish(o, mat, bevel)
+
+
+def surface_of(points):
+    """onto(p, d): where the ray from p along d meets the hull of points, and its normal there."""
+    from mathutils.bvhtree import BVHTree
+    bm = hull_mesh(points)
+    tree = BVHTree.FromBMesh(bm)
+    bm.free()
+
+    def onto(p, d):
+        q, n, *_ = tree.ray_cast(Vector(p), Vector(d))
+        assert q is not None, p
+        return q, n
+    return onto
+
+
+Xp, Yp, Zp = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+
+
+def cut(y, z, slope):
+    """A cut across the hull through (y, z), leaning slope (dy per dz): its (n, d) keeping what lies behind (+Y)."""
+    n = Vector((0, 1, -slope))
+    return n, n.dot(Vector((0, y, z)))
+
+
+def before(c):
+    return -c[0], -c[1]
+
+
+def light(onto, p, d, w, h, twin=False, mat=None, up=Zp):
+    """A light (CY unless mat) sunk in a dark frame flush with the plates of the hull behind onto (surface_of()),
+    where the ray from p along d leaves that hull."""
+    q, n = onto(Vector(p) + Vector(d).normalized() * 0.6, -Vector(d))
+    m = frame(q + n * 0.006, n, up)
+    box((w + 0.012, h + 0.012, 0.008), m, DARK, 0.002)
+    for k in ((-1, 1) if twin else (0,)):
+        box((w, h * (0.36 if twin else 1.0), 0.004), m @ Matrix.Translation((0, k * h * 0.32, 0.004)), mat or CY, 0.0)
+
+
+def drum(p, n, r, depth, eye=None, mat=None):
+    """A joint: a drum across (dark unless mat), a steel rim, a stepped hub on its outer face."""
+    o = p + n * depth / 2
+    return [cyl(r, depth, frame(p, n), mat or DARK, 24, 0.004), ring(r * 0.84, r * 0.09, frame(o, n), STEELC, 24),
+            cyl(r * 0.6, 0.01, frame(o, n), DARK, 20, 0.003), cyl(r * 0.34, 0.016, frame(o, n), eye or STEELC, 16, 0.003)]
+
+
+def painted(m, img, tint, scale=2.4):
+    """The hand-painted, matt look the user kept on the Mastodonte and the Octopode (22/12): m on the tile img, its red
+    grime made neutral, its worn edges dull, no speckle."""
+    repaint(m, img, tint, scale)
+    for n in m.node_tree.nodes:
+        if n.type == "MIX" and n.blend_type == "MIX" and not n.inputs[7].links:
+            c = tuple(n.inputs[7].default_value)[:3]
+            if c[0] > 0.15 and c[0] > 2 * c[1] and c[1] > 1.5 * c[2]:
+                n.inputs[7].default_value = (0.07, 0.062, 0.055, 1)
+            elif min(c) > 0.3:
+                n.inputs[7].default_value = (0.24, 0.2, 0.17, 1)
+        elif n.type == "BRIGHTCONTRAST":
+            n.inputs["Contrast"].default_value = 0.0
+        elif n.type == "TEX_IMAGE":
+            n.projection_blend = 0.04
+    calm(m, keep=1.0, swap=0.0, stains=2.4, wide=2.0)
+    return matte(m, edge=0.003)
+
+
+# crasse=1 or 2 on the command line: how dirty dirty() leaves the paint (0: as painted)
+DIRT = next((float(a[7:]) for a in sys.argv if a.startswith("crasse=")), None)
+
+
+def dirty(m, k, chip=(0.2, 0.075, 0.03)):
+    """Dirtier paint (user 22/12, Quadripode and Hexapode: « peut-on tenter un peu plus crades? »), still painted and
+    matt: k 1 or 2. Broad soot in ragged patches, runs down the upright faces, chips of col, muck in the creases and dust up
+    the feet, all in the colour, read off the place in the model."""
+    if not k:
+        return m
+    N, L = m.node_tree.nodes, m.node_tree.links
+    p = N["Principled BSDF"]
+    pos = N.new("ShaderNodeNewGeometry").outputs["Position"]
+
+    def noise(scale, stretch=(1, 1, 1), detail=8.0):
+        mp = N.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = stretch
+        L.new(pos, mp.inputs["Vector"])
+        t = N.new("ShaderNodeTexNoise")
+        t.inputs["Scale"].default_value, t.inputs["Detail"].default_value, t.inputs["Roughness"].default_value = scale, detail, 0.68
+        L.new(mp.outputs["Vector"], t.inputs["Vector"])
+        return t.outputs["Fac"]
+
+    def ramp(v, lo, hi, a, b):
+        r = N.new("ShaderNodeMapRange")
+        for i, x in zip(("From Min", "From Max", "To Min", "To Max"), (lo, hi, a, b)):
+            r.inputs[i].default_value = x
+        L.new(v, r.inputs["Value"])
+        return r.outputs["Result"]
+
+    def over(fac, col, blend="MIX"):
+        x = N.new("ShaderNodeMix")
+        x.data_type, x.blend_type = "RGBA", blend
+        L.new(fac, x.inputs[0])
+        L.new(p.inputs["Base Color"].links[0].from_socket, x.inputs[6])
+        x.inputs[7].default_value = (*col, 1)
+        L.new(x.outputs[2], p.inputs["Base Color"])
+
+    big = k > 1
+    over(ramp(noise(5.0), 0.44 if big else 0.5, 0.6 if big else 0.66, 0.0, 0.85 if big else 0.65), (0.3, 0.27, 0.24), "MULTIPLY")
+    over(ramp(noise(15.0), 0.56 if big else 0.6, 0.6 if big else 0.645, 0.0, 0.85 if big else 0.7), chip)
+    over(ramp(noise(9.0, (4.5, 4.5, 0.45), 4.0), 0.52 if big else 0.57, 0.68, 0.0, 0.85 if big else 0.6), (0.22, 0.18, 0.15), "MULTIPLY")
+    ao = N.new("ShaderNodeAmbientOcclusion")
+    ao.inputs["Distance"].default_value = 0.03
+    over(ramp(ao.outputs["AO"], 0.45, 0.95, 0.85 if big else 0.6, 0.0), (0.035, 0.029, 0.024))
+    z = N.new("ShaderNodeSeparateXYZ")
+    L.new(pos, z.inputs["Vector"])
+    up = N.new("ShaderNodeMath")                                   # the dust's edge ragged
+    up.operation = "MULTIPLY_ADD"
+    L.new(noise(12.0), up.inputs[0])
+    up.inputs[1].default_value = 0.16
+    L.new(z.outputs["Z"], up.inputs[2])
+    over(ramp(up.outputs[0], 0.09, 0.2 if big else 0.16, 0.5 if big else 0.35, 0.0), (0.12, 0.09, 0.065))
+    return m
+
+
+def quadri_paints(dirt=0, tag="quadri"):
+    """The Quadripode's paints, « très réussie » (user 22/12: to be tried on the Hexapode and the Octopode): rust plates,
+    grey hull, dark steel, steel, gun, team blue."""
+    # the inside of one plate of the Drone's tiles, mirrored seamless (xcraft-revues/z/unites-2012/drone/texture-2d/
+    # tuile-drone-plaque*.png): no rivet grid, each piece its own patch (per_piece); the hull's steel grey, rust plates on it
+    PLATE_IMG = "../../unites-2012/drone/texture-2d/tuile-drone-plaque.png"
+    GREY_IMG = "../../unites-2012/drone/texture-2d/tuile-drone-plaque-gris.png"
+    RUST = warm(worn(riveted("rouille_quadri", PLATE_IMG, (2.1, 1.4, 1.0), 2.0, metal=0.2, rough=0.7, bump=0.12, wear=0.7,
+                             bare=(0.72, 0.55, 0.42)), edge=0.008, stain=0.03, streak=0.08, k=4.0), PLATE_IMG, 0.0, 0.5)
+    HULLG = warm(worn(riveted("acier_coque_quadri", GREY_IMG, (1.15, 1.12, 1.08), 2.0, metal=0.35, rough=0.55, bump=0.12,
+                              wear=0.7, bare=(0.75, 0.72, 0.68)), edge=0.008, stain=0.05, streak=0.1, k=4.0), GREY_IMG, 0.0, 0.5)
+    DARK = warm(worn(riveted("sombre_quadri", GREY_IMG, (0.6, 0.58, 0.56), 2.0, metal=0.3, rough=0.6, bump=0.12, wear=0.6,
+                             bare=(0.5, 0.47, 0.43)), stain=0.03, streak=0.08, k=4.0), GREY_IMG, 0.0, 0.5)
+    STEELC = warm(worn(riveted("acier_quadri", GREY_IMG, (0.9, 0.88, 0.86), 2.0, metal=0.45, rough=0.45, bump=0.1, wear=0.9,
+                               bare=(0.75, 0.72, 0.68)), 0.003, 0.03, 0.05, k=4.0), GREY_IMG, 0.0, 0.4)
+    GUN = worn(riveted("canon_quadri", GREY_IMG, (0.42, 0.41, 0.4), 2.0, metal=0.5, rough=0.45, bump=0.1, wear=0.5,
+                       bare=(0.4, 0.38, 0.36)), stain=0.03, streak=0.05, k=4.0)
+    BLUEP = worn(riveted("bleu_quadri", GREY_IMG, (0.15, 0.45, 3.8), 2.0, metal=0.25, rough=0.45, bump=0.1, wear=0.7,
+                         bare=(0.5, 0.36, 0.26)), edge=0.008, stain=0.03, streak=0.08, k=4.0)
+    BRONZE = "../../unites-2012/octopode/texture-peinte/peint-manchon-bronze.png"
+    COQUE = "../../unites-2012/octopode/texture-peinte/peint-net-coque-gris-rouille.png"
+    GRIS = "../../unites-2012/mastodonte/texture-peinte/finale-metal-gris.png"
+    for m, img, tint in ((RUST, BRONZE, (0.86, 0.82, 0.92)), (HULLG, COQUE, (0.66, 0.68, 0.74)), (DARK, GRIS, (0.46, 0.44, 0.43)),
+                         (STEELC, GRIS, (0.85, 0.84, 0.85)), (GUN, GRIS, (0.6, 0.57, 0.55)), (BLUEP, GRIS, (0.12, 1.0, 8.0))):
+        per_piece(m)
+        painted(m, img, tint)
+        dirty(m, dirt, (0.05, 0.04, 0.035) if m is RUST else (0.2, 0.075, 0.03))
+        m.name = m.name.replace("quadri", tag)
+    return RUST, HULLG, DARK, STEELC, GUN, BLUEP
+
+
 def shell(rings, mat, name="peau"):
     """One closed skin over rings of points (as many in each, in the same order), its two ends capped."""
     import bmesh
@@ -552,6 +753,20 @@ def blades(x, y, z, r, count, mat):
 def slab(x0, x1, outline, mat, bevel=0.003):
     """A block from x0 to x1 across, its side outline [(y, z), ...]."""
     return solid([(x, y, z) for x in (x0, x1) for y, z in outline], mat, bevel)
+
+
+def taper(p, q, w0, d0, w1, d1, side, mat, ch=0.3, name="plaque"):
+    """A chamfered block from p (w0 across along side, d0 deep) to q (w1, d1): a plate narrowing down a limb."""
+    p, q = Vector(p), Vector(q)
+    d = (q - p).normalized()
+    xa = (side - d * side.dot(d)).normalized()
+    za = xa.cross(d)
+    pts = []
+    for c, w, dp in ((p, w0, d0), (q, w1, d1)):
+        for a in (-1, 1):
+            for b in (-1, 1):
+                pts += [c + xa * a * w / 2 + za * b * dp / 2 * (1 - ch), c + xa * a * w / 2 * (1 - ch) + za * b * dp / 2]
+    return solid(pts, mat, 0.004, name)
 
 
 def beam(p, q, w, h, mat, bevel=0.004, side=X):
@@ -712,6 +927,50 @@ def piece_colours(seed=7):
                 v.color = c
 
 
+def lean_shapes(plates):
+    """For low=1: the same shapes lean, for the game's cut. One skin per hull where its plates stand (plates: hull name ->
+    its plates' thickness), no bevel, few sides; joints, rings and small steps left to the texture (rebake.py joints=)."""
+    cyl_, solid_ = cyl, solid
+
+    def lean_solid(points, mat, bevel=0.0, name="piece"):
+        o = solid_(points, mat, 0.0, name)
+        if name in plates:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bm.normal_update()
+            for v, p in [(v, v.co + v.normal * v.calc_shell_factor() * plates[name]) for v in bm.verts]:
+                v.co = p
+            bm.to_mesh(o.data)
+            bm.free()
+        return o
+
+    def lean_box(size, m, mat, bevel=0.0):
+        if mat in globals().get("OWN_GLOWS", {}):                  # a light: its face alone, however thin (never baked)
+            w, h, t = (x / 2 for x in size)
+            me = bpy.data.meshes.new("feu")
+            me.from_pydata([m @ Vector((x * w, y * h, t)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 1, 2, 3)])
+            me.materials.append(mat)
+            o = bpy.data.objects.new("feu", me)
+            bpy.context.collection.objects.link(o)
+            return o
+        if min(size) > 0.0065:
+            bpy.ops.mesh.primitive_cube_add()
+            o = bpy.context.object
+            o.scale = [x / 2 for x in size]
+            return finish(place(o, m), mat)
+
+    def lean_cyl(r, depth, m, mat, verts=32, bevel=0.0, smooth=True, r2=None):
+        if depth > 0.012 or mat in globals().get("OWN_GLOWS", {}):
+            return cyl_(r, depth, m, mat, min(verts, 6 if r < 0.013 else 12 if r < 0.03 else 18 if r < 0.07 else 24), 0.0, smooth, r2)
+
+    def lean_ball(r, loc, mat, seg=24):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=8, ring_count=6)
+        return finish(bpy.context.object, mat, 0, True)
+
+    globals().update(solid=lean_solid, box=lean_box, cyl=lean_cyl, ball=lean_ball, ring=lambda *_, **__: None, skin=lambda *_, **__: None,
+                     drum=lambda p, n, r, depth, eye=None, mat=None: [lean_cyl(r, depth + 0.004, frame(p, n), mat or DARK)])
+
+
 def done():
     for o in RIVETS:
         finish(o, STEEL, 0, True)
@@ -789,21 +1048,21 @@ def done():
     if LOW:
         body.data.materials.clear()
         body.data.materials.append(flat("meshy", (1.0, 1.0, 1.0), *globals().get("PBR", (0.0, 0.35, 0.65))))
-        os.makedirs(os.path.join(GAME, "low"), exist_ok=True)
-        export([body] + parts, os.path.join(GAME, "low", f"{MODEL}-meshy.glb"))
-        return
-    if tris(body) > BUDGET:
+    elif tris(body) > BUDGET:
         d = body.modifiers.new("dec", "DECIMATE")
         d.ratio = BUDGET / tris(body)
         bpy.ops.object.modifier_apply(modifier="dec")
         print("decimated to", tris(body))
-    bake_body(body)
+    if not LOW:
+        bake_body(body)
     if globals().get("PBR"):  # a matt model stays matt in the game: (glow, metal, rough) of its body
         b = body.data.materials[0].node_tree.nodes["Principled BSDF"]
         b.inputs["Metallic"].default_value, b.inputs["Roughness"].default_value = PBR[1:]
-    if globals().get("GRADE"):
+    if globals().get("GRADE") and not LOW:
         grade(body, *GRADE)
-    if globals().get("HALO"):
+    if globals().get("VIVID") and not LOW:
+        vivid(body, *VIVID)
+    if globals().get("HALO") and not LOW:
         paint_halo(body, [p for p in parts if p.data.materials[0] is glow[CYAN.name]])
     for node in moving:  # its origin stays the model's: it turns about the model's axis (e.g. zfx.ts spinHorns)
         # cut out of the body and of the lights alike: a moving part carries its own glowing lines (the Drone's arm)
@@ -836,6 +1095,10 @@ def done():
             part.data.transform(Matrix.Rotation(-turn[node], 4, "X"))
         part.parent = e
     parts += list(empties.values())
+    if LOW:
+        os.makedirs(os.path.join(GAME, "low"), exist_ok=True)
+        export([body] + parts, os.path.join(GAME, "low", f"{MODEL}-meshy.glb"))
+        return
     if globals().get("RIG_EXTRAS"):
         bpy.ops.object.select_all(action="DESELECT")
         for o in [body] + parts:
