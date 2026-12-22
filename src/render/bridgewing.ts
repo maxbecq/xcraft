@@ -517,7 +517,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
           const [deep, lit] = folds(x, up);
           const near = stood + (smooth - stood) * w - deep * w;
           const [px, y, pz] = spot(x, up, near);
-          return { at: [px, y, pz], x, up, lit: 1 + (lit - 1) * w, w };
+          return { at: [px, Math.min(y, -WING_TOP), pz], x, up, lit: 1 + (lit - 1) * w, w };
         });
       });
       const drawn = rows.map((row, i) => row.map((p, j): Drawn | null => {
