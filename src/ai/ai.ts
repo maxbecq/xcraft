@@ -68,6 +68,8 @@ const FIELDS_WEIGHED = 6;
 const LONG_ROAD = 40;
 /** Minutes (game clock) the natural is saved for with the army out, from the strategy's minute (need). */
 const NATURAL_SAVING = 2;
+/** Isdaris Portails at most (three, then two a base standing below that), backlog 445. */
+const ISDARIS_PORTAILS = 5;
 /** Dieux soldiers at home the natural's saving starts from in its window, not six: their Branches guard the base, and
  *  with six their Antre (600) came at 8 to 10 minutes for a strategy's 3 to 5 (analysis of 19/12, src/analysis/plan.ts). */
 const DIEUX_NATURAL_GUARD = 3;
@@ -1116,6 +1118,10 @@ export class AI {
     const casernes = buildings.filter((b) => b.type === f.barracks);
     const floatBarracks = ctx.minerals > 450 && casernes.length >= casernesWanted && casernes.every((c) => c.queue.length > 0) && !building(f.barracks);
     if (floatBarracks) casernesWanted = Math.min(8, casernes.length + 1);
+    // Isdaris: three Portails (the plan's), then two a base standing, five at most. A Portail with its Mini-portail brings out two units at once,
+    // and the minerals floating while each was busy raised seven or eight, most of them idle for want of energy
+    // (Adrien 21/12, backlog 445).
+    if (f === FACTIONS.isdaris) casernesWanted = Math.min(casernesWanted, Math.min(ISDARIS_PORTAILS, Math.max(3, 2 * buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length)));
     if (!f.gods && count(f.barracks) < casernesWanted) wants.push(f.barracks);
     // Mid-game: a Forge, detection against an enemy that has invisible units, a defence or two.
     // Z: the Centre de recherche after the Centre de socles and the Centre d'armement, not first (équilibreur 05/12).

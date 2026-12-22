@@ -37,4 +37,17 @@ describe('IA : remarques d’Adrien du 21/12', () => {
     }
     expect(worst).toBeLessThan(ticks(30));
   }, 180_000);
+
+  it.skipIf(SLOW_OFF)('445 : l’IA Isdaris ne monte pas plus de cinq Portails', () => {
+    // Origine, Isdaris against Dieux, hard: seven Portails by the 20th minute before.
+    const w = createMatch(['isdaris', 'dieux'], undefined, 'origine');
+    const ais = [new AI(w, 0, undefined, 'hard'), new AI(w, 1, undefined, 'hard')];
+    let most = 0;
+    while (w.winner === null && w.tick < ticks(18 * 60)) {
+      w.step(ais.flatMap((a) => a.think()));
+      if (w.tick % 200 === 0) most = Math.max(most, [...w.entities.values()].filter((b) => b.owner === 0 && b.type === 'portail').length);
+    }
+    expect(most).toBeGreaterThanOrEqual(3);
+    expect(most).toBeLessThanOrEqual(5);
+  }, 300_000);
 });
