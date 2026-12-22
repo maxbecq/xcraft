@@ -235,6 +235,24 @@ export function owned<T extends { userData: Record<string, unknown> }>(x: T): T 
   return x;
 }
 
+/** A construction's copy of a model's material (cut, grown, materialised) -> the model's own, put back once built. */
+const AS_BUILT = new WeakMap<Material, Material>();
+
+/** Marks `copy` as a construction's stand-in for `of` (units.ts cutSolid, grow.ts, materialise.ts). */
+export function standsFor<T extends Material>(copy: T, of: Material): T {
+  AS_BUILT.set(copy, AS_BUILT.get(of) ?? of);
+  return copy;
+}
+
+/**
+ * The material a part wears once built. An effect made while its building is under construction copies this, not the
+ * construction's copy: that one's cut (planes, shader) stayed on the effect's copy for good, the Centre de recherche's
+ * glass and lights clipped away once a Drone had printed it (point 449).
+ */
+export function asBuilt<T extends Material>(m: T): T {
+  return (AS_BUILT.get(m) as T | undefined) ?? m;
+}
+
 /**
  * Models made with Meshy (tools/meshy), `<type>-meshy.glb`, preferred over the Blender ones
  * (`?proc` keeps the Blender ones). Rigged characters carry their animation clips, named by role,

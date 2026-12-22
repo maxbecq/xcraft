@@ -1,5 +1,5 @@
 import { AdditiveBlending, DoubleSide, Vector3, type Material, type Mesh, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
-import { owned } from './models';
+import { owned, standsFor } from './models';
 
 /**
  * A Dieux tree growing while it is built (backlog 176, 04/12), in place of the warp-in's stretch: the trunk rises,
@@ -45,7 +45,7 @@ const isEffect = (o: Object3D) => {
 
 /** The wood, cut at the front, with the sap's warm line just under it. */
 function wood(m: Material, g: Growing): Material {
-  const c = owned(m.clone());
+  const c = standsFor(owned(m.clone()), m);
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   c.side = DoubleSide; // the cut reads as solid, not hollow
@@ -67,7 +67,7 @@ function wood(m: Material, g: Growing): Material {
 
 /** The leaf cards: each clump scaled from its middle as the leaves' front passes it. */
 function leaves(m: Material, g: Growing): Material {
-  const c = owned(m.clone());
+  const c = standsFor(owned(m.clone()), m);
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {

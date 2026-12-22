@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { Entity, World } from '../sim/world';
 import { DEFS } from '../data';
-import { GRID_BEAMS, owned } from './models';
+import { asBuilt, GRID_BEAMS, owned } from './models';
 import type { View } from './views';
 import { canvas2d } from './canvas';
 
@@ -601,10 +601,9 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
   const group = new Group();
   const crystal = body.getObjectByName('cristal_glow') as Mesh | undefined;
   const src = crystal?.material as MeshStandardMaterial | undefined;
-  const mat = src ? owned(src.clone()) : undefined;
+  const mat = src ? owned(asBuilt(src).clone()) : undefined;
   const base = src?.emissiveIntensity || 1;
   const lit = (src?.color ?? new Color()).clone();
-  if (crystal && mat) crystal.material = mat;
   const halo = new Sprite(owned(new SpriteMaterial({ map: warm(), color: 0x5ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending })));
   halo.position.set(0, 1.86, 0); // round the crystal (measured on the model: its tip at 2.0)
   halo.userData.noPick = true;
@@ -617,6 +616,7 @@ export function optimFx(body: Object3D, e: Entity): { group: Object3D; update(dt
     update(_dt, t) {
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
+      if (crystal && mat && crystal.material !== mat) crystal.material = mat; // put on once built: the print puts its own back
       const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 7 + phase));
       // dim to bright, the ring with it (the vigie, 20/12: too alike; then the user: « diminuer l'amplitude »)
       if (mat) (mat.emissiveIntensity = base * (0.3 + 1.3 * breath)), mat.color.copy(lit).multiplyScalar(0.6 + 0.4 * breath);
@@ -636,8 +636,7 @@ export function beaconFx(body: Object3D, e: Entity): { group: Object3D; update(d
   const group = new Group();
   const glass = body.getObjectByName('gyrophare_glow') as Mesh | undefined;
   const src = glass?.material as MeshStandardMaterial | undefined;
-  const mat = src ? owned(src.clone()) : undefined;
-  if (glass && mat) glass.material = mat;
+  const mat = src ? owned(asBuilt(src).clone()) : undefined;
   // A plain red lens, as on H2: the baked map and its tint read orange in game.
   const lit = new Color(0xff1a0c);
   if (mat) { mat.map = null; mat.emissiveMap = null; mat.emissive.set(0xff1408); mat.needsUpdate = true; }
@@ -663,6 +662,7 @@ export function beaconFx(body: Object3D, e: Entity): { group: Object3D; update(d
     update(_dt, t) {
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
+      if (glass && mat && glass.material !== mat) glass.material = mat; // put on once built: the print puts its own back
       // The Centre K researches nothing: it lights while it readies its next kit (its cooldown), or a research if one is ever given.
       const on = researching(e) || e.abilityCd > 0;
       sweep.visible = on;
@@ -769,7 +769,7 @@ export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt
     const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
     const name = src?.name;
     if (name !== 'fontaine_eau' && name !== 'fontaine_filet' && name !== 'fontaine_papyrus') return;
-    const mat = owned(src!.clone());
+    const mat = owned(asBuilt(src!).clone());
     if (name === 'fontaine_papyrus') {
       const g = mesh.geometry;
       if (!g.getAttribute('aSway') && g.getAttribute('uv1')) g.setAttribute('aSway', g.getAttribute('uv1'));
@@ -909,7 +909,7 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
   const seed = (e.id * 0.618) % 1;
   const pTime = { value: 0 };
   const src = water.material as MeshStandardMaterial;
-  const mat = owned(src.clone());
+  const mat = owned(asBuilt(src).clone());
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.pTime = pTime;
     sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
@@ -1013,7 +1013,8 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
     aLo: { value: pane.geometry.boundingBox!.min.clone() }, aHi: { value: pane.geometry.boundingBox!.max.clone() },
     aMid: { value: ring.geometry.boundingBox!.getCenter(new Vector3()) },
   };
-  const own = (m: MeshStandardMaterial, edit: (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => void, key: string) => {
+  const own = (cur: MeshStandardMaterial, edit: (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => void, key: string) => {
+    const m = asBuilt(cur);
     const c = owned(m.clone());
     const prev = m.onBeforeCompile.bind(m);
     const prevKey = m.customProgramCacheKey.bind(m);
@@ -1092,7 +1093,7 @@ export function centreFx(
     const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
     const name = src?.name;
     if (name !== 'centre_glow' && name !== 'centre_halo' && name !== 'centre_liquide' && name !== 'centre_verre') return;
-    const mat = owned(src!.clone());
+    const mat = owned(asBuilt(src!).clone());
     // The dome's glass read pale grey in game, the sky's reflection washing it out (the user, 09/12: « plus cyan »): a
     // deeper cyan, the sky's sheen cut down and a faint cyan glow of its own, kept under the bloom's threshold and thin
     // enough to see the gyroscope through.
@@ -1139,7 +1140,7 @@ export function gridStep(v: View, e: Entity, world: World, t: number): void {
     const fluid: MeshStandardMaterial[] = [];
     model.getObjectByName('fx_cuve_fluide')?.traverse((o) => {
       if (!(o as Mesh).isMesh) return;
-      const c = owned(((o as Mesh).material as MeshStandardMaterial).clone()); // its own, so only this one pulses
+      const c = owned(asBuilt((o as Mesh).material as MeshStandardMaterial).clone()); // its own, so only this one pulses
       (o as Mesh).material = c;
       fluid.push(c);
     });

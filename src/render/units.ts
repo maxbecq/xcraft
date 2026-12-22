@@ -30,7 +30,7 @@ import { type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, SEAT_SHIFT } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, SEAT_SHIFT, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
@@ -810,7 +810,7 @@ const Z_FRAME_OPACITY = 0.35;
 /** Its own copies of a mesh's material(s), cut by the plane; inner faces drawn so the cut reads as solid, not hollow. */
 function cutSolid(material: Material | Material[], plane: Plane): Material | Material[] {
   const cut = (m: Material) => {
-    const c = owned(m.clone());
+    const c = standsFor(owned(m.clone()), m);
     c.clippingPlanes = [plane];
     c.clipShadows = true;
     c.side = DoubleSide;

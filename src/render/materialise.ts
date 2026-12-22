@@ -3,7 +3,7 @@ import {
   Sphere, Vector3, type Intersection, type Material, type Raycaster, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer,
 } from 'three';
 import { creases } from './creases';
-import { owned, SHARED } from './models';
+import { owned, SHARED, standsFor } from './models';
 
 /**
  * An Isdaris building materialising (the user's pick B, 2026-11-26): its own creases grow up from the ground as a cyan
@@ -65,7 +65,7 @@ const isEffect = (o: Object3D) => {
 
 /** The marble cut at the front, a cyan band just under it, weaker on flat faces (a terrace lit all at once flared). */
 function cut(m: Material, front: { value: number }): Material {
-  const c = owned(m.clone());
+  const c = standsFor(owned(m.clone()), m);
   const prev = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   c.side = DoubleSide; // the cut reads as solid, not hollow
