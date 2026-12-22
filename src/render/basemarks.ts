@@ -25,6 +25,8 @@ export const BASE_MARKS: Record<string, { name: string; dim: number; lit?: numbe
   asteroides: { name: 'amarrage', dim: 0.8, lit: 0.9, rough: 0.55, relief: true },
   // a round of sandstone half out of the sand, six signs carved in low relief, a sun and a moon
   desert: { name: 'socle', dim: 0.7, rough: 0.88, relief: true },
+  // a frozen basin: rimed slate round a pane of cracked ice, a paved floor drowned under it
+  glace: { name: 'bassin', dim: 0.62, rough: 0.35, relief: true },
   // an old landing pad, flat, its paint white and worn
   lune: { name: 'alunissage', dim: 0.62, lit: 0.7 },
 };
