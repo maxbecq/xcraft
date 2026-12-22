@@ -7,7 +7,7 @@ const sheet = readFileSync('src/game/hud-z-lcd.css', 'utf8');
 describe('the Z LCD screen', () => {
   it('stays off the touch interface and the experimental gameplay: every rule hangs on :root body.z.z.z:not(.mobile, .alt)', () => {
     const css = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
-    const selectors = [...css.matchAll(/([^{};]+)\{/g)].flatMap((m) => m[1].split(/,(?![^(]*\))/).map((s) => s.trim())).filter((s) => s && !s.startsWith('@'));
+    const selectors = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@')).flatMap((s) => s.split(/,(?![^(]*\))/).map((x) => x.trim())).filter(Boolean);
     expect(selectors.length).toBeGreaterThan(20);
     for (const s of selectors) expect(s, s).toMatch(/^:root body\.z\.z\.z:not\(\.mobile, \.alt\)/);
   });
