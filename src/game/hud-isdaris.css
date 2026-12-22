@@ -80,6 +80,16 @@
   border: 0; border-radius: 0; box-shadow: none; backdrop-filter: blur(5px);
   font: 400 18px/1 var(--isd-font); letter-spacing: 0.03em;
 }
+/* The small keys beside ARMÉE and BASE (idle workers, production, idle buildings, groups): the sheet's hairline tiles in
+   place of the old gold frame (the user, 22/12); those that call for an order a brighter line, the open one lit. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip {
+  background: rgba(56, 230, 255, 0.05); border: 1px solid rgba(207, 239, 255, 0.35); border-radius: 0; box-shadow: none;
+  font: 500 11px/1 var(--isd-font); color: #eafcff;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip:is(.idle-workers, .idle-prod) { border-color: rgba(207, 239, 255, 0.75); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip kbd { color: #bff6ff; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip:is(:hover, .vhover) { filter: none; border-color: #38e6ff; background: rgba(56, 230, 255, 0.14); box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip.prod-toggle.on { border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55), inset 0 0 8px rgba(56, 230, 255, 0.2); }
 /* Projection d'Obélisque (point 470): a slim pane hung under the resources, in their glass, clear of their bar. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .projection {
   top: 48px; right: 0; height: 30px; box-sizing: border-box; padding: 0 16px 0 30px;
