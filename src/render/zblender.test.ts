@@ -91,3 +91,13 @@ it('every weapon of the Mastodonte and the Coléoptère fits their nose or their
     for (const k of [...(DEFS[t] as UnitDef).weapons!, 'mitrailleuse']) if (k !== 'roquettes') expect(NOSE_FIT[`zw_${k}`], `${t} ${k}`).toBeDefined();
   }
 });
+
+// The Z Octopode rebuilt in Blender (tools/blender/z_octopode.py game=, 22/12), cut from 104 000 triangles to 18 000: under
+// that its neck and its leg drums open up.
+it('the Z Octopode stays within its budget, its legs jointed', () => {
+  const j = gltf('octopode');
+  let tris = 0;
+  for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
+  expect(tris).toBeLessThanOrEqual(18000);
+  expect(j.nodes.filter((n) => /^zleg_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
+});

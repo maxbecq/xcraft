@@ -194,6 +194,12 @@
    "glow"
   ]
  },
+ "octopode-meshy": {
+  "keep": [
+   "cyan_octo_glow",
+   "yeux_octo_glow"
+  ]
+ },
  "pod-meshy": {
   "team": true
  },
