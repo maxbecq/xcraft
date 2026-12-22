@@ -8,21 +8,32 @@
    the experimental gameplay (body.alt) was never in the maquette and keeps the classic Z interface. */
 
 :root.zlcd body.z.z:not(.mobile, .alt) {
-  --lk: #04120a; /* lettering on a lit band */
-  /* The bleed: a tight halo, a wide one, and a smear to the right. */
-  --bleed: 0 0 4px rgba(77, 255, 126, 0.4), 0 0 1px rgba(77, 255, 126, 0.25);
-  --band-bleed: 0 0 5px rgba(77, 255, 126, 0.35);
+  /* The maquette's colours, measured on it (22/12): a paler phosphor than hud-z.css's, dark green lettering on the
+     bands, near-black green screens with only a trace of the grid. */
+  --g: #7af894;
+  --lk: #0c2c10; /* lettering on a lit band */
+  --zfill: #020b03;
+  --zgrid: linear-gradient(rgba(122, 248, 148, 0.04) 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, rgba(122, 248, 148, 0.04) 1px, transparent 1px) 0 0 / 9px 9px;
+  /* The bleed: a tight halo and a wide soft one, as the maquette's letters glow. */
+  --bleed: 0 0 2px rgba(122, 248, 148, 0.7), 0 0 8px rgba(122, 248, 148, 0.35);
+  --band-bleed: 0 0 10px rgba(122, 248, 148, 0.4);
+  /* A lit band is not flat: brighter and duller patches, as an old backlight. */
+  --band: radial-gradient(ellipse 40% 120% at 25% 40%, rgba(255, 255, 255, 0.1), transparent 70%),
+    radial-gradient(ellipse 35% 140% at 75% 60%, rgba(0, 40, 10, 0.1), transparent 70%), var(--g);
   /* The maquette's face: Handjet, thin and spaced as an LCD's segments (the user's pick, 22/12): grid 2, weight 300. */
   --vt: 'Handjet', 'Share Tech Mono', monospace;
   --lcd: 'Handjet', 'Share Tech Mono', ui-monospace, Menlo, monospace;
-  --band-text: 0 0 1px rgba(4, 18, 10, 0.6);
+  --band-text: 0 0 1px rgba(12, 44, 16, 0.7);
 }
+/* The LCD's softness: every screen a touch out of focus, as on the maquette. */
+:root.zlcd body.z.z:not(.mobile, .alt) .hud-bar, :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .details > :not(.name), :root.zlcd body.z.z:not(.mobile, .alt) .tools, :root.zlcd body.z.z:not(.mobile, .alt) .pause-box > * { filter: blur(0.35px); }
+/* (the name's band itself unblurred: a filter would lift it under the screen's scanlines) */
 /* Handjet's grid 2 and weight 300 on the LCD's text. The pause menu's `font` shorthands reset them, so its title, items and
    footer keep Handjet's own grid and weight: what the trial the user picked showed (22/12). */
 :root.zlcd body.z.z:not(.mobile, .alt) *, :root.zlcd body.z.z:not(.mobile, .alt) *::before, :root.zlcd body.z.z:not(.mobile, .alt) *::after { font-variation-settings: 'ELSH' 2, 'ELGR' 2, 'wght' 300; }
 
 /* ---------------------------------------------------------------- the top: resources as a lit band, the menu key */
-:root.zlcd body.z.z:not(.mobile, .alt) .hud-bar { background: var(--g); border-color: var(--g); box-shadow: var(--band-bleed); }
+:root.zlcd body.z.z:not(.mobile, .alt) .hud-bar { background: var(--band); border-color: var(--g); box-shadow: var(--band-bleed); }
 :root.zlcd body.z.z:not(.mobile, .alt) .hud-bar .res { color: var(--lk); text-shadow: var(--band-text); }
 :root.zlcd body.z.z:not(.mobile, .alt) .hud-bar .res::after { color: var(--lk); opacity: 0.8; }
 :root.zlcd body.z.z:not(.mobile, .alt) .hud-bar .res i { background: var(--lk) !important; filter: none; }
@@ -45,13 +56,13 @@
 
 /* The map's title: a lit band. */
 :root.zlcd body.z.z:not(.mobile, .alt) .console > .map-slot::before {
-  z-index: 6; top: 6px; padding: 2px 6px 1px; border: 0; background: var(--g); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
+  z-index: 6; top: 6px; padding: 2px 6px 1px; border: 0; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
 }
 
 /* The sheet: the name on a lit band across, then the figures in bright phosphor, as written (no capitals). */
 :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .name {
   position: relative; z-index: 6; /* over the screen's scanlines (.slot::after) */
-  padding: 2px 8px 1px; background: var(--g); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
+  padding: 2px 8px 1px; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
 }
 :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel .name small { color: var(--lk); }
 :root.zlcd body.z.z:not(.mobile, .alt) .hud-panel :is(.sub, .info, .stats) { color: var(--g); text-shadow: var(--bleed); text-transform: none; letter-spacing: 0.04em; opacity: 1; }
@@ -96,7 +107,7 @@
 }
 :root.zlcd body.z.z:not(.mobile, .alt) .pause-box h2 {
   display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin: 0 0 12px; padding: 6px 12px 4px;
-  border: 0; border-radius: 0; outline: 0; background: var(--g); box-shadow: var(--band-bleed); animation: none; /* style.css's blink dimmed the band */
+  border: 0; border-radius: 0; outline: 0; background: var(--band); box-shadow: var(--band-bleed); animation: none; /* style.css's blink dimmed the band */
   font: 400 36px/1 var(--vt); letter-spacing: 0.1em; color: var(--lk); text-shadow: var(--band-text);
 }
 :root.zlcd body.z.z:not(.mobile, .alt) .pause-box h2::after { content: attr(data-t); }
@@ -104,7 +115,7 @@
   margin: 0; padding: 6px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left;
   font: 400 28px/1.1 var(--vt); letter-spacing: 0.14em; color: var(--g); text-shadow: var(--bleed);
 }
-:root.zlcd body.z.z:not(.mobile, .alt) .pause-box > button:is(:hover, .vhover, :focus-visible) { background: var(--g); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
+:root.zlcd body.z.z:not(.mobile, .alt) .pause-box > button:is(:hover, .vhover, :focus-visible) { background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
 :root.zlcd body.z.z:not(.mobile, .alt) .pause-box::after {
   /* The rule above, then the band (both drawn as backgrounds, a gap between). */
   content: 'Clic  Choisir      Échap  Reprendre'; white-space: pre; margin-top: 14px; padding: 29px 12px 10px;
