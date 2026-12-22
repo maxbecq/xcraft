@@ -21,7 +21,7 @@ describe('the marks of the bases\' spots', () => {
       const { min, max } = g.boundingBox!;
       expect([(min.x + max.x) / 2, (min.z + max.z) / 2]).toEqual([map.sites![i].hq[0] + 2, map.sites![i].hq[1] + 2]);
     });
-    expect(baseMarks(map, 'desert', fog)).toBeNull();
+    expect(baseMarks(map, 'alien', fog)).toBeNull();
   });
   it('has its pictures', () => {
     for (const { name, lit } of Object.values(BASE_MARKS))
