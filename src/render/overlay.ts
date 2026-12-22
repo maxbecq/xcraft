@@ -13,6 +13,8 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-cam
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
  * off the screen at the usual zoom (QA B2, 2026-11-27): it sits on the shaft, above the terrace, instead. */
 const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
+/** From this radius (tiles) a unit of the Z or the Humains has a bar as wide as itself: the Hexapode, the Dirigeable and up. */
+const BIG_UNIT = 0.6;
 /** How far back from its middle the Plate-forme's bar clears (tiles): its deck's far corner and the arm there. */
 const PLATFORM_FAR = 0.95;
 /** How much thicker the bars over things are on a touch screen. */
@@ -204,17 +206,20 @@ export class Overlay {
       // A building's bar sits just above its model's real top (a tower is far taller than its footprint says); so does
       // a unit of the Dieux, whose models stand two to four tiles tall (its bar was in the middle of its body).
       const tall = !size && (e.def as UnitDef).faction === 'dieux';
-      const isdarisUnit = e.def.kind === 'unit' && e.def.faction === 'isdaris';
-      const top = size ? this.top(e.id, e.buildLeft === 0) : tall || isdarisUnit ? this.top(e.id, true) : undefined;
+      // The large units of the Z and the Humains as the Isdaris's (the user, 22/12, point 477: a tiny bar on a Mastodonte):
+      // as wide as the unit, so above it, not across it. The small ones keep the small fixed bar.
+      const big = !size && !this.thick && ((e.def as UnitDef).faction === 'z' || (e.def as UnitDef).faction === 'humains') && (e.def as UnitDef).radius >= BIG_UNIT;
+      const wide = big || (e.def.kind === 'unit' && e.def.faction === 'isdaris');
+      const top = size ? this.top(e.id, e.buildLeft === 0) : tall || wide ? this.top(e.id, true) : undefined;
       const capped = top !== undefined && BAR_CAP[e.type] !== undefined ? Math.min(top, heightAt(this.map, x, z) + BAR_CAP[e.type]) : top;
       const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? airLift(this.map, x, z) : 0);
       this.v.set(x, y, z).project(camera);
       if (this.v.z > 1) continue;
       const sx = ((this.v.x + 1) / 2) * w;
       let sy = ((1 - this.v.y) / 2) * h;
-      // A flying Isdaris is wide and seen from above: its far rim shows higher on screen than its top's middle, and hid
+      // A flying Isdaris (or large flyer) is wide and seen from above: its far rim shows higher on screen than its top's middle, and hid
       // the bar (the user, 19/12, point 383). The bar clears that rim, as far back as its selection ring.
-      if (isdarisUnit && soars(e)) {
+      if (wide && soars(e)) {
         const far = this.a.set(x, y, z).addScaledVector(this.back, ringRadius(e)).project(camera);
         sy = Math.min(sy, ((1 - far.y) / 2) * h);
       }
@@ -230,14 +235,14 @@ export class Overlay {
       // A unit of the Dieux's spans most of its width (twice its radius), never less than the usual small bar.
       // A unit of the Isdaris's spans most of its selection ring (the user, 19/12, point 383: as wide as the unit and its ring).
       let bw = 26;
-      if (size || tall || isdarisUnit) {
+      if (size || tall || wide) {
         const a = this.a.set(x, 0, z).project(camera);
         const b = this.b.set(x, 0, z).add(this.right).project(camera);
         const perTile = Math.hypot(((b.x - a.x) / 2) * w, ((b.y - a.y) / 2) * h); // pixels per world unit, across
         bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (tall ? (e.def as UnitDef).radius : ringRadius(e)) * perTile);
       }
       const k = this.thick ? THICK : 1;
-      const bh = Math.round(k * (size || tall || isdarisUnit ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
+      const bh = Math.round(k * (size || tall || wide ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.
