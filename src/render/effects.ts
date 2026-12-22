@@ -2657,6 +2657,8 @@ export class Effects {
     for (const [id, bolt] of this.loaded) if (!this.loadedSeen.has(id)) (this.scene.remove(bolt), this.loaded.delete(id));
     this.loadedSeen.clear();
     this.coils.endFrame();
+    // what is kept by a unit's id goes with it, or it grows the whole game long
+    for (const kept of [BALISTE_SHOT, PLESIO_SHOT, this.axeLast]) for (const id of kept.keys()) if (!world.entities.has(id)) kept.delete(id);
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
