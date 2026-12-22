@@ -4572,6 +4572,8 @@ export class AI {
     const { w, home, army } = ctx;
     // An Isdaris energy wall closes the way only for a while: wait it out rather than pull a building down (review 0.9.292).
     if (w.walls.length) return;
+    // Nor while our flying Caserne is set down as the drawbridge: it shuts the way by itself, and lifts off (review 0.9.292).
+    if (this.gateShut()) return;
     const g = w.grid;
     const gone = this.wall !== undefined && !w.entities.get(this.wall.id);
     if (gone) this.tried.set(this.wall!.key, MAX_TRIES);
@@ -4591,8 +4593,7 @@ export class AI {
         let far = Infinity;
         for (const b of ctx.buildings) {
           const size = (b.def as BuildingDef).size;
-          // Not our own flying Caserne set down as the drawbridge: it lifts off by itself (review 0.9.292).
-          if (this.isBase(b) || b.id === this.flyer?.id) continue;
+          if (this.isBase(b)) continue;
           // Round its footprint: ground of the base's region on one side, open ground out of it on the other, at the
           // same level or by a ramp (not the low ground below a cliff's edge).
           const ring: [number, number][] = [];
