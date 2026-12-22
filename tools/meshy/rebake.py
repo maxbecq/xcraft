@@ -2,13 +2,16 @@
 # atlas holds too many small islands for the cut to keep off its seams (the Z Mastodonte, Coléoptère: z_kit's bake).
 # The body's material is the one named `meshy`; the glows are left to the cut as they were. A model in several moving
 # parts (the Octopode's hull, thighs and shins): each baked from its own part, all on one atlas.
-# Usage: blender -b -P tools/meshy/rebake.py -- full.glb low.glb out.glb 2048
+# Usage: blender -b -P tools/meshy/rebake.py -- full.glb low.glb out.glb 2048 [fine=x0,y0,z0,x1,y1,z1,k[;...]] [cleanblue]
+# fine: the pieces wholly in this box (Blender axes, x either side) given k times the texels: an engine's machinery
+# cleanblue: the dark specks along the team blue's edges filled in
 # (both glbs without meshopt compression: tools/meshy/plainglb.mjs; out.glb holds the body alone, for swapbody.mjs)
 import bmesh, bpy, sys
 from mathutils import Matrix, Vector
 
 full, low, out, size = sys.argv[sys.argv.index('--') + 1:][:4]
 size = int(size)
+fine = [tuple(map(float, b.split(','))) for a in sys.argv if a.startswith('fine=') for b in a[5:].split(';')]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -59,10 +62,50 @@ only(*lo.values())
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-# packed again, tight: smart_project spaced hundreds of small islands so wide that most of the image was empty
+# unrolled along those islands' borders: a projected drum is squeezed on its sides
+bpy.ops.uv.select_all(action='SELECT')
+bpy.ops.uv.seams_from_islands()
+bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.001)
 bpy.ops.uv.select_all(action='SELECT')
 bpy.ops.uv.average_islands_scale()
-bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=0.003)
+bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def pieces(me):
+    """The faces of each loose piece."""
+    root = list(range(len(me.vertices)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = i = root[root[i]]
+        return i
+    for e in me.edges:
+        root[find(e.vertices[0])] = find(e.vertices[1])
+    out = {}
+    for f in me.polygons:
+        out.setdefault(find(f.vertices[0]), []).append(f)
+    return out.values()
+
+
+for o in lo.values() if fine else ():
+    uv, n = o.data.uv_layers[0].data, 0
+    for piece in pieces(o.data):
+        ps = [o.matrix_world @ o.data.vertices[v].co for f in piece for v in f.vertices]
+        for x0, y0, z0, x1, y1, z1, k in fine:
+            if all(x0 <= abs(p.x) <= x1 and y0 <= p.y <= y1 and z0 <= p.z <= z1 for p in ps):
+                n += 1
+                for f in piece:
+                    for i in f.loop_indices:
+                        uv[i].uv *= k
+                break
+    print('fine pieces', n)
+
+# packed again, tight: smart_project spaced hundreds of small islands so wide that most of the image was empty
+only(*lo.values())
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.select_all(action='SELECT')
+bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=0.002)
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # Its normals made anew from its own faces, sharp at its steps (the cut's weld left one normal per point)
@@ -105,8 +148,23 @@ for hm in {o.material_slots[0].material for o in hi.values()}:
     em = hn.nodes.new('ShaderNodeEmission')
     hn.links.new(tex.outputs['Color'], em.inputs['Color'])
     hn.links.new(em.outputs['Emission'], next(n for n in hn.nodes if n.type == 'OUTPUT_MATERIAL').inputs['Surface'])
+scene.cycles.samples = 16  # a thin edge crossed by a texel softened, not dashed
 bake(colour, type='EMIT')
 nt.nodes.remove(target)
+
+if 'cleanblue' in sys.argv:  # the dark specks a band's hair-thin edge leaves along the team blue, filled from around them
+    import numpy as np
+    px = np.array(colour.pixels[:], np.float32).reshape(size, size, 4)
+    c = px[..., :3]
+
+    def spread(a, r, best):
+        for ax in (0, 1):
+            a = best.reduce([np.roll(a, k, ax) for k in range(-r, r + 1)])
+        return a
+    near = spread((c[..., 2] > 2 * c[..., 0]) & (c[..., 2] > 0.4), 4, np.logical_or)
+    filled = spread(spread(c, 3, np.maximum), 3, np.minimum)
+    px[..., :3] = np.where(near[..., None], filled, c)
+    colour.pixels[:] = px.ravel()
 
 # The body's material: the baked colour and relief, its factors as they were
 bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')

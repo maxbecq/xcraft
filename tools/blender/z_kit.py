@@ -23,7 +23,7 @@ _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_assimila
 exec(_src[_src.index("args = sys.argv"):_src.index("# ---------------------------------------------------------------- dome geometry")])
 GAME = next((a[5:] for a in args[2:] if a.startswith("game=")), None)
 LOW = "low=1" in args  # with game=: only the shape its cut starts from, unpainted, in <dir>/low/ (a model that draws its hull lean: z_cut.sh)
-BAKE = 2048
+BAKE = next((int(a[5:]) for a in args[2:] if a.startswith("bake=")), 2048)
 _fn = _src[_src.index("def join(objs, name):"):_src.index("\nif GAME:")]
 _fn = _fn.replace('f"assimilateur-{name}.png"', 'f"{MODEL}-{name}.png"').replace('f"assim_{name}"', 'f"{MODEL}_{name}"')
 assert "{MODEL}-{name}" in _fn

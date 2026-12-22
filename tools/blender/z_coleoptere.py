@@ -220,39 +220,18 @@ def grime(m, under=(0.25, -0.5), rear=(0.25, 0.8), most=0.85, col=(0.03, 0.027, 
     return m
 
 
-def worn_blue(name="bande_coleo"):
-    """The team blue stripes a little worn on their edges (vigie on V9: « bandes bleues un peu usées sur les bords »): the
-    blue matte, its edges and broad brushy patches worn to the dirty steel below."""
+def clean_blue(name="bande_coleo"):
+    """The team blue stripes, clean and sharp out to the wing tips (user 22/12: « les bandeaux bleus sur l'aile sont assez
+    crades, notamment en bout d'aile »): one matt blue, no wear of its own."""
     m = plain(name, (0.025, 0.07, 0.5), rough=0.9)
-    N, L = m.node_tree.nodes, m.node_tree.links
-    p = N["Principled BSDF"]
-    p.inputs["Specular IOR Level"].default_value = 0.08
-    bev, geo, dot = N.new("ShaderNodeBevel"), N.new("ShaderNodeNewGeometry"), N.new("ShaderNodeVectorMath")
-    bev.inputs["Radius"].default_value = 0.012
-    dot.operation = "DOT_PRODUCT"
-    L.new(bev.outputs["Normal"], dot.inputs[0]); L.new(geo.outputs["Normal"], dot.inputs[1])
-    e = N.new("ShaderNodeMapRange"); e.inputs["From Min"].default_value, e.inputs["From Max"].default_value = 0.96, 0.995
-    e.inputs["To Min"].default_value, e.inputs["To Max"].default_value = 1.0, 0.0
-    L.new(dot.outputs["Value"], e.inputs["Value"])
-    co, nz = N.new("ShaderNodeTexCoord"), N.new("ShaderNodeTexNoise")
-    nz.inputs["Scale"].default_value, nz.inputs["Detail"].default_value = 9.0, 4.0
-    L.new(co.outputs["Object"], nz.inputs["Vector"])
-    n2 = N.new("ShaderNodeMapRange"); n2.inputs["From Min"].default_value, n2.inputs["From Max"].default_value = 0.5, 0.62
-    n2.inputs["To Max"].default_value = 0.9
-    L.new(nz.outputs["Fac"], n2.inputs["Value"])
-    mx = N.new("ShaderNodeMath"); mx.operation = "MAXIMUM"
-    L.new(e.outputs["Result"], mx.inputs[0]); L.new(n2.outputs["Result"], mx.inputs[1])
-    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
-    L.new(mx.outputs[0], mix.inputs["Factor"])
-    mix.inputs[6].default_value = (0.025, 0.07, 0.5, 1); mix.inputs[7].default_value = (0.05, 0.045, 0.04, 1)
-    L.new(mix.outputs[2], p.inputs["Base Color"])
+    m.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.08
     return m
 
 
 grime(PAINT)
 for m, a in ((PAINT, 0.4), (GREYP, 0.3)):   # the metal's sheen painted in (user 22/12 on V11: « que la brillance du
     painted_sheen(m, a)                       # métal soit peinte dans la texture »), not a material effect
-BLUE = worn_blue()
+BLUE = clean_blue()
 UP = Vector((0, 0, 1))
 Y = Vector((0, 1, 0))
 # plates set flush into each other, no gap at all (user 21/12: « des plaques pleinement encastrées comme sur le modèle »,

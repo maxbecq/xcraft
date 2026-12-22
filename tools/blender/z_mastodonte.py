@@ -571,7 +571,11 @@ def pod(c, r, y0, y1, mat, bands, face=True):
     big = r > 0.1
     n = (16 if big else 14) if LOW else 64
     up, half = r * 1.07, 0.03 if big else 0.026
-    prof, y = [(DARK, [(y0, r * 0.86), (y0, r * 0.97), (y0 + 0.006, r)])], y0 + 0.006
+    # its front drawn in, as the 2D's side view (user 22/12: « on perd juste le léger rétrécissement aérodynamique du début
+    # du réacteur »): a rounded nose narrowing to the lip, the duct with it
+    nose = 0.066 if big else 0.05
+    prof, y = [(DARK, [(y0, r * 0.8), (y0, r * 0.86), (y0 + nose * 0.18, r * 0.915)]),
+               (mat, [(y0 + nose * 0.18, r * 0.915), (y0 + nose * 0.55, r * 0.97), (y0 + nose, r)])], y0 + nose
     for yb, m in bands:
         gr = [y + (yb - half - y) * k for k in (0.33, 0.66)] if not LOW and yb - half - y > 0.05 else []
         line = [(y, r)]
@@ -583,7 +587,7 @@ def pod(c, r, y0, y1, mat, bands, face=True):
                      [(yb - half, r), (yb - half, up), (yb + half, up), (yb + half, r)]))
         y = yb + half
     prof.append((mat, [(y, r), (y1, r * 0.95)]))
-    prof.append((DARK, [(y1, r * 0.95), (y1, r * 0.84), (y0 + 0.0, r * 0.86)]))
+    prof.append((DARK, [(y1, r * 0.95), (y1, r * 0.84), (y0 + nose, r * 0.86), (y0, r * 0.8)]))
     turned(prof, x, z, n)
     yb = y0 + 0.1
     blades(x, yb, z, r, 12, STEELC)
