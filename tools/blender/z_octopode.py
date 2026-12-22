@@ -41,6 +41,8 @@ RED.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value
 CY = plain("cyan_octo", (0.0, 0.05, 0.08), glow=0.9)
 CY.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (0.0, 0.9, 1.0, 1)
 OWN_GLOWS = {RED: ((1.0, 0.0, 0.0), 1.0), CY: ((0.0, 0.9, 1.0), 0.9)}
+if LOW:  # for the game (user 22/12: « il faut réduire le nombre de triangle »): one hull where its plates stand, drums of few sides
+    lean_shapes({"coque": 0.01})
 
 
 # hand-painted tiles after the 2D (user 22/12, choice B: « éviter un aspect tacheté, pas avoir un aspect uni »), by Codex:
@@ -60,6 +62,8 @@ def blob(c, r, e=2.6, mat=None, keep=None, grow=1.0, n=(32, 18), name="coque"):
     keep(p) picks the points kept (a plate cut out of it), grow scales it about c (a plate laid over the base)."""
     def f(a):
         return math.copysign(abs(a) ** (2 / e), a)
+    if LOW:
+        n = (10, 4)
     pts = []
     for i in range(n[1] + 1):
         v = -math.pi / 2 + math.pi * i / n[1]
@@ -117,6 +121,8 @@ def loft(secs, mat, keep=None, grow=1.0, n=40, e=2.2, name="tete"):
     the points kept (s: the height on the section, -1 to 1), grow scales each section about its centre."""
     def f(a):
         return math.copysign(abs(a) ** (2 / e), a)
+    if LOW:
+        n = 20
     pts = []
     for y, rx, zc, rz in secs:
         for j in range(n):
@@ -164,6 +170,8 @@ UP = Vector((0, 0, 1))
 def hub(p, n, r, depth, lens=True):
     """A joint: a dark drum across, a steel rim, a dark lens on its outer face."""
     o = p + n * depth / 2
+    if LOW:
+        return [cyl(r, depth + 0.006, frame(p, n), DARK, 12, 0.0, False)]
     out = [cyl(r, depth, frame(p, n), DARK, 24, 0.006),
            ring(r * 0.95, r * 0.1, frame(o, n), STEELC, 24),
            cyl(r * 0.6, 0.01, frame(o + n * 0.002, n), STEELC, 20, 0.003)]
@@ -174,6 +182,8 @@ def hub(p, n, r, depth, lens=True):
 
 def curve(p0, p1, p2, r, mat, n=8):
     """A cable or a thin arm along the quadratic curve p0 p1 p2."""
+    if LOW:
+        n = 3
     p0, p1, p2 = Vector(p0), Vector(p1), Vector(p2)
     path = [p0 * (1 - t) ** 2 + p1 * 2 * t * (1 - t) + p2 * t * t for t in [k / n for k in range(n + 1)]]
     return [rod(a, b, r, mat, 8, 0.0) for a, b in zip(path, path[1:])]
@@ -241,6 +251,8 @@ def hplate(keep, mat=HULL, name="plaque", grow=1.025, n=96, e=2.6):
         p, s = pt(sec, u)
         return keep(p, s) and (p - EYE[p.x > 0]).length > 0.07
 
+    if LOW:
+        return None
     pts = []
     for sec in FINE:
         us = [2 * math.pi * j / n for j in range(n + 1)]
@@ -292,7 +304,7 @@ hplate(lambda p, s: p.y < -0.86 - J and s > -0.7, name="museau")
 # the groove along each flank, cyan dashes sunk in it; cyan slots down the spine
 for sx in (-1, 1):
     for y in (-0.62, -0.5, 0.76, 0.86):   # on the hull's side where it is, not out in the air ahead of the narrowing
-        box((0.008, 0.07, 0.014), at(sx * (rx_at(y) + 0.002), y, 0.74), CY, 0.0)
+        box((0.008, 0.07, 0.014), at(sx * (rx_at(y) + (0.008 if LOW else 0.002)), y, 0.74), CY, 0.0)
 for y in (-0.62, -0.16):
     box((0.08, 0.02, 0.008), at(0, y, top_at(y) + 0.024), CY, 0.002)
     box((0.1, 0.034, 0.006), at(0, y, top_at(y) + 0.02), DARK, 0.002)
@@ -303,13 +315,21 @@ for sx in (-1, 1):                                                              
     box((0.1, 0.12, 0.02), at(sx * 0.11, 0.74, 1.05), HULL, 0.008)
     box((0.06, 0.02, 0.01), at(sx * 0.11, 0.74, 1.062), DARK, 0.002)
 
+def crate(size, x, y, z, bevel):
+    """An armour box, its edges rounded; lean: its four long edges chamfered."""
+    w, l, h = size
+    if LOW:
+        return taper((x, y - l / 2, z), (x, y + l / 2, z), w, h, w, h, Xp, HULL, 0.2)
+    return box(size, at(x, y, z), HULL, bevel)
+
+
 # the side boxes on the shoulders (the 2D's front view), a cyan window in their front; on each flank the big armour
 # box with the blue screen (the side view)
 for sx in (-1, 1):
-    box((0.12, 0.3, 0.2), at(sx * 0.4, -0.3, 0.88), HULL, 0.02)
+    crate((0.12, 0.3, 0.2), sx * 0.4, -0.3, 0.88, 0.02)
     box((0.07, 0.012, 0.1), at(sx * 0.41, -0.455, 0.88), CY, 0.003)
     box((0.09, 0.016, 0.13), at(sx * 0.41, -0.451, 0.88), DARK, 0.003)
-    box((0.1, 0.74, 0.28), at(sx * 0.42, 0.3, 0.74), HULL, 0.02)
+    crate((0.1, 0.74, 0.28), sx * 0.42, 0.3, 0.74, 0.02)
     box((0.03, 0.66, 0.02), at(sx * 0.47, 0.3, 0.89), DARK, 0.004)
     box((0.012, 0.15, 0.085), at(sx * 0.472, 0.06, 0.74), CY, 0.004)          # the screen
     box((0.014, 0.18, 0.11), at(sx * 0.468, 0.06, 0.74), DARK, 0.004)
@@ -324,10 +344,10 @@ for sx in (-1, 1):
     pn = Vector((sx * 0.8, -0.6, 0)).normalized()
     cyl(0.06, 0.05, frame(E - pn * 0.03, pn), NOIR, 24, 0.004)                         # the recess
     ring(0.044, 0.006, frame(E - pn * 0.004, pn), STEELC, 24)
-    ball(0.03, E - pn * 0.006, RED, 16)
+    ball(0.03, E + pn * (0.01 if LOW else -0.006), RED, 16)   # lean: out of its one skin, which has no recess
 # no nose block, no chin (user 21/12: « ce rectangle qui fait un gros menton devrait être enlevé »): a cyan slit on the
 # snout; the mandibles wider apart, each from a drum under the snout's corner (« les mandibules doivent être plus larges »)
-box((0.05, 0.01, 0.01), at(0, -1.0, 0.655), CY, 0.002)
+box((0.05, 0.01, 0.01), frame((0, -1.0, 0.655), Vector((0, -1, 0))), CY, 0.002)
 # styled as machines (user 22/12: « mieux styliser "mécanique" les mandibules »): each a jointed pincer, a chamfered
 # arm out from the drum, a hinge, a steel blade bending in to a point with teeth on its inner edge, a ram over the
 # hinge driving it
@@ -459,7 +479,8 @@ for pair, hip, knee, ankle, foot in LEGS:
         thigh.append(taper(H + out * 0.1 + UP * 0.05, K - kd * 0.12 + UP * 0.045, 0.11, 0.04, 0.12, 0.04, n, HULL, name="cuisse_dessus"))
         thigh.append(rod(K - kd * 0.13, K, 0.04, DARK, 12, 0.004))
         thigh += hub(K, n, 0.095, 0.11)
-        thigh += hub(K, -n, 0.095, 0.11)
+        if not LOW:
+            thigh += hub(K, -n, 0.095, 0.11)
         low = K + (A - K) * 0.55
         shin = [rod(K, K + d * 0.13, 0.04, DARK, 12, 0.004),
                 taper(K + d * 0.11, low - d * 0.01, 0.15, 0.145, 0.15, 0.14, n, SHIN, name="tibia"),
@@ -473,10 +494,13 @@ for pair, hip, knee, ankle, foot in LEGS:
         shin.append(taper(g0, g1, 0.15, 0.045, 0.14, 0.045, n, HULL, name="genou"))
         P = g1 + d * 0.01
         shin.append(taper(P, P + d * 0.16, 0.13, 0.03, 0.12, 0.03, n, HULL, name="tibia_avant"))
-        shin.append(rod(P - n * 0.075, P + n * 0.075, 0.016, STEELC, 12, 0.003))
+        if not LOW:
+            shin.append(rod(P - n * 0.075, P + n * 0.075, 0.016, STEELC, 12, 0.003))
         shin += hub(A, n, 0.06, 0.17)
         # the hoof (the 2D's): three chunky toes, chamfered, cyan low on the outer two, on a dark sole, a heel
-        shin.append(box((0.2, 0.16, 0.12), frame(A + (F + UP * 0.16 - A) * 0.7, UP, out), DARK, 0.02))   # the ankle
+        Q = A + (F + UP * 0.16 - A) * 0.7                                                                # the ankle
+        shin.append(taper(Q - n * 0.1, Q + n * 0.1, 0.16, 0.12, 0.16, 0.12, out, DARK, 0.2) if LOW else
+                    box((0.2, 0.16, 0.12), frame(Q, UP, out), DARK, 0.02))
         for e in (-1, 0, 1):
             # the outer two toes set back from the middle one (user 21/12: « en retrait par rapport au doigt central »)
             c = F + n * e * 0.085 + out * (0.03 - 0.06 * abs(e))
@@ -484,7 +508,7 @@ for pair, hip, knee, ankle, foot in LEGS:
             # cut in bevels, no corner (« un chanfrein [...] pas de coin mais des biais »): an octagon across, the tip
             # and heel cut slanting
             pts = []
-            for k in range(11):
+            for k in range(0, 11, 5 if LOW else 1):
                 t = k / 10
                 q = (c - out * 0.1 + UP * 0.15) * (1 - t) ** 2 + (c + out * 0.09 + UP * 0.16) * 2 * t * (1 - t) \
                     + (c + out * 0.16 + UP * 0.05) * t * t
@@ -492,17 +516,19 @@ for pair, hip, knee, ankle, foot in LEGS:
                 lo = c.z + 0.02 + (0.025 * (t - 0.75) / 0.25 if t > 0.75 else 0.0)
                 ch = min(0.016, (q.z - lo) * 0.3)
                 for a in (-1, 1):
-                    pts += [q + n * a * (w - ch), q + n * a * w - UP * ch,
-                            Vector((q.x, q.y, lo + ch)) + n * a * w, Vector((q.x, q.y, lo)) + n * a * (w - ch)]
+                    pts += [q + n * a * (w - ch), q + n * a * w - UP * ch]
+                    pts += [Vector((q.x, q.y, lo)) + n * a * w] if LOW else [
+                        Vector((q.x, q.y, lo + ch)) + n * a * w, Vector((q.x, q.y, lo)) + n * a * (w - ch)]
             shin.append(solid(pts, HULL, 0.004, "sabot"))
-            shin.append(taper(c - out * 0.13 + UP * 0.012, c + out * 0.15 + UP * 0.012, 0.085, 0.024, 0.06, 0.024, UP.cross(out),
+            shin.append(box((0.076, 0.28, 0.024), frame(c + out * 0.01 + UP * 0.012, UP, out), DARK) if LOW else
+                        taper(c - out * 0.13 + UP * 0.012, c + out * 0.15 + UP * 0.012, 0.085, 0.024, 0.06, 0.024, UP.cross(out),
                               DARK, 0.45, "semelle"))
             if e:
                 q = (c - out * 0.1 + UP * 0.15) * 0.2025 + (c + out * 0.09 + UP * 0.16) * 0.495 + (c + out * 0.16 + UP * 0.05) * 0.3025
                 shin.append(box((0.06, 0.012, 0.004), frame(Vector((q.x, q.y, c.z + 0.06)) + n * e * 0.0335, n * e, UP), CY, 0.0))
         shin.append(taper(F - out * 0.1 + UP * 0.06, F - out * 0.18 + UP * 0.04, 0.24, 0.1, 0.18, 0.07, n, DARK, name="talon"))
-        RIG.append((f"zleg_{pair}_{side}", tuple(H), None, thigh))
-        RIG.append((f"zshin_{pair}_{side}", tuple(K), f"zleg_{pair}_{side}", shin))
+        RIG.append((f"zleg_{pair}_{side}", tuple(H), None, [o for o in thigh if o]))
+        RIG.append((f"zshin_{pair}_{side}", tuple(K), f"zleg_{pair}_{side}", [o for o in shin if o]))
 
 piece_colours(7)
 if GAME:  # the game mounts its weapon module there (user 22/12: « il faut enlever le canon de base »); after piece_colours, whose tints go by order

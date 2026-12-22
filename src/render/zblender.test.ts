@@ -110,12 +110,12 @@ it('every weapon of the Mastodonte and the Coléoptère fits their nose or their
   }
 });
 
-// The Z Octopode rebuilt in Blender (tools/blender/z_octopode.py game=, 22/12), cut from 104 000 triangles to 18 000: under
-// that its neck and its leg drums open up.
+// The Z Octopode rebuilt in Blender (tools/blender/z_octopode.py game=, 22/12), its lean shape (low=1), 8 000 at
+// most (the user 22/12: « il faut réduire le nombre de triangle »).
 it('the Z Octopode stays within its budget, its legs jointed', () => {
   const j = gltf('octopode');
   let tris = 0;
   for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
-  expect(tris).toBeLessThanOrEqual(18000);
+  expect(tris).toBeLessThanOrEqual(8000);
   expect(j.nodes.filter((n) => /^zleg_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
 });

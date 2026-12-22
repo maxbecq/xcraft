@@ -946,6 +946,11 @@ def lean_shapes(plates):
 
     def lean_box(size, m, mat, bevel=0.0):
         if mat in globals().get("OWN_GLOWS", {}):                  # a light: its face alone, however thin (never baked)
+            thin = min((1, 0), key=lambda i: size[i])              # laid flat on a side unturned: its face out from the model's axis
+            if size[thin] < 0.7 * size[2]:
+                ax, c = m.to_3x3().col[thin], m.translation
+                m = frame(c, ax * (1 if ax.x * c.x + ax.y * c.y > 0 else -1), m.to_3x3().col[2])
+                size = (size[1 - thin], size[2], size[thin])
             w, h, t = (x / 2 for x in size)
             me = bpy.data.meshes.new("feu")
             me.from_pydata([m @ Vector((x * w, y * h, t)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 1, 2, 3)])
