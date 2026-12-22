@@ -193,8 +193,8 @@ const WEAPON_MOUNTS: Record<
   { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
 > = {
   // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
-  // modules larger (the rocket pod most), towards the front of its long back.
-  octopode: { size: 0.5, meleeSize: 1.1, forward: 0.08, grow: { '*': 1.3, zw_roquettes: 1.5 } },
+  // modules larger (the rocket pod most), halfway between its old spot forward and its sculpted gun's (the user 22/12).
+  octopode: { size: 0.5, meleeSize: 1.1, forward: -0.06, grow: { '*': 1.3, zw_roquettes: 1.5 } },
   hexapode: { saw: 1.22, grow: { '*': 1.18, zw_jetsonique: 1, zw_reparateur: 1 } },
   scarabee: { size: 0.45 },
   // Buildings: a turret on the roof, not a module the width of the whole building.
