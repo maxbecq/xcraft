@@ -129,7 +129,7 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // (UNIT_SCALE over its model), legs and hull included, not the sim radius × 1.5 they spilled out of (the Espion's, too wide).
 // The Drone built in Blender (c04521e4) reaches 0.74 out: its ring 0.75. The Octopode rebuilt (22/12) reaches 1.97: its ring 1.9.
 // The Coléoptère built in Blender (22/12) reaches 0.81 out at its wings: 0.95, past their tips and its nose gun.
-const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.72, drone: 0.75, zespion: 0.42, quadripode: 1.05, hexapode: 1.15, octopode: 1.9, mastodonte: 1.8, barge: 1.3 };
+const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, drone: 0.75, zespion: 0.42, quadripode: 1.05, hexapode: 1.15, octopode: 1.9, mastodonte: 1.8, barge: 1.3 };
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
@@ -504,7 +504,6 @@ function ownRings(o: Object3D): MeshStandardMaterial[] | undefined {
 
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
 function weaponModule(e: Entity, _world?: World): string {
-  if (e.type === 'dronecombat') return 'zw_mitrailleuse'; // its one gun, a module like the others: no socle keeps a built-in one
   // The Scarabée armed (Scarabée d'assaut) shows the turret of its own model instead (render/units.ts, scarabparts.py).
   if (e.type === 'scarabee') return '';
   if (!(e.def as { weapons?: string[] }).weapons) return '';
@@ -1379,7 +1378,8 @@ export class EntityRenderer {
     // A turret (the Char Pégase's, tools/meshy/pegaseparts.py): its cannon's mouth.
     const turret = v?.model.getObjectByName('zturret');
     if (turret && Array.isArray(turret.userData.tip)) return turret.localToWorld(new Vector3().fromArray(turret.userData.tip as number[]));
-    // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
+    // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye; the Drone
+    // de combat's gun, sculpted along its head (z_dronecombat.py GX, GZ, times UNIT_SCALE): its mouth.
     const tip = v && STAFF_TIPS[v.type];
     // its head where the strike last followed it (rigStrike: Hadès's bident, which moves as he thrusts it), else at rest
     if (tip) return (v.model.userData.tip as Vector3 | undefined)?.clone() ?? v.model.localToWorld(new Vector3(...tip));
@@ -7185,7 +7185,7 @@ export class EntityRenderer {
         wheels.push({ o, r: (b.max.y - b.min.y) / 2, heavy: o.name === 'spin_anneau' });
       }
     });
-    const apart = e.type === 'octopode' || e.type === 'hexapode'; // legs close together: their feet step round where they stand, not gathered in
+    const apart = e.type === 'octopode' || e.type === 'hexapode' || e.type === 'dronecombat'; // legs close together: their feet step round where they stand, not gathered in
     for (const l of insect ?? []) l.ik = legRig(l, pivot, apart ? 0 : undefined);
     const rigged = !!insect?.every((l) => l.ik);
     if (!rigged) for (const l of insect ?? []) l.ik = undefined;
@@ -7398,7 +7398,7 @@ const EXT_LOOKS: Record<string, [number, number]> = {
 
 /** Staff heads in a static model's own frame: Hadès's, his Rayon de mort leaves it (the user's ask, 2026-12-02). */
 // Hadès's bident: its two prongs' top, in his model's frame (v16, on the common fist's grip).
-const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.651, 3.073, 0.828] };
+const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.651, 3.073, 0.828], dronecombat: [-0.24, 0.56, 0.8] };
 
 /**
  * The Minotaure Roi's diadem (the user's ask, 2026-12-02: a diadem in the Minotaure's colours): a bronze-gold circlet

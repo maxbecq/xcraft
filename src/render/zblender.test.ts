@@ -71,6 +71,14 @@ it('the Z Quadripode stays within its budget, its legs jointed', () => {
   expect(j.nodes.filter((n) => /^z(leg|shin)_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
 });
 
+it('the Z Drone de combat stays within its budget, its legs jointed', () => {
+  const j = gltf('dronecombat');
+  let tris = 0;
+  for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
+  expect(tris).toBeLessThanOrEqual(5500);
+  expect(j.nodes.filter((n) => /^z(leg|shin)_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
+});
+
 // The Z Drone rebuilt in Blender (tools/blender/z_drone.py game=, backlog 170): a worker's budget, at most 2 000
 // triangles (SC2's workers 600 to 1 100), its arm on joints for its mining loop (units.ts droneArm), its track links
 // run round their loop (ztracks), the lump in its claw and the load in its bin apart.
