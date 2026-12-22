@@ -4,16 +4,16 @@ The background and its drop shadow are removed by TRELLIS.2's BiRefNet; an image
 
 Usage:
   python3 tools/meshy/local3d.py in.png out.glb [seed]
-  python3 tools/meshy/local3d.py --queue                    # the shared queue: ~/xcraft-3d/queue/inbox, see below
+  python3 tools/meshy/local3d.py --queue                    # the shared queue: ~/Documents/INFORMATIQUE/Xcraft/3d-local/queue/inbox, see below
   python3 tools/meshy/local3d.py --queue in_dir [out_dir]   # every in_dir/*.png with no out_dir/<name>.glb yet
   python3 tools/meshy/local3d.py --gpu cmd args...          # any other GPU job (a Blender render) waits its turn
-One GPU job at a time on this Mac: every mode takes ~/xcraft-3d/gpu.lock first and waits for it ("en attente du
+One GPU job at a time on this Mac: every mode takes ~/Documents/INFORMATIQUE/Xcraft/3d-local/gpu.lock first and waits for it ("en attente du
 GPU"); two jobs at once make the macOS watchdog cut the meshes.
 Shared queue: drop <session>-<model>.json first ({"session", "model", "seed", "resolution": 512, "output": path}, all
 optional), then <session>-<model>.png last (mv, so it is never read half-written). `--queue` processes the inbox
 until it is empty, into queue/done/ (glb + log, glb also copied to "output") or
 queue/failed/ (png + json + log), and appends one line to queue/recap.log.
-Env: LOCAL3D_HOME (default ~/xcraft-3d/trellis-silicon), LOCAL3D_PIPELINE (512 | 1024 | 1024_cascade, default 512),
+Env: LOCAL3D_HOME (default ~/Documents/INFORMATIQUE/Xcraft/3d-local/trellis-silicon), LOCAL3D_PIPELINE (512 | 1024 | 1024_cascade, default 512),
      LOCAL3D_TEXTURE (512 | 1024 | 2048, default 1024), BAKE_MAX_FACES (default 3000),
      LOCAL3D_STEPS (sampler steps, default 12), LOCAL3D_COLOR_MATCH (1: baked colours moved toward the input).
 On the M1 Max 64 GB: 512 takes about 4 min and 16 GB; 1024 takes 10 min and 32 GB, and its mesh came out cut to a
@@ -33,7 +33,7 @@ import tempfile
 import threading
 import time
 
-ROOT = os.path.expanduser(os.environ.get("LOCAL3D_ROOT", "~/xcraft-3d"))  # lock and queue
+ROOT = os.path.expanduser(os.environ.get("LOCAL3D_ROOT", "~/Documents/INFORMATIQUE/Xcraft/3d-local"))  # lock and queue
 QUEUE = os.path.join(ROOT, "queue")
 
 
@@ -58,7 +58,7 @@ if sys.argv[1:2] == ["--gpu"]:
     lock = gpu_lock()
     sys.exit(subprocess.call(sys.argv[2:]))
 
-HOME = os.path.expanduser(os.environ.get("LOCAL3D_HOME", "~/xcraft-3d/trellis-silicon"))
+HOME = os.path.expanduser(os.environ.get("LOCAL3D_HOME", "~/Documents/INFORMATIQUE/Xcraft/3d-local/trellis-silicon"))
 VENV_PY = os.path.join(HOME, ".venv", "bin", "python")
 PIPELINE = os.environ.get("LOCAL3D_PIPELINE", "512")
 TEXTURE = int(os.environ.get("LOCAL3D_TEXTURE", "1024"))
