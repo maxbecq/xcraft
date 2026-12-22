@@ -2903,9 +2903,14 @@ export class AI {
         const s = this.still.get(u.id);
         if (!s || dist(s.x, s.y, u.x, u.y) > (3 * FP) / 2) this.still.set(u.id, { x: u.x, y: u.y, at: w.tick });
       }
-      const held = (u: Entity) => w.tick - this.still.get(u.id)!.at >= ticks(PINNED_FOR);
+      // One that strikes stands still too: it fights, it is not held.
+      const held = (u: Entity) => u.cooldown === 0 && w.tick - this.still.get(u.id)!.at >= ticks(PINNED_FOR);
       const shot = wave.filter(held).map((u) => [u, above(u)] as const).filter((p): p is readonly [Entity, Entity] => !!p[1]);
-      if (shot.length && shot.length >= Math.min(PINNED, wave.length)) {
+      // Not the whole wave for a lone gun up there, nor while more of it fight than are held (review 0.9.292: a Baliste on
+      // a plateau sent home a wave winning below).
+      const guns = new Set(shot.map(([, a]) => a.id)).size;
+      const fighting = wave.filter((u) => u.cooldown > 0).length;
+      if (shot.length && shot.length >= Math.min(PINNED, wave.length) && shot.length > fighting && (guns > 1 || wave.length < PINNED)) {
         const back = wave.filter((u) => !flies(u));
         back.forEach((u) => this.wave.delete(u.id));
         // The cliff top, and the target the way to which it holds.

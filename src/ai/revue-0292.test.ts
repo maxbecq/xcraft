@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Faction, FACTIONS } from '../data';
 import type { Dir, GameMap } from '../map';
 import { FP, ticks } from '../sim/fixed';
-import { type Entity, World } from '../sim/world';
+import { type Command, type Entity, World } from '../sim/world';
 import { AI } from './ai';
 
 /** The minor points of the review of 0.9.292 (backlog 440 to 443), each by a scene of its own. */
@@ -108,5 +108,42 @@ describe('waves falling back', () => {
     expect(left).toBeGreaterThanOrEqual(6);
     expect(inner.heldOff).toEqual([]);
     expect(inner.enemyTarget(home)).toBe(main);
+  });
+
+  /** A plateau (x ≥ 50) with no way up, a wave at its foot; `guns` of the enemy on the edge, out of the wave's sight. */
+  function foot(guns: number, fight: boolean) {
+    const w = flat((x) => x >= 50);
+    w.spawn('conseil', 0, 10 * FP, 40 * FP);
+    w.spawn('conseil', 1, 70 * FP, 40 * FP);
+    w.players[0].minerals = 2000;
+    for (let i = 0; i < 4; i++) w.spawn('serf', 0, 12 * FP, (36 + i) * FP);
+    const ai = new AI(w, 0, undefined, 'hard');
+    const wave = Array.from({ length: 12 }, (_, i) => w.spawn('auxiliaire', 0, (44 + (i % 2)) * FP, (35 + (i >> 1)) * FP));
+    const above = Array.from({ length: guns }, (_, i) => w.spawn('phalangiste', 1, 52 * FP, (37 + i) * FP));
+    const inner = ai as unknown as { wave: Set<number>; heldOff: unknown[]; still: Map<number, { x: number; y: number; at: number }>; withdraw(ctx: unknown): void; outmatched(w: Entity[]): Entity[]; raid(r: Entity[]): Command[]; focus(w: Entity[]): Command[] };
+    for (const u of wave) inner.wave.add(u.id);
+    // Held there and shot from above by turns, four of them; the others at grips with something below, or not.
+    w.tick = ticks(30);
+    wave.forEach((u, i) => {
+      inner.still.set(u.id, { x: u.x, y: u.y, at: 0 });
+      if (i < 4) [u.lastAttacker, u.lastHit] = [above[i % guns].id, w.tick - 1];
+      else if (fight) u.cooldown = 5;
+    });
+    inner.outmatched = () => [];
+    [inner.raid, inner.focus] = [() => [], () => []];
+    const home = [...w.entities.values()].find((e) => e.owner === 0)!;
+    inner.withdraw({ w, gods: [], raiders: [], buildings: [home], rally: { x: 14 * FP, y: 40 * FP }, home, out: [] });
+    return inner;
+  }
+
+  it('shot from a cliff top by several and held there: the wave falls back (Adrien, 441)', () => {
+    expect(foot(2, false).wave.size).toBe(0);
+  });
+
+  it('by a lone gun, or while most of it fights below: it stays, the target not shunned', () => {
+    for (const inner of [foot(1, false), foot(2, true)]) {
+      expect(inner.wave.size).toBe(12);
+      expect(inner.heldOff).toEqual([]);
+    }
   });
 });
