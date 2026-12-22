@@ -88,6 +88,20 @@ export function updatePanel(h: Hud): void {
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
     html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
   }
+  // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): each slot, ready or at
+  // rest with its time left, for its side and spectators. The same sheet in both interfaces (the console's middle, or
+  // the experimental one's on the right).
+  let mat = '';
+  if (e.def.kind === 'building' && (e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
+    const slots = h.world.matSlots(e);
+    mat = slots
+      .map((k, i) => {
+        const end = e.spellCd[k] ?? 0;
+        const n = slots.length > 1 ? ` ${i + 1}` : '';
+        return end <= h.world.tick ? progress(`Matérialisation${n} · prête`, 1) : progress(`Matérialisation${n} · recharge ${secondsLeft(end - h.world.tick)} s`, 1 - restShare(h.world, e, end));
+      })
+      .join('');
+  }
   // A god's summoning too (balance designer, mail of 2026-11-28: « faire apparaître la file de production »).
   if (e.def.kind === 'building' || e.queue.length) {
     const def = e.def as BuildingDef;
@@ -111,25 +125,14 @@ export function updatePanel(h: Hud): void {
           const name = e.kits[i] ? `${DEFS[t].name} : ${WEAPONS[e.kits[i]].name}` : DEFS[t].name;
           return own ? `<span class="cancel" data-of="${e.id}" data-slot="${i}" title="${name}. Clic : annuler">${queuePicture(h.world.players[e.owner].faction, t, name)}</span>` : `<span>${queuePicture(h.world.players[e.owner].faction, t, name)}</span>`;
         })
-        .join('')}</div></div>`;
+        .join('')}</div>${h.mobile ? '' : mat}</div>`; // under the queue: two blocks were laid one over the other (point 465)
     } else if (h.world.unplugged(e)) {
       // Its queue empty: its buttons alone would say « Requiert : … » (backlog 385, Fable).
       html += `<div class="info">Non relié : rien ne s’y lance avant la reconstruction de son bâtiment à sa place.</div>`;
     }
   }
-  // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): each slot, ready or at
-  // rest with its time left, for its side and spectators. The same sheet in both interfaces (the console's middle, or
-  // the experimental one's on the right).
-  if (e.def.kind === 'building' && (e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
-    const slots = h.world.matSlots(e);
-    html += `<div class="prod mat">${slots
-      .map((k, i) => {
-        const end = e.spellCd[k] ?? 0;
-        const n = slots.length > 1 ? ` ${i + 1}` : '';
-        return end <= h.world.tick ? progress(`Matérialisation${n} · prête`, 1) : progress(`Matérialisation${n} · recharge ${secondsLeft(end - h.world.tick)} s`, 1 - restShare(h.world, e, end));
-      })
-      .join('')}</div>`;
-  }
+  // Nothing in training beside it, or on a phone: a block of its own.
+  if (mat && (h.mobile || !e.queue.length)) html += `<div class="prod mat">${mat}</div>`;
   // The Temple primordial: each mythology's ultimate, charging while its three gods stand.
   if (e.type === 'primordial' && e.buildLeft === 0 && e.owner === h.player) {
     // One short line each, by mythology (the spell and gods in its tooltip): spelt out, the third fell below the panel.
