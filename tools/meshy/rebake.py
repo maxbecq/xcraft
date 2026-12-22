@@ -2,9 +2,11 @@
 # atlas holds too many small islands for the cut to keep off its seams (the Z Mastodonte, Coléoptère: z_kit's bake).
 # The body's material is the one named `meshy`; the glows are left to the cut as they were. A model in several moving
 # parts (the Octopode's hull, thighs and shins): each baked from its own part, all on one atlas.
-# Usage: blender -b -P tools/meshy/rebake.py -- full.glb low.glb out.glb 2048 [fine=x0,y0,z0,x1,y1,z1,k[;...]] [cleanblue]
+# Usage: blender -b -P tools/meshy/rebake.py -- full.glb low.glb out.glb 2048 [fine=x0,y0,z0,x1,y1,z1,k[;...]] [cleanblue] [joints=0.012]
 # fine: the pieces wholly in this box (Blender axes, x either side) given k times the texels: an engine's machinery
 # cleanblue: the dark specks along the team blue's edges filled in
+# joints: the shade of the full model's own gaps, looked for this far (metres), kept in the colour: a joint cut between
+# two plates is dark only by its depth, which the cut fills
 # (both glbs without meshopt compression: tools/meshy/plainglb.mjs; out.glb holds the body alone, for swapbody.mjs)
 import bmesh, bpy, sys
 from mathutils import Matrix, Vector
@@ -150,6 +152,22 @@ for hm in {o.material_slots[0].material for o in hi.values()}:
     hn.links.new(em.outputs['Emission'], next(n for n in hn.nodes if n.type == 'OUTPUT_MATERIAL').inputs['Surface'])
 scene.cycles.samples = 16  # a thin edge crossed by a texel softened, not dashed
 bake(colour, type='EMIT')
+gap = next((float(a[7:]) for a in sys.argv if a.startswith('joints=')), 0)
+if gap:
+    import numpy as np
+    shade = bpy.data.images.new('ombre', size, size, alpha=False)
+    shade.colorspace_settings.name = 'Non-Color'
+    scene.world = scene.world or bpy.data.worlds.new('monde')
+    scene.world.light_settings.distance = gap
+    target.image = shade
+    for i, name in enumerate(lo):  # each part against itself alone: its neighbours move
+        for o in [*hi.values(), *lo.values()]:
+            o.hide_render = o not in (hi[name], lo[name])
+        only(hi[name], lo[name])
+        bpy.ops.object.bake(type='AO', use_clear=not i, **kw)
+    px, k = (np.array(im.pixels[:], np.float32).reshape(-1, 4) for im in (colour, shade))
+    px[:, :3] *= np.clip(k[:, :1] * 1.15, 0.0, 1.0)
+    colour.pixels[:] = px.ravel()
 nt.nodes.remove(target)
 
 if 'cleanblue' in sys.argv:  # the dark specks a band's hair-thin edge leaves along the team blue, filled from around them
