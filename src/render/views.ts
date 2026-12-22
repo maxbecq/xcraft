@@ -89,7 +89,7 @@ export interface View {
   gridBeam?: Object3D;
   /** Z walkers: where the gait was last stepped, its phase, and the ground covered by one cycle; with knees, the
    * ground speed (tiles a second, smoothed) and the stride it sets. */
-  gait?: { x: number; z: number; phase: number; cycle: number; hip: number; crouch: number; speed: number; stride: number };
+  gait?: { x: number; z: number; phase: number; cycle: number; hip: number; crouch: number; speed: number; stride: number; /** Its longest stride, if capped (gait.ts strideApart). */ far?: number };
   /** Z socle: the weapon module mounted on its back (see weaponModule), and the module's name. */
   /** `sawR`: the Déchiqueteur's blade radius, world units. `pivot`: a building's ring carrying its Déchiqueteur, turned to `aim` (world x, z), its last foe. `twin`: the second of a pair of `mod` (a flyer's racks), its muzzle at the same `tip`. */
   /** A Z socle's Kits Détection and Réparateur as drawn (render/units.ts mountKits): their KIT bits, their models,

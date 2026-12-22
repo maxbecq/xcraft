@@ -43,6 +43,9 @@ interface LegIK {
   lift: Vector3;
   swing: boolean;
   ready: boolean;
+  /** Its GATHER, and how far the foot reaches front to back of `home` (world units). */
+  gather: number;
+  deep: number;
   /** A soft dark disc on the ground under the foot (a child of the view's root), smaller as the foot lifts. */
   shadow?: Object3D;
 }
@@ -137,7 +140,7 @@ function legBasis(m: Matrix4, x: Vector3, n: Vector3): Matrix4 {
 }
 
 /** Measures a leg cut at the knee, matrices up to date: hip, knee and foot (the shin's lowest point) at rest. */
-export function legRig(l: InsectLeg, pivot: Object3D): LegIK | undefined {
+export function legRig(l: InsectLeg, pivot: Object3D, gather = GATHER): LegIK | undefined {
   const parent = l.o.parent;
   if (!l.shin || !parent) return undefined;
   const pts: Vector3[] = [];
@@ -186,6 +189,8 @@ export function legRig(l: InsectLeg, pivot: Object3D): LegIK | undefined {
     swing: false,
     ready: false,
     sink: 0,
+    gather,
+    deep: Math.max(...pts.filter((q) => q.y < bottom + 0.4 * (hipW.y - bottom)).map((q) => Math.abs(q.z - low.z))),
   };
   // The foot gathered as it walks (see walk), planted from a stride ahead to a stride behind, raised as far as the
   // knee allows.
@@ -194,7 +199,7 @@ export function legRig(l: InsectLeg, pivot: Object3D): LegIK | undefined {
     Math.min(
       ...[-1, -0.5, 0, 0.5, 1].map((k) => {
         const f = ik.home.clone();
-        f.z += (ik.root.z - ik.home.z) * GATHER + k * STRIDE * ik.reach;
+        f.z += (ik.root.z - ik.home.z) * gather + k * STRIDE * ik.reach;
         f.y += c;
         const d = f.applyMatrix4(toLocal).sub(hip);
         const s = clampReach(ik, d.length());
@@ -225,10 +230,22 @@ const STRIDE = 0.25;
 /** How far (world units) a walker with these legs and hip height sinks while walking. */
 export const walkCrouch = (legs: InsectLeg[], hip: number) => Math.min(CROUCH * hip, ...legs.map((l) => l.ik!.sink));
 
+/** The longest stride that keeps the feet of neighbouring legs apart: they step in turn, so one is half a stride back
+ * when the next lands half a stride ahead. For the Octopode, whose middle feet met (the user, 22/12: « raccourci les
+ * pas »). */
+export function strideApart(legs: InsectLeg[]): number {
+  const spot = (ik: LegIK) => ik.home.z + (ik.root.z - ik.home.z) * ik.gather;
+  let max = Infinity;
+  for (const a of legs)
+    for (const b of legs)
+      if (a.side === b.side && b.pair === a.pair + 1) max = Math.min(max, Math.abs(spot(a.ik!) - spot(b.ik!)) - a.ik!.deep - b.ik!.deep);
+  return Math.max(0.1, max);
+}
+
 /** How far (world units) this foot can go forwards or back of the spot it steps round, the body crouched by `crouch`. */
 function legRoom(ik: LegIK, crouch: number): number {
   const x = ik.home.x - ik.root.x;
-  const z = (ik.home.z - ik.root.z) * (1 - GATHER);
+  const z = (ik.home.z - ik.root.z) * (1 - ik.gather);
   const y = ik.root.y - crouch - ik.home.y;
   return Math.sqrt(Math.max(0, (0.95 * ik.reach) ** 2 - x * x - y * y)) - Math.abs(z);
 }
@@ -355,7 +372,7 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
   const reach = legs.reduce((sum, l) => sum + l.ik!.reach, 0) / legs.length;
   // As long as the speed asks for, within what every leg can reach with the body crouched.
   const room = Math.max(0.15 * reach, 1.6 * Math.min(...legs.map((l) => legRoom(l.ik!, g.crouch))));
-  g.stride = Math.min(room, Math.max(0.4 * room, g.speed * 0.32));
+  g.stride = Math.min(room, g.far ?? Infinity, Math.max(0.4 * room, g.speed * 0.32));
   g.cycle = 2 * g.stride;
   if (!visible) {
     for (const l of legs) l.ik!.ready = false; // planted afresh when seen again
@@ -369,7 +386,7 @@ export function walk(v: View, dt: number, moving: boolean, visible: boolean): vo
     const ik = l.ik!;
     // Home: the rest foot under the turning wrapper, without the body's bob.
     _ta.copy(ik.home);
-    if (moving) _ta.z += (ik.root.z - ik.home.z) * GATHER;
+    if (moving) _ta.z += (ik.root.z - ik.home.z) * ik.gather;
     const home = v.model.localToWorld(_ta);
     home.y -= v.model.position.y;
     if (!ik.ready || ik.at.distanceTo(home) > 1.5 * reach) {

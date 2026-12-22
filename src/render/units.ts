@@ -40,7 +40,7 @@ import { Cocoon } from './cocoon';
 import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
-import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
+import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, strideApart, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
@@ -7176,7 +7176,8 @@ export class EntityRenderer {
         wheels.push({ o, r: (b.max.y - b.min.y) / 2, heavy: o.name === 'spin_anneau' });
       }
     });
-    for (const l of insect ?? []) l.ik = legRig(l, pivot);
+    const apart = e.type === 'octopode'; // eight legs close together: its feet step round where they stand, not gathered in
+    for (const l of insect ?? []) l.ik = legRig(l, pivot, apart ? 0 : undefined);
     const rigged = !!insect?.every((l) => l.ik);
     if (!rigged) for (const l of insect ?? []) l.ik = undefined;
     if (rigged) {
@@ -7189,7 +7190,7 @@ export class EntityRenderer {
     // their cycle from their stride as they go (see walk).
     const hip = insect?.[0].o.getWorldPosition(new Vector3()).y ?? 0;
     const gait = insect
-      ? { x: 0, z: 0, phase: e.id, cycle: rigged ? 1 : gaitCycle(body, insect), hip, crouch: rigged ? walkCrouch(insect, hip) : 0, speed: 0, stride: 0.5 }
+      ? { x: 0, z: 0, phase: e.id, cycle: rigged ? 1 : gaitCycle(body, insect), hip, crouch: rigged ? walkCrouch(insect, hip) : 0, speed: 0, stride: 0.5, far: apart && rigged ? strideApart(insect) : undefined }
       : wheels.length
         ? { x: 0, z: 0, phase: 0, cycle: Math.PI * 2, hip: 0, crouch: 0, speed: 0, stride: 0 }
         : undefined;
