@@ -160,7 +160,7 @@ for m in (HULL, RUST, DARK, STEELC):
                 n.inputs[7].default_value = (0.2, 0.19, 0.18, 1)
 for m in (HULL, RUST, DARK, STEELC):
     matte(m, edge=0.004)   # paint on a texture, not varnished plastic; crisper worn edges (« lignes un peu floues »)
-SHIN = HULL
+SHIN = BLUEP = HULL
 if "peinture=orange" not in sys.argv:  # the Quadripode's paints (user 22/12: « Texture du quadripode. »): its shins and two plates a flank in rust
     RUST, HULL, DARK, STEELC, _, BLUEP = quadri_paints(1 if DIRT is None else DIRT, "octo")
     SHIN = RUST
@@ -294,7 +294,7 @@ for y0, y1 in ((-0.84, -0.62), (-0.62, -0.36), (-0.36, -0.03), (-0.03, 0.46), (0
 for sx in (-1, 1):
     for y0, y1 in ((-0.86, -0.2), (-0.2, 0.38), (0.38, 0.94)):
         hplate(lambda p, s, sx=sx, y0=y0, y1=y1: sx * p.x < 0.71 * rx_at(p.y) and y0 + J < p.y < y1 - J and s > 0.45,
-               name="dos_cote")
+               BLUEP if y0 == -0.2 else HULL, name="dos_cote")   # the player's colour (user 22/12: « Ce panneau pourrait être couleur joueur, des deux côtés »)
     for y0, y1 in ((-0.86, -0.28), (-0.28, 0.04), (0.04, 0.36), (0.36, 0.94)):
         hplate(lambda p, s, sx=sx, y0=y0, y1=y1: sx * p.x > 0.71 * rx_at(p.y) + J and y0 + J < p.y < y1 - J and 0.05 < s < 0.6,
                SHIN if y0 in (-0.28, 0.36) else HULL, name="flanc")
