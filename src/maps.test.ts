@@ -83,7 +83,8 @@ describe('map files', () => {
           // The balancer, 2026-11-26: 10 fields of 2,500 a base; the main building never nearer the fields than HQ_MINERAL_GAP.
           // Carrefour's centre turns onto itself: its file lists 3 fields, made once a quarter, 12 in all (the user, 2026-11-27:
           // not 40, and 10 cannot be shared fairly by four corners).
-          const centre = (b: (typeof def.bases)[number]) => def.id === 'carrefour' && b.name === 'centre';
+          // Carrefour - remastered keeps Carrefour's centre (22/12).
+          const centre = (b: (typeof def.bases)[number]) => (def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre';
           for (const b of def.bases) expect(b.minerals.length, b.name).toBe(centre(b) ? 3 : 10);
           // Every one of them made, none lost on another's tile once the map is turned, each with its 2,500.
           const fields = [...w.entities.values()].filter((e) => e.type === 'minerai');
@@ -101,7 +102,7 @@ describe('map files', () => {
 
         it('gives every base spot two gas wells (the balancer, 2026-11-28), none on top of another once the map is turned', () => {
           // Carrefour's shared centre (one site for four corners) has none: two cannot be shared fairly by four.
-          for (const b of def.bases) expect(b.wells.length, b.name).toBe(def.id === 'carrefour' && b.name === 'centre' ? 0 : 2);
+          for (const b of def.bases) expect(b.wells.length, b.name).toBe((def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre' ? 0 : 2);
           const wells = [...w.entities.values()].filter((e) => e.type === 'puits');
           expect(wells.length).toBe(def.bases.reduce((n, b) => n + b.wells.length * turnsOf(def, players).length, 0));
           expect(new Set(wells.map((e) => `${e.tx},${e.ty}`)).size).toBe(wells.length);

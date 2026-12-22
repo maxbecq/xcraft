@@ -31,6 +31,14 @@ const FROZEN: Record<string, number> = {
   'origine/ville/2': 2922050965,
   'origine/ville/3': 2509762913,
   'origine/ville/4': 2509762913,
+  'origine-remastered//1': 1229654489, // 22/12 : Origine - remastered, rampes élargies et quatrième base
+  'origine-remastered//2': 1229654489,
+  'origine-remastered//3': 906242393,
+  'origine-remastered//4': 906242393,
+  'carrefour-remastered//1': 1490734216, // 22/12 : Carrefour - remastered, en hélice, balcons des bases de bord
+  'carrefour-remastered//2': 1490734216,
+  'carrefour-remastered//3': 1490734216,
+  'carrefour-remastered//4': 1490734216,
   'carrefour//1': 629283272,
   'carrefour//2': 629283272,
   'carrefour//3': 629283272,
