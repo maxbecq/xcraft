@@ -29,7 +29,8 @@ export function glow(model: Object3D, color: number, k: number): void {
     model.traverse((o) => {
       if (!(o instanceof Mesh) || !o.visible || o.userData.noPick || o.name.startsWith('fx_')) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      if (mats.some((m) => m.blending !== NormalBlending || m.depthWrite === false)) return;
+      // (nor a box no one sees, there to catch clicks: the Discobole's, units.ts PICK_PROXY, was lit as a glowing box)
+      if (mats.some((m) => !m.visible || m.blending !== NormalBlending || m.depthWrite === false)) return;
       if (!(o instanceof SkinnedMesh) && o.getWorldScale(new Vector3()).x < 0.05) return;
       bodies.push(o);
     });
