@@ -223,6 +223,7 @@ Y = Vector((0, 1, 0))
 # carlingue un peu plus haute avec la même largeur »); its top line hollowed from the snout to the canopy, less bulging
 # (« creuser un peu la courbe et qu'elle soit un petit peu moins bombée »); each section (y, half width, bottom, top)
 E = 2.2
+PI = math.pi
 # its top line in front of the band rounded out again, a little (user 22/12 on V5: « bomber un peu plus la carlingue »)
 SECS = ((-0.66, 0.07, 0.25, 0.355), (-0.56, 0.13, 0.22, 0.405), (-0.38, 0.19, 0.195, 0.462), (-0.1, 0.225, 0.18, 0.535),
         (0.25, 0.22, 0.175, 0.67), (0.52, 0.18, 0.18, 0.64), (0.74, 0.12, 0.22, 0.56), (0.92, 0.05, 0.27, 0.47))
@@ -239,7 +240,7 @@ def sec_at(y):
 
 
 FINE = [sec_at(HULL[0][0] + k * 0.015) for k in range(int((HULL[-1][0] - HULL[0][0]) / 0.015) + 1)] + [HULL[-1]]
-for s0, s1 in zip(HULL, HULL[1:]):                 # the base in pieces: one hull over all would fill the hollowed top line
+for s0, s1 in () if LOW else zip(HULL, HULL[1:]):  # the base in pieces: one hull over all would fill the hollowed top line
     loft((s0, s1), DARK, e=E, n=48, grow=0.995, name="coque")
 
 
@@ -281,7 +282,10 @@ def plate(Y0, Y1, u0, u1, mat, name, grow=1.025, nu=24, gap=0.006, sw=(SWEEP, SW
     """The right and left halves of the plate between the swept joints Y0 and Y1 and the angles u0 and u1, a groove
     left between it and its neighbours (user 22/12 on V10: « rendre la séparation des plaques de métal plus visible »):
     gap off each joint and side, the dark hull under it showing; none along the spine. sw: each joint's sweep. u0, u1
-    may be functions of y (an edge at a set height: uz())."""
+    may be functions of y (an edge at a set height: uz()). LOW: none but the lights, the plates painted on the one skin
+    below (user 22/12: « des trous sur le dessus de la carlingue »: the cut had torn the plates into the hull under them)."""
+    if LOW and mat is not CY:
+        return
     Y0, Y1 = Y0 + gap, Y1 - gap
     du = gap / 0.2
     f0 = u0 if callable(u0) else (lambda y, c=u0: c)
@@ -315,6 +319,10 @@ def uz(z, grow=1.025):
     return g
 
 
+if LOW:
+    shell([[Vector((rx * f(math.cos(u)) * 1.018, y, zc + rz * f(math.sin(u)) * 1.018)) for u in [2 * PI * k / 40 for k in range(40)]]
+           for y, rx, zc, rz in FINE[::3] + FINE[-1:]], GREYP, "coque")
+
 # the 2D's bands: red plates round the snout, the team blue band, red plates down the back and sides, dark grey low on
 # the flanks and under the belly
 BAND = (-0.2, -0.06)
@@ -340,7 +348,7 @@ plate(BAND[0], BAND[1], U_MID, uz(Z_LO), PAINT, "dos", sw=ST)
 plate(BAND[0], BAND[1], U_LOW, U_MID, GREYP, "flanc_bas", sw=ST)
 plate(BAND[1], 0.2, uz(Z_HI), math.pi / 2, PAINT, "dos", sw=(0.0, SWEEP))
 plate(BAND[1], 0.2, uz(Z_C[1], G), uz(Z_HI, G), BLUE, "dos", G, 12, 0.002, sw=(0.0, SWEEP))
-plate(BAND[1], 0.2, uz(Z_C[0], G), uz(Z_C[1], G), CY, "bande_cyan", G - 0.006, 6, 0.0, sw=(0.0, SWEEP))
+plate(BAND[1], 0.2, uz(Z_C[0], G), uz(Z_C[1], G), CY, "bande_cyan", 1.026 if LOW else G - 0.006, 6, 0.0, sw=(0.0, SWEEP))
 plate(BAND[1], 0.2, uz(Z_LO, G), uz(Z_C[0], G), BLUE, "dos", G, 12, 0.002, sw=(0.0, SWEEP))
 plate(BAND[1] - 0.01, 0.2, uz(Z_C[0] - 0.006, G), uz(Z_C[1] + 0.006, G), NOIR, "creux", G - 0.008, 6, 0.0, sw=(0.0, SWEEP))
 plate(BAND[1], 0.2, U_MID, uz(Z_LO), PAINT, "dos", sw=(0.0, SWEEP))
@@ -355,7 +363,7 @@ for y0, y1, sw in ((-9, -0.4, (SWEEP, SWEEP)), (-0.4, BAND[0], (SWEEP, 0.0)), (B
 # être dans un renfoncement et suivre la courbe de la carlingue »): the light just over the paint, the lip proud round it
 for y, ua, ub in ((-0.38, u_of(-0.2), u_of(0.36)), (0.05, u_of(-0.3), uz(Z_LO - 0.02)(0.05))):
     du = 0.04
-    plate(y - 0.006, y + 0.006, ua, ub, CY, "trait_cyan", 1.026, 8, 0.0, ST)
+    plate(y - 0.006, y + 0.006, ua, ub, CY, "trait_cyan", 1.03 if LOW else 1.026, 8, 0.0, ST)
     for a, b in ((y - 0.013, y - 0.006), (y + 0.006, y + 0.013)):
         plate(a, b, ua - du, ub + du, DARK, "levre", 1.036, 8, 0.0, ST)
     for a, b in ((ua - du, ua), (ub, ub + du)):
@@ -406,10 +414,16 @@ def leaf(t):
     x = 0.22 + 0.8 * t
     c, h = 0.42 + 0.15 * t, 0.26 * max(0.0, 1 - t ** 2.5) ** 0.5 + 0.01     # a leaf swept back, its tip rounded
     front, back = c - h, c + h
-    return x, front, back, 0.45 + 0.22 * t, 0.11 * (1 - 0.55 * t)
+    return x, front, back, 0.45 + 0.28 * t, 0.11 * (1 - 0.55 * t)
 
 
 PITCH = 0.2  # the wing's back edge higher than its front (the 2D's side view): its top shows from the front
+
+
+def rise(t, y):
+    """The wing's slope front to back, the same all along the span: a share of the chord, it stood the narrowing tip on
+    edge (user 22/12: « ça devrait remonter, mais c'est visiblement tordu »)."""
+    return PITCH * (0.5 + (y - (0.42 + 0.15 * t)) / 0.54)
 
 
 def wing(sx, t0, t1, f0, f1, mat, name, thick=1.12, nt=16, nf=6):
@@ -419,12 +433,13 @@ def wing(sx, t0, t1, f0, f1, mat, name, thick=1.12, nt=16, nf=6):
     bm = bmesh.new()
     grid = {}
     for i in range(nt + 1):
-        x, fr, bk, z, th = leaf(t0 + (t1 - t0) * i / nt)
+        t = t0 + (t1 - t0) * i / nt
+        x, fr, bk, z, th = leaf(t)
         for k in range(nf + 1):
             f = f0 + (f1 - f0) * k / nf
             y = fr + (bk - fr) * f
             for j, dz in enumerate((th * thick / 2, -th * thick / 2)):
-                grid[i, k, j] = bm.verts.new((sx * x, y, z + PITCH * f + dz * (1 - 0.6 * abs(2 * f - 1))))
+                grid[i, k, j] = bm.verts.new((sx * x, y, z + rise(t, y) + dz * (1 - 0.6 * abs(2 * f - 1))))
     for j in (0, 1):
         for i in range(nt):
             for k in range(nf):
@@ -444,18 +459,23 @@ def wing(sx, t0, t1, f0, f1, mat, name, thick=1.12, nt=16, nf=6):
 
 
 for sx in (-1, 1):
-    wing(sx, 0.0, 1.0, 0.0, 1.0, DARK, "aile", 1.0, nt=48)
-    wing(sx, 0.02, 0.513, 0.06, 0.712, GREYP, "aile_gris")                  # flush, a hair apart
+    if LOW:                     # one skin, its plates painted
+        wing(sx, 0.0, 1.0, 0.0, 1.0, DARK, "aile", 1.1, nt=32, nf=8)
+    else:
+        wing(sx, 0.0, 1.0, 0.0, 1.0, DARK, "aile", 1.0, nt=48)
+        wing(sx, 0.02, 0.513, 0.06, 0.712, GREYP, "aile_gris")                  # flush, a hair apart
     # the tip (user 22/12 on V11: « la texture du bout des ailes n'est pas bien rendue »): the plates stopped short of the
     # point, where the chord closes to nothing and they and the wing under them broke through each other in a saw edge;
     # finer along the span there, the wing's dark rim round the tip
-    wing(sx, 0.517, 0.93, 0.06, 0.712, PAINT, "aile_rouge", nt=32)
-    wing(sx, 0.02, 0.93, 0.718, 0.97, PAINT, "aile_bord", nt=48)
+    if not LOW:
+        wing(sx, 0.517, 0.93, 0.06, 0.712, PAINT, "aile_rouge", nt=32)
+        wing(sx, 0.02, 0.93, 0.718, 0.97, PAINT, "aile_bord", nt=48)
     # the cyan lights set into the plates (user 22/12 on V10: « bien intégrés à la structure de l'aile, elles semblent
     # flotter à part »): long slots along the span on the plates' own top, in its slope, each in a dark lip sunk to it
     def wtop(t, f, thick=1.12):
         x, fr, bk, z, th = leaf(t)
-        return Vector((sx * x, fr + (bk - fr) * f, z + PITCH * f + th * thick / 2 * (1 - 0.6 * abs(2 * f - 1))))
+        y = fr + (bk - fr) * f
+        return Vector((sx * x, y, z + rise(t, y) + th * thick / 2 * (1 - 0.6 * abs(2 * f - 1))))
     for t, fz in ((0.27, 0.38), (0.75, 0.38)):
         p = wtop(t, fz)
         span = (wtop(t + 0.01, fz) - wtop(t - 0.01, fz)).normalized()
@@ -541,17 +561,20 @@ def pod(c, r, y0, y1, mat, bands, face=True):
     # hollow (user 21/12: « les réacteurs doivent être creux. On doit voir juste les pales et puis derrière c'est le
     # vide »): an open duct, steel blades round a hub a little way in; behind them now the cyan glow (22/12): the
     # duct's wall lit and a lit disc, the core round the hub
-    tube(r, r * 0.86, y0, y1, x, z, mat)
-    for y, m in bands:
-        tube(r * 1.04, r * 0.99, y - 0.03, y + 0.03, x, z, m)
-    tube(r * 0.88, r * 0.84, y0 + 0.01, y1 - 0.01, x, z, STEELC)
+    # the big ones lean in game (user 22/12, zone 2): two raised bands, the others painted; the glow in fewer facets
+    lean = LOW and r > 0.1
+    n = 24 if lean else 32
+    tube(r, r * 0.86, y0, y1, x, z, mat, n)
+    for y, m in (bands[0], bands[-1]) if lean else bands:
+        tube(r * 1.04, r * 0.99, y - 0.03, y + 0.03, x, z, m, n)
+    tube(r * 0.88, r * 0.84, y0 + 0.01, y1 - 0.01, x, z, STEELC, n)
     yb = y0 + 0.1
     for k in range(12):
         a = 2 * math.pi * k / 12
         o = Vector((math.cos(a), 0, math.sin(a)))
         box((r * 0.2, r * 0.66, 0.006), frame(Vector((x, yb, z)) + o * r * 0.53, o.cross(Y) * 0.3 + Y, o), STEELC, 0.001)
-    tube(r * 0.84, r * 0.8, yb + 0.05, y1 - 0.06, x, z, REACT)
-    tube(r * 0.82, r * 0.2, yb + 0.07, yb + 0.08, x, z, REACT)
+    tube(r * 0.84, r * 0.8, yb + 0.05, y1 - 0.06, x, z, REACT, 12 if r > 0.1 else 16)
+    tube(r * 0.82, r * 0.2, yb + 0.07, yb + 0.08, x, z, REACT, 12 if r > 0.1 else 16)
     cyl(r * 0.2, 0.07, frame((x, yb, z), Y), STEELC, 16, 0.004)
     ball(r * 0.17, (x, yb - 0.035, z), STEELC, 12, (1, 1.3, 1))
 

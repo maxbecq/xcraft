@@ -297,7 +297,8 @@ def dense(step=0.015):
 
 
 FINE = dense()
-loft(HULL, DARK, e=E, n=48, name="coque")
+if not LOW:
+    loft(HULL, DARK, e=E, n=48, name="coque")
 
 
 def f(a):
@@ -312,7 +313,11 @@ def u_of(s):
 def band(y0, y1, u0, u1, mat, name, grow=1.03, nu=40, gap=0.0):
     """The plate between y0 and y1 and between the angles u0 and u1 round each section (0 the right side, pi/2 the
     top): it meets its neighbours along the same sections and the same angles, gap short of them (a groove, the dark
-    hull under it showing: user 22/12 on V11, « que la ligne de démarcation entre plaques soit plus marquante »)."""
+    hull under it showing: user 22/12 on V11, « que la ligne de démarcation entre plaques soit plus marquante »). LOW:
+    only the raised hoops, the plates painted on the one skin below (user 22/12: « du souci de trous sur le dessus de la
+    carlingue »: the cut had torn them into each other)."""
+    if LOW and name not in ("cerclage", "nervure"):
+        return
     if gap:
         y0, y1 = y0 + gap, y1 - gap
         if u1 - u0 < 2 * PI - 1e-6:
@@ -333,6 +338,9 @@ def top_z(y):
 
 PI = math.pi
 U_TOP, U_LOW = u_of(0.08), u_of(-0.3)
+if LOW:
+    shell([[Vector((rx * f(math.cos(u)) * 1.032, y, zc + rz * f(math.sin(u)) * 1.032)) for u in [2 * PI * k / 40 for k in range(40)]]
+           for y, rx, zc, rz in FINE[::3] + FINE[-1:]], GREYP, "coque")
 # the nose cap and the back dark grey; the ochre body in four rings, each a back plate over the top and a lower flank
 # plate each side; dark grey under the belly; two team blue stripes down its back, one down each flank, laid on them
 GAP = 0.006
@@ -509,9 +517,12 @@ def wing(sx, t0, t1, f0, f1, mat, name, thick=1.0, nt=40, nf=6, outline=None, ai
 
 for sx in (-1, 1):
     # the wing's plates flush: front, stripe, back meeting along the same lines
-    wing(sx, 0.0, 1.0, 0.0, 0.38, PAINT, "aile_avant", nf=12)
-    wing(sx, 0.0, 1.0, 0.38, 0.6, BLUE, "aile_bande")
-    wing(sx, 0.0, 1.0, 0.6, 1.0, PAINT, "aile_arriere")
+    if LOW:                     # one skin, its plates painted
+        wing(sx, 0.0, 1.0, 0.0, 1.0, PAINT, "aile", nf=14)
+    else:
+        wing(sx, 0.0, 1.0, 0.0, 0.38, PAINT, "aile_avant", nf=12)
+        wing(sx, 0.0, 1.0, 0.38, 0.6, BLUE, "aile_bande")
+        wing(sx, 0.0, 1.0, 0.6, 1.0, PAINT, "aile_arriere")
     wing(sx, 0.0, 1.0, 0.0, 1.0, TECH, "aile_dessous", outline=under, airfoil=False)
     # no root box: the wing joins the hull itself, a grey collar round its root (user on V12: « ce bloc gris ne devrait
     # pas exister, l'aile se joindre directement à la carlingue et le bloc gris devenir un cerclage gris de l'aile à la
@@ -529,9 +540,11 @@ for sx in (-1, 1):
     def fp(t, h, d=0.0):
         x, fr, bk, z, th = under(t)
         return Vector((sx * x, fr - d, z + h * th / 2))
+    # lean in game (user 22/12, zone 1): the same tubes and capsules, six-sided, no chamfer
     def run(t0, t1, h, d, r, mat, n=6):
+        n = 2 if LOW else n
         for k in range(n):
-            rod(fp(t0 + (t1 - t0) * k / n, h, d), fp(t0 + (t1 - t0) * (k + 1) / n, h, d), r, mat, 10, 0.0)
+            rod(fp(t0 + (t1 - t0) * k / n, h, d), fp(t0 + (t1 - t0) * (k + 1) / n, h, d), r, mat, 6 if LOW else 10, 0.0)
     for t0, t1, h0, h1, tubes in ((0.04, 0.5, -0.05, 0.9, (0.18, 0.42, 0.66)), (0.68, 0.84, 0.05, 0.75, (0.25, 0.5))):
         xa, fa, _, za, tha = under(t0)
         xb, fb, _, zb, thb = under(t1)
@@ -553,13 +566,13 @@ for sx in (-1, 1):
         run(0.04, 0.6, h, 0.006, 0.0065, STEELC)
     for t, h in ((0.14, -0.45), (0.3, -0.75), (0.42, -0.45)):                               # cyan capsules on them
         a, b = fp(t - 0.03, h, 0.006), fp(t + 0.03, h, 0.006)
-        rod(a, b, 0.0085, DARK, 12, 0.001)
-        rod(a + (b - a) * 0.15, b - (b - a) * 0.15, 0.009, CY, 12, 0.0)
+        rod(a, b, 0.0085, DARK, *((6, 0.0) if LOW else (12, 0.001)))
+        rod(a + (b - a) * 0.15, b - (b - a) * 0.15, 0.009, CY, 6 if LOW else 12, 0.0)
     for t, h, r, l in ((0.53, 0.35, 0.011, 0.07), (0.57, -0.35, 0.009, 0.08), (0.62, 0.45, 0.008, 0.05)):  # pistons
         a, b = fp(t - l / 1.3, h, 0.008), fp(t, h, 0.008)
-        rod(a, b, r, STEELC, 14, 0.002)
-        rod(b, fp(t + l / 1.3, h, 0.008), r * 0.55, STEELC, 10, 0.001)
-        rod(a, a + (b - a) * 0.2, r * 1.25, DARK, 14, 0.001)
+        rod(a, b, r, STEELC, *((6, 0.0) if LOW else (14, 0.002)))
+        rod(b, fp(t + l / 1.3, h, 0.008), r * 0.55, STEELC, *((6, 0.0) if LOW else (10, 0.001)))
+        rod(a, a + (b - a) * 0.2, r * 1.25, DARK, *((6, 0.0) if LOW else (14, 0.001)))
     run(0.5, 0.86, -0.1, 0.005, 0.004, NOIR)                                                # a cable run
     run(0.5, 0.86, -0.3, 0.005, 0.004, NOIR)
     for t in (0.18, 0.62):
@@ -650,14 +663,16 @@ def fan(x, z, r, y0, y1):
     d'air à l'avant, la couronne d'éjection à l'arrière »), after the 2D: a thick rounded intake lip in front, the central
     crown in the engine's technical skin a little narrower, set between steel rings, a nozzle tapering behind."""
     yi, ye = y0 + 0.065, y1 - 0.075
-    tube(r * 1.04, r * 0.86, y0 + 0.012, yi, x, z, PAINT, 40, r * 1.0, r * 0.86)          # the intake crown
-    ring(r * 0.95, r * 0.095, frame((x, y0 + 0.014, z), Y), PAINT, 40)                       # its rounded lip
-    tube(r * 0.97, r * 0.86, yi, ye, x, z, SKIN, 40)                                        # the central crown
-    tube(r * 1.0, r * 0.84, ye, y1, x, z, PAINT, 40, r * 0.9, r * 0.8)                     # the exhaust crown
-    for y in (yi, ye):
+    # lean in game (user 22/12, zone 2): one raised ring in front, one behind, the steel ones painted; fewer facets
+    n = 24 if LOW else 40
+    tube(r * 1.04, r * 0.86, y0 + 0.012, yi, x, z, PAINT, n, r * 1.0, r * 0.86)          # the intake crown
+    ring(r * 0.95, r * 0.095, frame((x, y0 + 0.014, z), Y), PAINT, n)                       # its rounded lip
+    tube(r * 0.97, r * 0.86, yi, ye, x, z, SKIN, n)                                        # the central crown
+    tube(r * 1.0, r * 0.84, ye, y1, x, z, PAINT, n, r * 0.9, r * 0.8)                     # the exhaust crown
+    for y in () if LOW else (yi, ye):
         tube(r * 1.015, r * 0.95, y - 0.007, y + 0.007, x, z, STEELC, 40)
-    tube(r * 0.92, r * 0.8, y1 - 0.004, y1 + 0.01, x, z, DARK, 40)                          # the nozzle's dark rim
-    tube(r * 0.88, r * 0.84, y0 + 0.01, y1 - 0.01, x, z, STEELC)             # the inner liner
+    tube(r * 0.92, r * 0.8, y1 - 0.004, y1 + 0.01, x, z, DARK, n)                          # the nozzle's dark rim
+    tube(r * 0.88, r * 0.84, y0 + 0.01, y1 - 0.01, x, z, STEELC, 24 if LOW else 32)             # the inner liner
     yb = y0 + (y1 - y0) * 0.35
     for k in range(10):
         a = 2 * math.pi * k / 10
@@ -666,8 +681,8 @@ def fan(x, z, r, y0, y1):
         box((r * 0.2, r * 0.66, 0.006), frame(c, o.cross(Y) * 0.3 + Y, o), STEELC, 0.001)
     # the glow inside, as on the 2D's front view: the duct's wall lit cyan behind the blades and a lit disc behind
     # them, the core round the hub
-    tube(r * 0.84, r * 0.8, yb + 0.03, y1 - 0.04, x, z, REACT)
-    tube(r * 0.82, r * 0.2, yb + 0.05, yb + 0.06, x, z, REACT)
+    tube(r * 0.84, r * 0.8, yb + 0.03, y1 - 0.04, x, z, REACT, 12 if LOW else 32)
+    tube(r * 0.82, r * 0.2, yb + 0.05, yb + 0.06, x, z, REACT, 12 if LOW else 32)
     cyl(r * 0.2, 0.06, frame((x, yb, z), Y), STEELC, 16, 0.004)             # the hub
     ball(r * 0.17, (x, yb - 0.03, z), STEELC, 12, (1, 1.3, 1))
 

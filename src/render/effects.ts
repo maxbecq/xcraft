@@ -780,7 +780,7 @@ export class Effects {
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
-  muzzle: (id: number) => Vector3 | undefined = () => undefined;
+  muzzle: (id: number, second?: boolean) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
   hammer: (id: number) => Vector3 | undefined = () => undefined;
   /** The highest point of a unit's body as posed (world): the point of Odin's lance. */
@@ -3393,7 +3393,8 @@ export class Effects {
       this.heavyBeam(muzzle, to);
       return true;
     }
-    if (kit === 'roquettes') this.flash(muzzle, 0xffa040, 1);
+    const muzzle2 = (kit === 'roquettes' && s.id !== undefined && this.muzzle(s.id, true)) || muzzle; // the other rack of a pair under a flyer's wings
+    if (kit === 'roquettes') for (const m of new Set([muzzle, muzzle2])) this.flash(m, 0xffa040, 1);
     else this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
     const flight = Math.min(0.3, Math.max(0.06, dist / 30));
     switch (kit) {
@@ -3413,7 +3414,7 @@ export class Effects {
         // vers le haut à la manière d'un orgue de Staline »): off the raised rack, high over and down on the foe, a flame
         // behind and a thick smoke that stays; a ball of fire where they land (flyLob)
         for (let k = 0; k < 2; k++)
-          this.lobs.push({ ammo: 'roquettez', from: muzzle.clone().add(rnd(0.06)), to: to.clone().add(rnd(0.3)), age: -k * 0.12, flight: Math.max(0.35, dist * LOBS.roquettez!.pace), arc: Math.max(1, dist * LOBS.roquettez!.arc), chem: false, spill: 0, solid: this.missile('roquettez') });
+          this.lobs.push({ ammo: 'roquettez', from: (k ? muzzle2 : muzzle).clone().add(rnd(0.06)), to: to.clone().add(rnd(0.3)), age: -k * 0.12, flight: Math.max(0.35, dist * LOBS.roquettez!.pace), arc: Math.max(1, dist * LOBS.roquettez!.arc), chem: false, spill: 0, solid: this.missile('roquettez') });
         return true;
       case 'canonx04': // a heavy shell high in the air, a big blast the size of its splash
         this.lobs.push({ ammo: 'obusz', from: muzzle.clone(), to: to.clone(), age: 0, flight: Math.max(0.4, dist * 0.09), arc: Math.max(1, dist * 0.3), chem: false, spill: 0, color: Z_GREEN });

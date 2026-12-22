@@ -4,7 +4,12 @@
 set -e
 t=$1; n=$2; J=$3; W=$4/$t
 mkdir -p $W
-node tools/meshy/decimate.mjs $J/$t-meshy.glb $W/low.glb $n
+if [ -f "$J/low/$t-meshy.glb" ]; then
+  # (a model exported with low=1 too: the cut starts from its lean shape, one skin per hull; REBAKE=1 paints it)
+  node tools/meshy/decimate.mjs $J/low/$t-meshy.glb $W/low.glb $n weld
+else
+  node tools/meshy/decimate.mjs $J/$t-meshy.glb $W/low.glb $n
+fi
 node tools/meshy/plainglb.mjs $W/low.glb $W/low-plain.glb
 while pgrep -x Blender >/dev/null; do sleep 20; done  # one Blender at a time
 if [ "$REBAKE" = 1 ]; then

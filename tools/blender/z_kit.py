@@ -22,6 +22,7 @@ from mathutils import Matrix, Vector
 _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_assimilateur.py")).read()
 exec(_src[_src.index("args = sys.argv"):_src.index("# ---------------------------------------------------------------- dome geometry")])
 GAME = next((a[5:] for a in args[2:] if a.startswith("game=")), None)
+LOW = "low=1" in args  # with game=: only the shape its cut starts from, unpainted, in <dir>/low/ (a model that draws its hull lean: z_cut.sh)
 BAKE = 2048
 _fn = _src[_src.index("def join(objs, name):"):_src.index("\nif GAME:")]
 _fn = _fn.replace('f"assimilateur-{name}.png"', 'f"{MODEL}-{name}.png"').replace('f"assim_{name}"', 'f"{MODEL}_{name}"')
@@ -488,6 +489,27 @@ def solid(points, mat, bevel=0.003, name="piece"):
     return finish(o, mat, bevel)
 
 
+def shell(rings, mat, name="peau"):
+    """One closed skin over rings of points (as many in each, in the same order), its two ends capped."""
+    import bmesh
+    bm = bmesh.new()
+    vs = [[bm.verts.new(p) for p in r] for r in rings]
+    for a, b in zip(vs, vs[1:]):
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(vs[0])
+    bm.faces.new(vs[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    return finish(o, mat, 0.0, True)
+
+
 def slab(x0, x1, outline, mat, bevel=0.003):
     """A block from x0 to x1 across, its side outline [(y, z), ...]."""
     return solid([(x, y, z) for x in (x0, x1) for y, z in outline], mat, bevel)
@@ -725,6 +747,12 @@ def done():
         return next(o for o in bpy.context.selected_objects if o is not src)
 
     print("triangles", tris(body), "+", sum(tris(p) for p in parts))
+    if LOW:
+        body.data.materials.clear()
+        body.data.materials.append(flat("meshy", (1.0, 1.0, 1.0), metal=0.35))
+        os.makedirs(os.path.join(GAME, "low"), exist_ok=True)
+        export([body] + parts, os.path.join(GAME, "low", f"{MODEL}-meshy.glb"))
+        return
     if tris(body) > BUDGET:
         d = body.modifiers.new("dec", "DECIMATE")
         d.ratio = BUDGET / tris(body)

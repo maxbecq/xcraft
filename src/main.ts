@@ -533,7 +533,7 @@ hud.focus = (x, y) => rig.lookAt(x, y);
 minimap.intercept = (x, y) => hud.minimapClick(x, y);
 const fxScene = new Scene();
 const effects = new Effects(fxScene, scene, map, audio);
-effects.muzzle = (id) => units.muzzle(id);
+effects.muzzle = (id, second) => units.muzzle(id, second);
 effects.aimAt = (id) => units.aimAt(id);
 effects.shift = (id) => units.shift(id);
 effects.top = (id) => units.top(id);

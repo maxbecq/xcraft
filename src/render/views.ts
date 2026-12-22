@@ -90,11 +90,11 @@ export interface View {
    * ground speed (tiles a second, smoothed) and the stride it sets. */
   gait?: { x: number; z: number; phase: number; cycle: number; hip: number; crouch: number; speed: number; stride: number };
   /** Z socle: the weapon module mounted on its back (see weaponModule), and the module's name. */
-  /** `sawR`: the Déchiqueteur's blade radius, world units. `pivot`: a building's ring carrying its Déchiqueteur, turned to `aim` (world x, z), its last foe. */
+  /** `sawR`: the Déchiqueteur's blade radius, world units. `pivot`: a building's ring carrying its Déchiqueteur, turned to `aim` (world x, z), its last foe. `twin`: the second of a pair of `mod` (a flyer's racks), its muzzle at the same `tip`. */
   /** A Z socle's Kits Détection and Réparateur as drawn (render/units.ts mountKits): their KIT bits, their models,
    * the radar's turning node, the Réparateur's arms and the time it has been at work. */
   kits?: { bits: number; o: Object3D[]; radar?: Object3D; arms?: KitArm[]; clock: number };
-  weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; aim?: [number, number]; rings?: MeshStandardMaterial[] };
+  weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; twin?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; aim?: [number, number]; rings?: MeshStandardMaterial[] };
   /** A rigged character's hand tool and the hand holding it; `bit` (world), the tool's point while it drills, where its sparks fly. */
   held?: { tool: Object3D; right: Object3D; moved: boolean; bit?: Vector3 } | null;
   /** Bones looked up by name once (units.ts boneOf), found or not: a rig gains none later. */

@@ -214,57 +214,75 @@ const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
   mastodonte: { y: 0.27, z: 0.72, scale: 0.55 },
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
 };
-/** Per module on a nose, in its own frame as loaded (models.ts WEAPON_DISCS): `foot`, the height its stand is cut off at;
- * `axis`, its barrel's height; `back`, where the snout's face comes along it (what is behind sinks in the snout);
- * `tip`, its muzzle's height if off that axis; `pitch` (rad, up), instead of WEAPON_TUNE's. */
-export const NOSE_FIT: Record<string, { foot: number; axis: number; back: number; tip?: number; pitch?: number; scale?: number }> = {
-  zw_mitrailleuse: { foot: 0.1, axis: 0.215, back: -0.1 },
-  zw_laser: { foot: 0.07, axis: 0.3, back: -0.2 },
-  zw_laserlourd: { foot: 0.14, axis: 0.31, back: -0.2, scale: 0.8 },
-  zw_jetsonique: { foot: 0.13, axis: 0.39, back: -0.2, scale: 0.85 },
+/** The box a module is cut to, in its own frame as loaded (models.ts WEAPON_DISCS): above `foot`, under `top`, in front of
+ * `from`, within `half` either side. */
+type Cut = { foot?: number; top?: number; from?: number; half?: number };
+/** Per module on a nose: its Cut (its stand off; `from`, its gun alone, no box: the user 22/12, « enlever le boîtier et ne
+ * laisser que le canon de l'arme, en l'agrandissant », but the Arc, the Réparateur and the Accumulateur); `axis`, its
+ * barrel's height; `back`, where the snout's face comes along it (what is behind sinks in the snout); `tip`, its muzzle's
+ * height if off that axis; `pitch` (rad, up), instead of WEAPON_TUNE's. */
+export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: number; pitch?: number; scale?: number }> = {
+  zw_mitrailleuse: { from: 0.145, foot: 0.155, axis: 0.215, back: 0.17, scale: 1.75 },
+  zw_laser: { from: 0.065, foot: 0.17, axis: 0.3, back: 0.09, scale: 1.55 },
+  zw_laserlourd: { from: 0.155, foot: 0.15, axis: 0.31, back: 0.18, scale: 1.15 },
+  zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
   zw_arc: { foot: 0, axis: 0.13, back: -0.25, tip: 0.54, pitch: -0.5 }, // its raised arm brought level
-  zw_roquettes: { foot: 0.06, axis: 0.2, back: -0.2, scale: 0.9 },
   zw_reparateur: { foot: 0.05, axis: 0.17, back: -0.1 },
 };
 /** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
 const NOSE_YAW = 0.9;
-/** A module's geometries without its stand, by the whole one: one copy for all, shared (NOSE_FIT). */
-const FOOTLESS = new WeakMap<BufferGeometry, BufferGeometry>();
-/** Takes a module's stand off: its faces wholly under `foot` (its own frame) go, those across it stop there. */
-function footless(o: Object3D, foot: number): void {
+/** The Lance-roquettes of those flyers: not on the nose but two racks under the wings (the user 22/12: « deux batteries
+ * sous les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right
+ * one's top, and the module's scale. */
+export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale: number }> = {
+  mastodonte: { x: 0.68, y: 0.6, z: -0.3, scale: 0.5 },
+  coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
+};
+const RACK: Required<Cut> = { foot: 0.07, top: 0.36, from: -0.26, half: 0.26 };
+/** Geometries changed for a mount, by the whole one: one copy for all, shared. */
+const RESHAPED = new WeakMap<BufferGeometry, BufferGeometry>();
+/** Moves the points of `o`'s meshes (`move`, in o's own frame; true: this one is cut off), the faces wholly cut off gone. */
+function reshape(o: Object3D, move: (p: Vector3) => boolean): void {
   o.updateMatrixWorld(true);
-  const toModule = o.matrixWorld.clone().invert();
+  const toOwn = o.matrixWorld.clone().invert();
   o.traverse((c) => {
     const m = c as Mesh;
     if (!m.isMesh) return;
-    let cut = FOOTLESS.get(m.geometry);
+    let cut = RESHAPED.get(m.geometry);
     if (!cut) {
-      const at = new Matrix4().multiplyMatrices(toModule, m.matrixWorld);
+      const at = new Matrix4().multiplyMatrices(toOwn, m.matrixWorld);
       const back = at.clone().invert();
       cut = m.geometry.clone();
       const pos = cut.getAttribute('position');
-      const under = new Uint8Array(pos.count);
+      const off = new Uint8Array(pos.count);
       const p = new Vector3();
       for (let i = 0; i < pos.count; i++) {
-        if (p.fromBufferAttribute(pos, i).applyMatrix4(at).y >= foot) continue;
-        under[i] = 1;
-        p.setY(foot).applyMatrix4(back);
+        off[i] = move(p.fromBufferAttribute(pos, i).applyMatrix4(at)) ? 1 : 0;
+        p.applyMatrix4(back);
         pos.setXYZ(i, p.x, p.y, p.z);
       }
       const faces: number[] = [];
       const index = m.geometry.index; // none on a merged module (models.ts mergePlain)
       for (let t = 0; t < (index ?? pos).count; t += 3) {
         const f = [t, t + 1, t + 2].map((i) => (index ? index.getX(i) : i));
-        if (!f.every((i) => under[i])) faces.push(...f);
+        if (!f.every((i) => off[i])) faces.push(...f);
       }
       cut.setIndex(faces);
       cut.computeBoundingBox();
       cut.computeBoundingSphere();
       SHARED.add(cut);
-      FOOTLESS.set(m.geometry, cut);
+      RESHAPED.set(m.geometry, cut);
     }
     m.geometry = cut;
+  });
+}
+/** Cuts a module to its Cut: its faces wholly outside go, those across a side stop there. */
+function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): void {
+  reshape(o, (p) => {
+    const { x, y, z } = p;
+    p.set(Math.min(half, Math.max(-half, x)), Math.min(top, Math.max(foot, y)), Math.max(from, z));
+    return p.x !== x || p.y !== y || p.z !== z;
   });
 }
 /**
@@ -274,20 +292,25 @@ function footless(o: Object3D, foot: number): void {
  * body's top: `at` its spot from the body's centre in fractions of the body's width (x as modelled) and length (z, the
  * front +), `size` its scale against the body's width (the narrower of its two sides), `turn` a yaw (radians), `without`
  * the Réparateur's arms it leaves off (its third is set on the Quadripode's front corner: off a flyer's hull it hung in
- * the air), `seat` each of its arms set down on the hull under it. A socle
+ * the air), `seat` each of its arms set down on the hull under it, its spots on the hull's top, `mast` how much is taken
+ * off the radar's mast (kit units). A socle
  * remodelled (z-3d-hd) changes its own line only. The Quadripode's are the ones the user saw on the boards (20/12): the
  * radar behind the exhausts at the back's left, the Réparateur on the back's middle, its arms down the flanks.
  */
-type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean };
+type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean; mast?: number };
+/** The radar's mast this much shorter on the flyers (the user 22/12: « bras plus court »). */
+const MAST_OFF = 0.2;
+/** Its mast, in the kit's frame: from its turntable up to its dish. */
+const MAST = [0.063, 0.33] as const;
 export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
   quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, 0], size: 1.29 } },
   hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
   // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
   // arms smaller, each set down on the hull.
-  coleoptere: { detection: { at: [0, -0.17], size: 0.55 }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true } },
+  coleoptere: { detection: { at: [0, -0.17], size: 0.55, mast: MAST_OFF }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true } },
   octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
-  mastodonte: { detection: { at: [0, -0.275], size: 0.52 }, reparateur: { at: [0, 0.02], size: 0.43, without: ['bras3'], seat: true } },
+  mastodonte: { detection: { at: [0, -0.275], size: 0.52, mast: MAST_OFF }, reparateur: { at: [0, 0.02], size: 0.43, without: ['bras3'], seat: true } },
 };
 const KIT_MODELS = ['kitdetection', 'kitreparateur'];
 WEAPON_MODELS.push(...KIT_MODELS);
@@ -1299,10 +1322,10 @@ export class EntityRenderer {
     return at?.clone();
   }
 
-  muzzle(id: number): Vector3 | undefined {
+  muzzle(id: number, second = false): Vector3 | undefined {
     const v = this.views.get(id);
     const w = v?.weapon;
-    if (w?.mod && w.tip) return w.mod.localToWorld(w.tip.clone());
+    if (w?.mod && w.tip) return ((second && w.twin) || w.mod).localToWorld(w.tip.clone()); // `second`: of a pair of racks (WING_RACKS)
     // A character's hand weapon (models.ts arm): its point, a staff's crystal, a gun's barrel; empty-handed (the
     // Alchimiste throwing its flasks), its right hand.
     // A turret (the Char Pégase's, tools/meshy/pegaseparts.py): its cannon's mouth.
@@ -1560,7 +1583,11 @@ export class EntityRenderer {
       o.userData.mounted = true;
       body.add(o);
       k.o.push(o);
-      if (name === 'kitdetection') k.radar = o.getObjectByName('kit_radar') ?? undefined;
+      if (name === 'kitdetection') {
+        k.radar = o.getObjectByName('kit_radar') ?? undefined;
+        const { mast } = p;
+        if (mast && k.radar) reshape(k.radar, (q) => ((q.y -= mast * Math.min(1, Math.max(0, (q.y - MAST[0]) / (MAST[1] - MAST[0])))), false));
+      }
       else {
         k.arms = [];
         o.updateMatrixWorld(true);
@@ -1602,6 +1629,14 @@ export class EntityRenderer {
             }
             // the hull's point nearest the kit's (in the body's frame, as bodyShape measured it)
             const want = new Vector3(...(s === 'leg' ? a.spots[0] as [number, number, number] : s)).applyMatrix4(o.matrix);
+            // on a flyer, the top of the hull or the wing there: the nearest point under the wing had the arm through it
+            // (the user 22/12: « le bras réparateur ne doit pas plonger à travers l'aile »)
+            if (p.seat) {
+              const ray = new Raycaster(body.localToWorld(want.clone().setY(box.max.y + 1)), down);
+              ray.layers.enableAll();
+              const hit = ray.intersectObjects(parts, false)[0];
+              if (hit) return { on: body, at: body.worldToLocal(hit.point.clone()) };
+            }
             let at = want;
             let d = Infinity;
             for (const q of measured.points) {
@@ -1831,24 +1866,46 @@ export class EntityRenderer {
     v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o) };
   }
 
-  /** Puts a flyer's module at its snout's end, small, without its stand (NOSE_MOUNTS): it turns about the snout's face. */
+  /** Puts a flyer's module at its snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
+   * Lance-roquettes under its wings (WING_RACKS), held to them. */
   private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
-    const fit = NOSE_FIT[name];
-    const mod = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
-    const front = modelBox(name, mod).max.z;
-    footless(mod, fit.foot);
-    mod.rotation.x = -(fit.pitch ?? WEAPON_TUNE[name]?.pitch ?? 0);
-    mod.scale.setScalar(nose.scale * (fit.scale ?? 1));
-    mod.position.set(0, fit.axis, fit.back).multiplyScalar(-mod.scale.x).applyEuler(mod.rotation);
     const o = new Group();
-    o.position.set(0, nose.y, nose.z);
-    o.add(mod);
+    const make = (cut: Cut) => {
+      const mod = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
+      const front = modelBox(name, mod).max.z;
+      cropTo(mod, cut);
+      o.add(mod);
+      return { mod, front };
+    };
+    let mods: Object3D[];
+    let tip: Vector3;
+    if (name === 'zw_roquettes') {
+      const rack = WING_RACKS[e.type];
+      const made = [1, -1].map((side) => {
+        const m = make(RACK);
+        m.mod.position.set(side * rack.x, rack.y - RACK.top * rack.scale, rack.z);
+        m.mod.scale.setScalar(rack.scale);
+        return m;
+      });
+      mods = made.map((m) => m.mod);
+      tip = new Vector3(0, (RACK.foot + RACK.top) / 2, made[0].front);
+      o.userData.yawMost = 0;
+    } else {
+      const fit = NOSE_FIT[name];
+      const { mod, front } = make(fit);
+      mod.rotation.x = -(fit.pitch ?? WEAPON_TUNE[name]?.pitch ?? 0);
+      mod.scale.setScalar(nose.scale * (fit.scale ?? 1));
+      mod.position.set(0, fit.axis, fit.back).multiplyScalar(-mod.scale.x).applyEuler(mod.rotation);
+      o.position.set(0, nose.y, nose.z);
+      mods = [mod];
+      tip = new Vector3(0, fit.tip ?? fit.axis, front);
+      o.userData.yawMost = NOSE_YAW;
+    }
     o.traverse((m) => (m.userData.noPick = true));
     o.userData.mounted = true;
-    o.userData.yawMost = NOSE_YAW;
     v.model.children[0].add(o);
     delete v.model.userData.top;
-    v.weapon = { name, o, mod, tip: new Vector3(0, fit.tip ?? fit.axis, front), rings: ownRings(o) };
+    v.weapon = { name, o, mod: mods[0], twin: mods[1], tip, rings: ownRings(o) };
   }
 
   /**
@@ -5890,7 +5947,7 @@ export class EntityRenderer {
       want = Math.atan2(p.x - o.position.x, p.z - o.position.z);
       // A nose module turns only so far; its foe under the hull, behind the nose: straight ahead.
       const most = o.userData.yawMost as number | undefined;
-      if (most) want = Math.abs(want) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, want));
+      if (most !== undefined) want = Math.abs(want) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, want));
     }
     const yaw0 = (o.userData.yaw0 as number | undefined) ?? 0;
     const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));
