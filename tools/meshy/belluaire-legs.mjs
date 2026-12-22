@@ -165,8 +165,8 @@ const pushed = `${moved} vertices, out by ${OUT}`;
 // in the walk clip narrowed by SWING about its rest, so one loop covers less ground and the game plays it faster for the
 // same speed with the planted foot still keeping pace (render/units.ts SAURIAN_STRIDE, measured on the film bench).
 // 0.7, then 0.5 (the user again 22/12), then back to 0.7 once the feet below were evened out (the user: « si le pied
-// glisse, il faut ralentir l'animation »).
-const SWING = 0.7;
+// glisse, il faut ralentir l'animation »), then 0.8 (the user: « ralentir encore un peu le pas »).
+const SWING = 0.8;
 const walk = root.listAnimations().find((a) => a.getName() === 'walk');
 for (const ch of walk.listChannels()) {
   const nd = ch.getTargetNode();
@@ -346,11 +346,43 @@ for (let k = 0; k < K; k++) {
   lifts.push(dz.toFixed(3));
 }
 console.log('walk: root moved by', lifts.join(' '), 'at its', K, 'keys');
+// --- the sway (the user 22/12: « que l'allosaure se balance un peu »): the body rolled over toward its planted leg,
+// SWAY radians at the middle of each stance, about the ground under its root so that its feet hardly move (the bounce
+// solve below puts the planted ones back exactly)
+const SWAY = 0.06;
+const rotOf = (m) => { const q = new Quaternion(); m.decompose(new Vector3(), q, new Vector3()); return q; };
+const stanceMid = (() => {
+  const pre = Array.from({ length: K }, (_, k) => at_(k)), on = (k) => pre[k % (K - 1)][0].lo - ground <= 0.01;
+  const first = Array.from({ length: K - 1 }, (_, k) => k).find((k) => on(k) && !on(k + K - 2));
+  let len = 0;
+  while (len < K - 1 && on(first + len)) len++;
+  return first + (len - 1) / 2; // the left foot's, in keys
+})();
+const leftSide = Math.sign(head('l_up').x - head('r_up').x);
+const swayAt = (k) => Math.cos((2 * Math.PI * (k - stanceMid)) / (K - 1)); // 1: over the left foot, -1: over the right
+{
+  const ch = walk.listChannels().find((c) => c.getTargetNode() === rootNode && c.getTargetPath() === 'rotation');
+  const out = doc.createAccessor().setType('VEC4').setArray(new Float32Array(K * 4)).setBuffer(root.listBuffers()[0]);
+  const smp = doc.createAnimationSampler().setInput(times).setOutput(out).setInterpolation('LINEAR');
+  const pr = rotOf(worlds(null, 0).get(parentOf.get(rootNode))), m3 = new Matrix3().setFromMatrix4(toParent);
+  const Z = new Vector3(0, 0, 1);
+  for (let k = 0; k < K; k++) {
+    const t = times.getScalar(k), turn = new Quaternion().setFromAxisAngle(Z, -leftSide * SWAY * swayAt(k));
+    const local = new Quaternion().fromArray(sample(ch, t));
+    out.setElement(k, pr.clone().invert().multiply(turn).multiply(pr).multiply(local).toArray());
+    const o = new Vector3().setFromMatrixPosition(worlds(walk, t).get(rootNode)), pivot = new Vector3(o.x, ground, o.z);
+    const d = o.clone().sub(pivot).applyQuaternion(turn).add(pivot).sub(o).applyMatrix3(m3);
+    rootOut.setElement(k, new Vector3().fromArray(rootOut.getElement(k, [])).add(d).toArray());
+  }
+  walk.addSampler(smp);
+  walk.removeSampler(ch.getSampler());
+  ch.setSampler(smp);
+}
 // --- less bounce (the user 22/12: « faire en sorte qu'il sautille moins »): the body's rise and fall through each step
 // cut to BOB of what the ground fix left, the planted foot kept where it was by bending its thigh and shin (a two-bone
 // solve about the body's side axis, the foot's height and its place along the walk held), its toes kept as they were
 // REACH: each stance's slide stretched about its middle, the clip's own mostly lingering at its ends
-const BOB = 0.4, REACH = 1.3;
+const BOB = 0.4, REACH = 1.45;
 const rootY = (k) => new Vector3().setFromMatrixPosition(worlds(walk, times.getScalar(k)).get(rootNode)).y;
 const heights = Array.from({ length: K }, (_, k) => rootY(k));
 {
@@ -407,6 +439,29 @@ const after = Array.from({ length: K }, (_, k) => rootY(k));
 const span = (h) => (Math.max(...h) - Math.min(...h)).toFixed(3);
 const sink = Math.min(...Array.from({ length: K }, (_, k) => Math.min(...at_(k).map((p) => p.lo)))) - ground;
 console.log('walk: body rises and falls', span(heights), 'before,', span(after), 'after; lowest foot', sink.toFixed(3), 'from the ground');
+// --- the rider's legs riding with the step (the user 22/12: « que le cavalier bouge ses jambes très légèrement pour
+// accompagner le pas, comme un vrai cavalier »): his shins swing back a little as the body comes down and forward as it
+// rises, his thighs a third as much, and the leg on the side the body leans to a little further back
+const SHIN = 0.12;
+{
+  const X = new Vector3(1, 0, 0), lo = Math.min(...after), hi = Math.max(...after);
+  for (const [up, leg, sideSign] of [['rider_LeftUpLeg', 'rider_LeftLeg', 1], ['rider_RightUpLeg', 'rider_RightLeg', -1]]) {
+    for (const [nm, amount] of [[up, SHIN / 3], [leg, SHIN]]) {
+      const nd = node(nm), ch = walk.listChannels().find((c) => c.getTargetNode() === nd && c.getTargetPath() === 'rotation');
+      const out = doc.createAccessor().setType('VEC4').setArray(new Float32Array(K * 4)).setBuffer(root.listBuffers()[0]);
+      const smp = doc.createAnimationSampler().setInput(times).setOutput(out).setInterpolation('LINEAR');
+      for (let k = 0; k < K; k++) {
+        const t = times.getScalar(k), w = worlds(walk, t), rise = (2 * (after[k] - lo)) / (hi - lo || 1) - 1;
+        const a = amount * (rise - 0.3 * sideSign * leftSide * swayAt(k));
+        const axis = X.clone().applyQuaternion(rotOf(w.get(nd)).invert());
+        out.setElement(k, new Quaternion().fromArray(sample(ch, t)).multiply(new Quaternion().setFromAxisAngle(axis, a)).toArray());
+      }
+      walk.addSampler(smp);
+      walk.removeSampler(ch.getSampler());
+      ch.setSampler(smp);
+    }
+  }
+}
 console.log('legs: weights moved to their own side on', swapped, 'vertices; thighs and arms apart on', freed, 'vertices,', handed, 'loose claws to the arms,', cut, 'faces cut between them; rider legs', pushed);
 await io.write(dst, doc);
 console.log('written', dst);
