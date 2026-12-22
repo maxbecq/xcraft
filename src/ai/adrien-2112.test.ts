@@ -50,6 +50,41 @@ describe('IA : remarques d’Adrien du 21/12', () => {
     expect(alive.every((u) => u.x < 40 * FP)).toBe(true);
   });
 
+  /** A base (x < 30) shut by a ridge two tiles thick with a gap of four (y 38 to 41), walled by two of its buildings. */
+  function walledIn(faction: 'humains' | 'isdaris') {
+    const N = 80;
+    const level = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (const x of [30, 31]) if (y < 38 || y > 41) level[y * N + x] = 1;
+    const map: GameMap = { width: N, height: N, level, ramp: new Array<Dir | null>(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+    const w = new World(map, 2);
+    w.players[0].faction = faction;
+    w.spawn(FACTIONS[faction].hq, 0, 10 * FP, 38 * FP);
+    w.spawn(FACTIONS.humains.hq, 1, 70 * FP, 38 * FP);
+    [w.players[0].minerals, w.players[0].energy] = [500, 500];
+    for (let i = 0; i < 4; i++) w.spawn(FACTIONS[faction].worker, 0, 16 * FP, (36 + i) * FP);
+    const ai = new AI(w, 0, undefined, 'hard');
+    // The road out seen once, then the gap walled.
+    for (let t = 0; t < ticks(2); t++) w.step(ai.think());
+    const walls = [w.spawn(FACTIONS[faction].supply, 0, 30 * FP, 38 * FP), w.spawn(FACTIONS[faction].supply, 0, 30 * FP, 40 * FP)];
+    if (faction === 'isdaris') for (const y of [38, 40]) w.spawn('espion', 0, 18 * FP, y * FP);
+    const army = Array.from({ length: 6 }, (_, i) => w.spawn(faction === 'isdaris' ? 'creature' : 'legionnaire', 0, 20 * FP, (36 + i) * FP));
+    return { w, ai, walls, army };
+  }
+
+  it('440 : une IA emmurée dans sa base abat le bâtiment qui ferme le passage', () => {
+    const { w, ai, walls } = walledIn('humains');
+    for (let t = 0; t < ticks(90) && walls.every((b) => w.entities.get(b.id)); t++) w.step(ai.think());
+    // Before: both still standing after two minutes, the army idle behind them.
+    expect(walls.some((b) => !w.entities.get(b.id))).toBe(true);
+  });
+
+  it('440 : les Isdaris emmurés sortent par deux Portes temporelles, sans rien abattre', () => {
+    const { w, ai, walls, army } = walledIn('isdaris');
+    for (let t = 0; t < ticks(120) && !army.some((u) => u.x > 33 * FP); t++) w.step(ai.think());
+    expect(army.some((u) => w.entities.get(u.id) && u.x > 33 * FP)).toBe(true);
+    expect(walls.every((b) => w.entities.get(b.id))).toBe(true);
+  });
+
   it.skipIf(SLOW_OFF)('444 : les Casernes humaines ne restent pas vides plus de 30 s pendant l’épargne pour la base suivante', () => {
     // Carrefour, Humains against Dieux, hard: from 5:40 to 7:30 the Casernes stood idle with up to 1 100 minerals.
     const w = createMatch(['humains', 'dieux'], undefined, 'carrefour');

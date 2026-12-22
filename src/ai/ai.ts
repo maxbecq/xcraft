@@ -618,6 +618,7 @@ export class AI {
     this.guard(ctx);
     this.advance(ctx);
     this.giants(ctx);
+    this.breakOut(ctx);
     const before = ctx.out.length;
     this.gates(ctx);
     const gated = ctx.out.splice(before);
@@ -4455,6 +4456,113 @@ export class AI {
     this.heldOff = this.heldOff.filter((r) => r.until > this.world.tick);
     return this.heldOff.some((r) => dist(e.x, e.y, r.x, r.y) < REPELLED_RADIUS * FP);
   }
+
+  /**
+   * Walled in by our own buildings (Adrien 21/12, backlog 440: the army stuck in its base): no road left from the base
+   * to the map's middle, where there was one. The soldiers at home pull down the building of ours across the way out,
+   * the one nearest the middle, and its spot is not built on again.
+   */
+  private breakOut(ctx: Turn): void {
+    if (this.easy) return;
+    const { w, home, army } = ctx;
+    const g = w.grid;
+    const gone = this.wall !== undefined && !w.entities.get(this.wall.id);
+    if (gone) this.tried.set(this.wall!.key, MAX_TRIES);
+    // Looked at again once the grid changed (a building put or gone), every 5 seconds at most.
+    if (gone || this.wallHome !== home.id || (g.changes !== this.wallAt && w.tick - this.wallSeen >= ticks(5))) {
+      [this.wallAt, this.wallHome, this.wallSeen, this.wall] = [g.changes, home.id, w.tick, undefined];
+      const [cx, cy] = g.nearestOpen(g.width >> 1, g.height >> 1, -1);
+      const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
+      g.findPath(sx, sy, cx, cy);
+      // A base that never had a road out (an island) is not walled in.
+      if (g.pathReached) this.roadOut.add(home.id);
+      else if (this.roadOut.has(home.id)) {
+        const region = g.lastReach();
+        const tile = (x: number, y: number) => y * g.width + x;
+        const ramp = (x: number, y: number) => !!w.map.ramp[tile(x, y)];
+        let best: Entity | undefined;
+        let far = Infinity;
+        for (const b of ctx.buildings) {
+          const size = (b.def as BuildingDef).size;
+          if (this.isBase(b)) continue;
+          // Round its footprint: ground of the base's region on one side, open ground out of it on the other, at the
+          // same level or by a ramp (not the low ground below a cliff's edge).
+          const ring: [number, number][] = [];
+          for (let y = b.ty - 1; y <= b.ty + size; y++) for (let x = b.tx - 1; x <= b.tx + size; x++) if ((x < b.tx || y < b.ty || x >= b.tx + size || y >= b.ty + size) && g.inside(x, y)) ring.push([x, y]);
+          const inner = ring.filter(([x, y]) => region[tile(x, y)]);
+          const outer = ring.filter(([x, y]) => !region[tile(x, y)] && g.open(x, y));
+          if (!inner.length || !outer.some(([x, y]) => inner.some(([ix, iy]) => g.level(ix, iy) === g.level(x, y) || ramp(x, y) || ramp(ix, iy)))) continue;
+          const d = dist(b.x, b.y, cx * FP, cy * FP);
+          if (d < far || (d === far && b.id < best!.id)) [best, far] = [b, d];
+        }
+        if (best) {
+          const size = (best.def as BuildingDef).size;
+          const exits: [number, number][] = [];
+          for (let y = best.ty - 1; y <= best.ty + size; y++) for (let x = best.tx - 1; x <= best.tx + size; x++) if (g.inside(x, y) && !region[tile(x, y)] && g.open(x, y)) exits.push([x, y]);
+          this.wall = { id: best.id, key: spotKey(best.tx, best.ty, size), region, exits };
+        }
+      }
+    }
+    const wall = this.wall && w.entities.get(this.wall.id);
+    if (!wall) return;
+    if (this.gateOut(ctx, this.wall!.exits)) return;
+    // Those shut in with it, the wave's too.
+    const region = this.wall!.region;
+    const ids = army.filter((u) => !flies(u) && !u.inside && !!w.fightsWith(u) && region[Math.floor(u.y / FP) * g.width + Math.floor(u.x / FP)] && !(u.order?.kind === 'attack' && u.order.target === wall.id)).map((u) => u.id);
+    if (ids.length) ctx.out.push({ player: this.player, kind: 'attack', ids, x: wall.x, y: wall.y, target: wall.id });
+  }
+  /** The building of ours pulled down to open the way out (breakOut), and its spot's key; the grid it was found on. */
+  private wall: { id: number; key: string; region: Uint8Array; exits: [number, number][] } | undefined;
+  private wallAt = -1;
+  private wallHome = -1;
+  private wallSeen = -1e9;
+  /**
+   * Isdaris walled in, with the Porte temporelle and two Observateurs (Adrien 21/12, backlog 440): one flies over the
+   * wall and opens a gate just outside it, the other's at home (gates) lets the soldiers out by it; nothing is pulled
+   * down. False when it cannot (no research, one Observateur, no ground for the gate): the wall is pulled down then.
+   */
+  private gateOut(ctx: Turn, exits: [number, number][]): boolean {
+    const { w, army } = ctx;
+    if (this.faction !== FACTIONS.isdaris || w.needs(this.player, ABILITIES.couloir.research)) return false;
+    const spies = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir'));
+    const front = spies.filter((u) => u.id !== this.gateKeeper).sort((a, b) => a.id - b.id)[0];
+    if (spies.length < 2 || !front) return false;
+    // With the wave: gates lets the soldiers out by its gate into the wave.
+    this.wave.add(front.id);
+    if (front.gate) {
+      // The soldiers shut in, to the gate at home (gates takes them in by it from 8 tiles).
+      const keeper = this.gateKeeper !== undefined ? w.entities.get(this.gateKeeper) : undefined;
+      const home = keeper?.gate ? w.entities.get(keeper.gate) : undefined;
+      const region = this.wall!.region;
+      const ids = home ? army.filter((u) => !flies(u) && !u.inside && !!w.fightsWith(u) && u.order?.kind !== 'enter' && region[Math.floor(u.y / FP) * w.grid.width + Math.floor(u.x / FP)] && dist(u.x, u.y, home.x, home.y) > 6 * FP).map((u) => u.id) : [];
+      if (home && ids.length) ctx.out.push({ player: this.player, kind: 'move', ids, x: home.x, y: home.y });
+      return true;
+    }
+    // A footprint out of the base's region by a tile beyond the wall (the cast puts its corner size / 2 short of the point).
+    const size = (DEFS.portetemporelle as BuildingDef).size;
+    const region = this.wall!.region;
+    const out = (tx: number, ty: number) => {
+      for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if (!w.grid.inside(x, y) || region[y * w.grid.width + x]) return false;
+      return w.canPlace('portetemporelle', tx, ty, this.player);
+    };
+    let at: [number, number] | undefined;
+    for (const [ex, ey] of exits) for (let dy = 1 - size; dy <= 0 && !at; dy++) for (let dx = 1 - size; dx <= 0 && !at; dx++) if (out(ex + dx, ey + dy)) at = [ex + dx + (size >> 1), ey + dy + (size >> 1)];
+    if (!at) return false;
+    const [x, y] = [at[0] * FP + FP / 2, at[1] * FP + FP / 2];
+    const price = (DEFS.portetemporelle as BuildingDef).cost;
+    if (dist(front.x, front.y, x, y) > Math.max(1, (ABILITIES.couloir.range ?? 0) - 1) * FP) {
+      if (!(front.order?.kind === 'move' && dist(front.order.x, front.order.y, x, y) < FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [front.id], x, y });
+    } else if (ctx.minerals >= price.minerals && ctx.energy >= price.energy && front.mana >= toFp(ABILITIES.couloir.mana ?? 0) && w.tick - (this.gateAsked.get(front.id) ?? -1e9) >= ticks(10)) {
+      ctx.out.push({ player: this.player, kind: 'ability', ids: [front.id], name: 'couloir', x, y });
+      ctx.minerals -= price.minerals;
+      ctx.energy -= price.energy;
+      this.gateAsked.set(front.id, w.tick);
+    }
+    return true;
+  }
+
+  /** Bases that had a road out to the map's middle once. */
+  private readonly roadOut = new Set<number>();
 
   /** Not a spot given up after MAX_TRIES build orders. */
   private fresh(tx: number, ty: number, size: number): boolean {
