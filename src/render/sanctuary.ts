@@ -351,9 +351,8 @@ export class Sanctuary {
       }
     }
 
-    // --- the start plateaus: statues, braziers and broken columns on their cut corners (drawn cut, never built on), a
-    // mosaic laid in the paving away from the headquarters, moss between the flagstones
-    const mosaic = new MeshStandardMaterial({ map: mosaicTexture(), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
+    // --- the start plateaus: statues, braziers and broken columns on their cut corners (drawn cut, never built on),
+    // moss between the flagstones (the bases' mosaics: basemarks.ts)
     const moss = new MeshStandardMaterial({ map: mossTexture(), color: 0x6f8f48, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     for (const site of map.sites ?? []) {
       if (!site.start) continue;
@@ -392,14 +391,7 @@ export class Sanctuary {
         }
         else if (r < 0.82) bush(px, pz, 0.25 + rand() * 0.15);
       });
-      // The mosaic: inside the plateau, well off the headquarters, nearest the plateau's middle.
-      const [mx, mz] = [tiles.reduce((a, t) => a + t[0], 0) / tiles.length, tiles.reduce((a, t) => a + t[1], 0) / tiles.length];
-      const room = ([x, y]: [number, number]) => {
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (!inside.has((y + dy) * W + x + dx)) return false;
-        return Math.max(Math.abs(x + 0.5 - hx), Math.abs(y + 0.5 - hz)) >= 6.5;
-      };
-      const spot = tiles.filter(room).sort((a, c) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(c[0] - mx, c[1] - mz))[0];
-      if (spot) b.add(new PlaneGeometry(5.5, 5.5), mosaic, spot[0] + 0.5, h(spot[0] + 0.5, spot[1] + 0.5) + 0.02, spot[1] + 0.5, rand() * 6.28, -Math.PI / 2);
+      rand(); // (the small mosaic's turn, drawn here until the bases' own marks: the rest falls where it did)
       for (let n = 0; n < 10; n++) {
         const [x, y] = tiles[Math.floor(rand() * tiles.length)];
         const s = 1.4 + rand() * 2.2;
@@ -1451,32 +1443,6 @@ function zoneTexture(kind: number): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-
-/** A round mosaic laid in the paving: rings of small tesserae, ochre, terracotta and old teal, worn and missing in places. */
-function mosaicTexture(): CanvasTexture {
-  const [c, g] = canvas2d(256, 256);
-  const rand = rng(313);
-  const colours = ['#b39a6a', '#9a5a3c', '#4f7f74', '#d8c9a0', '#6e6a58'];
-  for (let r = 4; r < 124; r += 7) {
-    const ring = Math.floor(r / 7);
-    const n = Math.floor((2 * Math.PI * r) / 7);
-    for (let i = 0; i < n; i++) {
-      if (rand() < 0.12 + (r / 124) * 0.25) continue; // worn away, more at the rim
-      const a = (i / n) * Math.PI * 2;
-      const petal = Math.cos(a * 8) > 0.3 && ring > 3 && ring < 13;
-      g.fillStyle = colours[ring % 4 === 0 ? 3 : petal ? 1 : ring % 3 === 0 ? 2 : ring > 14 ? 4 : 0];
-      g.globalAlpha = 0.55 + rand() * 0.35;
-      g.save();
-      g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
-      g.rotate(a);
-      g.fillRect(-2.6, -2.6, 5.2, 5.2);
-      g.restore();
-    }
-  }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;

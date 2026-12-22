@@ -56,6 +56,7 @@ import './game/hud-isdaris.css';
 import './game/hud-mobile.css';
 // The Dieux' stone and navy (A v5), over the touch layout's frames too.
 import './game/hud-dieux.css';
+import { baseMarks } from './render/basemarks';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK, updateFogTexture } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
@@ -315,6 +316,8 @@ if (sanctuary) {
   scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
 }
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
+const spots = baseMarks(map, biome.id, sceneryFog);
+if (spots) scene.add(spots);
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
