@@ -9,10 +9,12 @@ import { AI } from './ai';
 /** The minor points of the review of 0.9.292 (backlog 440 to 443), each by a scene of its own. */
 
 const N = 80;
-function flat(cliff: (x: number, y: number) => boolean = () => false): World {
+/** `ramp`: the row of an open ramp one tile wide, up to a cliff whose edge is at x 50. */
+function flat(cliff: (x: number, y: number) => boolean = () => false, ramp?: number): World {
   const level = new Uint8Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (cliff(x, y)) level[y * N + x] = 1;
   const map: GameMap = { width: N, height: N, level, ramp: new Array<Dir | null>(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+  if (ramp !== undefined) for (let k = 0; k < 4; k++) [map.ramp[ramp * N + 49 - k], map.rampStep[ramp * N + 49 - k]] = ['E', k];
   return new World(map, 2);
 }
 const run = (w: World, ai: AI, seconds: number, each: () => void = () => {}) => {
@@ -164,6 +166,21 @@ describe('waves falling back', () => {
     const inner = foot(2, false, (w, wave, above) => wave.forEach((u, i) => ([u.lastAttacker, u.lastHit, u.cooldown] = [above[i % 2].id, w.tick - 1, 5])));
     expect(inner.wave.size).toBe(0);
   });
+
+  it('up an open ramp, its front rank striking those at the top, the queue behind shot: the assault goes on and wins (review 0.9.294)', () => {
+    const w = flat((x) => x >= 50, 38);
+    w.spawn('conseil', 0, 10 * FP, 40 * FP);
+    w.spawn('conseil', 1, 66 * FP, 40 * FP);
+    for (let i = 0; i < 4; i++) w.spawn('serf', 0, 12 * FP, (36 + i) * FP);
+    const top = [w.spawn('thor', 1, 50.5 * FP, 38.5 * FP), ...Array.from({ length: 6 }, (_, i) => w.spawn('phalangiste', 1, 52 * FP, (36 + i) * FP))];
+    w.step([{ player: 1, kind: 'hold', ids: top.map((u) => u.id) }]);
+    const ai = new AI(w, 0, undefined, 'hard');
+    const inner = ai as unknown as { wave: Set<number>; heldOff: unknown[] };
+    // The Dirigeables see the top for the others.
+    for (let i = 0; i < 47; i++) inner.wave.add(w.spawn(i < 45 ? 'legionnaire' : 'dirigeable', 0, (40 - Math.floor(i / 6)) * FP, (36 + (i % 6)) * FP).id);
+    run(w, ai, 60, () => expect(inner.heldOff).toEqual([]));
+    expect(top.filter((u) => w.entities.get(u.id))).toEqual([]);
+  }, 60000);
 
   it('by a lone gun, or while most of it fights below: it stays, the target not shunned', () => {
     for (const inner of [foot(1, false), foot(2, true)]) {

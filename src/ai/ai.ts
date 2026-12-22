@@ -74,6 +74,8 @@ const ISDARIS_PORTAILS = 5;
 const PINNED = 3;
 /** Seconds a unit has stood within a tile and a half of one spot, to be held there. */
 const PINNED_FOR = 4;
+/** The longest road, in tiles, by which those waiting under a cliff are in the queue of an open ramp (wayUp). */
+const WAY_UP = 20;
 /** Seconds the spot a wave was held off from is shunned, and the tiles round it (enemyTarget). */
 const REPELLED_FOR = 120;
 const REPELLED_RADIUS = 16;
@@ -2928,8 +2930,11 @@ export class AI {
       // a plateau sent home a wave winning below). One shot from up there does not count as fighting, whatever it strikes:
       // half a wave trading shots with the top, or all of it at a wall, kept the rest under fire (backlog 487).
       const guns = new Set(shot.map(([, a]) => a.id)).size;
-      const fighting = wave.filter((u) => u.cooldown > 0 && !struck(u)).length;
-      if (shot.length && shot.length >= Math.min(PINNED, wave.length) && shot.length > fighting && (guns > 1 || wave.length < PINNED)) {
+      const striking = wave.filter((u) => u.cooldown > 0);
+      const fighting = striking.filter((u) => !struck(u)).length;
+      // But up an open ramp it does: those behind wait their turn there (review 0.9.294: an assault being won went home).
+      const queued = () => shot.length <= striking.length && shot.some(([u, a]) => this.wayUp(u, a));
+      if (shot.length && shot.length >= Math.min(PINNED, wave.length) && shot.length > fighting && (guns > 1 || wave.length < PINNED) && !queued()) {
         const back = wave.filter((u) => !flies(u));
         back.forEach((u) => this.wave.delete(u.id));
         // The cliff top, and the target the way to which it holds.
@@ -2943,6 +2948,14 @@ export class AI {
 
     if (!this.easy) ctx.out.push(...this.raid(raiders));
     if (this.hard) ctx.out.push(...this.focus([...this.wave].map((id) => w.entities.get(id)!)));
+  }
+
+  /** Does a road of WAY_UP tiles at most lead from this ground unit to that one, no building across it? */
+  private wayUp(u: Entity, a: Entity): boolean {
+    const g = this.world.grid;
+    const [sx, sy, tx, ty] = [u.x, u.y, a.x, a.y].map((v) => Math.floor(v / FP));
+    g.findPathFrom([sy * g.width + sx], [ty * g.width + tx], 2 * sx + 1, 2 * sy + 1, 2 * tx + 1, 2 * ty + 1, false, undefined, undefined, 10 * WAY_UP);
+    return g.pathReached && !g.pathCut;
   }
 
   /**
