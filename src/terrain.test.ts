@@ -198,8 +198,7 @@ describe('a natural bridge', () => {
       const [x, y, z] = [fp.getX(k), fp.getY(k), fp.getZ(k)];
       const moved = lift(x, z) * fuse.getX(k);
       if (Math.abs(moved) > 0.01) shaken++;
-      // (Its lip only: lower, the chasm's wall goes on behind it by the abutments, still, as it moves over it.)
-      if (fuse.getX(k) > 0.8 && rim.has(key(x, y, z))) (onRim++, expect(moved, `rive ${x},${y},${z}`).toBe(0));
+      if (rim.has(key(x, y, z))) (onRim++, expect(moved, `rive ${x},${y},${z}`).toBe(0));
       const d = onDeck(x, y, z);
       if (d >= 0) (onTop++, expect(Math.abs(moved - lift(dp.getX(d), dp.getZ(d))), `tablier ${x},${y},${z}`).toBeLessThan(0.005));
     }

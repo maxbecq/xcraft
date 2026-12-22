@@ -222,9 +222,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       for (const w of wings) for (const i of w.tiles) winged[i] = 1;
     }
     const arches = map.arch?.includes(1) ? Uint8Array.from(map.arch, (a, i) => (a && tileAt(map, i % map.width, Math.floor(i / map.width)) ? 1 : 0)) : null;
-    const byLand = winged && spread(winged.map((_, i) => (map.arch![i] || map.chasm?.[i] ? 0 : 1)), map.width, map.height, ABUTMENT);
-    const abutments = winged && winged.map((w, i) => w & byLand![i]);
-    bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, abutments, nearArch: arches && spread(arches, map.width, map.height, 3) };
+    bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, nearArch: arches && spread(arches, map.width, map.height, 3) };
     setQuakeFade(bridges.roots ? map : null);
   }
   under = bridges.under;
@@ -392,6 +390,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       for (let e = 0; e < 4; e++) {
         const { dx, dy, c } = EDGES[e];
         const [ta, tb] = chasm(x, y) ? [floorY, floorY] : drawnEdge(map, x, y, e);
+        // Under a bridge the chasm's wall goes on from one of its corners to the other: its wing's legs stand in from its
+        // edges, and the void showed between them and the rims (the user, 22/12).
+        const underDeck = !chasm(x, y) && !map.arch?.[y * map.width + x] && !!tileAt(map, x + dx, y + dy) && !!bridges!.winged?.[(y + dy) * map.width + x + dx];
         let ba: number;
         let bb: number;
         // A chasm: down to its floor, or (city) only the deck's slab edge; the parking levels below are drawn by cityUnderdeck.
@@ -399,7 +400,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const v1 = [x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]];
         // Over space: down to the rock's own underside (an island's broken bottom, an arch's vault).
         if (under && !chasm(x, y) && (B.space || map.arch?.[y * map.width + x]) && (!tileAt(map, x + dx, y + dy) || chasm(x + dx, y + dy))) [ba, bb] = [ta - underAt(v0[0], v0[1]), tb - underAt(v1[0], v1[1])];
-        else if (tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy)) [ba, bb] = pit ? [floorY, floorY] : [-DECK_SLAB, -DECK_SLAB];
+        else if (tileAt(map, x + dx, y + dy) && (chasm(x + dx, y + dy) || underDeck)) [ba, bb] = pit ? [floorY, floorY] : [-DECK_SLAB, -DECK_SLAB];
         else if (tileAt(map, x + dx, y + dy)) [bb, ba] = drawnEdge(map, x + dx, y + dy, (e + 2) % 4);
         // Skirt around the map (an asteroid's thick edge); by a bottomless chasm, where no land hides it, as deep as the
         // chasm's wall it meets at the corner, or a slit opened between them.
@@ -410,15 +411,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
-        cliffs.short = wings && tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy) ? Math.max(ta, tb) + chasmFade() : undefined;
+        cliffs.short = wings && tileAt(map, x + dx, y + dy) && (chasm(x + dx, y + dy) || underDeck) ? Math.max(ta, tb) + chasmFade() : undefined;
         // A bridge's flanks stop short only over a wing (a short bridge has none: its flanks go down as before).
         if (bridgeWalls) bridgeWalls.short = bridges!.winged?.[y * map.width + x] ? BRIDGE_FLANK_DEPTH : undefined;
-        // By a bridge's ends the chasm's wall goes on behind its flank, down to where its wing's leg takes over.
-        if (cliffs.short !== undefined && bridges!.abutments?.[y * map.width + x]) {
-          cliffs.from = 0.15; // not its lip, which moves with the flank as Thor strikes
-          cliffWall(cliffs, p0, p1, ta, tb, floorY, floorY, new Vector2(dx, dy));
-          cliffs.from = undefined;
-        }
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
       }
     }
@@ -460,9 +455,6 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     // In the arch's rock, not the walls' tints (no lip between the top and the wing).
     const flankMat = new MeshStandardMaterial({ map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
     abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
-    // Over the chasm's wall going on behind it at the abutments.
-    flankMat.polygonOffset = true;
-    flankMat.polygonOffsetFactor = flankMat.polygonOffsetUnits = -1;
     shaken(flankMat);
     const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
     flanks.receiveShadow = flanks.castShadow = true;
@@ -804,8 +796,6 @@ let bridges: {
   nearArch: Uint8Array | null;
   /** A bridge's tiles that have a wing under them (its flanks cut short): a short one has none and keeps its flanks. */
   winged: Uint8Array | null;
-  /** Those of them by its ends, the chasm's walls going on under their flanks (ABUTMENT). */
-  abutments: Uint8Array | null;
 } | null = null;
 
 /** Space (Astéroïdes): rock thickness under each grid vertex, set by buildTerrain; null elsewhere. */
@@ -815,9 +805,6 @@ const ARCH_SLAB = 0.9;
 /** Over a bottomless chasm an arch is a giant natural bridge (Les Ponts): thick at its crown, its roots lost in the dark. */
 const BRIDGE_SLAB = 2.6;
 const BRIDGE_ROOT = 14;
-/** How far onto a bridge, from its ends, the chasm's walls go on under its flanks (tiles; at 2 they hung in its window): its wing's legs stand in from
- * its edges there, and the void showed between them and the rims' walls (the user, 22/12). */
-const ABUTMENT = 1;
 
 /** Whether a natural bridge's tile lies within r tiles of (x, y). */
 /** The bridges' wings of the map last drawn (an id for each, the same while it is not built again, and where its
@@ -1202,7 +1189,6 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const wind = deep ? ((c1.y - c0.y) * out.x - (c1.x - c0.x) * out.y >= 0 ? 1 : -1) : undefined;
   for (let i = 0; i < WALL_SEGMENTS; i++) {
     for (let j = 0; j < rows + more; j++) {
-      if (w.from !== undefined && j < rows && head * (B.mixed ? Math.pow(j / rows, 2.2) : j / rows) < w.from) continue;
       // A flank's rows below the chasm's floor where its own foot is no lower: no height, nothing to draw.
       if (grid[i][j].equals(grid[i][j + 1]) && grid[i + 1][j].equals(grid[i + 1][j + 1])) continue;
       w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused || w.shakes ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined, wind);
@@ -1258,8 +1244,6 @@ class Builder {
   shakes = false;
   /** A natural bridge's flanks: how far under the top they go (cliffWall), the rock below being its wing. */
   short?: number;
-  /** A chasm's wall behind a flank: how far under the top it starts (cliffWall). */
-  from?: number;
   private readonly a = new Vector3();
   private readonly b = new Vector3();
 

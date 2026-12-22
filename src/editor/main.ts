@@ -244,8 +244,11 @@ function redrawGround(which: 'all' | [number, number, number, number]): void {
     } else if (tiles && old && tiles.length === old.length)
       for (let i = 0; i < tiles.length; i++) {
         if (tiles[i] === old[i]) continue;
-        const [cx, cy] = [Math.floor((i % map.width) / CHUNK), Math.floor(Math.floor(i / map.width) / CHUNK)];
-        if (cx < n && cy < n && !done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
+        // And the tiles next to it: the chasm's wall under a bridge's end is drawn with the ground it ends on.
+        for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const [cx, cy] = [Math.floor(((i % map.width) + dx) / CHUNK), Math.floor((Math.floor(i / map.width) + dy) / CHUNK)];
+          if (cx >= 0 && cy >= 0 && cx < n && cy < n && !done.has(cy * n + cx)) (draw(cx, cy), done.add(cy * n + cx));
+        }
       }
   }
   bridgeTilesDrawn = tiles;
