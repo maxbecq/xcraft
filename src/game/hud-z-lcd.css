@@ -1,14 +1,15 @@
-/* The Z interface on computers: the LCD screen, the Z's default since 0.9.292 (the user 22/12: no longer an option; never on
-   the touch interface, body.mobile): the Machines'
+/* The Z interface: the LCD screen, the Z's default since 0.9.292 on computers (the user 22/12: no longer an option), and
+   on the touch interface too since point 453 (body.mobile, its own rules at the end of this sheet): the Machines'
    interface as one green LCD screen, the maquette v2 the user validated on 22/12 (xcraft-revues/z/interface-lcd-2112,
    planche-z-lcd-vert-B-v2): the GRiD layout (menu-lcd-2) in the green phosphor (menu-lcd-1). Pure black screens,
    inverted bands (solid green, dark lettering) for the titles, the resources and the selection, the text in bright
    phosphor with a halo and a slight smear, as an old LCD bleeds. Frames, the map and the layout stay hud-z.css's; the
    Déphasage I21's glitches (end of hud-z.css) play on it as before.
-   Every rule starts `:root body.z.z.z:not(.mobile, .alt)` (.z thrice: the weight the option's :root.zlcd gave) so it wins over hud-z.css's `:root body.z.z`;
+   Every rule starts `:root body.z.z.z` (.z thrice: the weight the option's :root.zlcd gave) so it wins over hud-z.css's `:root body.z.z`,
+   then `:not(.alt)` (computers and phones), `:not(.mobile, .alt)` (computers only) or `.mobile` (the touch interface only);
    the experimental gameplay (body.alt) was never in the maquette and keeps the classic Z interface. */
 
-:root body.z.z.z:not(.mobile, .alt) {
+:root body.z.z.z:not(.alt) {
   /* The maquette's colours, measured on it (22/12): a paler phosphor than hud-z.css's, dark green lettering on the
      bands, near-black green screens with only a trace of the grid. */
   --g: #7af894;
@@ -33,27 +34,27 @@
 :root body.z.z.z:not(.mobile, .alt) .hud-bar, :root body.z.z.z:not(.mobile, .alt) .hud-panel .details > :not(.name), :root body.z.z.z:not(.mobile, .alt) .tools, :root body.z.z.z:not(.mobile, .alt) .pause-box > * { filter: blur(0.35px); }
 /* (the name's band itself unblurred: a filter would lift it under the screen's scanlines) */
 /* Doto's square dots (a `font` shorthand resets this, so the rules using one set it again). */
-:root body.z.z.z:not(.mobile, .alt) *, :root body.z.z.z:not(.mobile, .alt) *::before, :root body.z.z.z:not(.mobile, .alt) *::after { font-variation-settings: 'ROND' 0; }
+:root body.z.z.z:not(.alt) *, :root body.z.z.z:not(.alt) *::before, :root body.z.z.z:not(.alt) *::after { font-variation-settings: 'ROND' 0; }
 
 /* ---------------------------------------------------------------- the top: resources as a lit band, the menu key */
-:root body.z.z.z:not(.mobile, .alt) .hud-bar { background: var(--band); border-color: var(--g); box-shadow: var(--band-bleed); }
-:root body.z.z.z:not(.mobile, .alt) .hud-bar .res { color: var(--lk); text-shadow: var(--band-text); }
-:root body.z.z.z:not(.mobile, .alt) .hud-bar .res::after { color: var(--lk); opacity: 0.8; }
-:root body.z.z.z:not(.mobile, .alt) .hud-bar .res i { background: var(--lk) !important; filter: none; }
+:root body.z.z.z:not(.alt) .hud-bar { background: var(--band); border-color: var(--g); box-shadow: var(--band-bleed); }
+:root body.z.z.z:not(.alt) .hud-bar .res { color: var(--lk); text-shadow: var(--band-text); }
+:root body.z.z.z:not(.alt) .hud-bar .res::after { color: var(--lk); opacity: 0.8; }
+:root body.z.z.z:not(.alt) .hud-bar .res i { background: var(--lk) !important; filter: none; }
 /* Units at the cap: a black cell inverted in the band, the figures in amber (two dark tones on green read as one). */
-:root body.z.z.z:not(.mobile, .alt) .hud-bar .res.sup.full { padding: 0 6px; background: #000; color: var(--zamber); text-shadow: 0 0 4px rgba(255, 179, 71, 0.5); }
-:root body.z.z.z:not(.mobile, .alt) .hud-bar .res.sup.full::after { color: var(--zamber); }
-:root body.z.z.z:not(.mobile, .alt) .hud-bar .res.sup.full i { background: var(--zamber) !important; }
+:root body.z.z.z:not(.alt) .hud-bar .res.sup.full { padding: 0 6px; background: #000; color: var(--zamber); text-shadow: 0 0 4px rgba(255, 179, 71, 0.5); }
+:root body.z.z.z:not(.alt) .hud-bar .res.sup.full::after { color: var(--zamber); }
+:root body.z.z.z:not(.alt) .hud-bar .res.sup.full i { background: var(--zamber) !important; }
 
 /* The menu key, the tabs and the chips: black cells, a lit rule, bright lettering; pointed at, a lit band. */
-:root body.z.z.z:not(.mobile, .alt) :is(.tool, .tools .tool, .chip) {
+:root body.z.z.z:not(.alt) :is(.tool, .tools .tool, .chip) {
   background: #000; border-color: var(--g3); color: var(--g); text-shadow: var(--bleed); box-shadow: none;
 }
-:root body.z.z.z:not(.mobile, .alt) .chip :is(b, kbd) { color: var(--g); text-shadow: var(--bleed); }
-:root body.z.z.z:not(.mobile, .alt) :is(.tool, .tools .tool, .chip):is(:hover, .vhover) {
+:root body.z.z.z:not(.alt) .chip :is(b, kbd) { color: var(--g); text-shadow: var(--bleed); }
+:root body.z.z.z:not(.alt) :is(.tool, .tools .tool, .chip):is(:hover, .vhover) {
   background: var(--g); color: var(--lk); text-shadow: none; box-shadow: var(--band-bleed);
 }
-:root body.z.z.z:not(.mobile, .alt) .chip:is(:hover, .vhover) :is(b, kbd) { color: var(--lk); text-shadow: none; }
+:root body.z.z.z:not(.alt) .chip:is(:hover, .vhover) :is(b, kbd) { color: var(--lk); text-shadow: none; }
 
 /* ---------------------------------------------------------------- the screens */
 
@@ -63,14 +64,14 @@
 }
 
 /* The sheet: the name on a lit band across, then the figures in bright phosphor, as written (no capitals). */
-:root body.z.z.z:not(.mobile, .alt) .hud-panel .name {
+:root body.z.z.z:not(.alt) .hud-panel .name {
   position: relative; z-index: 6; /* over the screen's scanlines (.slot::after) */
   padding: 2px 8px 1px; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
 }
-:root body.z.z.z:not(.mobile, .alt) .hud-panel .name small { color: var(--lk); }
-:root body.z.z.z:not(.mobile, .alt) .hud-panel :is(.sub, .info, .stats) { color: var(--g); text-shadow: var(--bleed); text-transform: none; letter-spacing: 0.04em; opacity: 1; }
-:root body.z.z.z:not(.mobile, .alt) .hud-panel .info.off-creep { color: var(--zamber); }
-:root body.z.z.z:not(.mobile, .alt) .hud-panel .hp > div { filter: drop-shadow(0 0 4px var(--g)) drop-shadow(2px 0 2px rgba(77, 255, 126, 0.5)); }
+:root body.z.z.z:not(.alt) .hud-panel .name small { color: var(--lk); }
+:root body.z.z.z:not(.alt) .hud-panel :is(.sub, .info, .stats) { color: var(--g); text-shadow: var(--bleed); text-transform: none; letter-spacing: 0.04em; opacity: 1; }
+:root body.z.z.z:not(.alt) .hud-panel .info.off-creep { color: var(--zamber); }
+:root body.z.z.z:not(.alt) .hud-panel .hp > div { filter: drop-shadow(0 0 4px var(--g)) drop-shadow(2px 0 2px rgba(77, 255, 126, 0.5)); }
 /* Wide screens: the figures in two columns (on narrow ones hud-z.css hides them). */
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.z.z.z:not(.mobile, .alt) .hud-panel :is(.info, .stats, .sub) { font-size: 18px; line-height: 21px; font-weight: 800; letter-spacing: 0.02em; }
@@ -98,34 +99,34 @@
 }
 
 /* The command card: lit rules, bright pictures and letters. */
-:root body.z.z.z:not(.mobile, .alt) .cmd:not(.off), :root body.z.z.z:not(.mobile, .alt) .hud-card.tree > .node:not(.off) {
+:root body.z.z.z:not(.alt) .cmd:not(.off), :root body.z.z.z:not(.alt) .hud-card.tree > .node:not(.off) {
   background: #000; border-color: var(--g3); text-shadow: var(--bleed); box-shadow: none;
 }
-:root body.z.z.z:not(.mobile, .alt) .cmd:not(.off) :is(kbd, small) { color: var(--g); text-shadow: var(--bleed); }
-:root body.z.z.z:not(.mobile, .alt) :is(.cmd, .hud-card.tree > .node):not(.off):is(:hover, .vhover) { background: var(--g); text-shadow: none; box-shadow: var(--band-bleed); }
-:root body.z.z.z:not(.mobile, .alt) .cmd:not(.off):is(:hover, .vhover) :is(kbd, small) { color: var(--lk); text-shadow: none; }
+:root body.z.z.z:not(.alt) .cmd:not(.off) :is(kbd, small) { color: var(--g); text-shadow: var(--bleed); }
+:root body.z.z.z:not(.alt) :is(.cmd, .hud-card.tree > .node):not(.off):is(:hover, .vhover) { background: var(--g); text-shadow: none; box-shadow: var(--band-bleed); }
+:root body.z.z.z:not(.alt) .cmd:not(.off):is(:hover, .vhover) :is(kbd, small) { color: var(--lk); text-shadow: none; }
 
 /* ---------------------------------------------------------------- the pause menu */
 /* Only the frame kept, a black screen inside laid out as the GRiD's: the title on a lit band with the match's time
    (h2[data-t], main.ts), the choices as plain lines, the one pointed at on a lit bar across, a rule, then a lit band
    at the foot saying how to use it. */
-:root body.z.z.z:not(.mobile, .alt) .pause-box {
+:root body.z.z.z:not(.alt) .pause-box {
   align-items: stretch; gap: 0; min-width: 440px; padding: 16px; border: 0; background: #000;
   box-shadow: inset 0 0 0 10px #1d1d20, inset 0 0 0 11px #55555b, inset 0 0 0 13px #0b0b0c,
     0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a, 0 0 0 8px #1d1d20, 0 0 0 9px #0b0b0c, 0 14px 40px 10px rgba(0, 0, 0, 0.8);
 }
-:root body.z.z.z:not(.mobile, .alt) .pause-box h2 {
+:root body.z.z.z:not(.alt) .pause-box h2 {
   display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin: 0 0 12px; padding: 6px 12px 4px;
   border: 0; border-radius: 0; outline: 0; background: var(--band); box-shadow: var(--band-bleed); animation: none; /* style.css's blink dimmed the band */
   font: 700 32px/1 var(--vt); font-variation-settings: 'ROND' 0; letter-spacing: 0.04em; color: var(--lk); text-shadow: var(--band-text);
 }
-:root body.z.z.z:not(.mobile, .alt) .pause-box h2::after { content: attr(data-t); }
-:root body.z.z.z:not(.mobile, .alt) .pause-box > button {
+:root body.z.z.z:not(.alt) .pause-box h2::after { content: attr(data-t); }
+:root body.z.z.z:not(.alt) .pause-box > button {
   margin: 0; padding: 6px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left;
   font: 700 24px/1.25 var(--vt); font-variation-settings: 'ROND' 0; letter-spacing: 0.04em; color: var(--g); text-shadow: var(--bleed);
 }
-:root body.z.z.z:not(.mobile, .alt) .pause-box > button:is(:hover, .vhover, :focus-visible) { background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
-:root body.z.z.z:not(.mobile, .alt) .pause-box::after {
+:root body.z.z.z:not(.alt) .pause-box > button:is(:hover, .vhover, :focus-visible) { background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
+:root body.z.z.z:not(.alt) .pause-box::after {
   /* The rule above, then the band (both drawn as backgrounds, a gap between). */
   content: 'Clic  Choisir      Échap  Reprendre'; white-space: pre; margin-top: 14px; padding: 29px 12px 10px;
   background: linear-gradient(var(--g), var(--g)) 0 0 / 100% 2px no-repeat, linear-gradient(var(--g), var(--g)) 0 100% / 100% calc(100% - 16px) no-repeat;
@@ -135,10 +136,10 @@
 /* The options and the controls open under the choices, above the foot (the user's picks, 22/12). The options only
    in a large window: in a small one (style.css's two-column grid, its last row kept for them) they would push the
    buttons into that row, squeezed over one another (Fable's review 0.9.292). */
-:root body.z.z.z:not(.mobile, .alt) .pause-box > .help { order: 1; margin-top: 12px; }
-:root body.z.z.z:not(.mobile, .alt) .pause-box::after { order: 2; }
+:root body.z.z.z:not(.alt) .pause-box > .help { order: 1; margin-top: 12px; }
+:root body.z.z.z:not(.alt) .pause-box::after { order: 2; }
 @media (min-width: 821px) and (min-height: 561px) {
-  :root body.z.z.z:not(.mobile, .alt) .pause-box > .pause-options { order: 1; margin-top: 12px; }
+  :root body.z.z.z:not(.alt) .pause-box > .pause-options { order: 1; margin-top: 12px; }
 }
 /* The controls run long in Doto: the box held to the screen (less .pause's 12 px margins; var(--vh) undoes the
    interface size), they take what the choices and the foot leave and scroll inside. */
@@ -158,14 +159,80 @@
 }
 /* Doto is variable: where hud-z.css and style.css give no weight (tooltips, toasts, commands, modules) it fell to
    400, thinner than the static trial's only weight, 700 (Fable's review 0.9.292). */
-:root body.z.z.z:not(.mobile, .alt) :is(.cmd-tip, .hud-toast, .cmd, .cmd kbd, .cmd small, .hud-panel .zmod-h, .hud-panel .zmod b) { font-weight: 700; }
+:root body.z.z.z:not(.alt) :is(.cmd-tip, .hud-toast, .cmd, .cmd kbd, .cmd small, .hud-panel .zmod-h, .hud-panel .zmod b) { font-weight: 700; }
 /* The controls and options screens inside: black, no bezel of their own. */
-:root body.z.z.z:not(.mobile, .alt) .pause-box :is(.help, .pause-options) { border: 1px solid var(--gdim); border-radius: 0; background: #000; box-shadow: none; outline: 0; }
-:root body.z.z.z:not(.mobile, .alt) .pause-box .help { color: var(--g); text-shadow: var(--bleed); }
+:root body.z.z.z:not(.alt) .pause-box :is(.help, .pause-options) { border: 1px solid var(--gdim); border-radius: 0; background: #000; box-shadow: none; outline: 0; }
+:root body.z.z.z:not(.alt) .pause-box .help { color: var(--g); text-shadow: var(--bleed); }
 /* Their text in the LCD's face too, bright, the headings on small lit bands, the keys as dim cells. */
-:root body.z.z.z:not(.mobile, .alt) .pause-box :is(.help, .pause-options), :root body.z.z.z:not(.mobile, .alt) .pause-box :is(.help, .pause-options) :is(h3, h4, legend, label, p, li, span, small, b, kbd, select, output) {
+:root body.z.z.z:not(.alt) .pause-box :is(.help, .pause-options), :root body.z.z.z:not(.alt) .pause-box :is(.help, .pause-options) :is(h3, h4, legend, label, p, li, span, small, b, kbd, select, output) {
   font-family: var(--lcd); font-weight: 800; letter-spacing: 0.02em; color: var(--g); text-shadow: var(--bleed);
 }
-:root body.z.z.z:not(.mobile, .alt) .pause-box :is(.help, .pause-options) :is(h3, h4, legend) { padding: 1px 6px; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
-:root body.z.z.z:not(.mobile, .alt) .pause-box .help kbd { background: #000; border: 1px solid var(--g3); box-shadow: none; }
-:root body.z.z.z:not(.mobile, .alt) .pause-box .pause-options :is(input, select) { accent-color: var(--g); }
+:root body.z.z.z:not(.alt) .pause-box :is(.help, .pause-options) :is(h3, h4, legend) { padding: 1px 6px; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
+:root body.z.z.z:not(.alt) .pause-box .help kbd { background: #000; border: 1px solid var(--g3); box-shadow: none; }
+:root body.z.z.z:not(.alt) .pause-box .pause-options :is(input, select) { accent-color: var(--g); }
+
+/* ---------------------------------------------------------------- the touch interface (point 453, 22/12)
+   The same LCD on hud-mobile.css's parts: their places, sizes and gestures stay its own; only the dress changes, over
+   its !important colours. No blur on a phone (small letters, and a filter over the whole bar each frame), a tighter halo. */
+:root body.z.z.z.mobile.mobile { --bleed: 0 0 2px rgba(122, 248, 148, 0.5), 0 0 5px rgba(122, 248, 148, 0.2); }
+
+/* The top bar: the figures under the phone's island, the band lit below it only. */
+:root body.z.z.z.mobile.mobile .hud-bar {
+  padding-top: calc(3px + env(safe-area-inset-top)); font-weight: 800;
+  background: linear-gradient(#000, #000) 0 0 / 100% env(safe-area-inset-top) no-repeat, var(--band);
+}
+:root body.z.z.z.mobile.mobile .hud-bar .res.sup.full { padding: 0 3px; }
+:root body.z.z.z.mobile.mobile :is(.tools .tool, .tools .chip) { font-weight: 800; }
+/* No room over the small map for its title (tablets showed it across the map). */
+:root body.z.z.z.mobile.mobile .console > .map-slot::before { content: none; }
+
+/* The sheet: the name's band across it (into its padding, so the letters keep their room), the figures heavier. */
+:root body.z.z.z.mobile.mobile.mobile.mobile .console > .hud-panel .details > .name {
+  margin: 0 -4px 3px !important; padding: 2px 4px 1px; min-height: 0 !important; box-sizing: border-box; font-weight: 800;
+}
+:root body.z.z.z.mobile.mobile .hud-panel :is(.sub, .info, .stats) { font-weight: 800; }
+:root body.z.z.z.mobile.mobile .hud-panel .stats { opacity: 1; }
+:root body.z.z.z.mobile.mobile .hud-panel .stats em { color: var(--zamber); }
+:root body.z.z.z.mobile.mobile .hud-panel .bar { background: var(--zfill) !important; border: 1px solid var(--g3); }
+:root body.z.z.z.mobile.mobile .hud-panel .bar > div { background: var(--g) !important; }
+/* Tablets: the production stands at the sheet's right (style.css), the band stops before it. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.z.z.z.mobile.mobile.mobile.mobile .console > .hud-panel .details:has(> .prod) > .name { margin-right: calc(min(46%, 440px) + 8px) !important; }
+}
+
+/* Commands, production tiles: the same black cells; how many are queued on a lit cell, the progress in phosphor. */
+:root body.z.z.z.mobile.mobile .prod-kind :is(.kind, .make):not(.off, :hover, .vhover) { background: #000 !important; border-color: var(--g3) !important; }
+:root body.z.z.z.mobile.mobile :is(.prod-kind .kind em, .prod-kind .make > b.q, .hud-card .cmd > b.q) {
+  border-radius: 0; background: var(--g); color: var(--lk); font-family: var(--lcd); font-weight: 800; text-shadow: none;
+}
+:root body.z.z.z.mobile.mobile :is(.prod-kind .make, .hud-card .cmd) > i.bar { background: var(--g); box-shadow: 0 0 4px var(--g); }
+:root body.z.z.z.mobile.mobile .hud-card .cmd[aria-label="Construire"] span { font-family: var(--lcd) !important; font-weight: 800 !important; }
+
+/* The build tree: heading and steps in the LCD's face, the title on a lit band; the cards' names keep the narrow plain
+   face (three cards a row upright, six on its side: Doto's wide letters would break every name). */
+:root body.z.z.z.mobile.mobile .hud-card.tree > .tree-head::before { background: #020b03; border-bottom-color: var(--g3); }
+:root body.z.z.z.mobile.mobile .tree-head > b { padding: 2px 8px 1px; background: var(--band); color: var(--lk); font-family: var(--lcd); font-weight: 800; text-shadow: var(--band-text); box-shadow: var(--band-bleed); }
+:root body.z.z.z.mobile.mobile .tree-head > span { color: var(--g2); }
+:root body.z.z.z.mobile.mobile .tree-head > .cmd.close span { font-family: var(--lcd) !important; font-weight: 800 !important; }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .floor { color: var(--g); font-family: var(--lcd); font-weight: 800; letter-spacing: 0; text-shadow: var(--bleed); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .floor::after { border-top-color: var(--g3); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .node:not(.off, :hover, .vhover) :is(b.n, i.s) { color: var(--g2); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .node:not(.off):is(:hover, .vhover) :is(b.n, i.s, em) { color: var(--lk); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .node:not(:hover, .vhover) em { color: var(--zamber); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .node.have { border-color: var(--g); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .ghost { border: 1px dashed var(--g3); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > .ghost.have { border-style: solid; }
+:root body.z.z.z.mobile.mobile .hud-card.tree > svg.links path { stroke: var(--g); }
+:root body.z.z.z.mobile.mobile .hud-card.tree > svg.links path.lock { stroke: var(--g3); }
+
+/* The pause menu: as wide as the phone allows, lines tall enough for a finger. Its veil scrolls (style.css), so the
+   controls open at their full length under the choices. */
+:root body.z.z.z.mobile.mobile .pause-box { min-width: min(440px, calc(94 * var(--vw))); }
+:root body.z.z.z.mobile.mobile .pause-box h2 { font-size: 26px; }
+:root body.z.z.z.mobile.mobile .pause-box > button { min-height: 40px; padding: 4px 10px; font-size: 17px; line-height: 1.15; }
+:root body.z.z.z.mobile.mobile .pause-box::after { content: 'Touchez votre choix'; }
+@media (max-width: 820px), (max-height: 560px) {
+  /* The options open: style.css's two columns of buttons, no foot, the room to the settings. */
+  :root body.z.z.z.mobile.mobile .pause-box:has(> .pause-options:not([hidden])) > button { min-height: 0; padding: 6px 4px; font-size: 13px; }
+  :root body.z.z.z.mobile.mobile .pause-box:has(> .pause-options:not([hidden]))::after { content: none; }
+}

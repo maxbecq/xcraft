@@ -5,11 +5,11 @@ const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync
 const sheet = readFileSync('src/game/hud-z-lcd.css', 'utf8');
 
 describe('the Z LCD screen', () => {
-  it('stays off the touch interface and the experimental gameplay: every rule hangs on :root body.z.z.z:not(.mobile, .alt)', () => {
+  it('stays off the experimental gameplay: every rule excludes .alt or hangs on the touch interface (never .alt, main.ts)', () => {
     const css = sheet.replace(/\/\*[\s\S]*?\*\//g, '');
     const selectors = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@')).flatMap((s) => s.split(/,(?![^(]*\))/).map((x) => x.trim())).filter(Boolean);
     expect(selectors.length).toBeGreaterThan(20);
-    for (const s of selectors) expect(s, s).toMatch(/^:root body\.z\.z\.z:not\(\.mobile, \.alt\)/);
+    for (const s of selectors) expect(s, s).toMatch(/^:root body\.z\.z\.z(:not\(\.mobile, \.alt\)|:not\(\.alt\)|\.mobile\.mobile)/);
   });
 
   it('is no longer an option: no box in the menus', () => {

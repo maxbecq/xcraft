@@ -514,3 +514,61 @@
 
 /* The permanent abilities' halo: pale cyan round the circle (point 314). */
 :root body.isdaris.isdaris .cmd.passive { --halo: #8fe8ff; --halo-in: 1px; }
+
+/* ---------------------------------------------------------------- phone: what the computer's interface had alone (point 453, 22/12)
+   The places, sizes and gestures stay hud-mobile.css's. Left to the computer, to spare the phone's battery: the
+   drifting marble, the scrolling ruler and the light sweeping the resources. */
+
+/* The minimap's graduated crown, just outside the disc: in the disc's own cell and laid out at its size (the negative
+   margin), so it follows it upright, on its side and with « Gaucher ». */
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot { --isd-disque: 104px; }
+@media (orientation: landscape) { :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot { --isd-disque: 100px; } }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { grid-area: 1 / 1; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::before {
+  content: ''; grid-area: 1 / 1; box-sizing: border-box; width: calc(var(--isd-disque) + 10px); height: calc(var(--isd-disque) + 10px); margin: -5px;
+  border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(rgba(207, 239, 255, 0.6) 0 0.8deg, transparent 0.8deg 6deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 92%, #000 93%, #000 98%, transparent 99%);
+  mask: radial-gradient(closest-side, transparent 92%, #000 93%, #000 98%, transparent 99%);
+  animation: isd-tour 72s linear infinite;
+}
+/* The breathing grid under the commands. */
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-card:not(.tree)::before {
+  content: ''; display: block; position: absolute; inset: 4px; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle, rgba(207, 239, 255, 0.3) 0 1px, transparent 1.5px) 0 0 / 14px 14px;
+  animation: isd-respire 5s ease-in-out infinite alternate;
+}
+
+/* The sheet. Upright the × is gone (372): the name takes the whole width, the selection's corner bracket before it.
+   On its side Orbitron's wide capitals had nine letters a line (« Moissonneur » cut in two): a little smaller, closer. */
+@media (orientation: portrait) {
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .name {
+    margin: 0 0 3px !important; min-height: 0 !important; padding-left: 13px; letter-spacing: 0.04em;
+    background: linear-gradient(#38e6ff, #38e6ff) 0 0 / 9px 2px no-repeat, linear-gradient(#38e6ff, #38e6ff) 0 0 / 2px 9px no-repeat;
+  }
+}
+@media (orientation: landscape) {
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .name { font-size: 12px !important; letter-spacing: -0.04em !important; }
+}
+
+/* The production's count and progress in cyan light, in Orbitron. */
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .prod-kind .kind em { color: #bff6ff; font-family: var(--isd-font); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) :is(.prod-kind .make, .hud-card .cmd) > b.q { font-family: var(--isd-font); color: #eafcff; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) :is(.prod-kind .make, .hud-card .cmd) > i.bar { background: #38e6ff; box-shadow: 0 0 4px #38e6ff; }
+
+/* The build tree in the same glass and light, no more amber: heading and steps in Orbitron, the cards' names in the
+   narrow plain face (Orbitron would break every one). Amber left to what a building still needs. */
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .tree-head::before { background: linear-gradient(#0a171b, #050c0f); border-bottom-color: var(--isd-filet); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .tree-head > b { font-family: var(--isd-font); font-size: 16px; font-weight: 500; letter-spacing: 0.12em; color: #eafcff; text-shadow: var(--isd-halo); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .tree-head > span { color: #dffaff; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .tree-head > .cmd.close { border-radius: 14px; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .tree-head > .cmd.close span { font-family: var(--isd-font) !important; font-size: 13px !important; font-weight: 500 !important; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .floor { font-family: var(--isd-font); font-size: 12px; font-weight: 500; color: #bff6ff; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .floor::after { border-top-color: rgba(120, 225, 245, 0.45); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .node { background: rgba(4, 12, 15, 0.72); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .node.have { border-color: #38e6ff; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .ghost { border: 1px dashed rgba(120, 225, 245, 0.6); color: #bff6ff; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > .ghost.have { border-style: solid; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > svg.links path { stroke: #38e6ff; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > svg.links path.lock { stroke: rgba(120, 225, 245, 0.55); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > svg.links path.any { stroke: #bff6ff; }
