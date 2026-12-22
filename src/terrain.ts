@@ -225,6 +225,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const arches = map.arch?.includes(1) ? Uint8Array.from(map.arch, (a, i) => (a && tileAt(map, i % map.width, Math.floor(i / map.width)) ? 1 : 0)) : null;
     bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, crags: wings.length ? crags(map, lipAt) : null, nearArch: arches && spread(arches, map.width, map.height, 3) };
     setQuakeFade(bridges.roots ? map : null);
+    rootMap.value.dispose();
+    rootMap.value = bridges.roots ? fadeTexture(Uint8Array.from(bridges.roots, (k) => Math.round(k * 255)), map.width + 1, map.height + 1) : fadeTexture(new Uint8Array([0]), 1, 1);
   }
   under = bridges.under;
   const ground = new Builder();
@@ -270,15 +272,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     });
   const bridgeWalls = deck ? new Builder(!!B.cliff) : null; // its flanks, lit further down than the chasm's walls
   if (bridgeWalls) bridgeWalls.shakes = true;
-  const rockV = deck ? bridges.roots : null;
-  // How much of the bridge's rock covers a point (1 on the span, fading over the rims), read between grid corners.
-  const rockAt = (px: number, pz: number) => {
-    if (!rockV) return 0;
-    const [ix, iz] = [Math.min(map.width - 1, Math.max(0, Math.floor(px))), Math.min(map.height - 1, Math.max(0, Math.floor(pz)))];
-    const [u, w] = [Math.min(1, Math.max(0, px - ix)), Math.min(1, Math.max(0, pz - iz))];
-    const at = (a: number, b: number) => rockV[b * (map.width + 1) + a];
-    return (at(ix, iz) * (1 - u) + at(ix + 1, iz) * u) * (1 - w) + (at(ix, iz + 1) * (1 - u) + at(ix + 1, iz + 1) * u) * w;
-  };
+  const rockAt = deck ? rootsAt : () => 0;
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       if (chasm(x, y)) {
@@ -1235,7 +1229,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
-        const drift = 1 - Math.min(1, sl / 0.4); // the rock showing below: a ramp's sides border it (mock-up 1)
+        // The rock showing below: a ramp's sides border it (mock-up 1). None where a bridge's rock covers the rim: the
+        // sand stopped dead at its flank, which has none (Discord 22/12: the shapes' polygons showed).
+        const drift = (1 - Math.min(1, sl / 0.4)) * (1 - smooth01(rootsAt(px, pz) / 0.8));
         // Where it is sand, the ground's own grey and none of the rock's mottling, so its edge does not show.
         const lit = LEVEL_LIGHT[Math.max(0, Math.min(2, Math.round(top / LEVEL_HEIGHT)))]; // as the ground it runs on from
         c.lerp(B.sand, drift).multiplyScalar((1 + (n + m - 0.43) * 0.35 * (1 - drift)) * (1 + (lit - 1) * drift));
@@ -1543,19 +1539,32 @@ function bridgeDeck(deck: Builder, plated: boolean): Mesh {
     // Thor's blows shake it as they do the ground under and round it (quakeLift).
     quakeUniforms(shader);
     if (plated) shader.uniforms.plates = { value: platedRock() };
+    shader.uniforms.rootMap = rootMap;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;\nvQuake = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
     // The rock's edge follows its own picture (its ridges show first), not a soft cross-fade.
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}\n${ROOTS}`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${plated ? PLATES : ''}`)
-      .replace('#include <map_fragment>', `${plated ? 'diffuseColor.rgb *= bridgeRock(vQuake);' : '#include <map_fragment>'}\n` + 'diffuseColor.rgb *= 1.0 + quakeLift(vQuake).y;\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, vRock + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
+      .replace('#include <map_fragment>', `${plated ? 'diffuseColor.rgb *= bridgeRock(vQuake);' : '#include <map_fragment>'}\n` + 'diffuseColor.rgb *= 1.0 + quakeLift(vQuake).y;\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, rootAt(vQuake, vRock) + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
   };
   const m = deck.mesh(mat, true);
   m.receiveShadow = true;
   return m;
 }
+/** bridgeRoots as a picture, so the rock's edge on the ground is read at each pixel: by the triangles, it ran along their sides. */
+const rootMap = { value: fadeTexture(new Uint8Array([0]), 1, 1) };
+/** The rock's cover at a point, wandering where the ground shows; as the vertices have it by the span, where it is whole. */
+const ROOTS = `uniform sampler2D rootMap;
+float rootAt(vec2 at, float drawn) {
+  vec2 size = vec2(textureSize(rootMap, 0));
+  vec2 w = vec2(sin(at.y * 2.3 + sin(at.x * 1.7) * 1.4) + 0.5 * sin(at.y * 5.9 + at.x * 3.1), sin(at.x * 2.1 + sin(at.y * 1.9) * 1.6) + 0.5 * sin(at.x * 6.3 - at.y * 2.7));
+  vec2 p = (at + 0.5 + w * 0.28 * (1.0 - drawn)) / size;
+  vec2 o = 0.45 / size;
+  float k = (texture2D(rootMap, p + o).r + texture2D(rootMap, p - o).r + texture2D(rootMap, p + vec2(o.x, -o.y)).r + texture2D(rootMap, p + vec2(-o.x, o.y)).r) * 0.25;
+  return mix(k, 1.0, smoothstep(0.8, 1.0, drawn));
+}`;
 /** A natural bridge's top: bare rock split in broad plates, the beds' own grain on them, lighter and darker by place. */
 const PLATES = `
 uniform sampler2D plates;
@@ -1606,6 +1615,16 @@ function bridgeRoots(map: GameMap): Float32Array {
     }
   }
   return out;
+}
+
+/** How much of a natural bridge's rock covers a point (1 on the span, fading over the rims), read between grid corners. */
+function rootsAt(x: number, z: number): number {
+  if (!bridges?.roots) return 0;
+  const { roots, map: { width: W, height: H } } = bridges;
+  const [ix, iz] = [Math.min(W - 1, Math.max(0, Math.floor(x))), Math.min(H - 1, Math.max(0, Math.floor(z)))];
+  const [u, w] = [Math.min(1, Math.max(0, x - ix)), Math.min(1, Math.max(0, z - iz))];
+  const at = (a: number, b: number) => roots[b * (W + 1) + a];
+  return (at(ix, iz) * (1 - u) + at(ix + 1, iz) * u) * (1 - w) + (at(ix, iz + 1) * (1 - u) + at(ix + 1, iz + 1) * u) * w;
 }
 
 /** Whether the map's edge nearest to this outside point is chasm: no land is drawn beyond it (see outskirts). */
