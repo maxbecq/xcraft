@@ -164,16 +164,10 @@ describe('a natural bridge', () => {
     const low = section(walls, -4);
     for (const [cx, cz] of corners) expect(low.some(([x, z]) => Math.hypot(x - cx, z - cz) < 1.5), `${cx},${cz} : pas de paroi à -4`).toBe(true);
     // Thor strikes near an abutment (75, 10), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
-    // ring and jolt, eased by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
+    // ring and jolt, none at a wall by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
     // bridge's top on its flank and the flank on the rim's wall, keep shut as the wave passes (Codex 22/12).
     const a = 0.1;
-    const lift = (x: number, z: number) => {
-      const d = Math.hypot(x - 75, z - 10);
-      const r = d - a * 6;
-      const fade = 1 - a / 1.2;
-      const e = Math.min(1, Math.max(0, (10 - d) / 8));
-      return (0.24 * Math.exp(-r * r * 1.2) * fade * fade * e * e * (3 - 2 * e) + 0.07 * Math.sin(a * 70) * Math.exp(-a * 6) * Math.exp(-d * 0.45)) * quakeFadeAt(x, z);
-    };
+    const lift = quakeAt(75, 10, a);
     const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`;
     const points = (m: Mesh) => {
       const p = m.geometry.getAttribute('position');
@@ -250,6 +244,95 @@ describe('a natural bridge', () => {
     expect(shaken).toBeGreaterThan(20);
     setBiome(BIOMES.desert);
   });
+});
+
+/** The lift a blow at x0, z0, `a` seconds old, gives a point of the ground, as the shaders have it (QUAKE_GLSL quakeShift). */
+function quakeAt(x0: number, z0: number, a: number): (x: number, z: number) => number {
+  const corner = (x: number, z: number) => {
+    const d = Math.hypot(x - x0, z - z0);
+    const r = d - a * 6;
+    const fade = 1 - a / 1.2;
+    const e = Math.min(1, Math.max(0, (10 - d) / 8));
+    return (0.24 * Math.exp(-r * r * 1.2) * fade * fade * e * e * (3 - 2 * e) + 0.07 * Math.sin(a * 70) * Math.exp(-a * 6) * Math.exp(-d * 0.45)) * quakeFadeAt(x, z);
+  };
+  return (x, z) => {
+    const [i, j] = [Math.floor(x), Math.floor(z)];
+    const [u, v] = [x - i, z - j];
+    return (corner(i, j) * (1 - u) + corner(i + 1, j) * u) * (1 - v) + (corner(i, j + 1) * (1 - u) + corner(i + 1, j + 1) * u) * v;
+  };
+}
+
+describe('the ground under Thor\'s blow (backlog 474)', () => {
+  /**
+   * How far a blow parts a mesh from itself within 9 tiles: each side of its triangles, and the points of others lying
+   * on it (tiles cut finer beside plain ones), lifted as it is there. The number of such points, the widest slit.
+   */
+  const parts = (m: Mesh, lift: (x: number, z: number) => number, near: (x: number, z: number) => boolean): [number, number] => {
+    const p = m.geometry.getAttribute('position');
+    const idx = m.geometry.getIndex();
+    const at = (k: number) => (idx ? idx.getX(k) : k);
+    const cells = new Map<string, number[]>();
+    for (let k = 0; k < p.count; k++) {
+      const c = `${Math.floor(p.getX(k))},${Math.floor(p.getZ(k))}`;
+      if (near(p.getX(k), p.getZ(k))) cells.set(c, [...(cells.get(c) ?? []), k]);
+    }
+    let [joints, slit] = [0, 0];
+    for (let t = 0; t < (idx ? idx.count : p.count); t += 3)
+      for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) {
+        const [a, b] = [at(t + i), at(t + j)];
+        const [ax, ay, az, bx, by, bz] = [p.getX(a), p.getY(a), p.getZ(a), p.getX(b), p.getY(b), p.getZ(b)];
+        const l2 = (bx - ax) ** 2 + (bz - az) ** 2;
+        if (!near(ax, az) || l2 < 0.25) continue;
+        for (let cz = Math.floor(Math.min(az, bz)); cz <= Math.max(az, bz); cz++)
+          for (let cx = Math.floor(Math.min(ax, bx)); cx <= Math.max(ax, bx); cx++)
+            for (const k of cells.get(`${cx},${cz}`) ?? []) {
+              const [x, y, z] = [p.getX(k), p.getY(k), p.getZ(k)];
+              const f = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2;
+              if (f < 0.02 || f > 0.98 || Math.hypot(x - ax - (bx - ax) * f, z - az - (bz - az) * f) > 2e-3 || Math.abs(y - ay - (by - ay) * f) > 2e-3) continue;
+              joints++;
+              slit = Math.max(slit, Math.abs(lift(x, z) - lift(ax, az) * (1 - f) - lift(bx, bz) * f));
+            }
+      }
+    return [joints, slit];
+  };
+
+  it('opens no slit: between tiles cut finer and plain ones, nor along the top of a wall', async () => {
+    const { buildMap, MAPS } = await import('./maps');
+    const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+    vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
+    for (const [id, biome, blows] of [['origine', 'desert', [[24, 24]]], ['les-ponts', 'violet', [[75, 10], [48, 48]]]] as const) {
+      setBiome(BIOMES[biome]);
+      const all = buildTerrain(buildMap(MAPS[id], 2, biome)).children as Mesh[];
+      const [ground, walls] = all;
+      const deck = id === 'les-ponts' ? all[2] : null;
+      for (const [x0, z0] of blows) {
+        const lift = quakeAt(x0, z0, 0.13);
+        const near = (x: number, z: number) => Math.hypot(x - x0, z - z0) < 9;
+        let moved = 0;
+        for (const m of deck ? [ground, deck] : [ground]) {
+          const [joints, slit] = parts(m, lift, near);
+          expect(joints, id).toBeGreaterThan(20);
+          // A bridge's sides shake too, and two of its slanted edges run past their tile: under 0.03, about a pixel.
+          expect(slit, `${id} ${x0},${z0}`).toBeLessThan(m === deck ? 0.03 : 0.01);
+          const p = m.geometry.getAttribute('position');
+          for (let k = 0; k < p.count; k++) moved = Math.max(moved, lift(p.getX(k), p.getZ(k)));
+        }
+        expect(moved, `${id} ${x0},${z0} : le sol ne bouge plus`).toBeGreaterThan(0.02);
+        // The walls' top stays put, and so does the ground's edge on it.
+        const lit = new Set<string>();
+        const w = walls.geometry.getAttribute('position');
+        const key = (x: number, z: number) => `${Math.round(x * 20)},${Math.round(z * 20)}`;
+        for (let k = 0; k < w.count; k++) if (near(w.getX(k), w.getZ(k))) lit.add(key(w.getX(k), w.getZ(k)));
+        const p = ground.geometry.getAttribute('position');
+        let [edge, off] = [0, 0];
+        for (let k = 0; k < p.count; k++) if (lit.has(key(p.getX(k), p.getZ(k)))) (edge++, (off = Math.max(off, Math.abs(lift(p.getX(k), p.getZ(k))))));
+        expect(edge, id).toBeGreaterThan(20);
+        expect(off, `${id} ${x0},${z0}`).toBe(0);
+      }
+    }
+    setBiome(BIOMES.desert);
+  }, 60000);
 });
 
 /** The highest point of a mesh's positions. */

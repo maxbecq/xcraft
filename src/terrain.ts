@@ -224,7 +224,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     }
     const arches = map.arch?.includes(1) ? Uint8Array.from(map.arch, (a, i) => (a && tileAt(map, i % map.width, Math.floor(i / map.width)) ? 1 : 0)) : null;
     bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, crags: wings.length ? crags(map, lipAt) : null, nearArch: arches && spread(arches, map.width, map.height, 3) };
-    setQuakeFade(bridges.roots ? map : null);
+    setQuakeFade(map, !!bridges.roots);
     rootMap.value.dispose();
     rootMap.value = bridges.roots ? fadeTexture(Uint8Array.from(bridges.roots, (k) => Math.round(k * 255)), map.width + 1, map.height + 1) : fadeTexture(new Uint8Array([0]), 1, 1);
   }
@@ -743,13 +743,24 @@ vec2 quakeLift(vec2 p) {
     float k = abs(fract(s + j * 0.3) - 0.5) * d * 0.7;
     r.y -= (1.0 - smoothstep(0.02, 0.06 + d * 0.02, k)) * 0.6 * last + exp(-d * d * 2.0) * 0.35 * last;
   }
-  // Eased to nothing at a natural bridge's abutments (quakeFade): its top, its flanks and the ground round it alike,
-  // the rim's walls staying put (Codex 22/12: the joints opened, one or the other, as the blow passed).
-  if (r.x != 0.0) r.x *= smoothstep(0.9, 1.0, texture2D(quakeFade, (p + 0.5) / quakeFadeSize).r);
   return r;
+}
+// The lift of a point: its tile's four corners', none at a wall (quakeFade), read straight between them. So tiles cut
+// finer along a wall and the plain ones beside them keep the same edge as the wave passes, and the ground never leaves
+// the top of a wall, which stays put (backlog 474: black slits opened in the ground).
+float quakeCorner(vec2 c) {
+  float k = texture2D(quakeFade, (c + 0.5) / quakeFadeSize).r;
+  return k > 0.5 ? quakeLift(c).x : 0.0;
+}
+float quakeShift(vec2 p) {
+  float on = 0.0;
+  for (int i = 0; i < 4; i++) if (groundQuakes[i].w > 0.5 && lavaTime - groundQuakes[i].z < 4.0) on = 1.0;
+  if (on < 0.5) return 0.0;
+  vec2 c = floor(p), f = p - c;
+  return mix(mix(quakeCorner(c), quakeCorner(c + vec2(1.0, 0.0)), f.x), mix(quakeCorner(c + vec2(0.0, 1.0)), quakeCorner(c + 1.0), f.x), f.y);
 }`;
 
-/** Per grid corner, how much a quake lifts the ground (0 at a bridge's abutments, 1 elsewhere): see quakeFadeAt. */
+/** Per grid corner, whether a quake lifts the ground there (0 along the walls, which stay put; 1 elsewhere): see quakeFadeAt. */
 export const quakeFade = { value: fadeTexture(new Uint8Array([255]), 1, 1) };
 export const quakeFadeSize = { value: new Vector2(1, 1) };
 function fadeTexture(data: Uint8Array, w: number, h: number): DataTexture {
@@ -759,43 +770,37 @@ function fadeTexture(data: Uint8Array, w: number, h: number): DataTexture {
   t.needsUpdate = true;
   return t;
 }
-/** What the shaders read from quakeFade at world x, z (QUAKE_GLSL): the share of a quake's lift there. */
-export function quakeFadeAt(x: number, z: number): number {
-  const t = quakeFade.value;
-  const [w, h] = [t.image.width, t.image.height];
-  const d = t.image.data as Uint8Array;
-  const [fx, fz] = [Math.min(w - 1, Math.max(0, x)), Math.min(h - 1, Math.max(0, z))];
-  const [ix, iz] = [Math.min(w - 2, Math.floor(fx)), Math.min(h - 2, Math.floor(fz))];
-  if (w < 2 || h < 2) return 1;
-  const [u, v] = [fx - ix, fz - iz];
-  const at = (a: number, b: number) => d[b * w + a] / 255;
-  const k = (at(ix, iz) * (1 - u) + at(ix + 1, iz) * u) * (1 - v) + (at(ix, iz + 1) * (1 - u) + at(ix + 1, iz + 1) * u) * v;
-  const e = Math.min(1, Math.max(0, (k - 0.9) / 0.1));
-  return e * e * (3 - 2 * e);
+/** What the shaders read from quakeFade at a grid corner (QUAKE_GLSL): the share of a quake's lift there. */
+export function quakeFadeAt(vx: number, vz: number): number {
+  const { data, width, height } = quakeFade.value.image as { data: Uint8Array; width: number; height: number };
+  return data[Math.min(height - 1, Math.max(0, vz)) * width + Math.min(width - 1, Math.max(0, vx))] / 255;
 }
-/** A natural bridge's abutments for quakeFade: the corners where its span, the plain ground and the chasm meet. */
-function setQuakeFade(map: GameMap | null): void {
-  quakeFade.value.dispose();
-  if (!map?.arch) {
-    quakeFade.value = fadeTexture(new Uint8Array([255]), 1, 1);
-    quakeFadeSize.value.set(1, 1);
-    return;
-  }
+/**
+ * The corners a quake leaves still: along every wall (levels apart, a chasm's rim, the map's edge) and the next ones, as a
+ * wall's edge is drawn up to half a tile off its corners (rimShift). Not along a natural bridge's own sides where its
+ * flanks shake with it (`flanks`), but at its abutments.
+ */
+function setQuakeFade(map: GameMap, flanks: boolean): void {
   const { width: W, height: H } = map;
   const data = new Uint8Array((W + 1) * (H + 1)).fill(255);
   for (let vz = 0; vz <= H; vz++)
     for (let vx = 0; vx <= W; vx++) {
-      let [arch, land, void_] = [false, false, false];
-      for (let y = vz - 1; y <= vz; y++)
-        for (let x = vx - 1; x <= vx; x++) {
-          if (x < 0 || y < 0 || x >= W || y >= H) continue;
-          const i = y * W + x;
-          if (map.arch[i]) arch = true;
-          else if (map.chasm?.[i]) void_ = true;
-          else land = true;
+      let [land, void_, out] = [false, false, false];
+      let [low, high] = [Infinity, -Infinity];
+      // The corner is each tile's own: se, sw, ne, nw (cornerHeights' order).
+      for (const [x, y, c] of [[vx - 1, vz - 1, 2], [vx, vz - 1, 3], [vx - 1, vz, 1], [vx, vz, 0]]) {
+        if (!tileAt(map, x, y)) (out = true);
+        else if (map.chasm?.[y * W + x]) void_ = true;
+        else {
+          if (!flanks || !map.arch?.[y * W + x]) land = true;
+          const h = cornerHeights(map, x, y)[c];
+          [low, high] = [Math.min(low, h), Math.max(high, h)];
         }
-      if (arch && land && void_) data[vz * (W + 1) + vx] = 0;
+      }
+      if (out || (land && void_) || high - low > 0.01)
+        for (let z = Math.max(0, vz - 1); z <= Math.min(H, vz + 1); z++) for (let x = Math.max(0, vx - 1); x <= Math.min(W, vx + 1); x++) data[z * (W + 1) + x] = 0;
     }
+  quakeFade.value.dispose();
   quakeFade.value = fadeTexture(data, W + 1, H + 1);
   quakeFadeSize.value.set(W + 1, H + 1);
 }
@@ -1398,7 +1403,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
     quakeUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\n${QUAKE_GLSL}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\ntransformed.y += quakeShift(position.xz);');
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
       `#include <common>
@@ -1519,7 +1524,7 @@ function shaken(m: Material): void {
     quakeUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\n${QUAKE_GLSL}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (fuse > 0.0) transformed.y += quakeLift(position.xz).x * fuse;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (fuse > 0.0) transformed.y += quakeShift(position.xz) * fuse;');
   };
 }
 
@@ -1542,7 +1547,7 @@ function bridgeDeck(deck: Builder, plated: boolean): Mesh {
     shader.uniforms.rootMap = rootMap;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float fuse;\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;\nvQuake = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = fuse;\nvQuake = position.xz;\ntransformed.y += quakeShift(position.xz);');
     // The rock's edge follows its own picture (its ridges show first), not a soft cross-fade.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vRock;\nvarying vec2 vQuake;\n${QUAKE_GLSL}\n${ROOTS}`)
