@@ -444,11 +444,14 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
 /**
  * The saurians' and the Sphinx's strides (ground covered by one loop of their walk clip, two steps). The Sphinx's clip
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
- * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
+ * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little. The Belluaire's covers 5.4 at its
+ * drawn size (1.86 × UNIT_SCALE), found on the bench: the claws' planted speed against the body's in a steady run, at 3.7,
+ * 4.5, 5.0 and 5.8, all pointing to 5.4; at the 2.1 it kept from its 1.15 days, the planted claw slid back faster than
+ * the raptor went forward (Fable review 0.9.292).
  */
 const FEAST_Q = new Quaternion();
 const FEAST_E = new Euler();
-const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
+const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 5.4 };
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
  * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. The Titan's heavy walk covers
  * 2.0 at 2.07 high (tools/blender/dieux/titan_rig.py), drawn 2.4: 2.32, about one loop a second at his pace (the user,
