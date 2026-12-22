@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SLOW_OFF } from '../slow-tests';
-import { FP, ticks } from '../sim/fixed';
+import { FP, dist, ticks } from '../sim/fixed';
 import { FACTIONS } from '../data';
 import { type Dir, type GameMap } from '../map';
 import { createMatch } from '../sim/setup';
-import { World } from '../sim/world';
+import { type Entity, World } from '../sim/world';
 import { AI } from './ai';
 
 /** Adrien's notes on the AI of 21/12 (backlog 439 to 445). */
@@ -83,6 +83,67 @@ describe('IA : remarques d’Adrien du 21/12', () => {
     for (let t = 0; t < ticks(120) && !army.some((u) => u.x > 33 * FP); t++) w.step(ai.think());
     expect(army.some((u) => w.entities.get(u.id) && u.x > 33 * FP)).toBe(true);
     expect(walls.every((b) => w.entities.get(b.id))).toBe(true);
+  });
+
+  it('442 : les Balistes plasma partent avec les renforts quand la vague dehors les escorte', () => {
+    // Late (supply 191), the wave out, three soldiers at home: before, the five Balistes stayed home for good.
+    const w = createMatch(['isdaris', 'humains'], undefined, 'origine');
+    const ai = new AI(w, 0, undefined, 'hard');
+    const wave = (ai as unknown as { wave: Set<number> }).wave;
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
+    const [cx, cy] = [(w.map.width / 2) * FP, (w.map.height / 2) * FP];
+    for (let i = 0; i < 172; i++) wave.add(w.spawn('creature', 0, cx + (i % 3) * FP, cy + (i >> 2) * FP).id);
+    const [hx, hy] = [home.x + Math.sign(cx - home.x) * 6 * FP, home.y + Math.sign(cy - home.y) * 6 * FP];
+    const balistes = Array.from({ length: 5 }, (_, i) => w.spawn('baliste', 0, hx + i * FP, hy));
+    for (let i = 0; i < 3; i++) w.spawn('creature', 0, hx + i * FP, hy + FP);
+    for (let t = 0; t < ticks(5); t++) w.step(ai.think());
+    expect(balistes.filter((b) => wave.has(b.id)).length).toBe(5);
+  });
+
+  /** An Isdaris base (x 10) against a Conseil (x 60) and, far south, a Conseil with four Tours: the first is the target. */
+  function thrownBack() {
+    const N = 80;
+    const map: GameMap = { width: N, height: N, level: new Uint8Array(N * N), ramp: new Array<Dir | null>(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+    const w = new World(map, 2);
+    w.players[0].faction = 'isdaris';
+    const home = w.spawn('obelisque', 0, 10 * FP, 40 * FP);
+    w.players[0].minerals = 300;
+    for (let i = 0; i < 4; i++) w.spawn('moissonneur', 0, 14 * FP, (38 + i) * FP);
+    const main = w.spawn('conseil', 1, 60 * FP, 40 * FP);
+    w.spawn('conseil', 1, 60 * FP, 74 * FP);
+    for (const x of [54, 58, 62, 66]) w.spawn('tour', 1, x * FP, 70 * FP);
+    const ai = new AI(w, 0, undefined, 'hard');
+    const inner = ai as unknown as { wave: Set<number>; outmatched(wave: Entity[]): Entity[]; enemyTarget(home: Entity): Entity | undefined };
+    return { w, ai, inner, home, main };
+  }
+
+  it('442 : un groupe qui recule ne repart pas dans la vague avant d’être rentré', () => {
+    const { w, ai, inner, home } = thrownBack();
+    const group = Array.from({ length: 4 }, (_, i) => w.spawn('archer', 0, 46 * FP, (38 + i) * FP));
+    for (const u of group) inner.wave.add(u.id);
+    // Outmatched once: before, the next think took it back into the wave as reinforcements, into the fight again.
+    let once = false;
+    inner.outmatched = (wave) => (once ? [] : ((once = true), wave.filter((u) => group.includes(u))));
+    for (let t = 0; t < ticks(6); t++) {
+      w.step(ai.think());
+      if (once) expect(group.filter((u) => inner.wave.has(u.id) && dist(u.x, u.y, home.x, home.y) > 20 * FP)).toEqual([]);
+    }
+  });
+
+  it('442 : repoussée quatre fois de la même base, l’IA vise ailleurs', () => {
+    const { w, ai, inner, home, main } = thrownBack();
+    expect(inner.enemyTarget(home)).toBe(main);
+    inner.outmatched = (wave) => wave.filter((u) => u.type === 'archer');
+    // Before: the same base, whatever.
+    let elsewhere = false;
+    for (let k = 0; k < 4 && !elsewhere; k++) {
+      for (let i = 0; i < 3; i++) inner.wave.add(w.spawn('archer', 0, 46 * FP, (38 + i) * FP).id);
+      for (let t = 0; t < ticks(5) && !elsewhere; t++) {
+        w.step(ai.think());
+        elsewhere = inner.enemyTarget(home) !== main;
+      }
+    }
+    expect(elsewhere).toBe(true);
   });
 
   it.skipIf(SLOW_OFF)('444 : les Casernes humaines ne restent pas vides plus de 30 s pendant l’épargne pour la base suivante', () => {

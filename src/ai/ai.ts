@@ -77,6 +77,9 @@ const PINNED_FOR = 4;
 /** Seconds the spot a wave was held off from is shunned, and the tiles round it (enemyTarget). */
 const REPELLED_FOR = 120;
 const REPELLED_RADIUS = 16;
+/** Wave groups fallen back outmatched from one target, and in how many seconds, for it to be shunned (backlog 442). */
+const FLIGHTS = 4;
+const FLIGHTS_IN = 90;
 /** What a shunned building adds to the cost of taking it: any other first. */
 const SHUNNED = 1e6;
 /** Dieux soldiers at home the natural's saving starts from in its window, not six: their Branches guard the base, and
@@ -2284,7 +2287,7 @@ export class AI {
       if (home1.length) ctx.out.push({ player: this.player, kind: 'move', ids: home1.map((g) => g.id), x: ctx.rally.x, y: ctx.rally.y });
     }
     // Not the escorts of workers mining far from every base (escort calls them home when a raid outmatches the base).
-    let atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
+    let atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id) && !this.running(u));
     // Our base first; else a teammate's base under attack, which the army at home goes to help.
     const allied = [...w.entities.values()].filter((b) => b.def.kind === 'building' && b.owner !== this.player && b.owner >= 0 && !w.hostile(b.owner, this.player));
     // Dieux: their esprits at work count as the base too (raids killed them by waves, up to 33 in a game, while the
@@ -2349,7 +2352,7 @@ export class AI {
           this.wave.delete(u.id);
           sent.push(u);
         }
-        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
+        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id) && !this.running(u));
       } else if (strength(atHome) < threat.strength && this.wave.size) {
         const back: number[] = [];
         for (const id of this.wave) {
@@ -2362,7 +2365,7 @@ export class AI {
           back.push(id);
         }
         if (back.length) ctx.out.push({ player: this.player, kind: 'move', ids: back, x: ctx.rally.x, y: ctx.rally.y });
-        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
+        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id) && !this.running(u));
       }
       // Every defender not already fighting near the threat goes there.
       // Only those whose weapon reaches it (Légionnaires sent under a Drake they could not hit), when the raid is all
@@ -2446,6 +2449,7 @@ export class AI {
       // one soldier joining, it turned the front back to it).
       const fresh = this.wave.size === 0;
       const before = this.wave.size;
+      const escort = [...this.wave].filter((id) => !!w.entities.get(id) && !!w.fightsWith(w.entities.get(id)!)).length;
       // Easy: never more than its wave cap out at once, gods included, those already out counted, the rest stays home.
       const cap = this.easy ? LEVELS.easy.maxWave : Infinity;
       // Not the Barge, which ferries the waves on its own (barge).
@@ -2455,7 +2459,9 @@ export class AI {
         // A Baliste plasma with a big enough wave only (équilibreur 05/12), else at home, a defence.
         // An Accumulateur sent home (advance) joins only once back at the rally point.
         if ((u.kit === 'accumulateur' || u.kits.includes('accumulateur')) && dist(u.x, u.y, ctx.rally.x, ctx.rally.y) > 8 * FP) continue;
-        if (u.type === 'baliste' && atHome.filter((o) => !!w.fightsWith(o)).length < BALISTE_ESCORT && !this.starved(buildings, ctx.p.minerals)) continue;
+        // The wave out is its escort too: late, reinforcements leave a few at a time and the Balistes never went (Adrien
+        // 21/12, backlog 442: five Balistes plasma at home the whole game, not one shot).
+        if (u.type === 'baliste' && atHome.filter((o) => !!w.fightsWith(o)).length + escort < BALISTE_ESCORT && !this.starved(buildings, ctx.p.minerals)) continue;
         if (this.wave.size < cap && u.type !== 'barge') this.wave.add(u.id);
       }
       // Dieux: the gods of the second and third ranks go with it (their auras, heals and spells are for the front);
@@ -2784,12 +2790,25 @@ export class AI {
       const walk = hurtGods.filter((g) => !deep.includes(g));
       if (walk.length) ctx.out.push({ player: this.player, kind: 'move', ids: walk.map((g) => g.id), x: rally.x, y: rally.y });
     }
+    for (const id of this.fled.keys()) if (!w.entities.get(id)) this.fled.delete(id);
     // A wave group that would be massacred falls back to the rally point, to join the next, bigger wave.
     const fleeing = this.easy ? [] : this.outmatched([...this.wave].map((id) => w.entities.get(id)!));
     if (fleeing.length) {
       fleeing.forEach((u) => this.wave.delete(u.id));
       const refuge = this.haven(buildings, rally) ?? rally;
+      for (const u of fleeing) this.fled.set(u.id, { x: refuge.x, y: refuge.y });
       ctx.out.push({ player: this.player, kind: 'smart', ids: fleeing.map((u) => u.id), x: refuge.x, y: refuge.y });
+      // Thrown back from the same target FLIGHTS times in FLIGHTS_IN seconds: the waves aim at another base a while, or
+      // mass for it (Adrien 21/12, backlog 442: to and fro at a base dug in, two hundred supply against three).
+      const target = this.enemyTarget(ctx.home);
+      this.flights = this.flights.filter((f) => w.tick - f.at < ticks(FLIGHTS_IN));
+      if (target) {
+        this.flights.push({ at: w.tick, x: target.x, y: target.y });
+        if (this.flights.filter((f) => dist(f.x, f.y, target.x, target.y) < REPELLED_RADIUS * FP).length >= FLIGHTS) {
+          this.heldOff.push({ x: target.x, y: target.y, until: w.tick + ticks(REPELLED_FOR) });
+          this.flights = [];
+        }
+      }
     }
     // Held below a cliff and shot from its top by what it cannot see or reach (a ramp walled off): the ground units there
     // fall back home, and the next waves aim at buildings away from that spot a while (Adrien 21/12, backlog 441: the
@@ -2819,6 +2838,7 @@ export class AI {
         const target = this.enemyTarget(ctx.home);
         for (const p of [shot[0][1], ...(target ? [target] : [])]) this.heldOff.push({ x: p.x, y: p.y, until: w.tick + ticks(REPELLED_FOR) });
         const refuge = this.haven(buildings, rally) ?? rally;
+        for (const u of back) this.fled.set(u.id, { x: refuge.x, y: refuge.y });
         ctx.out.push({ player: this.player, kind: 'smart', ids: back.map((u) => u.id), x: refuge.x, y: refuge.y });
       }
     }
@@ -4449,6 +4469,21 @@ export class AI {
   private readonly ramps = new Map<number, { x: number; y: number } | undefined>();
   /** Spots a wave was held off from (withdraw), till `until`: the waves aim at buildings away from them meanwhile. */
   private heldOff: { x: number; y: number; until: number }[] = [];
+  /**
+   * Wave units sent back (withdraw), and where to: none joins a wave again on its way there (the group fallen back was
+   * the next think's reinforcements, back into the fight, out again: Adrien 21/12, backlog 442, to and fro, five
+   * Balistes plasma that never fired).
+   */
+  private readonly fled = new Map<number, { x: number; y: number }>();
+  private running(u: Entity): boolean {
+    const to = this.fled.get(u.id);
+    if (!to) return false;
+    // There, or stopped short (its road blocked, or an order of ours since).
+    if (dist(u.x, u.y, to.x, to.y) < 8 * FP || !u.order) this.fled.delete(u.id);
+    return this.fled.has(u.id);
+  }
+  /** When wave groups fell back outmatched, and the target they went for (withdraw). */
+  private flights: { at: number; x: number; y: number }[] = [];
   /** Where each wave unit stood still since (withdraw). */
   private readonly still = new Map<number, { x: number; y: number; at: number }>();
   /** By a spot a wave was held off from, while it is shunned. */
