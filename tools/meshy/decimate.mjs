@@ -137,6 +137,7 @@ export async function decimate(src, dst, budget, weld = false) {
       const h = key(q.world, i), o = owner.get(h);
       owner.set(h, o === undefined || o === k ? k : -1);
     }
+  let teamKept = 0;
   for (const part of work) {
     const { p } = part;
     const n = p.getAttribute('POSITION').getCount();
@@ -155,6 +156,8 @@ export async function decimate(src, dst, budget, weld = false) {
       const idx = p.getIndices().getArray();
       for (let t = 0; t < idx.length; t += 3)
         if (team[idx[t]] || team[idx[t + 1]] || team[idx[t + 2]]) part.lock[idx[t]] = part.lock[idx[t + 1]] = part.lock[idx[t + 2]] = 1;
+      teamKept++;
+      console.error(`${src}: ${team.reduce((s, v) => s + v, 0)} team-blue vertices kept`);
     }
     const lit = guard.glow ? emissiveVertices(p) : null;
     if (lit) {
@@ -206,6 +209,8 @@ export async function decimate(src, dst, budget, weld = false) {
       for (let i = 0; i < n; i++) if (!part.seam[i] && uvAt.get(key(part.world, i)) === null) part.seam[i] = 2;
     }
   }
+  // (a team band asked for and read on no part: stop rather than cut it open unseen; Fable review 22/12)
+  if (guard.team && !teamKept) throw new Error(`${src}: protect.json asks for its team blue, but no part's base colour could be read (magick?)`);
   // One geometric error (world units) for every part, the largest that fits the budget: the cut falls where it shows
   // least.
   // protect.json `fine`: a material cut finer than the rest (Isis's feathered wings), its error times the factor.
