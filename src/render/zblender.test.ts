@@ -47,7 +47,7 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
   }
   // the horns turned by zfx.ts spinHorns, their own node
   expect(gltf('vacarme').nodes.some((n) => n.name === 'vacarmeHorns')).toBe(true);
-  // the Tourelle's twin gun, turned by units.ts aimTurret
+  // the Tourelle's twin gun, turned by units.ts aimWeapon
   expect(gltf('tourelle').nodes.some((n) => n.name === 'zturret')).toBe(true);
   // the Pod supérieur's fins, turned by zfx.ts spinFins
   expect(gltf('podsup').nodes.some((n) => n.name === 'zfins')).toBe(true);

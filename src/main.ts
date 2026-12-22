@@ -1193,6 +1193,7 @@ function start(): void {
       }
       pending = [];
       hud.notify(world.events);
+      if (drawn) units.aimShots(world);
       if (drawn) effects.collect(world, seenAt, (id) => { const u = world.entities.get(id); return !u || sees(u); });
       if (world.tick % 4 === 1) fogDirty = true;
       acc -= TICK;

@@ -5015,7 +5015,7 @@ export class EntityRenderer {
         const fired = a && e.cooldown > 0 ? e.cooldown / ticks(a.cooldown) : 0;
         pulseRings(v.weapon.rings, fired > 0.25 || (fired > 0 && !!world.enemyNear(e, a!.range * FP, true)), fired, lasing(e.id, v.weapon.rings));
       }
-      if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, e, world, foe, dt);
+      if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, v.weapon.o, 8, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
       v.fx?.update(dt, now / 1000);
       if (e.type === 'modrelais' || e.type === 'modconcentrateur') gridStep(v, e, world, now / 1000);
@@ -5046,7 +5046,7 @@ export class EntityRenderer {
         const gun: Object3D | null = (v.model.userData.turret ??= towerPivot(v.model.getObjectByName('zturret')));
         if (gun) {
           gun.visible = !wanted;
-          if (!wanted) this.aimTurret(v, gun, e, world, foe, dt);
+          if (!wanted) this.aimWeapon(v, gun, 6, e, world, foe, dt);
         }
       }
       if (wanted !== (v.weapon?.name ?? '')) {
@@ -5995,45 +5995,47 @@ export class EntityRenderer {
 
   /**
    * A Z weapon module turns on its socle's back (or its building's mount) to what it shoots, so the shot leaves its
-   * muzzle in line: towards its last shot's target, or the foe it is fighting; back to the front after a while. Render only.
+   * muzzle in line: towards its last shot's target, or the foe it is closing on or fighting; back to the front after a
+   * while, away from its Pod for a Tourelle turned to it (TOWER_PORT). So does a building's own gun (the Tourelle's
+   * zturret), a little slower. Render only.
    */
-  /**
-   * A building's own gun (the Tourelle's zturret) turned to its last shot's target or its foe, as aimWeapon turns a
-   * module; at rest to the front, or away from its Pod once turned to it (TOWER_PORT). Render only.
-   */
-  private aimTurret(v: View, gun: Object3D, e: Entity, world: World, foe: Entity | undefined, dt: number): void {
-    const ud = gun.userData;
+  private aimWeapon(v: View, o: Object3D, pace: number, e: Entity, world: World, foe: Entity | undefined, dt: number): void {
+    const ud = o.userData;
     const now = performance.now();
-    for (const s of world.shots) if (s.id === e.id) [ud.aim, ud.aimAt] = [[s.x2 / FP, s.y2 / FP], now];
-    if (foe && e.cooldown > 0) [ud.aim, ud.aimAt] = [[foe.x / FP, foe.y / FP], now];
-    let want = TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
-    if (ud.aim && now - (ud.aimAt ?? 0) < 2500 && gun.parent) {
-      const [x, z] = ud.aim as [number, number];
-      const p = gun.parent.worldToLocal(new Vector3(x, gun.getWorldPosition(new Vector3()).y, z));
-      want = Math.atan2(p.x - gun.position.x, p.z - gun.position.z);
+    const at = (x: number, y: number) => ([ud.aim, ud.aimAt] = [[x / FP, y / FP], now]);
+    for (const s of world.shots) if (s.id === e.id) at(s.x2, s.y2);
+    // from before its first shot: its foe nearly in reach (v.aimAt); a building looks for one itself, five times a second
+    if (foe && (e.cooldown > 0 || v.aimAt !== undefined)) at(foe.x, foe.y);
+    else if (e.def.kind === 'building' && e.cooldown === 0 && e.buildLeft === 0 && world.tick !== ud.looked && (world.tick + e.id) % 4 === 0) {
+      ud.looked = world.tick;
+      const a = world.weapon(e);
+      const near = a && world.enemyNear(e, (a.range + 1.5) * FP, true);
+      if (near) at(near.x, near.y);
     }
-    const d = Math.atan2(Math.sin(want - gun.rotation.y), Math.cos(want - gun.rotation.y));
-    gun.rotation.y += d * Math.min(1, dt * 6);
+    const want = ud.aim && now - ud.aimAt < 2500 && o.parent ? this.gunYaw(o, ud.aim[0], ud.aim[1])
+      : TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
+    const yaw0 = (ud.yaw0 as number | undefined) ?? 0;
+    const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));
+    o.rotation.y += d * Math.min(1, dt * pace);
   }
 
-  private aimWeapon(v: View, e: Entity, world: World, foe: Entity | undefined, dt: number): void {
-    const w = v.weapon!;
-    const o = w.o;
-    const now = performance.now();
-    for (const s of world.shots) if (s.id === e.id) [w.aim, o.userData.aimAt] = [[s.x2 / FP, s.y2 / FP], now];
-    if (foe && e.cooldown > 0) [w.aim, o.userData.aimAt] = [[foe.x / FP, foe.y / FP], now];
-    // at rest to the front, away from its Pod for a Tourelle turned to it
-    let want = TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
-    if (w.aim && now - (o.userData.aimAt ?? 0) < 2500 && o.parent) {
-      const p = o.parent.worldToLocal(new Vector3(w.aim[0], o.getWorldPosition(new Vector3()).y, w.aim[1]));
-      want = Math.atan2(p.x - o.position.x, p.z - o.position.z);
-      // A nose module turns only so far; its foe under the hull, behind the nose: straight ahead.
-      const most = o.userData.yawMost as number | undefined;
-      if (most !== undefined) want = Math.abs(want) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, want));
+  /** The turn that points a gun at (x, z) of the world, in its own mount's frame. */
+  private gunYaw(o: Object3D, x: number, z: number): number {
+    const p = o.parent!.worldToLocal(new Vector3(x, o.getWorldPosition(new Vector3()).y, z));
+    const yaw = Math.atan2(p.x - o.position.x, p.z - o.position.z);
+    // A nose module turns only so far; its foe under the hull, behind the nose: straight ahead.
+    const most = o.userData.yawMost as number | undefined;
+    return most === undefined ? yaw : Math.abs(yaw) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, yaw));
+  }
+
+  /** A tick's shots, before the effects read their muzzles (effects.ts collect): each gun that turns is brought onto its
+   * target at once, so a first shot on a foe already in reach leaves in line too, not the way the gun was resting. */
+  aimShots(world: World): void {
+    for (const s of world.shots) {
+      const v = s.id === undefined ? undefined : this.views.get(s.id);
+      const o = v?.weapon ? (v.weapon.pivot ? undefined : v.weapon.o) : (v?.model.userData.turret as Object3D | null | undefined);
+      if (o?.parent) o.rotation.y = ((o.userData.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, s.x2 / FP, s.y2 / FP);
     }
-    const yaw0 = (o.userData.yaw0 as number | undefined) ?? 0;
-    const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));
-    o.rotation.y += d * Math.min(1, dt * 8);
   }
 
   /**

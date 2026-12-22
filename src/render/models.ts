@@ -461,7 +461,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // Z buildings rebuilt by hand in Blender like the Pod (backlog 170, 19-20/12: tools/blender/z_<type>.py game=, z_kit.py
   // riveted plates, baked 2048), the Armement's kiln niche where forgeFx draws the fire, the Vacarme's horns their own
   // node vacarmeHorns (zfx.ts spinHorns); the Tourelle after its tower board, its twin gun the node zturret (units.ts
-  // aimTurret), the socket the Pod's arm plugs into on its front (TOWER_PORT)
+  // aimWeapon), the socket the Pod's arm plugs into on its front (TOWER_PORT)
   'centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle',
   // the Pod supérieur on the Pod's own plinth and dome (tools/blender/z_podsup.py, 20/12), its slanted fins the node zfins
   // (zfx.ts spinFins), the crown of track N2 in place of the crane arm
