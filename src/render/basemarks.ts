@@ -23,6 +23,8 @@ export const BASE_MARKS: Record<string, { name: string; dim: number; lit?: numbe
   volcan: { name: 'volcan', dim: 0.8, rough: 0.88, relief: true },
   // a docking cradle: a ring of girders, six clamps, a socket
   asteroides: { name: 'amarrage', dim: 0.8, lit: 0.9, rough: 0.55, relief: true },
+  // an old landing pad, flat, its paint white and worn
+  lune: { name: 'alunissage', dim: 0.62, lit: 0.7 },
 };
 
 /**
