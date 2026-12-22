@@ -8,7 +8,7 @@ import type { Dir } from '../map';
 import { BIOMES } from '../render/biome';
 import { DEFS, type Faction, HQ_MINERAL_GAP, START } from '../data';
 import { PLANETS } from '../mapcheck';
-import { DECOR, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmetricStart, type Symmetry } from './format2';
+import { DECOR, footOf, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmetricStart, type Symmetry } from './format2';
 import { act, changed, ed, iconOf, LAYERS, onChanged, startNumbers, type Tool, triggersOf } from './state';
 import { NAME, renameRegion, RESERVED } from '../sim/triggers';
 import { teamsWindow, techTree } from './windows';
@@ -299,10 +299,10 @@ export function propertiesPanel(): HTMLElement {
         act.redrawThings();
       });
     };
-    const xy = (at: [number, number], size: number, redraw: 'things' | 'all' = 'things') => {
+    const xy = (at: [number, number], size: number, redraw: 'things' | 'all' = 'things', depth = size) => {
       const o = { x: at[0], y: at[1] };
-      const max = f.size - size;
       for (const c of ['x', 'y'] as const) {
+        const max = f.size - (c === 'x' ? size : depth);
         p.addBinding(o, c, { label: c === 'x' ? 'Colonne' : 'Ligne', min: 0, max, step: 1 }).on('change', (ev) => {
           if (ev.last === false) return;
           act.snapshot();
@@ -360,7 +360,8 @@ export function propertiesPanel(): HTMLElement {
         const o = { type: u.type, owner: u.owner };
         field(o, 'type', { label: 'Type', options: types }, (v) => (u.type = String(v)));
         field(o, 'owner', { label: 'Propriétaire', options: Object.fromEntries([['Neutre', -1], ...f.players.map((_, i) => [`Joueur ${i + 1}`, i])]) }, (v) => (u.owner = Number(v)));
-        xy(u.at, d.kind === 'building' ? d.size : 1);
+        const [across, down] = footOf(u.type);
+        xy(u.at, across, 'things', down);
         break;
       }
       case 'decor': {

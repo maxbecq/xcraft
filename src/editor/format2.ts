@@ -1,4 +1,4 @@
-import { DEFS, type Faction, FACTIONS, HQ_MINERAL_GAP, START } from '../data';
+import { DEFS, depthOf, type Faction, FACTIONS, HQ_MINERAL_GAP, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
 import { type Dir, type GameMap, RAMP_LENGTH, STEP, rotateFootprint, rotateTile } from '../map';
 import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, placeOf, turnsOf } from '../maps';
@@ -93,6 +93,23 @@ function turnDir(d: Dir, q: number): Dir {
 /** The quarter turns a symmetry copies a stroke to. */
 export function turnsOfSymmetry(s: Symmetry): number[] {
   return s === 'rot90' ? [0, 1, 2, 3] : s === 'rot180' ? [0, 2] : [0];
+}
+
+/** The tiles a unit or building takes, along x and y: one for a unit. */
+export function footOf(type: string): [number, number] {
+  const d = DEFS[type];
+  return d?.kind === 'building' ? [d.size, depthOf(d)] : [1, 1];
+}
+
+/**
+ * The top-left tile of a `w`×`h` footprint turned `q` quarter turns. The game turns no building: one longer than wide
+ * keeps its way up. Half a turn is exact; a quarter turn cannot be, and leaves it half a tile off either way, on the map,
+ * its opposite copy still exactly half a turn from it.
+ */
+export function turnedFoot(n: number, x: number, y: number, w: number, h: number, q: number): [number, number] {
+  if (w === h) return rotateFootprint(n, x, y, w, q);
+  if (q % 2) [x, y] = [Math.min(n - y - h, n - w), Math.min(x, n - h)];
+  return q % 4 >= 2 ? [n - x - w, n - y - h] : [x, y];
 }
 
 /** Most players a map takes (a 4 v 4). */

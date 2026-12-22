@@ -13,7 +13,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
 import { buildTerrain, drawnBridgeTiles, drawnWings, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
-import { type GameMap, heightAt, rotateFootprint, rotateTile } from '../map';
+import { type GameMap, heightAt, rotateTile } from '../map';
 import { BIOMES } from '../render/biome';
 import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
@@ -22,9 +22,9 @@ import { addDeposits } from '../render/deposits';
 import { loadModels, MINERAL_VARIANTS, TEAM_COLORS } from '../render/models';
 import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
-import { DEFS, FACTIONS, LOOKS } from '../data';
+import { FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
-import { DECOR, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { DECOR, footOf, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
 import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
@@ -387,9 +387,7 @@ function footprintOf(s: Selection): [number, number, number, number] | null {
     case 'unit': {
       const u = f.units[s.i];
       if (!u) return null;
-      const d = DEFS[u.type];
-      const size = d?.kind === 'building' ? d.size : 1;
-      return [u.at[0], u.at[1], size, size];
+      return [...u.at, ...footOf(u.type)];
     }
     case 'decor': return f.decor[s.i] ? [...f.decor[s.i].at, 1, 1] : null;
     case 'base': return f.bases[s.i] ? [...f.bases[s.i], 4, 4] : null;
@@ -429,11 +427,7 @@ function pick(x: number, y: number): Selection | null {
   const near = (a: [number, number], r: number) => Math.abs(a[0] - x) <= r && Math.abs(a[1] - y) <= r;
   let i = f.decor.findIndex((d) => near(d.at, 0));
   if (i >= 0) return { kind: 'decor', i };
-  i = f.units.findIndex((u) => {
-    const d = DEFS[u.type];
-    const s = d?.kind === 'building' ? d.size : 1;
-    return inside(u.at[0], u.at[1], s, s);
-  });
+  i = f.units.findIndex((u) => inside(...u.at, ...footOf(u.type)));
   if (i >= 0) return { kind: 'unit', i };
   i = f.minerals.findIndex((m) => near(m, 0));
   if (i >= 0) return { kind: 'mineral', i };
@@ -504,7 +498,8 @@ function drawTop(): void {
   if (!ed.hidden.has('units')) {
     for (const u of f.units) {
       g.fillStyle = u.owner < 0 ? '#ddd' : hex(TEAM_COLORS[u.owner]);
-      g.fillRect(u.at[0], u.at[1], 2, 2);
+      const [w, h] = footOf(u.type);
+      g.fillRect(u.at[0], u.at[1], ...((w === h ? [2, 2] : [w, h]) as [number, number])); // a square one marked 2 by 2, whatever its size
     }
   }
 }
@@ -598,7 +593,7 @@ function setTile(x: number, y: number, c: string): void {
 }
 /** Tile (x, y) and its copies under the symmetry. */
 const copies = (x: number, y: number) => turns().map((q) => rotateTile(f.size, x, y, q));
-const footCopies = (x: number, y: number, s: number) => turns().map((q) => rotateFootprint(f.size, x, y, s, q));
+const footCopies = (x: number, y: number, w: number, h = w) => turns().map((q) => turnedFoot(f.size, x, y, w, h, q));
 const near = (a: [number, number], x: number, y: number, r: number) => Math.abs(a[0] - x) <= r && Math.abs(a[1] - y) <= r;
 const same = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
 
@@ -724,11 +719,10 @@ function place(x: number, y: number, erase: boolean): void {
         if (at >= 0) f.units.splice(at, 1);
         break;
       }
-      const def = DEFS[ed.unitType];
-      const s = def.kind === 'building' ? def.size : 1;
-      const at: [number, number] = [x - Math.floor((s - 1) / 2), y - Math.floor((s - 1) / 2)];
+      const [w, h] = footOf(ed.unitType);
+      const at: [number, number] = [x - Math.floor((w - 1) / 2), y - Math.floor((h - 1) / 2)];
       // Neutral ones follow the symmetry; a player's are placed once.
-      if (ed.unitOwner < 0) for (const c of footCopies(at[0], at[1], s)) f.units.push({ type: ed.unitType, owner: -1, at: c });
+      if (ed.unitOwner < 0) for (const c of footCopies(...at, w, h)) f.units.push({ type: ed.unitType, owner: -1, at: c });
       else f.units.push({ type: ed.unitType, owner: ed.unitOwner, at });
       break;
     }
@@ -758,13 +752,16 @@ function footprint(): number {
   if (ed.tool === 'minerai') return ed.mineBrush;
   if (ed.tool === 'puits') return 3;
   if (ed.tool === 'depart' || ed.tool === 'base') return 4;
-  if (ed.tool === 'unite') return DEFS[ed.unitType]?.kind === 'building' ? (DEFS[ed.unitType] as { size: number }).size : 1;
   if (ed.tool === 'ramp') return ed.rampWidth;
   return 1;
 }
 /** The tool's footprint under tile t: [x, y, w, h]. */
 function cursorRect(t: [number, number]): [number, number, number, number] {
   if (ed.tool === 'region' && regionDrag) return dragRect(regionDrag);
+  if (ed.tool === 'unite') {
+    const [w, h] = footOf(ed.unitType);
+    return [t[0] - Math.floor((w - 1) / 2), t[1] - Math.floor((h - 1) / 2), w, h];
+  }
   const s = footprint();
   const off = ed.tool === 'puits' ? 1 : ed.tool === 'depart' || ed.tool === 'base' ? 2 : Math.floor((s - 1) / 2);
   if (ed.tool === 'ramp') {

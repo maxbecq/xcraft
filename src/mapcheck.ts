@@ -95,9 +95,9 @@ function only(o: Record<string, unknown>, keys: string[], what: string): void {
   if (extra !== undefined) refuse(`${what} : champ inconnu « ${extra.slice(0, 30)} ».`);
 }
 /** A tile [x, y] inside the map (a footprint of `foot` tiles must fit). */
-function tile(v: unknown, size: number, what: string, foot = 1): [number, number] {
+function tile(v: unknown, size: number, what: string, foot = 1, depth = foot): [number, number] {
   const p = list(v, 2, what, 2);
-  return [int(p[0], 0, size - foot, `${what} (x)`), int(p[1], 0, size - foot, `${what} (y)`)];
+  return [int(p[0], 0, size - foot, `${what} (x)`), int(p[1], 0, size - depth, `${what} (y)`)];
 }
 /** A point [x, y] within the map's square (fractions allowed). */
 function point(v: unknown, size: number, what: string): [number, number] {
@@ -239,7 +239,7 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
   only(v, ['type', 'owner', 'at'], what);
   const d = typeof v.type === 'string' && Object.hasOwn(DEFS, v.type) ? DEFS[v.type] : undefined;
   if (!d || (d.kind !== 'unit' && d.kind !== 'building')) return refuse(`${what} : unité ou bâtiment inconnu.`);
-  return { type: v.type as string, owner: int(v.owner, -1, MAX_SEATS - 1, `${what}, owner`), at: tile(v.at, size, `${what}, at`, d.kind === 'building' ? Math.max(d.size, depthOf(d)) : 1) };
+  return { type: v.type as string, owner: int(v.owner, -1, MAX_SEATS - 1, `${what}, owner`), at: tile(v.at, size, `${what}, at`, ...(d.kind === 'building' ? [d.size, depthOf(d)] : [1])) };
 }
 
 /**

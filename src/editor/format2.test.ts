@@ -6,7 +6,7 @@ import { createMatch } from '../sim/setup';
 import type { Faction } from '../data';
 import { unplayable } from '../mapplay';
 import { SLOW_OFF } from '../slow-tests';
-import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { blankMap, DECOR, footOf, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
 import { TEST_THUMB } from '../testthumb';
 import { TEAM_COLORS } from '../access';
 
@@ -548,5 +548,48 @@ describe('mineral sites', () => {
     expect(p1.tooClose).toEqual([10]);
     expect(b1.tooClose).toEqual([]);
     expect([p1.name, b1.name]).toEqual(['Joueur 1', 'Base 1']);
+  });
+});
+
+describe('un module 1 × 2 posé à la main (backlog 459)', () => {
+  const n = 72;
+  const [w, h] = footOf('modminiportail');
+  const middle = ([x, y]: [number, number]): [number, number] => [x + w / 2, y + h / 2];
+
+  it('ses vraies dimensions, un carré et une unité inchangés', () => {
+    expect([footOf('modcuvegenetique'), footOf('modlaboratoire'), footOf('portail'), footOf('archer')]).toEqual([[1, 2], [1, 1], [3, 3], [1, 1]]);
+    for (const q of [0, 1, 2, 3]) expect(turnedFoot(n, 5, 9, 3, 3, q)).toEqual(rotateFootprint(n, 5, 9, 3, q));
+  });
+
+  it('symétrie 180° : exactement les mêmes cases retournées', () => {
+    const tiles = ([x, y]: [number, number]) => [[x, y], [x, y + 1]] as [number, number][];
+    for (const at of [[5, 9], [0, 0], [n - 1, n - 2]] as [number, number][]) {
+      const turned = tiles(at).map(([x, y]) => rotateTile(n, x, y, 2).join()).sort();
+      expect(tiles(turnedFoot(n, ...at, w, h, 2)).map((t) => t.join()).sort()).toEqual(turned);
+    }
+  });
+
+  it('symétrie 90° : dans la carte, à une demi-case près, les copies opposées à 180° exact', () => {
+    for (const at of [[5, 9], [0, 0], [n - 1, 0], [0, n - 2], [n - 1, n - 2]] as [number, number][]) {
+      const c = [0, 1, 2, 3].map((q) => turnedFoot(n, ...at, w, h, q));
+      for (const [x, y] of c) expect(x >= 0 && y >= 0 && x + w <= n && y + h <= n).toBe(true);
+      expect([turnedFoot(n, ...c[0], w, h, 2), turnedFoot(n, ...c[1], w, h, 2)]).toEqual([c[2], c[3]]);
+      let [x, y] = middle(at);
+      for (const q of [1, 2, 3]) {
+        [x, y] = [n - y, x];
+        const [cx, cy] = middle(c[q]);
+        expect([q, Math.max(Math.abs(cx - x), Math.abs(cy - y)) <= 0.5]).toEqual([q, true]);
+      }
+    }
+  });
+
+  it('au bord est ou sud, accepté par la vérification du jeu ; une case plus bas, refusé', () => {
+    const at = (x: number, y: number) => {
+      const f = blankMap(n);
+      f.units.push({ type: 'modminiportail', owner: -1, at: [x, y] });
+      return checkMap(exported(f).map);
+    };
+    expect(typeof at(n - 1, n - 2)).toBe('object');
+    expect(at(n - 1, n - 1)).toMatch(/at \(y\)/);
   });
 });
