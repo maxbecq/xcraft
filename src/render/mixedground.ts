@@ -141,18 +141,26 @@ export function gardenPaving(spots: { x: number; z: number; r: number }[], w: nu
   gardenSize.value.set(w, h);
 }
 
+/** A ledge's top: the ground's sand settled on it, where the wall's own projection would draw the strata out in streaks. */
+const LEDGES = `float flat_ = smoothstep(0.45, 0.8, normalize(vWallN).y) * smoothstep(0.0, -0.3, vWall.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(map, gRot * vWall.xz * sc, 4.0).rgb, texture2D(sandMap, gRot * vWall.xz / 5.0).rgb, 0.35), flat_);`;
+/** Hewn faces under the ground: most of each triangle's own normal, the rest smooth. */
+const HEWN = `
+normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), 0.65 * smoothstep(-0.1, -0.5, vWall.y)));`;
+
 /**
  * The violet gardens' cliff walls: the mock-ups' layered rock, smooth-shaded; along their worn top, the ground's sand
  * drifting over it (rows told by a lower blue, terrain.ts cliffWall), so the edge is no ruled line between two pictures.
+ * `craggy`: under the ground (y < 0), blocks and ledges (render/crags.ts): the picture laid on the ledges too, hewn faces.
  */
-export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
+export function layeredWalls(m: MeshStandardMaterial, sand: Texture, craggy = false): void {
   m.flatShading = false;
   m.map = violetPictures().cliff;
   m.map.repeat.set(0.7, 0.7); // the walls' uv run 1 per 3 tiles: the picture over 4.3 tiles, about six strata a level high, as on mock-up 1
   m.normalMap = null;
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `walls${key()}`;
+  m.customProgramCacheKey = () => `walls${craggy ? 'crags' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.sandMap = { value: sand };
@@ -170,7 +178,7 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
         wq /= max(wq.x + wq.y, 1e-4);
         float sc = ${(0.7 / 3).toFixed(4)};
         diffuseColor *= texture2D(map, vec2(vWall.z, vWall.y) * sc) * wq.x + texture2D(map, vec2(vWall.x, vWall.y) * sc) * wq.y;
-      }`,
+        ${craggy ? LEDGES : ''}      }`,
       )
       .replace(
         '#include <color_fragment>',
@@ -187,6 +195,6 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture): void {
       }`,
       )
       // The sand lit as the ground it runs on from, facing up: no line of light where the wall leaves the ground.
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gSandK));');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gSandK));' + (craggy ? HEWN : ''));
   };
 }

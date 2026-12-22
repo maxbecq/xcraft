@@ -7,6 +7,7 @@ import { weld } from './render/weld';
 import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWings, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
+import { type Crags, crags, drawRock } from './render/crags';
 import { weather } from './render/weathering';
 import { layeredWalls, mixedGround } from './render/mixedground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures } from './render/textures';
@@ -222,7 +223,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       for (const w of wings) for (const i of w.tiles) winged[i] = 1;
     }
     const arches = map.arch?.includes(1) ? Uint8Array.from(map.arch, (a, i) => (a && tileAt(map, i % map.width, Math.floor(i / map.width)) ? 1 : 0)) : null;
-    bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, nearArch: arches && spread(arches, map.width, map.height, 3) };
+    bridges = { map, b: B, lite: isLite(), under: u, roots: u && !B.space ? bridgeRoots(map) : null, wings, winged, crags: wings.length ? crags(map) : null, nearArch: arches && spread(arches, map.width, map.height, 3) };
     setQuakeFade(bridges.roots ? map : null);
   }
   under = bridges.under;
@@ -416,10 +417,20 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         if (bridgeWalls) bridgeWalls.short = bridges!.winged?.[y * map.width + x] ? BRIDGE_FLANK_DEPTH : undefined;
         // Under a deck it starts a little lower, or its top showed through the bridge's as thin light lines (22/12).
         cliffs.sunk = underDeck ? 0.12 : 0;
+        cliffs.crags = cliffs.short !== undefined && !underDeck ? bridges!.crags : null;
         cliffWall(deck && map.arch?.[y * map.width + x] ? bridgeWalls! : cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin, jaggy() && walled(map, x, y, e));
       }
     }
   }
+
+  // Out of the chasm's walls round the bridges, their rocks (render/crags.ts), each with the tile that bears it.
+  if (bridges?.crags)
+    for (const [i, rocks] of bridges.crags.rocks) {
+      const [x, y] = [i % map.width, Math.floor(i / map.width)];
+      if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
+      const v = (p: [number, number, number]) => new Vector3(...p);
+      for (const rock of rocks) drawRock(rock, Math.min(...cornerHeights(map, x, y)), isLite(), (p, light, facing) => cliffs.tri(p.map(v), light.map((k) => B.rock.clone().multiplyScalar(k)), v(facing), true));
+    }
 
   const [gMap, gNormal, rMap, rNormal, cracks] = terrainPictures();
   const groundMat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
@@ -438,7 +449,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   if (!B.mixed) weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock (none on the violet gardens: the mock-ups wear none)
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
-  if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
+  if (B.mixed) layeredWalls(cliffMat, gMap, !!bridges.crags); // the violet gardens' walls: the mock-ups' layered rock, smooth
   if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
   if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade()); // bottomless chasms: their walls sink into the dark
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
@@ -798,6 +809,8 @@ let bridges: {
   nearArch: Uint8Array | null;
   /** A bridge's tiles that have a wing under them (its flanks cut short): a short one has none and keeps its flanks. */
   winged: Uint8Array | null;
+  /** The relief of the chasm's walls round the bridges (render/crags.ts), none on a map without a wing. */
+  crags: Crags | null;
 } | null = null;
 
 /** Space (Astéroïdes): rock thickness under each grid vertex, set by buildTerrain; null elsewhere. */
@@ -1107,6 +1120,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const ease = (c: Vector2, d: number) => (byCut(c) ? Math.min(1, d * 2) : 1);
     const banded = ease(c0, t) * ease(c1, 1 - t) * tall;
     const scree = rock && footOver < want ? (want - footOver) * banded : 0;
+    const hollow = deep && w.crags && !w.shakes ? w.crags.hollow(px, pz) : 0; // dark between the rocks standing out of it
     for (let j = 0; j <= rows + more; j++) {
       // sl: down the wall's head (all of it, but on a chasm's deep wall); s: down the whole wall.
       const sl = Math.min(1, j / rows);
@@ -1163,6 +1177,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
       if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
+      if (hollow) c.multiplyScalar(1 - 0.8 * hollow * smooth01((top - y - 0.1) / 0.9));
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
         const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
@@ -1248,6 +1263,8 @@ class Builder {
   shakes = false;
   /** A natural bridge's flanks: how far under the top they go (cliffWall), the rock below being its wing. */
   short?: number;
+  /** A chasm's walls round the bridges: their blocks and gullies (render/crags.ts). */
+  crags: Crags | null = null;
   /** How much lower a wall's top lies than the ground's edge (under a bridge's deck). */
   sunk = 0;
   private readonly a = new Vector3();
