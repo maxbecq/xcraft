@@ -44,6 +44,20 @@
     radial-gradient(circle at 12% 74%, rgba(120, 240, 255, 0.35), transparent 4px);
 }
 
+/* Point 466 (the user, 22/12: the pattern seen repeating on the sheet and the pause menu, and not darkened enough). On the
+   computer the smudges are three wide gradients spread over the whole pane, once, in place of a 180 px tile; the dust alone
+   repeats, 512 px, its noise drawn on the tile exactly (a filter's default margin broke its stitching: hence the seams);
+   the pause menu's veins hold in one tile; the glass darker. The phone keeps the above. */
+:root body.isdaris.isdaris:not(.mobile) {
+  --isd-sombre: linear-gradient(rgba(1, 4, 6, 0.84), rgba(1, 4, 6, 0.84));
+  --isd-ecran: repeating-linear-gradient(transparent 0 2px, rgba(150, 230, 255, 0.03) 2px 3px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.75 0 0 0 0 0.93 0 0 0 0 1 3 0 0 0 -2.05'/%3E%3C/filter%3E%3Crect width='512' height='512' filter='url(%23p)' opacity='0.4'/%3E%3C/svg%3E") 0 0 / 512px 512px repeat,
+    radial-gradient(ellipse 60% 70% at 18% 22%, rgba(120, 190, 210, 0.06), transparent),
+    radial-gradient(ellipse 50% 60% at 78% 64%, rgba(120, 190, 210, 0.05), transparent),
+    radial-gradient(ellipse 70% 50% at 45% 104%, rgba(120, 190, 210, 0.05), transparent);
+  --isd-veines: 1920px 960px;
+}
+
 /* ---------------------------------------------------------------- top corners: the menu and the resources */
 
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .tool[data-t="menu"] {
@@ -448,7 +462,7 @@
     url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-pause-cf) 100% no-repeat,
     linear-gradient(var(--isd-filet), var(--isd-filet)) center top / calc(100% - 2 * var(--isd-pause-cf)) 1px no-repeat,
     linear-gradient(var(--isd-filet), var(--isd-filet)) center bottom / calc(100% - 2 * var(--isd-pause-cf)) 1px no-repeat,
-    var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 0 0 / 960px 480px repeat, var(--isd-fume);
+    var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 0 0 / var(--isd-veines, 960px 480px) repeat, var(--isd-fume);
   box-shadow: none; backdrop-filter: blur(8px); font-family: var(--isd-font); color: #dffaff; text-shadow: var(--isd-halo);
   /* The glass stops at the buttresses' slanted outer sides. */
   -webkit-mask: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-pause-cf) 100% no-repeat, url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-pause-cf) 100% no-repeat, linear-gradient(#000, #000) center / calc(100% - 2 * var(--isd-pause-cf)) 100% no-repeat;
