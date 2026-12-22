@@ -446,7 +446,7 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
  * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little. The Belluaire's covers 2.5 at its
  * drawn size (1.86 × UNIT_SCALE): its clip's thighs swing 0.8 as wide as the 5.4 measured first, each planted foot
- * slides back at an even pace and its body rises and falls 0.4 as much (tools/meshy/belluaire-legs.mjs), so its steps
+ * slides back at an even pace and its body rises and falls a quarter as much (tools/meshy/belluaire-legs.mjs), so its steps
  * come faster than before and bounce less (the user 22/12); on the bench the planted claws keep within 5 px of their
  * place, the same clip at 2.25 sliding them back a tenth of the body's travel.
  */

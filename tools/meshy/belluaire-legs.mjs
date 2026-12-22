@@ -349,7 +349,7 @@ console.log('walk: root moved by', lifts.join(' '), 'at its', K, 'keys');
 // --- the sway (the user 22/12: « que l'allosaure se balance un peu »): the body rolled over toward its planted leg,
 // SWAY radians at the middle of each stance, about the ground under its root so that its feet hardly move (the bounce
 // solve below puts the planted ones back exactly)
-const SWAY = 0.06;
+const SWAY = 0.03; // 0.06 at first, halved (the user 22/12: « moins de balancement latéral »)
 const rotOf = (m) => { const q = new Quaternion(); m.decompose(new Vector3(), q, new Vector3()); return q; };
 const stanceMid = (() => {
   const pre = Array.from({ length: K }, (_, k) => at_(k)), on = (k) => pre[k % (K - 1)][0].lo - ground <= 0.01;
@@ -382,7 +382,7 @@ const swayAt = (k) => Math.cos((2 * Math.PI * (k - stanceMid)) / (K - 1)); // 1:
 // cut to BOB of what the ground fix left, the planted foot kept where it was by bending its thigh and shin (a two-bone
 // solve about the body's side axis, the foot's height and its place along the walk held), its toes kept as they were
 // REACH: each stance's slide stretched about its middle, the clip's own mostly lingering at its ends
-const BOB = 0.4, REACH = 1.45;
+const BOB = 0.25, REACH = 1.45; // BOB 0.4 at first (the user 22/12: « moins de sautillements »)
 const rootY = (k) => new Vector3().setFromMatrixPosition(worlds(walk, times.getScalar(k)).get(rootNode)).y;
 const heights = Array.from({ length: K }, (_, k) => rootY(k));
 {
