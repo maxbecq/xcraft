@@ -129,7 +129,7 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // (UNIT_SCALE over its model), legs and hull included, not the sim radius × 1.5 they spilled out of (the Espion's, too wide).
 // The Drone built in Blender (c04521e4) reaches 0.74 out: its ring 0.75. The Octopode rebuilt (22/12) reaches 1.97: its ring 1.9.
 // The Coléoptère built in Blender (22/12) reaches 0.81 out at its wings: 0.95, past their tips and its nose gun.
-const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.72, drone: 0.75, zespion: 0.42, quadripode: 1.1, hexapode: 1.15, octopode: 1.9, mastodonte: 1.8, barge: 1.3 };
+const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.72, drone: 0.75, zespion: 0.42, quadripode: 1.05, hexapode: 1.15, octopode: 1.9, mastodonte: 1.8, barge: 1.3 };
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
@@ -192,8 +192,6 @@ const WEAPON_MOUNTS: Record<
   string,
   { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
 > = {
-  // On its hull's middle: its body rebuilt (22/12) counts the long gun out of its nose.
-  quadripode: { forward: -0.18 },
   // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
   // modules larger (the rocket pod most), halfway between its old spot forward and its sculpted gun's (the user 22/12).
   octopode: { size: 0.5, meleeSize: 1.1, forward: -0.06, grow: { '*': 1.3, zw_roquettes: 1.5 } },
@@ -208,13 +206,16 @@ const WEAPON_MOUNTS: Record<
   tourelle: { size: 0.6 },
 };
 /**
- * The flyers whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
+ * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte.py,
- * z_coleoptere.py GUN). In the body's frame: the middle of the snout's front face, and the module's scale.
+ * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
+ * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount).
+ * In the body's frame: the middle of the snout's front face, and the module's scale.
  */
 const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
   mastodonte: { y: 0.27, z: 0.72, scale: 0.55 },
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
+  quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
 /** The box a module is cut to, in its own frame as loaded (models.ts WEAPON_DISCS): above `foot`, under `top`, in front of
  * `from`, within `half` either side. */
@@ -228,18 +229,21 @@ export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: 
   zw_laser: { from: 0.065, foot: 0.17, axis: 0.3, back: 0.09, scale: 1.55 },
   zw_laserlourd: { from: 0.155, foot: 0.15, axis: 0.31, back: 0.18, scale: 1.15 },
   zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
+  zw_flammes: { from: 0.02, foot: 0.12, axis: 0.215, back: 0.03, tip: 0.364, pitch: -0.36, scale: 1.5 },
+  zw_canonx04: { from: 0.09, foot: 0.22, axis: 0.37, back: 0.1, tip: 0.56, pitch: -0.35, scale: 1.65 }, // its lobbed shell: still a little up
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
   zw_arc: { foot: 0, axis: 0.13, back: -0.25, tip: 0.54, pitch: -0.5 }, // its raised arm brought level
   zw_reparateur: { foot: 0.05, axis: 0.17, back: -0.1 },
 };
 /** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
 const NOSE_YAW = 0.9;
-/** The Lance-roquettes of those flyers: not on the nose but two racks under the wings (the user 22/12: « deux batteries
- * sous les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right
+/** Their Lance-roquettes: not on the nose but two racks, under a flyer's wings (the user 22/12: « deux batteries
+ * sous les ailes »), on the Quadripode's flanks (it has no wings), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right
  * one's top, and the module's scale. */
 export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale: number }> = {
   mastodonte: { x: 0.68, y: 0.6, z: -0.3, scale: 0.5 },
   coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
+  quadripode: { x: 0.21, y: 0.69, z: -0.07, scale: 0.36 },
 };
 const RACK: Required<Cut> = { foot: 0.07, top: 0.36, from: -0.26, half: 0.26 };
 /** Geometries changed for a mount, by the whole one: one copy for all, shared. */
@@ -300,12 +304,13 @@ function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): 
  * radar behind the exhausts at the back's left, the Réparateur on the back's middle, its arms down the flanks.
  */
 type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean; mast?: number };
-/** The radar's mast this much shorter on the flyers (the user 22/12: « bras plus court »). */
+/** The radar's mast this much shorter on the flyers and the Quadripode, their back clear of a weapon (the user 22/12: « bras plus
+ * court »; « Du coût, le mât du radar pourrait être diminué »). */
 const MAST_OFF = 0.2;
 /** Its mast, in the kit's frame: from its turntable up to its dish. */
 const MAST = [0.063, 0.33] as const;
 export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose }> = {
-  quadripode: { detection: { at: [-0.15, -0.36], size: 1.46 }, reparateur: { at: [0, -0.18], size: 1.29 } },
+  quadripode: { detection: { at: [-0.12, -0.25], size: 1.46, mast: MAST_OFF }, reparateur: { at: [0, 0], size: 1.29 } }, // no weapon on its back to see over
   hexapode: { detection: { at: [-0.15, -0.36], size: 1.3 }, reparateur: { at: [0, 0], size: 1.2 } },
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
   // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
@@ -1733,7 +1738,7 @@ export class EntityRenderer {
     }
     if (!name || !templates.has(name)) return;
     const nose = NOSE_MOUNTS[e.type];
-    if (nose) {
+    if (nose && !MELEE.has(name)) {
       this.mountNose(v, e, name, nose);
       return;
     }
@@ -1919,8 +1924,8 @@ export class EntityRenderer {
     v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o) };
   }
 
-  /** Puts a flyer's module at its snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
-   * Lance-roquettes under its wings (WING_RACKS), held to them. */
+  /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
+   * Lance-roquettes on its sides (WING_RACKS), held to them. */
   private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
     const o = new Group();
     const make = (cut: Cut) => {

@@ -1,6 +1,6 @@
 """The Z Quadripode after its 2D board (Xcraft/revues/z/concepts-1912/origine/quadripode.jpg and its front, side and top
 views in Xcraft/revues/z/unites-2012/quadripode/ref; backlog 170): a squat gun walker. A long faceted hull, its steel
-and rust plates cut out of its own surface with thin joints between them (skin()), a worn blue band along its right
+and rust plates cut out of its own surface with thin joints between them (skin()), a worn blue band along each
 shoulder; an octagonal pod with two drums on each flank; a long gun out of its nose; a sensor box and two lamps
 on its back, the rest left clear for the radar; under it a turret ring and a vented pelvis; four legs in an X, each an arched armoured
 thigh, a knee of two drums round a cyan piston, a rust shin guard, a foot with four claws. Lengths read off the
@@ -82,10 +82,12 @@ for sx in (-1, 1):
     for ring_, cuts, mats in rows:
         for i, mat in enumerate(mats):
             hull_plate(mat, *ring_, *([cuts[i - 1]] if i else []), *([before(cuts[i])] if i < len(cuts) else []), name="flanc")
-# the blue band, on the right side as on the 2D's top view: along the shoulder, its front end bent down the flank
+# the blue band, on both sides (the user 22/12: « Mettre la couleur joueur des deux côtés »): along the shoulder, its front end
+# bent down the flank
 F1 = cut(-0.075, 0.606, 0.72)
-hull_plate(BLUEP, (Xp, XT + 0.002), (Zp, 0.61), F1, before(cut(0.225, 0.62, -0.5)), t=0.0105, name="bande")
-hull_plate(BLUEP, (Xp, XT), (-Zp, -0.614), (Zp, 0.565), F1, before(cut(0.045, 0.606, 1.3)), t=0.0105, name="bande")
+for sx in (-1, 1):
+    hull_plate(BLUEP, (Xp * sx, XT + 0.002), (Zp, 0.61), F1, before(cut(0.225, 0.62, -0.5)), t=0.0105, name="bande")
+    hull_plate(BLUEP, (Xp * sx, XT), (-Zp, -0.614), (Zp, 0.565), F1, before(cut(0.045, 0.606, 1.3)), t=0.0105, name="bande")
 
 
 for sx in (-1, 1):
@@ -131,6 +133,7 @@ for k in range(8):                                                              
     a = math.pi / 8 + k * math.pi / 4
     q = Vector((math.cos(a), 0, math.sin(a)))
     box((0.02, 0.012, 0.05), frame(Vector((0, -0.365, GZ)) + q * 0.055, A, q), STEELC if k % 2 else DARK, 0.003)
+_before = set(bpy.data.objects)
 cyl(0.05, 0.075, frame((0, -0.41, GZ), A), GUN, 28, 0.004)                                          # the breech
 for sx in (-1, 1):
     box((0.034, 0.034, 0.01), frame((sx * 0.049, -0.408, GZ), Xp * sx), DARK, 0.003)
@@ -150,6 +153,7 @@ lathe_ring(-0.731, 0.0465, 0.006, RUST)
 cyl(0.0425, 0.004, frame((0, -0.731, GZ), A), GUN, 28, 0.0)
 lathe_ring(-0.732, 0.036, 0.0035, STEELC)
 cyl(0.0315, 0.006, frame((0, -0.732, GZ), A), NOIR, 24, 0.0)
+NOSE_GUN = set(bpy.data.objects) - _before
 
 # ---------------------------------------------------------------- the flank pods: octagonal from the side, two drums
 POD = [(-0.057, 0.5), (0.0, 0.572), (0.15, 0.582), (0.215, 0.53), (0.205, 0.43), (0.125, 0.386), (0.0, 0.386), (-0.052, 0.45)]
@@ -298,4 +302,7 @@ for pair, hip, knee, ankle in LEGS:
         RIG.append((f"zleg_{pair}_{side}", tuple(H), None, [o for o in thigh if o]))
         RIG.append((f"zshin_{pair}_{side}", tuple(K), f"zleg_{pair}_{side}", [o for o in shin if o]))
 piece_colours()
+if GAME:  # its weapon module takes the nose gun's place (user 22/12; render/units.ts NOSE_MOUNTS); after piece_colours, whose tints go by order
+    for o in NOSE_GUN:
+        bpy.data.objects.remove(o, do_unlink=True)
 done()
