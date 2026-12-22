@@ -429,6 +429,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
+  if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
   const groundMesh = ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
@@ -1378,6 +1379,22 @@ class Builder {
   }
 }
 
+/** No glowing vein under the bases' seals nor in their gaps (render/basemarks.ts; the user, 22/12). Chained after untile. */
+function coolSpots(m: MeshStandardMaterial, sites: NonNullable<GameMap['sites']>): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `spots${sites.length}-${key()}`;
+  const spots = { value: sites.map(({ hq }) => new Vector2(hq[0] + 2, hq[1] + 2)) };
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.uniforms.spots = spots;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec2 spots[${sites.length}];`)
+      .replace('totalEmissiveRadiance *= glow;', `for (int i = 0; i < ${sites.length}; i++) glow *= smoothstep(3.3, 4.3, distance(vGround, spots[i]));
+        totalEmissiveRadiance *= glow;`);
+  };
+}
+
 /** Blends the colour texture with a second, rotated and larger sample of itself, so its repetition does not show. */
 function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = false, roads?: Texture, map?: GameMap): void {
   // grid: deck plates, kept aligned (no rotated second sample, no bedrock slabs, only darker grimy plates).
@@ -1512,6 +1529,17 @@ export function outskirtHeight(map: GameMap, x: number, z: number): number {
   const t = smooth01(d / 9);
   const far = (noise(x, z, 9, 81) * 2.4 - 0.75) * LEVEL_HEIGHT + (noise(x, z, 3, 83) - 0.5) * 0.5;
   return edge * (1 - t) + far * t;
+}
+
+/** What lies on the ground (render/basemarks.ts) rises with it under Thor's blows, or the wave would pass over it. */
+export function liftedWithGround(m: Material): void {
+  m.customProgramCacheKey = () => 'lifted';
+  m.onBeforeCompile = (shader) => {
+    quakeUniforms(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${QUAKE_GLSL}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += quakeShift(position.xz);');
+  };
 }
 
 /** Thor's blows lift a bridge's flank as they do its top (bridgeDeck), by its `fuse`: all of it at the top row, none a level down. */

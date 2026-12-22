@@ -1,5 +1,5 @@
 // @ts-expect-error node types are not in the app's tsconfig
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { DataTexture, Mesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import '../terrain'; // terrain first: it and render/biome import each other (as in main.ts)
@@ -26,5 +26,9 @@ describe('the marks of the bases\' spots', () => {
   it('has its pictures', () => {
     for (const { name, lit } of Object.values(BASE_MARKS))
       for (const s of ['', '-n', ...(lit ? ['-e'] : [])]) expect(existsSync(`public/textures/emplacements/${name}${s}.webp`), name + s).toBe(true);
+  });
+  it('has the shape of each relief', () => {
+    const glb = readFileSync('public/models/emplacements.glb', 'latin1');
+    for (const { name, relief } of Object.values(BASE_MARKS)) if (relief) expect(glb, name).toContain(`"name":"${name}"`);
   });
 });
