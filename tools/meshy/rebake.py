@@ -59,6 +59,10 @@ only(*lo.values())
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+# packed again, tight: smart_project spaced hundreds of small islands so wide that most of the image was empty
+bpy.ops.uv.select_all(action='SELECT')
+bpy.ops.uv.average_islands_scale()
+bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=0.003)
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # Its normals made anew from its own faces, sharp at its steps (the cut's weld left one normal per point)
@@ -82,7 +86,7 @@ scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
 scene.cycles.samples = 1
-kw = dict(use_selected_to_active=True, cage_extrusion=0.01 * dim, max_ray_distance=0.04 * dim, margin=8 if len(lo) == 1 else 4)
+kw = dict(use_selected_to_active=True, cage_extrusion=0.01 * dim, max_ray_distance=0.04 * dim, margin=3)
 
 
 def bake(image, **how):

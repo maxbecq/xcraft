@@ -35,8 +35,8 @@ for (const [name, p] of to) { // (rebake.py leaves each part in its node's own f
   tris += ix.length / 3;
 }
 
-const webp = (png) => new Uint8Array(execFileSync('magick', [png, '-quality', '92', 'webp:-'], { maxBuffer: 1 << 28 }));
-const colour = webp(bodyPath.replace('.glb', '-couleur.png')), normal = webp(bodyPath.replace('.glb', '-normale.png'));
+const webp = (png, ...how) => new Uint8Array(execFileSync('magick', [png, ...how, '-quality', '92', 'webp:-'], { maxBuffer: 1 << 28 }));
+const colour = webp(bodyPath.replace('.glb', '-couleur.png')), normal = webp(bodyPath.replace('.glb', '-normale.png'), '-resize', '1024x1024>'); // relief: half the colour's size is enough
 const [m] = to.values().map((p) => p.getMaterial());
 m.setBaseColorTexture(doc.createTexture('couleur').setImage(colour).setMimeType('image/webp'));
 m.setNormalTexture(doc.createTexture('normale').setImage(normal).setMimeType('image/webp'));
