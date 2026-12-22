@@ -4576,9 +4576,7 @@ export class AI {
   private breakOut(ctx: Turn): void {
     if (this.easy) return;
     const { w, home, army } = ctx;
-    // An Isdaris energy wall closes the way only for a while: wait it out rather than pull a building down (review 0.9.292).
-    if (w.walls.length) return;
-    // Nor while our flying Caserne is set down as the drawbridge: it shuts the way by itself, and lifts off (review 0.9.292).
+    // Not while our flying Caserne is set down as the drawbridge: it shuts the way by itself, and lifts off (review 0.9.292).
     if (this.gateShut()) return;
     const g = w.grid;
     const gone = this.wall !== undefined && !w.entities.get(this.wall.id);
@@ -4592,8 +4590,11 @@ export class AI {
       // A base that never had a road out (an island) is not walled in.
       if (g.pathReached) this.roadOut.add(home.id);
       else if (this.roadOut.has(home.id)) {
-        const region = g.lastReach();
+        // An energy wall closes the way only for a while: wait it out rather than pull a building down, but only where it
+        // is what shuts this base (review 0.9.292: one anywhere on the map held every AI walled in).
+        const region = this.pastWalls(g.lastReach());
         const tile = (x: number, y: number) => y * g.width + x;
+        if (region[tile(cx, cy)]) return;
         const ramp = (x: number, y: number) => !!w.map.ramp[tile(x, y)];
         let best: Entity | undefined;
         let far = Infinity;
@@ -4625,6 +4626,27 @@ export class AI {
     const region = this.wall!.region;
     const ids = army.filter((u) => !flies(u) && !u.inside && !!w.fightsWith(u) && region[Math.floor(u.y / FP) * g.width + Math.floor(u.x / FP)] && !(u.order?.kind === 'attack' && u.order.target === wall.id)).map((u) => u.id);
     if (ids.length) ctx.out.push({ player: this.player, kind: 'attack', ids, x: wall.x, y: wall.y, target: wall.id });
+  }
+  /** A region of ground, and all it leads to once the energy walls are down (Mur d'énergie, Concentration: seconds). */
+  private pastWalls(region: Uint8Array): Uint8Array {
+    const { walls, grid: g } = this.world;
+    if (!walls.length) return region;
+    const over = new Map<number, number>();
+    for (const m of walls) for (const i of m.tiles) over.set(i, (over.get(i) ?? 0) + 1);
+    const out = region.slice();
+    const todo: number[] = [];
+    for (let i = 0; i < out.length; i++) if (out[i]) todo.push(i);
+    while (todo.length) {
+      const i = todo.pop()!;
+      const [x, y] = [i % g.width, Math.floor(i / g.width)];
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        const j = ny * g.width + nx;
+        if (!g.inside(nx, ny) || out[j] || g.blocked[j] > (over.get(j) ?? 0) || g.pinched(j) || !g.canStep(x, y, nx, ny, true)) continue;
+        out[j] = 1;
+        todo.push(j);
+      }
+    }
+    return out;
   }
   /** The building of ours pulled down to open the way out (breakOut), and its spot's key; the grid it was found on. */
   private wall: { id: number; key: string; region: Uint8Array; exits: [number, number][] } | undefined;
