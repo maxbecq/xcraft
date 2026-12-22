@@ -2,9 +2,10 @@
  * The Machines' console as a poor transmission (the user 07/12, after Isdaris's Déphasage I21: « c'est ce type d'effets
  * que je cherchais pour la console LED des Z »; then « trop appuyé, utiliser le rouge plutôt que le rose », and only on
  * the LED display, not the console's frame or its buttons). The same principle as render/views.ts setPhaseHolo, in the
- * page, on the unit's sheet and, since 12/12, the command card's screen: every 1.2 to 3.5 s a transmission bug plays
+ * page, on the unit's sheet and, since 12/12, the command card's screen: now and then a transmission bug plays
  * for a blink: its lines slip sideways each by its own amount, split in red, flicker, at times all turn red, and a thin band of phosphor slides across. Nothing
- * when the player asks for less movement.
+ * when the player asks for less movement. Since 22/12 (point 458, « réduire la fréquence et l'intensité ») a bug comes
+ * every 12 to 30 s, not 1.2 to 3.5, is shorter and slips, flickers and reddens far less.
  */
 
 /** The lines of the LED displays a bug shakes: the sheet's own parts and the command card's cells, not their frames. */
@@ -12,7 +13,7 @@ const PARTS = '.console > :is(.hud-panel, .hud-card) > *';
 /** The screens the band of phosphor slides across. */
 const SCREENS = '.console > .hud-panel, .console > .hud-card';
 /** Seconds to the next bug, and left of the one playing. */
-let next = 1.5;
+let next = 12;
 let left = 0;
 let last = 0;
 let band: HTMLElement | null = null;
@@ -37,8 +38,8 @@ export function zGlitch(on: boolean, now = performance.now()): void {
   }
   next -= dt;
   if (next <= 0 && left <= 0) {
-    left = rand(0.05, 0.14);
-    next = rand(1.2, 3.5);
+    left = rand(0.04, 0.08);
+    next = rand(12, 30);
     document.body.classList.add('z-bug');
     shaken = [...document.querySelectorAll<HTMLElement>(PARTS)].filter((e) => e.getClientRects().length > 0);
     if (!band) (band = document.createElement('div')), (band.className = 'z-band'), (band.hidden = true), document.body.append(band);
@@ -47,18 +48,18 @@ export function zGlitch(on: boolean, now = performance.now()): void {
   left -= dt;
   if (left <= 0) return stop();
   // Every frame of the bug: each line slipped anew, a flicker now and then; at times the whole display red at once.
-  const tint = Math.random() < 0.3 ? 'grayscale(1) brightness(0.58) sepia(1) saturate(18) hue-rotate(-34deg)' : 'contrast(1)';
+  const tint = Math.random() < 0.08 ? 'grayscale(1) brightness(0.58) sepia(1) saturate(18) hue-rotate(-34deg)' : 'contrast(1)';
   for (const e of shaken) {
-    e.style.setProperty('--zgx', `${rand(-3, 3).toFixed(1)}px`);
-    e.style.setProperty('--zgy', `${rand(-0.8, 0.8).toFixed(1)}px`);
-    e.style.setProperty('--zga', Math.random() < 0.2 ? '0.5' : '1');
+    e.style.setProperty('--zgx', `${rand(-1.2, 1.2).toFixed(1)}px`);
+    e.style.setProperty('--zgy', `${rand(-0.3, 0.3).toFixed(1)}px`);
+    e.style.setProperty('--zga', Math.random() < 0.1 ? '0.75' : '1');
     e.style.setProperty('--zgt', tint);
   }
   const screens = [...document.querySelectorAll<HTMLElement>(SCREENS)];
   const s = screens[Math.floor(Math.random() * screens.length)]?.getBoundingClientRect();
   if (!band) return;
-  band.hidden = !s || s.height === 0 || Math.random() < 0.4;
+  band.hidden = !s || s.height === 0 || Math.random() < 0.7;
   if (band.hidden || !s) return;
-  const h = rand(2, 6);
-  band.style.cssText = `left:${s.left + 6}px;width:${s.width - 12}px;top:${rand(s.top + 6, s.bottom - 6 - h)}px;height:${h}px;--zbx:${rand(-10, 10).toFixed(0)}px`;
+  const h = rand(1, 3);
+  band.style.cssText = `left:${s.left + 6}px;width:${s.width - 12}px;top:${rand(s.top + 6, s.bottom - 6 - h)}px;height:${h}px;--zbx:${rand(-5, 5).toFixed(0)}px`;
 }

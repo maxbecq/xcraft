@@ -319,18 +319,18 @@
 /* ---------------------------------------------------------------- a poor transmission */
 /* The Déphasage I21's glitches, on the console's LED displays only (the user 07/12; hud-z-glitch.ts plays the bugs):
    the unit's sheet and, since the command card is a screen again (12/12), its cells; never the frames, the tabs or the
-   map. During a bug (body.z-bug, a blink every 1.2 to 3.5 s) the lines slip apart, split in red, flicker, and a thin
+   map. During a bug (body.z-bug, a blink every 12 to 30 s, point 458) the lines slip apart, split in red, flicker, and a thin
    band of phosphor (.z-band) slides across one of the two screens. */
 :root body.z.z.z-bug .console > :is(.hud-panel, .hud-card) > * {
   transform: translate(var(--zgx, 0), var(--zgy, 0)); opacity: var(--zga, 1);
-  filter: var(--zgt, contrast(1)) drop-shadow(2px 0 0 rgba(255, 50, 40, 0.45)) drop-shadow(-2px 0 0 rgba(70, 110, 255, 0.3));
+  filter: var(--zgt, contrast(1)) drop-shadow(1px 0 0 rgba(255, 50, 40, 0.28)) drop-shadow(-1px 0 0 rgba(70, 110, 255, 0.18));
 }
 :root body.z.z.z-bug .console > .hud-panel > :is(canvas.portrait, img) { /* its own green kept under the bug's */
-  filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15) var(--zgt, contrast(1)) drop-shadow(2px 0 0 rgba(255, 50, 40, 0.45)) drop-shadow(-2px 0 0 rgba(70, 110, 255, 0.3));
+  filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15) var(--zgt, contrast(1)) drop-shadow(1px 0 0 rgba(255, 50, 40, 0.28)) drop-shadow(-1px 0 0 rgba(70, 110, 255, 0.18));
 }
 .z-band {
   position: fixed; z-index: 50; pointer-events: none; transform: translateX(var(--zbx, 0)); mix-blend-mode: screen;
-  background: linear-gradient(90deg, transparent, rgba(77, 255, 126, 0.3) 12%, rgba(185, 247, 201, 0.45) 50%, rgba(77, 255, 126, 0.3) 88%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(77, 255, 126, 0.15) 12%, rgba(185, 247, 201, 0.22) 50%, rgba(77, 255, 126, 0.15) 88%, transparent);
 }
 @media (prefers-reduced-motion: reduce) { .z-band { display: none; } }
 
