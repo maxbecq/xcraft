@@ -30,7 +30,7 @@ import { type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, SEAT_SHIFT, standsFor } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
@@ -116,7 +116,7 @@ export const ringRadius = (e: { type: string; radius: number; def: { kind: strin
 // The Fable Obélisque's terrace (4.7 across, corners 3.3 out) hid the usual one (2.2) all but entirely (QA B2, 2026-11-27).
 // Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
-// or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
+// or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 3 across;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
 // The Émetteur's slab is about 1.3 across from its middle (emetteur-meshy.glb, the same under the Déflecteur and the Pylône
 // sanglant): its ring 1.2 × that, round the slab (the user, 09/12).
@@ -132,9 +132,9 @@ const Z_RING: Record<string, number> = { dronecombat: 0.72, drone: 0.75, zespion
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95 };
-/** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476). */
-const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51] };
+const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95 };
+/** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476); the Portail's modules' platforms, set in towards it (portail_hex.py). */
+const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3] };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -4709,7 +4709,7 @@ export class EntityRenderer {
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
         // strike, a flyer's inertia (QA 0.9.225, low 1).
         const [ox, oz] = this.shift(e.id);
-        const [kx, kz] = RING_OFFSET[e.type] ?? SEAT_SHIFT.get(e.type) ?? [0, 0];
+        const [kx, kz] = RING_OFFSET[e.type] ?? [0, 0];
         const ahead = RING_AHEAD[e.type] ?? 0;
         v.ring.position.x = ox + kx + Math.sin(v.heading) * ahead;
         v.ring.position.z = oz + kz + Math.cos(v.heading) * ahead;

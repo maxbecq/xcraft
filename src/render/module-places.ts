@@ -4,14 +4,14 @@
  * si les addons ne sont pas encore construits »): an empty platform where the module will be drawn (turned and pulled
  * in with it, models.ts moduleSeat), the future extension's sign on it in cyan. Drawing only.
  */
-import { BoxGeometry, CanvasTexture, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, SRGBColorSpace } from 'three';
+import { BoxGeometry, CanvasTexture, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Shape, SRGBColorSpace, Vector2 } from 'three';
 import { type BuildingDef, DEFS, depthOf, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { ticks } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { type Materialising, materialise, materialiseEnd, materialiseStep } from './materialise';
-import { gridLine, gridMarble, moduleLink, moduleSeat, PLATE_TOP, templates } from './models';
+import { gridLine, gridMarble, moduleLink, moduleSeat, templates } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -125,6 +125,48 @@ function mark(side: number, ext: string): Group {
   return g;
 }
 
+/**
+ * The Portail's places (backlog 459, the user 22/12: its board alone, « OK »): each module's hexagonal platform, empty.
+ * Its contour's corners (x, z) from the module's tiles' middle, as sources-3d/isdaris-portail-459/portail_hex.py lays the
+ * module's own.
+ */
+const hex = (cx: number, cz: number, corner: (k: number) => [number, number]) => [0, 1, 2, 3, 4, 5].map((k): [number, number] => [cx + corner(k)[0], cz + corner(k)[1]]);
+const regular = (k: number): [number, number] => [(1.6 / Math.sqrt(3)) * Math.cos((k * Math.PI) / 3), (1.6 / Math.sqrt(3)) * Math.sin((k * Math.PI) / 3)];
+export const HEXES: Record<string, [number, number][]> = {
+  modminiportail: hex(-0.424, 0.2, regular),
+  modcuvegenetique: hex(0.424, 0.2, regular),
+  modlaboratoire: hex(0, 0.3, (k) => ([[0, 0.8], [0.5, 0.4], [0.5, -0.4], [0, -0.8], [-0.5, -0.4], [-0.5, 0.4]] as [number, number][])[k]),
+};
+/** An empty platform of that contour: a low slab, a cyan line just in from its edge, a raised top and the sign on it. */
+function hexMark(poly: [number, number][], ext: string): Group {
+  const g = new Group();
+  const [cx, cz] = [0, 1].map((i) => poly.reduce((s, p) => s + p[i], 0) / 6);
+  const reach = Math.hypot(poly[0][0] - cx, poly[0][1] - cz) * (Math.sqrt(3) / 2);
+  // Extruded up from y0: a shape's own y is the ground's -z.
+  const outline = (inset: number) => new Shape().setFromPoints(poly.map(([x, z]) => new Vector2(cx + (x - cx) * (1 - inset / reach), -(cz + (z - cz) * (1 - inset / reach)))));
+  const prism = (inset: number, y0: number, y1: number, m: Material, hole?: number) => {
+    const shape = outline(inset);
+    if (hole) shape.holes.push(outline(hole));
+    const o = new Mesh(new ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false }).rotateX(-Math.PI / 2), m);
+    o.position.y = y0;
+    o.castShadow = o.receiveShadow = m !== gridLine;
+    g.add(o);
+  };
+  // A hair inside the module's own (0.15 high), which covers it as it rises on it (428).
+  prism(0.01, 0, 0.14, gridMarble);
+  prism(0.02, 0.14, 0.17, gridLine, 0.07);
+  prism(0.12, 0.14, 0.26, gridMarble);
+  const glyph = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), sign(ext));
+  glyph.position.set(cx, 0.27, cz);
+  glyph.userData.glyph = true;
+  glyph.name = 'glyph';
+  g.add(glyph);
+  g.traverse((o) => {
+    o.userData.noPick = true;
+  });
+  return g;
+}
+
 /** Each building's marks laid out, by its id: broken up with it when it is destroyed (units.ts ruinBuild). */
 export const PLACE_MARKS = new Map<number, Group[]>();
 
@@ -188,8 +230,8 @@ export class ModulePlaces {
         g.position.set(x, heightAt(this.map, x, z), z);
         const seat = new Group();
         seat.applyMatrix4(moduleSeat(type));
-        seat.position.y = b.type === 'portail' ? PLATE_TOP : 0; // on the ground (on the Portail's plinth), whatever the model's own lift
-        seat.add(mark(size * 0.9, ext));
+        seat.position.y = 0; // on the ground, whatever the model's own lift
+        seat.add(HEXES[type] ? hexMark(HEXES[type], ext) : mark(size * 0.9, ext));
         g.add(seat);
         // Linked to the building from the start, as the module will be, by the module's own link (the user 15/12:
         // « Les plates-formes doivent déjà être reliées au bâtiment principal », then « reliées en marbre »).

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
 import { dialThickening, haloBand, pixelsAlong, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './dial';
+import { HEXES } from './module-places';
 import { CUVE_RING, ringRadius, UNIT_SCALE } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
@@ -79,8 +80,20 @@ describe('the selection ring of a model wider than its footprint', () => {
     const b = bounds(`public/models/${type}-meshy.glb`);
     const half = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * (LOOK_SCALE[type] ?? 1);
     const d = DEFS[type] as { size: number; kind: string };
-    // The Portail's file holds its extensions: its ring is the wider one it takes with the Cuve génétique, the widest of them.
+    // The Portail's: the wider ring it takes with the Cuve génétique.
     expect(ringRadius({ type, radius: (d.size * FP) / 2, def: d }) * (type === 'portail' ? CUVE_RING : 1)).toBeGreaterThanOrEqual(1.15 * half);
+  });
+});
+
+describe("the Portail's empty platforms", () => {
+  // Backlog 459: each under the module's own, which rises on it: the same contour, within its bevel, in the same place.
+  // (The Cuve's arch and the Laboratoire's rings aside: their sides away from the Portail, and the platform's front.)
+  it.each(['modminiportail', 'modcuvegenetique', 'modlaboratoire'])('lies where %s stands', (type) => {
+    const b = bounds(`public/models/${type}-meshy.glb`);
+    const [xs, zs] = [HEXES[type].map((p) => p[0]), HEXES[type].map((p) => p[1])];
+    if (type !== 'modminiportail') expect(b.min.x).toBeCloseTo(Math.min(...xs), 1);
+    if (type !== 'modcuvegenetique') expect(b.max.x).toBeCloseTo(Math.max(...xs), 1);
+    expect(b.max.z).toBeCloseTo(Math.max(...zs), 1);
   });
 });
 
