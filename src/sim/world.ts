@@ -489,6 +489,8 @@ export class World {
   /** Attacks and deaths of the last tick, for visual effects. */
   shots: Shot[] = [];
   deaths: Death[] = [];
+  /** Sites their player cancelled, by id: drawn gone at once, not destroyed (backlog 467). Ids never come back; not state. */
+  readonly cancelled = new Set<number>();
   /** Rappels that began or ended this tick. */
   teleports: Teleport[] = [];
   casts: Cast[] = [];

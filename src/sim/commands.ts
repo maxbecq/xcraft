@@ -387,6 +387,7 @@ export function apply(this: World, c: Command): void {
             // Équilibreur 11/12: with the hit points it went in with, not whole.
             if (b.absorbedHp) d.hp = Math.min(d.maxHp, b.absorbedHp);
           }
+          this.cancelled.add(b.id);
           this.remove(b);
         } else if (b.queue.length) {
           const i = c.slot ?? b.queue.length - 1;
@@ -398,7 +399,10 @@ export function apply(this: World, c: Command): void {
           this.refund(c.player, t === 'niveau' ? { cost: (b.def as UnitDef).levels!.cost[b.lvl - 1] } : { cost: withKit(DEFS[t] as UnitDef | UpgradeDef, kit) });
           // An extension taken out: its module's site with it.
           const rising = this.moduleOf(b, t);
-          if (rising) this.remove(rising);
+          if (rising) {
+            this.cancelled.add(rising.id);
+            this.remove(rising);
+          }
           // The one in progress taken out: the next starts afresh, as when it is queued first.
           if (i === 0 && c.slot !== undefined) this.next(b);
           else if (b.queue.length) b.trainLeft = Math.max(b.trainLeft, 1);

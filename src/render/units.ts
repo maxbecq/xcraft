@@ -4281,7 +4281,8 @@ export class EntityRenderer {
           this.fusing.push(this.fuseStart(v, new Vector3(fusion.x / FP, v.root.position.y, fusion.y / FP)));
           continue;
         }
-        // Fallen soldiers topple over and sink into the ground; buildings just go (they explode).
+        // Fallen soldiers topple over and sink into the ground; buildings blow up, but a site its player cancelled just
+        // goes (the user 22/12, backlog 467: « il ne faut pas d'animation de destruction »).
         const into = v.unit && [...world.entities.values()].find((b) => b.absorbed === id);
         if (into && v.root.visible) {
           // A Z drone merging into the building it raised: it folds and sinks into it, it does not die.
@@ -4338,7 +4339,7 @@ export class EntityRenderer {
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
           this.fallen = this.fallen.filter((f) => now - f.at <= FALLEN_KEEP_MS);
           this.fallen.push({ type: v.type, owner: v.owner, x: v.root.position.x, z: v.root.position.z, at: now });
-        } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
+        } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building' && !world.cancelled.has(id)) {
           // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinBuild).
           this.showRing(v, false);
           unflash(v);
