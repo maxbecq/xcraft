@@ -116,8 +116,6 @@ export interface View {
   /** The Alchimiste's throwing gesture for a spell's vial: when it began (s) and at what (sim coordinates). */
   throwAt?: number;
   throwTo?: [number, number];
-  /** Kit d'invisibilité on it last frame (render/units.ts lcdSkeleton). */
-  kitInvis?: boolean;
   /** Its LCD skeleton showing as the kit takes hold: lines per part, revealed one after the other. */
   skel?: { age: number; parts: { line: import('three').LineSegments; n: number; at: number }[]; mat: import('three').LineBasicMaterial };
   /** Its toe bones, to plant a crouching rigged model's feet (render/units.ts plantFeet). */
