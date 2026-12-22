@@ -66,3 +66,18 @@ it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
   expect(j.nodes.filter((n) => /^ztread_[01]_\d+$/.test(n.name ?? '')).length).toBeGreaterThanOrEqual(16);
   for (const n of ['zmors_0', 'zmors_1']) expect(j.nodes.find((m) => m.name === n)?.extras?.zaxe).toHaveLength(3);
 });
+
+// The Z Mastodonte and Coléoptère rebuilt in Blender (tools/blender/z_mastodonte.py, z_coleoptere.py game=, 22/12): one
+// draw for the baked body and one per glow, their cyan strips and eyes kept whole (tools/meshy/protect.json), cut fine
+// enough to keep the Mastodonte's nose and barrels and the Coléoptère's fin, the body's colour baked anew on the cut
+// (tools/blender/z_cut.sh REBAKE=1).
+it('the Z Mastodonte and Coléoptère stay within their budget', () => {
+  for (const [name, cap] of [['mastodonte', 16000], ['coleoptere', 10000]] as const) {
+    const j = gltf(name);
+    let draws = 0;
+    let tris = 0;
+    for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) (draws++, (tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3));
+    expect(draws, name).toBeLessThanOrEqual(4);
+    expect(tris, name).toBeLessThanOrEqual(cap);
+  }
+});
