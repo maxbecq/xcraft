@@ -15,8 +15,8 @@ import { API, botEnv, byId, call, maxId, messagesAfter, readState, writeState } 
 
 const SALON = process.argv.includes('--equilibrage') ? 'équilibrage' : '';
 const STATE = SALON ? 'equilibrage.json' : 'remarques.json';
-const INBOX = process.env.XCRAFT_INBOX_REMARQUES ?? join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft/memory/inbox-remarques.md');
-const FILES = process.env.XCRAFT_FICHIERS_REMARQUES ?? join(homedir(), 'Documents/INFORMATIQUE/xcraft-revues/remarques-discord');
+const INBOX = process.env.XCRAFT_INBOX_REMARQUES ?? join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft-depot/memory/inbox-remarques.md');
+const FILES = process.env.XCRAFT_FICHIERS_REMARQUES ?? join(homedir(), 'Documents/INFORMATIQUE/Xcraft/revues/remarques-discord');
 
 const HEADER = `---
 name: inbox-remarques

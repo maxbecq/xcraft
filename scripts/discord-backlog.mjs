@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SITE, call, chunks, readState, webhookFromEnv, writeState } from './discord.mjs';
 
-const DEFAULT_FILE = join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft/memory/backlog-remarques.md');
+const DEFAULT_FILE = join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft-depot/memory/backlog-remarques.md');
 const STATE = 'backlog-messages.json';
 
 // First match wins, on the title first, then on the body; only the title is published.
