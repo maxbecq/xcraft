@@ -4,7 +4,7 @@ import { crags, drawRock } from './crags';
 
 describe('the rocks of the chasm walls (Les Ponts)', () => {
   const map = buildMap(MAPS['les-ponts'], 2, 'violet');
-  const { rocks, hollow } = crags(map);
+  const { rocks, hollow, dark } = crags(map);
   const all = [...rocks.values()].flat();
 
   it('stand on land tiles, of very different widths', () => {
@@ -19,7 +19,7 @@ describe('the rocks of the chasm walls (Les Ponts)', () => {
     for (const rock of all) {
       drawRock(rock, 0, false, (p) => {
         for (const [x, y, z] of p) {
-          expect(y).toBeLessThan(-0.2);
+          expect(y).toBeLessThanOrEqual(0);
           // Above the bridges' own rock: no point of one in a bridge.
           if (y > -1.2) expect(near(x, z)).toBeFalsy();
         }
@@ -28,6 +28,6 @@ describe('the rocks of the chasm walls (Les Ponts)', () => {
   });
 
   it('leave the wall by a bridge as light as it was', () => {
-    for (let i = 0; i < map.arch!.length; i++) if (map.arch![i]) expect(hollow((i % map.width) + 0.5, Math.floor(i / map.width) + 0.5)).toBe(0);
+    for (let i = 0; i < map.arch!.length; i++) if (map.arch![i]) for (const at of [hollow, dark]) expect(at((i % map.width) + 0.5, Math.floor(i / map.width) + 0.5)).toBe(0);
   });
 });

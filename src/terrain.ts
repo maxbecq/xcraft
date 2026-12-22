@@ -7,9 +7,9 @@ import { weld } from './render/weld';
 import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWings, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
-import { type Crags, crags, drawRock } from './render/crags';
+import { type Crags, crags, drawRock, SUNK } from './render/crags';
 import { weather } from './render/weathering';
-import { layeredWalls, mixedGround } from './render/mixedground';
+import { layeredWalls, mixedGround, ROCK_DIP } from './render/mixedground';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
@@ -429,7 +429,13 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       const [x, y] = [i % map.width, Math.floor(i / map.width)];
       if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
       const v = (p: [number, number, number]) => new Vector3(...p);
-      for (const rock of rocks) drawRock(rock, Math.min(...cornerHeights(map, x, y)), isLite(), (p, light, facing) => cliffs.tri(p.map(v), light.map((k) => B.rock.clone().multiplyScalar(k)), v(facing), true));
+      for (const rock of rocks) {
+        // From the wall's lip as it is drawn: the tile's edge moved (rimShift) and worn down (rimDrop).
+        const ends = [[Math.floor(rock.x), Math.floor(rock.z)], [Math.ceil(rock.x), Math.ceil(rock.z)]];
+        const shift = rimShift(ends[0][0], ends[0][1]).clone().add(rimShift(ends[1][0], ends[1][1])).multiplyScalar(0.5);
+        const lip = Math.min(...cornerHeights(map, x, y)) - Math.max(...ends.map(([a, b]) => rimDrop(a, b)));
+        drawRock({ ...rock, x: rock.x + shift.x, z: rock.z + shift.y }, lip, isLite(), (p, light, facing, sink) => cliffs.tri(p.map(v), light.map((k) => B.rock.clone().multiplyScalar(k)), v(facing), true, undefined, undefined, sink));
+      }
     }
 
   const [gMap, gNormal, rMap, rNormal, cracks] = terrainPictures();
@@ -451,7 +457,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   if (B.mixed) layeredWalls(cliffMat, gMap, !!bridges.crags); // the violet gardens' walls: the mock-ups' layered rock, smooth
   if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
-  if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade()); // bottomless chasms: their walls sink into the dark
+  if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade(), 0.1, !!bridges.crags); // bottomless chasms: their walls sink into the dark
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (B.space) cliffMat.side = DoubleSide;
   const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
@@ -553,16 +559,16 @@ function fusedWalls(m: MeshStandardMaterial, ground: Texture): void {
  * A bottomless chasm's walls (StarCraft II's height fog): below the ground's level they fade into the void's colour,
  * gone `deep` below (three levels), so the chasm has no floor to see.
  */
-function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT, from = 0.1): void {
+function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT, from = 0.1, sinks = false): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `abyss${deep}-${from}${key()}`;
+  m.customProgramCacheKey = () => `abyss${deep}-${from}${sinks ? '-sinks' : ''}${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.abyssColor = { value: dark };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAbyss;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbyss = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAbyss;${sinks && !shader.vertexShader.includes('attribute float sink') ? '\nattribute float sink;' : ''}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbyss = (modelMatrix * vec4(transformed, 1.0)).xyz;' + (sinks ? `\nif (sink > 50.0) vAbyss.y -= sink - ${SUNK}.0;` : ''));
     // Before the fog of war (fog_fragment comes before the dithering it hangs on), so the unexplored stays black. (No
     // veils down the walls any more: they read as vertical stripes, the user 19/12; the mist's volutes do it, chasmMist.)
     shader.fragmentShader = shader.fragmentShader
@@ -1120,7 +1126,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const ease = (c: Vector2, d: number) => (byCut(c) ? Math.min(1, d * 2) : 1);
     const banded = ease(c0, t) * ease(c1, 1 - t) * tall;
     const scree = rock && footOver < want ? (want - footOver) * banded : 0;
-    const hollow = deep && w.crags && !w.shakes ? w.crags.hollow(px, pz) : 0; // dark between the rocks standing out of it
+    const hollow = deep && w.crags && !w.shakes ? w.crags.hollow(px, pz) : 0;
+    const dark = deep && w.crags && !w.shakes ? w.crags.dark(px, pz) : 0; // between the rocks standing out of it
     for (let j = 0; j <= rows + more; j++) {
       // sl: down the wall's head (all of it, but on a chasm's deep wall); s: down the whole wall.
       const sl = Math.min(1, j / rows);
@@ -1164,6 +1171,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // Its top pulled back and raised a hair over the ground's edge, so no crack opens along it (sand on sand, lit alike).
       const tuck = B.mixed && j === 0 ? 0.04 : 0;
       // Sunk under a deck: its top alone, eased back over 0.6, so lower down its rows still meet the rim's.
+      // Behind the chasm's rocks it draws back a little, or its bulges came out through them.
+      if (hollow) back -= 0.45 * hollow * smooth01((top - y - 0.15) / 0.8);
       const low = w.sunk * Math.max(0, 1 - (top - y) / 0.6);
       row.push(new Vector3(px + dir.x * (back - tuck), y + lift + tuck * 0.5 - low, pz + dir.y * (back - tuck)));
       const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
@@ -1177,7 +1186,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
       if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
-      if (hollow) c.multiplyScalar(1 - 0.8 * hollow * smooth01((top - y - 0.1) / 0.9));
+      if (dark) c.multiplyScalar(1 - 0.8 * dark * smooth01((top - y - 0.1) / 0.9));
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
         const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
@@ -1256,6 +1265,8 @@ class Builder {
   /** Per vertex, how much of the ground's look a wall takes (fusedWalls); empty when none. */
   private readonly fuse: number[] = [];
   private fused = false;
+  /** Per vertex, how much deeper than it lies it is drawn into the void's dark (render/crags.ts); none: 0. */
+  private readonly sinks: number[] = [];
   get empty(): boolean {
     return !this.pos.length;
   }
@@ -1274,7 +1285,7 @@ class Builder {
   constructor(private readonly alongFace = false) {}
 
   /** `wind`: keep the points' own turn (1) or reverse it (-1) instead of turning each triangle to face `facing`. */
-  tri(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[], wind?: number): void {
+  tri(p: Vector3[], c: Color[], facing: Vector3, wallUv = false, f?: number[], wind?: number, sink?: number[]): void {
     this.a.subVectors(p[1], p[0]);
     this.b.subVectors(p[2], p[0]);
     const order = (wind ?? this.a.cross(this.b).dot(facing)) >= 0 ? [0, 1, 2] : [0, 2, 1];
@@ -1283,8 +1294,11 @@ class Builder {
       this.col.push(c[i].r, c[i].g, c[i].b);
       this.fuse.push(f?.[i] ?? 0);
       this.fused ||= !!f;
+      if (sink) this.sinks[this.pos.length / 3 - 1] = sink[i];
       // Ground: planar mapping from above. Walls: along the face, and up it.
-      if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? p[i].z : p[i].x) : p[i].x + p[i].z) / 3, p[i].y / 3);
+      // (The chasm's rocks: across the view, which they all face, so their beds run on round every corner.)
+      if (sink) this.uv.push((p[i].x - p[i].z) / 4.2, (p[i].y - (p[i].x + p[i].z) * ROCK_DIP) / 3);
+      else if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? p[i].z : p[i].x) : p[i].x + p[i].z) / 3, p[i].y / 3);
       else this.uv.push(p[i].x / 5, p[i].z / 5);
     }
   }
@@ -1301,6 +1315,7 @@ class Builder {
     g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
     if (this.fused) g.setAttribute('fuse', new Float32BufferAttribute(this.fuse, 1));
+    if (this.sinks.length) g.setAttribute('sink', new Float32BufferAttribute(Float32Array.from({ length: this.pos.length / 3 }, (_, i) => this.sinks[i] ?? 0), 1));
     if (smooth) g = weld(g);
     g.computeVertexNormals();
     return new Mesh(g, material);

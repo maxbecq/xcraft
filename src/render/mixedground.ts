@@ -141,9 +141,16 @@ export function gardenPaving(spots: { x: number; z: number; r: number }[], w: nu
   gardenSize.value.set(w, h);
 }
 
-/** A ledge's top: the ground's sand settled on it, where the wall's own projection would draw the strata out in streaks. */
-const LEDGES = `float flat_ = smoothstep(0.45, 0.8, normalize(vWallN).y) * smoothstep(0.0, -0.3, vWall.y);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(texture2D(map, gRot * vWall.xz * sc, 4.0).rgb, texture2D(sandMap, gRot * vWall.xz / 5.0).rgb, 0.35), flat_);`;
+/** How far the beds of the chasm's rocks dip towards the view, per tile of x and of z. */
+export const ROCK_DIP = 0.28;
+/**
+ * The chasm's rocks (render/crags.ts, told by their `sink`): the picture across the view, which they all face, its beds
+ * dipping towards it, so seen from above they run on nearly level round every corner and over the tops, there fainter.
+ */
+const ROCKS = `if (vSink > 50.0) {
+          vec2 across = vec2((vWall.x - vWall.z) * 0.7071, vWall.y - (vWall.x + vWall.z) * ${ROCK_DIP}) * sc;
+          diffuseColor.rgb = mix(texture2D(map, across).rgb, texture2D(map, across, 4.0).rgb, 0.5 * smoothstep(0.25, 0.6, normalize(vWallN).y));
+        }`;
 /** Hewn faces under the ground: most of each triangle's own normal, the rest smooth. */
 const HEWN = `
 normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), 0.65 * smoothstep(-0.1, -0.5, vWall.y)));`;
@@ -151,7 +158,7 @@ normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPo
 /**
  * The violet gardens' cliff walls: the mock-ups' layered rock, smooth-shaded; along their worn top, the ground's sand
  * drifting over it (rows told by a lower blue, terrain.ts cliffWall), so the edge is no ruled line between two pictures.
- * `craggy`: under the ground (y < 0), blocks and ledges (render/crags.ts): the picture laid on the ledges too, hewn faces.
+ * `craggy`: under the ground (y < 0), blocks and ledges (render/crags.ts), hewn faces.
  */
 export function layeredWalls(m: MeshStandardMaterial, sand: Texture, craggy = false): void {
   m.flatShading = false;
@@ -165,10 +172,10 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture, craggy = fa
     prev?.call(m, shader, r);
     shader.uniforms.sandMap = { value: sand };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWall;\nvarying vec3 vWallN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nvarying vec3 vWallN;${craggy ? '\nattribute float sink;\nvarying float vSink;' : ''}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;' + (craggy ? '\nvSink = sink;' : ''));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D sandMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\nfloat gSandK = 0.0;\n${BLEND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWall;\nvarying vec3 vWallN;${craggy ? '\nvarying float vSink;' : ''}\nuniform sampler2D sandMap;\nconst mat2 gRot = mat2(0.7071, 0.7071, -0.7071, 0.7071);\nfloat gSandK = 0.0;\n${BLEND}`)
       // The picture projected along the wall by its own facing, blended where it turns (terrain.ts: uv by position only,
       // so a corner's points merge): no seam where a wall turns, the strata run on round it.
       .replace(
@@ -178,7 +185,8 @@ export function layeredWalls(m: MeshStandardMaterial, sand: Texture, craggy = fa
         wq /= max(wq.x + wq.y, 1e-4);
         float sc = ${(0.7 / 3).toFixed(4)};
         diffuseColor *= texture2D(map, vec2(vWall.z, vWall.y) * sc) * wq.x + texture2D(map, vec2(vWall.x, vWall.y) * sc) * wq.y;
-        ${craggy ? LEDGES : ''}      }`,
+        ${craggy ? ROCKS : ''}
+      }`,
       )
       .replace(
         '#include <color_fragment>',

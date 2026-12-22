@@ -11,10 +11,12 @@ export interface Rock {
   x: number;
   z: number;
   dir: [number, number];
-  /** Half its width, how far it stands out, how deep its top lies (tiles). */
+  /** Half its width, how far it stands out, how deep its top's front edge lies under the lip (tiles). */
   wide: number;
   reach: number;
   depth: number;
+  /** How deep it is gone into the void's dark. */
+  end: number;
   shape: keyof typeof SHAPES;
   seed: number;
 }
@@ -22,20 +24,22 @@ export interface Rock {
 export interface Crags {
   /** The rocks each land tile bears, by its index. */
   rocks: Map<number, Rock[]>;
-  /** How much of the hollows' dark a point of the rim's wall takes, 0 to 1 (none by a bridge). */
+  /** How far a point of the rim's wall draws back behind the rocks, 0 to 1 (none by a bridge). */
   hollow: (x: number, z: number) => number;
+  /** How much of the hollows' dark it takes, 0 to 1: from the very foot of a bridge on, or its last plain face stood out pale. */
+  dark: (x: number, z: number) => number;
 }
 
-/** Each kind's outline down from its top: depth, then its share of the reach and of the width there. */
+/** Each kind's outline down from its front edge: depth, then its share of the reach and of the width there. */
 const SHAPES = {
-  // A slab hanging over a narrower stem.
-  slab: [[0, 0.92, 0.92], [0.1, 1, 1], [0.45, 0.93, 0.96], [0.6, 0.8, 0.86], [1.5, 0.52, 0.66], [2.8, 0.4, 0.42], [3, 0.62, 0.56], [6, 0.9, 0.7]],
-  // A buttress in two steps, spreading downwards.
-  buttress: [[0, 0.8, 0.82], [0.1, 0.95, 0.95], [1.1, 1, 0.97], [1.35, 0.78, 0.82], [2.4, 0.85, 0.86], [2.55, 1.12, 1.08], [6, 1.45, 1.3]],
-  // A narrow column.
-  column: [[0, 0.75, 0.78], [0.08, 0.95, 0.95], [1.5, 1.05, 1], [1.62, 1.3, 1.15], [6, 1.9, 1.5]],
+  // A broad slab hanging over a stem that narrows as it goes down.
+  slab: [[0, 1, 1], [0.3, 0.98, 0.98], [0.42, 0.74, 0.9], [1.3, 0.55, 0.7], [2.4, 0.42, 0.46], [2.6, 0.62, 0.54], [6.5, 0.8, 0.5]],
+  // A buttress, one shoulder down it.
+  buttress: [[0, 1, 1], [1, 1.02, 0.98], [1.25, 0.88, 0.88], [2.6, 0.95, 0.94], [2.8, 1.15, 1.12], [6.5, 1.35, 1.25]],
+  // A narrow rib of the wall.
+  column: [[0, 1, 1], [1.6, 1.1, 1.02], [1.8, 1.3, 1.15], [6.5, 1.8, 1.4]],
   // A low shoulder, bearing scree.
-  shoulder: [[0, 0.9, 0.9], [0.1, 1, 1], [0.45, 0.96, 0.96], [0.8, 0.8, 0.84], [6, 1.15, 1.05]],
+  shoulder: [[0, 1, 1], [0.4, 0.98, 0.98], [0.7, 0.86, 0.88], [6.5, 1.15, 1.05]],
 } as const;
 
 const hash = (x: number, y: number, k: number): number => {
@@ -100,7 +104,9 @@ export function crags(map: GameMap): Crags {
   };
   const facing = (dir: [number, number]) => step(0.15, 0.6, (dir[0] + dir[1]) * Math.SQRT1_2);
   // The walls turned away from the view (the camera's yaw is fixed) stay plain: a rock there would show over the ground.
-  const hollow = (x: number, z: number): number => facing(slope(x, z)) * step(0.3, 1.6, bridge(x, z));
+  const plain = (x: number, z: number): number => facing(slope(x, z)) * step(0, 1.5, Math.min(x, z, W - x, H - z)); // (none at the map's edge, where its skirt meets it)
+  const hollow = (x: number, z: number): number => plain(x, z) * step(0.3, 1.6, bridge(x, z));
+  const dark = (x: number, z: number): number => plain(x, z) * step(0, 0.9, bridge(x, z));
 
   // Land close below on the screen: in so narrow a gap a rock read as a way across.
   const narrow = (x: number, z: number): boolean => {
@@ -134,112 +140,163 @@ export function crags(map: GameMap): Crags {
       const seed = hash(p.x * 2, p.z * 2, shape.length) * 1e6 | 0;
       const r = (k: number) => hash(seed, k, 7);
       if (r(0) > share) continue;
-      const w = wide[0] + (wide[1] - wide[0]) * r(1);
+      let w = wide[0] + (wide[1] - wide[0]) * r(1);
+      // Short of the bridges' own flanks, whose plain wall its end would cut off sharply.
+      const near = Math.min(...[-1, 1].map((k) => bridge(p.x - p.dir[1] * w * k, p.z + p.dir[0] * w * k)));
+      if (near < 1) w -= 1 - near;
+      if (w < wide[0] * 0.8) continue;
       if (placed.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < (o.wide + w) * apart(o))) continue;
       // Never into another wall nor a bridge, wherever it leans.
       let out = reach[0] + (reach[1] - reach[0]) * r(2);
       for (let d = 0.8; d < out + 0.6; d += 0.3) if (clear(p.x + p.dir[0] * d, p.z + p.dir[1] * d) < Math.min(0.5, d * 0.35)) out = Math.min(out, d - 0.6);
       if (out < 0.7 || bridge(p.x + p.dir[0] * out * 0.5, p.z + p.dir[1] * out * 0.5) < w * 0.8 + 0.5) continue;
-      const rock: Rock = { x: p.x, z: p.z, dir: p.dir, wide: w, reach: out, depth: depth[0] + (depth[1] - depth[0]) * r(3), shape, seed };
+      // A wide one turns no corner of the rim: its end stood out beside it there, as more ground.
+      if (w > 0.7 && [-0.8, 0.8].some((k) => {
+        const [ex, ez] = [p.x - p.dir[1] * w * k, p.z + p.dir[0] * w * k];
+        const [dx, dz] = slope(ex, ez);
+        return (dx + dz) * Math.SQRT1_2 < 0.55 || narrow(ex, ez);
+      })) continue;
+      const rock: Rock = { x: p.x, z: p.z, dir: p.dir, wide: w, reach: out, depth: depth[0] + (depth[1] - depth[0]) * r(3), end: 0, shape, seed };
+      rock.end = Math.min(7.3, rock.depth + (shape === 'column' ? 2 + 4.5 * r(4) : 3.8 + 3 * r(4)));
       placed.push(rock);
       const mine = rocks.get(p.tile);
       if (mine) mine.push(rock);
       else rocks.set(p.tile, [rock]);
     }
   };
-  pass('slab', [1.5, 2.4], [1.7, 2.6], [0.65, 1], 0.5, () => 1.6);
-  pass('buttress', [0.8, 1.3], [1.1, 1.9], [0.65, 1.9], 0.7, () => 0.8);
-  pass('shoulder', [0.7, 1.2], [1.3, 2.1], [2, 3], 0.6, (o) => (o.shape === 'shoulder' ? 1.5 : 0.62));
-  pass('column', [0.35, 0.65], [0.8, 1.4], [0.65, 1.9], 1, (o) => (o.shape === 'shoulder' ? 0.3 : 0.72));
-  return { rocks, hollow };
+  pass('slab', [1.3, 3], [1.7, 2.5], [0.4, 0.65], 0.8, () => 1.35);
+  pass('buttress', [0.8, 1.5], [1.1, 1.8], [0.5, 1.6], 0.5, () => 0.85);
+  pass('shoulder', [0.9, 1.4], [1.7, 2.5], [2, 3.2], 0.7, (o) => (o.shape === 'shoulder' ? 1.7 : 0.6));
+  pass('column', [0.3, 0.65], [0.6, 1.2], [0.4, 2.2], 0.9, (o) => (o.shape === 'shoulder' ? 0.2 : o.shape === 'column' ? 0.75 : 0.6));
+  return { rocks, hollow, dark };
 }
 
-type Point = [x: number, y: number, z: number];
-/** One triangle: its points, their light (1: the rock's own), and a way it faces. */
-export type Face = (p: [Point, Point, Point], light: [number, number, number], facing: Point) => void;
+/** Added to every rock's `sink`, so the shaders tell them from the walls (0). */
+export const SUNK = 100;
 
-/** Draws a rock under a rim at height `top`: its worn top, then its sides down into the dark; `coarse`: half the rows. */
+type Point = [x: number, y: number, z: number];
+/** One triangle: its points, their light (1: the rock's own), a way it faces, and their `sink` (drawRock), from SUNK up. */
+export type Face = (p: [Point, Point, Point], light: [number, number, number], facing: Point, sink: [number, number, number]) => void;
+
+/**
+ * Draws a rock under a lip at height `top`: its worn top, sloping out from the lip in uneven beds, then its sides, down
+ * till they are gone into the dark. `sink`: how much deeper than it lies a point is drawn into it. `coarse`: fewer rows.
+ */
 export function drawRock(rock: Rock, top: number, coarse: boolean, face: Face): void {
-  const { x, z, dir: [ox, oz], wide, reach, depth, shape, seed } = rock;
+  const { x, z, dir: [ox, oz], wide, reach, depth, end, shape, seed } = rock;
   const r = (k: number) => hash(seed, k, 11);
   const keys = SHAPES[shape];
   // To the left of the view, the way they all lean, each its own (the mock-up's slanted buttresses).
   const [lx, lz] = [-oz, ox];
-  const lean = (shape === 'slab' ? 0.12 : 0.2) + 0.25 * r(1);
-  const n = shape === 'column' ? 8 : 13;
-  // Its outline: the half that stands out of the wall, its corners knocked about, the same all the way down.
-  const corners = Array.from({ length: n + 1 }, (_, i) => {
-    const a = (-1.9 + (3.8 * (i + (i && i < n ? (r(20 + i) - 0.5) * 0.8 : 0))) / n);
+  const lean = (shape === 'slab' ? 0.2 : 0.08) + 0.32 * r(1);
+  const skew = shape === 'column' ? 0 : (r(4) < 0.5 ? -1 : 1) * (0.2 + 0.35 * r(4)); // one side stands out further than the other
+  // Its outline: the half that stands out of the wall, a few flat faces between blunt corners (a rounder one read as a
+  // drum, a notched one folded the beds into chevrons).
+  const faces = shape === 'column' ? 4 : 5;
+  const hard = Array.from({ length: faces + 1 }, (_, i) => {
+    const a = (-1.85 + (3.7 * (i + (i && i < faces ? (r(20 + i) - 0.5) * 0.8 : 0))) / faces);
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    const k = (0.8 + 0.3 * r(40 + i)) / Math.pow(Math.abs(c) ** 3 + Math.abs(s) ** 3, 1 / 3);
-    return { out: c * k, side: s * k, dark: 1 - 0.6 * step(0.9, 1.6, Math.abs(a)) };
+    const k = (0.88 + 0.24 * r(40 + i)) / Math.pow(Math.abs(c) ** 3 + Math.abs(s) ** 3, 1 / 3);
+    return { out: c * k * (1 + skew * s), side: s * k, dark: (1 - 0.65 * step(0.8, 1.6, Math.abs(a))) * (1 - 0.4 * step(0, 0.9, -s)) }; // its right side in the shade
   });
-  const tilt = [(r(2) - 0.5) * 0.5, 0.15 + 0.45 * r(3)];
-  const rows: { u: number; o: number; w: number; dark: number }[] = [];
-  const end = 6 - depth;
-  for (let i = 1; i < keys.length; i++) {
-    const [a, b] = [keys[i - 1], keys[i]];
-    const parts = Math.max(1, Math.round((b[0] - a[0]) / (coarse ? 0.8 : 0.36)));
-    for (let k = i === 1 ? 0 : 1; k <= parts; k++) {
-      const t = k / parts;
-      const u = a[0] + (b[0] - a[0]) * t;
-      if (u > end) break;
-      const bed = rows.length > 1 ? (hash(seed, rows.length, 13) - 0.5) * 0.08 : 0; // each bed of rock in or out a little
-      // Dark where it draws in under itself.
-      const under = shape !== 'column' ? step(0.6, 1, u) * (1 - 0.7 * step(1.4, 3, u)) : 0;
-      rows.push({ u, o: a[1] + (b[1] - a[1]) * t + bed, w: a[2] + (b[2] - a[2]) * t + bed, dark: 1 - (shape === 'slab' ? 0.55 : 0.3) * under });
+  const cut = shape === 'column' || coarse ? [0, 0.5] : [0, 0.35, 0.72];
+  const corners = hard.slice(1).flatMap((q, i) => cut.map((f) => {
+    const m = hard[i];
+    const chip = f ? 1 + (r(50 + i * 3 + f) - 0.5) * 0.08 : 1;
+    return { out: (m.out + (q.out - m.out) * f) * chip, side: (m.side + (q.side - m.side) * f) * chip, dark: m.dark + (q.dark - m.dark) * f };
+  }));
+  corners.push(hard[faces]);
+  const n = corners.length - 1;
+  const place = (out: number, side: number, y: number): Point => [x + ox * out + lx * side, top + y, z + oz * out + lz * side];
+  // How deep its top lies, by how far out and aside (shares of its reach and width): at the lip along the wall, down to
+  // its front edge.
+  const back = shape === 'shoulder' ? depth - 0.4 : 0.04;
+  const tilt = (r(2) - 0.5) * 0.3;
+  const topAt = (out: number, side: number): number =>
+    -(back + (depth - back) * 0.7 * Math.pow(Math.max(0, Math.min(1, out)), 1.1 + 0.9 * r(6)) + (0.25 + tilt * Math.sign(side)) * Math.min(1, Math.abs(side)) ** 3 * Math.min(1, depth));
+  // Worn in a few beds, each edge at its own place, higher here and dying out there: two rings, its brink and its foot.
+  const beds = shape === 'column' ? [] : coarse ? [0.4 + 0.4 * r(5)] : [0.3 + 0.25 * r(5), 0.62 + 0.2 * r(7)].slice(r(8) < 0.3 ? 1 : 0);
+  const rings: { at: (i: number) => number; fallen: number; riser: boolean }[] = beds.flatMap((k, b) => {
+    const at = (i: number) => k * (0.86 + 0.28 * hash(seed + i, b, 29));
+    return [{ at, fallen: b, riser: false }, { at: (i) => at(i) + 0.04, fallen: b + 1, riser: true }];
+  });
+  rings.push({ at: () => 1, fallen: beds.length, riser: false });
+  const step1 = ((depth - back) * 0.3) / Math.max(1, beds.length);
+  // Each bed's step thins out here and there along its edge.
+  const thin = (i: number, b: number) => 0.25 + 0.75 * hash(seed + (i >> 1), b, 31);
+  const grid = rings.map((ring) =>
+    corners.map((c, i): Point => {
+      const s = ring.at(i);
+      return place(c.out * s * reach, c.side * s * wide, topAt(c.out * s, c.side * s) - step1 * (ring.riser ? ring.fallen - 1 + thin(i, ring.fallen) : ring.fallen));
+    }),
+  );
+  const mid = place(0, 0, -back);
+  const up: Point = [0, 1, 0];
+  const darkOn = (c: { dark: number }) => (0.3 + 0.38 * c.dark);
+  for (let i = 0; i < n; i++) {
+    const [m, q] = [corners[i], corners[i + 1]];
+    face([mid, grid[0][i], grid[0][i + 1]], [0.5, 0.56, 0.56], up, [SUNK, SUNK, SUNK]);
+    for (let j = 1; j < rings.length; j++) {
+      const [a, b, c, d] = [grid[j - 1][i], grid[j - 1][i + 1], grid[j][i + 1], grid[j][i]];
+      const riser = rings[j].riser ? 0.8 : 1;
+      face([a, b, c], [darkOn(m) * riser, darkOn(q) * riser, darkOn(q) * riser], up, [SUNK, SUNK, SUNK]);
+      face([a, c, d], [darkOn(m) * riser, darkOn(q) * riser, darkOn(m) * riser], up, [SUNK, SUNK, SUNK]);
     }
   }
-  const at = (row: (typeof rows)[number], i: number, j: number): Point => {
-    const c = corners[i];
-    const jut = 1 + (hash(seed + i, j, 17) - 0.5) * 0.08;
-    const [out, side] = [c.out * row.o * reach * jut, c.side * row.w * wide * jut + lean * row.u];
-    const y = top - depth - row.u + Math.min(depth - 0.6, (tilt[0] * c.side * wide - tilt[1] * c.out * reach * 0.5) * Math.max(0, 1 - row.u / 1.2));
-    return [x + ox * out + lx * side, y, z + oz * out + lz * side];
-  };
-  const grid = rows.map((row, j) => corners.map((_, i) => at(row, i, j)));
-  // Its top in two worn beds, the upper one set back.
-  const mid: Point = [x - ox * 0.4, top - depth, z - oz * 0.4];
-  const inner = (k: number, up: number) => grid[0].map((p, i): Point => {
-    const s = k + (r(100 + i) - 0.5) * 0.16;
-    return [mid[0] + (p[0] - mid[0]) * s, mid[1] + (p[1] - mid[1]) * s + up, mid[2] + (p[2] - mid[2]) * s];
-  });
-  const [foot, bed] = [inner(0.72, 0), inner(0.68, 0.1)];
-  for (let i = 0; i < n; i++) {
-    const [a, b] = [i, i + 1];
-    const out: Point = [grid[0][i][0] - mid[0], 0, grid[0][i][2] - mid[2]];
-    face([foot[a], grid[0][a], grid[0][b]], [0.62, 0.84, 0.84], [0, 1, 0]);
-    face([foot[a], grid[0][b], foot[b]], [0.62, 0.84, 0.62], [0, 1, 0]);
-    face([bed[a], foot[a], foot[b]], [0.8, 0.6, 0.6], out);
-    face([bed[a], foot[b], bed[b]], [0.8, 0.6, 0.8], out);
-    face([mid, bed[a], bed[b]], [0.5, 0.79, 0.79], [0, 1, 0]);
-    for (let j = 1; j < rows.length; j++) {
-      const [p, e, c, d] = [grid[j - 1][i], grid[j - 1][i + 1], grid[j][i + 1], grid[j][i]];
-      const [m, q] = [corners[i], corners[i + 1]];
-      const light = (k: number, e: { dark: number }) => rows[k].dark * e.dark;
-      const s = (m.side + q.side) / 2;
-      const o = (m.out + q.out) / 2;
-      const facing: Point = [ox * o + lx * s, 0, oz * o + lz * s];
-      face([p, e, c], [light(j - 1, m), light(j - 1, q), light(j, q)], facing);
-      face([p, c, d], [light(j - 1, m), light(j, q), light(j, m)], facing);
+  // Its sides: from that edge down, the rows level again a little lower.
+  const edge = grid[rings.length - 1];
+  let last = { u: 0, p: edge, dark: 1 };
+  const gone = end - depth;
+  // Drawn into the dark as if it lay deeper, so each is gone at its own depth.
+  const sink = (u: number) => SUNK + Math.max(0, u) * ((6.25 - end) / gone);
+  for (let k = 1; k < keys.length; k++) {
+    const [a, b] = [keys[k - 1], keys[k]];
+    const parts = Math.max(1, Math.round((b[0] - a[0]) / (coarse ? 0.8 : 0.4)));
+    for (let h = 1; h <= parts; h++) {
+      const t = h / parts;
+      const u = a[0] + (b[0] - a[0]) * t;
+      const j = k * 32 + h;
+      const jut = (hash(seed, j, 13) - 0.5) * 0.11; // each bed in or out a little
+      const [o, w] = [a[1] + (b[1] - a[1]) * t + jut, a[2] + (b[2] - a[2]) * t + jut];
+      const p = corners.map((c, i): Point => {
+        const own = 1 + (hash(seed + i, j, 17) - 0.5) * 0.08;
+        const y = -depth - u + (edge[i][1] - top + depth) * Math.max(0, 1 - u / 1.6);
+        return place(c.out * o * reach * own, c.side * w * wide * own + lean * u, y);
+      });
+      // Dark where it draws in under itself.
+      const under = shape === 'slab' ? 0.6 * step(0.3, 0.45, u) * (1 - 0.6 * step(0.8, 2.6, u)) : shape === 'shoulder' ? 0.3 * step(0.4, 0.8, u) : 0;
+      const row = { u, p, dark: 0.85 - under };
+      for (let i = 0; i < n; i++) {
+        const [m, q] = [corners[i], corners[i + 1]];
+        const light = (e: { dark: number }, c: { dark: number }) => e.dark * c.dark;
+        const [s, f] = [(m.side + q.side) / 2, (m.out + q.out) / 2];
+        const facing: Point = [ox * f + lx * s, 0, oz * f + lz * s];
+        const [s0, s1] = [sink(last.u), sink(u)];
+        face([last.p[i], last.p[i + 1], p[i + 1]], [light(last, m), light(last, q), light(row, q)], facing, [s0, s0, s1]);
+        face([last.p[i], p[i + 1], p[i]], [light(last, m), light(row, q), light(row, m)], facing, [s0, s1, s1]);
+      }
+      last = row;
+      if (u > gone + 0.2) break;
     }
+    if (last.u > gone + 0.2) break;
   }
   if (shape !== 'shoulder') return;
   // Scree on its top.
-  for (let k = 0; k < 5; k++) {
-    const size = 0.16 + 0.24 * r(60 + k);
-    const [out, side] = [reach * (0.35 + 0.4 * r(70 + k)), wide * (r(80 + k) - 0.5) * 1.1];
-    const y = top - depth + size * 0.35 + tilt[0] * side - tilt[1] * out * 0.5;
-    const p = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 0.75, 0], [0, -0.6, 0]].map(([a, b, c], i): Point => {
-      const s = size * (0.75 + 0.5 * hash(seed + k, i, 19));
-      const [u, v] = [a * Math.cos(k * 2.4) - c * Math.sin(k * 2.4), a * Math.sin(k * 2.4) + c * Math.cos(k * 2.4)];
-      return [x + ox * out + lx * side + u * s, y + (b + (i % 2) * 0.25) * s, z + oz * out + lz * side + v * s];
-    });
-    for (let i = 0; i < 4; i++)
-      for (const tip of [4, 5]) {
-        const [a, b, c] = [p[i], p[(i + 1) % 4], p[tip]];
-        const v = [0, 1, 2].map((e) => (a[e] + b[e] + c[e]) / 3 - [x + ox * out + lx * side, y, z + oz * out + lz * side][e]) as Point;
-        face([a, b, c], [1, 1, 1], v);
-      }
+  for (let k = 0; k < 7; k++) {
+    const size = 0.08 + 0.24 * r(60 + k) ** 2;
+    const [o, s] = [0.4 + 0.4 * r(70 + k), (r(80 + k) - 0.5) * 1.1];
+    const [cx, cy, cz] = place(o * reach, s * wide, topAt(o, s) - step1 * beds.length + size * 0.4);
+    const turn = 6.28 * r(90 + k);
+    // A squat block, its corners knocked about.
+    const p = [0, 1].flatMap((h) => [0, 1, 2, 3].map((q): Point => {
+      const e = size * (0.8 + 0.4 * hash(seed + k, h * 4 + q, 19)) * (h ? 0.75 : 1);
+      return [cx + Math.cos(turn + q * 1.571) * e, cy + (h ? 0.55 : -0.6) * size * (0.8 + 0.4 * hash(seed + k, q, 21)), cz + Math.sin(turn + q * 1.571) * e];
+    }));
+    const quad = (a: number, b: number, c: number, d: number, f: Point, l: number) => {
+      face([p[a], p[b], p[c]], [l, l, l], f, [SUNK, SUNK, SUNK]);
+      face([p[a], p[c], p[d]], [l, l, l], f, [SUNK, SUNK, SUNK]);
+    };
+    quad(4, 5, 6, 7, up, 0.95);
+    for (let q = 0; q < 4; q++) quad(q, (q + 1) % 4, 4 + ((q + 1) % 4), 4 + q, [Math.cos(turn + (q + 0.5) * 1.571), 0, Math.sin(turn + (q + 0.5) * 1.571)], 0.75);
   }
 }
