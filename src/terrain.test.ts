@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Material, Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
-import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, setBiome } from './terrain';
+import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, rimTexture, setBiome } from './terrain';
 import { BRIDGE_JOINT_FUSE } from './render/bridgewing';
 import { BIOMES } from './render/biome';
 
@@ -333,6 +333,25 @@ describe('the ground under Thor\'s blow (backlog 474)', () => {
     }
     setBiome(BIOMES.desert);
   }, 60000);
+});
+
+describe('the volcano\'s basalt', () => {
+  it('keeps to the walls of the middle level: none in its middle, none on the other levels, none by a ramp', () => {
+    // From west to east: 10 tiles low, 20 middle, 10 high; a ramp on the low side, rows 14 to 25.
+    const [W, H] = [40, 40];
+    const level = Uint8Array.from({ length: W * H }, (_, i) => (i % W < 10 ? 0 : i % W < 30 ? 1 : 2));
+    const ramp = Array.from({ length: W * H }, (_, i) => (i % W === 9 && i >= 14 * W && i < 26 * W ? 'e' : null));
+    const rim = rimTexture({ width: W, height: H, level, ramp, rampStep: new Uint8Array(W * H) } as never).image.data as Uint8Array;
+    const at = (x: number, y: number) => rim[y * (W + 1) + x];
+    expect(at(10, 5)).toBe(255);
+    expect(at(30, 5)).toBe(255);
+    expect(at(13, 5)).toBeGreaterThan(0);
+    expect(at(13, 5)).toBeLessThan(at(11, 5));
+    expect(at(20, 5)).toBe(0);
+    expect(at(2, 5)).toBe(0);
+    expect(at(38, 5)).toBe(0);
+    expect(at(10, 20)).toBe(0);
+  });
 });
 
 /** The highest point of a mesh's positions. */

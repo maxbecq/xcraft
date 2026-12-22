@@ -429,6 +429,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
+  if (B.ground === 'volcan') basalt(groundMat, map);
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
   const groundMesh = ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
@@ -1377,6 +1378,57 @@ class Builder {
     g.computeVertexNormals();
     return new Mesh(g, material);
   }
+}
+
+/** How near a wall of the middle level each tile corner is: 1 along it, 0 from some five tiles off (basalt keeps to that level). */
+export function rimTexture(map: GameMap): DataTexture {
+  const [w, h, R] = [map.width + 1, map.height + 1, 4];
+  const d = new Uint8Array(w * h);
+  for (let ty = 0; ty < map.height; ty++)
+    for (let tx = 0; tx < map.width; tx++) {
+      const t = tileAt(map, tx, ty);
+      if (t?.level !== 1 || t.ramp) continue;
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const o = tileAt(map, tx + dx, ty + dy); return !!o && !o.ramp && o.level !== 1; })) continue;
+      for (let z = Math.max(0, ty - R); z <= Math.min(h - 1, ty + R + 1); z++)
+        for (let x = Math.max(0, tx - R); x <= Math.min(w - 1, tx + R + 1); x++)
+          d[z * w + x] = Math.max(d[z * w + x], Math.round((1 - Math.max(0, Math.hypot(tx + 0.5 - x, ty + 0.5 - z) - 0.7) / R) * 255));
+    }
+  return fadeTexture(d, w, h);
+}
+/**
+ * The volcano's middle level (N2): basalt columns' heads mixed with the plateau's own ground, as StarCraft II's maps mix
+ * theirs: a ragged band of rock along the walls, a few lone patches in the middle, never the whole plateau (the user,
+ * 22/12: laid evenly it looked mechanical). On the way in, the ash fills their joints first, then covers them.
+ */
+function basalt(m: MeshStandardMaterial, map: GameMap): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `orgues-${key()}`;
+  const [pic, rim] = [picture('volcan-orgues', true), rimTexture(map)];
+  m.addEventListener('dispose', () => rim.dispose());
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.uniforms.basaltMap = { value: pic };
+    shader.uniforms.rimMap = { value: rim };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vLevel;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLevel = position.y / ${LEVEL_HEIGHT.toFixed(3)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLevel;\nuniform sampler2D basaltMap;\nuniform sampler2D rimMap;\nfloat gBasalt = 0.0;')
+      .replace('diffuseColor *= texelColor;', `vec3 columns = texture2D(basaltMap, vGround / 10.0).rgb;
+        float heads = smoothstep(0.1, 0.42, dot(columns, vec3(0.3333)));
+        float nearWall = texture2D(rimMap, (vGround + 0.5) / (mapSize + 1.0)).r;
+        // along the walls, wider here and narrower there, broken in places; in the middle, a few patches
+        float band = nearWall * 1.25 + (gFbm(vGround * 0.3 + 7.0) - 0.5) * 1.9 - 0.52;
+        float patches = (gFbm(vGround * 0.24 + 31.0) - 0.635) * 3.4;
+        float stand = max(band, patches) + (gNoise(vGround * 2.3) - 0.5) * 0.22 - smoothstep(0.12, 0.4, abs(vLevel - 1.0)) * 2.0;
+        gBasalt = smoothstep(0.0, 0.3, stand + (heads - 0.6) * 0.34);
+        texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.18 * smoothstep(-0.25, 0.0, stand)), mix(texelColor.rgb, columns, 0.55 + 0.45 * smoothstep(0.1, 0.5, stand)), gBasalt);
+        diffuseColor *= texelColor;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, gBasalt * 0.85));`)
+      .replace('totalEmissiveRadiance *= glow;', 'glow *= 1.0 - gBasalt;\n        totalEmissiveRadiance *= glow;');
+  };
 }
 
 /** No glowing vein under the bases' seals nor in their gaps (render/basemarks.ts; the user, 22/12). Chained after untile. */
