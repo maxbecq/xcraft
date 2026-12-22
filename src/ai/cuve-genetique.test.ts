@@ -27,3 +27,27 @@ it('the AI raises a Cuve génétique at its place on an idle Portail (backlog 45
   expect(host.exts).toContain('cuvegenetique');
   expect(b.hp).toBeGreaterThan(0);
 }, 60000);
+
+// Its Portails always training, as in a game: it goes behind the units of the least busy one (backlog 479).
+it('the AI raises a Cuve génétique though no Portail is ever idle, one at a time', () => {
+  const w = createMatch(['isdaris', 'humains']);
+  const ai = new AI(w, 0);
+  const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
+  const spot = () => (ai as unknown as { spot: (t: string, h: Entity) => [number, number] | null }).spot('portail', hq)!;
+  const portails = [0, 1].map(() => {
+    const [tx, ty] = spot();
+    return w.spawn('portail', 0, tx * FP, ty * FP);
+  });
+  w.tick = ticks(60 * 11);
+  let rising = 0;
+  const cuve = () => [...w.entities.values()].some((e) => e.type === 'modcuvegenetique' && e.buildLeft === 0);
+  for (let t = 0; t < ticks(60 * 5) && !cuve(); t++) {
+    w.players[0].minerals = w.players[0].energy = 5000;
+    // A unit always in hand on each.
+    for (const b of portails) if (!b.queue.length) w.step([{ player: 0, kind: 'train', ids: [b.id], type: 'creature' }]);
+    w.step(ai.think());
+    rising = Math.max(rising, portails.filter((b) => b.queue.includes('cuvegenetique')).length);
+  }
+  expect(cuve()).toBe(true);
+  expect(rising).toBe(1);
+}, 60000);

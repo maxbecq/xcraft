@@ -1623,7 +1623,9 @@ export class AI {
       // research in 35 minutes.
       const hosts = buildings.filter((b) => !researching.has(b.id) && b.buildLeft === 0 && (b.def as BuildingDef).researches?.includes(t) && w.researchable(this.player, t, b) && !w.lacks(this.player, t, undefined, b));
       // Three of its kind (the one with the Laboratoire for its research): that one takes it behind its units.
-      const many = listed.includes(t) && hosts.length > 0 && buildings.filter((b) => b.type === hosts[0].type && b.buildLeft === 0).length >= this.doctrine.researchHosts && !!(hosts[0].def as BuildingDef).trains?.length;
+      // Off the list, a module too (the Cuve génétique: no Portail was ever idle for it, backlog 479), one rising at a time.
+      const module = hosts.length > 0 && !!MODULES[hosts[0].type]?.some(([x]) => x === t) && !buildings.some((b) => b.queue.includes(t));
+      const many = (listed.includes(t) || module) && hosts.length > 0 && buildings.filter((b) => b.type === hosts[0].type && b.buildLeft === 0).length >= this.doctrine.researchHosts && !!(hosts[0].def as BuildingDef).trains?.length;
       const host = hosts.find((b) => b.queue.length === 0) ?? (many ? hosts.slice().sort((a, b) => a.queue.length - b.queue.length || a.id - b.id)[0] : undefined);
       const cost = (DEFS[t] as UpgradeDef).cost;
       // The researches off the list only with resources to spare, after the units' energy.
