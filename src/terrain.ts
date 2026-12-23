@@ -680,7 +680,12 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
     if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) }, mapSize: { value: new Vector2(map.width, map.height) } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuse = fuse;\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuse = fuse;\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;')
+      // Lit as flat ground, its steep faces wore the shadow map's stripes: there it is read half a tile nearer the sun.
+      .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
+        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+          vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0) * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\nuniform vec2 mapSize;\n' : ''}float gFuseK = 0.0;`)
       .replace(
@@ -697,10 +702,15 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
             float strong = 0.5 + 0.5 * sin(vWall.x * 0.83 + vWall.z * 0.71 + 1.3) * sin(vWall.x * 0.47 - vWall.z * 0.59 + vWall.y * 1.1);
             rock = mix(rock, calm, crack * (1.0 - smoothstep(0.3, 0.68, strong)) * 0.85);
           }` : ''}
-          vec2 fu = vWall.xz / 5.0;
+          // The ground's picture unrolled over the lip and up the foot, by the height past either: seen from above it was
+          // stretched down the steep parts.
+          vec3 wn = normalize(vWallN);
+          float past = vWall.y - ${LEVEL_HEIGHT.toFixed(2)} * floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5);
+          vec2 at = vWall.xz - wn.xz * past;
+          vec2 fu = at / 5.0;
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
-          ${dunePaint(dunes, 'vWall.xz', 'texture2D(groundMap, fu, 6.0).rgb')}
+          ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
           soil = mix(mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7), paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
           soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
@@ -709,6 +719,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
           float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets ? '0.5' : '0.2'};
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
+          ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
           diffuseColor.rgb *= mix(rock * vColor.rgb, soil, gFuseK);
         }`,
       )
@@ -1268,6 +1279,11 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
   const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
   const soft = !!B.mixed || (!!B.wall && !B.wall.facets && !plumb); // a worn, rounded edge
+  // A bay one tile wide, high ground on both its sides: its walls all sand (over 1: no rock shows), the rock there was
+  // a dark gash in the plateau's edge.
+  const low = [Math.floor((p0.x + p1.x) / 2 + out.x * 0.5), Math.floor((p0.y + p1.y) / 2 + out.y * 0.5)];
+  const high = (x: number, y: number) => !!tileAt(leanMap, x, y) && drawnLevel(leanMap, x, y) * LEVEL_HEIGHT > Math.min(b0, b1) + 0.01;
+  const bay = soft && !!B.wall && strip && ((high(low[0] - 1, low[1]) && high(low[0] + 1, low[1])) || (high(low[0], low[1] - 1) && high(low[0], low[1] + 1)));
   const rows = soft ? 12 : WALL_ROWS; // a rounded edge needs more of them
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
@@ -1411,7 +1427,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         const lv = (h: number) => Math.max(0, Math.min(2, Math.round(h / LEVEL_HEIGHT)));
         // Their own picture: the ground reaches further, by heights, broken up along the wall (pictureWalls).
         const down = (top - y) / (top - bottom);
-        const f = B.wall ? (down < 0.32 ? 1 - down / 0.32 : rock && !deep ? -Math.max(0, (down - 0.55) / 0.45) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
+        // (Sandstone: none at an end shared with a diagonal cliff, whose foot has none: the drift stopped there in a square.)
+        const f = bay ? 1.6 : B.wall ? (down < 0.32 ? 1 - down / 0.32 : rock && !deep ? -Math.max(0, B.wall.facets ? (down - 0.55) / 0.45 : ((down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         if (!B.wall) c.lerp(ground, Math.max(0, f));
         if (!w.shakes) frow.push(B.wall ? f : Math.max(0, f));
