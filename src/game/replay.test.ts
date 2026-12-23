@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import MAIN from '../main.ts?raw';
 import { MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { analysisMore, autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
@@ -176,6 +177,18 @@ describe('measures at the end of a game (the user, 06/12: a button, no download 
     expect(autoMeasures(true, false, false, false)).toBe(true);
     expect(autoMeasures(true, true, false, false)).toBe(false);
     expect(autoMeasures(false, false, false, false)).toBe(false);
+  });
+  it('saves nothing when the tab closes on the loading screen, nor breaks if the page stopped before its end (23/12)', () => {
+    // The page's own function, run apart: `autoSaved` is out of reach as in a start that failed before its line.
+    const body = /^function measuresOnce\(\): void (\{.*?^\})/ms.exec(MAIN)![1];
+    let files = 0;
+    const close = (tick: number, started = true) =>
+      new Function('world', 'rec', 'page', 'autoMeasures', 'saveMeasures', `${started ? 'let autoSaved = false;' : ''} (() => ${body})(); ${started ? '' : 'let autoSaved = false;'}`)({ tick, winner: null }, { on: true }, { leaving: false }, autoMeasures, () => files++);
+    close(0);
+    expect(() => close(0, false)).not.toThrow();
+    expect(files).toBe(0);
+    close(1);
+    expect(files).toBe(1);
   });
   it('never saves by itself at the end of a game won or lost, nor when the game leaves by its own buttons (the user, 08/12)', () => {
     for (const autoSaved of [false, true]) {

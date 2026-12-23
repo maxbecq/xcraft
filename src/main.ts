@@ -499,6 +499,7 @@ function saveMeasures(): void {
 /** The tab closed: the measures saved by themselves, once, if the game is not over and not leaving by its own
  * buttons (see autoMeasures). */
 function measuresOnce(): void {
+  if (!world.tick) return; // still loading: nothing measured yet, and `autoSaved` out of reach if the start failed above
   if (!autoMeasures(rec.on, autoSaved, world.winner !== null, page.leaving)) return;
   autoSaved = true;
   saveMeasures();
