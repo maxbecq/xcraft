@@ -278,7 +278,7 @@ function footShade(map: GameMap, vx: number, vz: number, level: number): number 
       d = Math.min(d, Math.hypot(Math.max(0, x - vx, vx - x - 1), Math.max(0, y - vz, vz - y - 1)));
     }
   const f = Math.min(1, d / 2);
-  footCache.set(key, (k = 1 - 0.3 * (1 - f * f * (3 - 2 * f))));
+  footCache.set(key, (k = 1 - (B.wall ? 0.55 : 0.3) * (1 - f * f * (3 - 2 * f))));
   return k;
 }
 
@@ -690,13 +690,20 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           wq /= wq.x + wq.y;
           vec2 size = vec2(${wall.size.map((n) => n.toFixed(2)).join(', ')});
           vec3 rock = texture2D(map, vWall.zy / size).rgb * wq.x + texture2D(map, vWall.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
+          ${wall.facets ? `{
+            // Its cracks of uneven strength along the wall, gone in places: the picture's repeat does not show.
+            vec3 calm = texture2D(map, vWall.zy / size, 5.0).rgb * wq.x + texture2D(map, vWall.xy / size + vec2(0.37, 0.0), 5.0).rgb * wq.y;
+            float crack = smoothstep(0.03, 0.3, dot(calm - rock, vec3(0.5, 0.4, 0.1)));
+            float strong = 0.5 + 0.5 * sin(vWall.x * 0.83 + vWall.z * 0.71 + 1.3) * sin(vWall.x * 0.47 - vWall.z * 0.59 + vWall.y * 1.1);
+            rock = mix(rock, calm, crack * (1.0 - smoothstep(0.3, 0.68, strong)) * 0.85);
+          }` : ''}
           vec2 fu = vWall.xz / 5.0;
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'vWall.xz', 'texture2D(groundMap, fu, 6.0).rgb')}
           soil = mix(mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7), paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
-          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.82' : '0.74'});
+          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
@@ -1381,7 +1388,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       back += (0.12 - back) * even;
       const low = w.sunk * Math.max(0, 1 - (top - y) / 0.6);
       row.push(new Vector3(px + dir.x * (back - tuck), y + lift * (1 - even) + tuck * 0.5 - low, pz + dir.y * (back - tuck)));
-      const c = B.wall ? B.wall.top.clone().lerp(B.wall.foot, Math.pow(s, 1.3)) : B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
+      const c = B.wall ? B.wall.top.clone().lerp(B.wall.foot, Math.pow(s, B.wall.facets ? 0.8 : 1.3)) : B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
