@@ -1332,12 +1332,6 @@ export class AI {
     // In its opening's window, the natural comes before the other buildings, supply short aside (the Humains' casernes
     // and Greniers took the bank first: their Conseil came at 7:01, the window's end).
     if (expand) wants.splice((councils < 2 && minute < firstAt + NATURAL_SAVING) || low || dry ? (supplyShort ? wants.indexOf(f.supply) + 1 : 0) : wants.length, 0, outpost);
-    // The Z main's second well before its natural, as its rule says (équilibreur 28/11: taken early, not with the
-    // expansion): due a few seconds after the natural, it waited for it from its first mineral to its last.
-    if (expand && f === FACTIONS.z && councils < 2 && !dry && moreEnergy && count(f.extractor) < 2 && wants.indexOf(f.extractor) > wants.indexOf(outpost)) {
-      wants.splice(wants.indexOf(f.extractor), 1);
-      wants.splice(wants.indexOf(outpost), 0, f.extractor);
-    }
     // Save up for the expansion once the base is defended.
     // Only while minerals come in: with none, the units stayed home for an expansion it could never pay.
     // No base at all, a worker to raise it or a site rising by itself (a Conseil's site with its last serf killed never
@@ -1478,7 +1472,10 @@ export class AI {
     for (const type of wants) {
       const def = DEFS[type] as BuildingDef;
       if (def.addon) continue;
-      if (rising && type !== f.supply && type !== outpost && ctx.minerals - def.cost.minerals < NATURAL_RESERVE) break;
+      // Nor from the Z main's second well, up before the natural stands (équilibreur 28/11). Ahead of the natural itself,
+      // it took 4 drones of 12 and the natural came two minutes later, the Z short of Pods.
+      const secondWell = f === FACTIONS.z && type === f.extractor && buildings.filter((b) => b.type === type).length < 2;
+      if (rising && type !== f.supply && type !== outpost && !secondWell && ctx.minerals - def.cost.minerals < NATURAL_RESERVE) break;
       if (ctx.minerals < def.cost.minerals) {
         // The natural in its opening's window is saved for: nothing after it takes the bank.
         if (type === outpost && !opening) continue;
