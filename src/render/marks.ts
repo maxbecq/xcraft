@@ -30,8 +30,8 @@ const INVULN = M('invuln', 0xfff6c0, true);
 export function marksOf(e: Entity): Mark[] {
   const out: Mark[] = [];
   if (e.invuln > 0 && e.def.kind === 'unit') out.push(INVULN);
-  // A leaping Nain has none (Adrien 22/12).
-  if (e.boost > 0 && e.type !== 'nain') out.push(BOOST);
+  // A leaping Nain has none (Adrien 22/12), nor the Transporteur: its Boost shows by its engines' wakes (render/wake.ts, backlog 549).
+  if (e.boost > 0 && e.type !== 'nain' && e.type !== 'transporteur') out.push(BOOST);
   return out;
 }
 

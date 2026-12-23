@@ -1133,6 +1133,25 @@ export class EntityRenderer {
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
 
+  /** The Transporteur's two engines' mouths as drawn now (world) and the way they blow (unit): its Boost's wakes. */
+  nozzlesAt(id: number): { at: Vector3[]; back: Vector3 } | undefined {
+    const v = this.views.get(id);
+    if (!v?.root.visible) return undefined;
+    const at = once(v.model.userData, 'nozzles', () => {
+      const found: [Object3D, Vector3][] = [];
+      v.model.traverse((o) => {
+        if (!(o instanceof Mesh) || !o.name.startsWith('fx_reacteur')) return;
+        const b = new Box3().setFromBufferAttribute(o.geometry.getAttribute('position') as BufferAttribute);
+        found.push([o, new Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.min.z)]);
+      });
+      return found;
+    });
+    if (!at?.length) return undefined;
+    v.root.updateWorldMatrix(true, true);
+    const back = new Vector3(0, 0, -1).transformDirection(at[0][0].matrixWorld);
+    return { at: at.map(([o, p]) => o.localToWorld(p.clone())), back };
+  }
+
   /** Where a bone of a unit's model is as posed now (world), by its name; none if not drawn or no such bone. */
   boneAt(id: number, name: string): Vector3 | undefined {
     const v = this.views.get(id);

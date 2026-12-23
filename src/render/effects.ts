@@ -25,6 +25,7 @@ import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } fr
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 import { Coils } from './coil';
+import { Wakes } from './wake';
 
 /** How long one breath of the Sphinx pours: most of its 1.5 s between blows, so its stream looks unbroken. */
 const BREATH_S = 1.3;
@@ -789,6 +790,9 @@ export class Effects {
   private readonly loadedSeen = new Set<number>();
   /** The Baliste's coil of laser light while it gathers its shot (Effects.balisteCharge). */
   private readonly coils: Coils;
+  private readonly wakes: Wakes;
+  /** A Transporteur's engines (render/units.ts nozzlesAt). */
+  nozzles: (id: number) => { at: Vector3[]; back: Vector3 } | undefined = () => undefined;
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
@@ -818,6 +822,7 @@ export class Effects {
 
   constructor(fx: Scene, private readonly scene: Scene, private readonly map: GameMap, private readonly audio: Audio) {
     this.coils = new Coils(scene);
+    this.wakes = new Wakes(scene);
     this.prisms = new Prisms(scene);
     fx.add(this.particles.mesh);
     fx.add(this.flyParts.mesh);
@@ -2677,6 +2682,7 @@ export class Effects {
       // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12): its last 3 s of reload,
       // once it has fired (the 3 s it should stand still for are the sim's, not done yet).
       const charging = e.type === 'baliste' && e.cooldown > 0 && e.cooldown <= ticks(3) && performance.now() - (BALISTE_SHOT.get(e.id) ?? -1e9) < 8000;
+      if (e.type === 'transporteur' && e.boost > 0 && e.hp > 0 && !e.inside && sees(e)) this.boostWake(e, dt);
       const king = e.def === MINOTAURE_ROI;
       const any = charging || king || e.type === 'plesiosaure' || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       // its mouth ring brighter and brighter as the shot comes, 7 times over at the end, back as built once it fires
@@ -4738,6 +4744,23 @@ export class Effects {
     }
   }
 
+  /** The Transporteur under its Boost: its engines' wakes (render/wake.ts), sparks torn off them, their light on the ground. */
+  private boostWake(e: Entity, dt: number): void {
+    const engines = this.nozzles(e.id);
+    if (!engines) return;
+    const { at, back } = engines;
+    const width = at.length > 1 ? at[0].distanceTo(at[1]) * 0.42 : 0.2;
+    at.forEach((p, i) => {
+      this.wakes.blow(`${e.id}:${i}`, p, back, width, e.id * 2 + i);
+      if (Math.random() < dt * 14 * this.density) {
+        const from = p.clone().addScaledVector(back, 0.2 + Math.random() * 0.8).add(rnd(width * 0.6));
+        this.streaks.spawn(Math.random() < 0.5 ? 0xbff6ff : 0x30c8ff, from, from.clone().addScaledVector(back, 0.4 + Math.random() * 0.5).add(rnd(0.15)), 0.12 + Math.random() * 0.1, 0.12, 0.12, 0.014, 1);
+      }
+    });
+    const mid = at.reduce((s, p) => s.add(p), new Vector3()).divideScalar(at.length).addScaledVector(back, 0.7);
+    this.groundFx.put(`boost${e.id}`, 'pool', mid.setY(heightAt(this.map, mid.x, mid.z) + 0.04), 2.6, 0x00b4c4, 0, 0.4 + 0.1 * Math.sin(performance.now() / 45));
+  }
+
   /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
   private missileTrail(l: (typeof this.lobs)[number], at: Vector3, dt: number): void {
     const back = l.prev!.clone().sub(at).normalize();
@@ -5206,6 +5229,7 @@ export class Effects {
     this.fans.step(dt);
     this.shafts.step(dt);
     this.deathBeams.step(dt);
+    this.wakes.step(dt);
     this.chips.step(dt);
     this.weldSparks.step(dt);
     this.reapSparks?.step(dt);

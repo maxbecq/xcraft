@@ -554,6 +554,7 @@ effects.body = (id) => units.body(id);
 effects.centre = (id) => units.centre(id);
 effects.glow = (id, color, k) => units.glowAt(id, color, k);
 effects.mouthRing = (id, k) => units.ringAt(id, k);
+effects.nozzles = (id) => units.nozzlesAt(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
 effects.mouthDir = (id) => units.mouthDir(id);
 effects.foeAt = (id) => units.foeAt(id);
