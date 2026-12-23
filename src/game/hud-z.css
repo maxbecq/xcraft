@@ -114,6 +114,25 @@
 :root body.z.z.alt .hud-panel .zmod small { display: block; white-space: normal; }
 /* The construction tree stops short of the sheet on the right: it covered its first letters. */
 :root body.z.z.alt .console > .hud-card.tree { box-sizing: border-box; max-width: calc(100 * var(--vw) - 580px) !important; }
+:root body.z.z.alt.alt.alt { --node: clamp(118px, calc((100 * var(--vw) - 690px) / 5), 196px); }
+/* What it lacks beside the price; locked names dim but read. */
+:root body.z.z.alt.alt.alt .hud-card.tree > .node > .rt { grid-column: 3; grid-row: 3; justify-self: start; font-size: 11px; }
+:root body.z.z.alt.alt.alt .hud-card.tree > .node > span { font-size: 12px; }
+:root body.z.z.alt.alt.alt .hud-card.tree > .node.off { color: var(--g3); border-color: var(--gdim); }
+:root body.z.z.alt.alt.alt .hud-card.tree > .node.off > * { opacity: 1; }
+:root body.z.z.alt.alt.alt .hud-card.tree > .node.off :is(kbd, small) { color: var(--g3); }
+/* The way back in the first column's free cell, not a row of its own. */
+:root body.z.z.alt.alt.alt .hud-card.tree > .back { grid-row: 4 !important; }
+/* Five columns in a middling window: picture, key and price on one line, the name under them on the whole width. */
+@media (max-width: 1700px) {
+  :root body.z.z.alt.alt.alt .console > .hud-card.tree { column-gap: 12px; }
+  :root body.z.z.alt.alt.alt .hud-card.tree > .node { grid-template-columns: 22px auto minmax(0, 1fr); padding: 3px 4px; }
+  :root body.z.z.alt.alt.alt .hud-card.tree > .node > :is(img, svg) { grid-column: 1; grid-row: 1; width: 22px; height: 22px; }
+  :root body.z.z.alt.alt.alt .hud-card.tree > .node > kbd { grid-column: 2; grid-row: 1; }
+  :root body.z.z.alt.alt.alt .hud-card.tree > .node > small { grid-column: 3; grid-row: 1; justify-self: end; }
+  :root body.z.z.alt.alt.alt .hud-card.tree > .node > span { grid-column: 1 / -1; grid-row: 2; }
+  :root body.z.z.alt.alt.alt .hud-card.tree > .node > .rt { grid-column: 1 / -1; }
+}
 :root body.z.z .hud-panel .name small { font: 13px var(--lcd); color: var(--g3); text-shadow: none; }
 :root body.z.z .hud-panel .sub, :root body.z.z .hud-panel .info { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g3); opacity: 1; text-shadow: none; }
 :root body.z.z .hud-panel .info.off-creep { color: var(--zamber); }

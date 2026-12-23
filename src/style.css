@@ -1380,6 +1380,28 @@ body:not(.mobile):not(.z) .hud-card.tree > .node > em { position: absolute; left
 .hud-card.tree :is(.node, .side > .cmd) img { scale: var(--fit, 1); translate: var(--fx, 0) var(--fy, 0); }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
+/* The experimental interface's tree, every camp: whole names. The price under the name, what it lacks on a line of its
+   own, the padlock its own size (the pictures' 28 px made it one of them), every row as tall as the tallest, the four
+   columns narrowed to the room between the map and the sheet. */
+:root body.alt.alt.alt { --node: clamp(150px, calc((100 * var(--vw) - 563px) / 4), 196px); }
+:root body.alt.alt.alt.humains { --node: 196px; }
+:root body.alt.alt.alt .console > .hud-card.tree { column-gap: 14px; row-gap: 6px; grid-auto-columns: var(--node); grid-auto-rows: minmax(44px, 1fr); max-height: max(calc(46 * var(--vh)), min(410px, calc(70 * var(--vh)))) !important; }
+:root body.alt.alt.alt .hud-card.tree > .node { display: grid !important; grid-template-columns: auto 28px minmax(0, 1fr); grid-template-rows: auto auto; grid-auto-rows: auto; align-content: center; align-items: center; gap: 1px 6px; width: var(--node) !important; height: auto !important; min-height: 0; padding: 3px 7px; box-sizing: border-box; }
+:root body.alt.alt.alt .hud-card.tree > .node > kbd { grid-column: 1; grid-row: 1 / 3; }
+:root body.alt.alt.alt .hud-card.tree kbd.lock > svg { width: 12px; height: 14px; }
+:root body.alt.alt.alt .hud-card.tree > .node > :is(img, svg) { grid-column: 2; grid-row: 1 / 3; width: 28px; height: 28px; }
+:root body.alt.alt.alt .hud-card.tree > .node > span { grid-column: 3; grid-row: 1; display: block !important; overflow: visible; font-size: 12.5px; line-height: 1.1; text-align: left; hyphens: none; }
+:root body.alt.alt.alt .hud-card.tree > .node > small { grid-column: 3; grid-row: 2; justify-self: start; margin: 0; }
+:root body.alt.alt.alt .hud-card.tree > .node > em { position: static; grid-column: 1 / -1; grid-row: 3; font-size: 10.5px; line-height: 1.1; letter-spacing: 0; white-space: normal; overflow: visible; text-align: left; }
+:root body.alt.alt.alt .hud-card.tree > .node:not(:has(> small)) > span { grid-row: 1 / 3; }
+:root body.alt.alt.alt .hud-card.tree > .node.off > * { opacity: 0.75; }
+/* The Obélisque's own commands in the room its tree leaves under its one chain, not in a fifth column cut by the edge. */
+:root body.alt.alt.alt .hud-card.tree > .side { grid-column: 2 / 5 !important; grid-row: 4 / 6 !important; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto; align-content: end; align-self: end; gap: 6px; padding: 6px 0 0; border: 0; border-top: 1px solid rgba(255, 207, 90, 0.35); }
+:root body.alt.alt.alt .hud-card.tree > .side::before { grid-column: 1 / -1; }
+:root body.alt.alt.alt .hud-card.tree > .side > .cmd { width: auto !important; min-width: 0; min-height: 40px; box-sizing: border-box; }
+:root body.alt.alt.alt .hud-card.tree > .side > .cmd:has(> small:not(:empty)) { display: grid; grid-template-columns: auto 26px minmax(0, 1fr); }
+:root body.alt.alt.alt .hud-card.tree > .side > .cmd:has(> small:not(:empty)) > :is(kbd, img, svg) { grid-row: 1 / 3; }
+:root body.alt.alt.alt .hud-card.tree > .side > .cmd > small { grid-column: 3; margin: 0; justify-self: start; }
 /* The top left: the menu, the army and base buttons, the groups; the queues' column below them, down to the minimap. */
 body.alt .tools { top: 8px !important; bottom: auto !important; left: 12px !important; }
 body.alt .tools .tool[data-t="menu"] { position: static !important; }
