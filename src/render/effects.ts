@@ -1053,8 +1053,9 @@ export class Effects {
         const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
         let long: number | undefined;
         if (FX_STYLE !== 'avant') {
-          // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line).
-          const reach = shooter.radius / FP + BALANCE.weapons.flammes.range;
+          // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line):
+          // its weapon's at its socle's level, longer on an Octopode than the Lance-flammes' own.
+          const reach = shooter.radius / FP + (world.weapon(shooter)?.range ?? BALANCE.weapons.flammes.range);
           const flat = to.clone().sub(from).setY(0);
           const p = from.clone().addScaledVector(flat.normalize(), reach);
           // straight on from the nozzle through the target, down to the ground
