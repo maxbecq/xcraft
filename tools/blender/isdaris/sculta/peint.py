@@ -303,7 +303,8 @@ PIECE = os.path.basename(src)
 HALO = 0.3 if ("observateur" in PIECE or "voyageur" in PIECE) else 1.0      # moins de halo autour des traits cyan (retours du 14/12)
 if "pyramide" in PIECE or "porte" in PIECE: HALO = 0.45   # « moins de halo » (annotations du 14/12 au soir)
 if "observatoire" in PIECE: HALO = 0.45   # « halo trop fort » (annotation du 15/12)
-halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)], force=HALO, force_trait=0.3 if "relais" in PIECE else 1.0)   # Relais : traits verticaux à peine auréolés (retour du 14/12)
+SANS_HALO = os.environ.get("SANS_HALO") == "1"   # glb seul, sans halo : le jeu jette les couleurs de sommet, et leur maillage densifié (3 224 -> 382 012 triangles au Relais) se déchirait à la coupe (451)
+if not SANS_HALO: halo_peint(cibles, [o for o in meshes if o.data.materials and o.data.materials[0] not in (M, M2, B)], force=HALO, force_trait=0.3 if "relais" in PIECE else 1.0)   # Relais : traits verticaux à peine auréolés (retour du 14/12)
 for o in meshes:
     if "lisse" in o.name: continue
     if "_rond" in o.name:                          # pièces Sculta courbes (Voyageur) : lissées par angle, arêtes vives gardées
@@ -315,7 +316,7 @@ for o in meshes:
     for p in o.data.polygons: p.use_smooth = False
 # glb du jeu : le halo part en couleur de sommet COLOR_0 (« teinte » : blanc loin des lueurs, cyan clair tout près), que glTF
 # multiplie à la couleur de base ; les matériaux sont exportés sans le montage du halo (sinon l'émission partirait en constante).
-for o in cibles:
+for o in ([] if SANS_HALO else cibles):
     h = o.data.color_attributes["halo"]; t = o.data.color_attributes.new("teinte", "FLOAT_COLOR", "POINT")
     for i, c in enumerate(h.data):
         k = 0.75 * c.color[0]; t.data[i].color = (1 - 0.5 * k, 1 - 0.14 * k, 1, 1)
@@ -325,6 +326,7 @@ try:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_vertex_color="ACTIVE")
 except TypeError:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, export_yup=True, export_colors=True)
+if SANS_HALO: sys.exit(0)
 avec_halo(M, adoucir=0.08); avec_halo(M2, adoucir=0.08); avec_halo(B, force=0.25)     # rendus de contrôle et vidéos : halo peint complet (couleur + lueur)
 if "chimere" in PIECE:                             # rayons qui tiennent le pod : faisceau peint « Thresh » (tools/blender/faisceau.py, retour du 14/12),
     import faisceau                                # rendus et vidéos seulement ; le glb du jeu garde ses rayons simples
