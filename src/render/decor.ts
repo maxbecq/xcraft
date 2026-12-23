@@ -21,13 +21,14 @@ const WALL = ['walldoor', 'wallpanel', 'wallpipe', 'shopfront'];
 const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 /** Doodads that are plain stone. */
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
-/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb): a heap, a big leaning block, a low group, small stones. */
+/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb): a heap, a big leaning block, a low group, small stones, an outcrop of pointed rock. */
 const HEAP = 'gres_tas';
 const HEAP_SIZE = 1.35;
 const BIG = 'gres_bloc';
 const GROUP = 'gres_groupe';
 const SMALL = 'gres_pierres';
-const GRES = [HEAP, BIG, GROUP, SMALL];
+const CROP = 'gres_pointes';
+const GRES = [HEAP, BIG, GROUP, SMALL, CROP];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -357,8 +358,8 @@ export class Decor {
   }
 
   /**
-   * Every round stone left becomes an angular one. Units walk through scenery: the big blocks only against a cliff's
-   * foot, leaning on it, or beyond the map's edges; low shapes everywhere else.
+   * Every round stone left becomes an angular one. Units walk through scenery: the big blocks and the outcrops only against a
+   * cliff's foot, leaning on it, or beyond the map's edges; low shapes everywhere else.
    */
   private angular(spots: Spot[], keepClear: Set<number>): void {
     const { map: m } = this;
@@ -372,10 +373,10 @@ export class Decor {
         big.push(p);
         if (wall) p.yaw = Math.atan2(-wall[1], wall[0]) + (rand(p.seed[0], p.seed[1], 101) - 0.5) * 1.2;
       }
-      p.type = tall ? BIG : p.type === 'rocks_b' || (p.type === 'rocks_a' && wall) ? GROUP : SMALL;
+      p.type = tall ? (rand(p.seed[0], p.seed[1], 111) < 0.3 ? CROP : BIG) : p.type === 'rocks_b' || (p.type === 'rocks_a' && wall) ? GROUP : SMALL;
     }
     // Nothing standing inside a big block.
-    spots.splice(0, spots.length, ...spots.filter((p) => p.type === BIG || p.type === HEAP || !big.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.7)));
+    spots.splice(0, spots.length, ...spots.filter((p) => p.type === BIG || p.type === CROP || p.type === HEAP || !big.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.7)));
   }
 
   /** The way from a tile to the cliff rising beside it, when the ground round it has room for a big block. */
@@ -555,7 +556,7 @@ export class Decor {
     if (type === HEAP) return HEAP_SIZE;
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
-    if (type === BIG) return 0.62 + r * 0.3;
+    if (type === BIG || type === CROP) return 0.62 + r * 0.3;
     if (type === GROUP) return 0.7 + r * 0.5;
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }

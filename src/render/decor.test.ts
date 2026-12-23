@@ -46,7 +46,7 @@ describe('scattered scenery', () => {
     // No round stone left; a big block only where a cliff rises beside it, or beyond the map's edges.
     expect(after.filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
     const level = (x: number, y: number) => tileAt(w.map, x, y)?.level ?? -1;
-    const big = after.filter((p) => p.type === 'gres_bloc');
+    const big = after.filter((p) => ['gres_bloc', 'gres_pointes'].includes(p.type));
     expect(big.length).toBeGreaterThan(0);
     for (const { tx, ty } of big) if (tileAt(w.map, tx, ty)) expect([-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => level(tx + dx, ty + dy) !== level(tx, ty)))).toBe(true);
   });
