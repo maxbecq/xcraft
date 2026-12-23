@@ -248,9 +248,24 @@
     scale: calc(var(--fit, 1) * 0.72); translate: calc(var(--fx, 0%) * 0.72 + 9%) calc(var(--fy, 0%) * 0.72 - 7%);
   }
   /* Something in the making: the health bar on its own line under the name, no longer run under the queue. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) { grid-template-rows: auto auto repeat(3, auto); }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .name { margin-bottom: 4px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; margin: 0 calc(min(46%, 440px) + 20px) 0 0; height: 9px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) { grid-template-rows: auto auto repeat(3, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) > .name { margin-bottom: 0; }
+  /* The bar's line taken back from the three under it: the last one keeps its margin above the glass's edge. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) :is(.info, .stats, .sub) { line-height: 18px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; margin: 0; height: 9px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .hp:not(.shield, .mana) { margin-right: calc(min(46%, 440px) + 20px); }
+  /* A socle: its tier at the end of the name's band; on a line of its own it pushed « Attaque » off the glass, and the
+     bar between the columns pushed the second one's values out. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .name { grid-row: 1; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .hp:not(.shield, .mana) { max-width: none; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .zmod-h { grid-row: 3; margin: 0; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .zmod { grid-row: 4 / 6; align-self: start; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .sub { grid-row: 1; grid-column: 1 / -1; z-index: 7; place-self: center end; margin-right: 12px; color: var(--lk); text-shadow: var(--band-text); }
+}
+/* No room for the module's box beside the figures: it stood cut at the glass's edge, its numbers are « Attaque »'s. */
+@media (min-height: 561px) and (min-width: 821px) and (max-width: 1700px) {
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.zmod-h, .zmod) { display: none; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) { column-gap: 24px; }
 }
 @media (min-height: 561px) and (min-width: 821px) and (max-width: 1400px) {
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .name { font-size: 17px; white-space: nowrap; }
