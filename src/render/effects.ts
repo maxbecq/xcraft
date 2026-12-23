@@ -1906,6 +1906,9 @@ export class Effects {
     const p = this.at(c.x, c.y, 0.1);
     const near = (ok: (e: Entity) => boolean, reach = 14) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e) && Math.hypot(e.x - c.x, e.y - c.y) <= reach * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
     const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? this.air(e.x, e.y) : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.8) : p.clone().setY(p.y + 1.2));
+    // The Accumulateur casting; `hidden`: out of the player's sight, so nothing is drawn at it nor from it, only what lands.
+    const caster = spindleCaster(world.entities.values(), c);
+    const hidden = !!caster && this.seesUnit?.(caster.id) === false;
     const dust = (at: Vector3, n = 10, R = 1) => (this.vapour(at, 0xb8a078, n, R, 0.8, 0.5, 0.05, 0.5), this.grains(at, 0x7a6a50, n, R * 1.3, 1.8, 0.07, 0.5, 1));
     switch (c.kind) {
       case 'balisez': {
@@ -1974,11 +1977,10 @@ export class Effects {
         const b = near((e) => e.def.kind === 'building' && e.frozen > 0, 6);
         const r = b ? (b.def as { size: number }).size * 0.5 : 1;
         const to = b ? this.at(b.x, b.y, 1.2 + r * 0.4) : p.clone().setY(p.y + 1);
-        const caster = spindleCaster(world.entities.values(), c);
-        const at = this.spindleCast(caster, to, 0.72);
-        const from = at.wait ? at.from() : head(caster);
+        const at = this.spindleCast(hidden ? undefined : caster, to, 0.72);
+        const from = hidden ? to : at.wait ? at.from() : head(caster);
         const T = at.wait + 0.25 + from.distanceTo(to) * 0.03;
-        for (let k = 0; k < 24; k++)
+        for (let k = 0; k < 24 && !hidden; k++)
           this.later.push({
             t: at.wait + k * 0.03,
             fn: () => {
@@ -1990,7 +1992,7 @@ export class Effects {
             },
           });
         // (from its mouth as it fires, not where it was before it turned)
-        this.later.push({ t: at.wait, fn: () => this.pulses.send(at.wait ? at.from() : from, to, 0x9adfff, 10, 0.07, T - at.wait, 0.35, 0.35) });
+        if (!hidden) this.later.push({ t: at.wait, fn: () => this.pulses.send(at.wait ? at.from() : from, to, 0x9adfff, 10, 0.07, T - at.wait, 0.35, 0.35) });
         if (b) this.awaiting.add(b.id);
         this.later.push({
           t: T,
@@ -2007,14 +2009,14 @@ export class Effects {
       case 'vacarme': {
         // Balise de vacarme: the Accumulateur fires the beacon; it drives into the ground in dust and gravel, and
         // its first cry shakes the dust off the ground round it (its rings of sound while it stands: Effects.zSpells).
-        const caster = spindleCaster(world.entities.values(), c);
-        const at = this.spindleCast(caster, p, 0);
+        const at = this.spindleCast(hidden ? undefined : caster, p, 0);
         const land = () => {
           dust(p, 14, 1.3);
           this.weld(p.clone().setY(p.y + 0.2), 0xd8ff8a, 8, 1.2);
           this.later.push({ t: 0.25, fn: () => this.vapour(p, 0xc8b890, 26, BALANCE.abilities.vacarme.radius ?? 4, 0.9, 0.6, 0.04, 0.35) });
         };
-        if (at.wait) this.later.push({ t: at.wait, fn: () => this.pod(at.from(), p, land) });
+        if (hidden) land();
+        else if (at.wait) this.later.push({ t: at.wait, fn: () => this.pod(at.from(), p, land) });
         else this.pod(head(caster), p, land);
         return true;
       }
@@ -2024,7 +2026,7 @@ export class Effects {
       case 'gravite':
         // Gravité alourdie (the user 07/12: « Trop d'animations. il faut juste les cercles qui émanent de l'unité »):
         // nothing at the cast but its field, the dotted green rings going out of the socle (zfx.ts GravityField).
-        this.spindleCast(spindleCaster(world.entities.values(), c), p, 0.4);
+        this.spindleCast(hidden ? undefined : caster, p, 0.4);
         return true;
       case 'kitdetection':
       case 'kitinvisibilite':
