@@ -296,6 +296,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   const [x0, y0, x1, y1] = part.area ?? [0, 0, map.width, map.height];
   leanMap = map;
   rimCache.clear();
+  thinCache.clear();
   footCache.clear();
   // Space: every coast over its own underside; a bottomless chasm: only its natural arches (Les Ponts), vaulted the same way.
   // Once per map and planet (the editor draws a map in pieces, each read the whole of it).
@@ -708,6 +709,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           float past = vWall.y - ${LEVEL_HEIGHT.toFixed(2)} * floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5);
           vec2 at = vWall.xz - wn.xz * past;
           vec2 fu = at / 5.0;
+          ${wall.facets ? '' : '// Its rounded shoulder from above: from the side the picture was drawn out in streaks across it.\n          rock = mix(rock, texture2D(map, vWall.xz / size.x).rgb * 0.7, smoothstep(0.5, 0.8, wn.y));'}
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
@@ -1177,6 +1179,34 @@ function rimShift(vx: number, vz: number): Vector2 {
   return s;
 }
 const rimCache = new Map<number, Vector2>();
+/**
+ * How thin the sand lies over a sandstone lip at a grid corner, 0 to 1 (2: none): a chasm's edge must show where the ground stops,
+ * and two plateaus face to face across a gap of a tile or two must not read as one slope of sand.
+ */
+function thinLip(c: Vector2): number {
+  if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) return 0;
+  const m = leanMap;
+  const key = c.y * (m.width + 1) + c.x;
+  const known = thinCache.get(key);
+  if (known !== undefined) return known;
+  const lv = (x: number, y: number) => (tileAt(m, x, y) ? drawnLevel(m, x, y) : -Infinity);
+  const top = topLevel(c.x, c.y);
+  const down = downhill(c.x, c.y, new Vector2());
+  // Two plateaus touching by this very corner: no way downhill from it, bare rock.
+  let thin = down.lengthSq() < 0.01 && [[0, 0], [1, 0], [0, 1], [1, 1]].some(([x, y]) => lv(c.x - x, c.y - y) < top) ? 2 : 0;
+  for (let y = c.y - 3; y < c.y + 3; y++) {
+    for (let x = c.x - 3; x < c.x + 3; x++) {
+      const d = new Vector2(x + 0.5 - c.x, y + 0.5 - c.y);
+      const far = d.length();
+      if (far < 1) {
+        if (tileAt(m, x, y) && pitAt(m, y * m.width + x)) thin = 1;
+      } else if (lv(x, y) >= top && d.dot(down) > 0.3 * far && lv(Math.floor(c.x + d.x * 0.3), Math.floor(c.y + d.y * 0.3)) < top) thin = Math.max(thin, 1 - smooth01((far - 1.6) / 1.4));
+    }
+  }
+  thinCache.set(key, thin);
+  return thin;
+}
+const thinCache = new Map<number, number>();
 /** Where a corner of the rim is drawn: moved (rimShift) and worn down (rimDrop). */
 function lipAt(vx: number, vz: number): [number, number, number] {
   const s = rimShift(vx, vz);
@@ -1285,6 +1315,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const low = [Math.floor((p0.x + p1.x) / 2 + out.x * 0.5), Math.floor((p0.y + p1.y) / 2 + out.y * 0.5)];
   const high = (x: number, y: number) => !!tileAt(leanMap, x, y) && drawnLevel(leanMap, x, y) * LEVEL_HEIGHT > Math.min(b0, b1) + 0.01;
   const bay = soft && !!B.wall && strip && high(low[0] + 1, low[1]) && high(low[0], low[1] + 1) && high(low[0] - 1, low[1]) !== high(low[0], low[1] - 1) && !(high(low[0] - 1, low[1]) ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]).some(([x, y]) => cutCorner(leanMap, low[0] + x, low[1] + y) >= 0);
+  const sandy = soft && !!B.wall;
+  const [thin0, thin1] = sandy ? [thinLip(c0), thinLip(c1)] : [0, 0];
   const rows = soft ? 12 : WALL_ROWS; // a rounded edge needs more of them
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
@@ -1429,7 +1461,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         // Their own picture: the ground reaches further, by heights, broken up along the wall (pictureWalls).
         const down = (top - y) / (top - bottom);
         // (Sandstone: none at an end shared with a diagonal cliff, whose foot has none: the drift stopped there in a square.)
-        const f = bay ? 1.6 : B.wall ? (down < 0.32 ? 1 - down / 0.32 : rock && !deep ? -Math.max(0, B.wall.facets ? (down - 0.55) / 0.45 : ((down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
+        // How far down the sand comes: a third of the wall, a thin lip where the edge must show (thinLip).
+        const over = sandy ? 0.32 - 0.24 * (thin0 + (thin1 - thin0) * t) : 0.32;
+        const past = deep && sandy ? (top - y) / LEVEL_HEIGHT : down;
+        const f = bay ? 1.6 : B.wall ? (past < over ? 1 - past / over : rock && !deep ? -Math.max(0, B.wall.facets ? (down - 0.55) / 0.45 : ((down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         if (!B.wall) c.lerp(ground, Math.max(0, f));
         if (!w.shakes) frow.push(B.wall ? f : Math.max(0, f));
