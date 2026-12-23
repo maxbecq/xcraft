@@ -512,7 +512,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
  * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
-const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.35, 0.15, 0.8], elembase: [0.42, 0, 0.4], fantome: [0.55, 0.15, 0.5] };
+const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.35, 0.15, 0.8], elembase: [0.42, 0, 0.4], fantome: [0.44, 0.15, 0.5] };
 /**
  * Matter that moves within (the user, 03/12): the fire Élémentaire's flames licking up its body and flickering, the
  * water one's current flowing down through it with light rippling on it, so it no longer reads as the air one. In the
@@ -620,15 +620,16 @@ const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau', 'elemair']);
  * behind it; what is painted bright (its blade, its eyes) firmer, and shining near white. */
 function fantomeSkin(m: MeshStandardMaterial): void {
   m.forceSinglePass = true; // its nearest face alone is left to draw (onelayer.ts)
+  if (m.map) m.map.anisotropy = 8; // seen aslant, its hood took specks of the scarf next to it in the picture
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}fantome`;
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev.call(m, shader, r);
     const band = 'gl_FragColor = mix(gl_FragColor, vec4(eBand.rgb, 1.0), teamMask);';
-    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12,', 'float teamMask = smoothstep(0.2, 0.35,')
-      // the painted blue's own glow off the scarf: it turned the red side's magenta
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance *= 1.0 - teamMask;')
+    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12,', 'float teamMask = smoothstep(0.3, 0.42,')
+      // the painted blue's own glow off the scarf: it turned the red side's magenta; nor a blue line along its edge
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance *= 1.0 - teamMask;\n        diffuseColor.b = min(diffuseColor.b, mix(diffuseColor.g * 1.06, 1.0, teamMask));')
       .replace(band, `{
           float dark = smoothstep(0.08, 0.02, max(diffuseColor.g, diffuseColor.r));
           gl_FragColor = mix(gl_FragColor, vec4(diffuseColor.rgb, 1.0), dark);
