@@ -14,6 +14,7 @@ Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|e
 import argparse, io, json, os, struct, subprocess, tempfile
 
 R = 'recherches-visuelles/humains/refonte/'
+UASTC = {'scutum'}  # encoded UASTC whatever --mode says (see below)
 SOURCES = {
     # buildings
     'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
@@ -44,7 +45,8 @@ SOURCES = {
     'serf': R + '3d/prod/serf-idle.glb',
     'soigneur': R + 'p12/soigneur-die.glb',
     'cristal': R + 'p12/baton-cristal.glb',
-    'scutum': R + 'p9/scutum.glb',
+    # its 2048 px map cleaned by sources-3d/scutum-texture-575/clean.py (smooth blue, even cyan rim), before compression
+    'scutum': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/scutum-texture-575/scutum-couleur.png',
     'fusil': R + 'p9/carabine.glb',
     'piqueur': R + '3d/prod/outil.glb',
     'scie': R + 'p9/glaive.glb',
@@ -123,7 +125,9 @@ def main():
                 src = os.path.join(tmp, name + ('.jpg' if 'jpeg' in mime else '.png'))
                 open(src, 'wb').write(data)
             dst = os.path.join(out, name + '.ktx2')
-            mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' else ['-etc1s', '-q', '255']
+            # UASTC for the scutum always: the team shader multiplies its dark blue's light by 2.4, which blew ETC1S's
+            # blocks up into patches and stair-steps (the user 23/12: « nettoyer la texture du bouclier »)
+            mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' or name in UASTC else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)
             print(f'{name}: {os.path.getsize(dst) / 1e6:.2f} Mo')
 
