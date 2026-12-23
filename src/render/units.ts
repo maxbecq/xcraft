@@ -2095,7 +2095,7 @@ export class EntityRenderer {
       mesh.material = m;
       return charge;
     });
-    if (ring) ring.value = k;
+    if (ring) ring.value = Math.max(k, BALISTE_GLOW * ((v.model.userData.raised as number | undefined) ?? 0) ** 2);
   }
 
   centre(id: number): Vector3 | undefined {
@@ -5377,6 +5377,13 @@ export class EntityRenderer {
       v.aimAt = foe && reach && Math.hypot(foe.x - e.x, foe.y - e.y) <= reach ? Math.atan2(foe.x - e.x, foe.y - e.y) : undefined;
       // Seen by this player too: an arm raised at a foe in the fog would tell of it.
       v.nearing = foe && STRIKES[e.type]?.ready && o!.kind !== 'heal' && foe.hp > 0 && !foe.inside && (foe.owner === player || sees(foe)) ? msToReach(world, e, foe, alpha) : undefined;
+      // The Baliste aims and lights up its mouth ring before a fight's first laser, never while it gathers its shell.
+      const prey = e.type === 'baliste' && !v.obus ? balistePrey(world, e, v.model.userData) : undefined;
+      if (e.type === 'baliste') {
+        v.nearing = prey && (prey.foe.owner === player || sees(prey.foe)) ? msToReach(world, e, prey.foe, alpha, prey.at) : undefined;
+        this.raiseOnWay(v, e, world, dt, BALISTE_READY, 0);
+      }
+      const aiming = v.nearing !== undefined && v.model.userData.raised > 0;
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
       // Its gun on a turret (mount): this one turns to the foe, the body keeps its way (the user 23/12: « une vraie tourelle mobile »).
@@ -5432,13 +5439,14 @@ export class EntityRenderer {
       const obus = e.type === 'baliste' ? obusFacing(e, world, v.obus, (x, y) => !world.hostile(e.owner, player) || seenAt(x, y), going || v.aimAt !== undefined, (s) => s !== v.obus && [...this.views.values()].some((o) => o.obus === s)) : undefined;
       v.obus = obus?.shell;
       if (obus?.turn) v.target = Math.atan2(obus.shell.x - e.x, obus.shell.y - e.y);
+      else if (aiming && prey) v.target = Math.atan2(prey.foe.x - e.x, prey.foe.y - e.y);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       // The Ankylosaure's swing and its hold through the club's way back are its turn itself, frame by frame; once there.
       if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
       // The Furieux keeps the way it stood while it climbs out of the ground (the user, 09/12: no turn on the spot as soon as it is uprooted).
       else if (v.uproot && e.type === 'furieuxmob' && v.uproot.t < UPROOT_CLEAR) v.target = v.heading;
-      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (obus?.turn ? obusTurn(off, obus.k) : (v.rig?.spec.turn ?? TURN_SPEED)));
+      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (obus?.turn ? obusTurn(off, obus.k) : aiming && prey ? aimTurn(off) : (v.rig?.spec.turn ?? TURN_SPEED)));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
@@ -9419,11 +9427,35 @@ const STRIKE_HOLD_MS = 350;
 /** An arm raised on the way (Strike.ready): the longest without a blow (game seconds), and how fast it comes back down. */
 const READY_MAX = 1.6;
 const READY_DOWN_MS = 160;
-/** How long (ms) until `e` has `foe` within its reach at the pace they close, 0 already there, Infinity if they do not. */
-export function msToReach(world: World, e: Entity, foe: Entity, alpha: number): number {
+/** The same before the Baliste's first laser (the user 23/12: « pour ses coups laser, du mécanisme d'anticipation du
+ * premier coup mis au point pour le minotaure »): how long before (ms), and how many times over its mouth ring lights up. */
+const BALISTE_READY = 900;
+const BALISTE_GLOW = 6;
+/** How fast it turns to the foe it is about to fire at, `off` still to go (rad/s): quicker from behind, eased as it comes round. */
+const aimTurn = (off: number) => 3 * Math.min(1, 0.12 + off * 2) * Math.max(1, off / 1.6);
+/**
+ * The foe a Baliste is about to fire at, and how near (FP) it does: its order's; else the next that its attack-move or
+ * its guard will pick, which is at its own sight, well within its range (sim/combat.ts acquire, fight). Looked for once a tick.
+ */
+export function balistePrey(world: World, e: Entity, kept: { prey?: { tick: number; id: number } }): { foe: Entity; at: number } | undefined {
+  const o = e.order;
+  const ok = (foe: Entity | undefined) => (foe && foe.hp > 0 && !foe.inside ? foe : undefined);
+  if ((o?.kind === 'attack' || o?.kind === 'attackMove') && o.target) {
+    const foe = ok(world.entities.get(o.target));
+    return foe && { foe, at: Infinity };
+  }
+  if (o && o.kind !== 'attackMove') return undefined;
+  const sight = (e.def as UnitDef).sight * FP;
+  const at = !o && e.stand ? Infinity : sight;
+  if (kept.prey?.tick !== world.tick) kept.prey = { tick: world.tick, id: world.enemyNear(e, (at === sight ? sight : toFp(world.weapon(e)?.range ?? 0)) + 6 * FP, false, undefined, !!o)?.id ?? 0 };
+  const foe = ok(world.entities.get(kept.prey.id));
+  return foe && { foe, at };
+}
+/** How long (ms) until `e` has `foe` within its reach (or `at`, if nearer) at the pace they close, 0 already there, Infinity if they do not. */
+export function msToReach(world: World, e: Entity, foe: Entity, alpha: number, at = Infinity): number {
   const w = world.weapon(e);
   if (!w) return Infinity;
-  const left = world.gap(e, foe) - toFp(against(w, foe).range + world.rangeBonus(e, foe)) - FP / 8; // as sim/combat.ts strike
+  const left = world.gap(e, foe) - Math.min(at, toFp(against(w, foe).range + world.rangeBonus(e, foe)) + FP / 8); // as sim/combat.ts strike
   if (left <= 0) return 0;
   const before = world.gap({ x: e.px, y: e.py, radius: e.radius }, { x: foe.px, y: foe.py, radius: foe.radius, def: foe.def, tx: foe.tx, ty: foe.ty });
   const closing = before - world.gap(e, foe);
