@@ -44,16 +44,16 @@ describe('the AI steps out of zones (backlog 443)', () => {
     for (const u of mine.filter((u) => u.hp > 0)) expect(dist(u.x, u.y, cx, cy)).toBeGreaterThan(3 * FP);
   });
 
-  it('ranged units out of an enemy Tempête de sable, where they cannot shoot', () => {
+  it.each([0, 1])('ranged units out of a Tempête de sable, where they cannot shoot, whoever cast it (Adrien 22/12): %i', (owner) => {
     const { w, ai, at, cx, cy } = arena();
     const mine = squad(at);
-    w.storms.push({ owner: 1, x: cx, y: cy, r: 3 * FP, until: w.tick + ticks(30) });
+    w.storms.push({ owner, x: cx, y: cy, r: 3 * FP, until: w.tick + ticks(30) });
     run(w, ai, 4);
     for (const u of mine.filter((u) => u.hp > 0)) expect(dist(u.x, u.y, cx, cy)).toBeGreaterThan(3 * FP);
   });
 
-  it('not out of its own side\'s Tempête de sable, nor melee units out of the enemy\'s', () => {
-    for (const [owner, type] of [[0, 'auxiliaire'], [1, 'legionnaire']] as const) {
+  it('not melee units', () => {
+    for (const [owner, type] of [[0, 'legionnaire'], [1, 'legionnaire']] as const) {
       const { w, ai, at, cx, cy } = arena();
       const foe = at('nain', 1, 1.5, 0);
       foe.held = ticks(60);

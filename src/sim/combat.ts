@@ -797,6 +797,15 @@ export function faces(this: World, e: Entity, t: Entity): boolean {
   return dot > 0 && (cross - t.radius * dist(0, 0, e.lookX, e.lookY)) * 1000 <= 1428 * dot;
 }
 
+/** Whether a Tempête de sable stops that shot (Adrien 22/12), whoever cast it: a unit caught in one shoots at nothing,
+ * and none outside it, unit or building, hits it from afar. A Fortin's garrison counts as the Fortin; blows and spells pass. */
+export function sanded(this: World, e: Entity, t: Entity, a: Attack): boolean {
+  if (!this.storms.length || a.escort || (isMelee(a) && !this.rangeBonus(e, t))) return false;
+  if (e.inside) e = this.entities.get(e.inside) ?? e;
+  const within = (z: World['storms'][number], o: Entity) => dist(z.x, z.y, o.x, o.y) <= z.r;
+  return this.storms.some((z) => (within(z, e) ? e.def.kind === 'unit' : t.def.kind === 'unit' && within(z, t)));
+}
+
 /** Attacks if in range, otherwise closes in. */
 export function strike(this: World, e: Entity, t: Entity): void {
   const w = this.weapon(e);
@@ -804,6 +813,14 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (!hits(w, t)) return this.setOrder(e, null);
   if (!this.faces(e, t)) return this.setOrder(e, null);
   const a = against(w, t);
+  // Out of its reach for the storm's time: another target, or on its way. One it was told to shoot, it waits for.
+  const sanded = this.sanded(e, t, a);
+  if (sanded && e.order?.kind === 'attackMove') {
+    e.order.target = 0;
+    e.goal = null;
+    return;
+  }
+  if (sanded && e.order?.kind === 'attack' && e.order.auto) return this.setOrder(e, null);
   // Too near for the Canon X-04 (Adrien 20/12: minimum range 2): it lets the target be, for another within its reach.
   // Under an attack-move it keeps on its way (review 21/12: the whole order was dropped).
   if (a.minRange && this.gap(e, t) < toFp(a.minRange)) {
@@ -839,8 +856,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (e.cooldown > 0 || e.frozen > 0 || e.muted > 0) return;
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
-  // Inside an enemy Tempête de sable, ranged weapons are useless.
-  if (!isMelee(a) && this.storms.some((z) => this.hostile(z.owner, e.owner) && dist(z.x, z.y, e.x, e.y) <= z.r)) return;
+  if (sanded) return;
   e.cooldown = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(a.cooldown) * 2, 3) : ticks(a.cooldown);
   // Boost génétique: the Créature strikes every 0.9 s (équilibreur 24/11).
   if (e.type === 'creature' && this.level(e.owner, 'boostgenetique')) e.cooldown = ticks(BALANCE.rules.upgrades.boost.cooldown);
@@ -859,7 +875,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
     const named = e.order?.kind === 'attack' && !e.order.auto;
     const reach = toFp(a.range);
     const more = named ? [] : [...this.entities.values()]
-      .filter((o) => o !== t && o.def.kind !== 'resource' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && hits(a, o) && this.sees(e.owner, o) && this.gap(e, o) <= reach)
+      .filter((o) => o !== t && o.def.kind !== 'resource' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && hits(a, o) && this.sees(e.owner, o) && this.gap(e, o) <= reach && !this.sanded(e, o, a))
       .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
       .slice(0, 2);
     for (let i = 0; i < 2; i++) {
@@ -878,7 +894,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
       let best = Infinity;
       for (const o of this.entities.values()) {
         if (struck.has(o.id) || o === e || o.hp <= 0 || o.inside || o.def.kind === 'resource' || (o.phased > 0 && o.def.kind === 'building')) continue;
-        if (!this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o)) continue;
+        if (!this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o) || this.sanded(e, o, a)) continue;
         const g = this.gap(from, o);
         if (g <= toFp(a.range) && (g < best || (g === best && o.id < next!.id))) [next, best] = [o, g];
       }
@@ -1035,7 +1051,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     const candidates = [...new Set(this.around(e.x, e.y, beamSweep))].sort((a, b) => a.id - b.id);
     for (const o of candidates) {
       if (o === e || o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !hits(a, o)) continue;
-      if (!touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius) || this.walled(e.x, e.y, o.x, o.y)) continue;
+      if (!touchesBeamSweep(dx, dy, beamSweep, o.x - e.x, o.y - e.y, o.radius) || this.walled(e.x, e.y, o.x, o.y) || this.sanded(e, o, a)) continue;
       const swept = this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
       beamImpacts.push({ x: o.x, y: o.y, air: flies(o), id: o.id, ...(swept === 0 ? { harmless: true } : {}) });
     }
@@ -1050,7 +1066,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     const share = idiv(dealt * D.damage!, 100);
     if (share > 0)
       for (const o of [...this.entities.values()]) {
-        if (o === t || o === e || o.def.kind === 'resource' || o.owner < 0 || o.hp <= 0 || o.inside || flies(o) || this.gap(t, o) > toFp(D.radius!)) continue;
+        if (o === t || o === e || o.def.kind === 'resource' || o.owner < 0 || o.hp <= 0 || o.inside || flies(o) || this.gap(t, o) > toFp(D.radius!) || this.sanded(e, o, a)) continue;
         this.hurt(o, share, e.owner);
       }
   }
@@ -1073,7 +1089,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
       if (k <= 0 || k >= len2) continue;
       const cross = Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx);
       const r = o.radius + half; // a building's: half its size
-      if (cross * cross <= r * r * len2) this.hurt(o, this.aside(e, o, a), e.owner);
+      if (cross * cross <= r * r * len2 && !this.sanded(e, o, a)) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Lance-flammes (équilibreur 22/11): a jet the length of its range from the shooter's edge, through the target and
@@ -1089,7 +1105,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
       const k = idiv((o.x - e.x) * lx + (o.y - e.y) * ly, len);
       if (k <= 0 || k - o.radius > end) continue;
       const cross = idiv(Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx), len);
-      if (cross <= o.radius + FP / 4) this.hurt(o, this.aside(e, o, a), e.owner);
+      if (cross <= o.radius + FP / 4 && !this.sanded(e, o, a)) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Canon X-04: fired at a target in contact, the shooter takes its own blast (Z.doc).
@@ -1128,7 +1144,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;
       if (allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
-      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash)) this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
+      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash) && !this.sanded(e, o, a)) this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
     }
   }
   this.finishHit(e, t, a, beamSweep, beamImpacts);
@@ -1160,7 +1176,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const td = t.def as UnitDef;
-  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e) && this.faces(t, e)) {
+  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e) && this.faces(t, e) && !this.sanded(t, e, td.attack)) {
     this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
   }
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an
@@ -1172,7 +1188,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
     const mr = tw && against(tw, e).minRange;
     return !!mr && this.gap(t, e) < toFp(mr);
   };
-  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil) && !tooNear()) {
+  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil) && !tooNear() && !this.sanded(t, e, td.attack!)) {
     const current = this.entities.get(o.target);
     if (!current || current.hp <= 0 || this.rank(current) > this.rank(e)) {
       o.target = e.id;
@@ -1294,7 +1310,7 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
   for (const t of this.around(e.x, e.y, range)) {
     if (!this.hostile(t.owner, e.owner) || t.def.kind === 'resource' || t.hp <= 0 || (unitsOnly && t.def.kind !== 'unit')) continue;
     if (a && !hits(a, t)) continue;
-    if (!this.faces(e, t)) continue;
+    if (!this.faces(e, t) || (a && this.sanded(e, t, a))) continue;
     if (t.id === e.ignore && this.tick < e.ignoreUntil) continue;
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);

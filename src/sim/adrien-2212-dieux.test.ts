@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { spell } from '../data';
-import { FP, ticks } from './fixed';
+import { FP, idiv, ticks } from './fixed';
+import { AI } from '../ai/ai';
 import { marksOf } from '../render/marks';
 import { createMatch } from './setup';
 import type { Entity, World } from './world';
@@ -191,5 +192,101 @@ describe('501: the Sphinx in stone', () => {
     const hp = foe.hp;
     run(w, 4);
     expect(foe.hp).toBeLessThan(hp);
+  });
+});
+
+describe('502: the Tempête de sable', () => {
+  /** A shooter and its foe 4 tiles east, a storm of radius 2 (of either side) over one, both or neither; the hp the foe loses. */
+  const shot = (type: string, over: 'shooter' | 'foe' | 'both' | 'none', caster: number, explicit: boolean, foeType = 'nain') => {
+    const w = createMatch(['humains', 'dieux']);
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const shooter = w.spawn(type, 0, x, y);
+    const foe = w.spawn(foeType, 1, x + 4 * FP, y);
+    foe.held = ticks(60);
+    foe.maxHp = foe.hp = 5000;
+    const cx = over === 'shooter' ? shooter.x : over === 'foe' ? foe.x : idiv(shooter.x + foe.x, 2);
+    if (over !== 'none') w.storms.push({ owner: caster, x: cx, y, r: (over === 'both' ? 5 : 2) * FP, until: w.tick + ticks(30) });
+    if (explicit) w.step([{ player: 0, kind: 'attack', ids: [shooter.id], x: foe.x, y: foe.y, target: foe.id }]);
+    run(w, 5);
+    return { lost: 5000 - foe.hp, w, shooter, foe };
+  };
+
+  it.each([0, 1])('stops the shots from it and into it, whoever cast it (%i), told to or not', (caster) => {
+    for (const explicit of [true, false]) {
+      expect(shot('auxiliaire', 'none', caster, explicit).lost).toBeGreaterThan(0);
+      for (const over of ['shooter', 'foe', 'both'] as const) expect(shot('auxiliaire', over, caster, explicit).lost, `${over} ${explicit}`).toBe(0);
+    }
+  });
+
+  it('shoots on once it is over, at the target it was told', () => {
+    const { w, foe } = shot('auxiliaire', 'foe', 1, true);
+    w.storms = [];
+    run(w, 3);
+    expect(foe.hp).toBeLessThan(5000);
+  });
+
+  it('leaves the blows hand to hand alone', () => {
+    expect(shot('legionnaire', 'both', 1, true).lost).toBeGreaterThan(0);
+    expect(shot('legionnaire', 'foe', 1, true).lost).toBeGreaterThan(0);
+  });
+
+  it('a unit outside turns to a foe it can hit, and its splash spares those inside', () => {
+    const w = createMatch(['z', 'dieux']);
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const shooter = w.spawn('auxiliaire', 0, x, y);
+    const [near, far] = [3, -4].map((dx) => Object.assign(w.spawn('nain', 1, x + dx * FP, y), { held: ticks(60), hp: 5000, maxHp: 5000 }));
+    w.storms.push({ owner: 1, x: near.x, y, r: FP, until: w.tick + ticks(30) });
+    run(w, 4);
+    expect(near.hp).toBe(5000);
+    expect(far.hp).toBeLessThan(5000);
+    const by = Object.assign(w.spawn('nain', 1, near.x - Math.round(1.5 * FP), y), { held: ticks(60), hp: 5000, maxHp: 5000 });
+    w.hit(shooter, by, { damage: 50, range: 5, cooldown: 1, splash: 3 });
+    expect(by.hp).toBeLessThan(5000);
+    expect(near.hp).toBe(5000);
+  });
+
+  it('a defence outside spares the units inside; one inside, no unit, shoots at them', () => {
+    const w = createMatch(['humains', 'dieux']);
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const tower = w.spawn('protecteur', 1, x, y);
+    const foe = Object.assign(w.spawn('legionnaire', 0, x + 5 * FP, y), { held: ticks(90), hp: 5000, maxHp: 5000 });
+    const storm = { owner: 1, x: foe.x, y: foe.y, r: 2 * FP, until: w.tick + ticks(60) };
+    w.storms.push(storm);
+    run(w, 5);
+    expect(foe.hp).toBe(5000);
+    storm.r = 9 * FP;
+    run(w, 5);
+    expect(tower.hp).toBeGreaterThan(0);
+    expect(foe.hp).toBeLessThan(5000);
+  });
+});
+
+describe('the AI with these rules', () => {
+  /** The spells an AI's god casts within a second, its foes 4 tiles off. */
+  const casts = (god: string, foes: string[], mine: [string, number][] = []) => {
+    const w = createMatch(['dieux', 'humains']);
+    for (const e of [...w.entities.values()]) if (e.owner >= 0 && e.def.kind === 'unit') w.entities.delete(e.id);
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    w.spawn(god, 0, x, y).mana = 200 * FP;
+    for (const [type, hp] of mine) w.spawn(type, 0, x - 3 * FP, y).hp = hp;
+    foes.forEach((t, i) => (w.spawn(t, 1, x + 5 * FP, y + (i - 1) * FP).held = ticks(60)));
+    const ai = new AI(w, 0);
+    const names: string[] = [];
+    for (let i = 0; i < ticks(1); i++) {
+      const cmds = ai.think();
+      for (const c of cmds) if (c.kind === 'ability' && c.name) names.push(c.name);
+      w.step(cmds);
+    }
+    return names;
+  };
+
+  it('Seth throws his Tempête de sable on shooters, not on fighters hand to hand it would only shield', () => {
+    expect(casts('seth', ['auxiliaire', 'auxiliaire', 'auxiliaire'])).toContain('tempete');
+    expect(casts('seth', ['legionnaire', 'legionnaire', 'legionnaire'])).not.toContain('tempete');
+  });
+
+  it('Isis heals a god who lacks as much as she gives', () => {
+    expect(casts('isis', ['auxiliaire'], [['thor', 100]])).toContain('soinsdivins');
+    expect(casts('isis', ['auxiliaire'], [['nain', 10]])).not.toContain('soinsdivins');
   });
 });

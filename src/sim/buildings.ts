@@ -437,8 +437,8 @@ export function operate(this: World, b: Entity): void {
     const f = b.focus ? this.entities.get(b.focus) : undefined;
     if (b.focus && (!f || f.hp <= 0 || f.inside)) b.focus = 0;
     // The target pointed out while it is seen and not under a Bouclier de plasma (Codex 26/11), else the nearest enemy.
-    const aimed = f && f.hp > 0 && !f.inside && !(f.phased > 0 && f.def.kind === 'building') && this.sees(b.owner, f) && this.gap(b, f) <= toFp(attack.range) && hits(attack, f);
-    const t = aimed ? f : this.enemyNear(b, toFp(attack.range), true);
+    const aimed = f && f.hp > 0 && !f.inside && !(f.phased > 0 && f.def.kind === 'building') && this.sees(b.owner, f) && this.gap(b, f) <= toFp(attack.range) && hits(attack, f) && !this.sanded(b, f, attack);
+    const t = aimed ? f : this.enemyNear(b, toFp(attack.range), true, attack);
     if (t && (!b.kit || reaches(attack, flies(t)))) {
       b.cooldown = ticks(attack.cooldown);
       this.hit(b, t, attack);

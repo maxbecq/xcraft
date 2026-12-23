@@ -680,7 +680,8 @@ export class AI {
       ...w.shells.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.tirobus.radius!) })),
       ...w.strikes.map((s) => ({ x: s.x, y: s.y, r: toFp(ABILITIES.canonorbital.radius!) })),
     ];
-    const storms = w.storms.filter((z) => w.hostile(z.owner, this.player));
+    // Its own side's too: nobody shoots out of one (Adrien 22/12).
+    const storms = w.storms;
     if (!all.length && !storms.length) return { out, kept };
     const within = (u: Entity, x: number, y: number, margin = 0) => {
       const z = all.find((z) => dist(x, y, z.x, z.y) <= z.r + (z.edge ? u.radius : 0) + margin);
@@ -3633,9 +3634,11 @@ export class AI {
           if (best) cmd = at(u, name, best.target);
         } else if (CROWD[name]) {
           // The Lumière ardente only takes living foes, not machines (the simulation found nothing to aim at: QA 0.9.196).
-          const pool = inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical));
+          // The Tempête de sable silences the shooters, ours too, and shields all in it from ours outside (Adrien 22/12).
+          const shoots = (f: Entity) => arms(w.weapon(f)) && !isMelee(w.weapon(f)!);
+          const pool = inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical) && (name !== 'tempete' || shoots(f)));
           // The Pluie de feu burns its own side too: not where as many of ours stand.
-          const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
+          const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : name === 'tempete' ? around(army, f.x, f.y, radius).filter(shoots).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= CROWD[name]) cmd = at(u, name, best[0]);
         } else if (name === 'jetdesable') {
           // The toughest enemy machine in reach.
@@ -3921,7 +3924,7 @@ export class AI {
       const reach = (a.range + 0.5) * FP + u.radius;
       let best = current;
       for (const e of w.entities.values()) {
-        if (e.def.kind !== 'unit' || e.hp <= 0 || e.inside || !w.hostile(e.owner, this.player) || !reaches(a, flies(e)) || !w.sees(this.player, e) || !w.faces(u, e)) continue;
+        if (e.def.kind !== 'unit' || e.hp <= 0 || e.inside || !w.hostile(e.owner, this.player) || !reaches(a, flies(e)) || !w.sees(this.player, e) || !w.faces(u, e) || w.sanded(u, e, a)) continue;
         if (dist(e.x, e.y, u.x, u.y) - e.radius > reach) continue;
         if (e.hp + e.shield < best.hp + best.shield || (e.hp + e.shield === best.hp + best.shield && e.id < best.id)) best = e;
       }
