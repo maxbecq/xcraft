@@ -34,7 +34,7 @@ it('shows the sight inherited by a Double of a T2 Barge', () => {
 it('shows an Obélisque\'s materialisations at rest only, and no block when all are ready', () => {
   const world = new World(createMap());
   const o = world.spawn('obelisque', 0, 40 * FP, 60 * FP);
-  world.players[0].upgrades.cercle = 1;
+  const second = world.spawn('obelisque', 0, 44 * FP, 60 * FP);
   for (const mobile of [false, true]) {
     const sheet = () => {
       const details = { innerHTML: '' };
@@ -47,7 +47,9 @@ it('shows an Obélisque\'s materialisations at rest only, and no block when all 
     };
     o.spellCd = {};
     expect(sheet()).not.toMatch(/Matérialisation|class="prod/);
-    o.spellCd.materialisation2 = world.tick + 200;
-    expect(sheet().match(/Matérialisation[^<]*/g)).toEqual([expect.stringMatching(/^Matérialisation 2 · recharge \d+ s$/)]);
+    // One slot for each Obélisque of the zone (point 515), on one line.
+    second.spellCd.materialisation = world.tick + 200;
+    expect(sheet().match(/Matérialisation[^<]*/g)).toEqual([expect.stringMatching(/^Matérialisations · 1\/2 prêtes · recharge \d+ s$/)]);
+    second.spellCd = {};
   }
 });
