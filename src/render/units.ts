@@ -1257,10 +1257,34 @@ export class EntityRenderer {
     v.root.updateWorldMatrix(true, true);
     const at = head.getWorldPosition(HAND_P);
     const to = mouth.getWorldPosition(HAND_Q).sub(at);
-    const turn = Math.atan2(Math.sin(v.model.rotation.y - Math.atan2(to.x, to.z)), Math.cos(v.model.rotation.y - Math.atan2(to.x, to.z)));
-    // A turn about the world's up, at the head's own pivot, said in its parent's frame.
-    const up = head.parent.getWorldQuaternion(SPIT_Q).invert();
+    this.turnHead(head, Math.atan2(Math.sin(v.model.rotation.y - Math.atan2(to.x, to.z)), Math.cos(v.model.rotation.y - Math.atan2(to.x, to.z))));
+  }
+
+  /** A turn about the world's up, at the head's own pivot, said in its parent's frame. */
+  private turnHead(head: Object3D, turn: number): void {
+    const up = head.parent!.getWorldQuaternion(SPIT_Q).invert();
     head.quaternion.premultiply(SPIT_R.setFromAxisAngle(HAND_Q.set(0, 1, 0).applyQuaternion(up), turn));
+  }
+
+  /** The Sphinx in stone (Adrien 22/12: « seule la tête puisse bouger »): its head turns to its foe, and back to its rest
+   * with none, or as its stone goes. */
+  private statueHead(v: View, stone: boolean, dt: number): void {
+    const ud = v.model.userData;
+    const aim = stone ? v.aimAt : undefined;
+    const was = (ud.headTurn as number | undefined) ?? 0;
+    const mouth = v.model.getObjectByName('mouth');
+    const head = mouth?.parent;
+    if (!mouth || !head?.parent || (aim === undefined && Math.abs(was) < 1e-3)) return;
+    v.root.updateWorldMatrix(true, true);
+    const at = head.getWorldPosition(HAND_P);
+    const to = mouth.getWorldPosition(HAND_Q).sub(at);
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    // Within its 110°, and a little more for a body that only shows its edge there.
+    const want = aim === undefined ? 0 : wrap(v.heading + MathUtils.clamp(wrap(aim - v.heading), -1.1, 1.1) - Math.atan2(to.x, to.z));
+    const turn = (ud.headTurn = was + (want - was) * Math.min(1, dt * 5));
+    const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
+    if (!undo.some(([b]) => b === head)) undo.push([head, head.quaternion.clone()]);
+    this.turnHead(head, turn);
   }
 
   /**
@@ -4702,6 +4726,8 @@ export class EntityRenderer {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
+      // Stone, its body keeps the way it faced (Adrien 22/12): its head alone turns (statueHead).
+      if (e.statue > 0) v.target = Math.atan2(e.lookX, e.lookY);
       if (e.type === 'alchimiste' || e.type === 'soigneur') this.throwVial(v, e, world);
       if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
       const face = FACE_TO.get(e.id);
@@ -5692,6 +5718,8 @@ export class EntityRenderer {
         const up = v.clips!.get(CLIP.stand)!;
         up.time = up.getClip().duration * Math.min(1, Math.max(0, 1 - (e.statue - tickAlpha) / STONE_TICKS));
         v.stillSince = t;
+      } else if (e.type === 'sphinx' && e.statue > 0 && has(CLIP.rest)) {
+        this.sitDown(v, true); // striking too: lying as at Gizeh, only its head moves (Adrien 22/12)
       } else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
         const stride = SAURIAN_STRIDE[e.type] ?? CLIP_STRIDE[e.type];
@@ -5763,10 +5791,12 @@ export class EntityRenderer {
       v.model.children[0].rotation.x = 0;
       // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
       for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
+      v.model.userData.unlean = undefined; // laid anew each frame, over the pose of that frame
       this.pose(v, dt);
       if (CHARACTERS[e.type]?.grip === 'staff') standStaff(v);
       if (e.type === 'sphinx') this.bendIntoTurn(v, dt);
-      if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
+      if (e.type === 'sphinx' && e.statue > 0) this.statueHead(v, e.statue > STONE_TICKS, dt);
+      else if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);

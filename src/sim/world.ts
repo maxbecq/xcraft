@@ -273,6 +273,9 @@ export interface Entity {
   swarm: number;
   /** Sphinx: ticks left in its Forme de statue. */
   statue: number;
+  /** Sphinx: the way it faces, as drawn (World.look); held while it is stone. */
+  lookX: number;
+  lookY: number;
   /** Ticks left slowed by the Élémentaire d'eau's icy shot. */
   chill: number;
   /** Ticks left under a change of pace (Gaz euphorisants, Lumière ardente, Jet de sable), with its walking speed and
@@ -572,7 +575,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, detourAt: 0, squeeze: 0, round: 0, barredUntil: 0, inside: 0, ignore: 0, ignoreUntil: 0, behind: 0, behindUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, stalled: false, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, guard: 0, guardArmor: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, rooted: 0, dome: 0, gate: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, guard: 0, guardArmor: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, lookX: 0, lookY: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, rooted: 0, dome: 0, gate: 0, blind: 0, dealt: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     e.mana = toFp(this.manaOf(e)?.[1] ?? 0);
     if (size) {
@@ -706,6 +709,7 @@ export class World {
     for (const e of this.entities.values()) if (e.owner >= 0 && this.players[e.owner].instant) this.hurry(e);
     for (const p of this.players) if (p.unlimited) [p.minerals, p.energy] = [Math.max(p.minerals, UNLIMITED), Math.max(p.energy, UNLIMITED)];
     for (const e of this.entities.values()) {
+      if (e.type === 'sphinx' && e.statue === 0) this.look(e);
       e.px = e.x;
       e.py = e.y;
       if (e.cooldown > 0) e.cooldown--;

@@ -597,7 +597,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   enraciner: { name: 'Enraciner', effect: 'Reprend racine au point visé.', hotkey: 'E', target: 'point', ...BALANCE.abilities.enraciner },
   /** Minotaure (notice): an enraged trance, its blows much harder for a while. */
   /** Sphinx (notice, Peau de roc): turned to stone, slower and slower to shoot, but heavily armoured, mending. */
-  statue: { name: 'Forme de statue', effect: 'Se change en pierre 15 s : immobile, blindé (+4, mécanique lourde), se répare de 4 PV/s et tire à 1 case de plus, mais plus lentement ; la recharge court une fois redevenu chair.', hotkey: 'R', target: 'self', research: 'peauroc', ...BALANCE.abilities.statue },
+  statue: { name: 'Forme de statue', effect: 'Se change en pierre 15 s : immobile, blindé (+4, mécanique lourde), se répare de 4 PV/s et tire à 1 case de plus, mais plus lentement. Seule sa tête tourne : il ne frappe que devant lui, dans un angle de 110° fixé au lancement. La recharge court une fois redevenu chair.', hotkey: 'R', target: 'self', research: 'peauroc', ...BALANCE.abilities.statue },
   /** Athéna (notice): her owl flies over a zone and shows it a while. */
   chouette: { name: 'Chouette', effect: 'La chouette d\'Athéna survole une zone, n\'importe où sur la carte, et la montre un moment.', hotkey: 'O', target: 'point', ...BALANCE.abilities.chouette },
   /** Prêtresse (notice): on an ally, ends what harms it; on an enemy, what helps it, and hurts summoned ones badly. */
@@ -1095,7 +1095,7 @@ const BASE: Record<string, object> = {
   celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche et le frappent dès l\'impact, en plus de leurs attaques.', undefined, 'dieux'),
   // The rest of the Temple de vénération's research (notice); XC.doc: the god of the mythology needed.
   coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
-  peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, immobile et tirant moins vite mais plus loin, très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
+  peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, immobile et tirant moins vite mais plus loin, dans un angle de 110° devant lui, très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
   prescience: research("Prescience d'Yggdrasill", 'Y', 'Les Yggdrasill détectent les unités camouflées.', undefined, 'dieux'),
   deracinement: research('Déracinement', 'E', 'Les Yggdrasill peuvent se déraciner et marcher ; ils ne combattent qu’une fois enracinés.', undefined, 'dieux'),
   auraputride: research('Aura putride', 'I', 'Immortels : +100 PV, plus rapides, et une aura qui ronge les ennemis vivants au corps à corps.', { osiris: 1 }, 'dieux'),

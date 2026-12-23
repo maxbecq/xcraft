@@ -775,11 +775,34 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
   this.strike(e, t);
 }
 
+/** Which way a Sphinx faces, as it is drawn (render/units.ts): its foe in reach, else the way it last went. None (0, 0)
+ * before it ever moved or fought: it is drawn facing the map's middle. */
+export function look(this: World, e: Entity): void {
+  const o = e.order;
+  const t = o?.kind === 'attack' || o?.kind === 'attackMove' ? this.entities.get(o.target) : undefined;
+  const a = this.weapon(e);
+  const foe = t && a && t.hp > 0 && this.gap(e, t) <= toFp(a.range + this.rangeBonus(e, t) + 1.5);
+  const [x, y] = foe ? [t.x - e.x, t.y - e.y] : [e.x - e.px, e.y - e.py];
+  if (x || y) [e.lookX, e.lookY] = [x, y];
+}
+
+/** Whether a unit may strike that way: any, but a Sphinx in stone's 110° before its head as it turned (Adrien 22/12), the
+ * target's body within it. */
+export function faces(this: World, e: Entity, t: Entity): boolean {
+  if (e.statue === 0 || (!e.lookX && !e.lookY)) return true;
+  const [x, y] = [t.x - e.x, t.y - e.y];
+  const dot = x * e.lookX + y * e.lookY;
+  const cross = Math.abs(x * e.lookY - y * e.lookX);
+  // tan 55° = 1.428, in whole numbers.
+  return dot > 0 && (cross - t.radius * dist(0, 0, e.lookX, e.lookY)) * 1000 <= 1428 * dot;
+}
+
 /** Attacks if in range, otherwise closes in. */
 export function strike(this: World, e: Entity, t: Entity): void {
   const w = this.weapon(e);
   if (!w) return;
   if (!hits(w, t)) return this.setOrder(e, null);
+  if (!this.faces(e, t)) return this.setOrder(e, null);
   const a = against(w, t);
   // Too near for the Canon X-04 (Adrien 20/12: minimum range 2): it lets the target be, for another within its reach.
   // Under an attack-move it keeps on its way (review 21/12: the whole order was dropped).
@@ -1137,7 +1160,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const td = t.def as UnitDef;
-  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e)) {
+  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e) && this.faces(t, e)) {
     this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
   }
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an
@@ -1271,6 +1294,7 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
   for (const t of this.around(e.x, e.y, range)) {
     if (!this.hostile(t.owner, e.owner) || t.def.kind === 'resource' || t.hp <= 0 || (unitsOnly && t.def.kind !== 'unit')) continue;
     if (a && !hits(a, t)) continue;
+    if (!this.faces(e, t)) continue;
     if (t.id === e.ignore && this.tick < e.ignoreUntil) continue;
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);

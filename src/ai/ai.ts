@@ -3921,7 +3921,7 @@ export class AI {
       const reach = (a.range + 0.5) * FP + u.radius;
       let best = current;
       for (const e of w.entities.values()) {
-        if (e.def.kind !== 'unit' || e.hp <= 0 || e.inside || !w.hostile(e.owner, this.player) || !reaches(a, flies(e)) || !w.sees(this.player, e)) continue;
+        if (e.def.kind !== 'unit' || e.hp <= 0 || e.inside || !w.hostile(e.owner, this.player) || !reaches(a, flies(e)) || !w.sees(this.player, e) || !w.faces(u, e)) continue;
         if (dist(e.x, e.y, u.x, u.y) - e.radius > reach) continue;
         if (e.hp + e.shield < best.hp + best.shield || (e.hp + e.shield === best.hp + best.shield && e.id < best.id)) best = e;
       }

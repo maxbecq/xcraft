@@ -145,3 +145,51 @@ describe("504: Isis's Soins divins", () => {
     expect(isis.mana).toBe(100 * FP);
   });
 });
+
+describe('501: the Sphinx in stone', () => {
+  /** A Sphinx that walked east (`dx`, `dy`: the way), turned to stone, and a foe `deg` degrees off that way, 4 tiles from it. */
+  const scene = (dx: number, dy: number, deg: number) => {
+    const w = createMatch(['dieux', 'humains']);
+    w.players[0].upgrades.peauroc = 1;
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const sphinx = w.spawn('sphinx', 0, x, y);
+    w.step([{ player: 0, kind: 'move', ids: [sphinx.id], x: x + 2 * dx * FP, y: y + 2 * dy * FP }]);
+    run(w, 4);
+    expect(sphinx.order).toBeNull();
+    use(w, sphinx, 'statue');
+    expect(sphinx.statue).toBeGreaterThan(0);
+    const a = Math.atan2(dy, dx) + (deg * Math.PI) / 180;
+    const foe = w.spawn('auxiliaire', 1, sphinx.x + Math.round(4 * FP * Math.cos(a)), sphinx.y + Math.round(4 * FP * Math.sin(a)));
+    foe.held = ticks(60);
+    foe.maxHp = foe.hp = 5000;
+    return { w, sphinx, foe };
+  };
+
+  it.each([[1, 0], [0, -1], [-1, 0]])('strikes only within 110° before it (walked %i, %i)', (dx, dy) => {
+    for (const [deg, struck] of [[0, true], [50, true], [-50, true], [70, false], [-70, false], [180, false]] as const) {
+      const { w, sphinx, foe } = scene(dx, dy, deg);
+      run(w, 4);
+      expect(foe.hp < 5000, `${deg}° by itself`).toBe(struck);
+      // Nor told to, nor hit from there; its own way never changes.
+      const [lx, ly, hp] = [sphinx.lookX, sphinx.lookY, foe.hp];
+      w.step([{ player: 0, kind: 'attack', ids: [sphinx.id], x: foe.x, y: foe.y, target: foe.id }]);
+      w.hit(foe, sphinx, w.weapon(foe)!);
+      run(w, 4);
+      expect(foe.hp < hp, `${deg}° on order`).toBe(struck);
+      expect([sphinx.lookX, sphinx.lookY]).toEqual([lx, ly]);
+    }
+  });
+
+  it('faces the foe it fights as it turns to stone, and strikes all round once back to flesh', () => {
+    const { w, sphinx, foe } = scene(1, 0, 180);
+    sphinx.statue = 0;
+    sphinx.abilityCd = 0;
+    run(w, 3);
+    expect(foe.hp).toBeLessThan(5000);
+    expect(sphinx.lookX).toBeLessThan(0);
+    use(w, sphinx, 'statue');
+    const hp = foe.hp;
+    run(w, 4);
+    expect(foe.hp).toBeLessThan(hp);
+  });
+});

@@ -246,6 +246,9 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
   } else if (name === 'statue') {
     // To stone for 15 s that cannot be cut short (Adrien 06/12), still where it stands; its cooldown runs once back to flesh.
     if (e.statue > 0) return;
+    // Its body still, its head alone turning: it strikes only before it, as it faces now (Adrien 22/12, combat.ts faces).
+    this.look(e);
+    if (!e.lookX && !e.lookY) [e.lookX, e.lookY] = [idiv(this.map.width * FP, 2) - e.x, idiv(this.map.height * FP, 2) - e.y];
     e.statue = ticks(ab.duration);
     if (e.order && e.order.kind !== 'attack') this.setOrder(e, null);
     e.speed = this.baseSpeed(e);
