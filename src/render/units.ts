@@ -5743,6 +5743,7 @@ export class EntityRenderer {
         if (v.roi && v.rig) gemHalo(v, now / 1000); // the same: on his crown's gems
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
+        if (e.type === 'creature' && v.mixer) clawTrails(v, e, world, dt); // its claws as drawn this frame
         // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
         if (e.type === 'elementaire') fireHalo(v, now, this.bodyOf(v));
         // Its light on the ground in its player's colour (Dieux units on the ground): under its body as drawn, after its drift this frame.
@@ -9221,14 +9222,7 @@ function bladeTrail(v: View, k: number): void {
   }
   if (!t) {
     trailMaterial ??= new MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.95, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, vertexColors: true });
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3));
-    const index: number[] = [];
-    for (let i = 0; i < TRAIL - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    g.setIndex(index);
-    t = v.model.userData.trail = new Mesh(g, trailMaterial);
-    t.frustumCulled = false;
+    t = v.model.userData.trail = trailRibbon(trailMaterial, TRAIL);
     t.userData.points = [] as Vector3[];
     v.root.add(t); // in the root's frame: freed with the view, carried with it
   }
@@ -9251,6 +9245,121 @@ function bladeTrail(v: View, k: number): void {
   }
   pos.needsUpdate = col.needsUpdate = true;
   t.visible = k > 0.02;
+}
+/** `strips` ribbons of `n` points in one mesh, two vertices a point (its outer edge, its inner one), all still at 0. */
+function trailRibbon(material: MeshBasicMaterial, n: number, strips = 1): Mesh {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(strips * n * 2 * 3), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(strips * n * 2 * 4), 4));
+  (g.getAttribute('color').array as Float32Array).fill(1);
+  const index: number[] = [];
+  for (let s = 0; s < strips; s++)
+    for (let i = s * n; i < (s + 1) * n - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  g.setIndex(index);
+  const t = new Mesh(g, material);
+  t.frustumCulled = false;
+  return t;
+}
+/** The Créature's claw trails: points along each ribbon, and the seconds each place of a claw takes to fade. */
+const CLAW_TRAIL = 14;
+const CLAW_FADE = 0.18;
+let clawMaterial: MeshBasicMaterial | undefined;
+type ClawPoint = { tip: Vector3; wrist: Vector3; age: number };
+/**
+ * A short trail of light behind each of the Créature's fore claws as it falls on a unit (point 578, the user 23/12:
+ * « Etudie l'effet d'attaque des zerglings et des zealots »): from the zealot's blades, a ribbon along the claw's
+ * path, tapered and gone in a moment. None on a building, whose claw marks he validated as they are.
+ */
+function clawTrails(v: View, e: Entity, world: World, dt: number): void {
+  const ud = v.model.userData;
+  const claws = (ud.claws ??= []) as ClawPoint[][];
+  for (const pts of claws) {
+    for (const p of pts) p.age += dt;
+    while (pts.length && pts[pts.length - 1].age >= CLAW_FADE) pts.pop();
+  }
+  const foe = e.order?.kind === 'attack' || e.order?.kind === 'attackMove' ? world.entities.get(e.order.target ?? -1) : undefined;
+  const at = creatureStrikeTime(blowPhase(e, creatureHold(e), tickAlpha));
+  const still = e.x === e.px && e.y === e.py; // it strikes only stood still
+  if (still && foe && foe.def.kind !== 'building' && at >= 0.6 && at < 0.8) {
+    const tips = (ud.clawTips ??= clawTips(v.model)) as ClawTip[];
+    for (const [i, c] of tips.entries()) {
+      const pts = (claws[i] ??= []);
+      if (at === 0.6) pts.length = 0; // still raised: the trail starts from here
+      c.skin.updateWorldMatrix(true, false);
+      c.bone.updateWorldMatrix(true, false);
+      pts.unshift({
+        tip: v.root.worldToLocal(c.skin.localToWorld(c.skin.getVertexPosition(c.vertex, new Vector3()))),
+        wrist: v.root.worldToLocal(c.bone.getWorldPosition(new Vector3())),
+        age: 0,
+      });
+    }
+  }
+  let t = ud.clawTrail as Mesh | undefined;
+  const shown = claws.some((pts) => pts.length > 1);
+  if (t) t.visible = shown;
+  if (!shown) return;
+  // Laid over what is behind it, not added to it: added light was lost on pale sand.
+  clawMaterial ??= new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, vertexColors: true });
+  if (!t) v.root.add((t = ud.clawTrail = trailRibbon(clawMaterial, CLAW_TRAIL, 2))); // as bladeTrail's
+  const pos = t.geometry.getAttribute('position') as BufferAttribute;
+  const col = t.geometry.getAttribute('color') as BufferAttribute;
+  for (let c = 0; c < 2; c++) {
+    const pts = claws[c] ?? [];
+    for (let i = 0; i < CLAW_TRAIL; i++) {
+      const j = (c * CLAW_TRAIL + i) * 2;
+      const u = i / (CLAW_TRAIL - 1);
+      const f = pts.length > 1 ? u * (pts.length - 1) : 0;
+      const [a, b] = [pts[Math.floor(f)], pts[Math.min(pts.length - 1, Math.floor(f) + 1)]];
+      if (!a || pts.length < 2) {
+        col.setW(j, 0);
+        col.setW(j + 1, 0);
+        continue;
+      }
+      // Curved between the few frames of so quick a fall, not a broken line.
+      const curve = (axis: 'x' | 'y' | 'z') => {
+        const n = Math.floor(f);
+        return catmull(pts[Math.max(0, n - 1)].tip[axis], a.tip[axis], b.tip[axis], pts[Math.min(pts.length - 1, n + 2)].tip[axis], f - n);
+      };
+      CLAW_P.set(curve('x'), curve('y'), curve('z'));
+      CLAW_Q.lerpVectors(a.wrist, b.wrist, f % 1).lerp(CLAW_P, 1 - 0.6 * (1 - u)); // as wide as the claw, down to a thread
+      pos.setXYZ(j, CLAW_P.x, CLAW_P.y, CLAW_P.z);
+      pos.setXYZ(j + 1, CLAW_Q.x, CLAW_Q.y, CLAW_Q.z);
+      const g = (1 - u) * (1 - Math.min(1, MathUtils.lerp(a.age, b.age, f % 1) / CLAW_FADE));
+      col.setXYZW(j, 0.12, 0.85, 1, g);
+      col.setXYZW(j + 1, 0.02, 0.4, 1, g * 0.25);
+    }
+  }
+  pos.needsUpdate = col.needsUpdate = true;
+}
+const CLAW_P = new Vector3();
+const CLAW_Q = new Vector3();
+/** Between b and c at u (0 to 1), on the smooth curve through a, b, c and d. */
+function catmull(a: number, b: number, c: number, d: number, u: number): number {
+  return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+}
+type ClawTip = { skin: SkinnedMesh; bone: Object3D; vertex: number };
+/** The end of each fore leg of a Créature: of the vertices its lower bone carries, the one furthest from its joint. */
+export function clawTips(m: Object3D): ClawTip[] {
+  const out: ClawTip[] = [];
+  m.traverse((o) => {
+    if (out.length || !(o instanceof SkinnedMesh)) return;
+    const { skinIndex, skinWeight, position } = o.geometry.attributes;
+    for (const name of ['fl_low', 'fr_low']) {
+      const i = o.skeleton.bones.findIndex((b) => b.name === name);
+      if (i < 0) continue;
+      const rest = new Matrix4().multiplyMatrices(o.skeleton.boneInverses[i], o.bindMatrix); // the bone's own frame, its joint at 0
+      let far = 0, vertex = -1;
+      for (let k = 0; k < position.count; k++) {
+        let w = 0;
+        for (let c = 0; c < 4; c++) if (skinIndex.getComponent(k, c) === i) w += skinWeight.getComponent(k, c);
+        if (w < 0.6) continue;
+        const d = CLAW_P.fromBufferAttribute(position, k).applyMatrix4(rest).lengthSq();
+        if (d > far) [far, vertex] = [d, k];
+      }
+      if (vertex >= 0) out.push({ skin: o, bone: o.skeleton.bones[i] as Object3D, vertex });
+    }
+  });
+  return out;
 }
 let haloMaterial: SpriteMaterial | undefined;
 /** A thrower's missile forming in its hands as it winds up (k < 0), gone as it leaves (the user, 03/12). */
