@@ -3173,7 +3173,7 @@ function litProp(m: MeshStandardMaterial): void {
  * The board comes from prop.py (longest side along +Z, its thinnest across the face).
  */
 /** How far the shield's back stands off the fist's middle (model units, before the character's scale). */
-const SHIELD_CLEAR = 0.12;
+const SHIELD_CLEAR = 0.2;
 /** And how far below the fist its middle sits, in its own heights: the helmet shows over it. */
 const SHIELD_DROP = 0.35;
 function brace(character: Group, clips: AnimationClip[], board: Group): void {
