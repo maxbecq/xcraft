@@ -1331,7 +1331,9 @@ export const LOOK_SCALE: Record<string, number> = {
   drakegeant: 2,
   // the Assimilateur drawn 2.02 wide on its 3 tiles, under its 2.8-wide neighbours (Centre de recherche, d'armement):
   // brought to their width (the user, 09/12: « il est trop petit »), its footprint unchanged
-  assimilateur: 1.4 };
+  assimilateur: 1.4,
+  // Adrien 22/12 (backlog 548): « il faut le grossir, d'au moins 50% », a vehicle that carries others; its sim radius unchanged
+  transporteur: 1.5 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;
