@@ -7,7 +7,7 @@ import type { Command, Entity, World } from '../sim/world';
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonsFor } = await import('./hud-card');
+const { buttonsFor, updateCard } = await import('./hud-card');
 
 type Card = { key: string; label: string }[];
 
@@ -157,4 +157,25 @@ describe('the build trees', () => {
       expect(keys.filter((k, i) => keys.indexOf(k) !== i), f).toEqual([]);
     }
   });
+});
+
+it('the light round a spell that goes on its own comes and goes at the next tick, the unit still selected (backlog 523)', () => {
+  const w = createMatch(['humains', 'humains']);
+  const net = () => ({ innerHTML: '', hidden: true, dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false }, querySelector: () => null, querySelectorAll: () => [] });
+  for (const [type, spell] of [['belluaire', 'filet'], ['soigneur', 'peauderoc'], ['alchimiste', 'reanimation']]) {
+    const u = w.spawn(type, 0, 40 * FP, 60 * FP);
+    const hud = Object.assign(Object.create(Hud.prototype), {
+      world: w, player: 0, input: { own: () => [u] }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null,
+      selKey: `${u.id}`, menuItems: [], buttons: [], card: net(), menu: net(), tip: net(), tipPinned: null, tipHover: null, pressed: { key: '', at: 0, anim: '' }, issue: (c: Command) => w.step([c]),
+    });
+    const lit = () => {
+      updateCard(hud);
+      return hud.card.innerHTML.includes('autocast" data-key="' + hud.buttons.find((b: { ability?: string }) => b.ability === spell).key);
+    };
+    expect(lit(), spell).toBe(false);
+    for (const on of [true, false, true]) {
+      hud.buttons.find((b: { ability?: string }) => b.ability === spell).toggle();
+      expect(lit(), spell).toBe(on);
+    }
+  }
 });

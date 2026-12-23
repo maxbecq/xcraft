@@ -534,7 +534,7 @@ export function updateCard(h: Hud): void {
   const bubble = !!bubbleOf(h);
   // The touch interface: the tree turns with the phone; the bubble's tiles show their queues and progress.
   const touch = h.mobile ? `${upright()}${bubble ? h.buttons.map((b) => queueFacts(h, b)).join('') : ''}` : '';
-  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}${!!b.dial}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + touch;
+  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}${!!b.dial}${!!b.auto}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + touch;
   if (key === h.cardKey) return turnDials(h), placeMenu(h);
   h.cardKey = key;
   h.menu.innerHTML = h.menuItems
