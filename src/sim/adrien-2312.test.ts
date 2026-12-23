@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, type UnitDef, WEAPONS } from '../data';
+import { BALANCE, type BuildingDef, DEFS, type UnitDef, WEAPONS } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 
@@ -37,5 +37,10 @@ describe('Adrien 22/12, figures', () => {
       most = Math.max(most, archer.cooldown);
     }
     expect(most).toBe(ticks(1.8));
+  });
+
+  it("517: the Trône d'Altar Sargon built in 95 s, the Obélisque resting half of it", () => {
+    expect((DEFS.trone as BuildingDef).buildTime).toBe(95);
+    expect(BALANCE.rules.materialisation.cooldown.trone).toBe(47.5);
   });
 });

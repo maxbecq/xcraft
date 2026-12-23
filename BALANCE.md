@@ -194,7 +194,7 @@ Valeurs provisoires, à valider par l'équilibreur : la classe de toutes les uni
 
 ## Matérialisation isdaris (`rules.materialisation`)
 
-L'Obélisque matérialise les bâtiments isdaris (fiche 2010, mod) : sur un emplacement que son camp voit, dans la zone de transfert (le champ d'énergie). Il se repose ensuite `cooldown[bâtiment]` secondes : les valeurs du mod, la moitié du temps de construction du mod (Obélisque 60, Récepteur 15, Réserve psy 20, Émetteur 12,5, Portail 30, Orbe 17,5, Psycho-assembleur 37,5, Orbe de commandement 42,5, Trône 62,5). Le robot moissonneur ne matérialise que l'Obélisque et le Récepteur, à portée de sa vue, pour `beaconSurcharge` % de plus (33, fiche ; le mod fait payer 333 pour 250).
+L'Obélisque matérialise les bâtiments isdaris (fiche 2010, mod) : sur un emplacement que son camp voit, dans la zone de transfert (le champ d'énergie). Il se repose ensuite `cooldown[bâtiment]` secondes : les valeurs du mod, la moitié du temps de construction du mod (Obélisque 60, Récepteur 15, Réserve psy 20, Émetteur 12,5, Portail 30, Orbe 17,5, Psycho-assembleur 37,5, Orbe de commandement 42,5, Trône 47,5). Le robot moissonneur ne matérialise que l'Obélisque et le Récepteur, à portée de sa vue, pour `beaconSurcharge` % de plus (33, fiche ; le mod fait payer 333 pour 250).
 
 ## Mana des Dieux (`rules.godMana`, XC.doc 2008)
 

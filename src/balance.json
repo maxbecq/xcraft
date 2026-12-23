@@ -105,7 +105,7 @@
     "portetemporelle": {"cls": "S", "hp": 125, "armor": 0, "sight": 5, "supply": 0, "cost": {"minerals": 100, "energy": 75}, "buildTime": 20},
     "deflecteur": { "cls": "S", "hp": 300, "shield": 300, "armor": 1, "sight": 10, "supply": 0, "cost": {"minerals": 250, "energy": 450}, "buildTime": 50, "power": 7, "cloakAura": 6},
     "orbecommandement": {"cls": "S", "hp": 1800, "shield": 1800, "armor": 2, "sight": 10, "supply": 0, "cost": {"minerals": 400, "energy": 400}, "buildTime": 85},
-    "trone": {"cls": "S", "hp": 1800, "shield": 1800, "armor": 2, "sight": 10, "supply": 0, "cost": {"minerals": 400, "energy": 600}, "buildTime": 85},
+    "trone": {"cls": "S", "hp": 1800, "shield": 1800, "armor": 2, "sight": 10, "supply": 0, "cost": {"minerals": 400, "energy": 600}, "buildTime": 95},
     "baliste": {"cls": "M", "hp": 250, "shield": 250, "armor": 1, "speed": 1.5, "sight": 10, "supply": 2, "cost": {"minerals": 600, "energy": 200}, "buildTime": 45, "attack": {"damage": 40, "vs": [40, 80, 80, 80, 160, 80], "range": 16, "cooldown": 6, "air": false, "splash": 1, "allies": true}},
     "espion": {"cls": "M", "mana": [150, 75, 0.5], "hp": 160, "shield": 160, "armor": 0, "speed": 2.5, "sight": 11, "supply": 1, "cost": {"minerals": 200, "energy": 100}, "buildTime": 40, "detector": 9},
     "dragon": {"cls": "M", "hp": 150, "shield": 250, "armor": 0, "speed": 1.7, "sight": 11, "supply": 2, "cost": {"minerals": 630, "energy": 300}, "buildTime": 45, "attack": {"damage": 50, "vs": [50, 50, 50, 75, 75, 75], "range": 10, "cooldown": 4.4}},
@@ -397,7 +397,7 @@
   },
   "rules": {
     "godMana": { "max": [150, 175, 200], "regen": 0.5, "thor": {"max": [75, 100, 125], "start": 25} },
-    "materialisation": { "cooldown": { "obelisque": 60, "recepteur": 15, "reservepsy": 20, "emetteur": 12.5, "portail": 30, "orbe": 17.5, "nanoassembleur": 37.5, "orbecommandement": 42.5, "trone": 42.5 }, "beaconSurcharge": 33 },
+    "materialisation": { "cooldown": { "obelisque": 60, "recepteur": 15, "reservepsy": 20, "emetteur": 12.5, "portail": 30, "orbe": 17.5, "nanoassembleur": 37.5, "orbecommandement": 42.5, "trone": 47.5 }, "beaconSurcharge": 33 },
     "start": { "minerals": 200, "energy": 0, "serfs": 6 },
     "harvest": { "amount": 10, "seconds": 3 },
     "observation": { "radius": 8 },
