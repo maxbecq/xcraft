@@ -787,3 +787,13 @@ body.mobile { --carte: 132px; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x) .console > .hud-panel .queue span { width: 26px !important; height: 26px !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x) .console > .hud-panel .queue img { width: 24px !important; height: 24px !important; }
 }
+
+/* A short phone upright with the commands open: the quick actions three to a column, the next column beside, instead of a cut fourth
+   (Isdaris' low drawer leaves them their one column); the gods' portraits stand clear of both, on one row that scrolls. */
+@media (orientation: portrait) and (max-height: 700px) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile[style*="--drawer-top"]:not(.isdaris):not(.attract):not(.x) .tools { display: grid !important; grid-template-rows: repeat(3, 38px); grid-auto-flow: column; grid-auto-columns: 38px; direction: rtl; width: auto !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.gaucher[style*="--drawer-top"]:not(.isdaris):not(.attract):not(.x) .tools { direction: ltr; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile[style*="--drawer-top"]:not(.isdaris):not(.attract):not(.x) .tools .groups { display: contents !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile.dieux[style*="--drawer-top"]:not(.attract):not(.x):not(.gaucher) .god-bar { right: calc(8px + 46px + 8px + 41px + var(--inset-r)); max-width: calc(100 * var(--vw) - 8px - 46px - 8px - 41px - 8px - var(--inset-l) - var(--inset-r)); box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher[style*="--drawer-top"]:not(.attract):not(.x) .god-bar { left: calc(8px + 46px + 8px + 41px + var(--inset-l)); right: calc(8px + var(--inset-r)); width: fit-content; margin-inline: auto; translate: none; max-width: calc(100 * var(--vw) - 8px - 46px - 8px - 41px - 8px - var(--inset-l) - var(--inset-r)); box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+}
