@@ -139,10 +139,11 @@ def chipped_blue(m):
 chipped_blue(BLUE)
 
 
-def lens(name="verriere_coleo", inside=False):
+def lens(name="verriere_coleo", inside=False, bulb=False, power=0.66):
     """The lighthouse lens' pressed glass, lit by the lamp at its heart: each face as bright as it looks at the lamp, burning
     near it, deep amber at its rim, streaked by the glass' flaws. A plain light (nothing of it depends on the eye), so that
-    it can be painted into the light model's one image. `inside`: a face seen from behind alone (the dome's far wall)."""
+    it can be painted into the light model's one image. `inside`: a face seen from behind alone (the dome's far wall).
+    `bulb`: the glass round the lamp itself, lit from within."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
@@ -180,20 +181,27 @@ def lens(name="verriere_coleo", inside=False):
     L.new(maths("DIVIDE", x.outputs["X"], maths("ADD", r, 0.02)), around.inputs[0])
     L.new(maths("DIVIDE", x.outputs["Z"], maths("ADD", r, 0.02)), around.inputs[1])
     L.new(maths("MULTIPLY", r, 0.8), around.inputs[2])
-    streak = maths("MULTIPLY_ADD", noise(around.outputs[0], 5.0, 4.0), 2.2, -0.15)
-    rings = N.new("ShaderNodeCombineXYZ")                       # and no two rings of one strength
-    L.new(maths("MULTIPLY_ADD", noise(pos, 2.2, 2.0), 0.10, r), rings.inputs[0])
-    ring = maths("MULTIPLY_ADD", noise(rings.outputs[0], 21.0, 2.0), 1.9, 0.0)
+    streak = maths("MULTIPLY_ADD", noise(around.outputs[0], 2.6, 4.0), 1.5, 0.25)
+    # no two rings of one strength, and filaments in the glass: thin lines that wander off the rings and break
+    wander = maths("MULTIPLY_ADD", noise(pos, 1.7, 3.0), 0.22, r)
+
+    def lines(scale, gain, low):
+        v = N.new("ShaderNodeCombineXYZ")
+        L.new(wander, v.inputs[0]); L.new(maths("MULTIPLY", noise(pos, 1.1, 1.0), 0.05), v.inputs[1])
+        return maths("MAXIMUM", maths("MULTIPLY_ADD", noise(v.outputs[0], scale, 2.0), gain, low), 0.22)
+    ring = maths("MULTIPLY", lines(11.0, 2.4, -0.2), lines(52.0, 2.6, -0.3))
     ramp = N.new("ShaderNodeValToRGB")
     e = ramp.color_ramp.elements
-    e[0].position, e[0].color = 0.10, (1.0, 0.80, 0.40, 1)
-    e[1].position, e[1].color = 0.66, (0.10, 0.022, 0.003, 1)
-    for q, col in ((0.20, (1.0, 0.60, 0.17, 1)), (0.34, (0.80, 0.31, 0.055, 1)), (0.50, (0.38, 0.115, 0.018, 1))):
+    e[0].position, e[0].color = 0.08, (1.0, 0.72, 0.29, 1)
+    e[1].position, e[1].color = 0.84, (0.09, 0.022, 0.004, 1)
+    for q, col in ((0.24, (1.0, 0.55, 0.14, 1)), (0.40, (0.80, 0.31, 0.05, 1)), (0.60, (0.38, 0.115, 0.017, 1))):
         k = e.new(q); k.color = col
     L.new(vec("LENGTH", pos, None, "Value"), ramp.inputs[0])
     lit = maths("MULTIPLY_ADD", maths("MAXIMUM", looks, 0.0), 1.5, 0.22)
+    if bulb:
+        lit = 1.2
     L.new(ramp.outputs["Color"], p.inputs["Emission Color"])
-    L.new(maths("MULTIPLY", maths("MULTIPLY", lit, streak), maths("MULTIPLY", ring, 1.25)), p.inputs["Emission Strength"])
+    L.new(maths("MULTIPLY", maths("MULTIPLY", lit, streak), maths("MULTIPLY", ring, power)), p.inputs["Emission Strength"])
     if inside:
         L.new(g.outputs["Backfacing"], p.inputs["Alpha"])
     return m
@@ -320,11 +328,12 @@ def mark():
 
 
 mark()
-LAMP = (0.95, 0.0, 0.14)     # the lamp, deep in the head
-VERRE, FOND, DOME = lens(), lens("verriere_fond_coleo", True), shell()
-LAMPE = plain("lampe_coleo", (1.0, 0.8, 0.4), glow=5.0)
-LAMPE.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1.0, 0.80, 0.42, 1)
-OWN_GLOWS = {VERRE: ((1.0, 0.45, 0.08), 1.0), FOND: ((1.0, 0.45, 0.08), 0.8), LAMPE: ((1.0, 0.8, 0.42), 1.6)}
+LAMP = (1.36, 0.0, 0.14)     # the lamp, just behind the cage's front ring
+VERRE, FOND, DOME = lens(), lens("verriere_fond_coleo", True, power=0.5), shell()
+OEIL = lens("verriere_oeil_coleo", bulb=True, power=1.02)
+LAMPE = plain("lampe_coleo", (1.0, 0.7, 0.3), glow=1.7)
+LAMPE.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1.0, 0.72, 0.30, 1)
+OWN_GLOWS = {VERRE: ((1.0, 0.45, 0.08), 1.0), FOND: ((1.0, 0.45, 0.08), 0.8), OEIL: ((1.0, 0.6, 0.18), 1.2), LAMPE: ((1.0, 0.8, 0.42), 1.6)}
 AMBRE = plain("feux_coleo", (0.3, 0.06, 0.0), glow=1.3)
 AMBRE.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1.0, 0.28, 0.04, 1)
 OWN_GLOWS[AMBRE] = ((1.0, 0.28, 0.04), 1.0)
@@ -410,26 +419,38 @@ for q in range(12):
 # The lens is a deep bowl of stepped prisms, its lamp and a bull's eye at the bottom; the dome closes it.
 
 
-def turned(K, mat, name, n=120):
-    """The profile K, (x, radius) points, turned about the head's axis: every step keeps its edge."""
-    vs = [Vector((x, r * math.sin(2 * PI * j / n), HC.z + r * math.cos(2 * PI * j / n))) for x, r in K for j in range(n)]
+def turned(K, mat, name, n=240, waver=0.0):
+    """The profile K, (x, radius) points, turned about the head's axis: every step keeps its edge. `waver`: hand-pressed
+    glass, each ring a little out of true, its own way."""
+    def off(i, j):
+        t, q = 2 * PI * j / n, i // 5
+        return 1 + waver * (math.sin(2 * t + q * 2.1) + 0.6 * math.sin(3 * t + q * 4.7) + 0.4 * math.sin(7 * t + q * 1.3))
+    vs = [Vector((x, r * off(i, j) * math.sin(2 * PI * j / n), HC.z + r * off(i, j) * math.cos(2 * PI * j / n))) for i, (x, r) in enumerate(K) for j in range(n)]
     fs = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(K) - 1) for j in range(n)]
     return mesh(vs, fs, mat, name, 0.0, False)
 
 
-PRISM = (0.235, 0.285, 0.325, 0.385, 0.425, 0.465, 0.525, 0.560, 0.605, 0.640)   # the steps, no two as wide
+PRISM = (0.235, 0.258, 0.325, 0.345, 0.366, 0.440, 0.462, 0.535, 0.556, 0.640)   # the steps, no two as wide
 K = []
 for i, (r0, r1) in enumerate(zip(PRISM, PRISM[1:])):
-    x0, x1 = (0.80 + 0.28 * ((q - PRISM[0]) / (PRISM[-1] - PRISM[0])) ** 1.25 for q in (r0, r1))
+    x0, x1 = (0.97 + 0.11 * ((q - PRISM[0]) / (PRISM[-1] - PRISM[0])) ** 1.25 for q in (r0, r1))
     K += [(x0, r0), (x0 + (x1 - x0) * 0.55, r0 + (r1 - r0) * 0.16), (x0 + (x1 - x0) * 0.78, r0 + (r1 - r0) * 0.45), (x0 + (x1 - x0) * 0.62, r0 + (r1 - r0) * 0.92), (x1, r1)]
-turned(K, VERRE, "prismes")
-turned([(0.80 + 0.085 * math.cos(PI / 2 * i / 10), max(0.001, 0.235 * math.sin(PI / 2 * i / 10))) for i in range(11)], VERRE, "oeil")
-sph(LAMP, 0.075, LAMPE, seg=24)
+turned(K, VERRE, "prismes", waver=0.006)
+turned([(0.97 + 0.30 * math.cos(PI / 2 * i / 10), max(0.001, 0.235 * math.sin(PI / 2 * i / 10))) for i in range(11)], OEIL, "oeil", waver=0.01)
+sph((LAMP[0] - 0.09, 0, LAMP[2]), 0.05, LAMPE, seg=24)
 # the dome's own wall, ribbed inside: seen through the glass, never from without
-K = [(HC.x + 0.95 * R * 0.955 * k * math.cos(u), 1.02 * R * 0.955 * k * math.sin(u)) for i in range(27) for u, k in ((1.48 - 1.46 * i / 27, 1.0), (1.48 - 1.46 * (i + 0.8) / 27, 0.985 - 0.012 * (i % 3)))]
+K, u = [], 1.48
+for i in range(40):
+    du = (0.030, 0.085, 0.045, 0.020, 0.110, 0.055, 0.028)[i % 7]
+    if u - du < 0.02:
+        break
+    for v, k in ((u, 1.0), (u - 0.8 * du, 0.985 - 0.012 * (i % 3))):
+        K.append((HC.x + 0.95 * R * 0.955 * k * math.cos(v), 1.02 * R * 0.955 * k * math.sin(v)))
+    u -= du
+K.append((HC.x + 0.95 * R * 0.955, 0.001))
 turned(K, FOND, "dome_fond")
 sph(HC, R * 0.985, DOME, (0.95, 1.0, 1.02), 64)
-for nom, at, watts, size in (("phare", (1.12, 0, 0.14), 1.1, 0.10), ("phare_devant", (1.90, 0, 0.10), 0.55, 0.30)):   # what it sheds on its cage, on the arms and before it
+for nom, at, watts, size in (("phare", (1.42, 0, 0.14), 1.1, 0.10), ("phare_devant", (1.90, 0, 0.10), 0.55, 0.30)):   # what it sheds on its cage, on the arms and before it
     li = bpy.data.lights.new(nom, "POINT")
     li.energy, li.shadow_soft_size, li.color = watts, size * S, (1.0, 0.46, 0.12)
     o = bpy.data.objects.new(nom, li)
