@@ -1,8 +1,9 @@
 import { Object3D, Scene, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { FP, ticks } from '../sim/fixed';
+import { FP, TICK_RATE, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import { castSeen, Effects, obusCharge, obusUnderWay } from './effects';
+import { castSeen, Effects, obusCharge, obusFacing, obusUnderWay } from './effects';
+import { obusTurn } from './units';
 
 it('the Baliste gathers its energy for the 3 s of a Tir d’obus énergétique alone, never for its plain shots (Adrien 22/12, backlog 550)', () => {
   const w = createMatch(['isdaris', 'humains']);
@@ -98,4 +99,45 @@ it('a Tir d’obus’s order is told to whoever sees its middle, its two waves t
   look();
   for (let i = 0; i < ticks(8); i++) (w.step([]), look());
   expect(told).toEqual([[false, true, false], [true, true, false], [true, true, false]]);
+});
+
+it('the Baliste turns to its zone: a half-turn done well before the shot, held to the second wave (Adrien 23/12)', () => {
+  const w = createMatch(['isdaris', 'humains']);
+  const b = Object.assign(w.spawn('baliste', 0, 40 * FP, 40 * FP), { stand: true });
+  w.players[0].upgrades.obusenergetique = 1;
+  expect(w.castAt(b, 'tirobus', 50 * FP, 40 * FP)).toBe(true);
+  let had: (typeof w.shells)[number] | undefined;
+  let off = Math.PI, there = -1, held = 0, step = 0;
+  const shot = ticks(3);
+  for (let t = 0; t < ticks(10); t++) {
+    w.step([]);
+    const f = obusFacing(b, w, had, () => true, false);
+    had = f?.shell;
+    if (!f) break;
+    expect(f.turn).toBe(true);
+    const d = Math.min(off, obusTurn(off, f.k) / TICK_RATE);
+    step = Math.max(step, d);
+    off -= d;
+    if (off < 0.02 && there < 0) there = t;
+    held = t;
+  }
+  expect(there).toBeGreaterThan(ticks(1)); // seen turning, no jump
+  expect(step).toBeLessThan(0.16);
+  expect(there).toBeLessThan(shot - ticks(0.8)); // before the ring runs up its barrel
+  expect(Math.abs(held + 1 - (shot + ticks(1) + ticks(1.5)))).toBeLessThanOrEqual(1);
+});
+
+it('an enemy who does not see the zone’s middle is not told of it by the Baliste turning, till the shell leaves; a move after the shot turns it away', () => {
+  const w = createMatch(['isdaris', 'humains']);
+  const b = Object.assign(w.spawn('baliste', 0, 40 * FP, 40 * FP), { stand: true });
+  w.players[0].upgrades.obusenergetique = 1;
+  expect(w.castAt(b, 'tirobus', 50 * FP, 40 * FP)).toBe(true);
+  const { shell } = obusUnderWay(b, w)!;
+  while (obusUnderWay(b, w)) {
+    expect(obusFacing(b, w, shell, () => false, false)!.turn).toBe(false);
+    expect(obusFacing(b, w, shell, () => true, true)!.turn).toBe(true); // charging, a foe near does not turn it
+    w.step([]);
+  }
+  expect(obusFacing(b, w, shell, () => false, false)!.turn).toBe(true);
+  expect(obusFacing(b, w, shell, () => true, true)!.turn).toBe(false);
 });

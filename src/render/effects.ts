@@ -285,6 +285,19 @@ export function obusUnderWay(e: Entity, world: Pick<World, 'shells' | 'tick'>, t
   const charge = left - flight; // to the shot
   return charge > 0 ? { k: Math.max(0, 1 - charge / ticks(ab.duration)), shell: s, flight } : undefined;
 }
+/**
+ * Where a Baliste faces for its Tir d'obus énergétique (Adrien 23/12: « Veiller à ce que la Baliste se tourne vers la zone
+ * visée »): the zone's middle, from the order to its second wave; `k` how far it is into its charge, 1 once it has fired.
+ * `had`: its shell as last found. An enemy who does not see the zone's middle (`told`) is told nothing before the shell
+ * leaves, as of the order itself (castSeen). Once fired, a new foe or a move has it look elsewhere (`busy`).
+ */
+export function obusFacing(e: Entity, world: Pick<World, 'shells' | 'tick'>, had: World['shells'][number] | undefined, told: (x: number, y: number) => boolean, busy: boolean, taken?: (s: World['shells'][number]) => boolean): { shell: World['shells'][number]; k: number; turn: boolean } | undefined {
+  if (e.type !== 'baliste') return undefined;
+  const way = obusUnderWay(e, world, taken);
+  const shell = way?.shell ?? had;
+  if (!shell || !world.shells.includes(shell)) return undefined;
+  return { shell, k: way?.k ?? 1, turn: way ? told(shell.x, shell.y) : !busy };
+}
 /** The waves a Tir d'obus cast at (x, y) has still to strike: 2 at the order, 1 then 0 as each lands. */
 const obusLeft = (c: { x: number; y: number }, shells: World['shells']) => Math.max(0, ...shells.filter((s) => s.x === c.x && s.y === c.y).map((s) => s.hits));
 /**

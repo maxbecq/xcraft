@@ -16,6 +16,7 @@ import type { Swelling } from './swell';
 import type { Cocoon } from './cocoon';
 import type { Uplink } from './uplink';
 import type { ZShell } from './zshell';
+import type { World } from '../sim/world';
 
 /** One of a Kit Réparateur's arms (render/units.ts kitStep): its joints from the base out, all bending to lead its tip
  * (a torch's or the gripper's) to its spots in turn (a point on a part of the socle: `on`'s own frame), held there
@@ -146,6 +147,8 @@ export interface View {
   out?: { from: number; t: number; x: number; y: number; hp: number; cooldown: number };
   /** The radius of the foe it fights (world units), to keep a saurian's head out of it. */
   foeRadius?: number;
+  /** The shell of a Baliste's Tir d'obus énergétique, from its order to its second wave (effects.ts obusFacing). */
+  obus?: World['shells'][number];
   /** Ms until its foe is within its reach (units.ts msToReach), for a fighter that raises its arm on the way (Strike.ready). */
   nearing?: number;
   /** A hauled cart (the Réservoir, tools/meshy/cartparts.py): its pullers' legs, its vat, the alchemist and his pump

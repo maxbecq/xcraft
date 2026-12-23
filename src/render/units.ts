@@ -44,7 +44,7 @@ import { ZShell } from './zshell';
 import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
@@ -57,6 +57,8 @@ import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ri
 
 /** Turning speed of units, in radians per second. */
 const TURN_SPEED = 9;
+/** The Baliste's, turning to its Tir d'obus's zone, `off` still to go (rad/s): eased at both ends, a half-turn in 1.5 s of the 2.1 it charges. */
+export const obusTurn = (off: number, k: number): number => 3 * Math.min(1, 0.15 + k * 6, 0.12 + off * 2);
 /** The Retour à Asgaard: how long before it goes the god turns little by little to a hologram fading out (s), and how
  * long by the Porte its hologram takes to come up and turn solid (the user 19/12: « apparition / disparition plus
  * progressive »). */
@@ -5405,13 +5407,17 @@ export class EntityRenderer {
       const face = FACE_TO.get(e.id);
       if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
       else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
+      // The Baliste turns to its shell's zone while it charges, smoothly, its half-turn done well before the shot.
+      const obus = e.type === 'baliste' ? obusFacing(e, world, v.obus, (x, y) => !world.hostile(e.owner, player) || seenAt(x, y), going || v.aimAt !== undefined, (s) => s !== v.obus && [...this.views.values()].some((o) => o.obus === s)) : undefined;
+      v.obus = obus?.shell;
+      if (obus?.turn) v.target = Math.atan2(obus.shell.x - e.x, obus.shell.y - e.y);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       // The Ankylosaure's swing and its hold through the club's way back are its turn itself, frame by frame; once there.
       if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
       // The Furieux keeps the way it stood while it climbs out of the ground (the user, 09/12: no turn on the spot as soon as it is uprooted).
       else if (v.uproot && e.type === 'furieuxmob' && v.uproot.t < UPROOT_CLEAR) v.target = v.heading;
-      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
+      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (obus?.turn ? obusTurn(off, obus.k) : (v.rig?.spec.turn ?? TURN_SPEED)));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
