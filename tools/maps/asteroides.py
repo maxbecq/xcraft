@@ -61,7 +61,7 @@ BASES = [
     dict(name='départ', start=True, hq=(13, 13), minerals=[(8, 8), (9, 7), (11, 6), (13, 6), (15, 6), (7, 10), (7, 12), (7, 14)], wells=[(21, 9)]),
     dict(name='naturelle', hq=(14, 42), minerals=[(9, 41), (9, 43), (9, 45), (10, 47), (12, 49), (14, 50)], wells=[(19, 47)]),
     dict(name='troisième', hq=(43, 13), minerals=[(41, 8), (43, 8), (45, 8), (47, 9), (49, 11), (50, 13)], wells=[(44, 19)]),
-    dict(name='avant-poste', hq=(12, 72), minerals=[(9, 69), (9, 71), (9, 73), (10, 76), (12, 78)], wells=[(17, 69)]),
+    dict(name='avant-poste', hq=(12, 72), minerals=[(9, 69), (9, 71), (9, 73), (10, 76), (12, 78)], wells=[(17, 67)]),
 ]
 
 terrain = [{'shape': 'rect', 'from': [0, 0], 'to': [N - 1, N - 1], 'chasm': True}]

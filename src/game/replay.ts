@@ -198,6 +198,8 @@ export function parseReplay(text: string): Replay | string {
 // 52: Les Ponts: its bridges, its causeways and the ramps of its mains and naturals widened (backlog 472).
 // 53: what stands in the fog no longer answers an order (backlog 553): the build order, the Projection, the
 //     materialisation and the Redéploiement judge the ground as the player sees it, and a worker finds out on the spot.
+//     And the minerals and wells of the outer bases in an arc, on Les Ponts, Ville de nuit, Astéroïdes and the remastered
+//     Origine, Carrefour, L'Anneau and Le Col; the edge bases of Origine and Carrefour on more ground (backlog 557).
 export const REPLAY_RULES = 53;
 
 /** This build's version, written into the replays it saves. */

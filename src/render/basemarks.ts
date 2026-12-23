@@ -23,7 +23,8 @@ export const BASE_MARKS: Record<string, { name: string; dim: number; lit?: numbe
   volcan: { name: 'volcan', dim: 0.8, rough: 0.88, relief: true },
   // a docking cradle: a ring of girders, six clamps, a socket
   asteroides: { name: 'amarrage', dim: 0.8, lit: 0.9, rough: 0.55, relief: true },
-  // a round of sandstone half out of the sand, six signs carved in low relief, a sun and a moon
+  // a round of sandstone, six signs carved in low relief, a sun and a moon: half buried, the ground's own sand over what
+  // is transparent, its relief lowered by as much
   desert: { name: 'socle', dim: 0.7, rough: 0.88, relief: true },
   // a frozen basin: rimed slate round a pane of cracked ice, a paved floor drowned under it
   glace: { name: 'bassin', dim: 0.62, rough: 0.35, relief: true },
