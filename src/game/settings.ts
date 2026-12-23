@@ -73,13 +73,13 @@ export function rememberSandbox(tool: string, on: boolean): void {
 
 export const asFaction = (v: string | null): Faction => (v === 'isdaris' || v === 'z' || v === 'dieux' ? v : 'humains');
 
-/** Fullscreen: chosen in the options for this computer, toggled from the pause menu. */
+/** Fullscreen: on unless turned off in the options for this computer (Adrien 23/12), toggled from the pause menu. */
 export const FULLSCREEN_KEY = 'xcraft.fullscreen';
 export function wantsFullscreen(): boolean {
   try {
-    return localStorage.getItem(FULLSCREEN_KEY) === '1';
+    return localStorage.getItem(FULLSCREEN_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 export function toggleFullscreen(): void {

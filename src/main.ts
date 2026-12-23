@@ -1090,7 +1090,8 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
     else keyboard?.unlock?.();
   });
   // Browsers only go fullscreen on a click or key press, and loading a match reloads the page, which leaves it: with
-  // the option on, or the page left in fullscreen (the pause menu's button, F11 aside), the first press back does it.
+  // the option on, a match's first press does it; the title screen's, when the page was left in fullscreen. Left during
+  // the match, it does not come back, nor when the browser loads the same match again.
   const WAS_FULL = 'xcraft.wasFullscreen';
   window.addEventListener('beforeunload', () => {
     try {
@@ -1105,11 +1106,15 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
   } catch {
     // as above
   }
-  if (wantsFullscreen() || was) {
+  if (ATTRACT || RESUME ? was : wantsFullscreen() || was) {
     // Captured, so it runs before the map's own press (which may hold the pointer). Every kind of press, until it
     // works: Firefox (Windows) refused it from the pointer's press alone and never asked again, the bug of 2026-11-24.
     const presses = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown'] as const;
+    const stop = () => presses.forEach((p) => window.removeEventListener(p, enter, true));
+    let clicks = 0;
     const enter = (e: Event) => {
+      // Refused over and over: given up, each try also keeps the pointer from being held (fullscreenAsked).
+      if (e.type === 'click' && ++clicks > 3) return stop();
       // Not from the end screens or the pause menu: the page resizing under the finger slid its tap onto the next button.
       if (document.fullscreenElement || (e.target as Element | null)?.closest?.(GUARDED)) return;
       fullscreenAsked = performance.now();
@@ -1117,7 +1122,7 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
     };
     for (const p of presses) window.addEventListener(p, enter, true);
     document.addEventListener('fullscreenchange', () => {
-      if (document.fullscreenElement) for (const p of presses) window.removeEventListener(p, enter, true);
+      if (document.fullscreenElement) stop();
     });
   }
 }
