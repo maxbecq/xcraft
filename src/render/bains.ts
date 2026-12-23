@@ -9,7 +9,7 @@ import { CORNER_DIR, DIAGONAL_LENGTH, type Dir, type GameMap, TIERS_R, RAMP_STEP
 import { PITCH } from '../camera';
 import { sign } from './module-places';
 import { alive, churning, falling, ofLife } from './waterlife';
-import { evenRuns, beside, eightWay, endsApart, evenly, noSpur, paving, straighten, unjog } from './bains-lines';
+import { evenRuns, beside, eightWay, endsApart, evenly, noHook, noSpur, paving, straighten, unjog } from './bains-lines';
 import { around, broken, type Hole, type Tile } from './bains-holes';
 import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE_W, leafMaterial, LIP_H, LIP_W, hoop, monument, obelisk, parapet, plants, SPOUT_ENDS, type Kit } from './bains-decor';
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
@@ -1183,7 +1183,7 @@ export class PoolRooms {
     };
     // The floors by level: turquoise mosaic, white tiles (ambientCG 132A reteinted, Tiles020), the A2 picture's flags (the user,
     // 22/12: « J'aimerais bien qu'on approche de ce rendu photographique, y compris pour les carrelages »), cream mosaic.
-    this.floors = this.mapped ? [cc0('tiles132a-turquoise', 3), cc0('tiles020', 4), photoStone(false), smallTiles()] : [];
+    this.floors = this.mapped ? [cc0('tiles132a-turquoise', 3), cc0('tiles020', 7), photoStone(false), smallTiles()] : [];
     // Laid flat, the floors lie in one plane with the tops of the cliffs' skins: the floor wins.
     for (const m of this.floors.slice(2)) [m.polygonOffset, m.polygonOffsetUnits] = [true, -16];
     if (this.mapped) calm(this.cyan);
@@ -1810,7 +1810,10 @@ export class PoolRooms {
     // The validated look's blue band: one line at BAND_AT from level 2's edge, eased, laid as a ribbon (its attribute: the
     // place across, the length along, how far from its end). It stops square by a resource, a base or a stair; no stub.
     const border = (level: number, mat: Material) => {
-      const dist = cliffs((x, y) => lv(x, y) === level, (l) => l === level - 1, 2);
+      const edgeAt = cliffs((x, y) => lv(x, y) === level, (l) => l === level - 1, 2);
+      // A canal along the cliff's foot stands for it: the band beside it, never in its water.
+      const canals = (map.decor ?? []).filter((d) => d.kind === 'canal').map((d) => [...d.at, ...d.to!]);
+      const dist = (x: number, y: number) => canals.reduce((m, [x0, y0, x1, y1]) => Math.min(m, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) + 0.23), edgeAt(x, y));
       const on = open(level);
       const lines = contour(dist, BAND_AT, on);
       // It stops against the Druid's plinth, standing on it (the user, 23/12: « OK »): touching it on both sides of the map.
@@ -1823,11 +1826,16 @@ export class PoolRooms {
         // Even steps, then eased: the tiles' steps and the triangles' go, the turns stay.
         // Redrawn in straight runs along the eight ways, as level 3's, its corners eased (the user, 22/12: « il faut éviter
         // les ondulations du terrain »).
-        const eight = eightWay(raw, loop, [0.6, 0.75, 1], 8);
+        // Level 1's in long runs, a curve only where it turns (the user, 23/12: « rectilignes », « Les courbes doivent être
+        // réservées aux changements de direction »): no step aside under 4 tiles while the edge leaves room.
+        const room = (q: Point) => on(q) && dist(...q) > BAND_W + 0.33;
+        let eight: Point[] | null = null;
+        if (level === 1) for (const least of [4, 3, 2, 1]) eight ??= eightWay(raw, loop, [2, 3], 20, least, room);
+        else eight = eightWay(raw, loop, [0.6, 0.75, 1], 8);
         // No S either, round a kiosk: straight on over the floor.
-        const straight = eight && !loop ? unjog(eight, 3, (q) => on(q) && dist(...q) > BAND_AT) : eight;
+        const straight = eight && !loop && level > 1 ? unjog(eight, 3, (q) => on(q) && dist(...q) > BAND_AT) : eight;
         let p = evenly(straight ?? (loop ? [...raw, raw[0]] : raw), 0.2);
-        for (let n = 0; n < 14; n++) p = p.map((q, i) => {
+        for (let n = 0; n < (level === 1 ? 5 : 14); n++) p = p.map((q, i) => {
           const [a, b] = loop ? [p[(i + p.length - 1) % p.length], p[(i + 1) % p.length]] : [p[i - 1], p[i + 1]];
           return a && b ? [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4] : q;
         });
@@ -1853,7 +1861,11 @@ export class PoolRooms {
         }
         runs.push(...pieces.map((q) => ({ q, whole })));
       }
-      if (level === 1) endsApart(runs.filter((r) => !r.whole).map((r) => r.q), 20, 1.6);
+      if (level === 1) {
+        const open = runs.filter((r) => !r.whole).map((r) => r.q);
+        endsApart(open, 20, 1.6);
+        for (const q of open) if (q.length > 2) noHook(q, 10);
+      }
       for (const { q, whole } of runs) {
         if (whole) q.push(q[0]);
         const len = (q.length - 1) * 0.2;

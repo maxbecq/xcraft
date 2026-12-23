@@ -21,16 +21,32 @@ export function evenly(raw: P[], step: number): P[] {
 /**
  * The line (points half a tile apart) redrawn on the half-tile grid in as few straight runs as keep within `tol` of it,
  * each along one of the eight ways, `least` tiles long at least, no turn over a right angle: the user, 22/12, « une grille avec
- * des orientations discrètes en modulus 45° (8 directions possibles) ». `pin`: where it starts and where it ends (a loop: twice the same). Null: none fits.
+ * des orientations discrètes en modulus 45° (8 directions possibles) ». `pin`: where it starts and where it ends (a loop: twice the same). `open`: where a run may pass. Null: none fits.
  */
-function runs(p: P[], tol: number, turnCost: number, pin?: [P, P], least = 1): P[] | null {
+function runs(p: P[], tol: number, turnCost: number, pin?: [P, P], least = 1, open?: (q: P) => boolean): P[] | null {
   const near = p.map((q, i): P[] => {
     if (pin && (i === 0 || i === p.length - 1)) return [pin[i && 1]];
     const [cx, cy] = [Math.round(q[0] / STEP), Math.round(q[1] / STEP)];
     const out: P[] = [];
-    for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) if (Math.hypot(x * STEP - q[0], y * STEP - q[1]) <= tol) out.push([x * STEP, y * STEP]);
+    const r = Math.max(2, Math.ceil(tol / STEP));
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (Math.hypot(x * STEP - q[0], y * STEP - q[1]) <= tol) out.push([x * STEP, y * STEP]);
     return out;
   });
+  const free = new Map<string, boolean>(); // open(), asked once a grid point
+  const clear = (q: P, w: P, n: number): boolean => {
+    if (open) for (let m = 0; m <= n; m += STEP) {
+      const r: P = [q[0] + w[0] * m, q[1] + w[1] * m];
+      const k = `${r}`;
+      let is = free.get(k);
+      if (is === undefined) free.set(k, (is = open(r)));
+      if (!is) return false;
+    }
+    return true;
+  };
+  const at = new Map<string, number[]>(); // the line's points by each grid point
+  const far = (q: P, j: number) => (p[j] ? Math.hypot(p[j][0] - q[0], p[j][1] - q[1]) : Infinity);
+  // With `open`, loose: by the nearest of the points in a row only, else a long line takes seconds.
+  near.forEach((l, j) => l.forEach((q) => { if (!open || j === 0 || j === p.length - 1 || (far(q, j) < far(q, j - 1) && far(q, j) <= far(q, j + 1))) at.set(`${q}`, [...(at.get(`${q}`) ?? []), j]); }));
   type Node = { cost: number; q: P; from: Node | null };
   // Per point of the line: the cheapest way to each grid point by it, by the way it came in (8: the start).
   const best = p.map(() => new Map<string, Node>());
@@ -40,18 +56,18 @@ function runs(p: P[], tol: number, turnCost: number, pin?: [P, P], least = 1): P
     for (let w = 0; w < 8; w++) {
       const turn = Math.min((w - came + 8) % 8, (came - w + 8) % 8);
       if (came < 8 && (turn === 0 || turn > 2)) continue;
-      for (let j = i + 1; j < p.length; j++) {
-        const far = Math.hypot(p[j][0] - node.q[0], p[j][1] - node.q[1]);
-        const off = Math.abs((p[j][0] - node.q[0]) * WAYS[w][1] - (p[j][1] - node.q[1]) * WAYS[w][0]) / Math.hypot(...WAYS[w]);
-        if (off > tol && far > tol) break;
-        for (const q of near[j]) {
-          const [dx, dy] = [q[0] - node.q[0], q[1] - node.q[1]];
-          const n = Math.max(Math.abs(dx), Math.abs(dy));
-          if (n < least || dx !== WAYS[w][0] * n || dy !== WAYS[w][1] * n) continue;
-          let cost = node.cost + turnCost;
-          for (let m = i; m <= j; m++) { const d = gap(p[m], node.q, q); cost += d > tol ? Infinity : d * d * 0.5; }
+      // Along the way, grid point by grid point, each by some of the line's points further on.
+      for (let n = STEP, miss = 0; miss < 5; n += STEP) {
+        const q: P = [node.q[0] + WAYS[w][0] * n, node.q[1] + WAYS[w][1] * n];
+        const by = (at.get(`${q}`) ?? []).filter((j) => j > i);
+        miss = by.length ? 0 : miss + 1;
+        if (n < least) continue;
+        for (const j of by) {
           const key = `${q},${w}`;
-          if (cost < (best[j].get(key)?.cost ?? Infinity)) best[j].set(key, { cost, q, from: node });
+          const most = best[j].get(key)?.cost ?? Infinity;
+          let cost = node.cost + turnCost;
+          for (let m = i; m <= j && cost < most; m++) { const d = gap(p[m], node.q, q); cost += d > tol ? Infinity : d * d * 0.5; }
+          if (cost < most && clear(node.q, WAYS[w], n)) best[j].set(key, { cost, q, from: node });
         }
       }
     }
@@ -64,18 +80,18 @@ function runs(p: P[], tol: number, turnCost: number, pin?: [P, P], least = 1): P
   return out;
 }
 
-/** A traced line redrawn along the eight ways (runs()), as loosely as it must (`tols`, in turn; the dearer a turn, the fewer); a loop comes back closed, its first point last too. */
-export function eightWay(raw: P[], loop: boolean, tols = [0.4, 0.55, 0.75, 1], turnCost = 1): P[] | null {
+/** A traced line redrawn along the eight ways (runs()), as loosely as it must (`tols`, in turn; the dearer a turn, the fewer), its runs `least` tiles long at least and only where `open` takes them; a loop comes back closed, its first point last too. */
+export function eightWay(raw: P[], loop: boolean, tols = [0.4, 0.55, 0.75, 1], turnCost = 1, least = 1, open?: (q: P) => boolean): P[] | null {
   const p = evenly(loop ? [...raw, raw[0]] : raw, STEP);
   if (p.length < 4) return null;
   for (const tol of tols) {
-    const first = runs(p, tol, turnCost);
+    const first = runs(p, tol, turnCost, undefined, least, open);
     if (!first || !loop) { if (first) return first; continue; }
     // A loop: from one of its own corners on, all the way round to it.
     const pin = first[first.length >> 1];
     let k = 0;
     for (let i = 0; i < p.length; i++) if (Math.hypot(p[i][0] - pin[0], p[i][1] - pin[1]) < Math.hypot(p[k][0] - pin[0], p[k][1] - pin[1])) k = i;
-    const round = runs([...p.slice(k), ...p.slice(1, k + 1)], tol, turnCost, [pin, pin]);
+    const round = runs([...p.slice(k), ...p.slice(1, k + 1)], tol, turnCost, [pin, pin], least, open);
     if (round) return round;
   }
   return null;
@@ -301,4 +317,11 @@ export function paving(lines: [P, P][], half: number, side: number, step: number
       return p.length > 2 ? [{ p, border: k !== 1, at }] : [];
     })));
   });
+}
+
+/** Cuts back, in place, an end of a line of even points that turns off within its last `n`: back to before the turn. */
+export function noHook(l: P[], n: number): void {
+  const bent = (i: number) => Math.abs((l[i][0] - l[i - 1][0]) * (l[i + 1][1] - l[i][1]) - (l[i][1] - l[i - 1][1]) * (l[i + 1][0] - l[i][0])) > 1e-6;
+  for (let i = Math.min(n, l.length - 2); i > 0; i--) if (bent(i)) { while (i < l.length - 2 && bent(i)) i++; l.splice(0, i); break; }
+  for (let i = Math.max(1, l.length - 1 - n); i < l.length - 1; i++) if (bent(i)) { while (i > 1 && bent(i)) i--; l.length = i + 1; break; }
 }

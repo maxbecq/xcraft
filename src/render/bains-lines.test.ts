@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beside, eightWay, endsApart, evenRuns, noSpur, paving, straighten, unjog } from './bains-lines';
+import { beside, eightWay, endsApart, evenRuns, noSpur, paving, straighten, unjog, noHook } from './bains-lines';
 
 const straight = (l: [number, number][]) => l.slice(1).every((b, i) => {
   const [dx, dy] = [Math.abs(b[0] - l[i][0]), Math.abs(b[1] - l[i][1])];
@@ -112,4 +112,17 @@ it('a fork in a flagged path leaves no gap and no overlap, its border open acros
     const on = stones.filter((s) => inside(s, x, y));
     expect(on.map((s) => s.border)).toEqual([border]);
   }
+});
+
+it('keeps long runs on the open floor, and cuts an end that turns off', () => {
+  // A line stepping aside by a tile: straight on in one run, unless the straight way is shut.
+  const raw: [number, number][] = [[0, 0], [6, 0], [7, 1], [14, 1]];
+  expect(eightWay(raw, false, [2], 20, 4)).toHaveLength(2);
+  const shut = ([x, y]: [number, number]) => !(x > 9 && x < 11 && y < 1);
+  const round = eightWay(raw, false, [2], 20, 2, shut)!;
+  for (let i = 1; i < round.length; i++) for (let k = 0; k <= 20; k++) expect(shut([round[i - 1][0] + ((round[i][0] - round[i - 1][0]) * k) / 20, round[i - 1][1] + ((round[i][1] - round[i - 1][1]) * k) / 20])).toBe(true);
+  const hooked: [number, number][] = [...Array.from({ length: 20 }, (_, i): [number, number] => [i, 0]), [19, 1], [19, 2]];
+  noHook(hooked, 5);
+  expect(hooked.every(([, y]) => y === 0)).toBe(true);
+  expect(hooked.length).toBeGreaterThan(15);
 });
