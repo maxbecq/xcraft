@@ -1090,7 +1090,7 @@ const BASE: Record<string, object> = {
   ...upgrades('melee', 'Attaque corps à corps', 'C', undefined, 'dieux', 3, 'dmelee'),
   ...upgrades('ranged', 'Attaque à distance', 'D', undefined, 'dieux', 3, 'dranged'),
   ...upgrades('armor', 'Amélioration armure', 'A', undefined, 'dieux', 3, 'darmor'),
-  celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche.', undefined, 'dieux'),
+  celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche et le frappent dès l\'impact, en plus de leurs attaques.', undefined, 'dieux'),
   // The rest of the Temple de vénération's research (notice); XC.doc: the god of the mythology needed.
   coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
   peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, immobile et tirant moins vite mais plus loin, très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },

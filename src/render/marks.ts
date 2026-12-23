@@ -30,7 +30,8 @@ const INVULN = M('invuln', 0xfff6c0, true);
 export function marksOf(e: Entity): Mark[] {
   const out: Mark[] = [];
   if (e.invuln > 0 && e.def.kind === 'unit') out.push(INVULN);
-  if (e.boost > 0) out.push(BOOST);
+  // A leaping Nain has none (Adrien 22/12).
+  if (e.boost > 0 && e.type !== 'nain') out.push(BOOST);
   return out;
 }
 

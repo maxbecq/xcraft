@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FP, ticks } from './fixed';
+import { marksOf } from '../render/marks';
 import { createMatch } from './setup';
 import type { Entity, World } from './world';
 
@@ -78,5 +79,38 @@ describe('503: an Élémentaire in the air over the void', () => {
     expect(golem).toBeDefined();
     expect(Math.hypot(golem.x - (x - FP), golem.y - y)).toBeLessThan(FP);
     expect(w.caught(golem)).toBe(false);
+  });
+});
+
+describe('500: Célérité naine', () => {
+  /** What a Nain sent at a target 3 tiles off takes from it by its first contact, and the time its next blow comes at. */
+  const charge = (type: string, celerite: boolean) => {
+    const w = createMatch(['dieux', 'humains']);
+    if (celerite) w.players[0].upgrades.celerite = 1;
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const foe = w.spawn(type, 1, x + 4 * FP, y);
+    foe.stand = true;
+    foe.held = ticks(60);
+    const nain = w.spawn('nain', 0, x, y);
+    w.step([{ player: 0, kind: 'attack', ids: [nain.id], x: foe.x, y: foe.y, target: foe.id }]);
+    const leapt = nain.boost > 0;
+    const marks = marksOf(nain).length;
+    const full = foe.hp + foe.shield;
+    for (let i = 0; i < ticks(5) && foe.hp + foe.shield === full; i++) w.step([]);
+    return { w, nain, foe, leapt, marks, lost: full - foe.hp - foe.shield };
+  };
+
+  it.each(['legionnaire', 'ankylosaure'])('the leap ends with a blow of its own against a %s, worth its attack', (type) => {
+    const plain = charge(type, false);
+    const leap = charge(type, true);
+    expect([plain.leapt, leap.leapt, leap.marks]).toEqual([false, true, 0]);
+    expect(plain.lost).toBeGreaterThan(0);
+    // The blow of the impact, and the ordinary one.
+    expect(leap.lost).toBe(2 * plain.lost);
+    // Only one an impact, and the leap is over.
+    expect(leap.nain.boost).toBe(0);
+    const hp = leap.foe.hp;
+    run(leap.w, 1);
+    expect(leap.foe.hp).toBe(hp);
   });
 });

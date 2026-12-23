@@ -806,6 +806,13 @@ export function strike(this: World, e: Entity, t: Entity): void {
   e.path = [];
   // An unarmed unit's reach (équilibreur 05/12): it stands there with the army, and strikes nothing.
   if (a.escort) return;
+  // Célérité naine (Adrien 22/12): the leap ends on the enemy with a blow of its own, over and above the Nain's attacks.
+  if (e.type === 'nain' && e.boost > 0 && e.frozen === 0 && e.muted === 0 && e.phased === 0) {
+    e.boost = 0;
+    e.speed = this.baseSpeed(e);
+    this.hit(e, t, a);
+    if (t.hp <= 0 || e.hp <= 0) return;
+  }
   if (e.cooldown > 0 || e.frozen > 0 || e.muted > 0) return;
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
