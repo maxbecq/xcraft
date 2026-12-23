@@ -47,15 +47,22 @@ function sandTexture(map: GameMap, id: string): DataTexture {
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) d[(z * w + x) * 4] = Math.round((id === 'lune' ? zoneAt(x, z) : 1) * smooth01((near[z * w + x] - 1.5) / 2) * 255);
   if (id === 'desert') {
-    const { ripples, stones, scree } = desertZones(map);
-    for (let i = 0; i < w * h; i++) for (const [k, zone] of [ripples, stones, scree].entries()) d[i * 4 + 1 + k] = Math.round(zone[i] * d[i * 4]);
+    const { ripples, stones, scree, flank } = desertZones(map);
+    for (let i = 0; i < w * h; i++) {
+      for (const [k, zone] of [ripples, stones, scree].entries()) d[i * 4 + 1 + k] = Math.round(zone[i] * d[i * 4]);
+      // A ramp: trodden earth showing through the sand, broken stones down both sides.
+      const ramp = smooth01((3 - near[i]) / 1.6), side = ramp * smooth01((1.7 - flank[i]) / 1.3);
+      d[i * 4 + 2] = Math.max(d[i * 4 + 2], 255 * Math.max(0.85 * ramp, side));
+      d[i * 4 + 3] = Math.max(d[i * 4 + 3], 255 * side);
+    }
   }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
 }
-type Zones = { ripples: Float32Array; stones: Float32Array; scree: Float32Array };
+/** `flank`: how far a ramp's sides are, in tiles. */
+type Zones = { ripples: Float32Array; stones: Float32Array; scree: Float32Array; flank: Float32Array };
 const zonesOf = new WeakMap<GameMap, Zones>();
 /**
  * The desert's two other grounds, 0..1 at each tile corner, laid by the land itself (the user, 23/12: « des zones avec
@@ -67,19 +74,24 @@ export function desertZones(map: GameMap): Zones {
   const known = zonesOf.get(map);
   if (known) return known;
   const w = map.width + 1, h = map.height + 1;
-  const foot = new Float32Array(w * h).fill(99), any = new Float32Array(w * h).fill(99), high = new Float32Array(w * h);
+  const foot = new Float32Array(w * h).fill(99), any = new Float32Array(w * h).fill(99), flank = new Float32Array(w * h).fill(99), high = new Float32Array(w * h);
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) {
       const i = z * w + x;
       const around = [[x - 1, z - 1], [x, z - 1], [x - 1, z], [x, z]].filter(([tx, tz]) => tileAt(map, tx, tz));
       const levels = around.map(([tx, tz]) => (map.chasm?.[tz * map.width + tx] ? -1 : tileAt(map, tx, tz)!.level));
       high[i] = Math.max(...levels);
+      if (around.some(([tx, tz]) => tileAt(map, tx, tz)!.ramp)) {
+        // The ground breaks there: the ramp's side, not one of its ends.
+        const heights = around.map(([tx, tz]) => cornerHeights(map, tx, tz)[z > tz ? (x > tx ? 2 : 3) : x > tx ? 1 : 0]);
+        if (Math.max(...heights) - Math.min(...heights) > 0.2 * LEVEL_HEIGHT) flank[i] = 0;
+      }
       if (Math.min(...levels) === high[i] || around.some(([tx, tz]) => tileAt(map, tx, tz)!.ramp)) continue;
       any[i] = 0;
       if (Math.min(...levels) >= 0) foot[i] = 0;
     }
   // Distances to those corners, over the whole map in two sweeps.
-  for (const d of [foot, any])
+  for (const d of [foot, any, flank])
     for (const s of [1, -1])
       for (let n = 0; n < w * h; n++) {
         const i = s > 0 ? n : w * h - 1 - n, x = i % w, z = (i / w) | 0;
@@ -99,7 +111,7 @@ export function desertZones(map: GameMap): Zones {
       scree[i] = stones[i] * smooth01((3.4 - foot[i]) / 2);
       ripples[i] = any[i] <= 2 ? 0 : (1 - stones[i]) * smooth01((any[i] - 2) / 3) * smooth01((noise(x, z, 16, 47) - 0.46) / 0.1);
     }
-  const zones = { ripples, stones, scree };
+  const zones = { ripples, stones, scree, flank };
   zonesOf.set(map, zones);
   return zones;
 }
@@ -109,7 +121,8 @@ const dunePaint = (id: string, at: string, mean: string) => `vec2 sc = vec2(${at
           vec3 pm = ${DUNES[id].mean};
           paint = pm + (paint - pm) * ${DUNES[id].contrast};
           // The painting holds its light already: brought to the ground's mean brightness, then lit by the game as is.
-          paint *= dot(${mean}, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[id].tint};`;
+          paint *= dot(${mean}, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[id].tint};
+          vec3 calm = pm * dot(${mean}, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[id].tint}; // the same sand, no dune`;
 /** One dune picture per planet, shared by every ground material (the editor makes one per chunk). */
 const dunePictures = new Map<string, Texture>();
 const dunePicture = (id: string) => dunePictures.get(id) ?? dunePictures.set(id, picture(`dunes-${id}`, false)).get(id)!;
@@ -178,6 +191,9 @@ const DESERT_GROUND = `{
           reg = mix(reg, plain, dust * (1.0 - 0.6 * scree * smoothstep(0.33, 0.42, fallen.b)) * clamp(1.0 - max(high, 0.0) * 1.2 - min(high, 0.0) * 0.5, 0.0, 1.0));
           float sandy = smoothstep(-0.05, 0.12, over - max(high, 0.0) * 0.3 * smoothstep(0.5, 0.2, over) - min(high, 0.0) * 0.3);
           texelColor.rgb = mix(reg, plain, sandy);
+          // The way up a ramp, between its stony sides: trodden, a little paler, its edges ragged.
+          float trod = smoothstep(0.4, 1.05, 1.0 - sandAt() - 0.8 * scree + (gFbm(vGround * 0.7 + 15.0) - 0.5) * 0.9);
+          texelColor.rgb = mix(texelColor.rgb, vec3(dot(texelColor.rgb, vec3(0.3333))), 0.12 * trod) * (1.0 + 0.38 * trod);
           float lip = (1.0 - smoothstep(0.0, 0.35, over)) * smoothstep(-0.03, 0.03, over);
           vec2 broken = mat2(0.866, 0.5, -0.5, 0.866) * ((fallen.rg - 0.5) * vec2(1.0, -1.0)) * scree * (1.0 - sandy) * (1.0 - 0.35 * dust) * 9.0;
           vec2 slope = broken + 5.0 * (rip.r * RA + rip.g * turn) + rise / E * lip * 0.14 + pits * (1.0 - sandy) * (1.0 - 0.5 * dust) * 3.2;
@@ -540,7 +556,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
           // ... and half as much a tile further out, so the paving fades over a tile past the ramp's ends.
           else if ([-2, -1, 0, 1].some((dz) => [-2, -1, 0, 1].some((dx) => tileAt(map, vx + dx, vz + dz)?.ramp))) v[i][1].lerp(B.ramp, 0.3);
         });
-      } else if (t.ramp) for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
+      } else if (t.ramp && B.id !== 'desert') for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
       // Natural ground: a tile along a wall cut finer, its walled edges jagged as the wall's top and foot are.
       const jags = jaggy() && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e)) : [];
       if (jags.some(Boolean)) {
@@ -848,7 +864,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
-          soil = mix(mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7), paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
+          soil = mix(${dunes === 'desert' ? 'calm' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
           ${wall.rubble ? 'soil = rubbleOver(soil, at, 1.0);' : ''}
           soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
@@ -1927,7 +1943,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
           // The dune painting, with its own colour and light (see DUNES); never close to a ramp.
           float sm = sandAt();
           ${dunePaint(sand, 'vGround', 'texture2D(map, vMapUv, 6.0).rgb')}
-          ${sand === 'lune' ? 'texelColor.rgb = mix(texelColor.rgb, paint, sm);' : '// desert: the ground under the dunes is calmed everywhere, so no texture seam shows by a ramp\n          texelColor.rgb = mix(mix(texelColor.rgb, texture2D(map, vMapUv, 4.0).rgb, 0.7), paint, sm);'}
+          ${sand === 'lune' ? 'texelColor.rgb = mix(texelColor.rgb, paint, sm);' : '// desert: the same sand lies on, its dunes flattened, so no seam shows by a ramp\n          texelColor.rgb = mix(calm * mix(1.0, dot(texelColor.rgb, vec3(0.3333)) / dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333)), 0.35), paint, sm);'}
         }` : ''}
         ${desert ? DESERT_GROUND : ''}
         // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.

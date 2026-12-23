@@ -367,7 +367,7 @@ it("the desert's stony flats lie along the cliffs and on the heights, its ripple
   const { buildMap, MAPS } = await import('./maps');
   setBiome(BIOMES.desert);
   const map = buildMap(MAPS.origine, 2, 'desert');
-  const { ripples, stones } = desertZones(map);
+  const { ripples, stones, flank } = desertZones(map);
   const w = map.width + 1;
   const at = (x: number, z: number) => map.level[Math.min(map.height - 1, Math.max(0, z)) * map.width + Math.min(map.width - 1, Math.max(0, x))];
   let [open, bare] = [0, 0];
@@ -385,5 +385,16 @@ it("the desert's stony flats lie along the cliffs and on the heights, its ripple
   // both seen, and neither covers the map: plain sand is left between them
   for (const n of [open, bare]) expect(n / stones.length).toBeGreaterThan(0.1);
   expect((open + bare) / stones.length).toBeLessThan(0.75);
+  // a ramp's stones: down its sides, never across the way up
+  let [sides, middles] = [0, 0];
+  flank.forEach((d, i) => {
+    const [x, z] = [i % w, Math.floor(i / w)];
+    const ramps = [[x - 1, z - 1], [x, z - 1], [x - 1, z], [x, z]].filter(([tx, tz]) => tx >= 0 && tz >= 0 && tx < map.width && tz < map.height && map.ramp[tz * map.width + tx]).length;
+    if (d === 0) expect(ramps).toBeGreaterThan(0);
+    if (ramps === 4) expect(d).toBeGreaterThan(0);
+    sides += d === 0 ? 1 : 0;
+    middles += ramps === 4 ? 1 : 0;
+  });
+  expect(Math.min(sides, middles)).toBeGreaterThan(0);
   expect(desertZones(map).stones).toBe(stones); // worked out once per map
 });
