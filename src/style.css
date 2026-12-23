@@ -1420,7 +1420,7 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
    Zoom multiplies vw and vh too, so a menu sized to the screen would overflow it: what sits inside these panels
    measures the screen in var(--vw) and var(--vh), the screen's hundredth undone by the scale (1vw and 1vh elsewhere). */
 :root { --vw: 1vw; --vh: 1vh; }
-:is(.hud-bar, .console, .console-tab, .hud-toasts, .hud-banner, .prod-panel, .tools, .pause-box, .menu, .recap, .net-banner, .cmd-tip, .cmd-menu, .god-bar, .alert-rank, .place-why) {
+:is(.hud-bar, .projection, .console, .console-tab, .hud-toasts, .hud-banner, .prod-panel, .tools, .pause-box, .menu, .recap, .net-banner, .cmd-tip, .cmd-menu, .god-bar, .alert-rank, .place-why) {
   zoom: var(--ui-scale, 1); --vw: calc(1vw / var(--ui-scale, 1)); --vh: calc(1vh / var(--ui-scale, 1));
 }
 /* The pause and end-of-match buttons' fixed widths, scaled up, would pass a phone's edge: they shrink to the screen there. */

@@ -690,3 +690,72 @@ body.mobile { --carte: 132px; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box:has(> .pause-options:not([hidden])) > button { padding-inline: 2px; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile:is(.isdaris, .z):not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { font-size: 10.5px; letter-spacing: 0; }
 }
+
+/* Point 498 (the user asked for a check of every menu), touch screens. */
+/* The messages stop short of the quick actions' column instead of running under it. */
+:root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.gaucher) .hud-toasts { right: calc(8px + 46px + 8px + var(--inset-r)); }
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.gaucher) .hud-toasts { right: calc(30px + 40px + 10px + var(--inset-r)); }
+  /* The Humains' and the Dieux' six buttons whole above the bottom edge: the last was cut. */
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:is(.humains, .dieux):not(.attract):not(.x) .tools :is(.tool, .chip) { width: 38px !important; height: 38px !important; min-width: 38px !important; min-height: 38px !important; }
+}
+/* Upright, the column never comes down over the drawer: smaller keys, « Construire » lower, and it scrolls past that. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { width: 40px !important; gap: 3px !important; max-height: calc(var(--drawer-top, calc(100 * var(--vh) - var(--carte) - 14px - env(safe-area-inset-bottom))) - 44px - env(safe-area-inset-top)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 38px !important; height: 38px !important; min-width: 38px !important; min-height: 38px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool svg { width: 24px; height: 24px; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .hud-card:not(.bubble, .tree) .cmd[data-key="B"][aria-label="Construire"] { height: 40px; }
+}
+/* The Humains' top bar stood under the phone's clock and camera. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.humains:not(.attract):not(.x) .hud-bar { top: env(safe-area-inset-top) !important; }
+}
+/* Many gods: their portraits wrap between the edge (upright) or the sheet (on its side) and the quick actions' column. */
+:root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher) .god-bar { left: calc(8px + var(--inset-l)); right: calc(8px + 46px + 8px + var(--inset-r)); width: fit-content; max-width: none; margin-inline: auto; translate: none; flex-wrap: wrap; justify-content: center; overflow: visible; }
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher) .god-bar { left: calc(2px + 190px + 10px + var(--inset-l)); right: calc(30px + 40px + 10px + var(--inset-r)); }
+}
+/* Isdaris: « Projection d'Obélisque » in the console's glass, under the bar and beside the column (it was the old gold tab,
+   under the clock upright, under the menu key on its side). */
+:root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x) .projection {
+  top: calc(34px + 6px + env(safe-area-inset-top)); right: calc(8px + 46px + 8px + var(--inset-r)); height: 36px; padding: 0 14px;
+  background: rgba(4, 12, 15, 0.72); border: 1px solid rgba(120, 225, 245, 0.7); border-radius: 10px;
+  box-shadow: 0 0 8px rgba(56, 230, 255, 0.3), inset 0 0 8px rgba(56, 230, 255, 0.12);
+  font: 500 12px/1 var(--isd-font); letter-spacing: 0.04em; color: #eafcff;
+}
+:root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris.gaucher:not(.attract):not(.x) .projection { right: calc(8px + var(--inset-r)); }
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.gaucher):not(.attract):not(.x) .projection { right: calc(30px + 40px + 10px + var(--inset-r)); }
+}
+/* …not over the build tree; beside what can be produced when that is open on its side. */
+:root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x):has(.console > .hud-card.tree:not([hidden])) .projection { display: none; }
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.gaucher):not(.attract):not(.x):has(.prod-panel:not([hidden])) .projection { right: calc(30px + 40px + 10px + 118px + var(--inset-r)); }
+  /* Dieux: the production column under the bar, not under the portraits (it kept a strip); these leave it its place, on one
+     row that scrolls. */
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher) .prod-panel { top: calc(40px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - var(--carte) - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher):has(.prod-panel:not([hidden])) .god-bar { right: calc(30px + 40px + 10px + 118px + var(--inset-r)); max-width: calc(100 * var(--vw) - 2px - 190px - 10px - 30px - 40px - 10px - 118px - var(--inset-l) - var(--inset-r)); box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.gaucher):has(.prod-panel:not([hidden])) .hud-toasts { right: calc(30px + 40px + 10px + 118px + var(--inset-r)); }
+  /* The build tree on its side: names no longer broken mid-word, the count on the picture instead of the name. */
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node { grid-template-columns: 27px 1fr !important; column-gap: 4px !important; padding: 3px 4px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node :is(img, svg) { width: 27px !important; height: 27px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node span { font-size: 10.5px !important; letter-spacing: -0.02em !important; hyphens: auto; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .node b.n { right: auto; left: 4px; top: auto; bottom: 2px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, 0.7); font-size: 11px; }
+}
+/* The options open: every button's words whole, on two lines if need be, and nothing past the box's edge. */
+:root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { min-width: 0; padding-inline: 4px; white-space: normal; line-height: 1.05; }
+:root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract) .pause-box:has(> .pause-options:not([hidden])) .pause-options select { min-width: 0; max-width: 100%; box-sizing: border-box; }
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract) .pause-box:has(> .pause-options:not([hidden])) { box-sizing: border-box; max-width: calc(100 * var(--vw) - 24px); }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { font-size: 16px; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { font-size: 10px; letter-spacing: 0; }
+  /* The Humains' figures ran to the very edge of the screen. */
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.humains:not(.attract):not(.x) .hud-bar { gap: 9px; padding-left: 40px !important; padding-right: 16px !important; font-size: 14px; }
+  /* Z: the sheet's last line (armour, sight) was cut under the queue. */
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.attract):not(.x) .console > .hud-panel .queue span { width: 26px !important; height: 26px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.attract):not(.x) .console > .hud-panel .queue img { width: 24px !important; height: 24px !important; }
+}
+/* The options open, upright: the box between the clock and the home bar, its last buttons in view. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract) .pause-box:has(> .pause-options:not([hidden])) { max-height: calc(100 * var(--vh) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}

@@ -283,3 +283,6 @@
 :root body.z.z.z:not(.mobile, .alt) .prod-row span i { height: 5px; background: var(--g); box-shadow: 0 0 4px var(--g); }
 :root body.z.z.z:not(.mobile, .alt) .prod-row .left { display: inline; margin-left: auto; padding: 0 4px 0 8px; }
 :root body.z.z.z:not(.mobile, .alt) .prod-row img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
+
+/* Point 498: the idle and group chips' pictures were left dim grey; phosphor, as the queue's. */
+:root body.z.z.z:not(.alt:not(.mobile)) .tools .chip:not(:hover, .vhover) img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
