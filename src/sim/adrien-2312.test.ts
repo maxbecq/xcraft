@@ -56,4 +56,16 @@ describe('Adrien 22/12, figures', () => {
     expect(['archer', 'druide', 'creature', 'assassin'].map(aboard)).toEqual([true, true, true, true]);
     expect(['moissonneur', 'baliste', 'discobole', 'transporteur', 'dragon'].map(aboard)).toEqual([false, false, false, false, false]);
   });
+
+  it('520: two linked Portails let the ground units through, not the flyers', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const [a, b] = [20, 80].map((x) => w.spawn('portail', 0, x * FP, 40 * FP));
+    a.portalLink = b.id;
+    const [walker, flyer] = ['archer', 'dragon'].map((t) => w.spawn(t, 0, 24 * FP, 40 * FP));
+    w.step([{ player: 0, kind: 'move', ids: [walker.id], x: 84 * FP, y: 40 * FP }]);
+    w.step([{ player: 0, kind: 'move', ids: [flyer.id], x: 84 * FP, y: 40 * FP }]);
+    for (let i = 0; i < ticks(3); i++) w.step([]);
+    expect(walker.x).toBeGreaterThan(75 * FP);
+    expect(flyer.x).toBeLessThan(60 * FP);
+  });
 });

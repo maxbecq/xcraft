@@ -462,8 +462,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
    * zone (its radius, for the cursor), 100 s of rest, 25 s less a level of Cercle d'énergie.
    */
   rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par niveau de Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, research: 'orbecommandement', ...BALANCE.abilities.rappel }, // its Orbe de commandement first (Adrien 20/12)
-  /** Portail (équilibreur 05/12): once per Portail, bound to another; the Isdaris units go through from one to the other. */
-  lierportail: { name: 'Lier à un autre portail', effect: "Visez un autre de vos Portails : les unités isdaris qui se rendent sur l'un passent aussitôt par l'autre, et prennent ce raccourci d'elles-mêmes. Une seule fois par Portail.", hotkey: 'K', target: 'point', ...BALANCE.abilities.lierportail } as AbilityDef,
+  /** Portail (équilibreur 05/12): once per Portail, bound to another; the Isdaris units on the ground go through from one to the other (Adrien 22/12: no flyer). */
+  lierportail: { name: 'Lier à un autre portail', effect: "Visez un autre de vos Portails : les unités isdaris au sol qui se rendent sur l'un passent aussitôt par l'autre, et prennent ce raccourci d'elles-mêmes (pas les unités volantes). Une seule fois par Portail.", hotkey: 'K', target: 'point', ...BALANCE.abilities.lierportail } as AbilityDef,
   /** Belluaire (notice): a sweeping blow that hits every enemy on the ground around it. */
   coupcirculaire: { name: 'Coup circulaire', effect: 'Un coup tournoyant qui frappe tous les ennemis au sol autour.', hotkey: 'C', ...BALANCE.abilities.coupcirculaire },
   /** Belluaire (notice): blends into the surroundings, unseen by enemies without detection, for a while. */

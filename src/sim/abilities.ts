@@ -1306,10 +1306,11 @@ export function linkedPortalAt(this: World, owner: number, x: number, y: number)
 /**
  * Sets a walk through linked Portails when that is shorter (straight lines, a margin of 2 tiles): in by the Portail
  * of a chain nearest the unit, out by the one nearest the point. Sent onto a linked Portail, out by the other one (the
- * one it is bound to, else the first bound to it), and there it stops. Isdaris units only.
+ * one it is bound to, else the first bound to it), and there it stops. Isdaris units only, on the ground: no flyer (Adrien
+ * 22/12, backlog 520).
  */
 export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' | 'attackMove' }>): void {
-  if (e.def.kind !== 'unit' || e.owner < 0 || this.players[e.owner]?.faction !== 'isdaris') return;
+  if (e.def.kind !== 'unit' || flies(e) || e.owner < 0 || this.players[e.owner]?.faction !== 'isdaris') return;
   const portals = [...this.entities.values()].filter((p) => p.type === 'portail' && p.owner === e.owner && p.hp > 0 && p.buildLeft === 0);
   if (portals.length < 2 || !portals.some((p) => p.portalLink)) return;
   const onto = this.linkedPortalAt(e.owner, o.x, o.y);
