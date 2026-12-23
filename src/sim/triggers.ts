@@ -3,7 +3,7 @@
  * mini-expressions. The model, its reader and checks, and the expressions' evaluator: pure and bounded, shared by the
  * map editor (which writes the table) and the simulation (scenario.ts, which runs it). No rendering here.
  */
-import { DEFS } from '../data';
+import { DEFS, typeNow } from '../data';
 
 /** A rectangle of tiles: [x, y, w, h]. */
 interface Region {
@@ -382,8 +382,8 @@ export function readTriggers(v: unknown, size: number, players: number): Trigger
         case 'set': only(a, ['set', 'value'], at); return { set: name(a.set, at), value: e(a.value) };
         case 'add': only(a, ['add', 'value'], at); return { add: name(a.add, at), value: e(a.value) };
         case 'give': only(a, ['give', 'minerals', 'energy'], at); return { give: P(a.give, at), minerals: e(a.minerals), energy: e(a.energy) };
-        case 'forbid': only(a, ['forbid', 'player'], at); return { forbid: str(a.forbid, 40, at), player: P(a.player, at) };
-        case 'allow': only(a, ['allow', 'player'], at); return { allow: str(a.allow, 40, at), player: P(a.player, at) };
+        case 'forbid': only(a, ['forbid', 'player'], at); return { forbid: typeNow(str(a.forbid, 40, at)), player: P(a.player, at) };
+        case 'allow': only(a, ['allow', 'player'], at); return { allow: typeNow(str(a.allow, 40, at)), player: P(a.player, at) };
         case 'victory': only(a, ['victory'], at); return { victory: P(a.victory, at) };
         case 'defeat': only(a, ['defeat'], at); return { defeat: P(a.defeat, at) };
         case 'enable': only(a, ['enable'], at); return { enable: str(a.enable, 40, at) };

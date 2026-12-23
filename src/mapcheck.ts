@@ -1,5 +1,5 @@
 import { DECOR_KINDS, type DecorKind, type Dir, MAX_LEVEL, RAMP_DIRS, type RampDir, type Street, rampTiles, turnDir } from './map';
-import { DEFS, depthOf, FACTIONS, type Faction } from './data';
+import { DEFS, depthOf, FACTIONS, type Faction, typesNow } from './data';
 import type { BaseSpot, DecorPiece, MapFile, PlacedUnit, SeatRules, Shape } from './maps';
 import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 
@@ -235,7 +235,7 @@ function seat(v: unknown, n: number): SeatRules {
   if (!isRecord(v)) return refuse(`${what} : un objet est attendu.`);
   only(v, ['race', 'minerals', 'energy', 'forbid', 'team'], what);
   if (v.race !== undefined && !Object.hasOwn(FACTIONS, v.race as string)) refuse(`${what} : race inconnue (${Object.keys(FACTIONS).join(', ')}).`);
-  const forbid = v.forbid === undefined ? undefined : list(v.forbid, MAX_FORBID, `${what}, forbid`).map((t, i) => {
+  const forbid = v.forbid === undefined ? undefined : typesNow(list(v.forbid, MAX_FORBID, `${what}, forbid`)).map((t, i) => {
     if (typeof t !== 'string' || !Object.hasOwn(DEFS, t) || DEFS[t].kind === 'resource') refuse(`${what}, interdit ${i + 1} : unité, bâtiment ou recherche inconnu.`);
     return t as string;
   });

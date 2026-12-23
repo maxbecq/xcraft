@@ -183,6 +183,9 @@ describe('format 2', () => {
       f.decor.push({ type: 'rocks_a', at: [8, 8], yaw: 1.5 });
       f.players[0].forbid = ['tour', 'boostgenetique'];
     })()).toMatchObject({ units: [{ type: 'caserne' }], decor: [{ type: 'rocks_a', yaw: 1.5 }] });
+    // The Cercle d'énergie's two old names (backlog 521): today's, once.
+    const old = with_((f) => Object.assign(f, { triggers: { triggers: [{ id: 'a', when: { time: 0 }, do: [{ forbid: 'cercle2', player: 0 }] }] } }, (f.players[0].forbid = ['cercle1', 'tour', 'cercle2'], {})))();
+    expect([old.players[0].forbid, old.triggers!.triggers[0].do]).toEqual([['cercle', 'tour'], [{ forbid: 'cercle', player: 0 }]]);
   });
 
   it('le catalogue de décor est celui du fichier de modèles', async () => {

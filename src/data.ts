@@ -1297,6 +1297,15 @@ export function withKit(def: { cost: Cost }, weapon?: string): Cost {
 
 /** Types drawn with another's model and icon until they get their own (render only). */
 
+/** Names a map saved before may still forbid, and today's: the Cercle d'énergie's two levels made one (backlog 521). */
+const RENAMED = new Map<unknown, string>([['cercle1', 'cercle'], ['cercle2', 'cercle']]);
+export const typeNow = <T>(type: T): T | string => RENAMED.get(type) ?? type;
+/** A map's forbidden list under today's names; two old names made one count once. */
+export function typesNow<T>(types: readonly T[]): (T | string)[] {
+  const now = types.map(typeNow);
+  return types.some((t) => RENAMED.has(t)) ? now.filter((t, i) => ![...RENAMED.values()].includes(t as string) || now.indexOf(t) === i) : now;
+}
+
 /** The main buildings (the balancer, 2026-11-22: 4x4, not within 3 tiles of a mineral field), their in-place growths
  * too; on the map, each in the 5x5 slot the maps keep for it, at the corner farthest from the minerals. */
 export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence', 'supreme', 'asgaard'];

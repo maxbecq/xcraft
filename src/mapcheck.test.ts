@@ -31,6 +31,15 @@ describe('a map from outside the game', () => {
     for (const m of Object.values(MAPS)) expect(checkMap(JSON.parse(JSON.stringify(m)), false)).toEqual(m);
   });
 
+  it("521: a map that forbade the Cercle d'énergie by its old names forbids it by today's, once", () => {
+    const forbid = (f: string[]) => checkMap({ ...small(), seats: [{ race: 'isdaris', forbid: f }] });
+    const kept = (f: string[]) => { const m = forbid(f); return typeof m === 'string' ? m : m.seats![0].forbid; };
+    expect(kept(['cercle1', 'cercle2'])).toEqual(['cercle']);
+    expect(kept(['tour', 'cercle', 'cercle2'])).toEqual(['tour', 'cercle']);
+    expect(kept(['tour', 'tour'])).toMatch('double');
+    expect(kept(['cercle3'])).toMatch('inconnu');
+  });
+
   it('takes a small map, under an imported id, and builds it', () => {
     const m = checkMap(small());
     if (typeof m === 'string') throw new Error(m);
