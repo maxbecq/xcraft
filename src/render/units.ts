@@ -749,7 +749,10 @@ function throwSpear(v: View, id: number, world: World, dt: number): void {
   ud.thrown = ((ud.thrown as number | undefined) ?? 1e9) + dt * 1000;
   for (const o of ud.lance as Object3D[]) o.visible = ud.thrown >= SPEAR_GONE_MS;
 }
-const FALL_FLAT = new Map([['soigneur', 1], ['alchimiste', 1], ['discobole', 1], ['assassin', 1]]); // which way: +1 face down, -1 on the back
+const FALL_FLAT = new Map([['soigneur', 1], ['alchimiste', 1], ['discobole', 1]]); // which way: +1 face down, -1 on the back
+/** Characters whose fall ends lying down, their body laid along the ground, a slope's too; and how far its clip leaves it
+ * under the ground (world units), raised by that as it falls. */
+const LIES = new Map([['creature', 0.2], ['assassin', 0]]);
 /** A death burst's material: sparks for a machine, dark drops for the living. */
 function burstMaterial(mechanical: boolean): PointsMaterial {
   return mechanical
@@ -1060,7 +1063,7 @@ export class EntityRenderer {
    * phone's for a second (mesures 19/12). Each waits as it stood, blast and fall together when its turn comes.
    */
   private ruinQueue: { v: View; id: number; wait: number; build?: Generator<void, Ruin, void> }[] = [];
-  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
+  private dying: { v: View; age: number; side: number; lay?: [Quaternion, Quaternion]; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   private fallen: Fallen[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -3280,6 +3283,16 @@ export class EntityRenderer {
     }
     return n;
   }
+  /** A body's turn as it dies and once laid along the ground under it (as it was by a cliff, whose edge is no slope). */
+  private layOn(root: Object3D): [Quaternion, Quaternion] {
+    const { x, z } = root.position;
+    const r = 0.6;
+    const up = (dx: number, dz: number) => heightAt(this.map, x + dx, z + dz) - heightAt(this.map, x - dx, z - dz);
+    const normal = new Vector3(-up(r, 0), 2 * r, -up(0, r)).normalize();
+    const from = root.quaternion.clone();
+    return [from, normal.y < 0.7 ? from : new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), normal).multiply(from)];
+  }
+
   /** The warm-up's (render/prewarm.ts): what wears, as it dies, a program nothing alive has: a unit going up in mist
    * (toMist), a trunk on bones broken as it stands (RUIN_TUNE.skin), its skin drawn by plain pieces. Shown so until
    * the function given back is called, which hands out the copies to keep; null for none. */
@@ -4448,7 +4461,7 @@ export class EntityRenderer {
           if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
-          this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
+          this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1, lay: LIES.has(v.type) ? this.layOn(v.root) : undefined });
           this.fallen = this.fallen.filter((f) => now - f.at <= FALLEN_KEEP_MS);
           this.fallen.push({ type: v.type, owner: v.owner, x: v.root.position.x, z: v.root.position.z, at: now });
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building' && !world.cancelled.has(id)) {
@@ -4547,7 +4560,8 @@ export class EntityRenderer {
         this.pose(d.v, dt);
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
-        d.v.model.position.y = -sink;
+        d.v.model.position.y = (LIES.get(d.v.type) ?? 0) * e - sink;
+        if (d.lay) d.v.root.quaternion.slerpQuaternions(d.lay[0], d.lay[1], e);
       } else if (d.v.rig?.stones?.length) {
         // The Golem's stones tumble down into a heap (render/godrig.ts crumble).
         crumble(d.v.rig, dt, (d.crumble ??= {}));
