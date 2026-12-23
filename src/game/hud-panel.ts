@@ -222,13 +222,9 @@ function stats(h: Hud, e: Entity, z: boolean): string {
     const extra = e.owner >= 0 ? auras(h, e) : 0;
     const up = (v: number) => (e.owner >= 0 ? h.world.researched(e, a, v) : 0) + extra;
     const light = h.world.classValue(e, a, 0);
-    // The Trébuchet's 88 is for buildings only (équilibreur 01/12): a unit of class S (the Yggdrasill) takes the plain value.
-    const trebuchet = e.type === 'ankylosaure' && a.vs && h.world.classValue(e, a, CLASSES.indexOf('S')) !== a.vs[CLASSES.indexOf('S')];
     const row = (c: (typeof CLASSES)[number], i: number) => {
       const v = h.world.classValue(e, a, i);
-      if (!trebuchet || c !== 'S') return `${CLASS_NAMES[c]} : ${v + up(v)}`;
-      const plain = a.vs![i];
-      return `${CLASS_NAMES[c]} : ${plain + up(plain)} (bâtiments : ${v + up(v)})`;
+      return `${CLASS_NAMES[c]} : ${v + up(v)}`;
     };
     const table = CLASSES.map(row).join('&#10;');
     // Cri de guerre and the Artefacterie's Force, in percent on top (équilibreur 05/12: shown on who has them).

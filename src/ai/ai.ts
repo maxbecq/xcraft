@@ -5282,7 +5282,7 @@ export class AI {
       if (!buildings.some((b) => dist(e.x, e.y, b.x, b.y) < reach + halfOf(b.def as BuildingDef) * FP)) continue;
       // Nor a raider on foot that cannot walk to us (across a cliff from a Pod, it kept a full wave home for good).
       // Unless its weapon reaches one of them from there (a Phalangiste firing across the cliff).
-      // Its research's range too (Trébuchet intégré against buildings), as the simulation counts it.
+      // Its research's range too (Trébuchet intégré), as the simulation counts it.
       const shoots = (b: Entity) => ((w.fightsWith(e)?.range ?? 0) + w.rangeBonus(e, b)) * FP;
       if (!flies(e) && anchor && !buildings.some((b) => this.toEdge(e, b) <= shoots(b) + (((e.def as UnitDef).radius ?? 0) + 0.125) * FP) && !this.walkable(anchor, Math.floor(e.x / FP), Math.floor(e.y / FP))) continue;
       foes.push(e);

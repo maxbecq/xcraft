@@ -128,12 +128,12 @@ export function evolved(this: World, e: Entity): void {
   this.say(e.owner, `Évolution terminée : ${e.def.name} T${e.tier}.`, 'done');
 }
 
-/** The Trébuchet intégré's pace: at any building (two are of class M) and any unit of class S, as an uprooted Yggdrasill, never at a god (Adrien 23/12, Q79). */
-export const trebuchetPaced = (w: World, e: Entity, t: Entity): boolean => e.type === 'ankylosaure' && (t.def.kind === 'building' || clsOf(t) === 'S') && w.level(e.owner, 'trebuchet') > 0;
+/** What an Ankylosaure throws the Trébuchet intégré's rock at: any building (two are of class M) and any unit of class S, as an uprooted Yggdrasill or a floating Orbe plasma, never a god (Adrien 23/12, Q79 and Q86). */
+export const trebuchetAt = (w: World, e: Entity, t: Entity): boolean => e.type === 'ankylosaure' && (t.def.kind === 'building' || clsOf(t) === 'S') && w.level(e.owner, 'trebuchet') > 0;
 
-/** Extra range from research (Canons sciés: Auxiliaires; Trébuchet intégré: Ankylosaures against buildings). */
+/** Extra range from research (Canons sciés: Auxiliaires; Trébuchet intégré: Ankylosaures, see trebuchetAt). */
 export function rangeBonus(this: World, e: Entity, t?: Entity): number {
-  if (e.type === 'ankylosaure' && t?.def.kind === 'building' && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetRange;
+  if (t && trebuchetAt(this, e, t)) return BALANCE.rules.upgrades.trebuchetRange;
   if (e.type === 'archer' && this.level(e.owner, 'archerscomposites')) return BALANCE.rules.upgrades.archersComposites.range;
   return e.type === 'auxiliaire' ? this.level(e.owner, 'canonsscies') : 0;
 }
@@ -870,7 +870,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (e.phased > 0) return;
   if (sanded) return;
   // With the Trébuchet, a blow every 3.2 s at class S, the others at their own pace (Adrien 23/12).
-  const every = trebuchetPaced(this, e, t) ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
+  const every = trebuchetAt(this, e, t) ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
   e.cooldown = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(every) * 2, 3) : ticks(every);
   // Boost génétique: the Créature strikes every 0.9 s (équilibreur 24/11).
   if (e.type === 'creature' && this.level(e.owner, 'boostgenetique')) e.cooldown = ticks(BALANCE.rules.upgrades.boost.cooldown);
@@ -935,8 +935,7 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   // The Walkyrie's Chasseuse (équilibreur 05/12) and the Belluaire's Mort aux faibles (Adrien 20/12): every side's
   // harvesters struck as light infantry.
   const cls = CLASSES.indexOf((e.type === 'walkyrie' || e.type === 'belluaire') && (t.def as UnitDef).worker ? 'BL' : clsOf(t));
-  // The Trébuchet's 88 is for buildings only, not the gods of class S (Fable 02/12).
-  const base = e.type === 'ankylosaure' && t.def.kind !== 'building' && a.vs ? a.vs[cls] : this.classValue(e, a, cls);
+  const base = this.classValue(e, a, cls);
   let bonus = a.vs ? 0 : (machine ? (a.vsMechanical ?? 0) : 0) + (t.def.kind === 'building' ? (a.vsStructure ?? 0) : 0);
   let upgrade = 0;
   // +10 % a level of the value against the target's class (2010 sheets). Z: the upgrade follows the weapon, so the armed
@@ -1184,7 +1183,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
     if (response.alerts) response.alerts.set(t.owner, response.alerts.get(t.owner) || (building && t));
     else attackAlert(this, t.owner, building);
   }
-  // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
+  // The Ankylosaure's Trébuchet throws its rock (équilibreur 01/12): a shot, not a blow.
   this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, to: t.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep, beamImpacts }) });
   if (own || !response.retaliate) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.

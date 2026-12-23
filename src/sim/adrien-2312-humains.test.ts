@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES, type BuildingDef, DEFS, type UnitDef, type UpgradeDef } from '../data';
-import { FP, speedPerTick, ticks } from './fixed';
+import { FP, speedPerTick, ticks, toFp } from './fixed';
 import { createMatch } from './setup';
 
 const match = () => {
@@ -80,5 +80,28 @@ describe("Adrien's mail of 23/12, the Humains", () => {
     expect(pace('allosaure', 1)).toBe(ticks(2));
     expect(pace('thor', 1)).toBe(ticks(2));
     expect(pace('vacarme', 1)).toBe(ticks(3.2)); // a building, though of class M
+  });
+
+  it("the Trébuchet's rock at class S on the move (Q86): 88 from 6 away, a shot; a god keeps the plain blow", () => {
+    const blow = (target: string, trebuchet: number, gap: number) => {
+      const w = match();
+      w.players[0].upgrades.trebuchet = trebuchet;
+      const a = w.spawn('ankylosaure', 0, 40 * FP, 40 * FP);
+      a.stand = true;
+      const prey = w.spawn(target, 1, 40 * FP, 40 * FP);
+      Object.assign(prey, { x: a.x + a.radius + prey.radius + toFp(gap), hp: 5000, maxHp: 5000, shield: 0, maxShield: 0, held: 1e6 });
+      Object.assign(prey, { px: prey.x });
+      w.strike(a, prey);
+      return { dealt: 5000 - prey.hp, kind: w.shots.at(-1)?.kind };
+    };
+    const through = (value: number, target: string) => value - Math.max(unit(target).armor, Math.floor((value * unit(target).armor * 5) / 100));
+    for (const target of ['branchemob', 'protecteurmob', 'furieuxmob', 'orbemob']) {
+      expect([target, blow(target, 1, 5.9)]).toEqual([target, { dealt: through(88, target), kind: 'ranged' }]);
+      expect([target, blow(target, 1, 6.5).dealt]).toEqual([target, 0]);
+      expect([target, blow(target, 0, 0)]).toEqual([target, { dealt: through(33, target), kind: 'melee' }]);
+      expect([target, blow(target, 0, 5.9).dealt]).toEqual([target, 0]);
+    }
+    expect(blow('thor', 1, 0)).toEqual({ dealt: through(33, 'thor'), kind: 'melee' });
+    expect(blow('thor', 1, 5.9).dealt).toBe(0);
   });
 });

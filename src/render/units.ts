@@ -28,7 +28,7 @@ import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
 import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
-import { against, trebuchetPaced } from '../sim/combat';
+import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
@@ -5392,9 +5392,9 @@ export class EntityRenderer {
       if (v.aimAt !== undefined && !turret) v.target = v.aimAt;
       // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
       // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
-      // With the Trébuchet intégré against a building it throws from the catapult on its back, facing its target: no
-      // club, no turn (the user 08/12: « il n'est pas censé bouger la queue en lançant la pierre »).
-      const lobbing = e.type === 'ankylosaure' && v.aimAt !== undefined && foe?.def.kind === 'building' && world.level(e.owner, 'trebuchet') > 0;
+      // With the Trébuchet intégré, at a building or a unit of class S (Adrien 23/12, Q86), it throws from the catapult
+      // on its back, facing its target: no club, no turn (the user 08/12: « il n'est pas censé bouger la queue en lançant la pierre »).
+      const lobbing = e.type === 'ankylosaure' && v.aimAt !== undefined && !!foe && trebuchetAt(world, e, foe);
       v.model.userData.lobbing = lobbing;
       // The Belluaire's Lames empoisonnées (Adrien 20/12, 404: « un coup de balayage »): its lance swept across, not thrust.
       if (e.type === 'belluaire') v.model.userData.sweep = e.owner >= 0 && world.level(e.owner, 'lamesempoisonnees') > 0;
@@ -5410,10 +5410,8 @@ export class EntityRenderer {
           }
         }
       }
-      // Its tail's blows at a unit of class S too are at the Trébuchet's pace (Adrien 23/12, Q79).
-      const every = (v.model.userData.blowEvery = foe && trebuchetPaced(world, e, foe) ? BALANCE.rules.upgrades.trebuchetCooldown : (e.def as UnitDef).attack?.cooldown ?? 1);
-      if (e.type === 'ankylosaure') ankyColdSeen(e, every);
-      const club = e.type === 'ankylosaure' && !lobbing && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, every) : undefined;
+      if (e.type === 'ankylosaure') ankyColdSeen(e, lobbing ? BALANCE.rules.upgrades.trebuchetCooldown : (e.def as UnitDef).attack?.cooldown ?? 1);
+      const club = e.type === 'ankylosaure' && !lobbing && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
       if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
@@ -5445,7 +5443,7 @@ export class EntityRenderer {
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       // The Ankylosaure's swing and its hold through the club's way back are its turn itself, frame by frame; once there.
-      if (club !== undefined && (off < 0.35 || ankyTimes(e, every).left < ANKY_SWING_MS)) v.heading = v.target;
+      if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
       // The Furieux keeps the way it stood while it climbs out of the ground (the user, 09/12: no turn on the spot as soon as it is uprooted).
       else if (v.uproot && e.type === 'furieuxmob' && v.uproot.t < UPROOT_CLEAR) v.target = v.heading;
       else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (obus?.turn ? obusTurn(off, obus.k) : aiming && prey ? aimTurn(off) : (v.rig?.spec.turn ?? TURN_SPEED)));
@@ -6456,7 +6454,7 @@ export class EntityRenderer {
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
-        const q = e.type === 'sphinx' ? (p + 0.1) % 1 : e.type === 'belluaire' ? (p + 0.5) % 1 : ankyClip(e, v.model.userData.blowEvery as number);
+        const q = e.type === 'sphinx' ? (p + 0.1) % 1 : e.type === 'belluaire' ? (p + 0.5) % 1 : ankyClip(e, def.attack?.cooldown ?? 1);
         // Swept (cavalryCut): its clip held at the thrust's end, the rider's chest, arms and lance posed over it.
         const swept = e.type === 'belluaire' && v.model.userData.sweep;
         act.time = (swept ? 0.5 : q) * act.getClip().duration;
