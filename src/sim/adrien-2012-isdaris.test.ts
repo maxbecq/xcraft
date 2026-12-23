@@ -243,10 +243,12 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
     w.step([{ player: 0, kind: 'move', ids: [a.id], x: 20 * FP, y: 20 * FP }]);
     run(w, 1);
     expect(w.entities.has(g.id)).toBe(false);
+    expect(w.folded.has(g.id)).toBe(true); // closes on itself (Adrien 23/12)
     const h = open(w, b, 63, 40);
     b.hp = 0;
     run(w, 2);
     expect(w.entities.has(h.id)).toBe(false);
+    expect(w.folded.has(h.id)).toBe(false); // broken
   });
 
   it('one hold of 8 for all the gates: in by one, out by another; no Orbe plasma; lost with the last gate', () => {

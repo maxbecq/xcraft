@@ -499,6 +499,8 @@ export class World {
   deaths: Death[] = [];
   /** Sites their player cancelled, by id: drawn gone at once, not destroyed (backlog 467). Ids never come back; not state. */
   readonly cancelled = new Set<number>();
+  /** Portes temporelles shut by an order to their Observateur, by id: drawn closing on themselves, not destroyed (Adrien 23/12). As above, not state. */
+  readonly folded = new Set<number>();
   /** Rappels that began or ended this tick. */
   teleports: Teleport[] = [];
   casts: Cast[] = [];
@@ -970,7 +972,11 @@ export class World {
     const gates = this.listed().gates;
     for (const g of gates) {
       const o = this.entities.get(g.gate);
-      if (g.hp > 0 && (!o || o.hp <= 0 || o.owner !== g.owner || o.gate !== g.id || o.order)) g.hp = 0;
+      if (g.hp > 0 && (!o || o.hp <= 0 || o.owner !== g.owner || o.gate !== g.id || o.order)) {
+        g.hp = 0;
+        // Its own side's doing (an order, another gate opened): it closes on itself. Its Observateur killed or taken: it breaks.
+        if (o && o.hp > 0 && o.owner === g.owner) this.folded.add(g.id);
+      }
       if (g.hp > 0) continue;
       if (o?.gate === g.id) o.gate = 0;
       const next = gates.find((n) => n !== g && n.owner === g.owner && n.hp > 0 && n.buildLeft === 0);

@@ -159,6 +159,8 @@ export const SLIT_OUT = new Map<number, { portal: number; wait: number }>();
 /** Units stepping out of a slit this frame (render/units.ts): the slit, and the unit's place (world), for the slit's
  * flash and the threads it is drawn out of. */
 export const GATE_OUT: { slit: { front: Vector3; lo: Vector3; hi: Vector3 }; to: Vector3 }[] = [];
+/** Portes temporelles whose slit has just come shut (render/units.ts foldStep): the line of light left, foot to top. */
+export const GATE_SHUT: { lo: Vector3; hi: Vector3 }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
 /** A Prêtresse's arm raised a moment as she heals (her heal's trial look, Effects.holyLight): the time left, from 0.9 s (render/units.ts). */
@@ -1133,6 +1135,7 @@ export class Effects {
     for (const tp of world.teleports) if (seen(tp.x1, tp.y1) || seen(tp.x2, tp.y2)) this.audio.play(tp.phase === 'start' ? 'rappel' : 'arrive');
     for (const d of world.deaths) {
       if (!seen(d.x, d.y)) continue;
+      if (d.id !== undefined && world.folded.has(d.id)) continue; // a Porte temporelle shut, not destroyed: no crash
       const size = BUILDING_SIZES[d.type];
       this.audio.play('death', size ? 1.5 : 0.7);
       if (isGod(DEFS[d.type])) continue; // its light (godFall, from render/units.ts), no dust and no blot
@@ -1154,6 +1157,7 @@ export class Effects {
     }
     // Rappel: a column of light at the zone and at the Obélisque, a soft one while channelling, a flash on arrival.
     this.gateOut();
+    this.gateShut();
     for (const t of world.teleports) {
       if (t.phase === 'end' && this.portalPass(world, t, seen)) continue;
       for (const [x, y] of [[t.x1, t.y1], [t.x2, t.y2]]) if (seen(x, y)) this.column(this.at(x, y, 0.05), t.phase === 'end');
@@ -1199,6 +1203,22 @@ export class Effects {
         const from = slit.lo.clone().lerp(slit.hi, Math.random() * 0.45).lerp(slit.front, 0.5);
         this.streaks.spawn(SLIT_TINT[i % 3], from, to.clone().add(rnd(0.25)).setY(to.y + 0.1 + Math.random() * 0.9), 0.3 + Math.random() * 0.2, 0.1, 0.5, 0.04, 1);
       }
+    }
+  }
+
+  /** A Porte temporelle come shut (Adrien 23/12): the slit's last line of light, drawn in to its middle, a few threads after it. */
+  private gateShut(): void {
+    for (const { lo, hi } of GATE_SHUT.splice(0)) {
+      const mid = lo.clone().lerp(hi, 0.5);
+      for (const end of [lo, hi]) {
+        this.streaks.spawn(0x1a5cff, end, mid, 0.22, 0.1, 0.9, 0.16, 0.8);
+        this.streaks.spawn(0xbff6ff, end, mid, 0.22, 0.1, 0.9, 0.05, 1);
+      }
+      for (let i = 0; i < 10; i++) {
+        const from = lo.clone().lerp(hi, 0.15 + Math.random() * 0.7).add(rnd(0.5));
+        this.streaks.spawn(SLIT_TINT[i % 3], from, mid, 0.2 + Math.random() * 0.12, 0.05, 0.3, 0.03, 0.9);
+      }
+      this.groundFx.burst('pool', mid.setY(heightAt(this.map, mid.x, mid.z) + 0.05), 1.6, 0x2a8cff, 0.35, 0.6);
     }
   }
 

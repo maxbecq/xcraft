@@ -43,7 +43,7 @@ import { ZShell } from './zshell';
 import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
@@ -1336,6 +1336,25 @@ function towerPivot(gun: Object3D | undefined): Object3D | null {
   return pivot;
 }
 
+/** How long a Porte temporelle takes to close (s). */
+const FOLD_S = 0.7;
+/** One closing: the pivot its model is hung on, at its slit's middle, x along the slit's width; half the slit's height there. */
+export interface Fold { v: View; age: number; pivot: Group; half: number }
+/** Hangs a Porte temporelle's model on the pivot it closes about. The almond is modelled across +x, -z (tools/blender/isdaris/portetemporelle.py: 45°). */
+export function foldStart(v: View): Fold {
+  v.root.updateMatrixWorld(true);
+  const slit = v.model.getObjectByName('float_porte') ?? v.model;
+  const box = new Box3().setFromObject(slit);
+  const pivot = new Group();
+  v.root.worldToLocal(box.getCenter(pivot.position));
+  const across = v.root.worldToLocal(slit.localToWorld(new Vector3(1, 0, -1))).sub(v.root.worldToLocal(slit.localToWorld(new Vector3())));
+  pivot.rotation.y = Math.atan2(-across.z, across.x);
+  v.root.add(pivot);
+  pivot.updateWorldMatrix(true, false);
+  pivot.attach(v.model);
+  return { v, age: 0, pivot, half: (box.max.y - box.min.y) / 2 };
+}
+
 /** A Sphinx's last ticks in stone (at 20 a second), as long as its stone takes to go: it gets up meanwhile. */
 const STONE_TICKS = Math.round(STONE_S * TICK_RATE);
 
@@ -1392,6 +1411,8 @@ export class EntityRenderer {
    * phone's for a second (mesures 19/12). Each waits as it stood, blast and fall together when its turn comes.
    */
   private ruinQueue: { v: View; id: number; wait: number; build?: Generator<void, Ruin, void> }[] = [];
+  /** Portes temporelles closing on themselves (foldStep). */
+  private folding: Fold[] = [];
   private dying: { v: View; age: number; side: number; lay?: [Quaternion, Quaternion]; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   private fallen: Fallen[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
@@ -2885,6 +2906,19 @@ export class EntityRenderer {
     const ball = { c: { value: new Vector3() }, r: { value: r }, k: { value: 1 }, a: { value: 1 } };
     const saved = ballOf(v.model, ball);
     return { v, age: 0, from: v.root.position.clone(), to, ball, saved, r0: r, c0: box.getCenter(new Vector3()), c1: to.clone().setY(to.y + r * 2), r1: r * 2 };
+  }
+
+  /** A Porte temporelle closing: its two sides drawn together, faster and faster, its shards with them; then its line of light (Effects.gateShut). */
+  private foldStep(f: Fold, dt: number): boolean {
+    f.age += dt;
+    const k = Math.min(1, f.age / FOLD_S);
+    f.pivot.scale.set(Math.max(0.01, 1 - k * k), 1 + 0.06 * k, 1);
+    if (k < 1) return true;
+    f.pivot.updateWorldMatrix(true, false);
+    GATE_SHUT.push({ lo: f.pivot.localToWorld(new Vector3(0, -f.half, 0)), hi: f.pivot.localToWorld(new Vector3(0, f.half, 0)) });
+    this.scene.remove(f.v.root);
+    this.release(f.v);
+    return false;
   }
 
   private fuseStep(f: (typeof this.fusing)[number], dt: number): boolean {
@@ -4918,6 +4952,12 @@ export class EntityRenderer {
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1, lay: LIES.has(v.type) ? this.layOn(v.root) : undefined });
           this.fallen = this.fallen.filter((f) => now - f.at <= FALLEN_KEEP_MS);
           this.fallen.push({ type: v.type, owner: v.owner, x: v.root.position.x, z: v.root.position.z, at: now });
+        } else if (v.root.visible && world.folded.has(id)) {
+          // A Porte temporelle shut by its Observateur's order (Adrien 23/12: « elle disparaît en se refermant sur elle-même »).
+          this.showRing(v, false);
+          unflash(v);
+          unxray(v.model);
+          this.folding.push(foldStart(v));
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building' && !world.cancelled.has(id)) {
           // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinBuild).
           this.showRing(v, false);
@@ -4933,6 +4973,7 @@ export class EntityRenderer {
     this.ruinStarts(dt);
     this.ruins = this.ruins.filter((r) => this.ruinStep(r, dt));
     this.fusing = this.fusing.filter((f) => this.fuseStep(f, dt));
+    this.folding = this.folding.filter((f) => this.foldStep(f, dt));
     this.merging = this.merging.filter((m) => {
       // A Z drone becomes the base of the building it raised: it scuttles to the site's centre, settles on
       // the ground and stretches its legs out flat to the footprint's corners as anchoring struts, and
