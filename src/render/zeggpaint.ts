@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, type Material, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, type Material, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, RepeatWrapping, type Texture, type Vector3 } from 'three';
 import { loadPicture } from './gltf';
 import { owned } from './models';
 
@@ -35,6 +35,11 @@ export const CURVE = SHELL.map((r, i) => (i && i < SHELL.length - 1 ? (SHELL[i -
 const reach = (angle: number) => {
   const x = MathUtils.clamp(angle / Math.PI + 0.5, 0, 1) * (CURVE.length - 1), i = Math.min(CURVE.length - 2, Math.floor(x));
   return MathUtils.lerp(CURVE[i], CURVE[i + 1], x - i);
+};
+/** On the joint before plate `i` (0..7 round the egg), `angle` up from its waist: where, in the egg's frame. */
+export const eggSeam = (i: number, angle: number, to: Vector3) => {
+  const w = (i * Math.PI * 2) / PLATES, wide = Math.cos(angle) * reach(angle);
+  return to.set(-Math.cos(w) * wide, Math.sin(angle) * reach(angle), Math.sin(w) * wide);
 };
 /** Plate `i` (0..7 round the egg, its upper half or its lower), `thick` inwards: its outside, and its back (inside and rim all round). */
 export function eggPlate(i: number, upper: boolean, thick: number): { out: BufferGeometry; back: BufferGeometry } {

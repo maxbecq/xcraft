@@ -15,7 +15,7 @@ const PUFFS = isLite() ? 50 : 120;
 const G = 9;
 
 type Chip = { p: Vector3; v: Vector3; axis: Vector3; turn: number; size: number; age: number; rest: number };
-type Puff = { p: Vector3; v: Vector3; size: number; age: number; life: number };
+type Puff = { p: Vector3; v: Vector3; size: number; age: number; life: number; drag: number; thick: number };
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -28,7 +28,7 @@ export class ZDust {
   private readonly puffs: (Puff | undefined)[] = Array(PUFFS);
   private nextChip = 0;
   private nextPuff = 0;
-  /** Per puff: its place; and its size, opacity and a seed for its shape. */
+  /** Per puff: its place; and its size, opacity and a seed for its shape (1 more: it thins out by the ground, not cut by it). */
   private readonly iPos: InstancedBufferAttribute;
   private readonly iLook: InstancedBufferAttribute;
 
@@ -67,8 +67,10 @@ export class ZDust {
         varying vec2 vC;
         varying float vA;
         varying float vSeed;
+        varying float vUp;
         void main() {
           vC = position.xy;
+          vUp = iLook.z < 1.0 ? 1.0 : (iPos.y + position.y * iLook.x * viewMatrix[1].y) * 4.0;
           vA = iLook.y;
           vSeed = iLook.z;
           vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
@@ -79,6 +81,7 @@ export class ZDust {
         varying vec2 vC;
         varying float vA;
         varying float vSeed;
+        varying float vUp;
         float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -87,7 +90,7 @@ export class ZDust {
           // a ragged blot: its edge broken by noise, thicker in its middle
           vec2 q = vC * 2.2 + vSeed * 17.0;
           float edge = length(vC) + 0.35 * (n(q) - 0.5) + 0.2 * (n(q * 2.3) - 0.5);
-          float a = smoothstep(1.0, 0.35, edge) * vA;
+          float a = smoothstep(1.0, 0.35, edge) * vA * smoothstep(0.0, 1.0, vUp);
           if (a <= 0.003) discard;
           // lit from above: lighter on top, shaded under
           vec3 c = uDust * (0.72 + 0.38 * (vC.y * 0.5 + 0.5)) * (0.9 + 0.2 * n(q * 1.7));
@@ -117,9 +120,18 @@ export class ZDust {
     for (let i = 0; i < puffs; i++) {
       const p = at.clone().addScaledVector(along, (rnd() - 0.5) * width).addScaledVector(out, 0.1).setY(0.1 + 0.15 * rnd());
       const v = out.clone().multiplyScalar(0.3 + 0.5 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.4).setY(0.35 + 0.5 * rnd());
-      this.puffs[this.nextPuff] = { p, v, size: 0.22 + 0.2 * rnd(), age: 0, life: 1.8 + 1.6 * rnd() };
+      this.puffs[this.nextPuff] = { p, v, size: 0.22 + 0.2 * rnd(), age: 0, life: 1.8 + 1.6 * rnd(), drag: 1.2, thick: 0.55 };
       this.nextPuff = (this.nextPuff + 1) % PUFFS;
     }
+  }
+
+  /** A brief puff squeezed out of the joint of two plates at `at`: `out` the way out from the egg, `across` the joint, `r` the egg's radius. */
+  squeeze(at: Vector3, out: Vector3, across: Vector3, r: number): void {
+    // some shot out, the others left hanging on the joint
+    const far = rnd() < 0.45 ? 1 : 0.25;
+    const v = out.clone().multiplyScalar(0.6 + 1.2 * rnd()).addScaledVector(across, (rnd() - 0.5) * 1.3).multiplyScalar(r * far);
+    this.puffs[this.nextPuff] = { p: at.clone().addScaledVector(out, 0.04 * r), v, size: (0.05 + 0.04 * rnd()) * r * (isLite() ? 1.25 : 1), age: 0, life: 1 + 1.3 * rnd(), drag: 3.5, thick: 0.95 };
+    this.nextPuff = (this.nextPuff + 1) % PUFFS;
   }
 
   step(dt: number): void {
@@ -152,10 +164,10 @@ export class ZDust {
       if (p && (p.age += dt) >= p.life) this.puffs[i] = p = undefined;
       if (!p) return void look.fill(0, i * 3, i * 3 + 3);
       const k = p.age / p.life;
-      p.v.multiplyScalar(Math.exp(-dt * 1.2));
+      p.v.multiplyScalar(Math.exp(-dt * p.drag));
       p.p.addScaledVector(p.v, dt);
       pos.set([p.p.x, p.p.y, p.p.z], i * 3);
-      look.set([p.size * (1 + 2.2 * Math.sqrt(k)), 0.55 * Math.min(1, p.age / 0.15) * (1 - k) ** 1.5, (i * 0.618) % 1], i * 3);
+      look.set([p.size * (1 + 2.2 * Math.sqrt(k)), p.thick * Math.min(1, p.age / (p.drag > 2 ? 0.05 : 0.15)) * (1 - k) ** 1.5, ((i * 0.618) % 1) + (p.drag > 2 ? 1 : 0)], i * 3);
     });
     this.iPos.needsUpdate = this.iLook.needsUpdate = true;
   }

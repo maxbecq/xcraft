@@ -1,7 +1,7 @@
 import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { fromGhost, toGhost, type View } from './views';
-import { zmorphEnd, zmorphStart } from './zmorph';
+import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 
 vi.mock('./zeggpaint', async (load) => ({ ...(await load<typeof import('./zeggpaint')>()), paintEgg: () => [] }));
 afterEach(() => vi.restoreAllMocks());
@@ -51,4 +51,22 @@ it('lost from sight before its traces were compiled, its ghost stays grey, and t
   expect(z.traced).toContain(old.mesh.material);
   zmorphEnd(z);
   expect(old.mesh.material).toBe(old.skin);
+});
+
+it('its plates meeting squeeze dust out of their joints, once, from its foot to its top, and it clears', () => {
+  const root = new Group(), old = building(), next = building();
+  root.add(old.body, next.body);
+  const z = zmorphStart(root, old.body, next.body, 1, new Color(), 'supreme');
+  const squeezed = z.dust.squeeze.bind(z.dust), heights: number[] = [];
+  z.dust.squeeze = (at, ...rest) => (heights.push(at.y), squeezed(at, ...rest));
+  for (let p = 0; p < 0.6; p += 0.01) zmorphStep(z, p, 0.1, root);
+  expect(heights).toEqual([]);
+  for (let p = 0.6; p < 1; p += 0.01) zmorphStep(z, p, 0.1, root);
+  const top = Math.max(...heights);
+  expect(heights).toHaveLength(5 * 18);
+  expect(Math.min(...heights)).toBeGreaterThan(-0.05 * top);
+  expect(Math.min(...heights)).toBeLessThan(0.15 * top);
+  for (let i = 0; i < 60; i++) z.dust.step(0.1);
+  expect(z.dust.idle).toBe(true);
+  zmorphEnd(z);
 });

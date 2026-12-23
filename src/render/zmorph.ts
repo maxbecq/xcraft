@@ -1,8 +1,10 @@
 import { Box3, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Matrix4, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { YAW } from '../camera';
 import { canvas2d } from './canvas';
 import { owned } from './models';
+import { isLite } from './textures';
 import { ZDust } from './zdust';
-import { CURVE, eggHold, paintEgg } from './zeggpaint';
+import { CURVE, eggHold, eggSeam, paintEgg } from './zeggpaint';
 import { ZShell } from './zshell';
 
 /**
@@ -43,6 +45,8 @@ export interface ZMorph {
   /** Smoke and debris where its plates come out of the ground and go back in (zdust.ts); each column's last rise, and its share of a chip not yet thrown. */
   dust: ZDust;
   rose: number[];
+  /** How far its plates were shut the last frame. */
+  shut: number;
   /** Share of the debris thrown (the smoke is not cut with it). */
   debris: number;
   /** The new building's own materials, drawn tiny inside the egg all along so their programs are made before it shows
@@ -211,7 +215,7 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   const skin = oldBody.clone();
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
-  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], traced: [], egg: { value: new Matrix4() }, hold: { value: eggHold(kind) }, up: { value: new Float32Array(16) }, glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
+  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], traced: [], egg: { value: new Matrix4() }, hold: { value: eggHold(kind) }, up: { value: new Float32Array(16) }, glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), shut: 0, owed: Array<number>(8).fill(0), debris, warm: new Group() };
   z.warm.scale.setScalar(1e-3);
   z.warm.userData.noPick = true;
   root.add(z.warm);
@@ -266,6 +270,9 @@ const S = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** How far shut its plates are when they meet: the last of their way is too slow and too small to be seen. */
+const MEET = 0.985;
+
 /** One frame at the morph's progress p (0..1); dt for its lights. `root` is the view's root. */
 export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): void {
   z.clock.value += dt;
@@ -304,6 +311,22 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
     along.set(-out.z, 0, out.x);
     z.dust.emit(at, out, along, at.length() * 0.6, Math.round(n * z.debris), Math.max(1, Math.round(n * 0.4)));
   }
+  // its plates meet: dust squeezed out all along their joints (the user 23/12: « ajoute un coup de fumée de poussière sur
+  // les fentes de l'oeuf lorsque les pans se rejoignent d'un coup »)
+  if (z.shut < MEET && close >= MEET) {
+    const { scale, position } = z.shell.mesh, n = isLite() ? 10 : 18, foot = -Math.asin(Math.min(1, SEAT / 0.9));
+    for (let i = 0; i < 8; i++) {
+      // not behind it, where the egg hides them
+      eggSeam(i, 0, out).transformDirection(root.matrixWorld);
+      if (out.x * Math.sin(YAW) + out.z * Math.cos(YAW) < -0.4) continue;
+      for (let k = 0; k < n; k++) {
+        eggSeam(i, foot + ((k + 0.5) / n) * (Math.PI / 2 - 0.12 - foot), at).multiply(scale);
+        out.copy(at).normalize();
+        z.dust.squeeze(at.add(position), out, along.set(-out.z, 0, out.x).normalize(), scale.x);
+      }
+    }
+  }
+  z.shut = close;
   z.dust.step(dt);
   const swapped = p >= 0.64;
   z.oldBody.visible = !swapped;
