@@ -139,11 +139,11 @@ def chipped_blue(m):
 chipped_blue(BLUE)
 
 
-def lens(name="verriere_coleo", inside=False, bulb=False, power=0.66):
+def lens(name="verriere_coleo", inside=False, bulb=False, power=0.56):
     """The lighthouse lens' pressed glass, lit by the lamp at its heart: each face as bright as it looks at the lamp, burning
     near it, deep amber at its rim, streaked by the glass' flaws. A plain light (nothing of it depends on the eye), so that
     it can be painted into the light model's one image. `inside`: a face seen from behind alone (the dome's far wall).
-    `bulb`: the glass round the lamp itself, lit from within."""
+    `bulb`: the glass round the lamp itself, lit from within; its fading rim alone does depend on the eye."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
@@ -200,6 +200,11 @@ def lens(name="verriere_coleo", inside=False, bulb=False, power=0.66):
     lit = maths("MULTIPLY_ADD", maths("MAXIMUM", looks, 0.0), 1.5, 0.22)
     if bulb:
         lit = 1.2
+        w, fade = N.new("ShaderNodeLayerWeight"), N.new("ShaderNodeMapRange")   # no outline: it melts into the prisms behind
+        w.inputs["Blend"].default_value = 0.5
+        fade.interpolation_type = "SMOOTHERSTEP"
+        fade.inputs["From Min"].default_value, fade.inputs["From Max"].default_value = 0.92, 0.10
+        L.new(w.outputs["Facing"], fade.inputs["Value"]); L.new(fade.outputs["Result"], p.inputs["Alpha"])
     L.new(ramp.outputs["Color"], p.inputs["Emission Color"])
     L.new(maths("MULTIPLY", maths("MULTIPLY", lit, streak), maths("MULTIPLY", ring, power)), p.inputs["Emission Strength"])
     if inside:
@@ -328,9 +333,9 @@ def mark():
 
 
 mark()
-LAMP = (1.36, 0.0, 0.14)     # the lamp, just behind the cage's front ring
+LAMP = (1.44, 0.0, 0.04)     # the lamp, just behind the cage's front ring
 VERRE, FOND, DOME = lens(), lens("verriere_fond_coleo", True, power=0.5), shell()
-OEIL = lens("verriere_oeil_coleo", bulb=True, power=1.02)
+OEIL = lens("verriere_oeil_coleo", bulb=True, power=1.45)
 LAMPE = plain("lampe_coleo", (1.0, 0.7, 0.3), glow=1.7)
 LAMPE.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1.0, 0.72, 0.30, 1)
 OWN_GLOWS = {VERRE: ((1.0, 0.45, 0.08), 1.0), FOND: ((1.0, 0.45, 0.08), 0.8), OEIL: ((1.0, 0.6, 0.18), 1.2), LAMPE: ((1.0, 0.8, 0.42), 1.6)}
@@ -416,7 +421,7 @@ for q in range(12):
     sph((0.90, 0.748 * math.sin(a), HC.z + 0.763 * math.cos(a)), 0.024, STEELC, seg=10)
 
 # ---------------------------------------------------------------- the lighthouse lens, its dome and its cage: six ribs, a hub ring
-# The lens is a deep bowl of stepped prisms, its lamp and a bull's eye at the bottom; the dome closes it.
+# The lens is a deep bowl of stepped prisms, its lamp and a bull's eye before it; the dome closes it.
 
 
 def turned(K, mat, name, n=240, waver=0.0):
@@ -430,13 +435,13 @@ def turned(K, mat, name, n=240, waver=0.0):
     return mesh(vs, fs, mat, name, 0.0, False)
 
 
-PRISM = (0.235, 0.258, 0.325, 0.345, 0.366, 0.440, 0.462, 0.535, 0.556, 0.640)   # the steps, no two as wide
+PRISM = (0.004, 0.062, 0.140, 0.170, 0.235, 0.258, 0.325, 0.345, 0.366, 0.440, 0.462, 0.535, 0.556, 0.640)   # the steps, no two as wide
 K = []
 for i, (r0, r1) in enumerate(zip(PRISM, PRISM[1:])):
     x0, x1 = (0.97 + 0.11 * ((q - PRISM[0]) / (PRISM[-1] - PRISM[0])) ** 1.25 for q in (r0, r1))
     K += [(x0, r0), (x0 + (x1 - x0) * 0.55, r0 + (r1 - r0) * 0.16), (x0 + (x1 - x0) * 0.78, r0 + (r1 - r0) * 0.45), (x0 + (x1 - x0) * 0.62, r0 + (r1 - r0) * 0.92), (x1, r1)]
 turned(K, VERRE, "prismes", waver=0.006)
-turned([(0.97 + 0.30 * math.cos(PI / 2 * i / 10), max(0.001, 0.235 * math.sin(PI / 2 * i / 10))) for i in range(11)], OEIL, "oeil", waver=0.01)
+sph((LAMP[0] - 0.22, 0, LAMP[2] + 0.02), 0.27, OEIL, seg=48)
 sph((LAMP[0] - 0.09, 0, LAMP[2]), 0.05, LAMPE, seg=24)
 # the dome's own wall, ribbed inside: seen through the glass, never from without
 K, u = [], 1.48
