@@ -282,6 +282,13 @@ function footShade(map: GameMap, vx: number, vz: number, level: number): number 
   return k;
 }
 
+/** How much of the cliffs' rubble (Biome.wall) the ground wears at a tile corner: 1 along a cliff's top, -1 along its foot, none by a ramp. */
+function stoneAt(map: GameMap, vx: number, vz: number, edge: boolean, top: boolean): number {
+  if (!edge) return 0;
+  for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (tileAt(map, x, y)?.ramp) return 0;
+  return top ? 1 : -1;
+}
+
 /** Small bumps of the ground at a tile corner, none along cliffs. The skirt and the outskirts follow them too. */
 function bumpAt(map: GameMap, vx: number, vz: number): number {
   const ls = levelsAround(map, vx, vz);
@@ -327,7 +334,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
-  const groundVertex = (vx: number, h: number, vz: number, level: number): [Vector3, Color] => {
+  const groundVertex = (vx: number, h: number, vz: number, level: number): [Vector3, Color, number] => {
     const ls = levelsAround(map, vx, vz);
     const edge = Math.min(...ls) !== Math.max(...ls);
     // Painted cliffs: a light rim along the top, a dark band at the foot.
@@ -343,9 +350,10 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     // On a cliff top, the corner is pushed out or in a little, so the plateau's edge is not a ruled line.
     const top = edge && level >= Math.max(...ls);
     const shift = top ? rimShift(vx, vz) : null;
-    return [new Vector3(vx + (shift?.x ?? 0), h + bump + dune - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0)), c];
+    return [new Vector3(vx + (shift?.x ?? 0), h + bump + dune - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0)), c, stony ? stoneAt(map, vx, vz, edge, top) : 0];
   };
 
+  const stony = !!B.wall?.rubble;
   const chasm = (x: number, y: number) => pitAt(map, y * map.width + x);
   // Natural chasms have a floor far below (city ones open onto the lower city).
   const pit = B.style !== 'city';
@@ -388,12 +396,12 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const onArch = !!deck && !!map.arch?.[y * map.width + x];
       const rocky = !!deck && (onArch || rockAt(x, y) + rockAt(x + 1, y + 1) + rockAt(x + 1, y) + rockAt(x, y + 1) > 0);
       const gb = {
-        quad: (p: Vector3[], c: Color[], f: Vector3) => {
-          if (!onArch) ground.quad(p, c, f);
+        quad: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
+          if (!onArch) ground.quad(p, c, f, false, stony ? stone : undefined);
           if (rocky) deck!.quad(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
-        tri: (p: Vector3[], c: Color[], f: Vector3) => {
-          if (!onArch) ground.tri(p, c, f);
+        tri: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
+          if (!onArch) ground.tri(p, c, f, false, stony ? stone : undefined);
           if (rocky) deck!.tri(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
       };
@@ -414,11 +422,13 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const jags = jaggy() && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e)) : [];
       if (jags.some(Boolean)) {
         const n = WALL_SEGMENTS; // the wall's columns, so its top meets these points
-        const at = (u: number, w: number): [Vector3, Color] => {
+        const at = (u: number, w: number): [Vector3, Color, number] => {
           const k = [(1 - u) * (1 - w), u * (1 - w), u * w, (1 - u) * w];
           const p = new Vector3();
           const c = new Color(0, 0, 0);
-          v.forEach(([q, qc], i) => {
+          let stone = 0;
+          v.forEach(([q, qc, qs], i) => {
+            stone += qs * k[i];
             p.addScaledVector(q, k[i]);
             c.r += qc.r * k[i];
             c.g += qc.g * k[i];
@@ -429,7 +439,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
           if (jags[2]) p.z += edgeJag(x + u, y + 1, u) * w ** 2;
           if (jags[3]) p.x += edgeJag(x, y + w, w) * (1 - u) ** 2;
           if (jags[1]) p.x += edgeJag(x + 1, y + w, w) * u ** 2;
-          return [p, c];
+          return [p, c, stone];
         };
         // Fine only where a jag runs: along a walled edge every column of the wall's, across it the two rows next to it
         // (the jag fades as the square of the distance), the middle of the tile in one piece: about half the triangles.
@@ -441,13 +451,13 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
         for (let j = 0; j < ws.length - 1; j++) {
           for (let i = 0; i < us.length - 1; i++) {
             const q = [g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]];
-            gb.quad(q.map((p) => p[0]), q.map((p) => p[1]), up);
+            gb.quad(q.map((p) => p[0]), q.map((p) => p[1]), up, q.map((p) => p[2]));
           }
         }
         continue;
       }
       if (cut < 0) {
-        gb.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
+        gb.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, v.map((p) => p[2]));
         continue;
       }
       // Diagonal cliff: the high half of the tile, the low half, and a slanted wall between them.
@@ -455,8 +465,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const b = (cut + 3) % 4;
       const low = cutLevel(map, x, y, cut);
       const lowV = [cut, a, b].map((i) => groundVertex(x + CORNER_POS[i][0], low * LEVEL_HEIGHT, y + CORNER_POS[i][1], low));
-      gb.tri([v[a][0], v[(cut + 2) % 4][0], v[b][0]], [v[a][1], v[(cut + 2) % 4][1], v[b][1]], up);
-      gb.tri(lowV.map((p) => p[0]), lowV.map((p) => p[1]), up);
+      gb.tri([v[a][0], v[(cut + 2) % 4][0], v[b][0]], [v[a][1], v[(cut + 2) % 4][1], v[b][1]], up, [v[a][2], v[(cut + 2) % 4][2], v[b][2]]);
+      gb.tri(lowV.map((p) => p[0]), lowV.map((p) => p[1]), up, lowV.map((p) => p[2]));
       const pa = new Vector2(x + CORNER_POS[a][0], y + CORNER_POS[a][1]);
       const pb = new Vector2(x + CORNER_POS[b][0], y + CORNER_POS[b][1]);
       const out = new Vector2(CORNER_POS[cut][0] - 0.5, CORNER_POS[cut][1] - 0.5).normalize();
@@ -523,6 +533,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
+  if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble);
   if (B.ground === 'volcan') basalt(groundMat, map);
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
@@ -678,6 +689,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
     prev?.call(m, shader, r);
     shader.uniforms.groundMap = { value: ground };
     shader.uniforms.groundTint = { value: tints };
+    if (wall.rubble) shader.uniforms.rubbleMap = { value: wallPicture(wall.rubble) };
     if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) }, mapSize: { value: new Vector2(map.width, map.height) } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;')
@@ -688,7 +700,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0) * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\nuniform vec2 mapSize;\n' : ''}float gFuseK = 0.0;`)
+      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\nuniform vec2 mapSize;\n' : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
       .replace(
         '#include <map_fragment>',
         `{
@@ -715,6 +727,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
           soil = mix(mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7), paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
+          ${wall.rubble ? 'soil = rubbleOver(soil, at, 1.0);' : ''}
           soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
@@ -727,6 +740,44 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
       )
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * 0.8));');
+  };
+}
+/**
+ * Rubble on the flat ground along a cliff (StarCraft II: the rock runs on over the plateau and fades into the sand, never a
+ * line between the two): `rubbleOver(ground, at, a)`, `a` 1 at the edge, 0 a tile in. The sand fills the gaps between the
+ * stones first, then covers them; a little darker round them.
+ */
+const rubbleGlsl = () => {
+  // Its own colour, whatever the sand's tint it is multiplied by after.
+  const t = B.levels[1];
+  const grey = t.r * 0.3 + t.g * 0.59 + t.b * 0.11;
+  return `uniform sampler2D rubbleMap;
+  vec3 rubbleOver(vec3 ground, vec2 at, float a) {
+    // Broken slabs here, chips there: one size all along was a cobbled path.
+    float big = 0.5 + 0.5 * sin(at.x * 1.9 - at.y * 0.8 + 2.0) * sin(at.x * 0.9 + at.y * 2.1);
+    vec3 stone = mix(texture2D(rubbleMap, at / vec2(1.7, 1.28)).rgb, texture2D(rubbleMap, mat2(0.8, -0.6, 0.6, 0.8) * at / vec2(3.8, 2.85)).rgb, smoothstep(0.46, 0.54, big));
+    float w = 0.5 + 0.3 * sin(at.x * 1.3 + at.y * 0.9) * sin(at.x * 0.7 - at.y * 1.6) + 0.25 * sin(at.x * 3.7 - at.y * 2.9) * sin(at.x * 2.3 + at.y * 4.1);
+    float k = clamp((a - 0.35) * 1.2 + (w - 0.5) * 1.5 * min(1.0, a * 2.0) * (1.0 - 0.65 * smoothstep(0.55, 0.9, a)), 0.0, 1.0);
+    float high = dot(stone, vec3(0.3, 0.59, 0.11));
+    // Even at the edge the gaps hold sand: stones lying in it, never a paving.
+    float m = smoothstep(0.4, 0.6, k + (high - 0.22) * 4.0 * k * (1.0 - k)) * mix(smoothstep(0.03, 0.1, high), 1.0, 0.45 * k);
+    return mix(ground * (1.0 - 0.5 * smoothstep(0.1, 0.8, k)), stone * vec3(${[t.r, t.g, t.b].map((v) => (grey / v).toFixed(3)).join(', ')}), m);
+  }`;
+};
+/** The rubble along the cliffs' tops and feet, on the ground (its `fuse`: stoneAt). Chained after untile. */
+function rubbleEdge(m: MeshStandardMaterial, name: string): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `rubble-${key()}`;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.uniforms.rubbleMap = { value: wallPicture(name) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vStone;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = fuse;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vStone;\n${rubbleGlsl()}`)
+      .replace('diffuseColor *= texelColor;', 'texelColor.rgb = rubbleOver(texelColor.rgb, vGround, abs(vStone));\n        diffuseColor *= texelColor;');
   };
 }
 /** The walls' rock pictures, loaded once each. */
@@ -1462,7 +1513,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         const down = (top - y) / (top - bottom);
         // (Sandstone: none at an end shared with a diagonal cliff, whose foot has none: the drift stopped there in a square.)
         // How far down the sand comes: a third of the wall, a thin lip where the edge must show (thinLip).
-        const over = sandy ? 0.32 - 0.24 * (thin0 + (thin1 - thin0) * t) : 0.32;
+        const over = sandy ? 0.26 - 0.15 * (thin0 + (thin1 - thin0) * t) : 0.32;
         const past = deep && sandy ? (top - y) / LEVEL_HEIGHT : down;
         const f = bay ? 1.6 : B.wall ? (past < over ? 1 - past / over : rock && !deep ? -Math.max(0, B.wall.facets ? (down - 0.55) / 0.45 : ((down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);

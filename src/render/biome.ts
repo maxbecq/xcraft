@@ -32,9 +32,10 @@ export interface Biome {
   /**
    * The cliffs' own rock picture (public/textures/falaise-<picture>.webp) laid on the walls, `size` tiles across and high,
    * tinted `top` to `foot`; the ground runs down over the worn lip and drifts up the foot in places (terrain.ts
-   * pictureWalls). `facets`: broken faces (ice) instead of worn, rounded ones.
+   * pictureWalls). `facets`: broken faces (ice) instead of worn, rounded ones. `rubble`: the picture
+   * of broken stones (falaise-<rubble>.webp) the rock runs on in over the flat ground along its edges, fading into the sand.
    */
-  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean };
+  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -113,7 +114,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0xc9a878),
     rock: new Color(0x9a7a5e),
     rockDark: new Color(0x4a382c),
-    wall: { picture: 'gres', size: [4.2, 2.4], top: new Color(1.0, 0.97, 0.9), foot: new Color(0.27, 0.2, 0.17) },
+    wall: { picture: 'gres', size: [4.2, 2.4], top: new Color(1.0, 0.97, 0.9), foot: new Color(0.27, 0.2, 0.17), rubble: 'pierraille' },
     veins: null,
     sun: { color: 0xffe2b8, intensity: 3.2 },
     sky: { color: 0xb8c8e8, ground: 0x4a3820, intensity: 1.1 },
