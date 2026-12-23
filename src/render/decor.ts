@@ -556,7 +556,7 @@ export class Decor {
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
     if (type === BIG) return 0.62 + r * 0.3;
-    if (type === GROUP) return 0.6 + r * 0.45;
+    if (type === GROUP) return 0.7 + r * 0.5;
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }
 

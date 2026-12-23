@@ -1,38 +1,43 @@
-"""The desert's angular rocks (public/models/rochers-gres.glb): a heap, a big leaning block, a low group and small stones,
-convex blocks cut by planes, few triangles; their worn pale edges, dark hollows, beds and chiselled skin are baked into
-one colour and one normal picture for the four.
-blender -b -P tools/blender/rochers.py -- ROCK_PICTURE OUT.glb [PREVIEW.png]"""
+"""The desert's angular rocks (public/models/rochers-gres.glb): a big leaning block, a heap, a low group and small stones.
+The big block is kept corner for corner, with its beds; the others are convex stones cut by many uneven planes (faces of
+five to seven sides, none square), pointed or flat, half sunk into each other. Their worn pale edges, dark hollows, grain
+and thin cracks are baked into one colour and one normal picture for the four.
+blender -b -P tools/blender/rochers.py -- BLOCK_PICTURE STONE_PICTURE OUT.glb [PREVIEW.png]"""
 import bpy, bmesh, math, random, sys
 from mathutils import Vector, Matrix
 
-rock, out, *rest = sys.argv[sys.argv.index('--') + 1:]
+rock, stone_rock, out, *rest = sys.argv[sys.argv.index('--') + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 R = random.Random(11)
 
-# x, y, half width, height, how far on its side it leans: big blocks in the middle, smaller ones against them, chips round it.
-BLOCKS = [
-    (-0.12, 0.16, 0.36, 0.78, 0.15), (0.40, 0.02, 0.33, 0.58, 0.3), (-0.58, 0.02, 0.31, 0.52, 0.25), (0.12, -0.32, 0.29, 0.44, 0.3),
-    (-0.32, -0.36, 0.25, 0.36, 0.3), (0.84, 0.14, 0.26, 0.40, 0.3), (0.30, 0.46, 0.27, 0.46, 0.3), (-0.50, 0.44, 0.25, 0.38, 0.3),
-    (0.60, -0.36, 0.21, 0.27, 0.4), (-0.92, -0.16, 0.21, 0.27, 0.4), (-0.70, -0.42, 0.15, 0.17, 0.5), (1.06, -0.16, 0.14, 0.17, 0.5),
-    (0.72, 0.48, 0.17, 0.22, 0.5), (-0.95, 0.28, 0.16, 0.20, 0.5), (0.36, -0.62, 0.12, 0.13, 0.5), (-0.08, -0.62, 0.13, 0.13, 0.5),
-    (1.20, 0.24, 0.08, 0.08, 0.6), (-1.18, -0.34, 0.07, 0.07, 0.6), (0.92, -0.46, 0.08, 0.08, 0.6), (-0.48, -0.70, 0.07, 0.07, 0.6), (0.12, 0.74, 0.09, 0.10, 0.6), (-1.16, 0.06, 0.06, 0.06, 0.6),
+# The big block's stones, each by its corners.
+BLOC = [
+    [(-1.004, -.357, -.08), (-.883, -.386, -.08), (-.746, .787, -.08), (-.584, -.31, 1.161), (-.53, .911, -.08), (-.479, .304, 1.061), (-.277, -.337, 1.554), (-.24, .877, -.08), (-.237, .308, 1.343), (-.112, .146, 1.569), (-.058, .481, 1.185), (.375, -.596, .705), (.377, .211, 1.596), (.378, .385, 1.383), (.411, -.499, 1.588), (.412, -.328, -.08), (.594, -.365, .026), (.676, -.079, -.08), (.701, -.228, .006), (.717, -.103, 1.61), (.763, .658, -.08), (.84, .041, 1.308), (.872, .018, .314), (.876, .469, .856), (.986, .519, .426)],
+    [(.079, -.019, -.08), (.191, .104, -.08), (.214, -.064, .283), (.279, -.38, -.08), (.352, -.416, -.08), (.531, -.349, .8), (.549, .3, -.08), (.707, -.045, 1.012), (.721, -.559, .147), (.771, -.493, .658), (.779, .184, 1.032), (.939, .269, 1.043), (.99, .421, -.034), (.99, .426, -.08), (.996, -.432, -.08), (1.058, .143, 1.036), (1.081, .05, 1.029), (1.09, .191, .553), (1.172, -.243, .787), (1.191, -.272, .659), (1.227, -.019, -.08), (1.289, -.272, -.08), (1.29, -.277, -.08)],
+    [(-1.284, -.293, .663), (-1.268, -.311, .293), (-1.219, -.13, -.08), (-1.216, .097, .622), (-1.187, .192, .361), (-1.18, -.37, .682), (-1.156, .241, -.08), (-1.125, -.412, .64), (-.99, -.515, .452), (-.904, .14, .438), (-.815, -.639, -.059), (-.8, -.272, .73), (-.799, -.643, -.08), (-.763, -.235, .733), (-.682, -.662, -.08), (-.646, -.664, -.014), (-.618, -.628, .219), (-.505, -.227, .599), (-.493, -.347, .524), (-.463, -.416, .429), (-.352, -.281, -.08), (-.322, .073, .281), (-.192, -.072, -.08), (-.166, .094, -.08)],
+    [(-.375, -.616, -.08), (-.359, -.611, .012), (-.264, -.867, -.08), (-.242, -.769, .255), (-.189, -.856, .333), (-.183, -.533, .184), (-.167, -.921, .299), (-.162, -.727, .34), (-.125, -.738, .386), (-.071, -1.027, .239), (-.052, -1.084, -.08), (.02, -.693, .391), (.041, -.973, .252), (.048, -.473, .378), (.135, -.999, -.08), (.202, -.357, .198), (.209, -.399, .382), (.215, -.344, -.08), (.216, -.822, .303), (.225, -.435, .385), (.294, -.926, -.076), (.364, -.719, .281), (.413, -.77, -.08), (.436, -.82, -.075)],
+    [(.9, .062, .063), (.912, .075, .23), (.988, .33, .02), (.995, .014, -.08), (1.003, .365, .08), (1.071, .457, .076), (1.087, .437, -.08), (1.104, .459, -.08), (1.125, .429, .154), (1.131, .264, .309), (1.139, -.037, -.08), (1.147, -.008, .242), (1.179, .319, .314), (1.185, -.031, .143), (1.195, -.056, -.072), (1.236, .295, .323), (1.251, .414, -.08), (1.252, .265, .326), (1.329, .157, .308), (1.341, .359, .159), (1.374, .162, .252), (1.375, .093, .118), (1.404, .088, -.047), (1.469, .332, .048), (1.488, .337, -.044)],
+    [(-.699, -.831, .054), (-.69, -.829, -.053), (-.63, -.721, .083), (-.612, -.893, .127), (-.606, -.689, .035), (-.595, -.682, -.041), (-.547, -.692, .137), (-.512, -.664, .114), (-.508, -.655, -.033), (-.506, -.67, .141), (-.483, -.977, .137), (-.467, -.974, -.035), (-.461, -.699, .145), (-.377, -.812, .15), (-.337, -.769, .004), (-.334, -.768, -.019)],
+    [(.506, -.816, .041), (.52, -.809, .011), (.587, -.754, -.06), (.596, -.698, .113), (.627, -.921, .062), (.648, -.884, -.025), (.664, -.652, .001), (.673, -.869, -.049), (.703, -.886, .115), (.718, -.889, .039), (.745, -.83, .149), (.754, -.863, -.01), (.813, -.784, .038)],
+    [(-1.459, .11, .028), (-1.407, .153, .166), (-1.31, .251, .135), (-1.307, .264, -.077), (-1.275, -.077, .018), (-1.27, -.072, .032), (-1.263, .039, .184), (-1.253, .209, -.08), (-1.245, .2, -.08), (-1.245, .201, -.08), (-1.245, .317, .09), (-1.234, -.035, -.01), (-1.148, .095, .123), (-1.131, .062, .055), (-1.114, .184, .083), (-1.113, .083, .015), (-1.102, .122, .01)],
 ]
-
-# The other three, each block with two more figures: how much its top narrows, how far it leans over (in heights).
-TALL = [
-    (-0.10, 0.12, 0.78, 1.60, 0.06, 0.42, 0.24), (0.66, -0.16, 0.48, 1.02, 0.1, 0.4, 0.22), (-0.78, -0.22, 0.42, 0.74, 0.15, 0.35, -0.1),
-    (0.02, -0.72, 0.28, 0.40, 0.3, 0.2, 0.1), (1.16, 0.20, 0.22, 0.32, 0.3, 0.2, 0.1), (-0.52, -0.80, 0.12, 0.14, 0.5, 0, 0), (0.66, -0.80, 0.10, 0.11, 0.5, 0, 0), (-1.26, 0.12, 0.13, 0.15, 0.5, 0, 0),
+# x, y, half width, half depth, height, how much its top narrows: a few big ones, pointed, then ever smaller, some flat.
+HEAP = [
+    (-0.12, 0.16, 0.56, 0.46, 1.12, 0.38), (0.42, 0.06, 0.44, 0.38, 0.82, 0.3), (-0.62, 0.06, 0.40, 0.34, 0.66, 0.3), (0.12, -0.30, 0.38, 0.28, 0.54, 0.3),
+    (-0.34, -0.34, 0.27, 0.23, 0.48, 0.2), (0.78, -0.08, 0.26, 0.23, 0.52, 0.45), (-0.88, -0.10, 0.21, 0.18, 0.36, 0.2), (0.50, 0.46, 0.29, 0.22, 0.42, 0.1), (-0.40, 0.50, 0.27, 0.20, 0.44, 0.4),
+    (0.54, -0.42, 0.23, 0.16, 0.26, 0), (-0.66, -0.44, 0.15, 0.12, 0.22, 0.3), (1.02, 0.20, 0.16, 0.13, 0.26, 0.4), (-0.06, -0.60, 0.14, 0.11, 0.17, 0), (0.92, -0.36, 0.10, 0.08, 0.13, 0.2), (-1.04, 0.22, 0.11, 0.09, 0.15, 0),
+    (0.26, -0.68, 0.07, 0.05, 0.09, 0), (-1.17, -0.28, 0.06, 0.05, 0.09, 0.3), (1.20, -0.06, 0.05, 0.04, 0.07, 0), (-0.40, -0.70, 0.05, 0.04, 0.06, 0), (0.72, -0.62, 0.05, 0.04, 0.07, 0.3), (0.90, 0.50, 0.08, 0.06, 0.10, 0), (-0.84, 0.46, 0.08, 0.06, 0.11, 0.2),
 ]
 LOW = [
-    (-0.16, 0.08, 0.40, 0.66, 0.1, 0.4, 0.25), (0.40, -0.06, 0.32, 0.46, 0.2, 0.35, 0.2), (-0.60, -0.10, 0.26, 0.34, 0.2, 0.3, 0.2), (0.10, -0.40, 0.21, 0.24, 0.3, 0.2, 0.1),
-    (0.76, 0.20, 0.17, 0.20, 0.4, 0.1, 0), (-0.38, -0.50, 0.12, 0.13, 0.5, 0, 0), (0.52, -0.48, 0.09, 0.09, 0.6, 0, 0), (-0.86, 0.22, 0.10, 0.10, 0.5, 0, 0),
+    (-0.18, 0.10, 0.47, 0.34, 0.66, 0.35), (0.32, -0.04, 0.32, 0.25, 0.52, 0.5), (-0.60, -0.12, 0.25, 0.18, 0.26, 0), (0.08, -0.36, 0.21, 0.15, 0.24, 0.2), (0.66, 0.16, 0.16, 0.12, 0.20, 0.3),
+    (-0.40, -0.46, 0.10, 0.08, 0.12, 0), (0.50, -0.42, 0.07, 0.06, 0.09, 0.3), (-0.90, 0.16, 0.07, 0.05, 0.08, 0), (0.88, -0.10, 0.05, 0.04, 0.06, 0), (0.22, 0.52, 0.06, 0.05, 0.08, 0.2),
 ]
 SMALL = [
-    (-0.12, 0.06, 0.19, 0.26, 0.4, 0.25, 0.15), (0.22, -0.08, 0.14, 0.17, 0.5, 0.2, 0.1), (-0.36, -0.14, 0.11, 0.12, 0.5, 0, 0),
-    (0.06, -0.28, 0.07, 0.07, 0.6, 0, 0), (0.42, 0.16, 0.08, 0.08, 0.6, 0, 0), (-0.30, 0.30, 0.06, 0.06, 0.6, 0, 0),
+    (-0.10, 0.06, 0.22, 0.16, 0.30, 0.45), (0.18, -0.10, 0.15, 0.10, 0.13, 0), (-0.34, -0.12, 0.09, 0.07, 0.13, 0.3),
+    (0.04, -0.28, 0.05, 0.04, 0.06, 0), (0.42, 0.14, 0.06, 0.05, 0.08, 0.3), (-0.30, 0.30, 0.04, 0.03, 0.05, 0), (0.34, -0.30, 0.03, 0.03, 0.04, 0),
 ]
-FORMS = [('gres_tas', BLOCKS), ('gres_bloc', TALL), ('gres_groupe', LOW), ('gres_pierres', SMALL)]
+FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL)]
 APART = 6 # the four side by side while they are baked
 
 
@@ -47,35 +52,56 @@ def closed(bm):
     return out
 
 
-def block(w, h, chip, taper=0.0, shear=0.0):
+def corners(points):
     bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=2)
-    for _ in range(4 if chip else 9):
-        n = Vector((R.gauss(0, 1), R.gauss(0, 1), R.gauss(0.35, 0.8))).normalized()
-        geo = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        cut = bmesh.ops.bisect_plane(bm, geom=geo, plane_co=n * R.uniform(0.82, 1.12), plane_no=n, clear_outer=True)
-        bmesh.ops.contextual_create(bm, geom=[e for e in cut['geom_cut'] if isinstance(e, bmesh.types.BMEdge)])
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.14) # no sliver faces
-    bm = closed(bm)
-    bmesh.ops.scale(bm, vec=(w * R.uniform(0.9, 1.15), w * R.uniform(0.85, 1.05), h * 0.62), verts=bm.verts)
-    if taper or shear: # a wide foot, a narrow top set over to one side
-        for v in bm.verts:
-            t = min(1, max(0, v.co.z / (h * 1.24) + 0.5))
-            v.co.x, v.co.y = v.co.x * (1.1 - taper * t) + shear * h * t, v.co.y * (1.1 - taper * t)
-        bm = closed(bm)
-    return bm
+    for p in points:
+        bm.verts.new(p)
+    return closed(bm)
+
+
+def slice_(bm, co, no):
+    cut = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, clear_outer=True)
+    bmesh.ops.contextual_create(bm, geom=[e for e in cut['geom_cut'] if isinstance(e, bmesh.types.BMEdge)])
+
+
+def stone(w, d, h, point):
+    """Planes from all sides, unevenly near: faces of five to seven sides. Then a few corners broken off."""
+    n = 13 if w > 0.3 else 11 if w > 0.12 else 8
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=6)
+    turn = R.uniform(0, 6.28)
+    for k in range(n):
+        z = 1 - (2 * k + 1) / n
+        a = turn + k * 2.39996
+        v = Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z)) + Vector([R.gauss(0, 0.2) for _ in range(3)])
+        slice_(bm, v.normalized() * R.uniform(0.6, 1.0), v.normalized())
+    for _ in range(3 if w > 0.2 else 0):
+        bm.verts.ensure_lookup_table()
+        v = R.choice(bm.verts).co.copy()
+        slice_(bm, v * R.uniform(0.8, 0.9), (v.normalized() + Vector([R.gauss(0, 0.3) for _ in range(3)])).normalized())
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.16) # no sliver faces
+    for v in bm.verts:
+        t = min(1, max(0, v.co.z * 0.5 + 0.5))
+        k = 1.08 - point * t
+        v.co = Vector((v.co.x * w * k + point * 0.12 * h * t, v.co.y * d * k, v.co.z * h * 0.55))
+    return closed(bm)
 
 
 full = bmesh.new()
-for i, (x, y, w, h, lean, *over) in ((i, b) for i, (_, blocks) in enumerate(FORMS) for b in blocks):
-    bm = block(w, h, w < (0.2 if over else 0.1), *over)
-    # a block that leans over does it to one side, as all its neighbours
-    m = Matrix.Translation((x + i * APART, y, h * 0.36)) @ Matrix.Rotation(R.uniform(-0.5, 0.5) if over and over[1] else R.uniform(0, 6.28), 4, 'Z') @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'X') @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'Y')
-    bm.transform(m)
-    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -0.08), plane_no=(0, 0, -1), clear_outer=True) # nothing drawn underground
-    tmp = bpy.data.meshes.new('t')
-    bm.to_mesh(tmp)
-    full.from_mesh(tmp)
+for i, (_, blocks) in enumerate(FORMS):
+    for b in blocks:
+        if blocks is BLOC:
+            bm = corners(b)
+            bm.transform(Matrix.Translation((i * APART, 0, 0)))
+        else:
+            x, y, w, d, h, point = b
+            bm = stone(w, d, h, point)
+            lean = 0.14 if w > 0.35 else 0.35
+            bm.transform(Matrix.Translation((x + i * APART, y, h * 0.24)) @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'X') @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'Y') @ Matrix.Rotation(R.uniform(0, 6.28), 4, 'Z'))
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -0.079), plane_no=(0, 0, -1), clear_outer=True) # nothing drawn underground
+        tmp = bpy.data.meshes.new('t')
+        bm.to_mesh(tmp)
+        full.from_mesh(tmp)
 bmesh.ops.dissolve_limit(full, angle_limit=0.12, verts=full.verts, edges=full.edges)
 bmesh.ops.triangulate(full, faces=full.faces)
 bmesh.ops.recalc_face_normals(full, faces=full.faces)
@@ -143,7 +169,7 @@ L.new(sc_.outputs[0], pic.inputs[0])
 geo = node('ShaderNodeNewGeometry')
 bev = node('ShaderNodeBevel', samples=16)
 bev.inputs[0].default_value = 0.028
-bump = node('ShaderNodeBump')
+bump = node('ShaderNodeBump') # the big block's skin
 bump.inputs['Strength'].default_value = 0.55
 bump.inputs['Distance'].default_value = 0.03
 grey = node('ShaderNodeRGBToBW')
@@ -173,7 +199,7 @@ isl.inputs['Scale'].default_value = 1.7
 L.new(co.outputs['Object'], isl.inputs['Vector'])
 tint = mix('MIX', ramp(isl.outputs[0], 0.4, 0.6), (0.350, 0.228, 0.158, 1), (0.375, 0.212, 0.128, 1))
 c = mix('MULTIPLY', 1.0, tone.outputs[0], tint)
-# its beds: thin bands lying askew, darker and lighter
+# the big block's beds: thin bands lying askew, darker and lighter
 beds = node('ShaderNodeMapping')
 beds.inputs['Rotation'].default_value = (0.12, 0.3, 0)
 beds.inputs['Scale'].default_value = (0.5, 0.5, 8)
@@ -186,10 +212,59 @@ c = mix('MULTIPLY', 1.0, c, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.
 c = mix('MIX', math_('MULTIPLY', edge, 0.75), c, (0.66, 0.50, 0.35, 1))
 c = mix('MULTIPLY', 1.0, c, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
 c = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), c, (0.30, 0.19, 0.09, 1))
+
+# --- the other stones' skin: a picture without direction, a fine grain, broad pale edges, no beds
+pic2 = node('ShaderNodeTexImage', image=bpy.data.images.load(stone_rock), projection='BOX', projection_blend=0.3)
+sc2 = node('ShaderNodeMapping')
+sc2.inputs['Scale'].default_value = (1.7, 1.7, 1.7)
+sc2.inputs['Rotation'].default_value = (0.7, 0.3, 0.4)
+L.new(co.outputs['Object'], sc2.inputs[0])
+L.new(sc2.outputs[0], pic2.inputs[0])
+
+
+def noise_(scale, detail=4):
+    n = node('ShaderNodeTexNoise')
+    n.inputs['Scale'].default_value, n.inputs['Detail'].default_value = scale, detail
+    L.new(co.outputs['Object'], n.inputs['Vector'])
+    return n.outputs[0]
+
+
+bev2 = node('ShaderNodeBevel', samples=16)
+bev2.inputs[0].default_value = 0.055
+dot2 = node('ShaderNodeVectorMath', operation='DOT_PRODUCT')
+L.new(bev2.outputs[0], dot2.inputs[0])
+L.new(geo.outputs['True Normal'], dot2.inputs[1])
+edge2 = math_('MULTIPLY', math_('SUBTRACT', 1, ramp(dot2.outputs['Value'], 0.8, 0.99)), math_('MULTIPLY', ramp(noise_(11), 0.42, 0.62), ramp(near.outputs[1], 0.35, 0.8)))
+tone2 = node('ShaderNodeBrightContrast')
+grey2 = node('ShaderNodeRGBToBW') # its ochre stains would turn orange with the contrast
+L.new(pic2.outputs[0], grey2.inputs[0])
+L.new(grey2.outputs[0], tone2.inputs[0])
+tone2.inputs['Contrast'].default_value = 0.75
+tone2.inputs['Bright'].default_value = -0.2
+e = mix('MULTIPLY', 1.0, tone2.outputs[0], tint)
+e = mix('MULTIPLY', 1.0, e, (1.12, 0.97, 0.72, 1)) # the big block's ochre
+e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(5), 0.3, 0.7), (0.66, 0.62, 0.60, 1), (1.2, 1.17, 1.1, 1)))
+e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(70, 2), 0.3, 0.7), (0.72, 0.72, 0.72, 1), (1.2, 1.2, 1.2, 1)))
+e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.58, 0.56, 1), (1.12, 1.12, 1.1, 1)))
+e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.70, 0.53, 0.37, 1))
+e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
+e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), e, (0.30, 0.19, 0.09, 1))
+bump2 = node('ShaderNodeBump')
+bump2.inputs['Strength'].default_value = 0.8
+bump2.inputs['Distance'].default_value = 0.04
+L.new(math_('ADD', math_('MULTIPLY', pic2.outputs[0], 0.55), math_('MULTIPLY', noise_(22, 6), 0.45)), bump2.inputs['Height'])
+L.new(bev2.outputs[0], bump2.inputs['Normal'])
+own = math_('COMPARE', xyz.outputs[0], APART) # 1 on the big block
+own.node.inputs[2].default_value = APART / 2
+c = mix('MIX', own, e, c)
+turned = node('ShaderNodeMix', data_type='VECTOR')
+L.new(own, turned.inputs[0])
+L.new(bump2.outputs[0], turned.inputs[4])
+L.new(bump.outputs[0], turned.inputs[5])
 emit = node('ShaderNodeEmission')
 L.new(c, emit.inputs[0])
 bsdf = node('ShaderNodeBsdfDiffuse')
-L.new(bump.outputs[0], bsdf.inputs['Normal'])
+L.new(turned.outputs[1], bsdf.inputs['Normal'])
 end = node('ShaderNodeOutputMaterial')
 sc.render.engine = 'CYCLES'
 sc.cycles.samples = 24
