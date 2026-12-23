@@ -88,3 +88,9 @@ Le Furieux et le Furieux déraciné, le 22/12 :
 - Leur texture est ensuite repeinte par `tools/meshy/furieuxbleu.mjs` : le bleu ne reste que sur le fanion et, pour le Furieux planté (variante A, `anneau`), sur le pourtour du socle, peint d un bleu uni (21/12).
 - Leurs .glb d'avant sont rangés avec les autres dans `glb-avant-reduction-0.9.287/`.
 - Ils dépassent encore le seuil d'une unité, à cause du feuillage gardé : 49 697 et 47 096 triangles.
+
+## Allègement des bâtiments humains du 23/12 (point 399)
+
+Mine, Caserne, Métallurgie, Forge et Grenier passent d'environ 11 850 à 8 000 triangles (standard SC2 : 9 600 au plus).
+- Coupés par `tools/meshy/decimate.mjs`, puis le relief perdu recuit en carte de normales 1024 (`bakenormal.py`, `addnormal.mjs`), puis `SIZE=1024 tools/meshy/compress.sh`.
+- Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-humains-2312/`, avec leurs empreintes dans `sha256.txt`.
