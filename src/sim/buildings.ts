@@ -2,7 +2,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, depthOf, GRID_HOSTS, halfOf, REHOOK_HOSTS, HQ_MINERAL_GAP, MODULES, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
-import { hits } from './combat';
+import { clsOf, hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
 import { flies, soars, type Entity, type World } from './world';
 
@@ -336,6 +336,8 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   if (b.type === 'drakegeant') return !flies(e) && (!(e.def as UnitDef).levels || this.load(b) === 0);
   // Porte temporelle (Adrien 20/12): as a ground transport, but no Orbe plasma.
   if (b.type === 'portetemporelle') return !flies(e) && e.type !== 'orbemob';
+  // The Transporteur takes infantry only, light or heavy, no vehicle (Adrien 22/12, backlog 518).
+  if (b.type === 'transporteur') return !flies(e) && ['BL', 'BA'].includes(clsOf(e));
   if ((b.def as UnitDef).transport) return !flies(e);
   // Z Refuge (notice): the Intelligence shelters its drones, and only them; the Assimilateur takes 3 to run fully, the
   // Dieux' Puits 4 Esprits.

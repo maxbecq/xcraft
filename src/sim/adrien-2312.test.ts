@@ -48,4 +48,12 @@ describe('Adrien 22/12, figures', () => {
   it('515: the Émetteur at 250 minerals', () => {
     expect((DEFS.emetteur as BuildingDef).cost).toEqual({ minerals: 250, energy: 0 });
   });
+
+  it('518: the Transporteur takes infantry on foot, light or heavy, no vehicle', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const t = w.spawn('transporteur', 0, 40 * FP, 40 * FP);
+    const aboard = (type: string) => w.boards(w.spawn(type, 0, 42 * FP, 40 * FP), t);
+    expect(['archer', 'druide', 'creature', 'assassin'].map(aboard)).toEqual([true, true, true, true]);
+    expect(['moissonneur', 'baliste', 'discobole', 'transporteur', 'dragon'].map(aboard)).toEqual([false, false, false, false, false]);
+  });
 });

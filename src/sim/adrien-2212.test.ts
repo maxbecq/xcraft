@@ -141,12 +141,12 @@ describe('Adrien 21/12, Isdaris', () => {
     for (const a of ['boosttransport', 'zoneprotection', 'posedrone']) expect(ABILITIES[a].cooldown, a).toBe(0);
   });
 
-  it('Q62: the Moissonneur repairs the Transporteur; a right click on a hurt one repairs, on a whole one boards (as in SC2)', () => {
+  it('Q62: the Moissonneur repairs the Transporteur; a right click on a hurt one repairs, on a whole one just walks there: no vehicle boards since 22/12 (518)', () => {
     const w = createMatch(['isdaris', 'humains']);
     const robot = w.spawn('moissonneur', 0, 30 * FP, 30 * FP);
     const t = w.spawn('transporteur', 0, 33 * FP, 30 * FP);
     w.step([{ player: 0, kind: 'smart', ids: [robot.id], x: t.x, y: t.y, target: t.id }]);
-    expect(robot.order?.kind).toBe('enter');
+    expect(robot.order?.kind).toBe('move');
     w.step([{ player: 0, kind: 'stop', ids: [robot.id] }]);
     t.hp -= 100;
     w.step([{ player: 0, kind: 'smart', ids: [robot.id], x: t.x, y: t.y, target: t.id }]);
