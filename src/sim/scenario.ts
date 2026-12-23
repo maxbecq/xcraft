@@ -188,6 +188,7 @@ export class Scenario {
       const [tx, ty] = [Math.floor(e.x / FP), Math.floor(e.y / FP)];
       for (const [, [x, y, rw, rh], list] of watched) if (tx >= x && ty >= y && tx < x + rw && ty < y + rh) list.push({ id: e.id, owner: e.owner });
     }
+    for (const list of out.values()) list.sort((a, b) => a.id - b.id); // Osiris risen is last of the entities, under his old id
     return out;
   }
 
