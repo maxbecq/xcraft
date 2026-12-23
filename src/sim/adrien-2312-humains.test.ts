@@ -60,7 +60,7 @@ describe("Adrien's mail of 23/12, the Humains", () => {
     expect(prey.hp).toBe(0);
   });
 
-  it('the Ankylosaure: 3.2 s between two rocks at a building once the Trébuchet is researched, 2 s otherwise', () => {
+  it('the Ankylosaure: once the Trébuchet is researched, 3.2 s between two blows at class S, building or unit (Q79), 2 s at the rest, gods included', () => {
     const pace = (target: string, trebuchet: number) => {
       const w = match();
       w.players[0].upgrades.trebuchet = trebuchet;
@@ -73,6 +73,12 @@ describe("Adrien's mail of 23/12, the Humains", () => {
     };
     expect(pace('forge', 1)).toBe(ticks(3.2));
     expect(pace('forge', 0)).toBe(ticks(2));
+    for (const tree of ['branchemob', 'protecteurmob', 'furieuxmob', 'orbemob']) {
+      expect(pace(tree, 1)).toBe(ticks(3.2));
+      expect(pace(tree, 0)).toBe(ticks(2));
+    }
     expect(pace('allosaure', 1)).toBe(ticks(2));
+    expect(pace('thor', 1)).toBe(ticks(2));
+    expect(pace('vacarme', 1)).toBe(ticks(3.2)); // a building, though of class M
   });
 });

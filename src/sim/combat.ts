@@ -128,6 +128,9 @@ export function evolved(this: World, e: Entity): void {
   this.say(e.owner, `Évolution terminée : ${e.def.name} T${e.tier}.`, 'done');
 }
 
+/** The Trébuchet intégré's pace: at any building (two are of class M) and any unit of class S, as an uprooted Yggdrasill, never at a god (Adrien 23/12, Q79). */
+export const trebuchetPaced = (w: World, e: Entity, t: Entity): boolean => e.type === 'ankylosaure' && (t.def.kind === 'building' || clsOf(t) === 'S') && w.level(e.owner, 'trebuchet') > 0;
+
 /** Extra range from research (Canons sciés: Auxiliaires; Trébuchet intégré: Ankylosaures against buildings). */
 export function rangeBonus(this: World, e: Entity, t?: Entity): number {
   if (e.type === 'ankylosaure' && t?.def.kind === 'building' && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetRange;
@@ -866,8 +869,8 @@ export function strike(this: World, e: Entity, t: Entity): void {
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
   if (sanded) return;
-  // The Trébuchet's rock at a building every 3.2 s, its other blows at their own pace (Adrien 23/12).
-  const every = e.type === 'ankylosaure' && t.def.kind === 'building' && this.level(e.owner, 'trebuchet') ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
+  // With the Trébuchet, a blow every 3.2 s at class S, the others at their own pace (Adrien 23/12).
+  const every = trebuchetPaced(this, e, t) ? BALANCE.rules.upgrades.trebuchetCooldown : a.cooldown;
   e.cooldown = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(every) * 2, 3) : ticks(every);
   // Boost génétique: the Créature strikes every 0.9 s (équilibreur 24/11).
   if (e.type === 'creature' && this.level(e.owner, 'boostgenetique')) e.cooldown = ticks(BALANCE.rules.upgrades.boost.cooldown);
