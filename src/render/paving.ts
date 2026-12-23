@@ -41,23 +41,33 @@ function lattice(per: number, seed: number, n: number): (i: number, j: number) =
 }
 
 /**
- * Worn cobbles in greys (pigeon, slate, pale stone), dark joints. The alpha holds each stone's threshold of
- * appearance, so the edge of the paving frays stone by stone. Returns the colour map and, for the higher
- * levels, a normal map of the domed stones.
+ * Worn flagstones in greys (pigeon, slate, pale stone), deep dark joints. The relief is painted in (the user, 24/12:
+ * « les effets de lumière et de texture doivent être peints »): each stone has its own height and tilt, a lit bevel
+ * on the sun's side, a dark one away from it, and casts its shadow on a lower neighbour. The alpha holds each stone's
+ * threshold of appearance, so the edge of the paving frays stone by stone. Returns the colour map and, for the higher
+ * levels, a normal map of the same relief.
  */
 function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
-  const N = 16;
+  const N = 11;
   const C = S / N;
   const img = new ImageData(S, S);
   const height = new Float32Array(S * S);
-  const TONES: [number, number, number][] = [[116, 122, 130], [94, 102, 112], [78, 84, 94], [128, 128, 127], [104, 108, 112]];
-  // the seeds' jitter, each stone's tone and threshold, and the two noises' cells, worked out once (same values)
+  const ids = new Int32Array(S * S);
+  const TONES: [number, number, number][] = [[136, 140, 146], [112, 118, 126], [94, 100, 108], [146, 144, 140], [122, 124, 126]];
+  // the seeds' jitter, each stone's tone, value, height, tilt and threshold, worked out once
   const jx = Array.from({ length: N * N }, (_, c) => hash(c % N, Math.floor(c / N), 1));
   const jy = Array.from({ length: N * N }, (_, c) => hash(c % N, Math.floor(c / N), 2));
   const tone = Array.from({ length: N * N }, (_, id) => TONES[Math.floor(hash(id, 3) * TONES.length)]);
+  const value = Array.from({ length: N * N }, (_, id) => 0.7 + 0.45 * hash(id, 4));
+  // a few stones sunk or lifted well clear of the others
+  const lift = Array.from({ length: N * N }, (_, id) => { const r = hash(id, 6); return r < 0.15 ? -7 : r > 0.86 ? 8 : (r - 0.5) * 7; });
+  const tiltX = Array.from({ length: N * N }, (_, id) => (hash(id, 8) - 0.5) * 0.3);
+  const tiltY = Array.from({ length: N * N }, (_, id) => (hash(id, 10) - 0.5) * 0.3);
   const show = Array.from({ length: N * N }, (_, id) => (0.04 + 0.9 * hash(id, 5)) * 255);
-  const fine = lattice(S / 3, 7, Math.ceil(S / 3) + 2), soots = lattice(S / 40, 9, Math.ceil(S / 40) + 2);
-  const d = img.data;
+  const fine = lattice(S / 3, 7, Math.ceil(S / 3) + 2), soots = lattice(S / 40, 9, Math.ceil(S / 40) + 2), bumps = lattice(S / 12, 11, Math.ceil(S / 12) + 2);
+  const BEVEL = 4;
+  const JOINT = 1.6;
+  // Height in pixels: joints at 0, each stone a raised slab with a rounded bevel, its own height and tilt.
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       // Voronoi on a jittered grid that wraps: distance to the nearest seed and to the joint with the next one.
@@ -66,27 +76,60 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       let d1 = 1e9;
       let d2 = 1e9;
       let id = 0;
+      let sx = 0;
+      let sy = 0;
       for (let j = -1; j <= 1; j++)
         for (let i = -1; i <= 1; i++) {
           const wi = (((cx + i) % N) + N) % N;
           const wj = (((cy + j) % N) + N) % N;
           const c = wi + wj * N;
-          const dd = Math.hypot(x + 0.5 - (cx + i + 0.15 + 0.7 * jx[c]) * C, y + 0.5 - (cy + j + 0.15 + 0.7 * jy[c]) * C);
-          if (dd < d1) [d2, d1, id] = [d1, dd, c];
+          const px = (cx + i + 0.15 + 0.7 * jx[c]) * C;
+          const py = (cy + j + 0.15 + 0.7 * jy[c]) * C;
+          const dd = Math.hypot(x + 0.5 - px, y + 0.5 - py);
+          if (dd < d1) [d2, d1, id, sx, sy] = [d1, dd, c, px, py];
           else if (dd < d2) d2 = dd;
         }
-      const edge = (d2 - d1) / 2 - 2.2;
-      const grain = vnoiseOn(x / 3, y / 3, fine) - 0.5;
       const k = y * S + x;
-      if (edge > 0) {
-        const dome = Math.sqrt(Math.min(1, edge / 7));
-        height[k] = dome;
-        const shade = 0.72 + 0.28 * dome + grain * 0.12;
-        // Darker, sootier stones in patches.
-        const soot = vnoiseOn(x / 40, y / 40, soots) * 0.3;
-        const [r, g, b] = tone[id];
-        [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [(r * (1 - soot) + 60 * soot) * shade, (g * (1 - soot) + 60 * soot) * shade, (b * (1 - soot) + 60 * soot) * shade, show[id]];
-      } else [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [54 + grain * 16, 55 + grain * 16, 58 + grain * 16, 0.6 * 255];
+      const edge = (d2 - d1) / 2 - JOINT + (vnoiseOn(x / 3, y / 3, fine) - 0.5) * 0.8;
+      ids[k] = edge > 0 ? id : -1;
+      if (edge <= 0) continue;
+      const b = Math.min(1, edge / BEVEL);
+      height[k] = 9 + lift[id] + tiltX[id] * (x - sx) + tiltY[id] * (y - sy) - 7 * (1 - Math.sqrt(b * (2 - b))) + (vnoiseOn(x / 12, y / 12, bumps) - 0.5) * 3;
+    }
+  const H = (x: number, y: number) => height[((y + S) % S) * S + ((x + S) % S)];
+  // The sun comes from -x, -z in the world, which is up and left in the texture; low enough to read the steps.
+  const [lx, ly, lz] = [-0.62, -0.34, 0.71];
+  const RISE = lz / Math.hypot(lx, ly);
+  const [ux, uy] = [lx / Math.hypot(lx, ly), ly / Math.hypot(lx, ly)];
+  const d = img.data;
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const k = y * S + x;
+      const id = ids[k];
+      const grain = vnoiseOn(x / 3, y / 3, fine) - 0.5;
+      const h = height[k];
+      const dx = (H(x + 1, y) - H(x - 1, y)) / 2;
+      const dy = (H(x, y + 1) - H(x, y - 1)) / 2;
+      const nl = (-dx * lx - dy * ly + lz) / Math.hypot(dx, dy, 1);
+      // Cast shadow: something higher between here and the sun.
+      let lit = 1;
+      for (let t = 1; t <= 24; t++) {
+        if (H(Math.round(x + ux * t), Math.round(y + uy * t)) > h + t * RISE) {
+          lit = 0.45;
+          break;
+        }
+      }
+      if (id < 0) {
+        const j = (30 + grain * 14) * (0.6 + 0.4 * lit);
+        [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [j, j + 1, j + 3, 0.6 * 255];
+        continue;
+      }
+      // Lambert with a strong ambient, then a bright lip where the bevel turns to the sun.
+      const light = (0.42 + 0.78 * Math.max(0, nl)) * lit + Math.max(0, nl - 0.82) * 3 * lit;
+      const soot = vnoiseOn(x / 40, y / 40, soots) * 0.3;
+      const v = value[id] * light * (1 + grain * 0.14);
+      const [r, g, bl] = tone[id];
+      [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [(r * (1 - soot) + 60 * soot) * v, (g * (1 - soot) + 60 * soot) * v, (bl * (1 - soot) + 60 * soot) * v, show[id]];
     }
   const [c, cg] = canvas2d(S);
   cg.putImageData(img, 0, 0);
@@ -95,11 +138,10 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
   let normal: CanvasTexture | null = null;
   if (relief) {
     const nimg = new ImageData(S, S);
-    const H = (x: number, y: number) => height[((y + S) % S) * S + ((x + S) % S)];
     for (let y = 0; y < S; y++)
       for (let x = 0; x < S; x++) {
-        const dx = (H(x + 1, y) - H(x - 1, y)) * 2.5;
-        const dy = (H(x, y + 1) - H(x, y - 1)) * 2.5;
+        const dx = (H(x + 1, y) - H(x - 1, y)) * 0.3;
+        const dy = (H(x, y + 1) - H(x, y - 1)) * 0.3;
         const l = Math.hypot(dx, dy, 1);
         nimg.data.set([(-dx / l) * 127 + 128, (dy / l) * 127 + 128, (1 / l) * 127 + 128, 255], (y * S + x) * 4);
       }
