@@ -128,7 +128,8 @@ function check(def: MapFile, players: number, w: World): string | null {
     // A start holds its headquarters (walked round, not through); a free spot is walked onto.
     const held = hqs.some((h) => h.tx === s.hq[0] && h.ty === s.hq[1]);
     if (held ? !beside(s.hq[0], s.hq[1], 4) : !from[(s.hq[1] + 2) * W + s.hq[0] + 2]) return `la base en (${s.hq[0]}, ${s.hq[1]}) n'est pas reliée aux départs.`;
-    if (!(s.start && seatAt(def, players, s.turn, s.k) >= 0) && !w.canPlace('conseil', s.hq[0], s.hq[1], 0)) return `pas la place pour un QG à la base en (${s.hq[0]}, ${s.hq[1]}).`;
+    // `moved`: whatever creep a Z start spreads there, the map's ground alone is judged (backlog 513).
+    if (!(s.start && seatAt(def, players, s.turn, s.k) >= 0) && !w.canPlace('conseil', s.hq[0], s.hq[1], 0, undefined, true)) return `pas la place pour un QG à la base en (${s.hq[0]}, ${s.hq[1]}).`;
   }
   for (const e of w.entities.values()) {
     if (e.def.kind !== 'resource') continue;
