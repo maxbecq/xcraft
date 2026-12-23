@@ -260,8 +260,7 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(w.load(drake, w.spawn('fantome', 0, 64 * FP, 62 * FP))).toBeGreaterThan(w.room(drake)); // a 7th finds no room
   });
 
-  it('Isis: no Soins divins; her Résurrection raises one fallen infantryman, by hand or on its own, never a god', () => {
-    expect(abilitiesOf(unit('isis'))).not.toContain('soinsdivins');
+  it('Isis: her Résurrection raises one fallen infantryman, by hand or on its own, never a god', () => {
     const w = createMatch(['dieux', 'humains']);
     const isis = Object.assign(w.spawn('isis', 0, 60 * FP, 60 * FP), { mana: 1 << 30 });
     for (const x of [62, 63]) w.spawn('nain', 0, x * FP, 60 * FP).hp = 0;

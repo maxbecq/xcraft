@@ -40,8 +40,8 @@ describe('Adrien 06/12, Dieux', () => {
     expect([p.minerals, p.energy]).toEqual([1000, 1000]);
   });
 
-  it('33: Isis heals no more, her reach 6 / 7 / 8 since Adrien 20/12; only her Résurrection is left with her ultimate', () => {
-    expect(abilitiesOf(unit('isis'))).toEqual(['resurrection', 'amonra', 'retourasgaard']);
+  it('33: Isis heals no more on her own, her reach 6 / 7 / 8 since Adrien 20/12; her Soins divins back since 22/12', () => {
+    expect(abilitiesOf(unit('isis'))).toEqual(['soinsdivins', 'resurrection', 'amonra', 'retourasgaard']);
     expect(unit('isis').heal).toBeUndefined();
     expect(unit('isis').levels!.range).toEqual([6, 7, 8]);
   });

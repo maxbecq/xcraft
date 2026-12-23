@@ -192,7 +192,8 @@ export function parseReplay(text: string): Replay | string {
 //     the Cuve génétique 1 by 2 at the south of its east and west sides, no longer 2 by 2 at 3, 4 and 6.
 // 51: Adrien's mail of 22/12, for the Dieux: an Élémentaire in the air over ground nobody walks on takes no form that
 // 51: Adrien's mail of 22/12, the Z and the Isdaris (backlog 506 to 521).
-//     walks, and merges where the other one stands; a Nain's leap (Célérité) ends with a blow of its own.
+//     walks, and merges where the other one stands; a Nain's leap (Célérité) ends with a blow of its own; Isis has her
+//     Soins divins back, for one other god.
 export const REPLAY_RULES = 51;
 
 /** This build's version, written into the replays it saves. */

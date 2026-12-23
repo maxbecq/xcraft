@@ -178,7 +178,7 @@ describe('Dieux', () => {
     expect(hit()).toBe(plain + Math.floor((plain * spell('cridegueurre', 1).damage!) / 100));
   });
 
-  it('Foudre stuns, Levée de bouclier (Athéna, Adrien 20/12) shields, Résurrection raises the fallen (Soins divins gone, équilibreur 05/12)', () => {
+  it('Foudre stuns, Levée de bouclier (Athéna, Adrien 20/12) shields, Résurrection raises the fallen', () => {
     const w = createMatch(['dieux', 'humains']);
     const odin = Object.assign(w.spawn('odin', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const foe = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
@@ -191,8 +191,6 @@ describe('Dieux', () => {
     expect(nain.guard).toBeGreaterThan(ticks(39));
     expect(nain.guardArmor).toBe(1);
     const isis = Object.assign(w.spawn('isis', 0, 70 * FP, 50 * FP), { mana: 1 << 30 });
-    expect(ABILITIES.soinsdivins).toBeUndefined();
-    expect((DEFS.isis as UnitDef).abilities).not.toContain('soinsdivins');
     const hurt = w.spawn('nain', 0, 71 * FP, 50 * FP);
     hurt.hp = 0;
     run(w, 1);

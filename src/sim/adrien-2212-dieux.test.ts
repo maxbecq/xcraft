@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { spell } from '../data';
 import { FP, ticks } from './fixed';
 import { marksOf } from '../render/marks';
 import { createMatch } from './setup';
@@ -112,5 +113,35 @@ describe('500: Célérité naine', () => {
     const hp = leap.foe.hp;
     run(leap.w, 1);
     expect(leap.foe.hp).toBe(hp);
+  });
+});
+
+describe("504: Isis's Soins divins", () => {
+  it('30 energy (1 less a level, as every god spell), 5 s, 150 / 175 / 200 hp at 6 / 7 / 8', () => {
+    expect([1, 2, 3].map((l) => [spell('soinsdivins', l).damage, spell('soinsdivins', l).range])).toEqual([[150, 6], [175, 7], [200, 8]]);
+    expect([spell('soinsdivins', 1).mana, spell('soinsdivins', 3).mana, spell('soinsdivins', 1).cooldown]).toEqual([30, 28, 5]);
+  });
+
+  it('heals one other god, never a common unit nor herself, and costs nothing over a god already whole', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const isis = Object.assign(w.spawn('isis', 0, x, y), { mana: 100 * FP, hp: 50 });
+    const nain = Object.assign(w.spawn('nain', 0, x + 3 * FP, y), { hp: 10 });
+    const thor = Object.assign(w.spawn('thor', 0, x, y + 4 * FP), { hp: 100 });
+    for (const t of [nain, isis]) expect(w.castAt(isis, 'soinsdivins', t.x, t.y)).toBe(false);
+    expect(isis.mana).toBe(100 * FP);
+    use(w, isis, 'soinsdivins', thor.x, thor.y);
+    expect(thor.hp).toBeGreaterThanOrEqual(250);
+    expect(thor.hp).toBeLessThan(255);
+    expect(isis.mana).toBeLessThan(71 * FP);
+    // Not again before 5 s.
+    run(w, 4);
+    expect(w.ready(isis, 'soinsdivins')).toBe(false);
+    run(w, 1.2);
+    expect(w.ready(isis, 'soinsdivins')).toBe(true);
+    thor.hp = thor.maxHp;
+    isis.mana = 100 * FP;
+    expect(w.castAt(isis, 'soinsdivins', thor.x, thor.y)).toBe(true);
+    expect(isis.mana).toBe(100 * FP);
   });
 });

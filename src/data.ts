@@ -574,6 +574,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Isis (notice): raises allies fallen lately round her (`max` of them). */
   // Équilibreur 05/12: one fallen soldier (light or heavy infantry, never a god), by hand or on its own (right click).
   resurrection: { name: 'Résurrection', effect: 'Relève un fantassin allié tombé depuis peu autour d\'Isis (infanterie légère ou lourde, jamais un dieu). Clic droit ou Alt + touche : automatique.', hotkey: 'R', target: 'self', ...BALANCE.abilities.resurrection },
+  /** Isis (Adrien 20/12, 22/12): `damage` hp back to one other god of the side (or an ally's), never on its own. */
+  soinsdivins: { name: 'Soins divins', effect: 'Rend 150 / 175 / 200 PV à une autre divinité alliée, à 6 / 7 / 8 cases, selon le niveau d\'Isis.', hotkey: 'O', target: 'point', ...BALANCE.abilities.soinsdivins },
   /** Frigg (notice): takes control of the enemy nearest the point for a while. */
   soumission: { name: 'Soumission divine', effect: 'Prend le contrôle de l\'ennemi visé, un moment (ni un dieu, ni un récolteur).', hotkey: 'O', target: 'point', ...BALANCE.abilities.soumission },
   /** Frigg (notice): she and the troops round her vanish from sight, long. */
@@ -1021,7 +1023,7 @@ const BASE: Record<string, object> = {
   // Odin « Thor OU Apollon + Seth »). Odin's war aura gone for Athéna's Cri de guerre (Adrien 21/12, Q30/Q54).
   odin: { kind: 'unit', name: 'Odin', radius: 1.36, trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['cridegueurre', 'jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
   athena: { kind: 'unit', name: 'Athéna', radius: 1.2, trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'levee', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
-  isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
+  isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['soinsdivins', 'resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
   /** Odin's ravens: fast flying scouts, invisible, that see the invisible. */
   corbeau: { kind: 'unit', name: 'Corbeau', radius: 0.35, flying: true, beast: true, cloaked: true, passives: ['detecteurcorbeau'], faction: 'dieux', hotkey: 'C' },
   /** A slow flying beast, very hardy, breathing fire on an area; it turns into a Drake géant (équilibreur 05/12). */

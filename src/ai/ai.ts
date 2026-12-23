@@ -1,4 +1,4 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, depthOf, FACTIONS, halfOf, MODULES, arms, isMelee, RAPPEL, raises, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, depthOf, FACTIONS, halfOf, isGod, MODULES, arms, isMelee, RAPPEL, raises, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, idiv, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
@@ -3706,7 +3706,9 @@ export class AI {
         } else if (name === 'cridegueurre' || name === 'levee') {
           if (this.engaged(u) !== undefined && around(army, u.x, u.y, radius).length >= 4) cmd = self(u, name);
         } else if (name === 'soinsdivins') {
-          if (around(army, u.x, u.y, radius).filter((a) => a.hp * 10 < a.maxHp * 7 && !(a.def as UnitDef).mechanical).length >= 3) cmd = self(u, name);
+          // The other god of the army who misses the most, once the whole of it serves (Adrien 20/12).
+          const best = allies.filter((a) => a !== u && isGod(a.def) && a.maxHp - a.hp >= ab.damage!).sort((a, b) => b.maxHp - b.hp - (a.maxHp - a.hp) || a.id - b.id)[0];
+          if (best) cmd = at(u, name, best);
         } else if (name === 'resurrection') {
           const fallen = w.corpses.filter((c) => c.owner === this.player && w.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, u.x, u.y) <= radius).length;
           if (fallen >= Math.min(2, ab.max ?? 1)) cmd = self(u, name);

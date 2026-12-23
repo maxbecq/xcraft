@@ -392,6 +392,7 @@
     "mutation": { "cooldown": 20, "duration": 0 },
     "fusion": { "cooldown": 1, "duration": 15, "radius": 2 },
     "retourasgaard": {"cooldown": 0, "duration": 2},
+    "soinsdivins": {"mana": 30, "cooldown": 5, "duration": 0, "range": 6, "radius": 1, "damage": 150, "levels": {"range": [6, 7, 8], "damage": [150, 175, 200], "mana": [30, 29, 28]}},
     "transfusion": {"cooldown": 0, "duration": 0, "range": 6, "radius": 1, "levels": {"range": [6, 7, 8]}},
     "mutationdrake": {"cooldown": 0, "duration": 40, "minerals": 175, "energy": 225}
   },

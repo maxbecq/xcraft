@@ -1,6 +1,6 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, depthOf, halfOf, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, depthOf, halfOf, isGod, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
@@ -356,7 +356,7 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
 }
 
 const RESOLVED_AIMS = new Set([
-  'gel', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion',
+  'gel', 'double', 'deflagration', 'dissipation', 'soumission', 'transfusion', 'soinsdivins',
   'foudre', 'jetdesable', 'teleportgaia', 'teleportgroupe', 'renvoi', 'acidedissolvant',
   'regenerant', 'peauderoc', 'reanimation',
 ]);
@@ -641,25 +641,24 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
         .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && !this.hushed(e, ab, name, t.x, t.y) && dist(t.x, t.y, fx, fy) <= reach)
         .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
     }
-  } else if (name === 'transfusion') {
-    // Adrien 06/12: all of Gaïa's energy, as many hp to another god of the side (or an ally's).
+  } else if (name === 'transfusion' || name === 'soinsdivins') {
+    // Adrien 06/12: all of Gaïa's energy, as many hp to another god of the side (or an ally's). Isis's Soins divins
+    // (Adrien 20/12): a set number of them, for a set price.
     // Clicked on its body, its edge too (Fable 06/12); one already whole takes nothing.
-    const t = [...this.entities.values()]
-      .filter((t) => t !== e && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.hostile(t.owner, e.owner) && !!(t.def as UnitDef).levels && (t.def as UnitDef).faction === 'dieux' && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
-      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    const t = near((t) => t !== e && !this.hostile(t.owner, e.owner) && isGod(t.def), true)[0];
     if (!t || targetHushed(t)) return false;
     if (t.hp >= t.maxHp) {
       this.say(e.owner, `${t.def.name} n\u2019est pas blessé.`);
       return true;
     }
-    const hp = Math.floor(e.mana / FP);
+    const hp = name === 'soinsdivins' ? ab.damage! : Math.floor(e.mana / FP);
     if (hp < 1) {
       this.say(e.owner, 'Gaïa n\u2019a plus d\u2019énergie.');
       return true;
     }
     t.hp = Math.min(t.maxHp, t.hp + hp);
-    e.mana = 0;
-    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
+    if (name === 'transfusion') e.mana = 0;
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: name === 'transfusion' ? 'ranged' : 'heal' });
   } else if (name === 'voyage' || name === 'teleport') {
     const arrival = this.placement(e, x, y);
     if (targetHushed({ x: arrival[0], y: arrival[1] })) return false;

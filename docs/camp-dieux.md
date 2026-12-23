@@ -67,7 +67,7 @@ Même mail : un dieu qui invoque reste immobile et ne frappe pas, mais un ordre 
 | **Seth** | 1 | rapide, achève les unités faibles | Sphinx | Tempête de sable (les unités à distance dedans ne tirent plus), Jet de sable (immobilise presque un véhicule) |
 | **Odin** | 2 | commandant de mêlée | Nain, Corbeau, Drake | Aura de guerre (les troupes proches frappent plus fort), Foudre puissante (dégâts + étourdissement) |
 | **Athéna** | 2 | mêlée en armure d'or, soutien | Minotaure, Esprit (arbre) — Minotaure, Élémentaire (texte) | Aura de protection (dégâts subis réduits autour d'elle), Chouette (révèle une zone), Cri de guerre (dégâts des troupes très augmentés un moment) |
-| **Isis** | 2 | soigneuse, attaque symbolique, très endurante | Sphinx, Prêtresse | Soins divins (soin de groupe), Résurrection |
+| **Isis** | 2 | soigneuse, attaque symbolique, très endurante | Sphinx, Prêtresse | Soins divins (depuis le mail du 20/12 : 150 / 175 / 200 PV à une autre divinité alliée), Résurrection |
 | **Frigg** | 3 | mentaliste ; ignore le terrain (falaises, eau) | Nain, Walkyrie | Soumission divine (contrôle temporaire d'une unité ennemie), Voile de nuage (elle et les troupes proches invisibles longtemps) |
 | **Hadès** | 3 | attaque à distance très puissante | Minotaure, Titan | Rayon de mort (frappe toutes les unités ennemies en vue), Voyage souterrain (téléportation), Armée des enfers (fantômes invincibles temporaires) |
 | **Osiris** | 3 | mêlée lente, dévastatrice contre l'organique | Sphinx, Immortel | Aura putride (dégâts aux organiques proches), Nuée nauséabonde (essaim autour de lui, rend de la vie) |
