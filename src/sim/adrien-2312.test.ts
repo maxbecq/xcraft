@@ -16,4 +16,8 @@ describe('Adrien 22/12, figures', () => {
   it("510: the Centre d'optimisation built in 85 s", () => {
     expect((DEFS.optimisation as BuildingDef).buildTime).toBe(85);
   });
+
+  it('511: the Centre K built in 95 s', () => {
+    expect((DEFS.centrek as BuildingDef).buildTime).toBe(95);
+  });
 });

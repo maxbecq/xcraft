@@ -201,7 +201,7 @@
     "raccumulateur": {"cost": {"minerals": 50, "energy": 350}, "buildTime": 70},
     "rcanonx04": {"cost": {"minerals": 400, "energy": 50}, "buildTime": 70},
     "vacarme": { "cls": "M", "hp": 250, "armor": 0, "sight": 1, "supply": 0, "cost": { "minerals": 0, "energy": 0 }, "buildTime": 1 },
-    "centrek": { "cls": "S", "hp": 3500, "armor": 4, "sight": 7, "supply": 0, "cost": { "minerals": 500, "energy": 600 }, "buildTime": 90 },
+    "centrek": { "cls": "S", "hp": 3500, "armor": 4, "sight": 7, "supply": 0, "cost": { "minerals": 500, "energy": 600 }, "buildTime": 95 },
     "zproxi1": {"cost": { "minerals": 150, "energy": 150 }, "buildTime": 80},
     "zproxi2": {"cost": { "minerals": 250, "energy": 250 }, "buildTime": 90},
     "zproxi3": {"cost": { "minerals": 350, "energy": 350 }, "buildTime": 100},
