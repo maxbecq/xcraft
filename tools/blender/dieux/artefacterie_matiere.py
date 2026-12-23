@@ -135,4 +135,7 @@ faces = [straight(im, q, .15, (abs(q[3][1] - q[0][1]) + abs(q[2][1] - q[1][1])) 
 tops = [straight(im, q, (q[1][0] - q[0][0]) / 263, (q[2][1] - q[1][1]) / 169) for q in TOPS]
 for name, p, w, h in (('basalte-faces', faces, 2.4, 4.4), ('basalte-sommets', tops, 1.4, 1.4)):
     q = quilt(p, w, h)
+    # enlarged, the drawing's specks run together into little worms: break the pale ones back into uneven points
+    chop = blur(rng.normal(size=q.shape[:2]), 1.0)
+    q = np.where(q > 0, q * np.clip(1 + 1.1 * chop / chop.std(), 0, 2.6)[..., None], q)
     save((.5 * np.exp(q - q.mean())), name)
