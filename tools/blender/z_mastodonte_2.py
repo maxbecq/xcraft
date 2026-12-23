@@ -1,6 +1,6 @@
 """The Z Mastodonte after its board « plaques » (point 545, the user 23/12: « J'aime vraiment bien la 1. »,
 Xcraft/revues/z/recherches-2312/v8-545/545-v8-1-plaques.png): an insect of flat, flush plates, rust and grey, one band of
-the player's blue, a teal canopy, a steel snout with two guns under it, two raised spurs behind, four legs with long
+the player's blue, a cyan canopy lit from within, a steel snout with two guns under it, two raised spurs behind, four legs with long
 curved claws, two feelers. Its parts are placed off the board itself: U() turns a pixel of the board (2000 wide) and a
 distance from the middle into a place on the model, through the camera the board was read with (VIEW).
 Usage: Blender -b --factory-startup -P tools/blender/z_mastodonte_2.py -- <texture dir> <out dir> [game=<dir>] [low=1] [forme=1]
@@ -75,9 +75,56 @@ if FORM:
         ("rouille", (0.36, 0.075, 0.035)), ("gris", (0.115, 0.108, 0.095)), ("sombre", (0.05, 0.05, 0.055)),
         ("acier", (0.2, 0.2, 0.2)), ("canon", (0.09, 0.1, 0.13)), ("bleu", (0.01, 0.035, 0.42))))
 else:
-    RUST, HULLG, DARK, STEELC, GUN, BLUEP = ground_paints(2 if DIRT is None else DIRT)
+    RUST, HULLG, DARK, STEELC, GUN, BLUEP = ground_paints(1.4 if DIRT is None else DIRT)
 NOIR = plain("noir_masto", (0.012, 0.011, 0.01), rough=0.9)
-GLASS = plain("verriere", (0.006, 0.085, 0.09), rough=0.12)
+CANOPY = (332 * K, 172 * K, 116 * K)                     # its middle forward of the band, half its length, half its width
+
+
+def cockpit(name="verriere", n=512):
+    """Cyan glass lit from within (the user 23/12: « cyan, avec une lueur diffuse venant de l'intérieur »): a glow spread
+    round the cabin's heart and lost towards the rim, the seat and the panels dark and blurred before it. One picture laid
+    from above, so nothing of it depends on the eye and it bakes as it is; the glass' shine is the only thing on top."""
+    import numpy as np
+    f0, a, b = CANOPY
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1               # x to the left side, y forward, 1 at the rim
+    x = x / (1 - 0.16 * y)
+    r = np.hypot(x, y)
+    step = lambda d, soft: 1 / (1 + np.exp(np.clip(d / soft, -40, 40)))   # 1 inside, 0 outside, blurred between
+    box = lambda cx, cy, w, h, k: np.hypot(np.maximum(np.abs(x - cx) - w + k, 0), np.maximum(np.abs(y - cy) - h + k, 0)) - k
+    cloud = sum(np.sin(x * p + y * q + s) for p, q, s in ((5, 3, 0.4), (-4, 7, 2.1), (9, -5, 4.0), (3, 11, 1.2))) / 4
+    glow = np.exp(-(np.hypot(x * 1.05, y - 0.06) / 0.52) ** 2) * (1 + 0.1 * cloud)
+    glow = glow * step(r - 0.9, 0.06) + 0.03
+    # the farther from the glass, the softer and the paler: floor consoles, then the seat, then the panel under the windscreen
+    dark = 1 - 0.55 * step(np.minimum(box(-0.66, 0.0, 0.11, 0.42, 0.06), box(0.66, 0.0, 0.11, 0.42, 0.06)), 0.03)
+    dark *= 1 - 0.6 * step(box(0, -0.2, 0.2, 0.17, 0.08), 0.028)
+    dark *= 1 - 0.92 * step(np.minimum(box(0, -0.52, 0.27, 0.2, 0.11), box(0, -0.75, 0.12, 0.09, 0.06)), 0.02)
+    dash = np.maximum(np.abs(np.hypot(x * 0.9, y + 0.35) - 0.92) - 0.085, np.abs(x) - 0.52)
+    dark *= 1 - 0.9 * step(dash, 0.018)
+    screens = sum(step(box(cx, cy, w, 0.022, 0.01), 0.008) for cx, cy, w in ((0, 0.56, 0.1), (-0.27, 0.52, 0.06), (0.27, 0.52, 0.06)))
+    screens = screens + sum(step(box(sx * 0.66, cy, 0.03, 0.05, 0.01), 0.01) for sx in (-1, 1) for cy in (-0.18, 0.02, 0.2))
+    lit = glow * dark + 0.28 * np.clip(screens, 0, 1)
+    t = np.clip(lit, 0, 1)[..., None]
+    deep, cyan, pale = (np.array(c) for c in ((0.0, 0.07, 0.12), (0.0, 0.55, 0.74), (0.14, 0.88, 1.0)))
+    rgb = np.where(t < 0.55, deep + (cyan - deep) * t / 0.55, cyan + (pale - cyan) * (t - 0.55) / 0.45) * (0.25 + 0.75 * t ** 0.7)
+    img = bpy.data.images.new(name, n, n, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    img.pixels.foreach_set(np.dstack((rgb, np.ones((n, n)))).astype(np.float32).ravel())
+    img.pack()
+    m = plain(name, (0.0, 0.012, 0.018), rough=0.33)
+    N, L, p = m.node_tree.nodes, m.node_tree.links, m.node_tree.nodes["Principled BSDF"]
+    mp, tex = N.new("ShaderNodeMapping"), N.new("ShaderNodeTexImage")
+    mp.inputs["Scale"].default_value = (0.5 / b, -0.5 / a, 1)
+    mp.inputs["Location"].default_value = (0.5, 0.5 - 0.5 * f0 / a, 0)
+    tex.image, tex.extension = img, "EXTEND"
+    L.new(N.new("ShaderNodeNewGeometry").outputs["Position"], mp.inputs["Vector"])
+    L.new(mp.outputs["Vector"], tex.inputs["Vector"])
+    L.new(tex.outputs["Color"], p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = 0.9
+    p.inputs["Specular IOR Level"].default_value = 0.3        # a soft sheen of glass, no white blot
+    return m
+
+
+GLASS = cockpit()
 CY = plain("cyan_masto", (0.0, 0.05, 0.08), glow=0.9)
 CY.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (0.05, 0.85, 1.0, 1)
 AMBER = plain("lampe_masto", (0.4, 0.16, 0.01), glow=0.7)
@@ -334,11 +381,11 @@ def slit(hit, a, b, w=0.0045):
 
 # ---------------------------------------------------------------- the canopy
 def canopy():
-    """A teal glass laid in the hull: its rim follows the plates, a steel frame round it, narrower at the front."""
+    """The glass laid in the hull: its rim follows the plates, a steel frame round it, narrower at the front."""
     from mathutils.bvhtree import BVHTree
     me = COQUE.data
     tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [list(f.vertices) for f in me.polygons])
-    n, rows, f0, a, b = 24, 4, 332 * K, 172 * K, 116 * K
+    n, rows, (f0, a, b) = 24, 4, CANOPY
 
     def on(t, g=1.0):
         x, f = b * g * math.sin(t) * (1 - 0.16 * math.cos(t)), f0 + a * g * math.cos(t)

@@ -614,7 +614,7 @@ DIRT = next((float(a[7:]) for a in sys.argv if a.startswith("crasse=")), None)
 
 def dirty(m, k, chip=(0.2, 0.075, 0.03)):
     """Dirtier paint (user 22/12, Quadripode and Hexapode: « peut-on tenter un peu plus crades? »), still painted and
-    matt: k 1 or 2. Broad soot in ragged patches, runs down the upright faces, chips of col, muck in the creases and dust up
+    matt: k from 1 to 2. Broad soot in ragged patches, runs down the upright faces, chips of col, muck in the creases and dust up
     the feet, all in the colour, read off the place in the model."""
     if not k:
         return m
@@ -646,13 +646,14 @@ def dirty(m, k, chip=(0.2, 0.075, 0.03)):
         x.inputs[7].default_value = (*col, 1)
         L.new(x.outputs[2], p.inputs["Base Color"])
 
-    big = k > 1
-    over(ramp(noise(5.0), 0.44 if big else 0.5, 0.6 if big else 0.66, 0.0, 0.85 if big else 0.65), (0.3, 0.27, 0.24), "MULTIPLY")
-    over(ramp(noise(15.0), 0.56 if big else 0.6, 0.6 if big else 0.645, 0.0, 0.85 if big else 0.7), chip)
-    over(ramp(noise(9.0, (4.5, 4.5, 0.45), 4.0), 0.52 if big else 0.57, 0.68, 0.0, 0.85 if big else 0.6), (0.22, 0.18, 0.15), "MULTIPLY")
+    way = min(max(k - 1, 0), 1)                                    # from degree 1 to degree 2
+    by = lambda one, two: one + (two - one) * way
+    over(ramp(noise(5.0), by(0.5, 0.44), by(0.66, 0.6), 0.0, by(0.65, 0.85)), (0.3, 0.27, 0.24), "MULTIPLY")
+    over(ramp(noise(15.0), by(0.6, 0.56), by(0.645, 0.6), 0.0, by(0.7, 0.85)), chip)
+    over(ramp(noise(9.0, (4.5, 4.5, 0.45), 4.0), by(0.57, 0.52), 0.68, 0.0, by(0.6, 0.85)), (0.22, 0.18, 0.15), "MULTIPLY")
     ao = N.new("ShaderNodeAmbientOcclusion")
     ao.inputs["Distance"].default_value = 0.03
-    over(ramp(ao.outputs["AO"], 0.45, 0.95, 0.85 if big else 0.6, 0.0), (0.035, 0.029, 0.024))
+    over(ramp(ao.outputs["AO"], 0.45, 0.95, by(0.6, 0.85), 0.0), (0.035, 0.029, 0.024))
     z = N.new("ShaderNodeSeparateXYZ")
     L.new(pos, z.inputs["Vector"])
     up = N.new("ShaderNodeMath")                                   # the dust's edge ragged
@@ -660,7 +661,7 @@ def dirty(m, k, chip=(0.2, 0.075, 0.03)):
     L.new(noise(12.0), up.inputs[0])
     up.inputs[1].default_value = 0.16
     L.new(z.outputs["Z"], up.inputs[2])
-    over(ramp(up.outputs[0], 0.09, 0.2 if big else 0.16, 0.5 if big else 0.35, 0.0), (0.12, 0.09, 0.065))
+    over(ramp(up.outputs[0], 0.09, by(0.16, 0.2), by(0.35, 0.5), 0.0), (0.12, 0.09, 0.065))
     return m
 
 
