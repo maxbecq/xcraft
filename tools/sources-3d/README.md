@@ -92,5 +92,6 @@ Le Furieux et le Furieux déraciné, le 22/12 :
 ## Allègement des bâtiments humains du 23/12 (point 399)
 
 Mine, Caserne, Métallurgie, Forge et Grenier passent d'environ 11 850 à 8 000 triangles (standard SC2 : 9 600 au plus).
+Plésiosaure (7 968), Ankylosaure (6 662) et Scarabée (5 562) passent à 5 000 triangles, nœuds, peau et animations gardés.
 - Coupés par `tools/meshy/decimate.mjs`, puis le relief perdu recuit en carte de normales 1024 (`bakenormal.py`, `addnormal.mjs`), puis `SIZE=1024 tools/meshy/compress.sh`.
 - Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-humains-2312/`, avec leurs empreintes dans `sha256.txt`.
