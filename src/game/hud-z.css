@@ -149,9 +149,9 @@
 :root body.z.z .hud-panel .bar { height: 6px; margin: 4px 0; border: 1px solid var(--g); background: none; }
 :root body.z.z .hud-panel .bar > div { background: var(--g); box-shadow: 0 0 6px var(--g); }
 :root body.z.z .hud-panel .stats em { font-style: normal; color: var(--g); }
-/* What it makes: under a rule, « EN COURS ▸ » before the first. */
+/* What it makes: under a rule, « EN COURS ▸ » before the first; not who is inside (« Mineurs : 3 »), which is no queue. */
 :root body.z.z .hud-panel .prod { clear: both; margin-top: 8px; padding-top: 5px; border-top: 1px solid var(--gdim); }
-:root body.z.z .hud-panel .prod > .info:first-child::before { content: 'En cours ▸ '; }
+:root body.z.z .hud-panel .prod:not(.cargo) > .info:first-child::before { content: 'En cours ▸ '; }
 :root body.z.z .hud-panel .queue span, :root body.z.z .hud-panel .tile { background: rgba(77, 255, 126, 0.06); border: 1px solid var(--gdim); border-radius: 0; box-shadow: none; }
 :root body.z.z .hud-panel .tile { box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--g) calc(var(--hp) * 100%), var(--zamber)); }
 :root body.z.z .hud-panel .tile:is(:hover, .vhover), :root body.z.z .hud-panel .tile.active { border-color: var(--g); }
