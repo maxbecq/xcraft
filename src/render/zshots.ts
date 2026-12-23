@@ -83,7 +83,12 @@ void main() {
   a += halo * (1.0 - a);
   if (a < 0.004) discard;
   gl_FragColor = vec4(c, a);
+#ifdef TONE_MAPPING
+  // low quality, no output pass: its curve here, on the colour itself and not on the colour times its cover
+  gl_FragColor.rgb = linearToOutputTexel(vec4(toneMapping(c / a), 1.0)).rgb * a;
+#else
   #include <colorspace_fragment>
+#endif
 }`;
 
 const ARC = /* glsl */ `
@@ -181,7 +186,12 @@ void main() {
   float high = uSize * (1.0 - u); // the jet's height over the ground
   float flick = 0.88 + 0.12 * sin(uT * 31.0 + uSeed * 40.0) * sin(uT * 19.0);
   float l = exp(-d * d * 2.6) * smoothstep(1.4, 0.9, d) / (1.0 + 2.5 * high * high) * smoothstep(0.0, 0.5, uFront - 0.6 * u) * uK * flick;
-  gl_FragColor = vec4(vec3(1.0, 0.5, 0.16) * l * 1.1, 0.0);
+  vec3 lit = vec3(1.0, 0.5, 0.16) * l * 1.1;
+#ifdef TONE_MAPPING
+  // low quality: what it multiplies is already toned and in sRGB, where the same light would burn it to yellow
+  lit = pow(1.0 + lit, vec3(0.35)) - 1.0;
+#endif
+  gl_FragColor = vec4(lit, 0.0);
 }`;
 
 type Kind = 'flame' | 'light' | 'arc' | 'beam';
@@ -211,7 +221,7 @@ export class ZShots {
       uA: { value: new Vector3() }, uB: { value: new Vector3(0, 0, 1) }, uW: { value: 0.5 }, uPad: { value: 0 }, uRise: { value: 0 },
       uT: { value: 0 }, uSeed: { value: 0 }, uK: { value: 0 }, uFront: { value: 1 }, uSize: { value: 1 }, uColor: { value: new Color() }, uFlame: this.painted,
     };
-    const m = new Mesh(this.quad, new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAGS[kind], uniforms, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: 2, blending: CustomBlending, blendEquation: AddEquation, blendSrc: kind === 'light' ? DstColorFactor : OneFactor, blendDst: kind === 'light' ? OneFactor : OneMinusSrcAlphaFactor }));
+    const m = new Mesh(this.quad, new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAGS[kind], uniforms, transparent: true, depthTest: false, depthWrite: false, toneMapped: kind === 'flame' || kind === 'light', side: 2, blending: CustomBlending, blendEquation: AddEquation, blendSrc: kind === 'light' ? DstColorFactor : OneFactor, blendDst: kind === 'light' ? OneFactor : OneMinusSrcAlphaFactor }));
     m.frustumCulled = false;
     m.renderOrder = kind === 'light' ? 2.9 : 3;
     m.userData.noPick = true;
