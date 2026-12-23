@@ -203,7 +203,9 @@ export function parseReplay(text: string): Replay | string {
 // 54: the balancer's rules of 23/12: Osiris rises 6 s after his death, the Tempête de sable stops the buildings' shots, the
 //     Balise is set down where told, the gates share one garrison, the Humans' numbers and researches; ten minerals and
 //     two wells at every base of Thermes.
-export const REPLAY_RULES = 54;
+// 55: a tree told to take root on ground its player does not see goes up to see it first (backlog 569); the shared centre
+//     of Carrefour and its remastered twin gets a well before each of its four ramps, its minerals in four arcs.
+export const REPLAY_RULES = 55;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
