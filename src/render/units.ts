@@ -226,10 +226,10 @@ const FORK = { ahead: 0.16, y: 0.3, z: -0.015, down: 1, up: 1.15 };
 const POTENCE = { model: 'zw_potence', y: 0.62, z: 0.3, down: 1.15, up: 1.15 };
 WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model), TURRET.model, CANS.model, POTENCE.model, 'zw_fuseau', 'zw_roquettes6');
 /** The model a weapon shows on a type: six tubes on the Octopode (as many rockets fired), the spindle for the Accumulateur
- * (the user 23/12: « Je vote C ») but on the Coléoptère, till its own remake comes. */
+ * (the user 23/12: « Je vote C »). */
 function shownModule(name: string, type: string): string {
   if (name === 'zw_roquettes' && type === 'octopode') return 'zw_roquettes6';
-  return name === 'zw_accumulateur' && type !== 'coleoptere' ? 'zw_fuseau' : name;
+  return name === 'zw_accumulateur' ? 'zw_fuseau' : name;
 }
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
@@ -319,14 +319,14 @@ export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: 
   zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
   zw_arc: Z_GUN,
-  zw_fuseau: { axis: 0.28, back: 0, past: 0.1 }, // its shots from between its claws
+  zw_fuseau: { axis: 0.28, back: 0.03, past: 0.1, scale: 1.4 }, // its shots from between its claws
 };
 /** The flyers' Lance-roquettes: not on the nose but two racks under their wings (the user 22/12: « deux batteries sous
  * les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right one's
  * top, and the module's scale. */
 export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale: number }> = {
   mastodonte: { x: 0.5, y: 1.02, z: 0.15, scale: 0.75 }, // it has no wings: on its thighs, against its flanks
-  coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
+  coleoptere: { x: 0.31, y: 0.36, z: 0, scale: 0.5 }, // against its flanks: its wings' lowest beat stays above 0.37 (unitfx.ts wingFx)
 };
 /** The Quadripode's weapons that turn to their target on its back, not on its nose: its Lance-roquettes (the user 22/12:
  * « Le lance roquette peut rester en une seule batterie orientable, sur le dos de l'unité. »), its rack alone (RACK) on
@@ -393,11 +393,12 @@ function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): 
  * front +), `size` its scale against the body's width (the narrower of its two sides), `turn` a yaw (radians), `without`
  * the Réparateur's arms it leaves off (its third is set on the Quadripode's front corner: off a flyer's hull it hung in
  * the air), `seat` each of its arms set down on the hull under it, its spots on the hull's top, `mast` how much is taken
- * off the radar's mast (kit units). A socle
+ * off the radar's mast (kit units), `under` how high (body's frame) its spots are looked for from, under a tail arched
+ * over the back. A socle
  * remodelled (z-3d-hd) changes its own line only. The Quadripode's are the ones the user saw on the boards (20/12): the
  * radar behind the exhausts at the back's left, the Réparateur on the back's middle, its arms down the flanks.
  */
-type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean; mast?: number };
+type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean; mast?: number; under?: number };
 /** The radar's mast this much shorter on the flyers and the Quadripode, their back clear of a weapon (the user 22/12: « bras plus
  * court »; « Du coût, le mât du radar pourrait être diminué »). */
 const MAST_OFF = 0.2;
@@ -409,7 +410,7 @@ export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
   // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
   // arms smaller, each set down on the hull.
-  coleoptere: { detection: { at: [0, -0.17], size: 0.55, mast: MAST_OFF }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true } },
+  coleoptere: { detection: { at: [0, -0.12], size: 0.75, mast: MAST_OFF, under: 0.75 }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true, under: 0.75 } },
   octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
   mastodonte: { detection: { at: [0, -0.15], size: 0.75, mast: MAST_OFF }, reparateur: { at: [0, -0.035], size: 0.62, without: ['bras3'], seat: true } },
 };
@@ -2267,7 +2268,8 @@ export class EntityRenderer {
     for (const [bit, name, p] of [[KIT.detection, 'kitdetection', pose.detection], [KIT.reparateur, 'kitreparateur', pose.reparateur]] as const) {
       if (!(bits & bit) || !templates.has(name)) continue;
       const o = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
-      const spot = new Vector3(centre.x + p.at[0] * size.x, box.max.y + 1, centre.z + p.at[1] * size.z);
+      const above = p.under ?? box.max.y + 1;
+      const spot = new Vector3(centre.x + p.at[0] * size.x, above, centre.z + p.at[1] * size.z);
       // On the highest of the rays dropped round its foot (as mount): on the hull, not down an opening onto its belly.
       const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
       let top = -Infinity;
@@ -2310,7 +2312,7 @@ export class EntityRenderer {
           if (p.seat) {
             joints[0].position.z = KIT_AIR_Z;
             joints[0].updateMatrixWorld(true);
-            const from = body.worldToLocal(joints[0].getWorldPosition(new Vector3())).setY(box.max.y + 1);
+            const from = body.worldToLocal(joints[0].getWorldPosition(new Vector3())).setY(above);
             const ray = new Raycaster(body.localToWorld(from), down);
             ray.layers.enableAll();
             const hit = ray.intersectObjects(parts, false)[0];
@@ -2339,7 +2341,7 @@ export class EntityRenderer {
             // on a flyer, the top of the hull or the wing there: the nearest point under the wing had the arm through it
             // (the user 22/12: « le bras réparateur ne doit pas plonger à travers l'aile »)
             if (p.seat) {
-              const ray = new Raycaster(body.localToWorld(want.clone().setY(box.max.y + 1)), down);
+              const ray = new Raycaster(body.localToWorld(want.clone().setY(above)), down);
               ray.layers.enableAll();
               const hit = ray.intersectObjects(parts, false)[0];
               if (hit) return { on: body, at: body.worldToLocal(hit.point.clone()) };
