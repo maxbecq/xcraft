@@ -615,7 +615,7 @@ input.rattack = SCROLL.rattack;
 input.army = TOUCH ? SCROLL.armytap : SCROLL.alt && SCROLL.army;
 overlay.player = SPECTATE ? -1 : PLAYER;
 overlay.thick = TOUCH;
-const power = new PowerNet(scene, map, fog);
+const power = new PowerNet(scene, map, fog, factions.includes('z'));
 const paving = new Paving(scene, map, fog, QUALITY_LEVEL !== 'basse');
 const modulePlaces = new ModulePlaces(scene, map);
 document.body.insertBefore(overlay.canvas, renderer.domElement.nextSibling);

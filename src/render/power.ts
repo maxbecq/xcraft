@@ -186,9 +186,9 @@ export class PowerNet {
    * was lost there (Adrien 23/12: « la mettre en bleu comme les protoss de starcraft »). */
   private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, color: 0x0092f0, side: DoubleSide });
   /** Z: the same field, drawn as creep on the ground, by seat: each in its player's colour (Adrien 23/12, backlog 560). */
-  private readonly creepMaterials = TEAM_COLORS.map(creepLook);
+  private creepMaterials: MeshLambertMaterial[] = [];
   /** An enemy's creep, wires and plugs: cut away wherever the player has no vision now (fog of war). */
-  private readonly creepFoes = TEAM_COLORS.map(creepLook);
+  private creepFoes: MeshLambertMaterial[] = [];
   private readonly creepTime = { value: 0 };
   /** Wires between Z buildings: dark rubber. */
   private readonly wireMaterial = new MeshStandardMaterial({ color: 0x17181c, metalness: 0.1, roughness: 0.55 });
@@ -230,8 +230,28 @@ export class PowerNet {
   /** A cone along Y; aimed with lookAt, its top (wide) lands on the building site, its narrow bottom at the Obelisk. */
   private readonly unitBeam = new CylinderGeometry(1, 0.05, 1, 24, 8, true);
 
-  constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture) {
+  /** `creep`: a Z is playing, its creep readied now, for the warm-up (samples). Without one its board is not painted: a
+   * tenth of a second of loading, and up to 22 MB of the graphics chip's memory. */
+  constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, creep = true) {
     scene.add(this.root);
+    if (creep) this.readyCreep();
+    for (const [m, key] of [[this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/connecteur-meshy.glb`).then((gltf) => {
+      const model = gltf.scene;
+      const foe = model.clone();
+      foe.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        o.material = (o.material as Material).clone();
+        this.foePatch(o.material as Material, `connector-${(o.material as Material).name}`);
+      });
+      this.connector = model;
+      this.connectorFoe = foe;
+      this.key = ''; // the plugs laid again, as connectors
+    }).catch(() => {}); // no model: the sleeves stay
+  }
+
+  /** The creep's materials, by seat, and the enemy's. */
+  private readyCreep(): void {
     // Faint waves of current rolling out from each building over the traces (aDist: tiles from its centre).
     const tints = TEAM_COLORS.map((c) => new Color(c));
     onPalette(() => tints.forEach((t, i) => t.setHex(TEAM_COLORS[i])));
@@ -272,25 +292,14 @@ export class PowerNet {
           totalEmissiveRadiance += lit * smoothstep(0.2, 0.5, pcb.g) * band * 0.3 * fray;`,
         )}`;
     };
+    this.creepMaterials = TEAM_COLORS.map(creepLook);
+    this.creepFoes = TEAM_COLORS.map(creepLook);
     // One program for all the seats: only the tint differs.
     tints.forEach((tint, i) => {
       for (const m of [this.creepMaterials[i], this.creepFoes[i]]) m.onBeforeCompile = creepPatch(tint);
       this.creepMaterials[i].customProgramCacheKey = () => 'creep';
       this.foePatch(this.creepFoes[i], 'creep');
     });
-    for (const [m, key] of [[this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/connecteur-meshy.glb`).then((gltf) => {
-      const model = gltf.scene;
-      const foe = model.clone();
-      foe.traverse((o) => {
-        if (!(o instanceof Mesh)) return;
-        o.material = (o.material as Material).clone();
-        this.foePatch(o.material as Material, `connector-${(o.material as Material).name}`);
-      });
-      this.connector = model;
-      this.connectorFoe = foe;
-      this.key = ''; // the plugs laid again, as connectors
-    }).catch(() => {}); // no model: the sleeves stay
   }
 
   /** An enemy's material cut away where the fog texture (1 visible, 0.5 explored, 0 never seen) says the player sees
@@ -447,6 +456,7 @@ export class PowerNet {
       // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
       const segments = Math.ceil(r * 4);
       const geo = shape(`${e.id},${e.x},${e.y},${r}`, () => this.zone(e, r, segments, creep(e)));
+      if (creep(e) && !this.creepMaterials.length) this.readyCreep();
       const disc = new Mesh(geo, creep(e) ? (this.foe(e.owner) ? this.creepFoes : this.creepMaterials)[e.owner] : this.foe(e.owner) ? this.fieldFoe : this.fieldMaterial);
       disc.userData.kept = true;
       disc.renderOrder = 1;
