@@ -626,7 +626,10 @@ function fantomeSkin(m: MeshStandardMaterial): void {
   m.onBeforeCompile = (shader, r) => {
     prev.call(m, shader, r);
     const band = 'gl_FragColor = mix(gl_FragColor, vec4(eBand.rgb, 1.0), teamMask);';
-    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12,', 'float teamMask = smoothstep(0.2, 0.35,').replace(band, `{
+    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12,', 'float teamMask = smoothstep(0.2, 0.35,')
+      // the painted blue's own glow off the scarf: it turned the red side's magenta
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance *= 1.0 - teamMask;')
+      .replace(band, `{
           float dark = smoothstep(0.08, 0.02, max(diffuseColor.g, diffuseColor.r));
           gl_FragColor = mix(gl_FragColor, vec4(diffuseColor.rgb, 1.0), dark);
           gl_FragColor.a = mix(gl_FragColor.a, 0.95, smoothstep(0.7, 0.85, diffuseColor.g));
