@@ -1089,7 +1089,8 @@ export class Effects {
           const nozzle = this.muzzle(s.id!);
           const flatTo = (q: Vector3) => Math.hypot(q.x - nozzle!.x, q.z - nozzle!.z);
           if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
-          else to = this.flameEnd(nozzle, to, (long = flatTo(p)));
+          // (as far as what it was shot at, a big building's middle, but no further as that runs off: Effects.flameEnd)
+          else to = this.flameEnd(nozzle, to, (long = Math.max(flatTo(p), flatTo(to))));
         }
         const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, painted: FX_STYLE !== 'avant' };
         [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
@@ -5388,7 +5389,7 @@ export class Effects {
   /** Where a Lance-flammes' jet ends: from its nozzle through `aim`, `reach` far (flat), or where it meets the ground. */
   private flameEnd(nozzle: Vector3, aim: Vector3, reach: number): Vector3 {
     const line = aim.clone().sub(nozzle);
-    line.multiplyScalar(Math.max(1, reach / Math.max(0.2, Math.hypot(line.x, line.z))));
+    line.multiplyScalar(reach / Math.max(0.2, Math.hypot(line.x, line.z)));
     const ground = heightAt(this.map, aim.x, aim.z) + 0.12;
     if (nozzle.y + line.y < ground && line.y < 0) line.multiplyScalar((nozzle.y - ground) / -line.y);
     return nozzle.clone().add(line);
