@@ -739,7 +739,7 @@ body.mobile { --carte: 132px; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.gaucher):not(.attract):not(.x):has(.prod-panel:not([hidden])) .projection { right: calc(30px + 40px + 10px + 118px + var(--inset-r)); }
   /* Dieux: the production column under the bar, not under the portraits (it kept a strip); these leave it its place, on one
      row that scrolls. */
-  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher) .prod-panel { top: calc(40px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - var(--carte) - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher) .prod-panel { top: calc(40px + env(safe-area-inset-top)) !important; max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 8px - env(safe-area-inset-bottom))) - 58px - env(safe-area-inset-top)) !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux:not(.attract):not(.x):not(.gaucher):has(.prod-panel:not([hidden])) .god-bar { right: calc(30px + 40px + 10px + 118px + var(--inset-r)); max-width: calc(100 * var(--vw) - 2px - 190px - 10px - 30px - 40px - 10px - 118px - var(--inset-l) - var(--inset-r)); box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.gaucher):has(.prod-panel:not([hidden])) .hud-toasts { right: calc(30px + 40px + 10px + 118px + var(--inset-r)); }
   /* The build tree on its side: names no longer broken mid-word, the count on the picture instead of the name. */
@@ -772,7 +772,7 @@ body.mobile { --carte: 132px; }
 }
 @media (orientation: landscape) {
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris.gaucher:not(.attract):not(.x) .projection { right: calc(2px + 190px + 10px + var(--inset-r)); }
-  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x) .prod-panel { top: calc(40px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - var(--carte) - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x) .prod-panel { top: calc(40px + env(safe-area-inset-top)) !important; max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 8px - env(safe-area-inset-bottom))) - 58px - env(safe-area-inset-top)) !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x) .god-bar { left: calc(8px + 46px + 10px + var(--inset-l)); right: calc(2px + 190px + 10px + var(--inset-r)); width: fit-content; max-width: none; margin-inline: auto; translate: none; flex-wrap: wrap; justify-content: center; overflow: visible; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x):has(.prod-panel:not([hidden])) .god-bar { left: calc(8px + 46px + 10px + 118px + var(--inset-l)); max-width: calc(100 * var(--vw) - 8px - 46px - 10px - 118px - 2px - 190px - 10px - var(--inset-l) - var(--inset-r)); box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
 }
