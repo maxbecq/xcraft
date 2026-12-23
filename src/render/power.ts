@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { onPalette, TEAM_COLORS } from '../access';
 import type { BuildingDef } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
@@ -122,7 +123,8 @@ function tileNoise(size: number, cells: number, seed: number): Float32Array {
  * Z creep: worn electronics grown into the ground. Traces at free angles, never running straight across or
  * up the screen (they would read as things standing up), branching off each other, ending in pads, with
  * light points here and there; a dark, uneven film under them, the ground showing through. The traces'
- * neon cyan (the Z screens' #6ff4ff) is in the emissive texture only, so the film takes the scene's light like the ground.
+ * neon is in the emissive texture only, so the film takes the scene's light like the ground. Drawn in cyan, laid in its
+ * owner's colour (creepPatch).
  */
 function pcbTextures(): NonNullable<typeof pcb> {
   if (pcb) return pcb;
@@ -411,6 +413,12 @@ export function creepOnView(b: Entity, visible: (tx: number, ty: number) => bool
 /** The creep's material, before its shader patch. */
 const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().map, emissiveMap: pcbTextures().glow, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
 
+/** The creep's drawn cyan in its owner's colour: as bright (the strongest channel kept), its white-hot points still white. */
+const CREEP_TINT = `vec3 inTint(vec3 c) {
+  float v = max(c.r, max(c.g, c.b));
+  return v * mix(tint, vec3(1.0), c.r / max(v, 1e-4));
+}`;
+
 /** Tiles covered by one repeat of the circuit texture. */
 const PCB_TILE = 8;
 
@@ -424,10 +432,10 @@ export class PowerNet {
   /** Blue and laid over the ground, not added to its light: golden light added to the pale floors of Thermes or to snow
    * was lost there (Adrien 23/12: « la mettre en bleu comme les protoss de starcraft »). */
   private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, color: 0x1478ff, side: DoubleSide });
-  /** Z: the same field, drawn as creep on the ground. */
-  private readonly creepMaterial = creepLook();
+  /** Z: the same field, drawn as creep on the ground, by seat: each in its player's colour (Adrien 23/12, backlog 560). */
+  private readonly creepMaterials = TEAM_COLORS.map(creepLook);
   /** An enemy's creep, wires and plugs: cut away wherever the player has no vision now (fog of war). */
-  private readonly creepFoe = creepLook();
+  private readonly creepFoes = TEAM_COLORS.map(creepLook);
   private readonly creepTime = { value: 0 };
   /** Wires between Z buildings: dark rubber. */
   private readonly wireMaterial = new MeshStandardMaterial({ color: 0x17181c, metalness: 0.1, roughness: 0.55 });
@@ -472,15 +480,19 @@ export class PowerNet {
   constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture) {
     scene.add(this.root);
     // Faint waves of current rolling out from each building over the traces (aDist: tiles from its centre).
-    const creepPatch = (sh: Parameters<Material['onBeforeCompile']>[0]) => {
+    const tints = TEAM_COLORS.map((c) => new Color(c));
+    onPalette(() => tints.forEach((t, i) => t.setHex(TEAM_COLORS[i])));
+    const creepPatch = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
+      sh.uniforms.tint = { value: tint };
       sh.uniforms.time = this.creepTime;
       sh.uniforms.traces = { value: pcbTextures().traces };
       sh.uniforms.noise = { value: pcbTextures().noise };
       sh.vertexShader = `attribute float aDist;\nattribute float aRim;\nvarying float vDist;\nvarying float vRim;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDist = aDist;\nvRim = aRim;')}`;
-      sh.fragmentShader = `uniform float time;\nuniform sampler2D traces;\nuniform sampler2D noise;\nvarying float vDist;\nvarying float vRim;\n${sh.fragmentShader
+      sh.fragmentShader = `uniform vec3 tint;\n${CREEP_TINT}\nuniform float time;\nuniform sampler2D traces;\nuniform sampler2D noise;\nvarying float vDist;\nvarying float vRim;\n${sh.fragmentShader
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
+          diffuseColor.rgb = inTint(diffuseColor.rgb);
           float trace = texture2D(traces, vMapUv).a;
           vec2 nz = vec2(texture2D(noise, vMapUv * 1.9).r, texture2D(noise, vMapUv * 0.55 + 0.37).g);
           // The rim frays into the ground through noise instead of fading evenly.
@@ -492,16 +504,21 @@ export class PowerNet {
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
+          totalEmissiveRadiance = inTint(totalEmissiveRadiance);
           // Worn traces glow less; waves of current roll out from each building, sharp front outside.
           totalEmissiveRadiance *= fray * mix(0.55, 1.0, smoothstep(0.3, 0.7, nz.y));
           float w = fract(vDist / 6.0 - time * 0.2);
           float band = smoothstep(0.75, 0.97, w) * (1.0 - smoothstep(0.97, 1.0, w));
-          totalEmissiveRadiance += vec3(0.4, 0.94, 1.0) * trace * band * 0.3 * fray;`,
+          totalEmissiveRadiance += inTint(vec3(0.4, 0.94, 1.0)) * trace * band * 0.3 * fray;`,
         )}`;
     };
-    this.creepMaterial.onBeforeCompile = creepPatch;
-    this.creepFoe.onBeforeCompile = creepPatch;
-    for (const [m, key] of [[this.creepFoe, 'creep'], [this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
+    // One program for all the seats: only the tint differs.
+    tints.forEach((tint, i) => {
+      for (const m of [this.creepMaterials[i], this.creepFoes[i]]) m.onBeforeCompile = creepPatch(tint);
+      this.creepMaterials[i].customProgramCacheKey = () => 'creep';
+      this.foePatch(this.creepFoes[i], 'creep');
+    });
+    for (const [m, key] of [[this.wireFoe, 'wire'], [this.plugSteelFoe, 'plug-steel'], [this.plugCopperFoe, 'plug-copper'], [this.fieldFoe, 'field'], [this.beamFoe, 'beam'], [this.glowFoe, 'glow']] as const) this.foePatch(m, key);
     new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/connecteur-meshy.glb`).then((gltf) => {
       const model = gltf.scene;
       const foe = model.clone();
@@ -539,7 +556,7 @@ export class PowerNet {
   samples(): Object3D[] {
     const g = new PlaneGeometry(0.01, 0.01);
     const list: Object3D[] = [];
-    for (const m of Object.values(this)) {
+    for (const m of Object.values(this).flat()) {
       if (!(m as Material)?.isMaterial) continue;
       const mesh = new Mesh(g, m as Material);
       mesh.userData.keep = true;
@@ -572,7 +589,7 @@ export class PowerNet {
     }
     // Selected, a little fainter than while placing (0.95): the ring was too strong on its own (the user's remark, 0.9.177).
     this.fieldMaterial.opacity = this.fieldFoe.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.2;
-    this.creepMaterial.opacity = this.creepFoe.opacity = highlight ? 1 : 0.75;
+    for (const m of [...this.creepMaterials, ...this.creepFoes]) m.opacity = highlight ? 1 : 0.75;
     // The links between power buildings: as bright as before while placing or selecting one, faint the rest of the time,
     // their glow under the bloom crossing the whole base otherwise (the user's remark, 0.9.182).
     this.beamMaterial.opacity = this.beamFoe.opacity = highlight ? 0.55 + 0.25 * Math.sin(t * 3.1) : 0.16 + 0.05 * Math.sin(t * 3.1);
@@ -670,7 +687,7 @@ export class PowerNet {
       // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
       const segments = Math.ceil(r * 4);
       const geo = shape(`${e.id},${e.x},${e.y},${r}`, () => this.zone(e, r, segments, creep(e)));
-      const disc = new Mesh(geo, creep(e) ? (this.foe(e.owner) ? this.creepFoe : this.creepMaterial) : this.foe(e.owner) ? this.fieldFoe : this.fieldMaterial);
+      const disc = new Mesh(geo, creep(e) ? (this.foe(e.owner) ? this.creepFoes : this.creepMaterials)[e.owner] : this.foe(e.owner) ? this.fieldFoe : this.fieldMaterial);
       disc.userData.kept = true;
       disc.renderOrder = 1;
       disc.receiveShadow = creep(e); // lit and shaded like the ground it lies on
