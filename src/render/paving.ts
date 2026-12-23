@@ -48,7 +48,7 @@ function lattice(per: number, seed: number, n: number): (i: number, j: number) =
  * levels, a normal map of the same relief.
  */
 function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
-  const N = 11;
+  const N = 14;
   const C = S / N;
   const img = new ImageData(S, S);
   const height = new Float32Array(S * S);
@@ -58,15 +58,16 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
   const jx = Array.from({ length: N * N }, (_, c) => hash(c % N, Math.floor(c / N), 1));
   const jy = Array.from({ length: N * N }, (_, c) => hash(c % N, Math.floor(c / N), 2));
   const tone = Array.from({ length: N * N }, (_, id) => TONES[Math.floor(hash(id, 3) * TONES.length)]);
-  const value = Array.from({ length: N * N }, (_, id) => 0.7 + 0.45 * hash(id, 4));
+  const value = Array.from({ length: N * N }, (_, id) => 0.62 + 0.42 * hash(id, 4));
   // a few stones sunk or lifted well clear of the others
-  const lift = Array.from({ length: N * N }, (_, id) => { const r = hash(id, 6); return r < 0.15 ? -7 : r > 0.86 ? 8 : (r - 0.5) * 7; });
+  const lift = Array.from({ length: N * N }, (_, id) => { const r = hash(id, 6); return r < 0.2 ? -7 : r > 0.8 ? 11 : (r - 0.5) * 8; });
   const tiltX = Array.from({ length: N * N }, (_, id) => (hash(id, 8) - 0.5) * 0.3);
   const tiltY = Array.from({ length: N * N }, (_, id) => (hash(id, 10) - 0.5) * 0.3);
   const show = Array.from({ length: N * N }, (_, id) => (0.04 + 0.9 * hash(id, 5)) * 255);
-  const fine = lattice(S / 3, 7, Math.ceil(S / 3) + 2), soots = lattice(S / 40, 9, Math.ceil(S / 40) + 2), bumps = lattice(S / 12, 11, Math.ceil(S / 12) + 2);
-  const BEVEL = 4;
-  const JOINT = 1.6;
+  const fine = lattice(S / 3, 7, Math.ceil(S / 3) + 2), soots = lattice(S / 40, 9, Math.ceil(S / 40) + 2), bumps = lattice(S / 12, 11, Math.ceil(S / 12) + 2), wob = lattice(S / 8, 13, Math.ceil(S / 8) + 2);
+  const DOME = C * 0.22;
+  const JOINT = 0.2;
+  const edges = new Float32Array(S * S);
   // Height in pixels: joints at 0, each stone a raised slab with a rounded bevel, its own height and tilt.
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
@@ -75,6 +76,7 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       const cy = Math.floor(y / C);
       let d1 = 1e9;
       let d2 = 1e9;
+      let d3 = 1e9;
       let id = 0;
       let sx = 0;
       let sy = 0;
@@ -86,17 +88,31 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
           const px = (cx + i + 0.15 + 0.7 * jx[c]) * C;
           const py = (cy + j + 0.15 + 0.7 * jy[c]) * C;
           const dd = Math.hypot(x + 0.5 - px, y + 0.5 - py);
-          if (dd < d1) [d2, d1, id, sx, sy] = [d1, dd, c, px, py];
-          else if (dd < d2) d2 = dd;
+          if (dd < d1) [d3, d2, d1, id, sx, sy] = [d2, d1, dd, c, px, py];
+          else if (dd < d2) [d3, d2] = [d2, dd];
+          else if (dd < d3) d3 = dd;
         }
       const k = y * S + x;
-      const edge = (d2 - d1) / 2 - JOINT + (vnoiseOn(x / 3, y / 3, fine) - 0.5) * 0.8;
-      ids[k] = edge > 0 ? id : -1;
+      // distance to the joint, its corners rounded (a smooth min with the third seed) and its line wobbling
+      const e2 = (d2 - d1) / 2;
+      const e3 = (d3 - d1) / 2;
+      const edge = -1.5 * Math.log(Math.exp(-e2 / 1.5) + Math.exp(-e3 / 1.5)) - JOINT + (vnoiseOn(x / 8, y / 8, wob) - 0.5) * 1.6;
+      edges[k] = edge;
+      ids[k] = edge > -1 ? id : -1;
       if (edge <= 0) continue;
-      const b = Math.min(1, edge / BEVEL);
-      height[k] = 9 + lift[id] + tiltX[id] * (x - sx) + tiltY[id] * (y - sy) - 7 * (1 - Math.sqrt(b * (2 - b))) + (vnoiseOn(x / 12, y / 12, bumps) - 0.5) * 3;
+      // a domed top: rounded across the stone, its own height and tilt, a few bumps
+      const b = Math.min(1, edge / DOME);
+      height[k] = 10 + lift[id] + tiltX[id] * (x - sx) + tiltY[id] * (y - sy) + 4 * Math.sqrt(b * (2 - b)) + (vnoiseOn(x / 12, y / 12, bumps) - 0.5) * 2;
     }
   const H = (x: number, y: number) => height[((y + S) % S) * S + ((x + S) % S)];
+  // bilinear, so the cast shadows have smooth edges
+  const Hb = (x: number, y: number) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    return (H(xi, yi) * (1 - fx) + H(xi + 1, yi) * fx) * (1 - fy) + (H(xi, yi + 1) * (1 - fx) + H(xi + 1, yi + 1) * fx) * fy;
+  };
   // The sun comes from -x, -z in the world, which is up and left in the texture; low enough to read the steps.
   const [lx, ly, lz] = [-0.62, -0.34, 0.71];
   const RISE = lz / Math.hypot(lx, ly);
@@ -112,16 +128,14 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       const dy = (H(x, y + 1) - H(x, y - 1)) / 2;
       const nl = (-dx * lx - dy * ly + lz) / Math.hypot(dx, dy, 1);
       // Cast shadow: something higher between here and the sun.
-      let lit = 1;
-      for (let t = 1; t <= 24; t++) {
-        if (H(Math.round(x + ux * t), Math.round(y + uy * t)) > h + t * RISE) {
-          lit = 0.45;
-          break;
-        }
-      }
+      let over = 0;
+      for (let t = 0.75; t <= 30; t += 0.75) over = Math.max(over, Hb(x + ux * t, y + uy * t) - h - t * RISE);
+      const lit = 1 - 0.55 * Math.min(1, over / 2);
+      // joints: dark grey-brown grit, not black
+      const jv = (0.75 + grain * 0.4) * (0.65 + 0.35 * lit);
+      const joint = [70 * jv, 64 * jv, 57 * jv];
       if (id < 0) {
-        const j = (30 + grain * 14) * (0.6 + 0.4 * lit);
-        [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [j, j + 1, j + 3, 0.6 * 255];
+        [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [joint[0], joint[1], joint[2], 0.6 * 255];
         continue;
       }
       // Lambert with a strong ambient, then a bright lip where the bevel turns to the sun.
@@ -129,7 +143,10 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       const soot = vnoiseOn(x / 40, y / 40, soots) * 0.3;
       const v = value[id] * light * (1 + grain * 0.14);
       const [r, g, bl] = tone[id];
-      [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [(r * (1 - soot) + 60 * soot) * v, (g * (1 - soot) + 60 * soot) * v, (bl * (1 - soot) + 60 * soot) * v, show[id]];
+      // the stone's rim blends into the joint over a pixel and a half: no stair steps
+      const a = Math.min(1, (edges[k] + 1) / 1.5);
+      const mix = (st: number, jn: number) => jn + (st * v - jn) * a;
+      [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [mix(r * (1 - soot) + 60 * soot, joint[0]), mix(g * (1 - soot) + 60 * soot, joint[1]), mix(bl * (1 - soot) + 60 * soot, joint[2]), show[id]];
     }
   const [c, cg] = canvas2d(S);
   cg.putImageData(img, 0, 0);
