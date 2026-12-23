@@ -43,4 +43,8 @@ describe('Adrien 22/12, figures', () => {
     expect((DEFS.trone as BuildingDef).buildTime).toBe(95);
     expect(BALANCE.rules.materialisation.cooldown.trone).toBe(47.5);
   });
+
+  it('515: the Émetteur at 250 minerals', () => {
+    expect((DEFS.emetteur as BuildingDef).cost).toEqual({ minerals: 250, energy: 0 });
+  });
 });
