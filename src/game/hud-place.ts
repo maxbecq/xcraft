@@ -8,7 +8,7 @@ import { UNSEEN, VISIBLE } from '../sim/vision';
 import { GRID_REACH } from '../render/placegrid';
 import type { Entity } from '../sim/world';
 import type { Hud } from './hud';
-import { whyNot } from './ergo';
+import { creepInSight, whyNot } from './ergo';
 import { placeHint } from './hud-ergo';
 
 /** The Obélisques the order goes to, all those selected; none when a robot takes it, which is held to no zone, nor for
@@ -17,6 +17,11 @@ export function obelisksOf(h: Hud, type: string): Entity[] | undefined {
   if (type === 'obelisque') return undefined;
   const able = h.workers().filter((w) => raises(w.def as UnitDef, type));
   return able[0]?.def.kind === 'building' ? able.filter((w) => w.def.kind === 'building') : undefined;
+}
+
+/** canPlace as the player knows the ground: free where nothing was ever seen, shut by another side's creep in sight. */
+function placeable(h: Hud, type: string, tx: number, ty: number, moved = false): boolean {
+  return h.world.canPlace(type, tx, ty, h.player, freeAsKnown(h), moved) && (moved || !creepInSight(h.world, h.player, tx, ty, (DEFS[type] as BuildingDef).size));
 }
 
 /** The building being placed, ordered at `ground` (Shift: and kept armed for the next). */
@@ -28,10 +33,15 @@ export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
   if (pod) {
     if (!spot) return;
     const slot = addonSlots(pod.tx, pod.ty, (pod.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).findIndex(([x, y]) => x === spot[0] && y === spot[1]);
-    if (!h.world.canPlace(h.placing, spot[0], spot[1], h.player, freeAsKnown(h))) return void h.notify([{ player: h.player, kind: 'error', text: 'Emplacement occupé.' }]);
+    if (!placeable(h, h.placing, spot[0], spot[1])) return void h.notify([{ player: h.player, kind: 'error', text: 'Emplacement occupé.' }]);
     h.issue({ player: h.player, kind: 'train', ids: [pod.id], type: h.placing, slot });
     // Équilibreur 01/12: one add-on at a time, so nothing more to place on this Pod.
     h.placing = null;
+    return;
+  }
+  // Another side's creep on view there, its source out of sight: said on the click, no worker sent (backlog 554).
+  if (spot && creepInSight(h.world, h.player, spot[0], spot[1], (DEFS[h.placing] as BuildingDef).size)) {
+    h.notify([{ player: h.player, kind: 'error', text: 'Impossible de construire sur le creep d’un autre camp.' }]);
     return;
   }
   // Projection spatiale d'Obélisque (Adrien 20/12): raised by no one, wherever the player sees.
@@ -299,7 +309,7 @@ export function updateGhost(h: Hud): void {
   if (placing && g) updateGrid(h, placing, g);
   // Placing a Pod's add-on: its 8 places drawn at once, the free ones green.
   const host = addonHost(h);
-  h.grid.slots(host && h.placing ? addonSlots(host.tx, host.ty, (host.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).map(([tx, ty]) => ({ tx, ty, size: (DEFS[h.placing!] as BuildingDef).size, ok: h.world.canPlace(h.placing!, tx, ty, h.player, freeAsKnown(h)) })) : null);
+  h.grid.slots(host && h.placing ? addonSlots(host.tx, host.ty, (host.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).map(([tx, ty]) => ({ tx, ty, size: (DEFS[h.placing!] as BuildingDef).size, ok: placeable(h, h.placing!, tx, ty) })) : null);
   if (!spot) h.grid.noFootprint();
   if (!spot || !placing) return placeHint(h, null, null, '');
   const def = DEFS[placing] as BuildingDef;
@@ -311,7 +321,7 @@ export function updateGhost(h: Hud): void {
   const landing = !h.placing; // a Caserne volante: moved, not built
   const by = landing ? undefined : obelisksOf(h, placing);
   const inZone = !by || h.world.materialisable(h.player, placing, spot[0], spot[1], by);
-  const ok = (well ? freeAsSeen(h, well) && !h.world.foreignCreep(h.player, spot[0], spot[1], size, true) : h.world.canPlace(placing, spot[0], spot[1], h.player, open, landing) && !ghostAt(h, spot[0], spot[1], size)) && room !== null && inZone;
+  const ok = (well ? freeAsSeen(h, well) && !h.world.foreignCreep(h.player, spot[0], spot[1], size, true) && !creepInSight(h.world, h.player, spot[0], spot[1], size) : placeable(h, placing, spot[0], spot[1], landing) && !ghostAt(h, spot[0], spot[1], size)) && room !== null && inZone;
   let addon: { tx: number; ty: number; size: number; ok: boolean } | null = null;
   if (room !== undefined) {
     // The add-on's room: where it would go, or (none free) against the east side, in red.
@@ -360,13 +370,13 @@ export function updateGrid(h: Hud, type: string, at: Vector3): void {
   const net = by ? h.world.buildZones(h.player).filter((z) => by.some((o) => z.includes(o))).flat() : h.world.powerNetwork(h.player);
   const open = freeAsKnown(h);
   const creep = h.placing ? h.world.creepSources(h.player) : []; // a Caserne volante lands on any
-  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing, by ? true : undefined, creep) && !ghostAt(h, x, y, 1);
+  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing, by ? true : undefined, creep) && !creepInSight(h.world, h.player, x, y, 1, creep) && !ghostAt(h, x, y, 1);
   const wells: [number, number][] = [];
   if (def.energyRate) {
     // Extractors: the free wells light up, every other tile is red.
     const free = new Set<number>();
     for (const w of h.world.entities.values()) {
-      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true, creep) || (by && !h.world.materialisable(h.player, type, w.tx, w.ty, by))) continue;
+      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true, creep) || creepInSight(h.world, h.player, w.tx, w.ty, def.size, creep) || (by && !h.world.materialisable(h.player, type, w.tx, w.ty, by))) continue;
       wells.push([w.tx, w.ty]);
       for (let y = w.ty; y < w.ty + def.size; y++) for (let x = w.tx; x < w.tx + def.size; x++) free.add(y * h.map.width + x);
     }

@@ -238,3 +238,47 @@ describe('the ghost on ground out of sight (backlog 553)', () => {
     expect([w.sees(0, b), told(bx, by)]).toEqual([false, true]);
   });
 });
+
+describe("another side's creep in sight, its source hidden (backlog 554)", () => {
+  it('shuts the place on the ghost and on the click; out of sight, nothing is told', async () => {
+    const { creepInSight, whyNot } = await import('./ergo');
+    const w = createMatch(['humains', 'z']);
+    const pod = w.spawn('podsup', 1, 60 * FP, 60 * FP);
+    const look = () => { for (let i = 0; i < 4; i++) w.step([]); }; // vision: every 4 ticks
+    look();
+    w.spawn('caserne', 0, 100 * FP, 100 * FP);
+    const serf = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'serf')!;
+    const said: string[] = [];
+    const issued: unknown[] = [];
+    const hud = { world: w, player: 0, placing: 'fortin' as string | null, input: { selected: new Set() }, workers: () => [serf], issue: (c: unknown) => issued.push(c), notify: (e: { text: string }[]) => said.push(...e.map((x) => x.text)) };
+    const open = () => false;
+    // A footprint over the creep's edge, open but for the creep, as far from the Pod as it goes.
+    const size = 2;
+    const spot = [...Array(120 * 120).keys()].map((i) => [i % 120, Math.floor(i / 120)]).filter(([x, y]) => w.canPlace('fortin', x, y, 0, undefined, true) && w.foreignCreep(0, x, y, size) && !w.foreignCreep(0, x, y) !== !w.foreignCreep(0, x + 1, y + 1)).sort((a, b) => Math.hypot(b[0] - 60, b[1] - 60) - Math.hypot(a[0] - 60, a[1] - 60))[0];
+    const [x, y] = spot;
+    const ask = () => place(hud as never, { x: x + 1, y: 0, z: y + 1 } as never, true);
+    expect(w.vision[0].visible(x, y)).toBe(false);
+    expect([creepInSight(w, 0, x, y, size), whyNot(w, 'fortin', x, y, 0, open)]).toEqual([false, '']);
+    ask();
+    expect([issued.length, said.length]).toEqual([1, 0]);
+    // In sight by a scout on the far side of it: the Pod itself stays hidden.
+    let scout: ReturnType<typeof w.spawn> | undefined;
+    for (let a = 0; a < 16 && !creepInSight(w, 0, x, y, size); a++) {
+      if (scout) w.remove(scout);
+      const far = Math.hypot(x - 60, y - 60);
+      const [ux, uy] = [(x - 60) / far, (y - 60) / far];
+      const side = ((a % 2 ? 1 : -1) * a) / 4;
+      scout = w.spawn('serf', 0, Math.round((x + 1 + 2.5 * ux - side * uy) * FP), Math.round((y + 1 + 2.5 * uy + side * ux) * FP));
+      look();
+    }
+    expect([w.sees(0, pod), creepInSight(w, 0, x, y, size)]).toEqual([false, true]);
+    expect(w.canPlace('fortin', x, y, 0, undefined, false, true)).toBe(true); // the simulation's answer is unchanged
+    expect(whyNot(w, 'fortin', x, y, 0, open)).toContain('Creep');
+    ask();
+    expect([issued.length, said[0]]).toEqual([1, 'Impossible de construire sur le creep d’un autre camp.']);
+    // The scout gone, the ground out of sight again: no word of what it has become.
+    w.remove(scout!);
+    look();
+    expect(whyNot(w, 'fortin', x, y, 0, open)).toBe('');
+  });
+});

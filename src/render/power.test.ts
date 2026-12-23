@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { BuildingDef } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import { networkKey, offAxis } from './power';
+import { creepOnView, networkKey, offAxis } from './power';
 
 describe('creep trace angles', () => {
   it('measures how far a texture direction runs from the screen axes', () => {
@@ -28,5 +29,28 @@ describe('the network drawn anew', () => {
     const before = key();
     w.morph(pod, 'podsup');
     expect(key()).not.toBe(before);
+  });
+});
+
+describe("an enemy's creep on ground in sight (backlog 554)", () => {
+  it('is drawn once a tile of it is in sight, its source seen or not; never for ground out of sight', () => {
+    const w = createMatch(['humains', 'z']);
+    const pod = w.spawn('podsup', 1, 60 * FP, 60 * FP);
+    const r = (pod.def as BuildingDef).power!;
+    const visible = (x: number, y: number) => w.vision[0].visible(x, y);
+    const look = () => { for (let i = 0; i < 4; i++) w.step([]); }; // vision: every 4 ticks
+    look();
+    expect([w.sees(0, pod), creepOnView(pod, visible)]).toEqual([false, false]);
+    expect(creepOnView(pod, (x, y) => x === Math.floor(60 + r) + 1 && y === 60)).toBe(false); // the tile past its edge
+    // A scout beside it: the edge comes in sight, the Pod does not.
+    let met = false;
+    for (let d = 14; d > 0 && !met; d -= 0.5) {
+      const s = w.spawn('serf', 0, Math.round((60 + r + d) * FP), 60 * FP);
+      look();
+      met = creepOnView(pod, visible);
+      if (met) expect(w.sees(0, pod)).toBe(false);
+      w.remove(s);
+    }
+    expect(met).toBe(true);
   });
 });

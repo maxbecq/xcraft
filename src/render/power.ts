@@ -396,6 +396,17 @@ function pcbTextures(): NonNullable<typeof pcb> {
  */
 export const networkKey = (nodes: readonly { id: number; type?: string }[], fed: readonly { id: number; type?: string }[]): string => [nodes, fed].map((l) => l.map((e) => `${e.id}${e.type ?? ''}`).join(',')).join('|');
 
+/**
+ * Does the creep of `b` lie on ground in sight now (`visible`, by tile)? An enemy's is then drawn, its source seen or not
+ * (the user 23/12, backlog 554, as in StarCraft II); the shader cuts it to the ground in sight (foePatch).
+ */
+export function creepOnView(b: Entity, visible: (tx: number, ty: number) => boolean): boolean {
+  const r = (b.def as BuildingDef).power!;
+  const [cx, cy] = [b.x / FP, b.y / FP];
+  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if (visible(x, y) && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r) return true;
+  return false;
+}
+
 /** The creep's material, before its shader patch. */
 const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().map, emissiveMap: pcbTextures().glow, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
 
@@ -435,6 +446,8 @@ export class PowerNet {
   private readonly beamFoe = this.beamMaterial.clone();
   private readonly glowFoe = this.glowMaterial.clone();
   private key = '';
+  /** Enemy sources whose creep came on view, their building unseen: kept, so a scout's comings and goings rebuild nothing. */
+  private readonly met = new Set<number>();
   /** The zones' discs and the wires' tubes on view, by building and place (see rebuild). */
   private shapes = new Map<string, BufferGeometry>();
   private shape: (k: string, make: () => BufferGeometry) => BufferGeometry = (_k, make) => make();
@@ -534,8 +547,8 @@ export class PowerNet {
   }
 
   /** `highlight`: 'placing' an Isdaris building, 'selected' a power building, or false. `foe`: whether an owner is the
-   * viewer's enemy, whose creep and wires show only where the viewer sees now. */
-  update(world: World, sees: (e: Entity) => boolean, highlight: 'placing' | 'selected' | false, foe: (owner: number) => boolean = () => false): void {
+   * viewer's enemy, whose creep and wires show only where the viewer sees now (`visible`, by tile). */
+  update(world: World, sees: (e: Entity) => boolean, visible: (tx: number, ty: number) => boolean, highlight: 'placing' | 'selected' | false, foe: (owner: number) => boolean = () => false): void {
     this.foe = foe;
     const t = performance.now() / 1000;
     // The network and the shafts change only with the sim (20 ticks/s): looked for again at a new tick, and every
@@ -545,11 +558,14 @@ export class PowerNet {
       this.tick = world.tick;
       this.lookedAt = t;
       // Only the linked network powers anything; a cut-off emitter shows no zone and no beam.
-      const nodes = world.players.flatMap((p) => world.powerNetwork(p.id)).filter(sees);
+      const all = world.players.flatMap((p) => world.powerNetwork(p.id));
+      const nodes = all.filter(sees);
+      // An enemy's creep on ground in sight, its source hidden: its zone alone, no wire (it would lead to the source).
+      const hidden = all.filter((e) => world.players[e.owner].faction === 'z' && foe(e.owner) && !sees(e) && (this.met.has(e.id) || (creepOnView(e, visible) && !!this.met.add(e.id))));
       // Z buildings outside the network's nodes get a powered link too, so they join the key.
       const fed = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && !(e.def as BuildingDef).power && world.players[e.owner]?.faction === 'z' && sees(e));
-      const key = networkKey(nodes, fed);
-      if (key !== this.key) this.rebuild(nodes, world, fed, key);
+      const key = `${networkKey(nodes, fed)}|${networkKey(hidden, [])}`;
+      if (key !== this.key) this.rebuild(nodes, hidden, world, fed, key);
     }
     // Selected, a little fainter than while placing (0.95): the ring was too strong on its own (the user's remark, 0.9.177).
     this.fieldMaterial.opacity = this.fieldFoe.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.2;
@@ -628,7 +644,7 @@ export class PowerNet {
     }
   }
 
-  private rebuild(nodes: Entity[], world: World, fed: Entity[], key: string): void {
+  private rebuild(nodes: Entity[], hidden: Entity[], world: World, fed: Entity[], key: string): void {
     const creep = (e: Entity) => world.players[e.owner].faction === 'z';
     this.key = key;
     // The meshes are laid out anew each time; a zone's disc and a wire's tube, draped over the ground point by point,
@@ -646,7 +662,7 @@ export class PowerNet {
       return g;
     };
     this.shape = shape;
-    for (const e of nodes) {
+    for (const e of [...nodes, ...hidden]) {
       const r = (e.def as BuildingDef).power!;
       // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
       const segments = Math.ceil(r * 4);

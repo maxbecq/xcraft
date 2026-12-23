@@ -157,6 +157,8 @@ document.body.classList.toggle('gaucher', TOUCH && SCROLL.gaucher);
 const revealed = () => SPECTATE || !!world.players[PLAYER].reveal;
 const sees = (e: Entity) => revealed() || world.sees(PLAYER, e);
 const seenAt = (x: number, y: number) => revealed() || world.vision[PLAYER].visible(Math.floor(x / FP), Math.floor(y / FP));
+/** The same for a tile, as the fog's texture has it. */
+const inSight = (tx: number, ty: number) => revealed() || world.vision[PLAYER].visible(tx, ty);
 // Every player not played by someone is an AI, its difficulty a harvesting handicap.
 // The AIs' strategies are drawn from a seed of the game's own (kept in the replay), not from the sides and the map alone:
 // every game of the same sides on the same map played the same strategies.
@@ -957,7 +959,7 @@ if (!ATTRACT) {
   const warming = (f: number) => bar(BAR.models + (BAR.warm - BAR.models) * f);
   const rehearse = () => {
     if (late()) return;
-    power.update(world, sees, false, (o) => !SPECTATE && world.hostile(o, PLAYER));
+    power.update(world, sees, inSight, false, (o) => !SPECTATE && world.hostile(o, PLAYER));
     if (late()) return;
     paving.update(world, sees);
     if (!late()) post.render();
@@ -1302,7 +1304,7 @@ function start(): void {
     overlay.draw(world, rig.camera, input.selected, sees, acc / TICK);
     lap('overlay');
     const placed = hud.placingType && (DEFS[hud.placingType] as BuildingDef).warp;
-    power.update(world, sees, placed ? 'placing' : [...input.selected].some((id) => !!(world.entities.get(id)?.def as BuildingDef | undefined)?.power) ? 'selected' : false, (o) => !SPECTATE && world.hostile(o, PLAYER));
+    power.update(world, sees, inSight, placed ? 'placing' : [...input.selected].some((id) => !!(world.entities.get(id)?.def as BuildingDef | undefined)?.power) ? 'selected' : false, (o) => !SPECTATE && world.hostile(o, PLAYER));
     lap('power');
     paving.update(world, sees);
     modulePlaces.update(world, sees);

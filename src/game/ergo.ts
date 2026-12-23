@@ -88,21 +88,34 @@ export function reachOf(type: string): number | undefined {
   return def.power ?? def.detector ?? def.cloakAura;
 }
 
+/**
+ * Does another side's creep lie on ground of this footprint in sight now? It is drawn there, its source seen or not
+ * (backlog 554, render/power.ts creepOnView), so the placement says no there too. The simulation's own answer to an order
+ * stays foreignCreep's `seen`. `sources`: World.creepSources, once for a whole grid.
+ */
+export function creepInSight(world: World, player: number, tx: number, ty: number, size: number, sources = world.creepSources(player)): boolean {
+  if (!sources.length) return false;
+  const all = !!world.players[player]?.reveal;
+  for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if ((all || world.vision[player].visible(x, y)) && world.foreignCreep(player, x, y, 1, false, sources)) return true;
+  return false;
+}
+
 /** Why `type` cannot go at (tx, ty) for `player`, in a few words (canPlace's checks, in its order); '' if it can. */
 export function whyNot(world: World, type: string, tx: number, ty: number, player: number, free?: FreeTiles, moved = false): string {
-  if (world.canPlace(type, tx, ty, player, free, moved)) return '';
   const def = DEFS[type] as BuildingDef;
+  const creep = () => !moved && (world.foreignCreep(player, tx, ty, def.size, !!free) || (!!free && creepInSight(world, player, tx, ty, def.size)));
+  if (world.canPlace(type, tx, ty, player, free, moved) && !(free && creep())) return '';
   const cx = tx * FP + (def.size * FP) / 2;
   const cy = ty * FP + (def.size * FP) / 2;
   if (def.energyRate) {
     if (def.needsPower && def.faction !== 'z' && !world.powered(player, cx, cy)) return 'Pas de courant : hors d’un champ d’énergie';
-    if (world.foreignCreep(player, tx, ty, def.size, !!free)) return 'Creep d’un autre camp : aucune construction';
+    if (creep()) return 'Creep d’un autre camp : aucune construction';
     return 'Puits d’énergie déjà pris';
   }
   if (def.needsPower && !world.powered(player, cx, cy)) return def.faction === 'z' ? 'Hors du creep' : 'Pas de courant : hors d’un champ d’énergie';
   if (def.power && !def.dropoff && def.faction !== 'z' && !world.powerNetwork(player).some((b) => dist(b.x, b.y, cx, cy) <= (def.power! + (b.def as BuildingDef).power!) * FP)) return 'Trop loin du réseau d’énergie';
   if ((HQ_TYPES.includes(type) || def.dropoff) && world.nearMinerals(tx, ty, def.size, free)) return `Minerai trop proche (${HQ_MINERAL_GAP} cases au moins)`;
-  if (!moved && world.foreignCreep(player, tx, ty, def.size, !!free)) return 'Creep d’un autre camp : aucune construction';
+  if (creep()) return 'Creep d’un autre camp : aucune construction';
   if (world.sharesModulePlace(type, tx, ty, free)) return 'Place d’extension déjà réservée par un autre bâtiment';
   const g = world.grid;
   let level = -2;
