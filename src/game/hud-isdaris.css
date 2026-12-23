@@ -86,7 +86,7 @@
   background: rgba(56, 230, 255, 0.05); border: 1px solid rgba(207, 239, 255, 0.35); border-radius: 0; box-shadow: none;
   font: 500 11px/1 var(--isd-font); color: #eafcff;
 }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip:is(.idle-workers, .idle-prod) { border-color: rgba(207, 239, 255, 0.75); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip:is(.idle-workers, .idle-prod) { border-color: rgba(207, 239, 255, 0.75); background: var(--isd-fume); } /* over the ground since point 528: the smoked glass */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip kbd { color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip:is(:hover, .vhover) { filter: none; border-color: #38e6ff; background: rgba(56, 230, 255, 0.14); box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools .chip.prod-toggle.on { border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55), inset 0 0 8px rgba(56, 230, 255, 0.2); }

@@ -1064,6 +1064,12 @@ body.humains { --trim-top: -34px; }
   .hud-panel .prod .queue span:first-child { border-color: var(--amber); box-shadow: 0 0 6px var(--amber); }
   .tools { top: auto; left: calc(var(--wl) + 10px); bottom: calc(196px - var(--notch) - var(--trim-top) + 4px); }
   .tools .tool[data-t="menu"] { position: fixed; top: 8px; left: 12px; }
+  /* Idle workers and idle buildings under the menu, on computers, every side (point 528, équilibreur 22/12). */
+  :root body:not(.mobile, .alt) .tools > .chip:is(.idle-workers, .idle-prod):is(.idle-workers, .idle-prod):is(.idle-workers, .idle-prod) { position: fixed; top: 52px; left: 12px; margin: 0; }
+  :root body:not(.mobile, .alt) .tools > .chip.idle-workers:not([hidden]) ~ .chip.idle-prod.idle-prod.idle-prod { left: 58px; }
+  body:not(.mobile, .alt) .prod-panel { top: 102px; max-height: calc(100 * var(--vh) - 440px); } /* clear of the map's wing */
+  /* The debug readout beside the menu, not over it. */
+  body:not(.mobile, .alt) .perf { left: 196px; }
   /* More than 12 commands (several gods at once: up to 24): smaller cells and more columns, all inside the console
      instead of rows falling below the screen. */
   .console > .hud-card:not(.tree):has(> :nth-child(13)) { grid-auto-rows: 38px; gap: 3px; padding: 5px; }
