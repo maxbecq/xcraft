@@ -1,5 +1,5 @@
 import { Box3, Plane, Raycaster, Vector2, Vector3, type Bone, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
-import { type GameMap, airLift, heightAt } from '../map';
+import { type GameMap, airLift, heightAt, LEVEL_HEIGHT, MAX_LEVEL } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
 import { type BuildingDef, depthOf, type UnitDef } from '../data';
@@ -1205,12 +1205,17 @@ export class Input {
   groundAt(x: number, y: number): Vector3 | null {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
     const hit = this.raycaster.intersectObject(this.hooks.terrain)[0]?.point ?? null;
-    if (hit && hit.y >= 0) return hit;
     // A chasm: no floor is drawn in a bottomless one, a deep one's lies tiles off what is pointed at. The point at the
-    // ground's level then, so a flyer is sent over the void where it is clicked (Adrien 22/12, backlog 522).
-    const over = this.raycaster.ray.intersectPlane(GROUND, new Vector3());
-    const [tx, ty] = over ? [Math.floor(over.x), Math.floor(over.z)] : [-1, -1];
-    return over && tx >= 0 && ty >= 0 && tx < this.map.width && this.map.chasm?.[ty * this.map.width + tx] ? over : hit;
+    // tile's own level then (heightAt: where its marks are drawn), the highest first, as the ray meets them; so a flyer is
+    // sent over the void where it is clicked (Adrien 22/12, backlog 522).
+    for (let level = MAX_LEVEL; level >= 0; level--) {
+      GROUND.constant = -level * LEVEL_HEIGHT;
+      if (hit && hit.y >= level * LEVEL_HEIGHT) return hit;
+      const over = this.raycaster.ray.intersectPlane(GROUND, new Vector3());
+      const [tx, ty] = over ? [Math.floor(over.x), Math.floor(over.z)] : [-1, -1];
+      if (over && tx >= 0 && ty >= 0 && tx < this.map.width && this.map.chasm?.[ty * this.map.width + tx] && this.map.level[ty * this.map.width + tx] === level) return over;
+    }
+    return hit;
   }
 }
 

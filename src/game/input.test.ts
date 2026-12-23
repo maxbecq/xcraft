@@ -1,5 +1,5 @@
 import { Bone, Box3, BufferAttribute, Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
-import { createMap } from '../map';
+import { createMap, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../sim/world';
@@ -65,12 +65,28 @@ it('a point over a chasm is the one under the cursor at the ground’s level, wh
   const floor = new Mesh(new BoxGeometry(80, 1, 80).translate(4, -7.5, 4), new MeshBasicMaterial());
   const chasm = Uint8Array.from({ length: 64 }, (_, i) => (i >= 32 ? 1 : 0));
   for (const terrain of [ground, new Group().add(ground.clone(), floor)]) {
-    const input = bare({ viewRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), hooks: { camera: () => camera, terrain }, map: { width: 8, chasm }, raycaster: new Raycaster() });
+    const input = bare({ viewRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), hooks: { camera: () => camera, terrain }, map: { width: 8, chasm, level: new Uint8Array(64) }, raycaster: new Raycaster() });
     for (const at of [new Vector3(3.5, 0, 6.5), new Vector3(3.5, 0, 1.5)]) {
       const s = input.toScreen(at);
       const p = input.groundAt(s.x, s.y);
       expect(p.distanceTo(at)).toBeLessThan(0.05);
     }
+  }
+});
+
+it('a point over a chasm cut in higher ground is at that ground’s level (Thermes, Origine on the city planet: level 1)', () => {
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+  camera.position.set(4, 20, 24);
+  camera.lookAt(4, 0, 4);
+  camera.updateMatrixWorld(true);
+  const chasm = Uint8Array.from({ length: 64 }, (_, i) => (i >= 32 ? 1 : 0));
+  // Level 1 on the rows 4 and 5, then level 0; the ground behind it, on the rows 0 to 3, at level 1.
+  const level = Uint8Array.from({ length: 64 }, (_, i) => (i < 48 ? 1 : 0));
+  const terrain = new Mesh(new BoxGeometry(8, 1, 4).translate(4, LEVEL_HEIGHT - 0.5, 2), new MeshBasicMaterial());
+  const input = bare({ viewRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), hooks: { camera: () => camera, terrain }, map: { width: 8, chasm, level }, raycaster: new Raycaster() });
+  for (const at of [new Vector3(3.5, LEVEL_HEIGHT, 2.5), new Vector3(3.5, LEVEL_HEIGHT, 4.5), new Vector3(3.5, LEVEL_HEIGHT, 5.5), new Vector3(3.5, 0, 7.5)]) {
+    const s = input.toScreen(at);
+    expect(input.groundAt(s.x, s.y).distanceTo(at)).toBeLessThan(0.05);
   }
 });
 
