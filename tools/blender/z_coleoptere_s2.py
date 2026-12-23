@@ -725,8 +725,17 @@ def glass_picture(path):
         for ax in (0, 1):
             halo = sum(np.roll(halo, k, ax) for k in range(-34, 35)) / 69
     px[..., :3] += halo[..., None] * np.array((1.5, 0.78, 0.20), np.float32)
-    px[:40, :40, :3] = 1.0, 0.56, 0.21
-    px[..., 1] *= 0.94                                       # the game's bloom turned a paler yellow green
+    # The hue of each point by its nearness to the lamp, amber at the rim, gold at its heart, the glass itself darker: the
+    # game shows it three times as bright, for its bloom, and turned the lens' own paler yellow a greenish white.
+    lit = np.clip(px[..., :3], 0, 1)
+    near = np.clip((lit[..., 1] - 0.80) / 0.2, 0, 1)
+    for _ in range(3):
+        for ax in (0, 1):
+            near = sum(np.roll(near, k, ax) for k in range(-25, 26)) / 51
+    near = (near / near.max())[..., None] ** 1.6
+    amber, gold = np.array((1.0, 0.48, 0.18), np.float32), np.array((1.0, 0.60, 0.36), np.float32)
+    px[..., :3] = lit[..., :1] ** 1.5 * (0.62 + 0.38 * near) * (amber + (gold - amber) * near)
+    px[:40, :40, :3] = 0.8, 0.38, 0.12
     im.pixels[:] = np.clip(px, 0, 1).ravel()
     im.save()
     for o in off:
@@ -741,7 +750,7 @@ def glass_material(path):
     t.image = bpy.data.images.load(path)
     p.inputs["Base Color"].default_value, p.inputs["Roughness"].default_value = (0.03, 0.010, 0.003, 1), 0.3
     L.new(t.outputs["Color"], p.inputs["Emission Color"])
-    p.inputs["Emission Strength"].default_value = 1.15
+    p.inputs["Emission Strength"].default_value = 3.0
     return m
 
 

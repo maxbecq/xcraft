@@ -2,7 +2,7 @@
 # Usage (from the repo's root): bash tools/blender/z_coleoptere_s2.sh <texture dir> <work dir> [bake size, 2048]
 set -e
 T=$1; J=$2; n=${3:-2048}
-B="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender} -t ${THREADS:-6} -b --factory-startup"
+B="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender} -t ${THREADS:-3} -b --factory-startup"
 mkdir -p $J
 [ "$SKIP_FULL" = 1 ] || $B -P tools/blender/z_coleoptere_s2.py -- $T $J game=$J </dev/null >$J/plein.log 2>&1
 $B -P tools/blender/z_coleoptere_s2.py -- $T $J game=$J low=1 </dev/null >$J/maigre.log 2>&1
