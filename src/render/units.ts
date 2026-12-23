@@ -6163,7 +6163,30 @@ export class EntityRenderer {
       const v = s.id === undefined ? undefined : this.views.get(s.id);
       const o = v?.weapon ? (v.weapon.pivot ? undefined : v.weapon.o) : (v?.model.userData.turret as Object3D | null | undefined);
       if (o?.parent) o.rotation.y = ((o.userData.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, s.x2 / FP, s.y2 / FP);
+      // Apollon's arrow to the one the sim struck, not the foe of the last frame drawn (backlog 558).
+      const foe = v?.type === 'apollon' && s.to !== undefined ? this.views.get(s.to) : undefined;
+      if (foe) this.aimBow(v!, foe);
     }
+  }
+
+  /** The foe a unit fights, as drawn: named, picked by itself, or met on an attack-move. */
+  private foeView(e: Entity): View | undefined {
+    return e.order?.kind === 'attack' || e.order?.kind === 'attackMove' ? this.views.get(e.order.target) : undefined;
+  }
+
+  /** The middle of a body as drawn (0.6 of its height, a flyer's where it flies). */
+  private middleOf(foe: View): Vector3 {
+    const { x, y, z } = foe.root.position;
+    // Its height above its root, measured once (a skinned body's box is costly).
+    const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - y, TOP.max.y - TOP.min.y])) as number[];
+    return new Vector3(x, y + span[0] + span[1] * 0.6, z);
+  }
+
+  /** Turns Apollon's shot onto a foe: his body and bow (`shotYaw`), and where his arrow goes (`bowAt`, aimAt). */
+  private aimBow(v: View, foe: View): void {
+    const ud = v.model.userData;
+    ud.shotYaw = Math.atan2(foe.root.position.x - v.root.position.x, foe.root.position.z - v.root.position.z);
+    ud.bowAt = this.middleOf(foe);
   }
 
   /**
@@ -6673,13 +6696,8 @@ export class EntityRenderer {
     bowFore.quaternion.identity();
     if (shooting) ud.drawT = t;
     const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
-    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
-    if (foe) {
-      ud.shotYaw = Math.atan2(foe.root.position.x - v.root.position.x, foe.root.position.z - v.root.position.z);
-      // Its height above its root, measured once (a skinned body's box is costly).
-      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
-      ud.bowAt = new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z);
-    }
+    const foe = this.foeView(e);
+    if (foe) this.aimBow(v, foe);
     const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
     const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
     v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest
@@ -6768,11 +6786,9 @@ export class EntityRenderer {
   private bowAim(v: View, e: Entity, skin: NonNullable<ReturnType<typeof bowParts>>, from: Vector3, dt: number): [number, number] {
     const ud = v.model.userData;
     const aim = (ud.bowAim ??= [0, 0]) as [number, number];
-    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    const foe = this.foeView(e);
     if (foe) {
-      // Its height above its root, measured once (a skinned body's box is costly).
-      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
-      const at = skin.local(new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z)).sub(from);
+      const at = skin.local(this.middleOf(foe)).sub(from);
       const want = [Math.max(-1.0, Math.min(1.0, Math.atan2(-at.y, Math.hypot(at.x, at.z)))), Math.max(-0.5, Math.min(0.5, Math.atan2(at.x, at.z)))];
       for (const i of [0, 1] as const) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 8);
       ud.bowAt = skin.world(at.add(from)); // where the arrow goes (effects aimAt)
@@ -6836,20 +6852,13 @@ export class EntityRenderer {
   private bowShot(v: View, e: Entity, shooting: boolean, dt: number): void {
     const ud = v.model.userData;
     const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
-    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    const foe = this.foeView(e);
     const bow = once(ud, 'bow', () => v.model.getObjectByName('arc') as Mesh | undefined);
     if (!bow) return;
     const axes = (bow.userData.axes ??= bowAxes(bow)) as BowAxes;
     ud.unlean = undefined;
     ud.stringHeld = undefined;
-    if (foe) {
-      const dx = foe.root.position.x - v.root.position.x;
-      const dz = foe.root.position.z - v.root.position.z;
-      ud.shotYaw = Math.atan2(dx, dz);
-      // Its height above its root, measured once (a skinned body's box is costly).
-      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
-      ud.bowAt = new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z);
-    }
+    if (foe) this.aimBow(v, foe);
     const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
     const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
     v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest

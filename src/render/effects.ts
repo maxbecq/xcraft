@@ -3285,7 +3285,7 @@ export class Effects {
     const isd = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
     if (isd && this.isShot(s.type!, s, from, to)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
-    if (god && this.godShot(god, s, from, to)) return;
+    if (god && this.godShot(god, s, from, to, world)) return;
     if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
     if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
@@ -3576,7 +3576,7 @@ export class Effects {
    * Yggdrasill trees' thorns and roots; at arm's length, Thor's hammer striking lightning (more under his Courroux),
    * golden sparks for the others, a ghost's chill, the serpent's venom. False: not one it draws.
    */
-  private godShot(e: Entity, s: Shot, from0: Vector3, to: Vector3): boolean {
+  private godShot(e: Entity, s: Shot, from0: Vector3, to: Vector3, world?: World): boolean {
     if (s.kind === 'heal') return false;
     const type = e.type;
     // Shots leave the hand (or what it holds) of a god or a unit, not its feet: where on each model, by eye.
@@ -3612,6 +3612,12 @@ export class Effects {
     switch (type) {
       case 'apollon': // a golden arrow of sunlight, on the line he drew it along (the user, 04/12: not at the ground)
         to = this.aimAt(e.id) ?? to;
+        {
+          // ahead of a foe on the move, by what it covers while the arrow flies (558: it fell behind)
+          const foe = s.to === undefined ? undefined : world?.entities.get(s.to);
+          const lead = flight / this.tickLen / FP;
+          if (foe) to.add(new Vector3((foe.x - foe.px) * lead, 0, (foe.y - foe.py) * lead));
+        }
         this.flash(from, ARROW_LIGHT, 1.2);
         this.streaks.spawn(0xffe070, from, to, flight, 0.06, 1.3, 0.14, 1);
         // A single straight violet trail behind it (the user 06/12: « enlever les fils en double hélice. Traînée

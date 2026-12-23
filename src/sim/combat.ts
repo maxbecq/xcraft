@@ -1009,7 +1009,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   const stop = a.range >= 1 && this.walled(e.x, e.y, t.x, t.y);
   if (stop) return void this.shots.push({ x1: e.x, y1: e.y, x2: stop.x, y2: stop.y, kind: 'ranged', type: e.type, air1: flies(e), air2: false });
   // A Double énergétique's blow (équilibreur 11/12): seen, as its original's, and nothing more.
-  if (e.illusion) return void this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
+  if (e.illusion) return void this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, to: t.id, air1: flies(e), air2: flies(t) });
   const U = BALANCE.rules.upgrades;
   const value = this.blow(e, t, a);
   // Cri de guerre first, then Seth, the Artefacterie's Force last (their rounding in this order).
@@ -1178,7 +1178,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
     else attackAlert(this, t.owner, building);
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
-  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep, beamImpacts }) });
+  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, to: t.id, air1: flies(e), air2: flies(t), ...(beamSweep === undefined ? {} : { beamSweep, beamImpacts }) });
   if (own || !response.retaliate) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;

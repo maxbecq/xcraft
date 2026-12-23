@@ -401,7 +401,7 @@ export interface Shot {
   /** Shooter's type, for its sound, and the shooter (render: a Lance-flammes keeps its jet going). */
   type?: string;
   id?: number;
-  /** The one aimed at, when the render follows it (a Z Réparateur's beam stays on what it mends). */
+  /** The one aimed at, when the render follows it (a Z Réparateur's beam stays on what it mends; Apollon's arrow). */
   to?: number;
   /** Shooter and target fly. */
   air1?: boolean;
