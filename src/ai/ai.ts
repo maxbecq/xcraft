@@ -1984,7 +1984,7 @@ export class AI {
     // Aloft: to where it should be (its place taken meanwhile: the nearest free one).
     fl.leaving = false;
     if (b.abilityCd > 0) return;
-    if (!w.canPlace('casernevolante', dest[0], dest[1], this.player)) {
+    if (!w.canPlace('casernevolante', dest[0], dest[1], this.player, undefined, true)) {
       const near = this.landing(at(dest).x, at(dest).y, size, dest === fl.gate ? home : undefined);
       if (!near) {
         if (dest === fl.rush) fl.rush = undefined;
@@ -2123,7 +2123,7 @@ export class AI {
     let key = [Infinity, 0, 0];
     for (let ty = cy - 6; ty <= cy + 6; ty++) {
       for (let tx = cx - 6; tx <= cx + 6; tx++) {
-        if (!w.canPlace('casernevolante', tx, ty, this.player) || (plateau && !this.onPlateau(plateau, tx, ty, size))) continue;
+        if (!w.canPlace('casernevolante', tx, ty, this.player, undefined, true) || (plateau && !this.onPlateau(plateau, tx, ty, size))) continue;
         const k = [(tx - cx) * (tx - cx) + (ty - cy) * (ty - cy), (tx - cx) * sx, (ty - cy) * sy];
         if (k[0] < key[0] || (k[0] === key[0] && (k[1] < key[1] || (k[1] === key[1] && k[2] < key[2])))) [best, key] = [[tx, ty], k];
       }

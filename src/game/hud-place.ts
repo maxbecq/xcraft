@@ -263,7 +263,8 @@ export function updateGhost(h: Hud): void {
   // An extractor's ghost: as the player last saw its well (the simulation knows an enemy one under the fog).
   const well = def.energyRate ? [...h.world.entities.values()].find((w) => w.type === 'puits' && w.tx === spot[0] && w.ty === spot[1]) : undefined;
   const open = freeAsKnown(h);
-  const ok = (well ? freeAsSeen(h, well) : h.world.canPlace(placing, spot[0], spot[1], h.player, open)) && room !== null;
+  const landing = !h.placing; // a Caserne volante: moved, not built
+  const ok = (well ? freeAsSeen(h, well) && !h.world.foreignCreep(h.player, spot[0], spot[1], size, true) : h.world.canPlace(placing, spot[0], spot[1], h.player, open, landing)) && room !== null;
   let addon: { tx: number; ty: number; size: number; ok: boolean } | null = null;
   if (room !== undefined) {
     // The add-on's room: where it would go, or (none free) against the east side, in red.
@@ -272,7 +273,7 @@ export function updateGhost(h: Hud): void {
     addon = { tx, ty, size: big, ok: room !== null };
   }
   h.grid.footprint(spot[0], spot[1], size, ok, addon);
-  const reason = ok ? '' : well ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player, open);
+  const reason = ok ? '' : well && !freeAsSeen(h, well) ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player, open, landing);
   placeHint(h, placing, spot, reason);
   const cx = spot[0] + size / 2;
   const cz = spot[1] + size / 2;
@@ -309,13 +310,13 @@ function updateGrid(h: Hud, type: string, at: Vector3): void {
   const def = DEFS[type] as BuildingDef;
   const net = h.world.powerNetwork(h.player);
   const open = freeAsKnown(h);
-  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open);
+  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing);
   const wells: [number, number][] = [];
   if (def.energyRate) {
     // Extractors: the free wells light up, every other tile is red.
     const free = new Set<number>();
     for (const w of h.world.entities.values()) {
-      if (w.type !== 'puits' || !freeAsSeen(h, w)) continue;
+      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true)) continue;
       wells.push([w.tx, w.ty]);
       for (let y = w.ty; y < w.ty + def.size; y++) for (let x = w.tx; x < w.tx + def.size; x++) free.add(y * h.map.width + x);
     }

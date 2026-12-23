@@ -89,18 +89,20 @@ export function reachOf(type: string): number | undefined {
 }
 
 /** Why `type` cannot go at (tx, ty) for `player`, in a few words (canPlace's checks, in its order); '' if it can. */
-export function whyNot(world: World, type: string, tx: number, ty: number, player: number, free?: FreeTiles): string {
-  if (world.canPlace(type, tx, ty, player, free)) return '';
+export function whyNot(world: World, type: string, tx: number, ty: number, player: number, free?: FreeTiles, moved = false): string {
+  if (world.canPlace(type, tx, ty, player, free, moved)) return '';
   const def = DEFS[type] as BuildingDef;
   const cx = tx * FP + (def.size * FP) / 2;
   const cy = ty * FP + (def.size * FP) / 2;
   if (def.energyRate) {
     if (def.needsPower && def.faction !== 'z' && !world.powered(player, cx, cy)) return 'Pas de courant : hors d’un champ d’énergie';
+    if (world.foreignCreep(player, tx, ty, def.size, !!free)) return 'Creep d’un autre camp : aucune construction';
     return 'Puits d’énergie déjà pris';
   }
   if (def.needsPower && !world.powered(player, cx, cy)) return def.faction === 'z' ? 'Hors du creep' : 'Pas de courant : hors d’un champ d’énergie';
   if (def.power && !def.dropoff && def.faction !== 'z' && !world.powerNetwork(player).some((b) => dist(b.x, b.y, cx, cy) <= (def.power! + (b.def as BuildingDef).power!) * FP)) return 'Trop loin du réseau d’énergie';
   if ((HQ_TYPES.includes(type) || def.dropoff) && world.nearMinerals(tx, ty, def.size, free)) return `Minerai trop proche (${HQ_MINERAL_GAP} cases au moins)`;
+  if (!moved && world.foreignCreep(player, tx, ty, def.size, !!free)) return 'Creep d’un autre camp : aucune construction';
   if (world.sharesModulePlace(type, tx, ty, free)) return 'Place d’extension déjà réservée par un autre bâtiment';
   const g = world.grid;
   let level = -2;

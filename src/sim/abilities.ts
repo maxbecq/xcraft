@@ -470,7 +470,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     }
     const size = (DEFS.casernevolante as BuildingDef).size;
     const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
-    if (!this.canPlace('casernevolante', tx, ty, e.owner)) {
+    if (!this.canPlace('casernevolante', tx, ty, e.owner, undefined, true)) {
       this.say(e.owner, 'Impossible d’atterrir ici.');
       return true;
     }
@@ -581,7 +581,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const into = e.type.replace(/mob$/, '');
     const size = (DEFS[into] as BuildingDef).size;
     const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
-    if (!this.canPlace(into, tx, ty, e.owner)) {
+    if (!this.canPlace(into, tx, ty, e.owner, undefined, true)) {
       this.say(e.owner, e.type === 'orbemob' ? 'Il faut un champ d’énergie libre.' : 'Impossible de prendre racine ici.');
       return true;
     }
@@ -994,7 +994,7 @@ export function redeploy(this: World, b: Entity, x: number, y: number): void {
   if (b.buildLeft > 0 || b.muted > 0) return;
   const size = (b.def as BuildingDef).size;
   const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
-  if (!this.canPlace(b.type, tx, ty, b.owner)) return void this.say(b.owner, 'Hors de la zone de construction.');
+  if (!this.canPlace(b.type, tx, ty, b.owner, undefined, true)) return void this.say(b.owner, 'Hors de la zone de construction.');
   const p = this.players[b.owner];
   if (p.minerals < (ab.minerals ?? 0)) return void this.say(b.owner, 'Pas assez de minerais.');
   p.minerals -= ab.minerals ?? 0;
@@ -1019,7 +1019,7 @@ export function redeployed(this: World, r: { id: number; tx: number; ty: number 
     return;
   }
   this.block(b, -1);
-  const free = this.canPlace(b.type, r.tx, r.ty, b.owner);
+  const free = this.canPlace(b.type, r.tx, r.ty, b.owner, undefined, true);
   this.block(b, 1);
   if (!free) return void this.say(b.owner, 'Redéploiement annulé : zone de construction perdue.');
   this.transmute(b, b.type, r.tx, r.ty);

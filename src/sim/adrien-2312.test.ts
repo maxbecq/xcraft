@@ -149,4 +149,18 @@ describe('Adrien 22/12, figures', () => {
     const tower = Object.assign(w.spawn('tourelle', 0, 30 * FP, 40 * FP), { kit: 'reparateur' });
     expect(w.weapon(tower)).toBeUndefined();
   });
+
+  it("513: nobody builds on another side's creep, another Z neither; its own creep and what only moves are free", () => {
+    const w = createMatch(['z', 'humains', 'z']);
+    const pod = w.spawn('podsup', 0, 60 * FP, 60 * FP);
+    const r = (pod.def as BuildingDef).power!;
+    const free = (type: string, player: number, x: number, moved = false) => w.canPlace(type, x, 59, player, undefined, moved);
+    const near = [60 + r - 2, 60 + r - 1].find((x) => free('pod', 0, x))!;
+    expect(near).toBeDefined();
+    expect([free('fortin', 1, near), free('pod', 2, near), free('casernevolante', 1, near, true)]).toEqual([false, false, true]);
+    expect(w.misplaced(DEFS.fortin as BuildingDef, near, 59, 1)).toMatch('creep');
+    // The Pod gone, its creep goes.
+    w.remove(pod);
+    expect(free('fortin', 1, near)).toBe(true);
+  });
 });

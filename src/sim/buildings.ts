@@ -11,16 +11,17 @@ import { flies, soars, type Entity, type World } from './world';
 export type FreeTiles = (x: number, y: number, kept?: boolean) => boolean;
 
 /** Can `player` put this building here? (Without a player, the power field is not checked.) `free`: see FreeTiles. */
-export function canPlace(this: World, type: string, tx: number, ty: number, player = -1, free?: FreeTiles): boolean {
+export function canPlace(this: World, type: string, tx: number, ty: number, player = -1, free?: FreeTiles, moved = false): boolean {
   const def = DEFS[type] as BuildingDef;
   const g = this.grid;
+  const creep = () => !moved && this.foreignCreep(player, tx, ty, def.size, !!free);
   if (def.energyRate) {
     // The Z Assimilateur goes anywhere, off the creep too (équilibreur 23/11); off it, it extracts but does not shoot.
     if (def.needsPower && def.faction !== 'z' && player >= 0 && !this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2)) return false;
     // Extractors go exactly on a free energy well.
     for (const w of this.entities.values()) {
       if (w.type === 'puits' && w.tx === tx && w.ty === ty) {
-        return ![...this.entities.values()].some((m) => (m.def as BuildingDef).energyRate && m.def.kind === 'building' && m.tx === tx && m.ty === ty);
+        return !creep() && ![...this.entities.values()].some((m) => (m.def as BuildingDef).energyRate && m.def.kind === 'building' && m.tx === tx && m.ty === ty);
       }
     }
     return false;
@@ -46,7 +47,23 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
       level = l;
     }
   }
-  return !this.underCliff(tx, ty, def.size, level);
+  return !this.underCliff(tx, ty, def.size, level) && !creep();
+}
+
+/** Creep of a Z player other than this one (another Z's too) under any tile of this footprint: nobody else builds there
+ * (Adrien 22/12, backlog 513). What is only moved (a Caserne volante landing, a tree taking root, an Orbe plasma) is not
+ * built: canPlace's `moved`. `seen`: for the placement on screen, only the creep whose source the player sees. */
+export function foreignCreep(this: World, player: number, tx: number, ty: number, size = 1, seen = false): boolean {
+  if (player < 0) return false;
+  for (const p of this.players) {
+    if (p.faction !== 'z' || p.id === player) continue;
+    for (const b of this.powerNetwork(p.id)) {
+      const r = (b.def as BuildingDef).power! * FP;
+      if (b.illusion || (seen && !this.sees(player, b)) || Math.abs(b.x - tx * FP) > r + size * FP || Math.abs(b.y - ty * FP) > r + size * FP) continue;
+      for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if (dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= r) return true;
+    }
+  }
+  return false;
 }
 
 const KEPT = new WeakMap<World, { at: number; tiles: Set<number> }>();
@@ -145,6 +162,7 @@ export function underCliff(this: World, tx: number, ty: number, size: number, le
 export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number): string {
   const level = this.grid.flatLevel(tx, ty);
   const type = Object.keys(DEFS).find((t) => DEFS[t] === def);
+  if (this.foreignCreep(player, tx, ty, def.size)) return 'Impossible de construire sur le creep d’un autre camp.';
   if (type && this.sharesModulePlace(type, tx, ty)) return 'Place d’extension déjà réservée par un autre bâtiment.';
   if (level >= 0 && !def.energyRate && this.underCliff(tx, ty, def.size, level)) return 'Trop près de la falaise.';
   if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
@@ -233,9 +251,9 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
  * power field or on the creep where it must be. (The whole footprint also needs one level, away from a cliff, and an
  * emitter must join the network: canPlace checks those for the building as a whole.)
  */
-export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles): boolean {
+export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles, moved = false): boolean {
   const def = DEFS[type] as BuildingDef;
-  if (!(this.grid.open(x, y) || (free?.(x, y) && this.grid.inside(x, y))) || this.grid.flatLevel(x, y) < 0 || (this.reservedTiles().has(y * this.grid.width + x) && !free?.(x, y, true))) return false;
+  if (!(this.grid.open(x, y) || (free?.(x, y) && this.grid.inside(x, y))) || this.grid.flatLevel(x, y) < 0 || (this.reservedTiles().has(y * this.grid.width + x) && !free?.(x, y, true)) || (!moved && this.foreignCreep(player, x, y, 1, !!free))) return false;
   // `net`: the player's power network, worked out once for a whole grid of tiles. canPlace wants the building's
   // centre in the field: this tile counts if it lies within reach of a centre that is (half the footprint's diagonal).
   const slack = Math.ceil((def.size - 1) * FP * Math.SQRT1_2);
