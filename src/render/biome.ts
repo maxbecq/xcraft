@@ -57,10 +57,12 @@ export interface Biome {
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
   ground?: 'volcan' | 'asteroides' | 'violet';
   /**
-   * The ground on the map picker's pictures, where a ground picture carries the colour: the levels above only tint it, and
-   * alone they are near white. Its colour as seen in game, and the glow of its cracks.
+   * The ground on the map picker's pictures and the minimap, where a picture carries the colour: the levels above only
+   * tint it (or light the units, in the painted city), and alone they are near white. Its colour as seen in game, the
+   * glow of its cracks, and the city's roofs with the lights along its streets.
+   * `fog`: how much lighter the minimap shows it out of sight, for its cliffs to read there.
    */
-  thumb?: { ground: Color; glow: Color };
+  thumb?: { ground: Color; glow?: Color; roofs?: Color; lights?: Color[]; fog?: number };
   /**
    * The ground mixed in patches (backlog 76): grey sand, worn hexagonal paving, gravel and violet moss, blended softly
    * one into another (render/mixedground.ts).
@@ -202,7 +204,7 @@ export const BIOMES: Record<string, Biome> = {
     exposure: 1.05,
     decorTint: new Color(0.32, 0.29, 0.28),
     ground: 'volcan',
-    thumb: { ground: new Color(0x6e5743), glow: new Color(0xff5a14) },
+    thumb: { ground: new Color(0x6e5743), glow: new Color(0xff5a14), fog: 1.3 },
     greyStones: true,
     // Lava a short way down, bright and glossy.
     chasm: { depth: 1.0, floor: new Color(0xd84a10), glow: new Color(0xff3a00), glossy: true, lava: true },
@@ -227,6 +229,7 @@ export const BIOMES: Record<string, Biome> = {
     warmShadows: 0,
     decorTint: new Color(0.34, 0.33, 0.32),
     ground: 'asteroides',
+    thumb: { ground: new Color(0x84807c) },
     greyStones: true,
     space: true,
     // The asteroid's thickness down to its broken underside: no floor, space below.
@@ -283,6 +286,7 @@ export const BIOMES: Record<string, Biome> = {
     warmShadows: 0,
     decorTint: new Color(0.55, 0.57, 0.66),
     style: 'city',
+    thumb: { ground: new Color(0x565a54), roofs: new Color(0x0d1012), lights: [new Color(0xe08a2c), new Color(0xe08a2c), new Color(0x2ec4e6), new Color(0xe0327a), new Color(0xe03a2a), new Color(0x9a4ae0)] },
     chasm: { depth: 6, floor: new Color(0x050409) }, // unused: the lower city is part of the painting
   },
   // A sacred sanctuary sunk in a swamp, long abandoned: worn green-grey paving, walls and stairs fallen in, roots

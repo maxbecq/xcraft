@@ -3,7 +3,7 @@ import { TEAM_COLORS } from './render/models';
 import { FP } from './sim/fixed';
 import type { Entity, World } from './sim/world';
 import type { GameMap } from './map';
-import { tileColor } from './terrain';
+import { minimapColor, minimapFog } from './terrain';
 import { ACCESS, roleOf } from './access';
 
 const PING_MS = 3000;
@@ -77,7 +77,7 @@ export class Minimap {
     const img = tctx.createImageData(map.width, map.height);
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
-        const c = tileColor(map, x, y);
+        const c = minimapColor(map, x, y);
         // Cliff edges drawn dark, like a relief map.
         const l = map.level[y * map.width + x];
         const edge = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => {
@@ -215,6 +215,7 @@ export class Minimap {
     // Only the tiles whose sight changed since the last call: most of the map stays as it was between two calls.
     const was = this.drawn?.length === tiles.length ? this.drawn : null;
     let changed = !was;
+    const lift = minimapFog();
     // Grey where explored but out of sight (as on the terrain, FOG_GLSL); where never explored, the map's layout
     // stays readable, very dark (the terrain itself is black there).
     // No little arrays per tile: this runs every few ticks over the whole map (it was 7 MB of garbage a second).
@@ -235,12 +236,12 @@ export class Minimap {
         d[i * 4 + 1] = g * k;
         d[i * 4 + 2] = b * k;
       } else if (tiles[i] === 1) {
-        const grey = (0.3 * r + 0.59 * g + 0.11 * b) * 0.55;
+        const grey = (0.3 * r + 0.59 * g + 0.11 * b) * 0.55 * lift;
         d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = grey;
       } else {
-        d[i * 4] = r * 0.35;
-        d[i * 4 + 1] = g * 0.35;
-        d[i * 4 + 2] = b * 0.35;
+        d[i * 4] = r * 0.35 * lift;
+        d[i * 4 + 1] = g * 0.35 * lift;
+        d[i * 4 + 2] = b * 0.35 * lift;
       }
     }
     if (!changed) return;

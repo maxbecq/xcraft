@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { minimapColor, setBiome } from './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
+import { type MapFile, buildMap } from './maps';
+import { BIOMES } from './render/biome';
 import { ACCESS, accessFields, onPalette, PALETTES, type PaletteId, setPalette, setScale, TEAM_COLORS, UI_RANGE, uiCap, uiRoom, uiScale } from './access';
 
 /** Colour-vision deficiencies at full severity, in linear RGB (Machado, Oliveira and Fernandes 2009). */
@@ -47,6 +50,27 @@ describe('colour-blind palettes', () => {
 
   it('the standard palette is the one they replace: red and green merge for a deuteranope', () => {
     expect(closest(PALETTES.standard.team, CVD.deuteranopie)).toBeLessThan(5);
+  });
+
+  it('tells every player, mineral, well and alert from the dark ground of the Volcan’s and the asteroids’ minimap', () => {
+    const files = import.meta.glob<MapFile>('/src/maps/{le-col,asteroides}.json', { eager: true, import: 'default' });
+    const weak: string[] = [];
+    for (const [id, biome] of [['le-col', 'volcan'], ['asteroides', 'asteroides']]) {
+      const map = buildMap(files[`/src/maps/${id}.json`], 2, biome);
+      setBiome(BIOMES[biome]);
+      const grounds: number[] = [];
+      for (let y = 0; y < map.height; y += 4) for (let x = 0; x < map.width; x += 4) {
+        const c = minimapColor(map, x, y);
+        if (!map.chasm?.[y * map.width + x]) grounds.push((Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255));
+      }
+      for (const palette of Object.keys(PALETTES) as PaletteId[]) for (const mark of [...PALETTES[palette].team, 0xffb060, 0xc08bff, 0xff3c28]) for (const eye of palette === 'standard' ? (['normal'] as const) : ([palette, 'normal'] as const)) {
+        // Nearly all of the ground: a mark may stand on one ember.
+        const far = grounds.map((g) => closest([mark, g], CVD[eye])).sort((a, b) => a - b)[Math.floor(grounds.length * 0.05)];
+        if (far <= (eye === 'normal' ? 30 : 20)) weak.push(`${biome} ${palette} ${mark.toString(16)} ${eye} ${far.toFixed(0)}`);
+      }
+    }
+    setBiome(BIOMES.desert);
+    expect(weak).toEqual([]);
   });
 
   it('a new palette changes the team colours in place and tells the renderers', () => {
