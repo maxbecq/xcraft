@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, type UnitDef } from '../data';
+import { type BuildingDef, DEFS, type UnitDef, type UpgradeDef } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 
@@ -14,6 +14,12 @@ describe("Adrien's mail of 23/12, the Humains", () => {
   it('the numbers', () => {
     expect([unit('casernevol').speed, unit('belluaire').speed, unit('plesiosaure').speed]).toEqual([1.2, 3, 3.1]);
     expect(DEFS.grandealchimisterie).toMatchObject({ armor: 2, cost: { minerals: 250, energy: 350 }, buildTime: 50 });
+    expect((DEFS.charlourd as UpgradeDef).requires).toEqual({ grandconseil: 1 });
+  });
+
+  it('what is researched where: the Lunettes at the Métallurgie', () => {
+    const at = (t: string) => Object.keys(DEFS).filter((b) => (DEFS[b] as BuildingDef).researches?.includes(t));
+    expect(at('lunettes')).toEqual(['metallurgie']);
   });
 
   it('the Ankylosaure: 3.2 s between two rocks at a building once the Trébuchet is researched, 2 s otherwise', () => {

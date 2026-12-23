@@ -152,7 +152,7 @@ Chaque arme a quatre niveaux (`levels`, `Z.doc`) : pour chacun, les dégâts con
 | `repairMinerals` | minerai payé chaque seconde par un ouvrier qui répare, tous camps (équilibreur 05/12 : 1) ; `repair.*.percent` ne sert plus qu'à l'IA |
 | `helperMinerals` | Humains : minerai payé chaque seconde par Serf qui aide le constructeur (équilibreur 05/12 : 1) |
 | `escort` | attaque invisible du Scarabée sans canon (0 à portée 6, équilibreur 05/12) ; la Prêtresse a la même dans sa fiche |
-| `upgrades.lunettes` | Lunettes alchimistiques : rayon de détection du Bourdon et du Plésiosaure |
+| `upgrades.lunettes` | Lunettes alchimistiques : rayon de détection du Dirigeable |
 | `upgrades.trebuchetCooldown` | Trébuchet intégré : secondes entre deux tirs de l'Ankylosaure sur un bâtiment (Adrien 23/12 : 3,2 ; ses autres coups gardent leur cadence) |
 | `upgrades.charlourd.hp` | Char lourd : PV gagnés par le Char Pégase |
 | `z` | camp Z (`Z.doc`) : `repairHp`, `repairPercent` (réparation par les drones), `megaEspion`, `kitRepair`, `beaconPercent`, `beaconSplash` (kits du Centre K), `optimisationSpeedup` (% de vitesse d'évolution des socles par Optimisation perfectionnée), `titaneArmor` (blindage des bâtiments par Blindage de titane), `deploiementSpeedup` (% de vitesse de construction par Déploiement rapide), `sondeRobusteHp` (PV des drones par Sonde robuste), `supremeSpeedup` (% de temps de production des drones gagné à l'Intelligence suprême) |

@@ -37,10 +37,10 @@ describe('the balancer, Humains', () => {
     expect(lacks('grandconseil')).toBe('');
     // Créaturium, Soigneur, Belluaire: the Alchimisterie.
     for (const t of ['creaturium', 'soigneur', 'belluaire']) expect(lacks(t), t).toBe('');
-    // Marché, Grande Alchimisterie, Dressage d'Allosaurus, Décollage: the Grand Conseil.
-    for (const t of ['marche', 'grandealchimisterie', 'dressageallosaures', 'decollage']) expect(lacks(t), t).toContain('Grand Conseil');
+    // Marché, Grande Alchimisterie, Décollage, and since Adrien 23/12 the Munitions alchimiques: the Grand Conseil.
+    for (const t of ['marche', 'grandealchimisterie', 'dressageallosaures', 'charlourd', 'decollage']) expect(lacks(t), t).toContain('Grand Conseil');
     put(w, 'grandconseil');
-    for (const t of ['marche', 'grandealchimisterie', 'dressageallosaures', 'decollage']) expect(lacks(t), t).toBe('');
+    for (const t of ['marche', 'grandealchimisterie', 'dressageallosaures', 'charlourd', 'decollage']) expect(lacks(t), t).toBe('');
     // Grown into a Grande Alchimisterie, it still is the Alchimisterie the others need.
     w.remove(alch);
     put(w, 'grandealchimisterie');
