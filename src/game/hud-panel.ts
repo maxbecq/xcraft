@@ -1,6 +1,6 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
-import { arms, ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { arms, ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity, World } from '../sim/world';
@@ -91,11 +91,12 @@ export function updatePanel(h: Hud): void {
   }
   const e = sel[0];
   let html = `<div class="name" title="${e.def.name}">${e.def.name}${(e.def as UnitDef).levels ? ` <small>niveau ${e.lvl}</small>` : ''}</div>`;
-  // The Machines' console: a socle's tier under its name, its health named, its weapon in a box of its own.
+  // Phones hide the live portrait (a second WebGL context): the type's picture stands in for it (Adrien 23/12).
+  if (h.mobile && e.def.kind !== 'resource') html = `<div class="face">${img(e.type, e.def.name)}</div>${html}`;
+  // The Machines' console: the type under its name, its health named, its weapon in a box of its own.
   const z = zConsole(h) && (e.def.kind === 'unit' || e.def.kind === 'building');
   const socle = z && !!(e.def as UnitDef).weapons;
-  // The Barge too, a socle without a weapon (équilibreur 05/12).
-  if ((socle || (z && (e.def as UnitDef).tiers)) && e.def.kind === 'unit') html += `<div class="sub">Socle T${e.tier}${e.evolving ? ' · évolution en cours' : ''}${e.seizedLeft ? ' · capturé' : ''}</div>`;
+  if (z) html += `<div class="sub">${typeOf(e)}${e.def.kind === 'unit' && e.evolving ? ' · évolution en cours' : ''}${e.def.kind === 'unit' && e.seizedLeft ? ' · capturé' : ''}</div>`;
   if (e.def.kind === 'resource') {
     html += `<div class="info">${Number.isFinite(e.amount) ? `${e.amount} restants` : 'Inépuisable'}</div>`;
   } else {
@@ -105,7 +106,11 @@ export function updatePanel(h: Hud): void {
     // points on the health's line, so the sheet keeps to the console's height.
     const mana = h.world.manaOf(e);
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
-    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
+    // Phones: closer, and none cut across two lines.
+    const figures: [string, number, number][] = [['', e.hp, e.maxHp]];
+    if (e.maxShield) figures.push(['bouclier ', e.shield, e.maxShield]);
+    if (mana) figures.push(['énergie ', Math.floor(e.mana / FP), mana[0]]);
+    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${k}${v}/${max}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? ' ' : ' · ')}</div>`;
   }
   // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): the zone's slots at rest
   // on one line, how many are ready and the time left of the soonest back, for its side and spectators; all ready, it
@@ -171,15 +176,15 @@ export function updatePanel(h: Hud): void {
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
     if (kits.length) html += `<div class="info kits">Kits : ${kits.join(', ')}</div>`;
   } else if (!z && (e.def as UnitDef).tiers && !(e.def as UnitDef).weapons) {
-    html += `<div class="info">T${e.tier}${e.evolving ? ' (évolution en cours)' : ''}</div>`;
+    if (e.evolving) html += `<div class="info">Évolution en cours</div>`;
   } else if ((e.def as UnitDef).weapons) {
     const arm = e.kit ? WEAPONS[e.kit].name : e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'Mitrailleuse' : 'aucune';
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
-    html += `<div class="info">${e.def.kind === 'unit' ? `T${e.tier}${e.evolving ? ' (évolution en cours)' : ''} · ` : ''}Arme : ${arm}${kits.length ? ` · Kits : ${kits.join(', ')}` : ''}${e.seizedLeft ? ' · Capturé (Canon IEM)' : ''}</div>`;
+    html += `<div class="info">${e.def.kind === 'unit' && e.evolving ? 'Évolution en cours · ' : ''}Arme : ${arm}${kits.length ? ` · Kits : ${kits.join(', ')}` : ''}${e.seizedLeft ? ' · Capturé (Canon IEM)' : ''}</div>`;
   }
   // Équilibreur 22/11: a Z building off its creep stands idle, and says why.
   if (e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !h.world.onCreep(e)) html += `<div class="info off-creep" title="Hors du creep, ce bâtiment ne tire pas, ne produit pas, ne recherche pas et ne fournit pas d’énergie.">Hors creep : à l'arrêt</div>`;
-  if (e.def.kind !== 'resource') html += stats(h, e);
+  if (e.def.kind !== 'resource') html += stats(h, e, z);
   if (socle) html += moduleHtml(h, e);
   if (e.kit === 'laserlourd') {
     const beam = ABILITIES.attaqueenfaisceau;
@@ -195,22 +200,19 @@ export function ultimatePct(h: Hud, m: Mythology): number {
 }
 
 /**
- * Fighting stats of the selected unit or building, for anyone looking (spectators too): attack and armour with
- * their research bonus, range, rate of fire, speed and sight.
+ * Fighting stats of the selected unit or building, for anyone looking (spectators too): its type, attack and armour with
+ * their research bonus. Neither range, rate of fire, speed nor sight (Adrien 23/12), the same on every screen.
  */
 /** A figure's label in a cell of its own (the Z LCD sets labels and values in columns); the text reads as before. */
 const K = (label: string) => `<span class="k">${label}</span>${label ? ' ' : ''}`;
 
-function stats(h: Hud, e: Entity): string {
-  const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR');
+function stats(h: Hud, e: Entity, z: boolean): string {
   const plus = (n: number) => (n > 0 ? ` <em>+${n}</em>` : '');
   const ART = BALANCE.rules.upgrades.artefacts;
   const art = (k: string) => e.arts.filter((x) => x === k).length;
   const parts: string[] = [];
-  // A lasting effect on its pace (Gaz euphorisants, Lumière ardente…): its share more or less, shown (équilibreur 05/12).
-  const paced = (pct: number) => (e.pace > 0 && pct !== 100 ? ` <em title="Effet temporaire">${pct > 100 ? '+' : ''}${pct - 100} %</em>` : '');
   // What it is, for the attacks' tables (équilibreur 24/11).
-  parts.push(`<span title="Type">${CLASS_NAMES[clsOf(e)]}</span>`);
+  if (!z) parts.push(`<span title="Type">${typeOf(e)}</span>`); // the Machines': under the name
   const w = h.world.weapon(e);
   const a = w?.escort ? undefined : w; // an unarmed unit's reach is not shown (équilibreur 05/12)
   if (a) {
@@ -231,21 +233,7 @@ function stats(h: Hud, e: Entity): string {
     // Cri de guerre and the Artefacterie's Force, in percent on top (équilibreur 05/12: shown on who has them).
     const pct = (e.war > 0 ? e.warPct : 0) + art('artforce') * ART.force;
     const why = [e.war > 0 ? `Cri de guerre +${e.warPct} %` : '', art('artforce') ? `Force +${ART.force} %` : ''].filter(Boolean).join(', ');
-    // With its research (Canons sciés: the balancer, 2026-11-22, wants it shown on the Auxiliaire).
-    const reach = e.owner >= 0 ? h.world.rangeBonus(e) : 0;
-    // A melee god's long reach (2.5, équilibreur 05/12) shown with it; a god's reach is that of its level.
-    const melee = a.range >= 1 ? `Mêlée (${fmt(a.range)})` : 'Mêlée';
-    // The range also after the attack, hidden but in the Z LCD (the maquette's « Attaque | 5 Mêlée »).
-    const rng = `<span class="rng">${isMelee(a) ? melee : `portée ${fmt(a.range)}${plus(reach)}`}</span>`;
-    parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}${why ? `&#10;${why}` : ''}">${K('Attaque')}${light}${plus(up(light))}${pct ? ` <em>+${pct} %</em>` : ''}${rng}</span>`);
-    parts.push(`<span title="Portée">${isMelee(a) ? melee : `${K('Portée')}${fmt(a.range)}${plus(reach)}`}</span>`);
-    // Boost génétique shows on the Créature's numbers (équilibreur 24/11): 0.9 s, 3.1.
-    const boosted = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0;
-    // A pace's attack share is the time between blows: 80 % is 25 % quicker, shown as such.
-    const quicker = e.pace > 0 ? Math.round(10000 / e.paceAtk) : 100;
-    const quick = art('artagilite') * ART.agilite;
-    const lob = trebuchet ? `&#10;Bâtiments : ${fmt(BALANCE.rules.upgrades.trebuchetCooldown)} s` : ''; // its rock's own pace (Adrien 23/12)
-    parts.push(`<span title="Temps entre deux coups${lob}${quick ? ` (Agilité −${quick} %)` : ''}">${K('Cadence')}${fmt((boosted ? BALANCE.rules.upgrades.boost.cooldown : (a.cooldown * (100 - quick)) / 100) * (e.pace > 0 ? e.paceAtk / 100 : 1))} s${quick ? ` <em>−${quick} %</em>` : ''}${paced(quicker)}</span>`);
+    parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}${why ? `&#10;${why}` : ''}">${K('Attaque')}${light}${plus(up(light))}${pct ? ` <em>+${pct} %</em>` : ''}</span>`);
   }
   if ((e.def as UnitDef).heal) parts.push(`<span>${K('Soin')}${(e.def as UnitDef).heal}</span>`);
   if ('armor' in e.def) {
@@ -253,28 +241,15 @@ function stats(h: Hud, e: Entity): string {
     const bonus = e.owner >= 0 && (e.def.kind === 'unit' || (e.def.kind === 'building' && h.world.players[e.owner].faction === 'z')) ? h.world.armorBonus(e) : 0;
     parts.push(`<span title="Chaque point bloque 5 % de chaque coup reçu, au moins sa valeur ; 1 point passe toujours">${K('Armure')}${e.def.armor}${plus(bonus)}</span>`);
   }
-  const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
-  // Archers composites (équilibreur 03/12): its +0.2 shown, as the range's +1.
-  const composite = e.type === 'archer' && e.owner >= 0 && h.world.level(e.owner, 'archerscomposites') > 0 ? BALANCE.rules.upgrades.archersComposites.speed : 0;
-  // A Z socle's tier (équilibreur 05/12: the Barge T2's +1 sight) and the Mega Espion's speed and sight shown.
-  const tier = e.tier > 1 ? (e.def as UnitDef).tiers?.[e.tier - 2] : undefined;
-  const mega = e.type === 'zespion' && e.owner >= 0 && h.world.level(e.owner, 'megaespion') > 0 ? BALANCE.rules.z.megaEspion : undefined;
-  // Hélicoïdes perfectionnés (Adrien 23/12): what they add to the flying Caserne.
-  const rotors = e.type === 'casernevol' && e.owner >= 0 && h.world.level(e.owner, 'helicoides') > 0 ? (e.def as UnitDef).speed * (BALANCE.rules.upgrades.helicoidesSpeed - 1) : 0;
-  const added = composite || mega?.speed || rotors;
-  const fast = art('artvitesse') * ART.vitesse;
-  if (e.def.kind === 'unit') parts.push(`<span>${K('Vitesse')}${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? tier?.speed ?? (e.def as UnitDef).speed + genetic)}${added ? ` <em>+${fmt(added)}</em>` : ''}${fast ? ` <em>+${fast} %</em>` : ''}${paced(e.paceMove)}</span>`);
-  if ('sight' in e.def) {
-    const sight = h.world.sightRadius(e);
-    const bonus = Math.max(0, sight - h.world.baseSight(e));
-    parts.push(`<span>${K('Vue')}${fmt(sight - bonus)}${plus(bonus)}</span>`);
-  }
   // Dieux: the Artefacterie's improvements on this god (équilibreur 05/12, as the Centre K's kits).
   if (e.arts.length) parts.push(`<span title="Améliorations de l'Artefacterie">Artefacts : ${e.arts.map((x) => ABILITIES[x].name).join(', ')}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
 }
+
+/** What it is: its class, after its tier for a Z socle (« Socle 1 – Véhicule », Adrien 23/12). */
+const typeOf = (e: Entity) => `${e.def.kind === 'unit' && ((e.def as UnitDef).tiers || (e.def as UnitDef).weapons) ? `Socle ${e.tier} – ` : ''}${CLASS_NAMES[clsOf(e)]}`;
 
 const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', D: 'Divinité' };
 

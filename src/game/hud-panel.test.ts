@@ -11,23 +11,29 @@ it('a group\'s tiles are read back from the sheet: hit points and the hurt mark,
   expect(tilesOf('<div class="name">Serf</div>')).toEqual([]);
 });
 
-it('shows the sight inherited by a Double of a T2 Barge', () => {
+// Adrien 23/12: name, type, shield, health, energy, armour and attack on every screen; no range, rate of fire, speed nor sight.
+it('shows the same figures on computers and phones, a socle by its tier, and neither range, pace, speed nor sight', () => {
   const world = new World(createMap());
-  const caster = world.spawn('druide', 0, 40 * FP, 60 * FP);
-  const original = world.spawn('barge', 0, 41 * FP, 60 * FP);
-  original.tier = 2;
-  world.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'double', x: original.x, y: original.y }]);
-  const copy = [...world.entities.values()].find((e) => e.illusion)!;
-  const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
-  const hud = {
-    world, player: 0, selKey: 'barge', writtenSel: 'barge',
-    input: { selected: new Set([copy.id]) }, details,
-    portrait: { canvas: { hidden: false }, show() {}, render() {} },
-  } as unknown as Hud;
-
-  updatePanel(hud);
-
-  expect(details.innerHTML).toContain('<span><span class="k">Vue</span> 10</span>');
+  const sheet = (type: string, mobile: boolean, tier = 1) => {
+    const e = world.spawn(type, 0, 40 * FP, 60 * FP);
+    e.tier = tier;
+    const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
+    updatePanel({
+      world, player: 0, mobile, selKey: type, writtenSel: type, input: { selected: new Set([e.id]) }, details,
+      portrait: { canvas: { hidden: false }, show() {}, render() {} },
+    } as unknown as Hud);
+    return details.innerHTML;
+  };
+  for (const mobile of [false, true]) {
+    const z = sheet('hexapode', mobile, 2);
+    for (const part of [/class="name"/, /Socle 2 – Véhicule/, /class="info hpnum"/, />Attaque</, />Armure</]) expect(z).toMatch(part);
+    const druide = sheet('druide', mobile);
+    expect(druide).toMatch(/bouclier \d+|énergie \d+/);
+    for (const html of [z, druide]) {
+      expect(html).not.toMatch(/Portée|Cadence|Vitesse|Vue|class="rng"/);
+      expect(html.includes('class="face"')).toBe(mobile);
+    }
+  }
 });
 
 // Point 532 (balance designer, 22/12): the materialisations at rest only; on computers, none (23/12: the hammer's rest is enough).

@@ -148,8 +148,6 @@
 :root body.z.z .hud-panel .hp.shield > div { background: repeating-linear-gradient(90deg, #7fe8ff 0 7px, transparent 7px 9px); filter: drop-shadow(0 0 3px #7fe8ff); }
 :root body.z.z .hud-panel .bar { height: 6px; margin: 4px 0; border: 1px solid var(--g); background: none; }
 :root body.z.z .hud-panel .bar > div { background: var(--g); box-shadow: 0 0 6px var(--g); }
-/* What kind of thing it is, not (the user's wish: no « BÂTIMENT », no « VÉHICULE »). */
-:root body.z.z .hud-panel .stats span[title='Type'] { display: none; }
 :root body.z.z .hud-panel .stats em { font-style: normal; color: var(--g); }
 /* What it makes: under a rule, « EN COURS ▸ » before the first. */
 :root body.z.z .hud-panel .prod { clear: both; margin-top: 8px; padding-top: 5px; border-top: 1px solid var(--gdim); }
@@ -197,7 +195,7 @@
   :root body.z.z .hud-panel .portrait { width: 46px; height: 46px; margin: 0 8px 2px 0; }
   :root body.z.z .hud-panel .name { font-size: 14px; }
   :root body.z.z .hud-panel .hp { height: 7px; margin-top: 4px; margin-bottom: 2px; }
-  :root body.z.z .hud-panel .stats, :root body.z.z .hud-panel .zmod-h, :root body.z.z .hud-panel .zmod small { display: none; }
+  :root body.z.z .hud-panel .zmod-h, :root body.z.z .hud-panel .zmod small { display: none; }
   :root body.z.z .hud-panel .zmod { margin-top: 6px; padding: 2px 16px; }
   :root body.z.z .hud-panel .zmod b { font-size: 12px; }
   :root body.z.z .hud-panel .zmod .ico-weapon { width: 14px; height: 14px; padding: 2px; }

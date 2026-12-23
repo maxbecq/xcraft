@@ -83,12 +83,9 @@
     display: grid; grid-template-columns: max-content max-content max-content 1fr; grid-template-rows: auto repeat(3, auto); grid-auto-flow: column;
     grid-auto-columns: max-content; align-content: start; gap: 2px 48px;
   }
-  /* Each figure a label column and a value column, as the maquette's « Attaque | 5 Mêlée » (the user 22/12: clearer). The
-     range follows the attack (.rng, hud-panel.ts), its own line hidden. */
+  /* Each figure a label column and a value column, as the maquette's « Attaque | 5 Mêlée » (the user 22/12: clearer). */
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hpnum,
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span:has(> .k) { display: grid; grid-template-columns: 12.5ch; grid-auto-flow: column; grid-auto-columns: max-content; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats .rng { display: block; margin-left: 0.6em; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span[title='Portée'] { display: none; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.name, .prod, .hp.shield, .hp.mana) { grid-column: 1 / -1; max-width: none; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .name { margin-bottom: 6px; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp:not(.shield, .mana) { grid-row: 2 / 5; grid-column: 2; align-self: start; width: 190px; margin: 5px 0 0; }
@@ -258,8 +255,10 @@
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .hp:not(.shield, .mana) { margin-right: calc(min(46%, 440px) + 20px); }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hpnum,
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span:has(> .k) { grid-template-columns: 10ch; }
-  /* A socle: its tier at the end of the name's band. */
+  /* The type, after a socle's tier, at the end of the name's band. */
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .sub { grid-row: 1; grid-column: 1 / -1; z-index: 7; place-self: center end; margin-right: 12px; color: var(--lk); text-shadow: var(--band-text); }
+  /* While it produces, the work stands beside the name: the type among the figures. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .prod) > .sub { grid-area: auto; place-self: auto; margin-right: 0; color: var(--g); text-shadow: var(--bleed); }
   /* The Laser lourd's gift (« Attaque en faisceau ») folds in the third column, over its three lines. */
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .beam { grid-column: 3; grid-row: 3 / 6; align-self: start; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .zmod-h { grid-row: 6; grid-column: 1 / -1; place-self: center start; margin: 4px 0 0; }
