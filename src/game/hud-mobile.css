@@ -672,5 +672,13 @@ body.mobile { --carte: 132px; }
 
 /* Point 464: on its side the larger map leaves the sheet above it less height; the sheet takes it back in width. */
 @media (orientation: landscape) {
-  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { width: 156px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { width: 190px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x) .console > .hud-panel { max-height: calc(100 * var(--vh) - 34px - var(--carte) - 20px - env(safe-area-inset-bottom)) !important; }
+  /* While it produces, the queue before the fighting stats: small pictures, the stats left out (as a computer's short window). */
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details:has(.queue) .stats { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .queue span { width: 28px !important; height: 28px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .queue img { width: 26px !important; height: 26px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .prod:has(.queue) { margin-top: 0 !important; padding-top: 0 !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .bar { margin: 2px 0 !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .queue { margin: 2px 0 0 !important; }
 }
