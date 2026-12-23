@@ -698,7 +698,7 @@ const BASE: Record<string, object> = {
   // Mod: « Guilde métallurgique » (the notice's Forge).
   forge: {
     kind: 'building', name: 'Forge', size: 3, requires: { caserne: 1 }, ability: 'observation', faction: 'humains', hotkey: 'F',
-    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation'],
+    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation', 'helicoides'],
   },
   // Notice: « Marché », trade one resource for the other at a poor rate, and economic research (mod: « Guilde des dresseurs-marchands »).
   marche: { kind: 'building', name: 'Marché', size: 3, requires: { grandconseil: 1 }, researches: ['croissance', 'pillage'], faction: 'humains', hotkey: 'R' },
@@ -770,6 +770,8 @@ const BASE: Record<string, object> = {
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
+  // Adrien 23/12.
+  helicoides: research('Hélicoïdes perfectionnés', 'U', 'Les Casernes volantes se déplacent deux fois plus vite.', { grandconseil: 1 }),
   charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques).', { grandconseil: 1 }),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.

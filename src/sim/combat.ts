@@ -216,11 +216,13 @@ export function baseSpeed(this: World, e: Entity): number {
   const genetic = e.type === 'creature' && e.owner >= 0 && this.level(e.owner, 'boostgenetique') ? BALANCE.rules.upgrades.boost.speed : e.type === 'immortel' && e.owner >= 0 && this.level(e.owner, 'auraputride') ? BALANCE.rules.upgrades.auraputride.speed : 0;
   // Archers composites (équilibreur 01/12): +0.2.
   const composite = e.type === 'archer' && e.owner >= 0 && this.level(e.owner, 'archerscomposites') ? BALANCE.rules.upgrades.archersComposites.speed : 0;
+  // Hélicoïdes perfectionnés (Adrien 23/12): the flying Caserne twice as fast.
+  const rotors = e.type === 'casernevol' && e.owner >= 0 && this.level(e.owner, 'helicoides') ? BALANCE.rules.upgrades.helicoidesSpeed : 1;
   const fast = e.arts.filter((a) => a === 'artvitesse').length * BALANCE.rules.upgrades.artefacts.vitesse;
   const stone = (e.statue > 0 ? BALANCE.rules.upgrades.statue.speed : 100) * (e.chill > 0 ? 100 - BALANCE.rules.upgrades.glace.slow : 100) * this.paceOf(e)[0] / 10000;
   // The Char Pégase in the air (the balancer, 2026-11-22): 2.4.
   const air = e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.speed : 0;
-  return speedPerTick(((mega ? d.speed + BALANCE.rules.z.megaEspion.speed : air ? air : d.levels ? d.levels.speed[e.lvl - 1] : e.tier > 1 ? d.tiers![e.tier - 2].speed : d.speed + assault + genetic + composite) * (100 + fast) * stone) / 10000);
+  return speedPerTick(((mega ? d.speed + BALANCE.rules.z.megaEspion.speed : air ? air : d.levels ? d.levels.speed[e.lvl - 1] : e.tier > 1 ? d.tiers![e.tier - 2].speed : d.speed * rotors + assault + genetic + composite) * (100 + fast) * stone) / 10000);
 }
 
 /** A god goes up a level: more hp (its wounds kept), armour, damage and speed (armour and damage are read at their use). */

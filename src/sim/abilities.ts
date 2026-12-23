@@ -1099,7 +1099,7 @@ export function transmute(this: World, e: Entity, type: string, tx = 0, ty = 0):
   this.setOrder(e, null);
   if (def.kind === 'unit') {
     e.radius = toFp(def.radius);
-    e.speed = speedPerTick(def.speed);
+    e.speed = this.baseSpeed(e);
     return;
   }
   e.radius = (def.size * FP) / 2;

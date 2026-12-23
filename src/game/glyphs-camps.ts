@@ -46,6 +46,8 @@ export const HUMAINS_GLYPHS: Record<string, string> = {
   cuirasse: 'M6 4h4l2 2 2-2h4l2 4-2 2v8l-6 3-6-3v-8L4 8zM12 6v15',
   dressageallosaures: 'M3 14c2-5 7-8 13-8l5 3-5 3H9l-2 4H4zM14 9h.01M17 17c-3 0-3 4 0 4h3',
   entrainementgroupe: 'M4 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M10 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M16 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M4 15v-3a2 2 0 0 1 4 0v3M10 15v-3a2 2 0 0 1 4 0v3M16 15v-3a2 2 0 0 1 4 0v3M3 19h14M15 17l2 2-2 2',
+  // The flying Caserne's rotor turning, three blades round their hub.
+  helicoides: 'M10.5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12 11C9 8 9 4 11 2c3 1 4 5 1 9M13.3 13.2c4.1-1 7.5 1 8.3 3.7-2.4 2-6.2.8-8.3-3.7M10.7 13.2c-1.2 4.1-4.6 6-7.3 5.3-.6-3.1 2.3-5.8 7.3-5.3M18 4.5a10 10 0 0 1 4 7M6 4.5a10 10 0 0 0-4 7',
   lamesempoisonnees: 'M4 20L16 8l3-4-4 3L3 19zM18 13c1 2 2 3 2 4a2 2 0 0 1-4 0c0-1 1-2 2-4z',
   oeilpercant: 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 1v2M4 3l1.5 1.5M20 3l-1.5 1.5',
   pillage: 'M8 5h8l-2 3c4 2 6 5 6 8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3c0-3 2-6 6-8zM12 11v6M10 13h4M10 15h4',

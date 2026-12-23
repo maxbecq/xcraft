@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS, type UnitDef, type UpgradeDef } from '../data';
-import { FP, ticks } from './fixed';
+import { FP, speedPerTick, ticks } from './fixed';
 import { createMatch } from './setup';
 
 const match = () => {
@@ -14,12 +14,32 @@ describe("Adrien's mail of 23/12, the Humains", () => {
   it('the numbers', () => {
     expect([unit('casernevol').speed, unit('belluaire').speed, unit('plesiosaure').speed]).toEqual([1.2, 3, 3.1]);
     expect(DEFS.grandealchimisterie).toMatchObject({ armor: 2, cost: { minerals: 250, energy: 350 }, buildTime: 50 });
+    expect(DEFS.helicoides).toMatchObject({ cost: { minerals: 250, energy: 250 }, buildTime: 50, requires: { grandconseil: 1 } });
     expect((DEFS.charlourd as UpgradeDef).requires).toEqual({ grandconseil: 1 });
   });
 
   it('what is researched where: the Lunettes at the Métallurgie', () => {
     const at = (t: string) => Object.keys(DEFS).filter((b) => (DEFS[b] as BuildingDef).researches?.includes(t));
     expect(at('lunettes')).toEqual(['metallurgie']);
+    expect(at('helicoides')).toEqual(['forge']);
+  });
+
+  it('Hélicoïdes perfectionnés: the flying Caserne twice as fast, already aloft, taking off after or placed', () => {
+    const w = match();
+    const aloft = w.spawn('casernevol', 0, 30 * FP, 30 * FP);
+    const foe = w.spawn('casernevol', 1, 50 * FP, 30 * FP);
+    const down = w.spawn('casernevolante', 0, 40 * FP, 40 * FP);
+    const forge = w.spawn('forge', 0, 60 * FP, 60 * FP);
+    w.spawn('grandconseil', 0, 70 * FP, 60 * FP);
+    expect(aloft.speed).toBe(speedPerTick(1.2));
+    w.step([{ player: 0, kind: 'train', ids: [forge.id], type: 'helicoides' }]);
+    expect(forge.queue).toEqual(['helicoides']);
+    for (let i = 0; i < ticks(51); i++) w.step([]);
+    expect(w.level(0, 'helicoides')).toBe(1);
+    w.step([{ player: 0, kind: 'ability', ids: [down.id], name: 'envol' }]);
+    expect(down.type).toBe('casernevol');
+    for (const e of [aloft, down, w.spawn('casernevol', 0, 34 * FP, 30 * FP)]) expect(e.speed).toBe(speedPerTick(2.4));
+    expect(foe.speed).toBe(speedPerTick(1.2));
   });
 
   it('the Ankylosaure: 3.2 s between two rocks at a building once the Trébuchet is researched, 2 s otherwise', () => {

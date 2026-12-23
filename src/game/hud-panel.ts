@@ -260,7 +260,9 @@ function stats(h: Hud, e: Entity): string {
   // A Z socle's tier (équilibreur 05/12: the Barge T2's +1 sight) and the Mega Espion's speed and sight shown.
   const tier = e.tier > 1 ? (e.def as UnitDef).tiers?.[e.tier - 2] : undefined;
   const mega = e.type === 'zespion' && e.owner >= 0 && h.world.level(e.owner, 'megaespion') > 0 ? BALANCE.rules.z.megaEspion : undefined;
-  const added = composite || mega?.speed || 0;
+  // Hélicoïdes perfectionnés (Adrien 23/12): what they add to the flying Caserne.
+  const rotors = e.type === 'casernevol' && e.owner >= 0 && h.world.level(e.owner, 'helicoides') > 0 ? (e.def as UnitDef).speed * (BALANCE.rules.upgrades.helicoidesSpeed - 1) : 0;
+  const added = composite || mega?.speed || rotors;
   const fast = art('artvitesse') * ART.vitesse;
   if (e.def.kind === 'unit') parts.push(`<span>${K('Vitesse')}${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? tier?.speed ?? (e.def as UnitDef).speed + genetic)}${added ? ` <em>+${fmt(added)}</em>` : ''}${fast ? ` <em>+${fast} %</em>` : ''}${paced(e.paceMove)}</span>`);
   if ('sight' in e.def) {
