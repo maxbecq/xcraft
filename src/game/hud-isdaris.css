@@ -224,6 +224,15 @@
   animation: isd-tour 72s linear infinite;
 }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after { content: none; }
+/* Behind the disc, whose own ground is then left see-through (minimap.ts): the horizon and its constellations, centred on it. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot .minimap { position: relative; z-index: 1; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
+    content: ''; z-index: 0; inset: auto; top: 50%; left: calc((100% - var(--isd-cf)) / 2); margin: 0; border-radius: 0; translate: -50% -50%;
+    width: calc(var(--isd-disque) * 294 / 256); height: calc(var(--isd-disque) * 294 / 256);
+    background: url('/hud/isdaris/minimap.svg') 0 0 / 100% 100% no-repeat;
+  }
+}
 @keyframes isd-tour { to { transform: rotate(1turn); } }
 
 /* ---------------------------------------------------------------- the sheet: light written on the glass */

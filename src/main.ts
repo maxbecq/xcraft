@@ -1368,7 +1368,7 @@ function start(): void {
     lap('audio');
     const drawn = !ATTRACT && !hud.alt && roomy.matches; // the classic console on a computer, as in the style sheets
     minimap.coords = drawn && factions[PLAYER] === 'z';
-    minimap.bare = minimap.coords;
+    minimap.bare = minimap.coords || (drawn && factions[PLAYER] === 'isdaris');
     minimap.draw(world, sees);
     if (!bigBox.hidden) bigMap.draw(world, sees);
     lap('minimap');
