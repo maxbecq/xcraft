@@ -128,6 +128,12 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
     if (e.cone === 0) this.cones++;
     e.cone = ticks(ab.duration);
+  } else if (name === 'generebalise') {
+    // Z Espion (Adrien 22/12, backlog 514): a Balise on the tile under it, its creep round it for as long as it stands.
+    if (banned(this, e.owner, 'balisecreep')) return void this.say(e.owner, 'Interdit sur cette carte.');
+    const [tx, ty] = [tileOf(e.x), tileOf(e.y)];
+    if (!this.canPlace('balisecreep', tx, ty, e.owner, undefined, true)) return void this.say(e.owner, 'Impossible de poser une balise ici.');
+    this.spawn('balisecreep', e.owner, tx * FP, ty * FP);
   } else if (name === 'gravite') {
     e.gravity = ticks(ab.duration);
   } else if (name === 'enfouissement') {

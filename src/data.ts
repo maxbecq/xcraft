@@ -409,6 +409,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Forge (notice): its telescope reveals a zone and detects invisible units there, for 50 energy. */
   /** Z Espion (Z.doc): a beacon that gives sight of a zone for 50 s; units of a small zone held 5 s; invisible 20 s. */
   balisez: { name: 'Balise de révélation', effect: 'Pose une balise qui révèle une zone de la carte pendant un long moment.', hotkey: 'B', ...(BALANCE.abilities.balisez as object) } as AbilityDef,
+  /** Adrien 22/12, backlog 514: no research; the beacon stands where the Espion flies (provisional: he gives no range). */
+  generebalise: { name: 'Générer une balise', effect: `Pose sous l'Espion une Balise (${BALANCE.units.balisecreep.hp} PV, immobile) qui étend le creep sur ${BALANCE.units.balisecreep.power} cases autour d'elle.`, hotkey: 'G', ...(BALANCE.abilities.generebalise as object) } as AbilityDef,
   impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'megaespion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
   /** Z Accumulateur (Z.doc): an enemy building frozen 20 s (no attack, no production, unhurt); a beacon that deafens
    * living units; allies round the caster unhurt. Energy costs (55, 130, 170) become cooldowns. */
@@ -935,7 +937,7 @@ const BASE: Record<string, object> = {
   mastodonte: { kind: 'unit', name: 'Mastodonte', radius: 0.9, flying: true, mechanical: true, requires: { rmastodonte: 1 }, weapons: FLYER_WEAPONS, faction: 'z', hotkey: 'M' },
   barge: { kind: 'unit', name: 'Barge', radius: 0.7, flying: true, mechanical: true, requires: { rbarge: 1 }, faction: 'z', hotkey: 'B' },
   // Z.doc: a levitating spy and support probe, which detects; its abilities wait on its energy (here, cooldowns).
-  zespion: { kind: 'unit', name: 'Espion', radius: 0.4, flying: true, mechanical: true, requires: { pod: 1 }, abilities: ['balisez', 'impulsion'], faction: 'z', hotkey: 'E' },
+  zespion: { kind: 'unit', name: 'Espion', radius: 0.4, flying: true, mechanical: true, requires: { pod: 1 }, abilities: ['balisez', 'impulsion', 'generebalise'], faction: 'z', hotkey: 'E' },
   intelligence: { kind: 'building', name: 'Intelligence centrale', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphs: ['supreme'], faction: 'z', hotkey: 'I' },
   // Z.doc: drones and spies in 75 % of their time (Production accélérée).
   supreme: { kind: 'building', name: 'Intelligence suprême', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphOnly: true, requires: { armement: 1, centrerecherche: 1, centresocles: 1 }, faction: 'z', hotkey: 'S' },
@@ -1008,6 +1010,8 @@ const BASE: Record<string, object> = {
   raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
   rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),
   // Z Accumulateur: the Balise de vacarme, a small invulnerable-free beacon that deafens living units around it.
+  // The Espion's Balise (Adrien 22/12, backlog 514): of class M, still, its creep 2 tiles round it. Drawn as the Balise de vacarme for now.
+  balisecreep: { kind: 'building', name: 'Balise', size: 1, faction: 'z', hotkey: 'G', morphOnly: true },
   vacarme: { kind: 'building', name: 'Balise de vacarme', size: 1, faction: 'z', hotkey: 'V', morphOnly: true },
   lanceroquettes: research('Lance-roquettes', 'R', 'Lance-roquettes pour les socles, contre les machines et les bâtiments.', undefined, 'z'),
 
@@ -1299,9 +1303,9 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake', balisecreep: 'vacarme' };
 /** Types with a model of their own but no icon yet: the icon of the type they looked like before (the Transporteur, point 412; the Porte temporelle, point 415). */
-export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', portetemporelle: 'emetteur' };
+export const ICON_LOOKS: Record<string, string> = { transporteur: 'voyageur', portetemporelle: 'emetteur', balisecreep: 'vacarme' };
 /** Size of those stand-in models against the original's. */
 // belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
 export const LOOK_SCALE: Record<string, number> = {

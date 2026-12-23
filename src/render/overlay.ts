@@ -193,7 +193,7 @@ export class Overlay {
     this.right.setFromMatrixColumn(camera.matrixWorld, 0); // the screen's horizontal, in the world
     this.back.setFromMatrixColumn(camera.matrixWorld, 2).negate().setY(0).normalize();
     if (FX_STYLE === 'c') this.badges(world, camera, sees, alpha, w, h);
-    const slots = new Set(world.players[this.player]?.faction === 'isdaris' ? world.buildZones(this.player).flatMap((z) => z.map((b) => b.id)) : []);
+    let slots: Set<number> | undefined; // the buildings holding a materialisation slot, looked for once a frame at most
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || !e.maxHp || e.inside) continue;
       // A Z building stopped off its creep (équilibreur 22/11) says so above its bar, always.
@@ -292,7 +292,7 @@ export class Overlay {
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
         ctx.fillRect(sx - bw / 2 - O, y - O, bw + 2 * O, hh + 2 * O);
       };
-      if (e.owner === this.player && slots.has(e.id)) {
+      if (e.owner === this.player && bDef.power && bDef.faction === 'isdaris' && (slots ??= new Set(world.buildZones(this.player).flatMap((z) => z.map((b) => b.id)))).has(e.id)) {
         // The materialisation (the user, 09/12): each slot under its own building, Obélisque or Émetteur (backlog 515),
         // filling in teal while it rests, full and bright once it may materialise again.
         const ph = Math.round(2 * k);

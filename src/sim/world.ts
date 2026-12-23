@@ -1083,10 +1083,10 @@ export class World {
 
   /** A player with no building left, or who resigned, is defeated; the last team standing wins (`winner` is one of its players). A
    * match with one player (Bac à sable) never ends. A module whose building fell (unplugged) does not keep its player in
-   * the game (Adrien 20/12, Q26 B, backlog 395). */
+   * the game (Adrien 20/12, Q26 B, backlog 395), nor does an Espion's Balise (backlog 514). */
   private judge(): void {
     if (this.winner !== null || this.players.length < 2) return;
-    const alive = this.players.filter((p) => !p.resigned && [...this.entities.values()].some((e) => e.owner === p.id && e.def.kind === 'building' && !this.unplugged(e)));
+    const alive = this.players.filter((p) => !p.resigned && [...this.entities.values()].some((e) => e.owner === p.id && e.def.kind === 'building' && e.type !== 'balisecreep' && !this.unplugged(e)));
     if (alive.length === 0) this.winner = -1;
     else if (alive.every((p) => p.team === alive[0].team)) this.winner = alive[0].id;
     // The match goes on (an ally still stands): a side that gave up leaves the field, as a player who quits, so its

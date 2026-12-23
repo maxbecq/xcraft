@@ -163,4 +163,31 @@ describe('Adrien 22/12, figures', () => {
     w.remove(pod);
     expect(free('fortin', 1, near)).toBe(true);
   });
+
+  it('514: the Espion sets down a Balise for 50 of energy, its creep 2 tiles round it, again 30 s later', () => {
+    const w = createMatch(['z', 'humains']);
+    const spy = Object.assign(w.spawn('zespion', 0, 48 * FP, 48 * FP), { mana: 100 * FP });
+    const beacons = () => [...w.entities.values()].filter((e) => e.type === 'balisecreep');
+    const cast = () => w.step([{ player: 0, kind: 'ability', ids: [spy.id], name: 'generebalise' }]);
+    cast();
+    const [b] = beacons();
+    expect([b.hp, w.armorBonus(b), (b.def as BuildingDef).cls, (b.def as BuildingDef).armor, b.buildLeft]).toEqual([50, 0, 'M', 0, 0]);
+    expect([b.tx, b.ty]).toEqual([48, 48]);
+    expect(spy.mana).toBeLessThan(51 * FP);
+    expect([w.powered(0, b.x + 2 * FP, b.y), w.powered(0, b.x + 2 * FP + FP / 2, b.y)]).toEqual([true, false]);
+    expect(w.foreignCreep(1, 49, 48)).toBe(true);
+    // Its rest runs from the cast; elsewhere, once it is over.
+    spy.x += 3 * FP;
+    for (let i = 0; i < ticks(28); i++) w.step([]);
+    spy.mana = 100 * FP;
+    cast();
+    expect(beacons()).toHaveLength(1);
+    for (let i = 0; i < ticks(3); i++) w.step([]);
+    cast();
+    expect(beacons()).toHaveLength(2);
+    // It does not keep a side with nothing else in the game.
+    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type !== 'balisecreep') w.remove(e);
+    for (let i = 0; i < ticks(2); i++) w.step([]);
+    expect(w.winner).toBe(1);
+  });
 });

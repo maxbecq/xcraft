@@ -59,6 +59,7 @@ const WEAPON_GLYPHS: Record<string, string> = {
  */
 const EYE = 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6';
 export const Z_GLYPHS: Record<string, string> = {
+  generebalise: 'M12 15V6M10 6h4M12 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 1 0 0 3M4 19c0-2.5 3.5-4 8-4s8 1.5 8 4M7 21l2-3M17 21l-2-3M12 21v-3',
   balisez: 'M12 21V10M9 21h6M12 10a2 2 0 1 0 0-4 2 2 0 1 0 0 4M7 3a6 6 0 0 0 0 10M17 3a6 6 0 0 1 0 10',
   impulsion: 'M6 4v8a6 6 0 0 0 12 0V4M10 4v8a2 2 0 0 0 4 0V4M6 4h4M14 4h4M4 21l3-3M20 21l-3-3',
   invistemp: `${EYE}M4 20L20 4`,
