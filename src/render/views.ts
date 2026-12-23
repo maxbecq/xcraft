@@ -11,6 +11,7 @@ import { HOLO_SLIDE } from './isfx';
 import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
 import type { Growing } from './grow';
+import type { Dive } from './rootdive';
 import type { Swelling } from './swell';
 import type { Cocoon } from './cocoon';
 import type { Uplink } from './uplink';
@@ -200,6 +201,8 @@ export interface View {
   hatch?: { t: number; shards: { pivot: Object3D; shell: Mesh; local: Plane[]; planes: Plane[]; vel: Vector3; spin: Vector3; rest: number; landed: number }[]; ground: number; size: number; lift: number; low: number };
   /** An Yggdrasill just uprooted: pulling itself up out of the ground (units.ts). */
   uproot?: { t: number; y: number; socle: Object3D; buried: Object3D[]; fading: Material[]; above: Plane; high: number; mound: Mesh; cleared: boolean; clods: InstancedMesh; bits: { at: Vector3; size: number; rise: number; fall: number; out: Vector3; spin: Vector3; flat: number; turn: number; hop: number }[] };
+  /** The Branche taking root or pulling itself up, its roots diving into the ground or out of it (render/rootdive.ts). */
+  dive?: Dive;
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   /** A Yggdrasill evolving (units.ts treeMorph): the tree it becomes, made as its morph starts, both trees following the morph. */

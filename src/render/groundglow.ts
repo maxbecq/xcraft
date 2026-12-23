@@ -1,9 +1,12 @@
 import { AddEquation, CircleGeometry, Color, CustomBlending, DstColorFactor, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, type Scene, SrcAlphaFactor } from 'three';
 import { type Entity, flies } from '../sim/world';
 
+/** The uprooted Yggdrasills, walking trees: no light under them (the user 23/12: « Supprime la pour les arbres »). */
+const TREES = new Set(['branchemob', 'protecteurmob', 'furieuxmob']);
+
 /** Whether a unit casts this light: a Dieux unit on the ground; the flyers none (the user, 05/12: not under the
- * air units). The game's own test of flight (sim/world.ts flies). */
-export const castsGlow = (e: Entity): boolean => (e.def as { faction?: string }).faction === 'dieux' && !flies(e);
+ * air units), nor the trees. The game's own test of flight (sim/world.ts flies). */
+export const castsGlow = (e: Entity): boolean => (e.def as { faction?: string }).faction === 'dieux' && !flies(e) && !TREES.has(e.type);
 
 /** At most this many lights on the ground at once. */
 const MAX = 300;

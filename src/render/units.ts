@@ -25,13 +25,14 @@ import type { ZDust } from './zdust';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
-import { currentBiome } from '../terrain';
+import { currentBiome, groundAlbedo } from '../terrain';
 import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, flies, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
+import { diveEnd, diveStart, diveStep } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
@@ -5172,6 +5173,9 @@ export class EntityRenderer {
       // An Yggdrasill uprooted: it pulls itself up out of the ground (uproot).
       const uprooting = !!old && !old.ghost && old.owner === e.owner && `${old.type}mob` === e.type;
       let uprootFrom: Object3D | undefined;
+      // The Branche taking root or pulling itself up: one movement of its roots, into the ground or out (rootdive).
+      const diving = (uprooting && e.type === 'branchemob') || (!!old && !old.ghost && old.owner === e.owner && old.type === 'branchemob' && e.type === 'branche');
+      let diveFrom: { model: Object3D; rig?: Rig; at: Vector3 } | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -5215,7 +5219,14 @@ export class EntityRenderer {
           laserFrom = old.model;
           old.model.removeFromParent();
         }
-        if (uprooting) {
+        if (old.dive) {
+          diveEnd(old.dive);
+          old.dive = undefined;
+        }
+        if (diving) {
+          diveFrom = { model: old.model, rig: old.rig, at: old.root.position.clone() };
+          old.model.removeFromParent();
+        } else if (uprooting) {
           uprootFrom = old.model;
           old.model.removeFromParent();
         }
@@ -5259,6 +5270,23 @@ export class EntityRenderer {
       if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
       if (shell) v.hatch = this.hatchStart(v, shell);
+      if (diveFrom) {
+        const down = e.type === 'branche';
+        const rig = down ? diveFrom.rig : v.rig;
+        const walker = down ? diveFrom.model : v.model;
+        const planted = down ? v.model : diveFrom.model;
+        if (!down) v.heading = v.target = diveFrom.model.rotation.y;
+        // on the picture's layer only, as uprootStart's: drawn whole as a building hiding units it would turn the walker to a silhouette
+        if (!down) diveFrom.model.traverse((o) => o.layers.set(0));
+        v.root.add(diveFrom.model);
+        if (rig) {
+          const tx = Math.min(this.map.width - 1, Math.max(0, Math.floor(e.x / FP)));
+          const ty = Math.min(this.map.height - 1, Math.max(0, Math.floor(e.y / FP)));
+          // taking root, the walker starts where it stood, off the building's tile centre, and comes over to it
+          const slide = down ? new Vector3(diveFrom.at.x - e.x / FP, 0, diveFrom.at.z - e.y / FP) : undefined;
+          v.dive = diveStart(v.root, walker, rig, planted, down, groundAlbedo(this.map, tx, ty), slide);
+        } else diveFrom.model.removeFromParent(), free(diveFrom.model);
+      }
       if (uprootFrom) {
         // the Furieux climbs out facing the way it stood planted, not turned at once to the map's centre (the user, 09/12)
         if (e.type === 'furieuxmob') v.heading = v.target = uprootFrom.rotation.y;
@@ -5499,6 +5527,15 @@ export class EntityRenderer {
       if (v.engulf) this.engulfStep(v, e, dt);
       if (v.hatch) this.hatchStep(v, dt);
       if (v.uproot) this.uprootStep(v, dt);
+      // pulling up: the walking tree's model loaded since (its first in the match), the new one moved instead
+      if (v.dive && !v.dive.down && v.rig && v.dive.walker !== v.model) (Object.assign(v.dive, { walker: v.model, rig: v.rig }), (v.model.visible = v.dive.swapped));
+      if (v.dive && diveStep(v.dive, dt)) {
+        // the other tree, hidden since the swap, let go
+        const gone = v.dive.down ? v.dive.walker : v.dive.planted;
+        gone.removeFromParent();
+        free(gone);
+        v.dive = undefined;
+      }
       if (v.forming) this.formStep(v, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
@@ -6665,7 +6702,7 @@ export class EntityRenderer {
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (WEIGHTY[e.type] && this.inView(v.root.position.x, v.root.position.z)) drift(v, WEIGHTY[e.type], dt);
-    if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
+    if (v.rig && !v.dive && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (v.rig.spec.kind === 'roots' && v.rig.spec.sway) trunkFx(v.model, v.rig);

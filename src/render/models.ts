@@ -1,13 +1,13 @@
 import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
-import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
+import { blenderLeaves, ownLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
 import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3, Quaternion,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, TubeGeometry, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -18,7 +18,8 @@ import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, GRID_MODULE_SIZE, isGod, L
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
-import { procRig, RIGS } from './godrig';
+import { findRig, procRig, RIGS } from './godrig';
+import { rooted } from './rootdive';
 import { canvas2d } from './canvas';
 import { BULKHEAD } from './zfold';
 import { cutSolid } from './zshell';
@@ -321,9 +322,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
 /** The planted Yggdrasills: centred on their socle (the user, 04/12: the selection ring sat off it), not on the box their leaning crown widens. */
-const PLANTED = new Set(['branche', 'protecteur', 'furieux']);
+const PLANTED = new Set(['protecteur', 'furieux']); // (the Branche, track B 23/12: no socle, built on its trunk's axis, its root tips under the ground)
 /** Their pale marble socle, lit full by the sun, bloomed into a halo (the user, 04/12; the Furieux's too, the same evening): toned down, the trunk and boughs left as they are. */
-const SOCLE_DIM = new Set(['branche', 'protecteur', 'furieux']);
+const SOCLE_DIM = new Set(['protecteur', 'furieux']);
 
 /** Moves a planted Yggdrasill so the middle of its socle's foot (the model's lowest 0.1) stands on the origin. */
 function plantedFoot(scene: Object3D): void {
@@ -643,7 +644,7 @@ const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'] }
 const partSkins = new Map<string, MeshStandardMaterial[]>();
 /** The Z modules wearing a band of the player's colour. */
 const TEAM_MODULES = new Set(['zw_affut', 'zw_fuseau', 'zw_potence']);
-const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis']);
+const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis', 'branchemob']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -2155,6 +2156,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own (static, or a character's).
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || type in CHARACTERS);
   for (const [look, unit] of Object.entries(MODEL_UNIT)) if (todo.includes(unit) && !todo.includes(look)) todo.push(look);
+  // the planted Branche is the walking one, rooted (ROOTED)
+  for (const [planted, walker] of Object.entries(ROOTED)) if (todo.includes(planted) && !todo.includes(walker)) todo.push(walker);
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
     const hd = await hdTexture('marbre-isdaris');
@@ -2202,6 +2205,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   }
   await Promise.all(
     todo.map((type) => count((async () => {
+      if (ROOTED[type]) return; // made from its walker's once that is in (rootedTemplate)
       // Jörmungand's body (render/serpent.ts): Meshy's snake, straightened, bent along its rings in the game.
       if (type === 'jormungandr' && !serpentShape) {
         const g = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/jormungandr-corps.glb`)).scene;
@@ -2280,7 +2284,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           fableLights(gltf.scene);
           if (type === 'modrelais') liftBeam(gltf.scene);
           // after fableLights, which would light its leaves
-          if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
+          // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)
+          if (YGG.includes(type) && !type.startsWith('branche')) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
+          else if (type.startsWith('branche')) ownLeaves(gltf.scene, 'branche_feuilles'); // they grow with the tree (grow.ts)
           if (type.startsWith('furieux')) furieuxEyes(gltf.scene);
           // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
           if (type.startsWith('protecteur')) runeRing(gltf.scene);
@@ -2438,6 +2444,74 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       }
     })(), todo.length, type)),
   );
+  for (const [planted, walker] of Object.entries(ROOTED)) if (todo.includes(planted) && templates.has(walker)) rootedTemplate(planted, walker);
+}
+
+/**
+ * Buildings drawn as their walking unit's rigged model, its roots struck in the ground (rootdive.ts rooted): the planted
+ * Branche of track B, so taking root and pulling up keep one model, one pose, one place (the user 23/12 chose it).
+ */
+const ROOTED: Record<string, string> = { branche: 'branchemob' };
+
+/**
+ * `planted`'s template: a copy of `walker`'s posed rooted, its skinned meshes baked into still ones in that pose (a
+ * building as before: no skeleton to upload, its placement ghost's halo), wearing the walker's skins.
+ */
+function rootedTemplate(planted: string, walker: string): void {
+  const g = templates.get(walker)!.clone(true);
+  rigCopy(templates.get(walker)!, g);
+  const rig = findRig(g, 1, 0);
+  if (rig) {
+    rooted(rig);
+    rig.root.updateMatrixWorld(true);
+  }
+  const skinned: SkinnedMesh[] = [];
+  g.traverse((o) => (o as SkinnedMesh).isSkinnedMesh && skinned.push(o as SkinnedMesh));
+  for (const s of skinned) {
+    const geo = s.geometry.clone();
+    const pos = geo.attributes.position, nor = geo.attributes.normal;
+    const p = new Vector3(), n = new Vector4();
+    for (let i = 0; i < pos.count; i++) {
+      s.applyBoneTransform(i, p.fromBufferAttribute(pos, i));
+      pos.setXYZ(i, p.x, p.y, p.z);
+      if (!nor) continue;
+      s.applyBoneTransform(i, n.set(nor.getX(i), nor.getY(i), nor.getZ(i), 0));
+      p.set(n.x, n.y, n.z).normalize();
+      nor.setXYZ(i, p.x, p.y, p.z);
+    }
+    geo.deleteAttribute('skinIndex');
+    geo.deleteAttribute('skinWeight');
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    const m = new Mesh(geo, s.material);
+    m.name = s.name;
+    m.position.copy(s.position), m.quaternion.copy(s.quaternion), m.scale.copy(s.scale);
+    m.castShadow = s.castShadow, m.receiveShadow = s.receiveShadow, m.renderOrder = s.renderOrder;
+    m.userData = { ...s.userData };
+    delete m.userData.godRig;
+    s.parent!.add(m);
+    s.removeFromParent();
+  }
+  delete g.userData.rig;
+  meshySkins.set(planted, meshySkins.get(walker)!);
+  for (const [k, v] of [...partSkins]) if (k.startsWith(`${walker}:`)) partSkins.set(`${planted}:${k.slice(walker.length + 1)}`, v);
+  templates.set(planted, g);
+}
+
+/** The Dieux (godrig): `copy` of `t` gets a skeleton of its own, its bones cloned out of the scene as the template's. */
+function rigCopy(t: Object3D, copy: Object3D): void {
+  if (!t.userData.rig) return;
+  let own: Skeleton | undefined;
+  copy.traverse((o) => {
+    if (!(o instanceof SkinnedMesh && o.userData.godRig)) return;
+    if (!own) {
+      const src = o.skeleton;
+      const root = src.bones[0].clone(true);
+      root.updateMatrixWorld(true);
+      own = onceAFrame(new Skeleton(src.bones.map((b, i) => (i ? root.getObjectByName(b.name)! : root)) as never[], src.boneInverses));
+    }
+    o.bind(own, o.bindMatrix);
+  });
 }
 
 /**
@@ -3034,6 +3108,11 @@ const SOBER: Record<string, Sober> = {
   primordial: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
   // the Artefacterie's white marble, as the Antre's limestone
   artefacterie: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Branche of track B (534): its ivory bark, baked full, haloed in the sun's bloom; the blue cloth darker with it
+  // planted, a building: its bark's tone is applied twice (its skins, then dimGodGlow), so its square root, to match
+  // the walking one's (the vigie 23/12: the wood and hands lightened as the planted tree took the walker's place)
+  branche: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.906, 0.9], branche_feuilles: [0.55, 0.8] } },
+  branchemob: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.82, 0.9], branche_feuilles: [0.55, 0.8] } },
   // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
   fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
@@ -3191,19 +3270,7 @@ function makeModel(type: string, team: Material, seed = 0): Group {
   const g = t.clone(true);
   if (templateClips.has(type)) g.userData.clips = templateClips.get(type);
   // The Dieux (godrig): a skeleton of its own, its bones cloned out of the scene as the template's.
-  if (t.userData.rig) {
-    let own: Skeleton | undefined;
-    g.traverse((o) => {
-      if (!(o instanceof SkinnedMesh && o.userData.godRig)) return;
-      if (!own) {
-        const src = o.skeleton;
-        const root = src.bones[0].clone(true);
-        root.updateMatrixWorld(true);
-        own = onceAFrame(new Skeleton(src.bones.map((b, i) => (i ? root.getObjectByName(b.name)! : root)) as never[], src.boneInverses));
-      }
-      o.bind(own, o.bindMatrix);
-    });
-  }
+  rigCopy(t, g);
   // Z machines (rigidSkin): the copy's skins follow the copy's nodes (the skins come last in the traversal).
   if (t.userData.rigid) {
     const nodes: Object3D[] = [];

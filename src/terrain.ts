@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
-  type Object3D, RedFormat, Vector2, Vector3, Vector4,
+  type Object3D, RedFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { weld } from './render/weld';
@@ -109,6 +109,40 @@ export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Col
   const c = b.levels[Math.min(2, t.level)].clone();
   if (t.ramp) c.lerp(b.levels[Math.min(2, t.level + 1)], 0.5);
   return c.lerp(b.patch, noise(x, y, 9, 3) * 0.5);
+}
+
+/** A picture's mean colour, as the shader reads it (linear when it is an sRGB picture); grey until it is loaded. */
+const means = new WeakMap<Texture, Color>();
+function pictureMean(t: Texture): Color {
+  let m = means.get(t);
+  if (m) return m;
+  const img = t.image as CanvasImageSource & { width?: number; complete?: boolean } | undefined;
+  if (!img || (img as HTMLImageElement).complete === false || !img.width || typeof document === 'undefined') return new Color(0.55, 0.55, 0.55);
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d');
+  if (!g) return new Color(0.55, 0.55, 0.55);
+  g.drawImage(img, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k] / 255;
+  m = new Color().setRGB(sum[0] / 256, sum[1] / 256, sum[2] / 256, t.colorSpace === SRGBColorSpace ? SRGBColorSpace : undefined);
+  means.set(t, m);
+  return m;
+}
+
+/**
+ * The ground's colour as it is drawn at a tile, before light: its level's colour times its picture's mean, the
+ * desert's dune painting as the shader brings it (DUNES). For what is thrown up from it (the Branche's earth, the vigie
+ * 23/12: « La matière projetée doit prendre la teinte réelle du sol affiché »).
+ */
+export function groundAlbedo(map: GameMap, x: number, y: number): Color {
+  const c = tileColor(map, x, y);
+  const mean = pictureMean(terrainPictures()[0]);
+  if (B.id !== 'desert') return c.multiply(mean);
+  const [pm, tint] = [[0.745, 0.519, 0.192], [0.93, 0.976, 1.97]];
+  const k = (mean.r + mean.g + mean.b) / (pm[0] + pm[1] + pm[2]);
+  return c.multiply(new Color(pm[0] * k * tint[0], pm[1] * k * tint[1], pm[2] * k * tint[2]));
 }
 
 /** Corner order [nw, ne, se, sw]; each edge lists its two corners going clockwise, and its outward direction. */

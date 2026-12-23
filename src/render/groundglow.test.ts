@@ -39,6 +39,12 @@ describe('GroundGlow', () => {
     expect(castsGlow(unit('nain', true))).toBe(false); // up in the air for now
     expect(castsGlow(unit('serf'))).toBe(false); // not a Dieux unit
   });
+
+  it('lights none under the walking trees, still under the other Dieux units (23/12)', () => {
+    const unit = (type: string) => ({ type, def: DEFS[type], airborne: false }) as unknown as Entity;
+    for (const tree of ['branchemob', 'protecteurmob', 'furieuxmob']) expect(castsGlow(unit(tree))).toBe(false);
+    expect(castsGlow(unit('minotaure'))).toBe(true);
+  });
 });
 
 describe('lights piled up (Esprits at a mineral field, 06/12)', () => {

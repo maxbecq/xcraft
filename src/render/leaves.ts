@@ -498,3 +498,36 @@ export function blenderLeaves(scene: Object3D): Mesh | undefined {
   // Added by the caller once the model's own weathering and rim are on: they would dust the shared leaves pale.
   return clumps.length ? cards(clumps, floor, new Color(0x8ff5d0)) : undefined;
 }
+
+/**
+ * A model's own flat leaves (the Branche's maple quads, material `mat`) made the tree's leaves for its growth
+ * (grow.ts): named fx_leaves, each leaf given its middle (aCentre) to open from.
+ */
+export function ownLeaves(scene: Object3D, mat: string): void {
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh) || (o.material as MeshStandardMaterial).name !== mat || !o.geometry.index) return;
+    o.name = 'fx_leaves';
+    const pos = o.geometry.getAttribute('position');
+    const index = o.geometry.index.array;
+    // each leaf is its own island of vertices: joined over its triangles
+    const up = Array.from({ length: pos.count }, (_, i) => i);
+    const find = (i: number): number => (up[i] === i ? i : (up[i] = find(up[i])));
+    for (let t = 0; t < index.length; t += 3) {
+      const a = find(index[t]);
+      up[find(index[t + 1])] = a;
+      up[find(index[t + 2])] = a;
+    }
+    const sum = new Map<number, [number, number, number, number]>();
+    for (let i = 0; i < pos.count; i++) {
+      const s = sum.get(find(i)) ?? [0, 0, 0, 0];
+      s[0] += pos.getX(i); s[1] += pos.getY(i); s[2] += pos.getZ(i); s[3]++;
+      sum.set(find(i), s);
+    }
+    const centre = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const s = sum.get(find(i))!;
+      centre.set([s[0] / s[3], s[1] / s[3], s[2] / s[3]], i * 3);
+    }
+    o.geometry.setAttribute('aCentre', new BufferAttribute(centre, 3));
+  });
+}

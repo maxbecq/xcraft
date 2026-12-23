@@ -17,6 +17,12 @@ export interface RigSpec {
   /** roots: how many roots, each found where the mesh below `hip` is densest round the trunk, on a chain of three bones. */
   /** roots: the trunk's radius at its foot; nearer the axis the mesh stays with the trunk, rigid (the user, 04/12). */
   trunk?: number;
+  /** roots: how wide (0 to 1) the hand-over from trunk to roots, out from the axis and up the trunk's foot: 0 a sharp
+   * line, 1 a gradient over the whole flare (the Branche, the user 23/12: the fixed and moving parts showed apart). */
+  soft?: number;
+  /** roots: the height (model units) the roots' movement fades out at, up the trunk, when not set by `soft` (the
+   * Branche, the user 23/12: « articuler les racines un peu plus haut sur le corps », up to its sash). */
+  waist?: number;
   /** roots: a tentacle's crawl, how much a root humps up as it pulls in (rad), and curls its tip reaching out (rad). */
   arch?: number;
   curl?: number;
@@ -529,7 +535,7 @@ export const RIGS: Record<string, RigSpec> = {
   jormungandr: { kind: 'serpent', hip: 0.2 },
   // The uprooted Yggdrasills (tools/meshy/yggmob.py): the roots below the trunk's foot crawl, the trunk and crown stay.
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
-  branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7 },
+  branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, soft: 1, waist: 1.0, stride: 3, arch: 0.35, curl: 0.5, tentacles: 9 },
   protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
   // The Furieux E3a (tools/blender/dieux/furieux_e3a.py, 09/12): a screaming tree with neither arms nor legs (the user:
   // « on reconnaît trop un corps et puis 2 jambes »), so it crawls like the uprooted Yggdrasills, on the roots its trunk
@@ -1239,7 +1245,11 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
     // from bone to bone; the rest, trunk and crown, the hips'.
     const r = Math.hypot(p.x, p.z);
     const t = spec.trunk ?? b.reach * 0.1;
-    const root = smooth(t, t * 1.6, r) * (1 - smooth(hip * 0.8, hip * 1.05, p.y));
+    const sf = spec.soft ?? 0;
+    const low = hip * (1.05 + 0.4 * sf);
+    // up to the waist only round the trunk: what hangs further out (the Branche's hands) stays off the roots higher up
+    const top = spec.waist === undefined ? low : spec.waist + (low - spec.waist) * smooth(t * 1.5, t * 2.2, r);
+    const root = smooth(t * (1 - 0.5 * sf), t * (1.6 + 1.4 * sf), r) * (1 - smooth(hip * (0.8 - 0.4 * sf), top, p.y));
     if (root > 0 && b.tents.length) {
       const a = Math.atan2(p.z, p.x);
       const off = b.angles.map((x) => Math.abs(Math.atan2(Math.sin(a - x), Math.cos(a - x))));

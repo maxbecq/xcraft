@@ -327,7 +327,7 @@ if (sanctuary) {
 const city = biome.style === 'city' && !painted ? [cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z))] : [];
 if (city.length) scene.add(...city);
 const spots = baseMarks(map, biome.id, sceneryFog);
-if (spots) scene.add(spots);
+if (spots) scene.add(Object.assign(spots, { name: 'base_marks' }));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : undefined);
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
@@ -879,7 +879,7 @@ const TITLE_WAIT_MS = 6000;
 let menuFonts: Promise<void> = Promise.resolve();
 // Only the models this page can show: the title scene's own, or in a match every type of the factions playing and the neutral ones.
 const shown = ATTRACT
-  ? [...new Set([...world.entities.values()].map((e) => e.type))]
+  ? [...new Set([...world.entities.values()].flatMap((e) => [e.type, `${e.type}mob`, e.type.replace(/mob$/, '')]).filter((t) => t in DEFS))] // with the form an Yggdrasill turns into (uprooted, planted)
   : Object.keys(DEFS).filter((t) => DEFS[t].kind !== 'upgrade' && (!('faction' in DEFS[t]) || factions.includes(DEFS[t].faction)));
 /** With the modules a Z unit carries, a camp of its own or not. */
 const withWeapons = (types: string[]) => (types.some((t) => (DEFS[t] as { faction?: string } | undefined)?.faction === 'z') ? [...types, ...WEAPON_MODELS] : types);
