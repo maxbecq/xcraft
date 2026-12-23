@@ -53,24 +53,28 @@ let fieldTexture: CanvasTexture | null = null;
  * colours it). The disc itself stays nearly clear: a denser one veiled the ground. */
 function fieldMap(): CanvasTexture {
   if (fieldTexture) return fieldTexture;
-  const [c, g] = canvas2d(256);
-  const fill = g.createRadialGradient(128, 128, 20, 128, 128, 128);
-  fill.addColorStop(0, 'rgba(255,255,255,0.10)');
-  fill.addColorStop(0.86, 'rgba(255,255,255,0.18)');
-  fill.addColorStop(0.95, 'rgba(255,255,255,0.9)');
+  const [S, H] = [1024, 512];
+  const [c, g] = canvas2d(S);
+  const fill = g.createRadialGradient(H, H, 80, H, H, H);
+  fill.addColorStop(0, 'rgba(255,255,255,0.04)');
+  fill.addColorStop(0.88, 'rgba(255,255,255,0.05)');
+  fill.addColorStop(0.975, 'rgba(255,255,255,0.28)');
+  fill.addColorStop(0.98, 'rgba(255,255,255,1)'); // a sharp line, its glow inside
+  fill.addColorStop(0.992, 'rgba(255,255,255,1)');
   fill.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = fill;
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, S, S);
   g.strokeStyle = 'rgba(255,255,255,0.12)';
-  g.lineWidth = 2;
+  g.lineWidth = 5;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     g.beginPath();
-    g.moveTo(128 + Math.cos(a) * 30, 128 + Math.sin(a) * 30);
-    g.lineTo(128 + Math.cos(a) * 118, 128 + Math.sin(a) * 118);
+    g.moveTo(H + Math.cos(a) * 120, H + Math.sin(a) * 120);
+    g.lineTo(H + Math.cos(a) * 472, H + Math.sin(a) * 472);
     g.stroke();
   }
   fieldTexture = new CanvasTexture(c);
+  fieldTexture.anisotropy = 4;
   return fieldTexture;
 }
 
@@ -431,7 +435,7 @@ export class PowerNet {
   private readonly root = new Group();
   /** Blue and laid over the ground, not added to its light: golden light added to the pale floors of Thermes or to snow
    * was lost there (Adrien 23/12: « la mettre en bleu comme les protoss de starcraft »). */
-  private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, color: 0x1478ff, side: DoubleSide });
+  private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, color: 0x0092f0, side: DoubleSide });
   /** Z: the same field, drawn as creep on the ground, by seat: each in its player's colour (Adrien 23/12, backlog 560). */
   private readonly creepMaterials = TEAM_COLORS.map(creepLook);
   /** An enemy's creep, wires and plugs: cut away wherever the player has no vision now (fog of war). */
@@ -588,7 +592,7 @@ export class PowerNet {
       if (key !== this.key) this.rebuild(nodes, hidden, world, fed, key);
     }
     // Selected, a little fainter than while placing (0.95): the ring was too strong on its own (the user's remark, 0.9.177).
-    this.fieldMaterial.opacity = this.fieldFoe.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.2;
+    this.fieldMaterial.opacity = this.fieldFoe.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.45;
     for (const m of [...this.creepMaterials, ...this.creepFoes]) m.opacity = highlight ? 1 : 0.75;
     // The links between power buildings: as bright as before while placing or selecting one, faint the rest of the time,
     // their glow under the bloom crossing the whole base otherwise (the user's remark, 0.9.182).
