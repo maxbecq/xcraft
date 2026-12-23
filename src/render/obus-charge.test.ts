@@ -2,7 +2,7 @@ import { Object3D, Scene, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import { Effects, obusCharge, obusUnderWay } from './effects';
+import { castSeen, Effects, obusCharge, obusUnderWay } from './effects';
 
 it('the Baliste gathers its energy for the 3 s of a Tir d’obus énergétique alone, never for its plain shots (Adrien 22/12, backlog 550)', () => {
   const w = createMatch(['isdaris', 'humains']);
@@ -83,4 +83,19 @@ it('two Balistes firing together each have their own shell drawn (the user 23/12
   for (const b of pair) expect(w.castAt(b, 'tirobus', b.x + 10 * FP, b.y)).toBe(true);
   const first = obusUnderWay(pair[0], w)!.shell;
   expect(obusUnderWay(pair[1], w, (s) => s === first)!.shell).toBe(w.shells.find((s) => s !== first));
+});
+
+it('a Tir d’obus’s order is told to whoever sees its middle, its two waves to whoever sees any of its zone (Adrien 23/12)', () => {
+  const w = createMatch(['isdaris', 'humains']);
+  const b = Object.assign(w.spawn('baliste', 0, 40 * FP, 40 * FP), { stand: true });
+  w.players[0].upgrades.obusenergetique = 1;
+  const edge = (x: number) => x > 52 * FP; // the far rim of a zone 3 tiles round (50, 40)
+  const nowhere = () => false, middle = (x: number, y: number) => x === 50 * FP && y === 40 * FP;
+  w.casts = [];
+  expect(w.castAt(b, 'tirobus', 50 * FP, 40 * FP)).toBe(true);
+  const told: [boolean, boolean, boolean][] = [];
+  const look = () => w.casts.filter((c) => c.kind === 'tirobus').forEach((c) => told.push([castSeen(c, w.shells, edge), castSeen(c, w.shells, middle), castSeen(c, w.shells, nowhere)]));
+  look();
+  for (let i = 0; i < ticks(8); i++) (w.step([]), look());
+  expect(told).toEqual([[false, true, false], [true, true, false], [true, true, false]]);
 });

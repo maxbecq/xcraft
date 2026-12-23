@@ -285,6 +285,18 @@ export function obusUnderWay(e: Entity, world: Pick<World, 'shells' | 'tick'>, t
   const charge = left - flight; // to the shot
   return charge > 0 ? { k: Math.max(0, 1 - charge / ticks(ab.duration)), shell: s, flight } : undefined;
 }
+/** The waves a Tir d'obus cast at (x, y) has still to strike: 2 at the order, 1 then 0 as each lands. */
+const obusLeft = (c: { x: number; y: number }, shells: World['shells']) => Math.max(0, ...shells.filter((s) => s.x === c.x && s.y === c.y).map((s) => s.hits));
+/**
+ * Whether a cast is shown and heard: its middle seen. A Tir d'obus's two waves on the ground, to whoever sees any of the
+ * zone too: a unit caught at its edge may not see its middle (Adrien 23/12). Not its order, which would warn of the shell.
+ */
+export function castSeen(c: World['casts'][number], shells: World['shells'], seen: (x: number, y: number) => boolean): boolean {
+  if (seen(c.x, c.y)) return true;
+  if (c.kind !== 'tirobus' || obusLeft(c, shells) === 2) return false;
+  const R = BALANCE.abilities.tirobus.radius * FP;
+  return [0, 1, 2, 3, 4, 5, 6, 7].some((i) => seen(c.x + R * Math.cos((i * Math.PI) / 4), c.y + R * Math.sin((i * Math.PI) / 4)));
+}
 /** The Baliste's barrel, base to mouth (tiles). */
 const BARREL = 2.5;
 /** The ring up it (Effects.obusRing): how long before the shell leaves it starts (ticks), and how far back of the mouth, at the blue collar. */
@@ -1095,15 +1107,13 @@ export class Effects {
     }
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
-      // A Tir d'obus shown to whoever sees any of its zone: a unit caught at its edge may not see its middle (Adrien 23/12).
-      const R = c.kind === 'tirobus' ? BALANCE.abilities.tirobus.radius * FP : 0;
-      if (!seen(c.x, c.y) && !(R && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => seen(c.x + R * Math.cos((i * Math.PI) / 4), c.y + R * Math.sin((i * Math.PI) / 4))))) continue;
+      if (!castSeen(c, world.shells, seen)) continue;
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
       if (this.humanCast(world, c) || this.zCast(world, c) || this.isCast(world, c)) continue;
       if (c.kind === 'tirobus') {
         // told at the order (its shell has its two waves left), then at each wave
-        const left = Math.max(0, ...world.shells.filter((s) => s.x === c.x && s.y === c.y).map((s) => s.hits));
+        const left = obusLeft(c, world.shells);
         if (left < 2) this.obusWave(this.at(c.x, c.y, 0.06), left === 1);
         continue;
       }
