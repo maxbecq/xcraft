@@ -85,15 +85,15 @@ describe('map files', () => {
           // not 40, and 10 cannot be shared fairly by four corners).
           // Carrefour - remastered keeps Carrefour's centre (22/12).
           const centre = (b: (typeof def.bases)[number]) => (def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre';
-          // Thermes keeps the quantities of the map it was drawn from (the user, 22/12; provisional, the balancer to be asked).
-          const count = (b: (typeof def.bases)[number]) => (def.id === 'thermes' ? b.minerals.length : 10);
-          for (const b of def.bases) expect(b.minerals.length, b.name).toBe(centre(b) ? 3 : count(b));
+          // Thermes' centre is on the mirror's axis, shared by both: 6 fields in its file, two of them on the axis, 10 in all.
+          const onAxis = (b: (typeof def.bases)[number]) => (mirrored(def) ? b.minerals.filter(([x, y]) => x + y === def.size - 1).length : 0);
+          const shared = (b: (typeof def.bases)[number]) => def.id === 'thermes' && b.name === 'centrale (ex-or)';
+          for (const b of def.bases) expect(shared(b) ? 2 * b.minerals.length - onAxis(b) : b.minerals.length, b.name).toBe(centre(b) ? 3 : 10);
           // Every one of them made, none lost on another's tile once the map is turned, each with its 2,500.
           const fields = [...w.entities.values()].filter((e) => e.type === 'minerai');
           const turns = turnsOf(def, players).length;
           // A mirrored map's field on the axis is its own reflection: made once.
-          const axis = mirrored(def) ? def.bases.flatMap((b) => b.minerals).filter(([x, y]) => x + y === def.size - 1).length : 0;
-          expect(fields.length).toBe(def.bases.reduce((n, b) => n + (centre(b) ? 12 : count(b) * turns), 0) - axis);
+          expect(fields.length).toBe(def.bases.reduce((n, b) => n + (centre(b) ? 12 : shared(b) ? 10 : 10 * turns), 0));
           for (const f of fields) expect(f.amount, `${f.tx},${f.ty}`).toBe(2500);
           for (const q of turnsOf(def, players)) {
             for (const b of def.bases) {
@@ -106,8 +106,8 @@ describe('map files', () => {
 
         it('gives every base spot two gas wells (the balancer, 2026-11-28), none on top of another once the map is turned', () => {
           // Carrefour's shared centre (one site for four corners) has none: two cannot be shared fairly by four.
-          // Thermes' sixth has one (its own quantities, as above).
-          for (const b of def.bases) if (def.id !== 'thermes') expect(b.wells.length, b.name).toBe((def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre' ? 0 : 2);
+          // Thermes' centre lists one, and its reflection makes the other.
+          for (const b of def.bases) expect(b.wells.length, b.name).toBe((def.id === 'carrefour' || def.id === 'carrefour-remastered') && b.name === 'centre' ? 0 : def.id === 'thermes' && b.name === 'centrale (ex-or)' ? 1 : 2);
           const wells = [...w.entities.values()].filter((e) => e.type === 'puits');
           expect(wells.length).toBe(def.bases.reduce((n, b) => n + b.wells.length * turnsOf(def, players).length, 0));
           expect(new Set(wells.map((e) => `${e.tx},${e.ty}`)).size).toBe(wells.length);
