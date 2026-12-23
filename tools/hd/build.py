@@ -76,6 +76,9 @@ SOURCES['pod'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/retouche
 # the other Z buildings built in Blender the same way (20/12): their bakes, before compression
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/hd-2012/jeu/{t}-meshy.glb' for t in ('centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle')})
 
+# the four Z buildings cut on 23/12 (points 399, 451) have new UVs: their 2048 px colour baked again from those same sources
+SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/{t}-couleur.png') for t in ('pod', 'assimilateur', 'centrerecherche', 'centrek')})
+
 
 def base_colour(path):
     """The base colour image embedded in a .glb: the first textured material's (the shipped models also carry a
