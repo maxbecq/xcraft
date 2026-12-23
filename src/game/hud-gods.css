@@ -62,3 +62,18 @@ body.attract .god-bar { display: none; }
   .god-bar .queue > span, .god-bar .queue img { width: 12px; height: 12px; }
   .god-bar .god.paused { border-color: #ffd860; }
 }
+/* Computers (point 530, équilibreur 22/12): small portraits in a row under the resources, never over them; the state as a
+   coloured edge, its word in the tooltip. */
+@media (min-height: 561px) and (min-width: 821px) {
+  body:not(.mobile) .god-bar { top: 44px; left: auto; right: 8px; translate: none; gap: 4px; padding: 3px 4px; }
+  body:not(.mobile) .god-bar .god { width: 40px; padding: 1px; gap: 1px; }
+  body:not(.mobile) .god-bar .pic, body:not(.mobile) .god-bar .pic img { width: 32px; height: 32px; }
+  body:not(.mobile) .god-bar .lvl { font-size: 9px; line-height: 10px; min-width: 11px; }
+  body:not(.mobile) .god-bar .bars > span { height: 3px; }
+  body:not(.mobile) .god-bar em { display: none; }
+  body:not(.mobile) .god-bar .god.busy { border-color: #ffb36a; }
+  body:not(.mobile) .god-bar .god.fight { border-color: #ff8a7a; }
+  body:not(.mobile) .god-bar .god.idle { border-color: #bfe8ff; }
+  body:not(.mobile) .god-bar .god.paused { border-color: #ffd860; }
+  body:not(.mobile) .god-bar .god.picked { border-color: var(--ether, #7ff0dc); }
+}
