@@ -529,14 +529,15 @@ export function regenerate(this: World, e: Entity): void {
 
 /**
  * Recharge des boucliers (fiche 2010, mod): a Voyageur or a finished Réserve psy, once a second while it has the
- * energy, gives 20 shield to the most drained ally within 3 tiles (itself excepted).
+ * energy, gives shield (20, the Voyageur 6) to the most drained ally within its reach (itself excepted).
  */
 export function rechargeShields(this: World, e: Entity): void {
   const ab = ABILITIES.rechargebouclier;
-  // The Voyageur's reach is its own (équilibreur 01/12), the Réserve psy's the ability's.
-  const range = e.type === 'voyageur' ? BALANCE.abilities.rechargebouclier.voyageurRange : ab.range!;
+  // The Voyageur's figures are its own (reach: équilibreur 01/12; 2 energy a second for 6 of shield: Adrien 22/12, backlog
+  // 519), the Réserve psy's the ability's.
+  const { mana, damage, range } = e.type === 'voyageur' ? BALANCE.abilities.rechargebouclier.voyageur : BALANCE.abilities.rechargebouclier;
   // Switched off by its button (équilibreur 24/11: on by default).
-  if (!(e.def as BuildingDef).shieldCharge || e.illusion || this.stranded.has(e.id) || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick || this.hushed(e, ab)) return;
+  if (!(e.def as BuildingDef).shieldCharge || e.illusion || this.stranded.has(e.id) || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(mana) || (e.spellCd.rechargebouclier ?? 0) > this.tick || this.hushed(e, ab)) return;
   let best: Entity | undefined;
   // Outside the units' turn there is no index of who is where (it is made after this): only what carries a shield is
   // gone through, not every entity, once a tick for each Réserve psy and Voyageur ready to give. The pick does not
@@ -549,8 +550,8 @@ export function rechargeShields(this: World, e: Entity): void {
     if (!best || t.maxShield - t.shield > best.maxShield - best.shield || (t.maxShield - t.shield === best.maxShield - best.shield && t.id < best.id)) best = t;
   }
   if (!best) return;
-  best.shield = Math.min(best.maxShield, best.shield + ab.damage!);
-  e.mana -= toFp(ab.mana!);
+  best.shield = Math.min(best.maxShield, best.shield + damage);
+  e.mana -= toFp(mana);
   e.spellCd.rechargebouclier = this.tick + ticks(ab.cooldown);
   this.shots.push({ x1: e.x, y1: e.y, x2: best.x, y2: best.y, kind: 'heal' });
 }

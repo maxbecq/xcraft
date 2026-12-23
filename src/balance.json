@@ -354,7 +354,7 @@
     "lierportail": {"cooldown": 0, "duration": 0, "minerals": 200, "energy": 200},
     "manteau": {"mana": 75, "cooldown": 1, "duration": 75, "radius": 5},
     "teleportgroupe": {"mana": 100, "cooldown": 25, "duration": 0, "range": 200, "radius": 5, "max": 12},
-    "rechargebouclier": {"mana": 10, "cooldown": 1, "duration": 0, "range": 3, "damage": 20, "voyageurRange": 6},
+    "rechargebouclier": {"mana": 10, "cooldown": 1, "duration": 0, "range": 3, "damage": 20, "voyageur": {"mana": 2, "damage": 6, "range": 6}},
     "renvoi": {"mana": 150, "cooldown": 75, "duration": 40, "range": 5, "radius": 1.5, "max": 300},
     "dephasage": {"cooldown": 90, "duration": 10},
     "observatoire": {"cooldown": 29, "duration": 30, "energy": 0, "radius": 15},

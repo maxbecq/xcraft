@@ -166,7 +166,7 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     a.shield = b.shield = 0;
     w.rechargeShields(voyageur);
     w.rechargeShields(reserve);
-    expect(a.shield).toBe(ABILITIES.rechargebouclier.damage);
+    expect(a.shield).toBe(6); // its own figure since Adrien's mail of 22/12 (519)
     expect(b.shield).toBe(0);
   });
 

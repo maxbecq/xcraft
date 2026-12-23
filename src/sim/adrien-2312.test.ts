@@ -68,4 +68,15 @@ describe('Adrien 22/12, figures', () => {
     expect(walker.x).toBeGreaterThan(75 * FP);
     expect(flyer.x).toBeLessThan(60 * FP);
   });
+
+  it('519: the Voyageur gives 6 of shield a second for 2 of energy, the Réserve psy still 20 for 10', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    for (const [i, [type, shield, mana]] of ([['voyageur', 6, 2], ['reservepsy', 20, 10]] as const).entries()) {
+      const giver = Object.assign(w.spawn(type, 0, (20 + 20 * i) * FP, 20 * FP), { mana: 50 * FP });
+      const archer = Object.assign(w.spawn('archer', 0, (22 + 20 * i) * FP, 20 * FP), { shield: 0 });
+      w.rechargeShields(giver);
+      w.rechargeShields(giver); // within the same second: nothing more
+      expect([archer.shield, giver.mana], type).toEqual([Math.min(shield, archer.maxShield), (50 - mana) * FP]);
+    }
+  });
 });
