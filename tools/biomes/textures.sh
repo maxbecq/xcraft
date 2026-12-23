@@ -97,4 +97,6 @@ CLAY="$FAL/../../desert-sols-0300/matieres"
 cracks "$CLAY/argile-3.png" "$TMP/large.png"
 cracks "$CLAY/argile-2.png" "$TMP/fin.png"
 magick "$TMP/gravier.pgm" "$TMP/large.png" "$TMP/fin.png" -colorspace Gray -set colorspace sRGB -combine -sampling-factor 4:4:4 -quality 76 "$OUT/desert-reg.jpg" # each channel on its own: WebP would run them together
+"$BLENDER_PYTHON" tools/biomes/scree.py "$TMP/rocaille.ppm" # the scree by the cliffs: its slope and its tone, lit by the game too
+magick "$TMP/rocaille.ppm" -quality 84 "$OUT/desert-rocaille.webp"
 rm -r "$TMP"
