@@ -181,6 +181,8 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   }
   // A Sphinx in stone reaches 1 further (Adrien 06/12).
   if (a && e.statue > 0) return levelled(a, { damage: a.damage, range: a.range + BALANCE.rules.upgrades.statue.range });
+  // Archers composites (Adrien 22/12): 0.1 s less between shots.
+  if (a && e.type === 'archer' && e.owner >= 0 && this.level(e.owner, 'archerscomposites')) return levelled(a, { damage: a.damage, range: a.range, cooldown: Math.round((a.cooldown + BALANCE.rules.upgrades.archersComposites.cooldown) * 100) / 100 });
   if (a) return e.airborne ? aloft(a) : a;
   // Équilibreur 06/12: every unit with no attack, of any side (Dirigeable, Espion, Voyageur, Drone protecteur, Yggdrasill
   // uprooted…), keeps up with an attack-move as the Scarabée does; not a worker, a mine nor the Caserne volante aloft.

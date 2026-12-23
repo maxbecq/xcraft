@@ -884,7 +884,7 @@ const BASE: Record<string, object> = {
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
   silence: isd('Silence des ions', 'I', "Les Druides bloquent les capacités payées par l’énergie du lanceur depuis ou vers une zone.", { laboratoire: 1 }),
-  archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}.`, { laboratoire: 1 }), // équilibreur 01/12
+  archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}, cadence −${-BALANCE.rules.upgrades.archersComposites.cooldown} s.`, { laboratoire: 1 }), // équilibreur 01/12
   assembleur: extension('Assembleur inférieur', 'A', 'Le Psycho-assembleur forme deux unités à la fois ; Baliste plasma.', 'nanoassembleur', { type: 'modassembleur', at: [-1, 3] }),
   balise: extension('Balise', 'L', 'Unités aériennes : Observateur, Chimère, Dragon, Béhémoth.', 'nanoassembleur', { type: 'modbalise', at: [3, 0] }),
   totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur', { type: 'modtotem', at: [2, -1] }),

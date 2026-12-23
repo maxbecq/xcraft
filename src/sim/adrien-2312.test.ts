@@ -20,4 +20,22 @@ describe('Adrien 22/12, figures', () => {
   it('511: the Centre K built in 95 s', () => {
     expect((DEFS.centrek as BuildingDef).buildTime).toBe(95);
   });
+
+  it('516: Archers composites, 0.1 s less between shots', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const archer = w.spawn('archer', 0, 30 * FP, 30 * FP);
+    const foe = w.spawn('conseil', 1, 34 * FP, 30 * FP);
+    const plain = w.weapon(archer)!;
+    w.players[0].upgrades.archerscomposites = 1;
+    const quick = w.weapon(archer)!;
+    expect([plain.cooldown, quick.cooldown]).toEqual([1.9, 1.8]);
+    expect({ ...quick, cooldown: plain.cooldown, splash: plain.splash }).toEqual({ ...plain, splash: plain.splash });
+    w.step([{ player: 0, kind: 'attack', ids: [archer.id], x: foe.x, y: foe.y, target: foe.id }]);
+    let most = 0;
+    for (let i = 0; i < 40; i++) {
+      w.step([]);
+      most = Math.max(most, archer.cooldown);
+    }
+    expect(most).toBe(ticks(1.8));
+  });
 });
