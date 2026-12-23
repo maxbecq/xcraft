@@ -296,7 +296,7 @@
     "flammes": { "vs": [21, 21, 21, 21, 21, 21], "maxLevel": 4, "range": 2, "cooldown": 2, "air": false, "flame": true, "cost": { "minerals": 50, "energy": 60 } },
     "roquettes": { "vs": [15, 45, 15, 45, 30, 30], "maxLevel": 4, "range": 5, "ranges": [5, 6, 7, 8], "cooldown": 2.5, "cost": { "minerals": 70, "energy": 20 } },
     "dechiqueteur": { "vs": [48, 48, 36, 36, 24, 36], "maxLevel": 4, "range": 0.1, "cooldown": 1.6, "air": false, "cost": { "minerals": 80, "energy": 0 } },
-    "jetsonique": { "vs": [53, 53, 53, 53, 53, 53], "maxLevel": 4, "range": 3, "cooldown": 3.1, "air": false, "line": 1, "cost": { "minerals": 125, "energy": 60 } },
+    "jetsonique": { "vs": [53, 53, 53, 53, 53, 53], "maxLevel": 4, "range": 3, "cooldown": 3.1, "air": false, "line": 0.5, "cost": { "minerals": 125, "energy": 60 } },
     "laserlourd": { "vs": [62, 62, 62, 62, 62, 62], "maxLevel": 5, "range": 5, "ranges": [5, 5.75, 6.5, 7.25, 8], "cooldown": 4.2, "cost": { "minerals": 80, "energy": 80 } },
     "arc": { "vs": [14, 14, 14, 14, 14, 14], "maxLevel": 4, "range": 5, "cooldown": 2, "targets": 3, "cost": { "minerals": 80, "energy": 80 } },
     "canonx04": { "vs": [19, 19, 19, 38, 75, 38], "maxLevel": 4, "range": 7, "ranges": [7, 8, 9, 10], "minRange": 2, "cooldown": 3.7, "air": false, "splash": 0.75, "selfHit": true, "cost": { "minerals": 200, "energy": 25 } },

@@ -1000,7 +1000,7 @@ const BASE: Record<string, object> = {
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
   lanceflammes: research('Lance-flammes', 'F', 'Lance-flammes pour les socles, choisi à leur construction.', undefined, 'z'),
   rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
-  rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.', { supreme: 1 }, 'z'),
+  rjetsonique: research('Jet sonique', 'J', `Bande de son de ${String(BALANCE.weapons.jetsonique.line).replace('.', ',')} case de large, qui frappe tout ce qu’elle touche au sol jusqu’à sa cible, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.`, { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', `${ABILITIES.attaqueenfaisceau.name}. ${ABILITIES.attaqueenfaisceau.effect}`, { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', "Un éclair qui rebondit de sa cible sur l'ennemi le plus proche, trois cibles en tout.", { supreme: 1 }, 'z'),

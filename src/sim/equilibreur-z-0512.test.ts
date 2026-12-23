@@ -74,17 +74,19 @@ describe('équilibreur 05/12, Z', () => {
     expect(w.powered(0, 65 * FP, 60 * FP)).toBe(false);
   });
 
-  it('the Jet sonique hits what its band, 1 wide (+0.2 a level), crosses', () => {
+  it('the Jet sonique hits what its band, 0.5 wide (Adrien 22/12; +0.2 a level), crosses, and no more', () => {
     const w = createMatch(['z', 'humains']);
     const quad = Object.assign(w.spawn('quadripode', 0, 20 * FP, 20 * FP), { kit: 'jetsonique' });
     const foe = w.spawn('legionnaire', 1, 23 * FP, 20 * FP);
-    // 0.4 beyond its body off the line: outside the old thin line (0.25), inside the band's half (0.5).
-    const by = w.spawn('legionnaire', 1, 21.5 * FP, 20 * FP + w.entities.get(foe.id)!.radius + 0.4 * FP);
+    // 0.2 beyond its body off the line: inside the band's half (0.25); 0.4 beyond: outside.
+    const by = w.spawn('legionnaire', 1, 21.5 * FP, 20 * FP + w.entities.get(foe.id)!.radius + 0.2 * FP);
+    const off = w.spawn('legionnaire', 1, 21.5 * FP, 20 * FP - w.entities.get(foe.id)!.radius - 0.4 * FP);
     const hp = by.hp;
-    expect(w.weapon(quad)!.line).toBe(1);
+    expect(w.weapon(quad)!.line).toBe(0.5);
     w.hit(quad, foe, w.weapon(quad)!);
     expect(by.hp).toBeLessThan(hp);
-    expect(weaponAt('jetsonique', 3)!.line).toBe(1.4);
+    expect(off.hp).toBe(hp);
+    expect(weaponAt('jetsonique', 3)!.line).toBe(0.9);
   });
 });
 

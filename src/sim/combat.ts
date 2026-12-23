@@ -1079,7 +1079,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack, fuseImpacts?: 
   // Armée des enfers (notice): a ghost vanishes once it has dealt its share of damage (or when its time is up).
   if (e.type === 'fantome' && (e.dealt += dealt) >= U.fantomeDamage) e.hp = 0;
   // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc), and
-  // every building (équilibreur 06/12), not flyers; the band a.line wide (05/12: 1, +0.2 a socle level), a body on it
+  // every building (équilibreur 06/12), not flyers; the band a.line wide (Adrien 22/12, backlog 507: 0.5; +0.2 a socle level, 05/12), a body on it
   // once it overlaps it (a building as the circle in its footprint). On a Tourelle or an Assimilateur it spares its
   // side's buildings, on a socle it does not (équilibreur 06/12, 19 h 52).
   if (a.line) {

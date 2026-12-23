@@ -3257,7 +3257,7 @@ export class Effects {
     if (isd && this.isShot(s.type!, s, from, to)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to)) return;
-    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to)) return;
+    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
     if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
@@ -3364,7 +3364,7 @@ export class Effects {
    * A Z weapon's own look, by its kit (Z.doc): machine gun bursts, laser beam, rockets, shredder, sonic jet along its line,
    * electric arc, X-04 shell, repair beam. The Z's green runs through them all. False: not one it draws.
    */
-  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3): boolean {
+  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3, band = 0.5): boolean {
     const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
@@ -3419,13 +3419,16 @@ export class Effects {
       case 'canonx04': // a heavy shell high in the air, a big blast the size of its splash
         this.lobs.push({ ammo: 'obusz', from: muzzle.clone(), to: to.clone(), age: 0, flight: Math.max(0.4, dist * 0.09), arc: Math.max(1, dist * 0.3), chem: false, spill: 0, color: Z_GREEN });
         return true;
-      case 'jetsonique': { // rings of sound running along the line, through all it hits
-        const dir = to.clone().sub(muzzle).normalize();
-        for (let k = 0; k < 6; k++) {
-          const at = muzzle.clone().addScaledVector(dir, (k / 5) * dist);
-          this.spawn(this.tex.glow, k % 2 ? 0xd8ffd0 : Z_GREEN, at, dir.clone().multiplyScalar(3), 0.25 + k * 0.03, 0.2, 0.9, 0.55, 0, true);
+      case 'jetsonique': { // a flat band of sound as wide as its rule's (Adrien 22/12, backlog 507), waves running down it
+        const across = to.clone().sub(muzzle).setY(0).normalize();
+        across.set(-across.z, 0, across.x).multiplyScalar(band / 2);
+        this.streaks.spawn(Z_GREEN, muzzle, to, 0, 0.4, 0, band, 0.35);
+        for (const side of [-1, 1]) this.streaks.spawn(0xd8ffd0, muzzle.clone().addScaledVector(across, side), to.clone().addScaledVector(across, side), 0, 0.4, 0, 0.05, 0.8);
+        const n = Math.max(4, Math.round(dist * 4));
+        for (let k = 0; k <= n; k++) {
+          const at = muzzle.clone().lerp(to, k / n);
+          this.later.push({ t: (k / n) * 0.25, fn: () => this.streaks.spawn(0xd8ffd0, at.clone().sub(across), at.clone().add(across), 0, 0.2, 0, 0.09, 0.9) });
         }
-        this.streaks.spawn(0xd8ffd0, muzzle, to, 0, 0.2, 0, 0.18, 0.5);
         return true;
       }
       case 'arc': { // a jagged bolt of lightning, flickering
