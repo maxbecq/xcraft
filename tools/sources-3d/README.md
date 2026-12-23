@@ -96,6 +96,11 @@ Plésiosaure (7 968), Ankylosaure (6 662) et Scarabée (5 562) passent à 5 000 
 - Coupés par `tools/meshy/decimate.mjs`, puis le relief perdu recuit en carte de normales 1024 (`bakenormal.py`, `addnormal.mjs`), puis `SIZE=1024 tools/meshy/compress.sh`.
 - Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-humains-2312/`, avec leurs empreintes dans `sha256.txt`.
 
+Fantassins humains (Serf, Auxiliaire, Légionnaire, Phalangiste, Soigneur, Alchimiste) passent d'environ 3 100 à 2 000 triangles (Auxiliaire 2 300, le bas de sa tunique gardé entier), Belluaire de 8 044 à 4 000.
+- Coupés par `tools/meshy/decimate.mjs` seul, puis `gltf-transform meshopt` : texture d'origine gardée telle quelle, pas de carte de normales (sur ces étoffes fines le recuit laissait des taches sombres).
+- Têtes et mains des fantassins gardées entières par `protect.json` ; à 1 500 la coupe trouait capuches, mains et capes.
+- Leurs .glb d'avant : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-fantassins-2312/`, empreintes dans `sha256.txt`.
+
 ## Allègement des unités Isdaris du 23/12 (point 399)
 
 Dix unités sont ramenées vers les tailles de StarCraft II : assassin 6 000 triangles, behemoth et chimere 3 800, voyageur 3 500, transporteur et dragon 3 000, baliste 2 800, archer 2 200, espion 1 800, creature 1 700.
