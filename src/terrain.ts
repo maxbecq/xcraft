@@ -115,20 +115,20 @@ const dunePicture = (id: string) => dunePictures.get(id) ?? dunePictures.set(id,
 const desertPicture = (name: 'rides' | 'reg') => dunePictures.get(name) ?? dunePictures.set(name, picture(`desert-${name}`, false, 1, name === 'reg' ? 'jpg' : 'webp')).get(name)!;
 /**
  * The desert's banks of ripples and its stony flats over the dunes (see desertZones; pictures: tools/biomes/desert.py).
- * The ripples are a relief across the wind, lit by the game's sun: bent as they go, wide here and close there, gone in
- * places. The sand lies on the stones, never faded into them: it runs over them in tongues down the wind, fills their
- * cracks first, and its edge has a thickness.
+ * The ripples are a relief across the wind, lit by the game's sun: bent as they go, wide here and close there, faint in
+ * places. The sand runs over the stones in long tongues down the wind, its dust thicker and thicker on them over the last
+ * tiles, their cracks filled first.
  */
 const DESERT_LAY = `uniform sampler2D ridesPic;
       uniform sampler2D regPic;
       vec3 sandN; // the sand's slope (x, z), and how much of the ground's own pitted relief is left
       // Crests rising a little to the screen's right (RA), the wind across them (RC).
       const vec2 RA = vec2(0.5, -0.866), RC = vec2(0.866, 0.5);
-      // How deep the sand lies over the stones: 0 at its edge. Long tongues down the wind, streaks between them, a ragged rim.
+      // How deep the sand lies over the stones: 0 at its edge. Long tongues down the wind, a few streaks between them.
       float sandOver(vec2 p) {
         float stones = texture2D(sandMap, (p + 0.5) / (mapSize + 1.0)).b;
         vec2 w = vec2(dot(p, RA), dot(p, RC));
-        float tongue = (gFbm(w * vec2(0.85, 0.22) + 5.0) - 0.5) * 1.5 + (gFbm(w * vec2(2.9, 0.75) + 31.0) - 0.5) * 0.6 + (gFbm(w * vec2(9.0, 1.7) + 63.0) - 0.5) * 0.55;
+        float tongue = (gFbm(w * vec2(0.8, 0.15) + 5.0) - 0.5) * 1.9 + (gFbm(w * vec2(2.6, 0.4) + 31.0) - 0.5) * 0.45;
         return 0.5 - stones + tongue * smoothstep(0.0, 0.25, stones);
       }
       // The stony flats' relief: fine gravel, thick here and thin there, wide cracks in some places, fine ones in others.
@@ -137,7 +137,7 @@ const DESERT_LAY = `uniform sampler2D ridesPic;
         vec3 r = texture2D(regPic, p / vec2(8.0, 6.0) + (stoneMix.w - 0.5) * 0.07).rgb;
         return (r.r - 0.5) * stoneMix.x - max(r.g * stoneMix.y, r.b * stoneMix.z);
       }
-      float windBend(vec2 p) { return (gNoise(p * 0.11 + 3.0) - 0.5) * 4.0 + (gNoise(p * 0.29 + 9.0) - 0.5) * 1.1; }`;
+      float windBend(vec2 p) { return (gNoise(p * 0.11 + 3.0) - 0.5) * 2.4 + (gNoise(p * 0.29 + 9.0) - 0.5) * 0.6; }`;
 const DESERT_GROUND = `{
           const float E = 0.1;
           float over = sandOver(vGround);
@@ -147,26 +147,28 @@ const DESERT_GROUND = `{
           vec2 turn = RC + (vec2(windBend(vGround + vec2(E, 0.0)), windBend(vGround + vec2(0.0, E))) - bend) / E;
           vec2 ru = vec2(dot(vGround, RA), -dot(vGround, RC) - bend);
           float force = gFbm(vGround * 0.13 + 20.0);
-          float fine = smoothstep(0.47, 0.6, force), broad = smoothstep(0.46, 0.34, force) * 0.8;
+          float broad = smoothstep(0.53, 0.43, force);
           float bank = smoothstep(0.1, 0.8, texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).g) * smoothstep(0.15, 0.6, over);
-          vec3 rip = ((texture2D(ridesPic, ru / 11.0).rgb - 0.5) * fine + (texture2D(ridesPic, ru / 17.0 + 0.4).rgb - 0.5) * broad) * bank;
-          texelColor.rgb *= 1.0 + rip.b * 0.5;
+          vec3 rip = (mix(texture2D(ridesPic, ru / 9.0).rgb, texture2D(ridesPic, ru / 12.5 + 0.4).rgb, broad) - 0.5) * bank * (0.55 + 0.45 * smoothstep(0.38, 0.55, gFbm(vGround * 0.19 + 50.0)));
+          float mean = dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333));
+          float glow = mean / max(dot(texelColor.rgb, vec3(0.3333)), 0.01);
+          texelColor.rgb *= mix(1.0, glow, 0.35 * bank) * (1.0 + rip.b * (rip.b > 0.0 ? 1.1 : 0.5) + (gNoise(vGround * 34.0) + gNoise(vGround * 71.0) - 1.0) * 0.11 * bank); // an even sand, its crests pale, its grain
           vec3 plain = texelColor.rgb;
           float open = gFbm(vGround * 0.23 + 40.0);
           stoneMix = vec4(max(0.6 + 1.2 * smoothstep(0.35, 0.65, gFbm(vGround * 0.5 + 60.0)), 1.7 * smoothstep(-0.45, 0.0, over)), smoothstep(0.5, 0.62, open), smoothstep(0.46, 0.34, open) * 0.7, gNoise(vGround * 0.4));
           // (washed out by the wind along the sand's edge: gravel there everywhere)
           float high = stoneRise(vGround);
           vec2 pits = vec2(stoneRise(vGround + vec2(0.012, 0.0)), stoneRise(vGround + vec2(0.0, 0.012))) - high;
-          float mean = dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333));
           vec3 reg = mean * vec3(1.14, 0.87, 0.76) * (0.9 + 0.22 * gFbm(vGround * 0.35 + 80.0));
           reg *= mix(1.0, dot(plain, vec3(0.3333)) / mean, 0.7); // the dunes' light runs on over them
           reg *= 1.0 + max(high, 0.0) * (gNoise(vGround * 17.0) - 0.48) * 2.6 + min(high, 0.0) * 0.5; // grains paler and darker than the ground
-          // The sand fills the cracks, then the ground between the grains, then covers them.
-          float sandy = smoothstep(-0.04, 0.05, over - max(high, 0.0) * 0.75 * smoothstep(0.75, 0.3, over) - min(high, 0.0) * 0.3);
-          reg *= 1.0 - 0.07 * smoothstep(-0.2, 0.0, over);
+          // Sand dust on the stones, denser towards the bank: in the cracks and between the grains first.
+          float dust = smoothstep(-0.6, -0.03, over + (gNoise(vGround * 2.3) - 0.5) * 0.25);
+          reg = mix(reg, plain, dust * clamp(1.0 - max(high, 0.0) * 1.2 - min(high, 0.0) * 0.5, 0.0, 1.0));
+          float sandy = smoothstep(-0.05, 0.12, over - max(high, 0.0) * 0.3 * smoothstep(0.5, 0.2, over) - min(high, 0.0) * 0.3);
           texelColor.rgb = mix(reg, plain, sandy);
           float lip = (1.0 - smoothstep(0.0, 0.35, over)) * smoothstep(-0.03, 0.03, over);
-          vec2 slope = 2.0 * (rip.r * RA + rip.g * turn) + rise / E * lip * 0.22 + pits * (1.0 - sandy) * 3.2;
+          vec2 slope = 5.0 * (rip.r * RA + rip.g * turn) + rise / E * lip * 0.14 + pits * (1.0 - sandy) * (1.0 - 0.5 * dust) * 3.2;
           sandN = vec3(slope, 0.1);
         }`;
 /** The current planet look (render: the colour of dust blown off the ground). */
