@@ -856,6 +856,27 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
   };
 }
 
+/** The Coléoptère's wings' beat: beats a second, how far off their rest (rad), the hind pair's delay (rad). */
+const WINGS = { rate: 11, beat: 0.42, lift: 0.1, twist: 0.3, lag: 1.3 };
+/**
+ * The Coléoptère's four wings (`zaile_<0 front, 1 back>_<l|r>`, tools/blender/z_coleoptere_s2.py) beating as a hornet's,
+ * for want of any engine (Adrien 22/12): each about its ball joint, both sides together, the hind pair just after, its
+ * leading edge dipping on the way down. A beat's place comes from the time alone, so a view drawn at half rate keeps it.
+ */
+export function wingFx(body: Object3D, e: { id: number }): { group: Object3D; update(dt: number, t: number): void } | undefined {
+  const wings = [0, 1].flatMap((back) => ([['l', 1], ['r', -1]] as const).map(([s, side]) => ({ o: body.getObjectByName(`zaile_${back}_${s}`), back, side })));
+  if (wings.some((w) => !w.o)) return undefined;
+  return {
+    group: new Group(), // nothing added to the body
+    update(_dt, t) {
+      for (const { o, back, side } of wings) {
+        const p = t * WINGS.rate * 2 * Math.PI + e.id * 2.4 - back * WINGS.lag;
+        o!.rotation.set(-Math.cos(p) * WINGS.twist * WINGS.beat, 0, side * (WINGS.lift + WINGS.beat * Math.sin(p)));
+      }
+    },
+  };
+}
+
 /**
  * Magic water, luminous and alive (the user, 05/12: « de l'eau, mais un peu magique, lumineuse, en s'inspirant des
  * VFX »), as a GLSL function of a point p of the unit disc (-1..1) and the time t: a deep cyan swirling slowly, bright
