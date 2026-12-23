@@ -650,7 +650,8 @@ const PADLOCK = '<svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="tr
 
 /** The shortcut's letter, or a small padlock in its place on a unit or building whose tech-tree prerequisites are not met (point 289). */
 function kbdHtml(h: Hud, b: Button): string {
-  return (b.icon || b.type) && b.reason?.startsWith('Requiert') ? `<kbd class="lock">${PADLOCK}</kbd>` : `<kbd>${keyLabel(h, b)}</kbd>`;
+  const label = keyLabel(h, b);
+  return (b.icon || b.type) && b.reason?.startsWith('Requiert') ? `<kbd class="lock">${PADLOCK}</kbd>` : `<kbd${label.length > 2 ? ' class="wide"' : ''}>${label}</kbd>`;
 }
 
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {

@@ -100,6 +100,8 @@ body.touch .minimap { -webkit-touch-callout: none; -webkit-user-select: none; us
 @keyframes autocast-turn { to { --auto-turn: 360deg; } }
 .cmd kbd { position: absolute; z-index: 2; top: 2px; left: 4px; font: 700 11px var(--ui); color: var(--amber); }
 .cmd kbd.lock { display: inline-flex; align-items: center; line-height: 1; }
+/* A key written as a word (« Échap ») at the foot of the button: the picture raised clear of it. */
+body:is(.z, .dieux):not(.mobile, .alt) .cmd:has(kbd.wide) > :is(img, svg) { transform: translateY(-8px) scale(0.72); }
 /* A unit or building missing a tech-tree prerequisite (the user, 13/12): beside the dimming, a translucent padlock over its
    picture, so that « locked » reads at first glance on a phone, Humains only (the user, 13/12); the computer keeps its small corner padlock. */
 body.mobile.humains .cmd:not(.node) > kbd.lock { display: none; }
