@@ -56,9 +56,9 @@ describe('équilibreur 05/12, Isdaris: repairs', () => {
 });
 
 describe('équilibreur 05/12, Isdaris: Obélisque', () => {
-  it('Rappel: aimed at a zone, 100 s of rest, 25 s less with the Cercle d’énergie', () => {
+  it('Rappel: aimed at a zone, 100 s of rest, 20 s less with the Cercle d’énergie', () => {
     expect(ABILITIES.rappel.radius).toBe(BALANCE.rules.rappel.radius); // the cursor's zone
-    for (const [level, rest] of [[0, 100], [1, 75]]) {
+    for (const [level, rest] of [[0, 100], [1, 80]]) {
       const w = isd();
       const [ob] = of(w, 0, 'obelisque');
       if (level) w.players[0].upgrades.cercle = level;

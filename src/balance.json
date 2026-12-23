@@ -403,7 +403,7 @@
     "start": { "minerals": 200, "energy": 0, "serfs": 6 },
     "harvest": { "amount": 10, "seconds": 3 },
     "observation": { "radius": 8 },
-    "rappel": { "radius": 5, "max": 8, "daze": 4, "cercleCooldown": 25 },
+    "rappel": { "radius": 5, "max": 8, "daze": 4, "cercleCooldown": 20 },
     "peauDeRoc": { "reduction": 5 },
     "cancelRefund": 75,
     "stimulantHp": 10,

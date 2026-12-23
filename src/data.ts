@@ -461,7 +461,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
    * Obélisque (mod « Rappel », a Prisme ability): after a 4 s channel, up to 8 army units within 5 tiles of
    * the target point appear around the Obélisque, then stay dazed 4 s. Équilibreur 01/12: free, 50 s of rest, any
    * Isdaris unit but the Robots moissonneurs and the Créatures. `duration` is the channel. Équilibreur 05/12: aimed at a
-   * zone (its radius, for the cursor), 100 s of rest, 25 s less with the Cercle d'énergie.
+   * zone (its radius, for the cursor), 100 s of rest, 20 s less with the Cercle d'énergie.
    */
   rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par le Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, research: 'orbecommandement', ...BALANCE.abilities.rappel }, // its Orbe de commandement first (Adrien 20/12)
   /** Portail (équilibreur 05/12): once per Portail, bound to another; the Isdaris units on the ground go through from one to the other (Adrien 22/12: no flyer). */
