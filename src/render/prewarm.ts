@@ -1,5 +1,5 @@
 import { primeBatches, unbatched } from './batch';
-import { type DirectionalLight, DoubleSide, type Material, Mesh, MeshBasicMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
+import { BackSide, type Camera, type DirectionalLight, DoubleSide, FrontSide, type Material, Mesh, MeshBasicMaterial, type MeshDepthMaterial, type MeshStandardMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
 import { type Cost, DEFS } from '../data';
 import { FP } from '../sim/fixed';
@@ -247,16 +247,19 @@ export function compiling(renderer: WebGLRenderer, body: () => void): Promise<Pr
   const render = renderer.render;
   renderer.render = (scene, camera) => {
     const over = (scene as Scene).overrideMaterial;
+    primeBatches(scene as Scene); // the instanced programs of what the draw would batch, under the override material too
     const swapped: [Mesh, Material | Material[]][] = [];
     if (over)
       scene.traverse((o) => {
-        if (!(o instanceof Mesh) || !o.layers.test(camera.layers)) return;
-        swapped.push([o, o.material]);
-        o.material = over;
+        const m = o as Mesh; // or a sprite, points, lines: the override is worn by all that is drawn
+        if (!m.material || !o.layers.test(camera.layers)) return;
+        swapped.push([m, m.material]);
+        m.material = over;
       });
     try {
-      primeBatches(scene as Scene); // the instanced programs of what the draw would batch
       waits.push(renderer.compileAsync(scene, camera));
+      if (!over && renderer.shadowMap.enabled && (renderer.shadowMap.needsUpdate || renderer.shadowMap.autoUpdate)) askShadows(renderer, scene as Scene, camera);
+      if (!over) askBacks(renderer, scene as Scene, camera);
     } finally {
       for (const [o, mat] of swapped) o.material = mat;
     }
@@ -268,7 +271,72 @@ export function compiling(renderer: WebGLRenderer, body: () => void): Promise<Pr
   }
   const fresh = programsSince(renderer, known);
   if (!fresh.length) return null;
-  return Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, COMPILE_WAIT_MS))]).then(() => fresh);
+  // Each new program waited for, not only each material's last one (compileAsync's): a depth material has several.
+  const until = performance.now() + COMPILE_WAIT_MS;
+  const linked = async () => {
+    while (performance.now() < until && !fresh.every((p) => p.isReady())) await new Promise((r) => setTimeout(r, 10));
+  };
+  return Promise.race([Promise.all([...waits, linked()]), new Promise((r) => setTimeout(r, COMPILE_WAIT_MS))]).then(() => fresh);
+}
+
+/** The back faces of the see-through crystals (two-sided, light passing through: three draws their backs first, apart, in
+ * its transmission pass), left out by compile() as the shadows are. */
+function askBacks(renderer: WebGLRenderer, scene: Scene, camera: Camera): void {
+  const clear: Mesh[] = [];
+  scene.traverse((o) => void (o instanceof Mesh && !Array.isArray(o.material) && o.material.transmission > 0 && o.material.side === DoubleSide && clear.push(o)));
+  if (!clear.length) return;
+  const each = (f: (o: Object3D) => void) => {
+    for (const o of clear) {
+      const m = o.material as Material;
+      m.side = BackSide;
+      try {
+        f(o);
+      } finally {
+        m.side = DoubleSide;
+        m.needsUpdate = true; // its both-sided program picked again at the next draw
+      }
+    }
+  };
+  renderer.compile({ traverse: each, traverseVisible: () => {} } as unknown as Object3D, camera, scene);
+}
+
+/** The side a shadow is drawn with, as three's shadow pass picks it (WebGLShadowMap's shadowSide). */
+const SHADOW_SIDE = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const;
+
+/**
+ * The shadow pass's programs for every caster of `scene`, asked for as compile() asks for the picture's, which leaves
+ * them out: made by the draw itself, each held its frame up until linked (point 397: the only programs the warm-up
+ * still waited for in play). Each caster lends its depth material (shadowdepth.ts) what three's shadow pass sets on
+ * it before drawing; no fog nor surroundings, as there.
+ */
+function askShadows(renderer: WebGLRenderer, scene: Scene, camera: Camera): void {
+  const { fog, environment } = scene;
+  const casters: Mesh[] = [];
+  scene.traverse((o) => void (o instanceof Mesh && o.castShadow && o.customDepthMaterial && !Array.isArray(o.material) && casters.push(o)));
+  const each = (f: (o: Object3D) => void) => {
+    for (const o of casters) {
+      const own = o.material as MeshStandardMaterial;
+      const { visible, wireframe, alphaMap, map, displacementMap, clipShadows, clipIntersection } = own;
+      const depth = Object.assign(o.customDepthMaterial as MeshDepthMaterial, {
+        visible, wireframe, alphaMap, map, displacementMap, clipShadows, clipIntersection,
+        side: own.shadowSide ?? SHADOW_SIDE[own.side],
+        alphaTest: own.alphaToCoverage ? 0.5 : own.alphaTest,
+        clippingPlanes: clipShadows ? own.clippingPlanes : null,
+      });
+      o.material = depth;
+      try {
+        f(o);
+      } finally {
+        o.material = own;
+      }
+    }
+  };
+  try {
+    scene.fog = scene.environment = null;
+    renderer.compile({ traverse: each, traverseVisible: () => {} } as unknown as Object3D, camera, scene);
+  } finally {
+    Object.assign(scene, { fog, environment });
+  }
 }
 
 /**
@@ -481,7 +549,7 @@ export class LateWarm {
   private readonly queue: [string, number, string?][];
   private readonly scene = new Scene();
   private shapes: EntityRenderer | null = null;
-  /** The type's meshes, drawn one at a time: each draw compiles one mesh's programs at most. */
+  /** The type's meshes, drawn one at a time. */
   private meshes: Mesh[] = [];
   private pass = 0;
   private mesh = 0;
@@ -512,8 +580,8 @@ export class LateWarm {
 
   /**
    * Works on until STEP_MS have gone, or a draw has compiled something: a type's pictures sent to the graphics chip, then
-   * for each pass and mesh its programs asked for (compiling(): linked in parallel, the next frames go on meanwhile),
-   * each new program's first use, one a frame, and the draw itself, which then compiles at most the shadow pass's own.
+   * for each pass its programs asked for (compiling(): linked in parallel, the next frames go on meanwhile),
+   * each new program's first use, one a frame, and the draw itself, which then compiles nothing.
    * False once all is ready (or the context is lost).
    */
   step(): boolean {
@@ -531,8 +599,9 @@ export class LateWarm {
         useOnce(this.fresh.pop()!);
         continue;
       }
-      if (!this.compiled) {
-        // First its programs, compiled in parallel; the draw waits for them, a later frame.
+      if (!this.compiled && this.mesh === 0) {
+        // First the pass's programs, the whole type's at once, compiled in parallel; its draws wait for them, a later
+        // frame. Asked for again before each mesh's draw, every mesh was gone through as many times as there are meshes.
         const pending = this.draw(true);
         if (pending) {
           const waiting = (this.waiting = pending.then((fresh) => {
@@ -596,8 +665,8 @@ export class LateWarm {
     return true;
   }
 
-  /** One pass drawn with one of the type's meshes alone shown; or, `compile`, its programs only asked for (compiling()),
-   * the pass not moved on. */
+  /** One pass drawn with one of the type's meshes alone shown; or, `compile`, the whole type's programs for it only
+   * asked for (compiling()), the pass not moved on. */
   private draw(compile = false): Promise<Program[]> | null {
     const { m } = this;
     const shapes = this.shapes!;
@@ -606,7 +675,7 @@ export class LateWarm {
     const solo = this.meshes[this.mesh];
     const hidden: Object3D[] = [];
     this.scene.traverse((o) => {
-      const show = !(o instanceof Mesh) || o === solo;
+      const show = compile || !(o instanceof Mesh) || o === solo;
       if (o.visible === show) return;
       hidden.push(o);
       o.visible = show;
