@@ -417,6 +417,15 @@ const wornColours = (e: Entity): number[] => {
   return c;
 };
 
+/**
+ * The Accumulateur that cast at `c` this tick. The nearest one could be another, resting, out of energy or the enemy's,
+ * and the beam left from it: only the caster has its rest (sim spendMana, 1 s) just begun.
+ */
+export function spindleCaster(entities: Iterable<Entity>, c: { x: number; y: number }): Entity | undefined {
+  const far = (e: Entity) => Math.hypot(e.x - c.x, e.y - c.y);
+  return [...entities].filter((e) => e.kit === 'accumulateur' && e.hp > 0 && e.abilityCd >= ticks(1) - 1).sort((a, b) => far(a) - far(b))[0];
+}
+
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
 export function deathChain(casts: readonly { kind: string; x: number; y: number }[], shots: readonly Shot[]): Set<Shot> {
   const chain = new Set<Shot>();
@@ -1965,7 +1974,7 @@ export class Effects {
         const b = near((e) => e.def.kind === 'building' && e.frozen > 0, 6);
         const r = b ? (b.def as { size: number }).size * 0.5 : 1;
         const to = b ? this.at(b.x, b.y, 1.2 + r * 0.4) : p.clone().setY(p.y + 1);
-        const caster = near((e) => e.kit === 'accumulateur');
+        const caster = spindleCaster(world.entities.values(), c);
         const at = this.spindleCast(caster, to, 0.72);
         const from = at.wait ? at.from() : head(caster);
         const T = at.wait + 0.25 + from.distanceTo(to) * 0.03;
@@ -1998,7 +2007,7 @@ export class Effects {
       case 'vacarme': {
         // Balise de vacarme: the Accumulateur fires the beacon; it drives into the ground in dust and gravel, and
         // its first cry shakes the dust off the ground round it (its rings of sound while it stands: Effects.zSpells).
-        const caster = near((e) => e.kit === 'accumulateur');
+        const caster = spindleCaster(world.entities.values(), c);
         const at = this.spindleCast(caster, p, 0);
         const land = () => {
           dust(p, 14, 1.3);
@@ -2015,7 +2024,7 @@ export class Effects {
       case 'gravite':
         // Gravité alourdie (the user 07/12: « Trop d'animations. il faut juste les cercles qui émanent de l'unité »):
         // nothing at the cast but its field, the dotted green rings going out of the socle (zfx.ts GravityField).
-        this.spindleCast(near((e) => e.kit === 'accumulateur'), p, 0.4);
+        this.spindleCast(spindleCaster(world.entities.values(), c), p, 0.4);
         return true;
       case 'kitdetection':
       case 'kitinvisibilite':
