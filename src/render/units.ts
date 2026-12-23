@@ -6725,6 +6725,7 @@ export class EntityRenderer {
     if (WEIGHTY[e.type] && this.inView(v.root.position.x, v.root.position.z)) drift(v, WEIGHTY[e.type], dt);
     if (v.rig && !v.dive && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
+      floatBack(v);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (v.rig.spec.kind === 'roots' && v.rig.spec.sway) trunkFx(v.model, v.rig);
       if (e.type === 'plesiosaure') crossbowKick(v, e, fighting); // after the rig's pose: its crossbow bone is not one it moves
@@ -7236,13 +7237,15 @@ export class EntityRenderer {
     // Down fast: the impact pose is reached in the first frames after the hit, from the wind-up.
     const carry = r.spec.carry?.map((a) => a * (1 - Math.abs(k)));
     const x = (k < 0 ? -k * s.up : k * s.down) - (carry?.[0] ?? 0);
+    const afloat = near && r.spec.kind === 'float';
+    if (afloat) ud.afloat = [...r.arms.flatMap((a) => [a.rotation.x, a.rotation.z]), r.torso.rotation.x, r.torso.rotation.y];
     s.arms.forEach((i, n) => {
       const arm = r.arms[i];
       if (!arm || (s.alternate && n !== blow % s.arms.length)) return;
       // Raised on its way: from the walk's own swing, not from the arm's rest.
       arm.rotation.x = near ? arm.rotation.x * (1 + k) - k * s.up : x;
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
-      if (out) arm.rotation.z = (i ? -1 : 1) * (out * Math.abs(k) + (carry?.[1] ?? 0));
+      if (out) arm.rotation.z = (afloat ? arm.rotation.z * (1 + k) : 0) + (i ? -1 : 1) * (out * Math.abs(k) + (carry?.[1] ?? 0));
       if (carry && r.elbows?.[i]) r.elbows[i].rotation.x *= 1 - Math.abs(k); // from the walk's bend, straight as it strikes
     });
     // Through a sweep the haft keeps its aim (eased by |k|, it stood upright in the fist halfway down, Odin 15/12).
@@ -9510,7 +9513,7 @@ const STRIKES: Record<string, Strike> = {
   // A clean sword cut, high to low across the body.
   // a great slash (the user, 03/12): the sword raised high behind the shoulder, then brought down across, the body
   // thrown into it; its blade's tip leaves a spectral trail (bladeTrail)
-  fantome: { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, tip: [0.127, 0.385, 0.178], trail: true },
+  fantome: { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, tip: [0.127, 0.385, 0.178], trail: true, ready: 500 },
   // punches, fists in turn: the long arm, hanging to the ground, drawn back, then swung forward from below to the
   // foe, the fist under the shoulder (the user, 03/12: thrust level, it bent and twisted)
   // More swing (the user, 03/12): drawn further back and out, the chest turned away, then thrown further at the foe
@@ -9533,6 +9536,16 @@ const WALK_PACE: Record<string, number> = { legionnaire: 0.8, archer: 0.9, druid
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
+/** A floating body eases from its last frame's pose (godrig.ts): a raised arm (Strike.ready) laid over it would feed on
+ * itself, up at once, not over `ready`. Its own pose, kept by rigStrike, is put back before each step. */
+export function floatBack(v: Pick<View, 'model' | 'rig'>): void {
+  const was = v.model.userData.afloat as number[] | undefined;
+  const r = v.rig;
+  if (!was || !r) return;
+  r.arms.forEach((a, i) => ([a.rotation.x, a.rotation.z] = [was[i * 2], was[i * 2 + 1]]));
+  [r.torso.rotation.x, r.torso.rotation.y] = was.slice(-2);
+  v.model.userData.afloat = undefined;
+}
 /** An arm raised on the way (Strike.ready): the longest without a blow (game seconds), and how fast it comes back down. */
 const READY_MAX = 1.6;
 const READY_DOWN_MS = 160;
