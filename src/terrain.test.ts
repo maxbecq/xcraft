@@ -17,7 +17,8 @@ describe('a cliff\'s wall', () => {
     const map = { width: N, height: N, level, ramp: new Array(N * N).fill(null), rampStep: new Uint8Array(N * N) };
     // The ground's textures are painted on canvases: none here, and none looked at.
     const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
-    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+    vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas }); // the walls' picture is loaded
     // The terrain's first two meshes: the ground, then the cliffs' walls.
     const [groundMesh, cliffMesh] = buildTerrain(map).children as Mesh[];
     const points = (m: Mesh) => {
