@@ -417,10 +417,10 @@ export function creepOnView(b: Entity, visible: (tx: number, ty: number) => bool
 /** The creep's material, before its shader patch. */
 const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().map, emissiveMap: pcbTextures().glow, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
 
-/** The creep's drawn cyan in its owner's colour: as bright (the strongest channel kept), its white-hot points still white. */
-const CREEP_TINT = `vec3 inTint(vec3 c) {
+/** The creep's drawn cyan in its owner's colour, `gain` times as bright, its white-hot points still white. */
+const CREEP_TINT = `vec3 inTint(vec3 c, float gain) {
   float v = max(c.r, max(c.g, c.b));
-  return v * mix(tint, vec3(1.0), c.r / max(v, 1e-4));
+  return v * mix(tint * gain, vec3(1.0), c.r / max(v, 1e-4));
 }`;
 
 /** Tiles covered by one repeat of the circuit texture. */
@@ -496,7 +496,7 @@ export class PowerNet {
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-          diffuseColor.rgb = inTint(diffuseColor.rgb);
+          diffuseColor.rgb = inTint(diffuseColor.rgb, 1.0);
           float trace = texture2D(traces, vMapUv).a;
           vec2 nz = vec2(texture2D(noise, vMapUv * 1.9).r, texture2D(noise, vMapUv * 0.55 + 0.37).g);
           // The rim frays into the ground through noise instead of fading evenly.
@@ -508,12 +508,14 @@ export class PowerNet {
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          totalEmissiveRadiance = inTint(totalEmissiveRadiance);
+          // A dark colour (blue, red) driven harder than a light one, or it lost the neon the cyan had.
+          float neon = 2.2 / sqrt(dot(tint, vec3(0.2126, 0.7152, 0.0722)));
+          totalEmissiveRadiance = inTint(totalEmissiveRadiance, neon);
           // Worn traces glow less; waves of current roll out from each building, sharp front outside.
           totalEmissiveRadiance *= fray * mix(0.55, 1.0, smoothstep(0.3, 0.7, nz.y));
           float w = fract(vDist / 6.0 - time * 0.2);
           float band = smoothstep(0.75, 0.97, w) * (1.0 - smoothstep(0.97, 1.0, w));
-          totalEmissiveRadiance += inTint(vec3(0.4, 0.94, 1.0)) * trace * band * 0.3 * fray;`,
+          totalEmissiveRadiance += inTint(vec3(0.2, 0.94, 1.0), neon) * trace * band * 0.3 * fray;`,
         )}`;
     };
     // One program for all the seats: only the tint differs.
