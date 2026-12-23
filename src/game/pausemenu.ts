@@ -6,6 +6,28 @@ import { accessFields } from '../access';
 /** The tool buttons over the map: menu, whole army, back to the main base. */
 export const TOOLS_HTML = '<button class="tool" data-t="menu" title="Menu"><svg class="burger" viewBox="0 0 20 16" aria-hidden="true"><path d="M2 2h16M2 8h16M2 14h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span> Menu</span></button><button class="tool" data-t="army" title="Toute l\'armée"><svg class="swords" viewBox="0 0 20 20" aria-hidden="true"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M3 3l11 11M17 3L6 14"/><path d="M11.5 16.5l5-5M3.5 11.5l5 5" stroke-width="2"/><path d="M15.5 15.5l2 2M4.5 15.5l-2 2"/></g></svg><span> Armée</span></button><button class="tool" data-t="home" title="Retour à la base principale"><svg class="keep" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 9.5 10 3l7.5 6.5M4.5 8.2V17.5h11V8.2M8.4 17.5v-4.6h3.2v4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span> Base</span></button>';
 
+const MOUSE_HELP = `Clic gauche / rectangle : sélectionner (<kbd>Maj</kbd> pour ajouter) · double-clic ou <kbd>Ctrl</kbd>+clic : tout ce type à l'écran<br>
+<kbd>Alt</kbd> (<kbd>⌥</kbd>)+clic : l'unité sous le curseur, à travers un dieu ou un bâtiment · <kbd>Alt</kbd>+rectangle : sans les dieux · <kbd>F4</kbd> ou <kbd>.</kbd> (<kbd>:</kbd> en AZERTY) : dieu suivant (×2 : centrer)<br>
+Clic droit : déplacer, récolter, attaquer, point de ralliement · <kbd>Alt</kbd>+clic droit : viser l'unité derrière un dieu ou un bâtiment<br>
+<kbd>A</kbd> puis clic : attaquer / attaque-déplacement<br>
+<kbd>S</kbd> stop · <kbd>H</kbd> maintenir la position · <kbd>P</kbd> puis clic : patrouille · <kbd>Y</kbd> puis clic : point de ralliement (bâtiment) · <kbd>B</kbd> construire (serf) · <kbd>R</kbd> puis clic : réparer (ouvriers) · <kbd>Échap</kbd> annuler<br>
+<kbd>Ctrl</kbd> ou <kbd>Alt</kbd> (<kbd>⌥</kbd> sur Mac)+<kbd>1</kbd>…<kbd>9</kbd> : créer ou remplacer le groupe, <kbd>Maj</kbd>+<kbd>1</kbd>…<kbd>9</kbd> : ajouter au groupe, <kbd>1</kbd>…<kbd>9</kbd> ou son icône en haut : rappel (×2 : centrer)<br>
+Icône d'ouvrier en haut : ouvriers inactifs (clic : les sélectionner)<br>
+Flèches, bords d'écran, minimap, clic molette glissé (ou clic droit glissé sans unité sélectionnée), deux doigts (trackpad) : caméra · molette, pincer : zoom vers le curseur, jusqu'à la carte entière<br>
+<kbd>Tab</kbd> : type actif d'une sélection mixte (ses capacités) · <kbd>Maj</kbd> maintenu : voir les ordres en file<br>
+<kbd>Espace</kbd>, <kbd>Entrée</kbd> (hors partie en ligne, où elle ouvre le chat) ou clic sur l'alerte : aller à la dernière attaque · <kbd>Espace</kbd> maintenu en bougeant la souris : faire glisser la carte · <kbd>Alt</kbd> maintenu : toutes les barres de vie<br>
+<kbd>Ctrl</kbd>+<kbd>F5</kbd>…<kbd>F8</kbd> : mémoriser la vue, <kbd>F5</kbd>…<kbd>F8</kbd> : y revenir · <kbd>²</kbd> : grande carte<br>
+<kbd>F3</kbd> : panneau de production (toutes les files) · <kbd>F2</kbd> ou ⚔ : toute l'armée · icône de donjon : retour à la base principale · <kbd>F1</kbd>, <kbd>F10</kbd> ou ≡ : menu et pause`;
+/** A touch screen's gestures (input.ts, the minimap's onHold), in place of the mouse and keyboard's. */
+const TOUCH_HELP = `Toucher une unité ou un bâtiment à vous : le sélectionner · toucher ailleurs : donner l'ordre (déplacer, récolter, attaquer)<br>
+Double toucher : toutes les unités de ce type à l'écran<br>
+Appui long sur le sol puis glisser : rectangle de sélection<br>
+Bâtiment sélectionné : appui long sur le sol, point de ralliement · toucher ailleurs : le désélectionner<br>
+Glisser : déplacer la vue · pincer : zoomer<br>
+Minicarte : toucher pour y aller · appui long : l'agrandir
+<h3>Boutons du bord</h3>
+Épées : toute l'armée · maison : base principale · file : ce qui peut être produit · ouvrier : ouvriers inactifs`;
+
 /** The pause menu, with its controls' help. */
 export const PAUSE_HTML = `<div class="pause-box">
 <h2>Pause</h2>
@@ -19,23 +41,7 @@ export const PAUSE_HTML = `<div class="pause-box">
 <button data-p="perfrec" hidden>Enregistrer les mesures de performance</button>
 <button data-p="quit">Quitter la partie</button>
 <div class="help" hidden><h3>Contrôles</h3>
-Clic gauche / rectangle : sélectionner (<kbd>Maj</kbd> pour ajouter) · double-clic ou <kbd>Ctrl</kbd>+clic : tout ce type à l'écran<br>
-<kbd>Alt</kbd> (<kbd>⌥</kbd>)+clic : l'unité sous le curseur, à travers un dieu ou un bâtiment · <kbd>Alt</kbd>+rectangle : sans les dieux · <kbd>F4</kbd> ou <kbd>.</kbd> (<kbd>:</kbd> en AZERTY) : dieu suivant (×2 : centrer)<br>
-Clic droit : déplacer, récolter, attaquer, point de ralliement · <kbd>Alt</kbd>+clic droit : viser l'unité derrière un dieu ou un bâtiment<br>
-<kbd>A</kbd> puis clic : attaquer / attaque-déplacement<br>
-<kbd>S</kbd> stop · <kbd>H</kbd> maintenir la position · <kbd>P</kbd> puis clic : patrouille · <kbd>Y</kbd> puis clic : point de ralliement (bâtiment) · <kbd>B</kbd> construire (serf) · <kbd>R</kbd> puis clic : réparer (ouvriers) · <kbd>Échap</kbd> annuler<br>
-<kbd>Ctrl</kbd> ou <kbd>Alt</kbd> (<kbd>⌥</kbd> sur Mac)+<kbd>1</kbd>…<kbd>9</kbd> : créer ou remplacer le groupe, <kbd>Maj</kbd>+<kbd>1</kbd>…<kbd>9</kbd> : ajouter au groupe, <kbd>1</kbd>…<kbd>9</kbd> ou son icône en haut : rappel (×2 : centrer)<br>
-Icône d'ouvrier en haut : ouvriers inactifs (clic : les sélectionner)<br>
-Flèches, bords d'écran, minimap, clic molette glissé (ou clic droit glissé sans unité sélectionnée), deux doigts (trackpad) : caméra · molette, pincer : zoom vers le curseur, jusqu'à la carte entière<br>
-<kbd>Tab</kbd> : type actif d'une sélection mixte (ses capacités) · <kbd>Maj</kbd> maintenu : voir les ordres en file<br>
-<kbd>Espace</kbd>, <kbd>Entrée</kbd> (hors partie en ligne, où elle ouvre le chat) ou clic sur l'alerte : aller à la dernière attaque · <kbd>Espace</kbd> maintenu en bougeant la souris : faire glisser la carte · <kbd>Alt</kbd> maintenu : toutes les barres de vie<br>
-<kbd>Ctrl</kbd>+<kbd>F5</kbd>…<kbd>F8</kbd> : mémoriser la vue, <kbd>F5</kbd>…<kbd>F8</kbd> : y revenir · <kbd>²</kbd> : grande carte<br>
-<kbd>F3</kbd> : panneau de production (toutes les files) · <kbd>F2</kbd> ou ⚔ : toute l'armée · icône de donjon : retour à la base principale · <kbd>F1</kbd>, <kbd>F10</kbd> ou ≡ : menu et pause
-<h3>Écran tactile</h3>
-Tap : sélectionner, puis tap ailleurs pour donner l'ordre<br>
-Double tap : toutes les unités de ce type à l'écran<br>
-Glisser : déplacer la vue · pincer : zoomer<br>
-Appui long puis glisser : rectangle de sélection</div></div>`;
+${TOUCH ? TOUCH_HELP : MOUSE_HELP}</div></div>`;
 
 /** The control settings' fields (mouse and keyboard; none on a touch screen), in the title's options and the pause
  * menu; the game's speed only in a match alone against the AI. Sliders show their value. The experimental gameplay
