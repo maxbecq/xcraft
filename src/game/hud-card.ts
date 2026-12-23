@@ -335,18 +335,18 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   });
   // Isdaris Obélisque (fiche 2010, mod): its buildings, materialised from it.
   if ((b.def as BuildingDef).builds && b.owner === h.player) {
-    // Its slots (one, and one a level of Cercle d'énergie, équilibreur 01/12): how many are ready; when none, the time
-    // left is the soonest's (as for abilities).
-    const slots = same.flatMap((o) => h.world.matSlots(o).map((k) => o.spellCd[k] ?? 0));
+    // Its zone's slots (one an Obélisque or an Émetteur, Adrien 22/12, backlog 515): how many are ready; when none, the
+    // time left is the soonest's (as for abilities).
+    const slots = [...new Set(same.flatMap((o) => h.world.matSlots(o)))].map((s) => s.spellCd.materialisation ?? 0);
     const ready = slots.filter((t) => t <= h.world.tick).length;
     const rest = ready ? '' : ` (recharge ${secondsLeft(Math.min(...slots) - h.world.tick)} s)`;
-    const count = slots.length > same.length ? ` : ${ready}/${slots.length} prêtes` : '';
+    const count = slots.length > 1 ? ` : ${ready}/${slots.length} prêtes` : '';
     const dial = ready ? undefined : matDial(h.world, same);
     const dialSec = ready ? undefined : secondsLeft(Math.min(...slots) - h.world.tick);
-    // Beside its tree (backlog 146) only what is left to say: the rest while it lasts, the slots ready with the Cercle.
+    // Beside its tree (backlog 146) only what is left to say: the rest while it lasts, the slots ready when the zone has several.
     // At rest, every slot: greyed till one is back (the user, 09/12).
     if (!obeliskOnly(h)) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: 'B', reason: ready ? undefined : RESTING, dial, dialSec, action: () => (h.buildMenu = 'basic') });
-    else if (rest || count) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: '', reason: ready ? 'Matérialisations simultanées (Cercle d’énergie)' : 'Obélisque en recharge', dial, dialSec, action: () => {} });
+    else if (rest || count) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: '', reason: ready ? 'Constructions simultanées : une par Obélisque et par Émetteur de la zone' : 'Obélisque en recharge', dial, dialSec, action: () => {} });
   }
   if (b.def.bunker) {
     const ids = same.map((o) => o.id);
@@ -495,12 +495,11 @@ const MAT_RESTING = 'Matérialisation en recharge';
 export function matDial(w: World, obelisks: Entity[]): number {
   let o = obelisks[0];
   let end = Infinity;
-  for (const x of obelisks) for (const k of w.matSlots(x)) if ((x.spellCd[k] ?? 0) < end) (end = x.spellCd[k] ?? 0), (o = x);
+  for (const s of obelisks.flatMap((x) => w.matSlots(x))) if ((s.spellCd.materialisation ?? 0) < end) (end = s.spellCd.materialisation ?? 0), (o = s);
   return restShare(w, o, end);
 }
 
-/** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (the Cercle d'énergie adds
- * slots, équilibreur 01/12, the rest stays). */
+/** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it. */
 function materialiseRest(_w: World, _player: number, type: string): number | undefined {
   return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }

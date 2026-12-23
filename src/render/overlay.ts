@@ -193,6 +193,7 @@ export class Overlay {
     this.right.setFromMatrixColumn(camera.matrixWorld, 0); // the screen's horizontal, in the world
     this.back.setFromMatrixColumn(camera.matrixWorld, 2).negate().setY(0).normalize();
     if (FX_STYLE === 'c') this.badges(world, camera, sees, alpha, w, h);
+    const slots = new Set(world.players[this.player]?.faction === 'isdaris' ? world.buildZones(this.player).flatMap((z) => z.map((b) => b.id)) : []);
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || !e.maxHp || e.inside) continue;
       // A Z building stopped off its creep (équilibreur 22/11) says so above its bar, always.
@@ -291,20 +292,15 @@ export class Overlay {
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
         ctx.fillRect(sx - bw / 2 - O, y - O, bw + 2 * O, hh + 2 * O);
       };
-      if (e.owner === this.player && e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).builds) {
-        // The Obélisque's materialisation (the user, 09/12): a segment per slot (one, and one a level of Cercle
-        // d'énergie), filling in teal while it rests, full and bright once it may materialise again.
-        const slots = world.matSlots(e);
+      if (e.owner === this.player && slots.has(e.id)) {
+        // The materialisation (the user, 09/12): each slot under its own building, Obélisque or Émetteur (backlog 515),
+        // filling in teal while it rests, full and bright once it may materialise again.
         const ph = Math.round(2 * k);
-        const gap = 2;
-        const sw = (bw - gap * (slots.length - 1)) / slots.length;
         detach();
         plate(under, ph);
-        slots.forEach((key, i) => {
-          const f = this.rested(`${e.id}/${key}`, e.spellCd[key] ?? 0, world.tick);
-          ctx.fillStyle = f >= 1 ? '#9ffff0' : '#2fb3a3';
-          ctx.fillRect(sx - bw / 2 + i * (sw + gap), under, sw * f, ph);
-        });
+        const f = this.rested(`${e.id}`, e.spellCd.materialisation ?? 0, world.tick);
+        ctx.fillStyle = f >= 1 ? '#9ffff0' : '#2fb3a3';
+        ctx.fillRect(sx - bw / 2, under, bw * f, ph);
         under += ph + 2 * O;
       }
       const making = e.owner === this.player && e.buildLeft === 0 && e.queue.length > 0;

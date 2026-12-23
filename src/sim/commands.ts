@@ -221,15 +221,8 @@ export function apply(this: World, c: Command): void {
       const bdef = DEFS[c.type];
       // Isdaris (fiche 2010, mod): the Obélisque materialises it at once, wherever its side sees in the transfer zone,
       // then that slot waits half the building's time (the mod's figure) before the next.
-      const obelisk = worker ? undefined : buildings.find((b) => raises(b.def as BuildingDef, c.type) && b.buildLeft === 0);
-      if (obelisk && bdef?.kind === 'building') {
-        if (!this.matSlot(obelisk)) {
-          const ready = buildings.find((b) => b.type === obelisk.type && b.buildLeft === 0 && this.matSlot(b));
-          if (!ready) return void this.say(c.player, 'Matérialisation en recharge.');
-          return this.materialise(ready, c.type, c.tx, c.ty);
-        }
-        return this.materialise(obelisk, c.type, c.tx, c.ty);
-      }
+      const obelisk = !worker && buildings.some((b) => raises(b.def as BuildingDef, c.type) && b.buildLeft === 0);
+      if (obelisk && bdef?.kind === 'building') return this.materialise(c.player, c.type, c.tx, c.ty);
       // Projection spatiale d'Obélisque (Adrien 20/12): raised by no one, from the button under the supply.
       if (!worker && c.type === 'obelisque' && this.players[c.player].faction === 'isdaris') return this.project(c.player, c.tx, c.ty);
       // Morphs come out of a building's queue, Z add-ons out of a Pod: no worker raises them.
@@ -807,25 +800,26 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   e.stuck = 0;
 }
 
-/** The Obélisque beams a building down (fiche 2010, mod): seen by its side, placed as usual, paid, then it rests. */
-export function materialise(this: World, o: Entity, type: string, tx: number, ty: number): void {
+/** The Obélisque beams a building down (fiche 2010, mod): seen by its side, placed as usual, paid, then the
+ * slot it took of its zone's rests. */
+export function materialise(this: World, player: number, type: string, tx: number, ty: number): void {
   const def = DEFS[type] as BuildingDef;
-  const lack = this.lacks(o.owner, type);
-  if (lack) return void this.say(o.owner, lack);
-  if (!this.canPlace(type, tx, ty, o.owner)) return void this.say(o.owner, this.misplaced(def, tx, ty, o.owner));
+  const lack = this.lacks(player, type);
+  if (lack) return void this.say(player, lack);
+  if (!this.canPlace(type, tx, ty, player)) return void this.say(player, this.misplaced(def, tx, ty, player));
   // An Obélisque raises an Obélisque or a Récepteur inside the zone only; a robot may go beyond (équilibreur 24/11).
-  if (!this.materialisable(o.owner, type, tx, ty)) return void this.say(o.owner, 'Hors de la zone de construction.');
+  if (!this.materialisable(player, type, tx, ty)) return void this.say(player, 'Hors de la zone de construction.');
   // Its middle seen: any of its middle tiles (one, or four for an even size). The tile below and right of the middle
   // alone was another tile from the other corners: the same site was seen from one corner, not from the other.
   const [lo, hi] = [(def.size - 1) >> 1, def.size >> 1];
-  if (![lo, hi].some((dx) => [lo, hi].some((dy) => this.vision[o.owner].visible(tx + dx, ty + dy)))) return void this.say(o.owner, 'Il faut voir l’emplacement.');
-  const slot = this.matSlot(o);
-  if (!slot) return void this.say(o.owner, 'Matérialisation en recharge.');
-  if (!this.pay(o.owner, def)) return;
-  this.site(type, o.owner, tx, ty);
+  if (![lo, hi].some((dx) => [lo, hi].some((dy) => this.vision[player].visible(tx + dx, ty + dy)))) return void this.say(player, 'Il faut voir l’emplacement.');
+  const slot = this.siteSlots(player, type, tx, ty)[0];
+  if (!slot) return void this.say(player, 'Matérialisation en recharge.');
+  if (!this.pay(player, def)) return;
+  this.site(type, player, tx, ty);
   // The rest is half the building's time (the mod's figure), for this slot alone.
   const rest = (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
-  o.spellCd[slot] = this.tick + ticks(rest);
+  slot.spellCd.materialisation = this.tick + ticks(rest);
 }
 
 /** Projection spatiale d'Obélisque (Adrien 20/12): an Obélisque for its price (1 000 minerals), anywhere its side sees. */
@@ -839,16 +833,27 @@ export function project(this: World, player: number, tx: number, ty: number): vo
   this.site('obelisque', player, tx, ty);
 }
 
-/** The Obélisque's materialisation slots (spellCd keys): one, and one more a level of Cercle d'énergie (équilibreur 01/12). */
-export function matSlots(this: World, o: Entity): string[] {
-  return MAT_SLOTS.slice(0, 1 + this.level(o.owner, 'cercle'));
+/**
+ * The materialisation slots an Obélisque draws on (Adrien 22/12, backlog 515): one a power building of its construction
+ * zone, Obélisques and Émetteurs alike, those evolved too (Déflecteur, Pylône sanglant). Each is that building, its rest in
+ * its own spellCd. Two zones apart count apart; linked, they add up. The Cercle d'énergie adds none any more.
+ */
+export function matSlots(this: World, o: Entity): Entity[] {
+  return this.buildZones(o.owner).find((z) => z.includes(o)) ?? [];
 }
 
-/** A slot of the Obélisque's at rest, if any: it may materialise a building now. */
-export function matSlot(this: World, o: Entity): string | undefined {
-  return this.matSlots(o).find((k) => (o.spellCd[k] ?? 0) <= this.tick);
+/** A slot of the Obélisque's zone at rest, if any: a building may be materialised there now. */
+export function matSlot(this: World, o: Entity): Entity | undefined {
+  return this.matSlots(o).find((s) => (s.spellCd.materialisation ?? 0) <= this.tick);
 }
 
-/** Cercle d'énergie (équilibreur 01/12): two buildings at once after its first level, three after its second, each slot
- * with its own rest; the rest itself no longer shortened. */
-const MAT_SLOTS = ['materialisation', 'materialisation2', 'materialisation3'];
+/** The slots ready for a building at this spot: those of the zone it stands in, or that an Émetteur there would touch. */
+export function siteSlots(this: World, player: number, type: string, tx: number, ty: number): Entity[] {
+  const def = DEFS[type] as BuildingDef;
+  const [x, y] = [tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2];
+  const own = def.dropoff ? 0 : (def.power ?? 0);
+  return this.buildZones(player)
+    .filter((z) => z.some((b) => dist(b.x, b.y, x, y) <= ((b.def as BuildingDef).power! + own) * FP))
+    .flat()
+    .filter((s) => (s.spellCd.materialisation ?? 0) <= this.tick);
+}

@@ -248,7 +248,7 @@
 /* A sheet with a status at its right (production, materialisation): the name gives up some size and spacing and keeps clear of it (its margin shorthand above would drop the base rule's margin-right). */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .name { font-size: 14px; letter-spacing: 0.08em; margin-right: calc(36% + 16px); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .prod { width: 36%; }
-/* The Obélisque training a robot: its materialisations under the queue (point 465), one line each, closed up so that the three of a full Cercle d'énergie fit the pane. */
+/* The Obélisque training a robot: its materialisations under the queue (point 465), on one line, closed up to fit the pane. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod:has(> .queue ~ .bar) .info { font-size: 10.5px; line-height: 13px; white-space: nowrap; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) { margin: 3px 0; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) span { width: 30px; height: 30px; }

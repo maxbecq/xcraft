@@ -88,19 +88,19 @@ export function updatePanel(h: Hud): void {
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
     html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
   }
-  // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): each slot at rest, with
-  // its time left, for its side and spectators; a ready one shows nothing (point 532). The same sheet in both interfaces
-  // (the console's middle, or the experimental one's on the right).
+  // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): the zone's slots at rest
+  // on one line, how many are ready and the time left of the soonest back, for its side and spectators; all ready, it
+  // shows nothing (point 532). The same sheet in both interfaces (the console's middle, or the experimental one's on the right).
   let mat = '';
   if (e.def.kind === 'building' && (e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
     const slots = h.world.matSlots(e);
-    mat = slots
-      .map((k, i) => {
-        const end = e.spellCd[k] ?? 0;
-        const n = slots.length > 1 ? ` ${i + 1}` : '';
-        return end <= h.world.tick ? '' : progress(`Matérialisation${n} · recharge ${secondsLeft(end - h.world.tick)} s`, 1 - restShare(h.world, e, end));
-      })
-      .join('');
+    const resting = slots.filter((s) => (s.spellCd.materialisation ?? 0) > h.world.tick);
+    if (resting.length) {
+      const next = resting.reduce((a, s) => (s.spellCd.materialisation! < a.spellCd.materialisation! ? s : a));
+      const end = next.spellCd.materialisation!;
+      const n = slots.length > 1 ? `s · ${slots.length - resting.length}/${slots.length} prêtes` : '';
+      mat = progress(`Matérialisation${n} · recharge ${secondsLeft(end - h.world.tick)} s`, 1 - restShare(h.world, next, end));
+    }
   }
   // A god's summoning too (balance designer, mail of 2026-11-28: « faire apparaître la file de production »).
   if (e.def.kind === 'building' || e.queue.length) {

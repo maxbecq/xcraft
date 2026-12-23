@@ -12,7 +12,7 @@ function world(tick: number, begun: number, site: boolean) {
   const build = 1000;
   const obelisk = { id: 1, owner: 0, spellCd: { materialisation: begun + rest } } as unknown as Entity;
   const emetteur = { id: 2, owner: 0, type: 'emetteur', buildLeft: build - (tick - begun) } as unknown as Entity;
-  const w = { tick, entities: new Map(site ? [[2, emetteur]] : []), matSlots: () => ['materialisation'], buildTicks: () => build } as unknown as World;
+  const w = { tick, entities: new Map(site ? [[2, emetteur]] : []), matSlots: () => [obelisk], buildTicks: () => build } as unknown as World;
   return { w, obelisk, rest };
 }
 

@@ -22,7 +22,9 @@ const REST = BALANCE.rules.materialisation.cooldown as Record<string, number>;
 describe('Matérialisation : sa recharge à l’écran', () => {
   const world = () => {
     const w = createMatch(['isdaris', 'humains']);
-    const obs = [0, 1].map((k) => w.spawn('obelisque', 0, (30 + 8 * k) * FP, 30 * FP));
+    for (const e of [...w.entities.values()]) if (e.type === 'obelisque') w.remove(e);
+    // Two zones apart: each Obélisque its own slot (backlog 515).
+    const obs = [0, 1].map((k) => w.spawn('obelisque', 0, (30 + 50 * k) * FP, 30 * FP));
     return { w, obs };
   };
   // Beside the tree (backlog 146): the rest alone, greyed, while it lasts.
@@ -59,7 +61,7 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('la liste à matérialiser donne la recharge de chaque bâtiment, la même avec le Cercle (01/12)', () => {
+  it('la liste à matérialiser donne la recharge de chaque bâtiment, la même avec le Cercle', () => {
     const { w, obs } = world();
     const listed = [...card(w, obs, 'basic'), ...card(w, obs, 'advanced')].filter((b) => b.icon && !b.side);
     expect(listed.length).toBeGreaterThan(0);
@@ -86,12 +88,13 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(tree(obs).some((b) => b.dial || b.reason === 'Matérialisation en recharge')).toBe(false);
   });
 
-  it('avec le Cercle (01/12) : combien de matérialisations sont prêtes, la recharge quand aucune', () => {
+  it('un Émetteur dans la zone (515) : combien de matérialisations sont prêtes, la recharge quand aucune', () => {
     const { w, obs } = world();
-    w.players[0].upgrades.cercle = 1;
+    const emetteur = w.spawn('emetteur', 0, 38 * FP, 30 * FP);
+    expect(w.matSlots(obs[0])).toEqual([obs[0], emetteur]);
     obs[0].spellCd.materialisation = w.tick + ticks(20);
     expect(label(w, [obs[0]])).toBe('Matérialiser : 1/2 prêtes');
-    obs[0].spellCd.materialisation2 = w.tick + ticks(8);
+    emetteur.spellCd.materialisation = w.tick + ticks(8);
     expect(label(w, [obs[0]])).toBe('Matérialiser : 0/2 prêtes (recharge 8 s)');
   });
 

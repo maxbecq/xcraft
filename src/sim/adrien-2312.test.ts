@@ -93,4 +93,29 @@ describe('Adrien 22/12, figures', () => {
     expect(obs.map((o) => o.maxShield)).toEqual(before.map((s) => s + 500));
     expect(w.spawn('obelisque', 0, 80 * FP, 40 * FP).maxShield).toBe(before[0] + 500);
   });
+
+  it('515: one materialisation at once for each Obélisque and each Émetteur of a zone, the zones apart counted apart', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    for (const e of [...w.entities.values()]) if (e.owner === 0) w.remove(e);
+    w.players[0].minerals = 100000;
+    // Two Obélisques tied by an Émetteur, a third far off.
+    const [a, b, far] = [[40, 40], [58, 40], [40, 90]].map(([x, y]) => w.spawn('obelisque', 0, x * FP, y * FP));
+    expect(w.matSlots(a)).toHaveLength(w.matSlots(a).includes(b) ? 2 : 1);
+    const tie = w.spawn('emetteur', 0, 49 * FP, 40 * FP);
+    expect(w.matSlots(a)).toEqual([a, b, tie]);
+    expect(w.matSlots(b)).toEqual([a, b, tie]);
+    expect(w.matSlots(far)).toEqual([far]);
+    // Its evolved form counts as it did.
+    w.retype(tie, 'pylonesanglant');
+    expect(w.matSlots(a)).toHaveLength(3);
+    // Three taken near, the far zone still has its own; whichever Obélisque is asked.
+    const sites = () => [...w.entities.values()].filter((e) => e.type === 'recepteur' || (e.type === 'emetteur' && e !== tie)).length;
+    const raise = (tx: number, ty: number) => w.step([{ player: 0, kind: 'build', ids: [far.id], type: 'emetteur', tx, ty }]);
+    for (const [i, tx] of [44, 47, 50, 53].entries()) {
+      raise(tx, 34);
+      expect(sites()).toBe(Math.min(3, i + 1));
+    }
+    raise(44, 90);
+    expect(sites()).toBe(4);
+  });
 });

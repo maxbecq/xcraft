@@ -284,6 +284,21 @@ export function powerNetwork(this: World, player: number): Entity[] {
   return linked;
 }
 
+/** An Isdaris player's construction zones: their linked power buildings, grouped by fields that touch step by step (each
+ * Obélisque starts a network of its own, so two far apart are two zones). */
+export function buildZones(this: World, player: number): Entity[][] {
+  const left = this.powerNetwork(player).filter((b) => !b.illusion);
+  const zones: Entity[][] = [];
+  while (left.length) {
+    const zone = [left.shift()!];
+    for (let i = 0; i < zone.length; i++)
+      for (let j = left.length - 1; j >= 0; j--)
+        if (dist(zone[i].x, zone[i].y, left[j].x, left[j].y) <= ((zone[i].def as BuildingDef).power! + (left[j].def as BuildingDef).power!) * FP) zone.push(...left.splice(j, 1));
+    zones.push(zone.sort((a, b) => a.id - b.id));
+  }
+  return zones;
+}
+
 /** Z units and buildings on their own creep are repaired by the cables, a few hp each second (Z.doc: 1). */
 export function repairOnCreep(this: World): void {
   for (const p of this.players) {

@@ -1498,7 +1498,10 @@ export class AI {
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
       // and again for a natural out of its zone).
       const zoned = !spot || w.materialisable(this.player, type, spot[0], spot[1]);
-      const obelisk = zoned ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0 && !!w.matSlot(b) && !beamed.has(b.id)) : undefined;
+      // A slot of the spot's zone ready (one an Obélisque or an Émetteur, backlog 515), not taken this think.
+      const raiser = zoned && spot ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0) : undefined;
+      const slot = raiser && spot ? w.siteSlots(this.player, type, spot[0], spot[1]).find((s) => !beamed.has(s.id)) : undefined;
+      const obelisk = slot && raiser;
       // Its middle seen: any of its middle tiles (one tile, or four for an even size: the one below and right of the
       // middle alone was another tile from the other corners, and the same game went otherwise there).
       const lo = (def.size - 1) >> 1;
@@ -1506,7 +1509,7 @@ export class AI {
       const seen = !!spot && [lo, hi].some((dx) => [lo, hi].some((dy) => w.vision[this.player].visible(spot[0] + dx, spot[1] + dy)));
       if (obelisk && spot && seen) {
         ctx.out.push({ player: this.player, kind: 'build', ids: [obelisk.id], type, tx: spot[0], ty: spot[1] });
-        beamed.add(obelisk.id); // one per Obélisque and think
+        beamed.add(slot.id); // one a slot and think
         ctx.minerals -= def.cost.minerals;
         ctx.energy -= def.cost.energy;
         continue;
