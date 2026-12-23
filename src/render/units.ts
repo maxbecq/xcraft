@@ -1339,7 +1339,7 @@ function towerPivot(gun: Object3D | undefined): Object3D | null {
 /** How long a Porte temporelle takes to close (s). */
 const FOLD_S = 0.7;
 /** One closing: the pivot its model is hung on, at its slit's middle, x along the slit's width; half the slit's height there. */
-export interface Fold { v: View; age: number; pivot: Group; half: number }
+export interface Fold { v: View; age: number; pivot: Group; half: number; lit?: boolean }
 /** Hangs a Porte temporelle's model on the pivot it closes about. The almond is modelled across +x, -z (tools/blender/isdaris/portetemporelle.py: 45°). */
 export function foldStart(v: View): Fold {
   v.root.updateMatrixWorld(true);
@@ -2913,9 +2913,13 @@ export class EntityRenderer {
     f.age += dt;
     const k = Math.min(1, f.age / FOLD_S);
     f.pivot.scale.set(Math.max(0.01, 1 - k * k), 1 + 0.06 * k, 1);
+    // lit a moment before the end: the light follows the marble with no blank between them
+    if (k > 0.85 && !f.lit) {
+      f.lit = true;
+      f.pivot.updateWorldMatrix(true, false);
+      GATE_SHUT.push({ lo: f.pivot.localToWorld(new Vector3(0, -f.half, 0)), hi: f.pivot.localToWorld(new Vector3(0, f.half, 0)) });
+    }
     if (k < 1) return true;
-    f.pivot.updateWorldMatrix(true, false);
-    GATE_SHUT.push({ lo: f.pivot.localToWorld(new Vector3(0, -f.half, 0)), hi: f.pivot.localToWorld(new Vector3(0, f.half, 0)) });
     this.scene.remove(f.v.root);
     this.release(f.v);
     return false;

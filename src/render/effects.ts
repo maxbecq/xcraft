@@ -159,7 +159,7 @@ export const SLIT_OUT = new Map<number, { portal: number; wait: number }>();
 /** Units stepping out of a slit this frame (render/units.ts): the slit, and the unit's place (world), for the slit's
  * flash and the threads it is drawn out of. */
 export const GATE_OUT: { slit: { front: Vector3; lo: Vector3; hi: Vector3 }; to: Vector3 }[] = [];
-/** Portes temporelles whose slit has just come shut (render/units.ts foldStep): the line of light left, foot to top. */
+/** Portes temporelles whose slit is all but shut (render/units.ts foldStep): the line of light left, foot to top. */
 export const GATE_SHUT: { lo: Vector3; hi: Vector3 }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
@@ -1210,6 +1210,9 @@ export class Effects {
   private gateShut(): void {
     for (const { lo, hi } of GATE_SHUT.splice(0)) {
       const mid = lo.clone().lerp(hi, 0.5);
+      // whole at once, over the last of the marble
+      this.streaks.spawn(0x1a5cff, lo, hi, 0, 0.24, 0, 0.16, 0.8);
+      this.streaks.spawn(0xbff6ff, lo, hi, 0, 0.2, 0, 0.05, 1);
       for (const end of [lo, hi]) {
         this.streaks.spawn(0x1a5cff, end, mid, 0.22, 0.1, 0.9, 0.16, 0.8);
         this.streaks.spawn(0xbff6ff, end, mid, 0.22, 0.1, 0.9, 0.05, 1);
@@ -1218,7 +1221,6 @@ export class Effects {
         const from = lo.clone().lerp(hi, 0.15 + Math.random() * 0.7).add(rnd(0.5));
         this.streaks.spawn(SLIT_TINT[i % 3], from, mid, 0.2 + Math.random() * 0.12, 0.05, 0.3, 0.03, 0.9);
       }
-      this.groundFx.burst('pool', mid.setY(heightAt(this.map, mid.x, mid.z) + 0.05), 1.6, 0x2a8cff, 0.35, 0.6);
     }
   }
 
