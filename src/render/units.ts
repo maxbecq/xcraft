@@ -891,6 +891,19 @@ export function fromBeam(v: View, x: number, z: number, views: ReadonlyMap<numbe
   return (v.slip.at = [v.slip.x * k, v.slip.z * k]);
 }
 
+/** The height it is drawn at on the way: the ground's under its body, not its place's, which left it hanging in the air
+ * or sunk in the rock across a cliff. It takes the cliff in a quick stride, begun half a tile before a rise. */
+export function beamGround(v: View, x: number, z: number, at: (x: number, z: number) => number, dt: number): number {
+  const s = v.slip!, [ox, oz] = s.at;
+  const ahead = Math.max(0, 1 - 0.5 / (Math.hypot(ox, oz) || 1));
+  const y = Math.max(at(x + ox, z + oz), at(x + ox * ahead, z + oz * ahead));
+  return (s.y = s.y === undefined ? y : s.y + (y - s.y) * Math.min(1, dt * 15));
+}
+
+/** Whether a unit let out of a Barge is walking from its light to its place (fromBeam): not one already on a foe, which
+ * stands to shoot. Drawing only. */
+export const offBeam = (v: View): boolean => !!v.slip && !v.aboard && v.aimAt === undefined && Math.hypot(v.slip.x, v.slip.z) > 0.2;
+
 /** How far a body is drawn off its view's root: trailing it (drift), or Thor standing back to strike. */
 const trail = (v: View): [number, number] => (v.drift || v.type === 'thor' ? [v.model.position.x, v.model.position.z] : [0, 0]);
 
@@ -5379,6 +5392,12 @@ export class EntityRenderer {
       if (e.statue > 0) v.target = Math.atan2(e.lookX, e.lookY);
       if (e.type === 'alchimiste' || e.type === 'soigneur') this.throwVial(v, e, world);
       if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
+      // Let out of a Barge, it steps out facing its place: turned that way while still kept from the picture,
+      // whatever way the others let out with it nudge it; on an order, it goes the order's way.
+      if ((!going || !e.order) && offBeam(v)) {
+        v.target = Math.atan2(-v.slip!.x, -v.slip!.z);
+        if (v.out) v.heading = v.target;
+      }
       const face = FACE_TO.get(e.id);
       if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
       else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
@@ -5397,7 +5416,7 @@ export class EntityRenderer {
       v.fly = v.fly === undefined || Math.abs(fly - v.fly) < 0.005 ? fly : v.fly + (fly - v.fly) * Math.min(1, dt * 3);
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       const [bx, bz] = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : [0, 0];
-      v.root.position.set(x + bx, v.ground, z + bz);
+      v.root.position.set(x + bx, v.slip ? beamGround(v, x, z, (a, b) => heightAt(this.map, a, b), dt) : v.ground, z + bz);
       const hp = e.hp + e.shield;
       // The Laser lourd's sweep flashes a unit or building when the blade reaches it (render/effects.ts).
       const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;
@@ -6315,7 +6334,7 @@ export class EntityRenderer {
 
   private animate(v: View, e: Entity, dt: number): void {
     const t = performance.now() / 1000;
-    const moving = e.x !== e.px || e.y !== e.py || !!v.emerge;
+    const moving = e.x !== e.px || e.y !== e.py || !!v.emerge || (!v.out && offBeam(v));
     if (v.mixer) {
       // The tool goes back in the hand; a Serf still drilling has it put on the ground again below.
       this.letGo(v);

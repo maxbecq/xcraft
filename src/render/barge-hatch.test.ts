@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { createMap } from '../map';
 import { FP } from '../sim/fixed';
 import { World } from '../sim/world';
-import { bargeHatch, fromBeam, lettingOut } from './units';
+import { bargeHatch, beamGround, fromBeam, lettingOut, offBeam } from './units';
 import type { View } from './views';
 
 // The user, 23/12 (546): the Barge's hold opens from below while it loads and unloads, and stays shut the rest of the time.
@@ -93,6 +93,21 @@ it("l'unité débarquée apparaît dans le faisceau, où que la Barge ait avanc�
   expect(off.every((x, i) => !i || x <= off[i - 1])).toBe(true);
   expect(off[19]).toBe(0);
   expect(v.slip).toBeUndefined();
+  // It walks that way, unless it is shooting already or stands in the light as it is (the legs slid along without it).
+  const slip = (x: number, more = {}) => ({ slip: { x, z: 0, t: 0.1, at: [x, 0] }, ...more }) as unknown as View;
+  expect([slip(1.5), slip(0.1), slip(1.5, { aimAt: 0 }), slip(1.5, { aboard: 1 }), v].map(offBeam)).toEqual([true, false, false, false, false]);
+  // Across a cliff (up on the left of 0) it follows the ground under it, up before the edge and down after it.
+  const cliff = (x: number) => (x < 0 ? 1 : 0);
+  const cross = (from: number, place: number) => {
+    const u = slip(0);
+    return Array.from({ length: 21 }, (_, i) => ((u.slip!.at = [(from - place) * (1 - i / 20), 0]), beamGround(u, place, 0, cliff, 1 / 30)));
+  };
+  const up = cross(1, -1), down = cross(-1, 1);
+  expect([up[0], down[0]]).toEqual([0, 1]);
+  expect(up[10], 'up before the edge').toBeGreaterThan(0.8);
+  expect(down[9], 'not sunk before the edge').toBe(1);
+  expect(up[20]).toBeCloseTo(1, 1);
+  expect(down[20]).toBeCloseTo(0, 1);
   // Too far to come from there (recalled elsewhere), or out of a shelter with no hold: at its place at once.
   expect(fromBeam({ aboard: 1 } as unknown as View, 40, 40, views, 1 / 30)).toEqual([0, 0]);
   expect(fromBeam({ aboard: 2 } as unknown as View, 10, 10, views, 1 / 30)).toEqual([0, 0]);
