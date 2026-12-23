@@ -14,8 +14,8 @@ const light = (c: Color) => {
   return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b;
 };
 
-it('the minimap shows the Volcan and the asteroids in the ground’s own dark colour', () => {
-  for (const [id, biome] of [['le-col', 'volcan'], ['asteroides', 'asteroides']]) {
+it('the minimap shows the Volcan, the asteroids and the night city in the ground’s own dark colour', () => {
+  for (const [id, biome] of [['le-col', 'volcan'], ['asteroides', 'asteroides'], ['ville-nuit', 'villenuit']]) {
     const map = mapOf(id, biome);
     setBiome(BIOMES[biome]);
     const ground = (f: typeof minimapColor) => {
@@ -35,7 +35,7 @@ it('every other planet keeps its minimap, and its picture in the menu, as they w
       for (let y = 0; y < map.height; y += 5) for (let x = 0; x < map.width; x += 5) if (!f(map, x, y).equals(tileColor(map, x, y))) return false;
       return true;
     };
-    expect(same(minimapColor), b.id).toBe(!['volcan', 'asteroides'].includes(b.id));
+    expect(same(minimapColor), b.id).toBe(!['volcan', 'asteroides', 'villenuit'].includes(b.id));
     expect(same((m, x, y) => thumbColor(m, x, y, b)), b.id).toBe(!['volcan', 'asteroides', 'villenuit'].includes(b.id));
   }
 });

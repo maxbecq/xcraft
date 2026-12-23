@@ -52,10 +52,10 @@ describe('colour-blind palettes', () => {
     expect(closest(PALETTES.standard.team, CVD.deuteranopie)).toBeLessThan(5);
   });
 
-  it('tells every player, mineral, well and alert from the dark ground of the Volcan’s and the asteroids’ minimap', () => {
-    const files = import.meta.glob<MapFile>('/src/maps/{le-col,asteroides}.json', { eager: true, import: 'default' });
+  it('tells every player, mineral, well and alert from the dark ground of the Volcan’s, the asteroids’ and the night city’s minimap', () => {
+    const files = import.meta.glob<MapFile>('/src/maps/{le-col,asteroides,ville-nuit}.json', { eager: true, import: 'default' });
     const weak: string[] = [];
-    for (const [id, biome] of [['le-col', 'volcan'], ['asteroides', 'asteroides']]) {
+    for (const [id, biome] of [['le-col', 'volcan'], ['asteroides', 'asteroides'], ['ville-nuit', 'villenuit']]) {
       const map = buildMap(files[`/src/maps/${id}.json`], 2, biome);
       setBiome(BIOMES[biome]);
       const grounds: number[] = [];

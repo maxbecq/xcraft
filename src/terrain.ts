@@ -114,17 +114,17 @@ export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Col
 
 /**
  * Colour of a tile on the map picker's picture: the minimap's, but the ground as it looks in game on a planet whose
- * picture carries the colour (Biome.thumb), its glowing cracks in scattered clusters (`glow`: how strong), the city's
- * dark roofs with a few lights along the streets.
+ * picture carries the colour (Biome.thumb), its glowing cracks in scattered clusters, the city's dark roofs with a few
+ * lights along the streets (`glow`: how strong both are).
  */
-export function thumbColor(map: GameMap, x: number, y: number, b: Biome, glow = 0.8): Color {
+export function thumbColor(map: GameMap, x: number, y: number, b: Biome, glow = 1): Color {
   const c = tileColor(map, x, y, b);
   const at = y * map.width + x;
   if (b.thumb?.roofs && map.block?.[at]) {
     const street = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => tileAt(map, x + dx, y + dy) && !map.chasm?.[(y + dy) * map.width + x + dx]);
     const { roofs, lights } = b.thumb;
     if (!street || !lights || noise(x, y, 0.37, 21) < 0.58) return roofs.clone();
-    return lights[Math.floor(noise(x, y, 0.61, 8) * 97) % lights.length].clone().lerp(roofs, 0.25);
+    return lights[Math.floor(noise(x, y, 0.61, 8) * 97) % lights.length].clone().lerp(roofs, 1 - 0.75 * glow ** 2); // squared: a unit is no bigger on the minimap
   }
   if (!b.thumb || map.chasm?.[at]) return c;
   // The planet's three levels are almost one grey (the walls part them in game): told apart here by their light.
@@ -134,19 +134,20 @@ export function thumbColor(map: GameMap, x: number, y: number, b: Biome, glow = 
   // Thin lines (where a noise crosses its middle), in some places only.
   const line = 1 - Math.abs(noise(x, y, 6, 11) - 0.5) / 0.035;
   const here = (noise(x, y, 16, 5) - 0.44) * 8;
-  return c.lerp(b.thumb.glow, glow * Math.max(0, Math.min(1, line)) * Math.max(0, Math.min(1, here)));
+  return c.lerp(b.thumb.glow, 0.8 * glow * Math.max(0, Math.min(1, line)) * Math.max(0, Math.min(1, here)));
 }
 
-/** How strong the ground's glowing cracks are on the minimap: embers, the alerts' red and the minerals' orange over them. */
-const MINIMAP_GLOW = 0.1;
+/** How strong the glowing cracks and the city's lights are on the minimap: embers, for the players, minerals and alerts to stand out. */
+const MINIMAP_GLOW = 0.125;
 
 /**
  * Colour of a tile on the minimap of the loaded planet, as its canvas takes it: the ground as the map picker shows it
- * where a ground picture carries the colour, else the levels' own.
+ * where a picture carries the colour, else the levels' own.
  */
 export function minimapColor(map: GameMap, x: number, y: number): Color {
-  if (!B.thumb || !B.ground || map.chasm?.[y * map.width + x]) return tileColor(map, x, y);
-  return thumbColor(map, x, y, B, MINIMAP_GLOW).convertLinearToSRGB();
+  const at = y * map.width + x;
+  if (!B.thumb || (map.chasm?.[at] && !(B.thumb.roofs && map.block?.[at]))) return tileColor(map, x, y);
+  return thumbColor(map, x, y, B, MINIMAP_GLOW).convertLinearToSRGB().multiplyScalar(B.thumb.minimap ?? 1);
 }
 
 /** How much lighter than the usual the loaded planet's minimap is out of sight. */

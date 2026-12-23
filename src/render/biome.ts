@@ -60,9 +60,9 @@ export interface Biome {
    * The ground on the map picker's pictures and the minimap, where a picture carries the colour: the levels above only
    * tint it (or light the units, in the painted city), and alone they are near white. Its colour as seen in game, the
    * glow of its cracks, and the city's roofs with the lights along its streets.
-   * `fog`: how much lighter the minimap shows it out of sight, for its cliffs and its edges on the void to read there.
+   * `minimap`: how much lighter the minimap shows it; `fog`: and lighter still out of sight, for its cliffs and its edges on the void to read there.
    */
-  thumb?: { ground: Color; glow?: Color; roofs?: Color; lights?: Color[]; fog?: number };
+  thumb?: { ground: Color; glow?: Color; roofs?: Color; lights?: Color[]; minimap?: number; fog?: number };
   /**
    * The ground mixed in patches (backlog 76): grey sand, worn hexagonal paving, gravel and violet moss, blended softly
    * one into another (render/mixedground.ts).
@@ -286,7 +286,7 @@ export const BIOMES: Record<string, Biome> = {
     warmShadows: 0,
     decorTint: new Color(0.55, 0.57, 0.66),
     style: 'city',
-    thumb: { ground: new Color(0x565a54), roofs: new Color(0x0d1012), lights: [new Color(0xe08a2c), new Color(0xe08a2c), new Color(0x2ec4e6), new Color(0xe0327a), new Color(0xe03a2a), new Color(0x9a4ae0)] },
+    thumb: { ground: new Color(0x565a54), roofs: new Color(0x0d1012), lights: [new Color(0xe08a2c), new Color(0xe08a2c), new Color(0x2ec4e6), new Color(0xe0327a), new Color(0xe03a2a), new Color(0x9a4ae0)], minimap: 1.25, fog: 1.5 },
     chasm: { depth: 6, floor: new Color(0x050409) }, // unused: the lower city is part of the painting
   },
   // A sacred sanctuary sunk in a swamp, long abandoned: worn green-grey paving, walls and stairs fallen in, roots
