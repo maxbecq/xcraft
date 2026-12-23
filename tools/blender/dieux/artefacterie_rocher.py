@@ -2,7 +2,7 @@
 in front, a bronze anvil on its block in the hollow, two banners, a round bronze kerb and its trough of embers, a pale
 entrance slab. 3 x 3 tiles, 2.9 high as the board draws it (its caption said 3.65). Its columns stand where the board (4-rocher.png) has them. Front faces -Y.
 
-  blender -b --factory-startup -P tools/blender/dieux/artefacterie_rocher.py -- <out dir> <view,view...> [samples] [px] [height]
+  blender -b --factory-startup -P tools/blender/dieux/artefacterie_rocher.py -- <out dir> <view,view...> [samples] [px] [height] [folder of basalte-*.png]
 Saves <out dir>/artefacterie-rocher.blend and one <view>.png each. Views: planche, trois-quarts, profil, dos, jeu, cote, and close up pierre, socle, proche.
 The flames are a stand-in for these renders (collection « repere_feu »), never exported: the game draws its own.
 """
@@ -28,6 +28,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 rng = random.Random(539)
 TURN = math.radians(-11)  # the board looks at it 11 degrees off its front
+
+
+SHEETS = os.path.abspath(args[5]) if len(args) > 5 else os.path.dirname(os.path.abspath(__file__))  # where artefacterie_matiere.py wrote the stone
 
 
 def lin(h):
@@ -107,54 +110,37 @@ class Nodes:
         return self.m
 
 
-def basalt():
-    """Each column has its own: `ton` shifts its shade, and `grain` carries its texture off to a place of its own."""
-    n = Nodes('basalte', 0.8)
-    n.b.inputs['Specular IOR Level'].default_value = 0.35
-    at = n.add('ShaderNodeVectorMath', operation='ADD')
-    n.link(n.add('ShaderNodeTexCoord').outputs['Object'], at.inputs[0])
-    n.link(n.add('ShaderNodeAttribute', attribute_name='grain').outputs['Vector'], at.inputs[1])
-    fac = lambda name: n.add('ShaderNodeAttribute', attribute_name=name).outputs['Fac']
+STONE, STONE_TOP = lin('746A63'), lin('7E7C7B')  # its mean shades
 
-    def tex(scale, detail=4, stretch=None, dist=0.0):
-        c = at.outputs[0]
-        if stretch:
-            mp = n.add('ShaderNodeMapping')
-            mp.inputs['Scale'].default_value, mp.inputs['Rotation'].default_value = stretch, (.25, .3, 0)
-            n.link(c, mp.inputs[0])
-            c = mp.outputs[0]
-        t = n.add('ShaderNodeTexNoise', Scale=scale, Detail=detail, Distortion=dist)
-        n.link(c, t.inputs['Vector'])
+
+def basalt():
+    """The drawing's own stone (artefacterie_matiere.py), laid round each column and over its top, each from its own spot."""
+    n = Nodes('basalte', 0.82)
+    n.b.inputs['Specular IOR Level'].default_value = 0.3
+    fac = lambda name: n.add('ShaderNodeAttribute', attribute_name=name).outputs['Fac']
+    by = lambda c, m: n.mix(1.0, c, m, 'MULTIPLY')
+
+    def sheet(name, at, wide, tall):
+        mp = n.add('ShaderNodeMapping')
+        mp.inputs['Scale'].default_value = (1 / wide, 1 / tall, 1)
+        n.link(n.add('ShaderNodeAttribute', attribute_name=at).outputs['Vector'], mp.inputs[0])
+        t = n.add('ShaderNodeTexImage', interpolation='Cubic')
+        t.image = bpy.data.images.load(os.path.join(SHEETS, name))
+        t.image.colorspace_settings.name = 'Non-Color'
+        n.link(mp.outputs[0], t.inputs[0])
         return t.outputs[0]
 
-    by = lambda c, m: n.mix(1.0, c, m, 'MULTIPLY')
-    grey = lambda v: [v, v, v, 1]
-    grit, dust = tex(230, 4), tex(300, 3)
-    rough = n.ramp(tex(4.2, 5, (1, 1, .4), .5), (.42, 0.0), (.58, 1.0))  # where its skin is grainy; smooth elsewhere
-    col = n.ramp(n.mix(rough, grey(.5), grit), (.34, lin('303133')), (.50, lin('4A4A4B')), (.66, lin('6C6B6A')))
-    col = by(col, n.ramp(fac('ton'), (0, grey(.74)), (1, [1.24, 1.23, 1.21, 1])))
-    col = by(col, n.ramp(tex(2.6, 4, (1, 1, .38), .4), (.34, grey(.52)), (.50, grey(1)), (.64, grey(1.55))))  # broad shades along its length
-    veins = tex(9, 5, (3, 3, .16), .3)
-    col = by(col, n.ramp(veins, (.34, grey(.62)), (.46, grey(1)), (.60, grey(1)), (.70, grey(1.45))))  # upright veins
-    pits = by(n.ramp(dust, (.37, 1.0), (.42, 0.0)), n.ramp(tex(8, 3), (.54, 0.0), (.62, .85)))  # pits, in clusters
-    col = n.mix(pits, col, lin('101011'))
-    col = n.mix(by(n.ramp(dust, (.62, 0.0), (.68, .6)), rough), col, lin('8E8D8B'))  # a few pale glints
-    g = n.add('ShaderNodeNewGeometry')
-    sep = n.add('ShaderNodeSeparateXYZ')
-    n.link(g.outputs['Normal'], sep.inputs[0])
-    fresh = by(by(col, grey(1.45)), n.ramp(tex(20, 12, (1, .5, 1), .3), (.36, grey(.55)), (.49, grey(1)), (.64, grey(1.5))))
-    col = n.mix(n.ramp(sep.outputs[2], (0.55, 0.0), (0.85, 1.0)), col, fresh)  # its tops: the same stone, freshly broken
+    top = fac('haut')
+    grain = n.mix(top, sheet('basalte-faces.png', 'face', 2.4, 4.4), sheet('basalte-sommets.png', 'dessus', 1.4, 1.4))
+    col = by(n.mix(top, STONE, STONE_TOP), n.ramp(fac('ton'), (0, [.80, .83, .88, 1]), (1, [1.14, 1.10, 1.05, 1])))
+    col = by(col, n.mix(1.0, grain, grain, 'ADD'))
     ao = n.add('ShaderNodeAmbientOcclusion', samples=8, Distance=.42)
-    col = n.mix(1.0, col, n.ramp(ao.outputs['AO'], (.12, [.14, .14, .14, 1]), (.55, [.78, .78, .78, 1]), (.85, [1, 1, 1, 1])), 'MULTIPLY')
-    pos = n.add('ShaderNodeSeparateXYZ')
-    n.link(g.outputs['Position'], pos.inputs[0])
-    col = n.mix(1.0, col, n.ramp(pos.outputs[2], (.10, [.55, .53, .52, 1]), (.55, [.88, .87, .86, 1]), (.99, [1, 1, 1, 1])), 'MULTIPLY')  # sooted at its foot
-    edge = n.mix(1.0, n.mix(1.0, n.wear(0.016), fac('arete'), 'ADD'), n.ramp(tex(17, 5), (0.42, 0.0), (0.58, .75)), 'MULTIPLY')
-    col = n.mix(edge, col, lin('7C7A78'))
-    lip = n.mix(1.0, fac('levre'), n.ramp(grit, (.42, 0.0), (.56, .7)), 'MULTIPLY')
-    col = n.mix(lip, col, lin('828080'))
-    col = n.mix(n.ramp(fac('creux'), (.15, 0.0), (.6, 1.0)), col, lin('0B0908'))
-    return n.done(col, n.mix(.35, n.mix(rough, grey(.5), grit), veins), 0.45, 0.005)
+    col = by(col, n.ramp(ao.outputs['AO'], (.12, [.20, .19, .18, 1]), (.55, [.80, .79, .78, 1]), (.85, [1, 1, 1, 1])))
+    worn = n.ramp(grain, (.30, 0.3), (.50, .95))
+    col = n.mix(by(n.mix(1.0, n.wear(0.014), fac('arete'), 'ADD'), worn), col, lin('BEB7AF'))
+    col = n.mix(by(fac('levre'), worn), col, lin('A0988F'))
+    col = n.mix(n.ramp(fac('creux'), (.15, 0.0), (.6, 1.0)), col, lin('0F0D0C'))
+    return n.done(col, grain, 0.35, 0.006)
 
 
 def bronze(name, base, dark, pale, rough=0.42):
@@ -357,11 +343,15 @@ def worn(i):
     me.vertices.foreach_get('co', p)
     r = np.random.default_rng(700 + i)
     lines = [crooked(r, ((f + a[0]) * R, a[1] * h), ((f + b[0]) * R, b[1] * h), .017) for c, f, a, b in CRACKS if c == i]
-    q, deep, lip, rib = weather(p.reshape(-1, 3).astype(float), 40 + i, lines, R, YAWS[i], x, y, LEAN[i], h)
+    nrm = np.empty(len(p), np.float32)
+    me.vertex_normals.foreach_get('vector', nrm)
+    nrm = nrm.reshape(-1, 3).astype(float)
+    q, face, over, deep, lip, rib = weather(p.reshape(-1, 3).astype(float), nrm, 40 + i, lines, R, YAWS[i], x, y, LEAN[i], h)
     me.vertices.foreach_set('co', q.astype(np.float32).ravel())
-    for name, v in (('creux', deep), ('levre', lip), ('arete', rib), ('ton', np.full(len(q), r.random()))):
+    for name, v in (('creux', deep), ('levre', lip), ('arete', rib), ('haut', nrm[:, 2] > .2), ('ton', np.full(len(q), r.random()))):
         me.attributes.new(name, 'FLOAT', 'POINT').data.foreach_set('value', v.astype(np.float32))
-    me.attributes.new('grain', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.tile(r.uniform(-60, 60, 3), len(q)).astype(np.float32))
+    for name, v in (('face', face), ('dessus', over)):
+        me.attributes.new(name, 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', v.astype(np.float32).ravel())
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
     me.materials.clear()
     me.materials.append(M['basalt'])
@@ -532,7 +522,8 @@ cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
 stage.objects.link(cam)
 sc.camera = cam
 sc.render.engine = 'CYCLES'
-sc.cycles.samples, sc.cycles.use_denoising = SAMPLES, True
+sc.cycles.samples, sc.cycles.use_denoising = SAMPLES, False  # it would wipe the stone's speckle
+sc.cycles.filter_width = 1.0
 try:
     pr = bpy.context.preferences.addons['cycles'].preferences
     pr.compute_device_type = 'METAL'

@@ -65,8 +65,9 @@ def crooked(rng, a, b, wander, step=.05):
     return np.array(out)
 
 
-def weather(p, seed, cracks, R, yaw, x, y, lean, h):
-    """A column's dense vertices p (n, 3) worn: the moved vertices and, for its shader, how deep in a crack each lies,
+def weather(p, nrm, seed, cracks, R, yaw, x, y, lean, h):
+    """A column's dense vertices p (n, 3), of normals nrm, worn: the moved vertices and, for its shader, where on the
+    drawing's sheets each lies (tiles; its faces unrolled, its top seen from above), how deep in a crack,
     how near a crack's lip, how near an upright edge. `cracks`: polylines (s, z), s round the column from the middle of face 0, z from the ground."""
     rng = np.random.default_rng(seed)
     at = p + rng.uniform(0, 90, 3)  # its own grain: no two columns share one
@@ -108,7 +109,13 @@ def weather(p, seed, cracks, R, yaw, x, y, lean, h):
             g = (1 - smooth(.002, .005 + .009 * (1 - t), d)) * up
             q[:, 2] -= g * .03
             deep = np.maximum(deep, g)
-    return q, deep, lip, side * (1 - smooth(.002, .009, edge)) * (1 - deep) * (bite < .003)
+    sheet = np.stack([face * R + u + rng.uniform(.02, 1.3), p[:, 2] + rng.uniform(.02, 1.3), np.zeros(len(p))], 1)
+    flat = np.stack([c[:, 0] + rng.uniform(.2, 1.2), c[:, 1] + rng.uniform(.2, 1.2), np.zeros(len(p))], 1)
+    slope = np.hypot(nrm[:, 0], nrm[:, 1])  # on a slanting break, measured down the slope
+    cutoff = (nrm[:, 2] > .2) & (nrm[:, 2] < .93) & (rr < .84 * R)
+    w = nrm[:, :2] / np.maximum(slope, 1e-6)[:, None]
+    flat[cutoff] = np.stack([c[:, 1] * w[:, 0] - c[:, 0] * w[:, 1] + .7, (h - p[:, 2]) / np.maximum(slope, .3) + .3, slope * 0], 1)[cutoff]
+    return q, sheet, flat, deep, lip, side * (1 - smooth(.002, .009, edge)) * (1 - deep) * (bite < .003)
 
 
 # --- the frieze, in units of the band's height: x to the right, y from -.5 to .5 ---
