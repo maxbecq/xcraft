@@ -82,4 +82,13 @@ magick "$FAL/glace-1.png" -modulate 97,72 "$TMP/glace.png"
 wall "$TMP/glace.png" "$OUT/falaise-glace.webp"
 magick "$FAL/pierraille-3.png" -sigmoidal-contrast 3,50% -modulate 88,50,94 "$TMP/pierraille.png" # broken stones, for the flat ground along the sandstone's edges
 wall "$TMP/pierraille.png" "$OUT/falaise-pierraille.webp"
+# The desert's stony flats: gravel and flat pebbles over the thin cracks of dried clay, both drawn by Mistral's image tool
+# (prompts beside the sources, revues/cartes/desert-sols-0300/matieres, out of git), calm so units and minerals stand out.
+REG="$FAL/../../desert-sols-0300/matieres"
+magick "$REG/reg-3.png" -resize 1024x768! \( "$REG/craquele-3.png" -resize 1024x768! -colorspace Gray -level 25%,68% +level-colors "#a5734a",white -fill white -colorize 25 \) -compose Multiply -composite -modulate 100,62 "$TMP/reg.png"
+wall "$TMP/reg.png" "$OUT/desert-reg.webp"
+# Its banks of wind ripples: calculated (rides.py), a relief and no colour.
+BLENDER_PYTHON="${BLENDER_PYTHON:-$(ls -d /Applications/Blender.app/Contents/Resources/*/python/bin/python3.* | head -1)}"
+"$BLENDER_PYTHON" tools/biomes/rides.py "$TMP/rides.ppm"
+magick "$TMP/rides.ppm" -quality 82 "$OUT/desert-rides.webp"
 rm -r "$TMP"

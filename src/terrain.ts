@@ -31,7 +31,8 @@ const DUNES: Record<string, { size: string; mean: string; contrast: string; tint
 /** Moon: share (0..1) of the flattened zones that take the dune picture, large patches. */
 const zoneAt = (x: number, z: number) => smooth01((noise(x, z, 16, 29) - 0.55) / 0.08 + 0.5);
 /** Where the dune picture goes, one texel per tile corner. Moon: the flattened zones; desert: everywhere.
- * Never on a ramp nor close to one: the edge of a zone falls on the flat before the ramp. */
+ * Never on a ramp nor close to one: the edge of a zone falls on the flat before the ramp. The desert's banks of ripples in
+ * green, its stony flats in blue (desertZones). */
 function sandTexture(map: GameMap, id: string): DataTexture {
   const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
   // Distance from each tile corner to the nearest ramp tile centre (within 4), stamped from the ramps only.
@@ -45,10 +46,61 @@ function sandTexture(map: GameMap, id: string): DataTexture {
     }
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) d[(z * w + x) * 4] = Math.round((id === 'lune' ? zoneAt(x, z) : 1) * smooth01((near[z * w + x] - 1.5) / 2) * 255);
+  if (id === 'desert') {
+    const { ripples, stones } = desertZones(map);
+    for (let i = 0; i < w * h; i++) for (const [k, zone] of [ripples, stones].entries()) d[i * 4 + 1 + k] = Math.round(zone[i] * d[i * 4]);
+  }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
+}
+type Zones = { ripples: Float32Array; stones: Float32Array };
+const zonesOf = new WeakMap<GameMap, Zones>();
+/**
+ * The desert's two other grounds, 0..1 at each tile corner, laid by the land itself (the user, 23/12: « des zones avec
+ * bancs de sable ridulés », « des parties plus pierreuses désertiques »): stones the wind leaves bare at the cliffs' feet
+ * and on the heights, ripples out in the open, plain sand between the two.
+ * Worked out once per map: the editor makes a new one at each stroke, and asks for each of its pieces.
+ */
+export function desertZones(map: GameMap): Zones {
+  const known = zonesOf.get(map);
+  if (known) return known;
+  const w = map.width + 1, h = map.height + 1;
+  const foot = new Float32Array(w * h).fill(99), any = new Float32Array(w * h).fill(99), high = new Float32Array(w * h);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      const i = z * w + x;
+      const around = [[x - 1, z - 1], [x, z - 1], [x - 1, z], [x, z]].filter(([tx, tz]) => tileAt(map, tx, tz));
+      const levels = around.map(([tx, tz]) => (map.chasm?.[tz * map.width + tx] ? -1 : tileAt(map, tx, tz)!.level));
+      high[i] = Math.max(...levels);
+      if (Math.min(...levels) === high[i] || around.some(([tx, tz]) => tileAt(map, tx, tz)!.ramp)) continue;
+      any[i] = 0;
+      if (Math.min(...levels) >= 0) foot[i] = 0;
+    }
+  // Distances to those corners, over the whole map in two sweeps.
+  for (const d of [foot, any])
+    for (const s of [1, -1])
+      for (let n = 0; n < w * h; n++) {
+        const i = s > 0 ? n : w * h - 1 - n, x = i % w, z = (i / w) | 0;
+        for (const [dx, dz] of [[-1, 0], [0, -1], [-1, -1], [1, -1]]) {
+          const [a, b] = [x + dx * s, z + dz * s];
+          if (a >= 0 && b >= 0 && a < w && b < h) d[i] = Math.min(d[i], d[b * w + a] + Math.hypot(dx, dz));
+        }
+      }
+  const ripples = new Float32Array(w * h), stones = new Float32Array(w * h);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      const i = z * w + x;
+      // A broad apron of stones along some cliffs, next to none along others; the heights bare in wide patches.
+      const apron = foot[i] < 7 ? 7 * smooth01((noise(x, z, 14, 53) - 0.38) / 0.24) : 0;
+      const bare = high[i] >= 2 ? smooth01((noise(x, z, 17, 59) - 0.46) / 0.12) : 0;
+      stones[i] = Math.max(smooth01((apron - foot[i]) / 2.5), bare);
+      ripples[i] = any[i] <= 2 ? 0 : (1 - stones[i]) * smooth01((any[i] - 2) / 3) * smooth01((noise(x, z, 16, 47) - 0.46) / 0.1);
+    }
+  const zones = { ripples, stones };
+  zonesOf.set(map, zones);
+  return zones;
 }
 /** The dune painting at a place of the ground (`at`), as `paint`: with its own colour and light (see DUNES). */
 const dunePaint = (id: string, at: string, mean: string) => `vec2 sc = vec2(${at}.x - ${at}.y, -(${at}.x + ${at}.y)) * 0.70711; // screen axes (45° yaw)
@@ -60,6 +112,32 @@ const dunePaint = (id: string, at: string, mean: string) => `vec2 sc = vec2(${at
 /** One dune picture per planet, shared by every ground material (the editor makes one per chunk). */
 const dunePictures = new Map<string, Texture>();
 const dunePicture = (id: string) => dunePictures.get(id) ?? dunePictures.set(id, picture(`dunes-${id}`, false)).get(id)!;
+const desertPicture = (name: 'rides' | 'reg', colour: boolean) => dunePictures.get(name) ?? dunePictures.set(name, picture(`desert-${name}`, colour, 1, 'webp')).get(name)!;
+/**
+ * The desert's banks of ripples and its stony flats over the dunes (see desertZones). The ripples: a relief across the wind
+ * (tools/biomes/rides.py), lit by the game's sun; `sandN` is that relief's slope (x, z) and how much of the ground's own
+ * pitted relief is left, for the normal. Their borders follow the noise and the stones' own relief, never a line.
+ */
+const DESERT_GROUND = `{
+          vec2 zones = texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).gb;
+          float ragged = gFbm(vGround * 0.45) - 0.5;
+          // Crests rising a little to the screen's right (ra), the wind across them (rc).
+          vec2 ra = vec2(0.5, -0.866), rc = vec2(0.866, 0.5);
+          vec3 rip = texture2D(ridesPic, vec2(dot(vGround, ra), -dot(vGround, rc)) / 11.0).rgb;
+          float bank = smoothstep(0.25, 0.75, zones.x + ragged * 0.5);
+          texelColor.rgb *= 1.0 + (rip.b - 0.5) * 0.5 * bank;
+          vec3 reg = texture2D(regPic, vGround / 6.5).rgb;
+          reg = mix(reg, texture2D(regPic, mat2(0.8, -0.6, 0.6, 0.8) * vGround / 9.0 + 0.37).rgb, smoothstep(0.44, 0.56, gNoise(vGround * 0.31 + 7.0)));
+          float high = dot(reg, vec3(0.3, 0.59, 0.11));
+          reg *= 1.0 - 0.4 * smoothstep(0.42, 0.75, high); // no pebble as bright as a unit or a mineral
+          float bared = zones.y + ragged * 0.6;
+          // Its pebbles first, then its grit, the sand lying thinner and thinner: a wide border.
+          bared = smoothstep(0.18, 0.92, bared + (high - 0.36) * 1.3 + (gNoise(vGround * 2.6) - 0.5) * 0.3) * smoothstep(0.03, 0.4, zones.y);
+          vec3 plain = texture2D(map, vMapUv, 6.0).rgb;
+          texelColor.rgb = mix(texelColor.rgb, reg * dot(plain, vec3(0.3333)) * vec3(2.2, 2.38, 3.7), bared * 0.9);
+          vec2 slope = (rip.rg - 0.5) * 2.0 * bank * (1.0 - bared);
+          sandN = vec3(slope.x * ra + slope.y * rc, 0.12 + 0.6 * bared);
+        }`;
 /** The current planet look (render: the colour of dust blown off the ground). */
 export const currentBiome = (): Biome => B;
 export function setBiome(b: Biome): void {
@@ -1736,6 +1814,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
   const sand = !grid && !plain && !!map && (B.id === 'desert' || B.id === 'lune') ? B.id : '';
   const sandMask = sand ? sandTexture(map!, sand) : null;
   if (sandMask) m.addEventListener('dispose', () => sandMask.dispose());
+  const desert = sand === 'desert';
   m.userData.sand = sandMask; // the walls' foot and lip wear the same sand (pictureWalls)
   m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '') + (sand ? '-sable-' + sand : '');
   const prev = m.onBeforeCompile;
@@ -1746,6 +1825,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
     shader.uniforms.roadMap = { value: roads ?? null };
     if (sand) shader.uniforms.sandMap = { value: sandMask };
     if (sand) shader.uniforms.dunePic = { value: dunePicture(sand) };
+    if (desert) Object.assign(shader.uniforms, { ridesPic: { value: desertPicture('rides', false) }, regPic: { value: desertPicture('reg', true) } });
     shader.uniforms.mapSize = { value: new Vector2(map?.width ?? 1, map?.height ?? 1) };
     if (lite) shader.uniforms.noiseMap = { value: noiseTexture() };
     quakeUniforms(shader);
@@ -1762,6 +1842,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
       uniform sampler2D roadMap;
       uniform vec2 mapSize;
       ${sand ? 'uniform sampler2D sandMap;\n      float sandAt() { return texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).r; }\n      uniform sampler2D dunePic;' : ''}
+      ${desert ? 'uniform sampler2D ridesPic;\n      uniform sampler2D regPic;\n      vec3 sandN;' : ''}
       ${lite ? `uniform sampler2D noiseMap;
       float gNoise(vec2 p) { return texture2D(noiseMap, p / 64.0).r; }
       float gFbm(vec2 p) { return texture2D(noiseMap, p / 16.0).g; }` : `float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1803,6 +1884,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
           ${dunePaint(sand, 'vGround', 'texture2D(map, vMapUv, 6.0).rgb')}
           ${sand === 'lune' ? 'texelColor.rgb = mix(texelColor.rgb, paint, sm);' : '// desert: the ground under the dunes is calmed everywhere, so no texture seam shows by a ramp\n          texelColor.rgb = mix(mix(texelColor.rgb, texture2D(map, vMapUv, 4.0).rgb, 0.7), paint, sm);'}
         }` : ''}
+        ${desert ? DESERT_GROUND : ''}
         // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.
         vec2 quake = quakeLift(vGround);
         texelColor.rgb *= 1.0 + quake.y;
@@ -1818,6 +1900,10 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         totalEmissiveRadiance *= glow;
       #endif`,
     );
+    // The desert: the ground's pits smoothed out of the sand, the ripples' relief in their place.
+    if (desert) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `vec3 smoothN = normal;
+      #include <normal_fragment_maps>
+      normal = normalize(mix(smoothN, normal, sandN.z) - (viewMatrix * vec4(sandN.x, 0.0, sandN.y, 0.0)).xyz * 0.55);`);
   };
 }
 

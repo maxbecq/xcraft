@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Material, Mesh } from 'three';
 import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
-import { BRIDGE_FLANK_DEPTH, buildTerrain, quakeFadeAt, rimTexture, setBiome } from './terrain';
+import { BRIDGE_FLANK_DEPTH, buildTerrain, desertZones, quakeFadeAt, rimTexture, setBiome } from './terrain';
 import { BRIDGE_JOINT_FUSE } from './render/bridgewing';
 import { BIOMES } from './render/biome';
 
@@ -362,3 +362,28 @@ function wpTop(p: { count: number; getY: (k: number) => number }): number {
   for (let k = 0; k < p.count; k++) t = Math.max(t, p.getY(k));
   return t;
 }
+
+it("the desert's stony flats lie along the cliffs and on the heights, its ripples out in the open", async () => {
+  const { buildMap, MAPS } = await import('./maps');
+  setBiome(BIOMES.desert);
+  const map = buildMap(MAPS.origine, 2, 'desert');
+  const { ripples, stones } = desertZones(map);
+  const w = map.width + 1;
+  const at = (x: number, z: number) => map.level[Math.min(map.height - 1, Math.max(0, z)) * map.width + Math.min(map.width - 1, Math.max(0, x))];
+  let [open, bare] = [0, 0];
+  for (let i = 0; i < stones.length; i++) {
+    const [x, z] = [i % w, Math.floor(i / w)];
+    const near = (r: number) => [-r, 0, r].some((dz) => [-r, 0, r].some((dx) => at(x + dx, z + dz) !== at(x, z)));
+    expect(ripples[i] + stones[i]).toBeLessThanOrEqual(1.0001);
+    const ramp = [-3, -2, -1, 0, 1, 2].some((dz) => [-3, -2, -1, 0, 1, 2].some((dx) => map.ramp[(z + dz) * map.width + x + dx]));
+    if (near(1) && !ramp) expect(ripples[i]).toBe(0); // (by a ramp the level changes with no cliff)
+    // stones away from any cliff: only up on the heights
+    if (stones[i] > 0.05 && at(x, z) < 2) expect([1, 2, 3, 4, 5, 6, 7, 8].some(near)).toBe(true);
+    open += ripples[i] > 0.5 ? 1 : 0;
+    bare += stones[i] > 0.5 ? 1 : 0;
+  }
+  // both seen, and neither covers the map: plain sand is left between them
+  for (const n of [open, bare]) expect(n / stones.length).toBeGreaterThan(0.1);
+  expect((open + bare) / stones.length).toBeLessThan(0.75);
+  expect(desertZones(map).stones).toBe(stones); // worked out once per map
+});
