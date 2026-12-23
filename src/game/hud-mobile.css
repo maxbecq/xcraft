@@ -759,3 +759,25 @@ body.mobile { --carte: 132px; }
 @media (orientation: portrait) {
   :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract) .pause-box:has(> .pause-options:not([hidden])) { max-height: calc(100 * var(--vh) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
+
+/* Point 498, left-handed. Isdaris upright: the sheet kept its left offset too and shrank to a strip. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris.isdaris.gaucher:not(.attract):not(.x) .console > .hud-panel { left: 0 !important; right: calc(var(--carte) + 8px + var(--inset-r)) !important; }
+}
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris.gaucher:not(.attract):not(.x) .projection { right: calc(2px + 190px + 10px + var(--inset-r)); }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x) .prod-panel { top: calc(40px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - var(--carte) - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x) .god-bar { left: calc(8px + 46px + 10px + var(--inset-l)); right: calc(2px + 190px + 10px + var(--inset-r)); width: fit-content; max-width: none; margin-inline: auto; translate: none; flex-wrap: wrap; justify-content: center; overflow: visible; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.gaucher:not(.attract):not(.x):has(.prod-panel:not([hidden])) .god-bar { left: calc(8px + 46px + 10px + 118px + var(--inset-l)); max-width: calc(100 * var(--vw) - 8px - 46px - 10px - 118px - 2px - 190px - 10px - var(--inset-l) - var(--inset-r)); box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+}
+/* The smallest phones. On their side: Gaïa's keys on two rows (« Construire » its hammer alone); no room for the Projection
+   beside what can be produced. */
+@media (orientation: landscape) and (max-width: 740px) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.dieux:not(.attract):not(.x) .hud-card:not(.bubble, .tree) .cmd[data-key="B"][aria-label="Construire"] { width: 42px !important; height: 42px !important; padding: 0 !important; justify-content: center; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.dieux.dieux:not(.attract):not(.x) .hud-card:not(.bubble, .tree) .cmd[data-key="B"][aria-label="Construire"] span { display: none !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x):has(.prod-panel:not([hidden])):has(.hud-panel .details > *) .projection { display: none; }
+}
+@media (orientation: portrait) and (max-width: 380px) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x) .console > .hud-panel .queue span { width: 26px !important; height: 26px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract):not(.x) .console > .hud-panel .queue img { width: 24px !important; height: 24px !important; }
+}

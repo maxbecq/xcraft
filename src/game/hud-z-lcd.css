@@ -285,4 +285,4 @@
 :root body.z.z.z:not(.mobile, .alt) .prod-row img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
 
 /* Point 498: the idle and group chips' pictures were left dim grey; phosphor, as the queue's. */
-:root body.z.z.z:not(.alt:not(.mobile)) .tools .chip:not(:hover, .vhover) img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
+:root body.z.z.z:not(.mobile, .alt) .tools .chip:not(:hover, .vhover) img, :root body.z.z.z.mobile.mobile .tools .chip:not(:hover, .vhover) img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
