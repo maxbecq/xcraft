@@ -127,31 +127,34 @@ def basalt():
         n.link(c, t.inputs['Vector'])
         return t.outputs[0]
 
-    grit, dust = tex(150, 5), tex(260, 3)
-    col = n.ramp(grit, (.34, lin('4A413C')), (.50, lin('6A5E56')), (.66, lin('8A7C70')))
-    col = n.mix(1.0, col, n.ramp(fac('ton'), (0, [.72, .76, .82, 1]), (.5, [.95, .94, .93, 1]), (1, [1.22, 1.13, 1.04, 1])), 'MULTIPLY')
-    stain = n.ramp(tex(3.4, 7, (1, 1, .55), .6), (.50, 0.0), (.565, .62))  # a cold damp stain with a definite rim
-    col = n.mix(stain, col, n.ramp(grit, (.34, lin('353A3D')), (.66, lin('60666A'))))
-    col = n.mix(n.ramp(dust, (.60, 0.0), (.67, .85)), col, lin('B5AA9F'))  # pale glints
-    col = n.mix(n.ramp(dust, (.33, .85), (.40, 0.0)), col, lin('171412'))  # pits
-    scratch = n.mix(1.0, n.ramp(tex(30, 2, (4.5, 4.5, .35)), (.665, 0.0), (.70, .55)), n.ramp(tex(5, 2), (.5, 0.0), (.6, 1.0)), 'MULTIPLY')
-    col = n.mix(scratch, col, lin('A1978D'))
+    by = lambda c, m: n.mix(1.0, c, m, 'MULTIPLY')
+    grey = lambda v: [v, v, v, 1]
+    grit, dust = tex(230, 4), tex(300, 3)
+    rough = n.ramp(tex(4.2, 5, (1, 1, .4), .5), (.42, 0.0), (.58, 1.0))  # where its skin is grainy; smooth elsewhere
+    col = n.ramp(n.mix(rough, grey(.5), grit), (.34, lin('303133')), (.50, lin('4A4A4B')), (.66, lin('6C6B6A')))
+    col = by(col, n.ramp(fac('ton'), (0, grey(.74)), (1, [1.24, 1.23, 1.21, 1])))
+    col = by(col, n.ramp(tex(2.6, 4, (1, 1, .38), .4), (.34, grey(.52)), (.50, grey(1)), (.64, grey(1.55))))  # broad shades along its length
+    veins = tex(9, 5, (3, 3, .16), .3)
+    col = by(col, n.ramp(veins, (.34, grey(.62)), (.46, grey(1)), (.60, grey(1)), (.70, grey(1.45))))  # upright veins
+    pits = by(n.ramp(dust, (.37, 1.0), (.42, 0.0)), n.ramp(tex(8, 3), (.54, 0.0), (.62, .85)))  # pits, in clusters
+    col = n.mix(pits, col, lin('101011'))
+    col = n.mix(by(n.ramp(dust, (.62, 0.0), (.68, .6)), rough), col, lin('8E8D8B'))  # a few pale glints
     g = n.add('ShaderNodeNewGeometry')
     sep = n.add('ShaderNodeSeparateXYZ')
     n.link(g.outputs['Normal'], sep.inputs[0])
-    slate = n.ramp(n.mix(.5, grit, tex(40, 8, (1, .22, 1), 1.2)), (.36, lin('54575A')), (.50, lin('72757A')), (.64, lin('919496')))
-    col = n.mix(n.ramp(sep.outputs[2], (0.55, 0.0), (0.85, 0.85)), col, slate)  # colder, matt, slaty tops
+    fresh = by(by(col, grey(1.45)), n.ramp(tex(20, 12, (1, .5, 1), .3), (.36, grey(.55)), (.49, grey(1)), (.64, grey(1.5))))
+    col = n.mix(n.ramp(sep.outputs[2], (0.55, 0.0), (0.85, 1.0)), col, fresh)  # its tops: the same stone, freshly broken
     ao = n.add('ShaderNodeAmbientOcclusion', samples=8, Distance=.42)
-    col = n.mix(1.0, col, n.ramp(ao.outputs['AO'], (.12, [.16, .14, .13, 1]), (.55, [.78, .77, .76, 1]), (.85, [1, 1, 1, 1])), 'MULTIPLY')
+    col = n.mix(1.0, col, n.ramp(ao.outputs['AO'], (.12, [.14, .14, .14, 1]), (.55, [.78, .78, .78, 1]), (.85, [1, 1, 1, 1])), 'MULTIPLY')
     pos = n.add('ShaderNodeSeparateXYZ')
     n.link(g.outputs['Position'], pos.inputs[0])
-    col = n.mix(1.0, col, n.ramp(pos.outputs[2], (.10, [.70, .46, .32, 1]), (.45, [.92, .74, .62, 1]), (.99, [1, 1, 1, 1])), 'MULTIPLY')  # sooted at its foot
+    col = n.mix(1.0, col, n.ramp(pos.outputs[2], (.10, [.55, .53, .52, 1]), (.55, [.88, .87, .86, 1]), (.99, [1, 1, 1, 1])), 'MULTIPLY')  # sooted at its foot
     edge = n.mix(1.0, n.mix(1.0, n.wear(0.016), fac('arete'), 'ADD'), n.ramp(tex(17, 5), (0.42, 0.0), (0.58, .75)), 'MULTIPLY')
-    col = n.mix(edge, col, lin('A79C90'))
+    col = n.mix(edge, col, lin('7C7A78'))
     lip = n.mix(1.0, fac('levre'), n.ramp(grit, (.42, 0.0), (.56, .7)), 'MULTIPLY')
-    col = n.mix(lip, col, lin('9A8F84'))
+    col = n.mix(lip, col, lin('828080'))
     col = n.mix(n.ramp(fac('creux'), (.15, 0.0), (.6, 1.0)), col, lin('0B0908'))
-    return n.done(col, n.mix(.4, grit, dust), 0.55, 0.006)
+    return n.done(col, n.mix(.35, n.mix(rough, grey(.5), grit), veins), 0.45, 0.005)
 
 
 def bronze(name, base, dark, pale, rough=0.42):
@@ -504,7 +507,7 @@ for i in range(74):
 for i in range(14):
     a = 2 * math.pi * i / 14
     li = bpy.data.lights.new('lueur', 'POINT')
-    li.energy, li.color, li.shadow_soft_size = 4.6, (1, .42, .12), .12
+    li.energy, li.color, li.shadow_soft_size = 7.5, (1, .42, .12), .12
     o = bpy.data.objects.new('lueur', li)
     o.location = (1.33 * math.cos(a), 1.33 * math.sin(a), .34)
     fire.objects.link(o)

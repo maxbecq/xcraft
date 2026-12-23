@@ -87,7 +87,7 @@ def weather(p, seed, cracks, R, yaw, x, y, lean, h):
     # the top: slates broken away in thin steps, deeper toward the rim
     up = smooth(-.10, -.03, p[:, 2] - h) * (1 - smooth(.80 * R, .85 * R, rr))
     n = fbm(at * np.array([11, 11, 3]), 3) + .10 * smooth(.4, 1, rr / R / .866)
-    q[:, 2] -= up * (np.floor(n * 9) / 9 - .4) * .04 + up * (fbm(at * np.array([60, 20, 1]), 3) - .5) * .004
+    q[:, 2] -= up * (np.floor(n * 9) / 9 - .4) * .04 + up * (fbm(at * np.array([60, 20, 1]), 3) - .5) * .007
     for k, line in enumerate(cracks):
         mid = line[:, 0].mean()
         s = (face * R + u - mid + 3 * R) % (6 * R) - 3 * R + mid
