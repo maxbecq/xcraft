@@ -1093,7 +1093,9 @@ export class Effects {
     }
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
-      if (!seen(c.x, c.y)) continue;
+      // A Tir d'obus shown to whoever sees any of its zone: a unit caught at its edge may not see its middle (Adrien 23/12).
+      const R = c.kind === 'tirobus' ? BALANCE.abilities.tirobus.radius * FP : 0;
+      if (!seen(c.x, c.y) && !(R && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => seen(c.x + R * Math.cos((i * Math.PI) / 4), c.y + R * Math.sin((i * Math.PI) / 4))))) continue;
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
       if (this.humanCast(world, c) || this.zCast(world, c) || this.isCast(world, c)) continue;
