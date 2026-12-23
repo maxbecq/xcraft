@@ -1,6 +1,8 @@
+import { Group } from 'three';
 import { expect, it } from 'vitest';
 import { createMap } from '../map';
 import { FP } from '../sim/fixed';
+import { showResearched } from '../render/models';
 import { World } from '../sim/world';
 import type { Hud } from './hud';
 import { tilesOf, updatePanel } from './hud-panel';
@@ -77,4 +79,23 @@ it('shows the shared garrison on each Porte temporelle, let out by the one shown
     expect(details.innerHTML).toContain('Garnison : 1');
     expect(details.innerHTML).toContain(`data-unload="${inside.id}" data-of="${g.id}"`);
   }
+});
+
+it('the Légionnaire\'s portrait bears its shield and scie-masse once its owner has Scie d\'assaut', () => {
+  const world = new World(createMap());
+  const e = world.spawn('legionnaire', 0, 40 * FP, 60 * FP);
+  const shown: unknown[][] = [];
+  const sheet = () => updatePanel({
+    world, player: 0, selKey: 'l', writtenSel: 'l', input: { selected: new Set([e.id]) },
+    details: { innerHTML: '', classList: { remove() {} }, querySelector: () => null },
+    portrait: { canvas: { hidden: false }, show: (...a: unknown[]) => shown.push(a), render() {} },
+  } as unknown as Hud);
+  sheet();
+  world.players[0].upgrades.scieassaut = 1;
+  sheet();
+  expect(shown).toEqual([['legionnaire', 0, false], ['legionnaire', 0, true]]);
+  const model = new Group();
+  for (const name of ['weapon', 'researched', 'shield']) model.add(Object.assign(new Group(), { name }));
+  const worn = (on: boolean) => (showResearched(model, on), model.children.filter((o) => o.visible).map((o) => o.name));
+  expect([worn(true), worn(false)]).toEqual([['researched', 'shield'], ['weapon']]);
 });

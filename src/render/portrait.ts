@@ -38,16 +38,16 @@ export class Portrait {
     this.scene.add(sun);
   }
 
-  /** Shows a type for an owner; null clears. Cheap when nothing changed. */
-  show(type: string | null, owner = 0): void {
-    const key = type ? `${type}/${owner}` : '';
+  /** Shows a type for an owner, with its research's props once `researched`; null clears. Cheap when nothing changed. */
+  show(type: string | null, owner = 0, researched = false): void {
+    const key = type ? `${type}/${owner}${researched ? '/researched' : ''}` : '';
     if (key === this.key) return;
     this.key = key;
     for (const o of this.holder.children) freePreview(o);
     this.holder.clear();
     this.mixer = null;
     if (!type) return;
-    const { object, clips } = preview(type, owner);
+    const { object, clips } = preview(type, owner, researched);
     this.holder.add(object);
     // An additive glow adds to nothing on this transparent canvas and shows as a black square (Asgard, the Puits divin): left out here, as on the map it stays.
     object.traverse((o) => o instanceof Mesh && o.name.startsWith('fx_') && (o.material as { blending?: number }).blending === AdditiveBlending && (o.visible = false));

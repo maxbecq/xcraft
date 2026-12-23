@@ -4,6 +4,7 @@ import { arms, ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, KIT
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity, World } from '../sim/world';
+import { hasResearched } from '../render/models';
 import { img, queuePicture, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { subTabs } from './hud-ergo';
@@ -76,7 +77,7 @@ export function updatePanel(h: Hud): void {
     }
   }
   const sel = [...h.input.selected].map((id) => h.world.entities.get(id)).filter((e): e is Entity => !!e);
-  h.portrait.show(sel.length === 1 ? sel[0].type : null, sel[0]?.owner);
+  h.portrait.show(sel.length === 1 ? sel[0].type : null, sel[0]?.owner, sel.length === 1 && hasResearched(h.world, sel[0].type, sel[0].owner));
   h.portrait.canvas.hidden = sel.length !== 1;
   if (sel.length === 0) {
     setDetails(h, '');

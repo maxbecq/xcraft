@@ -23,6 +23,7 @@ import { rooted } from './rootdive';
 import { canvas2d } from './canvas';
 import { BULKHEAD } from './zfold';
 import { cutSolid } from './zshell';
+import type { World } from '../sim/world';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
 export { TEAM_COLORS };
@@ -3211,7 +3212,7 @@ function brace(character: Group, clips: AnimationClip[], board: Group): void {
   holder.position.copy(hand.getWorldPosition(new Vector3())).addScaledVector(face, Math.min(size.x, size.y) / 2 + SHIELD_CLEAR * character.scale.x).addScaledVector(up, -SHIELD_DROP * size.z);
   holder.updateMatrixWorld(true);
   forearm.attach(holder);
-  // Only once Scie d'assaut is researched (Adrien 23/12: « pas de bouclier sur l'unité standard »; units.ts shows it).
+  // Only once Scie d'assaut is researched (Adrien 23/12: « pas de bouclier sur l'unité standard »; showResearched).
   holder.visible = false;
   mixer.stopAllAction();
 }
@@ -3221,9 +3222,25 @@ export function freePreview(object: Object3D): void {
   free(object);
 }
 
+/** Whether a type's held props are its research's for this owner (CHARACTERS researched). */
+export function hasResearched(world: Pick<World, 'level'>, type: string, owner: number): boolean {
+  const researched = CHARACTERS[type]?.researched;
+  return !!researched && owner >= 0 && world.level(owner, researched[0]) > 0;
+}
+
+/** Puts on a model the props of a research, or those before it: the Légionnaire's scie-masse and shield (brace) once
+ * Scie d'assaut is. Asked every frame on the map: its nodes are looked for once. */
+export function showResearched(object: Object3D, on: boolean): void {
+  const props: Record<string, Object3D | undefined> = (object.userData.props ??= Object.fromEntries(['weapon', 'researched', 'shield'].map((n) => [n, object.getObjectByName(n)])));
+  if (props.weapon) props.weapon.visible = !on;
+  if (props.researched) props.researched.visible = on;
+  if (props.shield) props.shield.visible = on;
+}
+
 /** A fresh copy of a type's model in a team's colours, with its clips when rigged (HUD portrait). */
-export function preview(type: string, owner: number): { object: Group; clips: AnimationClip[] } {
+export function preview(type: string, owner: number, researched = false): { object: Group; clips: AnimationClip[] } {
   const object = model(type, teamMaterials[owner] ?? teamMaterials[0]);
+  if (researched) showResearched(object, true);
   return { object, clips: (object.userData.clips as AnimationClip[] | undefined) ?? [] };
 }
 

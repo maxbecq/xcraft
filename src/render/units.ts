@@ -30,7 +30,7 @@ import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, flies, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, standsFor } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { diveEnd, diveStart, diveStep } from './rootdive';
 import { vineGeometry, vineGrow } from './vine';
@@ -5702,17 +5702,7 @@ export class EntityRenderer {
       }
       const wanted = weaponModule(e, world);
       // A held prop swapped by a research (models.ts CHARACTERS researched): the Légionnaire's scie-masse once Scie d'assaut is.
-      const researched = CHARACTERS[e.type]?.researched;
-      if (researched) {
-        const after = once(v.model.userData, 'researched', () => v.model.getObjectByName('researched'));
-        const before = once(v.model.userData, 'weapon', () => v.model.getObjectByName('weapon'));
-        const on = e.owner >= 0 && world.level(e.owner, researched[0]) > 0;
-        if (after) after.visible = on;
-        if (before) before.visible = !on;
-        // its shield with it (models.ts brace)
-        const shield = once(v.model.userData, 'shieldProp', () => v.model.getObjectByName('shield'));
-        if (shield) shield.visible = on;
-      }
+      if (CHARACTERS[e.type]?.researched) showResearched(v.model, hasResearched(world, e.type, e.owner));
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {
         const gun = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
