@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Sphere, Vector3 } from 'three';
 import { onPalette, TEAM_COLORS } from '../access';
 import type { BuildingDef } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
@@ -14,6 +14,14 @@ import { SkyBeam, skyPool, skyShaft } from './skybeam';
  * Additive light with soft edges: fades where the surface turns away from the eye (the silhouette of the
  * cone) and towards both ends.
  */
+/** A materialisation's beam, its own lights, and how far it is faded in (-1: not drawn yet), as of `at` (seconds). */
+type Warp = { g: Group; core: ShaderMaterial; glow: ShaderMaterial; fade: number; at: number };
+/** How near the screen's edge (world units) an Obelisk's tip still shows its beams, and their fade's length (seconds). */
+const WARP_NEAR = 6;
+const WARP_FADE = 0.35;
+const seen = new Frustum();
+const view = new Matrix4();
+
 function softLight(color: number): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { color: { value: new Color(color) }, opacity: { value: 1 } },
@@ -218,8 +226,9 @@ export class PowerNet {
   /** The sim tick, and the time, the network was last looked for at. */
   private tick = -1;
   private lookedAt = -Infinity;
-  /** Materialising buildings: a big pulsing beam from the nearest Obelisk to each, by building id. */
-  private readonly warps = new Map<number, Group>();
+  /** Materialising buildings: a big pulsing beam from the nearest Obelisk to each, by building id. Each with its own
+   * copies of the two lights, faded out while its Obelisk is off the screen (point 581). */
+  private readonly warps = new Map<number, Warp>();
   private readonly warpCore = softLight(0xfff6d8);
   private readonly warpGlow = softLight(0xffcf6a);
   /** An Obélisque's own shaft, down from the sky (backlog 547), by building id. */
@@ -369,6 +378,10 @@ export class PowerNet {
     // A third fainter than it was (0.38, 0.2): with the materialisation's own lights it haloed the site (0.9.182).
     this.warpCore.uniforms.opacity.value = 0.27 + 0.08 * Math.sin(t * 9);
     this.warpGlow.uniforms.opacity.value = 0.14 + 0.05 * Math.sin(t * 5.3);
+    for (const w of this.warps.values()) {
+      w.core.uniforms.opacity.value = this.warpCore.uniforms.opacity.value * Math.max(0, w.fade);
+      w.glow.uniforms.opacity.value = this.warpGlow.uniforms.opacity.value * Math.max(0, w.fade);
+    }
     this.skyShaft.uniforms.uT.value = this.skyPool.uniforms.uT.value = t % 1000;
     for (const [id, s] of this.skies) if (!s.step(Math.min(0.1, t - this.skyAt))) this.skies.delete(id);
     this.skyAt = t;
@@ -405,15 +418,15 @@ export class PowerNet {
       // An enemy's shaft would point at an Obelisk hidden in the fog: drawn only while that Obelisk is seen too.
       if (!source || (this.foe(b.owner) && !sees(source))) continue;
       live.add(b.id);
-      let g = this.warps.get(b.id);
-      if (!g) {
-        g = new Group();
+      if (!this.warps.has(b.id)) {
+        const g = new Group();
         const from = at(source, BEAM_TOP.obelisque);
         const to = at(b, 0.3);
         const length = from.distanceTo(to);
+        const w: Warp = { g, core: this.warpCore.clone(), glow: this.warpGlow.clone(), fade: -1, at: 0 };
         // A wide soft shaft around a bright core, from the Obelisk's tip down onto the site.
         // Narrower than it was (0.5, 1.6): its wide end washed out the building materialising under it.
-        for (const [radius, material] of [[0.2, this.warpCore], [0.6, this.warpGlow]] as const) {
+        for (const [radius, material] of [[0.2, w.core], [0.6, w.glow]] as const) {
           const m = new Mesh(this.unitBeam, material);
           m.scale.set(radius, length, radius);
           m.position.copy(from).add(to).multiplyScalar(0.5);
@@ -421,14 +434,28 @@ export class PowerNet {
           m.rotateX(Math.PI / 2);
           g.add(m);
         }
+        // Shown only while its Obelisk is on the screen or just off it, faded in and out (the user, Discord 23/12:
+        // « Ne pas afficher le rayon d'invocation de l'obélisque lorsque la caméra n'a plus l'obélisque dans le champs
+        // de visio ou a proximité »). Judged where it is drawn, against the camera drawing it.
+        const tip = new Sphere(from, WARP_NEAR);
+        g.children[0].onBeforeRender = (_r, _s, camera) => {
+          seen.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+          const target = seen.intersectsSphere(tip) ? 1 : 0;
+          const now = performance.now() / 1000;
+          // the first time: as it is, no fade (a beam starting under the camera shows at once, as before)
+          w.fade = w.fade < 0 ? target : w.fade + Math.sign(target - w.fade) * Math.min(Math.abs(target - w.fade), Math.min(0.1, now - w.at) / WARP_FADE);
+          w.at = now;
+        };
         // No column of light where it lands any more: the building materialises there itself (render/materialise.ts).
         this.root.parent?.add(g);
-        this.warps.set(b.id, g);
+        this.warps.set(b.id, w);
       }
     }
-    for (const [id, g] of this.warps) {
+    for (const [id, w] of this.warps) {
       if (live.has(id)) continue;
-      g.removeFromParent();
+      w.g.removeFromParent();
+      w.core.dispose();
+      w.glow.dispose();
       this.warps.delete(id);
     }
   }
