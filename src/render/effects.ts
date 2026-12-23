@@ -3479,7 +3479,7 @@ export class Effects {
     if (ammo && this.munition(ammo, s, (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
     const z = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'z' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     const isd = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
-    if (isd && this.isShot(s.type!, s, from, to)) return;
+    if (isd && this.isShot(s.type!, s, from, to, world)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to, world)) return;
     if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, world?.weapon(z)?.line)) return;
@@ -4035,7 +4035,58 @@ export class Effects {
     return g;
   }
 
-  private isShot(type: string, s: Shot, from: Vector3, to: Vector3): boolean {
+  /**
+   * Where a melee blow from `from` lands on what it strikes (s.to): the first point of its model met by a level ray from
+   * the striker's side, at the height a blow reaches (a building's wall low down, a unit's body half way up), with the
+   * surface's facing and the size of the target. Its centre's edge toward the striker when no surface is met.
+   */
+  private struck(s: Shot, from: Vector3, to: Vector3, world?: World): { at: Vector3; n: Vector3; size: number } | undefined {
+    const t = s.to !== undefined ? world?.entities.get(s.to) : undefined;
+    const c = this.at(s.x2, s.y2, s.air2 ? this.air(s.x2, s.y2) : 0);
+    const dir = c.clone().sub(from).setY(0);
+    if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+    dir.normalize();
+    const R = t ? t.radius / FP : 0.5;
+    const tall = Math.max(0.4, ((t && this.top(t.id)) ?? c.y + 1) - c.y);
+    const building = t?.def.kind === 'building';
+    const y = c.y + (building ? Math.min(0.8, tall * 0.4) : tall * 0.55);
+    const size = building ? 0.55 : Math.min(0.55, Math.max(0.22, tall * 0.4));
+    this.ray.set(c.clone().addScaledVector(dir, -(R + 1.5)).setY(y), dir);
+    this.ray.far = R + 1.6;
+    for (const h of this.ray.intersectObjects(this.scene.children, true)) {
+      // only its own model: not the striker standing in front of it (beyond its radius), nor effects, marks or rings
+      if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
+      if (Math.hypot(h.point.x - c.x, h.point.z - c.z) > R + 0.1) continue;
+      const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).setY(0);
+      this.ray.far = Infinity;
+      return { at: h.point.clone(), n: n.lengthSq() > 0.01 ? n.normalize() : dir.clone().negate(), size };
+    }
+    this.ray.far = Infinity;
+    return t || !to ? { at: c.clone().addScaledVector(dir, -R * 0.9).setY(y), n: dir.clone().negate(), size } : undefined;
+  }
+
+  /** Three claw marks of light on a surface at `at` facing `n`, `size` long: curved strokes raked down and across one
+   * after the other, thin at both ends, gone in a moment. */
+  private claws(at: Vector3, n: Vector3, size: number): void {
+    const side = new Vector3(-n.z, 0, n.x);
+    const out = at.clone().addScaledVector(n, 0.04);
+    const W = [0.35, 0.8, 1, 0.75, 0.3];
+    for (const k of [-1, 0, 1]) {
+      this.later.push({ t: (k + 1) * 0.035, fn: () => {
+        // a bowed stroke from high on one side down to the other, each claw a little lower than the one before
+        const p = (u: number) => out.clone()
+          .addScaledVector(side, (k * 0.22 + (u - 0.5) * 0.55) * size)
+          .add(new Vector3(0, (0.5 - u) * size - k * 0.06 * size + Math.sin(u * Math.PI) * 0.12 * size, 0));
+        for (let i = 0; i < W.length; i++) {
+          const a = p(i / W.length), b = p((i + 1) / W.length);
+          this.streaks.spawn(CYAN, a, b, 0, 0.24, 0, 0.07 * W[i] * size * 1.6, 0.9);
+          this.streaks.spawn(0xffffff, a, b, 0, 0.18, 0, 0.026 * W[i] * size * 1.6, 1);
+        }
+      } });
+    }
+  }
+
+  private isShot(type: string, s: Shot, from: Vector3, to: Vector3, world?: World): boolean {
     if (s.kind === 'heal') return false;
     const building = (DEFS[type] as { kind?: string } | undefined)?.kind === 'building';
     const top = building && s.id !== undefined ? this.top(s.id) : undefined;
@@ -4062,13 +4113,10 @@ export class Effects {
         }
         for (let i = 0; i < 9; i++) this.spawn(this.tex.smoke, 0xcfe8f0, to.clone().add(rnd(0.1)), rnd(1.6).addScaledVector(dir, 1.2).setY(1.4 + Math.random()), 0.7, 0.09, 0.07, 1, 9, false);
       } else if (type === 'creature') {
-        // Proposal: three claw marks of cyan light raked down across the foe.
-        const dir = to.clone().sub(from).setY(0).normalize();
-        const side = new Vector3(-dir.z, 0, dir.x);
-        for (const k of [-1, 0, 1]) {
-          const o = side.clone().multiplyScalar(k * 0.18);
-          this.later.push({ t: (k + 1) * 0.04, fn: () => this.streaks.spawn(k ? CYAN : 0xffffff, to.clone().add(o).setY(to.y + 0.6), to.clone().add(o).addScaledVector(side, 0.25).setY(to.y - 0.3), 0, 0.3, 0, 0.07, 1) });
-        }
+        // Three claw marks raked across where the blow lands, on the building's face or the unit's body (point 578: they
+        // stood over a building's centre, in the air above its wall), curved, tapered and brief.
+        const hit = this.struck(s, from, to, world);
+        if (hit) this.claws(hit.at, hit.n, hit.size);
       } else {
         // A bite: a burst of cyan sparks.
         for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? CYAN : 0xffffff, to.clone(), rnd(2.5).setY(1 + Math.random() * 1.5), 0.3, 0.11, 0.02, 1, 9, true);
