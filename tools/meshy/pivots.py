@@ -13,7 +13,7 @@ import sys
 import bpy
 
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
-MOVING = re.compile(r"^(zrotor|zduct|zmast|zturret|ztread|zwheel|zstep|zvat|zpumper|zlever|zwing|armillaryb?|zshin_\d+_[lr]|zw_saw|cargo)(_\d+)*$")
+MOVING = re.compile(r"^(zrotor|zhatch|zduct|zmast|zturret|ztread|zwheel|zstep|zvat|zpumper|zlever|zwing|armillaryb?|zshin_\d+_[lr]|zw_saw|cargo)(_\d+)*$")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 done = 0

@@ -57,7 +57,7 @@ function boxInParent(o: Object3D): Box3 {
   return box;
 }
 
-const MOVING = /^(zrotor|zduct|zmast|zturret|ztread|zwheel|zstep|zvat|zpumper|zlever|zwing|armillaryb?|zshin_\d+_[lr]|zw_saw|cargo)(_\d+)*$/;
+const MOVING = /^(zrotor|zhatch|zduct|zmast|zturret|ztread|zwheel|zstep|zvat|zpumper|zlever|zwing|armillaryb?|zshin_\d+_[lr]|zw_saw|cargo)(_\d+)*$/;
 
 describe('moving parts keep their pivots through compression (tools/meshy/pivots.py)', () => {
   for (const name of ['bourdon', 'scarabee', 'casernevolante', 'pegase', 'cuve', 'barge', 'drone', 'dronecombat', 'quadripode', 'hexapode', 'octopode', 'zw_dechiqueteur.glb']) {

@@ -72,9 +72,9 @@ export class GroundGlow {
   }
 
   /**
-   * A light reaching `r` (world) under a body at world x, z, in `color`; `selected`, fainter (its ring is drawn over it). Laid at the highest ground under it, so it never sinks into a gentle rise; a cliff wall it ignores.
+   * A light reaching `r` (world) under a body at world x, z, in `color`; `selected`, fainter (its ring is drawn over it); `strength`, 0 to 1, for one that comes and goes. Laid at the highest ground under it, so it never sinks into a gentle rise; a cliff wall it ignores.
    */
-  add(x: number, z: number, r: number, color: number, selected: boolean): void {
+  add(x: number, z: number, r: number, color: number, selected: boolean, strength = 1): void {
     if (this.n >= MAX) return;
     const g = this.ground(x, z);
     let top = g;
@@ -87,7 +87,7 @@ export class GroundGlow {
     this.mesh.setMatrixAt(this.n, this.m);
     this.c.setHex(color);
     this.mesh.setColorAt(this.n, this.c.multiplyScalar(1 / Math.max(this.c.r, this.c.g, this.c.b, 1e-3)));
-    this.alpha.setX(this.n, selected ? 0.6 : 1);
+    this.alpha.setX(this.n, (selected ? 0.6 : 1) * strength);
     this.at.set([x, z, r], this.n * 3);
     this.n++;
   }

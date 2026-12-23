@@ -409,6 +409,7 @@ const MINIMAP_PX: Record<string, number> = { z: 254, humains: 256, isdaris: 256,
 const minimap = new Minimap(map, rig, TOUCH ? 210 : (MINIMAP_PX[factions[PLAYER]] ?? 164));
 
 const units = new EntityRenderer(scene, map);
+if (QUALITY_LEVEL === 'basse') units.holdLight = 0.07;
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as BuildingDef).size, depthOf(e.def as BuildingDef));
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
 const issue = (c: Command) => {

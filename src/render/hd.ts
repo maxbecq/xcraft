@@ -30,8 +30,8 @@ const HD_TYPES = [
   // Isdaris: units, their rifle, and the marble of every building and unit (models.ts marble()); the Assassin, the
   // Druide and its staff redone from their v3 boards (14/12) have no 2K source yet, the Chimère built in Blender no texture
   'archer', 'creature', 'rayon', 'marbre-isdaris',
-  // Z: the three with a source above the shipped texture (1024 px, twice the 512 shipped)
-  'barge', 'tourelle', 'zespion',
+  // Z: the two with a source above the shipped texture (1024 px, twice the 512 shipped); the Barge ships its 2048 px bake
+  'tourelle', 'zespion',
   // Z buildings repainted from their painted picture: the 2048 px image the shipped 1024 one was cut from
   'intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup',
   // the Centre de recherche built in Blender (09/12): its 2048 px bake

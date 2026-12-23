@@ -54,9 +54,8 @@ SOURCES = {
     'creature': 'tools/meshy/out/creature-b3.glb',
     'rayon': 'tools/meshy/out/arc-a2.glb',
     'marbre-isdaris': 'tools/hd/marbre_a.py',
-    # Z: the three models redone with TRELLIS.2 on this Mac, whose sources are 1024 px (twice the shipped 512); the
+    # Z: the two models redone with TRELLIS.2 on this Mac, whose sources are 1024 px (twice the shipped 512); the
     # others have no source above what ships.
-    'barge': '~/Library/Application Support/Claude/side-session-notes/local_e63aee6d-4ca1-4eb8-a8b4-d79235446a7b/concepts-z/3d/barge-v2.glb',
     'tourelle': '~/Documents/INFORMATIQUE/Xcraft/3d-local/queue/done/z-tourelle-tour-v2.glb',
     'zespion': '~/Library/Application Support/Claude/side-session-notes/local_e63aee6d-4ca1-4eb8-a8b4-d79235446a7b/concepts-z/3d/espion-v2.glb',
 }

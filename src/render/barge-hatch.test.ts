@@ -1,0 +1,78 @@
+import { Object3D } from 'three';
+import { expect, it } from 'vitest';
+import { createMap } from '../map';
+import { FP } from '../sim/fixed';
+import { World } from '../sim/world';
+import { bargeHatch, lettingOut } from './units';
+import type { View } from './views';
+
+// The user, 23/12 (546): the Barge's hold opens from below while it loads and unloads, and stays shut the rest of the time.
+it("la soute de la Barge s'ouvre par le bas au chargement et au déchargement, fermée le reste du temps", () => {
+  const world = new World(createMap());
+  const barge = world.spawn('barge', 0, 40 * FP, 60 * FP);
+  const unit = world.spawn('dronecombat', 0, 46 * FP, 60 * FP);
+  const model = new Object3D();
+  for (const name of ['zhatch_0', 'zhatch_1']) model.add(Object.assign(new Object3D(), { name }));
+  const v = { model, root: new Object3D() } as unknown as View;
+  const [left, right] = model.children;
+  const run = (s: number) => { for (let i = 0; i < s * 30; i++) bargeHatch(v, barge, world, 1 / 30); };
+
+  run(1);
+  expect(left.rotation.z).toBeCloseTo(0);
+  world.step([{ player: 0, kind: 'smart', ids: [unit.id], x: barge.x, y: barge.y, target: barge.id }]);
+  run(1);
+  expect(left.rotation.z, 'still far').toBeCloseTo(0);
+  for (let i = 0; i < 400 && world.gap(unit, barge) > 2 * FP; i++) world.step([]);
+  run(1);
+  expect(left.rotation.z).toBeLessThan(-1);
+  expect(right.rotation.z).toBeCloseTo(-left.rotation.z);
+  for (let i = 0; i < 400 && !unit.inside; i++) world.step([]);
+  expect(unit.inside).toBe(barge.id);
+  run(3);
+  expect(left.rotation.z, 'aboard').toBeCloseTo(0);
+  world.step([{ player: 0, kind: 'unload', ids: [barge.id] }]);
+  run(0.6);
+  expect(left.rotation.z, 'getting out').toBeLessThan(-1);
+  run(3);
+  expect(left.rotation.z).toBeCloseTo(0);
+});
+
+// The user, 23/12 (546): « Pour le débarquement, il faut que la lumière ambre s'ouvre avant l'apparition de l'unité débarquée. »
+it("au débarquement, l'unité n'est dessinée qu'une fois la lumière ouverte, jamais retenue si elle est touchée ou la Barge abattue", () => {
+  const scene = () => {
+    const world = new World(createMap());
+    const barge = world.spawn('barge', 0, 40 * FP, 60 * FP);
+    const units = [1, 2].map(() => Object.assign(world.spawn('dronecombat', 0, 40 * FP, 60 * FP), { inside: barge.id }));
+    const model = new Object3D();
+    for (const name of ['zhatch_0', 'zhatch_1']) model.add(Object.assign(new Object3D(), { name }));
+    const bv = { model, root: new Object3D() } as unknown as View;
+    const views = new Map([[barge.id, bv]]);
+    bargeHatch(bv, barge, world, 1 / 30);
+    const uv = units.map(() => ({ aboard: barge.id }) as unknown as View);
+    const out = (i: number) => world.step([{ player: 0, kind: 'unload', ids: [barge.id], unit: units[i].id }]);
+    /** Frames unit i is kept from the picture. */
+    const wait = (i: number, before = (_: number) => {}) => {
+      for (let n = 0; n < 60; n++) {
+        before(n);
+        bargeHatch(bv, barge, world, 1 / 30);
+        if (!lettingOut(uv[i], units[i], world, views, 1 / 30)) return n;
+      }
+      return Infinity;
+    };
+    return { world, barge, units, bv, out, wait };
+  };
+  const a = scene();
+  a.out(0);
+  const n = a.wait(0);
+  expect(a.bv.belly!.open).toBe(1);
+  expect(n / 30).toBeGreaterThan(0.35);
+  expect(n / 30).toBeLessThan(0.6);
+  a.out(1);
+  expect(a.wait(1), 'the light is up already').toBe(0);
+  const b = scene();
+  b.out(0);
+  expect(b.wait(0, (k) => k === 3 && (b.units[0].hp -= 1)), 'hurt').toBe(3);
+  const c = scene();
+  c.out(0);
+  expect(c.wait(0, (k) => k === 3 && (c.barge.hp = 0)), 'the Barge shot down').toBe(3);
+});

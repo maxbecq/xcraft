@@ -596,6 +596,80 @@ const RING_RISE = 0.35;
 const RING_CLIFF = 0.6;
 
 /** Soldiers whose death clip ends kneeling or hunched: they are tipped onto their back as they fall. */
+/** How far the Barge's belly doors swing out (radians), in how long (s), how long they stay out once a unit is in or out
+ * (s), how near a unit on its way aboard opens them (tiles), and the reach of the hold's light on the ground (tiles). */
+const HATCH = { angle: 1.33, time: 0.45, hold: 1.2, near: 2.5, pool: 1.8 };
+const HATCH_LIGHT = 0xffa040;
+/** The hold's lamplight falling to the ground: a cone 1 high, wide 1 at its foot, brightest up at the hold, its edges soft
+ * (it fades where its side is seen edge on). One geometry and one material for every Barge. */
+const SHAFT = new CylinderGeometry(0.32, 1, 1, 40, 1, true).translate(0, 0.5, 0);
+const SHAFT_MAT = new ShaderMaterial({
+  uniforms: { uColor: { value: new Color(HATCH_LIGHT) } },
+  vertexShader: `varying float vH; varying vec3 vN; varying vec3 vE;
+    void main() { vH = uv.y; vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vE = -p.xyz; gl_Position = projectionMatrix * p; }`,
+  fragmentShader: `uniform vec3 uColor; varying float vH; varying vec3 vN; varying vec3 vE;
+    void main() { float e = abs(dot(normalize(vN), normalize(vE))); gl_FragColor = vec4(uColor, e * e * mix(0.05, 0.3, vH * vH)); }`,
+  transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+});
+
+/** A unit let out (user 23/12: « il faut que la lumière ambre s'ouvre avant l'apparition de l'unité débarquée »): the doors
+ * part in `time` (s), quicker than for a boarding, the light stands alone `lit` (s), then the unit is drawn. Never later
+ * than `max` (s), nor once it is `far` (tiles) from where it was set down. */
+const LET_OUT = { time: 0.25, lit: 0.2, max: 0.6, far: 1 };
+
+/** A unit's body and the soft shadows under it, drawn or not; the rest of its view (ring, box to click) stays. */
+function showBody(v: View, shown: boolean): void {
+  v.model.visible = shown;
+  for (const o of v.root.children) if (o.userData.contact) o.visible = shown;
+}
+
+/** Whether a unit just let out of a Barge is still kept from the picture, its hold's light not up yet. Drawing only: the
+ * simulation has set it down already, so it is shown at once if it is hurt or fires, if the Barge falls or is out of
+ * sight, or if the light is up already (the next ones out). Its ring, its bar and its place are never held back. */
+export function lettingOut(v: View, e: Entity, world: World, views: ReadonlyMap<number, View>, dt: number): boolean {
+  if (v.aboard) {
+    if (world.entities.get(v.aboard)?.type === 'barge') v.out = { from: v.aboard, t: 0, x: e.x, y: e.y, hp: e.hp + e.shield, cooldown: e.cooldown };
+    v.aboard = undefined;
+  }
+  const o = v.out;
+  if (!o) return false;
+  o.t += dt;
+  const barge = world.entities.get(o.from), from = views.get(o.from);
+  if (!barge || barge.hp <= 0 || !from?.root.visible || !from.belly?.doors.length || from.belly.lit >= LET_OUT.lit || o.t >= LET_OUT.max
+    || e.hp + e.shield < o.hp || e.cooldown > o.cooldown || Math.hypot(e.x - o.x, e.y - o.y) > LET_OUT.far * FP) v.out = undefined;
+  return !!v.out;
+}
+
+/** The Barge's hold (user 23/12: « L'ouverture doit avoir lieu par le bas, pas par le toit »): its two belly doors open
+ * while units board it or get out of it, its lamps lighting the ground below; shut otherwise. Drawing only: the
+ * simulation boards and unloads at once. Returns how far open, 0 to 1. */
+export function bargeHatch(v: View, e: Entity, world: World, dt: number): number {
+  const load = world.load(e);
+  const h = (v.belly ??= { doors: ['zhatch_0', 'zhatch_1'].map((n) => v.model.getObjectByName(n)).filter((o): o is Object3D => !!o), open: 0, load, hold: 0, lit: 0, out: false });
+  if (!h.doors.length) return 0;
+  h.hold = Math.max(0, h.hold - dt);
+  if (load !== h.load) (h.hold = HATCH.hold), (h.out = load < h.load);
+  h.load = load;
+  let open = h.hold > 0;
+  if (!open) for (const u of world.entities.values()) if (u.order?.kind === 'enter' && u.order.target === e.id && !u.inside && u.hp > 0 && world.gap(u, e) <= HATCH.near * FP) { open = true; break; }
+  h.open = Math.min(1, Math.max(0, h.open + (open ? dt / (h.out ? LET_OUT.time : HATCH.time) : -dt / HATCH.time)));
+  h.lit = h.open === 1 ? h.lit + dt : 0;
+  const k = h.open * h.open * (3 - 2 * h.open);
+  h.doors.forEach((o, i) => (o.rotation.z = (i ? 1 : -1) * HATCH.angle * k));
+  if (k && !h.shaft) {
+    SHARED.add(SHAFT);
+    h.shaft = new Mesh(SHAFT, SHAFT_MAT);
+    h.shaft.userData.noPick = h.shaft.userData.noAo = true;
+    v.root.add(h.shaft);
+  }
+  if (h.shaft) {
+    h.shaft.visible = k > 0;
+    h.shaft.rotation.y = v.model.rotation.y;
+    h.shaft.scale.set(0.75 * k, v.model.position.y + 0.2, 1.05 * k); // it widens as the doors part
+  }
+  return k;
+}
+
 /** A Caserne volante's take-off in the render (s): its rotors spool up on the spot, then it climbs. */
 const SPOOL_S = 1;
 const CLIMB_S = 2;
@@ -1091,6 +1165,8 @@ export class EntityRenderer {
   private readonly grass: GaiaGrass;
   /** The light each Dieux unit casts on the ground, in its player's colour. */
   private readonly glow: GroundGlow;
+  /** How strong a Barge's open hold lights the ground (main.ts lowers it on the low level, whose 8-bit screen burnt it out). */
+  holdLight = 0.25;
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
@@ -4420,6 +4496,8 @@ export class EntityRenderer {
         } else if (v.unit && v.root.visible) {
           // Out of the fight at once: no ring, a quick fall (a quarter of a second), a dark corpse and a burst.
           this.showRing(v, false);
+          if (v.out) showBody(v, true); // killed before it was drawn
+          if (v.belly?.shaft) v.belly.shaft.visible = false; // its hold's lamps out with it, not left lit in the sky
           this.unwarp(v); // killed as it came in: whole again, to die as any other
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
@@ -4774,13 +4852,21 @@ export class EntityRenderer {
       }
       // In a bunker: not drawn (the Fortin shows its occupants in its command card).
       v.root.visible = !e.inside;
-      if (e.inside) continue;
+      if (e.inside) {
+        if (v.out) showBody(v, true);
+        (v.aboard = e.inside), (v.out = undefined);
+        continue;
+      }
       // Others' things, and the minerals and wells, only once found.
       if (e.owner !== player) {
         const now = sees(e);
         v.seen ||= now;
         v.root.visible = e.def.kind === 'unit' ? now : v.seen;
-        if (!v.root.visible) continue;
+        if (!v.root.visible) {
+          if (v.out) showBody(v, true);
+          v.aboard = v.out = undefined; // seen later, it is drawn at once
+          continue;
+        }
         // A building (or a mineral, a well) seen before, out of sight now: a frozen grey ghost of what was last seen.
         if (!now) {
           if (!v.ghost) toGhost(v);
@@ -5156,6 +5242,11 @@ export class EntityRenderer {
       if (v.weapon?.bolts) crackle(v.weapon.bolts, e.id, e.cooldown > 0, now);
       if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, v.weapon.o, 8, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
+      if (v.aboard || v.out) showBody(v, !lettingOut(v, e, world, this.views, dt));
+      if (e.type === 'barge' && !v.ghost) {
+        const k = bargeHatch(v, e, world, dt);
+        if (k && v.root.visible) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, HATCH.pool, HATCH_LIGHT, false, this.holdLight * k);
+      }
       v.fx?.update(dt, now / 1000);
       if (e.type === 'modrelais' || e.type === 'modconcentrateur') gridStep(v, e, world, now / 1000);
       // A Psycho-assembleur's module unplugged (backlog 385, Fable): its marble link to the building gone with it. Never
