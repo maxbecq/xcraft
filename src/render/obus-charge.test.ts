@@ -82,8 +82,44 @@ it('two Balistes firing together each have their own shell drawn (the user 23/12
   w.players[0].upgrades.obusenergetique = 1;
   const pair = [40, 46].map((y) => Object.assign(w.spawn('baliste', 0, 40 * FP, y * FP), { stand: true }));
   for (const b of pair) expect(w.castAt(b, 'tirobus', b.x + 10 * FP, b.y)).toBe(true);
-  const first = obusUnderWay(pair[0], w)!.shell;
-  expect(obusUnderWay(pair[1], w, (s) => s === first)!.shell).toBe(w.shells.find((s) => s !== first));
+  expect(pair.map((b) => obusUnderWay(b, w)!.shell)).toEqual(w.shells);
+  expect(obusUnderWay(pair[0], w)!.shell).not.toBe(obusUnderWay(pair[1], w)!.shell);
+});
+
+/** Two Balistes side by side, their zones side by side too: each one's shell flies as long to either zone. */
+function sideBySide(late = 0) {
+  const w = createMatch(['isdaris', 'humains']);
+  w.players[0].upgrades.obusenergetique = 1;
+  const pair = [40, 42].map((y) => Object.assign(w.spawn('baliste', 0, 40 * FP, y * FP), { stand: true }));
+  const aim = (b: (typeof pair)[number], x: number) => ({ player: 0, kind: 'ability' as const, ids: [b.id], name: 'tirobus', x: x * FP, y: b.y });
+  if (late) {
+    // the second one first, a tick farther: both shells land on the same tick
+    w.step([aim(pair[1], 50.5)]);
+    w.step([aim(pair[0], 50)]);
+  } else w.step([aim(pair[1], 50), aim(pair[0], 50)]);
+  expect(w.shells.length).toBe(2);
+  expect(Math.abs(w.shells[0].next - w.shells[1].next)).toBe(0);
+  return { w, pair };
+}
+
+it('two Balistes firing at the same tick each keep their own zone, whichever is looked at first', () => {
+  for (const late of [0, 1]) for (const order of [[0, 1], [1, 0]]) {
+    const { w, pair } = sideBySide(late);
+    while (w.shells.some((s) => s.hits === 2)) {
+      for (const i of order) {
+        const way = obusUnderWay(pair[i], w);
+        if (way) expect(way.shell.y, `${late} ${order}`).toBe(pair[i].y);
+      }
+      w.step([]);
+    }
+  }
+});
+
+it('a Baliste lost as it charges leaves its shell to no other', () => {
+  const { w, pair } = sideBySide();
+  expect(obusUnderWay(pair[1], w)!.shell.y).toBe(pair[1].y);
+  w.entities.delete(pair[0].id);
+  for (let i = 0; i < ticks(2); i++) (w.step([]), expect(obusUnderWay(pair[1], w)!.shell.y).toBe(pair[1].y));
 });
 
 it('a Tir d’obus’s order is told to whoever sees its middle, its two waves to whoever sees any of its zone (Adrien 23/12)', () => {

@@ -270,16 +270,35 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
  * How far a Baliste is into its Tir d'obus énergétique's 3 s (0 to 1), or -1 when it gathers none: nothing for its plain
  * shots (Adrien 22/12, backlog 550). Told by the shell it has under way, of the same clock as its recharge.
  */
-export function obusCharge(e: Entity, world: Pick<World, 'shells' | 'tick'>): number {
+export function obusCharge(e: Entity, world: Pick<World, 'shells' | 'tick' | 'entities'>): number {
   return obusUnderWay(e, world)?.k ?? -1;
 }
-/** The shell a Baliste gathers (as obusCharge, `k` how far), and the ticks it will fly (the rule's own speed). Not one
- * `taken` by another Baliste: two fired together had the first one's shell drawn for both, the second's never. */
-export function obusUnderWay(e: Entity, world: Pick<World, 'shells' | 'tick'>, taken: (s: World['shells'][number]) => boolean = () => false): { k: number; shell: World['shells'][number]; flight: number } | undefined {
+/** The Baliste each Tir d'obus came from, by its id (0: gone before it was looked for): the shell itself does not say. */
+const OBUS_FROM = new WeakMap<World['shells'][number], number>();
+/** Whether shell `s` lands when Baliste `e`'s recharge says its own does. */
+const obusTimed = (e: Entity, s: World['shells'][number], tick: number) => s.owner === e.owner && s.hits === 2 && Math.abs(s.next - tick - (e.abilityCd - ticks(BALANCE.abilities.tirobus.cooldown))) <= 1;
+/**
+ * Each new shell given to its Baliste, once for all: two landing on the same tick were swapped when one Baliste was
+ * looked at without the other (hidden by the fog). The rule lists shells as they are ordered: the Baliste rooted the
+ * longest first, those of the same tick in the entities' order.
+ */
+function obusShare(world: Pick<World, 'shells' | 'tick' | 'entities'>): void {
+  const fresh = world.shells.filter((s) => !OBUS_FROM.has(s));
+  if (!fresh.length) return;
+  const given = new Set(world.shells.map((s) => OBUS_FROM.get(s)));
+  const free = [...world.entities.values()].filter((e) => e.type === 'baliste' && !given.has(e.id)).sort((a, b) => a.rooted - b.rooted);
+  for (const s of fresh) {
+    const i = free.findIndex((e) => obusTimed(e, s, world.tick));
+    OBUS_FROM.set(s, i < 0 ? 0 : free.splice(i, 1)[0].id);
+  }
+}
+/** The shell a Baliste gathers (as obusCharge, `k` how far), and the ticks it will fly (the rule's own speed). */
+export function obusUnderWay(e: Entity, world: Pick<World, 'shells' | 'tick' | 'entities'>): { k: number; shell: World['shells'][number]; flight: number } | undefined {
   const ab = BALANCE.abilities.tirobus;
   if (e.type !== 'baliste' || e.abilityCd <= ticks(ab.cooldown)) return undefined;
   const left = e.abilityCd - ticks(ab.cooldown); // to the impact
-  const s = world.shells.find((s) => s.owner === e.owner && s.hits === 2 && !taken(s) && Math.abs(s.next - world.tick - left) <= 1);
+  obusShare(world);
+  const s = world.shells.find((s) => OBUS_FROM.get(s) === e.id && obusTimed(e, s, world.tick));
   if (!s) return undefined;
   const flight = Math.max(1, ticks(Math.hypot(s.x - e.x, s.y - e.y) / FP / ab.speed));
   const charge = left - flight; // to the shot
@@ -291,9 +310,9 @@ export function obusUnderWay(e: Entity, world: Pick<World, 'shells' | 'tick'>, t
  * `had`: its shell as last found. An enemy who does not see the zone's middle (`told`) is told nothing before the shell
  * leaves, as of the order itself (castSeen). Once fired, a new foe or a move has it look elsewhere (`busy`).
  */
-export function obusFacing(e: Entity, world: Pick<World, 'shells' | 'tick'>, had: World['shells'][number] | undefined, told: (x: number, y: number) => boolean, busy: boolean, taken?: (s: World['shells'][number]) => boolean): { shell: World['shells'][number]; k: number; turn: boolean } | undefined {
+export function obusFacing(e: Entity, world: Pick<World, 'shells' | 'tick' | 'entities'>, had: World['shells'][number] | undefined, told: (x: number, y: number) => boolean, busy: boolean): { shell: World['shells'][number]; k: number; turn: boolean } | undefined {
   if (e.type !== 'baliste') return undefined;
-  const way = obusUnderWay(e, world, taken);
+  const way = obusUnderWay(e, world);
   const shell = way?.shell ?? had;
   if (!shell || !world.shells.includes(shell)) return undefined;
   return { shell, k: way?.k ?? 1, turn: way ? told(shell.x, shell.y) : !busy };
@@ -2856,7 +2875,7 @@ export class Effects {
       if (relight && e.kit === 'arc' && e.hp > 0 && !e.inside && sees(e)) this.arcHalos(e.id);
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12), the 3 s it stands still.
-      const shot = obusUnderWay(e, world, (s) => (this.obus.get(s)?.id ?? e.id) !== e.id);
+      const shot = obusUnderWay(e, world);
       const gathered = shot?.k ?? -1;
       const charging = !!shot;
       if (shot) {

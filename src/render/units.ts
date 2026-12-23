@@ -5436,7 +5436,7 @@ export class EntityRenderer {
       if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
       else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // The Baliste turns to its shell's zone while it charges, smoothly, its half-turn done well before the shot.
-      const obus = e.type === 'baliste' ? obusFacing(e, world, v.obus, (x, y) => !world.hostile(e.owner, player) || seenAt(x, y), going || v.aimAt !== undefined, (s) => s !== v.obus && [...this.views.values()].some((o) => o.obus === s)) : undefined;
+      const obus = e.type === 'baliste' ? obusFacing(e, world, v.obus, (x, y) => !world.hostile(e.owner, player) || seenAt(x, y), going || v.aimAt !== undefined) : undefined;
       v.obus = obus?.shell;
       if (obus?.turn) v.target = Math.atan2(obus.shell.x - e.x, obus.shell.y - e.y);
       else if (aiming && prey) v.target = Math.atan2(prey.foe.x - e.x, prey.foe.y - e.y);
