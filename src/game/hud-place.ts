@@ -262,7 +262,7 @@ export function updateGhost(h: Hud): void {
   if (placing && g) updateGrid(h, placing, g);
   // Placing a Pod's add-on: its 8 places drawn at once, the free ones green.
   const host = addonHost(h);
-  h.grid.slots(host && h.placing ? addonSlots(host.tx, host.ty, (host.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).map(([tx, ty]) => ({ tx, ty, size: (DEFS[h.placing!] as BuildingDef).size, ok: h.world.canPlace(h.placing!, tx, ty, h.player) })) : null);
+  h.grid.slots(host && h.placing ? addonSlots(host.tx, host.ty, (host.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).map(([tx, ty]) => ({ tx, ty, size: (DEFS[h.placing!] as BuildingDef).size, ok: h.world.canPlace(h.placing!, tx, ty, h.player, freeAsKnown(h)) })) : null);
   if (!spot) h.grid.noFootprint();
   if (!spot || !placing) return placeHint(h, null, null, '');
   const def = DEFS[placing] as BuildingDef;

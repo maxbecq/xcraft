@@ -512,7 +512,7 @@ export class Hud {
     const def = DEFS[this.placing] as BuildingDef;
     const spot = spotAt(this, this.placing, ground);
     if (spot && !def.energyRate && !this.world.canPlace(this.placing, spot[0], spot[1], this.player, freeAsKnown(this))) {
-      this.notify([{ player: this.player, kind: 'error', text: this.world.misplaced(def, spot[0], spot[1], this.player) }]);
+      this.notify([{ player: this.player, kind: 'error', text: this.world.misplaced(def, spot[0], spot[1], this.player, true) }]);
       return true;
     }
     const by = obelisksOf(this, this.placing);

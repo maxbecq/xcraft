@@ -230,7 +230,8 @@ export function apply(this: World, c: Command): void {
       if (!worker || bdef?.kind !== 'building' || bdef.faction !== this.players[c.player].faction || bdef.morphOnly || bdef.addon) return;
       const lack = this.lacks(c.player, c.type);
       if (lack) return void this.say(c.player, lack);
-      if (!this.canPlace(c.type, c.tx, c.ty, c.player)) return void this.say(c.player, this.misplaced(bdef, c.tx, c.ty, c.player));
+      // Another side's creep it does not see: found out by the worker, on the spot (backlog 513).
+      if (!this.canPlace(c.type, c.tx, c.ty, c.player, undefined, false, true)) return void this.say(c.player, this.misplaced(bdef, c.tx, c.ty, c.player, true));
       this.setOrder(worker, { kind: 'build', type: c.type, tx: c.tx, ty: c.ty });
       return;
     }
@@ -808,13 +809,15 @@ export function materialise(this: World, player: number, type: string, tx: numbe
   const def = DEFS[type] as BuildingDef;
   const lack = this.lacks(player, type);
   if (lack) return void this.say(player, lack);
-  if (!this.canPlace(type, tx, ty, player)) return void this.say(player, this.misplaced(def, tx, ty, player));
+  if (!this.canPlace(type, tx, ty, player, undefined, false, true)) return void this.say(player, this.misplaced(def, tx, ty, player, true));
   // An Obélisque raises an Obélisque or a Récepteur inside the zone only; a robot may go beyond (équilibreur 24/11).
   if (!this.materialisable(player, type, tx, ty, by)) return void this.say(player, this.materialisable(player, type, tx, ty) ? OTHER_ZONE : 'Hors de la zone de construction.');
   // Its middle seen: any of its middle tiles (one, or four for an even size). The tile below and right of the middle
   // alone was another tile from the other corners: the same site was seen from one corner, not from the other.
   const [lo, hi] = [(def.size - 1) >> 1, def.size >> 1];
   if (![lo, hi].some((dx) => [lo, hi].some((dy) => this.vision[player].visible(tx + dx, ty + dy)))) return void this.say(player, 'Il faut voir l’emplacement.');
+  // The ground seen, nobody walks there: the creep whose source is out of sight is told now, never before (backlog 513).
+  if (this.foreignCreep(player, tx, ty, def.size)) return void this.say(player, this.misplaced(def, tx, ty, player));
   const slot = this.siteSlots(player, type, tx, ty, by)[0];
   if (!slot) return void this.say(player, 'Matérialisation en recharge.');
   if (!this.pay(player, def)) return;
@@ -827,10 +830,11 @@ export function materialise(this: World, player: number, type: string, tx: numbe
 /** Projection spatiale d'Obélisque (Adrien 20/12): an Obélisque for its price (1 000 minerals), anywhere its side sees. */
 export function project(this: World, player: number, tx: number, ty: number): void {
   const def = DEFS.obelisque as BuildingDef;
-  if (!this.canPlace('obelisque', tx, ty, player)) return void this.say(player, this.misplaced(def, tx, ty, player));
+  if (!this.canPlace('obelisque', tx, ty, player, undefined, false, true)) return void this.say(player, this.misplaced(def, tx, ty, player, true));
   // Its middle seen, as for a materialisation (one of its four middle tiles).
   const [lo, hi] = [(def.size - 1) >> 1, def.size >> 1];
   if (![lo, hi].some((dx) => [lo, hi].some((dy) => this.vision[player].visible(tx + dx, ty + dy)))) return void this.say(player, 'Il faut voir l’emplacement.');
+  if (this.foreignCreep(player, tx, ty, def.size)) return void this.say(player, this.misplaced(def, tx, ty, player));
   if (!this.pay(player, def)) return;
   this.site('obelisque', player, tx, ty);
 }

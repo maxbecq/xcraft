@@ -164,6 +164,20 @@ describe('Adrien 22/12, figures', () => {
     expect(near).toBeDefined();
     expect([free('fortin', 1, near), free('pod', 2, near), free('casernevolante', 1, near, true)]).toEqual([false, false, true]);
     expect(w.misplaced(DEFS.fortin as BuildingDef, near, 59, 1)).toMatch('creep');
+    // Not seen, it is not told on the order (a Z base in the fog): the worker goes, and finds out on the spot.
+    w.players[1].minerals = 10000;
+    w.spawn('caserne', 1, 100 * FP, 100 * FP);
+    const serf = w.spawn('serf', 1, 80 * FP, 60 * FP);
+    const said = (text: string) => w.events.some((e) => e.kind === 'error' && e.player === 1 && e.text.includes(text));
+    expect(w.sees(1, pod)).toBe(false);
+    w.step([{ player: 1, kind: 'build', ids: [serf.id], type: 'fortin', tx: near, ty: 59 }]);
+    expect([serf.order?.kind, said('creep')]).toEqual(['build', false]);
+    let told = false;
+    for (let i = 0; i < ticks(30) && serf.order; i++) (w.step([]), (told ||= said('creep')));
+    expect([told, [...w.entities.values()].some((e) => e.type === 'fortin')]).toEqual([true, false]);
+    // Seen, it is told at once.
+    w.step([{ player: 1, kind: 'build', ids: [serf.id], type: 'fortin', tx: near, ty: 59 }]);
+    expect([serf.order, said('creep')]).toEqual([null, true]);
     // The Pod gone, its creep goes.
     w.remove(pod);
     expect(free('fortin', 1, near)).toBe(true);

@@ -11,10 +11,10 @@ import { flies, soars, type Entity, type World } from './world';
 export type FreeTiles = (x: number, y: number, kept?: boolean) => boolean;
 
 /** Can `player` put this building here? (Without a player, the power field is not checked.) `free`: see FreeTiles. */
-export function canPlace(this: World, type: string, tx: number, ty: number, player = -1, free?: FreeTiles, moved = false): boolean {
+export function canPlace(this: World, type: string, tx: number, ty: number, player = -1, free?: FreeTiles, moved = false, seen = !!free): boolean {
   const def = DEFS[type] as BuildingDef;
   const g = this.grid;
-  const creep = () => !moved && this.foreignCreep(player, tx, ty, def.size, !!free);
+  const creep = () => !moved && this.foreignCreep(player, tx, ty, def.size, seen);
   if (def.energyRate) {
     // The Z Assimilateur goes anywhere, off the creep too (équilibreur 23/11); off it, it extracts but does not shoot.
     if (def.needsPower && def.faction !== 'z' && player >= 0 && !this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2)) return false;
@@ -52,7 +52,8 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
 
 /** Creep of a Z player other than this one (another Z's too) under any tile of this footprint: nobody else builds there
  * (Adrien 22/12, backlog 513). What is only moved (a Caserne volante landing, a tree taking root, an Orbe plasma) is not
- * built: canPlace's `moved`. `seen`: for the placement on screen, only the creep whose source the player sees. */
+ * built: canPlace's `moved`. `seen`: for the placement on screen and the answer to an order, only the
+ * creep whose source the player sees (told of the rest, they would find a Z base in the fog). */
 export function foreignCreep(this: World, player: number, tx: number, ty: number, size = 1, seen = false): boolean {
   if (player < 0) return false;
   for (const p of this.players) {
@@ -159,10 +160,10 @@ export function underCliff(this: World, tx: number, ty: number, size: number, le
 }
 
 /** Why a building cannot go there: out of the power field (Isdaris), off the creep (Z), or simply blocked. */
-export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number): string {
+export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number, seen = false): string {
   const level = this.grid.flatLevel(tx, ty);
   const type = Object.keys(DEFS).find((t) => DEFS[t] === def);
-  if (this.foreignCreep(player, tx, ty, def.size)) return 'Impossible de construire sur le creep d’un autre camp.';
+  if (this.foreignCreep(player, tx, ty, def.size, seen)) return 'Impossible de construire sur le creep d’un autre camp.';
   if (type && this.sharesModulePlace(type, tx, ty)) return 'Place d’extension déjà réservée par un autre bâtiment.';
   if (level >= 0 && !def.energyRate && this.underCliff(tx, ty, def.size, level)) return 'Trop près de la falaise.';
   if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
