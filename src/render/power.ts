@@ -389,11 +389,11 @@ function pcbTextures(): NonNullable<typeof pcb> {
 }
 
 /**
- * What the drawn network is laid out from: the nodes, then the buildings fed by them, apart. One list after the other
- * gave the same key when a Pod (fed) became a Pod supérieur (a node) under the same id, last of the fed and then last of
- * the nodes: its creep was not drawn until something else changed (Adrien 21/12, Q48).
+ * What the drawn network is laid out from: the nodes, then the buildings fed by them, apart, each with its type. A Pod
+ * spreads a small creep of its own: a node already, it became a Pod supérieur, wider, under the same id, and nothing was
+ * drawn anew until another building came (Adrien 21/12, Q48; 22/12, backlog 526).
  */
-export const networkKey = (nodes: readonly { id: number }[], fed: readonly { id: number }[]): string => `${nodes.map((e) => e.id).join(',')}|${fed.map((e) => e.id).join(',')}`;
+export const networkKey = (nodes: readonly { id: number; type?: string }[], fed: readonly { id: number; type?: string }[]): string => [nodes, fed].map((l) => l.map((e) => `${e.id}${e.type ?? ''}`).join(',')).join('|');
 
 /** The creep's material, before its shader patch. */
 const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().map, emissiveMap: pcbTextures().glow, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });

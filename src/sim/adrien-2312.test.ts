@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, type BuildingDef, DEFS, type UnitDef, WEAPONS } from '../data';
+import BALANCE from '../balance.json';
+import { type BuildingDef, DEFS, type UnitDef, WEAPONS } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 

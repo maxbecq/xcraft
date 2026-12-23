@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { FP } from '../sim/fixed';
+import { createMatch } from '../sim/setup';
 import { networkKey, offAxis } from './power';
 
 describe('creep trace angles', () => {
@@ -16,5 +18,15 @@ describe('the network drawn anew', () => {
     const [intelligence, pod, tower] = [{ id: 1 }, { id: 7 }, { id: 9 }];
     expect(networkKey([intelligence, pod], [tower])).not.toBe(networkKey([intelligence], [pod, tower]));
     expect(networkKey([intelligence], [pod, tower])).toBe(networkKey([intelligence], [pod, tower]));
+  });
+
+  it('when a real Pod, a node by its own small creep, becomes a Pod supérieur (Adrien 22/12, backlog 526)', () => {
+    const w = createMatch(['z', 'humains']);
+    const pod = w.spawn('pod', 0, 40 * FP, 40 * FP);
+    const key = () => networkKey(w.powerNetwork(0), []);
+    expect(w.powerNetwork(0)).toContain(pod);
+    const before = key();
+    w.morph(pod, 'podsup');
+    expect(key()).not.toBe(before);
   });
 });
