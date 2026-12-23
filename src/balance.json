@@ -300,7 +300,7 @@
     "jetsonique": { "vs": [53, 53, 53, 53, 53, 53], "maxLevel": 4, "range": 3, "cooldown": 3.1, "air": false, "line": 1, "cost": { "minerals": 125, "energy": 60 } },
     "laserlourd": { "vs": [62, 62, 62, 62, 62, 62], "maxLevel": 5, "range": 5, "ranges": [5, 5.75, 6.5, 7.25, 8], "cooldown": 4.2, "cost": { "minerals": 80, "energy": 80 } },
     "arc": { "vs": [14, 14, 14, 14, 14, 14], "maxLevel": 4, "range": 5, "cooldown": 2, "targets": 3, "cost": { "minerals": 80, "energy": 80 } },
-    "canonx04": { "vs": [19, 19, 19, 38, 75, 38], "maxLevel": 4, "range": 7, "ranges": [7, 8, 9, 10], "minRange": 2, "cooldown": 1.6, "air": false, "splash": 2, "selfHit": true, "cost": { "minerals": 200, "energy": 25 } },
+    "canonx04": { "vs": [19, 19, 19, 38, 75, 38], "maxLevel": 4, "range": 7, "ranges": [7, 8, 9, 10], "minRange": 2, "cooldown": 3.7, "air": false, "splash": 0.75, "selfHit": true, "cost": { "minerals": 200, "energy": 25 } },
     "reparateur": { "heal": [4, 4, 4, 4, 4], "healRange": [4, 5, 6, 7, 8], "healTargets": [1, 2, 3, 4, 5], "cost": { "minerals": 100, "energy": 70 } },
     "accumulateur": {"mana": {"max": [75, 125, 175, 225, 275], "regen": 0.5}, "cost": {"minerals": 20, "energy": 180}}
   },

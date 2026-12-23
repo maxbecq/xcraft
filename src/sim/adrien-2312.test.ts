@@ -8,4 +8,8 @@ describe('Adrien 22/12, figures', () => {
   it('506: the Drone de combat at 120 minerals', () => {
     expect((DEFS.dronecombat as UnitDef).cost).toEqual({ minerals: 120, energy: 0 });
   });
+
+  it('508: the Canon X-04 every 3.7 s, its blast 0.75 round', () => {
+    expect([WEAPONS.canonx04.attack!.cooldown, WEAPONS.canonx04.attack!.splash]).toEqual([3.7, 0.75]);
+  });
 });
