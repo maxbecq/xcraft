@@ -112,6 +112,23 @@ export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Col
   return c.lerp(b.patch, noise(x, y, 9, 3) * 0.5);
 }
 
+/**
+ * Colour of a tile on the map picker's picture: the minimap's, but the ground as it looks in game on a planet whose
+ * ground picture carries the colour (Biome.thumb), its glowing cracks in scattered clusters.
+ */
+export function thumbColor(map: GameMap, x: number, y: number, b: Biome): Color {
+  const c = tileColor(map, x, y, b);
+  if (!b.thumb || map.chasm?.[y * map.width + x]) return c;
+  // The planet's three levels are almost one grey (the walls part them in game): told apart here by their light.
+  const level = Math.min(3, map.level[y * map.width + x]);
+  c.multiply(b.thumb.ground).multiplyScalar(LEVEL_LIGHT[level] ** 2.5);
+  if (map.ramp[y * map.width + x]) return c;
+  // Thin lines (where a noise crosses its middle), in some places only.
+  const line = 1 - Math.abs(noise(x, y, 6, 11) - 0.5) / 0.035;
+  const here = (noise(x, y, 16, 5) - 0.44) * 8;
+  return c.lerp(b.thumb.glow, 0.8 * Math.max(0, Math.min(1, line)) * Math.max(0, Math.min(1, here)));
+}
+
 /** A picture's mean colour, as the shader reads it (linear when it is an sRGB picture); grey until it is loaded. */
 const means = new WeakMap<Texture, Color>();
 function pictureMean(t: Texture): Color {

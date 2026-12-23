@@ -57,6 +57,11 @@ export interface Biome {
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
   ground?: 'volcan' | 'asteroides' | 'violet';
   /**
+   * The ground on the map picker's pictures, where a ground picture carries the colour: the levels above only tint it, and
+   * alone they are near white. Its colour as seen in game, and the glow of its cracks.
+   */
+  thumb?: { ground: Color; glow: Color };
+  /**
    * The ground mixed in patches (backlog 76): grey sand, worn hexagonal paving, gravel and violet moss, blended softly
    * one into another (render/mixedground.ts).
    */
@@ -197,6 +202,7 @@ export const BIOMES: Record<string, Biome> = {
     exposure: 1.05,
     decorTint: new Color(0.32, 0.29, 0.28),
     ground: 'volcan',
+    thumb: { ground: new Color(0x6e5743), glow: new Color(0xff5a14) },
     greyStones: true,
     // Lava a short way down, bright and glossy.
     chasm: { depth: 1.0, floor: new Color(0xd84a10), glow: new Color(0xff3a00), glossy: true, lava: true },

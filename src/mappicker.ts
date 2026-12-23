@@ -1,7 +1,7 @@
 import { MAPS, seatAt, type MapFile, buildMap, isImported, mirrored, turnsOf } from './maps';
 import { turnFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
-import { tileColor } from './terrain';
+import { thumbColor } from './terrain';
 import { biomeOf } from './render/biome';
 import './mappicker.css';
 import { canvas2d } from './render/canvas';
@@ -28,7 +28,7 @@ export function thumbPlan(def: MapFile): { style: typeof THUMB_STYLE; size: numb
   const tiles: string[] = [];
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      const col = tileColor(map, x, y, planet);
+      const col = thumbColor(map, x, y, planet);
       const l = map.level[y * map.width + x];
       const edge = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => map.level[(y + dy) * map.width + x + dx] < l && !map.ramp[(y + dy) * map.width + x + dx]);
       if (edge) col.multiplyScalar(0.45);
