@@ -285,12 +285,12 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
     expect(u.filter((e) => slot.get(e.id)!.way).length).toBeGreaterThan(600);
     while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
     for (const e of u) expect(e.order).toBeNull();
-    // The 602 with a way to their slot get there, or a crowd's push from it (402 within 3 tiles, at most 18).
+    // The 603 with a way to their slot get there, or a crowd's push from it (402 within 3 tiles, at most 18).
     const way = u.filter((e) => slot.get(e.id)!.way);
     const off = way.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
     off.forEach((d, i) => expect(d, `unit ${way[i].id}`).toBeLessThan(24));
     expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(380);
-    // The 170 others outside the pocket have their slots on the plateau at (70, 70), shut: they walk 70 tiles and more
+    // The 169 others outside the pocket (170 before the shared centre's minerals moved, 23/12) have their slots on the plateau at (70, 70), shut: they walk 70 tiles and more
     // to the low ground at its foot, as near as a way leads (within 19 tiles of the click).
     // The pocket by the ground a way reaches from its tile (4, 4): the square 0-8 holds ground of the plateau too.
     const pocket = (e: Entity) => {
@@ -299,7 +299,7 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
       return (p.length ? p[p.length - 1] : sy * w.grid.width + sx) === 4 * w.grid.width + 4;
     };
     const foot = u.filter((e) => !slot.get(e.id)!.way && !pocket(e));
-    expect(foot.length).toBe(170);
+    expect(foot.length).toBe(169);
     for (const e of foot) {
       expect(Math.hypot(e.x / FP - 70, e.y / FP - 70), `unit ${e.id}`).toBeLessThan(20);
       expect(Math.hypot(e.x / FP - start.get(e.id)![0], e.y / FP - start.get(e.id)![1]), `unit ${e.id}`).toBeGreaterThan(50);
