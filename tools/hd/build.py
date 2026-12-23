@@ -32,8 +32,8 @@ SOURCES = {
     'allosaure': R + 'bat/allosaure/3d/rewired.glb',
     'ankylosaure': R + 'bat/ankylosaure/3d/rewired.glb',
     'auxiliaire': R + 'p9/auxiliaire-fire.glb',
-    'belluaire': R + 'p17/belluaire-walk.glb',
-    'bourdon': 'tools/meshy/out/bourdon-img.glb',
+    # its 2048 px source repainted by tools/meshy/bourdonfix.py (hull wood, cyan bottle), before compression
+    'bourdon': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/bourdon-hd-2312/bourdon-couleur.png',
     'legionnaire': R + 'p9/legionnaire-die.glb',
     'minealchimique': R + 'bat/minealchimique/3d/rewired.glb',
     'minechimique': R + 'bat/minechimique/3d/rodin.glb',
@@ -51,7 +51,6 @@ SOURCES = {
     # Isdaris: the units (and the staff and rifle they carry), and the marble of every building and unit, made again
     # at 2048 px from its own recipe (tools/hd/marbre_a.py, run in Blender)
     'archer': 'tools/meshy/out/archer-a2.glb',
-    'chimere': 'tools/meshy/out/chimere-img.glb',
     'creature': 'tools/meshy/out/creature-b3.glb',
     'rayon': 'tools/meshy/out/arc-a2.glb',
     'marbre-isdaris': 'tools/hd/marbre_a.py',
@@ -66,15 +65,15 @@ SOURCES = {
 Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
 SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'intelligence-s9.png', 'plateforme': Z + 'plateforme-v6.png'})
 # the Pod supérieur built in Blender on the Pod (20/12, tools/blender/z_podsup.py game=): its bake, before compression
-SOURCES['podsup'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/podsup-2012/blender/jeu/podsup-meshy.glb'
+SOURCES['podsup'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/podsup-2012/blender/jeu/podsup-meshy.glb'
 # the Assimilateur built in Blender (08/12, tools/blender/z_assimilateur.py game=): its 2048 px bake, before compression
-SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
+SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
 # the Centre de recherche built in Blender (09/12, tools/blender/z_centrerecherche.py game=): the same
-SOURCES['centrerecherche'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/centrerecherche-blender/jeu/centre-hd-source.glb'
+SOURCES['centrerecherche'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/batiments-0812/centrerecherche-blender/jeu/centre-hd-source.glb'
 # the Pod built in Blender (v12, 19/12, tools/blender/z_pod.py game=): its bake, before compression
-SOURCES['pod'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/retouches-1912/jeu/pod-meshy.glb'
+SOURCES['pod'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/blender-1912/retouches-1912/jeu/pod-meshy.glb'
 # the other Z buildings built in Blender the same way (20/12): their bakes, before compression
-SOURCES.update({t: f'~/Documents/INFORMATIQUE/xcraft-revues/z/blender-1912/hd-2012/jeu/{t}-meshy.glb' for t in ('centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle')})
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/revues/z/blender-1912/hd-2012/jeu/{t}-meshy.glb' for t in ('centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle')})
 
 # the four Z buildings cut on 23/12 (points 399, 451) have new UVs: their 2048 px colour baked again from those same sources
 SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/{t}-couleur.png') for t in ('pod', 'assimilateur', 'centrerecherche', 'centrek')})
@@ -118,7 +117,7 @@ def main():
                 src = os.path.join(tmp, name + '.png')
                 subprocess.run([os.environ.get('BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender'), '-b', '--factory-startup', '-P', os.path.join(repo, rel), '--', '2048', src], check=True, stdout=subprocess.DEVNULL)
             elif rel.endswith('.png'):  # the 2048 px image itself
-                src = os.path.join(a.root, rel)
+                src = os.path.join(a.root, os.path.expanduser(rel))
             else:
                 data, mime = base_colour(os.path.join(a.root, os.path.expanduser(rel)))
                 src = os.path.join(tmp, name + ('.jpg' if 'jpeg' in mime else '.png'))

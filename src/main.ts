@@ -80,14 +80,13 @@ import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButto
 import { GUARDED, guardTaps } from './game/tapguard';
 import { ATTRACT, factions, foeFaction, gameSpeed, setSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
-import { doneHd, initHd } from './render/hd';
+import { doneHd, fetchHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
 
 const renderer = new WebGLRenderer({ antialias: true });
-initHd(renderer);
 const perf = new PerfHud(renderer);
 renderer.localClippingEnabled = true; // Z buildings are fabricated layer by layer (render/units.ts)
 /** Graphics quality, from the URL, the menu's choice or the graphics chip (src/quality.ts). */
@@ -99,6 +98,7 @@ const QUALITY_LEVEL = pickQuality(params, (() => {
     return null;
   }
 })(), DETECTED);
+initHd(renderer, DETECTED, QUALITY_LEVEL, TOUCH);
 const GFX = QUALITY[QUALITY_LEVEL];
 // `?pr=1.5`: another pixel density cap, to measure on a given machine (with ?perf=rec) what the level's costs the graphics chip.
 const pixelRatio = () => (Number(params.get('pr')) ? Math.min(Number(params.get('pr')), window.devicePixelRatio) : pixelRatioFor(QUALITY_LEVEL, window.innerWidth, window.innerHeight, window.devicePixelRatio));
@@ -1033,7 +1033,8 @@ if (!ATTRACT) {
   else if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
   else {
     showHome();
-    // Over the home menu: the HD offer (once a week at most).
+    // Over the home menu: the HD pack's missing files, once its own scene is in; its offer (once a week at most).
+    ready.finally(fetchHd).catch(() => {});
     void offerHd(QUALITY_LEVEL, TOUCH);
   }
   // The title screen's loading screen stays whole until the menu's fonts are in and the scene behind it has drawn its

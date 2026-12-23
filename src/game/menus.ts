@@ -167,7 +167,7 @@ function showOptions(menu: HTMLElement): void {
       <label>Graphismes <select data-k="quality">${Object.entries(options)
         .map(([v, label]) => `<option value="${v}"${v === before ? ' selected' : ''}>${label}</option>`)
         .join('')}</select></label>
-      <label><input type="checkbox" data-k="hd"${wantsHd() ? ' checked' : ''}> Graphismes HD (essai)</label>
+      <label><input type="checkbox" data-k="hd"${wantsHd() ? ' checked' : ''}> Graphismes HD</label>
       ${document.fullscreenEnabled ? `<label><input type="checkbox" data-k="fullscreen"${wantsFullscreen() ? ' checked' : ''}> Jouer en plein écran</label>` : ''}
     </fieldset>
     ${controlFields(false)}

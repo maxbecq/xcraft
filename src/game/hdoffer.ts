@@ -1,14 +1,14 @@
 /**
- * At launch, on computers set to the haute level: offers once the HD pack and keeping the game's files on this
+ * At launch, on computers set to the haute level by hand, their chip found weak (elsewhere the pack is on by itself,
+ * render/hd.ts hdOn): offers once the HD pack and keeping the game's files on this
  * device. « Activer » ticks the HD option, asks for durable storage and fetches the pack in the background;
  * « Plus tard » (or Échap) asks again a week later at the soonest; « Non merci » never again. Per device.
  */
-import { HD_KEY, wantsHd } from '../render/hd';
+import { fetchHd, HD_KEY, OFFER_KEY, savesData, wantsHd } from '../render/hd';
 import type { Quality } from '../quality';
 import { askPersist } from '../storage';
 import { showHome } from './menus';
 
-const OFFER_KEY = 'xcraft.hdoffer';
 const WEEK = 7 * 24 * 3600 * 1000;
 
 /** 'never', or the time of the last « Plus tard ». */
@@ -28,9 +28,10 @@ function remember(v: string): void {
 }
 
 export async function offerHd(level: Quality, touch: boolean): Promise<void> {
-  if (level !== 'haute' || touch || wantsHd()) return;
+  if (level !== 'haute' || touch || wantsHd() || savesData()) return;
   const before = asked();
   if (before === 'never' || before === 'done' || (before && Date.now() - Number(before) < WEEK)) return;
+  if (localStorage.getItem(HD_KEY) !== null) return; // unticked in the Options: the player's choice, not asked again
   // The home menu as it is now: if the player has moved on (a match being set up) by the time the manifest comes, no offer.
   const home = document.querySelector<HTMLElement>('.menu [data-m="new"]');
   if (!home) return;
@@ -53,7 +54,7 @@ export async function offerHd(level: Quality, touch: boolean): Promise<void> {
   menu.setAttribute('role', 'dialog');
   menu.setAttribute('aria-labelledby', 'hd-offer-title');
   menu.innerHTML = `<h2 id="hd-offer-title">Graphismes HD</h2>
-    <div style="${note}">Votre ordinateur tourne en qualité haute : le jeu peut afficher des textures quatre fois plus fines (Humains, Isdaris et décor pour l’instant).
+    <div style="${note}">Votre jeu est réglé en qualité haute : le jeu peut afficher des textures quatre fois plus fines (Humains, Isdaris et décor pour l’instant).
       Téléchargement : ${mb ? `environ ${mb} Mo` : 'quelques dizaines de Mo'}, une seule fois.</div>
     <div style="${note};opacity:.75">Les fichiers du jeu seront gardés sur cet appareil : les parties suivantes se chargent sans les retélécharger, et le navigateur ne les efface pas s’il manque de place${safari && !installed ? '. Safari peut tout de même les effacer après 7 jours sans visite, sauf si le jeu est installé (Partager → Sur l’écran d’accueil, ou Fichier → Ajouter au Dock)' : ''}.</div>
     <div class="row">
@@ -75,16 +76,8 @@ export async function offerHd(level: Quality, touch: boolean): Promise<void> {
         // private browsing: HD for this page's next match only
       }
       void askPersist();
-      // The pack fetched now, one file after another, so the first HD match does not wait for it (the service
-      // worker keeps it); it takes effect from the next match.
-      // Unticked meanwhile (Options): it stops, and what was kept goes.
-      void (async () => {
-        for (const f of pack) {
-          if (!wantsHd()) break;
-          await fetch(`${import.meta.env.BASE_URL}${f}`).catch(() => {});
-        }
-        if (!wantsHd() && 'caches' in window) await caches.delete('xcraft-hd').catch(() => false);
-      })();
+      // The pack fetched now, for the next match.
+      void fetchHd();
     } else remember(choice === 'no' ? 'never' : String(Date.now()));
     showHome();
   };
