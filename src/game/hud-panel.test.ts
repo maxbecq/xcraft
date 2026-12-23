@@ -18,7 +18,7 @@ it('shows the sight inherited by a Double of a T2 Barge', () => {
   original.tier = 2;
   world.step([{ player: 0, kind: 'ability', ids: [caster.id], name: 'double', x: original.x, y: original.y }]);
   const copy = [...world.entities.values()].find((e) => e.illusion)!;
-  const details = { innerHTML: '' };
+  const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
   const hud = {
     world, player: 0, selKey: 'barge', writtenSel: 'barge',
     input: { selected: new Set([copy.id]) }, details,
@@ -37,7 +37,7 @@ it('shows an Obélisque\'s materialisations at rest only, and no block when all 
   const second = world.spawn('obelisque', 0, 44 * FP, 60 * FP);
   for (const mobile of [false, true]) {
     const sheet = () => {
-      const details = { innerHTML: '' };
+      const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
       updatePanel({
         world, player: 0, mobile, selKey: 'obelisque', writtenSel: 'obelisque',
         input: { selected: new Set([o.id]) }, details,

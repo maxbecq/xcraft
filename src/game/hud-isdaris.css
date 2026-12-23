@@ -145,7 +145,7 @@
 
 @media (min-width: 900px) and (min-height: 561px) {
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) {
-    --isd-l: 334px; --isd-r: clamp(350px, calc(28 * var(--vw)), 470px); --isd-cf: 40px; --isd-disque: 256px; /* map 256 px (point 294), wider right pane for the bigger circles (point 295) */
+    --isd-l: 334px; --isd-r: 362px; --isd-cf: 40px; --isd-disque: 256px; /* map 256 px (point 294) */
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console {
     grid-template-columns: var(--isd-l) 1fr var(--isd-r); gap: 0; padding: 0;
@@ -174,19 +174,11 @@
     background: var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 140px 60px / 960px 480px repeat, var(--isd-fume);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card {
-    grid-column: 3; z-index: 1; padding: 12px 14px 18px calc(var(--isd-cf) + 12px); align-content: center;
+    grid-column: 3; z-index: 1; margin-top: -18px; height: calc(100% + 18px); padding: 25px 0 0 var(--isd-cf); /* the command pane (style.css) */
     clip-path: polygon(var(--isd-pied) 100%, var(--isd-haut) 7px, calc(var(--isd-cf) * 18.75 / 40) 2px, calc(var(--isd-cf) * 24 / 40) 0, 100% 0, 100% 100%);
     background: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-cf) 100% no-repeat,
       var(--isd-voile), url('/hud/isdaris/marbre.png') 300px 20px / 960px 480px repeat, var(--isd-fume);
   }
-  /* One row of circles, as on v7 (five a row; a building's longer list goes on a second). */
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree) {
-    --isd-rond: min(68px, calc((var(--isd-r) - var(--isd-cf) - 26px - 40px) / 5));
-    grid-template-columns: repeat(5, var(--isd-rond)); grid-auto-rows: var(--isd-rond); justify-content: center; gap: 10px;
-  }
-  /* Three rows and more (the Psycho-assembleur, point 533): circles small enough to keep them all on the pane. */
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree):has(> :nth-child(11)) { --isd-rond: 48px; gap: 8px 14px; padding-block: 8px 14px; }
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree):has(> :nth-child(16)) { --isd-rond: 37px; gap: 5px 22px; }
   /* Army, base, idle workers and groups: along the top of the sheet's pane, clear of its left buttress. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools {
     left: calc(var(--isd-l) + 10px);
@@ -250,12 +242,16 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) { margin: 3px 0; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) span { width: 30px; height: 30px; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) img { width: 28px; height: 28px; }
-/* Large screens: the wide pane's figures larger (point 531). */
-@media (min-width: 1700px) and (min-height: 900px) {
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel { font-size: 14px; }
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .stats { font-size: 13px; gap: 2px 14px; }
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .name { font-size: 18px; }
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.hp, .bar) { max-width: 460px; }
+/* A name too long for its line (hud-panel.ts fitSheet): whole, on two, the second under
+   the first's letters; the picture keeps the lowest figures beside it, a line further down. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details.longname > .name { margin-block: 0 4px; padding-left: 21px; text-indent: -21px; line-height: 1.15; white-space: normal; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel:has(> .details.longname) > .portrait { margin-bottom: 44px; }
+/* Large screens: the wide pane's figures larger (point 531); w1700: the room at the interface's size (access.ts). */
+@media (min-height: 900px) {
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract):where(:not(.w1700)) .hud-panel { font-size: 14px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract):where(:not(.w1700)) .hud-panel .stats { font-size: 13px; gap: 2px 14px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract):where(:not(.w1700)) .hud-panel .details:has(> .prod) > .name { font-size: 18px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract):where(:not(.w1700)) .hud-panel :is(.hp, .bar) { max-width: 460px; }
 }
 /* The selection's mark: the corner bracket the maquette puts before the name. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name::before {
@@ -282,7 +278,7 @@
 @keyframes isd-ecrit { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes isd-apparait { from { opacity: 0; } }
 
-/* ---------------------------------------------------------------- commands: hairline circles over a breathing grid */
+/* ---------------------------------------------------------------- commands: cells over a breathing grid */
 
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card::before {
   content: ''; position: absolute; inset: 4px 4px 4px var(--isd-cf); pointer-events: none; z-index: -1;
@@ -291,25 +287,19 @@
 }
 @keyframes isd-respire { from { opacity: 0.35; } to { opacity: 0.9; } }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card { isolation: isolate; }
+/* A command: the cell itself in a hairline frame, lit when pointed at (the user 23/12: « C'est la forme du cercle qui les limite
+   dans leur taille »; no circle on computers any more). */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd {
-  background: none; border: 1px solid rgba(207, 239, 255, 0.55); border-radius: 50%; box-shadow: none; color: #dffaff;
-  aspect-ratio: 1; height: 100%; width: auto; justify-self: center;
+  background: rgba(120, 225, 245, 0.05); border: 1px solid rgba(207, 239, 255, 0.55); border-radius: 0; box-shadow: none; color: #dffaff;
   font: 400 10px/1.05 var(--isd-font); text-shadow: none;
   transition: filter 0.18s, transform 0.18s, border-color 0.18s, box-shadow 0.18s;
 }
-/* A bigger circle (point 295), its picture a little smaller in it so that no glyph reaches the rim (0.9.262 filled it). */
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:not(.tree) .cmd.has-icon { padding: 7px; }
-/* Words, not a picture: they need the cell's width. */
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:not(.has-icon) { aspect-ratio: auto; width: 100%; border-radius: 26px; }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:is(:hover, .vhover) { background: none; border-color: #38e6ff; box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:not(.tree) .cmd.has-icon { padding: 2px; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:is(:hover, .vhover) { border-color: #38e6ff; box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:active { transform: scale(0.96); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.open { outline: 0; border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55); }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.off { filter: none; opacity: 0.4; }
-/* The key's letter on the circle's rim at the bottom left (point 288). A button with a unit's picture clipped everything outside its
-   circle (style.css: overflow hidden, for the picture's fit), the letter with it: that was the Robot moissonneur's missing S (point 301).
-   The circle no longer clips; the picture alone is cut to its round. */
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:not(.tree) .cmd.has-icon:not(.autocast):has(> img[data-icon]) { overflow: visible; }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { clip-path: circle(50%); }
+/* The key's letter at the bottom left (point 288). */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.has-icon kbd { top: auto; bottom: 2px; left: 4px; transform: none; z-index: 3; font: 700 9px var(--isd-font); color: #e6faff; text-shadow: 0 0 2px #04101c, 0 0 3px #04101c; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:not(.has-icon) kbd { top: auto; bottom: 2px; left: 4px; transform: none; font: 600 9px var(--isd-font); color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
@@ -345,7 +335,7 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar {
   left: auto !important; right: 0 !important; top: 0 !important; height: auto !important; width: auto !important;
   display: grid !important; grid-template-columns: auto auto; gap: 0 !important;
-  padding: calc(env(safe-area-inset-top) + 2px) calc(6px + var(--inset-r)) 4px 30px !important;
+  padding: calc(var(--st) + 2px) calc(6px + var(--inset-r)) 4px 30px !important;
   background: url('/hud/isdaris/biais-ressources.svg') left 0 top 0 / 22px 100% no-repeat, var(--isd-fume) !important;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 11px 100%);
   border: 0 !important; border-radius: 0 !important; box-shadow: inset 0 -1px 0 var(--isd-filet) !important; backdrop-filter: blur(5px);
@@ -358,8 +348,8 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res.sup.full { color: #ff8a70; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] {
   position: fixed !important; top: 0 !important; left: 0 !important; z-index: 7;
-  width: auto !important; height: calc(40px + env(safe-area-inset-top)) !important; min-width: 0 !important;
-  padding: env(safe-area-inset-top) 30px 0 calc(12px + var(--inset-l)) !important; gap: 8px; border-radius: 0 !important; border: 0 !important;
+  width: auto !important; height: calc(40px + var(--st)) !important; min-width: 0 !important;
+  padding: var(--st) 30px 0 calc(12px + var(--inset-l)) !important; gap: 8px; border-radius: 0 !important; border: 0 !important;
   background: url('/hud/isdaris/biais-menu.svg') right 0 top 0 / 22px 100% no-repeat, var(--isd-fume) !important;
   clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%); box-shadow: inset 0 -1px 0 var(--isd-filet) !important;
   font: 300 13px/1 var(--isd-font) !important; letter-spacing: 0.16em; color: #eafcff !important;
@@ -367,13 +357,13 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] svg { width: 20px; height: 20px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] span { display: inline !important; }
 /* The quick actions below it, down the thumb's edge: pills of light. */
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools { top: calc(110px + env(safe-area-inset-top)) !important; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools { top: calc(110px + var(--st)) !important; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools :is(.tool:not([data-t="menu"]), .chip) {
   background: rgba(4, 12, 15, 0.72) !important; border: 1px solid rgba(120, 225, 245, 0.7) !important; border-radius: 14px !important;
   box-shadow: 0 0 8px rgba(56, 230, 255, 0.3), inset 0 0 8px rgba(56, 230, 255, 0.12) !important; color: #dffaff !important;
   text-shadow: 0 0 6px rgba(56, 230, 255, 0.45);
 }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-toasts { top: calc(110px + env(safe-area-inset-top)); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-toasts { top: calc(110px + var(--st)); }
 
 /* The sheet and the commands, in light. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel { color: #dffaff; text-shadow: var(--isd-halo); }
@@ -405,10 +395,10 @@
 
 @media (orientation: portrait) {
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot {
-    left: 0 !important; bottom: 0 !important; width: calc(140px + var(--inset-l)) !important; height: calc(140px + env(safe-area-inset-bottom)) !important;
-    padding: 0 0 env(safe-area-inset-bottom) var(--inset-l) !important; border-radius: 0 !important;
+    left: 0 !important; bottom: 0 !important; width: calc(140px + var(--inset-l)) !important; height: calc(140px + var(--sb)) !important;
+    padding: 0 0 var(--sb) var(--inset-l) !important; border-radius: 0 !important;
   }
-  :root body.isdaris.isdaris.mobile.mobile.gaucher:not(.attract) .console > .map-slot { left: auto !important; right: 0 !important; padding: 0 var(--inset-r) env(safe-area-inset-bottom) 0 !important; width: calc(140px + var(--inset-r)) !important; }
+  :root body.isdaris.isdaris.mobile.mobile.gaucher:not(.attract) .console > .map-slot { left: auto !important; right: 0 !important; padding: 0 var(--inset-r) var(--sb) 0 !important; width: calc(140px + var(--inset-r)) !important; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { width: 126px !important; height: 126px !important; }
   /* The bubble over a building: four 52 px tiles a row, narrow enough to stand clear of the quick actions' column on the
      right (hud-alt.ts keeps it out of their way when it fits; at 62 px it never did, and hid the Portail's last unit). */
@@ -427,14 +417,14 @@
   /* The map as every side's, as on the computer (12/12, point 293): nothing over the disc. */
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::after { content: none; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-panel {
-    left: calc(140px + var(--inset-l)) !important; right: 0 !important; bottom: 0 !important; height: calc(140px + env(safe-area-inset-bottom)) !important;
-    padding: 10px calc(10px + var(--inset-r)) calc(10px + env(safe-area-inset-bottom)) 12px !important; border-radius: 0 !important;
+    left: calc(140px + var(--inset-l)) !important; right: 0 !important; bottom: 0 !important; height: calc(140px + var(--sb)) !important;
+    padding: 10px calc(10px + var(--inset-r)) calc(10px + var(--sb)) 12px !important; border-radius: 0 !important;
     box-shadow: inset 0 1px 0 var(--isd-filet), inset 1px 0 0 rgba(120, 225, 245, 0.25) !important;
   }
   :root body.isdaris.isdaris.mobile.mobile.gaucher:not(.attract) .console > .hud-panel { left: 0 !important; right: calc(140px + var(--inset-r)) !important; padding-left: calc(12px + var(--inset-l)) !important; }
   /* A unit's commands: a full-width row just above the minimap and the sheet, as tall as its buttons. */
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-card:not(.bubble, .tree) {
-    left: 0 !important; right: 0 !important; bottom: calc(140px + env(safe-area-inset-bottom)) !important; border-radius: 0 !important;
+    left: 0 !important; right: 0 !important; bottom: calc(140px + var(--sb)) !important; border-radius: 0 !important;
     justify-content: space-evenly; gap: 4px; padding: 10px calc(8px + var(--inset-r)) 10px calc(8px + var(--inset-l)) !important;
   }
   /* One row of circles, as on the maquette: « Construire » a circle among them, in its place, not a bar on top. */
@@ -444,7 +434,7 @@
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card:not(.bubble, .tree) .cmd[aria-label="Construire"] span { display: none !important; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card:not(.bubble, .tree) .cmd[aria-label="Construire"] img { width: 32px; height: 32px; }
   /* What can be produced: above the minimap's pane. */
-  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .prod-panel { max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 140px - 22px - env(safe-area-inset-bottom))) - 110px - env(safe-area-inset-top) - 12px) !important; top: calc(110px + env(safe-area-inset-top)) !important; }
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .prod-panel { max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 140px - 22px - var(--sb))) - 110px - var(--st) - 12px) !important; top: calc(110px + var(--st)) !important; }
 }
 
 /* !important: the animated rules carry :not(.mobile, .alt, .attract), one class more than these; without it none

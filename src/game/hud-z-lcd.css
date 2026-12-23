@@ -16,6 +16,9 @@
   --lk: #0c2c10; /* lettering on a lit band */
   --zfill: #020b03;
   --zgrid: linear-gradient(rgba(122, 248, 148, 0.04) 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, rgba(122, 248, 148, 0.04) 1px, transparent 1px) 0 0 / 9px 9px;
+  /* The LED pictures in that very green (computed: white gives #7af894), the user 23/12. */
+  --zled: brightness(1.35) brightness(0.6) sepia(1) hue-rotate(80deg) saturate(2.1) brightness(1.16);
+  --zpic: grayscale(1) var(--zled) brightness(1.1);
   /* The bleed: a tight halo and a wide soft one, as the maquette's letters glow. */
   --bleed: 0 0 2px rgba(122, 248, 148, 0.7), 0 0 8px rgba(122, 248, 148, 0.35);
   /* The big bands bleed: their edge smeared over the black, as the maquette's (the user 22/12). */
@@ -31,22 +34,16 @@
   --band-text: 0 0 1px rgba(12, 44, 16, 0.8), 0 0 3px rgba(12, 44, 16, 0.45);
 }
 /* The LCD's softness: every screen a touch out of focus, as on the maquette. */
-:root body.z.z.z:not(.mobile, .alt) .hud-bar, :root body.z.z.z:not(.mobile, .alt) .hud-panel .details > :not(.name), :root body.z.z.z:not(.mobile, .alt) .tools > *, :root body.z.z.z:not(.mobile, .alt) .pause-box > * { filter: blur(0.35px); }
+:root body.z.z.z:not(.mobile, .alt) .hud-panel .details > :not(.name), :root body.z.z.z:not(.mobile, .alt) .tools > *, :root body.z.z.z:not(.mobile, .alt) .pause-box > * { filter: blur(0.35px); }
 /* (on what the tools hold, never on .tools itself: a filter there would hold the menu button, fixed in the screen's top
    left corner, and drop it behind ARMÉE) */
 /* (the name's band itself unblurred: a filter would lift it under the screen's scanlines) */
 /* Doto's square dots (a `font` shorthand resets this, so the rules using one set it again). */
 :root body.z.z.z:not(.alt) *, :root body.z.z.z:not(.alt) *::before, :root body.z.z.z:not(.alt) *::after { font-variation-settings: 'ROND' 0; }
 
-/* ---------------------------------------------------------------- the top: resources as a lit band, the menu key */
-:root body.z.z.z:not(.alt) .hud-bar { background: var(--band); border-color: var(--g); box-shadow: var(--band-bleed); }
-:root body.z.z.z:not(.alt) .hud-bar .res { color: var(--lk); text-shadow: var(--band-text); }
-:root body.z.z.z:not(.alt) .hud-bar .res::after { color: var(--lk); opacity: 0.8; }
-:root body.z.z.z:not(.alt) .hud-bar .res i { background: var(--lk) !important; filter: none; }
-/* Units at the cap: a black cell inverted in the band, the figures in amber (two dark tones on green read as one). */
-:root body.z.z.z:not(.alt) .hud-bar .res.sup.full { padding: 0 6px; background: #000; color: var(--zamber); text-shadow: 0 0 4px rgba(255, 179, 71, 0.5); }
-:root body.z.z.z:not(.alt) .hud-bar .res.sup.full::after { color: var(--zamber); }
-:root body.z.z.z:not(.alt) .hud-bar .res.sup.full i { background: var(--zamber) !important; }
+/* ---------------------------------------------------------------- the top: the menu key; the resources' bar keeps
+   hud-z.css's look and its face (the user 23/12: « reprendre l'ancien look »), no lit band */
+:root body.z.z.z:not(.alt) .hud-bar { --vt: 'Doto', 'VT323', 'Share Tech Mono', monospace; --lcd: 'Doto', 'Share Tech Mono', ui-monospace, Menlo, monospace; }
 
 /* The menu key, the tabs and the chips: black cells, a lit rule, bright lettering; pointed at, a lit band. */
 :root body.z.z.z:not(.alt) :is(.tool, .tools .tool, .chip) {
@@ -57,13 +54,15 @@
   background: var(--g); color: var(--lk); text-shadow: none; box-shadow: var(--band-bleed);
 }
 :root body.z.z.z:not(.alt) .chip:is(:hover, .vhover) :is(b, kbd) { color: var(--lk); text-shadow: none; }
+/* On computers MENU wears the resources' bar's look, in the opposite corner (the user 23/12). */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.z.z.z:not(.mobile, .alt) .tools .tool[data-t="menu"] {
+    top: 0; left: 0; min-height: 32px; padding: 5px 16px; border-left: 0; border-top: 0; border-radius: 0; font: 20px/1 'Doto', 'VT323', 'Share Tech Mono', monospace; filter: none;
+  }
+  :root body.z.z.z:not(.mobile, .alt) .tools .tool[data-t="menu"]:not(:hover, .vhover) { border-color: var(--gdim); background: rgba(3, 11, 6, 0.72); color: var(--g2); text-shadow: 0 0 6px rgba(77, 255, 126, 0.45); }
+}
 
 /* ---------------------------------------------------------------- the screens */
-
-/* The map's title: a lit band. */
-:root body.z.z.z:not(.mobile, .alt) .console > .map-slot::before {
-  z-index: 6; top: 6px; padding: 2px 6px 1px; border: 0; background: var(--band); color: var(--lk); text-shadow: var(--band-text); box-shadow: var(--band-bleed);
-}
 
 /* The sheet: the name on a lit band across, then the figures in bright phosphor, as written (no capitals). */
 :root body.z.z.z:not(.alt) .hud-panel .name {
@@ -90,13 +89,10 @@
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span:has(> .k) { display: grid; grid-template-columns: 12.5ch; grid-auto-flow: column; grid-auto-columns: max-content; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats .rng { display: block; margin-left: 0.6em; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span[title='Portée'] { display: none; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.name, .prod, .hp.shield, .hp.mana) { grid-column: 1 / -1; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.name, .prod, .hp.shield, .hp.mana) { grid-column: 1 / -1; max-width: none; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .name { margin-bottom: 6px; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp:not(.shield, .mana) { grid-row: 2 / 5; grid-column: 2; align-self: start; width: 190px; margin: 5px 0 0; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats { display: contents; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-bar { font-size: 22px; font-weight: 700; letter-spacing: 0.04em; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-bar .res::after { font-size: 14px; font-weight: 800; }
-  :root body.z.z.z:not(.mobile, .alt) .console > .map-slot::before { font-size: 17px; font-weight: 800; }
   :root body.z.z.z:not(.mobile, .alt) :is(.tool, .tools .tool) { font-size: 18px; font-weight: 800; }
   /* The army and base keys: pictures alone once the interface size leaves under 1100 px across (150 % on a 1280 screen; room kept for the groups),
      where their words ran over the commands (a media query cannot see --vw). */
@@ -187,12 +183,8 @@
    its !important colours. No blur on a phone (small letters, and a filter over the whole bar each frame), a tighter halo. */
 :root body.z.z.z.mobile.mobile { --bleed: 0 0 2px rgba(122, 248, 148, 0.5), 0 0 5px rgba(122, 248, 148, 0.2); }
 
-/* The top bar: the figures under the phone's island, the band lit below it only. */
-:root body.z.z.z.mobile.mobile .hud-bar {
-  padding-top: calc(3px + env(safe-area-inset-top)); font-weight: 800;
-  background: linear-gradient(#000, #000) 0 0 / 100% env(safe-area-inset-top) no-repeat, var(--band);
-}
-:root body.z.z.z.mobile.mobile .hud-bar .res.sup.full { padding: 0 3px; }
+/* The top bar: the figures under the phone's island. */
+:root body.z.z.z.mobile.mobile .hud-bar { padding-top: calc(3px + env(safe-area-inset-top)); }
 :root body.z.z.z.mobile.mobile :is(.tools .tool, .tools .chip) { font-weight: 800; }
 /* No room over the small map for its title (tablets showed it across the map). */
 :root body.z.z.z.mobile.mobile .console > .map-slot::before { content: none; }
@@ -250,74 +242,55 @@
 
 /* ---------------------------------------------------------------- point 496 (the user, 22/12), computers */
 @media (min-height: 561px) and (min-width: 821px) {
-  /* The labels of the top band as its figures: same face, size and weight (their small dots read as another face). */
-  :root body.z.z.z:not(.mobile, .alt) .hud-bar .res::after { margin-left: 7px; font: inherit; letter-spacing: inherit; opacity: 1; }
   /* The Drone's picture smaller: a small unit, and its key's letter stays clear. */
   :root body.z.z.z:not(.mobile, .alt) .hud-card:not(.tree) .cmd.has-icon > img[data-icon='drone'] {
     scale: calc(var(--fit, 1) * 0.72); translate: calc(var(--fx, 0%) * 0.72 + 9%) calc(var(--fy, 0%) * 0.72 - 7%);
   }
-  /* Something in the making: the health bar on its own line under the name, no longer run under the queue. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) { grid-template-rows: auto auto repeat(3, auto); }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) > .name { margin-bottom: 0; }
-  /* The bar's line taken back from the three under it: the last one keeps its margin above the glass's edge. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) :is(.info, .stats, .sub) { line-height: 18px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.prod, .sub)) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; margin: 0; height: 9px; }
+  /* The sheet (the user 23/12: « augmenter la hauteur du panneau d'information et de revoir sa mise en page en
+     conséquence »): one layout at every width. The name's band; the health bar on a line of its own, clear of it; the
+     figures three lines a column; the module's box on a line across; the support kits last. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .portrait { width: 144px; height: 144px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) { gap: 1px 32px; grid-template-columns: max-content max-content minmax(0, 1fr); grid-template-rows: auto auto repeat(3, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.zmod, .kits)) { grid-template-rows: auto auto repeat(4, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .zmod):has(> .kits) { grid-template-rows: auto auto repeat(5, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .name { grid-row: 1; margin-bottom: 0; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; max-width: none; margin: 8px 0 3px; height: 10px; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .hp:not(.shield, .mana) { margin-right: calc(min(46%, 440px) + 20px); }
-  /* A socle: its tier at the end of the name's band; on a line of its own it pushed « Attaque » off the glass, and the
-     bar between the columns pushed the second one's values out. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .name { grid-row: 1; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .hp:not(.shield, .mana) { max-width: none; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .zmod-h { grid-row: 3; margin: 0; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .zmod { grid-row: 4 / 6; align-self: start; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .sub { grid-row: 1; grid-column: 1 / -1; z-index: 7; place-self: center end; margin-right: 12px; color: var(--lk); text-shadow: var(--band-text); }
-  /* A module, kits, a shield or an energy: laid out as a socle, the health bar on its own line, or the last lines and
-     columns ran off the glass at every width. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) { column-gap: 24px; grid-template-rows: auto auto repeat(3, auto); }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .name { margin-bottom: 0; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > :is(.info, .stats) { line-height: 18px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; max-width: none; margin: 0; height: 9px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .hpnum,
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .stats > span:has(> .k) { grid-template-columns: 10ch; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .zmod-h { grid-row: 3; margin: 0; line-height: 18px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .zmod { grid-row: 4 / 6; align-self: start; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .beam { grid-row: 3; white-space: nowrap; }
-  /* An energy: its bar under the health's on the same line; its points on a line across, they widened the first column. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp.mana { grid-row: 2; align-self: end; max-width: none; margin: 0; height: 4px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .mana) > .hp:not(.shield, .mana) { align-self: start; height: 5px; margin-bottom: 5px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .shield) > .hpnum { grid-column: 1 / -1; }
-  /* The support kits on a last line of their own, across; the figures a size smaller and no module's box (its numbers are
-     « Attaque »'s), to leave them their height. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) { row-gap: 1px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > :is(.zmod-h, .zmod) { display: none; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > :is(.info, .stats) { font-size: 15px; line-height: 15px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > .kits { grid-row: 6; grid-column: 1 / -1; font-size: 13px; line-height: 14px; letter-spacing: 0; white-space: nowrap; }
-}
-/* No room for the module's box beside the figures: it stood cut at the glass's edge, its numbers are « Attaque »'s. */
-@media (min-height: 561px) and (min-width: 821px) and (max-width: 1700px) {
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.zmod-h, .zmod) { display: none; }
-  /* Every sheet as the socles' and the producers': the health bar on its own line, or a unit without a socle (the Drone)
-     ran to the glass's edge. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) { column-gap: 24px; grid-template-columns: max-content max-content minmax(0, 1fr); grid-template-rows: auto auto repeat(3, auto); }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .name { margin-bottom: 0; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):not(:has(> .kits)) :is(.info, .stats, .sub) { line-height: 18px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; max-width: none; margin: 0; height: 9px; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hpnum,
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span:has(> .k) { grid-template-columns: 10ch; }
+  /* A socle: its tier at the end of the name's band. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .sub { grid-row: 1; grid-column: 1 / -1; z-index: 7; place-self: center end; margin-right: 12px; color: var(--lk); text-shadow: var(--band-text); }
   /* The Laser lourd's gift (« Attaque en faisceau ») folds in the third column, over its three lines. */
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .zmod) > .beam { grid-column: 3; grid-row: 3 / 6; align-self: start; white-space: normal; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .mana) > .hpnum { grid-column: 1 / -1; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .beam { grid-column: 3; grid-row: 3 / 6; align-self: start; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .zmod-h { grid-row: 6; grid-column: 1 / -1; place-self: center start; margin: 4px 0 0; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .zmod { grid-row: 6; grid-column: 1 / -1; justify-self: start; margin: 4px 0 0 132px; padding-block: 3px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .zmod .ico-weapon { width: 20px; height: 20px; padding: 4px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .zmod small { font-weight: 800; color: var(--g); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .kits { grid-row: -2; grid-column: 1 / -1; margin-top: 2px; font-size: 13px; line-height: 14px; letter-spacing: 0; white-space: nowrap; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .zmod) > :is(.info, .stats):not(.kits) { line-height: 19px; }
+  /* An energy: its bar under the health's on the same line; its points on a line across, they widened the first column. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp.mana { grid-row: 2; align-self: end; max-width: none; margin: 0 0 4px; height: 4px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .mana) > .hp:not(.shield, .mana) { align-self: start; height: 5px; margin-bottom: 9px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.shield, .mana)) > .hpnum { grid-column: 1 / -1; }
+  /* An armed building going up (the Tourelle): no rule over its work, it stands beside the name's band. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .prod { margin-top: 0; padding-top: 0; border-top: 0; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details > .prod .queue :is(span, img) { width: 52px; height: 52px; }
 }
-@media (min-height: 561px) and (min-width: 821px) and (max-width: 1400px) {
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):not(:has(> .prod)) > :is(.info, .stats, .sub) { font-size: 16px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > :is(.info, .stats) { font-size: 14px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > .kits { font-size: 11.5px; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .shield):has(> .mana) > .hpnum { font-size: 14px; letter-spacing: 0; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .name { font-size: 17px; white-space: nowrap; }
+/* What the panel really has: the window undone by the interface's size (w1700, w1400: access.ts). */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.z.z.z:not(.mobile, .alt):where(.w1700) .hud-panel .details:has(> .name):has(> .prod) > .name { font-size: 20px; white-space: nowrap; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .portrait { width: 104px; height: 104px; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .details:has(> .name) { column-gap: 14px; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .details:has(> .name) > .beam { font-size: 15px; letter-spacing: 0; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .details:has(> .name) > .kits { font-size: 11.5px; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .details:has(> .name):has(> .shield):has(> .mana) > .hpnum { font-size: 14px; letter-spacing: 0; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .details:has(> .name):has(> .prod) > .name { font-size: 17px; white-space: nowrap; }
+  :root body.z.z.z:not(.mobile, .alt):where(.w1400) .hud-panel .details:has(> .name):has(> .zmod) > .prod > .info { font-size: 15px; white-space: nowrap; }
 }
 /* What is being made as sharp and bright as the rest: no blur over it, its pictures in the commands' phosphor. */
 :root body.z.z.z:not(.mobile, .alt) .hud-panel .details > .prod { filter: none; }
 :root body.z.z.z:not(.mobile, .alt) .hud-panel .queue span { border-color: var(--g3); background: #000; }
-:root body.z.z.z:not(.mobile, .alt) .hud-panel .queue img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
+:root body.z.z.z:not(.mobile, .alt) .hud-panel .queue img { filter: grayscale(1) brightness(1.6) contrast(1.35) var(--zled) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
 
 /* ---------------------------------------------------------------- point 497 (the user, 22/12), computers
    The production panel: a black screen in the pause menu's frame, its title on a lit band, cells large enough to read. */
@@ -341,7 +314,7 @@
 :root body.z.z.z:not(.mobile, .alt) .prod-row span.now { border-color: var(--g); }
 :root body.z.z.z:not(.mobile, .alt) .prod-row span i { height: 5px; background: var(--g); box-shadow: 0 0 4px var(--g); }
 :root body.z.z.z:not(.mobile, .alt) .prod-row .left { display: inline; margin-left: auto; padding: 0 4px 0 8px; }
-:root body.z.z.z:not(.mobile, .alt) .prod-row img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
+:root body.z.z.z:not(.mobile, .alt) .prod-row img { filter: grayscale(1) brightness(1.6) contrast(1.35) var(--zled) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
 
 /* Point 498: the idle and group chips' pictures were left dim grey; phosphor, as the queue's. */
-:root body.z.z.z:not(.mobile, .alt) .tools .chip:not(:hover, .vhover) img, :root body.z.z.z.mobile.mobile .tools .chip:not(:hover, .vhover) img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
+:root body.z.z.z:not(.mobile, .alt) .tools .chip:not(:hover, .vhover) img, :root body.z.z.z.mobile.mobile .tools .chip:not(:hover, .vhover) img { filter: grayscale(1) brightness(1.6) contrast(1.35) var(--zled) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }

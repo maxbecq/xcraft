@@ -435,7 +435,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // Psycho-assembleur's under its units, on the classic console (point 533, équilibreur 22/12).
     const nextRow = () => {
       if ((b.type !== 'orbecommandement' && (b.type !== 'nanoassembleur' || h.alt)) || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host)) return;
-      const row = h.alt && !h.mobile ? 4 : 5; // the Isdaris console and the phone: five a row
+      const row = h.mobile || b.type === 'nanoassembleur' ? 5 : 4; // as the grid is drawn: five a row on the phone, and for the Psycho-assembleur's 12 to 14 commands
       // Its research all done: the first row left blank, the extensions keep their places and keys (Fable review 19/12).
       while (list.length % row || !list.length) list.push({ label: '', key: '', blank: true, action: () => {} });
     };

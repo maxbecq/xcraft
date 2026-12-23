@@ -4,7 +4,7 @@ import { FP } from './sim/fixed';
 import type { Entity, World } from './sim/world';
 import type { GameMap } from './map';
 import { tileColor } from './terrain';
-import { ACCESS, roleOf, uiScale } from './access';
+import { ACCESS, roleOf } from './access';
 
 const PING_MS = 3000;
 /** The alert's exclamation mark: time to reach full size, and to fade out at the end of the ping. */
@@ -54,8 +54,9 @@ export class Minimap {
    * faint dotted ground, the void see-through. */
   constructor(map: GameMap, private readonly rig: CameraRig, size = 200, private readonly holo = false) {
     // Sharp (point 388): as many canvas pixels as the screen shows (a Retina screen, the interface's zoom), the box
-    // kept at `size` CSS pixels (--minimap-size, which the HUD's own sizes override).
-    this.k = Math.min(4, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * uiScale())));
+    // kept at `size` CSS pixels (--minimap-size, which the HUD's own sizes override). The size chosen, not the one the
+    // window holds it to: a window made wider gives it back.
+    this.k = Math.min(4, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * ACCESS.scale)));
     this.canvas.width = this.canvas.height = size * this.k;
     this.canvas.style.setProperty('--minimap-size', `${size}px`);
     this.canvas.className = 'minimap';

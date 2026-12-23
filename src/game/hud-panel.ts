@@ -19,6 +19,12 @@ function setDetails(h: Hud, html: string): void {
   if (key !== h.detailsKey) {
     h.detailsKey = key;
     h.details.innerHTML = html;
+    // Measured again when more than its figures changed: a building going up rewrites its hit points at every tick.
+    const shape = key.replace(/\d+/g, '');
+    if (shape !== h.detailsShape) {
+      h.detailsShape = shape;
+      fitSheet(h);
+    }
     return;
   }
   const widths = html.match(bars) ?? [];
@@ -31,6 +37,19 @@ function setDetails(h: Hud, html: string): void {
     el.style.setProperty('--hp', tiles[i][0]);
     el.classList.toggle('hurt', tiles[i][1]);
   });
+}
+
+/** Computers: tells the sheet that does not fit, which its camp's CSS then lays out closer (the others stay as they are):
+ * `longname` when the name is cut on its line, then `tall` when the figures pass the panel's bottom. */
+export function fitSheet(h: Hud): void {
+  if (h.mobile) return;
+  const d = h.details;
+  d.classList.remove('longname', 'tall');
+  const name = d.querySelector('.name');
+  const last = d.querySelector('.stats');
+  if (!name || !last) return;
+  d.classList.toggle('longname', name.scrollWidth > name.clientWidth);
+  d.classList.toggle('tall', last.getBoundingClientRect().bottom > d.parentElement!.getBoundingClientRect().bottom);
 }
 
 /** Ticks left, in whole seconds of the game's clock (the data's: TICK_RATE / GAME_SPEED ticks each, not ticks(1),

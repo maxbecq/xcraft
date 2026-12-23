@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { ACCESS, onPalette, PALETTES, type PaletteId, setPalette, setScale, TEAM_COLORS, UI_RANGE } from './access';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ACCESS, accessFields, onPalette, PALETTES, type PaletteId, setPalette, setScale, TEAM_COLORS, UI_RANGE, uiCap, uiRoom, uiScale } from './access';
 
 /** Colour-vision deficiencies at full severity, in linear RGB (Machado, Oliveira and Fernandes 2009). */
 const CVD = {
@@ -70,6 +70,35 @@ describe('interface size', () => {
     expect(ACCESS.scale).toBe(UI_RANGE[0]);
     setScale(Number.NaN);
     expect(ACCESS.scale).toBe(UI_RANGE[0]);
+    setScale(1);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is held by the window on a computer: 100 % up to 1280 px, 112 % at 1440, 150 % from 1920', () => {
+    expect([800, 1280, 1440, 1600, 1919, 1920, 3840].map((w) => uiCap(w, false))).toEqual([1, 1, 1.12, 1.25, 1.49, 1.5, 1.5]);
+  });
+
+  it('has no such limit on a touch screen', () => {
+    expect(uiCap(375, true)).toBe(UI_RANGE[1]);
+  });
+
+  it('follows the window and keeps the size chosen, which the menu tells', () => {
+    const at = (innerWidth: number) => vi.stubGlobal('window', { innerWidth });
+    setScale(1.5);
+    at(1440);
+    expect(uiScale()).toBe(1.12);
+    expect(ACCESS.scale).toBe(1.5);
+    expect(accessFields()).toContain('<output>150 % (limitée à 112 % par la largeur de la fenêtre)</output>');
+    at(1920);
+    expect(uiScale()).toBe(1.5);
+    expect(accessFields()).toContain('<output>150 %</output>');
+    // The room the layouts follow (w1700, w1400): 1920 px at 150 % is laid out as 1280 px at 100 %.
+    expect(uiRoom()).toBe(1280);
+    setScale(0.8);
+    at(1280);
+    expect(uiScale()).toBe(0.8);
+    expect(uiRoom()).toBe(1600);
     setScale(1);
   });
 });

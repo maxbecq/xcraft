@@ -18,6 +18,9 @@
   --zfill: rgba(3, 11, 6, 0.9);
   /* Doto (dot matrix, 700 only) is wider than VT323: the sizes set in --vt below are smaller than the maquette's. */
   --vt: 'Doto', 'VT323', 'Share Tech Mono', monospace;
+  /* What turns a grey picture into the phosphor (hud-z-lcd.css has its own green's). */
+  --zled: sepia(1) hue-rotate(58deg) saturate(4.5);
+  --zpic: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05);
   /* The older Z rules (toasts, help, pause, tooltips) read these: the same phosphor. */
   --phos: #4dff7e;
   --phos-dim: #245c35;
@@ -72,6 +75,7 @@
   :root body.z.z .hud-bar .res.min::after { content: 'minerai'; }
   :root body.z.z .hud-bar .res.nrg::after { content: 'énergie'; }
   :root body.z.z .hud-bar .res.sup::after { content: 'unités'; }
+  :root body.z.z:not(.mobile, .alt) .hud-bar { right: 0; border-right: 0; } /* against the screen's edge (the user 23/12) */
   :root body.z.z .hud-bar .res::after { margin-left: 3px; font: 10px var(--lcd); text-transform: uppercase; color: var(--g3); opacity: 0.7; text-shadow: none; }
 }
 
@@ -93,7 +97,8 @@
    within its column (the user's remark on 0.9.213: it covered the sheet's left edge, 234 px wide in a column of 220,
    moved 34 px right), and without the hazard stripes: on a console with no plate they edged nothing. */
 @media (min-height: 561px) and (min-width: 821px) {
-  :root body.z.z:not(.alt) .console > .map-slot { margin: -120px 0 0; padding-inline: 3px; width: max-content; height: max-content; }
+  :root body.z.z:not(.alt) .console > .map-slot { margin: calc(var(--console-h, 196px) - 292px) 0 0; padding: 6px 3px 10px; width: max-content; height: max-content; }
+  :root body.z.z:not(.alt) .console > .map-slot::before { content: none; } /* no title over the map (the user 23/12: « Retire ce bandeau »); ² still opens the big one */
   /* The map larger since 12/12 (point 294: « elle est petite »): drawn 254 px (main.ts), its column and wing wider. */
   :root body.z.z:not(.alt) .console { grid-template-columns: 264px minmax(260px, 1fr) 290px; }
   :root body.z.z:not(.alt) .console::before, :root body.z.z:not(.alt) .console::after { display: none; }
@@ -106,7 +111,7 @@
 /* 8 + 104 + 6 + 8: the picture fits the lowered panel (126 px high), its frame no longer cut at the bottom. */
 :root body.z.z .console > .hud-panel { padding: 8px 22px; }
 :root body.z.z .hud-panel .portrait { width: 104px; height: 104px; margin: 0 14px 6px 0; border: 1px solid var(--g); background: radial-gradient(circle at 50% 45%, #0f3a1d, #04110a 70%); }
-:root body.z.z .hud-panel canvas.portrait, :root body.z.z .hud-panel img { filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15); }
+:root body.z.z .hud-panel canvas.portrait, :root body.z.z .hud-panel img { filter: var(--zpic) contrast(1.15); }
 :root body.z.z .hud-panel .name { margin-top: 2px; margin-bottom: 0; font: 22px/1 var(--vt); letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); text-shadow: var(--glow); white-space: normal; }
 :root body.z.z .hud-panel .name::before { content: none; }
 :root body.z.z.alt .hud-panel .name { font-size: 17px; }
@@ -159,6 +164,10 @@
 :root body.z.z .hud-panel .zmod .ico-weapon { flex: none; width: 22px; height: 22px; padding: 5px; border: 1px solid var(--gdim); background: rgba(77, 255, 126, 0.06); color: var(--g); }
 :root body.z.z .hud-panel .zmod b { display: block; font: 16px/1 var(--vt); font-weight: normal; letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); }
 :root body.z.z .hud-panel .zmod small { font-size: 12px; color: var(--g3); white-space: nowrap; }
+
+/* …on computers a plain rectangle, as a terminal's (the user 23/12). */
+:root body.z.z:not(.mobile) .hud-panel .zmod { clip-path: none; padding-inline: 12px 16px; border: 1px solid var(--g); background: var(--zfill); }
+:root body.z.z:not(.mobile) .hud-panel .zmod::before { content: none; }
 
 /* ---------------------------------------------------------------- the build tree (experimental gameplay) */
 /* A building only evolved into (the Intelligence suprême) stays dashed till it is had; then lit, as any built one. */
@@ -229,24 +238,29 @@
    wing is a little wider, so that rim clears the keys' bezel. The army, base and idle buttons sit in a sunk socket cut
    into that rim, its own moulding joining it. */
 @media (min-height: 561px) and (min-width: 821px) {
-  :root body.z.z:not(.alt) { --wl: 340px; --wr: 326px; --zdip: calc(var(--notch) + var(--trim-top)); }
-  :root body.z.z:not(.alt) .console { clip-path: polygon(0 -130px, calc(var(--wl) - 40px) -130px, calc(var(--wl) - 40px) 0, calc(var(--wl) - 8.00px) 0.00px, calc(var(--wl) - 5.93px) 0.27px, calc(var(--wl) - 4.00px) 1.07px, calc(var(--wl) - 2.34px) 2.34px, calc(var(--wl) - 1.07px) 4.00px, calc(var(--wl) - 0.27px) 5.93px, calc(var(--wl) - 0.00px) 8.00px, calc(var(--wl) + 0.00px) calc(var(--zdip) - 12.00px), calc(var(--wl) + 0.41px) calc(var(--zdip) - 8.89px), calc(var(--wl) + 1.61px) calc(var(--zdip) - 6.00px), calc(var(--wl) + 3.51px) calc(var(--zdip) - 3.51px), calc(var(--wl) + 6.00px) calc(var(--zdip) - 1.61px), calc(var(--wl) + 8.89px) calc(var(--zdip) - 0.41px), calc(var(--wl) + 12.00px) calc(var(--zdip) - 0.00px), calc(100% - var(--wr) - 12.00px) calc(var(--zdip) - 0.00px), calc(100% - var(--wr) - 8.89px) calc(var(--zdip) - 0.41px), calc(100% - var(--wr) - 6.00px) calc(var(--zdip) - 1.61px), calc(100% - var(--wr) - 3.51px) calc(var(--zdip) - 3.51px), calc(100% - var(--wr) - 1.61px) calc(var(--zdip) - 6.00px), calc(100% - var(--wr) - 0.41px) calc(var(--zdip) - 8.89px), calc(100% - var(--wr) - 0.00px) calc(var(--zdip) - 12.00px), calc(100% - var(--wr) + 0.00px) 8.00px, calc(100% - var(--wr) + 0.27px) 5.93px, calc(100% - var(--wr) + 1.07px) 4.00px, calc(100% - var(--wr) + 2.34px) 2.34px, calc(100% - var(--wr) + 4.00px) 1.07px, calc(100% - var(--wr) + 5.93px) 0.27px, calc(100% - var(--wr) + 8.00px) 0.00px, 100% 0, 100% 100%, 0 100%); }
+  /* The console 44 px taller and its dip 20 px shallower than the other sides' (the user 23/12: a taller sheet, for the module's box). */
+  :root body.z.z:not(.mobile, .alt) { --console-h: 240px; --notch: 30px; }
+  :root body.z.z:not(.alt) { --wl: 340px; --zdip: calc(var(--notch) + var(--trim-top)); --zcmd: 4px; /* the commands' wing: its top under the console's */ }
+  :root body.z.z:not(.alt) .console { clip-path: polygon(0 -130px, calc(var(--wl) - 40px) -130px, calc(var(--wl) - 40px) 0, calc(var(--wl) - 8.00px) 0.00px, calc(var(--wl) - 5.93px) 0.27px, calc(var(--wl) - 4.00px) 1.07px, calc(var(--wl) - 2.34px) 2.34px, calc(var(--wl) - 1.07px) 4.00px, calc(var(--wl) - 0.27px) 5.93px, calc(var(--wl) - 0.00px) 8.00px, calc(var(--wl) + 0.00px) calc(var(--zdip) - 12.00px), calc(var(--wl) + 0.41px) calc(var(--zdip) - 8.89px), calc(var(--wl) + 1.61px) calc(var(--zdip) - 6.00px), calc(var(--wl) + 3.51px) calc(var(--zdip) - 3.51px), calc(var(--wl) + 6.00px) calc(var(--zdip) - 1.61px), calc(var(--wl) + 8.89px) calc(var(--zdip) - 0.41px), calc(var(--wl) + 12.00px) calc(var(--zdip) - 0.00px), calc(100% - var(--wr) - 9.00px) calc(var(--zdip) - 0.00px), calc(100% - var(--wr) - 6.67px) calc(var(--zdip) - 0.31px), calc(100% - var(--wr) - 4.50px) calc(var(--zdip) - 1.21px), calc(100% - var(--wr) - 2.64px) calc(var(--zdip) - 2.64px), calc(100% - var(--wr) - 1.21px) calc(var(--zdip) - 4.50px), calc(100% - var(--wr) - 0.31px) calc(var(--zdip) - 6.67px), calc(100% - var(--wr) + 0.00px) calc(var(--zdip) - 9.00px), calc(100% - var(--wr) + 0.00px) calc(var(--zcmd) + 8.00px), calc(100% - var(--wr) + 0.27px) calc(var(--zcmd) + 5.93px), calc(100% - var(--wr) + 1.07px) calc(var(--zcmd) + 4.00px), calc(100% - var(--wr) + 2.34px) calc(var(--zcmd) + 2.34px), calc(100% - var(--wr) + 4.00px) calc(var(--zcmd) + 1.07px), calc(100% - var(--wr) + 5.93px) calc(var(--zcmd) + 0.27px), calc(100% - var(--wr) + 8.00px) calc(var(--zcmd) + 0.00px), 100% var(--zcmd), 100% 100%, 0 100%); }
   /* The wings' tops: the same moulding along their top edge, turning round each wing's inner corner (an 8 px
      radius, the cut's own) into the rim that goes down the cut: drawn under the cut's rim, no step where they meet. */
   :root body.z.z:not(.alt) .console {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M0 0.5H12A7.5 7.5 0 0 1 19.5 8V20' fill='none' stroke='%2366666c' stroke-width='1'/%3E%3Cpath d='M0 2.5H12A5.5 5.5 0 0 1 17.5 8V20' fill='none' stroke='%230e0e10' stroke-width='3'/%3E%3Cpath d='M0 4.5H12A3.5 3.5 0 0 1 15.5 8V20' fill='none' stroke='%2345454a' stroke-width='1'/%3E%3Cpath d='M0 6.5H12A1.5 1.5 0 0 1 13.5 8V20' fill='none' stroke='%231d1d20' stroke-width='3'/%3E%3Cpath d='M0 8.5H11.5V20' fill='none' stroke='%230b0b0c' stroke-width='1'/%3E%3C/svg%3E") calc(var(--wl) - 20px) 0 / 20px 20px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cg transform='matrix%28-1 0 0 1 20 0%29'%3E%3Cpath d='M0 0.5H12A7.5 7.5 0 0 1 19.5 8V20' fill='none' stroke='%2366666c' stroke-width='1'/%3E%3Cpath d='M0 2.5H12A5.5 5.5 0 0 1 17.5 8V20' fill='none' stroke='%230e0e10' stroke-width='3'/%3E%3Cpath d='M0 4.5H12A3.5 3.5 0 0 1 15.5 8V20' fill='none' stroke='%2345454a' stroke-width='1'/%3E%3Cpath d='M0 6.5H12A1.5 1.5 0 0 1 13.5 8V20' fill='none' stroke='%231d1d20' stroke-width='3'/%3E%3Cpath d='M0 8.5H11.5V20' fill='none' stroke='%230b0b0c' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E") right calc(var(--wr) - 20px) top 0 / 20px 20px no-repeat,
-      linear-gradient(#66666c 0 1px, #0e0e10 1px 4px, #45454a 4px 5px, #1d1d20 5px 8px, #0b0b0c 8px 9px, transparent 9px) 0 0 / 100% 9px no-repeat,
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M0 0.5H12A7.5 7.5 0 0 1 19.5 8V20' fill='none' stroke='%2366666c' stroke-width='1'/%3E%3Cpath d='M0 2.5H12A5.5 5.5 0 0 1 17.5 8V20' fill='none' stroke='%230e0e10' stroke-width='3'/%3E%3Cpath d='M0 4.5H12A3.5 3.5 0 0 1 15.5 8V20' fill='none' stroke='%2345454a' stroke-width='1'/%3E%3Cpath d='M0 6.5H12A1.5 1.5 0 0 1 13.5 8V20' fill='none' stroke='%231d1d20' stroke-width='3'/%3E%3Cpath d='M0 8.5H11.5V20' fill='none' stroke='%230b0b0c' stroke-width='1'/%3E%3C/svg%3E") calc(var(--wl) - 20px) 0 / 20px 20px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cg transform='matrix%28-1 0 0 1 20 0%29'%3E%3Cpath d='M0 0.5H12A7.5 7.5 0 0 1 19.5 8V20' fill='none' stroke='%2366666c' stroke-width='1'/%3E%3Cpath d='M0 2.5H12A5.5 5.5 0 0 1 17.5 8V20' fill='none' stroke='%230e0e10' stroke-width='3'/%3E%3Cpath d='M0 4.5H12A3.5 3.5 0 0 1 15.5 8V20' fill='none' stroke='%2345454a' stroke-width='1'/%3E%3Cpath d='M0 6.5H12A1.5 1.5 0 0 1 13.5 8V20' fill='none' stroke='%231d1d20' stroke-width='3'/%3E%3Cpath d='M0 8.5H11.5V20' fill='none' stroke='%230b0b0c' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E") right calc(var(--wr) - 20px) top var(--zcmd) / 20px 20px no-repeat,
+      linear-gradient(#66666c 0 1px, #0e0e10 1px 4px, #45454a 4px 5px, #1d1d20 5px 8px, #0b0b0c 8px 9px, transparent 9px) 0 0 / var(--wl) 9px no-repeat,
+      linear-gradient(#66666c 0 1px, #0e0e10 1px 4px, #45454a 4px 5px, #1d1d20 5px 8px, #0b0b0c 8px 9px, transparent 9px) 100% var(--zcmd) / var(--wr) 9px no-repeat,
       repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 5px), linear-gradient(#2c2c30, #1b1b1e 60%, #151517);
     box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.75);
   }
   :root body.z.z:not(.alt) .console::after {
     display: block; content: ''; position: absolute; z-index: 1; pointer-events: none; left: var(--wl); right: var(--wr); top: -90px; height: calc(var(--zdip) + 90px);
-    translate: none; background: none; border: 0; border-radius: 0 0 12px 12px;
-    clip-path: inset(98px -30px -30px -30px); /* from the wings' rounded corners down (its top is 90 px above the console) */
+    translate: none; background: none; border: 0; border-radius: 0 0 9px 12px;
+    clip-path: polygon(-30px 98px, 50% 98px, 50% calc(98px + var(--zcmd)), calc(100% + 30px) calc(98px + var(--zcmd)), calc(100% + 30px) calc(100% + 30px), -30px calc(100% + 30px)); /* from the wings' rounded corners down (its top is 90 px above the console) */
     box-shadow: 0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a, 0 0 0 8px #1d1d20, 0 0 0 9px #0b0b0c, 0 6px 10px 9px rgba(0, 0, 0, 0.45);
   }
+  /* The commands' screen, a step over the sheet's: three rows with the same 25 px of glass over and under them (the user 23/12). */
+  :root body.z.z:not(.mobile, .alt) .console > .hud-card:not(.tree) { margin-top: var(--zcmd); padding-top: 25px; }
   :root body.z.z:not(.alt) .tools {
-    left: calc(var(--wl) + 14px); bottom: calc(196px - var(--zdip)); padding: 5px 8px 4px; gap: 6px; border-radius: 9px 9px 0 0;
+    left: calc(var(--wl) + 14px); bottom: calc(var(--console-h, 196px) - var(--zdip)); padding: 5px 8px 4px; gap: 6px; border-radius: 9px 9px 0 0;
     background: linear-gradient(#0c0c0d, #141416); box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
   }
   /* Its moulding, stopped on the dip's rim (no second line under it); apart, so the menu button, placed out of it, stays. */
@@ -266,11 +280,11 @@
   background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(77, 255, 126, 0.1), transparent 80%), rgba(77, 255, 126, 0.03);
   box-shadow: inset 0 0 8px rgba(77, 255, 126, 0.12), 0 0 4px rgba(77, 255, 126, 0.15);
 }
-:root body.z.z .cmd img, :root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.9) sepia(1) hue-rotate(58deg) saturate(4.5) contrast(1.1) drop-shadow(0 0 2px rgba(77, 255, 126, 0.6)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the phosphor */
+:root body.z.z .cmd img, :root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.9) var(--zled) contrast(1.1) drop-shadow(0 0 2px rgba(77, 255, 126, 0.6)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the phosphor */
 :root body.z.z .cmd svg { color: var(--g); filter: drop-shadow(0 0 2px rgba(77, 255, 126, 0.7)); }
 /* The units' and buildings' pictures (renders, darker than the pictograms): lifted before the phosphor, so they read. */
 :root body.z.z .cmd img:not(.ico-cmd),
-:root body.z.z .prod-kind :is(.kind, .make) > img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)) !important; }
+:root body.z.z .prod-kind :is(.kind, .make) > img { filter: grayscale(1) brightness(1.6) contrast(1.35) var(--zled) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)) !important; }
 /* …and larger, filling the cell as the gods' do (12/12: « leur taille peut encore être augmentée »); the cell clips it. */
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.z.z:not(.mobile) .hud-card:not(.tree) .cmd.has-icon:has(> img[data-icon]) { padding: 0; }
@@ -349,7 +363,7 @@
   filter: var(--zgt, contrast(1)) drop-shadow(1px 0 0 rgba(255, 50, 40, 0.28)) drop-shadow(-1px 0 0 rgba(70, 110, 255, 0.18));
 }
 :root body.z.z.z-bug .console > .hud-panel > :is(canvas.portrait, img) { /* its own green kept under the bug's */
-  filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15) var(--zgt, contrast(1)) drop-shadow(1px 0 0 rgba(255, 50, 40, 0.28)) drop-shadow(-1px 0 0 rgba(70, 110, 255, 0.18));
+  filter: var(--zpic) contrast(1.15) var(--zgt, contrast(1)) drop-shadow(1px 0 0 rgba(255, 50, 40, 0.28)) drop-shadow(-1px 0 0 rgba(70, 110, 255, 0.18));
 }
 .z-band {
   position: fixed; z-index: 50; pointer-events: none; transform: translateX(var(--zbx, 0)); mix-blend-mode: screen;

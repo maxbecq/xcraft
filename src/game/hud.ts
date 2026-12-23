@@ -11,7 +11,7 @@ import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
 import { materialisationReady, showEnd, showEvents, showOut } from './hud-toasts';
-import { updatePanel, zConsole } from './hud-panel';
+import { fitSheet, updatePanel, zConsole } from './hud-panel';
 import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
 import { freeAsKnown, ghostAt, makePinUi, obelisksOf, place, spotAt, updateGhost } from './hud-place';
@@ -186,6 +186,7 @@ export class Hud {
       document.body.style.setProperty('--drawer-top', on ? `${r.top / uiScale()}px` : '');
     };
     new ResizeObserver(drawer).observe(this.card);
+    new ResizeObserver(() => fitSheet(this)).observe(this.details);
     new MutationObserver(drawer).observe(this.card, { attributes: true, attributeFilter: ['class'] });
     document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab, this.projection);
     // Projection spatiale d'Obélisque (Adrien 20/12): an Obélisque for its price, placed anywhere the player sees.
@@ -447,6 +448,8 @@ export class Hud {
 
   /** The selection's details, rebuilt only when more than its bars changed (so a hover or a tooltip on them holds). */
   detailsKey = '';
+  /** The same without its figures: what the sheet's fit was last measured on (hud-panel.ts fitSheet). */
+  detailsShape = '';
   /** The selection the sheet last wrote itself in for (Isdaris, hud-isdaris.css): its text redrawn keeps still. */
   writtenSel = '';
 

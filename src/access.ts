@@ -39,6 +39,9 @@ const kept = (() => {
     return {};
   }
 })();
+/** The largest size a window `width` px wide takes on a computer: 100 % up to 1280 px, 112 % at 1440, 150 % from 1920.
+ * Touch screens have no such limit. */
+export const uiCap = (width: number, touch = TOUCH) => (touch ? UI_RANGE[1] : Math.min(UI_RANGE[1], Math.max(1, Math.floor((width * 100) / 1280) / 100)));
 const clampScale = (v: number) => Math.min(UI_RANGE[1], Math.max(UI_RANGE[0], v));
 export const ACCESS = {
   scale: typeof kept.scale === 'number' && Number.isFinite(kept.scale) ? clampScale(kept.scale) : UI_DEFAULT,
@@ -84,24 +87,44 @@ export function setPalette(id: PaletteId): void {
   for (const f of listeners) f();
 }
 
-/** The interface's size now (1 = as designed). Elements placed in screen pixels inside a zoomed panel divide by it. */
-export const uiScale = () => ACCESS.scale;
+/** The interface's size now (1 = as designed): the one chosen, held to what the window takes. Elements placed in screen
+ * pixels inside a zoomed panel divide by it. */
+export const uiScale = () => (typeof window === 'undefined' ? ACCESS.scale : Math.min(ACCESS.scale, uiCap(window.innerWidth)));
+/** The slider's figure: the size chosen, and the one shown when the window holds it lower. */
+const scaleText = () => {
+  const [chosen, shown] = [ACCESS.scale, uiScale()].map((v) => `${Math.round(v * 100)} %`);
+  return shown === chosen ? chosen : `${chosen} (limitée à ${shown} par la largeur de la fenêtre)`;
+};
+/** The widths a layout changes at, told on the body as `w1800`, `w1700` and `w1400`: the room left at most that wide. Media queries
+ * measure the window alone: a panel enlarged in it kept the layout of a wide one, and ran off its glass. */
+export const ROOMS = [1800, 1700, 1400] as const;
+/** The room the interface has, in its own pixels: the window's width undone by the size shown. */
+export const uiRoom = () => window.innerWidth / uiScale();
 function applyScale(): void {
-  if (typeof document !== 'undefined') document.documentElement.style.setProperty('--ui-scale', String(ACCESS.scale));
+  if (typeof document === 'undefined') return;
+  document.documentElement.style.setProperty('--ui-scale', String(uiScale()));
+  if (typeof window !== 'undefined') for (const w of ROOMS) document.body?.classList.toggle(`w${w}`, uiRoom() <= w);
+}
+/** The size changed, by the slider or by the window: applied, and told beside the slider. */
+function scaleChanged(): void {
+  applyScale();
+  if (typeof document === 'undefined') return;
+  for (const out of document.querySelectorAll('[data-k="uiscale"] + output')) out.textContent = scaleText();
 }
 export function setScale(v: number): void {
   if (!Number.isFinite(v)) return;
   ACCESS.scale = clampScale(v);
   save();
-  applyScale();
+  scaleChanged();
 }
 applyScale();
+// The choice is kept as it is: a wider window gives it back.
+if (typeof window !== 'undefined' && !TOUCH) window.addEventListener('resize', scaleChanged);
 
 /** Options' fields (title screen and pause menu, touch screens too). */
 export function accessFields(): string {
-  const pct = Math.round(ACCESS.scale * 100);
   return `<fieldset class="options"><legend>Accessibilité</legend>
-      <label>Taille de l’interface <input type="range" data-k="uiscale" min="${UI_RANGE[0]}" max="${UI_RANGE[1]}" step="0.05" value="${ACCESS.scale}"><output>${pct} %</output></label>
+      <label>Taille de l’interface <input type="range" data-k="uiscale" min="${UI_RANGE[0]}" max="${UI_RANGE[1]}" step="0.05" value="${ACCESS.scale}"><output>${scaleText()}</output></label>
       <label>Couleurs <select data-k="palette">${Object.entries(PALETTES)
         .map(([id, p]) => `<option value="${id}"${id === ACCESS.palette ? ' selected' : ''}>${p.name}</option>`)
         .join('')}</select></label>
@@ -112,8 +135,6 @@ export function accessFields(): string {
 export function accessChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (field.dataset.k === 'uiscale') {
     setScale(Number(field.value));
-    const out = field.nextElementSibling;
-    if (out) out.textContent = `${Math.round(ACCESS.scale * 100)} %`;
     return true;
   }
   if (field.dataset.k === 'shapes') {
