@@ -1,11 +1,12 @@
-import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { onPalette, TEAM_COLORS } from '../access';
 import type { BuildingDef } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
-import { GLTFLoader } from './gltf';
+import { paintBoard } from './pcb';
+import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { SkyBeam, skyPool, skyShaft } from './skybeam';
 
@@ -78,8 +79,8 @@ function fieldMap(): CanvasTexture {
   return fieldTexture;
 }
 
-/** The creep's textures: ground tint and traces (map), their phosphor light (emissive), traces alone (mask), noise. */
-let pcb: { map: CanvasTexture; glow: CanvasTexture; traces: CanvasTexture; noise: CanvasTexture } | null = null;
+/** The creep's textures: its circuit board (pcb.ts), and noise. */
+let pcb: { board: CanvasTexture; noise: CanvasTexture } | null = null;
 
 /** Sine of the camera's elevation: how much the view squashes the ground's depth on screen. */
 const VIEW_SQUASH = 0.574;
@@ -124,255 +125,12 @@ function tileNoise(size: number, cells: number, seed: number): Float32Array {
 }
 
 /**
- * Z creep: worn electronics grown into the ground. Traces at free angles, never running straight across or
- * up the screen (they would read as things standing up), branching off each other, ending in pads, with
- * light points here and there; a dark, uneven film under them, the ground showing through. The traces'
- * neon is in the emissive texture only, so the film takes the scene's light like the ground. Drawn in cyan, laid in its
- * owner's colour (creepPatch).
+ * Z creep: worn electronics grown into the ground, a thin dark film under its tracks, the ground showing through. Its tracks
+ * run along the texture's two axes (the iso grid's diagonals on screen); along the screen's own horizontal and vertical they
+ * would read as things standing up, so only short 45° corners do (pcb.ts).
  */
 function pcbTextures(): NonNullable<typeof pcb> {
   if (pcb) return pcb;
-  const S = 512;
-  const canvas = () => {
-    const [c, g] = canvas2d(S);
-    g.lineCap = g.lineJoin = 'round';
-    return [c, g] as const;
-  };
-  const [mc, g] = canvas(); // map: film and dim traces
-  const [ec, eg] = canvas(); // emissive: the phosphor light
-  const [tc, tg] = canvas(); // traces alone, for the waves
-  eg.fillStyle = '#000';
-  eg.fillRect(0, 0, S, S);
-  tg.strokeStyle = tg.fillStyle = '#fff';
-  let seed = 23;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  // Routed like a real board: buses of parallel traces leave the chips' pins and turn together, never crossing,
-  // ending in vias. Three directions only: the texture's two axes (the iso grid's diagonals on screen) and a
-  // 1:2 jog (about 60° on screen); never the screen's horizontal or vertical.
-  const U = 6; // trace pitch, and the chips' pin pitch
-  const C = 2; // occupancy cell, px; the tile wraps
-  const NC = S / C;
-  const taken = new Uint8Array(NC * NC);
-  type P = [number, number];
-  // Each cell once (a stamp per call, not a Set: this ran a third of a second of the loading on a slowed phone).
-  const stamp = new Int32Array(NC * NC);
-  let call = 0;
-  const cellsOf = (pts: P[], r: number) => {
-    const out: number[] = [];
-    call++;
-    const rc = Math.ceil(r / C);
-    for (let i = 1; i < pts.length; i++) {
-      const [x0, y0] = pts[i - 1];
-      const [x1, y1] = pts[i];
-      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / C) + 1;
-      for (let k = 0; k <= n; k++) {
-        const cx = Math.floor((x0 + ((x1 - x0) * k) / n) / C);
-        const cy = Math.floor((y0 + ((y1 - y0) * k) / n) / C);
-        for (let dy = -rc; dy <= rc; dy++)
-          for (let dx = -rc; dx <= rc; dx++) {
-            if (dx * dx + dy * dy > rc * rc) continue;
-            const c = (((cy + dy) % NC) + NC) % NC * NC + ((((cx + dx) % NC) + NC) % NC);
-            if (stamp[c] !== call) (stamp[c] = call), out.push(c);
-          }
-      }
-    }
-    return out;
-  };
-  const free = (cells: number[]) => cells.every((c) => !taken[c]);
-  const take = (cells: number[]) => cells.forEach((c) => (taken[c] = 1));
-  const rect = (x: number, y: number, w: number, h: number): P[] => {
-    const pts: P[] = [];
-    for (let yy = y; yy <= y + h; yy += C) pts.push([x, yy], [x + w, yy]);
-    return pts;
-  };
-  type Trace = { pts: P[]; w: number; glow: number; vias: boolean; start: boolean };
-  const traces: Trace[] = [];
-  type Chip = { x: number; y: number; w: number; h: number };
-  const chips: Chip[] = [];
-  for (let i = 0; i < 120 && chips.length < 16; i++) {
-    const ch = { x: Math.floor(rnd() * (S / U)) * U, y: Math.floor(rnd() * (S / U)) * U, w: U * (4 + Math.floor(rnd() * 6)), h: 14 + Math.floor(rnd() * 3) * 6 };
-    const cells = cellsOf(rect(ch.x - 9, ch.y - 16, ch.w + 18, ch.h + 32), 2);
-    if (!free(cells)) continue;
-    take(cellsOf(rect(ch.x - 2, ch.y - 2, ch.w + 4, ch.h + 4), 2));
-    chips.push(ch);
-  }
-  const unit = (a: P) => {
-    const l = Math.hypot(a[0], a[1]);
-    return [a[0] / l, a[1] / l] as P;
-  };
-  // A route from p heading d: straight runs, right-angle turns, and jogs that shift the run sideways.
-  const route = (p: P, d: P, legs: number): P[] => {
-    const pts: P[] = [p];
-    let [x, y] = p;
-    for (let k = 0; k < legs; k++) {
-      const len = U * (2 + Math.floor(rnd() * 7));
-      x += d[0] * len;
-      y += d[1] * len;
-      pts.push([x, y]);
-      if (k === legs - 1) break;
-      if (rnd() < 0.35) {
-        // Jog along (2, 1) or (-2, -1), whichever goes on, then back to the same heading.
-        const j = unit(d[0] * 2 + d[1] > 0 ? [2, 1] : [-2, -1]);
-        const jl = U * (2 + Math.floor(rnd() * 3));
-        x += j[0] * jl;
-        y += j[1] * jl;
-        pts.push([x, y]);
-      } else d = rnd() < 0.5 ? [-d[1], d[0]] : [d[1], -d[0]];
-    }
-    return pts;
-  };
-  // The same route shifted sideways by o, mitred at each corner so parallel traces keep their pitch.
-  const offset = (pts: P[], o: number): P[] =>
-    pts.map(([x, y], i) => {
-      const nrm = (a: P, b: P) => unit([-(b[1] - a[1]), b[0] - a[0]]);
-      const n1 = i > 0 ? nrm(pts[i - 1], pts[i]) : nrm(pts[0], pts[1]);
-      const n2 = i < pts.length - 1 ? nrm(pts[i], pts[i + 1]) : n1;
-      const k = o / (1 + n1[0] * n2[0] + n1[1] * n2[1]);
-      return [x + (n1[0] + n2[0]) * k, y + (n1[1] + n2[1]) * k];
-    });
-  const lay = (base: P[], k: number, w: number, skip = 0, vias = true) => {
-    base = base.filter((q, i) => !i || Math.hypot(q[0] - base[i - 1][0], q[1] - base[i - 1][1]) > 0.5); // no zero-length legs
-    if (base.length < 2) return false;
-    const lines = Array.from({ length: k }, (_, i) => offset(base, (i - (k - 1) / 2) * U));
-    // A branch starts on the trace it leaves: its first few px are not checked against it.
-    const from = (l: P[]): P[] => {
-      if (!skip) return l;
-      const d = unit([l[1][0] - l[0][0], l[1][1] - l[0][1]]);
-      return [[l[0][0] + d[0] * skip, l[0][1] + d[1] * skip], ...l.slice(1)];
-    };
-    const cells = lines.map((l) => cellsOf(from(l), w / 2 + 1.2));
-    if (!cells.every(free)) return false;
-    cells.forEach(take);
-    const glow = 0.35 + rnd() * 0.65;
-    for (const pts of lines) traces.push({ pts, w, glow, vias, start: vias && !skip });
-    if (vias) take(lines.flatMap((l) => cellsOf([l[l.length - 1], l[l.length - 1]], 4))); // room for the vias
-    return true;
-  };
-  const bus = (start: P, d: P, k: number, w: number, skip = 0) => lay(route(start, d, 2 + Math.floor(rnd() * 4)), k, w, skip);
-  // A connected board: buses run from chip to chip (out of one's pins, across, into the other's), and the rest
-  // of the traces branch off them, so everything belongs to one network.
-  const pinRow = (ch: Chip, side: number) => (side < 0 ? ch.y - 11 : ch.y + ch.h + 11);
-  for (const a of chips) {
-    const near = chips
-      .filter((b) => b !== a)
-      .map((b) => {
-        // The nearest copy of b on the wrapping tile.
-        const dx = ((b.x - a.x + S * 1.5) % S) - S / 2;
-        const dy = ((b.y - a.y + S * 1.5) % S) - S / 2;
-        return { ...b, x: a.x + dx, y: a.y + dy };
-      })
-      .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))
-      .slice(0, 4);
-    for (const b of near) {
-      const side = b.y < a.y ? -1 : 1;
-      const k = Math.min(Math.floor(a.w / U), Math.floor(b.w / U), 2 + Math.floor(rnd() * 3));
-      for (let tries = 0; tries < 6; tries++) {
-        const ax = a.x + U * (Math.floor(rnd() * (Math.floor(a.w / U) - k + 1)) + (k - 1) / 2 + 0.5);
-        const bx = b.x + U * (Math.floor(rnd() * (Math.floor(b.w / U) - k + 1)) + (k - 1) / 2 + 0.5);
-        const y0 = pinRow(a, side);
-        const y1 = pinRow(b, -side);
-        if ((y1 - y0) * side < U * 4) break; // overlapping in depth: no clean route
-        const my = Math.round((y0 + (y1 - y0) * (0.3 + rnd() * 0.4)) / U) * U;
-        // Out of a's pins, across, into b's: the bus keeps its order, as the pins face each other.
-        if (lay([[ax, y0], [ax, my], [bx, my], [bx, y1]], k, 2, 0, false)) break;
-      }
-    }
-  }
-  // Buses out of the chips' long sides, from groups of neighbouring pins.
-  for (const ch of chips)
-    for (const side of [-1, 1]) {
-      const pins = Math.floor(ch.w / U);
-      for (let tries = 0, done = 0; tries < 10 && done < 3; tries++) {
-        const k = Math.min(pins, 2 + Math.floor(rnd() * 4));
-        const first = Math.floor(rnd() * (pins - k + 1));
-        const cx = ch.x + U * (first + (k - 1) / 2 + 0.5);
-        const y = pinRow(ch, side);
-        if (bus([cx, y], [0, side], k, 2)) done++;
-      }
-    }
-  // Branches off the network: from a point on a trace, out sideways, ending in vias; a few thick power lines.
-  for (let i = 0; i < 20000 && traces.length < 320; i++) {
-    if (!traces.length) break;
-    const t = traces[Math.floor(rnd() * traces.length)];
-    const j = Math.floor(rnd() * (t.pts.length - 1));
-    const [a, b] = [t.pts[j], t.pts[j + 1]];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    // Only off a straight run along one of the texture's axes: a branch off a jog would leave at a fourth angle.
-    if (len < U * 3 || (Math.abs(b[0] - a[0]) > 0.5 && Math.abs(b[1] - a[1]) > 0.5)) continue;
-    const f = (U * (1 + Math.floor(rnd() * (len / U - 1)))) / len;
-    const p: P = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-    const along = unit([b[0] - a[0], b[1] - a[1]]);
-    const d: P = rnd() < 0.5 ? [-along[1], along[0]] : [along[1], -along[0]];
-    lay(route(p, d, 1 + Math.floor(rnd() * 3)), rnd() < 0.25 ? 2 : 1, rnd() < 0.1 ? 4 : 2, t.w / 2 + 10);
-  }
-  const ends = traces.filter((t) => t.vias).map((t) => t.pts[t.pts.length - 1]);
-  const lights = ends.filter(() => rnd() < 0.05).map(([x, y]) => ({ x, y, r: 1.4 + rnd() * 1.4 }));
-  // Drawn nine times, shifted by the tile size, so the pattern wraps seamlessly.
-  for (const ox of [-S, 0, S])
-    for (const oy of [-S, 0, S]) {
-      for (const ctx of [g, eg, tg]) {
-        ctx.save();
-        ctx.translate(ox, oy);
-      }
-      // The film: dark, thin, so the ground's colour and grain stay under it.
-      g.fillStyle = 'rgba(8,19,20,0.55)';
-      g.fillRect(0, 0, S, S);
-      for (const t of traces) {
-        const path = (ctx: CanvasRenderingContext2D) => {
-          ctx.beginPath();
-          t.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        };
-        path(g);
-        g.strokeStyle = 'rgba(2,7,8,0.55)'; // a groove either side
-        g.lineWidth = t.w + 2.5;
-        g.stroke();
-        g.strokeStyle = '#164c52';
-        g.lineWidth = t.w;
-        g.stroke();
-        path(eg);
-        eg.strokeStyle = `rgba(40,${Math.round(139 + 54 * t.glow)},${Math.round(150 + 60 * t.glow)},${0.45 + 0.4 * t.glow})`;
-        eg.lineWidth = Math.max(1.2, t.w * 0.7);
-        eg.stroke();
-        path(tg);
-        tg.lineWidth = t.w;
-        tg.stroke();
-        for (const [x, y] of t.vias ? (t.start ? [t.pts[0], t.pts[t.pts.length - 1]] : [t.pts[t.pts.length - 1]]) : []) {
-          const r = t.w * 0.6 + 1.6;
-          g.fillStyle = '#1d626a';
-          g.beginPath();
-          g.arc(x, y, r, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = '#03090a';
-          g.beginPath();
-          g.arc(x, y, r * 0.42, 0, Math.PI * 2);
-          g.fill();
-          eg.strokeStyle = `rgba(60,${Math.round(159 + 54 * t.glow)},${Math.round(170 + 60 * t.glow)},0.8)`;
-          eg.lineWidth = 1.2;
-          eg.beginPath();
-          eg.arc(x, y, r * 0.75, 0, Math.PI * 2);
-          eg.stroke();
-        }
-      }
-      for (const ch of chips) {
-        g.fillStyle = '#2f646a';
-        for (let px = ch.x + U / 2; px < ch.x + ch.w; px += U) g.fillRect(px - 1.2, ch.y - 11, 2.4, ch.h + 22); // pins
-        g.fillStyle = 'rgba(2,7,8,0.7)';
-        g.fillRect(ch.x - 1, ch.y - 1, ch.w + 2, ch.h + 2);
-        g.fillStyle = '#0c1314';
-        g.fillRect(ch.x, ch.y, ch.w, ch.h);
-        eg.fillStyle = 'rgba(150,244,255,0.9)';
-        eg.fillRect(ch.x + ch.w - 7, ch.y + ch.h - 7, 3, 3); // status LED
-      }
-      for (const l of lights) {
-        const f = eg.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r * 3);
-        f.addColorStop(0, 'rgba(190,248,255,1)');
-        f.addColorStop(0.3, 'rgba(70,214,230,0.8)');
-        f.addColorStop(1, 'rgba(20,110,120,0)');
-        eg.fillStyle = f;
-        eg.fillRect(l.x - l.r * 3, l.y - l.r * 3, l.r * 6, l.r * 6);
-      }
-      for (const ctx of [g, eg, tg]) ctx.restore();
-    }
   // Noise for the frayed rim (red), grime and wear (green).
   const N = 128;
   const [nc, ng] = canvas2d(N);
@@ -385,14 +143,11 @@ function pcbTextures(): NonNullable<typeof pcb> {
     img.data[i * 4 + 3] = 255;
   }
   ng.putImageData(img, 0, 0);
-  const tex = (c: HTMLCanvasElement, srgb: boolean) => {
-    const t = new CanvasTexture(c);
-    t.wrapS = t.wrapT = RepeatWrapping;
-    if (srgb) t.colorSpace = SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  };
-  pcb = { map: tex(mc, true), glow: tex(ec, true), traces: tex(tc, false), noise: tex(nc, false) };
+  const noise = new CanvasTexture(nc);
+  noise.wrapS = noise.wrapT = RepeatWrapping;
+  noise.anisotropy = 4;
+  // 170 pixels a tile (85 on a phone or tablet): the screen shows 60 to 90 at the usual zoom, twice that at the nearest.
+  pcb = { board: paintBoard(SMALL ? 1024 : 2048), noise };
   return pcb;
 }
 
@@ -415,16 +170,10 @@ export function creepOnView(b: Entity, visible: (tx: number, ty: number) => bool
 }
 
 /** The creep's material, before its shader patch. */
-const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().map, emissiveMap: pcbTextures().glow, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
-
-/** The creep's drawn cyan in its owner's colour, `gain` times as bright, its white-hot points still white. */
-const CREEP_TINT = `vec3 inTint(vec3 c, float gain) {
-  float v = max(c.r, max(c.g, c.b));
-  return v * mix(tint * gain, vec3(1.0), c.r / max(v, 1e-4));
-}`;
+const creepLook = () => new MeshLambertMaterial({ map: pcbTextures().board, emissive: 0xffffff, emissiveIntensity: 1.6, transparent: true, depthWrite: false, side: DoubleSide });
 
 /** Tiles covered by one repeat of the circuit texture. */
-const PCB_TILE = 8;
+const PCB_TILE = 12;
 
 /**
  * Isdaris power network: the emission zone of each Obelisk and Emitter on the ground (where buildings
@@ -489,16 +238,16 @@ export class PowerNet {
     const creepPatch = (tint: Color) => (sh: Parameters<Material['onBeforeCompile']>[0]) => {
       sh.uniforms.tint = { value: tint };
       sh.uniforms.time = this.creepTime;
-      sh.uniforms.traces = { value: pcbTextures().traces };
       sh.uniforms.noise = { value: pcbTextures().noise };
       sh.vertexShader = `attribute float aDist;\nattribute float aRim;\nvarying float vDist;\nvarying float vRim;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDist = aDist;\nvRim = aRim;')}`;
-      sh.fragmentShader = `uniform vec3 tint;\n${CREEP_TINT}\nuniform float time;\nuniform sampler2D traces;\nuniform sampler2D noise;\nvarying float vDist;\nvarying float vRim;\n${sh.fragmentShader
+      sh.fragmentShader = `uniform vec3 tint;\nuniform float time;\nuniform sampler2D noise;\nvarying float vDist;\nvarying float vRim;\n${sh.fragmentShader
         .replace(
           '#include <map_fragment>',
-          `#include <map_fragment>
-          diffuseColor.rgb = inTint(diffuseColor.rgb, 1.0);
-          float trace = texture2D(traces, vMapUv).a;
-          vec2 nz = vec2(texture2D(noise, vMapUv * 1.9).r, texture2D(noise, vMapUv * 0.55 + 0.37).g);
+          `vec3 pcb = texture2D(map, vMapUv).rgb; // light taken, light given, what it is (pcb.ts)
+          float trace = min(1.0, pcb.b * 2.0);
+          diffuseColor.rgb *= pow(pcb.r, 2.2) * mix(tint, vec3(1.0), max(0.06, pcb.b * 2.0 - 1.0));
+          diffuseColor.a *= mix(0.55, 1.0, trace) + 0.12 * max(0.0, pcb.b * 2.0 - 1.0); // the chips lie on it, solid
+          vec2 nz = vec2(texture2D(noise, vMapUv * 2.85).r, texture2D(noise, vMapUv * 0.825 + 0.37).g);
           // The rim frays into the ground through noise instead of fading evenly.
           float fray = smoothstep(nz.x - 0.14, nz.x + 0.14, vRim);
           // Grime: the film thins and thickens in patches; the traces keep their ink.
@@ -510,12 +259,13 @@ export class PowerNet {
           `#include <emissivemap_fragment>
           // A dark colour (blue, red) driven harder than a light one, or it lost the neon the cyan had.
           float neon = 2.2 / sqrt(dot(tint, vec3(0.2126, 0.7152, 0.0722)));
-          totalEmissiveRadiance = inTint(totalEmissiveRadiance, neon);
+          vec3 lit = mix(tint * neon, vec3(1.0), 0.02 + 0.3 * smoothstep(0.85, 1.0, pcb.g)); // a light point whiter
+          totalEmissiveRadiance *= pow(pcb.g, 2.2) * lit;
           // Worn traces glow less; waves of current roll out from each building, sharp front outside.
           totalEmissiveRadiance *= fray * mix(0.55, 1.0, smoothstep(0.3, 0.7, nz.y));
           float w = fract(vDist / 6.0 - time * 0.2);
           float band = smoothstep(0.75, 0.97, w) * (1.0 - smoothstep(0.97, 1.0, w));
-          totalEmissiveRadiance += inTint(vec3(0.2, 0.94, 1.0), neon) * trace * band * 0.3 * fray;`,
+          totalEmissiveRadiance += lit * smoothstep(0.2, 0.5, pcb.g) * band * 0.3 * fray;`,
         )}`;
     };
     // One program for all the seats: only the tint differs.
