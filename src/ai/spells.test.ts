@@ -186,7 +186,7 @@ describe('AI spells, each in a scene made for it', () => {
 
   it('Festin on a corpse when hurt', () => {
     const { w, ai, at } = arena(['humains', 'humains']);
-    w.players[0].upgrades.dressageallosaures = 1;
+    w.players[0].upgrades.festin = 1;
     const allo = at('allosaure', 0, 0, 0);
     allo.hp = Math.floor(allo.maxHp / 2);
     crowd(at, 'auxiliaire', 1, 5, 0);

@@ -487,7 +487,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   bouclierplasma: { name: 'Bouclier de plasma', effect: 'L\'Obélisque rend invulnérable un bâtiment isdaris de la zone de construction (lui-même compris), qui ne tire et ne produit plus un moment ; les ennemis changent de cible.', hotkey: 'J', target: 'point', ...(BALANCE.abilities.bouclierplasma as object) } as AbilityDef,
   /** Allosaure (notice): feasts on a corpse nearby to heal; the mod's 50 % and 60 s. */
   // The balancer (2026-11-22): aimed at where a living unit (ally or enemy) has just died; +75 HP, then 1.5 s still.
-  festin: { name: 'Festin', effect: 'Dévore l\'unité visée, alliée ou ennemie, si c\'est une infanterie légère de 1 de ravitaillement : elle meurt, l\'Allosaure gagne le tiers de ses PV restants, puis reste immobile 1,5 s ; recharge : la moitié de ces PV, en secondes.', hotkey: 'I', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
+  festin: { name: 'Festin', effect: 'Dévore l\'unité visée, alliée ou ennemie, si c\'est une infanterie légère de 1 de ravitaillement : elle meurt, l\'Allosaure gagne le tiers de ses PV restants, puis reste immobile 1,5 s ; recharge : la moitié de ces PV, en secondes.', hotkey: 'I', target: 'point', research: 'festin', ...(BALANCE.abilities.festin as object) } as AbilityDef,
   /** Réservoir de substances (notice; mod and 2010 sheet for the numbers): its three abilities. */
   gazeuphorisants: { name: 'Gaz euphorisants', effect: 'L\'infanterie de la zone, alliée comme ennemie, attaque et se déplace plus vite un moment, au prix d\'un cinquième de sa vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
   acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
@@ -735,13 +735,13 @@ const BASE: Record<string, object> = {
   // Notice: a fallen living unit raised by an Alchimiste, fighting for its side for a while (mod « Cadavre réanimé »).
   cadavre: { kind: 'unit', name: 'Cadavre réanimé', radius: 0.375, faction: 'humains', hotkey: 'Z' },
   // Notice: « Créaturium », where the belluaires train saurians (mod: needs the Guilde des dresseurs-marchands, here a Caserne).
-  creaturium: { kind: 'building', name: 'Créaturium', size: 3, requires: { alchimisterie: 1 }, trains: ['plesiosaure', 'ankylosaure', 'allosaure'], researches: ['dressageallosaures', 'trebuchet'], faction: 'humains', hotkey: 'E' },
+  creaturium: { kind: 'building', name: 'Créaturium', size: 3, requires: { alchimisterie: 1 }, trains: ['plesiosaure', 'ankylosaure', 'allosaure'], researches: ['festin', 'trebuchet'], faction: 'humains', hotkey: 'E' },
   // Notice: « Plésiosaure », a flying saurian with a heavy ballista against ground infantry (mod « Rodactylus »).
   plesiosaure: { kind: 'unit', name: 'Plésiosaure', radius: 0.6, flying: true, beast: true, faction: 'humains', hotkey: 'P' },
   // Notice: « Ankylosaure », slow and armoured, its spiked tail smashes buildings (mod « Kylosaurus »: 60, -30 light, +30 structures).
   ankylosaure: { kind: 'unit', name: 'Ankylosaure', radius: 0.9, beast: true, faction: 'humains', hotkey: 'A' },
   // Notice: « Allosaure », a huge flesh-eater that devours infantry (mod « Carnosaurus »: 60, -30 mechanical).
-  allosaure: { kind: 'unit', name: 'Allosaure', radius: 0.9, beast: true, ability: 'festin', requires: { creaturium: 1, dressageallosaures: 1 }, faction: 'humains', hotkey: 'L' },
+  allosaure: { kind: 'unit', name: 'Allosaure', radius: 0.9, beast: true, ability: 'festin', requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'L' },
   // Notice: « Belluaire », a halberdier on a reptile, deadly to infantry, nearly useless against machines; trained in the
   // Caserne once a Créaturium stands (mod: a flamethrower, 15 +25 against living targets).
   belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage', 'filet'], passives: ['mortauxfaibles'], faction: 'humains', hotkey: 'B' },
@@ -769,7 +769,10 @@ const BASE: Record<string, object> = {
   // The 2010 sheet's research (at the Guilde alchimistique, not in the game: here the Alchimisterie), the balancer's numbers.
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
+  // No longer offered (Adrien 23/12: the Allosaure needs the Grand Conseil alone); kept for old replays.
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
+  // Adrien 23/12; the Créaturium is ours (he names no building).
+  festin: research('Festin', 'F', "Les Allosaures peuvent utiliser le Festin : dévorer une infanterie légère pour se soigner."),
   // Adrien 23/12.
   helicoides: research('Hélicoïdes perfectionnés', 'U', 'Les Casernes volantes se déplacent deux fois plus vite.', { grandconseil: 1 }),
   charlourd: research('Munitions alchimiques', 'L', 'Chars Pégase : au sol, 60 dégâts à toutes les cibles (zone de rayon 1 avec Armes chimiques).', { grandconseil: 1 }),

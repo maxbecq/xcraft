@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BuildingDef, DEFS, type UnitDef, type UpgradeDef } from '../data';
+import { ABILITIES, type BuildingDef, DEFS, type UnitDef, type UpgradeDef } from '../data';
 import { FP, speedPerTick, ticks } from './fixed';
 import { createMatch } from './setup';
 
@@ -15,13 +15,17 @@ describe("Adrien's mail of 23/12, the Humains", () => {
     expect([unit('casernevol').speed, unit('belluaire').speed, unit('plesiosaure').speed]).toEqual([1.2, 3, 3.1]);
     expect(DEFS.grandealchimisterie).toMatchObject({ armor: 2, cost: { minerals: 250, energy: 350 }, buildTime: 50 });
     expect(DEFS.helicoides).toMatchObject({ cost: { minerals: 250, energy: 250 }, buildTime: 50, requires: { grandconseil: 1 } });
+    expect(DEFS.festin).toMatchObject({ cost: { minerals: 200, energy: 200 }, buildTime: 40 });
+    expect(unit('allosaure').requires).toEqual({ grandconseil: 1 });
     expect((DEFS.charlourd as UpgradeDef).requires).toEqual({ grandconseil: 1 });
   });
 
-  it('what is researched where: the Lunettes at the Métallurgie', () => {
+  it('what is researched where: the Lunettes at the Métallurgie, no Dressage any more', () => {
     const at = (t: string) => Object.keys(DEFS).filter((b) => (DEFS[b] as BuildingDef).researches?.includes(t));
     expect(at('lunettes')).toEqual(['metallurgie']);
     expect(at('helicoides')).toEqual(['forge']);
+    expect(at('festin')).toEqual(['creaturium']);
+    expect(at('dressageallosaures')).toEqual([]);
   });
 
   it('Hélicoïdes perfectionnés: the flying Caserne twice as fast, already aloft, taking off after or placed', () => {
@@ -40,6 +44,20 @@ describe("Adrien's mail of 23/12, the Humains", () => {
     expect(down.type).toBe('casernevol');
     for (const e of [aloft, down, w.spawn('casernevol', 0, 34 * FP, 30 * FP)]) expect(e.speed).toBe(speedPerTick(2.4));
     expect(foe.speed).toBe(speedPerTick(1.2));
+  });
+
+  it('the Festin waits for its research', () => {
+    const w = match();
+    const allo = w.spawn('allosaure', 0, 30 * FP, 30 * FP);
+    const prey = w.spawn('auxiliaire', 1, 31 * FP, 30 * FP);
+    w.step([]);
+    expect(ABILITIES.festin.research).toBe('festin');
+    expect(w.needs(0, 'festin')).toContain('Festin');
+    w.step([{ player: 0, kind: 'ability', ids: [allo.id], name: 'festin', x: prey.x, y: prey.y }]);
+    expect(allo.abilityCd).toBe(0);
+    w.players[0].upgrades.festin = 1;
+    w.step([{ player: 0, kind: 'ability', ids: [allo.id], name: 'festin', x: prey.x, y: prey.y }]);
+    expect(prey.hp).toBe(0);
   });
 
   it('the Ankylosaure: 3.2 s between two rocks at a building once the Trébuchet is researched, 2 s otherwise', () => {

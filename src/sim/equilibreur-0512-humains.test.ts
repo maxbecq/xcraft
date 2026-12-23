@@ -214,6 +214,7 @@ describe('équilibreur 05/12, Humains', () => {
 
   it('the Festin waits its cooldown through ready(), as an order does', () => {
     const w = match();
+    w.players[0].upgrades.festin = 1; // a research since Adrien 23/12
     const allo = w.spawn('allosaure', 0, 30 * FP, 30 * FP);
     const a = w.spawn('auxiliaire', 1, 31 * FP, 30 * FP);
     const b = w.spawn('auxiliaire', 1, 30 * FP, 31 * FP);

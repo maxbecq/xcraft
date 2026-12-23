@@ -95,6 +95,7 @@ describe('audit gaps', () => {
   it('the Allosaure devours the light infantryman it is aimed at, then 1.5 s still (équilibreur 05/12)', () => {
     noRegen();
     const w = createMatch(['humains', 'isdaris']);
+    w.players[0].upgrades.festin = 1; // a research since Adrien 23/12
     const allo = w.spawn('allosaure', 0, 30 * FP, 30 * FP);
     allo.hp = 100;
     w.step([{ player: 0, kind: 'ability', ids: [allo.id], name: 'festin', x: allo.x + 2 * FP, y: allo.y }]);

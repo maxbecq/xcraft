@@ -1637,7 +1637,8 @@ export class AI {
     // minerals, never by then in a game), both.
     const pressed = f === FACTIONS.isdaris && !this.easy && minute < 4.5 && ctx.p.minerals < 3000 && w.players.some((o) => o.faction === 'humains' && w.hostile(o.id, this.player));
     // Équilibreur 05/12: the Trébuchet first once an Ankylosaure is out (it came late).
-    const listed = mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet', ...this.researchList] : this.researchList;
+    // The Festin likewise, once an Allosaure is out (Adrien 23/12: a research of its own).
+    const listed = [...(mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet'] : []), ...(mine.some((u) => u.type === 'allosaure') ? ['festin'] : []), ...this.researchList];
     for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? LATE[p.faction] : [])])]) {
       // An extension goes through its own step below (the Totem, in both, was paid for twice in the turn's budget).
       if (saving || pressed || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;

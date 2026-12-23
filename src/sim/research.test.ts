@@ -45,11 +45,11 @@ describe('Human research (notice 1.2-1)', () => {
     expect(w.players[0].energy).toBe(BALANCE.rules.trade.get);
   });
 
-  it('Allosaures need their research; Blindage véhicules armours machines only', () => {
+  it('Allosaures need the Grand Conseil alone (Adrien 23/12); Blindage véhicules armours machines only', () => {
     const w = new World(createMap());
     finished(w, 'creaturium', 0, 30, 60);
-    expect(w.lacks(0, 'allosaure')).toContain("Dressage d'allosaures");
-    w.players[0].upgrades.dressageallosaures = 1;
+    expect(w.lacks(0, 'allosaure')).toContain('Grand Conseil');
+    finished(w, 'grandconseil', 0, 40, 60);
     expect(w.lacks(0, 'allosaure')).toBe('');
     // One shot of an Archer at a Pégase, with and without Blindage véhicules 3, and at an Auxiliaire with it.
     const shot = (target: string, vehicles: number) => {
