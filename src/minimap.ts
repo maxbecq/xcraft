@@ -13,6 +13,9 @@ const BANG_FADE_MS = 800;
 /** The entities to mark with shapes this frame (one array for every minimap, emptied each draw). */
 const marks: Entity[] = [];
 
+/** « X 014 »: a tile's place along one side of the map, never off it. */
+export const tileText = (axis: string, at: number, tiles: number): string => `${axis} ${String(Math.min(tiles - 1, Math.max(0, Math.floor(at)))).padStart(3, '0')}`;
+
 /** Top-down map, turned 45° to match the camera, showing the view and moving it on click. */
 export class Minimap {
   readonly canvas = document.createElement('canvas');
@@ -45,6 +48,10 @@ export class Minimap {
 
   /** The opaque ground painted round the map's diamond; null leaves it see-through (the big map, floating). */
   ground: string | null = '#05080c';
+  /** The interface draws its own ground behind the canvas (hud-z.css, hud-isdaris.css): none is painted here. */
+  bare = false;
+  /** The tile at the centre of the view written in the top right corner, in the Z console's letters. */
+  coords = false;
   /** Canvas pixels per CSS pixel of the box. */
   private readonly k: number;
   /** The player's fog of war as last drawn (0 never explored, 1 explored, 2 in sight). */
@@ -288,10 +295,11 @@ export class Minimap {
     ctx.resetTransform();
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     // An opaque ground under the map (point 388: no more of the game seen through the porthole round the diamond).
-    if (this.ground && !this.holo) {
+    if (this.ground && !this.holo && !this.bare) {
       ctx.fillStyle = this.ground;
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
+    if (this.coords) this.drawCoords();
     ctx.setTransform(this.toCanvas);
     ctx.imageSmoothingEnabled = this.holo; // the hologram's lines smoothed, not stair-stepped
     ctx.drawImage(this.tiles, 0, 0);
@@ -345,6 +353,18 @@ export class Minimap {
       ctx.lineWidth = 2 / this.scale;
       ctx.stroke();
     }
+  }
+
+  private drawCoords(): void {
+    const ctx = this.ctx;
+    const right = this.canvas.width / this.k - 12;
+    ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
+    ctx.font = "800 11px Doto, 'Share Tech Mono', monospace";
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#b9f7c9';
+    ctx.fillText(tileText('X', this.rig.target.x, this.tiles.width), right, 24);
+    ctx.fillText(tileText('Y', this.rig.target.z, this.tiles.height), right, 37);
   }
 
   /**

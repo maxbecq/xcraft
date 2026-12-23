@@ -99,6 +99,8 @@
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.z.z:not(.alt) .console > .map-slot { margin: calc(var(--console-h, 196px) - 292px) 0 0; padding: 6px 3px 10px; width: max-content; height: max-content; }
   :root body.z.z:not(.alt) .console > .map-slot::before { content: none; } /* no title over the map (the user 23/12: « Retire ce bandeau »); ² still opens the big one */
+  /* Its ground: grid, graduated edge and brackets in the corners round the map's diamond (minimap.ts writes X and Y). */
+  :root body.z.z:not(.alt, .mobile, .attract) .console > .map-slot canvas { background: url('/hud/z/minimap.svg') 0 0 / 100% 100% no-repeat; }
   /* The map larger since 12/12 (point 294: « elle est petite »): drawn 254 px (main.ts), its column and wing wider. */
   :root body.z.z:not(.alt) .console { grid-template-columns: 264px minmax(260px, 1fr) 290px; }
   :root body.z.z:not(.alt) .console::before, :root body.z.z:not(.alt) .console::after { display: none; }

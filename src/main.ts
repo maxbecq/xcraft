@@ -510,6 +510,8 @@ hud.online = MULTI ? 'group' : !!NET_ROLE;
 const marking = new Marking(hud);
 hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;
 hud.mapSlot.append(minimap.canvas);
+/** Room enough for the minimap's décor: the same condition as in hud-z.css and hud-isdaris.css. */
+const roomy = matchMedia('(min-height: 561px) and (min-width: 821px)');
 minimap.onOrder = (x, y) => input.orderAt(x, y);
 /** The big minimap (² on AZERTY, ` on QWERTY): a larger target to move the view or send units, over the middle of
  * the screen; a left click (or drag) there moves the view and closes it, as does the key again or Escape. Drawn only while open. */
@@ -1364,6 +1366,9 @@ function start(): void {
     lap('paving');
     audio.frame();
     lap('audio');
+    const drawn = !ATTRACT && !hud.alt && roomy.matches; // the classic console on a computer, as in the style sheets
+    minimap.coords = drawn && factions[PLAYER] === 'z';
+    minimap.bare = minimap.coords;
     minimap.draw(world, sees);
     if (!bigBox.hidden) bigMap.draw(world, sees);
     lap('minimap');
