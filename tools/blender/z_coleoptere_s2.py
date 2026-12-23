@@ -1,8 +1,8 @@
 """The Z Coléoptère S2, « la guêpe à verrière » (point 544, the user 23/12: « Go sur S2 »), after its 2D board
 (Xcraft/revues/z/recherches-2312/v10-544/544-v10-S2-guepe-a-verriere.png): a mechanical wasp of rust brown and dirty steel
 plates; its whole face a round amber glass in a steel cage, lit from inside; two long clawed arms, two aerials; four wings
-of overlapping metal petals on ball joints, a team blue band across each; a tail of nine segments arched over its back,
-its gun at the end. No engine.
+of overlapping metal petals on ball joints, a team blue band across each; a tail arched over its back, in
+long plates of rust and steel like the Hexapode's, one team band on it, its gun at the end. No engine.
 Drawn in the board's own units (x ahead, y its left, z up: B()), so that a camera at the board's angle lies over it.
 Its wings (zaile_<0 front, 1 back>_<l|r>) each turn about their ball joint; its gun is left out of the game's model, the
 weapon modules take its place.
@@ -593,7 +593,7 @@ for sg in (1, -1):
     cylr(K[-2], K[-1], 0.05, STEELC, 0.055)
     sph(K[-1] + (K[-1] - K[-2]) * 0.4, 0.045, AMBRE, seg=14)
 
-# ---------------------------------------------------------------- the tail: nine bulging segments over the back, plates flush round each
+# ---------------------------------------------------------------- the tail, arched over the back, in the Hexapode's plates
 PATH = [(-0.6, 0, 0.12), (-1.4, 0, 0.14), (-2.1, 0, 0.6), (-2.3, 0, 1.4), (-1.9, 0, 2.15), (-1.05, 0, 2.55), (-0.15, 0, 2.5), (0.5, 0, 2.25)]
 RAD = (0.42, 0.42, 0.40, 0.37, 0.34, 0.31, 0.29, 0.27)
 NT, NS = 9, 12
@@ -608,26 +608,54 @@ def tail(i, a, k=1.0):
     return TK[i] + (u * math.sin(a) + v * math.cos(a)) * TR[i] * k
 
 
-tube([[tail(i, 2 * PI * j / 32, 0.86) for j in range(32)] for i in range(NT * NS + 1)], DARK, "queue_ame")
-for s in range(NT):
-    mat = BLUE if s in (2, 6) else (GREYP if s in (0, 1, 4, 8) else PAINT)
-    ids = list(range(s * NS, (s + 1) * NS + 1))
-    for q in range(6):
-        a0, a1 = 2 * PI * q / 6 + 0.012, 2 * PI * (q + 1) / 6 - 0.012
-        m2 = mat if mat is BLUE else (GREYP if (s * 5 + q * 7) % 11 < 4 else mat)
-        G, C = [], []
-        for e, i in enumerate(ids):
-            f = e / NS
-            g = 0.93 + 0.12 * math.sin(PI * min(1, max(0, 0.04 + 0.92 * f))) ** 0.6
-            c = TK[i]
-            if e == 0:
-                i_, sh = i, 0.03
-            G.append([tail(i, a0 + (a1 - a0) * j / 6, g) for j in range(7)])
-            C.append(c)
-        for row, c, nb, dirn in ((0, 0, 1, 1), (NS, NS, NS - 1, -1)):   # a hair short of its neighbours
-            G[row] = [p + (p2 - p) * 0.03 for p, p2 in zip(G[row], G[nb])]
-            C[row] = C[row] + (C[nb] - C[row]) * 0.03
-        plate(G, C, m2, "tole_queue", 0.88, 0.0016)
+tube([[tail(i, 2 * PI * j / 32, 0.86) for j in range(32)] for i in range(0, NT * NS + 1, 9)], DARK, "queue_ame")
+
+
+def dark_edged(m, tint):
+    """The Hexapode's plates: that metal, its edges dark instead of rubbed bright, tinted."""
+    m = m.copy()
+    N, L = m.node_tree.nodes, m.node_tree.links
+    for n in N:
+        if n.type == "MIX" and abs(n.inputs[7].default_value[0] - 0.40) < 1e-3 and abs(n.inputs[7].default_value[1] - 0.36) < 1e-3:
+            n.inputs[7].default_value = (0.03, 0.026, 0.022, 1)
+    p = N["Principled BSDF"]
+    mx = N.new("ShaderNodeMix"); mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+    mx.inputs["Factor"].default_value = 1.0
+    L.new(p.inputs["Base Color"].links[0].from_socket, mx.inputs[6]); mx.inputs[7].default_value = (*tint, 1)
+    L.new(mx.outputs[2], p.inputs["Base Color"])
+    return m
+
+
+# like the Hexapode's body: eight flat faces, long plates laid end to end along each, rust and grey steel by turns, their
+# ends staggered from face to face; they bend with the tail, in twelve straight segments. One band of the player's colour, on top of the arch.
+RUSTY, STEELY = dark_edged(PAINT, (1.36, 1.03, 0.88)), dark_edged(GREYP, (1.0, 1.03, 1.05))
+BAND = (72, 81)
+RUNS = ((0, 27, 52, BAND[0]), (0, 14, 39, BAND[0]), (0, 33, 58, BAND[0]), (0, 20, 46, BAND[0]), (0, 30, 52, BAND[0]))
+ENDS = ((BAND[1], 108), (BAND[1], 94, 108), (BAND[1], 108), (BAND[1], 97, 108), (BAND[1], 108))
+SEG = 9
+
+
+def bent(i, a, k):
+    """The tail's skin at i, straight between two bends."""
+    i0 = min(i // SEG, NT * NS // SEG - 1) * SEG
+    return tail(i0, a, k).lerp(tail(i0 + SEG, a, k), (i - i0) / SEG)
+
+
+for q in range(8):
+    f = min(q, 8 - q)                                    # one side as the other
+    am, h = 2 * PI * q / 8, PI / 8 - 0.014
+    runs = [(a, b, (RUSTY, STEELY)[(f + k) % 2]) for k, (a, b) in enumerate(zip(RUNS[f], RUNS[f][1:]))]
+    runs += [(*BAND, BLUE)] + [(a, b, (STEELY, RUSTY)[(f + k) % 2]) for k, (a, b) in enumerate(zip(ENDS[f], ENDS[f][1:]))]
+    for i0, i1, mat in runs:
+        ids = sorted({i0, i1, *(i for i in range(0, 109, SEG) if i0 < i < i1)})
+        g = 1.05 if mat is BLUE else 1.03
+        G = [[bent(i, am - h, g), bent(i, am, g * math.cos(h)), bent(i, am + h, g)] for i in ids]
+        C = [bent(i, 0, 0) for i in ids]
+        for row, nb in ((0, 1), (-1, -2)):               # a hair short of its neighbours
+            t = 0.0045 / max(1e-6, (C[nb] - C[row]).length)
+            G[row] = [u.lerp(v, t) for u, v in zip(G[row], G[nb])]
+            C[row] = C[row].lerp(C[nb], t)
+        plate(G, C, mat, "tole_queue", 0.88, 0.0012)
 
 # ---------------------------------------------------------------- the gun at its end: a collar and a ball joint, six barrels and their muzzle plate (left out of the game's model)
 E_ = Vector(PATH[-1])
