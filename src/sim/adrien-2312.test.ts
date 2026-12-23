@@ -12,4 +12,8 @@ describe('Adrien 22/12, figures', () => {
   it('508: the Canon X-04 every 3.7 s, its blast 0.75 round', () => {
     expect([WEAPONS.canonx04.attack!.cooldown, WEAPONS.canonx04.attack!.splash]).toEqual([3.7, 0.75]);
   });
+
+  it("510: the Centre d'optimisation built in 85 s", () => {
+    expect((DEFS.optimisation as BuildingDef).buildTime).toBe(85);
+  });
 });

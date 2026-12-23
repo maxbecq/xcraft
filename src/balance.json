@@ -180,7 +180,7 @@
     "centresocles": { "cls": "S", "hp": 3000, "armor": 4, "sight": 10, "supply": 0, "cost": { "minerals": 250, "energy": 0 }, "buildTime": 60 },
     "armement": { "cls": "S", "hp": 2000, "armor": 4, "sight": 10, "supply": 0, "cost": { "minerals": 250, "energy": 0 }, "buildTime": 50 },
     "centrerecherche": { "cls": "S", "hp": 2000, "armor": 4, "sight": 7, "supply": 0, "cost": { "minerals": 400, "energy": 0 }, "buildTime": 50 },
-    "optimisation": { "cls": "S", "hp": 2500, "armor": 2, "sight": 7, "supply": 0, "cost": { "minerals": 400, "energy": 500 }, "buildTime": 80 },
+    "optimisation": { "cls": "S", "hp": 2500, "armor": 2, "sight": 7, "supply": 0, "cost": { "minerals": 400, "energy": 500 }, "buildTime": 85 },
     "rquadripode": {"cost": { "minerals": 100, "energy": 0 }, "buildTime": 25},
     "rhexapode": {"cost": { "minerals": 250, "energy": 150 }, "buildTime": 40},
     "rcoleoptere": {"cost": { "minerals": 100, "energy": 100 }, "buildTime": 30},
