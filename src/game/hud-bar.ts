@@ -50,11 +50,6 @@ export function toggleProd(h: Hud): void {
   h.prod.hidden = !h.prod.hidden;
   h.prodToggle.classList.toggle('on', !h.prod.hidden);
   h.prodKey = '';
-  try {
-    localStorage.setItem('xcraft.prod', h.prod.hidden ? '0' : '1');
-  } catch {
-    // private browsing: open for this game only
-  }
 }
 
 /** Production symbol: two units on a conveyor heading for the exit. */

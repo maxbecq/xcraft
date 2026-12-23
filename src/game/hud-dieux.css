@@ -119,6 +119,8 @@
     left: calc(var(--wl) + 8px); bottom: calc(196px - var(--notch) - var(--trim-top)); padding: 4px 6px 3px; gap: 5px;
     background: var(--stone); border: 1px solid var(--hair); border-bottom: 0; border-radius: 4px 4px 0 0; box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.7);
   }
+  :root body.dieux.dieux:not(.mobile, .alt) .tools:not(:has(.groups > *)) { visibility: hidden; } /* no group: no empty block */
+  :root body.dieux.dieux:not(.mobile, .alt) .tools > .tool[data-t="menu"] { visibility: visible; }
   :root body.dieux.dieux:not(.mobile, .alt) .tools > :is(.tool:not([data-t="menu"]), .chip), :root body.dieux.dieux:not(.mobile, .alt) .tools .groups > .chip { background: var(--navy-key); border: 1px solid var(--edge); border-radius: 4px; }
   /* The production key and the groups at ARMÉE and BASE's height, its picture in their gold (the user 23/12). */
   :root body.dieux.dieux:not(.mobile, .alt) .tools > .chip.prod-toggle, :root body.dieux.dieux:not(.mobile, .alt) .tools .groups > .chip { box-sizing: border-box; width: 32px; height: 25px; margin: 0; }

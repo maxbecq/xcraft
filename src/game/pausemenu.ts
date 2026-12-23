@@ -13,12 +13,11 @@ Clic droit : déplacer, récolter, attaquer, point de ralliement · <kbd>Alt</kb
 <kbd>A</kbd> puis clic : attaquer / attaque-déplacement<br>
 <kbd>S</kbd> stop · <kbd>H</kbd> maintenir la position · <kbd>P</kbd> puis clic : patrouille · <kbd>Y</kbd> puis clic : point de ralliement (bâtiment) · <kbd>B</kbd> construire (serf) · <kbd>R</kbd> puis clic : réparer (ouvriers) · <kbd>Échap</kbd> annuler<br>
 <kbd>Ctrl</kbd> ou <kbd>Alt</kbd> (<kbd>⌥</kbd> sur Mac)+<kbd>1</kbd>…<kbd>9</kbd> : créer ou remplacer le groupe, <kbd>Maj</kbd>+<kbd>1</kbd>…<kbd>9</kbd> : ajouter au groupe, <kbd>1</kbd>…<kbd>9</kbd> ou son icône en haut : rappel (×2 : centrer)<br>
-Icône d'ouvrier en haut : ouvriers inactifs (clic : les sélectionner)<br>
 Flèches, bords d'écran, minimap, clic molette glissé (ou clic droit glissé sans unité sélectionnée), deux doigts (trackpad) : caméra · molette, pincer : zoom vers le curseur, jusqu'à la carte entière<br>
 <kbd>Tab</kbd> : type actif d'une sélection mixte (ses capacités) · <kbd>Maj</kbd> maintenu : voir les ordres en file<br>
 <kbd>Espace</kbd>, <kbd>Entrée</kbd> (hors partie en ligne, où elle ouvre le chat) ou clic sur l'alerte : aller à la dernière attaque · <kbd>Espace</kbd> maintenu en bougeant la souris : faire glisser la carte · <kbd>Alt</kbd> maintenu : toutes les barres de vie<br>
 <kbd>Ctrl</kbd>+<kbd>F5</kbd>…<kbd>F8</kbd> : mémoriser la vue, <kbd>F5</kbd>…<kbd>F8</kbd> : y revenir · <kbd>²</kbd> : grande carte<br>
-<kbd>F3</kbd> : panneau de production (toutes les files) · <kbd>F2</kbd> ou ⚔ : toute l'armée · icône de donjon : retour à la base principale · <kbd>F1</kbd>, <kbd>F10</kbd> ou ≡ : menu et pause`;
+<kbd>F3</kbd> : panneau de production (toutes les files) · <kbd>F2</kbd> : toute l'armée · <kbd>F1</kbd>, <kbd>F10</kbd> ou ≡ : menu et pause`;
 /** A touch screen's gestures (input.ts, the minimap's onHold), in place of the mouse and keyboard's. */
 const TOUCH_HELP = `Toucher une unité ou un bâtiment à vous : le sélectionner · toucher ailleurs : donner l'ordre (déplacer, récolter, attaquer)<br>
 Double toucher : toutes les unités de ce type à l'écran<br>

@@ -214,12 +214,7 @@ export class Hud {
     this.prodToggle.title = 'Production (F3) : toutes les files d’un coup d’œil';
     this.prodToggle.hidden = spectator;
     this.prodToggle.addEventListener('click', () => toggleProd(this));
-    try {
-      this.prod.hidden = localStorage.getItem('xcraft.prod') !== '1' || spectator;
-    } catch {
-      this.prod.hidden = true;
-    }
-    this.prodToggle.classList.toggle('on', !this.prod.hidden);
+    this.prod.hidden = true;
     const close = el('button', 'prod-close');
     close.textContent = '×';
     close.title = 'Fermer';

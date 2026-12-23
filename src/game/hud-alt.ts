@@ -138,11 +138,5 @@ export function leaveAlt(h: Hud): void {
   slidShown = slidGone = false;
   if (tail) tail.hidden = true;
   h.altSel = '';
-  // The production panel as the player left it (F3).
-  try {
-    h.prod.hidden = localStorage.getItem('xcraft.prod') !== '1' || h.spectator;
-  } catch {
-    h.prod.hidden = true;
-  }
-  h.prodToggle.classList.toggle('on', !h.prod.hidden);
+  h.prod.hidden = true; // F3 opens it
 }

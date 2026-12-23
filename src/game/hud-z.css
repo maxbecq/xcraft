@@ -263,6 +263,8 @@
     left: calc(var(--wl) + 14px); bottom: calc(var(--console-h, 196px) - var(--zdip)); padding: 5px 8px 4px; gap: 6px; border-radius: 9px 9px 0 0;
     background: linear-gradient(#0c0c0d, #141416); box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
   }
+  :root body.z.z:not(.mobile, .alt) .tools:not(:has(.groups > *)) { visibility: hidden; } /* no group: no empty block */
+  :root body.z.z:not(.mobile, .alt) .tools > .tool[data-t="menu"] { visibility: visible; }
   /* Its moulding, stopped on the dip's rim (no second line under it); apart, so the menu button, placed out of it, stays. */
   :root body.z.z:not(.alt) .tools::before {
     content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;

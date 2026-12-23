@@ -682,7 +682,10 @@ pause.hidden = true;
 pause.innerHTML = PAUSE_HTML;
 // Online, a match is started over only from its end (the rematch, both agreeing), never from the pause menu.
 if (link) pause.querySelector<HTMLElement>('[data-p="restart"]')!.hidden = true;
-tools.append(hud.idle, hud.idleProd, hud.prodToggle, hud.groups);
+// Idle workers, idle buildings, every queue at a glance, army and base: on phones only (Adrien 23/12; computers keep F2 and F3).
+if (TOUCH) tools.append(hud.idle, hud.idleProd, hud.prodToggle);
+else for (const t of tools.querySelectorAll('[data-t="army"], [data-t="home"]')) t.remove();
+tools.append(hud.groups);
 document.body.append(tools, pause);
 const helpText = pause.querySelector<HTMLElement>('.help')!;
 const setPaused = (on: boolean) => {
