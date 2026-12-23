@@ -95,7 +95,7 @@ export interface View {
   /** A Z socle's Kits Détection and Réparateur as drawn (render/units.ts mountKits): their KIT bits, their models,
    * the radar's turning node, the Réparateur's arms and the time it has been at work. */
   kits?: { bits: number; o: Object3D[]; radar?: Object3D; arms?: KitArm[]; clock: number };
-  weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; twin?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; rings?: MeshStandardMaterial[] };
+  weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; twin?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; rings?: MeshStandardMaterial[]; bolts?: Object3D[] };
   /** A rigged character's hand tool and the hand holding it; `bit` (world), the tool's point while it drills, where its sparks fly. */
   held?: { tool: Object3D; right: Object3D; moved: boolean; bit?: Vector3 } | null;
   /** Bones looked up by name once (units.ts boneOf), found or not: a rig gains none later. */

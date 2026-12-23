@@ -190,7 +190,7 @@ WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model));
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
   string,
-  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; rotor?: number }
+  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; ring?: number; rotor?: number }
 > = {
   // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
   // modules larger (the rocket pod most), halfway between its old spot forward and its sculpted gun's (the user 22/12).
@@ -198,11 +198,10 @@ const WEAPON_MOUNTS: Record<
   hexapode: { saw: 1.22, grow: { '*': 1.18, zw_jetsonique: 1, zw_reparateur: 1 } },
   scarabee: { size: 0.45 },
   // Buildings: a turret on the roof, not a module the width of the whole building.
-  // Centred on its dome's axis, on its vat's lid, as wide as on its Blender renders (0.6 of 2). The Arc's body stands
-  // over its feet at the back: sunk onto the plate (the user, 08/12: it seemed to float). Its Déchiqueteur's ring round
+  // Centred on its dome's axis, on its vat's lid, as wide as on its Blender renders (0.6 of 2). Its Déchiqueteur's ring round
   // the crown, above the pipes, its circle widened past the base plate (`rotor`: its radius over the body's flank; the
   // user, 13/12).
-  assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58, rotor: 1.45 },
+  assimilateur: { size: 0.21, apex: true, ring: 0.58, rotor: 1.45 },
   tourelle: { size: 0.6 },
 };
 /**
@@ -229,8 +228,8 @@ type Cut = { foot?: number; top?: number; from?: number; half?: number };
 /** The modules of tools/blender/z_armes.py stand alike: on a nose, their gun alone, ahead of its housing. */
 const Z_GUN = { from: 0.022, foot: 0.1, axis: 0.3, back: 0.03, scale: 1.54 };
 /** Per module on a nose: its Cut (its stand off; `from`, its gun alone, no box: the user 22/12, « enlever le boîtier et ne
- * laisser que le canon de l'arme, en l'agrandissant », but the Arc and the Accumulateur); `axis`, its
- * barrel's height; `back`, where the snout's face comes along it (what is behind sinks in the snout); `tip`, its muzzle's
+ * laisser que le canon de l'arme, en l'agrandissant », but the Accumulateur); `axis`, its barrel's
+ * height; `back`, where the snout's face comes along it (what is behind sinks in the snout); `tip`, its muzzle's
  * height if off that axis; `pitch` (rad, up), instead of WEAPON_TUNE's. */
 export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: number; pitch?: number; scale?: number }> = {
   zw_mitrailleuse: Z_GUN,
@@ -240,7 +239,7 @@ export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: 
   zw_reparateur: Z_GUN,
   zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
-  zw_arc: { foot: 0, axis: 0.13, back: -0.25, tip: 0.54, pitch: -0.5 }, // its raised arm brought level
+  zw_arc: Z_GUN,
 };
 /** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
 const NOSE_YAW = 0.9;
@@ -512,6 +511,18 @@ function ownRings(o: Object3D): MeshStandardMaterial[] | undefined {
     rings.push((ring.material = owned((ring.material as MeshStandardMaterial).clone())));
   }
   return rings.length ? rings : undefined;
+}
+
+/** The Arc's bolts between its mandibles (tools/blender/z_armes.py), two shapes of them; none on the others. */
+function ownBolts(o: Object3D): Object3D[] | undefined {
+  const bolts = ['zbolt_0', 'zbolt_1'].flatMap((n) => o.getObjectByName(n) ?? []);
+  return bolts.length ? bolts : undefined;
+}
+/** One shape of bolt, then the other, now and then none; at rest a short crackle, once in a while. */
+function crackle(bolts: Object3D[], id: number, firing: boolean, now: number): void {
+  const step = Math.floor(now / 70) + id * 7;
+  const on = firing ? step % 5 !== 4 : step % 23 < 5 && step % 2 === 0;
+  bolts.forEach((b, k) => (b.visible = on && (step >> 1) % 2 === k));
 }
 
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
@@ -1935,12 +1946,11 @@ export class EntityRenderer {
       const wide = across * (support.fit ?? 1);
       holder.scale.setScalar(wide / bodyScale);
       o.scale.setScalar((scale * bodyScale) / wide);
-      o.position.set(0, support.top - (tune.sink?.[name] ?? 0) * o.scale.x, 0);
+      o.position.set(0, support.top, 0);
       holder.add(o);
       o = holder;
     } else {
       o.position.copy(body.worldToLocal(at.clone()));
-      o.position.y -= (tune.sink?.[name] ?? 0) * scale;
       o.scale.setScalar(scale);
     }
     o.traverse((m) => (m.userData.noPick = true));
@@ -1997,7 +2007,7 @@ export class EntityRenderer {
       sawW = sawR * bodyScale;
     }
     o.userData.yaw0 = o.rotation.y;
-    v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o) };
+    v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o), bolts: ownBolts(o) };
   }
 
   /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
@@ -2056,7 +2066,7 @@ export class EntityRenderer {
     o.userData.mounted = true;
     v.model.children[0].add(o);
     delete v.model.userData.top;
-    v.weapon = { name, o, mod: mods[0], twin: mods[1], tip, rings: ownRings(o) };
+    v.weapon = { name, o, mod: mods[0], twin: mods[1], tip, rings: ownRings(o), bolts: ownBolts(o) };
   }
 
   /**
@@ -5123,6 +5133,7 @@ export class EntityRenderer {
         const fired = a && e.cooldown > 0 ? e.cooldown / ticks(a.cooldown) : 0;
         pulseRings(v.weapon.rings, fired > 0.25 || (fired > 0 && !!world.enemyNear(e, a!.range * FP, true)), fired, lasing(e.id, v.weapon.rings));
       }
+      if (v.weapon?.bolts) crackle(v.weapon.bolts, e.id, e.cooldown > 0, now);
       if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, v.weapon.o, 8, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
       v.fx?.update(dt, now / 1000);

@@ -3,7 +3,9 @@
 round its barrel; the Laser lourd, a thick glowing tube in dark collars, each stretch between two collars a node of its own
 (zring_<k>, breech to muzzle: render/units.ts pulseRings lights them); the Lance-roquettes, four tubes between two open
 plates; the Lance-flammes, a lance in a pierced sleeve, its pilot light burning, two red cans; the Mitrailleuse, six barrels
-in a bundle (« Piste 1, sans les cartouches »); the Réparateur, four thin arms in a fan, a tool each. The Canon X-04 is the
+in a bundle (« Piste 1, sans les cartouches »); the Réparateur, four thin arms in a fan, a tool each; the Arc électrique, two
+mandibles built as the Octopode's (« à l'image des mandibules de l'octo et l'ehxapode »), a copper needle at each tip, its
+bolts in two shapes, each a node of its own (zbolt_0, zbolt_1: render/units.ts shows one, then the other). The Canon X-04 is the
 Hexapode's old double gun (sources-3d/reserve/canon-hexapode.glb), only cut. The module's convention (render/units.ts WEAPON_MODELS): base on the ground, its foot on the origin, front -Y
 (glTF +Z). A nose takes what stands in front of BACK and over the foot alone (NOSE_FIT), a wing or the Quadripode's back the
 rack alone (RACK).
@@ -11,6 +13,7 @@ Usage: Blender -b --factory-startup -P tools/blender/z_armes.py -- <texture dir>
 then: bash tools/blender/z_arme_cut.sh <name> <triangles> <game dir> <work dir>
 """
 import math
+import random
 import os
 import sys
 
@@ -30,7 +33,9 @@ CYAN_GLOW = 0.62  # a light, not a halo that drowns its unit
 MOVING = {}
 FLAME = plain("veilleuse_arme", (0.1, 0.02, 0.0), glow=0.9)
 GREEN = plain("vert_arme", (0.0, 0.08, 0.02), glow=0.9)
-OWN_GLOWS = {FLAME: ((1.0, 0.36, 0.04), 0.9), GREEN: ((0.05, 0.9, 0.25), 0.6)}
+ELEC = plain("eclair_arme", (0.02, 0.05, 0.12), glow=0.9)
+COPPER = plain("cuivre_arme", (0.3, 0.1, 0.035), rough=0.42)
+OWN_GLOWS = {FLAME: ((1.0, 0.36, 0.04), 0.9), GREEN: ((0.05, 0.9, 0.25), 0.6), ELEC: ((0.16, 0.45, 1.0), 0.9)}
 GUN_GLB = os.path.expanduser("~/Documents/INFORMATIQUE/Xcraft/sources-3d/reserve/canon-hexapode.glb")
 A, V = Vector((0, -1, 0)), Vector
 
@@ -227,6 +232,54 @@ def reparateur():
         else:  # needle
             rod(t, t + d * 0.11, 0.011, STEELC, 10, 0, 0.001)
             rod(t - d * 0.05, t, 0.022, GREEN, 12, 0.002)
+
+
+def across(p, q):
+    return Zp.cross((q - p).normalized()).normalized()
+
+
+def hinge(p, r, h):
+    cyl(r, h, at(*p), DARK, 14, 0.003)
+    cyl(r * 0.4, h + 0.012, at(*p), STEELC, 10, 0.002)
+
+
+def bolt(p, q, r, seed, jag, n):
+    """A jagged line from p to q, its points off to the sides only (along it, it looped), square in section."""
+    rnd, side = random.Random(seed), across(p, q)
+    up = side.cross((q - p).normalized())
+    P = [p + (q - p) * i / n + (side * rnd.uniform(-jag, jag) + up * rnd.uniform(-jag, jag) if 0 < i < n else V((0, 0, 0))) for i in range(n + 1)]
+    return [rod(a, b, r, ELEC, 4, 0) for a, b in zip(P, P[1:])]
+
+
+def arc():
+    tub(0.062, 0, -0.05, DARK, n=8)
+    casing([(-0.025, 0.075, 0.071, 0.025), (-0.1, 0.075, 0.071, 0.025)], HULLG)
+    casing([(-0.07, 0.1, 0.034, 0.02), (-0.13, 0.085, 0.03, 0.02)], DARK)
+    tips, mids, w = [], [], 1.18
+    for sx in (-1, 1):
+        R0, J1, M, TIP = (V((sx * x, y, z)) for x, y, z in ((0.09, -0.1, 0), (0.205, -0.22, 0.012), (0.185, -0.37, 0.012), (0.1, -0.475, 0.004)))
+        side = across(R0, J1)
+        hinge(R0, 0.034 * w, 0.06 * w)
+        taper(R0, J1, 0.05 * w, 0.052 * w, 0.04 * w, 0.042 * w, side, HULLG, 0.35)
+        taper(R0 + (J1 - R0) * 0.25 + Zp * 0.026 * w, R0 + (J1 - R0) * 0.78 + Zp * 0.023 * w, 0.034 * w, 0.014, 0.027 * w, 0.012, side, RUST)
+        hinge(J1, 0.029 * w, 0.056 * w)
+        taper(J1, M, 0.036 * w, 0.038 * w, 0.028 * w, 0.03 * w, across(J1, M), STEELC, 0.4)
+        taper(M, TIP, 0.028 * w, 0.03 * w, 0.009, 0.01, across(M, TIP), STEELC, 0.4)
+        n = across(M, TIP) * (-1 if across(M, TIP).x * sx > 0 else 1)
+        for k in range(3):  # teeth on the inner edge
+            box((0.018, 0.011, 0.012), frame(M + (TIP - M) * (0.08 + 0.24 * k) + n * 0.0165, n, Zp), DARK, 0)
+        a, b = R0 + V((sx * 0.024, -0.004, 0.042)), M + Zp * 0.024  # the ram over the hinge
+        rod(a, a + (b - a) * 0.55, 0.0148, DARK, 8, 0.002)
+        rod(a + (b - a) * 0.5, b, 0.008, STEELC, 6, 0)
+        d = V((-sx * 0.62, -0.78, 0))
+        rod(TIP - d * 0.012, TIP + d * 0.05, 0.007, COPPER, 8, 0, 0.0025)
+        H = [V((sx * x, y, z)) for x, y, z in ((0.03, -0.1, 0.06), (0.06, -0.13, 0.085), (0.11, -0.17, 0.08), (0.16, -0.2, 0.045))]
+        for p, q in zip(H, H[1:]):
+            rod(p, q, 0.01, DARK, 7, 0)
+        tips.append(TIP + d * 0.05)
+        mids.append(M + V((-sx * 0.015, 0.01, 0.01)))
+    for k in (0, 1):
+        MOVING[f"zbolt_{k}"] = bolt(*tips, 0.006, 4 + k, 0.014, 6) + bolt(*mids, 0.0055, 9 + 4 * k, 0.03, 9) + bolt(*mids, 0.003, 31 + k, 0.045, 7)
 
 
 if NAME == "canonx04":  # already baked: sized, its base on the ground, written as done() would

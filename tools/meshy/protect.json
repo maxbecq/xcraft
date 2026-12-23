@@ -204,6 +204,11 @@
    "cyan_glow"
   ]
  },
+ "zw_arc-meshy": {
+  "keep": [
+   "eclair_arme_glow"
+  ]
+ },
  "zw_flammes-meshy": {
   "keep": [
    "veilleuse_arme_glow"
