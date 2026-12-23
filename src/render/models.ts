@@ -1,6 +1,7 @@
 import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, ownLeaves, plantedLeaves, runeRing } from './leaves';
+import { oneLayer } from './onelayer';
 import { gaiaDress } from './gaia';
 import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
@@ -511,7 +512,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
  * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
-const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.35, 0.15, 0.8], elembase: [0.42, 0, 0.4], fantome: [0.4, 0.15, 0.5] };
+const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.35, 0.15, 0.8], elembase: [0.42, 0, 0.4], fantome: [0.55, 0.15, 0.5] };
 /**
  * Matter that moves within (the user, 03/12): the fire Élémentaire's flames licking up its body and flickering, the
  * water one's current flowing down through it with light rippling on it, so it no longer reads as the air one. In the
@@ -614,6 +615,26 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
  * d'effet d'ombrage et de lumière pour le bandeau"; painted flat by tools/meshy/bandring.py FLAT). */
 // elemair (point 419): its pale blue body read as its team band (teamMask) and kept its blue under its white; the band alone.
 const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau', 'elemair']);
+/** The Fantôme's own over its ether: its scarf in the team colour up to its painted edge (at the usual low threshold the
+ * texels where its blue meets the cloth's drew a bright line round it); the dark under its hood dark, not the ground
+ * behind it; what is painted bright (its blade, its eyes) firmer, and shining near white. */
+function fantomeSkin(m: MeshStandardMaterial): void {
+  m.forceSinglePass = true; // its nearest face alone is left to draw (onelayer.ts)
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}fantome`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    const band = 'gl_FragColor = mix(gl_FragColor, vec4(eBand.rgb, 1.0), teamMask);';
+    shader.fragmentShader = shader.fragmentShader.replace('float teamMask = smoothstep(0.03, 0.12,', 'float teamMask = smoothstep(0.2, 0.35,').replace(band, `{
+          float dark = smoothstep(0.08, 0.02, max(diffuseColor.g, diffuseColor.r));
+          gl_FragColor = mix(gl_FragColor, vec4(diffuseColor.rgb, 1.0), dark);
+          gl_FragColor.a = mix(gl_FragColor.a, 0.95, smoothstep(0.7, 0.85, diffuseColor.g));
+          gl_FragColor.rgb += 0.35 * smoothstep(0.92, 0.98, diffuseColor.g);
+        }
+        ${band}`);
+  };
+}
 function flatBand(m: MeshStandardMaterial): void {
   const key = m.customProgramCacheKey();
   m.customProgramCacheKey = () => `${key}flatband`;
@@ -2276,6 +2297,12 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           }
           if (PLANTED.has(type)) plantedFoot(gltf.scene);
           if (RIGS[type] && ((DEFS[type] ?? DEFS[MODEL_UNIT[type]])?.kind === 'unit' || type === 'furieux')) procRig(gltf.scene, RIGS[type]);
+          if (type === 'fantome') {
+            oneLayer(gltf.scene);
+            // out of the ambient occlusion, which dotted its see-through edges with dark
+            gltf.scene.traverse((o) => void (o.userData.noAo = true));
+            meshySkins.get(type)?.forEach(fantomeSkin);
+          }
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
