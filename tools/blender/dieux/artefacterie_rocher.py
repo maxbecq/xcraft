@@ -3,7 +3,7 @@ in front, a bronze anvil on its block in the hollow, two banners, a round bronze
 entrance slab. 3 x 3 tiles, 2.9 high as the board draws it (its caption said 3.65). Its columns stand where the board (4-rocher.png) has them. Front faces -Y.
 
   blender -b --factory-startup -P tools/blender/dieux/artefacterie_rocher.py -- <out dir> <view,view...> [samples] [px] [height]
-Saves <out dir>/artefacterie-rocher.blend and one <view>.png each. Views: planche, trois-quarts, profil, dos, jeu.
+Saves <out dir>/artefacterie-rocher.blend and one <view>.png each. Views: planche, trois-quarts, profil, dos, jeu, cote, and close up pierre, socle, proche.
 The flames are a stand-in for these renders (collection « repere_feu »), never exported: the game draws its own.
 """
 import bmesh
@@ -12,7 +12,12 @@ import math
 import os
 import random
 import sys
+import numpy as np
 from mathutils import Matrix, Vector, noise
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+from artefacterie_relief import crooked, frieze, weather  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 OUT, VIEWS = os.path.abspath(args[0]), [v for v in args[1].split(',') if v]
@@ -103,37 +108,50 @@ class Nodes:
 
 
 def basalt():
-    n = Nodes('basalte', 0.72)
-    big, fine = n.noise(4.5, 10, 0.2), n.noise(34, 8, 0.2)
-    col = n.ramp(big, (0.26, lin('434142')), (0.5, lin('545251')), (0.74, lin('686461')))
-    tone = n.add('ShaderNodeAttribute', attribute_name='ton')  # one shade a column
-    col = n.mix(1.0, col, n.ramp(tone.outputs['Fac'], (0, [.70, .72, .76, 1]), (1, [1.22, 1.16, 1.1, 1])), 'MULTIPLY')
-    col = n.mix(1.0, col, n.ramp(fine, (0.34, [.74, .74, .75, 1]), (0.5, [1, 1, 1, 1]), (0.66, [1.24, 1.22, 1.2, 1])), 'MULTIPLY')
-    streak = n.ramp(n.noise(3.0, 6, 0.6, (4.5, 4.5, 0.4)), (0.46, 0.0), (0.68, 0.5))
-    col = n.mix(streak, col, lin('54402F'))  # rusty runs down the faces
+    """Each column has its own: `ton` shifts its shade, and `grain` carries its texture off to a place of its own."""
+    n = Nodes('basalte', 0.8)
+    n.b.inputs['Specular IOR Level'].default_value = 0.35
+    at = n.add('ShaderNodeVectorMath', operation='ADD')
+    n.link(n.add('ShaderNodeTexCoord').outputs['Object'], at.inputs[0])
+    n.link(n.add('ShaderNodeAttribute', attribute_name='grain').outputs['Vector'], at.inputs[1])
+    fac = lambda name: n.add('ShaderNodeAttribute', attribute_name=name).outputs['Fac']
+
+    def tex(scale, detail=4, stretch=None, dist=0.0):
+        c = at.outputs[0]
+        if stretch:
+            mp = n.add('ShaderNodeMapping')
+            mp.inputs['Scale'].default_value, mp.inputs['Rotation'].default_value = stretch, (.25, .3, 0)
+            n.link(c, mp.inputs[0])
+            c = mp.outputs[0]
+        t = n.add('ShaderNodeTexNoise', Scale=scale, Detail=detail, Distortion=dist)
+        n.link(c, t.inputs['Vector'])
+        return t.outputs[0]
+
+    grit, dust = tex(150, 5), tex(260, 3)
+    col = n.ramp(grit, (.34, lin('4A413C')), (.50, lin('6A5E56')), (.66, lin('8A7C70')))
+    col = n.mix(1.0, col, n.ramp(fac('ton'), (0, [.72, .76, .82, 1]), (.5, [.95, .94, .93, 1]), (1, [1.22, 1.13, 1.04, 1])), 'MULTIPLY')
+    stain = n.ramp(tex(3.4, 7, (1, 1, .55), .6), (.50, 0.0), (.565, .62))  # a cold damp stain with a definite rim
+    col = n.mix(stain, col, n.ramp(grit, (.34, lin('353A3D')), (.66, lin('60666A'))))
+    col = n.mix(n.ramp(dust, (.60, 0.0), (.67, .85)), col, lin('B5AA9F'))  # pale glints
+    col = n.mix(n.ramp(dust, (.33, .85), (.40, 0.0)), col, lin('171412'))  # pits
+    scratch = n.mix(1.0, n.ramp(tex(30, 2, (4.5, 4.5, .35)), (.665, 0.0), (.70, .55)), n.ramp(tex(5, 2), (.5, 0.0), (.6, 1.0)), 'MULTIPLY')
+    col = n.mix(scratch, col, lin('A1978D'))
     g = n.add('ShaderNodeNewGeometry')
     sep = n.add('ShaderNodeSeparateXYZ')
     n.link(g.outputs['Normal'], sep.inputs[0])
-    top = n.ramp(sep.outputs[2], (0.6, 0.0), (0.9, 0.62))
-    col = n.mix(top, col, n.ramp(fine, (0.35, lin('74767A')), (0.62, lin('94979B'))))  # paler, colder tops
+    slate = n.ramp(n.mix(.5, grit, tex(40, 8, (1, .22, 1), 1.2)), (.36, lin('54575A')), (.50, lin('72757A')), (.64, lin('919496')))
+    col = n.mix(n.ramp(sep.outputs[2], (0.55, 0.0), (0.85, 0.85)), col, slate)  # colder, matt, slaty tops
+    ao = n.add('ShaderNodeAmbientOcclusion', samples=8, Distance=.42)
+    col = n.mix(1.0, col, n.ramp(ao.outputs['AO'], (.12, [.16, .14, .13, 1]), (.55, [.78, .77, .76, 1]), (.85, [1, 1, 1, 1])), 'MULTIPLY')
     pos = n.add('ShaderNodeSeparateXYZ')
     n.link(g.outputs['Position'], pos.inputs[0])
-    foot = n.add('ShaderNodeMapRange')
-    foot.inputs['From Min'].default_value, foot.inputs['From Max'].default_value = 0.1, 1.5
-    foot.inputs['To Min'].default_value, foot.inputs['To Max'].default_value = 0.42, 0.0
-    n.link(pos.outputs[2], foot.inputs[0])
-    veins = n.add('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE')  # hairline cracks, here and there
-    veins.inputs['Scale'].default_value = 3.1
-    warp = n.add('ShaderNodeVectorMath', operation='ADD')
-    n.link(n.add('ShaderNodeTexCoord').outputs['Object'], warp.inputs[0])
-    n.link(n.noise(6, 4), warp.inputs[1])
-    n.link(warp.outputs[0], veins.inputs['Vector'])
-    hair = n.mix(1.0, n.ramp(veins.outputs['Distance'], (0.0, 1.0), (0.016, 0.0)), n.ramp(n.noise(1.7, 2), (0.50, 0.0), (0.56, 0.9)), 'MULTIPLY')
-    col = n.mix(hair, col, lin('1C1918'))
-    col = n.mix(foot.outputs[0], col, lin('5E3D2A'))  # smoked warm by the ring of fire
-    edge = n.mix(1.0, n.wear(0.013), n.ramp(n.noise(14, 5), (0.36, 0.35), (0.52, 1.0)), 'MULTIPLY')
-    col = n.mix(edge, col, lin('B9B3AA'))
-    return n.done(col, n.mix(hair, n.mix(0.55, big, fine), [0, 0, 0, 1]), 0.5, 0.025)
+    col = n.mix(1.0, col, n.ramp(pos.outputs[2], (.10, [.70, .46, .32, 1]), (.45, [.92, .74, .62, 1]), (.99, [1, 1, 1, 1])), 'MULTIPLY')  # sooted at its foot
+    edge = n.mix(1.0, n.mix(1.0, n.wear(0.016), fac('arete'), 'ADD'), n.ramp(tex(17, 5), (0.42, 0.0), (0.58, .75)), 'MULTIPLY')
+    col = n.mix(edge, col, lin('A79C90'))
+    lip = n.mix(1.0, fac('levre'), n.ramp(grit, (.42, 0.0), (.56, .7)), 'MULTIPLY')
+    col = n.mix(lip, col, lin('9A8F84'))
+    col = n.mix(n.ramp(fac('creux'), (.15, 0.0), (.6, 1.0)), col, lin('0B0908'))
+    return n.done(col, n.mix(.4, grit, dust), 0.55, 0.006)
 
 
 def bronze(name, base, dark, pale, rough=0.42):
@@ -180,7 +198,20 @@ def embers():
     return n.done(col)
 
 
-M = dict(basalt=basalt(), bronze=bronze('bronze', '8A7030', '4A3D1C', 'CDAE5A'), gold=bronze('bronze_clair', '9A772B', '5C4417', 'E2BF68', 0.38),
+def frise():
+    """Old gilt bronze: worn bright where it stands proud (`creux` 1), black-brown with verdigris in its ground."""
+    n = Nodes('bronze_grave', 0.5, 0.75)
+    h = n.add('ShaderNodeAttribute', attribute_name='creux').outputs['Fac']
+    col = n.ramp(h, (.05, lin('1D150B')), (.35, lin('4A3714')), (.62, lin('A07C2E')), (.95, lin('E0BD66')))
+    col = n.mix(n.ramp(n.noise(11, 6), (.40, .55), (.58, 0.0)), col, lin('4F3C1A'))
+    green = n.mix(1.0, n.ramp(h, (.02, .5), (.25, 0.0)), n.ramp(n.noise(7, 5), (.5, 0.0), (.62, 1.0)), 'MULTIPLY')
+    col = n.mix(green, col, lin('3E5A48'))
+    n.link(n.ramp(h, (.1, .85), (.8, .36)), n.b.inputs['Roughness'])
+    n.link(n.ramp(h, (.1, .2), (.6, .8)), n.b.inputs['Metallic'])
+    return n.done(col, n.noise(60, 5), 0.15, 0.004)
+
+
+M = dict(basalt=basalt(), frise=frise(), bronze=bronze('bronze', '8A7030', '4A3D1C', 'CDAE5A'), gold=bronze('bronze_clair', '9A772B', '5C4417', 'E2BF68', 0.38),
          kerb=stone('margelle', '9A7F72', 'B79C8C', '5C463C'), pale=stone('dalle', 'BDB2A3', 'D6CCBD', '8A7D6E'), cloth=cloth(), gravel=gravel(), embers=embers())
 
 
@@ -238,6 +269,7 @@ def ring(name, m, prof, n, a0=0.0, a1=2 * math.pi, bevel=0.0):
     return finish(bm, name, m, bevel)
 
 
+FINE = 0.0045  # the detailed columns' mesh
 R = 0.163  # a column's radius: neighbours just touch
 # (x, y, height) in the board's own frame: x to its right, y away from the eye
 COLS = [
@@ -253,7 +285,7 @@ COLS = [
 ]
 
 
-LEAN = {}
+LEAN, YAWS = {}, {}
 # broken columns: (which way the corner lies, how steep the break, how far in from the rim)
 BROKEN = {17: [(-60, 62, .15), (20, 74, .07)], 13: [(-20, 66, .11)], 5: [(-110, 58, .17), (170, 72, .08)], 2: [(-130, 64, .10)],
           15: [(-150, 70, .09)], 20: [(-35, 72, .08)], 10: [(-100, 74, .07)], 8: [(-80, 60, .18)], 27: [(60, 58, .16)], 30: [(110, 62, .12)], 22: [(10, 60, .13)], 4: [(-20, 72, .08)]}
@@ -261,7 +293,7 @@ BROKEN = {17: [(-60, 62, .15), (20, 74, .07)], 13: [(-20, 66, .11)], 5: [(-110, 
 
 def column(i, x, y, h):
     r = random.Random(1000 + i)
-    yaw = math.radians(8) + r.uniform(-.07, .07)
+    yaw = YAWS[i] = math.radians(8) + r.uniform(-.07, .07)
     rad = [R * r.uniform(.93, 1.05) for _ in range(6)]
     lean = Vector((r.uniform(-.018, .018), r.uniform(-.018, .018)))
     LEAN[i] = lean
@@ -295,45 +327,48 @@ def column(i, x, y, h):
         geo = bm.verts[:] + bm.edges[:] + bm.faces[:]
         cut = bmesh.ops.bisect_plane(bm, geom=geo, plane_co=q, plane_no=n, clear_outer=True)['geom_cut']
         bmesh.ops.contextual_create(bm, geom=[g for g in cut if isinstance(g, bmesh.types.BMEdge)])
-    o = finish(bm, f'colonne{i:02d}', M['basalt'], 0.005)
-    t = o.data.attributes.new('ton', 'FLOAT', 'POINT')
-    v = r.random()
-    for d in t.data:
-        d.value = v
-    return o
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)  # closed, or it cannot be remeshed
+    return finish(bm, f'colonne{i:02d}', M['basalt'], 0.004)
 
 
 COLS = [(x, y, h * HIGH / 3.65) for x, y, h in COLS]
 FLAT = HIGH / 3.65
-for i, c in enumerate(COLS):
-    column(i, *c)
+ROCK = [column(i, *c) for i, c in enumerate(COLS)]
 
 
-def crack(i, face, z0, z1, seed):
-    """A crooked fissure on a column's face: a thin dark sliver laid on it."""
-    r = random.Random(seed)
-    x, y, _ = COLS[i]
-    a = math.radians(8) + math.pi / 6 + face * math.pi / 3
-    n, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
-    k, bm, prev, u = 11, bmesh.new(), None, r.uniform(-.04, .04)
-    for j in range(k + 1):
-        t = j / k
-        u = max(-.07, min(.07, u + r.uniform(-.026, .026)))
-        w = .0065 * math.sin(math.pi * min(1, .12 + t * .9)) + .001
-        z = z0 + (z1 - z0) * t
-        p = Vector((x + LEAN[i].x * z, y + LEAN[i].y * z, z)) + n * (R * .866 * (1 - .05 * z / 3.65)) + s * u
-        q = (bm.verts.new(p - s * w), bm.verts.new(p + s * w))  # on the face, sunk where it bulges
-        if prev:
-            bm.faces.new((prev[0], prev[1], q[1], q[0]))
-        prev = q
-    finish(bm, 'fissure', M['fissure'])
+# its cracks: column, face (4 to the front, 3 to its left, 5 to its right), from (across the face -.5 to .5, share of its height) to
+CRACKS = [(15, 4, (.15, 1), (.30, .80)), (5, 4, (-.2, 1), (.1, .70)), (13, 4, (.25, 1), (-.05, .74)), (8, 3, (.1, 1), (-.2, .66)), (22, 5, (0, 1), (.2, .6)),
+          (2, 3, (-.35, .78), (1.4, .50)), (6, 4, (-.4, .62), (.95, .76)), (11, 4, (-.3, .86), (.9, .68)), (24, 5, (-.45, .8), (.6, .62)), (18, 3, (.0, .97), (1.15, .82)),
+          (0, 4, (.28, .72), (-.30, .36)), (10, 3, (.25, .66), (-.05, .40)), (14, 4, (-.2, .60), (.2, .36)), (16, 4, (-.25, .72), (.05, .50)), (4, 4, (.2, .94), (-.55, .70)),
+          (29, 1, (.1, 1), (-.2, .5)), (27, 0, (-.3, .8), (1.2, .55)), (32, 1, (.2, .7), (-.2, .3)), (30, 2, (0, 1), (.2, .55)), (34, 2, (-.3, .8), (.8, .5))]
+
+
+def worn(i):
+    """The column in full detail, for the renders and the bake: remeshed fine, then chipped, cracked, its top slated."""
+    o, (x, y, h) = ROCK[i], COLS[i]
+    b = o.modifiers.new('fin', 'REMESH')
+    b.mode, b.voxel_size = 'VOXEL', FINE
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    o.modifiers.clear()
+    p = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get('co', p)
+    r = np.random.default_rng(700 + i)
+    lines = [crooked(r, ((f + a[0]) * R, a[1] * h), ((f + b[0]) * R, b[1] * h), .017) for c, f, a, b in CRACKS if c == i]
+    q, deep, lip, rib = weather(p.reshape(-1, 3).astype(float), 40 + i, lines, R, YAWS[i], x, y, LEAN[i], h)
+    me.vertices.foreach_set('co', q.astype(np.float32).ravel())
+    for name, v in (('creux', deep), ('levre', lip), ('arete', rib), ('ton', np.full(len(q), r.random()))):
+        me.attributes.new(name, 'FLOAT', 'POINT').data.foreach_set('value', v.astype(np.float32))
+    me.attributes.new('grain', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.tile(r.uniform(-60, 60, 3), len(q)).astype(np.float32))
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+    me.materials.clear()
+    me.materials.append(M['basalt'])
+    me.update()
+    o.data = me
 
 
 f = Nodes('fissure', 1.0)
 f.b.inputs['Base Color'].default_value = lin('171412')
 M['fissure'] = f.m
-for ci, face, z0, z1 in ((0, 4, .45, .95), (0, 3, 1.1, 1.5), (2, 4, .7, 1.4), (1, 4, 1.5, 1.85), (10, 4, .9, 1.6), (17, 4, 2.2, 2.62), (13, 4, 2.0, 2.45), (15, 4, 2.1, 2.6), (14, 4, 1.3, 1.8), (18, 3, 2.3, 2.9)):
-    crack(ci, face, z0 * FLAT, z1 * FLAT, ci * 7 + face)
 
 # the ground of the hollow, rough gravel
 bm = bmesh.new()
@@ -351,20 +386,29 @@ for i in range(N):
     h = .235 + rng.uniform(-.008, .008)
     ring('margelle', M['kerb'], [(1.12, .02), (1.245, .02), (1.245, h), (1.12, h)], 2, a + g / 2, a + 2 * math.pi / N - g / 2, .01)
 ring('braises', M['embers'], [(1.235, .10), (1.38, .10), (1.38, .165), (1.235, .165)], 72)
-ring('fond', M['fissure'], [(.2, .0), (1.46, .0), (1.46, .04), (.2, .04)], 48)
-ring('bande', M['bronze'], [(1.375, .02), (1.455, .02), (1.455, .055), (1.43, .062), (1.43, .188), (1.46, .195), (1.46, .25), (1.375, .25)], 72, bevel=.006)
-PANELS = 24  # its sober pattern: a plain raised plate in each bay, a rivet between two
-for i in range(PANELS):
-    a = math.radians(-79) + 2 * math.pi * (i + .5) / PANELS
-    w = 2 * math.pi / PANELS * .33
-    ring('plaque', M['bronze'], [(1.42, .078), (1.458, .078), (1.458, .172), (1.42, .172)], 3, a - w, a + w, .005)
-    for rr, zz, n in ((1.418, .25, Vector((0, 0, 1))),):
-        b = a + math.pi / PANELS
-        bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=.019, radius2=.012, depth=.016)
-        for v in bm.verts:
-            v.co += Vector((rr * math.cos(b), rr * math.sin(b), zz + .006))
-        finish(bm, 'rivet', M['gold'])
+ring('fond', M['fissure'], [(.2, .0), (1.40, .0), (1.40, .04), (.2, .04)], 48)
+ring('bande', M['bronze'], [(1.375, 0), (1.455, 0), (1.455, .040), (1.425, .045), (1.425, .213), (1.46, .218), (1.46, .25), (1.375, .25)], 72, bevel=.006)
+nu, nv = 4200, 84  # its frieze: eight ribbon beasts and the runes, the entrance slab over a plate and a tail, never a head
+turn, high = (g.ravel() for g in np.meshgrid(np.arange(nu) / nu, np.linspace(-.5, .5, nv)))
+up = frieze(turn, high * 1.03)
+a, rr = turn * 2 * math.pi + math.radians(-74.5), 1.428 + .024 * up
+me = bpy.data.meshes.new('frise')
+k = (np.arange(nv - 1)[:, None] * nu + np.arange(nu)).ravel()
+j = (np.arange(nv - 1)[:, None] * nu + (np.arange(nu) + 1) % nu).ravel()
+me.from_pydata(np.stack([rr * np.cos(a), rr * np.sin(a), .129 + .168 * high], 1), [], np.stack([k, j, j + nu, k + nu], 1))
+me.attributes.new('creux', 'FLOAT', 'POINT').data.foreach_set('value', up.astype(np.float32))
+me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+me.materials.append(M['frise'])
+FRISE = bpy.data.objects.new('frise', me)
+sc.collection.objects.link(FRISE)
+RIVETS = 24
+for i in range(RIVETS):
+    b = math.radians(-79) + 2 * math.pi * (i + 1) / RIVETS
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=.019, radius2=.012, depth=.016)
+    for v in bm.verts:
+        v.co += Vector((1.418 * math.cos(b), 1.418 * math.sin(b), .256))
+    finish(bm, 'rivet', M['gold'])
 
 # the entrance slab, over the trough, along its own way in
 A = math.radians(-79)
@@ -424,7 +468,7 @@ bpy.context.view_layer.update()
 dg = bpy.context.evaluated_depsgraph_get()
 pts, tris = [], 0
 for o in sc.collection.objects:
-    if o.type == 'MESH':
+    if o.type == 'MESH' and o != FRISE:  # the frieze will be baked on the plain band
         me = o.evaluated_get(dg).to_mesh()
         me.calc_loop_triangles()
         tris += len(me.loop_triangles)
@@ -460,7 +504,7 @@ for i in range(74):
 for i in range(14):
     a = 2 * math.pi * i / 14
     li = bpy.data.lights.new('lueur', 'POINT')
-    li.energy, li.color, li.shadow_soft_size = 3.2, (1, .42, .12), .12
+    li.energy, li.color, li.shadow_soft_size = 4.6, (1, .42, .12), .12
     o = bpy.data.objects.new('lueur', li)
     o.location = (1.33 * math.cos(a), 1.33 * math.sin(a), .34)
     fire.objects.link(o)
@@ -497,9 +541,12 @@ except Exception as e:
     print('CPU', e)
 sc.view_settings.view_transform = 'Standard'
 sc.render.image_settings.file_format = 'PNG'
-bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/artefacterie-rocher.blend')
+bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/artefacterie-rocher.blend')  # its columns still plain: the fine ones weigh 200 MB
+for i in range(len(COLS)):
+    worn(i)
 # yaw of the eye from the front (degrees to its left), pitch, distance (0: orthographic), what it frames, its height
-V = {'planche': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'trois-quarts': (50, 35, 11, 4.0, 1.2), 'profil': (90, 12, 11, 4.0, 1.4), 'dos': (190, 35, 11, 4.0, 1.2), 'jeu': (45, 35, 0, 16, 1.0), 'cote': (45, 35, 0, 8.4, 1.05)}
+V = {'planche': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'trois-quarts': (50, 35, 11, 4.0, 1.2), 'profil': (90, 12, 11, 4.0, 1.4), 'dos': (190, 35, 11, 4.0, 1.2), 'pierre': (20, 30, 9.5, 1.5, 1.75), 'socle': (28, 22, 9.5, 1.35, .22), 'proche': (22, 30, 9.5, 2.0, .75), 'jeu': (45, 35, 0, 16, 1.0), 'cote': (45, 35, 0, 8.4, 1.05)}
+AIM = {'pierre': (-.25, -.2), 'socle': (-.62, -1.2), 'proche': (-.75, -.85)}
 for name in VIEWS:
     yaw, pitch, dist, span, look = V[name]
     a, p = math.radians(-90 - yaw), math.radians(pitch)
@@ -508,7 +555,8 @@ for name in VIEWS:
     cam.data.ortho_scale = span
     if dist:
         cam.data.angle = 2 * math.atan(span / 2 / dist)
-    cam.location = Vector((0, 0, look)) + e * (dist or 30)
+    aim = Vector((*AIM.get(name, (0, 0)), look))
+    cam.location = aim + e * (dist or 30)
     cam.rotation_euler = (-e).to_track_quat('-Z', 'Y').to_euler()
     so.rotation_euler = (Matrix.Rotation(a + math.pi / 2, 3, 'Z') @ Vector((-.75, .35, -1.1))).to_track_quat('-Z', 'Y').to_euler()
     if name == 'cote':  # the one in the game today beside it, same scale (last view asked: it stays in the scene)
