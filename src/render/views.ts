@@ -146,6 +146,8 @@ export interface View {
   out?: { from: number; t: number; x: number; y: number; hp: number; cooldown: number };
   /** The radius of the foe it fights (world units), to keep a saurian's head out of it. */
   foeRadius?: number;
+  /** Ms until its foe is within its reach (units.ts msToReach), for a fighter that raises its arm on the way (Strike.ready). */
+  nearing?: number;
   /** A hauled cart (the Réservoir, tools/meshy/cartparts.py): its pullers' legs, its vat, the alchemist and his pump
    * lever, and the ground its wheels have rolled (render/units.ts moves them). */
   cart?: { legs: { o: Object3D; phase: number }[]; vat?: Object3D; pumper?: Object3D; lever?: Object3D; roll: number; x: number; z: number };

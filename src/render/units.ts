@@ -27,7 +27,8 @@ import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './g
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
 import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
-import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
+import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
+import { against } from '../sim/combat';
 import { type Entity, type World, flies, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
@@ -5351,6 +5352,8 @@ export class EntityRenderer {
       const reach = foe && ((world.weapon(e)?.range ?? 2) + world.rangeBonus(e, foe) + 1.5) * FP + foe.radius + e.radius;
       // A gunner's barrel points at its foe outright, even while its body is still turning to it (render/units.ts holdAim).
       v.aimAt = foe && reach && Math.hypot(foe.x - e.x, foe.y - e.y) <= reach ? Math.atan2(foe.x - e.x, foe.y - e.y) : undefined;
+      // Seen by this player too: an arm raised at a foe in the fog would tell of it.
+      v.nearing = foe && STRIKES[e.type]?.ready && o!.kind !== 'heal' && foe.hp > 0 && !foe.inside && (foe.owner === player || sees(foe)) ? msToReach(world, e, foe, alpha) : undefined;
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
       // Its gun on a turret (mount): this one turns to the foe, the body keeps its way (the user 23/12: « une vraie tourelle mobile »).
@@ -7137,7 +7140,8 @@ export class EntityRenderer {
   /**
    * A rigged fighter's blow (STRIKES), timed on the sim: the wind-up over the last STRIKE_WIND_MS of its cooldown,
    * the blow down as the hit lands (its melee shot), held and eased back after. The first hit of a fight lands at
-   * once, before any wind-up: it is struck from where the arms are. Render only.
+   * once, before any wind-up: it is struck from where the arms are, unless they are raised on the way to it (`ready`).
+   * Render only.
    */
   private rigStrike(v: View, e: Entity, world: World, dt: number, s: Strike): void {
     const r = v.rig;
@@ -7179,7 +7183,10 @@ export class EntityRenderer {
       k = s.ease ? -smoothstep(u) : u < d ? -(1 - (1 - u / d) * (1 - u / d)) : -1 + (2 * (u - d)) / (1 - d);
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
-    ud.striking = k !== 0;
+    const near = s.ready && !tail && held >= hold ? this.raiseOnWay(v, e, world, dt, s.ready, k) : undefined;
+    if (!near && s.ready) [ud.raised, ud.raisedAt] = [0, undefined];
+    ud.striking = near ? near.still : k !== 0;
+    if (near) k = near.k;
     const tipBone = s.tipOnHaft ? (r.haft ?? r.arms[s.arms[0]]) : r.arms[s.arms[0]];
     if (s.tip) this.followTip(v, tipBone, s.tip, s.onHaft ? r.haft : undefined);
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
@@ -7196,7 +7203,8 @@ export class EntityRenderer {
     s.arms.forEach((i, n) => {
       const arm = r.arms[i];
       if (!arm || (s.alternate && n !== blow % s.arms.length)) return;
-      arm.rotation.x = x;
+      // Raised on its way: from the walk's own swing, not from the arm's rest.
+      arm.rotation.x = near ? arm.rotation.x * (1 + k) - k * s.up : x;
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
       if (out) arm.rotation.z = (i ? -1 : 1) * (out * Math.abs(k) + (carry?.[1] ?? 0));
       if (carry && r.elbows?.[i]) r.elbows[i].rotation.x *= 1 - Math.abs(k); // from the walk's bend, straight as it strikes
@@ -7209,7 +7217,9 @@ export class EntityRenderer {
     // brusquement s'abattre quasi verticalement »).
     if (s.rise !== undefined && s.aim !== undefined && r.haft) r.haft.rotation.x = swung ? s.rise + ((s.aim - s.rise) * (k + 1)) / 2 - x : k < 0 ? (s.rise - x) * -k : (s.aim - x) * k;
     const side = s.alternate && blow % 2 ? -1 : 1;
-    r.torso.rotation.x = k < 0 ? k * (s.back ?? s.lean * 0.5) : k * s.lean;
+    const sway = near ? r.torso.rotation.x * (1 + k) : 0;
+    const turn = near ? r.torso.rotation.y * (1 + k) : 0;
+    r.torso.rotation.x = sway + (k < 0 ? k * (s.back ?? s.lean * 0.5) : k * s.lean);
     // `dip`: the hips that share of `hip` lower at the impact, the knees bent under them, the feet where they are.
     if (s.dip && k > 0 && r.shins.length === r.legs.length) {
       const { hip, knee } = r.spec;
@@ -7221,12 +7231,36 @@ export class EntityRenderer {
       // the robe's middle panels as the legs (godrig.ts stepRig)
       if (r.skirt?.length === 4) [r.skirt[0], r.skirt[2], r.skirt[1], r.skirt[3]].forEach((b, i) => (b.rotation.x += i < 2 ? -thigh : bend));
     }
-    r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
+    r.torso.rotation.y = turn + side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
     if (s.tip) this.followTip(v, tipBone, s.tip, s.onHaft ? r.haft : undefined);
     if (s.trail) bladeTrail(v, since < hold ? 1 - since / hold : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
+  }
+
+  /**
+   * The arm raised before a fight's first blow (Strike.ready, the user 23/12: « anticiper le premier coup en lui faisant
+   * lever la hache avant »): over its last `ready` ms on the way to its foe, the legs walking on. Its foe dead, lost, out
+   * of its reach again or another order given, it comes down gently; so it does after READY_MAX without a blow, behind a
+   * foe that runs as fast. `k`: rigStrike's own wind-up, kept as it is within reach. `still`: its heading held.
+   */
+  private raiseOnWay(v: View, e: Entity, world: World, dt: number, ready: number, k: number): { k: number; still: boolean } {
+    const ud = v.model.userData;
+    const was = (ud.raised as number | undefined) ?? 0;
+    const able = v.nearing !== undefined && e.frozen === 0 && e.muted === 0 && e.phased === 0;
+    const down = was * Math.exp((-dt * 1000) / READY_DOWN_MS);
+    if (able && v.nearing === 0 && k) return (ud.raised = Math.max(-k, down)), (ud.raisedAt = undefined), { k: -(ud.raised as number), still: true };
+    const left = able && (v.nearing || !e.cooldown) ? Math.max(v.nearing!, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000) : Infinity;
+    if (!was && left >= ready) ud.raisedAt = undefined;
+    else if (left < ready) ud.raisedAt ??= world.tick;
+    const tired = ud.raisedAt !== undefined && world.tick - (ud.raisedAt as number) > ticks(READY_MAX);
+    let up = was;
+    // Between `ready` and twice that, held as it is: a foe weaving about does not make it wave.
+    if (left < ready && !tired) up = Math.max(was, Math.min(1 - (left / ready) ** 2, was + (dt * 3000) / ready));
+    else if (left > ready * 2 || tired) up = down;
+    ud.raised = up < 0.01 ? 0 : up;
+    return { k: -(ud.raised as number), still: false };
   }
 
   /**
@@ -9250,8 +9284,9 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
 /** `rise`: the haft's angle (as `aim`) when wound up, turned to `aim` all the way down; `ease`: wind-up, blow and way back
- * eased in and out; `hold`: the blow and its way back (ms, default STRIKE_HOLD_MS). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; onHaft?: boolean; tipOnHaft?: boolean; rise?: number; ease?: boolean; hold?: number; wind?: number; back?: number; snap?: boolean; stay?: number; dip?: number }
+ * eased in and out; `hold`: the blow and its way back (ms, default STRIKE_HOLD_MS); `ready`: the arms raised over that
+ * long (ms) before a fight's first blow, as it walks up to its foe (raiseOnWay). */
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; onHaft?: boolean; tipOnHaft?: boolean; rise?: number; ease?: boolean; hold?: number; wind?: number; back?: number; snap?: boolean; stay?: number; dip?: number; ready?: number }
 /**
  * The Golem at hand to hand (its second attack, Adrien 22/12, 538: « une animation d'attaque au corps à corps sans
  * rocher »): no boulder, its stone fists raised over its head in turn and brought down on its foe, its weight thrown
@@ -9266,7 +9301,7 @@ const STRIKES: Record<string, Strike> = {
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
   // droit lorsqu'il attaque, celui qui tient la double hache"). The blow ends in front of it (down
   // < 0): swung on to the vertical, the axe went through its legs.
-  minotaure: { arms: [1], up: -2.7, down: -1, lean: 0.35, twist: 0.75, out: -0.5 },
+  minotaure: { arms: [1], up: -2.7, down: -1, lean: 0.35, twist: 0.75, out: -0.5, ready: 500 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
   // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth and Osiris strike in their
   // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
@@ -9354,6 +9389,19 @@ const WALK_PACE: Record<string, number> = { legionnaire: 0.8, archer: 0.9, druid
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
+/** An arm raised on the way (Strike.ready): the longest without a blow (game seconds), and how fast it comes back down. */
+const READY_MAX = 1.6;
+const READY_DOWN_MS = 160;
+/** How long (ms) until `e` has `foe` within its reach at the pace they close, 0 already there, Infinity if they do not. */
+export function msToReach(world: World, e: Entity, foe: Entity, alpha: number): number {
+  const w = world.weapon(e);
+  if (!w) return Infinity;
+  const left = world.gap(e, foe) - toFp(against(w, foe).range + world.rangeBonus(e, foe)) - FP / 8; // as sim/combat.ts strike
+  if (left <= 0) return 0;
+  const before = world.gap({ x: e.px, y: e.py, radius: e.radius } as Entity, { x: foe.px, y: foe.py, radius: foe.radius, def: foe.def, tx: foe.tx, ty: foe.ty } as Entity);
+  const closing = before - world.gap(e, foe);
+  return closing > 0 ? (Math.max(0, left / closing + 1 - alpha) * 1000) / TICK_RATE : Infinity;
+}
 
 /**
  * A blow's phase from the sim's cooldown, for a fighter without a rig of its own: -1 fully wound up as its hit nears,
