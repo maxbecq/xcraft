@@ -290,9 +290,9 @@ export function paintBoard(size: number): CanvasTexture {
       if (ch.quad || h > w) for (let i = 0.5; i < h; i++) for (const px of [x - PIN, x + w - 0.1]) rect(px, y + i - 0.21, PIN + 0.1, 0.42, tin);
       // its body, its edges bevelled, the first pin's dot, its marking, a light at one corner
       rect(x, y, w, h, ink(0.05, 0, GREY));
-      rect(x, y, w, 0.22, ink(0.34, 0, GREY));
+      rect(x, y, w, 0.22, ink(0.4, 0, GREY));
       rect(x, y, 0.22, h, ink(0.26, 0, GREY));
-      rect(x + 0.22, y + 0.22, w - 0.44, h - 0.44, ink(0.13, 0, GREY));
+      rect(x + 0.22, y + 0.22, w - 0.44, h - 0.44, ink(0.21, 0, GREY));
       dot(x + 0.85, y + 0.85, 0.24, ink(0.03, 0, GREY));
       g.translate(x + w / 2, y + h / 2);
       if (h > w) g.rotate(Math.PI / 2);

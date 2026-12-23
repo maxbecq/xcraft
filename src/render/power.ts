@@ -244,6 +244,9 @@ export class PowerNet {
         .replace(
           '#include <map_fragment>',
           `vec3 pcb = texture2D(map, vMapUv).rgb; // light taken, light given, what it is (pcb.ts)
+          // No chip nor part near the rim, only the tracks (what gives light): cut by the fray, a chip was left a ragged black blot.
+          float part = smoothstep(0.0, 0.1, pcb.b) * (1.0 - smoothstep(0.15, 0.4, pcb.g / max(pcb.b, 0.01)));
+          pcb = mix(pcb, vec3(0.24, 0.0, 0.0), part * (1.0 - smoothstep(0.8, 1.0, vRim)));
           float trace = min(1.0, pcb.b * 2.0);
           diffuseColor.rgb *= pow(pcb.r, 2.2) * mix(tint, vec3(1.0), max(0.06, pcb.b * 2.0 - 1.0));
           diffuseColor.a *= mix(0.55, 1.0, trace) + 0.12 * max(0.0, pcb.b * 2.0 - 1.0); // the chips lie on it, solid
