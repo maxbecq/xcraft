@@ -21,9 +21,9 @@ const SIZE = 1.3;
 /** How far a runner turns off her way (rad): the lianas cross a little, not ruled lines. */
 const SPLAY = 0.45;
 /** The rising lights: how many at most, how often one leaves a fresh runner (per s), how long one lives (s). */
-const SPARKS = 96, SPARK_RATE = isLite() ? 0.1 : 0.3, SPARK_LIFE = 1.7;
+const SPARKS = 96, sparkRate = () => (isLite() ? 0.1 : 0.3), SPARK_LIFE = 1.7;
 /** How much the fresh ivy glows (its light added, water-green). */
-const GLOW = isLite() ? 0.1 : 0.16;
+const glowOf = () => (isLite() ? 0.1 : 0.16);
 
 // under full sun on the flat ground, the leaves' own greens came out lime (03/12): dimmed as a whole
 const GREEN = new Color(0.6, 0.6, 0.6), DRY = new Color(0.75, 0.52, 0.26); // dry straw-brown: 0x5a4426 (sRGB, so far darker in linear) made the drying ivy read black (04/12)
@@ -220,9 +220,9 @@ export class GaiaGrass {
       S.set(f.size * spread, f.size * Math.max(0.001, up * (1 - w)), f.size * spread);
       this.mesh.setMatrixAt(i, M.compose(P, Q, S));
       this.mesh.setColorAt(i, C.copy(GREEN).lerp(DRY, Math.min(1, w0 * 1.8)));
-      this.glow.setX(i, GLOW * up * Math.max(0, 1 - w0 * 2.2));
+      this.glow.setX(i, glowOf() * up * Math.max(0, 1 - w0 * 2.2));
       // Now and then a fine light rises off a fresh runner, somewhere along it.
-      if (w0 < 0.3 && up > 0.5 && Math.random() < dt * SPARK_RATE) {
+      if (w0 < 0.3 && up > 0.5 && Math.random() < dt * sparkRate()) {
         const along = Math.random() * f.size * 0.8, side = (Math.random() - 0.5) * f.size * 0.2;
         P.set(f.x + Math.sin(f.yaw) * along + Math.cos(f.yaw) * side, f.y + 0.03 * f.size, f.z + Math.cos(f.yaw) * along - Math.sin(f.yaw) * side);
         this.sparks.setMatrixAt(this.spark, M.makeTranslation(P.x, P.y, P.z));

@@ -151,7 +151,7 @@ function waistOf(body: SkinnedMesh): [Vector3, number] {
 }
 
 /** Her bust's small lights: how many of each kind (fine dust, brief sparkles, motes drifting up and away). */
-const MOTES = isLite() ? [24, 12, 10] : [60, 30, 26];
+const moteCounts = () => (isLite() ? [24, 12, 10] : [60, 30, 26]);
 
 /**
  * A life of small lights round her bust and head, a few centimetres out (the user 05/12, after g05 and g11): fine dust
@@ -184,7 +184,7 @@ function motes(body: SkinnedMesh): SkinnedMesh {
   let seed = 29;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const P: number[] = [], N: number[] = [], C: number[] = [], M: number[] = [], SI: number[] = [], SW: number[] = [], I: number[] = [];
-  MOTES.forEach((count, kind) => {
+  moteCounts().forEach((count, kind) => {
     for (let q = 0; q < count && tris.length; q++) {
       let pick = rnd() * total, t = tris[0];
       for (const x of tris) if ((pick -= x.area) <= 0) { t = x; break; }
@@ -318,7 +318,7 @@ function wisp(at: Vector3, reach: number): Mesh {
 }
 
 /** Fireflies in her forest: how many. */
-const FIREFLIES = isLite() ? 14 : 34;
+const fireflyCount = () => (isLite() ? 14 : 34);
 
 /**
  * Small lights nestled in the leaves of her forest and robe (the user 05/12): water-green or pale yellow, each glowing
@@ -329,7 +329,8 @@ function fireflies(clumps: [Vector3, number][], scale: number): Mesh {
   let seed = 41;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const pos: number[] = [], corner: number[] = [], fly: number[] = [], idx: number[] = [];
-  for (let i = 0; i < FIREFLIES; i++) {
+  const count = fireflyCount();
+  for (let i = 0; i < count; i++) {
     const [c, r] = clumps[Math.floor(rnd() * clumps.length)];
     // on the clump's upper skin, half in its leaves
     const dir = new Vector3(rnd() - 0.5, 0.2 + rnd() * 0.6, rnd() - 0.5).normalize();

@@ -10,8 +10,8 @@ import { isLite } from './textures';
  * is behind it and does not glow (matter, not light). In the view's root frame, from the ground (y 0). Render only.
  */
 
-const DEBRIS = isLite() ? 120 : 320;
-const PUFFS = isLite() ? 50 : 120;
+const debris = () => (isLite() ? 120 : 320);
+const puffs = () => (isLite() ? 50 : 120);
 const G = 9;
 
 type Chip = { p: Vector3; v: Vector3; axis: Vector3; turn: number; size: number; age: number; rest: number };
@@ -24,8 +24,8 @@ export class ZDust {
   readonly group = new Group();
   private readonly debris: InstancedMesh;
   private readonly smoke: Mesh;
-  private readonly chips: (Chip | undefined)[] = Array(DEBRIS);
-  private readonly puffs: (Puff | undefined)[] = Array(PUFFS);
+  private readonly chips: (Chip | undefined)[] = Array(debris());
+  private readonly puffs: (Puff | undefined)[] = Array(puffs());
   private nextChip = 0;
   private nextPuff = 0;
   /** Per puff: its place; and its size, opacity and a seed for its shape (1 more: it thins out by the ground, not cut by it). */
@@ -37,14 +37,14 @@ export class ZDust {
     this.group.name = 'fx_zdust';
     this.group.userData.noPick = true;
     const rock = owned(new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, flatShading: true }));
-    this.debris = new InstancedMesh(new DodecahedronGeometry(1, 0), rock, DEBRIS);
+    this.debris = new InstancedMesh(new DodecahedronGeometry(1, 0), rock, this.chips.length);
     this.debris.instanceMatrix.setUsage(DynamicDrawUsage);
     this.debris.castShadow = true;
     this.debris.frustumCulled = false;
     this.debris.userData.noAo = true;
     this.debris.userData.noPick = true;
     const c = new Color(), stone = new Color(0.32, 0.31, 0.3), none = new Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < DEBRIS; i++) {
+    for (let i = 0; i < this.chips.length; i++) {
       // the earth's own colour, some darker clods, some grey stone
       this.debris.setColorAt(i, c.copy(earth).multiplyScalar(0.55 + 0.35 * rnd()).lerp(stone, rnd() < 0.3 ? 0.7 : 0));
       this.debris.setMatrixAt(i, none);
@@ -53,11 +53,11 @@ export class ZDust {
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    this.iPos = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage);
-    this.iLook = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3).setUsage(DynamicDrawUsage);
+    this.iPos = new InstancedBufferAttribute(new Float32Array(this.puffs.length * 3), 3).setUsage(DynamicDrawUsage);
+    this.iLook = new InstancedBufferAttribute(new Float32Array(this.puffs.length * 3), 3).setUsage(DynamicDrawUsage);
     g.setAttribute('iPos', this.iPos);
     g.setAttribute('iLook', this.iLook);
-    g.instanceCount = PUFFS;
+    g.instanceCount = this.puffs.length;
     const m = new ShaderMaterial({
       uniforms: { uDust: { value: earth.clone().lerp(new Color(0.85, 0.82, 0.76), 0.15).multiplyScalar(0.85) } },
       transparent: true,
@@ -115,13 +115,13 @@ export class ZDust {
       const v = out.clone().multiplyScalar(0.6 + 1.6 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.8).setY(1.4 + 2.6 * rnd());
       const axis = new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
       this.chips[this.nextChip] = { p, v, axis, turn: 6 + 10 * rnd(), size: 0.035 + 0.08 * rnd() ** 2, age: 0, rest: 0 };
-      this.nextChip = (this.nextChip + 1) % DEBRIS;
+      this.nextChip = (this.nextChip + 1) % this.chips.length;
     }
     for (let i = 0; i < puffs; i++) {
       const p = at.clone().addScaledVector(along, (rnd() - 0.5) * width).addScaledVector(out, 0.1).setY(0.1 + 0.15 * rnd());
       const v = out.clone().multiplyScalar(0.3 + 0.5 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.4).setY(0.35 + 0.5 * rnd());
       this.puffs[this.nextPuff] = { p, v, size: 0.22 + 0.2 * rnd(), age: 0, life: 1.8 + 1.6 * rnd(), drag: 1.2, thick: 0.55 };
-      this.nextPuff = (this.nextPuff + 1) % PUFFS;
+      this.nextPuff = (this.nextPuff + 1) % this.puffs.length;
     }
   }
 
@@ -131,7 +131,7 @@ export class ZDust {
     const far = rnd() < 0.45 ? 1 : 0.25;
     const v = out.clone().multiplyScalar(0.6 + 1.2 * rnd()).addScaledVector(across, (rnd() - 0.5) * 1.3).multiplyScalar(r * far);
     this.puffs[this.nextPuff] = { p: at.clone().addScaledVector(out, 0.04 * r), v, size: (0.05 + 0.04 * rnd()) * r * (isLite() ? 1.25 : 1), age: 0, life: 1 + 1.3 * rnd(), drag: 3.5, thick: 0.95 };
-    this.nextPuff = (this.nextPuff + 1) % PUFFS;
+    this.nextPuff = (this.nextPuff + 1) % this.puffs.length;
   }
 
   step(dt: number): void {

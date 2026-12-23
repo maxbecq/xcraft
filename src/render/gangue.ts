@@ -14,9 +14,9 @@ import { isLite } from './textures';
 type U = { value: number };
 
 /** How many of each kind: fine dust, brief sparkles, motes drifting up; and the winding lights, and each one's trail. */
-const MOTES = isLite() ? [130, 60, 50] : [320, 150, 120];
+const moteCounts = () => (isLite() ? [130, 60, 50] : [320, 150, 120]);
 const WINDS = 3;
-const TRAIL = isLite() ? 14 : 36;
+const trailLength = () => (isLite() ? 14 : 36);
 
 const quads = (n: number, each: (i: number, corner: [number, number]) => void) => {
   const idx: number[] = [];
@@ -55,8 +55,8 @@ function motes(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
   let seed = 31;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const P: number[] = [], E: number[] = [], N: number[] = [], NE: number[] = [], C: number[] = [], M: number[] = [];
-  const n = MOTES.reduce((s, x) => s + x, 0);
-  const kinds = MOTES.flatMap((count, kind) => Array<number>(count).fill(kind));
+  const n = moteCounts().reduce((s, x) => s + x, 0);
+  const kinds = moteCounts().flatMap((count, kind) => Array<number>(count).fill(kind));
   let mote: number[] = [], at: number[][] = [];
   const index = quads(n, (i, corner) => {
     if (corner[0] === -1 && corner[1] === -1) {
@@ -147,6 +147,7 @@ function winds(trunk: BufferGeometry, unit: number, t: U, fade: U): Mesh {
   trunk.computeBoundingBox();
   const box = trunk.boundingBox!;
   const pos: number[] = [], corner: number[] = [], trail: number[] = [];
+  const TRAIL = trailLength();
   const index = quads(WINDS * TRAIL, (i, c) => {
     pos.push(0, 0, 0);
     corner.push(...c);
