@@ -1869,7 +1869,7 @@ export class PoolRooms {
       for (const { q, whole } of runs) {
         if (whole) q.push(q[0]);
         const len = (q.length - 1) * 0.2;
-        if (len < (level === 1 ? 6 : 3)) continue; // level 1: no scrap between two fields
+        if (len < (level === 1 ? 9 : 3)) continue; // level 1: no scrap on its own, between two fields or by a canal
         const out = (a: Point, b: Point): Point => [2 * a[0] - b[0], 2 * a[1] - b[1]];
         const line = whole ? q : [out(q[0], q[1]), ...q, out(q[q.length - 1], q[q.length - 2])];
         const side = line.map((m, i) => {
