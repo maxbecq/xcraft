@@ -96,7 +96,7 @@ export function desertZones(map: GameMap): Zones {
       const apron = foot[i] < 8 ? 8 * smooth01((noise(x, z, 14, 53) - 0.38) / 0.24) : 0;
       const bare = high[i] >= 2 ? smooth01((noise(x, z, 17, 59) - 0.46) / 0.12) : 0;
       stones[i] = Math.max(smooth01((apron - foot[i]) / 4), bare);
-      scree[i] = stones[i] * smooth01((4.8 - foot[i]) / 2.6);
+      scree[i] = stones[i] * smooth01((3.4 - foot[i]) / 2);
       ripples[i] = any[i] <= 2 ? 0 : (1 - stones[i]) * smooth01((any[i] - 2) / 3) * smooth01((noise(x, z, 16, 47) - 0.46) / 0.1);
     }
   const zones = { ripples, stones, scree };
@@ -166,7 +166,8 @@ const DESERT_GROUND = `{
           reg *= 1.0 + max(high, 0.0) * (gNoise(vGround * 17.0) - 0.48) * 2.6 + min(high, 0.0) * 0.5; // grains paler and darker than the ground
           // Broken stones fallen from the cliffs, thinning out into the clay a few tiles away.
           vec3 fallen = texture2D(screePic, mat2(0.866, -0.5, 0.5, 0.866) * vGround / 5.5).rgb;
-          float near = texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).a + (gFbm(vGround * 0.55 + 90.0) - 0.5) * 0.9;
+          float near = texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).a;
+          near += (gFbm(vGround * 0.55 + 90.0) - 0.5) * 0.9 * smoothstep(0.15, 0.7, near); // no stray trail out on the sand
           near = near * 1.25 - 0.05;
           float scree = smoothstep(0.35, 0.6, near + (fallen.b - 0.35) * 0.8);
           reg = mix(reg, mean * mix(1.0, dot(plain, vec3(0.3333)) / mean, 0.7) * mix(vec3(1.27, 0.78, 0.55), vec3(1.2, 0.88, 0.7), smoothstep(0.33, 0.48, fallen.b)) * (0.2 + 1.7 * fallen.b), scree);
