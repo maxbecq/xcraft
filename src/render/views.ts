@@ -41,6 +41,15 @@ export function ghost(body: Object3D): void {
 /** A building site's crane (sites.ts crane). */
 type Crane = { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] };
 
+/** The Accumulateur's moving parts (tools/blender/z_armes.py fuseau): its ribs turning about its thread of light, its claws
+ * each on its hinge, the charge between them. */
+export type Spindle = { ribs: Object3D; claws: { hinge: Object3D; across: Vector3 }[]; charge: Object3D; thread: MeshStandardMaterial; speed: number };
+/** Each Accumulateur's last cast: when, where (tiles), and how long it holds its beam (s) once it leaves. */
+export const SPINDLE_CASTS = new Map<number, { at: number; x: number; y: number; z: number; hold: number }>();
+/** How long it draws its charge in before the shot leaves (s). */
+export const SPINDLE_CHARGE = 0.35;
+/** How fast a Lance-flammes already firing swings, its jet with its gun, after the foe it burns (1/s). */
+export const FLAME_SWING = 10;
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */
   rig?: Rig;
@@ -67,8 +76,9 @@ export interface View {
   flashIn?: number;
   /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
   cocoon?: { egg: Cocoon; scale: number; y: number; mid: number; t: number };
-  /** A Z socle evolving in its steel egg (render/zshell.ts), and the evolution's length (ticks) when it began. */
-  zshell?: { shell: ZShell; total: number };
+  /** A Z socle evolving in its steel egg (render/zshell.ts), the evolution's length (ticks) when it began, and
+   * whether it opens on the next tier's unit already, that tier not reached yet. */
+  zshell?: { shell: ZShell; total: number; ahead?: boolean };
   /** A Portail linked to another: its glass rippling and its tube of energy up to a satellite (render/uplink.ts). */
   uplink?: Uplink;
   /** Raised by Isis's Résurrection: getting up off its side since `at` (performance.now ms), and which side it lay on. */
@@ -95,7 +105,8 @@ export interface View {
   /** A Z socle's Kits Détection and Réparateur as drawn (render/units.ts mountKits): their KIT bits, their models,
    * the radar's turning node, the Réparateur's arms and the time it has been at work. */
   kits?: { bits: number; o: Object3D[]; radar?: Object3D; arms?: KitArm[]; clock: number };
-  weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; twin?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; rings?: MeshStandardMaterial[]; bolts?: Object3D[] };
+  /** `fixed`: what comes with it but does not turn (its turret's collar, the Lance-flammes' cans on a back). */
+  weapon?: { name: string; o: Object3D; fixed?: Object3D; spindle?: Spindle; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; twin?: Object3D; tip?: Vector3; sawR?: number; spin?: number; pivot?: Object3D; rings?: MeshStandardMaterial[]; bolts?: Object3D[] };
   /** A rigged character's hand tool and the hand holding it; `bit` (world), the tool's point while it drills, where its sparks fly. */
   held?: { tool: Object3D; right: Object3D; moved: boolean; bit?: Vector3 } | null;
   /** Bones looked up by name once (units.ts boneOf), found or not: a rig gains none later. */

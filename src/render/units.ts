@@ -26,9 +26,9 @@ import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome } from '../terrain';
-import { type GameMap, flyTop, heightAt, tileAt } from '../map';
+import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
-import { type Entity, type World, soars } from '../sim/world';
+import { type Entity, type World, flies, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
@@ -39,11 +39,12 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import { Uplink } from './uplink';
 import { ZShell } from './zshell';
+import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
-import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch } from './gait';
+import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
-import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
+import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
@@ -186,23 +187,64 @@ const ZSUPPORTS: Record<string, { model: string; top: number; fit?: number }> = 
   assimilateur: { model: 'zsupport_assimilateur', top: 0.1613, fit: 0.155 },
   tourelle: { model: 'zsupport_tourelle', top: 0.085 },
 };
-WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model));
+/** The Hexapode's and the Octopode's back weapons stand on a turret (the user 23/12: « Sur l'hexa et l'octo, les armes
+ * doivent être placées sur tourelles mobiles »; tools/blender/z_armes.py affut): `zfixe` its collar, held to the hull, the
+ * rest turning with the weapon, set `top` up it (module units), its fork (`zflanc`) off for those with sides of their own;
+ * sunk `sink` into the rounded back. Not the Lance-roquettes, « déjà mobile ». */
+const TURRETS = new Set(['hexapode', 'octopode']);
+const TURRET = { model: 'zw_affut', top: 0.1, sink: 0.035 };
+const NO_TURRET = new Set(['zw_roquettes']);
+/** The Lance-flammes' cans on the Quadripode's back, its lance alone in its nose (the user 23/12: « placer les réservoirs
+ * sur le dos de l'unité, vers l'avant »): their place in its body's frame. */
+const CANS = { model: 'zw_reservoirs', y: 0.67, z: -0.02 };
+/**
+ * The guns that shoot straight point up and down too (the user 23/12: « il faut une capacité d'orientation dans la
+ * verticalité pour les armes à tir rectiligne »): in the module's frame, the axle they turn about, on their barrel's axis;
+ * `foot`, what stands under it cut off (on a turret or a raised mount their fork holds them), or `rest`, a part of it that
+ * does not tilt with them (their cans, kept in a fork; their own foot, kept where there is none); `whole`, no fork: its foot kept.
+ */
+type Tilt = { y: number; z: number; foot?: number; rest?: string; keep?: boolean; whole?: boolean };
+const GUN_TILT: Tilt = { y: 0.3, z: -0.015, foot: 0.205 };
+export const TILTS: Record<string, Tilt> = {
+  zw_mitrailleuse: GUN_TILT,
+  zw_laser: GUN_TILT,
+  zw_laserlourd: { ...GUN_TILT, foot: 0.172 },
+  zw_arc: GUN_TILT,
+  zw_reparateur: GUN_TILT,
+  zw_flammes: { y: 0.3, z: -0.015, rest: 'zbidons', keep: true },
+  zw_fuseau: { y: 0.2795, z: 0, rest: 'zpied' },
+  zw_jetsonique: { y: 0.39, z: 0, foot: 0.21, whole: true },
+};
+/** Their fork: a walker's turret's (zflanc), moved `ahead` on its deck, or on a building a raised one (tools/blender/z_armes.py
+ * potence), whose axle stands `y` up and `z` ahead: their barrels clear the hull or the parapet as they point down. How far
+ * down and up each lets them point (rad). */
+const FORK = { ahead: 0.16, y: 0.3, z: -0.015, down: 1, up: 1.15 };
+const POTENCE = { model: 'zw_potence', y: 0.62, z: 0.3, down: 1.15, up: 1.15 };
+WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model), TURRET.model, CANS.model, POTENCE.model, 'zw_fuseau', 'zw_roquettes6');
+/** The model a weapon shows on a type: six tubes on the Octopode (as many rockets fired), the spindle for the Accumulateur
+ * (the user 23/12: « Je vote C ») but on the flyers, till they are remade. */
+function shownModule(name: string, type: string): string {
+  if (name === 'zw_roquettes' && type === 'octopode') return 'zw_roquettes6';
+  return name === 'zw_accumulateur' && !WING_RACKS[type] ? 'zw_fuseau' : name;
+}
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
   string,
-  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; ring?: number; rotor?: number }
+  { size?: number; forward?: number; turret?: { forward: number; lean: number }; apex?: boolean; meleeSize?: number; saw?: number; grow?: Record<string, number>; ring?: number; rotor?: number }
 > = {
   // The Déchiqueteur larger than on the Quadripode, box, arm and blade, for its long body (the user, 13/12); the other
   // modules larger (the rocket pod most), halfway between its old spot forward and its sculpted gun's (the user 22/12).
-  octopode: { size: 0.5, meleeSize: 1.1, forward: -0.06, grow: { '*': 1.3, zw_roquettes: 1.5 } },
-  hexapode: { saw: 1.22, grow: { '*': 1.18, zw_jetsonique: 1, zw_reparateur: 1 } },
+  // `turret`: the straight guns' farther forward, leaning with the head's slope, to shoot down past it (the user 23/12:
+  // « avancer la tourelle sur le corps de l'octo pour lui permettre de tirer vers le bas »).
+  octopode: { size: 0.5, meleeSize: 1.1, forward: -0.06, turret: { forward: 0.2, lean: 0.2 }, grow: { '*': 1.3, zw_roquettes: 1.5, zw_mitrailleuse: 1.75, zw_flammes: 2, zw_canonx04: 1.75, zw_accumulateur: 1.9 } },
+  hexapode: { saw: 1.22, turret: { forward: 0.13, lean: 0.17 }, grow: { '*': 1.18, zw_jetsonique: 1, zw_reparateur: 1, zw_mitrailleuse: 1.55, zw_flammes: 1.55, zw_accumulateur: 1.7 } },
   scarabee: { size: 0.45 },
   // Buildings: a turret on the roof, not a module the width of the whole building.
   // Centred on its dome's axis, on its vat's lid, as wide as on its Blender renders (0.6 of 2). Its Déchiqueteur's ring round
   // the crown, above the pipes, its circle widened past the base plate (`rotor`: its radius over the body's flank; the
   // user, 13/12).
   assimilateur: { size: 0.21, apex: true, ring: 0.58, rotor: 1.45 },
-  tourelle: { size: 0.6 },
+  tourelle: { size: 0.6, grow: { '*': 1.4 } }, // the user 23/12: « Sur la tourelle, augmenter la taille des armes »
 };
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
@@ -230,16 +272,18 @@ const Z_GUN = { from: 0.022, foot: 0.1, axis: 0.3, back: 0.03, scale: 1.54 };
 /** Per module on a nose: its Cut (its stand off; `from`, its gun alone, no box: the user 22/12, « enlever le boîtier et ne
  * laisser que le canon de l'arme, en l'agrandissant », but the Accumulateur); `axis`, its barrel's
  * height; `back`, where the snout's face comes along it (what is behind sinks in the snout); `tip`, its muzzle's
- * height if off that axis; `pitch` (rad, up), instead of WEAPON_TUNE's. */
-export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: number; pitch?: number; scale?: number }> = {
+ * height if off that axis; `past`, how far something sticks out beyond its mouth (the Lance-flammes' pilot light: its
+ * jet starts at the nozzle under it); `pitch` (rad, up), instead of WEAPON_TUNE's. */
+export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: number; past?: number; pitch?: number; scale?: number }> = {
   zw_mitrailleuse: Z_GUN,
   zw_laser: Z_GUN,
   zw_laserlourd: Z_GUN,
-  zw_flammes: Z_GUN,
+  zw_flammes: { ...Z_GUN, from: 0.034, back: 0.12, past: 0.027 }, // a little shorter (the user 23/12: « tu peux même raccourcir un peu le lance flamme »); its cans on the back (CANS)
   zw_reparateur: Z_GUN,
   zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
   zw_arc: Z_GUN,
+  zw_fuseau: { axis: 0.28, back: 0, past: 0.1 }, // its shots from between its claws
 };
 /** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
 const NOSE_YAW = 0.9;
@@ -257,18 +301,21 @@ export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale
 export const BACK_MOUNTS: Record<string, { y: number; z: number; scale: number; wide?: number; pitch: number }> = {
   zw_roquettes: { y: 0.67, z: -0.165, scale: 0.72, wide: 0.5, pitch: 0.25 },
   zw_canonx04: { y: 0.672, z: -0.1, scale: 0.875, pitch: 0 },
+  zw_accumulateur: { y: 0.672, z: -0.1, scale: 0.8, pitch: 0 },
 };
 const RACK: Required<Cut> = { foot: 0.07, top: 0.36, from: -0.26, half: 0.26 };
-/** Geometries changed for a mount, by the whole one: one copy for all, shared. */
-const RESHAPED = new WeakMap<BufferGeometry, BufferGeometry>();
+/** Geometries changed for a mount, by the whole one and the change (`key`): one copy for all, shared. */
+const RESHAPED = new WeakMap<BufferGeometry, Map<string, BufferGeometry>>();
 /** Moves the points of `o`'s meshes (`move`, in o's own frame; true: this one is cut off), the faces wholly cut off gone. */
-function reshape(o: Object3D, move: (p: Vector3) => boolean): void {
+function reshape(o: Object3D, key: string, move: (p: Vector3) => boolean): void {
   o.updateMatrixWorld(true);
   const toOwn = o.matrixWorld.clone().invert();
   o.traverse((c) => {
     const m = c as Mesh;
     if (!m.isMesh) return;
-    let cut = RESHAPED.get(m.geometry);
+    const cuts = RESHAPED.get(m.geometry) ?? new Map<string, BufferGeometry>();
+    RESHAPED.set(m.geometry, cuts);
+    let cut = cuts.get(key);
     if (!cut) {
       const at = new Matrix4().multiplyMatrices(toOwn, m.matrixWorld);
       const back = at.clone().invert();
@@ -291,14 +338,14 @@ function reshape(o: Object3D, move: (p: Vector3) => boolean): void {
       cut.computeBoundingBox();
       cut.computeBoundingSphere();
       SHARED.add(cut);
-      RESHAPED.set(m.geometry, cut);
+      cuts.set(key, cut);
     }
     m.geometry = cut;
   });
 }
 /** Cuts a module to its Cut: its faces wholly outside go, those across a side stop there. */
 function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): void {
-  reshape(o, (p) => {
+  reshape(o, [foot, top, from, half].join(), (p) => {
     const { x, y, z } = p;
     p.set(Math.min(half, Math.max(-half, x)), Math.min(top, Math.max(foot, y)), Math.max(from, z));
     return p.x !== x || p.y !== y || p.z !== z;
@@ -518,11 +565,153 @@ function ownBolts(o: Object3D): Object3D[] | undefined {
   const bolts = ['zbolt_0', 'zbolt_1'].flatMap((n) => o.getObjectByName(n) ?? []);
   return bolts.length ? bolts : undefined;
 }
+/** Points along a bolt, in its own frame, for its halo (effects.ts arcHalos): the middles of its faces, thinned out. */
+const BOLT_POINTS = new WeakMap<BufferGeometry, Vector3[]>();
+function boltPoints(m: Mesh): Vector3[] {
+  let out = BOLT_POINTS.get(m.geometry);
+  if (!out) {
+    out = [];
+    const pos = m.geometry.getAttribute('position');
+    const index = m.geometry.index;
+    const near = 0.035 / m.getWorldScale(new Vector3()).x * (m.parent?.getWorldScale(new Vector3()).x ?? 1);
+    const p = new Vector3();
+    const q = new Vector3();
+    for (let t = 0; t < (index ?? pos).count; t += 3) {
+      p.set(0, 0, 0);
+      for (let i = t; i < t + 3; i++) p.add(q.fromBufferAttribute(pos, index ? index.getX(i) : i));
+      p.divideScalar(3);
+      if (!out.some((o) => o.distanceTo(p) < near)) out.push(p.clone());
+    }
+    BOLT_POINTS.set(m.geometry, out);
+  }
+  return out;
+}
 /** One shape of bolt, then the other, now and then none; at rest a short crackle, once in a while. */
 function crackle(bolts: Object3D[], id: number, firing: boolean, now: number): void {
   const step = Math.floor(now / 70) + id * 7;
   const on = firing ? step % 5 !== 4 : step % 23 < 5 && step % 2 === 0;
   bolts.forEach((b, k) => (b.visible = on && (step >> 1) % 2 === k));
+}
+
+/**
+ * A gun hung on its axle (TILTS), alone or in a fork whose axle is at (`y`, `z`) of what it is put on: `whole`, to put there;
+ * `hinge`, which tilts it, its barrel's axis through it.
+ */
+function hung(mod: Object3D, t: Tilt, forkAt?: { y: number; z: number }): { whole: Group; hinge: Group } {
+  const whole = new Group();
+  const hinge = new Group();
+  hinge.position.set(0, t.y, t.z);
+  whole.add(hinge);
+  if (forkAt && !t.whole) whole.position.set(0, forkAt.y - t.y, forkAt.z - t.z);
+  const rest = t.rest ? mod.getObjectByName(t.rest) : undefined;
+  if (rest) {
+    mod.updateMatrixWorld(true);
+    whole.updateMatrixWorld(true);
+    const at = mod.matrixWorld.clone().invert().multiply(rest.matrixWorld);
+    whole.add(rest);
+    at.decompose(rest.position, rest.quaternion, rest.scale);
+    rest.visible = !forkAt || !!t.keep;
+  }
+  if (t.foot && t.whole) {
+    const foot = mod.clone();
+    cropTo(foot, { top: t.foot });
+    whole.add(foot);
+  }
+  if (t.foot) cropTo(mod, { foot: t.foot });
+  hinge.add(mod);
+  mod.position.set(0, -t.y, -t.z);
+  return { whole, hinge };
+}
+
+/** How steeply (rad, down negative) a gun `long` and `thick` (radius) may point before its barrel meets the hull under it, by
+ * the way it turns: `points` over the hull, `axle` its axle for a turn, all in the hull's frame, `lean` its turret's. */
+const LOW_STEPS = 48;
+export function lowest(points: Vector3[], axle: (yaw: number) => Vector3, lean: number, long: number, thick: number, most: number): number[] {
+  return Array.from({ length: LOW_STEPS }, (_, k) => {
+    const yaw = (k * 2 * Math.PI) / LOW_STEPS;
+    const at = axle(yaw);
+    const back = new Quaternion().setFromEuler(new Euler(lean, yaw, 0, 'XYZ')).invert();
+    let low = -most;
+    const p = new Vector3();
+    for (const q of points) {
+      p.copy(q).sub(at).applyQuaternion(back);
+      if (Math.abs(p.x) > thick || p.z < thick || p.z > long) continue;
+      low = Math.max(low, Math.atan2(p.y + thick, p.z));
+    }
+    return Math.min(0, low);
+  });
+}
+/** Its hull's points, close enough together for a barrel not to pass between them; once a shape. */
+const HULL_POINTS = new Map<string, Vector3[]>();
+const LOWEST = new Map<string, number[]>();
+function hullPoints(key: string, body: Object3D, parts: Object3D[]): Vector3[] {
+  let out = HULL_POINTS.get(key);
+  if (out) return out;
+  out = [];
+  const inv = body.matrixWorld.clone().invert();
+  for (const o of parts as Mesh[]) {
+    const m = new Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const { index, attributes: { position } } = o.geometry;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (let t = 0; t < (index ?? position).count; t += 3) {
+      [a, b, c].forEach((v, k) => o.getVertexPosition(index ? index.getX(t + k) : t + k, v).applyMatrix4(m));
+      const n = Math.min(12, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.07)));
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) out.push(new Vector3().addScaledVector(a, i / n).addScaledVector(b, j / n).addScaledVector(c, (n - i - j) / n));
+    }
+  }
+  HULL_POINTS.set(key, out);
+  return out;
+}
+/** How long a gun stays on its shot, its beam, bolt or jet still going (s; effects.ts): neither follows its foe meanwhile
+ * (the user 23/12: « Ne pas bouger le rayon pendant le tir pour suivre une unité, sinon il faut bouger le canon avec »). */
+const HOLDS: Record<string, number> = { zw_mitrailleuse: 0.3, zw_laser: 0.3, zw_laserlourd: 0.6, zw_arc: 0.5, zw_jetsonique: 0.65, zw_flammes: BALANCE.weapons.flammes.cooldown * 1.15 };
+
+/** Where the spindle's hinges, its axis and its charge are, in the module's frame. */
+const SPINDLE = { y: 0.2795, hinge: 0.0624, z: 0.2795, charge: 0.39 };
+function ownSpindle(o: Object3D): Spindle | undefined {
+  const ribs = o.getObjectByName('zspin');
+  const thread = o.getObjectByName('zfil') as Mesh | undefined;
+  const ball = o.getObjectByName('zcoeur');
+  if (!ribs?.parent || !thread || !ball) return undefined;
+  const mod = ribs.parent;
+  const pivot = (n: Object3D, x: number, y: number, z: number) => {
+    const g = new Group();
+    g.position.set(x, y, z);
+    n.position.sub(g.position);
+    mod.add(g);
+    g.add(n);
+    return g;
+  };
+  const claws = [90, 210, 330].flatMap((deg, k) => {
+    const n = o.getObjectByName(`zclaw_${k}`);
+    const a = MathUtils.degToRad(deg);
+    // Blender's x is the module's, its -y the module's z
+    return n ? [{ hinge: pivot(n, Math.cos(a) * SPINDLE.hinge, SPINDLE.y + Math.sin(a) * SPINDLE.hinge, SPINDLE.z), across: new Vector3(-Math.sin(a), Math.cos(a), 0) }] : [];
+  });
+  const lit = (thread.material = owned((thread.material as MeshStandardMaterial).clone()));
+  return { ribs: pivot(ribs, 0, SPINDLE.y, 0), claws, charge: pivot(ball, 0, SPINDLE.y, SPINDLE.charge), thread: lit, speed: 0 };
+}
+/** At rest its ribs barely turn, its charge breathing. A cast: they race, its claws open round a swelling charge; the shot
+ * leaves, they snap shut behind it and the weapon kicks back, then it winds down. Render only. */
+function turnSpindle(v: View, s: Spindle, id: number, dt: number, now: number): void {
+  const cast = SPINDLE_CASTS.get(id);
+  const t = cast ? (now - cast.at) / 1000 : 9;
+  const drawn = t < SPINDLE_CHARGE ? MathUtils.smoothstep(t, 0, SPINDLE_CHARGE) : 0;
+  const shot = t - SPINDLE_CHARGE;
+  const held = cast && shot >= 0 && shot < cast.hold ? 1 : 0;
+  const after = cast && shot >= cast.hold ? Math.exp(-(shot - cast.hold) * 4) : 0;
+  const want = Math.max(drawn, held);
+  s.speed += ((want ? 26 : 0.7) - s.speed) * Math.min(1, dt * (want ? 9 : 1.8));
+  s.ribs.rotation.z += dt * s.speed;
+  const open = 0.55 * Math.max(drawn, held * 0.6) - 0.3 * after * Math.min(1, (shot - (cast?.hold ?? 0)) * 12);
+  for (const c of s.claws) c.hinge.quaternion.setFromAxisAngle(c.across, -open);
+  s.charge.scale.setScalar(Math.max(0.02, drawn ? 1 + 1.9 * drawn : held ? 1.5 + 0.35 * Math.sin(now * 0.05) : Math.min(1, Math.max(0, (shot - 0.3) * 1.2)) * (1 + 0.12 * Math.sin(now * 0.003 + id))));
+  s.thread.emissiveIntensity = 0.75 + 1.1 * Math.max(want, after) + 0.12 * Math.sin(now * 0.003 + id);
+  const mod = v.weapon!.mod!;
+  const rest = (mod.userData.rest ??= mod.position.clone()) as Vector3;
+  const kick = shot >= 0 && shot < 0.5 ? Math.min(1, shot * 25) * (1 - shot / 0.5) ** 2 : 0;
+  mod.position.copy(rest).add(new Vector3(0, 0, -0.09 * kick * mod.scale.x).applyQuaternion(mod.quaternion));
+  if (cast && t < 2.5) Object.assign(v.weapon!.o.userData, { aim: [cast.x, cast.z, cast.y], aimAt: cast.at, hold: cast.at + (SPINDLE_CHARGE + cast.hold) * 1000 });
 }
 
 /** The weapon module an entity shows: its kit, the default gun for an unarmed socle, none for an unarmed building. */
@@ -942,6 +1131,8 @@ function waits(this: Object3D, force?: boolean): void {
  * that one side, so they are not turned to the map's centre. */
 const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme']);
 
+/** The socles that fold themselves up into their egg (zfold.ts): the walkers; the flyers draw in, until they are redesigned. */
+const FOLDS = new Set(['quadripode', 'hexapode', 'octopode']);
 /** The Z buildings that evolve through the Z egg (zmorph.ts), and into what. */
 const ZMORPH: Record<string, string> = { intelligence: 'supreme', pod: 'podsup' };
 
@@ -1581,6 +1772,16 @@ export class EntityRenderer {
     return v?.mixer ? v.model.getObjectByName('RightHand')?.getWorldPosition(new Vector3()) : undefined;
   }
 
+  /** The bolts now crackling between an Arc's jaws: points along them (world), for their halo. */
+  arcs(id: number): Vector3[] {
+    const v = this.views.get(id);
+    if (!v?.weapon?.bolts || !v.root.visible) return [];
+    return v.weapon.bolts.filter((b) => b.visible).flatMap((b) => {
+      const m = ((b as Mesh).isMesh ? b : b.getObjectByProperty('isMesh', true)) as Mesh | undefined;
+      return m ? boltPoints(m).map((p) => m.localToWorld(p.clone())) : [];
+    });
+  }
+
   weld(id: number): Vector3 | undefined {
     return this.views.get(id)?.model.getObjectByName('zarm_0_weld')?.getWorldPosition(new Vector3());
   }
@@ -1832,7 +2033,7 @@ export class EntityRenderer {
         k.radar = o.getObjectByName('kit_radar') ?? undefined;
         // whole over the Quadripode's weapons on its back: its dish turned through them
         const mast = e.type === 'quadripode' && BACK_MOUNTS[v.weapon?.name ?? ''] ? 0 : p.mast;
-        if (mast && k.radar) reshape(k.radar, (q) => ((q.y -= mast * Math.min(1, Math.max(0, (q.y - MAST[0]) / (MAST[1] - MAST[0])))), false));
+        if (mast && k.radar) reshape(k.radar, `mast${mast}`, (q) => ((q.y -= mast * Math.min(1, Math.max(0, (q.y - MAST[0]) / (MAST[1] - MAST[0])))), false));
       }
       else {
         k.arms = [];
@@ -1932,9 +2133,13 @@ export class EntityRenderer {
     if (v.weapon) {
       v.weapon.o.removeFromParent();
       free(v.weapon.o);
+      v.weapon.fixed?.removeFromParent();
+      if (v.weapon.fixed) free(v.weapon.fixed);
       v.weapon = undefined;
     }
     if (!name || !templates.has(name)) return;
+    const shown = shownModule(name, e.type);
+    const tilt = TILTS[shown];
     const nose = NOSE_MOUNTS[e.type] ?? (name === 'zw_reparateur' ? HEAD_MOUNTS[e.type] : undefined);
     if (nose && !MELEE.has(name)) {
       this.mountNose(v, e, name, nose);
@@ -1960,7 +2165,7 @@ export class EntityRenderer {
     // `grow`: how much larger than `size` a socle draws each module (the melee one keeps its own size).
     const grow = melee ? 1 : (tune.grow?.[name] ?? tune.grow?.['*'] ?? 1);
     const scale = ((((melee ? tune.meleeSize : undefined) ?? tune.size ?? 0.7) * grow * across) / 0.64 / bodyScale) * (fit.scale ?? 1);
-    const spot = new Vector3(centre.x, 0, melee ? box.max.z - 0.2 * scale : centre.z + (tune.forward ?? 0) * size.z);
+    const spot = new Vector3(centre.x, 0, melee ? box.max.z - 0.2 * scale : centre.z + ((tilt && tune.turret?.forward) ?? tune.forward ?? 0) * size.z);
     // On the highest of the rays dropped round its foot: on a mounting ring's rim, not down its hole.
     // once a type and weapon (MOUNT_TOP): the spot and the rays' spread hang on nothing else
     const topKey = `${shapeKey}|${name}`;
@@ -2014,22 +2219,62 @@ export class EntityRenderer {
       v.weapon = { name, o: kit, saw, pivot };
       return;
     }
-    let o: Object3D = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
+    let o: Object3D = model(shown, teamMaterials[e.owner] ?? teamMaterials[0]);
     // Its muzzle, in its own frame: the middle of its front, at its barrel's height, else halfway up (the Lance-flammes' jet starts there).
     const mod = o;
-    const own = modelBox(name, mod);
-    const barrel = NOSE_FIT[name];
-    const tip = new Vector3((own.min.x + own.max.x) / 2, barrel ? (barrel.tip ?? barrel.axis) : (own.min.y + own.max.y) / 2, own.max.z);
+    const own = modelBox(shown, mod);
+    const barrel = NOSE_FIT[shown];
+    const tip = new Vector3((own.min.x + own.max.x) / 2, barrel ? (barrel.tip ?? barrel.axis) : (own.min.y + own.max.y) / 2, own.max.z - (barrel?.past ?? 0));
     // In the body's frame (which faces glTF +Z, as the module does): it follows its heading, gait, lean, tier and fall.
     o.rotation.y = fit.yaw ?? 0;
     if (fit.pitch) (o.rotation.order = 'YXZ'), (o.rotation.x = -fit.pitch);
     const support = ZSUPPORTS[e.type];
-    if (support && templates.has(support.model)) {
+    let fixed: Object3D | undefined;
+    let hinge: Object3D | undefined;
+    if (TURRETS.has(e.type) && !melee && !NO_TURRET.has(name) && templates.has(TURRET.model)) {
+      const deck = model(TURRET.model, teamMaterials[e.owner] ?? teamMaterials[0]);
+      deck.position.copy(body.worldToLocal(at.clone()));
+      deck.position.y -= TURRET.sink * scale;
+      deck.scale.setScalar(scale);
+      const lean = (tilt && tune.turret?.lean) ?? 0;
+      deck.rotation.x = deck.userData.lean = lean;
+      const fork = deck.getObjectByName('zflanc');
+      if (fork) (fork.visible = !!tilt && !tilt.whole), (fork.position.z += FORK.ahead);
+      const collar = deck.getObjectByName('zfixe');
+      if (collar) {
+        fixed = new Group();
+        fixed.position.copy(deck.position);
+        fixed.scale.copy(deck.scale);
+        fixed.rotation.x = lean;
+        fixed.add(collar);
+        fixed.traverse((m) => (m.userData.noPick = true));
+        fixed.userData.mounted = true;
+        body.add(fixed);
+      }
+      o.position.set(0, TURRET.top, 0);
+      if (tilt) {
+        const h = hung(mod, tilt, FORK);
+        hinge = h.hinge;
+        o = h.whole;
+        o.position.y += TURRET.top;
+        o.position.z += FORK.ahead;
+      }
+      deck.add(o);
+      o = deck;
+    } else if (support && templates.has(support.model)) {
       // On the building's mount: the weapon is the mount's child, at its plate.
       const holder = model(support.model, teamMaterials[e.owner] ?? teamMaterials[0]);
       holder.position.copy(body.worldToLocal(at.clone()));
       const wide = across * (support.fit ?? 1);
       holder.scale.setScalar(wide / bodyScale);
+      if (tilt && templates.has(POTENCE.model)) {
+        const h = hung(mod, tilt, POTENCE);
+        hinge = h.hinge;
+        o = model(POTENCE.model, teamMaterials[e.owner] ?? teamMaterials[0]);
+        const shelf = o.getObjectByName('zetagere');
+        if (shelf) shelf.visible = shown === 'zw_flammes';
+        o.add(h.whole);
+      }
       o.scale.setScalar((scale * bodyScale) / wide);
       o.position.set(0, support.top, 0);
       holder.add(o);
@@ -2041,6 +2286,20 @@ export class EntityRenderer {
     o.traverse((m) => (m.userData.noPick = true));
     o.userData.mounted = true;
     body.add(o);
+    if (hinge) {
+      const [down, up] = support ? [POTENCE.down, POTENCE.up] : [FORK.down, FORK.up];
+      const key = `${shapeKey}|${shown}`;
+      let low = LOWEST.get(key);
+      if (!low) {
+        o.updateMatrixWorld(true);
+        const h = body.worldToLocal(hinge.getWorldPosition(new Vector3())).sub(o.position).applyAxisAngle(X_AXIS, -(o.userData.lean ?? 0));
+        const lean = (o.userData.lean as number | undefined) ?? 0;
+        const place = o.position.clone();
+        const k = hinge.getWorldScale(new Vector3()).x / bodyScale;
+        LOWEST.set(key, (low = lowest(hullPoints(shapeKey, body, parts), (yaw) => h.clone().applyEuler(new Euler(lean, yaw, 0, 'XYZ')).add(place), lean, (tip.z - tilt!.z) * k, 0.07 * k, down)));
+      }
+      Object.assign(o.userData, { hinge, low, up });
+    }
     delete v.model.userData.top; // the health bar goes above the weapon (see top)
     // The Déchiqueteur's moving parts (xcraft-revues/armes/dechiqueteur/sculta-1312/v2/cuire.py): the rotor at its hub,
     // held by the claw (pince) from the walker's nose; an older module's arm, pivoting at the shoulder, if it has one.
@@ -2092,16 +2351,18 @@ export class EntityRenderer {
       sawW = sawR * bodyScale;
     }
     o.userData.yaw0 = o.rotation.y;
-    v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o), bolts: ownBolts(o) };
+    v.weapon = { name, o, fixed, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
   /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
    * Lance-roquettes under a flyer's wings (WING_RACKS), held to them, or on the Quadripode's back (BACK_MOUNTS). */
   private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
     const o = new Group();
+    const shown = shownModule(name, e.type);
+    let fixed: Object3D | undefined;
     const make = (cut: Cut) => {
-      const mod = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
-      const front = modelBox(name, mod).max.z;
+      const mod = model(shown, teamMaterials[e.owner] ?? teamMaterials[0]);
+      const front = modelBox(shown, mod).max.z;
       cropTo(mod, cut);
       o.add(mod);
       return { mod, front };
@@ -2123,9 +2384,17 @@ export class EntityRenderer {
       mod.rotation.x = -pitch;
       mod.scale.setScalar(scale);
       mod.position.set(0, wide ? -RACK.foot * scale : 0, 0).applyEuler(mod.rotation).add(new Vector3(0, top, 0));
+      if (TILTS[shown]) {
+        const h = hung(mod, TILTS[shown]);
+        h.whole.scale.setScalar(scale);
+        mod.scale.setScalar(1);
+        o.add(h.whole);
+        Object.assign(o.userData, { hinge: h.hinge, low: [-0.45], up: 0.8 });
+      }
       o.position.set(0, y, z);
       mods = [mod];
-      tip = new Vector3(0, wide ? (RACK.foot + RACK.top) / 2 : modelBox(name, mod).max.y / 2, front);
+      const fit = NOSE_FIT[shown];
+      tip = new Vector3(0, wide ? (RACK.foot + RACK.top) / 2 : (fit?.axis ?? modelBox(shown, mod).max.y / 2), front - (fit?.past ?? 0));
     } else if (name === 'zw_roquettes') {
       const made = [1, -1].map((side) => {
         const m = make(RACK);
@@ -2144,14 +2413,30 @@ export class EntityRenderer {
       mod.position.set(0, fit.axis, fit.back).multiplyScalar(-mod.scale.x).applyEuler(mod.rotation);
       o.position.set(0, nose.y, nose.z);
       mods = [mod];
-      tip = new Vector3(0, fit.tip ?? fit.axis, front);
+      tip = new Vector3(0, fit.tip ?? fit.axis, front - (fit.past ?? 0));
       o.userData.yawMost = NOSE_YAW;
+      const cans = mod.getObjectByName('zbidons');
+      if (cans) cans.visible = false;
+      // up and down too, but on the flyers, till they are remade
+      if (!rack && TILTS[shown]) {
+        const hinge = new Group();
+        hinge.add(mod);
+        o.add(hinge);
+        Object.assign(o.userData, { hinge, low: [-0.7], up: 0.7 });
+      }
+      if (name === 'zw_flammes' && templates.has(CANS.model)) {
+        fixed = model(CANS.model, teamMaterials[e.owner] ?? teamMaterials[0]);
+        fixed.position.set(0, CANS.y, CANS.z);
+        fixed.traverse((m) => (m.userData.noPick = true));
+        fixed.userData.mounted = true;
+        v.model.children[0].add(fixed);
+      }
     }
     o.traverse((m) => (m.userData.noPick = true));
     o.userData.mounted = true;
     v.model.children[0].add(o);
     delete v.model.userData.top;
-    v.weapon = { name, o, mod: mods[0], twin: mods[1], tip, rings: ownRings(o), bolts: ownBolts(o) };
+    v.weapon = { name, o, fixed, mod: mods[0], twin: mods[1], tip, rings: ownRings(o), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
   /**
@@ -3457,18 +3742,48 @@ export class EntityRenderer {
     v.model.rotation.y += egg.form * 0.35 * Math.sin(c.t * 0.41);
   }
 
+  /** A Z socle evolved: 12 % larger a tier. */
+  private sizeTier(v: View, tier: number): void {
+    if (tier === (v.tier ?? 1)) return;
+    v.model.children[0]?.scale.multiplyScalar((1 + 0.12 * (tier - 1)) / (1 + 0.12 * ((v.tier ?? 1) - 1)));
+    v.tier = tier;
+  }
+
+  /** Each foot's contact shadow comes and goes with it as a walker folds into its egg: none round the egg. */
+  private footDiscs(v: View): void {
+    for (const l of v.limbs.insect ?? []) {
+      const disc = l.ik?.shadow;
+      if (!disc) continue;
+      const k = v.zshell?.shell.footing(l.pair) ?? 1;
+      disc.scale.setScalar(k);
+      disc.visible = k > 0;
+    }
+  }
+
   /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
   private zShellStep(v: View, e: Entity, dt: number): void {
+    const fold = () => {
+      const legs = v.limbs.insect;
+      return FOLDS.has(e.type) && legs?.every((l) => l.ik && l.shin) ? new ZFold(v.model, legs.map((l) => ({ o: l.o, shin: l.shin!, ik: l.ik!, pair: l.pair, plant: () => plantFoot(l) }))) : undefined;
+    };
     if (!v.zshell) {
-      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root, soars(e) ? 'air' : 'ground'), total: e.evolving };
+      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root, soars(e) ? 'air' : 'ground', fold(), e.evolving / TICK_RATE), total: e.evolving };
       v.root.add(v.zshell.shell.mesh);
     }
     const z = v.zshell;
-    if (!z.shell.step(1 - e.evolving / z.total, e.evolving <= 0, dt)) {
+    const left = e.evolving / TICK_RATE;
+    if (z.shell.opens(left)) {
+      // the unit that comes out is the next tier's, out as its evolution ends
+      this.sizeTier(v, e.tier + (e.evolving > 0 ? 1 : 0));
+      z.ahead = true;
+      z.shell.unfold(fold, left);
+    }
+    if (!z.shell.step(1 - e.evolving / z.total, e.evolving <= 0, dt, left)) {
       z.shell.dispose();
       v.zshell = undefined;
       delete v.model.userData.top;
     }
+    this.footDiscs(v);
   }
 
   /** Portails bound to another, by id, as of tick `linkedAt` (either end of a link). */
@@ -4541,6 +4856,7 @@ export class EntityRenderer {
           }
           v.zshell?.shell.dispose(); // killed in its egg: blown away, its wreck falls
           v.zshell = undefined;
+          this.footDiscs(v);
           // The Golem's stones keep their own colour as they fall, not the corpse's (render/godrig.ts crumble).
           if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
@@ -4845,11 +5161,7 @@ export class EntityRenderer {
         if (!(v.flight && v.flight.age < LAND_S)) v.rotors.spin = Math.max(0, v.rotors.spin - dt * 10);
         for (const r of v.rotors.list) r.rotation.y += v.rotors.spin * dt;
       }
-      if (e.tier !== (v.tier ?? 1)) {
-        // Z socle evolved: 12 % larger a tier.
-        v.model.children[0]?.scale.multiplyScalar((1 + 0.12 * (e.tier - 1)) / (1 + 0.12 * ((v.tier ?? 1) - 1)));
-        v.tier = e.tier;
-      }
+      if (!(v.zshell?.ahead && e.evolving > 0)) this.sizeTier(v, e.tier);
       // In a bunker: not drawn (the Fortin shows its occupants in its command card).
       v.root.visible = !e.inside;
       if (e.inside) {
@@ -4887,7 +5199,10 @@ export class EntityRenderer {
       v.aimAt = foe && reach && Math.hypot(foe.x - e.x, foe.y - e.y) <= reach ? Math.atan2(foe.x - e.x, foe.y - e.y) : undefined;
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
-      if (v.aimAt !== undefined) v.target = v.aimAt;
+      // Its gun on a turret (mount): this one turns to the foe, the body keeps its way (the user 23/12: « une vraie tourelle mobile »).
+      const turret = TURRETS.has(e.type) && !!v.weapon?.fixed;
+      const going = e.x !== e.px || e.y !== e.py;
+      if (v.aimAt !== undefined && !turret) v.target = v.aimAt;
       // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
       // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
       // With the Trébuchet intégré against a building it throws from the catapult on its back, facing its target: no
@@ -4913,7 +5228,7 @@ export class EntityRenderer {
       if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
-      else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
+      else if (v.aimAt === undefined ? going : turret && Math.hypot(e.x - e.px, e.y - e.py) > ((e.def as UnitDef).speed * FP) / TICK_RATE / 2) v.target = Math.atan2(e.x - e.px, e.y - e.py);
       // the uprooted Furieux, come to a halt with no foe, turns its face back to the player's camera (the user, 09/12)
       else if (v.aimAt === undefined && e.type === 'furieuxmob') v.target = CAMERA_YAW;
       else if ((o?.kind === 'gather' && o.phase === 'mine') || o?.kind === 'construct') {
@@ -5239,6 +5554,7 @@ export class EntityRenderer {
         const fired = a && e.cooldown > 0 ? e.cooldown / ticks(a.cooldown) : 0;
         pulseRings(v.weapon.rings, fired > 0.25 || (fired > 0 && !!world.enemyNear(e, a!.range * FP, true)), fired, lasing(e.id, v.weapon.rings));
       }
+      if (v.weapon?.spindle) turnSpindle(v, v.weapon.spindle, e.id, dt, now);
       if (v.weapon?.bolts) crackle(v.weapon.bolts, e.id, e.cooldown > 0, now);
       if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, v.weapon.o, 8, e, world, foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
@@ -6241,42 +6557,104 @@ export class EntityRenderer {
   private aimWeapon(v: View, o: Object3D, pace: number, e: Entity, world: World, foe: Entity | undefined, dt: number): void {
     const ud = o.userData;
     const now = performance.now();
-    const at = (x: number, y: number) => ([ud.aim, ud.aimAt] = [[x / FP, y / FP], now]);
-    for (const s of world.shots) if (s.id === e.id) at(s.x2, s.y2);
-    // from before its first shot: its foe nearly in reach (v.aimAt); a building looks for one itself, five times a second
-    if (foe && (e.cooldown > 0 || v.aimAt !== undefined)) at(foe.x, foe.y);
+    const at = (f: Entity) => ([ud.aim, ud.aimAt] = [[f.x / FP, f.y / FP, this.aimHeight(v, f.x, f.y, flies(f))], now]);
+    this.takeShot(v, o, e.id, world, now);
+    const held = now < (ud.hold ?? 0);
+    const swings = v.weapon?.name === 'zw_flammes' && held;
+    if (swings) pace = FLAME_SWING;
+    const onShot = held && !swings && v.weapon?.spindle === undefined;
+    // from before its first shot: its foe nearly in reach (v.aimAt); a building looks for one itself, five times a second,
+    // then keeps to the one it shoots (ud.on, takeShot)
+    if (held) ud.aimAt = now;
+    else if (foe && (e.cooldown > 0 || v.aimAt !== undefined)) at(foe);
     else if (e.def.kind === 'building' && e.cooldown === 0 && e.buildLeft === 0 && world.tick !== ud.looked && (world.tick + e.id) % 4 === 0) {
       ud.looked = world.tick;
       const a = world.weapon(e);
-      const near = a && world.enemyNear(e, (a.range + 1.5) * FP, true);
-      if (near) at(near.x, near.y);
+      ud.on = a && world.enemyNear(e, (a.range + 1.5) * FP, true)?.id;
     }
-    const want = ud.aim && now - ud.aimAt < 2500 && o.parent ? this.gunYaw(o, ud.aim[0], ud.aim[1])
+    // a Lance-flammes keeps on its foe all along its jet (the user 23/12: « OK et OK pour le suivi en continu »)
+    const on = ud.on === undefined || !(swings || (!held && e.def.kind === 'building')) ? undefined : world.entities.get(ud.on);
+    if (on && on.hp > 0 && Math.hypot(on.x - e.x, on.y - e.y) < (swings ? 5 : 12) * FP) at(on);
+    const aiming = ud.aim && now - ud.aimAt < 2500 && o.parent;
+    const want = aiming ? this.gunYaw(o, ud.aim[0], ud.aim[1])
       : TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
     const yaw0 = (ud.yaw0 as number | undefined) ?? 0;
     const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));
-    o.rotation.y += d * Math.min(1, dt * pace);
+    const k = Math.min(1, dt * pace);
+    o.rotation.y += onShot ? d : d * k; // on its shot while it lasts, its unit swaying under it
+    const hinge = ud.hinge as Object3D | undefined;
+    const tilt = hinge ? (aiming ? -this.gunPitch(o, hinge, ud.aim) : 0) - hinge.rotation.x : 0;
+    if (hinge) hinge.rotation.x += tilt * (onShot ? 1 : k);
+    ud.off = onShot ? undefined : [d * (1 - k), tilt * (1 - k)];
+  }
+
+  /** Where a gun points as it is turned now (world), at its foe's distance: its foe once it is on it. */
+  gunPoint(id: number): Vector3 | undefined {
+    const o = this.views.get(id)?.weapon?.o;
+    const ud = o?.userData;
+    if (!o || !ud?.aim) return undefined;
+    const [yaw, tilt] = (ud.off as [number, number] | undefined) ?? [0, 0];
+    const axle = ((ud.hinge as Object3D | undefined) ?? o).getWorldPosition(new Vector3());
+    const to = new Vector3(ud.aim[0], ud.aim[2], ud.aim[1]).sub(axle);
+    const far = Math.hypot(to.x, to.z);
+    to.y = far * Math.tan(Math.atan2(to.y, far) + tilt); // (its hinge turns down as it grows)
+    return to.applyAxisAngle(Y_AXIS, -yaw).add(axle);
+  }
+
+  /** How high (world) a gun aims at what stands at (x, y) (fixed point): where its shot goes (effects.ts shot, collect). */
+  private aimHeight(v: View, x: number, y: number, air: boolean): number {
+    return heightAt(this.map, x / FP, y / FP) + (v.weapon?.name === 'zw_flammes' ? 0.4 : 0.5) + (air ? airLift(this.map, x / FP, y / FP) : 0);
+  }
+
+  /** The tick's first shot of `id`, if any (an Arc's next ones leap on from it): what its gun points at while it lasts. */
+  private takeShot(v: View, o: Object3D, id: number, world: World, now: number): boolean {
+    const s = world.shots.find((q) => q.id === id);
+    if (!s) return false;
+    if ((v.weapon?.name === 'zw_flammes' || world.entities.get(id)?.def.kind === 'building') && o.userData.shotTick !== world.tick)
+      for (const f of world.entities.values()) if (f.x === s.x2 && f.y === s.y2) o.userData.on = f.id;
+    Object.assign(o.userData, { aim: [s.x2 / FP, s.y2 / FP, this.aimHeight(v, s.x2, s.y2, !!s.air2)], aimAt: now });
+    if (o.userData.shotTick !== world.tick) [o.userData.shotTick, o.userData.hold] = [world.tick, now + (HOLDS[v.weapon?.name ?? ''] ?? 0) * 1000];
+    return true;
   }
 
   /** The turn that points a gun at (x, z) of the world, in its own mount's frame. */
   private gunYaw(o: Object3D, x: number, z: number): number {
-    const p = o.parent!.worldToLocal(new Vector3(x, o.getWorldPosition(new Vector3()).y, z));
-    const yaw = Math.atan2(p.x - o.position.x, p.z - o.position.z);
+    const p = o.parent!.worldToLocal(new Vector3(x, o.getWorldPosition(new Vector3()).y, z)).sub(o.position).applyAxisAngle(X_AXIS, -((o.userData.lean as number | undefined) ?? 0));
+    const yaw = Math.atan2(p.x, p.z);
     // A nose module turns only so far; its foe under the hull, behind the nose: straight ahead.
     const most = o.userData.yawMost as number | undefined;
     return most === undefined ? yaw : Math.abs(yaw) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, yaw));
   }
 
+  /** The tilt (up positive) that points a gun's barrel at `aim` (world x, z, height), no steeper than its hull lets it. */
+  private gunPitch(o: Object3D, hinge: Object3D, aim: [number, number, number]): number {
+    const p = hinge.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(hinge.position);
+    const low = o.userData.low as number[];
+    const turn = (o.rotation.y / (2 * Math.PI)) * low.length;
+    const under = (k: number) => low[((Math.floor(turn) + k) % low.length + low.length) % low.length];
+    return Math.min(o.userData.up as number, Math.max(MathUtils.lerp(under(0), under(1), turn - Math.floor(turn)), Math.atan2(p.y, Math.hypot(p.x, p.z))));
+  }
+
   /** A tick's shots, before the effects read their muzzles (effects.ts collect): each gun that turns is brought onto its
    * target at once, so a first shot on a foe already in reach leaves in line too, not the way the gun was resting. */
   aimShots(world: World): void {
+    // Apollon's arrow to the one the sim struck, not the foe of the last frame drawn (backlog 558).
     for (const s of world.shots) {
-      const v = s.id === undefined ? undefined : this.views.get(s.id);
-      const o = v?.weapon ? (v.weapon.pivot ? undefined : v.weapon.o) : (v?.model.userData.turret as Object3D | null | undefined);
-      if (o?.parent) o.rotation.y = ((o.userData.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, s.x2 / FP, s.y2 / FP);
-      // Apollon's arrow to the one the sim struck, not the foe of the last frame drawn (backlog 558).
-      const foe = v?.type === 'apollon' && s.to !== undefined ? this.views.get(s.to) : undefined;
+      const v = s.id === undefined || s.to === undefined ? undefined : this.views.get(s.id);
+      const foe = v?.type === 'apollon' ? this.views.get(s.to!) : undefined;
       if (foe) this.aimBow(v!, foe);
+    }
+    const now = performance.now();
+    for (const id of new Set(world.shots.map((s) => s.id))) {
+      const v = id === undefined ? undefined : this.views.get(id);
+      const o = v?.weapon ? (v.weapon.pivot ? undefined : v.weapon.o) : (v?.model.userData.turret as Object3D | null | undefined);
+      if (!v || !o?.parent) continue;
+      const ud = o.userData;
+      const firing = v.weapon?.name === 'zw_flammes' && now < (ud.hold ?? 0); // its jet never stopped: it swings (aimWeapon)
+      if (!this.takeShot(v, o, id!, world, now) || firing) continue;
+      o.rotation.y = ((ud.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, ud.aim[0], ud.aim[1]);
+      if (ud.hinge) ud.hinge.rotation.x = -this.gunPitch(o, ud.hinge, ud.aim);
+      ud.off = undefined;
     }
   }
 

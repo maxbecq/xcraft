@@ -9,6 +9,11 @@ bolts in two shapes, each a node of its own (zbolt_0, zbolt_1: render/units.ts s
 Hexapode's old double gun (sources-3d/reserve/canon-hexapode.glb), only cut. The module's convention (render/units.ts WEAPON_MODELS): base on the ground, its foot on the origin, front -Y
 (glTF +Z). A nose takes what stands in front of BACK and over the foot alone (NOSE_FIT), a wing or the Quadripode's back the
 rack alone (RACK).
+After his notes of 23/12: the Lance-flammes hangs in a fork, without the box behind it, its cans (zbidons) lying behind (on
+the Quadripode, whose lance is in its nose, reservoirs, on the back); potence, the raised fork of a gun up on a building; roquettes6, the Octopode's rack of six; affut, the
+turret a walker's weapon stands on (zfixe: its collar, held to the hull; zflanc: its fork; the rest turns); fuseau, the
+Accumulateur (« Je vote C »): three ribs twisted (zspin) round a thread of light (zfil), three claws (zclaw_<k>), its charge
+(zcoeur), its foot (zpied).
 Usage: Blender -b --factory-startup -P tools/blender/z_armes.py -- <texture dir> <out dir> <name> game=<dir>
 then: bash tools/blender/z_arme_cut.sh <name> <triangles> <game dir> <work dir>
 """
@@ -24,7 +29,7 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).
 HALO = True
 GRADE = None
 PBR = (0.0, 0.0, 0.9)
-RUST, HULLG, DARK, STEELC, GUN, _ = quadri_paints(1, "arme")
+RUST, HULLG, DARK, STEELC, GUN, BLUEP = quadri_paints(1, "arme")
 NOIR = plain("noir_arme", (0.012, 0.012, 0.012), rough=0.9)
 RED = plain("ogive_arme", (0.33, 0.035, 0.02), rough=0.55)
 CY = plain("cyan_arme", (0.0, 0.05, 0.08), glow=0.9)
@@ -35,7 +40,8 @@ FLAME = plain("veilleuse_arme", (0.1, 0.02, 0.0), glow=0.9)
 GREEN = plain("vert_arme", (0.0, 0.08, 0.02), glow=0.9)
 ELEC = plain("eclair_arme", (0.02, 0.05, 0.12), glow=0.9)
 COPPER = plain("cuivre_arme", (0.3, 0.1, 0.035), rough=0.42)
-OWN_GLOWS = {FLAME: ((1.0, 0.36, 0.04), 0.9), GREEN: ((0.05, 0.9, 0.25), 0.6), ELEC: ((0.16, 0.45, 1.0), 0.9)}
+VIOLET = plain("violet_arme", (0.03, 0.0, 0.08), glow=0.9)
+OWN_GLOWS = {VIOLET: ((0.36, 0.06, 1.0), 0.9), FLAME: ((1.0, 0.36, 0.04), 0.9), GREEN: ((0.05, 0.9, 0.25), 0.6), ELEC: ((0.16, 0.45, 1.0), 0.9)}
 GUN_GLB = os.path.expanduser("~/Documents/INFORMATIQUE/Xcraft/sources-3d/reserve/canon-hexapode.glb")
 A, V = Vector((0, -1, 0)), Vector
 
@@ -120,26 +126,31 @@ def laserlourd():
     cheeks([(-0.02, 0.1, 0.135), (-0.18, 0.108, 0.155), (-0.44, 0.1, 0.118)], 0.062, 0.03, -0.05)
 
 
-def roquettes():
-    box((0.09, 0.3, 0.05), at(0, 0.01, -0.045), DARK, 0.006)
+def roquettes(cols=(-0.058, 0.058)):
+    out = cols[-1] - 0.058  # its plates that much further out
+    box((0.09 + 2 * out, 0.3, 0.05), at(0, 0.01, -0.045), DARK, 0.006)
     for sx in (-1, 1):
-        solid([V((sx * x, y, z)) for x, y, z in (
+        solid([V((sx * (x + out), y, z)) for x, y, z in (
             (0.12, 0.16, -0.07), (0.15, 0.13, -0.07), (0.12, -0.15, -0.07), (0.15, -0.12, -0.07), (0.15, 0.17, 0.06), (0.18, 0.13, 0.06),
             (0.155, -0.2, 0.06), (0.185, -0.15, 0.06), (0.12, 0.13, 0.155), (0.145, 0.1, 0.15), (0.12, -0.13, 0.155), (0.145, -0.1, 0.15))], DARK, 0.004)
         for m, y0, y1 in ((RUST, -0.175, -0.045), (HULLG, -0.035, 0.15)):  # its plates, on the outer face
             f = lambda y: 1 if -0.13 < y < 0.1 else 0.6
-            solid([V((sx * x, y, 0.02 + (z - 0.02) * f(y))) for y in (y0, y1)
+            solid([V((sx * (x + out), y, 0.02 + (z - 0.02) * f(y))) for y in (y0, y1)
                    for x, z in ((0.13, -0.066), (0.162, -0.066), (0.17, 0.06), (0.194, 0.06), (0.13, 0.145), (0.156, 0.145))], m, 0.004)
         for y in (0.09, -0.08):
-            beam(V((0, y, -0.03)), V((sx * 0.14, y, -0.03)), 0.03, 0.03, DARK, 0.004, Yp)
-    for x in (-0.058, 0.058):
+            beam(V((0, y, -0.03)), V((sx * (0.14 + out), y, -0.03)), 0.03, 0.03, DARK, 0.004, Yp)
+    for x in cols:
         for z in (0.015, 0.105):
             tub(0.04, 0.15, -0.13, STEELC, x, z)
             tub(0.043, 0.1, 0.07, RUST, x, z)
             tub(0.043, -0.06, -0.09, GUN, x, z)
             tub(0.04, -0.13, -0.23, RED, x, z, 20, 0.004, 0)
             tub(0.03, 0.15, 0.17, NOIR, x, z, 16)
-    box((0.24, 0.03, 0.02), at(0, 0.02, 0.055), DARK, 0.003)
+    box((0.24 + 2 * out, 0.03, 0.02), at(0, 0.02, 0.055), DARK, 0.003)
+
+
+def roquettes6():
+    roquettes((-0.116, 0.0, 0.116))
 
 
 def red_paint():
@@ -158,33 +169,162 @@ def red_paint():
     return m
 
 
+def hose(P, r, mat=None):
+    """A hose through P, bent, not folded."""
+    P = [V(p) for p in P]
+    E, Q = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]], []
+    for a, b, c, d in zip(E, E[1:], E[2:], E[3:]):
+        for i in range(4):
+            t = i / 4
+            Q.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    Q.append(P[-1])
+    return [rod(a, b, r, mat or DARK, 8, 0) for a, b in zip(Q, Q[1:])]
+
+
+def can(x, y0, y1, z, r, red):
+    """A can lying along the barrel, from y0 to y1, two straps round it, its valve in front."""
+    tub(r, y0, y1, red, x, z, 24, b=r * 0.3)
+    for k in (0.24, 0.76):
+        y = y0 + (y1 - y0) * k
+        tub(r * 1.06, y + 0.009, y - 0.009, DARK, x, z, 24)
+    tub(r * 0.36, y1, y1 - 0.018, STEELC, x, z, 14)
+
+
 def flammes():
+    """The lance hangs by its axle (the module's 0.3 up, 0.015 behind its origin) in a fork, no box behind it; the cans
+    (zbidons, not turning with it) lie behind on their cradle, their hoses to the axle's ends."""
     red = red_paint()
-    tub(0.062, 0, -0.05, DARK, n=24)
-    tub(0.05, -0.04, -0.21, GUN, n=24)
-    tub(0.056, -0.17, -0.2, RUST, n=24)
-    for sx in (-1, 1):  # the cans, and their hoses to the lance
-        x = sx * 0.098
-        tub(0.047, -0.02, -0.2, red, x, 0.045, 24, b=0.014)
-        for y in (-0.06, -0.16):
-            tub(0.05, y + 0.007, y - 0.007, DARK, x, 0.045, 24)
-        tub(0.017, -0.2, -0.215, STEELC, x, 0.045, 14)
-        P = [V((sx * a, y, z)) for a, y, z in ((0.098, -0.21, 0.045), (0.096, -0.25, 0.035), (0.06, -0.29, 0.012), (0.034, -0.31, 0))]
-        for a, b in zip(P, P[1:]):
-            rod(a, b, 0.011, DARK, 8, 0.001)
-    tub(0.02, -0.2, -0.54, STEELC)
-    for k in range(5):  # the sleeve: rings and bars, open between
-        tub(0.036, -0.222 - k * 0.046, -0.236 - k * 0.046, GUN, n=24)
+    P = 0.027  # the axle, along the barrel
+    cyl(0.03, 0.27, fr(0, P, 0, Xp), STEELC, 20, 0.003)
+    for sx in (-1, 1):
+        cyl(0.044, 0.03, fr(sx * 0.085, P, 0, Xp), DARK, 20, 0.004)
+    tub(0.062, 0.075, -0.05, DARK, n=24)
+    tub(0.05, 0.075, 0.1, GUN, n=24, r2=0.034)
+    tub(0.052, -0.04, -0.17, GUN, n=24)
+    tub(0.059, -0.13, -0.16, RUST, n=24)
+    tub(0.067, 0.03, 0.01, RUST, n=24)
+    before = set(bpy.data.objects)
+    for sx in (-1, 1):
+        can(sx * 0.115, 0.45, 0.165, -0.112, 0.082, red)
+        hose([(sx * x, y, z) for x, y, z in ((0.115, 0.15, -0.112), (0.13, 0.1, -0.1), (0.2, 0.07, -0.05), (0.21, 0.035, 0.0), (0.175, P, 0.0))], 0.0135)
+        for y in (0.23, 0.38):
+            beam(V((sx * 0.02, y, -0.2)), V((sx * 0.2, y, -0.2)), 0.04, 0.02, DARK, 0.003, Yp)
+        beam(V((sx * 0.07, 0.44, -0.205)), V((sx * 0.07, 0.03, -0.205)), 0.04, 0.02, HULLG, 0.003, Xp)
+    MOVING["zbidons"] = [o for o in bpy.data.objects if o not in before]
+    tub(0.022, -0.16, -0.4, STEELC)
+    for k in range(4):  # the sleeve: rings and bars, open between
+        tub(0.039, -0.182 - k * 0.046, -0.197 - k * 0.046, GUN, n=24)
     for a in range(6):
         t = a * math.pi / 3 + 0.52
         d = V((math.cos(t), 0, math.sin(t)))
-        box((0.011, 0.2, 0.007), frame(V((0, -0.322, 0)) + d * 0.034, d, Yp), RUST, 0.001)
-    tub(0.027, -0.5, -0.53, GUN)
-    tub(0.024, -0.525, -0.575, DARK, r2=0.034)
-    tub(0.026, -0.57, -0.5765, NOIR, b=0)
-    tub(0.0095, -0.2, -0.53, STEELC, 0, 0.052, 10)  # the pilot light's tube, over the lance: seen from the game's camera
-    tub(0.016, -0.5, -0.53, RUST, 0, 0.052, 12)
-    cyl(0.017, 0.075, fr(0, -0.566, 0.056, V((0, -1, 0.12))), FLAME, 10, 0, True, 0.001)
+        box((0.012, 0.155, 0.007), frame(V((0, -0.26, 0)) + d * 0.037, d, Yp), RUST, 0.001)
+    tub(0.029, -0.36, -0.39, GUN)
+    tub(0.026, -0.385, -0.435, DARK, r2=0.038)
+    tub(0.029, -0.43, -0.4365, NOIR, b=0)
+    tub(0.0095, -0.16, -0.39, STEELC, 0, 0.055, 10)  # the pilot light's tube, over the lance: seen from the game's camera
+    tub(0.016, -0.36, -0.39, RUST, 0, 0.055, 12)
+    cyl(0.017, 0.075, fr(0, -0.426, 0.059, V((0, -1, 0.12))), FLAME, 10, 0, True, 0.001)
+
+
+def reservoirs():
+    """The Quadripode's cans, in its body's own units, on the front of its back, their hoses down to the lance in its nose."""
+    red = red_paint()
+    box((0.27, 0.2, 0.028), at(0, 0, 0.012), DARK, 0.006)
+    for sx in (-1, 1):
+        can(sx * 0.083, 0.13, -0.13, 0.085, 0.07, red)
+        hose([(sx * x, y, z) for x, y, z in ((0.083, -0.14, 0.085), (0.086, -0.2, 0.07), (0.09, -0.29, 0.0), (0.075, -0.36, -0.07), (0.045, -0.41, -0.13))], 0.013)
+        for y in (0.07, -0.07):
+            beam(V((sx * 0.15, y, 0.0)), V((sx * 0.158, y, 0.075)), 0.03, 0.016, HULLG, 0.002, Yp)
+
+
+def affut():
+    """The turret under a walker's weapon: an eight-sided armoured collar on the hull, the deck that turns in it on a toothed
+    ring, the team's band round it, and the fork that holds the gun."""
+    fixed = [lathe([(0.35, 0.0), (0.35, 0.03), (0.31, 0.075), (0.27, 0.075)], DARK, 8, 0.004, False, phase=math.pi / 8)]
+    for k in range(8):
+        n = V((math.cos(k * math.pi / 4), math.sin(k * math.pi / 4), 0))
+        fixed.append(box((0.19, 0.055, 0.014), frame(n * 0.313 + Zp * 0.056, n * 0.72 + Zp * 0.62, Zp), RUST if k % 2 else HULLG, 0.003))
+        fixed.append(cyl(0.012, 0.012, frame(n.lerp(V((math.cos((k + 0.5) * math.pi / 4), math.sin((k + 0.5) * math.pi / 4), 0)), 1) * 0.318 + Zp * 0.07, Zp), STEELC, 8, 0))
+    MOVING["zfixe"] = fixed
+    cyl(0.262, 0.05, at(0, 0, 0.075), GUN, 32, 0.003)
+    for k in range(24):
+        a = k * math.pi / 12
+        box((0.016, 0.02, 0.026), frame(V((0.266 * math.cos(a), 0.266 * math.sin(a), 0.088)), V((math.cos(a), math.sin(a), 0)), Zp), STEELC, 0)
+    cyl(0.25, 0.022, at(0, 0, 0.112), BLUEP, 32, 0.004)
+    cyl(0.228, 0.02, at(0, 0, 0.122), HULLG, 32, 0.004)
+    fork = []
+    for sx in (-1, 1):
+        side = lambda x0, x1, O, mat, b: solid([V((sx * x, y, z)) for x in (x0, x1) for y, z in O], mat, b)
+        fork.append(side(0.165, 0.205, ((-0.13, 0.1), (0.17, 0.1), (0.15, 0.26), (0.06, 0.44), (-0.03, 0.44), (-0.1, 0.27)), DARK, 0.004))
+        fork.append(side(0.203, 0.222, ((-0.105, 0.125), (0.14, 0.125), (0.125, 0.255), (-0.082, 0.255)), HULLG, 0.004))
+        fork.append(side(0.203, 0.222, ((-0.076, 0.27), (0.118, 0.27), (0.055, 0.345), (-0.045, 0.345)), RUST, 0.004))
+        fork.append(cyl(0.05, 0.075, frame(V((sx * 0.19, 0.015, 0.4)), Xp * sx), GUN, 20, 0.004))
+        fork.append(cyl(0.024, 0.2, frame(V((sx * 0.15, 0.015, 0.4)), Xp * sx), STEELC, 14, 0.003))
+    MOVING["zflanc"] = fork
+
+
+def potence():
+    """The raised mount of a straight gun up on a building: a turntable, two arms raked up and forward to the axle (0.62 up,
+    0.3 ahead), so that the barrel clears the parapet as it points down; zetagere: the shelf of the Lance-flammes' cans."""
+    cyl(0.27, 0.04, at(0, 0, 0.02), DARK, 32, 0.004)
+    cyl(0.255, 0.025, at(0, 0, 0.05), BLUEP, 32, 0.004)
+    cyl(0.235, 0.02, at(0, 0, 0.066), HULLG, 32, 0.004)
+    H = V((0, -0.3, 0.62))
+    for sx in (-1, 1):
+        side = lambda x0, x1, O, mat, b: solid([V((sx * x, y, z)) for x in (x0, x1) for y, z in O], mat, b)
+        side(0.165, 0.205, ((0.13, 0.06), (-0.14, 0.06), (0.03, 0.3), (-0.17, 0.3)), DARK, 0.004)
+        side(0.165, 0.205, ((0.03, 0.3), (-0.17, 0.3), (-0.26, 0.655), (-0.345, 0.655), (-0.35, 0.585)), DARK, 0.004)
+        side(0.203, 0.222, ((0.085, 0.09), (-0.115, 0.09), (0.0, 0.29), (-0.145, 0.29)), HULLG, 0.004)
+        side(0.203, 0.222, ((-0.02, 0.31), (-0.15, 0.31), (-0.215, 0.53), (-0.285, 0.53)), RUST, 0.004)
+        cyl(0.052, 0.075, frame(H + V((sx * 0.19, 0, 0)), Xp * sx), GUN, 20, 0.004)
+        cyl(0.025, 0.2, frame(H + V((sx * 0.15, 0, 0)), Xp * sx), STEELC, 14, 0.003)
+        rod(V((sx * 0.12, 0.13, 0.08)), V((sx * 0.12, 0.0, 0.3)), 0.022, GUN, 12, 0.002)  # the ram behind each arm
+        rod(V((sx * 0.12, 0.02, 0.27)), V((sx * 0.15, -0.09, 0.44)), 0.012, STEELC, 10, 0.001)
+    for y, z in ((-0.02, 0.2), (-0.1, 0.33)):
+        rod(V((-0.17, y, z)), V((0.17, y, z)), 0.02, GUN, 14, 0.002)
+    MOVING["zetagere"] = [beam(V((sx * 0.09, y, 0.05)), V((sx * 0.09, y, 0.36)), 0.035, 0.035, DARK, 0.003, Yp) for sx in (-1, 1) for y in (0.05, 0.2)]
+
+
+def fuseau():
+    """The Accumulateur, sketch C « Le fuseau » (revues/z/armes-475/v5/armes5.py accu5c)."""
+    Z = 0.045
+    MOVING["zpied"] = [cyl(0.135, 0.03, at(0, 0, -0.155), DARK, 28, 0.004), cyl(0.12, 0.03, at(0, 0, -0.13), BLUEP, 28, 0.004),
+                       cyl(0.09, 0.05, at(0, 0, -0.1), DARK, 24, 0.003)]
+    for sx in (-1, 1):  # the ears that hold its axle, off on a turret, whose fork does
+        MOVING["zpied"] += [solid([V((sx * x, y, z)) for x in (0.1, 0.12) for y, z in ((0.05, -0.13), (-0.05, -0.13), (0.022, 0.065), (-0.022, 0.065))], HULLG, 0.003),
+                            cyl(0.03, 0.03, fr(sx * 0.112, 0, Z, Xp), GUN, 18, 0.003)]
+    cyl(0.02, 0.25, fr(0, 0, Z, Xp), STEELC, 14, 0.002)
+    cyl(0.088, 0.09, fr(0, 0.15, Z), HULLG, 8, 0.012)
+    cyl(0.096, 0.03, fr(0, 0.15, Z), RUST, 8, 0.004)
+    thread = [ring(0.074, 0.006, fr(0, 0.104, Z), VIOLET, 24)]
+    tub(0.078, 0.19, 0.2, DARK, 0, Z, 24)
+    thread.append(ring(0.056, 0.008, fr(0, 0.2, Z), VIOLET, 24))
+    tub(0.034, 0.2, 0.225, GUN, 0, Z, 20, 0.024)
+    tub(0.072, 0.115, 0.08, DARK, 0, Z, 20, 0.058)
+    tub(0.056, 0.085, 0.05, GUN, 0, Z, 20)
+    thread.append(tub(0.02, 0.06, -0.24, VIOLET, 0, Z, 14, b=0))
+    solid([V((sx * w, y, z)) for sx in (-1, 1) for w, y, z in ((0.03, 0.12, -0.02), (0.03, 0.12, -0.06), (0.018, -0.215, 0.01), (0.018, -0.215, -0.018), (0.026, 0, -0.03), (0.026, 0, -0.07))], DARK, 0.004)
+    polar = lambda a: (V((math.cos(math.radians(a)), 0, math.sin(math.radians(a)))), V((-math.sin(math.radians(a)), 0, math.cos(math.radians(a)))))
+    spin = []
+    for k in range(3):
+        Q = [V((0, 0.055 - 0.27 * i / 10, Z)) + polar(90 + 120 * k + 15 * i)[0] * (0.056 + 0.02 * math.sin(math.pi * i / 10) - 0.0006 * i) for i in range(11)]
+        for i, (a, b) in enumerate(zip(Q, Q[1:])):
+            r = (a + b) / 2 - V((0, (a.y + b.y) / 2, Z))
+            spin.append(taper(a - (b - a) * 0.1, b + (b - a) * 0.1, 0.034, 0.022, 0.034, 0.022, (b - a).cross(r).normalized(), RUST if 2 < i < 7 else HULLG, 0.3))
+    for y, r in ((-0.04, 0.036), (-0.1, 0.036), (-0.16, 0.032)):
+        ring(r, 0.0042, fr(0, y, Z), COPPER, 20)
+    MOVING["zspin"] = spin
+    tub(0.052, -0.2, -0.232, DARK, 0, Z, 20)
+    MOVING["zfil"] = thread + [tub(0.024, -0.23, -0.2345, VIOLET, 0, Z, 16, b=0)]
+    for k, a in enumerate((90, 210, 330)):
+        d, s = polar(a)
+        P = [V((0, y, Z)) + d * r for r, y in ((0.048, -0.215), (0.092, -0.275), (0.03, -0.375))]
+        c = [taper(P[0], P[1], 0.036, 0.033, 0.021, 0.018, s, HULLG, 0.35), taper(P[1], P[2], 0.022, 0.02, 0.006, 0.006, s, STEELC, 0.35)]
+        c += [cyl(0.021, 0.042, frame(P[0], s), DARK, 14, 0.002), cyl(0.014, 0.03, frame(P[1], s), DARK, 12, 0.002)]
+        MOVING[f"zclaw_{k}"] = c
+    MOVING["zcoeur"] = [ball(0.017, (0, -0.3, Z), VIOLET, 14)]
+    for sx in (-1, 1):
+        hose([(sx * x, y, z) for x, y, z in ((0.07, 0.17, 0.02), (0.092, 0.12, -0.01), (0.088, 0.04, -0.02), (0.065, -0.02, 0.0), (0.04, -0.02, 0.02))], 0.0105)
 
 
 def mitrailleuse():
@@ -297,14 +437,17 @@ if NAME == "canonx04":  # already baked: sized, its base on the ground, written 
     sys.exit()
 
 # What each is drawn in, its place in the module: (scale, how far ahead of the foot its back starts, its axis' height)
-SIZE, BACK, AXIS = {"laser": (1.3, 0.02, 0.3), "laserlourd": (1.3, 0.02, 0.3), "roquettes": (1.28, 0.0, 0.16)}.get(NAME, (1.3, 0.02, 0.3))
+SIZE, BACK, AXIS = {"laser": (1.3, 0.02, 0.3), "laserlourd": (1.3, 0.02, 0.3), "roquettes": (1.28, 0.0, 0.16), "roquettes6": (1.28, 0.0, 0.16),
+    "fuseau": (1.3, 0.0, 0.221), "affut": (1, 0, 0), "potence": (1, 0, 0), "reservoirs": (1, 0, 0)}.get(NAME, (1.3, 0.02, 0.3))
 globals()[NAME]()
 M = Matrix.Translation((0, -BACK, AXIS)) @ Matrix.Scale(SIZE, 4)
 for o in [o for o in bpy.data.objects if o.type == "MESH"]:
     o.data.transform(M @ o.matrix_world)
     o.matrix_world = Matrix()
 # its foot, off every nose, wing and back that has a mount of its own
-if NAME == "roquettes":
+if NAME in ("affut", "potence", "reservoirs", "fuseau", "flammes"):
+    pass
+elif NAME.startswith("roquettes"):
     cyl(0.17, 0.035, at(0, 0, 0.0175), DARK, 28, 0.004)
     cyl(0.1, 0.05, at(0, 0, 0.055), GUN, 24, 0.003)
 else:

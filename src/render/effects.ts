@@ -42,6 +42,7 @@ const METEOR_S = 0.6;
 import { HammerFlares, hammerWhite } from './thorhammer';
 import { BLOOM_S } from './grow';
 import { canvas2d } from './canvas';
+import { SPINDLE_CASTS, SPINDLE_CHARGE } from './views';
 
 const MAX_PARTICLES = 1200;
 /** Aura putride flies drawn at once, all clouds together (each held a frame and a half). */
@@ -302,6 +303,13 @@ const AXE_FIRE_ID = -5_000_000;
 const AXE_HEAD: [number, number, number][] = [[-0.66, 0.31, 0.04], [-0.66, 0.31, 0.33], [-0.63, 0.06, 0.19]];
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
+/** The Arc's and the Laser's own lights (tools/blender/z_armes.py eclair_arme, cyan_arme), for their shots; the Arc's with
+ * less red than its model's: a shot adds its light to the ground's, and turned mauve on the sand. */
+const ARC_BLUE = 0x40b0ff;
+const LASER_CYAN = 0x3ff3ed;
+/** How long an Arc's shot holds (s), and how often its jaws' halo is laid anew. */
+const ARC_HOLD = 0.42;
+const ARC_GLOW = 0.035;
 /** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
 const REPAIR_HOLD = 1.15;
 /** The threads of a unit going into a Portail's slit or out of it: deep blue, a lighter blue, near white. */
@@ -829,6 +837,9 @@ export class Effects {
   private readonly axeLast = new Map<number, Vector3>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number, second?: boolean) => Vector3 | undefined = () => undefined;
+  /** Points along the bolts now crackling between an Arc's jaws (world). */
+  arcs: (id: number) => Vector3[] = () => [];
+  private arcClock = 0;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
   hammer: (id: number) => Vector3 | undefined = () => undefined;
   /** The highest point of a unit's body as posed (world): the point of Odin's lance. */
@@ -839,11 +850,13 @@ export class Effects {
   shift: (id: number) => [number, number] = () => [0, 0];
   /** Which way a unit's mouth faces (world, unit length): render/units.ts mouthDir. */
   mouthDir: (id: number) => Vector3 | undefined = () => undefined;
+  /** Where a Z gun points as it is turned now (world), at its foe's distance, by its unit's id: render/units.ts gunPoint. */
+  gunPoint: (id: number) => Vector3 | undefined = () => undefined;
   /** Where a unit's foe in reach stands now (world), by the unit's id: render/units.ts foeAt. */
   foeAt: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
    * keeps it going), `spill` the particles owed between frames. */
-  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean }>();
+  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; root?: number; breath?: boolean; reach?: number }>();
 
   /** Sprites go to `fx` (drawn after ambient occlusion); debris, which casts shadows, to the main scene. */
   /** Concentrations énergétiques standing, and which of them are in sight (as `collect` last saw it). */
@@ -1012,15 +1025,20 @@ export class Effects {
       if (shooter?.kit === 'flammes' && s.kind === 'ranged') {
         let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? this.air(s.x2, s.y2) : 0));
         const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
+        let long: number | undefined;
         if (FX_STYLE !== 'avant') {
           // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line).
           const reach = shooter.radius / FP + BALANCE.weapons.flammes.range;
           const flat = to.clone().sub(from).setY(0);
           const p = from.clone().addScaledVector(flat.normalize(), reach);
-          to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
+          // straight on from the nozzle through the target, down to the ground
+          const nozzle = this.muzzle(s.id!);
+          const flatTo = (q: Vector3) => Math.hypot(q.x - nozzle!.x, q.z - nozzle!.z);
+          if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
+          else to = this.flameEnd(nozzle, to, (long = flatTo(p)));
         }
-        const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0 };
-        [jet.from, jet.to, jet.left] = [from, to, FLAME_COOLDOWN * 1.15];
+        const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, root: 0 };
+        [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
         this.jets.set(s.id!, jet);
         continue;
       }
@@ -1804,6 +1822,29 @@ export class Effects {
     for (let i = 0; i < n; i++) this.spawn(this.tex.glow, i % 3 ? color : 0xffffff, p.clone().add(rnd(0.1)), rnd(out).setY(0.8 + Math.random() * 1.6), 0.3 + Math.random() * 0.25, 0.09, 0.02, 1, 9, true);
   }
 
+  /**
+   * An Accumulateur casting: its weapon turns to `to` and draws its charge in (render/units.ts turnSpindle), violet
+   * threads running from its reactor to its claws; the shot leaves from between them `wait` s later (0: no spindle shown,
+   * a flyer's), with a burst of violet crackles, the claws held open `hold` s.
+   */
+  private spindleCast(e: Entity | undefined, to: Vector3, hold: number): { wait: number; from: () => Vector3 } {
+    const tip = e && e.kit === 'accumulateur' && !soars(e) && this.muzzle(e.id);
+    if (!e || !tip) return { wait: 0, from: () => to };
+    SPINDLE_CASTS.set(e.id, { at: performance.now(), x: to.x, y: to.y, z: to.z, hold });
+    const from = () => this.muzzle(e.id) ?? tip;
+    const spark = (n: number, reach: number, life: number) => {
+      const p = from();
+      for (let i = 0; i < n; i++) this.bolt(p.clone().add(rnd(reach)), p, 0xa050ff, 0.03, life, 0.05);
+      this.halo(0x6a18e0, p, life * 1.3, 0.5, 0.55);
+    };
+    for (let t = 0.05; t < SPINDLE_CHARGE; t += 0.05) this.later.push({ t, fn: () => spark(2, 0.3, 0.06) });
+    this.later.push({ t: SPINDLE_CHARGE, fn: () => {
+      spark(7, 0.55, 0.12);
+      this.flash(from(), 0x9a50ff, 0.9);
+    } });
+    return { wait: SPINDLE_CHARGE, from };
+  }
+
   /** The Z's spells, each cast its own way; false: not one of them (Effects.ability draws it). */
   private zCast(world: World, c: { kind: string; x: number; y: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
@@ -1877,12 +1918,15 @@ export class Effects {
         const b = near((e) => e.def.kind === 'building' && e.frozen > 0, 6);
         const r = b ? (b.def as { size: number }).size * 0.5 : 1;
         const to = b ? this.at(b.x, b.y, 1.2 + r * 0.4) : p.clone().setY(p.y + 1);
-        const from = head(near((e) => e.kit === 'accumulateur'));
-        const T = 0.25 + from.distanceTo(to) * 0.03;
+        const caster = near((e) => e.kit === 'accumulateur');
+        const at = this.spindleCast(caster, to, 0.72);
+        const from = at.wait ? at.from() : head(caster);
+        const T = at.wait + 0.25 + from.distanceTo(to) * 0.03;
         for (let k = 0; k < 24; k++)
           this.later.push({
-            t: k * 0.03,
+            t: at.wait + k * 0.03,
             fn: () => {
+              const from = at.wait ? at.from() : head(caster);
               const w = 0.1 + 0.06 * Math.sin(k * 1.3) * Math.sin(k * 0.45);
               const mid = from.clone().lerp(to, 0.5).add(new Vector3(0, Math.sin(k * 0.9) * 0.12, 0));
               this.streaks.spawn(0x9adfff, from, mid, 0, 0.05, 0, w, 0.9);
@@ -1890,7 +1934,7 @@ export class Effects {
               this.streaks.spawn(0xffffff, from, to, 0, 0.04, 0, w * 0.35, 0.8);
             },
           });
-        this.pulses.send(from, to, 0x9adfff, 10, 0.07, T, 0.35, 0.35);
+        this.later.push({ t: at.wait, fn: () => this.pulses.send(at.wait ? at.from() : from, to, 0x9adfff, 10, 0.07, T - at.wait, 0.35, 0.35) });
         if (b) this.awaiting.add(b.id);
         this.later.push({
           t: T,
@@ -1907,11 +1951,15 @@ export class Effects {
       case 'vacarme': {
         // Balise de vacarme: the Accumulateur fires the beacon; it drives into the ground in dust and gravel, and
         // its first cry shakes the dust off the ground round it (its rings of sound while it stands: Effects.zSpells).
-        this.pod(head(near((e) => e.kit === 'accumulateur')), p, () => {
+        const caster = near((e) => e.kit === 'accumulateur');
+        const at = this.spindleCast(caster, p, 0);
+        const land = () => {
           dust(p, 14, 1.3);
           this.weld(p.clone().setY(p.y + 0.2), 0xd8ff8a, 8, 1.2);
           this.later.push({ t: 0.25, fn: () => this.vapour(p, 0xc8b890, 26, BALANCE.abilities.vacarme.radius ?? 4, 0.9, 0.6, 0.04, 0.35) });
-        });
+        };
+        if (at.wait) this.later.push({ t: at.wait, fn: () => this.pod(at.from(), p, land) });
+        else this.pod(head(caster), p, land);
         return true;
       }
       case 'cone':
@@ -1920,6 +1968,7 @@ export class Effects {
       case 'gravite':
         // Gravité alourdie (the user 07/12: « Trop d'animations. il faut juste les cercles qui émanent de l'unité »):
         // nothing at the cast but its field, the dotted green rings going out of the socle (zfx.ts GravityField).
+        this.spindleCast(near((e) => e.kit === 'accumulateur'), p, 0.4);
         return true;
       case 'kitdetection':
       case 'kitinvisibilite':
@@ -2711,10 +2760,14 @@ export class Effects {
     this.loadedSeen.clear();
     this.coils.endFrame();
     // what is kept by a unit's id goes with it, or it grows the whole game long
-    for (const kept of [PLESIO_SHOT, this.axeLast]) for (const id of kept.keys()) if (!world.entities.has(id)) kept.delete(id);
+    for (const kept of [PLESIO_SHOT, this.axeLast, SPINDLE_CASTS]) for (const id of kept.keys()) if (!world.entities.has(id)) kept.delete(id);
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     this.obusFlight(world, alpha, dt);
+    this.arcClock += dt;
+    const relight = this.arcClock >= ARC_GLOW;
+    if (relight) this.arcClock = 0;
     for (const e of world.entities.values()) {
+      if (relight && e.kit === 'arc' && e.hp > 0 && !e.inside && sees(e)) this.arcHalos(e.id);
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12), the 3 s it stands still.
       const shot = obusUnderWay(e, world, (s) => (this.obus.get(s)?.id ?? e.id) !== e.id);
@@ -3462,7 +3515,7 @@ export class Effects {
     }
     const muzzle2 = (kit === 'roquettes' && s.id !== undefined && this.muzzle(s.id, true)) || muzzle; // the other rack of a pair under a flyer's wings
     if (kit === 'roquettes') for (const m of new Set([muzzle, muzzle2])) this.flash(m, 0xffa040, 1);
-    else this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
+    else this.flash(muzzle, kit === 'arc' ? ARC_BLUE : kit === 'laser' ? LASER_CYAN : Z_GREEN, kit === 'canonx04' ? 2 : 1);
     const flight = Math.min(0.3, Math.max(0.06, dist / 30));
     switch (kit) {
       case 'mitrailleuse': // a burst of three short green tracers
@@ -3498,17 +3551,9 @@ export class Effects {
         }
         return true;
       }
-      case 'arc': { // a jagged bolt of lightning, flickering
-        let a = muzzle.clone();
-        const n = Math.max(3, Math.round(dist * 2));
-        for (let k = 1; k <= n; k++) {
-          const b = muzzle.clone().lerp(to, k / n).add(k < n ? rnd(0.22) : new Vector3());
-          this.streaks.spawn(k % 2 ? 0xb8fff0 : 0x6affd8, a, b, 0, 0.18, 0, 0.07, 1);
-          a = b;
-        }
-        this.hits.push({ at: to, color: 0x6affd8, left: 0 });
+      case 'arc':
+        this.arcShot(s.id, muzzle, to);
         return true;
-      }
     }
     return false;
   }
@@ -3520,6 +3565,58 @@ export class Effects {
    * top, the Pylône sanglant's crimson beam from the sky, the Dragon's twin bolts, the Béhémoth's heavy plasma and its
    * shockwave; the Créature's bite, the Assassin's blades. False: not one it draws.
    */
+
+  /** Soft light laid over the ground (plain blending): light alone, added to the sand's, came out white. */
+  private halo(color: number, p: Vector3, life: number, size: number, alpha: number): void {
+    this.spawn(this.tex.glow, color, p, new Vector3(), life, size, size * 0.8, alpha, 0, false);
+  }
+
+  /**
+   * The Arc électrique's shot (the user 23/12: « L'éclair envoyé doit être un peu plus long et moins nu, avec plus d'effet
+   * "Thresh" »): it holds ARC_HOLD s, from the jaws as they move. A bolt struck again and
+   * again in its own blue mist, thick at the gun and tapered to the foe, throwing forks; at the foe's feet Thresh's ring, its rim sharp and its heart dark, a crescent of light round the body, crackles off it.
+   */
+  private arcShot(id: number | undefined, muzzle: Vector3, to: Vector3): void {
+    const from = () => (id !== undefined && this.muzzle(id)) || muzzle;
+    const strike = (life: number) => {
+      const a = from();
+      const n = Math.max(6, Math.round(a.distanceTo(to) * 4.5));
+      let p = a.clone();
+      for (let k = 1; k <= n; k++) {
+        const u = k / n;
+        const q = a.clone().lerp(to, u).add(k < n ? rnd(0.24 * Math.sin(Math.PI * Math.min(u + 0.12, 1)) + 0.03) : new Vector3());
+        const w = 1.5 - 0.95 * u;
+        for (const v of [0.5, 1]) this.halo(0x0a86ff, p.clone().lerp(q, v), life, 0.46 * w, 0.5);
+        this.streaks.spawn(ARC_BLUE, p, q, 0, life, 0, 0.13 * w, 0.9);
+        this.streaks.spawn(0xd8f2ff, p, q, 0, life, 0, 0.055 * w, 1);
+        if (k > 1 && k < n && Math.random() < 0.4) { // a fork, running on with it
+          const way = to.clone().sub(a).normalize().multiplyScalar(0.35).add(rnd(0.8));
+          this.bolt(q, q.clone().add(way), ARC_BLUE, 0.035, life, 0.07);
+        }
+        p = q;
+      }
+    };
+    for (let t = 0; t < ARC_HOLD; t += 0.08) this.later.push({ t, fn: () => strike(0.17) });
+    this.flash(muzzle, ARC_BLUE, 0.6);
+    const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.05);
+    this.groundFx.burst('bind', ground, 1.7, ARC_BLUE, ARC_HOLD + 0.35);
+    this.groundFx.burst('crescent', ground.clone().setY(ground.y + 0.02), 0.95, 0x9adcff, ARC_HOLD + 0.1);
+    for (let i = 0; i < 7; i++)
+      this.later.push({ t: Math.random() * ARC_HOLD, fn: () => {
+        const a = Math.random() * Math.PI * 2;
+        this.bolt(to, to.clone().add(new Vector3(Math.cos(a), 0.3 - Math.random() * 0.9, Math.sin(a)).multiplyScalar(0.45 + Math.random() * 0.35)), ARC_BLUE, 0.04, 0.1, 0.09);
+      } });
+    this.hits.push({ at: to, color: ARC_BLUE, left: 0 });
+  }
+
+  /** The soft blue light round the bolts between an Arc's jaws (the user 23/12: « plus de halo et de flou autour des arcs de
+   * l'arme »), a wide faint one and a tight brighter one, laid anew every ARC_GLOW s. */
+  private arcHalos(id: number): void {
+    for (const p of this.arcs(id)) {
+      this.halo(0x0a78ff, p, ARC_GLOW * 1.6, 0.34, 0.2);
+      this.halo(0x58c0ff, p, ARC_GLOW * 1.6, 0.13, 0.4);
+    }
+  }
 
   /** A jagged bolt of lightning from a to b, in segments a few tenths of a tile off the line. */
   private bolt(a: Vector3, b: Vector3, color: number, width: number, life: number, jag = 0.22): void {
@@ -5218,12 +5315,21 @@ export class Effects {
     }
   }
 
+  /** Where a Lance-flammes' jet ends: from its nozzle through `aim`, `reach` far (flat), or where it meets the ground. */
+  private flameEnd(nozzle: Vector3, aim: Vector3, reach: number): Vector3 {
+    const line = aim.clone().sub(nozzle);
+    line.multiplyScalar(Math.max(1, reach / Math.max(0.2, Math.hypot(line.x, line.z))));
+    const ground = heightAt(this.map, aim.x, aim.z) + 0.12;
+    if (nozzle.y + line.y < ground && line.y < 0) line.multiplyScalar((nozzle.y - ground) / -line.y);
+    return nozzle.clone().add(line);
+  }
+
   /**
    * One frame of a Lance-flammes' jet: a cone of flame from its nozzle to its target (white-yellow core, orange body,
    * red tips, widening as they go), a flickering glow at the nozzle, a little dark smoke rising where it lands. Its
    * sprites share the flame and glow textures of the fires, so no new shader.
    */
-  private flameJet(jet: { id: number; from: Vector3; to: Vector3; spill: number }, dt: number): void {
+  private flameJet(jet: { id: number; from: Vector3; to: Vector3; spill: number; root?: number }, dt: number): void {
     const from = this.muzzle(jet.id) ?? jet.from;
     const dir = jet.to.clone().sub(from);
     const reach = Math.max(0.3, dir.length());
@@ -5243,6 +5349,17 @@ export class Effects {
       // The hot core near the nozzle, the body orange, red at the tips.
       const color = u < 0.3 && f < 0.6 ? 0xfff0b0 : u < 0.75 ? (f < 0.5 ? 0xffb030 : 0xff7a14) : f < 0.5 ? 0xff6010 : 0xd83a10;
       this.spawn(f < 0.5 ? this.tex.glow : this.tex.flame, color, at, v, left, w, w * 1.4, 0.9, -0.6, true);
+    }
+    // The Lance-flammes' root (23/12): those above, born all along and flying on, thin out to nothing at the nozzle, and
+    // the flame hung in the air ahead of the gun. These all leave the nozzle itself, small and hot, and die on the way.
+    if (jet.root !== undefined) {
+      jet.root += dt * FLAME_RATE * Math.max(1, reach / 1.5) * Math.min(1, 6 / this.jets.size);
+      for (; jet.root >= 1; jet.root--) {
+        const f = Math.random();
+        const at = from.clone().addScaledVector(dir, Math.random() * speed * dt); // spread over the frame's own travel
+        const v = dir.clone().multiplyScalar(speed).add(rnd(speed * 0.05));
+        this.spawn(f < 0.5 ? this.tex.glow : this.tex.flame, f < 0.35 ? 0xfff0b0 : f < 0.7 ? 0xffb030 : 0xff7a14, at, v, life * (0.25 + 0.45 * Math.random()), 0.12, 0.3, 0.9, 0, true);
+      }
     }
     if (Math.random() < dt * 30) this.spawn(this.tex.glow, 0xff9a30, from.clone(), new Vector3(), 0.08, 0.3, 0.45, 1, 0, true);
     if (Math.random() < dt * 20) this.spawn(this.tex.glow, 0xff6a10, jet.to.clone().add(rnd(0.15)), new Vector3(0, 0.5, 0), 0.15, 0.3, 0.6, 0.8, 0, true);
@@ -5432,6 +5549,9 @@ export class Effects {
     this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {
       jet.left -= dt;
+      // out of its gun as it follows its foe (units.ts aimWeapon), not only where the last shot went
+      const [nozzle, aim] = jet.reach ? [this.muzzle(jet.id), this.gunPoint(jet.id)] : [];
+      if (nozzle && aim) jet.to = this.flameEnd(nozzle, aim, jet.reach!);
       if (jet.left <= 0) this.jets.delete(jet.id);
       else if (jet.breath) this.breath(jet, dt);
       else this.flameJet(jet, dt);

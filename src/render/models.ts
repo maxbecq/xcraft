@@ -20,6 +20,8 @@ import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
 import { canvas2d } from './canvas';
+import { BULKHEAD } from './zfold';
+import { cutSolid } from './zshell';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
 export { TEAM_COLORS };
@@ -639,6 +641,8 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 const TEAM_PARTS: Record<string, string[]> = { isis: ['cape', 'cape_doublure'] };
 /** Their team materials, by type and material name (`isis:cape`), one per seat. */
 const partSkins = new Map<string, MeshStandardMaterial[]>();
+/** The Z modules wearing a band of the player's colour. */
+const TEAM_MODULES = new Set(['zw_affut', 'zw_fuseau', 'zw_potence']);
 const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'odin', 'athena', 'osiris', 'frigg', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia', 'hades', 'isis']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -2140,6 +2144,8 @@ export let serpentMap: Texture | undefined;
 /** The Z socle's evolution egg (render/zshell.ts), Meshy's from the user's pick of 07/12: its shell in place, baked. */
 export let eggShape: BufferGeometry | undefined;
 export let eggMap: Texture | undefined;
+/** A unit's egg in the Octopode's paints (540, the user 23/12: « Option C »): its colours and its relief. */
+export let eggPaint: { map: Texture; normalMap: Texture } | undefined;
 
 /** `onProgress`: as each type's model arrives, how many are in, of how many, and which that one is. */
 export async function loadModels(types: string[], onProgress?: (done: number, total: number, type: string) => void): Promise<void> {
@@ -2182,6 +2188,14 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         eggShape = flat.applyMatrix4(o.matrixWorld);
         eggMap = (o.material as MeshStandardMaterial).map ?? undefined;
       });
+      const [map, normalMap] = await Promise.all(['', '-n'].map((s) => new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/z-oeuf${s}.webp`)));
+      map.colorSpace = SRGBColorSpace;
+      map.anisotropy = normalMap.anisotropy = 4;
+      eggPaint = { map, normalMap };
+      const hatch = await new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/z-cloison.webp`);
+      hatch.colorSpace = SRGBColorSpace;
+      Object.assign(BULKHEAD, { map: hatch, needsUpdate: true }).color.set(0.5, 0.46, 0.41);
+      cutSolid();
     } catch {
       // the egg drawn as plates of its own (zshell.ts)
     }
@@ -2376,10 +2390,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // moving or looked-up parts (arm, saw, tools, lit rings) stay apart. A kit's node by node: each joint of the
           // Réparateur's arms and the radar move on their own (0.9.287: its 32 parts per socle and its corpse were
           // +850 draws a frame at the test with 8 players; 10 after).
-          if (type.startsWith('zw_')) mergePlain(gltf.scene, /^(zw_(arm|saw)|zring|zlens|zbolt)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
+          if (type.startsWith('zw_')) mergePlain(gltf.scene, /^(zw_(arm|saw)|zring|zlens|zbolt|zfixe|zflanc|zbidons|zpied|zetagere|zspin|zclaw|zcoeur|zfil)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
           // As its parts: grey and out on a corpse, glow out under a hit's flash (views.ts asParts).
           else mergeEachNode(gltf.scene, 'zkit', (m) => ((m.userData.asParts = true), weather(m, 0.05), rimLight(m, 0.1)));
           gltf.scene.traverse((o) => o instanceof Mesh && (weather(o.material as Material, 0.05), rimLight(o.material as Material, 0.1)));
+          if (TEAM_MODULES.has(type)) gltf.scene.traverse((o) => {
+            if (!(o instanceof Mesh)) return;
+            const m = o.material as MeshStandardMaterial, part = `${type}:${m.name}`;
+            if (!partSkins.has(part)) partSkins.set(part, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(m, c, 0))));
+          });
           templates.set(type, share(gltf.scene));
           return;
         }

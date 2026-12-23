@@ -302,6 +302,9 @@ function reachFoot(l: InsectLeg, ik: LegIK, target: Vector3, air = false): void 
   l.shin!.quaternion.copy(qf).invert().multiply(qs).multiply(ik.qf).multiply(ik.qs);
 }
 
+/** A leg's foot put back where it last stood, the body having moved since (its matrices up to date). */
+export const plantFoot = (l: InsectLeg): void => reachFoot(l, l.ik!, l.ik!.at);
+
 /** Ground covered by one second of the walk clip at its natural pace, in tiles. */
 export const WALK_STRIDE = 1.1;
 
