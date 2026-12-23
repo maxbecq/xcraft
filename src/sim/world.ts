@@ -1461,6 +1461,16 @@ export class World {
           return this.setOrder(e, null);
         }
         const [x, y] = ally ? [ally.x, ally.y] : [o.x, o.y];
+        // A tree takes root where its player sees: up to an unseen spot first, as a worker to its site. Its reach ran up a
+        // cliff, and the refusal at the foot told of a building in the fog (backlog 569).
+        if ((o.ability === 'enraciner' || o.ability === 'ancrer') && !this.vision[e.owner].visible(tileOf(x), tileOf(y))) {
+          const size = (DEFS[e.type.replace(/mob$/, '')] as BuildingDef).size;
+          if (e.stuck > 5) {
+            this.say(e.owner, 'Emplacement inaccessible.');
+            return this.setOrder(e, null);
+          }
+          return this.goNear(e, tileOf(x) - (size >> 1), tileOf(y) - (size >> 1), size);
+        }
         // Aimed at a building: its edge is near enough (a big one's middle may be out of reach).
         const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - y) * 2 <= depthOf(b.def as BuildingDef) * FP);
         // Téléportation rapide: +2 to the jump's reach (Adrien 20/12).
