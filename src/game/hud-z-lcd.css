@@ -145,6 +145,12 @@
 }
 /* The controls run long in Doto: the box held to the screen (less .pause's 12 px margins; var(--vh) undoes the
    interface size), they take what the choices and the foot leave and scroll inside. */
+  /* The options open: the choices on the left, the settings the whole height on their right. */
+  :root body.z.z.z:not(.mobile, .alt) .pause-box:has(> .pause-options:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto repeat(9, min-content) minmax(0, 1fr) auto; column-gap: 18px; max-height: calc(92 * var(--vh)); overflow: hidden; }
+  :root body.z.z.z:not(.mobile, .alt) .pause-box:has(> .pause-options:not([hidden])) h2 { grid-column: 1 / -1; }
+  :root body.z.z.z:not(.mobile, .alt) .pause-box:has(> .pause-options:not([hidden])) > button { grid-column: 1; }
+  :root body.z.z.z:not(.mobile, .alt) .pause-box > .pause-options:not([hidden]) { grid-column: 2; grid-row: 2 / 12; margin: 0; min-height: 0; max-height: none; overflow: auto; columns: 2; scrollbar-color: var(--g3) #000; }
+  :root body.z.z.z:not(.mobile, .alt) .pause-box:has(> .pause-options:not([hidden]))::after { grid-column: 1 / -1; grid-row: 12; }
 :root body.z.z.z:not(.mobile, .alt) .pause-box:has(> .help:not([hidden])) { max-height: calc(100 * var(--vh) - 24px); overflow: hidden; }
 :root body.z.z.z:not(.mobile, .alt) .pause-box:has(> .help:not([hidden])) > :not(.help) { flex: none; }
 :root body.z.z.z:not(.mobile, .alt) .pause-box > .help { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-color: var(--g3) #000; }
