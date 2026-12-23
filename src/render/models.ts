@@ -3173,7 +3173,9 @@ function litProp(m: MeshStandardMaterial): void {
  * The board comes from prop.py (longest side along +Z, its thinnest across the face).
  */
 /** How far the shield's back stands off the fist's middle (model units, before the character's scale). */
-const SHIELD_CLEAR = 0.06;
+const SHIELD_CLEAR = 0.12;
+/** And how far below the fist its middle sits, in its own heights: the helmet shows over it. */
+const SHIELD_DROP = 0.35;
 function brace(character: Group, clips: AnimationClip[], board: Group): void {
   const stance = clips.find((c) => c.name === 'idle');
   const hand = character.getObjectByName('LeftHand');
@@ -3206,7 +3208,7 @@ function brace(character: Group, clips: AnimationClip[], board: Group): void {
   // Gripped: its back against the fist, on the forearm, so it goes with the arm and never floats before him (Adrien
   // 23/12: « le bouclier flotte devant lui »); just clear of the fist (the user 22/12: « le bras passe à travers le bouclier »).
   const forearm = character.getObjectByName('LeftForeArm') ?? hand;
-  holder.position.copy(hand.getWorldPosition(new Vector3())).addScaledVector(face, Math.min(size.x, size.y) / 2 + SHIELD_CLEAR * character.scale.x);
+  holder.position.copy(hand.getWorldPosition(new Vector3())).addScaledVector(face, Math.min(size.x, size.y) / 2 + SHIELD_CLEAR * character.scale.x).addScaledVector(up, -SHIELD_DROP * size.z);
   holder.updateMatrixWorld(true);
   forearm.attach(holder);
   // Only once Scie d'assaut is researched (Adrien 23/12: « pas de bouclier sur l'unité standard »; units.ts shows it).
