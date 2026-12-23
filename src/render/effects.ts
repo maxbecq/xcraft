@@ -4037,8 +4037,9 @@ export class Effects {
 
   /**
    * Where a melee blow from `from` lands on what it strikes (s.to): the first point of its model met by a level ray from
-   * the striker's side, at the height a blow reaches (a building's wall low down, a unit's body half way up), with the
-   * surface's facing and the size of the target. Its centre's edge toward the striker when no surface is met.
+   * the striker's side, at the height a blow reaches (a building's wall low down, a unit's body half way up, no higher
+   * than the claws' fall on a big one on the ground), with the surface's facing and the size of the target. Its
+   * centre's edge toward the striker when no surface is met.
    */
   private struck(s: Shot, from: Vector3, to: Vector3, world?: World): { at: Vector3; n: Vector3; size: number; building: boolean } | undefined {
     const t = s.to !== undefined ? world?.entities.get(s.to) : undefined;
@@ -4049,7 +4050,7 @@ export class Effects {
     const R = t ? t.radius / FP : 0.5;
     const tall = Math.max(0.4, ((t && this.top(t.id)) ?? c.y + 1) - c.y);
     const building = t?.def.kind === 'building';
-    const y = c.y + (building ? Math.min(0.8, tall * 0.4) : tall * 0.55);
+    const y = c.y + (building ? Math.min(0.8, tall * 0.4) : s.air2 ? tall * 0.55 : Math.min(0.65, tall * 0.55));
     const size = building ? 0.55 : Math.min(0.55, Math.max(0.22, tall * 0.4));
     this.ray.set(c.clone().addScaledVector(dir, -(R + 1.5)).setY(y), dir);
     this.ray.far = R + 1.6;

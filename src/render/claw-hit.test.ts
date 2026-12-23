@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, BufferGeometry, Group, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Bone, BufferAttribute, BufferGeometry, Group, Raycaster, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { Effects } from './effects';
 import { clawTips } from './units';
@@ -28,4 +28,18 @@ it('a Créature rakes claw marks on a building only, a small burst on a unit (po
     isShot.call(fx, 'creature', { kind: 'melee' }, new Vector3(), new Vector3(1, 0, 0));
     expect(drawn).toEqual([building ? 'claws' : 'burst']);
   }
+});
+
+it("a Créature's burst on a big ground unit stays at its claws' height, the others where they were (point 578)", () => {
+  const struck = (Effects.prototype as unknown as { struck(...a: unknown[]): { at: Vector3 } }).struck;
+  const height = (tall: number, kind: string, air2 = false) => {
+    const lift = air2 ? 2 : 0;
+    const fx = { at: (x: number, y: number, up: number) => new Vector3(x, up, y), air: () => lift, top: () => lift + tall, ray: new Raycaster(), scene: new Group() };
+    const world = { entities: new Map([[1, { id: 1, radius: 512, def: { kind } }]]) };
+    return struck.call(fx, { to: 1, x2: 5, y2: 5, air2 }, new Vector3(), new Vector3(5, 0, 5), world).at.y - lift;
+  };
+  expect(height(1.797, 'unit')).toBeCloseTo(0.65); // the Ankylosaure, 0.99 before
+  expect(height(1.152, 'unit')).toBeCloseTo(0.634); // the Serf
+  expect(height(1.797, 'unit', true)).toBeCloseTo(0.988);
+  expect(height(1.797, 'building')).toBeCloseTo(0.719);
 });
