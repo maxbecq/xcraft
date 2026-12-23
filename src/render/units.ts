@@ -875,6 +875,25 @@ export function lettingOut(v: View, e: Entity, world: World, views: ReadonlyMap<
   return !!v.out;
 }
 
+/** How long a unit let out takes from the hold's light to its place (s), and how far off that may be (tiles). */
+const FROM_BEAM = { time: 0.6, far: 5 };
+
+/** How far off its place (x, z) a unit let out of a Barge is drawn: in the hold's light, wherever the Barge has flown since,
+ * until its body is drawn, then over to its place, where the simulation set it down at once. Drawing only. */
+export function fromBeam(v: View, x: number, z: number, views: ReadonlyMap<number, View>, dt: number): [number, number] {
+  const barge = views.get(v.aboard ?? v.out?.from ?? 0);
+  if (barge?.belly?.doors.length && barge.root.visible) {
+    const [ox, oz] = [barge.root.position.x - x, barge.root.position.z - z];
+    v.slip = Math.hypot(ox, oz) < FROM_BEAM.far ? { x: ox, z: oz, t: 0, at: [ox, oz] } : undefined;
+  } else if (v.slip && (v.slip.t += dt) >= FROM_BEAM.time) v.slip = undefined;
+  if (!v.slip) return [0, 0];
+  const k = 1 - MathUtils.smoothstep(v.slip.t, 0, FROM_BEAM.time);
+  return (v.slip.at = [v.slip.x * k, v.slip.z * k]);
+}
+
+/** How far a body is drawn off its view's root: trailing it (drift), or Thor standing back to strike. */
+const trail = (v: View): [number, number] => (v.drift || v.type === 'thor' ? [v.model.position.x, v.model.position.z] : [0, 0]);
+
 /** The Barge's hold (user 23/12: « L'ouverture doit avoir lieu par le bas, pas par le toit »): its two belly doors open
  * while units board it or get out of it, its lamps lighting the ground below; shut otherwise. Drawing only: the
  * simulation boards and unloads at once. Returns how far open, 0 to 1. */
@@ -1961,11 +1980,13 @@ export class EntityRenderer {
 
   /**
    * How far a body is drawn off its place (world tiles): a weighty one trailing it (drift), Thor standing back to strike
-   * (standOff). Its ring, bars and box selection go with the body: the body is right (the user, 04/12).
+   * (standOff), one let out of a Barge coming from its light (fromBeam). Its ring, bars and box selection go with the body: the body is right (the user, 04/12).
    */
   shift(id: number): [number, number] {
     const v = this.views.get(id);
-    return v && (v.drift || v.type === 'thor') ? [v.model.position.x, v.model.position.z] : [0, 0];
+    if (!v) return [0, 0];
+    const [x, z] = trail(v);
+    return [x + (v.slip?.at[0] ?? 0), z + (v.slip?.at[1] ?? 0)];
   }
 
   /**
@@ -5285,7 +5306,7 @@ export class EntityRenderer {
       v.root.visible = !e.inside || rises;
       if (e.inside && !rises) {
         if (v.out) showBody(v, true);
-        (v.aboard = e.inside), (v.out = undefined);
+        (v.aboard = e.inside), (v.out = v.slip = undefined);
         continue;
       }
       // Others' things, and the minerals and wells, only once found.
@@ -5295,7 +5316,7 @@ export class EntityRenderer {
         v.root.visible = e.def.kind === 'unit' ? now : v.seen;
         if (!v.root.visible) {
           if (v.out) showBody(v, true);
-          v.aboard = v.out = undefined; // seen later, it is drawn at once
+          v.aboard = v.out = v.slip = undefined; // seen later, it is drawn at once
           continue;
         }
         // A building (or a mineral, a well) seen before, out of sight now: a frozen grey ghost of what was last seen.
@@ -5375,7 +5396,8 @@ export class EntityRenderer {
       const fly = soars(e) ? 1 : 0;
       v.fly = v.fly === undefined || Math.abs(fly - v.fly) < 0.005 ? fly : v.fly + (fly - v.fly) * Math.min(1, dt * 3);
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
-      v.root.position.set(x, v.ground, z);
+      const [bx, bz] = v.aboard || v.out || v.slip ? fromBeam(v, x, z, this.views, dt) : [0, 0];
+      v.root.position.set(x + bx, v.ground, z + bz);
       const hp = e.hp + e.shield;
       // The Laser lourd's sweep flashes a unit or building when the blade reaches it (render/effects.ts).
       const hit = e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp;
@@ -5616,7 +5638,7 @@ export class EntityRenderer {
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
         // strike, a flyer's inertia (QA 0.9.225, low 1).
-        const [ox, oz] = this.shift(e.id);
+        const [ox, oz] = trail(v); // the ring is on the root, itself moved for one let out of a Barge (fromBeam)
         const [kx, kz] = RING_OFFSET[e.type] ?? [0, 0];
         const ahead = RING_AHEAD[e.type] ?? 0;
         v.ring.position.x = ox + kx + Math.sin(v.heading) * ahead;

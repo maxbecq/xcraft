@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { createMap } from '../map';
 import { FP } from '../sim/fixed';
 import { World } from '../sim/world';
-import { bargeHatch, lettingOut } from './units';
+import { bargeHatch, fromBeam, lettingOut } from './units';
 import type { View } from './views';
 
 // The user, 23/12 (546): the Barge's hold opens from below while it loads and unloads, and stays shut the rest of the time.
@@ -75,4 +75,25 @@ it("au débarquement, l'unité n'est dessinée qu'une fois la lumière ouverte, 
   const c = scene();
   c.out(0);
   expect(c.wait(0, (k) => k === 3 && (c.barge.hp = 0)), 'the Barge shot down').toBe(3);
+});
+
+it("l'unité débarquée apparaît dans le faisceau, où que la Barge ait avancé, puis rejoint sa place", () => {
+  const bv = { root: new Object3D(), belly: { doors: [new Object3D()] } } as unknown as View;
+  bv.root.position.set(10, 3, 10);
+  const views = new Map([[1, bv]]);
+  const v = { aboard: 1 } as unknown as View;
+  expect(fromBeam(v, 10.5, 9.5, views, 1 / 30)).toEqual([-0.5, 0.5]);
+  Object.assign(v, { aboard: undefined, out: { from: 1 } });
+  bv.root.position.x = 11.5; // it flies on while the light comes up
+  expect(fromBeam(v, 10.5, 9.5, views, 1 / 30)).toEqual([1, 0.5]);
+  v.out = undefined;
+  bv.root.position.x = 14;
+  const off = Array.from({ length: 20 }, () => fromBeam(v, 10.5, 9.5, views, 1 / 30)[0]);
+  expect(off[0]).toBeGreaterThan(0.9);
+  expect(off.every((x, i) => !i || x <= off[i - 1])).toBe(true);
+  expect(off[19]).toBe(0);
+  expect(v.slip).toBeUndefined();
+  // Too far to come from there (recalled elsewhere), or out of a shelter with no hold: at its place at once.
+  expect(fromBeam({ aboard: 1 } as unknown as View, 40, 40, views, 1 / 30)).toEqual([0, 0]);
+  expect(fromBeam({ aboard: 2 } as unknown as View, 10, 10, views, 1 / 30)).toEqual([0, 0]);
 });

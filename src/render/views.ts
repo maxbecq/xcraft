@@ -138,6 +138,8 @@ export interface View {
   /** The Barge's two belly doors (zhatch_0, zhatch_1): how far open (0 to 1), the load it last held, how long yet they
    * stay open (s), how long they have stood wide open (s), whether for a unit let out, and the lamplight under it. */
   belly?: { doors: Object3D[]; open: number; load: number; hold: number; lit: number; out: boolean; shaft?: Mesh };
+  /** Let out of a Barge: how far off its place the hold's light was, since when its body is drawn (s), and how far off it is now. */
+  slip?: { x: number; z: number; t: number; at: [number, number] };
   /** The transport or shelter it was last in (its id), until it is out; and, let out of a Barge, what it was as it was set
    * down, while it waits for the hold's light to be drawn (units.ts lettingOut). */
   aboard?: number;
