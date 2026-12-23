@@ -3631,8 +3631,12 @@ export class Effects {
     switch (kit) {
       case 'mitrailleuse': // a burst of three short green tracers
         for (let k = 0; k < 3; k++) {
-          const off = rnd(0.12);
-          this.streaks.spawn(Z_GREEN, muzzle.clone().addScaledVector(to.clone().sub(muzzle), -k * 0.12), to.clone().add(off), flight * (1 + k * 0.35), 0.04, 0.6, 0.09, 1, 0, ride);
+          const end = to.clone().add(rnd(0.12));
+          // each after the last, out of the muzzle: none seen behind the gun
+          const lands = flight * (1 + k * 0.35), t = (lands * k * 0.12) / (1 + k * 0.12);
+          const fire = () => void this.streaks.spawn(Z_GREEN, muzzle, end, lands - t, 0.04, 0.6, 0.09, 1, 0, ride);
+          if (k) this.later.push({ t, fn: fire });
+          else fire();
         }
         this.hits.push({ at: to, color: Z_GREEN, left: flight });
         return true;
