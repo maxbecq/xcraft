@@ -302,7 +302,7 @@ describe('export pour le jeu (format 3)', () => {
       expect(unplayable(out as MapFile)).toBe(unplayable(def));
     }, 120_000);
   }
-  it('les seize cartes du jeu passent toutes, sauf Thermes, en miroir', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([16, 15]));
+  it('les dix-sept cartes du jeu passent toutes, sauf Thermes, en miroir', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([17, 16]));
   it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
     const f = fromGameFile(MAPS['quatre-contre-quatre']);
     expect(f.players.map((p, i) => !!p.workers === (i % 2 === 0))).toEqual(Array(8).fill(true));

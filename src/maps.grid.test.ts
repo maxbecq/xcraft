@@ -35,6 +35,8 @@ const FROZEN: Record<string, number> = {
   'origine-remastered//2': 1229654489,
   'origine-remastered//3': 906242393,
   'origine-remastered//4': 906242393,
+  'l-anneau-remastered//1': 2721616597, // 23/12 : L'Anneau - remastered, rampes élargies, une crête par route (401)
+  'l-anneau-remastered//2': 2721616597,
   'le-col-remastered//1': 2872074337, // 23/12 : Le Col - remastered, rampes élargies, deux pics au centre (401)
   'le-col-remastered//2': 2872074337,
   'carrefour-remastered//1': 1490734216, // 22/12 : Carrefour - remastered, en hélice, balcons des bases de bord
