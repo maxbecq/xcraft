@@ -83,6 +83,8 @@ export function readResume(at: string, version: string, rules: number): Resume |
   } catch {
     return null;
   }
-  const nav = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? '';
-  return takeResume(raw, at, version, rules, nav);
+  return takeResume(raw, at, version, rules, navigation());
 }
+
+/** How this page was loaded: 'navigate', 'reload', 'back_forward'… */
+export const navigation = (): string => (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? '';
