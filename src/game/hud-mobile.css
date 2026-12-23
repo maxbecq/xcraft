@@ -682,3 +682,11 @@ body.mobile { --carte: 132px; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .bar { margin: 2px 0 !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .queue { margin: 2px 0 0 !important; }
 }
+
+/* Point 463: the long labels whole, the title centred as the Humains'. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:is(.isdaris, .dieux):not(.attract) .pause-box > h2 { text-align: center; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.attract) .pause-box > button { font-size: 13px; letter-spacing: 0.05em; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box:has(> .pause-options:not([hidden])) > button { padding-inline: 2px; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile:is(.isdaris, .z):not(.attract) .pause-box:has(> .pause-options:not([hidden])) > button { font-size: 10.5px; letter-spacing: 0; }
+}
