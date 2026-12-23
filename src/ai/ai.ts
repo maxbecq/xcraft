@@ -1289,7 +1289,9 @@ export class AI {
     // Its price as its builder pays it (an Isdaris robot 1330, a third more: saving stopped at 1000, and the bank never
     // reached it).
     const outpostDef = DEFS[outpost] as BuildingDef;
-    const outpostPrice = Math.max(1000, outpostDef.cost.minerals);
+    // With the next worker's price, kept from the buildings (low): saved up to its 1 000 exactly, the Isdaris Obélisque
+    // was refused at 900, the units took the bank back, and so on for good (no natural at 14 min).
+    const outpostPrice = Math.max(1000, outpostDef.cost.minerals + (DEFS[f.worker] as UnitDef).cost.minerals);
     // Any camp with 800 minerals in the bank takes its natural then, before its opening's minute (the Z did so at 2:00
     // and kept training: raised to 1 500, they saved at 2:30 with three units for their opening and the Humains' first
     // raid at 4:40 razed them, evening replays of 24/11).

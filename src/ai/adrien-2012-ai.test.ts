@@ -157,6 +157,23 @@ describe('AI, Adrien 20/12: Isdaris', () => {
     expect(trains(ai2.think())).toBe(true);
   });
 
+  it('the natural is saved for until its price is there beside the robot kept: no longer let go at 1 000, refused at 900', () => {
+    for (const bank of [1050, 1100]) {
+      const { w, ob } = base();
+      for (const dy of [6, 10]) w.spawn('reservepsy', 0, ob.x, ob.y + dy * FP); // room for one
+      for (let i = 0; i < 9; i++) w.spawn('creature', 0, ob.x + 5 * FP, ob.y + (i - 4) * FP);
+      look(w);
+      const inner = new AI(w, 0) as unknown as { staffed: boolean; place(ctx: { minerals: number; saving: boolean }): void; think(): Command[] };
+      inner.staffed = true; // from minute 10, a robot's price is kept once the robots have been enough
+      let seen: [number, boolean] | undefined;
+      inner.place = (ctx) => (seen = [ctx.minerals, ctx.saving]);
+      w.players[0].minerals = bank;
+      inner.think();
+      // What is left to build with, and whether the units still wait: never both short of the price and spent.
+      expect(seen).toEqual([bank - 100, bank < 1100]);
+    }
+  });
+
   it('two Observateurs only once the Couloir temporel is researched', () => {
     const { w, ob } = base();
     w.players[0].minerals = w.players[0].energy = 3000;
