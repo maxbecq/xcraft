@@ -42,7 +42,7 @@ import { ZShell } from './zshell';
 import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, golemMelee } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
@@ -1117,7 +1117,25 @@ const BEND_P = new Quaternion();
 const BEND_Q = new Quaternion();
 const BEND_R = new Quaternion();
 const [SWEEP_M, SWEEP_N, SWEEP_O] = [new Matrix4(), new Matrix4(), new Matrix4()];
-const [SWEEP_P, SWEEP_D, SWEEP_F] = [new Vector3(), new Vector3(), new Vector3()];
+const SWEEP_P = new Vector3();
+/** The Belluaire's cut (404): the right fist's grip's distance from the lance's origin along it (its butt at 0.48
+ * behind the origin). Lengths in the model's metres (its arms 0.37 long). */
+const SCYTHE_GRIP = -0.33;
+/** In the right hand's own frame: its fingers' way, and the way a shaft's point goes across its closed fist (as its idle
+ * clip has it, squared to the fingers). */
+const HAND_AXIS = new Vector3(-0.06, 1, -0.03).normalize();
+const FIST_ACROSS = new Vector3(0.68, 0, 0.73).addScaledVector(HAND_AXIS, -new Vector3(0.68, 0, 0.73).dot(HAND_AXIS)).normalize();
+/** How far a wrist bends (rad). */
+const WRIST = 0.6;
+const SCYTHE_Q = new Quaternion();
+/** The Belluaire's cut (404): how far under its hips the saddle its seat tips about is (m), the share of the rider's
+ * lean its hips take (the pelvis sliding out), and how much further than its chest its head turns. */
+const SEAT_DROP = 0.35;
+const HIP_SHARE = 0.35;
+const HEAD_SHARE = 0.4;
+/** The most the rider's neck and head turn together to hold its face up as it leans (rad), the neck's part, and how far
+ * above level it looks (tools/meshy/belluaire-fist.mjs, the same in its clips). */
+const NECK_MAX = 0.95, NECK_SHARE = 0.4, FACE_UP = 0.09;
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
@@ -1594,14 +1612,15 @@ export class EntityRenderer {
   }
 
   /**
-   * The Belluaire's lance swept across its front (Lames empoisonnées, Adrien 20/12, 404): the rider's chest, and with it
-   * its arms and lance, turned by `a` (rad) about the world's up, laid over the clip and put back before the next frame
-   * (ud.unlean). Render only: its reach, arc and blows are the sim's.
+   * The Belluaire's cut with its lance (Lames empoisonnées, Adrien 20/12, 404) at `p` of its cooldown (cavalryCut): the
+   * raptor rolled under the rider's weight, the rider's chest turned and leant out, its lance laid in its right fist,
+   * both arms reaching for it (armTo) so it never floats off the hands; all laid over the clip and put back before the
+   * next frame (ud.unlean). Render only: its reach, arc and blows are the sim's.
    */
-  private sweepLance(v: View, a: number | undefined): void {
+  private sweepLance(v: View, id: number, p: number | undefined): void {
     const ud = v.model.userData;
-    // The lance is a bone of its own on the raptor's spine (its clip keys it to the hands): turned with the chest, about
-    // the rider's spine, its place and turn put back before the next frame (the mixer leaves a held clip's bones alone).
+    // The lance is a bone of its own on the raptor's spine (its clip keys it to the hands): its place and turn put back
+    // before the next frame (the mixer leaves a held clip's bones alone).
     const lance = v.model.getObjectByName('lance');
     const back = ud.lanceAt as [Vector3, Quaternion] | undefined;
     if (lance && back) {
@@ -1609,29 +1628,108 @@ export class EntityRenderer {
       lance.quaternion.copy(back[1]);
       ud.lanceAt = undefined;
     }
-    if (a === undefined) return;
+    const hips = v.model.getObjectByName('rider_Hips');
+    const seat = ud.hipsAt as [Vector3, Quaternion] | undefined;
+    if (hips && seat) {
+      hips.position.copy(seat[0]);
+      hips.quaternion.copy(seat[1]);
+      ud.hipsAt = undefined;
+    }
+    if (p === undefined) return;
     const b = v.model.getObjectByName('rider_Spine');
-    if (!b?.parent) return;
+    const mount = v.model.getObjectByName('spine');
+    if (!b?.parent || !lance?.parent) return;
+    const c = cavalryCut(p);
     const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
-    if (!undo.some(([u]) => u === b)) undo.push([b, b.quaternion.clone()]);
-    if (lance) ud.lanceAt = [lance.position.clone(), lance.quaternion.clone()];
+    for (const o of [b, mount]) if (o && !undo.some(([u]) => u === o)) undo.push([o, o.quaternion.clone()]);
+    ud.lanceAt = [lance.position.clone(), lance.quaternion.clone()];
+    const yaw0 = v.model.rotation.y;
+    const fwd0 = new Vector3(Math.sin(yaw0), 0, Math.cos(yaw0));
+    // Turned about a world axis through a bone's joint, by matrices: the raptor's skeleton is mirrored, a world turn no
+    // plain quaternion there. The lance rides along (`carry`), then is laid anew below.
+    const turnAbout = (o: Object3D, rot: Matrix4, carry = true) => {
+      v.model.updateMatrixWorld(true);
+      const pivot = o.getWorldPosition(new Vector3());
+      const turn = SWEEP_M.makeTranslation(pivot.x, pivot.y, pivot.z).multiply(rot).multiply(SWEEP_O.makeTranslation(-pivot.x, -pivot.y, -pivot.z)).clone();
+      const moved = (carry ? [o, lance] : [o]).filter((x): x is Object3D => !!x?.parent && (x === o || !o.getObjectById(x.id))).map((x) => [x, SWEEP_O.copy(x.parent!.matrixWorld).invert().multiply(SWEEP_N.multiplyMatrices(turn, x.matrixWorld)).clone()] as const);
+      for (const [x, m] of moved) m.decompose(x.position, x.quaternion, HAND_L);
+    };
+    // The lance's side is its fist's (σ = 1 on f × up, -x for a rider facing +z): the rider's skeleton is mirrored, so
+    // ask where that shoulder is. A turn about the up by σ·yaw (< 0) turns the chest towards that side, one about the
+    // forward axis by σ·lean (> 0) leans it out over it.
     v.model.updateMatrixWorld(true);
-    const pivot = b.getWorldPosition(HAND_R).clone();
-    // By matrices, both about the same point: the raptor's skeleton is mirrored, a world turn no plain quaternion there.
-    const turn = SWEEP_M.makeTranslation(pivot.x, pivot.y, pivot.z).multiply(SWEEP_N.makeRotationY(a)).multiply(SWEEP_O.makeTranslation(-pivot.x, -pivot.y, -pivot.z));
-    const moved = [b, lance].filter((o): o is Object3D => !!o?.parent).map((o) => [o, SWEEP_O.copy(o.parent!.matrixWorld).invert().multiply(SWEEP_N.multiplyMatrices(turn, o.matrixWorld)).clone()] as const);
-    for (const [o, m] of moved) m.decompose(o.position, o.quaternion, HAND_L);
+    const sr0 = v.model.getObjectByName('rider_RightArm');
+    const side0 = new Vector3(-Math.cos(yaw0), 0, Math.sin(yaw0));
+    const sg = sr0 && sr0.getWorldPosition(new Vector3()).sub(b.getWorldPosition(SWEEP_P)).dot(side0) < 0 ? -1 : 1;
+    // the raptor rolled a little towards that side under the rider leaning out
+    if (mount?.parent && c.mount) turnAbout(mount, new Matrix4().makeRotationAxis(fwd0, sg * c.mount));
+    // the rider's seat slid out of the saddle on that side: its hips tipped about the saddle under them, the pelvis
+    // going out, a third of the lean (its place and turn put back before the next frame, as the lance's)
+    if (hips?.parent && c.lean) {
+      ud.hipsAt = [hips.position.clone(), hips.quaternion.clone()];
+      v.model.updateMatrixWorld(true);
+      const under = hips.getWorldPosition(new Vector3()).add(new Vector3(0, -SEAT_DROP, 0));
+      const tip = new Matrix4().makeRotationAxis(fwd0, sg * c.lean * HIP_SHARE);
+      const turn = new Matrix4().makeTranslation(under.x, under.y, under.z).multiply(tip).multiply(new Matrix4().makeTranslation(-under.x, -under.y, -under.z));
+      new Matrix4().copy(hips.parent.matrixWorld).invert().multiply(new Matrix4().multiplyMatrices(turn, hips.matrixWorld)).decompose(hips.position, hips.quaternion, HAND_L);
+    }
+    // the rider's chest turned about the up, then leant out about its new forward (the rest of the lean)
+    const yaw = yaw0 + sg * c.yaw;
+    const f = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    turnAbout(b, new Matrix4().makeRotationAxis(new Vector3(0, 1, 0), sg * c.yaw).premultiply(new Matrix4().makeRotationAxis(f, sg * c.lean * (1 - HIP_SHARE))));
+    // its head turned on, towards the side it cuts (or away with the chest as it is drawn up)
+    const head = v.model.getObjectByName('rider_Head');
+    if (head?.parent) {
+      if (!undo.some(([u]) => u === head)) undo.push([head, head.quaternion.clone()]);
+      turnAbout(head, new Matrix4().makeRotationAxis(new Vector3(0, 1, 0), sg * c.yaw * HEAD_SHARE));
+      // held up as the chest leans (the user 23/12: « la tête relevée lorsqu'il regarde devant »): neck and head share it
+      const neck = v.model.getObjectByName('rider_neck');
+      const [front, crown] = [v.model.getObjectByName('rider_headfront'), v.model.getObjectByName('rider_head_end')];
+      if (neck?.parent && front && crown) {
+        if (!undo.some(([u]) => u === neck)) undo.push([neck, neck.quaternion.clone()]);
+        v.model.updateMatrixWorld(true);
+        const at = head.getWorldPosition(new Vector3());
+        const all = levelHead(front.getWorldPosition(new Vector3()).sub(at), crown.getWorldPosition(new Vector3()).sub(at));
+        for (const [o, k] of [[neck, NECK_SHARE], [head, 1 - NECK_SHARE]] as const) turnAbout(o, new Matrix4().makeRotationFromQuaternion(new Quaternion().slerp(all, k)), false);
+      }
+    }
     v.model.updateMatrixWorld(true);
-    // The shaft into the rider's right fist (the thrust clip's frame held here has it a hand's breadth off the shaft,
-    // the vigie 23/12: « la main est levée à côté de la hampe »): the lance slid sideways onto it, its aim kept.
-    const fist = v.model.getObjectByName('rider_RightHand');
-    if (!lance?.parent || !fist) return;
-    const at = lance.getWorldPosition(SWEEP_P);
-    const along = SWEEP_D.set(0, 1, 0).transformDirection(lance.matrixWorld);
-    const off = fist.getWorldPosition(SWEEP_F).sub(at);
-    off.addScaledVector(along, -off.dot(along));
-    lance.position.copy(lance.parent.worldToLocal(at.add(off)));
+    // the chest's frame: forward, the lance's side, up, leant together
+    const r0 = new Vector3(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(sg);
+    const u = new Vector3(0, 1, 0).multiplyScalar(Math.cos(c.lean)).addScaledVector(r0, Math.sin(c.lean));
+    const r = r0.clone().multiplyScalar(Math.cos(c.lean)).addScaledVector(new Vector3(0, 1, 0), -Math.sin(c.lean));
+    const inFrame = (x: [number, number, number]) => f.clone().multiplyScalar(x[0]).addScaledVector(r, x[1]).addScaledVector(u, x[2]);
+    const tip = v.model.getObjectByName('lance_halo');
+    const sr = v.model.getObjectByName('rider_RightArm');
+    if (!tip || !sr) return;
+    // the lance's way in the raptor's frame (forward, the lance's side, up), its fist's in the chest's
+    const side = side0.clone().multiplyScalar(sg);
+    const to = fwd0.clone().multiplyScalar(c.dir[0]).addScaledVector(side, c.dir[1]).add(new Vector3(0, c.dir[2], 0)).normalize();
+    const grip = sr.getWorldPosition(new Vector3()).add(inFrame(c.grip));
+    const base = lance.getWorldPosition(new Vector3());
+    const from = tip.getWorldPosition(SWEEP_P).sub(base).normalize();
+    // turned onto its new aim about its own origin, which then goes SCYTHE_GRIP behind the grip along the shaft
+    const at = grip.clone().addScaledVector(to, -SCYTHE_GRIP);
+    const lay = SWEEP_M.makeTranslation(at.x, at.y, at.z).multiply(SWEEP_N.makeRotationFromQuaternion(SCYTHE_Q.setFromUnitVectors(from, to))).multiply(SWEEP_O.makeTranslation(-base.x, -base.y, -base.z));
+    SWEEP_O.copy(lance.parent.matrixWorld).invert().multiply(SWEEP_N.multiplyMatrices(lay, lance.matrixWorld)).decompose(lance.position, lance.quaternion, HAND_L);
     v.model.updateMatrixWorld(true);
+    // the fist's middle (its bone's origin, tools/meshy/belluaire-fist.mjs) on the shaft, not the wrist: again, the wrist
+    // moved by what is left
+    const fingers = v.model.getObjectByName('rider_RightFingers');
+    const elbow = inFrame(c.elbow);
+    let wrist = grip.clone();
+    if (fingers && !undo.some(([u]) => u === fingers)) undo.push([fingers, fingers.quaternion.clone()]);
+    for (let i = 0; fingers && i < 8; i++) {
+      armTo(v.model, undo, wrist, elbow, to);
+      wrist = wrist.clone().add(grip).sub(fingers.getWorldPosition(new Vector3()));
+    }
+    // and closed along it: what the wrist could not turn is taken inside the cuff, so the shaft never leaves the fist
+    if (fingers) turnAbout(fingers, new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1).transformDirection(fingers.matrixWorld), to)), false);
+    // Its point and the blade's middle, for the trail of miasma it leaves (render/effects.ts): through the cut only, not
+    // as it is drawn up and brought round, which would wrap the rider in it.
+    const s = p < 0.5 ? p : p - 1;
+    const end = tip.getWorldPosition(new Vector3());
+    if (s > -0.01 && s < 0.22) MIASMA.set(id, [end, end.clone().lerp(grip, 0.35)]);
   }
 
   /**
@@ -6299,10 +6397,12 @@ export class EntityRenderer {
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         const q = e.type === 'sphinx' ? (p + 0.1) % 1 : e.type === 'belluaire' ? (p + 0.5) % 1 : ankyClip(e, def.attack?.cooldown ?? 1);
-        // Swept (sweepAngle): its lance held out as at the thrust's end all through, the rider's chest turning it across.
+        // Swept (cavalryCut): its clip held at the thrust's end, the rider's chest, arms and lance posed over it.
         const swept = e.type === 'belluaire' && v.model.userData.sweep;
         act.time = (swept ? 0.5 : q) * act.getClip().duration;
-        v.model.userData.sweepAt = swept ? sweepAngle(p) : 0;
+        // between two of the sim's ticks too: one tick is most of the blow, its lance jumped from one side to the other.
+        // On from the last tick, so the blow is still drawn as the sim strikes.
+        v.model.userData.sweepAt = swept ? Math.min(1, p + tickAlpha / ticks(def.attack?.cooldown ?? 1)) : 0;
       } else if (attacking && has(CLIP.attack) && CLIP_IMPACT[e.type] !== undefined) {
         // Its clip held to the sim's blows, so the bite or the cut lands as the hit does (the user 07/12: « les
         // étincelles synchrones avec le coup de scie »): at the hit, the clip is at its impact.
@@ -6361,7 +6461,7 @@ export class EntityRenderer {
       this.pose(v, dt);
       if (CHARACTERS[e.type]?.grip === 'staff') standStaff(v);
       if (e.type === 'sphinx') this.bendIntoTurn(v, dt);
-      if (e.type === 'belluaire') this.sweepLance(v, attacking && !moving && v.model.userData.sweep ? ((v.model.userData.sweepAt as number | undefined) ?? 0) : undefined);
+      if (e.type === 'belluaire') this.sweepLance(v, e.id, attacking && !moving && v.model.userData.sweep ? ((v.model.userData.sweepAt as number | undefined) ?? 0) : undefined);
       if (e.type === 'sphinx' && e.statue > 0) this.statueHead(v, e.statue > STONE_TICKS, dt);
       else if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
@@ -8915,16 +9015,104 @@ const THOR_ARM = new Quaternion();
 const THOR_YAW = new Quaternion();
 const Y_AXIS = new Vector3(0, 1, 0);
 /**
- * The Belluaire's sweep (404) at `p` of its cooldown (0 just after a blow, 1 at the next): the lance drawn out to its
- * right as the blow comes, swept across to its left through the blow (straight ahead as it lands), then back to guard.
+ * The rider's right arm bent so its wrist is at `target` (world), its elbow on the side `pole` points to from the line
+ * between shoulder and wrist, then its fist closed on a shaft going `shaft` (unit): the wrist bends no further than a
+ * wrist does, the forearm takes half of the hand's roll. Turned about the joints by matrices (the skeleton is mirrored);
+ * the turns are put back before the next frame (`undo`, the model's unlean).
  */
-export function sweepAngle(p: number): number {
-  const A = 0.9; // rad each side
-  const W = 0.18; // the sweep's half-length, in cooldowns
+function armTo(model: Object3D, undo: [Object3D, Quaternion][], target: Vector3, pole: Vector3, shaft: Vector3): void {
+  const [u, l, h] = ['rider_RightArm', 'rider_RightForeArm', 'rider_RightHand'].map((n) => model.getObjectByName(n));
+  if (!u?.parent || !l?.parent || !h?.parent) return;
+  for (const o of [u, l, h]) if (!undo.some(([b]) => b === o)) undo.push([o, o.quaternion.clone()]);
+  const at = (o: Object3D) => o.getWorldPosition(new Vector3());
+  const turn = (o: Object3D, rot: Matrix4) => {
+    const p = at(o);
+    const m = SWEEP_M.makeTranslation(p.x, p.y, p.z).multiply(rot).multiply(SWEEP_O.makeTranslation(-p.x, -p.y, -p.z));
+    SWEEP_O.copy(o.parent!.matrixWorld).invert().multiply(SWEEP_N.multiplyMatrices(m, o.matrixWorld)).decompose(o.position, o.quaternion, HAND_L);
+    model.updateMatrixWorld(true);
+  };
+  const point = (o: Object3D, end: Object3D, to: Vector3) => turn(o, new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(at(end).sub(at(o)).normalize(), to.clone().sub(at(o)).normalize())));
+  model.updateMatrixWorld(true);
+  const [A, B, C] = [u, l, h].map(at);
+  const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
+  const dir = target.clone().sub(A);
+  const d = Math.min(Math.max(dir.length(), Math.abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3);
+  dir.normalize();
+  const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  point(u, l, A.clone().addScaledVector(dir, l1 * cosA).addScaledVector(side, l1 * Math.sqrt(Math.max(0, 1 - cosA * cosA))));
+  point(l, h, target);
+  // the hand square to the shaft as far as the wrist lets it, its fingers closed round it
+  const fore = at(h).sub(at(l)).normalize();
+  const square = fore.clone().addScaledVector(shaft, -fore.dot(shaft)).normalize();
+  const bend = Math.acos(Math.min(1, fore.dot(square)));
+  const fingers = bend > WRIST ? fore.clone().lerp(square, Math.sin(WRIST) / (Math.sin(WRIST) + Math.sin(bend - WRIST))).normalize() : square;
+  const across = shaft.clone().addScaledVector(fingers, -shaft.dot(fingers)).normalize();
+  const flat = (x: Vector3) => x.addScaledVector(fore, -x.dot(fore)).normalize();
+  const [from, to] = [flat(FIST_ACROSS.clone().transformDirection(h.matrixWorld)), flat(across.clone())];
+  const roll = Math.atan2(from.clone().cross(to).dot(fore), from.dot(to));
+  turn(l, new Matrix4().makeRotationAxis(fore, roll / 2));
+  const basis = (y: Vector3, z: Vector3) => new Matrix4().makeBasis(y.clone().cross(z), y, z);
+  const now = basis(HAND_AXIS.clone().transformDirection(h.matrixWorld), FIST_ACROSS.clone().transformDirection(h.matrixWorld));
+  turn(h, basis(fingers, across).multiply(now.transpose()));
+}
+
+/** The turn (world) that brings a head level again whose face looks along `face` and whose crown is towards `crown`: the
+ * way it looks round the up kept, its roll and nod taken out, no further than a neck goes. */
+export function levelHead(face: Vector3, crown: Vector3): Quaternion {
+  const f = face.clone().normalize();
+  const u = crown.clone().addScaledVector(f, -crown.dot(f)).normalize();
+  const to = new Vector3(f.x, 0, f.z).normalize().multiplyScalar(Math.cos(FACE_UP)).setY(Math.sin(FACE_UP));
+  const up = Y_AXIS.clone().addScaledVector(to, -Y_AXIS.dot(to)).normalize();
+  const basis = (y: Vector3, z: Vector3) => new Matrix4().makeBasis(y.clone().cross(z), y, z);
+  const q = new Quaternion().setFromRotationMatrix(basis(up, to).multiply(basis(u, f).transpose()));
+  const a = new Quaternion().angleTo(q);
+  return a > NECK_MAX ? new Quaternion().slerp(q, NECK_MAX / a) : q;
+}
+
+/** A pose of the Belluaire's cut (404): the rider's chest turned about the up (rad, < 0 to its right) and leant out over
+ * its right (rad), the raptor rolled (rad, > 0 to the right); the lance's way from the fist as [forward, right, up] in
+ * the raptor's own frame, so the point's path is drawn round the mount; the fist's place from the right shoulder (metres,
+ * within its arm's 0.37) and the way its elbow points, in the turned and leant chest's frame. `ease` is how the pose is reached from the one before: 'in' gathering
+ * speed, 'lin' at full speed, 'out' braking, else eased at both ends. */
+export interface CutPose { yaw: number; lean: number; mount: number; dir: [number, number, number]; grip: [number, number, number]; elbow: [number, number, number]; ease?: 'in' | 'lin' | 'out' }
+// Carried upright at its right side, the forearm level: a low guard in front read as a second blow (the user 23/12).
+const GUARD: CutPose = { yaw: 0, lean: 0, mount: 0, dir: [0.12, 0.2, 0.97], grip: [0.22, 0.08, -0.14], elbow: [-0.5, 0.35, -0.8] };
+/**
+ * The cut's key poses, by its time from the blow (in cooldowns: -0.5 the guard, 0 the blow). A horseman's cut with a
+ * long sword at a group he rides past (the user 23/12: « de manière latérale, comme le faisaient les cavaliers …
+ * faucher en passant à côté d'un groupe … énergie, ampleur, engagement de tout le corps »): drawn up high across to the
+ * left, the chest twisted away, held there an instant; then all at once out of the saddle over the right, the point
+ * coming in at the front right at a footman's chest (so the one before it is struck, as the sim's 30° front cone has
+ * it) and swept wide and flat along the flank, arm out, to the rear, where it is braked; then brought up calmly along
+ * its side to the guard, never lowered in front between two blows (that read as a second one). The raptor leans the
+ * other way against the rider's weight. The lance goes from side to side above the
+ * raptor's head only, pointing up, and comes down once past it, on the right: never through its head nor its neck.
+ */
+export const CUT: [number, CutPose][] = [
+  [-0.5, GUARD],
+  [-0.4, GUARD],
+  [-0.14, { yaw: 0.5, lean: -0.15, mount: 0.04, dir: [-0.26, -0.16, 0.95], grip: [0.26, -0.09, 0.12], elbow: [0.3, 0.7, -0.6] }], // drawn up across
+  [-0.07, { yaw: 0.55, lean: -0.18, mount: 0.05, dir: [-0.32, -0.2, 0.92], grip: [0.26, -0.11, 0.15], elbow: [0.3, 0.7, -0.6] }], // held
+  [-0.03, { yaw: 0.25, lean: 0.15, mount: 0, dir: [0.45, 0.3, 0.85], grip: [0.27, 0.08, 0.04], elbow: [0.1, 0.7, -0.6], ease: 'in' }], // over the head
+  [0, { yaw: -0.2, lean: 0.7, mount: -0.12, dir: [0.82, 0.42, -0.4], grip: [0.22, 0.22, -0.22], elbow: [-0.6, 0.4, -0.3], ease: 'lin' }], // the blow, front right
+  [0.05, { yaw: -0.75, lean: 0.8, mount: -0.15, dir: [0.02, 0.92, -0.4], grip: [0.06, 0.32, -0.2], elbow: [-0.7, 0.2, -0.4], ease: 'lin' }], // the flank
+  [0.2, { yaw: -1.1, lean: 0.55, mount: -0.1, dir: [-0.8, 0.48, -0.36], grip: [-0.03, 0.27, -0.26], elbow: [-0.8, 0.2, -0.2], ease: 'out' }], // braked at the rear
+  [0.45, GUARD],
+  [0.5, GUARD],
+];
+
+/** The Belluaire's cut at `p` of its cooldown (0 just after a blow, 1 at the next): between its key poses. */
+export function cavalryCut(p: number): CutPose {
   const s = p < 0.5 ? p : p - 1; // 0 at the blow
-  if (s < -W) return -A * smoothstep((s + 0.5) / (0.5 - W));
-  if (s > W) return A * (1 - smoothstep((s - W) / (0.5 - W)));
-  return A * (s / W);
+  let i = 0;
+  while (i < CUT.length - 2 && s > CUT[i + 1][0]) i++;
+  const [s0, a] = CUT[i], [s1, b] = CUT[i + 1];
+  const t = Math.min(1, Math.max(0, (s - s0) / (s1 - s0)));
+  const k = b.ease === 'in' ? t * t : b.ease === 'lin' ? t : b.ease === 'out' ? 1 - (1 - t) * (1 - t) : smoothstep(t);
+  const mix = (x: number, y: number) => x + (y - x) * k;
+  const v3 = (x: [number, number, number], y: [number, number, number]) => [mix(x[0], y[0]), mix(x[1], y[1]), mix(x[2], y[2])] as [number, number, number];
+  return { yaw: mix(a.yaw, b.yaw), lean: mix(a.lean, b.lean), mount: mix(a.mount, b.mount), dir: v3(a.dir, b.dir), grip: v3(a.grip, b.grip), elbow: v3(a.elbow, b.elbow) };
 }
 
 /** The Nain's blow, wind-up to rest: within its second between hits. */

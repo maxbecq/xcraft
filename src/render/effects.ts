@@ -23,6 +23,7 @@ import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { HeavyUnits } from './gravityfx';
 import { ZShots } from './zshots';
+import { type Blade, Miasma } from './miasma';
 import { BALISE, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -164,6 +165,8 @@ export const CASTING = new Map<number, number>();
 export const RAISING = new Map<number, number>();
 /** Gods a Transfusion reached, by id: how lit their green aura is, 0..1 (render/units.ts views.setAura). */
 export const AURA = new Map<number, number>();
+/** The Belluaire's lance mowing (render/units.ts sweepLance, 404): its point and the blade's middle (world) this frame, by id. */
+export const MIASMA = new Map<number, Blade>();
 /** The Furieux striking (the user, 09/12): the way to its foe (world x, z, unit length) and seconds since, by id (render/units.ts
  * leans it and plunges its branch into the ground). */
 export const LUNGES = new Map<number, { x: number; z: number; t: number }>();
@@ -718,6 +721,9 @@ export class Effects {
   /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
   /** The units a Prêtresse is mending: seconds its grains of light still turn round each one's head. */
   private readonly mended = new Map<number, number>();
+  /** The Belluaire's blade where it was last frame (MIASMA), by id. */
+  private readonly miasmaAt = new Map<number, Blade>();
+  private readonly miasma = new Miasma();
   /** What each unit wore last frame, as colours (the Dissipation's shards take them: by then the sim has cleared it). */
   private readonly wore = new Map<number, number[]>();
   /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
@@ -876,6 +882,7 @@ export class Effects {
     fx.add(this.particles.mesh);
     fx.add(this.flyParts.mesh);
     fx.add(this.streaks.mesh);
+    scene.add(this.miasma.mesh);
     this.fireAuras = new FireAuras(fx, scene);
     this.blasts = new Blasts(scene, (id, at, h, r) => this.fireAuras.step(id, at, heightAt(this.map, at.x, at.z), 0, h, r, this.density));
     this.raiseCircles = new RaiseCircles(scene);
@@ -2290,7 +2297,7 @@ export class Effects {
       // (Osiris has no flies round him any more, only in his Nuée: the user 22/12, after Adrien's mail of 20/12, backlog 422:
       // « Graphiquement enlever les mouches autour de lui ne les laisser que pour l'effet du sort Nuée nauséabonde »)
       const putrid = e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0;
-      const lasting = putrid || e.swarm > 0 || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit' || this.infused.has(e.id);
+      const lasting = putrid || e.swarm > 0 || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit' || this.infused.has(e.id) || MIASMA.has(e.id) || this.miasmaAt.has(e.id);
       if (!lasting) continue;
       const { foot, r, tall, seed, onBody } = this.frame(e, alpha);
       // Peau de roc: stones floating a little off the body, drifting slowly round it and bobbing (the user, 07/12).
@@ -2345,9 +2352,18 @@ export class Effects {
       }
       // (The Belluaire's Camouflage: no haze round its legs any more, the user 07/12; a white ghost, render/views.ts.)
       // Poison (Lames empoisonnées): green drops falling off it.
+      // (drops of venom, not lights: small, dark, not added up, the vigie 23/12; nothing else poisons)
       if (e.poison > 0 && chance(18)) {
-        this.spawn(this.tex.glow, 0x9aff3a, onBody(Math.random() * 6.28, 0.6 + Math.random() * 0.3), new Vector3(), 0.6, 0.22, 0.12, 1, 6, true);
+        this.spawn(this.tex.glow, 0x3f7a12, onBody(Math.random() * 6.28, 0.6 + Math.random() * 0.3), new Vector3(), 0.6, 0.08, 0.05, 0.9, 6, false);
       }
+      // Lames empoisonnées (the user 23/12: « ça doit laisser une trainée verte de miasmes »): green smoke in the wake of
+      // the lance's point, hanging in the shape of its cut till it thins out (render/miasma.ts).
+      const blade = MIASMA.get(e.id);
+      const was = this.miasmaAt.get(e.id);
+      if (blade) this.miasmaAt.set(e.id, blade);
+      else this.miasmaAt.delete(e.id);
+      MIASMA.delete(e.id);
+      if (blade && was && dt > 0) this.miasma.cut(was, blade, foot, dt, this.density);
       // Napalm: the machine it holds burns where it stands.
       const by = HELD_BY.get(e.id);
       if (by && e.held === 0) HELD_BY.delete(e.id);
@@ -5538,6 +5554,7 @@ export class Effects {
     this.charts.step(dt);
     this.pulses.step(dt);
     this.stasis.step(dt);
+    this.miasma.step(dt);
     this.fronts.step(dt);
     this.owls.step(dt);
     this.crests.step();
