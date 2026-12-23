@@ -111,7 +111,7 @@ describe('équilibreur 05/12, Humains', () => {
     expect(DEFS.grandconseil).toMatchObject({ cost: { minerals: 500, energy: 300 } });
     expect(ABILITIES.gazeuphorisants.drain).toBe(20);
     expect(u('cuve').attack!.range).toBe(7);
-    expect(u('plesiosaure').speed).toBe(2.9);
+    expect(u('plesiosaure').speed).toBe(3.1); // Adrien 23/12
     expect(u('plesiosaure').detector).toBeUndefined();
     expect(u('plesiosaure').attack!.air).toBe(true);
     expect(u('ankylosaure').cost).toEqual({ minerals: 595, energy: 200 });
