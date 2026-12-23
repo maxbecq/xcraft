@@ -5394,7 +5394,7 @@ export class EntityRenderer {
           }
         }
       }
-      if (e.type === 'ankylosaure') ankyColdSeen(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+      if (e.type === 'ankylosaure') ankyColdSeen(e, lobbing ? BALANCE.rules.upgrades.trebuchetCooldown : (e.def as UnitDef).attack?.cooldown ?? 1);
       const club = e.type === 'ankylosaure' && !lobbing && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
       if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
@@ -9889,7 +9889,7 @@ function catapultArm(v: View, e: Entity, lobbing: boolean): void {
   let k = 0;
   let pull = 0;
   if (lobbing && !ANKY_COLD.has(e.id)) {
-    const { left, since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+    const { left, since } = ankyTimes(e, BALANCE.rules.upgrades.trebuchetCooldown);
     if (since >= 0 && since < CATAPULT_BACK_MS) {
       k = 1 - MathUtils.smoothstep(since, 0, CATAPULT_BACK_MS);
       pull = 1 - MathUtils.smoothstep(since, LEVER_HOLD_MS, LEVER_HOLD_MS + LEVER_LET_MS);

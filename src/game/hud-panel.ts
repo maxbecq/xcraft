@@ -245,7 +245,8 @@ function stats(h: Hud, e: Entity): string {
     // A pace's attack share is the time between blows: 80 % is 25 % quicker, shown as such.
     const quicker = e.pace > 0 ? Math.round(10000 / e.paceAtk) : 100;
     const quick = art('artagilite') * ART.agilite;
-    parts.push(`<span title="Temps entre deux coups${quick ? ` (Agilité −${quick} %)` : ''}">${K('Cadence')}${fmt((boosted ? BALANCE.rules.upgrades.boost.cooldown : (a.cooldown * (100 - quick)) / 100) * (e.pace > 0 ? e.paceAtk / 100 : 1))} s${quick ? ` <em>−${quick} %</em>` : ''}${paced(quicker)}</span>`);
+    const lob = trebuchet ? `&#10;Bâtiments : ${fmt(BALANCE.rules.upgrades.trebuchetCooldown)} s` : ''; // its rock's own pace (Adrien 23/12)
+    parts.push(`<span title="Temps entre deux coups${lob}${quick ? ` (Agilité −${quick} %)` : ''}">${K('Cadence')}${fmt((boosted ? BALANCE.rules.upgrades.boost.cooldown : (a.cooldown * (100 - quick)) / 100) * (e.pace > 0 ? e.paceAtk / 100 : 1))} s${quick ? ` <em>−${quick} %</em>` : ''}${paced(quicker)}</span>`);
   }
   if ((e.def as UnitDef).heal) parts.push(`<span>${K('Soin')}${(e.def as UnitDef).heal}</span>`);
   if ('armor' in e.def) {

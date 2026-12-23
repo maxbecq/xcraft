@@ -780,7 +780,7 @@ const BASE: Record<string, object> = {
   // No longer offered (the balancer, 2026-11-22: the Dirigeable carries on its own); kept for old replays.
   chargement: research('Chargement', 'C', "Les Bourdons embarquent jusqu'à quatre fantassins, ou un véhicule (Scarabée, Char Pégase)."),
   scarabeassaut: research("Scarabée d'assaut", 'A', 'Les Scarabées reçoivent un canon et vont un peu plus vite.'),
-  trebuchet: research('Trébuchet intégré', 'T', 'Les Ankylosaures bombardent les bâtiments de loin : 88 dégâts aux bâtiments au lieu de 11.'),
+  trebuchet: research('Trébuchet intégré', 'T', 'Les Ankylosaures bombardent les bâtiments de loin : 88 dégâts aux bâtiments au lieu de 33, un tir toutes les 3,2 s.'),
 
   // ---------------------------------------------------------------- Isdaris
   // Adrien 20/12: the robots build nothing any more (an Obélisque comes by Projection spatiale, World.project).
