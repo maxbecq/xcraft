@@ -33,6 +33,8 @@ export interface ZMorph {
   trace: U;
   glow: U;
   saved: [Mesh, Material | Material[]][];
+  /** The buildings' materials with their traces, freed at the end. */
+  traced: Material[];
   glows: [Object3D, boolean][];
   /** Smoke and debris where its plates come out of the ground and go back in (zdust.ts); each column's last rise, and its share of a chip not yet thrown. */
   dust: ZDust;
@@ -185,7 +187,7 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   const skin = oldBody.clone();
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
-  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
+  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], traced: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
   z.warm.scale.setScalar(1e-3);
   z.warm.userData.noPick = true;
   root.add(z.warm);
@@ -202,7 +204,17 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
         w.frustumCulled = false;
         z.warm.add(w);
       }
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => traced(m, z)) : traced(mesh.material, z);
+      const lit = Array.isArray(mesh.material) ? mesh.material.map((m) => traced(m, z)) : traced(mesh.material, z);
+      z.traced.push(...[lit].flat());
+      if (old) {
+        // the one in sight keeps its own till these have been drawn, tiny, once: the building was gone from the picture
+        // while their programs compiled (render/firstdraw.ts)
+        const w = new Mesh(mesh.geometry, lit);
+        w.receiveShadow = mesh.receiveShadow;
+        w.frustumCulled = false;
+        w.onAfterRender = () => ((mesh.material = lit), (w.visible = false));
+        z.warm.add(w);
+      } else mesh.material = lit;
       const pos = mesh.geometry.getAttribute('position');
       for (let i = 0; i < pos.count; i += 50) z.hi = Math.max(z.hi, v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(back).y);
     });
@@ -266,10 +278,8 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
 /** Ends it (morph done or given up): the materials back, the egg gone, the old one shown; its dust too, unless `keepDust`
  * (the caller then steps it till it has settled, ZDust.idle, and disposes of it). */
 export function zmorphEnd(z: ZMorph, keepDust = false): void {
-  for (const [mesh, m] of z.saved) {
-    for (const c of [mesh.material].flat()) c.dispose();
-    mesh.material = m;
-  }
+  for (const [mesh, m] of z.saved) mesh.material = m;
+  for (const m of z.traced) m.dispose();
   for (const [o] of z.glows) o.visible = true;
   z.shell.dispose();
   z.paint?.forEach((m) => m.dispose());
