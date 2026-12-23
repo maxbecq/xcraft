@@ -46,6 +46,9 @@ export interface RigSpec {
   fightRaise?: number;
   /** The arm holding nothing swings this much instead (Thor, the user, 09/12: « le bras qui ne porte pas le marteau se balance très légèrement »). */
   freeSwing?: number;
+  /** The arm holding the first of the props carried this far forward and out from the body (rad), at rest and walking: a long weapon
+   * held low clear of the ground and of the legs. Its blow starts from there and comes back to it (units.ts rigStrike). */
+  carry?: [number, number];
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
   wings?: [number, number, number?];
   /** Parts fused in the mesh moved whole on bones of their own (`grig_<name>`, under the torso or an earlier piece
@@ -114,6 +117,14 @@ export interface RigSpec {
    * sur le sol, ce qui n'est pas très réaliste pour une marche ».
    */
   foot?: { ankle: [number, number]; heel: number; toe: number; strike?: number; push?: number };
+  /**
+   * With `foot`, `knee` and `grounded`: each ankle, where the model has it (a hoof well behind its knee), set on its
+   * way by thigh and knee: on the ground while planted, neither under it nor following the hips' shift (sway), and this
+   * much of `hip` over it halfway through its swing. `ahead`: the steps this much further forward (model units), so the
+   * back leg reaches. `drawn`: how much larger than its rig's scale the unit is drawn (units.ts), its feet sweeping
+   * that much less at the same pace.
+   */
+  tread?: { lift: number; ahead: number; drawn?: number };
   /** Walking, the chest and hips without their roll and turn from step to step (Hadès, the user 16/12: « Pas de
    * balancement du torse »). */
   steady?: boolean;
@@ -151,6 +162,7 @@ export interface RigSpec {
   /**
    * Both arms bent at the elbow (Apollon v2, 04/12: "les bras doivent plier"): arm 0's elbow and palm at rest (model
    * frame; arm 1 mirrored in x). Each forearm and hand on a bone of its own (`elbows`), the props' grip on arm 0's.
+   * An arm that is a part of its own bends there too, the weapon held on its forearm (the Minotaures, 23/12).
    */
   elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
   /** A bow held in the props hand (units.ts drawBow): how far it turns about the vertical, raised at the foe, to show
@@ -171,6 +183,8 @@ export interface RigSpec {
    * user 09/12: « le tronc doit se balancer pendant la marche »); none, the trunk rigid (the Yggdrasills, 04/12).
    */
   sway?: number;
+  /** A planted walk's chest turned with the legs, the shoulder against the forward foot, at most this much (rad). */
+  twist?: number;
   /** A planted walk turned on the foot on the ground, hips and chest about the vertical (rad, each way). */
   pivot?: number;
   /**
@@ -448,10 +462,22 @@ export const RIGS: Record<string, RigSpec> = {
   // Longer strides, the torso rolling with them (the user, 03/12).
   // Its arms cut off whole (tools/meshy/armsplit.py; the user, 04/12: "des bouts restent collés au corps", holes
   // where the runtime cut dropped triangles), turning about their shoulders behind the chest.
-  minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.52, 1.32], armZ: -0.25, armSwing: 0.25, props: { hache: 1, brasa: 0, brasb: 1 }, bare: true },
+  // A more human walk (Adrien 22/12, backlog 536): hips raised to the thighs' top, knees bending, feet planted and rolled
+  // heel to toe, the weight swaying from foot to foot with the shoulders rolling against it, the arms swung wider; the
+  // Minotaure Roi likewise. Rest pose, blow and pace unchanged.
+  // Then (the user 23/12: « ralentir l'animation de marche et faire comme pour le nain ») the steps half as frequent
+  // (higher hips, longer reach, shorter stance: the planted feet keep the ground at the same speed) and the chest
+  // turned with them as the Nain's (twist). Then (the user 23/12: « Il se balance trop. ») the hips' shift, the chest's
+  // roll and its turn cut back; the cadence kept. Then (« j'ai l'impression que les pieds s'enfoncent dans la terre »)
+  // the ankles and hooves where the models have them, behind the knees, each set on its way over the ground (tread).
+  // Then (the user 23/12: « La hache entre dans le sol. ») the axe arm carried forward and a little out, swinging less:
+  // the low blade, which touched the ground at rest, stays over it and clear of the front leg (carry).
+  // Then (the user 23/12: « Donne un peu plus de mobilité aux épaules dans la marche, et aux coudes. ») both arms
+  // swinging a little more, their elbows bending after them (elbows, elbowSwing); the rest as it was.
+  minotaure: { kind: 'walk', hip: 0.65, knee: 0.33, blend: 0.12, swing: 0.5, stride: 2.4, plant: true, grounded: true, reach: 0.75, heel: 0.06, duty: 0.45, halt: 0.3, settle: 10, sway: 0.6, roll: 0.06, twist: 0.2, heavy: true, foot: { ankle: [0.1, -0.3], heel: -0.43, toe: -0.08 }, tread: { lift: 0.16, ahead: 0.1 }, arms: [0.52, 1.32], armZ: -0.25, armSwing: 0.3, freeSwing: 0.7, elbows: { elbow: [0.57, 0.96, -0.24], hand: [0.56, 0.67, -0.05] }, elbowSwing: 0.4, heldFlex: 0.6, carry: [0.58, 0.1], props: { hache: 1, brasa: 0, brasb: 1 }, bare: true },
   // The Minotaure Roi (Meshy 7.1, board C, 07/12): its arms hang clear of the flanks (A-pose), beyond |x| 0.4 from the
   // shoulders at 1.38; its axe, with the fist round the haft, a part of its own on arm 1 (its right hand, -x).
-  minotaureroi: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.4, 1.38], armSwing: 0.25, props: { hache: 1 } },
+  minotaureroi: { kind: 'walk', hip: 0.65, knee: 0.33, blend: 0.12, swing: 0.5, stride: 2.4, plant: true, grounded: true, reach: 0.75, heel: 0.06, duty: 0.45, halt: 0.3, settle: 10, sway: 0.6, roll: 0.06, twist: 0.2, heavy: true, foot: { ankle: [0.1, -0.14], heel: -0.24, toe: 0.065 }, tread: { lift: 0.16, ahead: 0.05, drawn: 1.18 }, arms: [0.4, 1.38], armSwing: 0.2, freeSwing: 0.7, elbows: { elbow: [0.52, 0.96, -0.13], hand: [0.58, 0.68, 0.05] }, elbowSwing: 0.4, heldFlex: 0.6, carry: [0.58, 0.1], props: { hache: 1 } },
   // The fiche unités v11 models (Meshy t2.5; 03/12), measured on them: the Élémentaires are genies,
   // no legs, their waist at the gold ring, their thick arms hanging beyond the chest.
   // Longer strides, the torso rolling with them (the user, 03/12). Then feet planted (the user, 03/12: they slid, the
@@ -979,7 +1005,20 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // The haft carries the held prop (the first) alone: the Walkyrie's arm, a prop too, stays on its arm.
       // A prop on the arm with the `fore` bone rides that forearm (Athéna's shield on her bent left forearm, 16/12).
       const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : fore && spec.fore!.arm === prop[1] ? fore : arms[prop[1]];
-      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(bone), 255];
+      const e = elbows[prop[1]];
+      const weapon = prop[0] === Object.keys(spec.props!)[0];
+      const m = prop[1] ? -1 : 1;
+      for (let i = 0; i < n; i++) {
+        if (!e || bone === haft) {
+          [skinIndex[i * 4], skinWeight[i * 4]] = [index(bone), 255];
+          continue;
+        }
+        // The weapon whole on the forearm, but the arm's skin cut off with it (behind z 0: the Roi's, a slit opened at his
+        // elbow); an arm of its own split at its elbow, as those of the body's mesh.
+        const f = weapon && pos.getZ(i) > 0 ? 1 : smooth(-0.05, 0.05, rel.fromBufferAttribute(pos, i).sub(q.set(m * el!.elbow[0], el!.elbow[1], el!.elbow[2])).dot(alongs[prop[1]]));
+        skinIndex.set([index(e), index(bone)], i * 4);
+        skinWeight.set([Math.round(f * 255), 255 - Math.round(f * 255)], i * 4);
+      }
     }
     mesh.parent!.remove(mesh);
     g.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
@@ -1321,6 +1360,7 @@ const HIPS_Q = new Quaternion();
 const LEG_Q = new Quaternion();
 const JOINT = new Vector3();
 const X_AXIS = new Vector3(1, 0, 0);
+const Z_AXIS = new Vector3(0, 0, 1);
 
 /**
  * RigSpec.grounded: the legs set against the hips' turn so each leans only by its stride's angle (`lean`), and the hips
@@ -1380,6 +1420,7 @@ function footRise(f: NonNullable<RigSpec['foot']>, pitch: number): number {
   const [h, z] = f.ankle;
   return h * Math.cos(pitch) + Math.max((f.heel - z) * Math.sin(pitch), (f.toe - z) * Math.sin(pitch)) - h;
 }
+const SIDE_Q = new Quaternion();
 const FOOT_V = new Vector3();
 const FOOT_Q = new Quaternion();
 
@@ -1436,7 +1477,23 @@ function ground(r: Rig, lean: number[], k: number, dt: number, lift?: number[]):
       knee = bend + (knee - bend) * near;
       thigh = lean[i] * k + bend * 0.35 + (thigh - lean[i] * k - bend * 0.35) * near;
     }
+    if (spec.tread) {
+      const [ay, az] = spec.foot!.ankle;
+      const ls = Math.hypot(l2 - ay, az);
+      const down = v - ay - spec.hip * spec.tread.lift * Math.min(1, bend / 0.75);
+      const ahead = az + d / (spec.tread.drawn ?? 1) + spec.tread.ahead * k;
+      const far = Math.min(l1 + ls - 1e-4, Math.hypot(ahead, down));
+      thigh = Math.atan2(ahead, down) + Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + far * far - ls * ls) / (2 * l1 * far))));
+      // The knee's bend from the model's own, its shin there already back to the ankle.
+      knee = Math.acos(Math.max(-1, Math.min(1, (far * far - l1 * l1 - ls * ls) / (2 * l1 * ls)))) + Math.atan2(az, l2 - ay);
+    }
     LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
+    if (spec.tread) {
+      // Turned back in against the hips' shift, the sole kept flat.
+      const side = Math.asin(hips.position.x / spec.hip);
+      LEG_Q.premultiply(SIDE_Q.setFromAxisAngle(Z_AXIS, -side));
+      r.feet![i].rotation.z = side;
+    }
     l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
     r.shins[i].rotation.x = knee;
   });
@@ -1699,6 +1756,11 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         torso.rotation.z = -side * (s.roll ?? 0.09);
         torso.rotation.y = -Math.sin(ph) * 0.12 * s.sway * k;
       }
+      if (!s.stance && s.twist && s.kind === 'walk') {
+        // The chest turned with the step as the Nain's, the shoulder against the forward foot (the Minotaure, the user
+        // 23/12: « rotation du corps pour accompagner la marche au lieu de rester toujours de face »); it carries no foot.
+        torso.rotation.y = ((lean[0] - lean[1]) / (2 * Math.asin(Math.min(1, reach)))) * s.twist * k;
+      }
       if (!s.stance && s.pivot && s.kind === 'walk') {
         // Turned on the planted foot (Thor, the user, 03/12: no sway, the body turning right and left on the foot on
         // the ground): hips and chest turn about the vertical, the hips moved so that foot stays where it is.
@@ -1758,8 +1820,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       });
     } else
       r.arms.forEach((a, i) => {
-        const free = s.freeSwing !== undefined && !holding(s, i);
+        const carried = s.carry && i === Object.values(s.props ?? {})[0]; // the weapon's arm: the Minotaure's arms are props too
+        const free = s.freeSwing !== undefined && (s.carry ? !carried : !holding(s, i));
         const x = (i ? 1 : -1) * Math.sin(ph) * swing * ((free ? s.freeSwing : s.armSwing) ?? 0.6) * k;
+        if (s.carry && carried) {
+          ease(a, 'x', x - s.carry[0], 10);
+          ease(a, 'z', (i ? -1 : 1) * s.carry[1], 10);
+          return;
+        }
         ease(a, 'x', (x > 0 && s.swingBack !== undefined ? x * s.swingBack : x) + (fighting ? -(s.fightRaise ?? 0.25) : 0), 10);
       });
     if (s.armsDown) r.arms.forEach((a, i) => !holding(s, i) && ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
@@ -1771,8 +1839,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       if (held !== undefined) r.elbowFlex = bend(held) * (s.heldFlex ?? 0.5);
       // A forearm of its own on the props arm and no hold of the view's to turn it (Odin): it bends there.
       if (r.grasp && held !== undefined && s.flexGrasp) r.grasp.rotation.set(r.elbowFlex!, 0, 0);
-    }
-    r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
+      r.elbows?.forEach((e, i) => e.rotation.set(i === held ? r.elbowFlex! : bend(i), 0, 0));
+    } else r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
     return;
   }
   if (s.kind === 'float' && s.rooted) {

@@ -160,6 +160,86 @@ describe('Thor walking (godrig)', () => {
   }
 });
 
+describe('the Minotaures walking (godrig)', () => {
+  for (const type of ['minotaure', 'minotaureroi'])
+    it(`${type}: keeps its hooves out of the ground, and still while planted (backlog 536)`, () => {
+      const spec = RIGS[type];
+      const [ay, az] = spec.foot!.ankle;
+      const node = (parent: Object3D, x: number, y: number, z = 0) => {
+        const o = new Object3D();
+        o.position.set(x, y, z);
+        parent.add(o);
+        return o;
+      };
+      const root = new Object3D();
+      const hips = node(root, 0, spec.hip);
+      const torso = node(hips, 0, 0);
+      const legs = [1, -1].map((s) => node(hips, s * spec.blend!, 0));
+      const shins = legs.map((l) => node(l, 0, spec.knee! - spec.hip));
+      const feet = shins.map((sh) => node(sh, 0, ay - spec.knee!, az));
+      const arms = [1, -1].map((s) => node(torso, s * spec.arms![0], spec.arms![1] - spec.hip, spec.armZ ?? 0));
+      const { elbow } = spec.elbows!;
+      const elbows = arms.map((a, i) => node(a, (i ? -1 : 1) * (elbow[0] - spec.arms![0]), elbow[1] - spec.arms![1], elbow[2] - (spec.armZ ?? 0)));
+      // The tip of the axe's low blade in the model (its `hache` part), on the forearm holding it.
+      const blade = new Vector3(...(type === 'minotaure' ? [-0.559, 0, -0.004] : [-0.432, 0.001, 0.018])).sub(elbows[1].getWorldPosition(new Vector3()));
+      const drawn = spec.tread!.drawn ?? 1;
+      const r: Rig = { spec, root, hips, torso, legs, shins, feet, arms, elbows, wings: [], segs: [], tents: [], rest: [spec.hip, 0], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
+      root.scale.setScalar(drawn);
+      const dt = 1 / 120;
+      const start: (Vector3 | undefined)[] = [];
+      let low = Infinity;
+      let axe = Infinity; // out of the ground too (the user 23/12: « La hache entre dans le sol »)
+      let slid = 0;
+      const bent = [[0, 0], [0, 0]]; // each elbow's least and most bend, walking
+      const fore = [[0, 0], [0, 0]]; // when (its phase) each arm is furthest forward, and each elbow most bent
+      const most = [[9, 9], [9, 9]];
+      for (let i = 0; i * dt < 8; i++) {
+        const z = 3.3 * i * dt; // its pace in game, in model units
+        root.position.z = z;
+        stepRig(r, 0, z, dt, i * dt, true, 0, false);
+        if (i * dt > 0.5) axe = Math.min(axe, elbows[1].localToWorld(blade.clone()).y);
+        if (i * dt < 3) continue;
+        elbows.forEach((e, j) => {
+          bent[j] = [Math.min(bent[j][0], e.rotation.x), Math.max(i * dt < 3.01 ? -9 : bent[j][1], e.rotation.x)];
+          [arms[j], e].forEach((b, n) => b.rotation.x < most[j][n] && ([most[j][n], fore[j][n]] = [b.rotation.x, r.phase]));
+        });
+        feet.forEach((f, j) => {
+          for (const end of [spec.foot!.heel, spec.foot!.toe]) low = Math.min(low, f.localToWorld(new Vector3(0, -ay, end - az)).y);
+          const u = (((r.phase / (Math.PI * 2) + j / 2) % 1) + 1) % 1;
+          // Flat on the ground, between the heel's landing and the push-off from the toes.
+          if (u < spec.duty! * 0.35 || u > spec.duty! * 0.6) start[j] = undefined;
+          else slid = Math.max(slid, f.getWorldPosition(new Vector3()).distanceTo((start[j] ??= f.getWorldPosition(new Vector3()))));
+        });
+      }
+      expect(axe).toBeGreaterThan(0.03);
+      expect(arms[0].rotation.z).toBeCloseTo(0); // the free arm hangs as before
+      expect(low).toBeGreaterThan(-0.005);
+      expect(slid).toBeLessThan(0.015);
+      // Both elbows bend forward only, and a little after their arm (the user 23/12: « un peu plus de mobilité aux
+      // épaules dans la marche, et aux coudes »).
+      bent.forEach(([least, up], j) => {
+        expect(least).toBeLessThan(-0.15);
+        expect(up).toBeLessThan(0.001);
+        const late = (fore[j][1] - fore[j][0]) / (Math.PI * 2);
+        expect(late - Math.floor(late)).toBeGreaterThan(0.02);
+        expect(late - Math.floor(late)).toBeLessThan(0.25);
+      });
+      // Turning hard, the axe still over the ground; stopped, the elbows straight again, as the blow starts.
+      for (const turn of [1.5, -1.5]) {
+        let over = Infinity;
+        for (let i = 0; i < 720; i++) {
+          const z = root.position.z + 3.3 * dt;
+          root.position.z = z;
+          stepRig(r, 0, z, dt, i * dt, true, turn, false);
+          over = Math.min(over, elbows[1].localToWorld(blade.clone()).y);
+        }
+        expect(over).toBeGreaterThan(0);
+      }
+      for (let i = 0; i < 240; i++) stepRig(r, 0, root.position.z, dt, i * dt, false, 0, false);
+      elbows.forEach((e) => expect(e.rotation.x).toBeCloseTo(0, 2));
+    });
+});
+
 describe('the uprooted Yggdrasill crawling (godrig)', () => {
   // As it is (a tentacle reaching far, humping as it pulls in), and as in a45b2c13 (short steps, straight roots).
   it.each([

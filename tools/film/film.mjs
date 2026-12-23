@@ -60,6 +60,8 @@
  *   --lieu 40.5,46.5       l'emplacement (tuiles) où poser le sujet et viser, au lieu de ceux du banc
  *   --vise 24,40           la caméra fixée sur ce point (tuiles) au lieu de suivre le sujet : un décor où le sujet ne va pas
  *   --essai clé=valeur     posé dans localStorage avant le chargement (plusieurs : « a=1;b=2 »)
+ *   --sol plat             un sol parfaitement plat et uni (ni relief, ni repère de base, ni décor), pour juger une marche ;
+ *                          sable clair, ou la couleur donnée : --sol 8a8f98
  *   --decor "b:temple@20,14;nain@22,15;b:caserne@24,12@1"   bâtiments (préfixe b:) et unités, posés en plus du
  *                          sujet ; « @1 » au bout : à l'adversaire (humains, ou le camp d'un second sujet)
  *   --journal              la console de la page recopiée ici
@@ -302,6 +304,21 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research, kits, PLONG
   return true;
 }
 
+/** --sol : le terrain, ses repères et son décor cachés sous un plan uni, et les unités posées dessus, sans dunes. */
+async function flatGround({ color, at }) {
+  const X = window.xcraft, { heightAt, setRelief } = await import(new URL('src/map.ts', location.href).href);
+  setRelief(null);
+  // Ce qui ne bouge jamais (render/chunks.ts still) et ce qui est posé au sol, sans matrice recalculée.
+  // La lueur au sol des Dieux aussi : sur un sol clair elle noie les pieds.
+  for (const o of X.scene.children) if (o.name === 'fx_groundglow' || Object.hasOwn(o, 'updateMatrixWorld') || (o.isMesh && !o.matrixAutoUpdate)) o.visible = false;
+  const three = performance.getEntriesByType('resource').find((r) => /\/deps\/three\.js/.test(r.name)).name; // celui du jeu
+  const { Mesh, MeshStandardMaterial, PlaneGeometry } = await import(three);
+  const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color, roughness: 1 }));
+  floor.position.y = heightAt(X.world.map, ...at);
+  floor.receiveShadow = true;
+  X.scene.add(floor);
+}
+
 // --- les plans : réglages de la page et ce qui se passe au fil du plan (k de 0 à 1) ---
 const groupOf = (p) => ({ biome: p === 'nuit' || p === 'lune' ? 'lune' : opts.biome, quality: p === 'basse' ? 'basse' : opts.qualite });
 const near = (h) => Math.min(14, Math.max(3.5, h * 2.8));
@@ -347,6 +364,7 @@ async function openScene(g) {
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
   await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null, research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined, kits: opts.kit && opts.kit !== true ? String(opts.kit).split(',') : [], PLONGEE: +(process.env.FILM_PLONGEE ?? 0) });
+  if (opts.sol) await page.evaluate(flatGround, { color: /^[0-9a-f]{6}$/i.test(opts.sol) ? parseInt(opts.sol, 16) : 0xb9a582, at: SPOTS[0] });
   if (opts.cible && opts.cible !== true) await page.evaluate((c) => (window.__film.cible = c), String(opts.cible).split(',').map(Number));
   if (process.env.FILM_PAS) await page.evaluate((p) => (window.__film.pas = p), +process.env.FILM_PAS); // the « marche » plan's way out (tiles)
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);

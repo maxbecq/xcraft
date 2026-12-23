@@ -6648,13 +6648,15 @@ export class EntityRenderer {
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + hold ? 0 : 1);
     // Down fast: the impact pose is reached in the first frames after the hit, from the wind-up.
-    const x = k < 0 ? -k * s.up : k * s.down;
+    const carry = r.spec.carry?.map((a) => a * (1 - Math.abs(k)));
+    const x = (k < 0 ? -k * s.up : k * s.down) - (carry?.[0] ?? 0);
     s.arms.forEach((i, n) => {
       const arm = r.arms[i];
       if (!arm || (s.alternate && n !== blow % s.arms.length)) return;
       arm.rotation.x = x;
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
-      if (out) arm.rotation.z = (i ? -1 : 1) * out * Math.abs(k);
+      if (out) arm.rotation.z = (i ? -1 : 1) * (out * Math.abs(k) + (carry?.[1] ?? 0));
+      if (carry && r.elbows?.[i]) r.elbows[i].rotation.x *= 1 - Math.abs(k); // from the walk's bend, straight as it strikes
     });
     // Through a sweep the haft keeps its aim (eased by |k|, it stood upright in the fist halfway down, Odin 15/12).
     const swung = !!s.sweep && !tail && held < hold * s.sweep;
