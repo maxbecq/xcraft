@@ -789,6 +789,7 @@ const TURN_BEND: [string, number][] = [['hips', -0.35], ['spine', 0.85], ['neck'
 const BEND_P = new Quaternion();
 const BEND_Q = new Quaternion();
 const BEND_R = new Quaternion();
+const [SWEEP_M, SWEEP_N, SWEEP_O] = [new Matrix4(), new Matrix4(), new Matrix4()];
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
@@ -1239,6 +1240,37 @@ export class EntityRenderer {
       b.quaternion.premultiply(BEND_Q.copy(parent).invert().multiply(BEND_R.setFromAxisAngle(Y_AXIS, a * k)).multiply(parent));
       b.updateMatrixWorld(true);
     }
+  }
+
+  /**
+   * The Belluaire's lance swept across its front (Lames empoisonnées, Adrien 20/12, 404): the rider's chest, and with it
+   * its arms and lance, turned by `a` (rad) about the world's up, laid over the clip and put back before the next frame
+   * (ud.unlean). Render only: its reach, arc and blows are the sim's.
+   */
+  private sweepLance(v: View, a: number): void {
+    const ud = v.model.userData;
+    // The lance is a bone of its own on the raptor's spine (its clip keys it to the hands): turned with the chest, about
+    // the rider's spine, its place and turn put back before the next frame (the mixer leaves a held clip's bones alone).
+    const lance = v.model.getObjectByName('lance');
+    const back = ud.lanceAt as [Vector3, Quaternion] | undefined;
+    if (lance && back) {
+      lance.position.copy(back[0]);
+      lance.quaternion.copy(back[1]);
+      ud.lanceAt = undefined;
+    }
+    if (Math.abs(a) < 1e-3) return;
+    const b = v.model.getObjectByName('rider_Spine');
+    if (!b?.parent) return;
+    const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
+    if (!undo.some(([u]) => u === b)) undo.push([b, b.quaternion.clone()]);
+    if (lance) ud.lanceAt = [lance.position.clone(), lance.quaternion.clone()];
+    v.model.updateMatrixWorld(true);
+    const pivot = b.getWorldPosition(HAND_R).clone();
+    // By matrices, both about the same point: the raptor's skeleton is mirrored, a world turn no plain quaternion there.
+    const turn = SWEEP_M.makeTranslation(pivot.x, pivot.y, pivot.z).multiply(SWEEP_N.makeRotationY(a)).multiply(SWEEP_O.makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    const moved = [b, lance].filter((o): o is Object3D => !!o?.parent).map((o) => [o, SWEEP_O.copy(o.parent!.matrixWorld).invert().multiply(SWEEP_N.multiplyMatrices(turn, o.matrixWorld)).clone()] as const);
+    for (const [o, m] of moved) m.decompose(o.position, o.quaternion, HAND_L);
+    v.model.updateMatrixWorld(true);
   }
 
   /**
@@ -4731,6 +4763,8 @@ export class EntityRenderer {
       // club, no turn (the user 08/12: « il n'est pas censé bouger la queue en lançant la pierre »).
       const lobbing = e.type === 'ankylosaure' && v.aimAt !== undefined && foe?.def.kind === 'building' && world.level(e.owner, 'trebuchet') > 0;
       v.model.userData.lobbing = lobbing;
+      // The Belluaire's Lames empoisonnées (Adrien 20/12, 404: « un coup de balayage »): its lance swept across, not thrust.
+      if (e.type === 'belluaire') v.model.userData.sweep = e.owner >= 0 && world.level(e.owner, 'lamesempoisonnees') > 0;
       // The catapult on its back, and its lever, only once the Trébuchet intégré is researched (the user 08/12).
       if (e.type === 'ankylosaure') {
         const ud = v.model.userData;
@@ -5766,7 +5800,10 @@ export class EntityRenderer {
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         const q = e.type === 'sphinx' ? (p + 0.1) % 1 : e.type === 'belluaire' ? (p + 0.5) % 1 : ankyClip(e, def.attack?.cooldown ?? 1);
-        act.time = q * act.getClip().duration;
+        // Swept (sweepAngle): its lance held out as at the thrust's end all through, the rider's chest turning it across.
+        const swept = e.type === 'belluaire' && v.model.userData.sweep;
+        act.time = (swept ? 0.5 : q) * act.getClip().duration;
+        v.model.userData.sweepAt = swept ? sweepAngle(p) : 0;
       } else if (attacking && has(CLIP.attack) && CLIP_IMPACT[e.type] !== undefined) {
         // Its clip held to the sim's blows, so the bite or the cut lands as the hit does (the user 07/12: « les
         // étincelles synchrones avec le coup de scie »): at the hit, the clip is at its impact.
@@ -5825,6 +5862,7 @@ export class EntityRenderer {
       this.pose(v, dt);
       if (CHARACTERS[e.type]?.grip === 'staff') standStaff(v);
       if (e.type === 'sphinx') this.bendIntoTurn(v, dt);
+      if (e.type === 'belluaire') this.sweepLance(v, attacking && !moving ? ((v.model.userData.sweepAt as number | undefined) ?? 0) : 0);
       if (e.type === 'sphinx' && e.statue > 0) this.statueHead(v, e.statue > STONE_TICKS, dt);
       else if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
@@ -8304,6 +8342,19 @@ const THOR_Q = new Quaternion();
 const THOR_ARM = new Quaternion();
 const THOR_YAW = new Quaternion();
 const Y_AXIS = new Vector3(0, 1, 0);
+/**
+ * The Belluaire's sweep (404) at `p` of its cooldown (0 just after a blow, 1 at the next): the lance drawn out to its
+ * right as the blow comes, swept across to its left through the blow (straight ahead as it lands), then back to guard.
+ */
+export function sweepAngle(p: number): number {
+  const A = 0.9; // rad each side
+  const W = 0.18; // the sweep's half-length, in cooldowns
+  const s = p < 0.5 ? p : p - 1; // 0 at the blow
+  if (s < -W) return -A * smoothstep((s + 0.5) / (0.5 - W));
+  if (s > W) return A * (1 - smoothstep((s - W) / (0.5 - W)));
+  return A * (s / W);
+}
+
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;
 /** Where in the Nain's blow (0..1) the hammer lands: the end of its fall. */
