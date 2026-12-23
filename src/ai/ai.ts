@@ -1500,9 +1500,10 @@ export class AI {
       // and again for a natural out of its zone).
       const zoned = !spot || w.materialisable(this.player, type, spot[0], spot[1]);
       // A slot of the spot's zone ready (one an Obélisque or an Émetteur, backlog 515), not taken this think.
-      const raiser = zoned && spot ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0) : undefined;
-      const slot = raiser && spot ? w.siteSlots(this.player, type, spot[0], spot[1]).find((s) => !beamed.has(s.id)) : undefined;
-      const obelisk = slot && raiser;
+      // Ordered to an Obélisque of that zone: another one raises nothing there.
+      const raisers = zoned && spot ? buildings.filter((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0) : [];
+      const slot = raisers.length && spot ? w.siteSlots(this.player, type, spot[0], spot[1], raisers).find((s) => !beamed.has(s.id)) : undefined;
+      const obelisk = slot && raisers.find((o) => w.matSlots(o).includes(slot));
       // Its middle seen: any of its middle tiles (one tile, or four for an even size: the one below and right of the
       // middle alone was another tile from the other corners, and the same game went otherwise there).
       const lo = (def.size - 1) >> 1;

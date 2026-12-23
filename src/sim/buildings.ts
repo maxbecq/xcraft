@@ -249,15 +249,16 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
 /**
  * Could this building cover tile (x, y)? canPlace one tile at a time, for the placement grid: open, flat, and in the
  * power field or on the creep where it must be. (The whole footprint also needs one level, away from a cliff, and an
- * emitter must join the network: canPlace checks those for the building as a whole.)
+ * emitter must join the network: canPlace checks those for the building as a whole.) `zoned`: in the field of `net` even
+ * for a building that needs none, raised by an Obélisque.
  */
-export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles, moved = false): boolean {
+export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles, moved = false, zoned = !!(DEFS[type] as BuildingDef).needsPower): boolean {
   const def = DEFS[type] as BuildingDef;
   if (!(this.grid.open(x, y) || (free?.(x, y) && this.grid.inside(x, y))) || this.grid.flatLevel(x, y) < 0 || (this.reservedTiles().has(y * this.grid.width + x) && !free?.(x, y, true)) || (!moved && this.foreignCreep(player, x, y, 1, !!free))) return false;
   // `net`: the player's power network, worked out once for a whole grid of tiles. canPlace wants the building's
   // centre in the field: this tile counts if it lies within reach of a centre that is (half the footprint's diagonal).
   const slack = Math.ceil((def.size - 1) * FP * Math.SQRT1_2);
-  return !def.needsPower || (def.faction === 'z' && !!def.energyRate) || net.some((b) => dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= (b.def as BuildingDef).power! * FP + slack);
+  return !zoned || (def.faction === 'z' && !!def.energyRate) || net.some((b) => dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= (b.def as BuildingDef).power! * FP + slack);
 }
 
 /** Ticks a building takes to raise. Modules use their extension's research time, regardless of Déploiement rapide. */
@@ -267,9 +268,12 @@ export function buildTicks(this: World, b: Entity): number {
   return !def.moduleOf && this.players[b.owner]?.faction === 'z' && this.level(b.owner, 'deploiement') ? idiv(t * 100, 100 + BALANCE.rules.z.deploiementSpeedup) : t;
 }
 
+export const OTHER_ZONE = 'Hors de la zone de cet Obélisque.';
+
 /** Whether an Obélisque may raise this building there: inside the construction zone (équilibreur 24/11; a robot alone
- * goes beyond it). What must stand in the zone anyway, canPlace checks. */
-export function materialisable(this: World, player: number, type: string, tx: number, ty: number): boolean {
+ * goes beyond it). What must stand in the zone anyway, canPlace checks. `by`: in the zone of one of these Obélisques. */
+export function materialisable(this: World, player: number, type: string, tx: number, ty: number, by?: readonly Entity[]): boolean {
+  if (by) return this.zonesAt(player, type, tx, ty, by).length > 0;
   const def = DEFS[type] as BuildingDef;
   return !!def.needsPower || this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2);
 }
@@ -315,6 +319,12 @@ export function buildZones(this: World, player: number): Entity[][] {
     zones.push(zone.sort((a, b) => a.id - b.id));
   }
   return zones;
+}
+
+/** The construction zones of the Obélisques `by` that a building at this spot has its middle in. */
+export function zonesAt(this: World, player: number, type: string, tx: number, ty: number, by: readonly Entity[]): Entity[][] {
+  const half = ((DEFS[type] as BuildingDef).size * FP) / 2;
+  return this.buildZones(player).filter((z) => by.some((o) => z.includes(o)) && z.some((b) => dist(b.x, b.y, tx * FP + half, ty * FP + half) <= (b.def as BuildingDef).power! * FP));
 }
 
 /** Z units and buildings on their own creep are repaired by the cables, a few hp each second (Z.doc: 1). */

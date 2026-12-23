@@ -11,6 +11,14 @@ import type { Hud } from './hud';
 import { whyNot } from './ergo';
 import { placeHint } from './hud-ergo';
 
+/** The Obélisques the order goes to, all those selected; none when a robot takes it, which is held to no zone, nor for
+ * the Projection spatiale. */
+export function obelisksOf(h: Hud, type: string): Entity[] | undefined {
+  if (type === 'obelisque') return undefined;
+  const able = h.workers().filter((w) => raises(w.def as UnitDef, type));
+  return able[0]?.def.kind === 'building' ? able.filter((w) => w.def.kind === 'building') : undefined;
+}
+
 /** The building being placed, ordered at `ground` (Shift: and kept armed for the next). */
 export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
   if (!h.placing) return;
@@ -45,7 +53,7 @@ export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
     return;
   }
   if (spot && worker) {
-    h.issue({ player: h.player, kind: 'build', ids: [worker.id], type: h.placing, tx: spot[0], ty: spot[1], queue: shift });
+    h.issue({ player: h.player, kind: 'build', ids: obelisksOf(h, h.placing)?.map((o) => o.id) ?? [worker.id], type: h.placing, tx: spot[0], ty: spot[1], queue: shift });
     h.pose?.placed(h.placing, spot[0], spot[1], worker.id);
     if (!shift) {
       h.placing = null;
@@ -264,7 +272,9 @@ export function updateGhost(h: Hud): void {
   const well = def.energyRate ? [...h.world.entities.values()].find((w) => w.type === 'puits' && w.tx === spot[0] && w.ty === spot[1]) : undefined;
   const open = freeAsKnown(h);
   const landing = !h.placing; // a Caserne volante: moved, not built
-  const ok = (well ? freeAsSeen(h, well) && !h.world.foreignCreep(h.player, spot[0], spot[1], size, true) : h.world.canPlace(placing, spot[0], spot[1], h.player, open, landing)) && room !== null;
+  const by = landing ? undefined : obelisksOf(h, placing);
+  const inZone = !by || h.world.materialisable(h.player, placing, spot[0], spot[1], by);
+  const ok = (well ? freeAsSeen(h, well) && !h.world.foreignCreep(h.player, spot[0], spot[1], size, true) : h.world.canPlace(placing, spot[0], spot[1], h.player, open, landing)) && room !== null && inZone;
   let addon: { tx: number; ty: number; size: number; ok: boolean } | null = null;
   if (room !== undefined) {
     // The add-on's room: where it would go, or (none free) against the east side, in red.
@@ -273,7 +283,7 @@ export function updateGhost(h: Hud): void {
     addon = { tx, ty, size: big, ok: room !== null };
   }
   h.grid.footprint(spot[0], spot[1], size, ok, addon);
-  const reason = ok ? '' : well && !freeAsSeen(h, well) ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player, open, landing);
+  const reason = ok ? '' : well && !freeAsSeen(h, well) ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player, open, landing) || (inZone ? '' : 'Hors de la zone de cet Obélisque');
   placeHint(h, placing, spot, reason);
   const cx = spot[0] + size / 2;
   const cz = spot[1] + size / 2;
@@ -308,15 +318,17 @@ function updateGrid(h: Hud, type: string, at: Vector3): void {
     reach = Math.max(reach, p ? Math.hypot(p.x - at.x, p.z - at.z) : GRID_REACH);
   }
   const def = DEFS[type] as BuildingDef;
-  const net = h.world.powerNetwork(h.player);
+  // Raised by Obélisques: in their own zones only (Adrien 22/12, backlog 515).
+  const by = h.placing ? obelisksOf(h, type) : undefined;
+  const net = by ? h.world.buildZones(h.player).filter((z) => by.some((o) => z.includes(o))).flat() : h.world.powerNetwork(h.player);
   const open = freeAsKnown(h);
-  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing);
+  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing, !!by);
   const wells: [number, number][] = [];
   if (def.energyRate) {
     // Extractors: the free wells light up, every other tile is red.
     const free = new Set<number>();
     for (const w of h.world.entities.values()) {
-      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true)) continue;
+      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true) || (by && !h.world.materialisable(h.player, type, w.tx, w.ty, by))) continue;
       wells.push([w.tx, w.ty]);
       for (let y = w.ty; y < w.ty + def.size; y++) for (let x = w.tx; x < w.tx + def.size; x++) free.add(y * h.map.width + x);
     }

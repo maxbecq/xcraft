@@ -2,6 +2,7 @@ import { type Scene, Vector3 } from 'three';
 import { type BuildingDef, DEFS, type UnitDef } from '../data';
 import { el, noIcon, recentreGlyphs } from './glyphs';
 import type { GameMap } from '../map';
+import { OTHER_ZONE } from '../sim/buildings';
 import { FP } from '../sim/fixed';
 import { PlaceGrid } from '../render/placegrid';
 import { PlaceGhost } from '../render/place-ghost';
@@ -13,7 +14,7 @@ import { materialisationReady, showEnd, showEvents, showOut } from './hud-toasts
 import { updatePanel, zConsole } from './hud-panel';
 import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
-import { freeAsKnown, makePinUi, place, spotAt, updateGhost } from './hud-place';
+import { freeAsKnown, makePinUi, obelisksOf, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
@@ -512,6 +513,11 @@ export class Hud {
     const spot = spotAt(this, this.placing, ground);
     if (spot && !def.energyRate && !this.world.canPlace(this.placing, spot[0], spot[1], this.player, freeAsKnown(this))) {
       this.notify([{ player: this.player, kind: 'error', text: this.world.misplaced(def, spot[0], spot[1], this.player) }]);
+      return true;
+    }
+    const by = obelisksOf(this, this.placing);
+    if (spot && by && !this.world.materialisable(this.player, this.placing, spot[0], spot[1], by)) {
+      this.notify([{ player: this.player, kind: 'error', text: OTHER_ZONE }]);
       return true;
     }
     this.audio.play('click');

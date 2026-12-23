@@ -108,14 +108,19 @@ describe('Adrien 22/12, figures', () => {
     // Its evolved form counts as it did.
     w.retype(tie, 'pylonesanglant');
     expect(w.matSlots(a)).toHaveLength(3);
-    // Three taken near, the far zone still has its own; whichever Obélisque is asked.
+    // Three taken near, the far zone still has its own; each Obélisque raises in its own zone only.
     const sites = () => [...w.entities.values()].filter((e) => e.type === 'recepteur' || (e.type === 'emetteur' && e !== tie)).length;
-    const raise = (tx: number, ty: number) => w.step([{ player: 0, kind: 'build', ids: [far.id], type: 'emetteur', tx, ty }]);
+    const raise = (by: typeof a[], tx: number, ty: number) => w.step([{ player: 0, kind: 'build', ids: by.map((o) => o.id), type: 'emetteur', tx, ty }]);
+    raise([far], 46, 34);
+    raise([a, b], 44, 90);
+    expect(sites()).toBe(0);
+    expect(w.materialisable(0, 'emetteur', 46, 34, [far])).toBe(false);
+    expect(w.materialisable(0, 'emetteur', 46, 34, [far, b])).toBe(true);
     for (const [i, tx] of [46, 49, 52, 55].entries()) {
-      raise(tx, 34);
+      raise(i % 2 ? [a] : [far, b], tx, 34);
       expect(sites()).toBe(Math.min(3, i + 1));
     }
-    raise(44, 90);
+    raise([far], 44, 90);
     expect(sites()).toBe(4);
   });
 
