@@ -5664,6 +5664,9 @@ export class EntityRenderer {
         const on = e.owner >= 0 && world.level(e.owner, researched[0]) > 0;
         if (after) after.visible = on;
         if (before) before.visible = !on;
+        // its shield with it (models.ts brace)
+        const shield = once(v.model.userData, 'shieldProp', () => v.model.getObjectByName('shield'));
+        if (shield) shield.visible = on;
       }
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {
