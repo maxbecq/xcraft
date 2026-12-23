@@ -1279,11 +1279,12 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
   const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
   const soft = !!B.mixed || (!!B.wall && !B.wall.facets && !plumb); // a worn, rounded edge
-  // A bay one tile wide, high ground on both its sides: its walls all sand (over 1: no rock shows), the rock there was
-  // a dark gash in the plateau's edge.
+  // A bay one tile wide that opens away from the camera (it looks from +x +z): its walls all sand (over 1: no rock
+  // shows), the rock there was a dark gash in the plateau's edge. Not one open to the camera: it would read as a ramp;
+  // nor between two diagonal cliffs, the gap between two plateaus.
   const low = [Math.floor((p0.x + p1.x) / 2 + out.x * 0.5), Math.floor((p0.y + p1.y) / 2 + out.y * 0.5)];
   const high = (x: number, y: number) => !!tileAt(leanMap, x, y) && drawnLevel(leanMap, x, y) * LEVEL_HEIGHT > Math.min(b0, b1) + 0.01;
-  const bay = soft && !!B.wall && strip && ((high(low[0] - 1, low[1]) && high(low[0] + 1, low[1])) || (high(low[0], low[1] - 1) && high(low[0], low[1] + 1)));
+  const bay = soft && !!B.wall && strip && high(low[0] + 1, low[1]) && high(low[0], low[1] + 1) && high(low[0] - 1, low[1]) !== high(low[0], low[1] - 1) && !(high(low[0] - 1, low[1]) ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]).some(([x, y]) => cutCorner(leanMap, low[0] + x, low[1] + y) >= 0);
   const rows = soft ? 12 : WALL_ROWS; // a rounded edge needs more of them
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
