@@ -9425,7 +9425,7 @@ export function msToReach(world: World, e: Entity, foe: Entity, alpha: number): 
   if (!w) return Infinity;
   const left = world.gap(e, foe) - toFp(against(w, foe).range + world.rangeBonus(e, foe)) - FP / 8; // as sim/combat.ts strike
   if (left <= 0) return 0;
-  const before = world.gap({ x: e.px, y: e.py, radius: e.radius } as Entity, { x: foe.px, y: foe.py, radius: foe.radius, def: foe.def, tx: foe.tx, ty: foe.ty } as Entity);
+  const before = world.gap({ x: e.px, y: e.py, radius: e.radius }, { x: foe.px, y: foe.py, radius: foe.radius, def: foe.def, tx: foe.tx, ty: foe.ty });
   const closing = before - world.gap(e, foe);
   return closing > 0 ? (Math.max(0, left / closing + 1 - alpha) * 1000) / TICK_RATE : Infinity;
 }

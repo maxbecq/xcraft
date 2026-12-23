@@ -1266,8 +1266,8 @@ export function around(this: World, x: number, y: number, range: number): Iterab
   return out;
 }
 
-/** Edge-to-edge distance. */
-export function gap(this: World, e: Entity, t: Entity): number {
+/** Edge-to-edge distance. Only what it reads is asked for: the renderer measures it between places of a tick ago too. */
+export function gap(this: World, e: Pick<Entity, 'x' | 'y' | 'radius'>, t: Pick<Entity, 'x' | 'y' | 'radius' | 'def' | 'tx' | 'ty'>): number {
   if (t.def.kind === 'unit') return dist(e.x, e.y, t.x, t.y) - e.radius - t.radius;
   const size = (t.def as BuildingDef).size;
   const nx = Math.max(t.tx * FP, Math.min(e.x, (t.tx + size) * FP));
