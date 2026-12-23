@@ -149,19 +149,29 @@ export function paintEgg(egg: Object3D, body: Object3D, kind: string, lit: { val
   m.customProgramCacheKey = () => `zegg-${from.customProgramCacheKey()}`;
   const plates: Mesh[] = [];
   egg.traverse((o) => void (o instanceof Mesh && plates.push(o)));
-  if (!cuts.has(kind)) cuts.set(kind, plates.map((_, n) => eggPlate(n % PLATES, n >= PLATES, THICK[kind][n < PLATES ? 0 : 1])));
   const back = owned(from.clone());
   Object.assign(back, paints(`${name}-dos`), { roughnessMap: null, metalnessMap: null, emissiveMap: null });
   back.onBeforeCompile = from.onBeforeCompile;
   back.customProgramCacheKey = from.customProgramCacheKey;
-  plates.forEach((o, n) => {
-    const cut = cuts.get(kind)![n], behind = new Mesh(cut.back, back);
+  if (!cuts.has(kind)) cuts.set(kind, []);
+  const cut = cuts.get(kind)!;
+  const dress = (o: Mesh, n: number) => {
+    const { out, back: inside } = (cut[n] ??= eggPlate(n % PLATES, n >= PLATES, THICK[kind][n < PLATES ? 0 : 1])), behind = new Mesh(inside, back);
     behind.userData.noPick = true;
-    Object.assign(o, { geometry: cut.out, material: m });
+    Object.assign(o, { geometry: out, material: m, visible: true });
     o.add(behind);
-  });
-  // compiled and loaded now, not as the first plate comes up
-  const first = plates[0].clone();
+  };
+  // one a frame, the sixteen at once held the game 10 ms: the egg only comes up later
+  plates.forEach((o) => (o.visible = false));
+  void (async () => {
+    for (const [n, o] of plates.entries()) {
+      if (!cut[n]) await new Promise(requestAnimationFrame);
+      dress(o, n);
+    }
+  })();
+  // its paints compiled and loaded now, not as the first plate comes up
+  const first = new Mesh();
+  dress(first, 0);
   first.traverse((o) => void (o.frustumCulled = false));
   warm.add(first);
   return [m, back];
