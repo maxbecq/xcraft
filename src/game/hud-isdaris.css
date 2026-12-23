@@ -562,8 +562,7 @@
 
 /* The minimap's graduated crown, just outside the disc: in the disc's own cell and laid out at its size (the negative
    margin), so it follows it upright, on its side and with « Gaucher ». */
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot { --isd-disque: 104px; }
-@media (orientation: landscape) { :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot { --isd-disque: 100px; } }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot { --isd-disque: calc(var(--carte) - 8px); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { grid-area: 1 / 1; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::before {
   content: ''; grid-area: 1 / 1; box-sizing: border-box; width: calc(var(--isd-disque) + 10px); height: calc(var(--isd-disque) + 10px); margin: -5px;
