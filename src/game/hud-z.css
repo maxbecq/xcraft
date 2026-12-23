@@ -110,6 +110,10 @@
 :root body.z.z .hud-panel .name { margin-top: 2px; margin-bottom: 0; font: 22px/1 var(--vt); letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); text-shadow: var(--glow); white-space: normal; }
 :root body.z.z .hud-panel .name::before { content: none; }
 :root body.z.z.alt .hud-panel .name { font-size: 17px; }
+:root body.z.z.alt .hud-panel .zmod { padding-right: 14px; }
+:root body.z.z.alt .hud-panel .zmod small { display: block; white-space: normal; }
+/* The construction tree stops short of the sheet on the right: it covered its first letters. */
+:root body.z.z.alt .console > .hud-card.tree { box-sizing: border-box; max-width: calc(100 * var(--vw) - 580px) !important; }
 :root body.z.z .hud-panel .name small { font: 13px var(--lcd); color: var(--g3); text-shadow: none; }
 :root body.z.z .hud-panel .sub, :root body.z.z .hud-panel .info { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g3); opacity: 1; text-shadow: none; }
 :root body.z.z .hud-panel .info.off-creep { color: var(--zamber); }

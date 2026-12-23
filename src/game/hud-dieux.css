@@ -213,3 +213,6 @@
   :root body.dieux.dieux:not(.mobile, .alt) .hud-panel .details > .prod:has(.queue) .info { font-size: 18px; line-height: 1.15; }
   :root body.dieux.dieux:not(.mobile, .alt) .hud-panel .details > .prod:has(.queue) .queue :is(span, img) { width: 48px; height: 48px; }
 }
+
+/* The experimental interface: ARMÉE and BASE on the menu's blue, unreadable straight over sand or snow. */
+:root body.dieux.dieux.alt:not(.mobile) .tools .tool:not([data-t="menu"]) { background: rgba(10, 20, 52, 0.85); }

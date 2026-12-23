@@ -367,3 +367,6 @@
 @media (min-height: 561px) and (min-width: 821px) {
   :root body.humains.humains:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > :is(svg, img.ico-cmd) { scale: 0.68; }
 }
+
+/* The experimental interface's bubble: its headings clear of the frame's cut corners. */
+:root body.humains.humains.alt .console > .hud-card.bubble { padding: 10px 14px 9px; }

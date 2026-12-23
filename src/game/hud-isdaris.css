@@ -612,3 +612,7 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > svg.links path { stroke: #38e6ff; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > svg.links path.lock { stroke: rgba(120, 225, 245, 0.55); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.tree > svg.links path.any { stroke: #bff6ff; }
+
+/* The experimental interface: the figures and the buttons on the smoked glass, unreadable straight over sand or snow. */
+:root body.isdaris.isdaris.alt:not(.mobile, .attract) :is(.hud-bar, .tools .tool) { background: var(--isd-fume); }
+:root body.isdaris.isdaris.alt:not(.mobile, .attract) .hud-bar { padding-inline: 16px; }
