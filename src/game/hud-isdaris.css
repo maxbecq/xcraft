@@ -190,6 +190,9 @@
     --isd-rond: min(68px, calc((var(--isd-r) - var(--isd-cf) - 26px - 40px) / 5));
     grid-template-columns: repeat(5, var(--isd-rond)); grid-auto-rows: var(--isd-rond); justify-content: center; gap: 10px;
   }
+  /* Three rows and more (the Psycho-assembleur, point 533): circles small enough to keep them all on the pane. */
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree):has(> :nth-child(11)) { --isd-rond: 48px; gap: 8px 14px; padding-block: 8px 14px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree):has(> :nth-child(16)) { --isd-rond: 37px; gap: 5px 22px; }
   /* Army, base, idle workers and groups: along the top of the sheet's pane, clear of its left buttress. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools {
     left: calc(var(--isd-l) + (100 * var(--vw) - var(--isd-l) - var(--isd-r) - min(660px, 100 * var(--vw) - var(--isd-l) - var(--isd-r) - 48px)) / 2 + var(--isd-cf) + 10px);

@@ -431,10 +431,11 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const free = d.host ? same.filter((o) => o.buildLeft === 0 && h.world.researchable(h.player, t, o)) : same;
     // Its module's place taken round every one of them (point 321): shown greyed, the order still told why (commands.ts).
     const shut = d.module && !free.length ? same.filter((o) => o.buildLeft === 0 && !o.exts.includes(t) && !o.queue.includes(t) && !h.world.moduleRoom(o, t)) : [];
-    // The Orbe de commandement (point 321, équilibreur 12/12): its extensions on the row under its research.
+    // The Orbe de commandement (point 321, équilibreur 12/12): its extensions on the row under its research. The
+    // Psycho-assembleur's under its units, on the classic console (point 533, équilibreur 22/12).
     const nextRow = () => {
-      if (b.type !== 'orbecommandement' || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host)) return;
-      const row = h.mobile ? 5 : 4;
+      if ((b.type !== 'orbecommandement' && (b.type !== 'nanoassembleur' || h.alt)) || !d.host || list.some((x) => x.type && (DEFS[x.type] as UpgradeDef).host)) return;
+      const row = h.alt && !h.mobile ? 4 : 5; // the Isdaris console and the phone: five a row
       // Its research all done: the first row left blank, the extensions keep their places and keys (Fable review 19/12).
       while (list.length % row || !list.length) list.push({ label: '', key: '', blank: true, action: () => {} });
     };
