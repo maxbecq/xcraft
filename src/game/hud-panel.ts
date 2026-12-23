@@ -214,7 +214,7 @@ function stats(h: Hud, e: Entity, z: boolean): string {
   // What it is, for the attacks' tables (équilibreur 24/11).
   if (!z) parts.push(`<span title="Type">${typeOf(e)}</span>`); // the Machines': under the name
   const w = h.world.weapon(e);
-  const a = w?.escort ? undefined : w; // an unarmed unit's reach is not shown (équilibreur 05/12)
+  const a = w?.escort ? undefined : w; // an unarmed unit's escort (the Scarabée's) is no attack
   if (a) {
     // Against light infantry, research, Présence des Échevins and Odin's aura on it (équilibreur 23/11: the Échevins' +1
     // shown), the Robot moissonneur's +2 too (24/11); every class's value in its tooltip (24/11).

@@ -653,8 +653,11 @@ export class Hud {
     // A spectator's bar follows the side picked, at once (a paused replay has no tick to wait for).
     if (fresh || (picked && this.spectator)) {
       updateBar(this);
-      updateIdle(this);
-      updateIdleProd(this);
+      // Computers have no such chips (main.ts).
+      if (this.mobile) {
+        updateIdle(this);
+        updateIdleProd(this);
+      }
     }
     updatePanel(this);
     if (fresh || picked) updateGods(this);
