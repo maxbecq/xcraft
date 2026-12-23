@@ -108,14 +108,14 @@ def basalt():
     col = n.ramp(big, (0.26, lin('434142')), (0.5, lin('545251')), (0.74, lin('686461')))
     tone = n.add('ShaderNodeAttribute', attribute_name='ton')  # one shade a column
     col = n.mix(1.0, col, n.ramp(tone.outputs['Fac'], (0, [.70, .72, .76, 1]), (1, [1.22, 1.16, 1.1, 1])), 'MULTIPLY')
-    col = n.mix(1.0, col, n.ramp(fine, (0.34, [.55, .55, .56, 1]), (0.5, [1, 1, 1, 1]), (0.66, [1.45, 1.42, 1.38, 1])), 'MULTIPLY')
+    col = n.mix(1.0, col, n.ramp(fine, (0.34, [.74, .74, .75, 1]), (0.5, [1, 1, 1, 1]), (0.66, [1.24, 1.22, 1.2, 1])), 'MULTIPLY')
     streak = n.ramp(n.noise(3.0, 6, 0.6, (4.5, 4.5, 0.4)), (0.46, 0.0), (0.68, 0.5))
     col = n.mix(streak, col, lin('54402F'))  # rusty runs down the faces
     g = n.add('ShaderNodeNewGeometry')
     sep = n.add('ShaderNodeSeparateXYZ')
     n.link(g.outputs['Normal'], sep.inputs[0])
     top = n.ramp(sep.outputs[2], (0.6, 0.0), (0.9, 0.62))
-    col = n.mix(top, col, n.ramp(fine, (0.35, lin('5C5E62')), (0.62, lin('9A9DA2'))))  # paler, colder tops
+    col = n.mix(top, col, n.ramp(fine, (0.35, lin('74767A')), (0.62, lin('94979B'))))  # paler, colder tops
     pos = n.add('ShaderNodeSeparateXYZ')
     n.link(g.outputs['Position'], pos.inputs[0])
     foot = n.add('ShaderNodeMapRange')
@@ -131,9 +131,9 @@ def basalt():
     hair = n.mix(1.0, n.ramp(veins.outputs['Distance'], (0.0, 1.0), (0.016, 0.0)), n.ramp(n.noise(1.7, 2), (0.50, 0.0), (0.56, 0.9)), 'MULTIPLY')
     col = n.mix(hair, col, lin('1C1918'))
     col = n.mix(foot.outputs[0], col, lin('5E3D2A'))  # smoked warm by the ring of fire
-    edge = n.mix(1.0, n.wear(0.026), n.ramp(n.noise(11, 5), (0.38, 0.15), (0.58, 0.95)), 'MULTIPLY')
-    col = n.mix(edge, col, lin('9B958D'))
-    return n.done(col, n.mix(hair, n.mix(0.55, big, fine), [0, 0, 0, 1]), 0.7, 0.04)
+    edge = n.mix(1.0, n.wear(0.013), n.ramp(n.noise(14, 5), (0.36, 0.35), (0.52, 1.0)), 'MULTIPLY')
+    col = n.mix(edge, col, lin('B9B3AA'))
+    return n.done(col, n.mix(hair, n.mix(0.55, big, fine), [0, 0, 0, 1]), 0.5, 0.025)
 
 
 def bronze(name, base, dark, pale, rough=0.42):
@@ -154,9 +154,10 @@ def stone(name, a, b, dark, rough=0.85):
 
 
 def cloth():
-    n = Nodes('toile', 0.9)
-    folds = n.noise(3.5, 3, 0, (4, 4, 0.8))
-    return n.done(n.ramp(folds, (0.3, lin('16257A')), (0.7, lin('3050CC'))), n.noise(60, 2), 0.15, 0.004)
+    n = Nodes('toile', 1.0)
+    n.b.inputs['Specular IOR Level'].default_value = 0.05
+    weave = n.noise(90, 2)
+    return n.done(n.ramp(weave, (0.3, lin('2238A2')), (0.7, lin('2A44B4'))), weave, 0.12, 0.003)
 
 
 def gravel():
@@ -253,6 +254,9 @@ COLS = [
 
 
 LEAN = {}
+# broken columns: (which way the corner lies, how steep the break, how far in from the rim)
+BROKEN = {17: [(-60, 62, .15), (20, 74, .07)], 13: [(-20, 66, .11)], 5: [(-110, 58, .17), (170, 72, .08)], 2: [(-130, 64, .10)],
+          15: [(-150, 70, .09)], 20: [(-35, 72, .08)], 10: [(-100, 74, .07)], 8: [(-80, 60, .18)], 27: [(60, 58, .16)], 30: [(110, 62, .12)], 22: [(10, 60, .13)], 4: [(-20, 72, .08)]}
 
 
 def column(i, x, y, h):
@@ -269,7 +273,7 @@ def column(i, x, y, h):
         row = []
         for k in range(6):
             a = yaw + k * math.pi / 3
-            q = rad[k] * (1 + r.uniform(-.025, .025)) * (1 - .05 * z / 3.65)
+            q = rad[k] * (1 + r.uniform(-.008, .008)) * (1 - .05 * z / 3.65)
             p = Vector((q * math.cos(a), q * math.sin(a)))
             zz = z + (p.dot(tilt) if z == h else 0)
             if z == h and k == chip:
@@ -284,7 +288,14 @@ def column(i, x, y, h):
     for k in range(6):
         bm.faces.new((rim[k], rim[(k + 1) % 6], top[(k + 1) % 6], top[k]))
     bm.faces.new(top)
-    o = finish(bm, f'colonne{i:02d}', M['basalt'], 0.013)
+    for way, dip, bite in BROKEN.get(i, ()):  # a corner gone: cut off slantwise, `bite` in from the rim, `dip` steep
+        w = Vector((math.cos(math.radians(way)), math.sin(math.radians(way)), 0))
+        n = (w * math.sin(math.radians(dip)) + Vector((0, 0, math.cos(math.radians(dip))))).normalized()
+        q = Vector((x + lean.x * h, y + lean.y * h, z0)) + w * (R - bite)
+        geo = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        cut = bmesh.ops.bisect_plane(bm, geom=geo, plane_co=q, plane_no=n, clear_outer=True)['geom_cut']
+        bmesh.ops.contextual_create(bm, geom=[g for g in cut if isinstance(g, bmesh.types.BMEdge)])
+    o = finish(bm, f'colonne{i:02d}', M['basalt'], 0.005)
     t = o.data.attributes.new('ton', 'FLOAT', 'POINT')
     v = r.random()
     for d in t.data:
@@ -488,7 +499,7 @@ sc.view_settings.view_transform = 'Standard'
 sc.render.image_settings.file_format = 'PNG'
 bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/artefacterie-rocher.blend')
 # yaw of the eye from the front (degrees to its left), pitch, distance (0: orthographic), what it frames, its height
-V = {'planche': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'trois-quarts': (50, 35, 11, 4.0, 1.2), 'profil': (90, 12, 11, 4.0, 1.4), 'dos': (190, 35, 11, 4.0, 1.2), 'jeu': (45, 35, 0, 16, 1.0)}
+V = {'planche': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'trois-quarts': (50, 35, 11, 4.0, 1.2), 'profil': (90, 12, 11, 4.0, 1.4), 'dos': (190, 35, 11, 4.0, 1.2), 'jeu': (45, 35, 0, 16, 1.0), 'cote': (45, 35, 0, 8.4, 1.05)}
 for name in VIEWS:
     yaw, pitch, dist, span, look = V[name]
     a, p = math.radians(-90 - yaw), math.radians(pitch)
@@ -500,6 +511,17 @@ for name in VIEWS:
     cam.location = Vector((0, 0, look)) + e * (dist or 30)
     cam.rotation_euler = (-e).to_track_quat('-Z', 'Y').to_euler()
     so.rotation_euler = (Matrix.Rotation(a + math.pi / 2, 3, 'Z') @ Vector((-.75, .35, -1.1))).to_track_quat('-Z', 'Y').to_euler()
-    sc.render.resolution_x = sc.render.resolution_y = PX
+    if name == 'cote':  # the one in the game today beside it, same scale (last view asked: it stays in the scene)
+        right = Vector((-math.sin(a), math.cos(a), 0))
+        root.location, fire_at = right * -1.9, right * -1.9
+        for o in fire.objects:
+            o.location += fire_at
+        had = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../public/models/artefacterie-meshy.glb'))
+        for o in set(bpy.data.objects) - had:
+            if not o.parent:
+                o.location += right * 1.9
+    sc.render.resolution_x = PX
+    sc.render.resolution_y = PX // 2 if name == 'cote' else PX
     sc.render.filepath = f'{OUT}/{name}.png'
     bpy.ops.render.render(write_still=True)
