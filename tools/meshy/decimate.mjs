@@ -175,6 +175,14 @@ export async function decimate(src, dst, budget, weld = false) {
       if (uv) part.attr.set(uv.getElement(i, [0, 0]), i * 5 + 3);
     }
     part.idx = Uint32Array.from(p.getIndices().getArray());
+    // protect.json `islands`: the edges of the texture's islands kept whole, or a cut across one's hollow draws the
+    // atlas's black ground (the Archer's calves, 23/12). An edge of an island: one triangle alone holds it, by index.
+    if (guard.islands) {
+      const edges = new Map(), ends = (t, k) => [part.idx[t + k], part.idx[t + ((k + 1) % 3)]].sort((x, y) => x - y);
+      for (let t = 0; t < part.idx.length; t += 3) for (let k = 0; k < 3; k++) edges.set(ends(t, k).join(), (edges.get(ends(t, k).join()) ?? 0) + 1);
+      for (const [k, c] of edges) if (c === 1) for (const v of k.split(',')) part.lock[+v] = 1;
+      console.error(`${src}: ${part.lock.reduce((s, v) => s + v, 0)} vertices of ${n} locked`);
+    }
     const m = part.m;
     part.scale = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
     // In the part's own units: a UV jump of 1 counts as the model's whole size, so the cut keeps the painted texture
