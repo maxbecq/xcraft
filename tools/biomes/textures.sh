@@ -82,13 +82,19 @@ magick "$FAL/glace-1.png" -modulate 97,72 "$TMP/glace.png"
 wall "$TMP/glace.png" "$OUT/falaise-glace.webp"
 magick "$FAL/pierraille-3.png" -sigmoidal-contrast 3,50% -modulate 88,50,94 "$TMP/pierraille.png" # broken stones, for the flat ground along the sandstone's edges
 wall "$TMP/pierraille.png" "$OUT/falaise-pierraille.webp"
-# The desert's stony flats: gravel and flat pebbles over the thin cracks of dried clay, both drawn by Mistral's image tool
-# (prompts beside the sources, revues/cartes/desert-sols-0300/matieres, out of git), calm so units and minerals stand out.
-REG="$FAL/../../desert-sols-0300/matieres"
-magick "$REG/reg-3.png" -resize 1024x768! \( "$REG/craquele-3.png" -resize 1024x768! -colorspace Gray -level 25%,68% +level-colors "#a5734a",white -fill white -colorize 25 \) -compose Multiply -composite -modulate 100,62 "$TMP/reg.png"
-wall "$TMP/reg.png" "$OUT/desert-reg.webp"
-# Its banks of wind ripples: calculated (rides.py), a relief and no colour.
+# The desert's ground (desert.py): its banks of wind ripples, and its stony flats. Both are reliefs with no colour, lit by the
+# game: a painted pebble, its shadow drawn with it, reads as a flat picture. The flats: red, a calculated fine gravel;
+# green and blue, the wide and the fine cracks of dried clay, traced from two pictures by Mistral's image tool (prompt
+# beside the sources, revues/cartes/desert-sols-0300/matieres, out of git).
 BLENDER_PYTHON="${BLENDER_PYTHON:-$(ls -d /Applications/Blender.app/Contents/Resources/*/python/bin/python3.* | head -1)}"
-"$BLENDER_PYTHON" tools/biomes/rides.py "$TMP/rides.ppm"
+"$BLENDER_PYTHON" tools/biomes/desert.py "$TMP/rides.ppm" "$TMP/gravier.pgm"
 magick "$TMP/rides.ppm" -quality 82 "$OUT/desert-rides.webp"
+cracks() { # in out: how much darker than the plates around
+  magick "$1" -resize 1024x768! -colorspace Gray \( +clone -morphology Close Disk:9 -blur 0x3 \) +swap -compose MinusSrc -composite -level 12%,55% "$TMP/c.png"
+  wall "$TMP/c.png" "$2"
+}
+CLAY="$FAL/../../desert-sols-0300/matieres"
+cracks "$CLAY/argile-3.png" "$TMP/large.png"
+cracks "$CLAY/argile-2.png" "$TMP/fin.png"
+magick "$TMP/gravier.pgm" "$TMP/large.png" "$TMP/fin.png" -colorspace Gray -set colorspace sRGB -combine -sampling-factor 4:4:4 -quality 76 "$OUT/desert-reg.jpg" # each channel on its own: WebP would run them together
 rm -r "$TMP"
