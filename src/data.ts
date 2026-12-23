@@ -627,8 +627,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Seth (notice): a handful of sand in an enemy vehicle's works, which can hardly move or shoot for a while (numbers
    * provisional: none in the notice nor in XC.doc). */
   jetdesable: { name: 'Jet de sable', effect: 'Du sable dans les mécanismes : le véhicule ennemi visé ne peut presque plus bouger ni tirer un moment.', hotkey: 'B', target: 'point', ...(BALANCE.abilities.jetdesable as object) } as AbilityDef,
-  /** Seth (notice, « Tempête de sable »; Adrien 22/12): the units inside, of either side, neither shoot nor are shot at from outside. */
-  tempete: { name: 'Tempête de sable', effect: 'Un moment, les unités prises dans la zone, ennemies comme alliées, ne peuvent plus tirer à distance, et les tirs venant de l\'extérieur ne les touchent plus. Son bord le plus proche à 5 cases de Seth au plus, +1 par niveau.', hotkey: 'T', target: 'point', ...BALANCE.abilities.tempete },
+  /** Seth (notice, « Tempête de sable »; Adrien 22/12, 23/12): the units and buildings inside, of either side, neither shoot nor are shot at; spells pass. */
+  tempete: { name: 'Tempête de sable', effect: 'Un moment, les unités et les bâtiments pris dans la zone, ennemis comme alliés, ne peuvent plus tirer à distance, et les tirs ne les touchent plus. Les sorts passent. Son bord le plus proche à 5 cases de Seth au plus, +1 par niveau.', hotkey: 'T', target: 'point', ...BALANCE.abilities.tempete },
 };
 export const OBSERVATION = BALANCE.rules.observation;
 export const RAPPEL = BALANCE.rules.rappel;

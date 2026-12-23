@@ -264,7 +264,7 @@ describe('502: the Tempête de sable', () => {
     }
   });
 
-  it('a defence outside spares the units inside; one inside, no unit, shoots at them', () => {
+  it('a defence outside spares the units inside, one inside shoots at nothing (Adrien 23/12)', () => {
     const w = createMatch(['humains', 'dieux']);
     const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
     const tower = w.spawn('protecteur', 1, x, y);
@@ -276,7 +276,28 @@ describe('502: the Tempête de sable', () => {
     storm.r = 9 * FP;
     run(w, 5);
     expect(tower.hp).toBeGreaterThan(0);
+    expect(foe.hp).toBe(5000);
+    w.storms = [];
+    run(w, 5);
     expect(foe.hp).toBeLessThan(5000);
+  });
+
+  it.each(['shooter', 'foe', 'both'] as const)('keeps a building in it from the shots, not from the blows (over %s; Adrien 23/12)', (over) => {
+    expect(shot('auxiliaire', 'none', 1, true, 'protecteur').lost).toBeGreaterThan(0);
+    expect(shot('auxiliaire', over, 1, true, 'protecteur').lost).toBe(0);
+    expect(shot('legionnaire', over, 1, true, 'protecteur').lost).toBeGreaterThan(0);
+  });
+
+  it('lets a spell through, onto a unit and onto a building', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+    const apollon = w.spawn('apollon', 0, x, y);
+    apollon.mana = 200 * FP;
+    const foes = ['legionnaire', 'caserne'].map((t, i) => Object.assign(w.spawn(t, 1, x + 5 * FP, y + (2 * i - 1) * FP), { held: ticks(60), hp: 5000, maxHp: 5000 }));
+    w.storms.push({ owner: 1, x: x + 5 * FP, y, r: 4 * FP, until: w.tick + ticks(60) });
+    expect(w.castAt(apollon, 'pluiedefeu', x + 5 * FP, y)).toBe(true);
+    run(w, 10);
+    for (const f of foes) expect(f.hp, f.type).toBeLessThan(5000);
   });
 });
 
@@ -302,6 +323,9 @@ describe('the AI with these rules', () => {
   it('Seth throws his Tempête de sable on shooters, not on fighters hand to hand it would only shield', () => {
     expect(casts('seth', ['auxiliaire', 'auxiliaire', 'auxiliaire'])).toContain('tempete');
     expect(casts('seth', ['legionnaire', 'legionnaire', 'legionnaire'])).not.toContain('tempete');
+    // A defence it silences counts as a shooter (Adrien 23/12).
+    expect(casts('seth', ['auxiliaire'])).not.toContain('tempete');
+    expect(casts('seth', ['auxiliaire', 'protecteur'])).toContain('tempete');
   });
 
   it('Isis heals a god who lacks as much as she gives', () => {

@@ -805,14 +805,14 @@ export function faces(this: World, e: Entity, t: Entity): boolean {
   return dot > 0 && (cross - t.radius * dist(0, 0, e.lookX, e.lookY)) * 1000 <= 1428 * dot;
 }
 
-/** Whether a Tempête de sable stops that shot (Adrien 22/12), whoever cast it: a unit caught in one shoots at nothing,
- * and none outside it, unit or building, hits it from afar. A Fortin's garrison counts as the Fortin; blows and spells pass.
+/** Whether a Tempête de sable stops that shot (Adrien 22/12, buildings too since his answer of 23/12), whoever cast it:
+ * a unit or a building caught in one, by its middle, shoots at nothing, and nothing hits it from afar. A Fortin's garrison counts as the Fortin; blows and spells pass.
  * `a`: the attack that would strike `t` (against: the Golem's fists are no shot), or the shot whose splash reaches it. */
 export function sanded(this: World, e: Entity, t: Entity, a: Attack): boolean {
   if (!this.storms.length || a.escort || (isMelee(a) && !this.rangeBonus(e, t))) return false;
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const within = (z: World['storms'][number], o: Entity) => dist(z.x, z.y, o.x, o.y) <= z.r;
-  return this.storms.some((z) => (within(z, e) ? e.def.kind === 'unit' : t.def.kind === 'unit' && within(z, t)));
+  return this.storms.some((z) => within(z, e) || within(z, t));
 }
 
 /** Attacks if in range, otherwise closes in. */

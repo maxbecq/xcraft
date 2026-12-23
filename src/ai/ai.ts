@@ -3659,11 +3659,14 @@ export class AI {
           if (best) cmd = at(u, name, best.target);
         } else if (CROWD[name]) {
           // The Lumière ardente only takes living foes, not machines (the simulation found nothing to aim at: QA 0.9.196).
-          // The Tempête de sable silences the shooters, ours too, and shields all in it from ours outside (Adrien 22/12).
+          // The Tempête de sable silences the shooters, ours too, and shields all in it from ours outside (Adrien 22/12),
+          // defences like units (23/12).
           const shoots = (f: Entity) => arms(w.weapon(f)) && !isMelee(w.weapon(f)!.second ?? w.weapon(f)!); // (the Golem fights units with its fists)
+          // Defences silenced with that spot, theirs less ours.
+          const guns = (f: Entity) => around([...w.entities.values()].filter((b) => b.def.kind === 'building' && b.hp > 0 && b.buildLeft === 0 && shoots(b) && (b.owner === this.player || (w.hostile(b.owner, this.player) && w.sees(this.player, b)))), f.x, f.y, radius).reduce((n, b) => n + (b.owner === this.player ? -1 : 1), 0);
           const pool = inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical) && (name !== 'tempete' || shoots(f)));
           // The Pluie de feu burns its own side too: not where as many of ours stand.
-          const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : name === 'tempete' ? around(army, f.x, f.y, radius).filter(shoots).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
+          const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : name === 'tempete' ? around(army, f.x, f.y, radius).filter(shoots).length - guns(f) : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= CROWD[name]) cmd = at(u, name, best[0]);
         } else if (name === 'jetdesable') {
           // The toughest enemy machine in reach.
