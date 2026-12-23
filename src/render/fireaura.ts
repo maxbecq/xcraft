@@ -63,9 +63,11 @@ export class FireAuras {
 
   /**
    * A fire Élémentaire this frame: its body as drawn (world, render/units.ts body: its float's lean, bob and bank in
-   * it), the ground's height under it, the way it faces, its height and radius (world units).
+   * it), the ground's height under it, the way it faces, its height and radius (world units). `hidden`: its tongues
+   * drawn in the world's scene, tested against its depth, so a body in front hides them (the Minotaure Roi's axe:
+   * Adrien 22/12, 524, « la flamme sur la hache se voit par transparence au travers du corps »).
    */
-  step(id: number, body: Vector3, ground: number, heading: number, height: number, radius: number, density: number): void {
+  step(id: number, body: Vector3, ground: number, heading: number, height: number, radius: number, density: number, hidden = false): void {
     let a = this.auras.get(id);
     if (!a) {
       this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
@@ -77,10 +79,10 @@ export class FireAuras {
         const map = this.sheet!.clone();
         map.repeat.set(1 / SHEET, 1 / SHEET);
         // No depth test, as the particles: the effects' layer has no depth of the world's to test against.
-        const s = new Sprite(new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
+        const s = new Sprite(new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false, depthTest: hidden, transparent: true, toneMapped: false }));
         s.center.set(0.5, 0.08); // the flame's foot at the bottom of its cell
         s.renderOrder = 3;
-        this.fx.add(s);
+        (hidden ? this.ground : this.fx).add(s);
         return s;
       });
       a = { disc, tongues, phase: Math.random() * 10, seen: true, lift: body.y - ground };
@@ -116,7 +118,7 @@ export class FireAuras {
       this.ground.remove(a.disc);
       (a.disc.material as MeshBasicMaterial).dispose();
       for (const s of a.tongues) {
-        this.fx.remove(s);
+        s.removeFromParent();
         s.material.map!.dispose();
         s.material.dispose();
       }

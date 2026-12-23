@@ -4666,7 +4666,7 @@ export class Effects {
     if (edges.some((p) => !p)) return;
     const [a, b, top] = edges as Vector3[];
     const mid = a.clone().add(b).multiplyScalar(0.5);
-    this.fireAuras.step(AXE_FIRE_ID - e.id, mid, mid.y - 0.2, 0, 1.05, 0.2, this.density); // its foot just under the head, as it rides with it
+    this.fireAuras.step(AXE_FIRE_ID - e.id, mid, mid.y - 0.2, 0, 1.05, 0.2, this.density, true); // its foot just under the head, as it rides with it; hidden behind the body
     if (Math.random() < dt * 4 * this.density) this.spawn(this.tex.smoke, 0x4a4440, mid.clone().add(rnd(0.05)).setY(mid.y + 0.1), new Vector3(0, 0.35, 0), 1, 0.08, 0.3, 0.3, 0, false);
     // the swing: where the head went since the last frame, fast enough, a band of flame along it that turns to smoke
     const last = this.axeLast.get(e.id);
