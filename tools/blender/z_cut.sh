@@ -21,5 +21,5 @@ else
   node tools/meshy/addnormal.mjs $W/low.glb $W/normale.png $W/mid.glb
 fi
 cp $W/mid.glb public/models/$t-meshy.glb
-SIZE=1024 bash tools/meshy/compress.sh public/models/$t-meshy.glb
+SIZE=${SIZE:-1024} bash tools/meshy/compress.sh public/models/$t-meshy.glb
 node tools/blender/z_cut.mjs public/models/$t-meshy.glb public/models/$t-meshy.glb

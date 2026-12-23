@@ -176,9 +176,7 @@ export const SHARED = new WeakSet<object>();
  * module sits down onto what is left (its neck).
  */
 const WEAPON_DISCS: Record<string, { y: number; r: number }> = {
-  zw_reparateur: { y: 0.06, r: 0.27 },
   zw_accumulateur: { y: 0.15, r: 0.22 },
-  zw_mitrailleuse: { y: 0.125, r: 0.24 },
 };
 function trimDisc(root: Object3D, cut: { y: number; r: number }): void {
   root.updateMatrixWorld(true);
@@ -2348,7 +2346,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // moving or looked-up parts (arm, saw, tools, lit rings) stay apart. A kit's node by node: each joint of the
           // Réparateur's arms and the radar move on their own (0.9.287: its 32 parts per socle and its corpse were
           // +850 draws a frame at the test with 8 players; 10 after).
-          if (type.startsWith('zw_')) mergePlain(gltf.scene, /^(zw_(arm|saw|tool)|zring|zlens)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
+          if (type.startsWith('zw_')) mergePlain(gltf.scene, /^(zw_(arm|saw)|zring|zlens)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
           // As its parts: grey and out on a corpse, glow out under a hit's flash (views.ts asParts).
           else mergeEachNode(gltf.scene, 'zkit', (m) => ((m.userData.asParts = true), weather(m, 0.05), rimLight(m, 0.1)));
           gltf.scene.traverse((o) => o instanceof Mesh && (weather(o.material as Material, 0.05), rimLight(o.material as Material, 0.1)));

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
-import { NOSE_FIT, WING_RACKS } from './units';
+import { BACK_MOUNTS, NOSE_FIT, WING_RACKS } from './units';
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -125,7 +125,7 @@ it('the Z Mastodonte and Coléoptère stay within their budget', () => {
 it('every weapon of the Mastodonte, the Coléoptère and the Quadripode fits their nose, their wings or their back', () => {
   for (const t of ['mastodonte', 'coleoptere', 'quadripode']) {
     expect(!!WING_RACKS[t], t).toBe(t !== 'quadripode');
-    for (const k of [...(DEFS[t] as UnitDef).weapons!, 'mitrailleuse']) if (k !== 'roquettes' && k !== 'dechiqueteur') expect(NOSE_FIT[`zw_${k}`], `${t} ${k}`).toBeDefined();
+    for (const k of [...(DEFS[t] as UnitDef).weapons!, 'mitrailleuse']) if (k !== 'roquettes' && k !== 'dechiqueteur') expect(NOSE_FIT[`zw_${k}`] ?? (t === 'quadripode' && BACK_MOUNTS[`zw_${k}`]), `${t} ${k}`).toBeDefined();
   }
 });
 

@@ -189,9 +189,29 @@
    "bronze"
   ]
  },
- "zw_laserlourd": {
+ "zw_laser-meshy": {
   "keep": [
-   "glow"
+   "cyan_glow"
+  ]
+ },
+ "zw_laserlourd-meshy": {
+  "keep": [
+   "cyan_glow"
+  ]
+ },
+ "zw_canonx04-meshy": {
+  "keep": [
+   "cyan_glow"
+  ]
+ },
+ "zw_flammes-meshy": {
+  "keep": [
+   "veilleuse_arme_glow"
+  ]
+ },
+ "zw_reparateur-meshy": {
+  "keep": [
+   "vert_arme_glow"
   ]
  },
  "octopode-meshy": {

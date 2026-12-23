@@ -172,13 +172,13 @@ function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: num
 
 /**
  * Z socle weapons: one module per weapon, public/models/zw_<weapon>.glb, the same on every socle; a socle built
- * without a weapon carries the free default machine gun. The nine weapons are Rodin Low Poly models (fal), made from
- * the chosen boards and normalised by concepts-z/normweapon.py; the machine gun is a Blender stand-in
- * (tools/blender/models.py). Convention for a module, and for any model replacing one: centred over its origin, its
+ * without a weapon carries the free default machine gun. The two lasers, the Lance-roquettes, the Lance-flammes, the
+ * Canon X-04, the Réparateur and the machine gun come from tools/blender/z_armes.py (backlog 475); the others are Rodin
+ * Low Poly models (fal), normalised by concepts-z/normweapon.py. Convention for a module, and for any model replacing one: centred over its origin, its
  * base on the ground plane, 0.9 across at its widest, pointing glTF +Z. A replacement that comes out turned or sized
  * otherwise is set right in WEAPON_TUNE, the code needing nothing else.
  */
-export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse', 'dechiqueteur_anneau', 'roquettes_dos'].map((k) => `zw_${k}`);
+export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse', 'dechiqueteur_anneau'].map((k) => `zw_${k}`);
 /** Buildings that buy a weapon carry it on a mount of their own (tools/blender/models.py zsupport_<type>): built 1
  * across for the building's width (times `fit`), its origin on the roof, the weapon on its plate `top` higher. */
 const ZSUPPORTS: Record<string, { model: string; top: number; fit?: number }> = {
@@ -210,7 +210,7 @@ const WEAPON_MOUNTS: Record<
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte.py,
  * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
  * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount),
- * and its Lance-roquettes (BACK_RACK).
+ * its Lance-roquettes and its Canon X-04 (BACK_MOUNTS).
  * In the body's frame: the middle of the snout's front face, and the module's scale.
  */
 const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
@@ -218,23 +218,29 @@ const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
+/** The other walkers' Réparateur, its arms off the front of the head without its stand: what it mends stands there. */
+const HEAD_MOUNTS: typeof NOSE_MOUNTS = {
+  hexapode: { y: 0.56, z: 0.52, scale: 0.55 },
+  octopode: { y: 0.7, z: 0.95, scale: 0.7 },
+};
 /** The box a module is cut to, in its own frame as loaded (models.ts WEAPON_DISCS): above `foot`, under `top`, in front of
  * `from`, within `half` either side. */
 type Cut = { foot?: number; top?: number; from?: number; half?: number };
+/** The modules of tools/blender/z_armes.py stand alike: on a nose, their gun alone, ahead of its housing. */
+const Z_GUN = { from: 0.022, foot: 0.1, axis: 0.3, back: 0.03, scale: 1.54 };
 /** Per module on a nose: its Cut (its stand off; `from`, its gun alone, no box: the user 22/12, « enlever le boîtier et ne
- * laisser que le canon de l'arme, en l'agrandissant », but the Arc, the Réparateur and the Accumulateur); `axis`, its
+ * laisser que le canon de l'arme, en l'agrandissant », but the Arc and the Accumulateur); `axis`, its
  * barrel's height; `back`, where the snout's face comes along it (what is behind sinks in the snout); `tip`, its muzzle's
  * height if off that axis; `pitch` (rad, up), instead of WEAPON_TUNE's. */
 export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: number; pitch?: number; scale?: number }> = {
-  zw_mitrailleuse: { from: 0.145, foot: 0.155, axis: 0.215, back: 0.17, scale: 1.75 },
-  zw_laser: { from: 0.065, foot: 0.17, axis: 0.3, back: 0.09, scale: 1.55 },
-  zw_laserlourd: { from: 0.155, foot: 0.15, axis: 0.31, back: 0.18, scale: 1.15 },
+  zw_mitrailleuse: Z_GUN,
+  zw_laser: Z_GUN,
+  zw_laserlourd: Z_GUN,
+  zw_flammes: Z_GUN,
+  zw_reparateur: Z_GUN,
   zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
-  zw_flammes: { from: 0.02, foot: 0.12, axis: 0.215, back: 0.03, tip: 0.364, pitch: -0.36, scale: 1.5 },
-  zw_canonx04: { from: 0.09, foot: 0.22, axis: 0.37, back: 0.1, tip: 0.56, pitch: -0.35, scale: 1.65 }, // its lobbed shell: still a little up
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
   zw_arc: { foot: 0, axis: 0.13, back: -0.25, tip: 0.54, pitch: -0.5 }, // its raised arm brought level
-  zw_reparateur: { foot: 0.05, axis: 0.17, back: -0.1 },
 };
 /** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
 const NOSE_YAW = 0.9;
@@ -245,13 +251,14 @@ export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale
   mastodonte: { x: 0.68, y: 0.6, z: -0.3, scale: 0.5 },
   coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
 };
-/** The Quadripode's Lance-roquettes: one rack that turns to its target on its back (the user 22/12: « Le lance roquette
- * peut rester en une seule batterie orientable, sur le dos de l'unité. »), on the Tourelle's mount `wide` across, tilted
- * up by `pitch`. In the body's frame: the mount's foot on the back, and the module's scale. The module without its rods
- * (the user 22/12: « Retire les tiges de la batterie, on part du principe qu'elle est automatisée. »): BACK_ROCKETS
- * (tools/blender/z_roquettes_dos.py). */
-const BACK_ROCKETS = 'zw_roquettes_dos';
-const BACK_RACK = { y: 0.67, z: -0.165, scale: 0.6, wide: 0.5, pitch: 0.25 };
+/** The Quadripode's weapons that turn to their target on its back, not on its nose: its Lance-roquettes (the user 22/12:
+ * « Le lance roquette peut rester en une seule batterie orientable, sur le dos de l'unité. »), its rack alone (RACK) on
+ * the Tourelle's mount `wide` across, tilted up by `pitch`; its Canon X-04 (the user 23/12: « je l'installerai,
+ * exceptionnellement sur le dos »), whole. In the body's frame: the foot on the back, and the module's scale. */
+export const BACK_MOUNTS: Record<string, { y: number; z: number; scale: number; wide?: number; pitch: number }> = {
+  zw_roquettes: { y: 0.67, z: -0.165, scale: 0.72, wide: 0.5, pitch: 0.25 },
+  zw_canonx04: { y: 0.672, z: -0.1, scale: 0.875, pitch: 0 },
+};
 const RACK: Required<Cut> = { foot: 0.07, top: 0.36, from: -0.26, half: 0.26 };
 /** Geometries changed for a mount, by the whole one: one copy for all, shared. */
 const RESHAPED = new WeakMap<BufferGeometry, BufferGeometry>();
@@ -470,8 +477,6 @@ function kitStep(k: NonNullable<View['kits']>, hurt: boolean, dt: number): void 
   }
 }
 
-/** The steel of the ring a building's Déchiqueteur turns on. */
-const RING_STEEL = new MeshStandardMaterial({ color: 0x55504a, metalness: 0.7, roughness: 0.45 });
 /** Melee modules: on a walker's head, their arm reaching down in front of it (see mount). */
 const MELEE = new Set(['zw_dechiqueteur']);
 /** A building's Déchiqueteur: the rotor round its body (mount). */
@@ -499,7 +504,7 @@ function modelBox(name: string, o: Object3D): Box3 {
 /** Per module, after import: a turn about the vertical (radians) and a scale, for a model that is not to the convention. */
 // `pitch` (rad): the module raised toward the sky. The Lance-roquettes as an « orgue de Staline » (the user 22/12, backlog 424).
 const WEAPON_TUNE: Record<string, { yaw?: number; scale?: number; pitch?: number }> = { zw_roquettes: { pitch: 0.6 } };
-/** The Laser lourd's focusing rings (tools/blender/zw_laserlourd.py), breech to muzzle, each lit on its own; none on the others. */
+/** The Laser lourd's focusing rings (tools/blender/z_armes.py), breech to muzzle, each lit on its own; none on the others. */
 function ownRings(o: Object3D): MeshStandardMaterial[] | undefined {
   const rings: MeshStandardMaterial[] = [];
   for (let k = 0; o.getObjectByName(`zring_${k}`); k++) {
@@ -1729,8 +1734,8 @@ export class EntityRenderer {
       k.o.push(o);
       if (name === 'kitdetection') {
         k.radar = o.getObjectByName('kit_radar') ?? undefined;
-        // whole over the Quadripode's rockets, the one weapon on its back: its dish turned through them
-        const mast = e.type === 'quadripode' && v.weapon?.name === 'zw_roquettes' ? 0 : p.mast;
+        // whole over the Quadripode's weapons on its back: its dish turned through them
+        const mast = e.type === 'quadripode' && BACK_MOUNTS[v.weapon?.name ?? ''] ? 0 : p.mast;
         if (mast && k.radar) reshape(k.radar, (q) => ((q.y -= mast * Math.min(1, Math.max(0, (q.y - MAST[0]) / (MAST[1] - MAST[0])))), false));
       }
       else {
@@ -1834,7 +1839,7 @@ export class EntityRenderer {
       v.weapon = undefined;
     }
     if (!name || !templates.has(name)) return;
-    const nose = NOSE_MOUNTS[e.type];
+    const nose = NOSE_MOUNTS[e.type] ?? (name === 'zw_reparateur' ? HEAD_MOUNTS[e.type] : undefined);
     if (nose && !MELEE.has(name)) {
       this.mountNose(v, e, name, nose);
       return;
@@ -1855,8 +1860,7 @@ export class EntityRenderer {
     const across = Math.min(size.x, size.z) * bodyScale;
     const fit = WEAPON_TUNE[name] ?? {};
     // A walker's melee module sits on its head, its arm reaching down in front of it (see below).
-    // The Réparateur too: its tools reach out in front of the head, where what it mends stands.
-    const melee = (MELEE.has(name) || name === 'zw_reparateur') && e.def.kind === 'unit' && !ZSUPPORTS[e.type];
+    const melee = MELEE.has(name) && e.def.kind === 'unit' && !ZSUPPORTS[e.type];
     // `grow`: how much larger than `size` a socle draws each module (the melee one keeps its own size).
     const grow = melee ? 1 : (tune.grow?.[name] ?? tune.grow?.['*'] ?? 1);
     const scale = ((((melee ? tune.meleeSize : undefined) ?? tune.size ?? 0.7) * grow * across) / 0.64 / bodyScale) * (fit.scale ?? 1);
@@ -1915,10 +1919,11 @@ export class EntityRenderer {
       return;
     }
     let o: Object3D = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
-    // Its muzzle, in its own frame: the middle of its front, halfway up (the Lance-flammes' jet starts there).
+    // Its muzzle, in its own frame: the middle of its front, at its barrel's height, else halfway up (the Lance-flammes' jet starts there).
     const mod = o;
     const own = modelBox(name, mod);
-    const tip = new Vector3((own.min.x + own.max.x) / 2, (own.min.y + own.max.y) / 2, own.max.z);
+    const barrel = NOSE_FIT[name];
+    const tip = new Vector3((own.min.x + own.max.x) / 2, barrel ? (barrel.tip ?? barrel.axis) : (own.min.y + own.max.y) / 2, own.max.z);
     // In the body's frame (which faces glTF +Z, as the module does): it follows its heading, gait, lean, tier and fall.
     o.rotation.y = fit.yaw ?? 0;
     if (fit.pitch) (o.rotation.order = 'YXZ'), (o.rotation.x = -fit.pitch);
@@ -1991,38 +1996,12 @@ export class EntityRenderer {
       reach = Math.atan2(tip.y, tip.z * k) - Math.atan2(target.y, target.z);
       sawW = sawR * bodyScale;
     }
-    if (melee && name === 'zw_reparateur') {
-      // Its lance and claw twice their modelled size, each on a long steel arm from its shoulder out in front of the
-      // head, either side, at mid-height: where a machine it mends stands.
-      const unitScale = o.scale.x;
-      o.updateWorldMatrix(true, true);
-      for (const [side, part] of [[-1, 'zw_tool_l'], [1, 'zw_tool_r']] as const) {
-        const tool = o.getObjectByName(part);
-        if (!tool) continue;
-        const c = new Box3().setFromObject(tool, true).getCenter(new Vector3());
-        o.worldToLocal(c);
-        const holder = new Group();
-        holder.position.copy(c);
-        tool.position.sub(c);
-        tool.parent!.add(holder);
-        holder.add(tool);
-        holder.scale.setScalar(2); // twice their size
-        const at = new Vector3(centre.x + side * 0.3 * size.x, box.min.y + 0.5 * size.y, box.max.z + 0.22 * size.z).sub(o.position).divideScalar(unitScale);
-        holder.position.copy(at);
-        const shoulder = new Vector3(side * 0.17, 0.3, 0.05);
-        const span = at.clone().sub(shoulder);
-        const strut = new Mesh(new CylinderGeometry(0.035, 0.035, span.length(), 6), RING_STEEL);
-        strut.position.copy(shoulder).addScaledVector(span, 0.5);
-        strut.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), span.normalize());
-        o.add(strut);
-      }
-    }
     o.userData.yaw0 = o.rotation.y;
     v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o) };
   }
 
   /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
-   * Lance-roquettes under a flyer's wings (WING_RACKS), held to them, or on the Quadripode's back (BACK_RACK). */
+   * Lance-roquettes under a flyer's wings (WING_RACKS), held to them, or on the Quadripode's back (BACK_MOUNTS). */
   private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
     const o = new Group();
     const make = (cut: Cut) => {
@@ -2035,21 +2014,23 @@ export class EntityRenderer {
     let mods: Object3D[];
     let tip: Vector3;
     const rack = WING_RACKS[e.type];
-    if (name === 'zw_roquettes' && !rack) {
-      const { y, z, scale, wide, pitch } = BACK_RACK;
-      const { model: stand, top } = ZSUPPORTS.tourelle;
-      const cap = model(stand, teamMaterials[e.owner] ?? teamMaterials[0]);
-      cap.scale.setScalar(wide);
-      o.add(cap);
-      const mod = model(BACK_ROCKETS, teamMaterials[e.owner] ?? teamMaterials[0]);
-      const front = modelBox(BACK_ROCKETS, mod).max.z;
-      o.add(mod);
+    const back = rack ? undefined : BACK_MOUNTS[name];
+    if (back) {
+      const { y, z, scale, wide, pitch } = back;
+      const { mod, front } = make(wide ? RACK : {});
+      let top = 0;
+      if (wide) {
+        const cap = model(ZSUPPORTS.tourelle.model, teamMaterials[e.owner] ?? teamMaterials[0]);
+        cap.scale.setScalar(wide);
+        o.add(cap);
+        top = ZSUPPORTS.tourelle.top * wide;
+      }
       mod.rotation.x = -pitch;
       mod.scale.setScalar(scale);
-      mod.position.set(0, -RACK.foot * scale, 0).applyEuler(mod.rotation).add(new Vector3(0, top * wide, 0));
+      mod.position.set(0, wide ? -RACK.foot * scale : 0, 0).applyEuler(mod.rotation).add(new Vector3(0, top, 0));
       o.position.set(0, y, z);
       mods = [mod];
-      tip = new Vector3(0, (RACK.foot + RACK.top) / 2, front);
+      tip = new Vector3(0, wide ? (RACK.foot + RACK.top) / 2 : modelBox(name, mod).max.y / 2, front);
     } else if (name === 'zw_roquettes') {
       const made = [1, -1].map((side) => {
         const m = make(RACK);
