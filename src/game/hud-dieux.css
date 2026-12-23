@@ -197,3 +197,19 @@
   :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree):not(:has(> :nth-child(16))) { grid-auto-rows: 50px; grid-template-columns: repeat(4, 50px); gap: 3px 5px; padding: 6px 5px; align-content: center; }
   :root body.dieux.dieux:not(.mobile, .alt) .console > .hud-card:not(.tree):has(> :nth-child(13)):not(:has(> :nth-child(16))) { grid-template-columns: repeat(5, 50px); grid-auto-rows: 50px; gap: 3px; }
 }
+
+/* Point 460 (the user): the information sheet. On a phone the figures come right under the name (the 32 px kept there were
+   for the ×, gone since 17/12), so what is produced moves up and its pictures grow. */
+:root body.dieux.dieux.mobile.mobile.mobile.mobile.mobile:not(.attract) .hud-panel .details > .name { min-height: 0 !important; margin: 0 0 3px 0 !important; }
+:root body.dieux.dieux.mobile.mobile.mobile.mobile.mobile:not(.attract) .hud-panel .details > .prod { margin-top: 2px !important; padding-top: 0 !important; }
+@media (orientation: portrait) {
+  :root body.dieux.dieux.mobile.mobile.mobile.mobile.mobile:not(.attract) .hud-panel .queue span { width: 38px !important; height: 38px !important; }
+  :root body.dieux.dieux.mobile.mobile.mobile.mobile.mobile:not(.attract) .hud-panel .queue img { width: 36px !important; height: 36px !important; }
+}
+/* On a computer the figures and what is under way were small in a wide empty sheet. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.dieux.dieux:not(.mobile, .alt) .hud-panel .details > .hpnum { font-size: 18px; line-height: 1.15; }
+  :root body.dieux.dieux:not(.mobile, .alt) .hud-panel .stats { gap: 1px 14px; font-size: 16px; line-height: 1.2; opacity: 0.95; }
+  :root body.dieux.dieux:not(.mobile, .alt) .hud-panel .details > .prod:has(.queue) .info { font-size: 18px; line-height: 1.15; }
+  :root body.dieux.dieux:not(.mobile, .alt) .hud-panel .details > .prod:has(.queue) .queue :is(span, img) { width: 48px; height: 48px; }
+}
