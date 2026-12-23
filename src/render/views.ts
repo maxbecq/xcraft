@@ -39,8 +39,6 @@ export function ghost(body: Object3D): void {
     o.castShadow = false;
   });
 }
-/** A building site's crane (sites.ts crane). */
-type Crane = { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] };
 
 /** The Accumulateur's moving parts (tools/blender/z_armes.py fuseau): its ribs turning about its thread of light, its claws
  * each on its hinge, the charge between them. */
@@ -163,7 +161,7 @@ export interface View {
   /** Human building site: the footing, and the scaffolding storeys from the ground up. */
   site?: { footing: Object3D; storeys: Object3D[] };
   /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top. */
-  morph?: { storeys: Object3D[]; t: number; down: boolean; rig?: Crane };
+  morph?: { storeys: Object3D[]; t: number; down: boolean };
   /** Z building being fabricated: a ring of cyan light at the height being laid. */
   seam?: Mesh;
   /** Z building being fabricated: its own materials cut by a plane rising from `bottom` to `top`. */
@@ -193,8 +191,6 @@ export interface View {
   assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; guide: Group; mats: MeshStandardMaterial[]; glow: [Material, number][] }[] };
   /** A building badly damaged: a corner broken off, burning there (units.ts wreckStep). */
   wreck?: { model: Object3D; age: number; saved: [Mesh, Material | Material[]][]; mats: Material[]; heap: InstancedMesh; fire: Vector3; foot: Vector3; box: Box3; chunk?: { pivot: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; from: Vector3; vel: Vector3; spin: Vector3; landed: number; rest: number } };
-  /** The Conseil just become Grand Conseil: its old dome lifted away, the new one set down (units.ts crownStep). */
-  crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
   /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
   laser?: { t: number; old: Object3D; level: { value: number }; glow: { value: number }; rising: Mesh[]; glows: [Object3D, number][]; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
   /** A Drake géant just out of its cocoon: the shell cracked in two, the Drake climbing out (units.ts hatchStep). */
