@@ -3417,14 +3417,16 @@ export class Effects {
     if (FX_STYLE === 'avant') return this.oldShot(s.kind, from, to, dir);
     if (s.beamSweep !== undefined) {
       const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
-      this.blade(muzzle, to, s.beamSweep > 0);
+      const live = this.liveGun(s, muzzle);
+      const ride = live && (() => live().clone().sub(muzzle));
+      this.blade(muzzle, to, s.beamSweep > 0, ride);
       // its gun lit while its laser is on: until its fan goes (drawBeamSweep), or its lone beam fades
       if (s.id !== undefined) {
         const id = s.id;
         LASER_ON.set(id, LASER_ON.get(id));
         if (!(s.beamSweep > 0)) this.later.push({ t: 0.32, fn: () => unlit(id) });
       }
-      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, muzzle, world, seen);
+      if (s.beamSweep > 0) this.drawBeamSweep(s, s.beamSweep, muzzle, world, seen, ride);
       return;
     }
     if (s.kind === 'heal') {
@@ -3586,15 +3588,21 @@ export class Effects {
   }
 
   /**
+   * A flyer shoots while it still turns to its foe: what it shoots keeps to its gun, not to where the gun was. A walker's
+   * and a turret's stays as shot: undefined.
+   */
+  private liveGun(s: Shot, muzzle: Vector3): (() => Vector3) | undefined {
+    let last = muzzle;
+    return s.air1 && s.id !== undefined ? () => (last = this.muzzle(s.id!) ?? last) : undefined;
+  }
+
+  /**
    * A Z weapon's own look, by its kit (Z.doc): machine gun bursts, laser beam, rockets, shredder, sonic jet along its line,
    * electric arc, X-04 shell, repair beam. The Z's green runs through them all. False: not one it draws.
    */
   private zShot(kit: string, s: Shot, from: Vector3, to: Vector3, band = 0.5): boolean {
     const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
-    // A flyer shoots while it still turns to its foe: what it shoots keeps to its gun, not to where the gun was. A walker's
-    // and a turret's stays as shot.
-    let last = muzzle;
-    const live = s.air1 && s.id !== undefined ? () => (last = this.muzzle(s.id!) ?? last) : undefined;
+    const live = this.liveGun(s, muzzle);
     const ride = live && (() => live().clone().sub(muzzle));
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
@@ -3660,15 +3668,20 @@ export class Effects {
         this.lobs.push({ ammo: 'obusz', from: muzzle.clone(), to: to.clone(), age: 0, flight: Math.max(0.4, dist * 0.09), arc: Math.max(1, dist * 0.3), chem: false, spill: 0, color: Z_GREEN });
         return true;
       case 'jetsonique': { // a flat band of sound as wide as its rule's (Adrien 22/12, backlog 507), waves running down it
-        const across = to.clone().sub(muzzle).setY(0).normalize();
-        across.set(-across.z, 0, across.x).multiplyScalar(band / 2);
+        const acrossFrom = (m: Vector3) => {
+          const d = to.clone().sub(m).setY(0).normalize();
+          return d.set(-d.z, 0, d.x).multiplyScalar(band / 2);
+        };
+        const across = acrossFrom(muzzle);
         this.streaks.spawn(Z_GREEN, muzzle, to, 0, 0.4, 0, band, 0.35, 0, ride);
         for (const side of [-1, 1]) this.streaks.spawn(0xd8ffd0, muzzle.clone().addScaledVector(across, side), to.clone().addScaledVector(across, side), 0, 0.4, 0, 0.05, 0.8, 0, ride);
         const n = Math.max(4, Math.round(dist * 4));
         for (let k = 0; k <= n; k++) {
           this.later.push({ t: (k / n) * 0.25, fn: () => {
-            const at = (live?.() ?? muzzle).clone().lerp(to, k / n);
-            this.streaks.spawn(0xd8ffd0, at.clone().sub(across), at.clone().add(across), 0, 0.2, 0, 0.09, 0.9);
+            const gun = live?.() ?? muzzle;
+            const at = gun.clone().lerp(to, k / n);
+            const wave = acrossFrom(gun);
+            this.streaks.spawn(0xd8ffd0, at.clone().sub(wave), at.clone().add(wave), 0, 0.2, 0, 0.09, 0.9);
           } });
         }
         return true;
@@ -4730,10 +4743,10 @@ export class Effects {
    * halo, like a cutting laser, from the gun to the one it hits; there, sharp jagged micro-lightning and a burst of metal
    * grains. No glowing balls. When it sweeps, it lasts only until it splits into the fan's two blades.
    */
-  private blade(muzzle: Vector3, to: Vector3, splits: boolean): void {
+  private blade(muzzle: Vector3, to: Vector3, splits: boolean, ride?: () => Vector3): void {
     // (the user 13/12: « augmenter l'intensité et la grosseur du rayon »: a thick, intense stroke, its halo kept tight)
-    this.streaks.spawn(0x40e0f0, muzzle, to, 0, splits ? 0.14 : 0.32, 0, 0.15, 0.85);
-    this.streaks.spawn(0xeaffff, muzzle, to, 0, splits ? 0.12 : 0.26, 0, 0.075, 1);
+    this.streaks.spawn(0x40e0f0, muzzle, to, 0, splits ? 0.14 : 0.32, 0, 0.15, 0.85, 0, ride);
+    this.streaks.spawn(0xeaffff, muzzle, to, 0, splits ? 0.12 : 0.26, 0, 0.075, 1, 0, ride);
     this.cut(to, 1);
   }
 
@@ -4752,7 +4765,7 @@ export class Effects {
    * through the target, each ray stopped at its own Mur d'énergie (point 347), as the sim stops each unit's cut
    * (combat.ts): a wall shades only the rays it stands across; each unit crossed is cut as its blade passes.
    */
-  private drawBeamSweep(s: Shot, radius: number, muzzle: Vector3, world?: World, seen?: (x: number, y: number) => boolean): void {
+  private drawBeamSweep(s: Shot, radius: number, muzzle: Vector3, world?: World, seen?: (x: number, y: number) => boolean, ride?: () => Vector3): void {
     const aim = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     const angle = MathUtils.degToRad(LASER_SWEEP_DEGREES);
     const sim = (a: number, r: number): [number, number] => [s.x1 + Math.round(radius * r * Math.cos(aim + a)), s.y1 + Math.round(radius * r * Math.sin(aim + a))];
@@ -4765,7 +4778,7 @@ export class Effects {
         const [ex, ey] = wall ? [wall.x, wall.y] : [x, y];
         return this.at(ex, ey, 0.5 + (s.air2 ? this.air(ex, ey) : 0));
       };
-      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, angle, angle, angle, () => s.id !== undefined && unlit(s.id)) });
+      this.later.push({ t: 0.08, fn: () => this.fans.spawn(muzzle, arc, angle, angle, angle, () => s.id !== undefined && unlit(s.id), ride) });
     } else if (s.id !== undefined) {
       const id = s.id;
       this.later.push({ t: 0.08 + FAN_LIFE, fn: () => unlit(id) });

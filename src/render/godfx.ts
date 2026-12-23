@@ -773,8 +773,8 @@ export class Tethers {
   }
 }
 
-const FAN_VERT = /* glsl */ `attribute vec2 aPolar; varying vec2 vPolar; varying vec3 vW;
-void main() { vPolar = aPolar; vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FAN_VERT = /* glsl */ `uniform vec3 uRide; attribute vec2 aPolar; varying vec2 vPolar; varying vec3 vW;
+void main() { vPolar = aPolar; vW = position + uRide * (1.0 - aPolar.x); gl_Position = projectionMatrix * modelViewMatrix * vec4(vW, 1.0); }`;
 
 const FAN_FRAG = /* glsl */ `uniform float uT; uniform sampler2D uSmoke; varying vec2 vPolar; varying vec3 vW;
 void main() {
@@ -815,7 +815,7 @@ void main() {
 export const FAN_LIFE = 0.6;
 
 export class Fans {
-  private readonly live: { mesh: Mesh; t: { value: number }; end?: () => void }[] = [];
+  private readonly live: { mesh: Mesh; t: { value: number }; at: Vector3; end?: () => void; ride?: () => Vector3 }[] = [];
   private static tex?: Texture;
 
   /** The painted smoke filaments, loaded the first time, tiling both ways. */
@@ -829,8 +829,8 @@ export class Fans {
 
   constructor(private readonly scene: Scene) {}
 
-  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes. */
-  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void): void {
+  /** A fan from `apex` (the muzzle) to `arc(a)`, the arc's point at angle a (radians off the aim); its sides `left`, `right` (radians, each at most the sweep's) and `sweep` the full half-angle; `end` called the frame it goes; `ride` how far its apex has moved since, its arc left where it is. */
+  spawn(apex: Vector3, arc: (a: number) => Vector3, left: number, right: number, sweep: number, end?: () => void, ride?: () => Vector3): void {
     const RS = 14, AS = 20;
     const pos: number[] = [], polar: number[] = [], index: number[] = [];
     const a0 = -left, a1 = right;
@@ -853,17 +853,19 @@ export class Fans {
     geo.setAttribute('aPolar', new Float32BufferAttribute(polar, 2));
     geo.setIndex(index);
     const t = { value: 0 };
-    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t, uSmoke: { value: Fans.smoke() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
+    const at = ride?.() ?? new Vector3();
+    const mesh = new Mesh(geo, new ShaderMaterial({ vertexShader: FAN_VERT, fragmentShader: FAN_FRAG, uniforms: { uT: t, uRide: { value: at }, uSmoke: { value: Fans.smoke() } }, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending, premultipliedAlpha: true, toneMapped: false }));
     mesh.frustumCulled = false;
     mesh.renderOrder = 3;
     mesh.userData.noPick = true;
     this.scene.add(mesh);
-    this.live.push({ mesh, t, end });
+    this.live.push({ mesh, t, at, end, ride });
   }
 
   step(dt: number): void {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const f = this.live[i]!;
+      if (f.ride) f.at.copy(f.ride());
       if ((f.t.value += dt) < FAN_LIFE) continue;
       f.end?.();
       f.mesh.removeFromParent();
