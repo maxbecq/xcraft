@@ -270,13 +270,48 @@
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .zmod-h { grid-row: 3; margin: 0; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) > .zmod { grid-row: 4 / 6; align-self: start; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .sub { grid-row: 1; grid-column: 1 / -1; z-index: 7; place-self: center end; margin-right: 12px; color: var(--lk); text-shadow: var(--band-text); }
+  /* A module, kits, a shield or an energy: laid out as a socle, the health bar on its own line, or the last lines and
+     columns ran off the glass at every width. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) { column-gap: 24px; grid-template-rows: auto auto repeat(3, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .name { margin-bottom: 0; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > :is(.info, .stats) { line-height: 18px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; max-width: none; margin: 0; height: 9px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .hpnum,
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .stats > span:has(> .k) { grid-template-columns: 10ch; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .zmod-h { grid-row: 3; margin: 0; line-height: 18px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .zmod { grid-row: 4 / 6; align-self: start; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> :is(.kits, .zmod, .shield, .mana)) > .beam { grid-row: 3; white-space: nowrap; }
+  /* An energy: its bar under the health's on the same line; its points on a line across, they widened the first column. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp.mana { grid-row: 2; align-self: end; max-width: none; margin: 0; height: 4px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .mana) > .hp:not(.shield, .mana) { align-self: start; height: 5px; margin-bottom: 5px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .shield) > .hpnum { grid-column: 1 / -1; }
+  /* The support kits on a last line of their own, across; the figures a size smaller and no module's box (its numbers are
+     « Attaque »'s), to leave them their height. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) { row-gap: 1px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > :is(.zmod-h, .zmod) { display: none; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > :is(.info, .stats) { font-size: 15px; line-height: 15px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > .kits { grid-row: 6; grid-column: 1 / -1; font-size: 13px; line-height: 14px; letter-spacing: 0; white-space: nowrap; }
 }
 /* No room for the module's box beside the figures: it stood cut at the glass's edge, its numbers are « Attaque »'s. */
 @media (min-height: 561px) and (min-width: 821px) and (max-width: 1700px) {
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > :is(.zmod-h, .zmod) { display: none; }
-  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .sub) { column-gap: 24px; }
+  /* Every sheet as the socles' and the producers': the health bar on its own line, or a unit without a socle (the Drone)
+     ran to the glass's edge. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) { column-gap: 24px; grid-template-columns: max-content max-content minmax(0, 1fr); grid-template-rows: auto auto repeat(3, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .name { margin-bottom: 0; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):not(:has(> .kits)) :is(.info, .stats, .sub) { line-height: 18px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; max-width: none; margin: 0; height: 9px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .hpnum,
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name) > .stats > span:has(> .k) { grid-template-columns: 10ch; }
+  /* The Laser lourd's gift (« Attaque en faisceau ») folds in the third column, over its three lines. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .zmod) > .beam { grid-column: 3; grid-row: 3 / 6; align-self: start; white-space: normal; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .mana) > .hpnum { grid-column: 1 / -1; }
 }
 @media (min-height: 561px) and (min-width: 821px) and (max-width: 1400px) {
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):not(:has(> .prod)) > :is(.info, .stats, .sub) { font-size: 16px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > :is(.info, .stats) { font-size: 14px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .kits) > .kits { font-size: 11.5px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .shield):has(> .mana) > .hpnum { font-size: 14px; letter-spacing: 0; }
   :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .name { font-size: 17px; white-space: nowrap; }
 }
 /* What is being made as sharp and bright as the rest: no blur over it, its pictures in the commands' phosphor. */

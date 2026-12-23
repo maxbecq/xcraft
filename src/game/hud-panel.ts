@@ -151,7 +151,7 @@ export function updatePanel(h: Hud): void {
   }
   if (socle) {
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
-    if (kits.length) html += `<div class="info">Kits : ${kits.join(', ')}</div>`;
+    if (kits.length) html += `<div class="info kits">Kits : ${kits.join(', ')}</div>`;
   } else if (!z && (e.def as UnitDef).tiers && !(e.def as UnitDef).weapons) {
     html += `<div class="info">T${e.tier}${e.evolving ? ' (évolution en cours)' : ''}</div>`;
   } else if ((e.def as UnitDef).weapons) {
@@ -165,7 +165,7 @@ export function updatePanel(h: Hud): void {
   if (socle) html += moduleHtml(h, e);
   if (e.kit === 'laserlourd') {
     const beam = ABILITIES.attaqueenfaisceau;
-    html += `<div class="info" title="${beam.effect}">${beam.name}</div>`;
+    html += `<div class="info beam" title="${beam.effect}">${beam.name}</div>`;
   }
   setDetails(h, html);
   h.portrait.render();
