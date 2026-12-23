@@ -194,10 +194,11 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     const w = isd();
     const spy = Object.assign(w.spawn('espion', 0, 40 * FP, 40 * FP), { mana: 1 << 30 });
     const foe = w.spawn('legionnaire', 1, 44 * FP, 40 * FP);
+    const edge = w.spawn('legionnaire', 1, 47 * FP, 40 * FP); // 3 tiles (Adrien 23/12)
     const away = w.spawn('legionnaire', 1, 50 * FP, 40 * FP);
     w.castAt(spy, 'ciblage', foe.x, foe.y);
     expect(foe.marked).toBe(ticks(30));
-    expect(away.marked).toBe(0);
+    expect([edge.marked, away.marked]).toEqual([ticks(30), 0]);
     foe.shield = 0;
     const hp = foe.hp;
     w.hurt(foe, 100);
