@@ -200,7 +200,10 @@ export function parseReplay(text: string): Replay | string {
 //     materialisation and the Redéploiement judge the ground as the player sees it, and a worker finds out on the spot.
 //     And the minerals and wells of the outer bases in an arc, on Les Ponts, Ville de nuit, Astéroïdes and the remastered
 //     Origine, Carrefour, L'Anneau and Le Col; the edge bases of Origine and Carrefour on more ground (backlog 557).
-export const REPLAY_RULES = 53;
+// 54: the balancer's rules of 23/12: Osiris rises 6 s after his death, the Tempête de sable stops the buildings' shots, the
+//     Balise is set down where told, the gates share one garrison, the Humans' numbers and researches; ten minerals and
+//     two wells at every base of Thermes.
+export const REPLAY_RULES = 54;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
