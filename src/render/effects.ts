@@ -4040,7 +4040,7 @@ export class Effects {
    * the striker's side, at the height a blow reaches (a building's wall low down, a unit's body half way up), with the
    * surface's facing and the size of the target. Its centre's edge toward the striker when no surface is met.
    */
-  private struck(s: Shot, from: Vector3, to: Vector3, world?: World): { at: Vector3; n: Vector3; size: number } | undefined {
+  private struck(s: Shot, from: Vector3, to: Vector3, world?: World): { at: Vector3; n: Vector3; size: number; narrow: boolean } | undefined {
     const t = s.to !== undefined ? world?.entities.get(s.to) : undefined;
     const c = this.at(s.x2, s.y2, s.air2 ? this.air(s.x2, s.y2) : 0);
     const dir = c.clone().sub(from).setY(0);
@@ -4059,15 +4059,16 @@ export class Effects {
       if (Math.hypot(h.point.x - c.x, h.point.z - c.z) > R + 0.1) continue;
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).setY(0);
       this.ray.far = Infinity;
-      return { at: h.point.clone(), n: n.lengthSq() > 0.01 ? n.normalize() : dir.clone().negate(), size };
+      return { at: h.point.clone(), n: n.lengthSq() > 0.01 ? n.normalize() : dir.clone().negate(), size, narrow: !building };
     }
     this.ray.far = Infinity;
-    return t || !to ? { at: c.clone().addScaledVector(dir, -R * 0.9).setY(y), n: dir.clone().negate(), size } : undefined;
+    return t || !to ? { at: c.clone().addScaledVector(dir, -R * 0.9).setY(y), n: dir.clone().negate(), size, narrow: !building } : undefined;
   }
 
   /** Three claw marks of light on a surface at `at` facing `n`, `size` long: curved strokes raked down and across one
-   * after the other, thin at both ends, gone in a moment. */
-  private claws(at: Vector3, n: Vector3, size: number): void {
+   * after the other, thin at both ends, gone in a moment. `narrow`: on a unit's body, drawn closer together and more
+   * upright, so they stay on its silhouette (the vigie 23/12: on a Serf they went past its side into the air). */
+  private claws(at: Vector3, n: Vector3, size: number, narrow = false): void {
     const side = new Vector3(-n.z, 0, n.x);
     const out = at.clone().addScaledVector(n, 0.04);
     const W = [0.35, 0.8, 1, 0.75, 0.3];
@@ -4075,7 +4076,7 @@ export class Effects {
       this.later.push({ t: (k + 1) * 0.035, fn: () => {
         // a bowed stroke from high on one side down to the other, each claw a little lower than the one before
         const p = (u: number) => out.clone()
-          .addScaledVector(side, (k * 0.22 + (u - 0.5) * 0.55) * size)
+          .addScaledVector(side, (narrow ? k * 0.11 + (u - 0.5) * 0.24 : k * 0.22 + (u - 0.5) * 0.55) * size)
           .add(new Vector3(0, (0.5 - u) * size - k * 0.06 * size + Math.sin(u * Math.PI) * 0.12 * size, 0));
         for (let i = 0; i < W.length; i++) {
           const a = p(i / W.length), b = p((i + 1) / W.length);
@@ -4116,7 +4117,7 @@ export class Effects {
         // Three claw marks raked across where the blow lands, on the building's face or the unit's body (point 578: they
         // stood over a building's centre, in the air above its wall), curved, tapered and brief.
         const hit = this.struck(s, from, to, world);
-        if (hit) this.claws(hit.at, hit.n, hit.size);
+        if (hit) this.claws(hit.at, hit.n, hit.size, hit.narrow);
       } else {
         // A bite: a burst of cyan sparks.
         for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? CYAN : 0xffffff, to.clone(), rnd(2.5).setY(1 + Math.random() * 1.5), 0.3, 0.11, 0.02, 1, 9, true);
