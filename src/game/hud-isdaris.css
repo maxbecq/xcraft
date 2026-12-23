@@ -129,9 +129,9 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res.sup.full { color: #ff8a70; }
 
 /* ---------------------------------------------------------------- the console: three panes on the bottom edge
-   --isd-l and --isd-r: the minimap's and the commands' panes, their buttress included; the sheet's pane in the middle
-   column, at most 680 px, the two 1fr columns either side of it are the gaps where the game shows. The console is cut
-   to the three panes (and 80 px above them, for what pops up over a pane): no clicks taken in the gaps. */
+   --isd-l and --isd-r: the minimap's and the commands' panes, their buttress included; the sheet's pane takes
+   all the width between them (point 531, équilibreur 22/12: no gaps), its glass running under their one buttress each
+   side. The console is cut to the three panes (and 80 px above them, for what pops up over a pane). */
 
 /* Too small a window for three panes (under 900 × 561 px): one band of the same glass, as the « Cartographe » was. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) { --isd-cf: 0px; --isd-disque: 150px; }
@@ -146,19 +146,13 @@
 @media (min-width: 900px) and (min-height: 561px) {
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) {
     --isd-l: 334px; --isd-r: clamp(350px, calc(28 * var(--vw)), 470px); --isd-cf: 40px; --isd-disque: 256px; /* map 256 px (point 294), wider right pane for the bigger circles (point 295) */
-    --isd-c: min(660px, calc(100% - var(--isd-l) - var(--isd-r) - 48px));
-    --isd-cg: calc(var(--isd-l) + (100% - var(--isd-l) - var(--isd-r) - var(--isd-c)) / 2);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console {
-    grid-template-columns: var(--isd-l) 1fr var(--isd-c) 1fr var(--isd-r); gap: 0; padding: 0;
+    grid-template-columns: var(--isd-l) 1fr var(--isd-r); gap: 0; padding: 0;
     background: none; border: 0; box-shadow: none;
-    /* Cut along the buttresses' slanted outer sides (contrefort-*.svg: 23 of 40 wide at the top, 38 at the base). */
+    /* The buttresses' slanted outer sides (contrefort-*.svg: 23 of 40 wide at the top, 38 at the base). */
     --isd-haut: calc(var(--isd-cf) * 17 / 40); --isd-pied: calc(var(--isd-cf) * 2 / 40);
-    clip-path: polygon(0 -124px, calc(var(--isd-l) - var(--isd-cf) * 24 / 40) -124px, calc(var(--isd-l) - var(--isd-cf) * 24 / 40) -90px, calc(var(--isd-l) - var(--isd-cf) * 18.75 / 40) -88px, calc(var(--isd-l) - var(--isd-haut)) -83px, calc(var(--isd-l) - var(--isd-pied)) 100%,
-      calc(var(--isd-cg) + var(--isd-pied)) 100%, calc(var(--isd-cg) + var(--isd-haut)) 7px, calc(var(--isd-cg) + var(--isd-cf) * 18.75 / 40) 2px, calc(var(--isd-cg) + var(--isd-cf) * 24 / 40) 0, var(--isd-cg) 0, var(--isd-cg) -80px,
-      calc(var(--isd-cg) + var(--isd-c)) -80px, calc(var(--isd-cg) + var(--isd-c)) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-cf) * 24 / 40) 0, calc(var(--isd-cg) + var(--isd-c) - var(--isd-cf) * 18.75 / 40) 2px, calc(var(--isd-cg) + var(--isd-c) - var(--isd-haut)) 7px, calc(var(--isd-cg) + var(--isd-c) - var(--isd-pied)) 100%,
-      calc(100% - var(--isd-r) + var(--isd-pied)) 100%, calc(100% - var(--isd-r) + var(--isd-haut)) 7px, calc(100% - var(--isd-r) + var(--isd-cf) * 18.75 / 40) 2px, calc(100% - var(--isd-r) + var(--isd-cf) * 24 / 40) 0, calc(100% - var(--isd-r)) 0, calc(100% - var(--isd-r)) -80px,
-      100% -80px, 100% 100%, 0 100%);
+    clip-path: polygon(0 -124px, var(--isd-l) -124px, var(--isd-l) -80px, 100% -80px, 100% 100%, 0 100%);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > :is(.map-slot, .hud-panel, .hud-card) {
     grid-row: 1; margin: 0; box-sizing: border-box; height: 100%;
@@ -170,18 +164,18 @@
   /* Smoked glass, its marble veins in it, the buttresses on the inner sides. */
   /* The map's pane taller than the console (12/12, point 294): it rises over the view to hold the larger disc. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot {
-    grid-column: 1; padding: 0 var(--isd-cf) 0 0; margin-top: -90px; height: calc(100% + 90px);
+    grid-column: 1; z-index: 1; padding: 0 var(--isd-cf) 0 0; margin-top: -90px; height: calc(100% + 90px);
+    clip-path: polygon(0 0, calc(100% - var(--isd-cf) * 24 / 40) 0, calc(100% - var(--isd-cf) * 18.75 / 40) 2px, calc(100% - var(--isd-haut)) 7px, calc(100% - var(--isd-pied)) 100%, 0 100%);
     background: url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-cf) 100% no-repeat,
       var(--isd-voile), url('/hud/isdaris/marbre.png') 40px 30px / 960px 480px repeat, var(--isd-fume);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-panel {
-    grid-column: 3; padding: calc(var(--notch) + 2px) calc(var(--isd-cf) + 14px) 10px;
-    background: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-cf) 100% no-repeat,
-      url('/hud/isdaris/contrefort-droit.svg') right 0 top 0 / var(--isd-cf) 100% no-repeat,
-      var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 140px 60px / 960px 480px repeat, var(--isd-fume);
+    grid-column: 2; margin: 0 calc(var(--isd-cf) * -1); padding: calc(var(--notch) + 2px) calc(var(--isd-cf) + 18px) 10px;
+    background: var(--isd-ecran), var(--isd-sombre), var(--isd-voile), url('/hud/isdaris/marbre.png') 140px 60px / 960px 480px repeat, var(--isd-fume);
   }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card {
-    grid-column: 5; padding: 12px 14px 18px calc(var(--isd-cf) + 12px); align-content: center;
+    grid-column: 3; z-index: 1; padding: 12px 14px 18px calc(var(--isd-cf) + 12px); align-content: center;
+    clip-path: polygon(var(--isd-pied) 100%, var(--isd-haut) 7px, calc(var(--isd-cf) * 18.75 / 40) 2px, calc(var(--isd-cf) * 24 / 40) 0, 100% 0, 100% 100%);
     background: url('/hud/isdaris/contrefort-gauche.svg') left 0 top 0 / var(--isd-cf) 100% no-repeat,
       var(--isd-voile), url('/hud/isdaris/marbre.png') 300px 20px / 960px 480px repeat, var(--isd-fume);
   }
@@ -195,7 +189,7 @@
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree):has(> :nth-child(16)) { --isd-rond: 37px; gap: 5px 22px; }
   /* Army, base, idle workers and groups: along the top of the sheet's pane, clear of its left buttress. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools {
-    left: calc(var(--isd-l) + (100 * var(--vw) - var(--isd-l) - var(--isd-r) - min(660px, 100 * var(--vw) - var(--isd-l) - var(--isd-r) - 48px)) / 2 + var(--isd-cf) + 10px);
+    left: calc(var(--isd-l) + 10px);
     bottom: calc(196px - 44px);
   }
 }
@@ -256,6 +250,13 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) { margin: 3px 0; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) span { width: 30px; height: 30px; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .prod > .queue:has(~ .bar) img { width: 28px; height: 28px; }
+/* Large screens: the wide pane's figures larger (point 531). */
+@media (min-width: 1700px) and (min-height: 900px) {
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel { font-size: 14px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .stats { font-size: 13px; gap: 2px 14px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details:has(> .prod) > .name { font-size: 18px; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.hp, .bar) { max-width: 460px; }
+}
 /* The selection's mark: the corner bracket the maquette puts before the name. */
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name::before {
   content: ''; display: inline-block; width: 9px; height: 9px; margin: 0 12px 0 0; vertical-align: top;
