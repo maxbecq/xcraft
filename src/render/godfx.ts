@@ -194,7 +194,10 @@ export class GroundFx {
   private readonly timed: Mark[] = [];
   private readonly geo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-  constructor(private readonly ground: Scene) {}
+  constructor(private readonly ground: Scene) {
+    // One hidden in the scene for good: the warm-up compiles their program, and the last mark gone does not free it.
+    this.make('pool', 0).mesh.visible = false;
+  }
 
   private make(kind: GroundKind, color: number): Mark {
     const dark = OPAQUE.includes(kind);

@@ -8,6 +8,7 @@ import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3, Quaternion,
+  CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -1640,10 +1641,13 @@ export function fableLights(scene: Object3D): void {
       m.userData.vein = true;
       // The Portail's was 4: it whitened the lintel. The new Portail's slit and rings, a deep blue, stay as bright as on
       // their board (the user's rule, 10/12: the 3D as its board).
-      m.emissiveIntensity = Math.min(m.emissiveIntensity, m.name === 'portailc_lueur' ? 1.6 : 1.1);
+      m.emissiveIntensity = Math.min(m.emissiveIntensity, m.name === 'portailc_lueur' ? 1.6 : m.name === 'fx_reacteur_lueur' ? 0.35 : m.name === 'transporteur_lueur' ? 0.5 : 1.1);
+      // (the Transporteur's engines, wide glasses in full sun, were the whitest of it, then its hull's cyan lines: 548, the user 23/12, « éblouissante », « On baisse les deux »)
       // a deep blue, not the cyan the bloom whitens
       if (m.name === 'portailc_lueur') m.emissive.setRGB(0.02, 0.22, 1.0), m.color.setRGB(0.02, 0.2, 0.9);
       veinGlow(m);
+    } else if ((m as MeshPhysicalMaterial).transmission > 0) {
+      clearStone(m as MeshPhysicalMaterial);
     } else if (m.name === 'orbe_halo' || m.name === 'behemoth_sol') {
       // The Orbe's pool of light on the ground under it (and the Béhémoth's, under its lens): laid a little higher, so the relief does not swallow it.
       // The Béhémoth's is added light, so its own shadow under it does not put it out (vigie 07/12).
@@ -1659,7 +1663,8 @@ export function fableLights(scene: Object3D): void {
       // Red under the Pylône sanglant (its halo is red in Blender), cyan elsewhere.
       // The Transporteur's, stronger and wider-spread: the diffuse glow under its belly as on its board (412, 22/12), seen
       // round the hull that hides its middle; laid over the ground rather than added (added, cyan on sand turned white).
-      o.material = halos.get(m) ?? halos.set(m, m.name === 'transporteur_halo' ? fableHalo(new Color(0.1, 0.85, 1.0), 2.0, 1.0, 1.1, NormalBlending) : fableHalo(m.emissive.r > m.emissive.b ? new Color(1.0, 0.12, 0.08) : undefined)).get(m)!;
+      // Smaller and fainter since its hull grew by half (548, the user 23/12: « diminuer le halo »).
+      o.material = halos.get(m) ?? halos.set(m, m.name === 'transporteur_halo' ? fableHalo(new Color(0.1, 0.85, 1.0), 2.4, 1.3, 0.7, NormalBlending) : fableHalo(m.emissive.r > m.emissive.b ? new Color(1.0, 0.12, 0.08) : undefined)).get(m)!;
       // and lifted off the ground (in world units), so the relief does not swallow it; still under the belly
       if (m.name === 'transporteur_halo') o.position.y += 0.07 / (o.parent?.getWorldScale(new Vector3()).y ?? 1);
       o.userData.noPick = true;
@@ -1708,6 +1713,31 @@ function boil(m: MeshStandardMaterial): void {
       totalEmissiveRadiance = totalEmissiveRadiance * churn + vec3(0.18, 0.72, 1.0) * b * 1.4; // cyan bubbles, not white (0.9.182)`);
   };
   m.customProgramCacheKey = () => 'boil';
+}
+
+/**
+ * A see-through crystal without three's transmission pass, which draws every opaque thing on screen a second time (the
+ * Relais's, the only one; trial B « arêtes allumées », the user 23/12): what is behind it, already drawn, is multiplied by
+ * the stone's tint as it is blended, and its edges and outline are lit.
+ */
+export function clearStone(m: MeshPhysicalMaterial): void {
+  const through = 0.62; // how much of what is behind shows
+  m.transmission = 0;
+  m.transparent = true;
+  m.blending = CustomBlending;
+  m.blendSrc = OneFactor;
+  m.blendDst = ConstantColorFactor;
+  m.blendSrcAlpha = ZeroFactor;
+  m.blendDstAlpha = OneFactor;
+  m.blendColor.copy(m.color).multiplyScalar(through * 0.96);
+  m.color.multiplyScalar(1 - through);
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 1.5);
+      outgoingLight += vec3(0.02, 0.12, 0.16) * rim + vec3(0.04, 0.30, 0.40) * rim * rim;
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'clearstone';
+  m.needsUpdate = true;
 }
 
 let cardMaterial: ShaderMaterial | undefined;

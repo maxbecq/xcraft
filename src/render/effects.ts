@@ -26,6 +26,7 @@ import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 import { Coils } from './coil';
 import { Wakes } from './wake';
+import { obusMesh } from './obus';
 
 /** How long one breath of the Sphinx pours: most of its 1.5 s between blows, so its stream looks unbroken. */
 const BREATH_S = 1.3;
@@ -262,15 +263,27 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
  * shots (Adrien 22/12, backlog 550). Told by the shell it has under way, of the same clock as its recharge.
  */
 export function obusCharge(e: Entity, world: Pick<World, 'shells' | 'tick'>): number {
+  return obusUnderWay(e, world)?.k ?? -1;
+}
+/** The shell a Baliste gathers (as obusCharge, `k` how far), and the ticks it will fly (the rule's own speed). Not one
+ * `taken` by another Baliste: two fired together had the first one's shell drawn for both, the second's never. */
+export function obusUnderWay(e: Entity, world: Pick<World, 'shells' | 'tick'>, taken: (s: World['shells'][number]) => boolean = () => false): { k: number; shell: World['shells'][number]; flight: number } | undefined {
   const ab = BALANCE.abilities.tirobus;
-  if (e.type !== 'baliste' || e.abilityCd <= ticks(ab.cooldown)) return -1;
+  if (e.type !== 'baliste' || e.abilityCd <= ticks(ab.cooldown)) return undefined;
   const left = e.abilityCd - ticks(ab.cooldown); // to the impact
-  const s = world.shells.find((s) => s.owner === e.owner && Math.abs(s.next - world.tick - left) <= 1);
-  if (!s) return -1;
+  const s = world.shells.find((s) => s.owner === e.owner && s.hits === 2 && !taken(s) && Math.abs(s.next - world.tick - left) <= 1);
+  if (!s) return undefined;
   const flight = Math.max(1, ticks(Math.hypot(s.x - e.x, s.y - e.y) / FP / ab.speed));
   const charge = left - flight; // to the shot
-  return charge > 0 ? Math.max(0, 1 - charge / ticks(ab.duration)) : -1;
+  return charge > 0 ? { k: Math.max(0, 1 - charge / ticks(ab.duration)), shell: s, flight } : undefined;
 }
+/** The Baliste's barrel, base to mouth (tiles). */
+const BARREL = 2.5;
+/** The ring up it (Effects.obusRing): how long before the shell leaves it starts (ticks), and how far back of the mouth, at the blue collar. */
+const OBUS_RING = ticks(0.8);
+const OBUS_RING_FROM = 1.9;
+/** How far the shell's sheath, wake and light spill round it (tiles). */
+const OBUS_SPILL = 1.2;
 /** When each Plésiosaure last loosed its bolt (performance.now), to show the next one laid on its crossbow once wound. */
 const PLESIO_SHOT = new Map<number, number>();
 /** How long its crossbow takes to be wound and loaded again after a shot (ms; render/units.ts crossbowKick rearms in 1 s). */
@@ -803,6 +816,10 @@ export class Effects {
   /** The Baliste's coil of laser light while it gathers its shot (Effects.balisteCharge). */
   private readonly coils: Coils;
   private readonly wakes: Wakes;
+  /** The Tirs d'obus gathered or in flight: the mouth each leaves from, the ticks it flies, its mesh once out (Effects.obusFlight). */
+  private readonly obus = new Map<World['shells'][number], { id: number; mouth: Vector3; flight: number; mesh?: Object3D; legs?: number }>();
+  /** Whether a spot (sim units) is in sight, as of the last tick. */
+  private spotSeen: (x: number, y: number) => boolean = () => true;
   /** A Transporteur's engines (render/units.ts nozzlesAt). */
   nozzles: (id: number) => { at: Vector3[]; back: Vector3 } | undefined = () => undefined;
   /** Where each Minotaure Roi's axe head was last frame (world), to see it swing (Effects.axeFire). */
@@ -912,7 +929,11 @@ export class Effects {
     // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
     const fire = [...this.blasts.samples(), this.fireAuras.sample()];
     for (const o of fire) o.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample(), ...charts, ...fire];
+    // The Baliste's shell (its coil and its wake keep a hidden one in the scene).
+    const shell = obusMesh();
+    shell.userData.keep = true;
+    shell.position.copy(at);
+    return [sprite, streak, stain, mark, bit, shell, Prisms.sample(), ...charts, ...fire];
   }
 
   /** Collects the effects of the tick that just ran. */
@@ -921,6 +942,7 @@ export class Effects {
 
   collect(world: World, seen: (x: number, y: number) => boolean, seesUnit?: (id: number) => boolean): void {
     this.seesUnit = seesUnit;
+    this.spotSeen = seen;
     this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
     // each victim's blow (combat.ts hit) is a shot of Hadès's own as well: not his attack's mist on top of the ray
@@ -1042,6 +1064,12 @@ export class Effects {
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
       if (this.humanCast(world, c) || this.zCast(world, c) || this.isCast(world, c)) continue;
+      if (c.kind === 'tirobus') {
+        // told at the order (its shell has its two waves left), then at each wave
+        const left = Math.max(0, ...world.shells.filter((s) => s.x === c.x && s.y === c.y).map((s) => s.hits));
+        if (left < 2) this.obusWave(this.at(c.x, c.y, 0.06), left === 1);
+        continue;
+      }
       if (c.kind === 'soumission') {
         this.soumission(world, c);
         continue;
@@ -2689,11 +2717,19 @@ export class Effects {
     // what is kept by a unit's id goes with it, or it grows the whole game long
     for (const kept of [PLESIO_SHOT, this.axeLast]) for (const id of kept.keys()) if (!world.entities.has(id)) kept.delete(id);
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
+    this.obusFlight(world, alpha, dt);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12), the 3 s it stands still.
-      const gathered = obusCharge(e, world);
-      const charging = gathered >= 0;
+      const shot = obusUnderWay(e, world, (s) => (this.obus.get(s)?.id ?? e.id) !== e.id);
+      const gathered = shot?.k ?? -1;
+      const charging = !!shot;
+      if (shot) {
+        const mouth = (sees(e) && this.balisteMouth(e.id)) || this.at(e.x, e.y, 1);
+        const o = this.obus.get(shot.shell);
+        if (o) o.mouth.copy(mouth);
+        else this.obus.set(shot.shell, { id: e.id, mouth, flight: shot.flight });
+      }
       if (e.type === 'transporteur' && e.boost > 0 && e.hp > 0 && !e.inside && sees(e)) this.boostWake(e, dt);
       const king = e.def === MINOTAURE_ROI;
       const any = charging || king || e.type === 'plesiosaure' || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
@@ -2701,7 +2737,13 @@ export class Effects {
       if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * gathered ** 2 : 0);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
-      if (charging) this.balisteCharge(e, foot, gathered, dt);
+      if (shot) {
+        // the ring sweeps the coil off the barrel as it runs up it, quicker and quicker
+        const u = MathUtils.clamp(1 - (shot.shell.next - shot.flight - world.tick - alpha) / OBUS_RING, 0, 1);
+        const back = OBUS_RING_FROM * (1 - u * u * 0.6 - u * 0.4);
+        this.balisteCharge(e, foot, gathered, dt, u > 0 ? Math.max(0.05, back) : BARREL);
+        if (u > 0) this.obusRing(e, foot, back, dt);
+      }
       if (king) this.axeFire(e, dt);
       if (e.type === 'plesiosaure') this.loadedBolt(e);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
@@ -4732,7 +4774,7 @@ export class Effects {
     return this.muzzle(id) ?? this.hand(id, 0.6, 0, 2.3, (DEFS.baliste as UnitDef).radius);
   }
 
-  private balisteCharge(e: Entity, foot: Vector3, k: number, dt: number): void {
+  private balisteCharge(e: Entity, foot: Vector3, k: number, dt: number, L: number): void {
     const mouth = this.balisteMouth(e.id);
     const back = this.hand(e.id, 0.7, 0, 0, e.radius / FP);
     if (!mouth) return;
@@ -4743,8 +4785,8 @@ export class Effects {
     const axis = mouth.clone().sub(back ?? foot).setY(0);
     if (axis.lengthSq() < 1e-6) return;
     axis.normalize();
-    const L = 2.5; // the barrel's length (tiles), back from its mouth to its base on the mount
-    const turns = 5 + 3 * k; // spires over the barrel, tighter as the shot comes, so it looks wrapped
+    // L: back from the mouth to the barrel's base on the mount, or to the ring running up it (tiles)
+    const turns = ((5 + 3 * k) * L) / BARREL; // spires over the barrel, tighter as the shot comes, so it looks wrapped
     const phase = (performance.now() / 1000) * (6 + 14 * k); // rad: the spires run towards the mouth, quicker near the shot
     this.coils.draw(e.id, mouth, axis, L, 0.23, turns, phase, 0.24 + 0.14 * k, k); // a mesh, its bands alive in its shader (render/coil.ts)
     // fine sparks torn off the spires: short thin streaks flung off along and away from the band, no balls of light
@@ -4759,6 +4801,130 @@ export class Effects {
       const to = from.clone().addScaledVector(out, 0.15 + Math.random() * 0.25).addScaledVector(tangent, 0.1 + Math.random() * 0.2).add(rnd(0.05));
       this.streaks.spawn(Math.random() < 0.5 ? 0xbff6ff : 0x30c8ff, from, to, 0.08 + Math.random() * 0.08, 0.1, 0.08, 0.012, 1);
     }
+  }
+
+  /**
+   * A ring of electricity running up the barrel, breech to mouth, as the Tir d'obus goes off (backlog 550, the user 23/12:
+   * « un cercle électrique qui va d'arrière en avant du tuyau du canon lors du tir »): over the last instants of the 3 s,
+   * `back` tiles behind the mouth, which it reaches as the shell leaves. Two spires of the coil
+   * shut on each other, arcs jumping from it to the barrel, its light on the ground beside.
+   */
+  private obusRing(e: Entity, foot: Vector3, back: number, dt: number): void {
+    const mouth = this.balisteMouth(e.id);
+    if (!mouth) return;
+    const axis = mouth.clone().sub(this.hand(e.id, 0.7, 0, 0, e.radius / FP) ?? foot).setY(0);
+    if (axis.lengthSq() < 1e-6) return;
+    axis.normalize();
+    const at = mouth.clone().addScaledVector(axis, -back);
+    const R = 0.5 + 0.05 * Math.sin(performance.now() / 23);
+    this.coils.draw(-e.id, at.clone().addScaledVector(axis, 0.06), axis, 0.05, R, 2, performance.now() / 40, 0.1, 0.6);
+    const side = new Vector3(-axis.z, 0, axis.x);
+    for (let n = dt * 90 * this.density; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const a = Math.random() * 6.2832;
+      const out = side.clone().multiplyScalar(Math.cos(a)).setY(Math.sin(a));
+      const from = at.clone().addScaledVector(out, R);
+      this.bolt(from, at.clone().addScaledVector(axis, -0.25 - Math.random() * 0.5).addScaledVector(out, 0.2 + Math.random() * 0.35), 0x30c8ff, 0.022, 0.09, 0.08);
+    }
+    this.groundFx.put(`obusring${e.id}`, 'pool', at.clone().setY(heightAt(this.map, at.x, at.z) + 0.05), 2.2, 0x0090d0, 0, 0.5);
+  }
+
+  /** The Tirs d'obus in flight: straight from the barrel's mouth to the zone's middle, at the rule's own time. */
+  private obusFlight(world: World, alpha: number, dt: number): void {
+    for (const [s, o] of this.obus) {
+      const u = 1 - (s.next - world.tick - alpha) / o.flight;
+      if (s.hits < 2 || !world.shells.includes(s)) {
+        o.mesh?.removeFromParent();
+        this.obus.delete(s);
+        continue;
+      }
+      if (u < 0) continue;
+      const to = this.at(s.x, s.y, 0.15);
+      const back = o.mouth.clone().sub(to).normalize();
+      const p = o.mouth.clone().lerp(to, Math.min(1, u));
+      // in the fog, nothing: nor what spills behind it or ahead, which would tell of a Baliste out of sight
+      const far = o.mouth.distanceTo(to);
+      const shown = [-OBUS_SPILL, 0, OBUS_SPILL].every((d) => {
+        const q = o.mouth.clone().lerp(to, MathUtils.clamp(u + d / far, 0, 1));
+        return this.spotSeen(q.x * FP, q.z * FP);
+      });
+      if (!o.mesh) {
+        this.scene.add((o.mesh = obusMesh()));
+        if (shown) {
+          // out of the mouth: the ring bursts open there, sparks thrown forward
+          const [side, up] = [new Vector3(-back.z, 0, back.x).normalize(), new Vector3(0, 1, 0)];
+          this.flash(p, 0x60d0ff, 0.9);
+          for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * 6.2832 + Math.random() * 0.25;
+            const out = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+            this.streaks.spawn(i % 3 ? 0x30c8ff : 0xd8f8ff, p.clone().addScaledVector(out, 0.35), p.clone().addScaledVector(out, 0.8 + Math.random() * 0.5).addScaledVector(back, -0.3 - Math.random() * 0.7), 0.12 + Math.random() * 0.08, 0.1, 0.16, 0.03, 1);
+          }
+        }
+      }
+      if (shown && !o.mesh.visible) o.legs = (o.legs ?? 0) + 1; // back in sight: a wake of its own, not one laid across the fog
+      o.mesh.visible = shown;
+      if (!shown) continue;
+      o.mesh.position.copy(p);
+      o.mesh.lookAt(to);
+      o.mesh.rotateZ(performance.now() / 70);
+      const tail = p.clone().addScaledVector(back, 0.35);
+      this.wakes.blow(`obus${o.id}:${o.legs ?? 0}`, tail, back, 0.2, o.id);
+      const axis = back.clone().negate();
+      this.coils.draw(-1e6 - o.id, p.clone().addScaledVector(axis, 0.42), axis, 0.85, 0.24, 2, performance.now() / 45, 0.045, 0.2);
+      for (let n = dt * 40 * this.density; n > 0; n--) {
+        if (n < 1 && Math.random() > n) break;
+        this.bolt(p.clone().add(rnd(0.15)), tail.clone().addScaledVector(back, 0.3 + Math.random() * 0.7).add(rnd(0.35)), 0x30c8ff, 0.018, 0.1, 0.1);
+      }
+      this.groundFx.put(`obus${o.id}`, 'pool', p.clone().setY(heightAt(this.map, p.x, p.z) + 0.05), 2.4, 0x0098d8, 0, 0.6);
+    }
+  }
+
+  /**
+   * A wave of the Tir d'obus at `p`, over its zone: at the first the shell breaks, its charge running out along the ground
+   * to the zone's edge and crackling there until the second, which lifts all of it at once.
+   */
+  private obusWave(p: Vector3, first: boolean): void {
+    const ab = BALANCE.abilities.tirobus;
+    const ground = (x: number, z: number, h = 0.08) => new Vector3(x, heightAt(this.map, x, z) + h, z);
+    const branch = (a: number, r0: number, r1: number, width: number, life: number) => {
+      // an arc creeping over the ground, thinner towards its end
+      let [q, turn] = [ground(p.x + Math.cos(a) * r0, p.z + Math.sin(a) * r0), a];
+      const n = 5;
+      for (let k = 1; k <= n; k++) {
+        turn = a + (Math.random() - 0.5) * 0.5;
+        const r = r0 + ((r1 - r0) * k) / n;
+        const next = ground(p.x + Math.cos(turn) * r, p.z + Math.sin(turn) * r, 0.08 + Math.random() * 0.12);
+        this.streaks.spawn(k % 2 ? 0xa8ecff : 0x1890ff, q, next, 0, life * (0.7 + 0.5 * Math.random()), 0, width * (1.1 - k / n), 1);
+        q = next;
+      }
+    };
+    // the ground scorched a deep blue, so the light on it stays blue on pale sand too
+    this.decal(p.clone().setY(p.y - 0.02), ab.radius * 2, 0x04203c, first ? 2.4 : 1.4, this.stain);
+    for (const [t, size, color] of [[0, 2, 0x0a78ff], [0.12, 1.5, 0x18b0ff]] as const)
+      this.later.push({ t, fn: () => this.groundFx.burst('ering', p, ab.radius * size, color, first ? 0.65 : 0.85, 0.8) });
+    this.grains(p.clone().setY(p.y + 0.15), 0x7fe4ff, first ? 34 : 50, first ? 4 : 5, first ? 3 : 4, 0.06, 0.5, 0.8);
+    this.grains(p, 0x6a5a48, 18, 2.8, 3.4, 0.1);
+    // dust driven out along the ground
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * 6.2832 + Math.random() * 0.3, v = 2.6 + Math.random() * 1.6;
+      this.spawn(this.tex.smoke, i % 2 ? 0x8a8c94 : 0xb09a7c, ground(p.x + Math.cos(a) * 0.5, p.z + Math.sin(a) * 0.5, 0.15), new Vector3(Math.cos(a) * v, 0.25, Math.sin(a) * v), 0.75 + Math.random() * 0.3, 0.35, 1.1, 0.4, 0, false);
+    }
+    for (let i = 0; i < 11; i++) branch((i / 11) * 6.2832 + Math.random() * 0.4, first ? 0.1 : 0.4, ab.radius * (0.7 + Math.random() * 0.3), first ? 0.11 : 0.14, 0.38);
+    if (!first) {
+      // the charge left in the ground leaps up, all over the zone
+      for (let i = 0; i < 12 * this.density; i++) {
+        const [a, d] = [Math.random() * 6.2832, Math.sqrt(Math.random()) * ab.radius * 0.95];
+        const foot = ground(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d);
+        this.later.push({ t: Math.random() * 0.12, fn: () => this.bolt(foot, foot.clone().add(rnd(0.3)).setY(foot.y + 0.9 + Math.random() * 1.3), 0x209cff, 0.09, 0.24, 0.18) });
+      }
+      return;
+    }
+    this.flash(p.clone().setY(p.y + 0.3), 0x60d0ff, 1.8);
+    this.decal(p.clone().setY(p.y - 0.03), 1.3, 0x14181c, 12, this.stain);
+    // crackling low over the zone until the second wave, more and more
+    const wait = ab.delay / GAME_SPEED;
+    for (let i = 0; i < 46 * this.density; i++)
+      this.later.push({ t: wait * (1 - Math.random() ** 1.7), fn: () => { const a = Math.random() * 6.2832, r = Math.random() * ab.radius * 0.6; branch(a, r, r + 0.6 + Math.random() * 0.9, 0.08, 0.2); } });
   }
 
   /** The Transporteur under its Boost: its engines' wakes (render/wake.ts), sparks torn off them, their light on the ground. */

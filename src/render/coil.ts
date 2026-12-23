@@ -100,7 +100,18 @@ export class Coils {
   /** Pairs no longer drawn, hidden and kept for the next coil: their programs are not thrown away and rebuilt at each shot (Fable review 22/12). */
   private readonly spare: Pair[] = [];
 
-  constructor(private readonly scene: Scene) {}
+  constructor(private readonly scene: Scene) {
+    // One hidden in the scene from the start: the warm-up compiles its programs, not the first shot gathered.
+    const pair = this.pair();
+    pair.halo.visible = pair.ribbon.visible = false;
+    this.spare.push(pair);
+  }
+
+  private pair(): Pair {
+    const pair = { halo: this.make(HALO, true, 9), ribbon: this.make(RIBBON, false, 10) };
+    this.scene.add(pair.halo, pair.ribbon);
+    return pair;
+  }
 
   private make(fragment: string, additive: boolean, order: number): Mesh<BufferGeometry, ShaderMaterial> {
     const mat = new ShaderMaterial({
@@ -125,12 +136,8 @@ export class Coils {
   draw(id: number, mouth: Vector3, axis: Vector3, len: number, radius: number, turns: number, phase: number, width: number, k: number): void {
     let pair = this.live.get(id);
     if (!pair) {
-      pair = this.spare.pop();
-      if (pair) pair.halo.visible = pair.ribbon.visible = true;
-      else {
-        pair = { halo: this.make(HALO, true, 9), ribbon: this.make(RIBBON, false, 10) };
-        this.scene.add(pair.halo, pair.ribbon);
-      }
+      pair = this.spare.pop() ?? this.pair();
+      pair.halo.visible = pair.ribbon.visible = true;
       this.live.set(id, pair);
     }
     this.seen.add(id);

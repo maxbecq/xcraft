@@ -7,8 +7,8 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, NormalBlending
  * strands running back along it and a white heart by the nozzle, its width, edges and glow never still. Render only.
  */
 const STEPS = 36;
-/** How long a bit of the stream lasts (s), and how fast it leaves the engine (tiles/s). */
-const LIFE = 0.75;
+/** How long a bit of the stream lasts (s; 0.75 until the user 23/12: « moins long »), and how fast it leaves the engine (tiles/s). */
+const LIFE = 0.45;
 const BLOWN = 1.7;
 
 const VERTEX = /* glsl */ `
@@ -146,9 +146,21 @@ export class Wakes {
         const v = i * 2 + k;
         pos.setXYZ(v, a.p.x + (b.p.x - a.p.x) * f, a.p.y + (b.p.y - a.p.y) * f, a.p.z + (b.p.z - a.p.z) * f);
         dir.setXYZ(v, dx, dy, dz);
-        at.setXY(v, k * 2 - 1, age / LIFE);
         along.setX(v, a.along + (b.along - a.along) * f);
       }
+    }
+    // Its far end is always its oldest look, thinned to nothing over its last stretch, by length as by age: a stream just
+    // lit, all of it young or its old bits heaped at the start, ended in a square cut (the user 23/12: « les flammes
+    // commencent fortes mais coupées nettes »).
+    const run = [0]; // from its far end (tiles)
+    const p = (i: number) => new Vector3().fromBufferAttribute(pos, i * 2);
+    for (let i = STEPS - 1; i >= 0; i--) run.unshift(run[0] + p(i).distanceTo(p(i + 1)));
+    const thin = Math.min(1.2, run[0] * 0.8) || 1;
+    for (let i = 0; i <= STEPS; i++) {
+      const u = i / STEPS;
+      const look = Math.max(u + (first / LIFE) * (1 - u), 1 - run[i] / thin);
+      at.setXY(i * 2, -1, look);
+      at.setXY(i * 2 + 1, 1, look);
     }
     for (const x of [pos, dir, at, along]) x.needsUpdate = true;
   }
