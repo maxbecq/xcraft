@@ -646,3 +646,23 @@
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .prod-panel { right: calc(3px + 36px + 6px + var(--inset-r)) !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { right: calc(3px + 36px + 8px + var(--inset-r)) !important; }
 }
+
+/* Point 463 (the user): the pause menu on its side in two columns on every side, as the Humains' (hud-humains.css), so it
+   stays on the screen; the options open: no title, the buttons four by four. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; box-sizing: border-box;
+    width: min(560px, calc(100 * var(--vw) - 32px)); min-width: 0; max-height: calc(100 * var(--vh) - 16px); overflow: hidden auto;
+    padding-top: 14px; padding-bottom: 14px;
+  }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box > :not(button) { grid-column: 1 / -1; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box::after { grid-column: 1 / -1; margin-top: 0; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box > h2 { margin: 0; font-size: 26px; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box > button {
+    min-width: 0; width: 100%; min-height: 36px; padding: 6px 8px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box:has(> .pause-options:not([hidden])) { grid-template-columns: repeat(4, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; width: calc(100 * var(--vw) - 16px); }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box:has(> .pause-options:not([hidden])) > h2 { display: none; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box:has(> .pause-options:not([hidden])) > [data-p="options"] { grid-column: auto; }
+  :root body.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.humains) .pause-box:has(> .pause-options:not([hidden])) > button { font-size: 12px; }
+}
