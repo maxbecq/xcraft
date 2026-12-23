@@ -557,6 +557,17 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
           // ... and half as much a tile further out, so the paving fades over a tile past the ramp's ends.
           else if ([-2, -1, 0, 1].some((dz) => [-2, -1, 0, 1].some((dx) => tileAt(map, vx + dx, vz + dz)?.ramp))) v[i][1].lerp(B.ramp, 0.3);
         });
+      } else if (t.ramp && B.id === 'desert' && t.level === 1) {
+        // Up to the palest ground, the heights: their tint comes little by little as the way climbs, ragged and later along
+        // its sides, or the whole ramp stood out pale with a ruled edge (the user, 24/12).
+        const { flank } = desertZones(map);
+        CORNER_POS.forEach(([cx, cy], i) => {
+          const [vx, vz] = [x + cx, y + cy];
+          const up = Math.min(1, h[i] / LEVEL_HEIGHT - t.level);
+          if (up <= 0 || up >= 1) return; // the ends wear the grounds they meet
+          const side = flank[vz * (map.width + 1) + vx] < 0.5 ? 0.25 : 1;
+          v[i][1].lerp(groundVertex(vx, h[i], vz, t.level)[1], 1 - Math.min(1, up * up * side * (0.5 + noise(vx, vz, 1.7, 61))));
+        });
       } else if (t.ramp && B.id !== 'desert') for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
       // Natural ground: a tile along a wall cut finer, its walled edges jagged as the wall's top and foot are.
       const jags = jaggy() && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e)) : [];
