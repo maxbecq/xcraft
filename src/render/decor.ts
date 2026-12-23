@@ -8,7 +8,7 @@ import { type GameMap, cutCorner, diagonal, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving } from './mixedground';
-import { currentBiome, outskirtHeight, overVoid } from '../terrain';
+import { currentBiome, dirtyGround, outskirtHeight, overVoid } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -21,6 +21,9 @@ const WALL = ['walldoor', 'wallpanel', 'wallpipe', 'shopfront'];
 const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 /** Doodads that are plain stone. */
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
+/** The desert's heap of angular boulders, a model of its own (public/models/rochers-gres.glb). */
+const HEAP = 'rochers_gres';
+const HEAP_SIZE = 1.35;
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -195,7 +198,7 @@ export class Decor {
   private turns: number[] = [0];
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean } = {}) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; heap?: boolean } = {}) {
     const trial = treeTrial();
     this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
     this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
@@ -289,7 +292,9 @@ export class Decor {
     }
     if (!currentBiome().sanctuary) this.rampCorners(rampClear, spots); // the sanctuary's ramps are stairs between walls
     if (!clearOfVoid) this.outskirts(spots); // beyond the edges is space: they would float
+    if (add.heap) this.heap(spots, keepClear);
     for (const p of spots) this.placeTurned(p, keepClear);
+    dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
     // placed, so a later load() of an older Decor (the editor) cannot lay its map's islands over this one's.
     if (currentBiome().mixed) {
@@ -320,6 +325,42 @@ export class Decor {
         spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500] });
       }
     }
+  }
+
+  /**
+   * One heap of angular boulders (tools/blender/rochers.py) in the stead of the thickest group of round stones by a cliff,
+   * where all of it lies on flat ground (the user, 23/12: rocks as well drawn as StarCraft II's; a trial, one a part).
+   */
+  private heap(spots: Spot[], keepClear: Set<number>): void {
+    const stones = spots.filter((p) => STONES.includes(p.type));
+    let best: Spot | undefined;
+    let most = 0;
+    for (const p of stones) {
+      for (let k = 0; k < 100; k++) {
+        const [x, z, yaw] = [p.x + ((k % 5) - 2) * 0.4, p.z + ((Math.floor(k / 5) % 5) - 2) * 0.4, (Math.floor(k / 25) * Math.PI) / 4];
+        const n = stones.reduce((sum, q) => sum + (Math.hypot(q.x - x, q.z - z) < 1.1 * HEAP_SIZE ? (q.type === 'pebbles' ? 0.3 : 1) : 0), 0) - Math.hypot(x - p.x, z - p.z) * 0.1;
+        if (n <= most || !this.flatUnder(x, z, yaw, keepClear)) continue;
+        most = n;
+        best = { type: HEAP, x, z, yaw, seed: p.seed };
+      }
+    }
+    if (!best) return;
+    const { x, z } = best;
+    spots.splice(0, spots.length, ...spots.filter((q) => Math.hypot(q.x - x, q.z - z) >= (STONES.includes(q.type) ? 1.1 : 1.25) * HEAP_SIZE), best);
+  }
+
+  /** Whether the heap's whole outline there lies level, clear of what is kept clear, with a cliff within two tiles. */
+  private flatUnder(x: number, z: number, yaw: number, keepClear: Set<number>): boolean {
+    const m = this.map;
+    if (Math.min(x, z, m.width - x, m.height - z) < 8) return false; // not lost on the map's border
+    const level = tileAt(m, Math.floor(x), Math.floor(z))?.level;
+    for (let k = 0; k < 16; k++) {
+      const [a, b] = [Math.cos((k * Math.PI) / 8) * 1.25 * HEAP_SIZE, Math.sin((k * Math.PI) / 8) * 0.88 * HEAP_SIZE];
+      const [tx, ty] = [Math.floor(x + a * Math.cos(yaw) + b * Math.sin(yaw)), Math.floor(z - a * Math.sin(yaw) + b * Math.cos(yaw))];
+      const t = tileAt(m, tx, ty);
+      if (!t || t.ramp || t.level !== level || m.chasm?.[ty * m.width + tx] || cutCorner(m, tx, ty) >= 0 || keepClear.has(ty * m.width + tx)) return false;
+    }
+    return [-2, 2].some((d) => [[d, 0], [0, d]].some(([dx, dy]) => { const t = tileAt(m, Math.floor(x) + dx, Math.floor(z) + dy); return !!t && !t.ramp && t.level !== level; }));
   }
 
   /** Whether (x, z) lies in player 0's part: it comes before each of its turned images (by x, then z). */
@@ -469,6 +510,7 @@ export class Decor {
 
   /** A piece's size where place() draws it at random. */
   private scale(type: string, tx: number, ty: number): number {
+    if (type === HEAP) return HEAP_SIZE;
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
@@ -514,6 +556,12 @@ export class Decor {
     const mars = MARS.map((t) => gltf.scene.getObjectByName(t)).filter((n) => n !== undefined);
     if (mars.length) await hdSkin('mars', { traverse: (f: (o: Object3D) => void) => mars.forEach((n) => n.traverse(f)) } as Object3D);
     gltf.scene.updateMatrixWorld(true);
+    const heap = this.placed.some((p) => p.type === HEAP) ? await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rochers-gres.glb`).catch(() => null) : null;
+    heap?.scene.updateMatrixWorld(true);
+    heap?.scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      (o.material as MeshStandardMaterial).userData.garden = true; // its own colours
+    });
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
@@ -534,7 +582,7 @@ export class Decor {
         this.sortByBlock(list, ims);
         continue;
       }
-      const node = gltf.scene.getObjectByName(type) ?? gardenPiece(type);
+      const node = gltf.scene.getObjectByName(type) ?? (type === HEAP ? heap?.scene.getObjectByName(HEAP) : undefined) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];

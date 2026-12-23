@@ -757,13 +757,20 @@ const rubbleGlsl = () => {
     float big = 0.5 + 0.5 * sin(at.x * 1.9 - at.y * 0.8 + 2.0) * sin(at.x * 0.9 + at.y * 2.1);
     vec3 stone = mix(texture2D(rubbleMap, at / vec2(1.7, 1.28)).rgb, texture2D(rubbleMap, mat2(0.8, -0.6, 0.6, 0.8) * at / vec2(3.8, 2.85)).rgb, smoothstep(0.46, 0.54, big));
     float w = 0.5 + 0.3 * sin(at.x * 1.3 + at.y * 0.9) * sin(at.x * 0.7 - at.y * 1.6) + 0.25 * sin(at.x * 3.7 - at.y * 2.9) * sin(at.x * 2.3 + at.y * 4.1);
-    float k = clamp((a - 0.35) * 1.2 + (w - 0.5) * 1.5 * min(1.0, a * 2.0) * (1.0 - 0.65 * smoothstep(0.55, 0.9, a)), 0.0, 1.0);
+    // A broad bank of stones here, a few along the very edge there.
+    float wide = 0.5 + 0.5 * sin(at.x * 0.55 + at.y * 0.31 + 0.8) * sin(at.y * 0.63 - at.x * 0.27 + 2.1) + 0.2 * sin(at.x * 1.1 + at.y * 1.4);
+    float k = clamp((a - mix(0.3, 0.72, wide)) * 1.3 + (w - 0.5) * 1.5 * min(1.0, a * 2.0) * (1.0 - 0.55 * smoothstep(0.55, 0.9, a)), 0.0, 1.0);
     float high = dot(stone, vec3(0.3, 0.59, 0.11));
     // Even at the edge the gaps hold sand: stones lying in it, never a paving.
     float m = smoothstep(0.4, 0.6, k + (high - 0.22) * 4.0 * k * (1.0 - k)) * mix(smoothstep(0.03, 0.1, high), 1.0, 0.45 * k);
     return mix(ground * (1.0 - 0.5 * smoothstep(0.1, 0.8, k)), stone * vec3(${[t.r, t.g, t.b].map((v) => (grey / v).toFixed(3)).join(', ')}), m);
   }`;
 };
+/** Where the ground is dark and strewn with stones round a heap of boulders (render/decor.ts): x, z, reach; at most four. */
+const heapSpots = { value: [0, 1, 2, 3].map(() => new Vector3()) };
+export function dirtyGround(spots: [number, number, number][]): void {
+  heapSpots.value.forEach((v, i) => v.set(...(spots[i] ?? ([0, 0, 0] as const))));
+}
 /** The rubble along the cliffs' tops and feet, on the ground (its `fuse`: stoneAt). Chained after untile. */
 function rubbleEdge(m: MeshStandardMaterial, name: string): void {
   const prev = m.onBeforeCompile;
@@ -772,12 +779,16 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.rubbleMap = { value: wallPicture(name) };
+    shader.uniforms.heapSpots = heapSpots;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vStone;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = fuse;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vStone;\n${rubbleGlsl()}`)
-      .replace('diffuseColor *= texelColor;', 'texelColor.rgb = rubbleOver(texelColor.rgb, vGround, abs(vStone));\n        diffuseColor *= texelColor;');
+      .replace('#include <common>', `#include <common>\nvarying float vStone;\nuniform vec3 heapSpots[4];\n${rubbleGlsl()}`)
+      .replace('diffuseColor *= texelColor;', `float heap = 0.0;
+        for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
+        texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
+        diffuseColor *= texelColor;`);
   };
 }
 /** The walls' rock pictures, loaded once each. */

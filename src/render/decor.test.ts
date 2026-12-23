@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../maps';
+import { heightAt } from '../map';
 import { createMatch } from '../sim/setup';
 import { Decor, isStone, LIP, voidWithin } from './decor';
 
@@ -24,6 +25,22 @@ describe('scattered scenery', () => {
     for (const e of w.entities.values()) {
       if (e.def.kind !== 'resource') continue;
       expect(desert.some((p) => mars.includes(p.type) && Math.abs(p.tx - e.tx - 1) <= 3 && Math.abs(p.ty - e.ty - 1) <= 3)).toBe(false);
+    }
+  });
+
+  it('sets one heap of boulders a part of the desert, in the stead of round stones, on level ground', async () => {
+    const { BIOMES } = await import('./biome');
+    const w = createMatch(['humains', 'humains'], undefined, 'origine');
+    type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
+    const at = (heap: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.desert.decorAdd, heap }) as unknown as { placed: P[] }).placed;
+    const heaps = at(true).filter((p) => p.type === 'rochers_gres');
+    expect(at(false).some((p) => p.type === 'rochers_gres')).toBe(false);
+    expect(heaps.length).toBeGreaterThan(0);
+    expect(heaps.length).toBeLessThanOrEqual(4);
+    expect(at(true).length).toBeLessThan(at(false).length);
+    for (const { tx, ty, matrix: { elements: e } } of heaps) {
+      expect(at(true).filter((p) => isStone(p.type) && Math.hypot(p.matrix.elements[12] - e[12], p.matrix.elements[14] - e[14]) < 1.3)).toEqual([]);
+      for (const [dx, dy] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) expect(heightAt(w.map, e[12] + dx, e[14] + dy)).toBe(heightAt(w.map, tx + 0.5, ty + 0.5));
     }
   });
 });

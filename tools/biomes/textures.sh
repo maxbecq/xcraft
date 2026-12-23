@@ -80,6 +80,6 @@ magick "$FAL/gres-1.png" -gravity North -crop 100%x88%+0+0 +repage -modulate 112
 wall "$TMP/gres.png" "$OUT/falaise-gres.webp"
 magick "$FAL/glace-1.png" -modulate 97,72 "$TMP/glace.png"
 wall "$TMP/glace.png" "$OUT/falaise-glace.webp"
-magick "$FAL/pierraille-3.png" -sigmoidal-contrast 3,50% -modulate 90,60,91 "$TMP/pierraille.png" # broken stones, for the flat ground along the sandstone's edges
+magick "$FAL/pierraille-3.png" -sigmoidal-contrast 3,50% -modulate 88,50,94 "$TMP/pierraille.png" # broken stones, for the flat ground along the sandstone's edges
 wall "$TMP/pierraille.png" "$OUT/falaise-pierraille.webp"
 rm -r "$TMP"
