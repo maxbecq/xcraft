@@ -6,7 +6,7 @@ import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
 import { CameraRig, isoOffset, MAX_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
-import { chunkStatic, pickCopy } from './render/chunks';
+import { chunkStatic, pickCopy, still } from './render/chunks';
 import { stageAttract } from './game/attract';
 import { showVideo, VIDEO } from './game/backdrop';
 import { Hud } from './game/hud';
@@ -322,13 +322,16 @@ if (sanctuary) {
   scene.add(sanctuary.root);
   scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
 }
-if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
+const city = biome.style === 'city' && !painted ? [cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z))] : [];
+if (city.length) scene.add(...city);
 const spots = baseMarks(map, biome.id, sceneryFog);
 if (spots) scene.add(spots);
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : undefined);
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
 if (aurora) scene.add(aurora.root);
+// The scenery that never moves, out of each frame's walk (space's asteroids do: they follow the camera).
+for (const o of [terrain, decor.root, ...city, spots, embers?.root, sanctuary?.root, aurora?.root]) if (o) still(o);
 
 // Warm low sun from the north-west, cool sky fill: long readable shadows like SC2.
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));

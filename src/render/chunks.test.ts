@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { chunkStatic, pickCopy } from './chunks';
+import { chunkStatic, pickCopy, still } from './chunks';
 
 describe('chunkStatic', () => {
   const ground = () => new PlaneGeometry(96, 96, 96, 96).rotateX(-Math.PI / 2).translate(48, 0, 48);
@@ -63,5 +63,25 @@ describe('pickCopy', () => {
     root.add(land, wing);
     const ray = new Raycaster(new Vector3(10, 10, 10), new Vector3(0, -1, 0));
     expect(ray.intersectObject(pickCopy(root, 8))[0]?.point.y).toBeCloseTo(0);
+  });
+});
+
+describe('still', () => {
+  it('places what it holds once, then what is added later, and is passed by each frame', () => {
+    const scene = new Group();
+    const root = new Group();
+    const mesh = new Mesh();
+    root.position.x = 5;
+    root.add(mesh);
+    scene.add(root);
+    still(root);
+    expect(mesh.matrixWorld.elements[12]).toBe(5);
+    const late = new Mesh();
+    late.position.x = 2;
+    root.add(late);
+    expect(late.matrixWorld.elements[12]).toBe(7);
+    mesh.position.x = 1;
+    scene.updateMatrixWorld();
+    expect(mesh.matrixWorld.elements[12]).toBe(5);
   });
 });

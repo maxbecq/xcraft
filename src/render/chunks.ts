@@ -116,3 +116,14 @@ export function pickCopy(root: Object3D, size: number): Object3D {
   copy.matrixAutoUpdate = false;
   return copy;
 }
+
+/**
+ * `root` and all under it, which never move again, left out of each frame's walk through the scene: its world matrices
+ * worked out once, then the renderer passes it by without going through what it holds (backlog 152 c). What is added
+ * straight under it later (a model that comes in after the match has begun) gets its own as it comes.
+ */
+export function still(root: Object3D): void {
+  root.updateMatrixWorld(true);
+  root.updateMatrixWorld = () => {};
+  root.addEventListener('childadded', ({ child }) => child.updateMatrixWorld(true));
+}
