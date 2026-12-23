@@ -1,7 +1,7 @@
 """Two pictures of the desert's ground, for tools/biomes/textures.sh.
 
-Wind ripples of the desert's sand banks: a relief grown on a wrapping square (so the picture repeats without a seam),
-near-parallel crests that fork and die out as real ones do, steep on their lee side.
+Wind ripples of the desert's sand banks: not drawn, but left by grains blown over a wrapping square (so the picture
+repeats without a seam). Forks, dying crests and uneven spacing come by themselves.
 Out: a PPM, red and green the slope across x and y (0.5 = flat), blue the height.
 
 Fine gravel of its stony flats: a height as a PGM (0.5 = the ground), grains of two to six pixels, denser here than there.
@@ -16,48 +16,43 @@ f = np.fft.fftfreq(N, 1 / N)
 kx, ky = np.meshgrid(f, f)
 
 
-def waves(crests, along, steps, seed):
-    """Swift-Hohenberg, its favoured wave across the wind (y). Few steps and a low `along` leave many forks."""
-    u = np.random.default_rng(seed).normal(0, 0.1, (N, N))
-    lin = 0.35 - 4 * ((kx ** 2 + ky ** 2) / crests ** 2 - 1) ** 2 - along * (kx / crests) ** 2
-    dt = 0.25
-    keep = (np.abs(kx) < N / 3) & (np.abs(ky) < N / 3)
-    for _ in range(steps):
-        u = np.fft.ifft2(np.fft.fft2(u - dt * u ** 3) / (1 - dt * lin) * keep).real
-    return np.clip(u / np.percentile(np.abs(u), 99), -1, 1)
-
-
-def soft(cells, seed, down=None):
-    """Wrapping smooth noise, 0..1; `down`: its cells across the wind, if not the same."""
+def soft(cells, seed):
+    """Wrapping smooth noise, 0..1."""
     g = np.random.default_rng(seed).normal(size=(N, N))
-    n = np.fft.ifft2(np.fft.fft2(g) * np.exp(-(kx ** 2 / cells ** 2 + ky ** 2 / (down or cells) ** 2) / 2)).real
+    n = np.fft.ifft2(np.fft.fft2(g) * np.exp(-(kx ** 2 + ky ** 2) / (2 * cells ** 2))).real
     return (n - n.min()) / (n.max() - n.min())
 
 
-def at(img, dx, dy):
-    """img read at an offset, wrapping, bilinear."""
-    y, x = np.mgrid[0:N, 0:N].astype(float)
-    x, y = (x + dx) % N, (y + dy) % N
-    x0, y0 = np.floor(x).astype(int) % N, np.floor(y).astype(int) % N
-    a, b = x - np.floor(x), y - np.floor(y)
-    x1, y1 = (x0 + 1) % N, (y0 + 1) % N
-    return (img[y0, x0] * (1 - a) + img[y0, x1] * a) * (1 - b) + (img[y1, x0] * (1 - a) + img[y1, x1] * a) * b
+def wind(steps, seed):
+    """Sand blown down y: each grain knocked loose hops some way (further off a crest) and lands there; the faces turned to
+    the wind lose most, and the ground slumps a little at each step. Heights in pixels."""
+    rng = np.random.default_rng(seed)
+    y0, x0 = np.mgrid[0:N, 0:N]
+    h = rng.normal(0, 0.05, (N, N))
+    turn = (soft(4, seed + 1) - 0.5) * 0.6  # the wind's way and the hop change slowly from place to place
+    hop = 6 * (0.55 + 0.9 * soft(5, seed + 2))
+    c, s = np.cos(turn), np.sin(turn)
+    for _ in range(steps):
+        up = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2 * c + (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2 * s
+        gone = 0.1 * np.clip(1 + up / 0.35, 0, 2.5)
+        far = np.maximum(hop + h, 1) * np.clip(1 + 0.35 * rng.normal(size=(N, N)), 0.2, 2)
+        y, x = y0 + far * c, x0 + far * s
+        j, i = np.floor(y).astype(int), np.floor(x).astype(int)
+        b, a = y - j, x - i
+        for jj, ii, w in ((j, i, (1 - b) * (1 - a)), (j, i + 1, (1 - b) * a), (j + 1, i, b * (1 - a)), (j + 1, i + 1, b * a)):
+            h += np.bincount((jj % N * N + ii % N).ravel(), (gone * w).ravel(), N * N).reshape(N, N)
+        h -= gone
+        across, along = (np.roll(h, 1, 0) + np.roll(h, -1, 0)) / 2 - h, (np.roll(h, 1, 1) + np.roll(h, -1, 1)) / 2 - h
+        h += 0.06 * across + 0.14 * along
+    return h - h.mean()
 
 
-CRESTS = 26
-# Narrow crests over wide troughs, that sway, join and die out: strong for a few of them, then almost gone, where finer
-# ripples show. Each is pushed downwind: a gentle back, a steep lee.
-main = ((waves(CRESTS, 0.9, 70, 7) + 1) / 2) ** 1.25
-fine = ((waves(50, 0.9, 60, 8) + 1) / 2) ** 1.4
-strong = np.clip((soft(7, 13, 9) - 0.5) * 2.6 + 0.62, 0.22, 1)
-bend = (soft(6, 11) - 0.5) * N / CRESTS * 1.1
-main, strong, fine = at(main, 0, bend), at(strong, 0, bend), at(fine, 0, bend * 0.6)
-main = at(main, 0, main * strong * N / CRESTS * 0.14)
-h = main * strong + fine * (0.26 - 0.18 * strong)
+h = wind(420, 3)[::-1]  # the steep lee sides away from the game's sun
+h = np.fft.ifft2(np.fft.fft2(h) * np.exp(-(kx ** 2 + ky ** 2) / (2 * 125 ** 2))).real  # the last grains rubbed out
 sx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
 sy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
 m = np.percentile(np.abs(sy), 99.7)
-img = np.stack([0.5 + 0.5 * np.clip(sx / m, -1, 1), 0.5 + 0.5 * np.clip(sy / m, -1, 1), np.clip(0.5 + (h - h.mean()) * 0.7, 0, 1)], -1)
+img = np.stack([0.5 + 0.5 * np.clip(sx / m, -1, 1), 0.5 + 0.5 * np.clip(sy / m, -1, 1), np.clip(0.5 + h / np.percentile(np.abs(h), 99.5) / 2, 0, 1)], -1)
 with open(sys.argv[1], "wb") as out:
     out.write(b"P6 %d %d 255\n" % (N, N) + (img * 255 + 0.5).astype("uint8").tobytes())
 

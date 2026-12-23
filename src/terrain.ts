@@ -115,7 +115,7 @@ const dunePicture = (id: string) => dunePictures.get(id) ?? dunePictures.set(id,
 const desertPicture = (name: 'rides' | 'reg') => dunePictures.get(name) ?? dunePictures.set(name, picture(`desert-${name}`, false, 1, name === 'reg' ? 'jpg' : 'webp')).get(name)!;
 /**
  * The desert's banks of ripples and its stony flats over the dunes (see desertZones; pictures: tools/biomes/desert.py).
- * The ripples are a relief across the wind, lit by the game's sun: bent as they go, wide here and close there, faint in
+ * The ripples are a relief across the wind, lit by the game's sun: bent as they go, wide here and close there, gone in
  * places. The sand runs over the stones in long tongues down the wind, its dust thicker and thicker on them over the last
  * tiles, their cracks filled first.
  */
@@ -148,11 +148,11 @@ const DESERT_GROUND = `{
           vec2 ru = vec2(dot(vGround, RA), -dot(vGround, RC) - bend);
           float force = gFbm(vGround * 0.13 + 20.0);
           float broad = smoothstep(0.53, 0.43, force);
-          float bank = smoothstep(0.1, 0.8, texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).g) * smoothstep(0.15, 0.6, over);
-          vec3 rip = (mix(texture2D(ridesPic, ru / 9.0).rgb, texture2D(ridesPic, ru / 12.5 + 0.4).rgb, broad) - 0.5) * bank * (0.55 + 0.45 * smoothstep(0.38, 0.55, gFbm(vGround * 0.19 + 50.0)));
+          float bank = smoothstep(0.1, 0.8, texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).g) * smoothstep(0.1, 0.85, over + (gNoise(vGround * 0.9 + 70.0) - 0.5) * 0.5);
+          vec3 rip = (mix(texture2D(ridesPic, ru / 13.0).rgb, texture2D(ridesPic, ru / 17.0 + 0.4).rgb, broad) - 0.5) * bank * (0.1 + 0.9 * smoothstep(0.34, 0.52, gFbm(vGround * 0.16 + 50.0)));
           float mean = dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333));
           float glow = mean / max(dot(texelColor.rgb, vec3(0.3333)), 0.01);
-          texelColor.rgb *= mix(1.0, glow, 0.35 * bank) * (1.0 + rip.b * (rip.b > 0.0 ? 1.1 : 0.5) + (gNoise(vGround * 34.0) + gNoise(vGround * 71.0) - 1.0) * 0.11 * bank); // an even sand, its crests pale, its grain
+          texelColor.rgb *= mix(1.0, glow, 0.35 * bank) * (1.0 + rip.b * (rip.b > 0.0 ? 0.8 : 0.35) + (gNoise(vGround * 34.0) + gNoise(vGround * 71.0) - 1.0) * 0.11 * bank); // an even sand, its crests pale, its grain
           vec3 plain = texelColor.rgb;
           float open = gFbm(vGround * 0.23 + 40.0);
           stoneMix = vec4(max(0.6 + 1.2 * smoothstep(0.35, 0.65, gFbm(vGround * 0.5 + 60.0)), 1.7 * smoothstep(-0.45, 0.0, over)), smoothstep(0.5, 0.62, open), smoothstep(0.46, 0.34, open) * 0.7, gNoise(vGround * 0.4));
