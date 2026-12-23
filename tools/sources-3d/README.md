@@ -105,3 +105,27 @@ Dix unités sont ramenées vers les tailles de StarCraft II : assassin 6 000 tri
 - Leurs .glb d'avant sont dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-isdaris-2312/`, avec leurs empreintes dans `sha256.txt`. Les sources (.sculta, scripts, .blend) gardent la version pleine : refaire la coupe après tout nouvel export.
 - Le druide garde son modèle (2 634 triangles, déjà dans la norme) : coupé à 2 100, sa manche s'ouvrait au poignet.
 - `tools/meshy/isdaris-tris.test.ts` tient ces plafonds.
+
+## Allègement des modèles Z du 23/12 (points 399 et 451)
+
+Seuils : bâtiments sous 8 000 triangles, unités sous 5 000. Les .glb d'avant sont dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-z-2312/`, avec `sha256.txt`. Noms de nœuds et boîtes inchangés (à 0,005 près en hauteur pour le Pod).
+
+| Modèle | Avant | Après | Chemin |
+|---|---|---|---|
+| supreme | 11 526 | 7 939 | UV gardées |
+| tourelle | 8 999 | 7 947 | UV gardées |
+| optimisation | 8 998 | 7 940 | UV gardées |
+| hexapode | 6 850 | 4 944 | UV gardées |
+| pod | 13 997 | 7 616 | UV refaites |
+| assimilateur | 13 984 | 7 819 | UV refaites |
+| centrerecherche | 13 915 | 7 874 | UV refaites |
+| centrek | 8 999 | 7 801 | UV refaites |
+| mastodonte | 7 792 | 4 937 | UV refaites |
+| coleoptere | 5 482 | 4 944 | UV refaites |
+| quadripode | 6 278 | 4 874 | UV refaites, pieds et tibias entiers |
+| modrelais (Isdaris) | 46 079 | 3 212 | refait depuis Sculta |
+
+- UV gardées : `decimate.mjs`, puis le relief de l'ancien modèle recuit (`bakenormal.py`, `addnormal.mjs`) et `z_cut.mjs`.
+- UV refaites, quand la coupe abîmait la texture : `decimate.mjs … weld`, puis `rebake.py` (couleur, relief et lueurs depuis la source pleine), `swapbody.mjs` et `z_cut.mjs`. `KEEP_BOX=0` pour le Pod et les unités. Les quatre bâtiments ont leur image HD refaite : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/<type>-couleur.png`, lue par `tools/hd/build.py`.
+- Le Relais : `SANS_HALO=1` pour `peint.py` sur `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/relais-sculta.glb`, puis `extgrid.sh`. L'ancien modèle en jeu avait ses piliers et sa vasque troués par la coupe d'un maillage densifié pour le halo ; le modèle Sculta validé n'a pas ces trous.
+- octopode garde son modèle (7 634) : toute coupe ouvre des trous dans ses pattes et tord ses pieds.

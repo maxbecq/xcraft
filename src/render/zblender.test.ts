@@ -19,10 +19,10 @@ function gltf(name: string): Gltf {
 }
 
 // The Z buildings rebuilt by hand in Blender (tools/blender/z_<type>.py game=, 19-20/12): each one draw for its baked
-// body and one per glow, at most 9 000 triangles (the user, 20/12: SC2's buildings hold 4 000 on average, 9 600 the
+// body and one per glow, at most 8 000 triangles (cut again on 23/12, points 399 and 451; the user, 20/12: SC2's buildings hold 4 000 on average, 9 600 the
 // largest; tools/blender/z_cut.sh), and the building within its footprint.
 it('the Z Blender buildings stay cheap and within their footprint', () => {
-  for (const [name, cap] of [['centresocles', 9000], ['armement', 9000], ['optimisation', 9000], ['centrek', 9000], ['vacarme', 9000], ['tourelle', 9000], ['podsup', 9000]] as const) {
+  for (const [name, cap] of [['centresocles', 8000], ['armement', 8000], ['optimisation', 8000], ['centrek', 8000], ['vacarme', 8000], ['tourelle', 8000], ['podsup', 8000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;
@@ -58,7 +58,7 @@ it('the Z Hexapode stays within its budget, its legs jointed', () => {
   const j = gltf('hexapode');
   let tris = 0;
   for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
-  expect(tris).toBeLessThanOrEqual(8000);
+  expect(tris).toBeLessThanOrEqual(5000);
   expect(j.nodes.filter((n) => /^z(leg|shin)_\d_[lr]$/.test(n.name ?? '')).length).toBe(12);
 });
 
@@ -67,7 +67,7 @@ it('the Z Quadripode stays within its budget, its legs jointed', () => {
   const j = gltf('quadripode');
   let tris = 0;
   for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
-  expect(tris).toBeLessThanOrEqual(8000);
+  expect(tris).toBeLessThanOrEqual(5000);
   expect(j.nodes.filter((n) => /^z(leg|shin)_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
 });
 
@@ -77,6 +77,16 @@ it('the Z Drone de combat stays within its budget, its legs jointed', () => {
   for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
   expect(tris).toBeLessThanOrEqual(5500);
   expect(j.nodes.filter((n) => /^z(leg|shin)_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
+});
+
+// The Z buildings beside the seven above, and the Trône's Relais module, cut on 23/12 (points 399 and 451).
+it('the other cut buildings stay under 8 000 triangles, the Relais under 4 000', () => {
+  for (const [name, cap] of [['pod', 8000], ['assimilateur', 8000], ['centrerecherche', 8000], ['supreme', 8000], ['modrelais', 4000]] as const) {
+    const j = gltf(name);
+    let tris = 0;
+    for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
+    expect(tris, name).toBeLessThanOrEqual(cap);
+  }
 });
 
 // The Z Drone rebuilt in Blender (tools/blender/z_drone.py game=, backlog 170): a worker's budget, at most 2 000
@@ -99,7 +109,7 @@ it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
 // enough to keep the Mastodonte's nose and the Coléoptère's fin, the body's colour baked anew on the cut
 // (tools/blender/z_cut.sh REBAKE=1). Leaner since the user's remarks (22/12): their hulls one skin, exported with low=1.
 it('the Z Mastodonte and Coléoptère stay within their budget', () => {
-  for (const [name, cap] of [['mastodonte', 8000], ['coleoptere', 5500]] as const) {
+  for (const [name, cap] of [['mastodonte', 5000], ['coleoptere', 5000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;
