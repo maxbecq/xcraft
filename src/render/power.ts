@@ -1,6 +1,6 @@
-import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Sphere, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, Color, CylinderGeometry, DoubleSide, Box3, type Camera, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { onPalette, TEAM_COLORS } from '../access';
-import type { BuildingDef } from '../data';
+import { type BuildingDef, halfOf } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -16,11 +16,25 @@ import { SkyBeam, skyPool, skyShaft } from './skybeam';
  */
 /** A materialisation's beam, its own lights, and how far it is faded in (-1: not drawn yet), as of `at` (seconds). */
 type Warp = { g: Group; core: ShaderMaterial; glow: ShaderMaterial; fade: number; at: number };
-/** How near the screen's edge (world units) an Obelisk's tip still shows its beams, and their fade's length (seconds). */
-const WARP_NEAR = 6;
+/** How near the screen's edge an Obelisk still shows its beams, a share of half the screen (an eighth of it), and their
+ * fade's length (seconds). */
+const WARP_NEAR = 0.25;
 const WARP_FADE = 0.35;
-const seen = new Frustum();
-const view = new Matrix4();
+const corner = new Vector3();
+
+/** Whether any of `box` (an Obelisk's whole body, foot to tip) is on `camera`'s screen or within `near` of its edge
+ * (a share of half the screen). Its tip alone was tested before, against a margin in the world: in the slanted view a
+ * tip stands well above the screen while the foot shows, and a margin in the world grows on the screen (point 581,
+ * the vigie 23/12). Its corners' place on the screen instead; for the game's camera, looking down from far. */
+export function inView(camera: Camera, box: Box3, near: number): boolean {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 8; i++) {
+    corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+    [x0, y0, x1, y1] = [Math.min(x0, corner.x), Math.min(y0, corner.y), Math.max(x1, corner.x), Math.max(y1, corner.y)];
+  }
+  const edge = 1 + near;
+  return x1 > -edge && x0 < edge && y1 > -edge && y0 < edge;
+}
 
 function softLight(color: number): ShaderMaterial {
   return new ShaderMaterial({
@@ -437,10 +451,10 @@ export class PowerNet {
         // Shown only while its Obelisk is on the screen or just off it, faded in and out (the user, Discord 23/12:
         // « Ne pas afficher le rayon d'invocation de l'obélisque lorsque la caméra n'a plus l'obélisque dans le champs
         // de visio ou a proximité »). Judged where it is drawn, against the camera drawing it.
-        const tip = new Sphere(from, WARP_NEAR);
+        const half = halfOf(source.def as BuildingDef);
+        const body = new Box3(at(source, 0).sub(new Vector3(half, 0, half)), from.clone().add(new Vector3(half, 0, half)));
         g.children[0].onBeforeRender = (_r, _s, camera) => {
-          seen.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-          const target = seen.intersectsSphere(tip) ? 1 : 0;
+          const target = inView(camera, body, WARP_NEAR) ? 1 : 0;
           const now = performance.now() / 1000;
           // the first time: as it is, no fade (a beam starting under the camera shows at once, as before)
           w.fade = w.fade < 0 ? target : w.fade + Math.sign(target - w.fade) * Math.min(Math.abs(target - w.fade), Math.min(0.1, now - w.at) / WARP_FADE);

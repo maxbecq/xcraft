@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { BuildingDef } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import { creepOnView, networkKey, offAxis } from './power';
+import { Box3, OrthographicCamera, Vector3 } from 'three';
+import { creepOnView, inView, networkKey, offAxis } from './power';
 
 describe('creep trace angles', () => {
   it('measures how far a texture direction runs from the screen axes', () => {
@@ -51,5 +52,30 @@ describe("an enemy's creep on ground in sight (backlog 554)", () => {
       w.remove(s);
     }
     expect(met).toBe(true);
+  });
+});
+
+describe("an Obelisk's materialising beams shown while it is on view or near (point 581)", () => {
+  // The game's camera: orthographic, 6 tiles high, looking down from (+x, +z) at 45 degrees round.
+  const camera = new OrthographicCamera((-3 * 16) / 9, (3 * 16) / 9, 3, -3, 0.1, 1000);
+  camera.position.set(55.4, 59, 55.4);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  // An Obelisk's body (4 tiles wide, its beams leaving at 6.6), d tiles up the screen from the view's centre.
+  const body = (d: number) => new Box3(new Vector3(-d - 2, 0, -d - 2), new Vector3(-d + 2, 6.6, -d + 2));
+  const ndcY = (p: Vector3) => p.clone().project(camera).y;
+  let gone = 0;
+  while (inView(camera, body(gone), 0)) gone += 0.25;
+
+  it('keeps them while only its foot shows at the top, its tip well past the edge', () => {
+    const d = gone - 0.5;
+    expect(ndcY(new Vector3(-d + 2, 0, -d + 2))).toBeLessThan(1); // its nearest foot corner on the screen
+    expect(ndcY(new Vector3(-d, 6.6, -d))).toBeGreaterThan(1.5); // its tip far above it
+    expect(inView(camera, body(d), 0.25)).toBe(true);
+  });
+
+  it('keeps them just past the edge, and hides them far off', () => {
+    expect(inView(camera, body(gone + 0.5), 0.25)).toBe(true);
+    expect(inView(camera, body(gone + 4), 0.25)).toBe(false);
   });
 });
