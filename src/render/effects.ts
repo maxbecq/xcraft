@@ -6,13 +6,14 @@ import { KitSparks } from './kitsparks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, KIT, LASER_SWEEP_DEGREES, MINOTAURE_ROI, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, isGod, isMelee, KIT, LASER_SWEEP_DEGREES, MINOTAURE_ROI, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FireSheets } from './firesheet';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
+import { against } from '../sim/combat';
 import { FireAuras } from './fireaura';
 import { Blasts, type Camp, SPARKS } from './blast';
 import { RaiseCircles } from './risecircle';
@@ -288,7 +289,18 @@ const OSIRIS_GLOW = 0x9affc8;
  * skin in (public/models/osiris-meshy.glb: x / 0.95, (y - 0.95) / 0.95, z / 0.95).
  */
 const OSIRIS_HEADS: [number, number, number][] = [[0.1947, 0.46, 0.1705], [-0.1895, 0.4126, 0.1358]];
-const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
+const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth', 'golem']);
+
+/**
+ * The Golem fighting with its fists (its second attack, on a foe at hand: Adrien 22/12, 538, « une animation d'attaque
+ * au corps à corps sans rocher »), not hurling its boulder: no boulder thrown ahead, a fist blow (render/units.ts).
+ */
+export function golemMelee(world: World, e: Entity): boolean {
+  const o = e.order;
+  const t = o && (o.kind === 'attack' || o.kind === 'attackMove') && o.target ? world.entities.get(o.target) : undefined;
+  const a = world.weapon(e);
+  return !!t && !!a && isMelee(against(a, t));
+}
 /** Athéna's cyan, and when her spear's point strikes the ground after her hit lands (s): STRIKES.athena's sweep × hold
  * (render/units.ts). */
 const ATHENA_CYAN = 0x1fd8ff;
@@ -970,7 +982,7 @@ export class Effects {
         this.jets.set(s.id!, jet);
         continue;
       }
-      if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && FX_STYLE !== 'avant') this.shotAhead(s, world);
+      if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && s.kind !== 'melee' && FX_STYLE !== 'avant') this.shotAhead(s, world);
       else this.shot(s, world, seen);
     }
     this.launchAhead(world, seen);
@@ -3144,7 +3156,7 @@ export class Effects {
     }
     for (const e of world.entities.values()) {
       const lead = AHEAD[e.type];
-      if (lead === undefined || e.hp <= 0 || e.inside || e.buildLeft > 0 || e.cooldown <= 0 || this.ahead.has(e.id)) continue;
+      if (lead === undefined || e.hp <= 0 || e.inside || e.buildLeft > 0 || e.cooldown <= 0 || this.ahead.has(e.id) || (e.type === 'golem' && golemMelee(world, e))) continue;
       if (e.cooldown > Math.max(1, Math.round(lead / this.tickLen))) continue;
       const a = world.weapon(e);
       if (!a) continue;
@@ -4093,6 +4105,12 @@ export class Effects {
         grains(0x5a4630, 18, 3.6, 0.12);
         dust(0xb89a70, 16, 2.4, 0.42);
         sparks(0xfff0c8, 4, dir.clone().setY(0.6), 1);
+        return;
+      }
+      case 'golem': {
+        // A stone fist come down on the foe: grit and chips of its own stone thrown up, dust rolling out low.
+        grains(0x6e6a62, 14, 2.8, 0.1);
+        dust(0x9a9388, 12, 1.8, 0.38);
         return;
       }
       case 'serf': {

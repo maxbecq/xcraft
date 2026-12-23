@@ -41,7 +41,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, golemMelee } from './effects';
 import { breakUpSteps, type Camp, campOf, shard } from './blast';
 import { ghost, type View, type KitArm, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
@@ -5048,6 +5048,7 @@ export class EntityRenderer {
         if (e.type === 'drakegeant') drakeRide(v); // after its flight's shape keys this frame
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
+        else if (e.type === 'golem' && golemMelee(world, e)) this.rigStrike(v, e, world, dt, GOLEM_FISTS);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         if (e.type === 'allosaure') this.feast(v, e, world, dt);
         if (EYES[e.type] && v.mixer) eyeHalo(v, now / 1000, EYES[e.type]); // carried by the head's bone through every clip
@@ -8430,6 +8431,12 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
 /** `rise`: the haft's angle (as `aim`) when wound up, turned to `aim` all the way down; `ease`: wind-up, blow and way back
  * eased in and out; `hold`: the blow and its way back (ms, default STRIKE_HOLD_MS). */
 interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; onHaft?: boolean; tipOnHaft?: boolean; rise?: number; ease?: boolean; hold?: number; wind?: number; back?: number; snap?: boolean; stay?: number; dip?: number }
+/**
+ * The Golem at hand to hand (its second attack, Adrien 22/12, 538: « une animation d'attaque au corps à corps sans
+ * rocher »): no boulder, its stone fists raised over its head in turn and brought down on its foe, its weight thrown
+ * into each, timed to the sim's blow (no lag, the throw's is for its boulder). Its throw at range is STRIKES.golem.
+ */
+const GOLEM_FISTS: Strike = { arms: [0, 1], up: -2.8, down: -0.35, lean: 0.55, twist: 0.35, alternate: true, dip: 0.12 };
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
