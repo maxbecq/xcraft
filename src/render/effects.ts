@@ -435,8 +435,13 @@ const wornColours = (e: Entity): number[] => {
  * and the beam left from it: only the caster has its rest (sim spendMana, 1 s) just begun.
  */
 export function spindleCaster(entities: Iterable<Entity>, c: { x: number; y: number }): Entity | undefined {
-  const far = (e: Entity) => Math.hypot(e.x - c.x, e.y - c.y);
-  return [...entities].filter((e) => e.kit === 'accumulateur' && e.hp > 0 && e.abilityCd >= ticks(1) - 1).sort((a, b) => far(a) - far(b))[0];
+  let best: Entity | undefined, near = Infinity;
+  for (const e of entities) {
+    if (e.kit !== 'accumulateur' || e.hp <= 0 || e.abilityCd < ticks(1) - 1) continue;
+    const far = Math.hypot(e.x - c.x, e.y - c.y);
+    if (far < near) [best, near] = [e, far];
+  }
+  return best;
 }
 
 /** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
