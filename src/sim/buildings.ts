@@ -919,14 +919,18 @@ export function besideTile(this: World, b: Entity, toward: { x: number; y: numbe
   return best;
 }
 
+/** Who is inside a carrier or a bunker. Portes temporelles (Adrien 20/12 and 23/12): in each of a side's gates, all that any of them took in. */
+export function garrison(this: World, b: Entity): Entity[] {
+  const gates = b.type === 'portetemporelle' ? new Set(this.listed().gates.filter((g) => g.owner === b.owner).map((g) => g.id)) : undefined;
+  return [...this.entities.values()].filter((u) => (gates ? gates.has(u.inside) : u.inside === b.id));
+}
+
 /** What a carrier holds: units, or for a Z Barge, their supply. */
 export function load(this: World, b: Entity, extra?: Entity): number {
-  // Portes temporelles (Adrien 20/12): every gate of the side holds what any of them holds.
-  const gates = b.type === 'portetemporelle' ? new Set(this.listed().gates.filter((g) => g.owner === b.owner).map((g) => g.id)) : undefined;
-  const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant' || !!gates;
+  const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant' || b.type === 'portetemporelle';
   // A god in a Drake géant fills it (équilibreur 05/12).
   const weigh = (u: Entity) => (b.type === 'drakegeant' ? ((u.def as UnitDef).levels ? this.room(b) : Math.max(1, (u.def as UnitDef).supply)) : barge ? (u.def as UnitDef).supply : 1);
   let n = extra ? weigh(extra) : 0;
-  for (const u of this.entities.values()) if (gates ? gates.has(u.inside) : u.inside === b.id) n += weigh(u);
+  for (const u of this.garrison(b)) n += weigh(u);
   return n;
 }

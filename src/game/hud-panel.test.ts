@@ -53,3 +53,21 @@ it('shows an Obélisque\'s materialisations at rest only, and no block when all 
     second.spellCd = {};
   }
 });
+
+// Adrien, 23/12: those in a Porte temporelle are in garrison in every gate of the side.
+it('shows the shared garrison on each Porte temporelle, let out by the one shown', () => {
+  const world = new World(createMap());
+  const gates = [40, 60].map((x) => Object.assign(world.spawn('portetemporelle', 0, x * FP, 60 * FP), { buildLeft: 0 }));
+  const inside = world.spawn('creature', 0, 41 * FP, 60 * FP);
+  inside.inside = gates[0].id;
+  for (const g of gates) {
+    const details = { innerHTML: '', classList: { remove() {} }, querySelector: () => null };
+    updatePanel({
+      world, player: 0, selKey: 'gate', writtenSel: 'gate',
+      input: { selected: new Set([g.id]) }, details,
+      portrait: { canvas: { hidden: false }, show() {}, render() {} },
+    } as unknown as Hud);
+    expect(details.innerHTML).toContain('Garnison : 1');
+    expect(details.innerHTML).toContain(`data-unload="${inside.id}" data-of="${g.id}"`);
+  }
+});

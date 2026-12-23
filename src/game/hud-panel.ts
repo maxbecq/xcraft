@@ -163,7 +163,7 @@ export function updatePanel(h: Hud): void {
   // The Cadavre réanimé's time left, to every player who looks at it (équilibreur 05/12).
   if (e.type === 'cadavre' && e.ttl > 0) html += `<div class="info">Cadavre réanimé · tombe dans ${secondsLeft(e.ttl)} s</div>`;
   // Carriers and bunkers: who is inside, each with its health; a click on one lets it out (as in SC2).
-  const aboard = [...h.world.entities.values()].filter((u) => u.inside === e.id);
+  const aboard = h.world.garrison(e);
   if (aboard.length) {
     const out = e.owner === h.player && !h.spectator ? ' (clic : débarquer)' : '';
     html += `<div class="prod cargo"><div class="info">${insideLabel(e.def)} : ${aboard.length}</div><div class="grid">${aboardTiles(h, e, aboard, out)}</div></div>`;

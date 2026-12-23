@@ -261,6 +261,12 @@ describe('Adrien 20/12, Isdaris: the Porte temporelle', () => {
     expect(walkers.every((u) => u.inside === ga.id)).toBe(true);
     // The hold shared: B is as full as A.
     expect(w.load(gb)).toBe(w.load(ga));
+    // In garrison in both, by whichever they came in (Adrien 23/12); one let out by B alone leaves both.
+    expect([ga, gb].map((g) => w.garrison(g))).toEqual([walkers, walkers]);
+    w.step([{ player: 0, kind: 'unload', ids: [gb.id], unit: walkers[0].id }]);
+    expect(walkers.map((u) => !u.inside)).toEqual([true, false, false, false]);
+    expect(walkers[0].x).toBeGreaterThan(55 * FP);
+    expect([ga, gb].map((g) => w.garrison(g).length)).toEqual([3, 3]);
     expect(w.boards(w.spawn('orbemob', 0, 36 * FP, 44 * FP), ga)).toBe(false);
     w.step([{ player: 0, kind: 'unload', ids: [gb.id] }]);
     expect(walkers.every((u) => !u.inside && u.x > 55 * FP)).toBe(true);

@@ -596,7 +596,7 @@ export function bulky(d: BuildingDef): boolean {
 /** Who is inside the bubble's building, and how hurt: its pictures redrawn when that changes. */
 function aboardKey(h: Hud): string {
   const b = bubbleOf(h)!;
-  return [...h.world.entities.values()].filter((u) => u.inside === b.id).map((u) => `${u.id}:${u.hp}`).join(',');
+  return h.world.garrison(b).map((u) => `${u.id}:${u.hp}`).join(',');
 }
 
 /** What a bubble button belongs to, for its group's title (none: the building's plain orders). */
@@ -617,7 +617,7 @@ function groupedHtml(h: Hud): string {
   const html = [...groups].map(([name, bs]) => `<div class="cmd-group"><em>${name}</em><div>${bs.map((b) => buttonHtml(h, b, h.mobile ? queueFacts(h, b) : '')).join('')}</div></div>`);
   // Who is inside (a Mine's serfs, a Fortin's soldiers…): their pictures, a click lets one out, as in the panel.
   const b = bubbleOf(h);
-  const aboard = b ? [...h.world.entities.values()].filter((u) => u.inside === b.id) : [];
+  const aboard = b ? h.world.garrison(b) : [];
   if (b && aboard.length) html.push(`<div class="cmd-group aboard"><em>${insideLabel(b.def)}</em><div>${aboardTiles(h, b, aboard)}</div></div>`);
   return html.join('');
 }
