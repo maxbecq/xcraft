@@ -232,7 +232,9 @@ export function buttonsFor(h: Hud): Button[] {
       // At rest, greyed and dead to clicks and keys till it is back (the user, 09/12); a switch (Soin automatique)
       // still switches: it casts nothing.
       const resting = !ready && cd > 0 && (auto === undefined || !!self) ? RESTING : undefined;
-      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason: blocked ?? reason ?? resting, action, ability: ab, auto, toggle });
+      // Every one of them in the air over ground nobody walks on: no form that walks, no Golem (Adrien 22/12).
+      const adrift = available.length && available.every((u) => h.world.groundless(u, ab)) ? 'Terrain impraticable' : undefined;
+      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason: blocked ?? reason ?? adrift ?? resting, action, ability: ab, auto, toggle });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Attaque en faisceau comes with the Laser lourd; the Feu circulaire with its research.

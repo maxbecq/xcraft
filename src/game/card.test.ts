@@ -179,3 +179,13 @@ it('the light round a spell that goes on its own comes and goes at the next tick
     }
   }
 });
+
+it('the forms that walk and the Fusion are greyed for an Élémentaire in the air over the void (backlog 503)', () => {
+  const w = createMatch(['dieux', 'humains'], undefined, 'les-ponts');
+  const i = w.map.chasm!.findIndex((v, k) => !!v && !!w.map.chasm![k + 1] && !!w.map.chasm![k + 2]);
+  const [x, y] = [(i % w.map.width) * FP + FP / 2, Math.floor(i / w.map.width) * FP + FP / 2];
+  const air = w.spawn('elemair', 0, x, y);
+  const mate = w.spawn('elemair', 0, x + FP, y);
+  const why = (spell: string) => (card(w, [air, mate]) as { ability?: string; reason?: string }[]).find((b) => b.ability === spell)!.reason;
+  expect(['formefeu', 'formeterre', 'fusion', 'formeeau'].map(why)).toEqual([...Array(3).fill('Terrain impraticable'), undefined]);
+});

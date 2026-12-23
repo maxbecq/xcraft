@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
-import type { World } from './world';
+import type { Entity, World } from './world';
 
 /** Adrien's mail of 22/12: the bugs of every side, then the Dieux. */
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
 };
+const of = (w: World, type: string) => [...w.entities.values()].filter((e) => e.type === type);
+const use = (w: World, e: Entity, name: string, x?: number, y?: number) => w.step([{ player: e.owner, kind: 'ability', ids: [e.id], name, ...(x === undefined ? {} : { x, y }) }]);
 
 /** A match over a map with chasms, and a tile of one with void all round it, 3 tiles off. */
 function voids(): { w: World; vx: number; vy: number; ground: [number, number] } {
@@ -39,5 +41,42 @@ describe('522: a flyer sent over the void', () => {
       run(w, 5);
       expect(Math.hypot(drake.x - vx, drake.y - vy), kind).toBeLessThan(FP / 2);
     }
+  });
+});
+
+describe('503: an Élémentaire in the air over the void', () => {
+  it('takes no form that walks, but one that flies', () => {
+    const { w, vx, vy } = voids();
+    const air = w.spawn('elemair', 0, vx, vy);
+    for (const [form, no] of [['formefeu', true], ['formeterre', true], ['formeeau', false]] as const) expect(w.groundless(air, form), form).toBe(no);
+    use(w, air, 'formeterre');
+    expect(air.type).toBe('elemair');
+    use(w, air, 'formeeau');
+    expect(air.type).toBe('elemeau');
+  });
+
+  it('two of them do not merge', () => {
+    const { w, vx, vy } = voids();
+    const a = w.spawn('elemair', 0, vx, vy);
+    w.spawn('elemair', 0, vx + FP, vy);
+    expect(w.groundless(a, 'fusion')).toBe(true);
+    use(w, a, 'fusion');
+    expect(of(w, 'golem')).toHaveLength(0);
+    expect(of(w, 'elemair')).toHaveLength(2);
+  });
+
+  it.each([true, false])('merges with one above the ground where that one stands (cast from the void: %s)', (fromVoid) => {
+    const { w } = voids();
+    // A chasm tile, the ground just west of it.
+    const { width, chasm } = w.map;
+    const i = chasm!.findIndex((v, k) => !!v && w.grid.stands((k - 1) % width, Math.floor(k / width)));
+    const [x, y] = [(i % width) * FP + FP / 2, Math.floor(i / width) * FP + FP / 2];
+    const out = w.spawn('elemair', 0, x, y);
+    const on = w.spawn('elementaire', 0, x - FP, y);
+    use(w, fromVoid ? out : on, 'fusion');
+    const [golem] = of(w, 'golem');
+    expect(golem).toBeDefined();
+    expect(Math.hypot(golem.x - (x - FP), golem.y - y)).toBeLessThan(FP);
+    expect(w.caught(golem)).toBe(false);
   });
 });

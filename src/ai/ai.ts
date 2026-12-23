@@ -2793,9 +2793,12 @@ export class AI {
     // Dieux: two Élémentaires waiting at home fuse into a Golem, late on; apart, one walks to the other.
     const elems = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('fusion') && !this.wave.has(u.id) && !u.order && u.abilityCd === 0);
     if (ctx.minute >= 15 && elems.length >= 2 && !this.easy) {
-      const [a, b] = elems;
-      if (dist(a.x, a.y, b.x, b.y) <= (ABILITIES.fusion.radius! + 1) * FP) ctx.out.push({ player: this.player, kind: 'ability', ids: [a.id], name: 'fusion' });
-      else ctx.out.push({ player: this.player, kind: 'move', ids: [a.id], x: b.x, y: b.y });
+      // One in the air over a chasm or a building is no place to merge: it goes to the other (Adrien 22/12, backlog 503).
+      const b = elems.slice(1).find((u) => !w.caught(u)) ?? elems[0];
+      const a = elems.find((u) => u !== b)!;
+      if (dist(a.x, a.y, b.x, b.y) <= (ABILITIES.fusion.radius! + 1) * FP && !w.groundless(a, 'fusion')) ctx.out.push({ player: this.player, kind: 'ability', ids: [a.id], name: 'fusion' });
+      // Both over it: to the rally point first.
+      else ctx.out.push({ player: this.player, kind: 'move', ids: [a.id], ...(w.caught(b) ? { x: ctx.rally.x, y: ctx.rally.y } : { x: b.x, y: b.y }) });
     }
     // Each power's own building (the first one with any power was an Orbe plasma once the Obélisque was rebuilt: no
     // Rappel again).

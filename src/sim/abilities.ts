@@ -85,6 +85,24 @@ export function land(this: World, r: World['recalls'][number]): void {
 /** Mutation: the Élémentaire form each ability turns into. */
 const FORMS: Record<string, string> = { formefeu: 'elementaire', formeeau: 'elemeau', formeterre: 'elemterre', formeair: 'elemair' };
 
+const landForm = (type: string) => !(DEFS[type] as UnitDef).flying && !(DEFS[type] as UnitDef).hover;
+
+/** The Élémentaire that would merge with this one: the nearest; over ground nobody walks on, the nearest one above
+ * ground that is (Adrien 22/12, backlog 503: two over the void do not merge). */
+export function fusionMate(this: World, e: Entity): Entity | undefined {
+  const adrift = soars(e) && this.caught(e);
+  return [...this.entities.values()]
+    .filter((t) => t !== e && t.owner === e.owner && t.hp > 0 && !t.illusion && !t.inside && !this.stranded.has(t.id) && (t.type === 'elembase' || Object.values(FORMS).includes(t.type)) && this.gap(e, t) <= toFp(ABILITIES.fusion.radius!) && !(adrift && this.caught(t)))
+    .sort((a, b) => this.gap(e, a) - this.gap(e, b) || a.id - b.id)[0];
+}
+
+/** An Élémentaire in the air over ground nobody walks on (a chasm, a building): not into a form that walks, nor into a
+ * Golem without one above the ground (Adrien 22/12, backlog 503). For the greyed button too. */
+export function groundless(this: World, e: Entity, name: string): boolean {
+  if (!(name in FORMS ? landForm(FORMS[name]) : name === 'fusion') || !soars(e) || !this.caught(e)) return false;
+  return name !== 'fusion' || !this.fusionMate(e);
+}
+
 /** Uses the unit's active ability if it is ready. */
 /** Uses an ability on the spot (by default the unit's first one); aimed ones go through castAt. */
 export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, on?: boolean): void {
@@ -184,19 +202,20 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     // Mutation: another form, its wounds kept; a flyer only lands on open ground.
     const into = FORMS[name!];
     if (banned(this, e.owner, into)) return void this.say(e.owner, 'Interdit sur cette carte.');
-    if (soars(e) && !(DEFS[into] as UnitDef).flying && !(DEFS[into] as UnitDef).hover && !this.grid.open(tileOf(e.x), tileOf(e.y))) return void this.say(e.owner, 'Impossible de se poser ici.');
+    if (this.groundless(e, name!)) return void this.say(e.owner, 'Impossible de se poser ici.');
     this.transmute(e, into);
   } else if (name === 'fusion') {
     if (!this.canUseAbilities(e, name)) return;
     // Two Élémentaires, any forms (the base one too), merge into a Golem, which takes a while to set.
     if (banned(this, e.owner, 'golem')) return void this.say(e.owner, 'Interdit sur cette carte.');
-    const other = [...this.entities.values()]
-      .filter((t) => t !== e && t.owner === e.owner && t.hp > 0 && !t.illusion && !t.inside && !this.stranded.has(t.id) && (t.type === 'elembase' || Object.values(FORMS).includes(t.type)) && this.gap(e, t) <= toFp(ab.radius!))
-      .sort((a, b) => this.gap(e, a) - this.gap(e, b) || a.id - b.id)[0];
+    if (this.groundless(e, name)) return void this.say(e.owner, 'Impossible de se poser ici.');
+    const other = this.fusionMate(e);
     if (!other) return void this.say(e.owner, 'Il faut un second Élémentaire tout près.');
     // Halved toward the map's middle (>> 1 rounded down, a unit off in a corner's mirror).
     const [hx, hy] = [idiv(this.map.width * FP, 2), idiv(this.map.height * FP, 2)];
-    const [mx, my] = [idiv(e.x + other.x - 2 * hx, 2) + hx, idiv(e.y + other.y - 2 * hy, 2) + hy];
+    // One of them over ground nobody walks on goes all the way to the other (Adrien 22/12, backlog 503).
+    const at = this.caught(other) ? e : this.caught(e) ? other : undefined;
+    const [mx, my] = at ? [at.x, at.y] : [idiv(e.x + other.x - 2 * hx, 2) + hx, idiv(e.y + other.y - 2 * hy, 2) + hy];
     this.remove(other);
     this.remove(e);
     const g = this.spawn('golem', e.owner, mx, my);

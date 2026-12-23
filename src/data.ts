@@ -601,11 +601,11 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Prêtresse (notice): on an ally, ends what harms it; on an enemy, what helps it, and hurts summoned ones badly. */
   dissipation: { name: 'Dissipation', effect: 'Sur un allié, retire ce qui lui nuit ; sur un ennemi, ce qui l\'aide, et blesse durement les invocations.', hotkey: 'D', target: 'point', ...BALANCE.abilities.dissipation },
   /** Élémentaire (notice): Mutation to another form, and Fusion of two into a Golem. */
-  formefeu: { name: 'Forme de feu', effect: 'Change de forme : feu.', hotkey: 'J', target: 'self', ...BALANCE.abilities.mutation },
+  formefeu: { name: 'Forme de feu', effect: 'Change de forme : feu. Pas depuis les airs au-dessus d’un terrain impraticable.', hotkey: 'J', target: 'self', ...BALANCE.abilities.mutation },
   formeeau: { name: 'Forme d’eau', effect: 'Change de forme : eau.', hotkey: 'Y', target: 'self', ...BALANCE.abilities.mutation },
-  formeterre: { name: 'Forme de terre', effect: 'Change de forme : terre.', hotkey: 'K', target: 'self', ...BALANCE.abilities.mutation },
+  formeterre: { name: 'Forme de terre', effect: 'Change de forme : terre. Pas depuis les airs au-dessus d’un terrain impraticable.', hotkey: 'K', target: 'self', ...BALANCE.abilities.mutation },
   formeair: { name: 'Forme d’air', effect: 'Change de forme : air.', hotkey: 'Q', target: 'self', ...BALANCE.abilities.mutation },
-  fusion: { name: 'Fusion en Golem', effect: 'Deux Élémentaires fusionnent en un Golem.', hotkey: 'U', target: 'self', ...BALANCE.abilities.fusion },
+  fusion: { name: 'Fusion en Golem', effect: 'Deux Élémentaires fusionnent en un Golem. Si l’un vole au-dessus d’un terrain impraticable, le Golem naît sur l’autre ; pas de fusion si les deux y sont.', hotkey: 'U', target: 'self', ...BALANCE.abilities.fusion },
   // Ultimate spells (notice): charged at the Temple primordial while the mythology's three gods stand, cast by any of them.
   /** Scandinave: an avatar of the serpent Jörmungandr fights by the god a while, and feeds on the dead. */
   jormungand: { name: 'Appel de Jörmungand', effect: 'Un avatar du serpent Jörmungand combat aux côtés du dieu 20 s et se nourrit des morts.', hotkey: 'U', target: 'point', ultimate: 'scandinave', ...BALANCE.abilities.jormungand },
