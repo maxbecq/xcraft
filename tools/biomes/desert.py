@@ -47,7 +47,7 @@ def wind(steps, seed):
     return h - h.mean()
 
 
-h = wind(420, 3)[::-1]  # the steep lee sides away from the game's sun
+h = wind(420, 3)[::-1]  # the steep sides to the sun: pale crests, where thin shadows looked like cracks
 h = np.fft.ifft2(np.fft.fft2(h) * np.exp(-(kx ** 2 + ky ** 2) / (2 * 125 ** 2))).real  # the last grains rubbed out
 sx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
 sy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
