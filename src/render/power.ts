@@ -6,6 +6,7 @@ import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { SkyBeam, skyPool, skyShaft } from './skybeam';
 
 /**
  * Additive light with soft edges: fades where the surface turns away from the eye (the silhouette of the
@@ -444,6 +445,11 @@ export class PowerNet {
   private readonly warps = new Map<number, Group>();
   private readonly warpCore = softLight(0xfff6d8);
   private readonly warpGlow = softLight(0xffcf6a);
+  /** An Obélisque's own shaft, down from the sky (backlog 547), by building id. */
+  private readonly skies = new Map<number, SkyBeam>();
+  private readonly skyShaft = skyShaft();
+  private readonly skyPool = skyPool();
+  private skyAt = 0;
   /** A cone along Y; aimed with lookAt, its top (wide) lands on the building site, its narrow bottom at the Obelisk. */
   private readonly unitBeam = new CylinderGeometry(1, 0.05, 1, 24, 8, true);
 
@@ -558,11 +564,15 @@ export class PowerNet {
     // A third fainter than it was (0.38, 0.2): with the materialisation's own lights it haloed the site (0.9.182).
     this.warpCore.uniforms.opacity.value = 0.27 + 0.08 * Math.sin(t * 9);
     this.warpGlow.uniforms.opacity.value = 0.14 + 0.05 * Math.sin(t * 5.3);
+    this.skyShaft.uniforms.uT.value = this.skyPool.uniforms.uT.value = t % 1000;
+    for (const [id, s] of this.skies) if (!s.step(Math.min(0.1, t - this.skyAt))) this.skies.delete(id);
+    this.skyAt = t;
   }
 
   private updateWarps(world: World, sees: (e: Entity) => boolean): void {
     const at = (e: Entity, up: number) => new Vector3(e.x / FP, heightAt(this.map, e.x / FP, e.y / FP) + up, e.y / FP);
     const live = new Set<number>();
+    for (const s of this.skies.values()) s.live = false;
     for (const b of world.entities.values()) {
       if (b.def.kind !== 'building' || !(b.def as BuildingDef).warp || b.buildLeft <= 0 || !sees(b)) continue;
       // Beamed down by a robot out of the zone: no shaft from an Obélisque (équilibreur 24/11).
@@ -572,6 +582,14 @@ export class PowerNet {
       if ((b.def as BuildingDef).moduleOf) continue;
       // Nor does the Orbe plasma: nothing on the ground while it is built (point 410, mail d'Adrien du 20/12).
       if (b.type === 'orbe') continue;
+      // An Obélisque comes by Projection spatiale, from no other one: its shaft falls from the sky (Adrien 22/12, backlog 547).
+      if (b.type === 'obelisque') {
+        const p = at(b, 0);
+        const s = this.skies.get(b.id);
+        if (s) s.live = true;
+        else this.skies.set(b.id, new SkyBeam(this.root.parent!, p.x, p.y, p.z, this.skyShaft, this.skyPool));
+        continue;
+      }
       let source: Entity | undefined;
       let best = Infinity;
       for (const o of world.entities.values()) {
