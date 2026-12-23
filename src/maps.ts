@@ -468,6 +468,8 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
     if (s.fill && s.arch) map.arch ??= new Uint8Array(width * height);
     if (s.chasm && s.block) map.block ??= new Uint8Array(width * height);
     for (let y = 0; y < height; y++) {
+      // A polygon all above or all below this row crosses none of it (Les Ponts' many took 0.15 s of the loading).
+      if (s.shape === 'polygon' && s.points.every((p) => p[1] > y + 0.5 === s.points[0][1] > y + 0.5)) continue;
       for (let x = 0; x < width; x++) {
         if (!inside(s, x, y)) continue;
         each(x, y, (i) => {

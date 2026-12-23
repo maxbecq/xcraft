@@ -2,6 +2,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, MeshBasicMaterial } from
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { PITCH } from '../camera';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
+import { type Steps, whole } from './slices';
 
 /**
  * The rock under a giant natural bridge (Les Ponts; the user's pick 21/12, piste C, after the arches of Arches
@@ -143,7 +144,10 @@ const folds = (x: number, y: number): [number, number] => {
 
 /** Every natural bridge's wing on `map` (its `arch` tiles over the chasm), `depth` deep under its top; `cellSize`: the
  * grid's step along it (coarser: fewer triangles, quicker). A bridge too short or with one end only gets none. */
-export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Wing[] {
+export const bridgeWings = (map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Wing[] => whole(bridgeWingSteps(map, depth, rock, dark, cellSize));
+
+/** The same, a little at a time (render/slices.ts). */
+export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Steps<Wing[]> {
   const { width: W, height: H } = map;
   const arch = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.arch?.[y * W + x];
   const plain = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !map.arch?.[y * W + x] && !map.chasm?.[y * W + x];
@@ -214,7 +218,8 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
         for (let x = Math.max(0, xs[k] - LAND_ROUND); x <= Math.min(W - 1, xs[k] + LAND_ROUND); x++) if (plain(x, y)) beside.add(y * W + x);
     const key = [W, H, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`), 'land', ...[...beside].sort((a, b) => a - b)].join(',');
     let wing = built.get(key);
-    if (wing === undefined) wing = oneWing(part);
+    yield;
+    if (wing === undefined) wing = yield* oneWing(part);
     kept.set(key, wing);
     if (wing) wings.push(wing);
   }
@@ -222,7 +227,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
   built = kept;
   return wings;
 
-  function oneWing(part: number[]): Wing | null {
+  function* oneWing(part: number[]): Steps<Wing | null> {
     const ends = part.filter((i) => N8.slice(0, 4).some(([dx, dy]) => plain((i % W) + dx, Math.floor(i / W) + dy)));
     const group = new Map<number, number>();
     const groups: number[][] = [];
@@ -480,12 +485,15 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     const N = Math.min(Math.round((80 * 0.52) / cellSize), Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
     const field = new Float32Array(N * N * N);
     const at = (i: number, r: number[]) => r[0] + ((r[1] - r[0]) * i) / (N - 1);
-    for (let z = 0; z < N; z++)
+    for (let z = 0; z < N; z++) {
+      yield;
       for (let x = 0; x < N; x++) {
         const edge = x < 1 || z < 1 || x > N - 3 || z > N - 3;
         const down = edge ? null : column(at(x, box.s), at(z, box.t));
         for (let y = 0; y < N; y++) field[z * N * N + y * N + x] = !down || y < 1 || y > N - 3 ? -1 : -down(at(y, box.y));
       }
+    }
+    yield;
     // Its buffers as large as the surface needs: past them it counts on and leaves the rest unwritten (Codex 22/12: a
     // long narrow bridge, 8 868 points not a number). Tried at the usual size, then again at the size it counted.
     let cap = 120000;
@@ -546,13 +554,15 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     }
     // The face over the arch, down to its lip: the rock with few strata, its folds running down it, drawn along the view
     // so each lies where the user's sketch has it.
-    function hollowFace() {
+    function* hollowFace(): Steps<void> {
       const [nx, ny] = [Math.ceil((FACE[1] - FACE[0]) / (cellSize / 11)), Math.ceil(40 * (0.52 / cellSize))];
-      const rows = Array.from({ length: nx + 1 }, (_, i) => {
+      const rows: ({ at: number[]; x: number; up: number; lit: number; w: number } | null)[][] = [];
+      for (let i = 0; i <= nx; i++) {
+        if (i % 8 === 0) yield;
         const x = FACE[0] + ((FACE[1] - FACE[0]) * i) / nx;
         const foot = archTop(x) - 0.02 + 0.03 * Math.sin(9 * x) + 0.02 * Math.sin(23 * x);
         let last = 0.75;
-        return Array.from({ length: ny + 1 }, (_, j) => {
+        rows.push(Array.from({ length: ny + 1 }, (_, j) => {
           const up = foot + ((FACE[2] - foot) * j) / ny;
           const [stood, smooth] = [meet(x, up, 'stood', last), meet(x, up, 'smooth', last)];
           last = stood === null ? 0.75 : stood + 1;
@@ -562,8 +572,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
           const near = stood + (smooth - stood) * w - deep * w;
           const [px, y, pz] = spot(x, up, near);
           return { at: [px, Math.min(y, -WING_TOP), pz], x, up, lit: 1 + (lit - 1) * w, w };
-        });
-      });
+        }));
+      }
+      yield;
       const drawn = rows.map((row, i) => row.map((p, j): Drawn | null => {
         const [a, b, c2, e] = [rows[Math.max(0, i - 1)][j], rows[Math.min(nx, i + 1)][j], row[Math.max(0, j - 1)], row[Math.min(ny, j + 1)]];
         if (!p || !a || !b || !c2 || !e) return null;
@@ -591,7 +602,8 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     }
     // The hollow's back: the rock as it stood, seen through the arch, set in a little; flat strata, dark under the lip and
     // gone into the void lower down.
-    function hollowBack(): BufferGeometry {
+    function* hollowBack(): Steps<BufferGeometry> {
+      yield;
       const [xs, ups] = [HOLLOW.map((p) => p[0]), HOLLOW.map((p) => p[1])];
       const [x0, x1, up1, up0] = [Math.min(...xs) - 0.2, Math.max(...xs) + 0.2, Math.max(...ups) + 0.2, BACK_FOOT];
       const [nx, ny] = [Math.ceil((x1 - x0) / (cellSize / 4)), Math.ceil((up1 - up0) / (cellSize / 8))];
@@ -661,7 +673,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       // Along its sides as they splay out to its feet, one way at each end, so the picture is stretched on neither.
       return { pos: [x, top + y, zz], nor: [tx * ls - tz * lt, ly, tz * ls + tx * lt], col: [cc.r, cc.g, cc.b], uv: [(s0 + Math.min(1, Math.max(-1, (s0 - c) / (span * 0.2))) * Math.abs(t)) / 3, y / 3], fuse: shaken, hollow: [dim, 1] };
     };
+    yield;
     for (let v = 0; v < mc.count; v++) {
+      if (v % 512 === 0) yield;
       // The faces under the land: never seen.
       if (v % 3 === 0 && [0, 1, 2].every((k) => landAt(unit(mc.positionArray[(v + k) * 3], box.s), unit(mc.positionArray[(v + k) * 3 + 2], box.t)) < -0.35)) {
         v += 2;
@@ -678,7 +692,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
       if (hollowed && corners.map((p) => viewAt(p[0], p[1], p[2])).every(([x, up, near]) => near < 1 && (outline(x, up) < -0.4 || faceAt(x, up) > 0.03))) continue;
       for (const p of corners) put(point(...p));
     }
-    if (hollowed) hollowFace();
+    if (hollowed) yield* hollowFace();
     mc.geometry.dispose();
     (mc.material as MeshBasicMaterial).dispose();
     const out = new BufferGeometry();
@@ -689,7 +703,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     out.setAttribute('fuse', new Float32BufferAttribute(fuse, 1));
     out.setAttribute('hollow', new Float32BufferAttribute(hollow, 2));
     const m = along(span / 2);
-    return { geometry: out, back: hollowed ? hollowBack() : undefined, at: [m[0], m[1]], tiles: part };
+    return { geometry: out, back: hollowed ? yield* hollowBack() : undefined, at: [m[0], m[1]], tiles: part };
   }
 }
 

@@ -3,8 +3,9 @@ import {
   type Object3D, RedFormat, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
-import { weld } from './render/weld';
-import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWings, forgetBridgeWings, type Wing } from './render/bridgewing';
+import { type Steps, whole } from './render/slices';
+import { weldSteps } from './render/weld';
+import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWingSteps, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
@@ -240,7 +241,10 @@ function bumpAt(map: GameMap, vx: number, vz: number): number {
 }
 
 /** `roads`: streets to paint on the ground, a texture over the whole map (see cityRoads). */
-export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = {}): Group {
+export const buildTerrain = (map: GameMap, roads?: Texture, part: TerrainPart = {}): Group => whole(terrainSteps(map, roads, part));
+
+/** The same, a row of tiles or so at a time (render/slices.ts): done in one go it held the page two seconds. One at a time. */
+export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart = {}): Steps<Group> {
   const [x0, y0, x1, y1] = part.area ?? [0, 0, map.width, map.height];
   leanMap = map;
   rimCache.clear();
@@ -249,8 +253,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   // Once per map and planet (the editor draws a map in pieces, each read the whole of it).
   if (bridges?.map !== map || bridges.b !== B || bridges.lite !== isLite()) {
     const u = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
+    yield;
     // Low quality: a coarser grid under the bridges (about a third of the triangles, a third of the time).
-    const wings = u && !B.space ? bridgeWings(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK, isLite() ? 0.8 : 0.52) : [];
+    const wings = u && !B.space ? yield* bridgeWingSteps(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK, isLite() ? 0.8 : 0.52) : [];
     if (!(u && !B.space)) forgetBridgeWings();
     let winged: Uint8Array | null = null;
     if (wings.length) {
@@ -263,6 +268,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     rootMap.value.dispose();
     rootMap.value = bridges.roots ? fadeTexture(Uint8Array.from(bridges.roots, (k) => Math.round(k * 255)), map.width + 1, map.height + 1) : fadeTexture(new Uint8Array([0]), 1, 1);
   }
+  yield;
   under = bridges.under;
   const ground = new Builder();
   // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
@@ -309,6 +315,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (bridgeWalls) bridgeWalls.shakes = true;
   const rockAt = deck ? rootsAt : () => 0;
   for (let y = y0; y < y1; y++) {
+    yield;
     for (let x = x0; x < x1; x++) {
       if (chasm(x, y)) {
         if (!pit || B.space || B.chasm.void) continue; // open onto the void (the city's lower levels, space under the asteroids, a bottomless chasm)
@@ -415,6 +422,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   // wings would show them, side on, as black threads hanging in front of them.
   const wings = !!bridges?.wings.length;
   for (let y = y0; y < y1; y++) {
+    yield;
     for (let x = x0; x < x1; x++) {
       if (chasm(x, y) && (!pit || under)) continue;
       for (let e = 0; e < 4; e++) {
@@ -455,7 +463,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
 
   cliffs.pictured = !!bridges?.crags;
   if (bridgeWalls) bridgeWalls.pictured = cliffs.pictured;
+  yield;
   const [gMap, gNormal, rMap, rNormal, cracks] = terrainPictures();
+  yield;
   const groundMat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
   if (B.veins) {
     // Strange worlds: light glows up through the cracks.
@@ -467,7 +477,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (B.ground === 'volcan') basalt(groundMat, map);
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
-  const groundMesh = ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
+  const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
   const cliffMat = B.cliff
     ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
@@ -480,13 +490,13 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock);
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (B.space) cliffMat.side = DoubleSide;
-  const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
+  const cliffMesh = yield* cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
   cliffMesh.castShadow = true;
   const g = new Group();
   g.add(groundMesh, cliffMesh);
-  if (deck && !deck.empty) g.add(bridgeDeck(deck, !!bridges.wings.length));
+  if (deck && !deck.empty) g.add(yield* bridgeDeck(deck, !!bridges.wings.length));
   // The editor's blocks without a bridge's side in them: no empty mesh.
   if (bridgeWalls && !bridgeWalls.empty) {
     // A natural bridge's flanks: its arch's rock, sinking into the dark far lower than the
@@ -498,7 +508,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
     if (bridges!.crags) cragPicture(flankMat, B.mixed ? null : B.rock);
     shaken(flankMat);
-    const flanks = bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
+    const flanks = yield* bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
     flanks.receiveShadow = flanks.castShadow = true;
     // Its shadow shaken as it is (stableShadowDepth leaves a mesh's own depth material be).
     flanks.customDepthMaterial = new MeshDepthMaterial();
@@ -520,6 +530,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     wingDepth.userData.own = true;
     shaken(wingDepth);
     for (const wing of bridges!.wings) {
+      yield;
       if (part.area && !(wing.at[0] >= x0 && wing.at[0] < x1 && wing.at[1] >= y0 && wing.at[1] < y1)) continue;
       const geometry = wing.geometry.clone();
       // Its feet grow out of the chasm's walls: by them it wears their picture (render/crags.ts).
@@ -550,7 +561,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
       g.add(back);
     }
   }
-  if (pit && !B.space && (part.outskirts ?? !part.area)) g.add(outskirts(map, gMap, gNormal, rMap));
+  if (pit && !B.space && (part.outskirts ?? !part.area)) g.add(yield* outskirts(map, gMap, gNormal, rMap));
   if (pit && map.chasm && B.chasm.mist) g.add(chasmMist(map, x0, y0, x1, y1, B.chasm.mist));
   if (pit && map.chasm && B.chasm.glossy) {
     const { glow, glossy, lava } = B.chasm;
@@ -558,7 +569,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const floorMat = lava
       ? moltenLava(new MeshBasicMaterial({ vertexColors: true, map: lavaTexture() }))
       : new MeshStandardMaterial({ vertexColors: true, roughness: glossy ? 0.25 : 1, metalness: glossy ? 0.05 : 0, emissive: glow ?? new Color(0), emissiveIntensity: 0.2 });
-    const floorMesh = floor.mesh(floorMat);
+    const floorMesh = yield* floor.mesh(floorMat);
     floorMesh.receiveShadow = true;
     g.add(floorMesh);
   }
@@ -1402,15 +1413,19 @@ class Builder {
   }
 
   /** `smooth`: shared points merged first, so the normals are averaged across faces (no facets). */
-  mesh(material: Material, smooth = false): Mesh {
+  *mesh(material: Material, smooth = false): Steps<Mesh> {
+    yield;
     let g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
     if (this.fused) g.setAttribute('fuse', new Float32BufferAttribute(this.fuse, 1));
     if (this.pictured) g.setAttribute('pic', new Float32BufferAttribute(Array.from({ length: this.pos.length / 3 }, (_, i) => this.pics[i] ?? [0, 0, 0]).flat(), 3));
-    if (smooth) g = weld(g);
+    yield;
+    if (smooth) g = yield* weldSteps(g);
+    yield;
     g.computeVertexNormals();
+    yield;
     return new Mesh(g, material);
   }
 }
@@ -1647,7 +1662,7 @@ function shaken(m: Material): void {
  * A giant natural bridge's top (Les Ponts): the rock of its arch seen from above, same grain and colour (the user's pick, piste C), so
  * the bridge reads as one block of stone (`plated`, over a wing: split in broad plates); over the rims it springs from, laid on the ground and fading into it (`fuse`).
  */
-function bridgeDeck(deck: Builder, plated: boolean): Mesh {
+function* bridgeDeck(deck: Builder, plated: boolean): Steps<Mesh> {
   const [rock, bumps] = plated ? [layeredRock(), null] : rockTopTextures();
   const mat = new MeshStandardMaterial({ vertexColors: true, map: rock, normalMap: bumps, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), color: plated ? PLATED_TINT : BRIDGE_TINT, roughness: 0.9, transparent: true });
   // Laid over the ground on the rims: drawn in front of it, never fighting it.
@@ -1669,7 +1684,7 @@ function bridgeDeck(deck: Builder, plated: boolean): Mesh {
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${plated ? PLATES : ''}`)
       .replace('#include <map_fragment>', `${plated ? 'diffuseColor.rgb *= bridgeRock(vQuake);' : '#include <map_fragment>'}\n` + 'diffuseColor.rgb *= 1.0 + quakeLift(vQuake).y;\ndiffuseColor.a *= vRock >= 0.999 ? 1.0 : smoothstep(0.3, 0.5, rootAt(vQuake, vRock) + (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) - 0.25) * 1.2 * vRock * (1.0 - vRock) * 4.0);');
   };
-  const m = deck.mesh(mat, true);
+  const m = yield* deck.mesh(mat, true);
   m.receiveShadow = true;
   return m;
 }
@@ -1752,7 +1767,7 @@ export const overVoid = (map: GameMap, x: number, z: number) =>
   !!map.chasm?.[Math.min(map.height - 1, Math.max(0, Math.floor(z))) * map.width + Math.min(map.width - 1, Math.max(0, Math.floor(x)))];
 
 /** A short band of land beyond the map's edges, under the edge's fog, fading to black (see fogMaterial). Not playable. */
-function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture): Group {
+function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture): Steps<Group> {
   const b = new Builder();
   const up = new Vector3(0, 1, 0);
   const STEP = 1; // the map's own step, so each vertex on the edge is one of the ground's
@@ -1772,6 +1787,7 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
     return v;
   };
   for (let z = -OUT_R; z < map.height + OUT_R; z += STEP) {
+    yield;
     for (let x = -OUT_R; x < map.width + OUT_R; x += STEP) {
       if (x >= 0 && z >= 0 && x + STEP <= map.width && z + STEP <= map.height) continue;
       if (B.chasm.void && overVoid(map, x, z)) continue; // a bottomless chasm goes on under the edge, into the dark
@@ -1784,7 +1800,7 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
   untile(mat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), false, undefined, map);
   if (B.mixed) mixedGround(mat);
   const g = new Group();
-  const land = b.mesh(mat);
+  const land = yield* b.mesh(mat);
   land.userData.noPick = true;
   // Beyond the land, a plain black sheet, so the background never shows.
   const sheet = new Mesh(new PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: B.chasm.void ?? 0x000000, toneMapped: false }));

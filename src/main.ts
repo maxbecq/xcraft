@@ -7,6 +7,7 @@ import { Recorder } from './game/recap-data';
 import { CameraRig, isoOffset, MAX_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
 import { chunkStatic, pickCopy, still } from './render/chunks';
+import { breathe, inSlices } from './render/slices';
 import { stageAttract } from './game/attract';
 import { showVideo, VIDEO } from './game/backdrop';
 import { Hud } from './game/hud';
@@ -58,7 +59,7 @@ import './game/hud-mobile.css';
 // The Dieux' stone and navy (A v5), over the touch layout's frames too.
 import './game/hud-dieux.css';
 import { baseMarks } from './render/basemarks';
-import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK, updateFogTexture } from './terrain';
+import { addFog, createFog, fogMaterial, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateFogTexture } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
@@ -255,6 +256,8 @@ window.addEventListener('pagehide', () => keepGame(true));
 // a download's sheet, another app): kept as it stands, in case the browser ends the page meanwhile.
 window.addEventListener('pagehide', () => page.leaving && dropResume());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && !page.leaving && keepForResume());
+/** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
+let autoSaved = false;
 // The tab closed while measuring: the measures handed to the downloads, if the browser still takes them (no dialog).
 // Not when the game itself leaves the page (page.leaving): the analysis and the pause menu have the button.
 window.addEventListener('pagehide', () => measuresOnce());
@@ -292,7 +295,10 @@ const painted = biome.id === 'villenuit' ? new PaintedCity(map, fog, QUALITY_LEV
 const roads = biome.style === 'city' && !painted ? cityRoads(world) : undefined;
 /** The side of the squares the terrain's meshes are cut into, in tiles (render/chunks.ts). */
 const CHUNK_TILES = 24;
-const terrain = buildTerrain(map, roads?.texture);
+// The page breathes here and there from now on (render/slices.ts): in one go, the ground and all the rest held it over
+// two seconds (Les Ponts). Only before the network and the player's input are listened to: they call what comes after.
+await breathe();
+const terrain = await inSlices(terrainSteps(map, roads?.texture));
 scene.add(terrain);
 addFog(terrain, sceneryFog, map);
 if (painted) {
@@ -307,6 +313,7 @@ if (painted) {
 // The terrain in squares the view and the shadow box can leave out. Not the sanctuary's merged stonework: spread
 // over the whole map, a square of it would hold a few hundred triangles, cheaper drawn than one more draw call.
 chunkStatic(terrain, CHUNK_TILES);
+await breathe();
 const decor = new Decor(map, world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
 // The pool rooms' floor, basins, arches and waterfall (render/bains.ts), over the map's middle.
 const pools = biome.id === 'bains' ? new PoolRooms(map, (m) => fogMaterial(m, fog, map)) : null;
@@ -353,6 +360,10 @@ sun.shadow.normalBias = 0.02;
 // The shadow box follows the camera, so shadows stay crisp.
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
 scene.add(sun, sun.target);
+await breathe();
+const audio = new Audio();
+audio.prepare(); // behind the loading screen, not on the first tap (see Audio.prepare)
+await breathe();
 
 let pending: Command[] = [];
 // Bac à sable: the options picked before the match (`&outils=unlimited,instant,reveal`), turned on at its first tick.
@@ -458,8 +469,6 @@ const pointer = holdPointer(
   () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && !chat?.busy && performance.now() - fullscreenAsked > 1500,
   () => SCROLL.mouse,
 );
-const audio = new Audio();
-audio.prepare(); // behind the loading screen, not on the first tap (see Audio.prepare)
 /** Our units' wordless answer, at most every 0.3 s so a burst of clicks does not chatter. */
 let lastAnswer = 0;
 let lastPicked = new Set<number>();
@@ -487,8 +496,6 @@ function saveMeasures(): void {
   // would be detached and do nothing).
   if (world.winner !== null && !analysed) hud.banner.hidden = true;
 }
-/** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
-let autoSaved = false;
 /** The tab closed: the measures saved by themselves, once, if the game is not over and not leaving by its own
  * buttons (see autoMeasures). */
 function measuresOnce(): void {
@@ -1024,6 +1031,7 @@ if (!ATTRACT) {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
       perf.loading('Pavage des Humains');
       if (factions.includes('humains') && !late()) paving.warm();
+      await breathe();
       warming(0.05);
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
@@ -1035,6 +1043,7 @@ if (!ATTRACT) {
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
       lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE, pictures: !TOUCH || QUALITY_LEVEL === 'haute' }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
+      await breathe();
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);
       if (!late()) await firstShow();

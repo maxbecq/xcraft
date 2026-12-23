@@ -13,6 +13,7 @@ import { burstSamples, EntityRenderer, toLight } from './units';
 /** Keep the warm-up material copies alive so their programs stay. */
 const WARM_KEEP: Material[] = [];
 import { hitTint } from './views';
+import { breathe } from './slices';
 import { pictureSwaps, picturesOf, type Program, programsSince, sliced, type Swap, useOnce, withoutPictures } from './firstuse';
 import { drawXray } from './xray';
 
@@ -130,6 +131,8 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   // The match starting takes the catalogue off the scene at once, whatever the compiling does (in a tab left behind
   // it may never end: it then ends for nothing).
   void m.stopped?.then(drop);
+  await breathe();
+  if (m.stop?.()) return drop();
   let failed = false;
   try {
     // The programs are made as the call begins, for the target then set (tone mapping and colour space differ by
@@ -167,9 +170,11 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
       // it compiled them one after the other.
       const pending = compiling(renderer, () => overview(m, scene, into, () => pass(ctx)));
       if (pending) await sliced(await pending, useOnce, m.stop);
+      await breathe();
       if (m.stop?.()) return;
       overview(m, scene, into, () => pass(ctx));
       m.progress?.(SHARE.compiled + ((1 - SHARE.compiled) * (i + 1)) / PASSES.length);
+      await breathe();
     }
   } finally {
     drop();
