@@ -57,6 +57,8 @@ const WINDOW_TOP = 3.2;
  * cette version […] la forme générale de l'arche est la bonne »): its outline as seen, across the view and up it from
  * the bridge's middle (tiles), from one foot over its crown to the other. The rock is hollowed inside it. */
 const HOLLOW: [number, number][] = [[-7.38, -8.2], [-7.33, -3.94], [-7.09, -2.63], [-6.87, -2.14], [-6.6, -1.73], [-6.24, -1.15], [-5.86, -0.78], [-5.42, -0.51], [-4.89, -0.38], [-4.3, -0.45], [-3.64, -0.71], [-3.07, -1.15], [-2.5, -1.89], [-2.14, -2.63], [-1.92, -3.94], [-1.87, -8.2]];
+/** The half-width, as read from the tiles, of the bridge it was drawn on (it has been widened since: backlog 472). */
+const DRAWN_HALF = 2.4;
 /** How far down as seen its back shows before the void's dark. */
 const BACK_FOOT = -3;
 /** The cliffs' cold shade, for the back's strata. */
@@ -269,6 +271,24 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     pts[pts.length - 1] = [(pts[pts.length - 1][0] + eb[0]) / 2, (pts[pts.length - 1][1] + eb[1]) / 2];
     for (let r = 0; r < 4; r++) pts = pts.map((p, k) => (k === 0 || k === pts.length - 1 ? p : [(pts[k - 1][0] + 2 * p[0] + pts[k + 1][0]) / 4, (pts[k - 1][1] + 2 * p[1] + pts[k + 1][1]) / 4]));
     if (pts.length < 2) return null;
+    // On a wide bridge that way hugs its bends' inner rims: each of its places back to the middle between both rims.
+    const rim = (x: number, z: number, dx: number, dz: number) => {
+      let d = 0;
+      while (d < ACROSS && arch(Math.floor(x + dx * d), Math.floor(z + dz * d))) d += 0.25;
+      return d;
+    };
+    const wide = Math.max(...part.map((i) => (Number.isFinite(toVoid[i]) ? toVoid[i] : 0))) > 2.5;
+    for (let r = 0; wide && r < 6; r++)
+      pts = pts.map((p, k) => {
+        if (k === 0 || k === pts.length - 1) return p;
+        const [a, b] = [pts[k - 1], pts[k + 1]];
+        const [tx, tz] = norm(b[0] - a[0], b[1] - a[1]);
+        const [x, z] = [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4];
+        const off = (rim(x, z, -tz, tx) - rim(x, z, tz, -tx)) / 2;
+        // Half a tile at a time: by its ends one side runs on along the land, and the smoothing holds it back.
+        const m = Math.min(0.5, Math.max(-0.5, off));
+        return [x - tz * m, z + tx * m];
+      });
     const len = [0];
     for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
     const span = len[len.length - 1];
@@ -367,7 +387,9 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     // How far across it goes.
     let hmax = 0.9;
     for (let k = 0; k <= span; k += 0.5) hmax = Math.max(hmax, half(k));
-    const tmax = Math.min(ACROSS, hmax * 1.25 + 4 + FLARE);
+    // A bridge wider than the one the arch was drawn on: the arch's foot spreads as much further, to hold it.
+    const wider = 0.8 * Math.max(0, half(c) - DRAWN_HALF);
+    const tmax = Math.min(ACROSS, hmax * 1.25 + 4 + FLARE + wider);
     // The land it springs from, in the frame: how far a place is from its edge (below 0: under it), the tiles' corners
     // rounded off. Read once on a grid, as the frame's turns cost.
     const LAND = 0.5;
@@ -379,12 +401,15 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     };
     // The middle bridge's hollow: where a place stands across the view and towards it, from the bridge's middle.
     const middle = along(c);
+    // Drawn on a bridge DRAWN_HALF wide each side: on a wider one, as far out from its rim (across the view, to the left).
+    const out0 = (half(c) - DRAWN_HALF) * Math.SQRT1_2;
+    const eye = [middle[0] - out0, middle[1] + out0];
     // One that runs towards the view: across it, the outline would not lie on its foot.
     const run = norm(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
     const hollowed = Math.hypot(middle[0] - W / 2, middle[1] - H / 2) < 2 && Math.abs(run[0] + run[1]) * Math.SQRT1_2 > 0.85;
     const seen = land.map((row, i) => row.map((_, j) => {
       const [x, z] = place(i * LAND - FEET, j * LAND - ACROSS);
-      return [(x - middle[0] - z + middle[1]) * Math.SQRT1_2, (x - middle[0] + z - middle[1]) * Math.SQRT1_2];
+      return [(x - eye[0] - z + eye[1]) * Math.SQRT1_2, (x - eye[0] + z - eye[1]) * Math.SQRT1_2];
     }));
     // Where a place stands as seen from the bridge's middle: across, up, and towards the view.
     const viewAt = (s0: number, y: number, t: number): [number, number, number] => {
@@ -403,7 +428,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     // The field down one place of the frame: all that does not change with the height worked out once.
     function column(s0: number, t: number, as: Rock = 'hollowed'): (y: number) => number {
       const own = half(Math.min(span, Math.max(0, s0)));
-      const splay = (FLARE + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0)));
+      const splay = (FLARE + (hollowed && wider ? wider * ease(0, -2, seenAt(s0, t)[0]) : 0) + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0)));
       const at = Math.abs(t);
       // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
       const across = (d2: number, w: number, r: number) => {
@@ -500,7 +525,7 @@ export function bridgeWings(map: GameMap, depth: number, rock: Color, dark: Colo
     }
     // A place seen at (x, up), that near to the view.
     function spot(x: number, up: number, near: number): [number, number, number] {
-      return [middle[0] + (near + x) * Math.SQRT1_2, (up + near * SIN) / COS, middle[1] + (near - x) * Math.SQRT1_2];
+      return [eye[0] + (near + x) * Math.SQRT1_2, (up + near * SIN) / COS, eye[1] + (near - x) * Math.SQRT1_2];
     }
     // How near to the view the rock is first met there, or null; looked for from `from` on, if that is not in it.
     function meet(x: number, up: number, as: 'stood' | 'smooth', from = 0.75): number | null {

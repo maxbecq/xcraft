@@ -163,11 +163,11 @@ describe('a natural bridge', () => {
     // The chasm's walls go on down there: cut short by a bridge, they left the void showing beside it (the user, 22/12).
     const low = section(walls, -4);
     for (const [cx, cz] of corners) expect(low.some(([x, z]) => Math.hypot(x - cx, z - cz) < 1.5), `${cx},${cz} : pas de paroi à -4`).toBe(true);
-    // Thor strikes near an abutment (75, 10), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
+    // Thor strikes near an abutment, by the bridge's rim (76, 9), 0.1 s ago: the lift each mesh's shader gives a point (QUAKE_GLSL, its
     // ring and jolt, none at a wall by quakeFade; a flank's by its `fuse` too). The rim's walls stay put. Both joints, the
     // bridge's top on its flank and the flank on the rim's wall, keep shut as the wave passes (Codex 22/12).
     const a = 0.1;
-    const lift = quakeAt(75, 10, a);
+    const lift = quakeAt(76, 9, a);
     const key = (x: number, y: number, z: number) => `${Math.round(x * 500)},${Math.round(y * 500)},${Math.round(z * 500)}`;
     const points = (m: Mesh) => {
       const p = m.geometry.getAttribute('position');
@@ -301,7 +301,7 @@ describe('the ground under Thor\'s blow (backlog 474)', () => {
     const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
     const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
     vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
-    for (const [id, biome, blows] of [['origine', 'desert', [[24, 24]]], ['les-ponts', 'violet', [[75, 10], [48, 48]]]] as const) {
+    for (const [id, biome, blows] of [['origine', 'desert', [[24, 24]]], ['les-ponts', 'violet', [[76, 9], [54, 50]]]] as const) {
       setBiome(BIOMES[biome]);
       const all = buildTerrain(buildMap(MAPS[id], 2, biome)).children as Mesh[];
       const [ground, walls] = all;
@@ -319,14 +319,15 @@ describe('the ground under Thor\'s blow (backlog 474)', () => {
           for (let k = 0; k < p.count; k++) moved = Math.max(moved, lift(p.getX(k), p.getZ(k)));
         }
         expect(moved, `${id} ${x0},${z0} : le sol ne bouge plus`).toBeGreaterThan(0.02);
-        // The walls' top stays put, and so does the ground's edge on it.
-        const lit = new Set<string>();
+        // The walls' top stays put, and so does the ground's edge on it (not over a wall going on hidden under a deck,
+        // its top sunk 0.12 below: the ground and the deck move as one there).
+        const lit = new Map<string, number>();
         const w = walls.geometry.getAttribute('position');
         const key = (x: number, z: number) => `${Math.round(x * 20)},${Math.round(z * 20)}`;
-        for (let k = 0; k < w.count; k++) if (near(w.getX(k), w.getZ(k))) lit.add(key(w.getX(k), w.getZ(k)));
+        for (let k = 0; k < w.count; k++) if (near(w.getX(k), w.getZ(k))) lit.set(key(w.getX(k), w.getZ(k)), Math.max(w.getY(k), lit.get(key(w.getX(k), w.getZ(k))) ?? -Infinity));
         const p = ground.geometry.getAttribute('position');
         let [edge, off] = [0, 0];
-        for (let k = 0; k < p.count; k++) if (lit.has(key(p.getX(k), p.getZ(k)))) (edge++, (off = Math.max(off, Math.abs(lift(p.getX(k), p.getZ(k))))));
+        for (let k = 0; k < p.count; k++) if ((lit.get(key(p.getX(k), p.getZ(k))) ?? -Infinity) > p.getY(k) - 0.1) (edge++, (off = Math.max(off, Math.abs(lift(p.getX(k), p.getZ(k))))));
         expect(edge, id).toBeGreaterThan(20);
         expect(off, `${id} ${x0},${z0}`).toBe(0);
       }
