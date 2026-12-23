@@ -790,6 +790,7 @@ const BEND_P = new Quaternion();
 const BEND_Q = new Quaternion();
 const BEND_R = new Quaternion();
 const [SWEEP_M, SWEEP_N, SWEEP_O] = [new Matrix4(), new Matrix4(), new Matrix4()];
+const [SWEEP_P, SWEEP_D, SWEEP_F] = [new Vector3(), new Vector3(), new Vector3()];
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
@@ -1247,7 +1248,7 @@ export class EntityRenderer {
    * its arms and lance, turned by `a` (rad) about the world's up, laid over the clip and put back before the next frame
    * (ud.unlean). Render only: its reach, arc and blows are the sim's.
    */
-  private sweepLance(v: View, a: number): void {
+  private sweepLance(v: View, a: number | undefined): void {
     const ud = v.model.userData;
     // The lance is a bone of its own on the raptor's spine (its clip keys it to the hands): turned with the chest, about
     // the rider's spine, its place and turn put back before the next frame (the mixer leaves a held clip's bones alone).
@@ -1258,7 +1259,7 @@ export class EntityRenderer {
       lance.quaternion.copy(back[1]);
       ud.lanceAt = undefined;
     }
-    if (Math.abs(a) < 1e-3) return;
+    if (a === undefined) return;
     const b = v.model.getObjectByName('rider_Spine');
     if (!b?.parent) return;
     const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
@@ -1270,6 +1271,16 @@ export class EntityRenderer {
     const turn = SWEEP_M.makeTranslation(pivot.x, pivot.y, pivot.z).multiply(SWEEP_N.makeRotationY(a)).multiply(SWEEP_O.makeTranslation(-pivot.x, -pivot.y, -pivot.z));
     const moved = [b, lance].filter((o): o is Object3D => !!o?.parent).map((o) => [o, SWEEP_O.copy(o.parent!.matrixWorld).invert().multiply(SWEEP_N.multiplyMatrices(turn, o.matrixWorld)).clone()] as const);
     for (const [o, m] of moved) m.decompose(o.position, o.quaternion, HAND_L);
+    v.model.updateMatrixWorld(true);
+    // The shaft into the rider's right fist (the thrust clip's frame held here has it a hand's breadth off the shaft,
+    // the vigie 23/12: « la main est levée à côté de la hampe »): the lance slid sideways onto it, its aim kept.
+    const fist = v.model.getObjectByName('rider_RightHand');
+    if (!lance?.parent || !fist) return;
+    const at = lance.getWorldPosition(SWEEP_P);
+    const along = SWEEP_D.set(0, 1, 0).transformDirection(lance.matrixWorld);
+    const off = fist.getWorldPosition(SWEEP_F).sub(at);
+    off.addScaledVector(along, -off.dot(along));
+    lance.position.copy(lance.parent.worldToLocal(at.add(off)));
     v.model.updateMatrixWorld(true);
   }
 
@@ -5862,7 +5873,7 @@ export class EntityRenderer {
       this.pose(v, dt);
       if (CHARACTERS[e.type]?.grip === 'staff') standStaff(v);
       if (e.type === 'sphinx') this.bendIntoTurn(v, dt);
-      if (e.type === 'belluaire') this.sweepLance(v, attacking && !moving ? ((v.model.userData.sweepAt as number | undefined) ?? 0) : 0);
+      if (e.type === 'belluaire') this.sweepLance(v, attacking && !moving && v.model.userData.sweep ? ((v.model.userData.sweepAt as number | undefined) ?? 0) : undefined);
       if (e.type === 'sphinx' && e.statue > 0) this.statueHead(v, e.statue > STONE_TICKS, dt);
       else if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
