@@ -110,14 +110,16 @@ it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
 // (tools/blender/z_cut.sh REBAKE=1). Leaner since the user's remarks (22/12): their hulls one skin, exported with low=1.
 // The Mastodonte's cap is higher since its redesign (23/12): its curved legs, claws and feelers need it.
 it('the Z Mastodonte and Coléoptère stay within their budget', () => {
-  for (const [name, cap] of [['mastodonte', 7000], ['coleoptere', 5000]] as const) {
+  // (the Coléoptère S2, 23/12, tools/blender/z_coleoptere_s2.sh: its body, one light, its four wings on joints)
+  for (const [name, cap, most] of [['mastodonte', 7000, 4], ['coleoptere', 5000, 6]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;
     for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) (draws++, (tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3));
-    expect(draws, name).toBeLessThanOrEqual(4);
+    expect(draws, name).toBeLessThanOrEqual(most);
     expect(tris, name).toBeLessThanOrEqual(cap);
   }
+  expect(gltf('coleoptere').nodes.filter((n) => /^zaile_[01]_[lr]$/.test(n.name ?? '')).length).toBe(4);
 });
 
 // Their weapon takes the nose gun's place, without its stand (the user 22/12), the Lance-roquettes under the flyers'

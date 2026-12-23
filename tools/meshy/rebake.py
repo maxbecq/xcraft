@@ -9,6 +9,8 @@
 # two plates is dark only by its depth, which the cut fills
 # soft: baked twice as large, then halved: a bake has one ray a texel, so an edge painted across a face (the Pod
 # supérieur's blue band) came out in steps
+# full.blend: a full model still in its own Blender paints, its parts named as the low model's: baked in one go, with no
+# atlas of its own in between (the Coléoptère S2, whose bevelled paints took hours at 4096)
 # (both glbs without meshopt compression: tools/meshy/plainglb.mjs; out.glb holds the body alone, for swapbody.mjs)
 import bmesh, bpy, sys
 from mathutils import Matrix, Vector
@@ -23,6 +25,18 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 def bodies(path):
     """The model's painted parts, by node name: their paint alone, each in its node's own frame but standing where it stands."""
     before = set(bpy.data.objects)
+    if path.endswith('.blend'):
+        with bpy.data.libraries.load(path) as (src, dst):
+            dst.objects = src.objects
+        for o in dst.objects:
+            bpy.context.collection.objects.link(o)
+            for m in o.data.materials:  # a metal's colour bakes black
+                p = m and next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+                for k in [*p.inputs['Metallic'].links] if p else ():
+                    m.node_tree.links.remove(k)
+                if p:
+                    p.inputs['Metallic'].default_value = 0.0
+        return {o.name: o for o in dst.objects}
     bpy.ops.import_scene.gltf(filepath=path)
     found = {}
     for o in [o for o in bpy.data.objects if o not in before]:
@@ -145,9 +159,12 @@ def bake(image, **how):
 
 
 # The relief first, while the full model's own normal map is still wired
+raw = full.endswith('.blend')
+if raw:
+    scene.cycles.samples = 4  # its bevels are drawn by their paint: one ray leaves them noisy
 bake(normal, type='NORMAL', normal_space='TANGENT')
 # The full model's texture copied as it is: shown as emission alone (a DIFFUSE bake goes through the shader)
-scene.cycles.samples = 16  # a thin edge crossed by a texel softened, not dashed
+scene.cycles.samples = 6 if raw else 16  # a thin edge crossed by a texel softened, not dashed
 
 
 def images(socket):
@@ -174,8 +191,11 @@ def copy(image, wired):
     bake(image, type='EMIT')
 
 
-painted, lit = images('Base Color'), images('Emission Color')
-copy(colour, painted)
+painted, lit = ([], []) if raw else (images('Base Color'), images('Emission Color'))
+if raw:
+    bake(colour, type='DIFFUSE', pass_filter={'COLOR'})
+else:
+    copy(colour, painted)
 glow = bpy.data.images.new('lueur', size, size, alpha=False) if lit else None  # (the Centre de recherche's screens)
 if glow:
     copy(glow, lit)

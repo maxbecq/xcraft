@@ -6,7 +6,10 @@ one team band on top of the arch, its gun at the end. No engine.
 Drawn in the board's own units (x ahead, y its left, z up: B()), so that a camera at the board's angle lies over it.
 Its wings (zaile_<0 front, 1 back>_<l|r>) each turn about their ball joint; its gun is left out of the game's model, the
 weapon modules take its place.
-Usage: Blender -b --factory-startup -P tools/blender/z_coleoptere_s2.py -- <texture dir> <out dir> [game=<dir>]
+For the game (game=<dir>, then the same with low=1): the full model with its own paints (<dir>/coleoptere-plein.blend), and a
+lean one drawn on purpose, one skin per hull, those paints baked onto it (tools/blender/z_coleoptere_s2.sh). The glass is a dome carrying one picture of the lens and its lamp,
+taken from the game's height, the aerials' lights in that picture's corner: one light material for the whole model.
+Usage: Blender -b --factory-startup -P tools/blender/z_coleoptere_s2.py -- <texture dir> <out dir> [game=<dir> [low=1]]
 """
 import math
 import os
@@ -14,8 +17,8 @@ import os
 _here = os.path.dirname(os.path.abspath(__file__))
 _c = open(os.path.join(_here, "z_coleoptere.py")).read()
 exec(_c[_c.index("import math"):_c.index("UP = Vector((0, 0, 1))")])  # its kit, its paints and its team blue
-MODEL = "coleoptere_s2"
-S = 0.25  # game units per unit of the board
+MODEL = "coleoptere" if GAME else "coleoptere_s2"
+S = 0.263 if GAME else 0.25  # game units per unit of the board (the game's: size A, chosen by the user on 23/12)
 PI = math.pi
 
 # the board's brown rust, less red than the hull it comes from, and its darker, dirtier steel
@@ -285,15 +288,24 @@ def plate(G, C, mat, name, deep=0.90, bevel=0.0016):
 
 def cylr(p, q, r, mat, r2=None, n=20, bevel=0.002):
     """A round bar between two points of the board, radii in the board's units."""
+    if LOW:
+        if max(r, r2 or 0) < 0.065:                  # hinge pins, bolts, rams: left to the texture
+            return None
+        n, bevel = 18 if r > 0.3 else 12 if r > 0.14 else 8, 0.0
     return rod(B(*p), B(*q), r * S, mat, n, bevel, None if r2 is None else r2 * S)
 
 
 def sph(p, r, mat, scale=(1, 1, 1), seg=24):
+    if LOW:
+        if r < 0.05 and mat is not AMBRE:
+            return None
+        seg = 14 if r > 0.18 else 8 if r > 0.05 else 6
     return ball(r * S, B(*p), mat, seg, (scale[1], scale[0], scale[2]))
 
 
 def bar(K, r0, r1, mat, n=24, m=10, name="tige"):
     """A round bar along the curve K, tapering from r0 to r1."""
+    full, n, m = n, 8 if LOW else n, 5 if LOW else m
     K = smooth(K, n)
     rings = []
     for i, p in enumerate(K):
@@ -303,7 +315,7 @@ def bar(K, r0, r1, mat, n=24, m=10, name="tige"):
         r = r0 + (r1 - r0) * i / n
         rings.append([p + (u * math.cos(2 * PI * j / m) + v * math.sin(2 * PI * j / m)) * r for j in range(m)])
     tube(rings, mat, name)
-    return K
+    return smooth(K, full)
 
 
 def loop(c, ax, r, w, mat, n=48, m=10, ry=1.0):
@@ -377,11 +389,12 @@ def axis(x):
     return Vector((x, 0, (b + t) / 2))
 
 
-tube([[on_body(-0.8 + 1.58 * i / 40, 2 * PI * j / 48, 0.955) for j in range(48)] for i in range(41)], DARK, "coque")
+NB, NJ, GR = (7, 18, 1.008) if LOW else (40, 48, 0.955)   # lean: the plates' own skin
+tube([[on_body(-0.8 + 1.58 * i / NB, 2 * PI * j / NJ, GR) for j in range(NJ)] for i in range(NB + 1)], DARK, "coque")
 RINGS = (-0.80, -0.40, 0.02, 0.42, 0.80)
 CUTS = (0.0, 0.50, 1.02, 1.66, 2.40, PI)
 GX, GA = 0.003, 0.0045
-for i, (x0, x1) in enumerate(zip(RINGS, RINGS[1:])):
+for i, (x0, x1) in enumerate(() if LOW else zip(RINGS, RINGS[1:])):
     for k, (a0, a1) in enumerate(zip(CUTS, CUTS[1:])):
         mat = (PAINT if (i + k) % 3 == 0 else GREYP if (i + k) % 3 == 1 else PAINT if k == 2 else GREYP)
         if i in (1, 2) and k < 2:
@@ -413,9 +426,13 @@ def hoop(x0, x1, r0, r1, mat, n=56, parts=1, name="collier"):
         mesh(vs, fs, mat, name, 0.0035)
 
 
-hoop(0.80, 1.00, 0.66, 0.745, GREYP, parts=6)
-hoop(0.70, 0.80, 0.60, 0.725, PAINT, parts=6)
-hoop(1.00, 1.09, 0.66, 0.715, DARK)
+if LOW:                      # the three as one stepped skin
+    K = ((0.70, 0.60), (0.70, 0.725), (0.80, 0.735), (0.81, 0.747), (1.00, 0.747), (1.01, 0.716), (1.09, 0.716), (1.09, 0.64))
+    tube([[Vector((x, r * math.sin(2 * PI * j / 22), HC.z + 1.02 * r * math.cos(2 * PI * j / 22))) for j in range(22)] for x, r in K], DARK, "collier", False)
+else:
+    hoop(0.80, 1.00, 0.66, 0.745, GREYP, parts=6)
+    hoop(0.70, 0.80, 0.60, 0.725, PAINT, parts=6)
+    hoop(1.00, 1.09, 0.66, 0.715, DARK)
 for q in range(12):
     a = 2 * PI * (q + 0.5) / 12
     sph((0.90, 0.748 * math.sin(a), HC.z + 0.763 * math.cos(a)), 0.024, STEELC, seg=10)
@@ -435,26 +452,27 @@ def turned(K, mat, name, n=240, waver=0.0):
     return mesh(vs, fs, mat, name, 0.0, False)
 
 
-PRISM = (0.004, 0.062, 0.140, 0.170, 0.235, 0.258, 0.325, 0.345, 0.366, 0.440, 0.462, 0.535, 0.556, 0.640)   # the steps, no two as wide
-K = []
-for i, (r0, r1) in enumerate(zip(PRISM, PRISM[1:])):
-    x0, x1 = (0.97 + 0.11 * ((q - PRISM[0]) / (PRISM[-1] - PRISM[0])) ** 1.25 for q in (r0, r1))
-    K += [(x0, r0), (x0 + (x1 - x0) * 0.55, r0 + (r1 - r0) * 0.16), (x0 + (x1 - x0) * 0.78, r0 + (r1 - r0) * 0.45), (x0 + (x1 - x0) * 0.62, r0 + (r1 - r0) * 0.92), (x1, r1)]
-turned(K, VERRE, "prismes", waver=0.006)
-sph((LAMP[0] - 0.22, 0, LAMP[2] + 0.02), 0.27, OEIL, seg=48)
-sph((LAMP[0] - 0.09, 0, LAMP[2]), 0.05, LAMPE, seg=24)
-# the dome's own wall, ribbed inside: seen through the glass, never from without
-K, u = [], 1.48
-for i in range(40):
-    du = (0.030, 0.085, 0.045, 0.020, 0.110, 0.055, 0.028)[i % 7]
-    if u - du < 0.02:
-        break
-    for v, k in ((u, 1.0), (u - 0.8 * du, 0.985 - 0.012 * (i % 3))):
-        K.append((HC.x + 0.95 * R * 0.955 * k * math.cos(v), 1.02 * R * 0.955 * k * math.sin(v)))
-    u -= du
-K.append((HC.x + 0.95 * R * 0.955, 0.001))
-turned(K, FOND, "dome_fond")
-sph(HC, R * 0.985, DOME, (0.95, 1.0, 1.02), 64)
+if not LOW:
+    PRISM = (0.004, 0.062, 0.140, 0.170, 0.235, 0.258, 0.325, 0.345, 0.366, 0.440, 0.462, 0.535, 0.556, 0.640)   # the steps, no two as wide
+    K = []
+    for i, (r0, r1) in enumerate(zip(PRISM, PRISM[1:])):
+        x0, x1 = (0.97 + 0.11 * ((q - PRISM[0]) / (PRISM[-1] - PRISM[0])) ** 1.25 for q in (r0, r1))
+        K += [(x0, r0), (x0 + (x1 - x0) * 0.55, r0 + (r1 - r0) * 0.16), (x0 + (x1 - x0) * 0.78, r0 + (r1 - r0) * 0.45), (x0 + (x1 - x0) * 0.62, r0 + (r1 - r0) * 0.92), (x1, r1)]
+    turned(K, VERRE, "prismes", waver=0.006)
+    sph((LAMP[0] - 0.22, 0, LAMP[2] + 0.02), 0.27, OEIL, seg=48)
+    sph((LAMP[0] - 0.09, 0, LAMP[2]), 0.05, LAMPE, seg=24)
+    # the dome's own wall, ribbed inside: seen through the glass, never from without
+    K, u = [], 1.48
+    for i in range(40):
+        du = (0.030, 0.085, 0.045, 0.020, 0.110, 0.055, 0.028)[i % 7]
+        if u - du < 0.02:
+            break
+        for v, k in ((u, 1.0), (u - 0.8 * du, 0.985 - 0.012 * (i % 3))):
+            K.append((HC.x + 0.95 * R * 0.955 * k * math.cos(v), 1.02 * R * 0.955 * k * math.sin(v)))
+        u -= du
+    K.append((HC.x + 0.95 * R * 0.955, 0.001))
+    turned(K, FOND, "dome_fond")
+    sph(HC, R * 0.985, DOME, (0.95, 1.0, 1.02), 64)
 for nom, at, watts, size in (("phare", (1.42, 0, 0.14), 1.1, 0.10), ("phare_devant", (1.90, 0, 0.10), 0.55, 0.30)):   # what it sheds on its cage, on the arms and before it
     li = bpy.data.lights.new(nom, "POINT")
     li.energy, li.shadow_soft_size, li.color = watts, size * S, (1.0, 0.46, 0.12)
@@ -470,12 +488,14 @@ def on_glass(u, v, k=1.0):
 
 def strap(K, C, w, t, mat, name="membrure"):
     """A flat bar along K, its broad side facing out of C: w half across, t half deep."""
+    if LOW:
+        K = K[::4]
     rings = []
     for i, p in enumerate(K):
         d = (K[min(i + 1, len(K) - 1)] - K[max(i - 1, 0)]).normalized()
         o = (p - C).normalized()
         s = d.cross(o).normalized()
-        rings.append([p + s * a * w + o * b * t for a, b in ((-1, -1), (-1, 0.5), (-0.6, 1), (0.6, 1), (1, 0.5), (1, -1))])
+        rings.append([p + s * a * w + o * b * t for a, b in (((-1, -1), (-0.9, 1), (0.9, 1), (1, -1)) if LOW else ((-1, -1), (-1, 0.5), (-0.6, 1), (0.6, 1), (1, 0.5), (1, -1)))])
     return tube(rings, mat, name)
 
 
@@ -505,8 +525,10 @@ mark()
 def petal(K, W, X, cols, name, deep=0.022, n=30):
     """One petal along K (half widths W, its width along X): a thin curved sheet, a raised rib down its middle and two
     lesser ones, its colours in bands (cols: (from, to, paint) along it)."""
+    if LOW:
+        n = 7
     K, W, X = smooth(K, n), [p.x for p in smooth(W, n)], smooth(X, n)
-    m = 14
+    m = 2 if LOW else 14
     F_ = []
     for i in range(n + 1):
         d = (K[min(i + 1, n)] - K[max(i - 1, 0)]).normalized()
@@ -527,6 +549,9 @@ def petal(K, W, X, cols, name, deep=0.022, n=30):
             top.append(q + z * deep * (1 - 0.55 * abs(s) ** 4))
             low.append(q - z * deep * 0.6)
         return top + low[::-1]
+    if LOW:                                              # one sheet, its bands and ribs in the texture
+        tube([ring(i) for i in range(n + 1)], PAINT, name)
+        return
     for f0, f1, mat in cols:
         i0, i1 = round(f0 * n), round(f1 * n)
         tube([ring(i) for i in range(i0, i1 + 1)], mat, name)
@@ -583,13 +608,14 @@ for sg in (1, -1):
     cylr(k + (m - k) * 0.40 + Vector((0, 0, 0.07)), k + (m - k) * 0.40 + Vector((0, 0, 0.13)), 0.045, STEELC)
     cylr(k + (m - k) * 0.15 + Vector((0, 0, 0.12)), k + (m - k) * 0.75 + Vector((0, 0, 0.12)), 0.022, STEELC)
     sph(m, 0.095, DARK)
-    K = smooth([m, (m + p) / 2 + Vector((0.13, sg * 0.03, 0.05)), p], 14)   # the claw: a blade, its edge under it
+    NC = 5 if LOW else 14
+    K = smooth([m, (m + p) / 2 + Vector((0.13, sg * 0.03, 0.05)), p], NC)   # the claw: a blade, its edge under it
     rings = []
     for i, q in enumerate(K):
-        d = (K[min(i + 1, 14)] - K[max(i - 1, 0)]).normalized()
+        d = (K[min(i + 1, NC)] - K[max(i - 1, 0)]).normalized()
         s = d.cross(Vector((0, 0, 1))).normalized()
         o = s.cross(d)
-        w = 0.105 * (1 - (i / 14) ** 1.6) + 0.004
+        w = 0.105 * (1 - (i / NC) ** 1.6) + 0.004
         rings.append([q + o * w, q + s * w * 0.55 + o * w * 0.2, q - o * w * 1.1, q - s * w * 0.55 + o * w * 0.2])
     tube(rings, STEELC, "griffe")
     K = bar([(1.0, sg * 0.34, 0.66), (1.3, sg * 0.68, 1.02), (1.8, sg * 1.0, 1.14), (2.35, sg * 1.22, 0.97)], 0.045, 0.024, DARK, 28)
@@ -613,8 +639,12 @@ def tail(i, a, k=1.0):
     return TK[i] + (u * math.sin(a) + v * math.cos(a)) * TR[i] * k
 
 
-tube([[tail(i, 2 * PI * j / 32, 0.86) for j in range(32)] for i in range(NT * NS + 1)], DARK, "queue_ame")
-for s in range(NT):
+if LOW:                      # one skin over its rings: each a groove, a shoulder and a belly
+    tube([[tail(i, 2 * PI * (j + 0.5) / 12, k) for j in range(12)] for s in range(NT) for i, k in ((s * NS, 0.95), (s * NS + 3, 1.03), (s * NS + 9, 1.03))]
+         + [[tail(NT * NS, 2 * PI * (j + 0.5) / 12, 0.95) for j in range(12)]], DARK, "queue")
+else:
+    tube([[tail(i, 2 * PI * j / 32, 0.86) for j in range(32)] for i in range(NT * NS + 1)], DARK, "queue_ame")
+for s in range(0 if LOW else NT):
     mat = BLUE if s == 6 else (GREYP if s in (0, 1, 4, 8) else PAINT)
     ids = list(range(s * NS, (s + 1) * NS + 1))
     for q in range(6):
@@ -658,7 +688,95 @@ GUN = mark()
 
 RIG = [(n, piv, None, objs) for n, (piv, objs) in WINGS.items()]
 piece_colours(3)
-if GAME:  # its weapon modules stand at the tail's end (render/units.ts)
-    for o in GUN:
+
+# ---------------------------------------------------------------- the game's glass: a dome, on it the lens as seen from ahead and above
+VIEW, WIDE = math.radians(35), 2 * 1.02 * R * S * 1.04     # the game's height; the picture's width
+ACROSS, UPW = Vector((1, 0, 0)), Vector((0, math.sin(VIEW), math.cos(VIEW)))
+
+
+def glass_picture(path):
+    """The lens, its lamp and its dome alone, lit by nothing else; the aerials' amber in a corner outside the round."""
+    sc = bpy.context.scene
+    keep = {OEIL, VERRE, FOND, DOME, LAMPE}
+    off = [o for o in bpy.data.objects if not o.hide_render and not (o.type == "MESH" and o.data.materials and o.data.materials[0] in keep)]
+    for o in off:
+        o.hide_render = True
+    c = bpy.data.cameras.new("verre")
+    c.type, c.ortho_scale = "ORTHO", WIDE
+    cam = bpy.data.objects.new("verre", c)
+    bpy.context.collection.objects.link(cam)
+    d = ACROSS.cross(UPW)
+    cam.matrix_world = Matrix((ACROSS, UPW, d)).transposed().to_4x4()
+    cam.location = B(*HC) + d * 5
+    sc.camera, sc.world = cam, None
+    sc.render.engine, sc.cycles.device, sc.cycles.samples, sc.cycles.use_denoising = "CYCLES", "CPU", 256, True
+    sc.view_settings.view_transform = "Standard"
+    sc.render.resolution_x = sc.render.resolution_y = 512
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGB"
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(path)
+    import numpy as np
+    px = np.array(im.pixels[:], np.float32).reshape(512, 512, -1)
+    halo = np.clip((px[..., 0] - 0.75) / 0.25, 0, 1) * np.clip(px[..., 1] * 1.6 - 0.5, 0, 1)      # the lamp's own bloom in the glass
+    px[..., :3] = np.clip(px[..., :3], 0, 1) ** np.array((1.3, 1.3, 1.3), np.float32)     # seen small, the streaks need their darks
+    for _ in range(3):
+        for ax in (0, 1):
+            halo = sum(np.roll(halo, k, ax) for k in range(-34, 35)) / 69
+    px[..., :3] += halo[..., None] * np.array((1.5, 0.78, 0.20), np.float32)
+    px[:40, :40, :3] = 1.0, 0.56, 0.21
+    px[..., 1] *= 0.94                                       # the game's bloom turned a paler yellow green
+    im.pixels[:] = np.clip(px, 0, 1).ravel()
+    im.save()
+    for o in off:
+        o.hide_render = False
+
+
+def glass_material(path):
+    m = bpy.data.materials.new("decal_verriere")
+    m.use_nodes = True
+    N, L = m.node_tree.nodes, m.node_tree.links
+    p, t = N["Principled BSDF"], N.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(path)
+    p.inputs["Base Color"].default_value, p.inputs["Roughness"].default_value = (0.03, 0.010, 0.003, 1), 0.3
+    L.new(t.outputs["Color"], p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = 1.15
+    return m
+
+
+if GAME:
+    PICTURE = os.path.join(GAME, "verriere.png")
+    if LOW:
+        ns, us = 18, (0.0, 0.36, 0.74, 1.12, 1.52)
+        glass = tube([[on_glass(max(u, 1e-3), 2 * PI * j / ns, 0.985) for j in range(ns)] for u in us], None, "verre", False)
+        if sum((f.center - B(*HC)).dot(f.normal) for f in glass.data.polygons) < 0:       # an open skin: its out side is not known
+            glass.data.flip_normals()
+        mat = glass_material(PICTURE)
+        for o in [glass] + [o for o in bpy.data.objects if o.type == "MESH" and o.data.materials and o.data.materials[0] is AMBRE]:
+            uv = o.data.uv_layers.get("UVMap") or o.data.uv_layers.new(name="UVMap")
+            for lp in o.data.loops:
+                q = o.data.vertices[lp.vertex_index].co - B(*HC)
+                uv.data[lp.index].uv = (q.dot(ACROSS) / WIDE + 0.5, q.dot(UPW) / WIDE + 0.5) if o is glass else (0.03, 0.03)
+            o.data.materials.clear()
+            o.data.materials.append(mat)
+    else:
+        glass_picture(PICTURE)
+        GUN += [o for o in bpy.data.objects if o.type == "MESH" and o.data.materials and o.data.materials[0] in (OEIL, VERRE, FOND, DOME, LAMPE, AMBRE)]
+    for o in GUN:  # its weapon modules stand at the tail's end (render/units.ts); its lights are the lean model's own
         bpy.data.objects.remove(o, do_unlink=True)
-done()
+    HALO, OWN_GLOWS = False, {}
+if GAME and not LOW:           # kept with its own paints: tools/meshy/rebake.py bakes them straight onto the lean model
+    parts = {o: f"{n}_geo" for n, _, _, objs in RIG for o in objs}
+    groups = {}
+    for o in bpy.data.objects:
+        if o.type == "MESH":
+            groups.setdefault(parts.get(o, "corps"), []).append(o)
+    for name, objs in groups.items():
+        join(objs, name).name = name
+    for o in list(bpy.data.objects):
+        if o.name not in groups:
+            bpy.data.objects.remove(o, do_unlink=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(GAME, f"{MODEL}-plein.blend"))
+else:
+    done()

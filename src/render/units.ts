@@ -292,7 +292,7 @@ function noseOff(o: Object3D, aim: [number, number, number]): number {
 const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; aim?: Aim; fit?: typeof NOSE_FIT }> = {
   // under its snout, where its board has two guns (z_mastodonte_2.py)
   mastodonte: { y: 0.7, z: 0.8, scale: 0.55, aim: AIM_UNDER, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } },
-  coleoptere: { y: 0.283, z: 0.64, scale: 0.38, aim: AIM_LEVEL }, // till its own remake comes
+  coleoptere: { y: 0.9, z: 0.2, scale: 0.38, aim: AIM_LEVEL }, // the ball at the end of its arched tail (tools/blender/z_coleoptere_s2.py)
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
 /** The other walkers' Réparateur, its arms off the front of the head without its stand: what it mends stands there. */

@@ -42,6 +42,9 @@ const colour = webp(bodyPath.replace('.glb', '-couleur.png'), '-resize', `${proc
 const [m] = to.values().map((p) => p.getMaterial());
 m.setBaseColorTexture(doc.createTexture('couleur').setImage(colour).setMimeType('image/webp'));
 m.setNormalTexture(doc.createTexture('normale').setImage(normal).setMimeType('image/webp'));
+// a part's own picture still as Blender exported it (the Coléoptère's glass)
+for (const t of doc.getRoot().listTextures())
+  if (t.getMimeType() === 'image/png') t.setImage(new Uint8Array(execFileSync('magick', ['-', '-resize', '256x256>', '-quality', '92', 'webp:-'], { input: t.getImage(), maxBuffer: 1 << 28 }))).setMimeType('image/webp');
 const glow = bodyPath.replace('.glb', '-lueur.png');
 if (m.getEmissiveTexture()) {
   if (!existsSync(glow)) throw new Error(`no ${glow}: the body's glow map lies in its old UVs`);

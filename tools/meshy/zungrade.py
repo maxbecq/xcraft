@@ -5,6 +5,7 @@ that comes out as the bake: the saturation over 1.5 first, then the power 1 / 1.
 (zKeep: the team blue, the cyan) stay as they are.
 
 Usage: python3 tools/meshy/zungrade.py IN.glb OUT.glb   (the first image: the base colour; tools/meshy/glbtexture.py)
+       python3 tools/meshy/zungrade.py IN.png OUT.png   (a bake, before it goes in its model: compressed once)
 Needs Pillow.
 """
 import io, json, os, random, struct, subprocess, sys, tempfile
@@ -58,16 +59,22 @@ if __name__ == '__main__':
         print('ok')
         sys.exit()
     src, dst = sys.argv[1:3]
+
+    def ungraded(im):
+        cache = {}
+        out = Image.new('RGB', im.size)
+        out.putdata([cache.setdefault(px, run(px)) if px not in cache else cache[px] for px in im.get_flattened_data()])
+        return out
+    if src.endswith('.png'):
+        ungraded(Image.open(src).convert('RGB')).save(dst)
+        sys.exit()
     b = open(src, 'rb').read()
     jl = struct.unpack('<I', b[12:16])[0]
     j = json.loads(b[20:20 + jl])
     v = j['bufferViews'][j['images'][0]['bufferView']]
     bo = 20 + jl + 8
     raw = b[bo + v.get('byteOffset', 0): bo + v.get('byteOffset', 0) + v['byteLength']]
-    im = Image.open(io.BytesIO(raw)).convert('RGB')
-    cache = {}
-    out = Image.new('RGB', im.size)
-    out.putdata([cache.setdefault(px, run(px)) if px not in cache else cache[px] for px in im.get_flattened_data()])
+    out = ungraded(Image.open(io.BytesIO(raw)).convert('RGB'))
     with tempfile.TemporaryDirectory() as t:
         out.save(os.path.join(t, 'base.png'))
         subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'glbtexture.py'), src, os.path.join(t, 'base.png'), dst, '92'], check=True)
