@@ -349,7 +349,7 @@
     "concentration": {"mana": 75, "cooldown": 1, "duration": 15, "range": 6, "radius": 1.75},
     "ciblage": {"mana": 75, "cooldown": 1, "duration": 30, "range": 6, "radius": 2, "damage": 10},
     "boosttransport": {"mana": 50, "cooldown": 0, "duration": 15, "speed": 3.8},
-    "zoneprotection": {"mana": 50, "cooldown": 0, "duration": 30, "radius": 3.5, "damage": 3},
+    "zoneprotection": {"mana": 50, "cooldown": 0, "duration": 30, "radius": 4.5, "damage": 3},
     "posedrone": {"mana": 50, "minerals": 75, "cooldown": 0, "duration": 35, "range": 6},
     "disquetournoyant": {"cooldown": 0, "duration": 0, "radius": 2, "damage": 30},
     "lierportail": {"cooldown": 0, "duration": 0, "minerals": 200, "energy": 200},

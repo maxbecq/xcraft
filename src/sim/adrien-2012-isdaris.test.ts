@@ -161,7 +161,7 @@ describe('Adrien 20/12, Isdaris: the Transporteur and the Drone de protection', 
   it('Zone de protection: 3 off every blow, for its allies round it and their buildings, for 30 s', () => {
     const w = isd();
     const t = w.spawn('transporteur', 0, 40 * FP, 40 * FP);
-    const ally = w.spawn('archer', 0, 43 * FP, 40 * FP);
+    const ally = w.spawn('archer', 0, 44 * FP, 40 * FP); // 4.5 tiles (Adrien 23/12)
     const far = w.spawn('archer', 0, 45 * FP, 40 * FP);
     const orbe = w.spawn('orbe', 0, 38 * FP, 38 * FP);
     for (const u of [ally, far, orbe]) u.shield = 0;
