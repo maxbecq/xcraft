@@ -238,3 +238,24 @@
   :root body.z.z.z.mobile.mobile .pause-box:has(> .pause-options:not([hidden])) > button { min-height: 0; padding: 6px 4px; font-size: 13px; }
   :root body.z.z.z.mobile.mobile .pause-box:has(> .pause-options:not([hidden]))::after { content: none; }
 }
+
+/* ---------------------------------------------------------------- point 496 (the user, 22/12), computers */
+@media (min-height: 561px) and (min-width: 821px) {
+  /* The labels of the top band as its figures: same face, size and weight (their small dots read as another face). */
+  :root body.z.z.z:not(.mobile, .alt) .hud-bar .res::after { margin-left: 7px; font: inherit; letter-spacing: inherit; opacity: 1; }
+  /* The Drone's picture smaller: a small unit, and its key's letter stays clear. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-card:not(.tree) .cmd.has-icon > img[data-icon='drone'] {
+    scale: calc(var(--fit, 1) * 0.72); translate: calc(var(--fx, 0%) * 0.72 + 9%) calc(var(--fy, 0%) * 0.72 - 7%);
+  }
+  /* Something in the making: the health bar on its own line under the name, no longer run under the queue. */
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) { grid-template-rows: auto auto repeat(3, auto); }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .name { margin-bottom: 4px; }
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .hp:not(.shield, .mana) { grid-row: 2; grid-column: 1 / -1; width: auto; margin: 0 calc(min(46%, 440px) + 20px) 0 0; height: 9px; }
+}
+@media (min-height: 561px) and (min-width: 821px) and (max-width: 1400px) {
+  :root body.z.z.z:not(.mobile, .alt) .hud-panel .details:has(> .name):has(> .prod) > .name { font-size: 17px; white-space: nowrap; }
+}
+/* What is being made as sharp and bright as the rest: no blur over it, its pictures in the commands' phosphor. */
+:root body.z.z.z:not(.mobile, .alt) .hud-panel .details > .prod { filter: none; }
+:root body.z.z.z:not(.mobile, .alt) .hud-panel .queue span { border-color: var(--g3); background: #000; }
+:root body.z.z.z:not(.mobile, .alt) .hud-panel .queue img { filter: grayscale(1) brightness(1.6) contrast(1.35) sepia(1) hue-rotate(58deg) saturate(4.5) drop-shadow(0 0 2px rgba(77, 255, 126, 0.5)); }
