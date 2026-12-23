@@ -1,6 +1,6 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { arms, ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, KIT, MYTHS, type Mythology, reaches, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity, World } from '../sim/world';
@@ -297,7 +297,8 @@ export const zConsole = (h: Hud): boolean => h.world.players[h.player]?.faction 
 function moduleHtml(h: Hud, e: Entity): string {
   const k = e.kit || (e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'mitrailleuse' : undefined);
   if (!k) return '';
-  const a = h.world.weapon(e);
+  const own = h.world.weapon(e);
+  const a = arms(own) ? own : undefined; // a Réparateur's or an Accumulateur's reach is not shown
   const name = WEAPONS[k]?.name ?? 'Mitrailleuse';
   const reach = a ? (reaches(a, true) ? (reaches(a, false) ? 'AIR/SOL' : 'AIR') : 'SOL') : '';
   const nums = a ? `${a.damage} DÉGÂTS · PORTÉE ${String(Math.round(a.range * 10) / 10).replace('.', ',')} · ${reach}` : '';

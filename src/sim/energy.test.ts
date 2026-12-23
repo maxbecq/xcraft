@@ -92,7 +92,7 @@ describe('Soins (fiche 2010)', () => {
 });
 
 describe('Recharge des boucliers (fiche 2010, mod)', () => {
-  it('a Voyageur gives 20 shield to a drained ally within 3 tiles, once a second, 10 energy each time', () => {
+  it('a Voyageur gives 6 shield to a drained ally within 3 tiles, once a second, 2 energy each time (Adrien 22/12, 519)', () => {
     const w = new World(createMap());
     const v = w.spawn('voyageur', 0, ...at(40, 60));
     const archer = w.spawn('archer', 0, ...at(42, 60));
@@ -100,10 +100,10 @@ describe('Recharge des boucliers (fiche 2010, mod)', () => {
     archer.lastHit = w.tick; // no natural recharge for a while
     const m0 = v.mana;
     w.step([]);
-    expect(archer.shield).toBe(20);
-    expect(v.mana).toBeLessThan(m0 - 9 * FP);
+    expect(archer.shield).toBe(6);
+    expect(v.mana).toBeLessThan(m0 - FP);
     run(w, 1.05);
-    expect(archer.shield).toBe(40);
+    expect(archer.shield).toBe(12);
     // Dry: nothing more.
     v.mana = 0;
     const s = archer.shield;

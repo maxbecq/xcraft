@@ -134,4 +134,19 @@ describe('Adrien 22/12, figures', () => {
     expect(mended(a)).toBe(false);
     expect(hurt[0].hp).toBe(58);
   });
+
+  it('512: an Accumulateur (a Réparateur too) goes along on an attack-move, and strikes nothing', () => {
+    const w = createMatch(['z', 'humains']);
+    for (const [i, kit] of ['accumulateur', 'reparateur'].entries()) {
+      const y = 58 + 6 * i;
+      const e = Object.assign(w.spawn('quadripode', 0, 60 * FP, y * FP), { kit });
+      expect([w.weapon(e)?.escort, w.fightsWith(e)]).toEqual([true, undefined]);
+      w.step([{ player: 0, kind: 'attack', ids: [e.id], x: 72 * FP, y: y * FP }]);
+      expect(e.order?.kind).toBe('attackMove');
+      for (let t = 0; t < ticks(3); t++) w.step([]);
+      expect(e.x).toBeGreaterThan(62 * FP);
+    }
+    const tower = Object.assign(w.spawn('tourelle', 0, 30 * FP, 40 * FP), { kit: 'reparateur' });
+    expect(w.weapon(tower)).toBeUndefined();
+  });
 });

@@ -154,7 +154,9 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Z Tourelle and Assimilateur: the weapon bought for them, or the Tourelle's machine gun, at their level.
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
   // Its range grows with its level (équilibreur 05/12): a tower's at its weapon level 2 (provisional, as its Réparateur).
-  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
+  // A socle whose kit strikes nothing (Accumulateur, Réparateur) keeps up with an attack-move as any unarmed unit (Adrien
+  // 22/12, backlog 512).
+  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1) ?? (e.def.kind === 'unit' ? ESCORT : undefined);
   if (level) return undefined;
   if (e.type === 'scarabee') {
     if (this.level(e.owner, 'scarabeassaut')) return BALANCE.rules.upgrades.scarabeAttack;

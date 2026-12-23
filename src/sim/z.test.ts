@@ -307,7 +307,7 @@ describe('Z', () => {
     expect(DEFS.coleoptere as UnitDef).toMatchObject({ weapons: expect.not.arrayContaining(['canonx04']) });
     // Réparateur: no attack, mends machines (2 hp a second on a level 1 socle, équilibreur 22/11).
     const medic = at('quadripode', 0, 60, 60, 'reparateur');
-    expect(w.weapon(medic)).toBeUndefined();
+    expect(w.fightsWith(medic)).toBeUndefined();
     const hurt = at('hexapode', 0, 61, 60);
     hurt.hp = 100;
     run(w, 2);
