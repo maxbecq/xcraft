@@ -635,3 +635,6 @@
   :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .bar { margin: 2px 0 !important; }
   :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { padding-top: 6px !important; padding-bottom: 6px !important; }
 }
+
+/* Point 461 (the user), Dieux: the top bar over the whole width of the screen, either way up; no side edge, no round corner. */
+:root body.dieux.dieux.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .hud-bar { left: 0 !important; right: 0 !important; border-left: 0 !important; border-right: 0 !important; border-radius: 0 !important; }
