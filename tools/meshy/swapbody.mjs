@@ -5,6 +5,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 const [src, bodyPath, dst] = process.argv.slice(2);
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
@@ -35,12 +36,17 @@ for (const [name, p] of to) { // (rebake.py leaves each part in its node's own f
   tris += ix.length / 3;
 }
 
-// SIZE: the colour's size; compressed once, here, unsmoothed: a second pass (compress.sh) wiped the dark paint's fine dirt
-const webp = (png, ...how) => new Uint8Array(execFileSync('magick', [png, ...how, '-quality', '95', '-define', 'webp:sns-strength=0', '-define', 'webp:filter-strength=0', '-define', 'webp:use-sharp-yuv=1', 'webp:-'], { maxBuffer: 1 << 28 }));
+// SIZE: the colour's size, QUALITY its webp quality; compressed once, here, unsmoothed: a second pass (compress.sh) wiped the dark paint's fine dirt
+const webp = (png, ...how) => new Uint8Array(execFileSync('magick', [png, ...how, '-quality', process.env.QUALITY ?? '95', '-define', 'webp:sns-strength=0', '-define', 'webp:filter-strength=0', '-define', 'webp:use-sharp-yuv=1', 'webp:-'], { maxBuffer: 1 << 28 }));
 const colour = webp(bodyPath.replace('.glb', '-couleur.png'), '-resize', `${process.env.SIZE ?? 4096}x>`), normal = webp(bodyPath.replace('.glb', '-normale.png'), '-resize', '1024x1024>'); // relief: half the colour's size is enough
 const [m] = to.values().map((p) => p.getMaterial());
 m.setBaseColorTexture(doc.createTexture('couleur').setImage(colour).setMimeType('image/webp'));
 m.setNormalTexture(doc.createTexture('normale').setImage(normal).setMimeType('image/webp'));
+const glow = bodyPath.replace('.glb', '-lueur.png');
+if (m.getEmissiveTexture()) {
+  if (!existsSync(glow)) throw new Error(`no ${glow}: the body's glow map lies in its old UVs`);
+  m.setEmissiveTexture(doc.createTexture('lueur').setImage(webp(glow, '-resize', '1024x1024>')).setMimeType('image/webp'));
+}
 for (const t of doc.getRoot().listTextures()) if (!t.listParents().some((x) => x !== doc.getRoot())) t.dispose();
 for (const a of doc.getRoot().listAccessors()) if (!a.listParents().some((x) => x !== doc.getRoot())) a.dispose();
 

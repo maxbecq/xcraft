@@ -144,14 +144,38 @@ def bake(image, **how):
 # The relief first, while the full model's own normal map is still wired
 bake(normal, type='NORMAL', normal_space='TANGENT')
 # The full model's texture copied as it is: shown as emission alone (a DIFFUSE bake goes through the shader)
-for hm in {o.material_slots[0].material for o in hi.values()}:
-    hn = hm.node_tree
-    tex = next(n for n in hn.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name != 'Non-Color')
-    em = hn.nodes.new('ShaderNodeEmission')
-    hn.links.new(tex.outputs['Color'], em.inputs['Color'])
-    hn.links.new(em.outputs['Emission'], next(n for n in hn.nodes if n.type == 'OUTPUT_MATERIAL').inputs['Surface'])
 scene.cycles.samples = 16  # a thin edge crossed by a texel softened, not dashed
-bake(colour, type='EMIT')
+
+
+def images(socket):
+    """The images wired to this input of the full model's shader, one per material (none: an empty list)."""
+    found = []
+    for hm in {o.material_slots[0].material for o in hi.values()}:
+        links, seen = list(next(n for n in hm.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs[socket].links), set()
+        while links:
+            n = links.pop().from_node
+            if n.type == 'TEX_IMAGE':
+                found.append((hm.node_tree, n))
+                break
+            if n not in seen:
+                seen.add(n)
+                links += [k for i in n.inputs for k in i.links]
+    return found
+
+
+def copy(image, wired):
+    for hn, tex in wired:
+        em = hn.nodes.new('ShaderNodeEmission')
+        hn.links.new(tex.outputs['Color'], em.inputs['Color'])
+        hn.links.new(em.outputs['Emission'], next(n for n in hn.nodes if n.type == 'OUTPUT_MATERIAL').inputs['Surface'])
+    bake(image, type='EMIT')
+
+
+painted, lit = images('Base Color'), images('Emission Color')
+copy(colour, painted)
+glow = bpy.data.images.new('lueur', size, size, alpha=False) if lit else None  # (the Centre de recherche's screens)
+if glow:
+    copy(glow, lit)
 gap = next((float(a[7:]) for a in sys.argv if a.startswith('joints=')), 0)
 if gap:
     import numpy as np
@@ -196,7 +220,9 @@ tn.image = normal
 nm = nt.nodes.new('ShaderNodeNormalMap')
 nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
 nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
-for img, tag in ((colour, 'couleur'), (normal, 'normale')):
+for img, tag in ((colour, 'couleur'), (normal, 'normale'), (glow, 'lueur')):
+    if not img:
+        continue
     img.filepath_raw = out.replace('.glb', f'-{tag}.png')
     img.file_format = 'PNG'
     img.save()

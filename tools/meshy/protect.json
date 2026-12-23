@@ -205,7 +205,6 @@
  },
  "mastodonte-meshy": {
   "keep": [
-   "cyan_masto_glow",
    "yeux_masto_glow"
   ],
   "spheres": [
@@ -452,6 +451,44 @@
     0.36,
     0.34,
     0.11
+   ]
+  ]
+ },
+ "hexapode-meshy": {
+  "keep": [
+   "cyan_hexa_glow",
+   "yeux_hexa_glow"
+  ]
+ },
+ "quadripode-meshy": {
+  "keep": [
+   "cyan_quadri_glow",
+   "feux_quadri_glow"
+  ],
+  "spheres": [
+   [
+    0.39,
+    0.12,
+    0.435,
+    0.2
+   ],
+   [
+    -0.39,
+    0.12,
+    0.435,
+    0.2
+   ],
+   [
+    0.39,
+    0.12,
+    -0.435,
+    0.2
+   ],
+   [
+    -0.39,
+    0.12,
+    -0.435,
+    0.2
    ]
   ]
  }

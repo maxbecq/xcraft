@@ -10,10 +10,19 @@ size = int(size)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def load(path):
+def painted(o):
+    return any(n.type == 'TEX_IMAGE' for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes)
+
+
+def load(path, body=False):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=path)
     meshes = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
+    # Plain parts (glows, pipes) are not baked: without UVs, or with some that lie over the painted body's.
+    if body and any(painted(o) for o in meshes):
+        for o in [o for o in meshes if not painted(o)]:
+            bpy.data.objects.remove(o)
+        meshes = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
     bpy.ops.object.select_all(action='DESELECT')
     for o in meshes:
         o.select_set(True)
@@ -24,8 +33,8 @@ def load(path):
 
 
 hi = load(full)
-lo = load(low)
-corners = [lo.matrix_world @ Vector(c) for c in lo.bound_box]
+lo = load(low, body=True)
+corners = [hi.matrix_world @ Vector(c) for c in hi.bound_box]
 dim = max(max(c[a] for c in corners) - min(c[a] for c in corners) for a in range(3))
 
 img = bpy.data.images.new('baked_normal', size, size, alpha=False, float_buffer=False)
