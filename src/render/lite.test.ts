@@ -22,6 +22,6 @@ it('the low quality set after the modules are loaded thins out the effects, the 
   const high = counts();
   setLite(true);
   const low = counts();
-  expect(high).toEqual([320, 120, 590, 108]);
-  expect(low).toEqual([120, 50, 240, 42]);
+  expect(high).toEqual([360, 360, 590, 108]);
+  expect(low).toEqual([190, 190, 240, 42]);
 });

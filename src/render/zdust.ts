@@ -10,8 +10,9 @@ import { isLite } from './textures';
  * is behind it and does not glow (matter, not light). In the view's root frame, from the ground (y 0). Render only.
  */
 
-const debris = () => (isLite() ? 120 : 320);
-const puffs = () => (isLite() ? 50 : 120);
+// Enough for the quickest egg, a Pod's (zmorph.test.ts): one still in the air was taken back for the next, and vanished.
+const debris = () => (isLite() ? 190 : 360);
+const puffs = () => (isLite() ? 190 : 360);
 const G = 9;
 
 type Chip = { p: Vector3; v: Vector3; axis: Vector3; turn: number; size: number; age: number; rest: number };
@@ -58,7 +59,7 @@ export class ZDust {
     g.setAttribute('iPos', this.iPos);
     g.setAttribute('iLook', this.iLook);
     g.instanceCount = this.puffs.length;
-    const m = new ShaderMaterial({
+    const m = owned(new ShaderMaterial({
       uniforms: { uDust: { value: earth.clone().lerp(new Color(0.85, 0.82, 0.76), 0.15).multiplyScalar(0.85) } },
       transparent: true,
       depthWrite: false,
@@ -97,7 +98,7 @@ export class ZDust {
           gl_FragColor = vec4(c, a);
           #include <colorspace_fragment>
         }`,
-    });
+    }));
     m.name = 'zdustpuffs';
     this.smoke = new Mesh(g, m);
     this.smoke.frustumCulled = false;

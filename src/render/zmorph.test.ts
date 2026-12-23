@@ -1,5 +1,7 @@
 import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
+import { DEFS } from '../data';
+import { setLite } from './textures';
 import { fromGhost, toGhost, type View } from './views';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 
@@ -69,4 +71,23 @@ it('its plates meeting squeeze dust out of their joints, once, from its foot to 
   for (let i = 0; i < 60; i++) z.dust.step(0.1);
   expect(z.dust.idle).toBe(true);
   zmorphEnd(z);
+});
+
+it.each([false, true])('no puff nor clod still in the air is taken back for the next one (low quality: %s)', (lite) => {
+  setLite(lite);
+  try {
+    const root = new Group(), old = building(), next = building();
+    root.add(old.body, next.body);
+    const z = zmorphStart(root, old.body, next.body, 1, new Color(), 'podsup', undefined, 1);
+    let cut = 0;
+    const watched = (pool: unknown[]) => new Proxy(pool, { set: (o, i, v) => ((cut += +!!(v && o[i as unknown as number])), Reflect.set(o, i, v)) });
+    const dust = z.dust as unknown as { puffs: unknown[]; chips: unknown[] };
+    [dust.puffs, dust.chips] = [watched(dust.puffs), watched(dust.chips)];
+    const T = (DEFS.podsup as { buildTime: number }).buildTime / 1.4; // at the game's speed
+    for (let t = 0; t < T; t += 1 / 60) zmorphStep(z, t / T, 1 / 60, root);
+    expect(cut).toBe(0);
+    zmorphEnd(z);
+  } finally {
+    setLite(false);
+  }
 });

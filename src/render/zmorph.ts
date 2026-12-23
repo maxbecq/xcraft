@@ -301,7 +301,7 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
   const at = new Vector3(), out = new Vector3(), along = new Vector3();
   for (let i = 0; i < 8; i++) {
     const f = rise(i);
-    z.owed[i] += Math.abs(f - z.rose[i]) * 40;
+    z.owed[i] += Math.abs(f - z.rose[i]) * (isLite() ? 20 : 40);
     z.rose[i] = f;
     if (z.owed[i] < 1) continue;
     const n = Math.floor(z.owed[i]);
