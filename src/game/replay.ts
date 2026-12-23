@@ -196,7 +196,9 @@ export function parseReplay(text: string): Replay | string {
 //     shots of all caught in it, and those at them from outside.
 //     And for the Z and the Isdaris: backlog 506 to 521.
 // 52: Les Ponts: its bridges, its causeways and the ramps of its mains and naturals widened (backlog 472).
-export const REPLAY_RULES = 52;
+// 53: what stands in the fog no longer answers an order (backlog 553): the build order, the Projection, the
+//     materialisation and the Redéploiement judge the ground as the player sees it, and a worker finds out on the spot.
+export const REPLAY_RULES = 53;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

@@ -4,11 +4,42 @@ import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, depthOf, GRID_HOSTS, ha
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { clsOf, hits } from './combat';
 import { SUPPLY_NAMES } from './commands';
+import { UNSEEN, VISIBLE } from './vision';
 import { flies, soars, type Entity, type World } from './world';
 
 /** Which tiles to count as open (blocked), or as not kept (`kept`): the placement ghost's, for what the player has
- * never seen (hud-place.ts unseenTiles). No simulation caller passes one. */
+ * never seen (hud-place.ts unseenTiles), and the answer to an order, for what it does not see now (asSeen). */
 export type FreeTiles = (x: number, y: number, kept?: boolean) => boolean;
+
+/**
+ * The ground as `player` sees it now, to answer an order (backlog 553): what stands in the fog counts as open, so a refusal
+ * never tells of it. The fields and wells found once count, seen now or not, as on the placement ghost.
+ */
+export function asSeen(this: World, player: number): FreeTiles {
+  const [w, v] = [this.map.width, this.vision[player]];
+  const blockers = new Map<number, number>();
+  const kept = new Set<number>();
+  const shown = new Set<number>();
+  if (!this.players[player].reveal) {
+    for (const e of this.entities.values()) {
+      if (e.def.kind === 'unit') continue;
+      const def = e.def as BuildingDef;
+      const seen = e.def.kind === 'resource' ? v.tiles[e.ty * w + e.tx] !== UNSEEN : this.sees(player, e);
+      if (!seen && !e.airborne) for (let y = e.ty; y < e.ty + depthOf(def); y++) for (let x = e.tx; x < e.tx + def.size; x++) blockers.set(y * w + x, (blockers.get(y * w + x) ?? 0) + 1);
+      for (const [, type, [dx, dy]] of MODULES[e.type] ?? []) {
+        const m = DEFS[type] as BuildingDef;
+        for (let y = e.ty + dy; y < e.ty + dy + depthOf(m); y++) for (let x = e.tx + dx; x < e.tx + dx + m.size; x++) (seen ? shown : kept).add(y * w + x);
+      }
+    }
+    for (const m of this.walls) if (this.hostile(m.owner, player)) for (const i of m.tiles) if (v.tiles[i] !== VISIBLE) blockers.set(i, (blockers.get(i) ?? 0) + 1);
+  }
+  return (x, y, k) => {
+    if (!this.grid.inside(x, y)) return false; // off the map, its number is a tile of another row
+    const i = y * w + x;
+    // Open only if nothing known stands there too, and never over a chasm.
+    return k ? kept.has(i) && !shown.has(i) : blockers.has(i) && this.grid.blocked[i] <= blockers.get(i)! && !this.map.chasm?.[i];
+  };
+}
 
 /** Can `player` put this building here? (Without a player, the power field is not checked.) `free`: see FreeTiles. */
 export function canPlace(this: World, type: string, tx: number, ty: number, player = -1, free?: FreeTiles, moved = false, seen = !!free): boolean {
@@ -21,7 +52,7 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
     // Extractors go exactly on a free energy well.
     for (const w of this.entities.values()) {
       if (w.type === 'puits' && w.tx === tx && w.ty === ty) {
-        return !creep() && ![...this.entities.values()].some((m) => (m.def as BuildingDef).energyRate && m.def.kind === 'building' && m.tx === tx && m.ty === ty);
+        return !creep() && ![...this.entities.values()].some((m) => (m.def as BuildingDef).energyRate && m.def.kind === 'building' && m.tx === tx && m.ty === ty && !(free && player >= 0 && !this.sees(player, m)));
       }
     }
     return false;
@@ -163,14 +194,15 @@ export function underCliff(this: World, tx: number, ty: number, size: number, le
   return false;
 }
 
-/** Why a building cannot go there: out of the power field (Isdaris), off the creep (Z), or simply blocked. */
-export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number, seen = false): string {
+/** Why a building cannot go there: out of the power field (Isdaris), off the creep (Z), or simply blocked. `free`: as given
+ * to the canPlace that refused it, so the reason tells no more than it did. */
+export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number, free?: FreeTiles): string {
   const level = this.grid.flatLevel(tx, ty);
   const type = Object.keys(DEFS).find((t) => DEFS[t] === def);
-  if (this.foreignCreep(player, tx, ty, def.size, seen)) return 'Impossible de construire sur le creep d’un autre camp.';
-  if (type && this.sharesModulePlace(type, tx, ty)) return 'Place d’extension déjà réservée par un autre bâtiment.';
+  if (this.foreignCreep(player, tx, ty, def.size, !!free)) return 'Impossible de construire sur le creep d’un autre camp.';
+  if (type && this.sharesModulePlace(type, tx, ty, free)) return 'Place d’extension déjà réservée par un autre bâtiment.';
   if (level >= 0 && !def.energyRate && this.underCliff(tx, ty, def.size, level)) return 'Trop près de la falaise.';
-  if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
+  if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size, free)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
   if (!def.needsPower || this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2)) return 'Emplacement invalide.';
   return def.faction === 'z' ? 'Hors du creep.' : "Hors d'un champ d'énergie.";
 }
@@ -227,11 +259,24 @@ export function onCreep(this: World, b: Entity): boolean {
 }
 
 /**
+ * The order of a Pod's add-on places, the lowest first, seen from every corner alike (a fixed east-first order put a
+ * bottom-right base's add-on at its back): by distance to the middle, a tie to the one left of the line from the Pod.
+ * Doubled tile units, all whole.
+ */
+export function addonOrder(this: World, size: number, tx: number, ty: number, own: number): (at: [number, number]) => number {
+  const [mx, my, px, py] = [this.map.width, this.map.height, 2 * tx + own, 2 * ty + own];
+  return ([x, y]) => {
+    const [cx, cy] = [2 * x + size, 2 * y + size];
+    return (cx - mx) * (cx - mx) + (cy - my) * (cy - my) + ((mx - px) * (cy - py) - (my - py) * (cx - px) < 0 ? 0 : 0.5);
+  };
+}
+
+/**
  * The same for a Pod of size `own` at (tx, ty), placed or not (the placement preview checks its add-on has room): one
  * of its 8 places (addonSlots, the player's), a side before a corner. On a side, an odd difference of size leaves half
  * a tile: the place shifted the other way is tried too, so a game turned with the map stays the same game.
  */
-export function addonSpotAt(this: World, type: string, tx: number, ty: number, own: number, player: number): [number, number] | undefined {
+export function addonSpotAt(this: World, type: string, tx: number, ty: number, own: number, player: number, free?: FreeTiles): [number, number] | undefined {
   const size = (DEFS[type] as BuildingDef).size;
   const slots = addonSlots(tx, ty, own, size);
   const corners = [0, 2, 5, 7].map((i) => slots[i]);
@@ -240,14 +285,8 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
     const shift = Math.ceil((own - size) / 2) - Math.floor((own - size) / 2);
     sides.push([slots[1][0] + shift, slots[1][1]], [slots[3][0], slots[3][1] + shift], [slots[4][0], slots[4][1] + shift], [slots[6][0] + shift, slots[6][1]]);
   }
-  // Seen from every corner alike (a fixed east-first order put a bottom-right base's add-on at its back): spots by
-  // distance to the middle, a tie to the one left of the line from the Pod. Doubled tile units, all whole.
-  const [mx, my, px, py] = [this.map.width, this.map.height, 2 * tx + own, 2 * ty + own];
-  const key = ([x, y]: [number, number]) => {
-    const [cx, cy] = [2 * x + size, 2 * y + size];
-    return (cx - mx) * (cx - mx) + (cy - my) * (cy - my) + ((mx - px) * (cy - py) - (my - py) * (cx - px) < 0 ? 0 : 0.5);
-  };
-  const best = (list: [number, number][]) => list.sort((a, b) => key(a) - key(b)).find(([x, y]) => this.canPlace(type, x, y, player));
+  const key = this.addonOrder(size, tx, ty, own);
+  const best = (list: [number, number][]) => list.sort((a, b) => key(a) - key(b)).find(([x, y]) => this.canPlace(type, x, y, player, free));
   return best(sides) ?? best(corners);
 }
 

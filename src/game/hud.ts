@@ -14,7 +14,7 @@ import { materialisationReady, showEnd, showEvents, showOut } from './hud-toasts
 import { updatePanel, zConsole } from './hud-panel';
 import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
-import { freeAsKnown, makePinUi, obelisksOf, place, spotAt, updateGhost } from './hud-place';
+import { freeAsKnown, ghostAt, makePinUi, obelisksOf, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
@@ -511,8 +511,13 @@ export class Hud {
     this.pin = ground.clone();
     const def = DEFS[this.placing] as BuildingDef;
     const spot = spotAt(this, this.placing, ground);
-    if (spot && !def.energyRate && !this.world.canPlace(this.placing, spot[0], spot[1], this.player, freeAsKnown(this))) {
-      this.notify([{ player: this.player, kind: 'error', text: this.world.misplaced(def, spot[0], spot[1], this.player, true) }]);
+    const known = freeAsKnown(this);
+    if (spot && !def.energyRate && !this.world.canPlace(this.placing, spot[0], spot[1], this.player, known)) {
+      this.notify([{ player: this.player, kind: 'error', text: this.world.misplaced(def, spot[0], spot[1], this.player, known) }]);
+      return true;
+    }
+    if (spot && ghostAt(this, spot[0], spot[1], def.size)) {
+      this.notify([{ player: this.player, kind: 'error', text: 'Emplacement occupé.' }]);
       return true;
     }
     const by = obelisksOf(this, this.placing);

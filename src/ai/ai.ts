@@ -1445,6 +1445,10 @@ export class AI {
     for (const b of buildings) this.tried.delete(spotKey(b.tx, b.ty, (b.def as BuildingDef).size));
     // Z: add-ons (Plate-forme, Tourelle) come out of a Pod with room for one (the emptiest first); without one, a Pod first.
     const hosts = buildings.filter((b) => (b.def as BuildingDef).addons && b.buildLeft === 0 && w.addonsOf(b) < BALANCE.rules.z.podAddons && !w.raisingAddon(b)).sort((a, b) => w.addonsOf(a) - w.addonsOf(b) || a.id - b.id);
+    // Tiles kept from the add-ons: the module places, and the add-ons ordered this turn.
+    const kept = new Set(hosts.length && wants.some((t) => (DEFS[t] as BuildingDef).addon) ? w.reservedTiles() : []);
+    // The Pods found without a place for an add-on this turn (`id:type`): not looked over again for the next one wanted.
+    const shut = new Set<string>();
     // A lost headquarters' site, looked for once this turn.
     const hqSpot = !this.settled(home) && !building(f.hq) && this.rebuildable ? this.spot(f.hq, home) : null;
     // No add-on while a lost headquarters is to be raised again: they took the next drone's price kept with it.
@@ -1453,9 +1457,15 @@ export class AI {
     // Plate-forme to fight on.
     for (let i = 0; i < wants.length && (this.settled(home) || building(f.hq) || !this.rebuildable || !hqSpot); i++) {
       if (!(DEFS[wants[i]] as BuildingDef).addon) continue;
-      const at = hosts.findIndex((b) => w.addonSpot(b, wants[i]));
-      const host = at < 0 ? undefined : hosts.splice(at, 1)[0];
       const def = DEFS[wants[i]] as BuildingDef;
+      let place: { at: [number, number]; slot?: number } | undefined;
+      const at = hosts.findIndex((b) => {
+        const key = `${b.id}:${wants[i]}`;
+        place = shut.has(key) ? undefined : this.addonPlace(b, wants[i], kept);
+        if (!place) shut.add(key);
+        return place;
+      });
+      const host = at < 0 ? undefined : hosts.splice(at, 1)[0];
       // Not with the minerals of a more urgent building before it (paid first, the add-ons took the price of the Pod
       // that would free supply, or of the Intelligence to raise again).
       // Not a headquarters no worker can raise (no drone left: the Pod kept its 800 and raised nothing).
@@ -1463,10 +1473,14 @@ export class AI {
       // Not a building no worker of ours can raise (no drone left: the Pod's 300 held the Plate-forme).
       const ahead = wants.slice(0, i).reduce((n, t) => n + ((DEFS[t] as BuildingDef).addon || (t === f.hq && (!this.rebuildable || !hqSpot) && !this.settled(home)) || !builders.some((b) => raises(b.def as UnitDef, t)) ? 0 : (DEFS[t] as BuildingDef).cost.minerals), 0) + (!this.settled(home) && building(f.hq) && ctx.serfs.length < 2 ? (DEFS[f.worker] as UnitDef).cost.minerals : 0);
       if (host && ctx.minerals - ahead >= def.cost.minerals && ctx.energy >= def.cost.energy && !w.lacks(this.player, wants[i])) {
-        ctx.out.push({ player: this.player, kind: 'train', ids: [host.id], type: wants[i] });
+        ctx.out.push({ player: this.player, kind: 'train', ids: [host.id], type: wants[i], ...(place!.slot !== undefined && { slot: place!.slot }) });
+        const [px, py] = place!.at;
+        for (let y = py; y < py + def.size; y++) for (let x = px; x < px + def.size; x++) kept.add(y * w.grid.width + x);
         ctx.minerals -= def.cost.minerals;
         ctx.energy -= def.cost.energy;
-      } else if (!host && !building(f.supply) && !wants.includes(f.supply) && !banned?.includes(f.supply)) wants.splice(i + 1, 0, f.supply);
+        // One more Pod for want of a place, but not a third bare one: with two that carry nothing and have no place either,
+        // the next would do no better, and the AI raised them one after the other at 300 (backlog 555).
+      } else if (!host && hosts.filter((b) => w.addonsOf(b) === 0).length < 2 && !building(f.supply) && !wants.includes(f.supply) && !banned?.includes(f.supply)) wants.splice(i + 1, 0, f.supply);
     }
     const beamed = new Set<number>();
     // The natural rising (our second base): NATURAL_RESERVE kept in the bank from the other buildings but supply.
@@ -4913,8 +4927,10 @@ export class AI {
    * Would a building set at (tx, ty), with its modules' places, shut a pocket of open ground off from the rest of the
    * map, every module place kept counted as built? The corridor round each building passed over the places kept for
    * modules: once they rose, an Isdaris AI's army stood for good in a pocket its Cuve génétique closed (mirror, 21/12).
+   * `cliffs`: a cliff's edge is no way out either (35 tiles shut against one passed for open ground, backlog 555).
+   * shortcut: the Pods' add-ons only; asked of every building, a full Isdaris base had no spot left for its Trône.
    */
-  private pockets(type: string, tx: number, ty: number, kept: Set<number>): boolean {
+  private pockets(type: string, tx: number, ty: number, kept: Set<number>, cliffs = false): boolean {
     const g = this.world.grid;
     const W = g.width;
     const part = (t: string, x: number, y: number): [number, number, number, number] => [x, y, (DEFS[t] as BuildingDef).size, depthOf(DEFS[t] as BuildingDef)];
@@ -4923,11 +4939,13 @@ export class AI {
     const free = (x: number, y: number) => g.inside(x, y) && g.open(x, y) && !kept.has(y * W + x) && !inside(x, y);
     // Enough ground reached from a tile beside it: no pocket there.
     const ENOUGH = 150;
+    const level = g.level(tx, ty);
     const big = new Set<number>();
     for (const [px, py, ps, pd] of parts) {
       for (let y = py - 1; y <= py + pd; y++) {
         for (let x = px - 1; x <= px + ps; x++) {
-          if (!free(x, y) || big.has(y * W + x)) continue;
+          // On its own level: a ledge below or above it is not ground it shuts.
+          if (!free(x, y) || (cliffs && g.level(x, y) !== level) || big.has(y * W + x)) continue;
           const seen = new Set<number>([y * W + x]);
           const todo = [y * W + x];
           while (todo.length && seen.size < ENOUGH) {
@@ -4935,7 +4953,7 @@ export class AI {
             const [cx, cy] = [t % W, Math.floor(t / W)];
             for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
               const n = ny * W + nx;
-              if (!seen.has(n) && free(nx, ny)) {
+              if (!seen.has(n) && free(nx, ny) && (!cliffs || g.canStep(cx, cy, nx, ny, true))) {
                 seen.add(n);
                 todo.push(n);
               }
@@ -4949,6 +4967,32 @@ export class AI {
     return false;
   }
 
+  /**
+   * Where a Pod's add-on goes: the place the order takes by itself (World.addonSpot), else another of its 8 (`slot`), none
+   * where it shuts a pocket of ground. Unchecked, a Plate-forme closed the ground others beside it let their units out
+   * on: up to 94 Z soldiers stood there from minute 7 to 21 (backlog 555).
+   */
+  private addonPlace(pod: Entity, type: string, kept: Set<number>): { at: [number, number]; slot?: number } | undefined {
+    const w = this.world;
+    const own = w.addonSpot(pod, type);
+    if (!own) return undefined;
+    const size = (DEFS[type] as BuildingDef).size;
+    const fits = ([tx, ty]: [number, number]) => {
+      for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if (kept.has(y * w.map.width + x)) return false;
+      return !this.pockets(type, tx, ty, kept, true);
+    };
+    if (fits(own)) return { at: own };
+    // The nearest the map's middle, ties as the simulation's, a side only where it is centred: half a tile off, it is no mirror of the opposite base's.
+    const far = w.addonOrder(size, pod.tx, pod.ty, (pod.def as BuildingDef).size);
+    const centred = ((pod.def as BuildingDef).size - size) % 2 === 0;
+    return (centred ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 2, 5, 7])
+      .flatMap((slot) => {
+        const at = w.addonSpot(pod, type, slot);
+        return at ? [{ at, slot }] : [];
+      })
+      .sort((a, b) => far(a.at) - far(b.at))
+      .find(({ at }) => fits(at));
+  }
 
   /** Buildings keep two tiles away from ramps, or they can wall the army in its own base. */
   private closeToRamp(tx: number, ty: number, size: number): boolean {

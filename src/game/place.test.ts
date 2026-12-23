@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { type BuildingDef, DEFS } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 
@@ -155,5 +156,85 @@ describe('the ghost itself, as the player knows the ground (points 370-371)', ()
     look();
     expect(w.canPlace('obelisque', hx, hy)).toBe(false);
     expect(w.canPlace('obelisque', hx, hy, -1, freeAsKnown(hud as never))).toBe(true);
+  });
+});
+
+describe('the ghost on ground out of sight (backlog 553)', () => {
+  it('a Pod has room for its add-on as far as the player knows; a building seen, then razed in the fog, still shuts its ground', async () => {
+    const { freeAsKnown, ghostAt } = await import('./hud-place');
+    const w = createMatch(['z', 'humains']);
+    const hud = { world: w, player: 0, spectator: false, map: w.map };
+    const look = () => { for (let i = 0; i < 4; i++) w.step([]); freeAsKnown(hud as never); };
+    look();
+    // Bare ground, 12 by 12, out of sight: an enemy walled all round the Pod's spot.
+    let at: [number, number] | undefined;
+    const bare = (tx: number, ty: number) => {
+      for (let y = ty; y < ty + 12; y++) for (let x = tx; x < tx + 12; x++) if (w.vision[0].tiles[y * w.map.width + x] !== 0 || !w.grid.open(x, y) || w.grid.flatLevel(x, y) !== w.grid.flatLevel(tx, ty) || w.grid.flatLevel(x, y) < 0) return false;
+      return true;
+    };
+    for (let y = 10; !at && y < w.map.height - 22; y++) for (let x = 10; !at && x < w.map.width - 22; x++) if (bare(x, y)) at = [x, y];
+    const [tx, ty] = [at![0] + 5, at![1] + 5];
+    const room = (known: boolean) => w.addonSpotAt('plateforme', tx, ty, 2, 0, known ? freeAsKnown(hud as never) : undefined);
+    const open = room(false);
+    expect(open).toBeDefined();
+    const ring: ReturnType<typeof w.spawn>[] = [];
+    for (const [dx, dy] of [[-3, -3], [0, -3], [3, -3], [-3, 0], [3, 0], [-3, 3], [0, 3], [3, 3]]) ring.push(w.spawn('grenier', 1, (tx + dx) * FP, (ty + dy) * FP));
+    look();
+    expect(room(false)).toBeUndefined(); // the simulation knows
+    expect(room(true)).toEqual(open); // the ghost does not tell
+    // Found, lost in the fog, razed there: red still, until its ground is seen again.
+    const b = ring[0];
+    const shut = () => ghostAt(hud as never, b.tx, b.ty, 1);
+    const scout = w.spawn('drone', 0, (b.tx - 2) * FP, b.ty * FP);
+    look();
+    expect([w.sees(0, b), shut()]).toEqual([true, false]);
+    w.remove(scout);
+    look();
+    w.remove(b);
+    look();
+    expect(shut()).toBe(true);
+    w.spawn('drone', 0, (b.tx - 2) * FP, b.ty * FP);
+    look();
+    expect(shut()).toBe(false);
+  });
+
+  it('a building seen, then moved in the fog: red where it was seen, its new place not told', async () => {
+    const { freeAsKnown, ghostAt } = await import('./hud-place');
+    const w = createMatch(['humains', 'isdaris']);
+    const hud = { world: w, player: 0, spectator: false, map: w.map };
+    const look = () => { for (let i = 0; i < 4; i++) w.step([]); freeAsKnown(hud as never); };
+    look();
+    const size = (DEFS.orbe as BuildingDef).size;
+    const spots: [number, number][] = [];
+    for (let y = 10; y < w.map.height - 10; y += 6) for (let x = 10; x < w.map.width - 10; x += 6) if (w.vision[0].tiles[y * w.map.width + x] === 0 && w.canPlace('orbe', x, y)) spots.push([x, y]);
+    const [ax, ay] = spots[0];
+    const [bx, by] = spots.find(([x, y]) => Math.hypot(x - ax, y - ay) > 25)!;
+    const b = w.spawn('orbe', 1, ax * FP, ay * FP);
+    expect([b.tx, b.ty]).toEqual([ax, ay]);
+    const scout = w.spawn('serf', 0, (ax - 2) * FP, ay * FP);
+    look();
+    expect(w.sees(0, b)).toBe(true);
+    w.remove(scout);
+    look();
+    expect(w.sees(0, b)).toBe(false);
+    const red = (x: number, y: number) => ghostAt(hud as never, x, y, size);
+    const told = (x: number, y: number) => !w.grid.open(x, y) && !freeAsKnown(hud as never)(x, y);
+    expect([red(ax, ay), told(ax, ay)]).toEqual([false, true]); // as last seen
+    w.transmute(b, 'orbe', bx, by);
+    look();
+    expect([red(ax, ay), red(bx, by), told(bx, by)]).toEqual([true, false, false]);
+    // Its old place seen again: open; the new one still not told.
+    const again = w.spawn('serf', 0, (ax - 2) * FP, ay * FP);
+    look();
+    expect([red(ax, ay), told(bx, by)]).toEqual([false, false]);
+    w.remove(again);
+    look();
+    expect([red(ax, ay), told(bx, by)]).toEqual([false, false]);
+    // Seen at its new place: known there from then on.
+    const there = w.spawn('serf', 0, (bx - 2) * FP, by * FP);
+    look();
+    w.remove(there);
+    look();
+    expect([w.sees(0, b), told(bx, by)]).toEqual([false, true]);
   });
 });

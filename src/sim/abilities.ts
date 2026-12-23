@@ -517,7 +517,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'redeploiement') {
     // The floating Orbe plasma (équilibreur 26/11): to a spot of the zone, 17 s still and silent, there, 17 s more.
     if (e.muted > 0) return true;
-    if (!this.powered(e.owner, x, y) || !this.grid.open(tileOf(x), tileOf(y))) {
+    // What it does not see there is found out at the end, as a spot taken meanwhile (backlog 553).
+    if (!this.powered(e.owner, x, y) || !(this.grid.open(tileOf(x), tileOf(y)) || this.asSeen(e.owner)(tileOf(x), tileOf(y)))) {
       this.say(e.owner, 'Hors de la zone de construction.');
       return true;
     }
@@ -551,7 +552,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // gas more. Its Observateur holds it (World.gates): its last gate gives way to this one.
     const size = (DEFS.portetemporelle as BuildingDef).size;
     const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
-    if (!this.canPlace('portetemporelle', tx, ty, e.owner)) return this.say(e.owner, 'Porte temporelle : terrain impraticable.'), true;
+    if (!this.canPlace('portetemporelle', tx, ty, e.owner)) return this.say(e.owner, `Porte temporelle : ${this.foreignCreep(e.owner, tx, ty, size) ? 'creep d’un autre camp' : 'terrain impraticable'}.`), true;
     if (!this.pay(e.owner, DEFS.portetemporelle as BuildingDef)) return true;
     const g = this.site('portetemporelle', e.owner, tx, ty);
     g.gate = e.id;
@@ -1000,7 +1001,7 @@ export function redeploy(this: World, b: Entity, x: number, y: number): void {
   if (b.buildLeft > 0 || b.muted > 0) return;
   const size = (b.def as BuildingDef).size;
   const [tx, ty] = [tileOf(x) - (size >> 1), tileOf(y) - (size >> 1)];
-  if (!this.canPlace(b.type, tx, ty, b.owner, undefined, true)) return void this.say(b.owner, 'Hors de la zone de construction.');
+  if (!this.canPlace(b.type, tx, ty, b.owner, this.asSeen(b.owner), true)) return void this.say(b.owner, 'Hors de la zone de construction.');
   const p = this.players[b.owner];
   if (p.minerals < (ab.minerals ?? 0)) return void this.say(b.owner, 'Pas assez de minerais.');
   p.minerals -= ab.minerals ?? 0;
@@ -1027,7 +1028,7 @@ export function redeployed(this: World, r: { id: number; tx: number; ty: number 
   this.block(b, -1);
   const free = this.canPlace(b.type, r.tx, r.ty, b.owner, undefined, true);
   this.block(b, 1);
-  if (!free) return void this.say(b.owner, 'Redéploiement annulé : zone de construction perdue.');
+  if (!free) return void this.say(b.owner, `Redéploiement annulé : ${this.powered(b.owner, (r.tx + (b.def as BuildingDef).size / 2) * FP, (r.ty + (b.def as BuildingDef).size / 2) * FP) ? 'emplacement occupé' : 'zone de construction perdue'}.`);
   this.transmute(b, b.type, r.tx, r.ty);
   b.muted = ticks(ABILITIES.redeploiement.duration);
 }
