@@ -4,9 +4,9 @@ import type { Entity } from '../sim/world';
 import { marksOf } from './marks';
 import { Wakes } from './wake';
 
-it('the Transporteur’s Boost has no badge, the others’ boosts keep theirs (Adrien 22/12, backlog 549)', () => {
+it('the Transporteur’s Boost and the Nain’s leap have no badge, the others’ boosts keep theirs (Adrien 22/12, backlog 535 and 549)', () => {
   const boosted = (type: string) => marksOf({ type, boost: 40, invuln: 0, def: { kind: 'unit' } } as Entity).length;
-  expect([boosted('transporteur'), boosted('nain')]).toEqual([0, 1]);
+  expect([boosted('transporteur'), boosted('nain'), boosted('drone')]).toEqual([0, 0, 1]);
 });
 
 it('an engine’s wake lasts while it blows, burns out after, and its strip serves the next one', () => {

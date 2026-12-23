@@ -195,7 +195,8 @@ export function parseReplay(text: string): Replay | string {
 //     Soins divins back, for one other god; a Sphinx in stone strikes only within 110° before it; a Tempête de sable stops the
 //     shots of all caught in it, and those at them from outside.
 //     And for the Z and the Isdaris: backlog 506 to 521.
-export const REPLAY_RULES = 51;
+// 52: Les Ponts: its bridges, its causeways and the ramps of its mains and naturals widened (backlog 472).
+export const REPLAY_RULES = 52;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
