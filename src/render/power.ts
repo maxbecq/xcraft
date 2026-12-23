@@ -48,18 +48,19 @@ function softLight(color: number): ShaderMaterial {
 const BEAM_TOP: Record<string, number> = { obelisque: 6.6, emetteur: 2.75, deflecteur: 2.75, pylonesanglant: 2.75 };
 
 let fieldTexture: CanvasTexture | null = null;
-/** A soft disc with a bright rim and faint Art Deco rays: the emission zone seen from above. */
+/** A soft disc with a bright rim and faint Art Deco rays: the emission zone seen from above, in white (its material
+ * colours it). The disc itself stays nearly clear: a denser one veiled the ground. */
 function fieldMap(): CanvasTexture {
   if (fieldTexture) return fieldTexture;
   const [c, g] = canvas2d(256);
   const fill = g.createRadialGradient(128, 128, 20, 128, 128, 128);
-  fill.addColorStop(0, 'rgba(255,240,200,0.10)');
-  fill.addColorStop(0.86, 'rgba(255,230,170,0.18)');
-  fill.addColorStop(0.95, 'rgba(255,250,225,0.9)');
-  fill.addColorStop(1, 'rgba(255,250,225,0)');
+  fill.addColorStop(0, 'rgba(255,255,255,0.10)');
+  fill.addColorStop(0.86, 'rgba(255,255,255,0.18)');
+  fill.addColorStop(0.95, 'rgba(255,255,255,0.9)');
+  fill.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = fill;
   g.fillRect(0, 0, 256, 256);
-  g.strokeStyle = 'rgba(255,236,180,0.12)';
+  g.strokeStyle = 'rgba(255,255,255,0.12)';
   g.lineWidth = 2;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
@@ -420,7 +421,9 @@ const PCB_TILE = 8;
  */
 export class PowerNet {
   private readonly root = new Group();
-  private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, blending: AdditiveBlending, color: 0xffe2a0, side: DoubleSide });
+  /** Blue and laid over the ground, not added to its light: golden light added to the pale floors of Thermes or to snow
+   * was lost there (Adrien 23/12: « la mettre en bleu comme les protoss de starcraft »). */
+  private readonly fieldMaterial = new MeshBasicMaterial({ map: fieldMap(), transparent: true, depthWrite: false, color: 0x1478ff, side: DoubleSide });
   /** Z: the same field, drawn as creep on the ground. */
   private readonly creepMaterial = creepLook();
   /** An enemy's creep, wires and plugs: cut away wherever the player has no vision now (fog of war). */
