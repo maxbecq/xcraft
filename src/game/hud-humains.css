@@ -370,3 +370,11 @@
 
 /* The experimental interface's bubble: its headings clear of the frame's cut corners. */
 :root body.humains.humains.alt .console > .hud-card.bubble { padding: 10px 14px 9px; }
+
+/* The production panel, computers: the console's own frame and cells. */
+:root body.humains.humains:not(.mobile, .alt) .prod-panel { padding: 16px; border: 0 solid transparent; border-radius: 0; background: none; border-image: url('/hud/humains/commandes-cadre.png') 48 fill / 16px stretch; box-shadow: none; color: #c9dbe8; font: 600 15px/1.2 var(--ui); }
+:root body.humains.humains:not(.mobile, .alt) .prod-panel::before { font: 700 17px/1 var(--carve); letter-spacing: 0.08em; color: var(--lite); }
+:root body.humains.humains:not(.mobile, .alt) .prod-panel .prod-close, :root body.humains.humains:not(.mobile, .alt) .prod-row span { background: none; border: 0 solid transparent; border-radius: 0; border-image: url('/hud/humains/case-normal.png') 10 fill / 5px stretch; color: var(--lite); }
+:root body.humains.humains:not(.mobile, .alt) .prod-panel .prod-close:is(:hover, .vhover), :root body.humains.humains:not(.mobile, .alt) .prod-row span.now { border-image-source: url('/hud/humains/case-survol.png'); }
+:root body.humains.humains:not(.mobile, .alt) .prod-row:is(:hover, .vhover) { border-color: #79c9bd; background: rgba(121, 201, 189, 0.1); }
+:root body.humains.humains:not(.mobile, .alt) .prod-row span i { left: 3px; bottom: 3px; max-width: calc(100% - 6px); background: #e3b25f; box-shadow: 0 0 4px #e3b25f; }

@@ -984,6 +984,19 @@ body:has(.prod-panel:not([hidden])) .perf { display: none; }
 .prod-row span i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #7dff8a; box-shadow: 0 0 4px #7dff8a; }
 .chip.flash { animation: chip-flash 0.9s ease-out; }
 @keyframes chip-flash { 0%, 30% { filter: brightness(2.2) drop-shadow(0 0 8px rgba(255, 230, 150, 0.95)); transform: scale(1.12); } 100% { filter: none; transform: none; } }
+/* Computers: a title, cells large enough to read, the seconds left; each side's own matter in its hud-*.css (the Machines' in hud-z-lcd.css). */
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-panel { display: grid; grid-template-columns: 1fr auto; gap: 8px 0; min-width: 230px; padding: 12px; box-sizing: border-box; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-panel[hidden] { display: none; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-panel::before { content: 'Production'; align-self: center; font-size: 17px; line-height: 1; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-panel .prod-close { margin: 0; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-list { grid-column: 1 / -1; gap: 5px; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row { gap: 5px; padding: 3px; font: inherit; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row span { width: 40px; height: 40px; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row span :is(img, .ico-weapon) { width: 36px; height: 36px; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row span:is(.who, .now) { width: 48px; height: 48px; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row span:is(.who, .now) :is(img, .ico-weapon) { width: 44px; height: 44px; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row span i { height: 4px; }
+:root body:is(.dieux, .humains, .isdaris):not(.mobile, .alt) .prod-row .left { display: inline; margin-left: auto; padding: 0 4px 0 8px; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .chip.flash { animation: none; } }
 @media (max-width: 700px) { .chip { width: 30px; height: 30px; font-size: 10px; } }
 /* Phones: the selection's name wraps onto two lines in smaller letters rather than being cut, whatever

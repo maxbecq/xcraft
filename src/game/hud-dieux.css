@@ -216,3 +216,12 @@
 
 /* The experimental interface: ARMÉE and BASE on the menu's blue, unreadable straight over sand or snow. */
 :root body.dieux.dieux.alt:not(.mobile) .tools .tool:not([data-t="menu"]) { background: rgba(10, 20, 52, 0.85); }
+
+/* The production panel, computers: the navy wells edged in gold of the commands. */
+:root body.dieux.dieux:not(.mobile, .alt) .prod-panel { background: var(--navy-key); border: 2px solid var(--edge); border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(6, 10, 22, 0.8), 0 3px 12px rgba(0, 0, 0, 0.6); color: var(--ivory); font: 600 15px/1.2 var(--script); }
+:root body.dieux.dieux:not(.mobile, .alt) .prod-panel::before { font-family: var(--antique); font-size: 19px; letter-spacing: 0.06em; color: var(--gold); }
+:root body.dieux.dieux:not(.mobile, .alt) .prod-panel .prod-close { border-color: var(--edge); color: var(--gold); background: var(--navy-well); }
+:root body.dieux.dieux:not(.mobile, .alt) .prod-row:is(:hover, .vhover) { border-color: var(--gold); background: rgba(216, 180, 90, 0.1); }
+:root body.dieux.dieux:not(.mobile, .alt) .prod-row span { background: var(--navy-well); border-color: rgba(184, 147, 62, 0.6); border-radius: 5px; }
+:root body.dieux.dieux:not(.mobile, .alt) .prod-row span:is(.who, .now) { border-color: var(--gold); }
+:root body.dieux.dieux:not(.mobile, .alt) .prod-row span i { background: var(--gold); box-shadow: 0 0 4px var(--gold); }
