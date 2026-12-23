@@ -5171,7 +5171,8 @@ export class EntityRenderer {
         // A Z evolution done: the dust of the egg's plates sinking back stays in the air and thins out as it would (the
         // user 20/12: « la poussière lorsque les pans rentrent se dissipe d'un coup avec les débris. Elle doit se
         // dissiper progressivement »), carried out of the old view into the scene where it stood.
-        if (old.zm) {
+        // (not out of sight: its ghost stays grey, as last seen, and freed as one destroyed there)
+        if (old.zm && !old.ghost) {
           const dust = old.zm.z.dust;
           old.root.updateMatrixWorld(true);
           (old.root.parent ?? this.scene).attach(dust.group);

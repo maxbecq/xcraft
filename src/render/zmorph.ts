@@ -236,7 +236,12 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
         const w = new Mesh(mesh.geometry, lit);
         w.receiveShadow = mesh.receiveShadow;
         w.frustumCulled = false;
-        w.onAfterRender = () => ((mesh.material = lit), (w.visible = false));
+        // (out of sight meanwhile, all of it is grey, these too (views.ts toGhost): not over the grey, but once it is seen again)
+        w.onAfterRender = () => {
+          if (w.material !== lit) return;
+          mesh.material = lit;
+          w.visible = false;
+        };
         z.warm.add(w);
       } else mesh.material = lit;
       const pos = mesh.geometry.getAttribute('position');
