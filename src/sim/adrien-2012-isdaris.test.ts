@@ -47,10 +47,10 @@ describe('Adrien 20/12, Isdaris: the Baliste plasma', () => {
     expect([b.x, b.y]).toEqual([x, y]);
   });
 
-  it('Tir d’obus énergétique: researched at the Totem, 3 s still, two waves of 60 1.5 s apart, allies too, machines held', () => {
+  it('Tir d’obus énergétique: researched at the Totem, 3 s still, two waves of 65 1.5 s apart, allies too, machines held', () => {
     expect((DEFS.modtotem as BuildingDef).researches).toContain('obusenergetique');
     expect(DEFS.obusenergetique).toMatchObject({ cost: { minerals: 300, energy: 300 }, buildTime: 60 });
-    expect(ABILITIES.tirobus).toMatchObject({ range: 16, min: 3, radius: 3, damage: 60, cooldown: 30, research: 'obusenergetique' });
+    expect(ABILITIES.tirobus).toMatchObject({ range: 16, min: 3, radius: 3, damage: 65, delay: 1.5, cooldown: 30, research: 'obusenergetique' });
     const w = isd();
     const b = Object.assign(w.spawn('baliste', 0, 40 * FP, 40 * FP), { stand: true });
     // Unresearched: refused.
@@ -85,6 +85,26 @@ describe('Adrien 20/12, Isdaris: the Baliste plasma', () => {
     expect(w.shells).toHaveLength(0);
     // Its recharge counted from the impact: 30 s.
     expect(b.abilityCd).toBeGreaterThan(ticks(30) - ticks(2));
+  });
+
+  it('Tir d’obus énergétique: the armour of those in the zone comes off each wave, 1.5 s apart (Adrien 23/12)', () => {
+    const w = isd();
+    w.players[0].upgrades.obusenergetique = 1;
+    const b = Object.assign(w.spawn('baliste', 0, 40 * FP, 40 * FP), { stand: true });
+    const foe = Object.assign(w.spawn('ankylosaure', 1, 50 * FP, 40 * FP), { held: 1e6 });
+    const armor = (DEFS.ankylosaure as UnitDef).armor;
+    expect(armor).toBeGreaterThan(0);
+    expect(w.castAt(b, 'tirobus', 50 * FP, 40 * FP)).toBe(true);
+    b.held = 1e6; // its own weapon quiet
+    const falls: [number, number][] = [];
+    for (let i = 0, hp = foe.hp; i < ticks(7); i++) {
+      w.step([]);
+      if (foe.hp < hp) falls.push([w.tick, hp - foe.hp]);
+      hp = foe.hp;
+    }
+    const taken = 65 - Math.max(armor, Math.floor((65 * armor * 5) / 100));
+    expect(falls.map(([, d]) => d)).toEqual([taken, taken]);
+    expect(falls[1][0] - falls[0][0]).toBe(ticks(1.5));
   });
 });
 

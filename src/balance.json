@@ -344,7 +344,7 @@
     "silence": {"mana": 120, "cooldown": 1, "duration": 10, "range": 8, "radius": 6},
     "teleport": {"cooldown": 26, "duration": 0, "range": 8},
     "feucirculaire": {"cooldown": 0, "duration": 0, "radius": 1.5, "damage": 6},
-    "tirobus": {"cooldown": 30, "duration": 3, "range": 16, "min": 3, "radius": 3, "damage": 60, "delay": 1.5, "speed": 10},
+    "tirobus": {"cooldown": 30, "duration": 3, "range": 16, "min": 3, "radius": 3, "damage": 65, "delay": 1.5, "speed": 10},
     "couloir": {"mana": 100, "cooldown": 1, "duration": 0, "range": 6, "supply": 8},
     "concentration": {"mana": 75, "cooldown": 1, "duration": 15, "range": 6, "radius": 1.75},
     "ciblage": {"mana": 75, "cooldown": 1, "duration": 30, "range": 6, "radius": 2, "damage": 10},
