@@ -113,6 +113,14 @@ describe('waves falling back', () => {
     expect(inner.enemyTarget(home)).toBe(main);
   });
 
+  it('514: a lone Balise on the way is no goal for a wave, a base is', () => {
+    const { w, inner, home, main } = field();
+    const beacon = w.spawn('balisecreep', 1, 30 * FP, 40 * FP);
+    expect(inner.enemyTarget(home)).toBe(main);
+    w.remove(main);
+    expect(inner.enemyTarget(home)).not.toBe(beacon);
+  });
+
   /** A plateau (x ≥ 50) with no way up, a wave at its foot; `guns` of the enemy on the edge, out of the wave's sight. */
   function foot(guns: number, fight: boolean, set: (w: World, wave: Entity[], above: Entity[]) => void = () => {}) {
     const w = flat((x) => x >= 50);

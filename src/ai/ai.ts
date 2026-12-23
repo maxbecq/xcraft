@@ -4000,7 +4000,7 @@ export class AI {
 
   private lastStand(mine: Entity[]): Command[] {
     const army = mine.filter((e) => e.def.kind === 'unit' && !e.order);
-    const target = [...this.world.entities.values()].find((e) => this.world.hostile(e.owner, this.player) && e.def.kind === 'building');
+    const target = [...this.world.entities.values()].find((e) => this.world.hostile(e.owner, this.player) && e.def.kind === 'building' && e.type !== 'balisecreep');
     if (!army.length || !target) return [];
     return [{ player: this.player, kind: 'attack', ids: army.map((u) => u.id), x: target.x, y: target.y }];
   }
@@ -5242,7 +5242,8 @@ export class AI {
     let pick: Entity | undefined;
     let best = Infinity;
     for (const b of known) {
-      if (b.def.kind !== 'building') continue;
+      // A Balise is no goal for a wave: alone, it would cost less than any base (backlog 514). Met on the way, it is shot.
+      if (b.def.kind !== 'building' || b.type === 'balisecreep') continue;
       let defence = 0;
       for (const g of guard) if (dist(g.x, g.y, b.x, b.y) < 9 * FP) defence += g.hp + g.shield;
       if (kin(b, FACTIONS[w.players[b.owner].faction].hq)) defence /= 2;
