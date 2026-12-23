@@ -1365,7 +1365,15 @@ export class AI {
     // at 7:17, their natural, 1 330 by robot, never came and their main ran dry at 8:00, the game lost).
     // Not the Z: their third Plate-forme so held, they fell from 53 to 45 wins in 96 against the 0.9.147 AI.
     if (saving && expand && floatBarracks && f !== FACTIONS.z && wants.includes(f.barracks)) wants.splice(wants.indexOf(f.barracks), 1);
-    return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, opening: expand && (opened || dry) };
+    // Isdaris, their natural past its window: saved for with the units held, it stood last of the buildings, and a
+    // Récepteur then a Portail took the bank at 820 of its 1 000 (none in their games on Astéroïdes, Humains against
+    // Isdaris). Supply short aside, it comes first.
+    const natural = f === FACTIONS.isdaris && expand && councils < 2 && !opened && army.filter((u) => !this.wave.has(u.id)).length >= 8 && w.tick - this.lastIncome < ticks(60);
+    if (natural) {
+      wants.splice(wants.indexOf(outpost), 1);
+      wants.splice(supplyShort ? wants.indexOf(f.supply) + 1 : 0, 0, outpost);
+    }
+    return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, natural, opening: expand && (opened || dry || natural) };
   }
 
   /** Energy (and minerals) kept back from cheaper spending for the tech, its units and the next research. */
@@ -1437,7 +1445,7 @@ export class AI {
 
   /** Wanted buildings: add-ons on their hosts, the rest by a builder, while the bank allows. */
   private place(ctx: Turn): void {
-    const { w, f, home, builders, buildings, wants, building, outpost, opening } = ctx;
+    const { w, f, home, builders, buildings, wants, building, outpost, opening, natural } = ctx;
     // Buildings the map forbids this player (MapFile.seats): never asked for.
     const banned = w.players[this.player].forbid;
     if (banned) for (let i = wants.length - 1; i >= 0; i--) if (banned.includes(wants[i])) wants.splice(i, 1);
@@ -1549,6 +1557,8 @@ export class AI {
         const [cx, cy] = [(spot[0] + def.size / 2) * FP, (spot[1] + def.size / 2) * FP];
         const scout = ctx.army.filter((u) => !this.wave.has(u.id)).sort((a, b) => dist(a.x, a.y, cx, cy) - dist(b.x, b.y, cx, cy) || a.id - b.id)[0];
         if (scout && !(scout.order?.kind === 'move' && dist(scout.order.x, scout.order.y, cx, cy) < 2 * FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [scout.id], x: cx, y: cy });
+        // The natural saved for keeps its price while its site waits to be seen (a Récepteur took 200 of it on the way).
+        if (scout && natural && type === outpost) ctx.minerals -= def.cost.minerals;
         if (scout) continue;
       }
       const crew = builders.filter((b) => raises(b.def as UnitDef, type));
