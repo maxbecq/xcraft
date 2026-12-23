@@ -1,4 +1,4 @@
-import { Box3, Raycaster, Vector2, Vector3, type Bone, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
+import { Box3, Plane, Raycaster, Vector2, Vector3, type Bone, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
 import { type GameMap, airLift, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
@@ -10,6 +10,8 @@ import { idleWorker } from './ergo';
 import { css, palette, roleOf } from '../access';
 
 const DRAG_PX = 5;
+/** The lowest ground's level, that of a chasm's lips. */
+const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 /** A unit is caught this far outside the box its model fills on screen, so a click need not land on a thin limb. */
 const PICK_MARGIN_PX = 10;
 /** A tap this far off our building's footprint (tiles) still picks it. */
@@ -1202,7 +1204,13 @@ export class Input {
 
   groundAt(x: number, y: number): Vector3 | null {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
-    return this.raycaster.intersectObject(this.hooks.terrain)[0]?.point ?? null;
+    const hit = this.raycaster.intersectObject(this.hooks.terrain)[0]?.point ?? null;
+    if (hit && hit.y >= 0) return hit;
+    // A chasm: no floor is drawn in a bottomless one, a deep one's lies tiles off what is pointed at. The point at the
+    // ground's level then, so a flyer is sent over the void where it is clicked (Adrien 22/12, backlog 522).
+    const over = this.raycaster.ray.intersectPlane(GROUND, new Vector3());
+    const [tx, ty] = over ? [Math.floor(over.x), Math.floor(over.z)] : [-1, -1];
+    return over && tx >= 0 && ty >= 0 && tx < this.map.width && this.map.chasm?.[ty * this.map.width + tx] ? over : hit;
   }
 }
 

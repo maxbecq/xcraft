@@ -55,6 +55,25 @@ it('projects and picks in the new canvas bounds after a phone turns upright', as
   }
 });
 
+it('a point over a chasm is the one under the cursor at the ground’s level, whatever is drawn down there (backlog 522)', () => {
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+  camera.position.set(4, 20, 24); // looking down at 45°
+  camera.lookAt(4, 0, 4);
+  camera.updateMatrixWorld(true);
+  // Ground on the rows 0 to 3, a chasm on 4 to 7: bottomless, then with a floor 7 down.
+  const ground = new Mesh(new BoxGeometry(8, 1, 4).translate(4, -0.5, 2), new MeshBasicMaterial());
+  const floor = new Mesh(new BoxGeometry(80, 1, 80).translate(4, -7.5, 4), new MeshBasicMaterial());
+  const chasm = Uint8Array.from({ length: 64 }, (_, i) => (i >= 32 ? 1 : 0));
+  for (const terrain of [ground, new Group().add(ground.clone(), floor)]) {
+    const input = bare({ viewRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), hooks: { camera: () => camera, terrain }, map: { width: 8, chasm }, raycaster: new Raycaster() });
+    for (const at of [new Vector3(3.5, 0, 6.5), new Vector3(3.5, 0, 1.5)]) {
+      const s = input.toScreen(at);
+      const p = input.groundAt(s.x, s.y);
+      expect(p.distanceTo(at)).toBeLessThan(0.05);
+    }
+  }
+});
+
 describe('a tap with a worker selected', () => {
   const worker = { id: 1, type: 'ouvrier', owner: 0, buildLeft: 0, def: { kind: 'unit', worker: true } } as unknown as Entity;
   const other = { id: 2, type: 'soldat', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;
