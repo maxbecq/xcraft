@@ -7220,7 +7220,7 @@ export class EntityRenderer {
       k = s.ease ? -smoothstep(u) : u < d ? -(1 - (1 - u / d) * (1 - u / d)) : -1 + (2 * (u - d)) / (1 - d);
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
-    const near = s.ready && !tail && held >= hold ? this.raiseOnWay(v, e, world, dt, s.ready, k) : undefined;
+    const near = s.ready && !tail && held >= hold ? this.raiseOnWay(v, e, world, dt, s.ready, k, s.poise) : undefined;
     if (!near && s.ready) [ud.raised, ud.raisedAt] = [0, undefined];
     ud.striking = near ? near.still : k !== 0;
     if (near) k = near.k;
@@ -7284,7 +7284,7 @@ export class EntityRenderer {
    * of its reach again or another order given, it comes down gently; so it does after READY_MAX without a blow, behind a
    * foe that runs as fast. `k`: rigStrike's own wind-up, kept as it is within reach. `still`: its heading held.
    */
-  private raiseOnWay(v: View, e: Entity, world: World, dt: number, ready: number, k: number): { k: number; still: boolean } {
+  private raiseOnWay(v: View, e: Entity, world: World, dt: number, ready: number, k: number, poise?: number): { k: number; still: boolean } {
     const ud = v.model.userData;
     const was = (ud.raised as number | undefined) ?? 0;
     const able = v.nearing !== undefined && e.frozen === 0 && e.muted === 0 && e.phased === 0;
@@ -7296,7 +7296,9 @@ export class EntityRenderer {
     const tired = ud.raisedAt !== undefined && world.tick - (ud.raisedAt as number) > ticks(READY_MAX);
     let up = was;
     // Between `ready` and twice that, held as it is: a foe weaving about does not make it wave.
-    if (left < ready && !tired) up = Math.max(was, Math.min(1 - (left / ready) ** 2, was + (dt * 3000) / ready));
+    const u = 1 - left / ready;
+    const goal = !poise ? 1 - (1 - u) ** 2 : u < 0.65 ? poise * (1 - (1 - u / 0.65) ** 2) : poise + (1 - poise) * ((u - 0.65) / 0.35) ** 2;
+    if (left < ready && !tired) up = Math.max(was, Math.min(goal, was + (dt * 3000) / ready));
     else if (left > ready * 2 || tired) up = down;
     ud.raised = up < 0.01 ? 0 : up;
     return { k: -(ud.raised as number), still: false };
@@ -9432,8 +9434,9 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  * where the bolts leave: handAt). */
 /** `rise`: the haft's angle (as `aim`) when wound up, turned to `aim` all the way down; `ease`: wind-up, blow and way back
  * eased in and out; `hold`: the blow and its way back (ms, default STRIKE_HOLD_MS); `ready`: the arms raised over that
- * long (ms) before a fight's first blow, as it walks up to its foe (raiseOnWay). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; onHaft?: boolean; tipOnHaft?: boolean; rise?: number; ease?: boolean; hold?: number; wind?: number; back?: number; snap?: boolean; stay?: number; dip?: number; ready?: number }
+ * long (ms) before a fight's first blow, as it walks up to its foe (raiseOnWay); `poise`: the share of the way up where
+ * they wait, the blade in sight, all the way back (behind the head) only in the last third. */
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean; onHaft?: boolean; tipOnHaft?: boolean; rise?: number; ease?: boolean; hold?: number; wind?: number; back?: number; snap?: boolean; stay?: number; dip?: number; ready?: number; poise?: number }
 /**
  * The Golem at hand to hand (its second attack, Adrien 22/12, 538: « une animation d'attaque au corps à corps sans
  * rocher »): no boulder, its stone fists raised over its head in turn and brought down on its foe, its weight thrown
@@ -9513,7 +9516,7 @@ const STRIKES: Record<string, Strike> = {
   // A clean sword cut, high to low across the body.
   // a great slash (the user, 03/12): the sword raised high behind the shoulder, then brought down across, the body
   // thrown into it; its blade's tip leaves a spectral trail (bladeTrail)
-  fantome: { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, tip: [0.127, 0.385, 0.178], trail: true, ready: 500 },
+  fantome: { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, tip: [0.127, 0.385, 0.178], trail: true, ready: 650, poise: 0.5 },
   // punches, fists in turn: the long arm, hanging to the ground, drawn back, then swung forward from below to the
   // foe, the fist under the shoulder (the user, 03/12: thrust level, it bent and twisted)
   // More swing (the user, 03/12): drawn further back and out, the chest turned away, then thrown further at the foe

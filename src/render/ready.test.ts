@@ -89,7 +89,7 @@ it('a foe its owner sees but this player does not gives nothing away', () => {
 it('the Fantôme, afloat: its sword goes up over the whole way in, not at once, and down again, without a jump', () => {
   type Blow = (v: unknown, e: Entity, w: World, dt: number, s: unknown) => void;
   const proto = EntityRenderer.prototype as unknown as { rigStrike: Blow };
-  const blow = { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, sweep: 0.35, ready: 500 }; // units.ts STRIKES.fantome, its trail's sweep
+  const blow = { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, sweep: 0.35, ready: 650, poise: 0.5 }; // units.ts STRIKES.fantome, its trail's sweep
   const run = (flees: boolean) => {
     const w = new World(map, 2);
     const m = w.spawn('fantome', 0, 20 * FP, 30 * FP);
@@ -125,7 +125,8 @@ it('the Fantôme, afloat: its sword goes up over the whole way in, not at once, 
   const half = hit.seen.find((s) => s.up > 0.4)!;
   expect(half.x).toBeCloseTo(0.35 * (1 - half.up) - 2.7 * half.up, 0); // where the raise says, no further
   expect(hit.jump).toBeLessThan(0.16);
-  expect(Math.min(...hit.seen.map((s) => s.x))).toBeLessThan(-2.5);
+  expect(Math.min(...hit.seen.map((s) => s.x))).toBeLessThan(-2);
+  expect(hit.seen.filter((s) => s.up > 0.35 && s.up < 0.65).length).toBeGreaterThan(15); // a quarter of a second in sight, before it goes behind the head
   const lost = run(true);
   expect(lost.from).toBeUndefined();
   expect(lost.jump).toBeLessThan(0.16);
