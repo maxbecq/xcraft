@@ -5,6 +5,7 @@
 # l'arrière (bague bleue, chambre cyan : fx_reacteur, où sortiront les flammes blanches du Boost), un canon fin sous le nez.
 # Il lévite : le ventre à 0,19 du sol, un halo cyan dessous. Nez vers -y (la façade), origine au sol sous le centre.
 # Modèle du jeu : node tools/meshy/fable.mjs tools/blender/isdaris public/models transporteur, puis compress.sh.
+# Puis allégé (point 399, 23/12) : node tools/meshy/decimate.mjs <avant> <après> 3000, et node tools/meshy/webp.mjs <après> <jeu>.
 import os, sys, math
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
 from kit import *

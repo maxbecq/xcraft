@@ -95,3 +95,13 @@ Mine, Caserne, Métallurgie, Forge et Grenier passent d'environ 11 850 à 8 000 
 Plésiosaure (7 968), Ankylosaure (6 662) et Scarabée (5 562) passent à 5 000 triangles, nœuds, peau et animations gardés.
 - Coupés par `tools/meshy/decimate.mjs`, puis le relief perdu recuit en carte de normales 1024 (`bakenormal.py`, `addnormal.mjs`), puis `SIZE=1024 tools/meshy/compress.sh`.
 - Leurs .glb d'avant sont rangés dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-humains-2312/`, avec leurs empreintes dans `sha256.txt`.
+
+## Allègement des unités Isdaris du 23/12 (point 399)
+
+Dix unités sont ramenées vers les tailles de StarCraft II : assassin 6 000 triangles, behemoth et chimere 3 800, voyageur 3 500, transporteur et dragon 3 000, baliste 2 800, archer 2 200, espion 1 800, creature 1 700.
+- Elles sont coupées depuis leurs .glb d'avant par `node tools/meshy/decimate.mjs <avant> <après> <triangles>`. Les mains et les visages de l'assassin et de l'archer, et le visage de la creature, restent entiers (`protect.json`).
+- `"islands": true` (assassin, archer) garde aussi les bords des îlots de texture, sinon la coupe laissait paraître le fond noir de la texture sur les mollets de l'archer. La creature n'en a pas besoin.
+- Le transporteur passe ensuite par `node tools/meshy/webp.mjs`, qui met sa texture en WebP.
+- Leurs .glb d'avant sont dans `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-isdaris-2312/`, avec leurs empreintes dans `sha256.txt`. Les sources (.sculta, scripts, .blend) gardent la version pleine : refaire la coupe après tout nouvel export.
+- Le druide garde son modèle (2 634 triangles, déjà dans la norme) : coupé à 2 100, sa manche s'ouvrait au poignet.
+- `tools/meshy/isdaris-tris.test.ts` tient ces plafonds.
