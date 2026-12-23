@@ -999,7 +999,7 @@ export function forbid(this: World, owner: number, tiles: number[], left: number
 }
 
 /** Redéploiement (équilibreur 24/11): an Orbe plasma bound for a spot of the construction zone, still and silent 17 s,
- * then there, still and silent 17 s more; paid at once, nothing back if it cannot go. */
+ * then there, still and silent 17 s more; paid at once, given back if its spot is taken, not if the zone is gone. */
 export function redeploy(this: World, b: Entity, x: number, y: number): void {
   const ab = ABILITIES.redeploiement;
   if (b.buildLeft > 0 || b.muted > 0) return;
@@ -1013,18 +1013,24 @@ export function redeploy(this: World, b: Entity, x: number, y: number): void {
   this.redeploys.push({ id: b.id, tx, ty, left: ticks(ab.duration) });
 }
 
+/** The spot taken as the Orbe would land: the power never went off, its price given back (Adrien 23/12, Q87). Only then, so nothing shows sooner of a building out of sight. */
+function spotTaken(w: World, b: Entity): void {
+  w.refund(b.owner, { cost: { minerals: ABILITIES.redeploiement.minerals ?? 0, energy: 0 } });
+  w.say(b.owner, 'Redéploiement annulé : emplacement occupé.');
+}
+
 /** The first 17 s over: the Orbe goes, if its spot is still in the zone and free; then 17 s more still and silent. */
 export function redeployed(this: World, r: { id: number; tx: number; ty: number }): void {
   const b = this.entities.get(r.id);
   if (!b || b.hp <= 0) return;
   b.muted = 0;
   if (b.def.kind === 'unit') {
-    // The floating Orbe: there if the spot is still in the zone, nothing back otherwise.
+    // The floating Orbe: there if the spot is still in the zone, no price back for a zone lost.
     const [x, y] = [r.tx * FP + FP / 2, r.ty * FP + FP / 2];
     b.held = 0;
     if (!this.powered(b.owner, x, y)) return void this.say(b.owner, 'Redéploiement annulé : zone de construction perdue.');
     // Its own spot, or not at all: put on the nearest open tile, it could land out of the zone (Codex, 2026-11-26).
-    if (!this.grid.stands(r.tx, r.ty)) return void this.say(b.owner, 'Redéploiement annulé : emplacement occupé.');
+    if (!this.grid.stands(r.tx, r.ty)) return spotTaken(this, b);
     this.place(b, x, y);
     b.muted = b.held = ticks(ABILITIES.redeploiement.duration);
     return;
@@ -1032,7 +1038,11 @@ export function redeployed(this: World, r: { id: number; tx: number; ty: number 
   this.block(b, -1);
   const free = this.canPlace(b.type, r.tx, r.ty, b.owner, undefined, true);
   this.block(b, 1);
-  if (!free) return void this.say(b.owner, `Redéploiement annulé : ${this.powered(b.owner, (r.tx + (b.def as BuildingDef).size / 2) * FP, (r.ty + (b.def as BuildingDef).size / 2) * FP) ? 'emplacement occupé' : 'zone de construction perdue'}.`);
+  if (!free) {
+    const half = (b.def as BuildingDef).size / 2;
+    if (this.powered(b.owner, (r.tx + half) * FP, (r.ty + half) * FP)) return spotTaken(this, b);
+    return void this.say(b.owner, 'Redéploiement annulé : zone de construction perdue.');
+  }
   this.transmute(b, b.type, r.tx, r.ty);
   b.muted = ticks(ABILITIES.redeploiement.duration);
 }

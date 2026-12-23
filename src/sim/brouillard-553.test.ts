@@ -116,11 +116,44 @@ describe('553: an order refused tells nothing of the fog', () => {
       w.step([{ player: 0, kind: 'ability', ids: [orbe.id], name: 'redeploiement', x: (tx + 1) * FP, y: (ty + 1) * FP }]);
       expect([type, errors(w), before - w.players[0].minerals]).toEqual([type, [], 50]);
       const said: string[] = [];
-      for (let i = 0; i < ticks(18); i++) (w.step([]), said.push(...errors(w)));
+      // Its 50 minerals back (Adrien 23/12, Q87) with the word of it, not a tick before.
+      for (let i = 0; i < ticks(18); i++) {
+        w.players[0].minerals = before - 50;
+        w.step([]);
+        const now = errors(w);
+        expect(w.players[0].minerals >= before).toBe(now.length > 0);
+        said.push(...now);
+      }
       expect(said).toEqual(['Redéploiement annulé : emplacement occupé.']);
       expect([orbe.x, orbe.y]).toEqual(from);
       w.remove(orbe);
     }
+  });
+
+  it('the Redéploiement gives its 50 minerals back when a building in sight took the spot meanwhile, not when the zone is gone (Q87)', () => {
+    for (const type of ['orbe', 'orbemob'])
+      for (const lost of ['spot', 'zone', 'both']) {
+        const { w, ob } = isdaris();
+        const orbe = w.spawn(type, 0, ob.x, ob.y - 5 * FP);
+        look(w);
+        const [tx, ty] = find(w, 'emetteur', (x, y) => w.vision[0].visible(x, y) && w.vision[0].visible(x + 1, y + 1) && Math.hypot(x * FP - orbe.x, y * FP - orbe.y) > 4 * FP, 0);
+        const from = [orbe.x, orbe.y];
+        w.step([{ player: 0, kind: 'ability', ids: [orbe.id], name: 'redeploiement', x: (tx + 1) * FP, y: (ty + 1) * FP }]);
+        expect([type, lost, errors(w)]).toEqual([type, lost, []]);
+        if (lost !== 'zone') expect(w.sees(0, w.spawn('grenier', 1, tx * FP, ty * FP))).toBe(true);
+        if (lost !== 'spot') for (const e of [...w.entities.values()]) if (e.owner === 0 && e !== orbe && (e.def as BuildingDef).power) w.remove(e);
+        const said: string[] = [];
+        let back = 0;
+        for (let i = 0; i < ticks(18); i++) {
+          const had = w.players[0].minerals;
+          w.step([]);
+          back += Math.max(0, w.players[0].minerals - had);
+          said.push(...errors(w));
+        }
+        expect([type, lost, said.filter((s) => s.startsWith('Redéploiement'))]).toEqual([type, lost, [`Redéploiement annulé : ${lost === 'spot' ? 'emplacement occupé' : 'zone de construction perdue'}.`]]);
+        expect([type, lost, back]).toEqual([type, lost, lost === 'spot' ? 50 : 0]);
+        expect([orbe.x, orbe.y]).toEqual(from);
+      }
   });
 
   it("the Porte temporelle refused on another side's creep says so, nothing spent", () => {
