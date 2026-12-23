@@ -27,7 +27,7 @@ describe('équilibreur 05/12, Isdaris: the numbers', () => {
     expect((DEFS.assembleur as UpgradeDef).cost).toEqual({ minerals: 250, energy: 100 });
     expect(ABILITIES.rappel.cooldown).toBe(100);
     expect(ABILITIES.disquetournoyant.damage).toBe(30);
-    expect(BALANCE.rules.upgrades.cercleShield).toBe(750);
+    expect(BALANCE.rules.upgrades.cercleShield).toBe(500); // Adrien 22/12 (521)
     expect(unit('espion').name).toBe('Observateur');
     expect(ABILITIES.lierportail).toMatchObject({ minerals: 200, energy: 200 });
   });
@@ -56,9 +56,9 @@ describe('équilibreur 05/12, Isdaris: repairs', () => {
 });
 
 describe('équilibreur 05/12, Isdaris: Obélisque', () => {
-  it('Rappel: aimed at a zone, 100 s of rest, 25 s less a level of Cercle d’énergie', () => {
+  it('Rappel: aimed at a zone, 100 s of rest, 25 s less with the Cercle d’énergie', () => {
     expect(ABILITIES.rappel.radius).toBe(BALANCE.rules.rappel.radius); // the cursor's zone
-    for (const [level, rest] of [[0, 100], [1, 75], [2, 50]]) {
+    for (const [level, rest] of [[0, 100], [1, 75]]) {
       const w = isd();
       const [ob] = of(w, 0, 'obelisque');
       if (level) w.players[0].upgrades.cercle = level;
@@ -93,7 +93,7 @@ describe('équilibreur 05/12, Isdaris: Disque tournoyant', () => {
 describe('équilibreur 05/12, Isdaris: research moved off the Orbe de commandement', () => {
   it('the Orbe keeps the Bouclier psychique and the Robots améliorés; the Canon plasma lourd is gone', () => {
     const orbe = (DEFS.orbecommandement as BuildingDef).researches!;
-    expect(orbe.filter((t) => !(DEFS[t] as UpgradeDef).host)).toEqual(['bouclier1', 'bouclier2', 'bouclier3', 'robots']);
+    expect(orbe.filter((t) => !(DEFS[t] as UpgradeDef).host)).toEqual(['bouclier1', 'bouclier2', 'bouclier3', 'robots', 'cercle']);
     expect(DEFS.canonlourd).toBeUndefined();
     for (const t of ['chocmental', 'boostgenetique']) {
       expect((DEFS.modlaboratoire as BuildingDef).researches).toContain(t);

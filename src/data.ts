@@ -459,9 +459,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
    * Obélisque (mod « Rappel », a Prisme ability): after a 4 s channel, up to 8 army units within 5 tiles of
    * the target point appear around the Obélisque, then stay dazed 4 s. Équilibreur 01/12: free, 50 s of rest, any
    * Isdaris unit but the Robots moissonneurs and the Créatures. `duration` is the channel. Équilibreur 05/12: aimed at a
-   * zone (its radius, for the cursor), 100 s of rest, 25 s less a level of Cercle d'énergie.
+   * zone (its radius, for the cursor), 100 s of rest, 25 s less with the Cercle d'énergie.
    */
-  rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par niveau de Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, research: 'orbecommandement', ...BALANCE.abilities.rappel }, // its Orbe de commandement first (Adrien 20/12)
+  rappel: { name: 'Rappel', effect: `Après une courte canalisation, ramène près de l'Obélisque les unités de la zone visée (ni Robots moissonneurs ni Créatures). Recharge réduite de ${BALANCE.rules.rappel.cercleCooldown} s par le Cercle d'énergie.`, hotkey: 'R', radius: BALANCE.rules.rappel.radius, research: 'orbecommandement', ...BALANCE.abilities.rappel }, // its Orbe de commandement first (Adrien 20/12)
   /** Portail (équilibreur 05/12): once per Portail, bound to another; the Isdaris units on the ground go through from one to the other (Adrien 22/12: no flyer). */
   lierportail: { name: 'Lier à un autre portail', effect: "Visez un autre de vos Portails : les unités isdaris au sol qui se rendent sur l'un passent aussitôt par l'autre, et prennent ce raccourci d'elles-mêmes (pas les unités volantes). Une seule fois par Portail.", hotkey: 'K', target: 'point', ...BALANCE.abilities.lierportail } as AbilityDef,
   /** Belluaire (notice): a sweeping blow that hits every enemy on the ground around it. */
@@ -790,7 +790,7 @@ const BASE: Record<string, object> = {
   // Mod: « Sombre ». Shield 70 instead of the mod's 210: it still one-shots workers, but 4 auxiliaires win once it is detected.
   assassin: { kind: 'unit', name: 'Assassin', radius: 0.375, cloaked: true, requires: { autel: 1 }, ability: 'chocmental', passives: ['dansesoldat'], faction: 'isdaris', hotkey: 'X' },
   // Adrien 20/12: no Obélisque materialises another one.
-  obelisque: { kind: 'building', name: 'Obélisque', size: 4, builds: Object.keys(BALANCE.rules.materialisation.cooldown).filter((t) => t !== 'obelisque'), trains: ['moissonneur'], researches: ['cercle1', 'cercle2'], dropoff: true, warp: true, ability: 'rappel', abilities: ['bouclierplasma'], faction: 'isdaris', hotkey: 'O' }, // Cercle d'énergie here (équilibreur 24/11)
+  obelisque: { kind: 'building', name: 'Obélisque', size: 4, builds: Object.keys(BALANCE.rules.materialisation.cooldown).filter((t) => t !== 'obelisque'), trains: ['moissonneur'], dropoff: true, warp: true, ability: 'rappel', abilities: ['bouclierplasma'], faction: 'isdaris', hotkey: 'O' }, // Cercle d'énergie here (équilibreur 24/11)
   emetteur: { kind: 'building', name: 'Émetteur', size: 2, warp: true, morphs: ['pylonesanglant', 'deflecteur'], faction: 'isdaris', hotkey: 'E' },
   // Notice: an Émetteur turned « Déflecteur »: an aura of invisibility over the allied infantry and vehicles round it.
   // Adrien 20/12 (Discord the same day: 20 s, destructible while it rises): an Observateur's gate, its shared hold of 8.
@@ -848,8 +848,9 @@ const BASE: Record<string, object> = {
     kind: 'building', name: 'Orbe de commandement', size: 3, requires: { nanoassembleur: 1 }, warp: true, needsPower: true, ability: 'observatoire', faction: 'isdaris', hotkey: 'C',
     // Équilibreur 05/12: only the Bouclier psychique and the Robots améliorés are researched here now, on a row of their
     // own (hud-card.ts); the Autel's research goes to a Portail with a Laboratoire, the Pyramide's to a Psycho-assembleur with a Totem.
+    // The Cercle d'énergie comes here from the Obélisque, one level (Adrien 22/12, backlog 521).
     // Point 321 (équilibreur 12/12): the Bouclier psychique and the Robots améliorés on the first row, its three extensions on the second.
-    researches: ['bouclier1', 'bouclier2', 'bouclier3', 'robots', 'autel', 'pyramide', 'observatoire'],
+    researches: ['bouclier1', 'bouclier2', 'bouclier3', 'robots', 'cercle', 'autel', 'pyramide', 'observatoire'],
   },
   // Notice: « Trône d'Altar Sargon », the last major building: Béhémoths, and the ultimate powers of its extensions.
   trone: {
@@ -903,7 +904,7 @@ const BASE: Record<string, object> = {
   observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement', { type: 'modobservatoire', place: 2 }),
   ...upgrades('bouclier', 'Bouclier psychique', 'B', undefined, 'isdaris'),
   robots: isd('Robots améliorés', 'R', `Robots moissonneurs : +${BALANCE.rules.upgrades.robots} attaque, +${BALANCE.rules.upgrades.robots} armure.`),
-  ...upgrades('cercle', "Cercle d'énergie", 'K', undefined, 'isdaris', 2),
+  cercle: isd("Cercle d'énergie", 'K', `Obélisques : +${BALANCE.rules.upgrades.cercleShield} de bouclier, et leur Rappel se recharge ${BALANCE.rules.rappel.cercleCooldown} s plus vite.`),
   // Équilibreur 05/12: the Autel's research at a Portail with a Laboratoire, the Pyramide's at a Psycho-assembleur with a
   // Totem; greyed there till the Autel or the Pyramide stands. The Canon plasma lourd is gone.
   chocmental: isd('Choc mental', 'M', "L'Assassin tétanise un ennemi.", { autel: 1, laboratoire: 1 }),

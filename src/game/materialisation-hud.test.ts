@@ -52,7 +52,7 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     // Rappel on R, the Récepteur moved to G (the user's choice, backlog 146); no key pressed twice.
     expect(side.find((b) => b.label.startsWith('Rappel'))!.key).toBe('R');
     expect(tree.find((b) => b.icon === 'recepteur')!.key).toBe('G');
-    expect(side.find((b) => b.type?.startsWith('cercle'))!.key).toBe('K');
+    expect(side.some((b) => b.type === 'cercle')).toBe(false); // at the Orbe de commandement (521)
     // Every command keeps its own key: none taken away by the tree.
     expect(bs.filter((b) => !b.key).map((b) => b.label)).toEqual([]);
     const keys = bs.map((b) => b.key).filter(Boolean);

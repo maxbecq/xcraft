@@ -110,31 +110,6 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(other.maxHp).toBe(hp);
   });
 
-  it("Cercle d'énergie: +750 shield a level (05/12), one more materialisation at once, each slot on the building's full rest", () => {
-    const w = createMatch(['isdaris', 'humains']);
-    w.players[0].minerals = 50000;
-    w.players[0].energy = 50000;
-    const [ob] = of(w, 0, 'obelisque');
-    const sh = ob.maxShield;
-    const sites = () => of(w, 0, 'emetteur').length;
-    const raise = (tx: number) => w.step([{ player: 0, kind: 'build', ids: [ob.id], type: 'emetteur', tx, ty: 18 }]);
-    raise(18);
-    raise(21);
-    expect(sites()).toBe(1); // one slot without the Cercle
-    expect(ob.spellCd.materialisation - w.tick).toBeGreaterThan(ticks(12)); // 12.5, not halved
-    w.finish(ob, 'cercle1');
-    expect(ob.maxShield).toBe(sh + 750);
-    raise(21);
-    raise(24);
-    expect(sites()).toBe(2); // the second slot
-    expect(ob.spellCd.materialisation2 - w.tick).toBeGreaterThan(ticks(12));
-    w.finish(ob, 'cercle2');
-    expect(ob.maxShield).toBe(sh + 1500);
-    raise(24);
-    raise(27);
-    expect(sites()).toBe(3);
-  });
-
   it('Rappel: free, 100 s since 05/12, any Isdaris unit but the Robots moissonneurs and the Créatures', () => {
     const w = createMatch(['isdaris', 'humains']);
     const [ob] = of(w, 0, 'obelisque');

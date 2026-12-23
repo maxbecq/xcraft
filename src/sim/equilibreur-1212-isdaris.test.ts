@@ -150,7 +150,7 @@ describe('Silence des ions at the recipient', () => {
     expect([clear.hp, healer.mana]).toEqual([clear.maxHp, toFp(45)]);
   });
 
-  it.each(['voyageur', 'reservepsy'])('blocks paid shield recharge from a %s to a silenced ally', (type) => {
+  it.each([['voyageur', 6, 2], ['reservepsy', 20, 10]])('blocks paid shield recharge from a %s to a silenced ally', (type, shield, cost) => {
     const w = isd();
     const giver = w.spawn(type, 0, ...at(47, 60));
     const ally = w.spawn('archer', 0, ...at(46, 60));
@@ -162,7 +162,7 @@ describe('Silence des ions at the recipient', () => {
     expect([ally.shield, giver.mana]).toEqual([0, mana]);
     w.silences.length = 0;
     w.rechargeShields(giver);
-    expect([ally.shield, giver.mana]).toEqual([20, mana - toFp(10)]);
+    expect([ally.shield, giver.mana]).toEqual([shield, mana - toFp(cost)]);
   });
 
   it('checks where Peau de roc actually lands when the click is just outside Silence', () => {

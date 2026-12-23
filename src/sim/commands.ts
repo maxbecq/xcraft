@@ -637,7 +637,7 @@ export function apply(this: World, c: Command): void {
       this.casts.push({ kind: kind === 'canonorbital' ? 'canonorbitalvise' : kind, x: ax, y: ay });
       this.players[c.player].energy -= ab.energy!;
       if (b.type === 'trone') b.spellCd[kind] = this.tick + recharge(kind, ab);
-      // Rappel (équilibreur 05/12): 25 s less of rest for each level of Cercle d'énergie, counted from the end of its channel.
+      // Rappel (équilibreur 05/12): 25 s less of rest with the Cercle d'énergie, counted from the end of its channel.
       else b.abilityCd = recharge(kind, kind === 'rappel' ? { ...ab, cooldown: ab.cooldown - RAPPEL.cercleCooldown * this.level(c.player, 'cercle') } : ab);
       return;
     }

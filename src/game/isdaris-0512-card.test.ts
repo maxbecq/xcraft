@@ -21,8 +21,8 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     const orbe = w.spawn('orbecommandement', 0, 40 * FP, 40 * FP);
     const list = card(w, [orbe]);
     const at = (t: string) => list.findIndex((b) => b.type === t);
-    expect([at('bouclier1'), at('robots')]).toEqual([0, 1]);
-    expect(list.slice(2, 4).every((b) => b.blank)).toBe(true);
+    expect([at('bouclier1'), at('robots'), at('cercle')]).toEqual([0, 1, 2]); // the Cercle d'énergie: Adrien 22/12 (521)
+    expect(list.slice(3, 4).every((b) => b.blank)).toBe(true);
     expect(list.slice(4, 7).map((b) => b.type)).toEqual(['autel', 'pyramide', 'observatoire']);
     expect(list.some((b) => b.type === 'chocmental' || b.type === 'omniscience')).toBe(false);
   });
@@ -30,7 +30,7 @@ describe('équilibreur 05/12, Isdaris cards', () => {
   it('the Orbe: its research all done, its extensions stay on the second row', () => {
     const w = createMatch(['isdaris', 'humains']);
     const orbe = w.spawn('orbecommandement', 0, 40 * FP, 40 * FP);
-    for (const t of ['bouclier1', 'bouclier2', 'bouclier3', 'robots']) w.finish(orbe, t);
+    for (const t of ['bouclier1', 'bouclier2', 'bouclier3', 'robots', 'cercle']) w.finish(orbe, t);
     const list = card(w, [orbe]);
     expect(list.slice(0, 4).every((b) => b.blank)).toBe(true);
     expect(list.slice(4, 7).map((b) => b.type)).toEqual(['autel', 'pyramide', 'observatoire']);

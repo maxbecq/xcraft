@@ -9,12 +9,12 @@ import { createMatch } from './setup';
 const at = (tx: number, ty: number) => [tx * FP + FP / 2, ty * FP + FP / 2] as const;
 
 describe('Isdaris, by the 2010 sheet', () => {
-  it("the Cercle d'énergie gives the Obélisques 750 more shield (05/12), and the Portail nothing", () => {
+  it("the Cercle d'énergie gives the Obélisques 500 more shield (Adrien 22/12), and the Portail nothing", () => {
     const w = createMatch(['isdaris', 'humains']);
     w.players[0].upgrades.cercle = 1;
     const ob = w.spawn('obelisque', 0, ...at(30, 30));
     const gate = w.spawn('portail', 0, ...at(40, 30));
-    expect(ob.maxShield).toBe((DEFS.obelisque as UnitDef).shield! + 750);
+    expect(ob.maxShield).toBe((DEFS.obelisque as UnitDef).shield! + 500);
     expect(gate.maxShield).toBe((DEFS.portail as UnitDef).shield!);
   });
 

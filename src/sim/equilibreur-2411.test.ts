@@ -113,7 +113,7 @@ describe('équilibreur 24/11, Isdaris numbers and tree', () => {
     expect(u('voyageur').mana![0]).toBe(250);
     expect((DEFS.miniportail as UnitDef).cost).toEqual({ minerals: 250, energy: 0 });
     expect((DEFS.renvoi as UnitDef).requires).toEqual({ pyramide: 1, totem: 1 }); // 05/12
-    expect((DEFS.obelisque as BuildingDef).researches).toEqual(['cercle1', 'cercle2']);
+    expect((DEFS.obelisque as BuildingDef).researches).toBeUndefined(); // at the Orbe de commandement since 22/12 (521)
     expect((DEFS.nanoassembleur as BuildingDef).researches).not.toContain('teleportation');
   });
 

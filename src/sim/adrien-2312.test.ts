@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
-import { type BuildingDef, DEFS, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, DEFS, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 
@@ -78,5 +78,19 @@ describe('Adrien 22/12, figures', () => {
       w.rechargeShields(giver); // within the same second: nothing more
       expect([archer.shield, giver.mana], type).toEqual([Math.min(shield, archer.maxShield), (50 - mana) * FP]);
     }
+  });
+
+  it("521: the Cercle d'énergie at the Orbe de commandement, one level: 200 / 200, 40 s, 500 of shield to every Obélisque", () => {
+    const d = DEFS.cercle as UpgradeDef;
+    expect([d.cost, d.buildTime]).toEqual([{ minerals: 200, energy: 200 }, 40]);
+    expect((DEFS.orbecommandement as BuildingDef).researches).toContain('cercle');
+    expect((DEFS.obelisque as BuildingDef).researches).toBeUndefined();
+    const w = createMatch(['isdaris', 'humains']);
+    const orbe = w.spawn('orbecommandement', 0, 40 * FP, 40 * FP);
+    const obs = [w.spawn('obelisque', 0, 60 * FP, 40 * FP), [...w.entities.values()].find((e) => e.type === 'obelisque' && e.owner === 0)!];
+    const before = obs.map((o) => o.maxShield);
+    w.finish(orbe, 'cercle');
+    expect(obs.map((o) => o.maxShield)).toEqual(before.map((s) => s + 500));
+    expect(w.spawn('obelisque', 0, 80 * FP, 40 * FP).maxShield).toBe(before[0] + 500);
   });
 });

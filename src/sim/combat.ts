@@ -68,7 +68,7 @@ export function attackLine(this: World, e: Entity, a: Attack): UpgradeLine {
 /** Cercle d'énergie: the Obélisques get a stronger shield; Boost génétique: Créatures get hp and speed (2010 sheet). */
 export function empower(this: World, u: Entity, type: string): void {
   const U = BALANCE.rules.upgrades;
-  if (type.startsWith('cercle') && u.type === 'obelisque') {
+  if (type === 'cercle' && u.type === 'obelisque') {
     const extra = U.cercleShield;
     u.maxShield += extra;
     u.shield += extra;
