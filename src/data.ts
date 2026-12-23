@@ -647,7 +647,8 @@ export const halfOf = (d: { size: number; depth?: number }): number => (d.size +
  * tiles, 1-2-3 to the north (smaller y), 7-8-9 to the south, each module at its corner touching the building's. Change
  * them here. The Portail's sit on tiles of their own instead, on its hexagonal platforms (backlog 459, the user 22/12):
  * its Laboratoire on 1 tile to the north, its Miniportail on 1 by 2 at the south of its east side, its Cuve génétique the
- * same to the west: 14 tiles in all; a departure from the mail's 3, 7 and 9. The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
+ * same to the west: 14 tiles in all; a departure from the mail's 3, 7 and 9. The Trône's keep 3, 7 and 9 on 1 tile each,
+ * its corners', as they are drawn half a tile past it at most (backlog 527, Adrien 22/12: « trop étendue »). The Orbe's at 2, 6 and 8 instead, each along one of its sides (the user 14/12: « Privilégier les
  * emplacements 2, 6 et 8 »; a departure from the mail, as the Psycho-assembleur's); on a side longer than the module,
  * the half tile left over goes round the building the same way (north eastward, east southward, south westward, west northward).
  */
@@ -827,9 +828,9 @@ const BASE: Record<string, object> = {
   modobservatoire: gridModule('Observatoire', 'observatoire'),
   modpyramide: gridModule('Pyramide', 'pyramide'),
   modautel: gridModule('Autel', 'autel'),
-  modconcentrateur: gridModule('Concentrateur énergétique', 'concentrateur'),
-  modporte: gridModule('Porte de déphasage', 'porte'),
-  modrelais: gridModule('Relais de canon orbital', 'relais'),
+  modconcentrateur: gridModule('Concentrateur énergétique', 'concentrateur', 1),
+  modporte: gridModule('Porte de déphasage', 'porte', 1),
+  modrelais: gridModule('Relais de canon orbital', 'relais', 1),
   // The Portail's (point 321): the Laboratoire is where the Portail's research is done now (« c'est en son sein »).
   modminiportail: gridModule('Miniportail', 'miniportail', 1, 2),
   modcuvegenetique: gridModule('Cuve génétique', 'cuvegenetique', 1, 2),
@@ -909,9 +910,9 @@ const BASE: Record<string, object> = {
   dephasage: isd('Module déphasant', 'D', 'Le Béhémoth se déphase : invulnérable, sans attaquer.', { pyramide: 1, totem: 1 }),
   renvoi: isd('Sphère de renvoi', 'S', 'Le Voyageur protège un allié qui renvoie une part des dégâts.', { pyramide: 1, totem: 1 }),
   omniscience: isd('Omniscience', 'N', `Observateurs (anciens Espions) : vision +${BALANCE.rules.upgrades.omniscience}.`, { pyramide: 1, totem: 1 }),
-  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', place: 9 }),
-  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', place: 7 }),
-  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', place: 3 }),
+  relais: extension('Relais de canon orbital', 'R', "Le Trône frappe depuis l'espace un point visé par un Observateur.", 'trone', { type: 'modrelais', at: [4, 4] }),
+  porte: extension('Porte de déphasage', 'P', "Le Trône déphase un groupe d'unités isdaris.", 'trone', { type: 'modporte', at: [-1, 4] }),
+  concentrateur: extension('Concentrateur énergétique', 'C', "Le Trône dresse un mur d'énergie que rien ne traverse.", 'trone', { type: 'modconcentrateur', at: [4, -1] }),
 
   // ---------------------------------------------------------------- Z (Z.doc, 2010): a nest of metal insects
   // Drones merge into the buildings they raise. The Intelligence centrale (and Suprême), the Pod (2 round it) and the

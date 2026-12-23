@@ -13,7 +13,7 @@ import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, isGod, LOOKS, MODULES } from '../data';
+import { type BuildingDef, DEFS, depthOf, GRID_HOSTS, GRID_MODULE_SIZE, isGod, LOOKS, MODULES } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -3458,7 +3458,7 @@ function placeholder(type: string, team: Material): Group {
     case 'modautel': {
       // Point 321, provisional till their models are validated: a marble slab on the module's 2 tiles, a cyan line round
       // it, and the shape the piece is known by (its Sculta model: tools/blender/isdaris/sculta/<name>.sculta).
-      const w = (DEFS[type] as { size: number }).size * 0.9;
+      const w = moduleWidth(type) * 0.9;
       add(new BoxGeometry(w, 0.18, w), gridMarble, 0, 0.09, 0);
       add(new BoxGeometry(w * 0.92, 0.03, w * 0.92), gridLine, 0, 0.17, 0);
       add(new BoxGeometry(w * 0.86, 0.06, w * 0.86), gridMarble, 0, 0.2, 0);
@@ -3502,6 +3502,8 @@ function placeholder(type: string, team: Material): Group {
 const SOCLE = new Map<string, number>();
 /** The modules drawn smaller than their tiles (user's notes 15/12: « un peu grandes par rapport au bâtiment principal »); drawing only. */
 const GRID_SCALE = 0.7;
+/** The tiles across a module's slab is drawn for: its own; the Trône's, on one tile each (backlog 527), as on two. */
+export const moduleWidth = (type: string): number => (MODULES.trone.some(([, m]) => m === type) ? GRID_MODULE_SIZE : (DEFS[type] as BuildingDef).size);
 /** How far a building's socle reaches from its middle along the tiles (half its model's width), once loaded. */
 function socleReach(host: string): number {
   const known = SOCLE.get(host);
@@ -3542,7 +3544,7 @@ function gridSeat(g: Group, type: string): void {
     // Linked to the socle in marble as round the Orbe (the user 15/12: a thread of sand stayed between them): in the
     // seat's turned, scaled frame, where the building's middle lies along one of its axes.
     const [wx, wz, c] = [Math.sign(hx) * d, Math.sign(hz) * d, Math.SQRT1_2];
-    seat.add(gridLink(ms, ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
+    seat.add(gridLink(moduleWidth(type), ((wx - wz) * c) / GRID_SCALE, ((wx + wz) * c) / GRID_SCALE, 1));
     return;
   }
   g.add(gridLink(ms, hx, hz, GRID_SCALE));

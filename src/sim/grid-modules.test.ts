@@ -41,8 +41,8 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     ['orbecommandement', 'observatoire', 'modobservatoire', 1, -S, 600],
     ['orbecommandement', 'pyramide', 'modpyramide', 0, 3, 800],
     ['orbecommandement', 'autel', 'modautel', 3, 1, 800],
-    ['trone', 'concentrateur', 'modconcentrateur', 4, -S, 700],
-    ['trone', 'porte', 'modporte', -S, 4, 700],
+    ['trone', 'concentrateur', 'modconcentrateur', 4, -1, 700],
+    ['trone', 'porte', 'modporte', -1, 4, 700],
     ['trone', 'relais', 'modrelais', 4, 4, 700],
     // The Portail's, on its hexagonal platforms (backlog 459, the user 22/12).
     ['portail', 'miniportail', 'modminiportail', 3, 1, 800],
@@ -101,8 +101,8 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     const { w, b } = setup(type);
     const [tx, ty] = [b.tx + 10, b.ty];
     const free = MODULES[type].map(([, , [dx, dy]]) => w.canPlace('emetteur', tx + dx, ty + dy));
-    // (A Portail's place may be shut beforehand by the ground about there: a cliff's foot, minerals.)
-    expect(type === 'portail' ? free.some(Boolean) : free.every(Boolean)).toBe(true);
+    // (An Émetteur, 2 by 2, over a place of 1 tile may not fit beforehand: the ground about there, a cliff's foot, minerals.)
+    expect(type === 'orbecommandement' ? free.every(Boolean) : free.some(Boolean)).toBe(true);
     const site = w.site(type, 0, tx, ty);
     expect(site.buildLeft).toBeGreaterThan(0);
     for (const [, , [dx, dy]] of MODULES[type]) expect(w.canPlace('emetteur', tx + dx, ty + dy)).toBe(false);
@@ -285,5 +285,11 @@ describe('the Orbe de commandement and the Trône: extensions on the grid (point
     const again = w.site('portail', 0, tx, ty);
     (w as unknown as { hurry(e: Entity): void }).hurry(again);
     expect([...again.exts].sort()).toEqual(['cuvegenetique', 'laboratoire', 'miniportail']);
+  });
+
+  it('the Trône keeps one tile past each corner only, as its modules are drawn (backlog 527)', () => {
+    const { w, b } = setup('trone');
+    const kept = [...w.reservedTiles()].map((i) => [(i % w.map.width) - b.tx, Math.floor(i / w.map.width) - b.ty]);
+    expect(kept.sort((a, c) => a[0] - c[0] || a[1] - c[1])).toEqual([[-1, 4], [4, -1], [4, 4]]);
   });
 });

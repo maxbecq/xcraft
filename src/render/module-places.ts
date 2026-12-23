@@ -11,7 +11,7 @@ import { ticks } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
 import { type Materialising, materialise, materialiseEnd, materialiseStep } from './materialise';
-import { gridLine, gridMarble, moduleLink, moduleSeat, templates } from './models';
+import { gridLine, gridMarble, moduleLink, moduleSeat, moduleWidth, templates } from './models';
 
 /**
  * Each future extension's glyph in the Isdaris' script (the user 15/12: « un symbole en cyan de langue alien », then
@@ -231,7 +231,7 @@ export class ModulePlaces {
         const seat = new Group();
         seat.applyMatrix4(moduleSeat(type));
         seat.position.y = 0; // on the ground, whatever the model's own lift
-        seat.add(HEXES[type] ? hexMark(HEXES[type], ext) : mark(size * 0.9, ext));
+        seat.add(HEXES[type] ? hexMark(HEXES[type], ext) : mark(moduleWidth(type) * 0.9, ext));
         g.add(seat);
         // Linked to the building from the start, as the module will be, by the module's own link (the user 15/12:
         // « Les plates-formes doivent déjà être reliées au bâtiment principal », then « reliées en marbre »).
