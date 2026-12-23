@@ -638,3 +638,11 @@
 
 /* Point 461 (the user), Dieux: the top bar over the whole width of the screen, either way up; no side edge, no round corner. */
 :root body.dieux.dieux.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x):not(.y) .hud-bar { left: 0 !important; right: 0 !important; border-left: 0 !important; border-right: 0 !important; border-radius: 0 !important; }
+
+/* Point 462 (the user), Z: the right column nearer the edge of the screen. On its side it starts under the bar, below the
+   phone's rounded corner; the production panel and the commands follow it. */
+:root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .tools { right: calc(3px + var(--inset-r)) !important; }
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .prod-panel { right: calc(3px + 36px + 6px + var(--inset-r)) !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.z:not(.gaucher):not(.attract):not(.x) .console > .hud-card:not(.bubble, .tree) { right: calc(3px + 36px + 8px + var(--inset-r)) !important; }
+}
