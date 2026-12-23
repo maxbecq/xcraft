@@ -5,7 +5,7 @@ import { checkMap } from './mapcheck';
 import { unplayable } from './mapplay';
 import { MAPS, type MapFile, buildMap } from './maps';
 import { FP } from './sim/fixed';
-import { createMatch } from './sim/setup';
+import { createMatch, expansions } from './sim/setup';
 
 /** Le Sanctuaire recopié en miroir sur l'antidiagonale au lieu d'un demi-tour. */
 const mirror = (): MapFile => ({ ...structuredClone(MAPS.sanctuaire), id: 'sanctuaire-miroir', symmetry: 'mirror', players: [2] });
@@ -49,6 +49,16 @@ describe('symétrie en miroir (« mirror »)', () => {
     expect(of(0, false).length).toBeGreaterThan(5);
     expect(of(1, true)).toEqual(of(0, false));
     expect(of(-1, true)).toEqual(of(-1, false));
+  });
+
+  it('une base sur l’axe n’est comptée qu’une fois, à tout le monde (Thermes)', () => {
+    const w = createMatch(['humains', 'humains'], undefined, MAPS.thermes);
+    expect(w.map.sites!.filter((s) => s.hq[0] === 21 && s.hq[1] === 87).map((s) => s.turn)).toEqual([-1]);
+    for (const p of [0, 1]) {
+      const spots = expansions(w, p).map(String);
+      expect(new Set(spots).size).toBe(spots.length);
+      expect(spots).toContain('21,87');
+    }
   });
 
   it("l'éditeur refuse d'ouvrir le plan en miroir plutôt que de le perdre à l'enregistrement", () => {
