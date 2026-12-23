@@ -136,12 +136,13 @@ describe('AI, Adrien 20/12: Isdaris', () => {
   it('the main dry: the Obélisque\'s price kept from the units only with a soldier to see its site, 45 s at most', () => {
     const { w, ob } = base();
     for (const f of [...w.entities.values()].filter((e) => e.type === 'minerai' && dist(e.x, e.y, ob.x, ob.y) < 16 * FP)) f.amount = 0;
+    w.spawn('portail', 0, ob.x + 8 * FP, ob.y); // to train them
     w.players[0].minerals = 2000;
     w.players[0].energy = 2000;
     look(w);
     const ai = new AI(w, 0);
-    // Soldiers (the robots are trained whatever is saved for).
-    const trains = (cmds: Command[]) => cmds.some((c) => c.kind === 'train' && c.type !== 'moissonneur');
+    // Soldiers, no research (the robots are trained whatever is saved for).
+    const trains = (cmds: Command[]) => cmds.some((c) => c.kind === 'train' && DEFS[c.type].kind === 'unit' && c.type !== 'moissonneur');
     // No soldier out of the waves: nobody to see the site, the units trained (one of them goes).
     expect(trains(ai.think())).toBe(true);
     // A soldier at home: kept for the Obélisque, then, 45 s on, the units again.
