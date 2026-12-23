@@ -1206,7 +1206,10 @@ export class AI {
     // One a base at once; the others with a second production building (a Mine of 200 and its 4 workers before it let a
     // Human rush raze the Isdaris by 6:30 on Origine).
     const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length;
-    const moreEnergy = !firstExtractor && (count(f.extractor) < bases || producers >= 2) && !building(f.extractor) && !this.homeThreat && !!this.spot(f.extractor, home);
+    // Not while the base is raided; from three bases on, only a raid by the well itself holds it (in a match of four a
+    // foe always stood by one of them: a quiet centre of Carrefour kept its four wells free until it fell).
+    const well = !firstExtractor && (count(f.extractor) < bases || producers >= 2) && !building(f.extractor) && (!this.homeThreat || bases >= 3) ? this.spot(f.extractor, home) : null;
+    const moreEnergy = !!well && (!this.homeThreat || !this.foesBy(well));
     // Humans too: with one Mine, the Créaturium's units took every point of energy and no research came in 35 min.
     // The Z too since the second well of each base (équilibreur 28/11: taken early).
     if (moreEnergy) wants.push(f.extractor);
@@ -4437,6 +4440,13 @@ export class AI {
 
   /** Where to put a building: a free well for a mine, else a spot spiralling out from the council (or from `near`), away from minerals. */
   /** `plateau`: round `near`, on the base's own plateau only. */
+  /** Whether an enemy unit is in sight within the base's length (14 tiles, as its wells) of a well's top-left tile. */
+  private foesBy([tx, ty]: [number, number]): boolean {
+    const w = this.world;
+    const [x, y] = [(tx + 1.5) * FP, (ty + 1.5) * FP];
+    return [...w.entities.values()].some((e) => e.def.kind === 'unit' && w.hostile(e.owner, this.player) && dist(e.x, e.y, x, y) < 14 * FP && w.sees(this.player, e));
+  }
+
   /** A spot round one of our other finished bases (its own plateau), for a building the main base has no room left for. */
   private aside(type: string, home: Entity, buildings: Entity[]): [number, number] | null {
     for (const b of buildings) {
