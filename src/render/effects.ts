@@ -257,8 +257,20 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
   const arc = Math.max(0.3, from.distanceTo(to) * lob.arc);
   return out.subVectors(to, from).setY(to.y - from.y + 4 * arc).normalize();
 }
-/** When each Baliste last fired (performance.now ms): its concentration shows only between shots (Effects.balisteCharge). */
-const BALISTE_SHOT = new Map<number, number>();
+/**
+ * How far a Baliste is into its Tir d'obus énergétique's 3 s (0 to 1), or -1 when it gathers none: nothing for its plain
+ * shots (Adrien 22/12, backlog 550). Told by the shell it has under way, of the same clock as its recharge.
+ */
+export function obusCharge(e: Entity, world: Pick<World, 'shells' | 'tick'>): number {
+  const ab = BALANCE.abilities.tirobus;
+  if (e.type !== 'baliste' || e.abilityCd <= ticks(ab.cooldown)) return -1;
+  const left = e.abilityCd - ticks(ab.cooldown); // to the impact
+  const s = world.shells.find((s) => s.owner === e.owner && Math.abs(s.next - world.tick - left) <= 1);
+  if (!s) return -1;
+  const flight = Math.max(1, ticks(Math.hypot(s.x - e.x, s.y - e.y) / FP / ab.speed));
+  const charge = left - flight; // to the shot
+  return charge > 0 ? Math.max(0, 1 - charge / ticks(ab.duration)) : -1;
+}
 /** When each Plésiosaure last loosed its bolt (performance.now), to show the next one laid on its crossbow once wound. */
 const PLESIO_SHOT = new Map<number, number>();
 /** How long its crossbow takes to be wound and loaded again after a shot (ms; render/units.ts crossbowKick rearms in 1 s). */
@@ -2675,21 +2687,21 @@ export class Effects {
     this.loadedSeen.clear();
     this.coils.endFrame();
     // what is kept by a unit's id goes with it, or it grows the whole game long
-    for (const kept of [BALISTE_SHOT, PLESIO_SHOT, this.axeLast]) for (const id of kept.keys()) if (!world.entities.has(id)) kept.delete(id);
+    for (const kept of [PLESIO_SHOT, this.axeLast]) for (const id of kept.keys()) if (!world.entities.has(id)) kept.delete(id);
     for (const id of this.homeRays) if (!homing.has(id)) this.homeRays.delete(id);
     for (const e of world.entities.values()) {
       const aura = e.guard > 0 && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12): its last 3 s of reload,
-      // once it has fired (the 3 s it should stand still for are the sim's, not done yet).
-      const charging = e.type === 'baliste' && e.cooldown > 0 && e.cooldown <= ticks(3) && performance.now() - (BALISTE_SHOT.get(e.id) ?? -1e9) < 8000;
+      // The Baliste's concentration before its Tir d'obus (backlog 414, track C, the user 22/12), the 3 s it stands still.
+      const gathered = obusCharge(e, world);
+      const charging = gathered >= 0;
       if (e.type === 'transporteur' && e.boost > 0 && e.hp > 0 && !e.inside && sees(e)) this.boostWake(e, dt);
       const king = e.def === MINOTAURE_ROI;
       const any = charging || king || e.type === 'plesiosaure' || aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'elemair' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0 || homing.has(e.id);
       // its mouth ring brighter and brighter as the shot comes, 7 times over at the end, back as built once it fires
-      if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * (1 - e.cooldown / ticks(3)) ** 2 : 0);
+      if (e.type === 'baliste') this.mouthRing(e.id, charging ? 7 * gathered ** 2 : 0);
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { x, z, foot, r, tall, seed, onBody } = this.frame(e, alpha);
-      if (charging) this.balisteCharge(e, foot, 1 - e.cooldown / ticks(3), dt);
+      if (charging) this.balisteCharge(e, foot, gathered, dt);
       if (king) this.axeFire(e, dt);
       if (e.type === 'plesiosaure') this.loadedBolt(e);
       // Athéna's Levée de bouclier (her protection aura and Odin's war aura gone, Adrien 20/12 and 21/12): a small blue
@@ -3263,7 +3275,6 @@ export class Effects {
       for (let i = 0; i < 10; i++) this.spawn(this.tex.glow, i % 3 ? 0xffffff : 0xe8fff0, to.clone().add(rnd(0.35)).setY(to.y - 0.4), new Vector3(0, 1.2 + Math.random() * 0.6, 0), 1, 0.16, 0.05, 1, 0, true);
       return;
     }
-    if (s.type === 'baliste' && s.id !== undefined) BALISTE_SHOT.set(s.id, performance.now());
     const ammo = s.type ? AMMO[s.type] : undefined;
     // A Human's round leaves the point of what it holds (a barrel, a staff's orb), when its model holds one.
     // A passenger shooting out of a Scarabée has no model shown: its hidden hand was where it boarded, the rounds fell
