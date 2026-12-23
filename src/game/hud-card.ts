@@ -340,7 +340,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const slots = [...new Set(same.flatMap((o) => h.world.matSlots(o)))].map((s) => s.spellCd.materialisation ?? 0);
     const ready = slots.filter((t) => t <= h.world.tick).length;
     const rest = ready ? '' : ` (recharge ${secondsLeft(Math.min(...slots) - h.world.tick)} s)`;
-    const count = slots.length > 1 ? ` : ${ready}/${slots.length} prêtes` : '';
+    const count = slots.length > same.length ? ` : ${ready}/${slots.length} prêtes` : '';
     const dial = ready ? undefined : matDial(h.world, same);
     const dialSec = ready ? undefined : secondsLeft(Math.min(...slots) - h.world.tick);
     // Beside its tree (backlog 146) only what is left to say: the rest while it lasts, the slots ready when the zone has several.

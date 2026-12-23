@@ -111,11 +111,27 @@ describe('Adrien 22/12, figures', () => {
     // Three taken near, the far zone still has its own; whichever Obélisque is asked.
     const sites = () => [...w.entities.values()].filter((e) => e.type === 'recepteur' || (e.type === 'emetteur' && e !== tie)).length;
     const raise = (tx: number, ty: number) => w.step([{ player: 0, kind: 'build', ids: [far.id], type: 'emetteur', tx, ty }]);
-    for (const [i, tx] of [44, 47, 50, 53].entries()) {
+    for (const [i, tx] of [46, 49, 52, 55].entries()) {
       raise(tx, 34);
       expect(sites()).toBe(Math.min(3, i + 1));
     }
     raise(44, 90);
     expect(sites()).toBe(4);
+  });
+
+  it('509: two Réparateurs never mend the same machine at once; the second takes another, or waits', () => {
+    const w = createMatch(['z', 'humains']);
+    const medic = (y: number) => Object.assign(w.spawn('quadripode', 0, 40 * FP, y * FP), { kit: 'reparateur' });
+    const [a, b] = [medic(39), medic(41)];
+    const hurt = [38, 42].map((y, i) => Object.assign(w.spawn('mastodonte', 0, 42 * FP, y * FP), { hp: 50 + 100 * i }));
+    const mended = (e: { cooldown: number }) => ((e.cooldown = 0), w.mendAround(e as typeof a));
+    expect([mended(a), mended(b)]).toEqual([true, true]);
+    expect(hurt.map((h) => h.hp)).toEqual([54, 154]); // one each, not both on the most hurt
+    hurt[1].hp = hurt[1].maxHp;
+    expect(mended(b)).toBe(false);
+    w.tick += ticks(1);
+    expect(mended(b)).toBe(true);
+    expect(mended(a)).toBe(false);
+    expect(hurt[0].hp).toBe(58);
   });
 });

@@ -604,6 +604,8 @@ export function healReach(this: World, e: Entity): number {
  * finished buildings of its side within its reach, as many as its level (1 to 5). On its own, whatever its order, and
  * without following one that walks away (no heal order reaches it: the right click gives one to healers only). True
  * when it mended something.
+ * Two beams never meet on one patient (Adrien 22/12, backlog 509; provisional reading): what another Réparateur mended
+ * within the second is left to it, the next most hurt taken instead.
  */
 export function mendAround(this: World, e: Entity): boolean {
   if (e.kit !== 'reparateur' || e.cooldown > 0 || e.hp <= 0) return false;
@@ -612,7 +614,7 @@ export function mendAround(this: World, e: Entity): boolean {
   for (const t of this.entities.values()) {
     if (t === e || t.owner !== e.owner || t.hp <= 0 || t.hp >= t.maxHp || t.inside) continue;
     if (t.def.kind === 'building' ? t.buildLeft > 0 : t.def.kind !== 'unit' || !machineLike(t)) continue;
-    if (this.gap(e, t) > reach) continue;
+    if (this.gap(e, t) > reach || (t.spellCd.mended ?? 0) > this.tick) continue;
     hurt.push([t, t.hp / t.maxHp]);
   }
   if (!hurt.length) return false;
@@ -620,6 +622,7 @@ export function mendAround(this: World, e: Entity): boolean {
   const many = WEAPONS.reparateur.healTargets!;
   for (const [t] of hurt.slice(0, many[Math.min(many.length, kitLevel(e)) - 1])) {
     t.hp = Math.min(t.maxHp, t.hp + this.healRate(e));
+    t.spellCd.mended = this.tick + ticks(1);
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal', id: e.id, to: t.id });
   }
   e.cooldown = ticks(1);
