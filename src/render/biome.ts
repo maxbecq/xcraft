@@ -29,6 +29,12 @@ export interface Biome {
    * the rock at the top and at the foot, and the lava's glow on the foot and on the ground along it.
    */
   cliff?: { top: Color; foot: Color; ember: Color };
+  /**
+   * The cliffs' own rock picture (public/textures/falaise-<picture>.webp) laid on the walls, `size` tiles across and high,
+   * tinted `top` to `foot`; the ground runs down over the worn lip and drifts up the foot in places (terrain.ts
+   * pictureWalls). `facets`: broken faces (ice) instead of worn, rounded ones.
+   */
+  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -107,6 +113,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0xc9a878),
     rock: new Color(0x9a7a5e),
     rockDark: new Color(0x4a382c),
+    wall: { picture: 'gres', size: [4.2, 2.4], top: new Color(1.0, 0.97, 0.9), foot: new Color(0.66, 0.58, 0.52) },
     veins: null,
     sun: { color: 0xffe2b8, intensity: 3.2 },
     sky: { color: 0xb8c8e8, ground: 0x4a3820, intensity: 1.1 },
@@ -175,6 +182,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0xd0dce8),
     rock: new Color(0x8aa4bc),
     rockDark: new Color(0x2e4258),
+    wall: { picture: 'glace', size: [4, 3], top: new Color(0.72, 0.8, 0.88), foot: new Color(0.34, 0.46, 0.6), facets: true },
     veins: new Color(0x6ad0ff),
     sun: { color: 0xe8f2ff, intensity: 3.0 },
     sky: { color: 0xa8c4e8, ground: 0x30485e, intensity: 1.0 },

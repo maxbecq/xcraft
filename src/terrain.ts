@@ -50,6 +50,13 @@ function sandTexture(map: GameMap, id: string): DataTexture {
   t.needsUpdate = true;
   return t;
 }
+/** The dune painting at a place of the ground (`at`), as `paint`: with its own colour and light (see DUNES). */
+const dunePaint = (id: string, at: string, mean: string) => `vec2 sc = vec2(${at}.x - ${at}.y, -(${at}.x + ${at}.y)) * 0.70711; // screen axes (45° yaw)
+          vec3 paint = texture2D(dunePic, sc / ${DUNES[id].size}, -1.0).rgb;
+          vec3 pm = ${DUNES[id].mean};
+          paint = pm + (paint - pm) * ${DUNES[id].contrast};
+          // The painting holds its light already: brought to the ground's mean brightness, then lit by the game as is.
+          paint *= dot(${mean}, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[id].tint};`;
 /** One dune picture per planet, shared by every ground material (the editor makes one per chunk). */
 const dunePictures = new Map<string, Texture>();
 const dunePicture = (id: string) => dunePictures.get(id) ?? dunePictures.set(id, picture(`dunes-${id}`, false)).get(id)!;
@@ -523,15 +530,15 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   const cliffMat = B.cliff
     ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
     : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
-  if (!B.mixed) weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock (none on the violet gardens: the mock-ups wear none)
+  if (!B.mixed && !B.wall) weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock (none on the violet gardens: the mock-ups wear none)
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
-  if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
+  if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) B.wall ? pictureWalls(cliffMat, B.wall, gMap, groundMat.userData.sand as Texture | undefined, map) : fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
   if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade()); // bottomless chasms: their walls sink into the dark
   if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock);
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (B.space) cliffMat.side = DoubleSide;
-  const cliffMesh = yield* cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed);
+  const cliffMesh = yield* cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed || !!B.wall);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
   cliffMesh.castShadow = true;
@@ -651,6 +658,60 @@ function fusedWalls(m: MeshStandardMaterial, ground: Texture): void {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * 0.8));');
   };
 }
+
+/**
+ * Walls in the planet's own rock (Biome.wall): its picture projected along the wall by its facing, blended where it turns
+ * (as layeredWalls); the ground, its sand included, runs down over the lip and drifts up the foot (`fuse`: 1 at the top,
+ * -1 at the foot), deeper in places, and catches first on the picture's ledges: no ruled line at either end.
+ */
+function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>, ground: Texture, sand: Texture | undefined, map: GameMap): void {
+  m.map = wallPicture(wall.picture);
+  m.normalMap = null;
+  m.flatShading = !!wall.facets;
+  const dunes = sand && DUNES[B.id] ? B.id : '';
+  const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `picture${B.id}${wall.size}${key()}`;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.uniforms.groundMap = { value: ground };
+    shader.uniforms.groundTint = { value: tints };
+    if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) }, mapSize: { value: new Vector2(map.width, map.height) } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuse = fuse;\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\nuniform vec2 mapSize;\n' : ''}float gFuseK = 0.0;`)
+      .replace(
+        '#include <map_fragment>',
+        `{
+          vec2 wq = pow(abs(normalize(vWallN).xz) + 1e-4, vec2(4.0));
+          wq /= wq.x + wq.y;
+          vec2 size = vec2(${wall.size.map((n) => n.toFixed(2)).join(', ')});
+          vec3 rock = texture2D(map, vWall.zy / size).rgb * wq.x + texture2D(map, vWall.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
+          vec2 fu = vWall.xz / 5.0;
+          vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
+          ${dunes ? `{
+          ${dunePaint(dunes, 'vWall.xz', 'texture2D(groundMap, fu, 6.0).rgb')}
+          soil = mix(mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7), paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
+          }` : ''}
+          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.82' : '0.74'});
+          // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
+          float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
+          float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
+          float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets ? '0.5' : '0.2'};
+          gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
+          diffuseColor.rgb *= mix(rock * vColor.rgb, soil, gFuseK);
+        }`,
+      )
+      .replace('#include <color_fragment>', '')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * 0.8));');
+  };
+}
+/** The walls' rock pictures, loaded once each. */
+const wallPictures = new Map<string, Texture>();
+const wallPicture = (name: string) => wallPictures.get(name) ?? wallPictures.set(name, picture(`falaise-${name}`, true, 1, 'webp')).get(name)!;
 
 /**
  * A bottomless chasm's walls (StarCraft II's height fog): below the ground's level they fade into the void's colour,
@@ -1093,7 +1154,7 @@ function rimShift(vx: number, vz: number): Vector2 {
   const key = vz * (leanMap.width + 1) + vx;
   let s = rimCache.get(key);
   // Over space the coast is broken rock: bays bitten in and spurs pushed out, at two scales.
-  const jag = B.space ? (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * 1.1 + (noise(vx * 0.7, vz * 0.7, 1, 59) - 0.5) * 0.9 : (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * (B.mixed ? 0.75 : 0.3); // the violet gardens' edges meander more
+  const jag = B.space ? (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * 1.1 + (noise(vx * 0.7, vz * 0.7, 1, 59) - 0.5) * 0.9 : (noise(vx * 1.9, vz * 1.9, 1, 47) - 0.5) * (B.mixed ? 0.75 : B.wall ? 0.5 : 0.3); // the violet gardens' edges meander more
   if (!s) rimCache.set(key, (s = smoothRim(vx, vz).add(downhill(vx, vz, new Vector2()).multiplyScalar(jag))));
   return s;
 }
@@ -1199,7 +1260,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const pics: number[][][] = [];
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
   const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
-  const rows = B.mixed ? 12 : WALL_ROWS; // a rounded edge needs more of them
+  const soft = !!B.mixed || (!!B.wall && !B.wall.facets && !plumb); // a worn, rounded edge
+  const rows = soft ? 12 : WALL_ROWS; // a rounded edge needs more of them
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
   const deep = !!B.chasm.void && Math.min(b0, b1) < -0.5 * LEVEL_HEIGHT;
@@ -1242,7 +1304,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
-      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
+      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1) * (B.wall && soft ? 0.8 * Math.min(1, (top - y) / 0.4) : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
       const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
@@ -1275,7 +1337,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // sl: down the wall's head (all of it, but on a chasm's deep wall); s: down the whole wall.
       const sl = Math.min(1, j / rows);
       // The violet gardens: the wall leaves its top slowly, so the edge is worn round, as on the mock-ups.
-      const y = deep ? (j <= rows ? top - head * (B.mixed ? Math.pow(sl, 2.2) : sl) : j - rows <= upper ? top - head - ((top - head - ref) * (j - rows)) / upper : ref - ((ref - bottom) * (j - rows - upper)) / lower) : top + (bottom - top) * (B.mixed ? Math.pow(sl, 2.2) : sl);
+      const y = deep ? (j <= rows ? top - head * (soft ? Math.pow(sl, 2.2) : sl) : j - rows <= upper ? top - head - ((top - head - ref) * (j - rows)) / upper : ref - ((ref - bottom) * (j - rows - upper)) / lower) : top + (bottom - top) * (soft ? Math.pow(sl, 2.2) : sl);
       // A bridge's flanks stop short (the rock under it is its wing, render/bridgewing.ts): the rows past that depth
       // lie on the last one, drawn as nothing; above it the rows are the chasm walls' own, so they meet at the abutments.
       if (w.short !== undefined && j > 0 && y < top - w.short) {
@@ -1291,7 +1353,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // face open (dark slits, 19/12).
       // None from the row a deep wall shares with the others at the chasm's floor down (a flank's own rows below it):
       // that row at one fixed height on both, the rows under it never folding back up (Codex 22/12, 0.021 and 0.024).
-      const lift = j === 0 || j === rows + more || (deep && j >= rows + upper) ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : 0.4);
+      const lift = j === 0 || j === rows + more || (deep && j >= rows + upper) ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : B.wall && soft ? Math.min(0.4, 0.2 * (top - y)) : 0.4); // (a worn edge's first rows lie close)
       // The scree spreads low on the wall (the base flares, the top keeps its line).
       let back = reached + scree * Math.pow(s, 2.2);
       if (rock && rim + back > 0) {
@@ -1304,7 +1366,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (over > knee) back += (knee + (most - knee) * (1 - Math.exp(-(over - knee) / (most - knee))) - over) * banded * Math.min(1, s * 3);
       }
       // ... and bulges out under it before falling away: a rounded shoulder, back to the wall's own line at the foot.
-      if (B.mixed) back += 0.32 * Math.sqrt(sl) * (1 - sl);
+      if (soft) back += 0.32 * Math.sqrt(sl) * (1 - sl);
       // A chasm's deep wall: bands 0.9 high, wandering, each swelling out to a rounded ledge (four rows or more to a band,
       // so no saw's teeth), and broad buttresses.
       const d = deep ? Math.min(1, Math.max(0, (top - head - y) / 0.6)) : 0;
@@ -1319,7 +1381,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       back += (0.12 - back) * even;
       const low = w.sunk * Math.max(0, 1 - (top - y) / 0.6);
       row.push(new Vector3(px + dir.x * (back - tuck), y + lift * (1 - even) + tuck * 0.5 - low, pz + dir.y * (back - tuck)));
-      const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
+      const c = B.wall ? B.wall.top.clone().lerp(B.wall.foot, Math.pow(s, 1.3)) : B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
       // The violet gardens: the sand drifts over the worn edge, the rock showing below it. Told the shader by a lower
       // blue (render/mixedground.ts layeredWalls), the grey itself unchanged.
       if (B.mixed) {
@@ -1340,10 +1402,12 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       if (fused) {
         // A little of the wall's top row and its last fifth take the ground's look, colour lerped to the ground's there.
         const lv = (h: number) => Math.max(0, Math.min(2, Math.round(h / LEVEL_HEIGHT)));
-        const f = Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
+        // Their own picture: the ground reaches further, by heights, broken up along the wall (pictureWalls).
+        const down = (top - y) / (top - bottom);
+        const f = B.wall ? (down < 0.32 ? 1 - down / 0.32 : rock && !deep ? -Math.max(0, (down - 0.55) / 0.45) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
-        c.lerp(ground, Math.max(0, f));
-        if (!w.shakes) frow.push(Math.max(0, f));
+        if (!B.wall) c.lerp(ground, Math.max(0, f));
+        if (!w.shakes) frow.push(B.wall ? f : Math.max(0, f));
       }
       // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened);
       // none at the abutments, where it meets the rim's wall, which stays put (quakeFade, Codex 22/12: 144 points).
@@ -1360,7 +1424,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const facing = new Vector3(out.x, 0.4, out.y);
   // A deep wall's faces keep the grid's turn: its ledges' undersides would otherwise be turned round to face out, and
   // culled from above they left dark slits (19/12). Along × down, against the way the wall faces.
-  const wind = deep ? ((c1.y - c0.y) * out.x - (c1.x - c0.x) * out.y >= 0 ? 1 : -1) : undefined;
+  // (Pictured walls too: a face turning at a corner was turned round in the same way, a slit in the cliff.)
+  const wind = deep || (B.wall && !plumb) ? ((c1.y - c0.y) * out.x - (c1.x - c0.x) * out.y >= 0 ? 1 : -1) : undefined;
   for (let i = 0; i < WALL_SEGMENTS; i++) {
     for (let j = 0; j < rows + more; j++) {
       // A flank's rows below the chasm's floor where its own foot is no lower: no height, nothing to draw.
@@ -1549,6 +1614,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
   const sand = !grid && !plain && !!map && (B.id === 'desert' || B.id === 'lune') ? B.id : '';
   const sandMask = sand ? sandTexture(map!, sand) : null;
   if (sandMask) m.addEventListener('dispose', () => sandMask.dispose());
+  m.userData.sand = sandMask; // the walls' foot and lip wear the same sand (pictureWalls)
   m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '') + (sand ? '-sable-' + sand : '');
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
@@ -1612,12 +1678,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         ${sand ? `{
           // The dune painting, with its own colour and light (see DUNES); never close to a ramp.
           float sm = sandAt();
-          vec2 sc = vec2(vGround.x - vGround.y, -(vGround.x + vGround.y)) * 0.70711; // screen axes (45° yaw)
-          vec3 paint = texture2D(dunePic, sc / ${DUNES[sand].size}, -1.0).rgb;
-          vec3 pm = ${DUNES[sand].mean};
-          paint = pm + (paint - pm) * ${DUNES[sand].contrast};
-          // The painting holds its light already: brought to the ground's mean brightness, then lit by the game as is.
-          paint *= dot(texture2D(map, vMapUv, 6.0).rgb, vec3(0.3333)) / dot(pm, vec3(0.3333)) * ${DUNES[sand].tint};
+          ${dunePaint(sand, 'vGround', 'texture2D(map, vMapUv, 6.0).rgb')}
           ${sand === 'lune' ? 'texelColor.rgb = mix(texelColor.rgb, paint, sm);' : '// desert: the ground under the dunes is calmed everywhere, so no texture seam shows by a ramp\n          texelColor.rgb = mix(mix(texelColor.rgb, texture2D(map, vMapUv, 4.0).rgb, 0.7), paint, sm);'}
         }` : ''}
         // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.

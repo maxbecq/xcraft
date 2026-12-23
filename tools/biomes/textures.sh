@@ -68,3 +68,16 @@ magick "$VIO/biome-violet-8-rampe-codex.png" -resize 1024x1024! -quality 88 "$OU
 magick "$VIO/biome-violet-7-roche-codex.png" -resize 1024x1024! -quality 88 "$OUT/violet-roche.jpg"
 normal "$TMP/sable.png" "$OUT/violet-sol-n.jpg" 2.5 # loaded with the ground, unused (mixedground.ts drops it)
 rm -r "$TMP"
+# The cliffs' own rock (Biome.wall): sandstone in blocks and fractured ice, drawn by Mistral's image tool (prompts beside the
+# sources, revues/cartes/falaises-0300/matieres, out of git), calmer in colour, made seamless with a narrow blend.
+FAL="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../revues/cartes/falaises-0300/matieres"
+wall() { # in out (1024x768)
+  magick "$1" -resize 1024x768! \( -clone 0 -roll +512+0 \) \( -clone 0 -roll +0+384 \) \( -clone 0 -roll +512+384 \) \
+    -fx "wx=min(1,7*(1-abs(2*i/w-1))); wx=wx*wx*(3-2*wx); wy=min(1,7*(1-abs(2*j/h-1))); wy=wy*wy*(3-2*wy); wx*wy*u[0]+(1-wx)*wy*u[1]+wx*(1-wy)*u[2]+(1-wx)*(1-wy)*u[3]" -quality 84 "$2"
+}
+TMP="$(mktemp -d)"
+magick "$FAL/gres-1.png" -gravity North -crop 100%x88%+0+0 +repage -modulate 112,72 "$TMP/gres.png" # without the ground at its foot
+wall "$TMP/gres.png" "$OUT/falaise-gres.webp"
+magick "$FAL/glace-1.png" -modulate 97,72 "$TMP/glace.png"
+wall "$TMP/glace.png" "$OUT/falaise-glace.webp"
+rm -r "$TMP"
