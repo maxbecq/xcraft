@@ -252,14 +252,14 @@ const WEAPON_MOUNTS: Record<
 };
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
- * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte.py,
+ * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte_2.py,
  * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
  * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount),
  * its Lance-roquettes and its Canon X-04 (BACK_MOUNTS).
  * In the body's frame: the middle of the snout's front face, and the module's scale.
  */
 const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
-  mastodonte: { y: 0.27, z: 0.72, scale: 0.55 },
+  mastodonte: { y: 0.7, z: 0.8, scale: 0.55 }, // under its snout, where its board has two guns (z_mastodonte_2.py)
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
@@ -295,7 +295,7 @@ const NOSE_YAW = 0.9;
  * les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right one's
  * top, and the module's scale. */
 export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale: number }> = {
-  mastodonte: { x: 0.68, y: 0.6, z: -0.3, scale: 0.5 },
+  mastodonte: { x: 0.5, y: 0.9, z: 0.18, scale: 0.42 }, // it has no wings: on its thighs' outer faces
   coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
 };
 /** The Quadripode's weapons that turn to their target on its back, not on its nose: its Lance-roquettes (the user 22/12:
@@ -381,7 +381,7 @@ export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose
   // arms smaller, each set down on the hull.
   coleoptere: { detection: { at: [0, -0.17], size: 0.55, mast: MAST_OFF }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true } },
   octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
-  mastodonte: { detection: { at: [0, -0.275], size: 0.52, mast: MAST_OFF }, reparateur: { at: [0, 0.02], size: 0.43, without: ['bras3'], seat: true } },
+  mastodonte: { detection: { at: [0, -0.15], size: 0.75, mast: MAST_OFF }, reparateur: { at: [0, -0.035], size: 0.62, without: ['bras3'], seat: true } },
 };
 const KIT_MODELS = ['kitdetection', 'kitreparateur'];
 WEAPON_MODELS.push(...KIT_MODELS);

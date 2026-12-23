@@ -810,21 +810,20 @@ export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt
 }
 
 /**
- * The Mastodonte's two rear engines burning: a cyan-and-white jet out of each nozzle (two stretched additive glows,
- * a hot core and a trail of glows), flickering, while it flies somewhere; none while it hovers.
+ * The Mastodonte's two rear engines burning: an amber jet out of each nozzle (a hot core and a trail of additive glows),
+ * flickering, while it flies somewhere; none while it hovers. Never cyan (the user 23/12: « Pas de cyan dans les réacteurs. »).
  * The nozzles are where the model has them (body frame, glTF +Z forward, so the back is -Z).
  */
 export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
-  // Per nozzle: a white-hot core, then a trail of cyan glows shrinking and fading back along the jet.
+  // Per nozzle: a white-hot core, then a trail of amber glows shrinking and fading back along the jet.
   const jets: Sprite[][] = [];
-  // its two rear engines' nozzles on the Blender Mastodonte (tools/blender/z_mastodonte.py: x 0.34, 0.4 up, its back at
-  // 0.99), each 0.07 across: the jets narrower than on the old model's
-  const [NX, NY, NZ, W] = [0.34, 0.4, -0.99, 0.5];
+  // its two engines' nozzles between its spurs (tools/blender/z_mastodonte_2.py engine()), each 0.08 in radius
+  const [NX, NY, NZ, W] = [0.108, 0.823, -0.5, 0.42];
   for (const x of [-NX, NX]) {
     const trail: Sprite[] = [];
     for (let k = 0; k < 7; k++) {
-      const s = new Sprite(owned(new SpriteMaterial({ map: warm(), transparent: true, depthWrite: false, blending: AdditiveBlending, color: k ? 0x28c8ff : 0xf0ffff })));
+      const s = new Sprite(owned(new SpriteMaterial({ map: warm(), transparent: true, depthWrite: false, blending: AdditiveBlending, color: k ? 0xff8a28 : 0xfff4e0 })));
       s.position.set(x, NY, NZ);
       group.add(s);
       trail.push(s);

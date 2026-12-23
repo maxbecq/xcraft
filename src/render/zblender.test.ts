@@ -104,12 +104,13 @@ it('the Z Drone stays a worker, its arm jointed and its tracks running', () => {
   for (const n of ['zmors_0', 'zmors_1']) expect(j.nodes.find((m) => m.name === n)?.extras?.zaxe).toHaveLength(3);
 });
 
-// The Z Mastodonte and Coléoptère rebuilt in Blender (tools/blender/z_mastodonte.py, z_coleoptere.py game=, 22/12): one
+// The Z Mastodonte and Coléoptère rebuilt in Blender (tools/blender/z_mastodonte_2.py, z_coleoptere.py game=): one
 // draw for the baked body and one per glow, their cyan strips and eyes kept whole (tools/meshy/protect.json), cut fine
 // enough to keep the Mastodonte's nose and the Coléoptère's fin, the body's colour baked anew on the cut
 // (tools/blender/z_cut.sh REBAKE=1). Leaner since the user's remarks (22/12): their hulls one skin, exported with low=1.
+// The Mastodonte's cap is higher since its redesign (23/12): its curved legs, claws and feelers need it.
 it('the Z Mastodonte and Coléoptère stay within their budget', () => {
-  for (const [name, cap] of [['mastodonte', 5000], ['coleoptere', 5000]] as const) {
+  for (const [name, cap] of [['mastodonte', 7000], ['coleoptere', 5000]] as const) {
     const j = gltf(name);
     let draws = 0;
     let tris = 0;

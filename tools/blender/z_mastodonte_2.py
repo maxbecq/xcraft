@@ -5,6 +5,12 @@ curved claws, two feelers. Its parts are placed off the board itself: U() turns 
 distance from the middle into a place on the model, through the camera the board was read with (VIEW).
 Usage: Blender -b --factory-startup -P tools/blender/z_mastodonte_2.py -- <texture dir> <out dir> [game=<dir>] [low=1] [forme=1]
 forme=1: flat paints only, to judge the shape.
+The game's model (public/models/mastodonte-meshy.glb), <out> the game= folder:
+  this script with game=<out>, then again with low=1 (its lean shape, in <out>/low/)
+  node tools/meshy/plainglb.mjs on both: full-plain.glb, low-plain.glb
+  Blender -b -P tools/meshy/rebake.py -- full-plain.glb low-plain.glb body.glb 4096
+  magick body-couleur.png -gamma 0.82 -modulate 100,92 body-couleur.png (the game's light is brighter than the render's)
+  SIZE=2048 node tools/meshy/swapbody.mjs low-plain.glb body.glb mastodonte-meshy.glb
 """
 import math
 import os
@@ -16,7 +22,7 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).
 import bmesh
 
 FORM = "forme=1" in sys.argv
-HALO, GRADE, PBR = True, None, (0.0, 0.0, 0.9)
+HALO, GRADE, PBR = True, None, (0.0, 0.3, 0.55)
 
 # ---------------------------------------------------------------- the board's camera
 A, E, P = (math.radians(v) for v in (38, 18, 14))        # turned from the profile, seen from above, nose down
@@ -80,10 +86,11 @@ NOIR = plain("noir_masto", (0.012, 0.011, 0.01), rough=0.9)
 CANOPY = (332 * K, 172 * K, 116 * K)                     # its middle forward of the band, half its length, half its width
 
 
-def cockpit(name="verriere", n=512):
+def cockpit(name="decal_cockpit", n=512):
     """Cyan glass lit from within (the user 23/12: « cyan, avec une lueur diffuse venant de l'intérieur »): a glow spread
     round the cabin's heart and lost towards the rim, the seat and the panels dark and blurred before it. One picture laid
-    from above, so nothing of it depends on the eye and it bakes as it is; the glass' shine is the only thing on top."""
+    from above, so nothing of it depends on the eye: the game shows the same one, kept whole by the kit (decal_); the glass'
+    shine is the only thing on top."""
     import numpy as np
     f0, a, b = CANOPY
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1               # x to the left side, y forward, 1 at the rim
@@ -106,18 +113,14 @@ def cockpit(name="verriere", n=512):
     t = np.clip(lit, 0, 1)[..., None]
     deep, cyan, pale = (np.array(c) for c in ((0.0, 0.07, 0.12), (0.0, 0.55, 0.74), (0.14, 0.88, 1.0)))
     rgb = np.where(t < 0.55, deep + (cyan - deep) * t / 0.55, cyan + (pale - cyan) * (t - 0.55) / 0.45) * (0.25 + 0.75 * t ** 0.7)
-    img = bpy.data.images.new(name, n, n, alpha=False, float_buffer=True)
-    img.colorspace_settings.name = "Non-Color"
+    rgb = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * np.maximum(rgb, 1e-9) ** (1 / 2.4) - 0.055)
+    img = bpy.data.images.new(name, n, n, alpha=False)
     img.pixels.foreach_set(np.dstack((rgb, np.ones((n, n)))).astype(np.float32).ravel())
     img.pack()
     m = plain(name, (0.0, 0.012, 0.018), rough=0.33)
     N, L, p = m.node_tree.nodes, m.node_tree.links, m.node_tree.nodes["Principled BSDF"]
-    mp, tex = N.new("ShaderNodeMapping"), N.new("ShaderNodeTexImage")
-    mp.inputs["Scale"].default_value = (0.5 / b, -0.5 / a, 1)
-    mp.inputs["Location"].default_value = (0.5, 0.5 - 0.5 * f0 / a, 0)
+    tex = N.new("ShaderNodeTexImage")
     tex.image, tex.extension = img, "EXTEND"
-    L.new(N.new("ShaderNodeNewGeometry").outputs["Position"], mp.inputs["Vector"])
-    L.new(mp.outputs["Vector"], tex.inputs["Vector"])
     L.new(tex.outputs["Color"], p.inputs["Emission Color"])
     p.inputs["Emission Strength"].default_value = 0.9
     p.inputs["Specular IOR Level"].default_value = 0.3        # a soft sheen of glass, no white blot
@@ -408,6 +411,10 @@ def canopy():
     for k in range(n):
         bm.faces.new((vs[-1][k], vs[-1][(k + 1) % n], c)).smooth = True
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    uv = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        for lp in f.loops:
+            lp[uv].uv = (0.5 + lp.vert.co.x / b / 2, 0.5 + (-lp.vert.co.y - f0) / a / 2)
     add(bm, [GLASS], "verriere")
     bm = bmesh.new()
     rs = []
@@ -583,4 +590,10 @@ RAISED = [(530, 672, -128), (505, 650, -134), (458, 575, -146), (376, 453, -165)
 feeler("zantenne")
 
 piece_colours()                                          # the parts that are not plates: one patch each
+if GAME:
+    # its weapon module takes the two guns' place, as on the other flyers (the user 22/12; render/units.ts NOSE_MOUNTS);
+    # nothing of it moves yet: one body, one draw
+    for o in [o for node, _, _, objs in RIG if node.startswith("zcanon") for o in objs]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    RIG.clear()
 done()
