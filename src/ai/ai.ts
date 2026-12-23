@@ -4,6 +4,7 @@ import { FP, dist, idiv, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, reaches, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies, soars } from '../sim/world';
+import { against } from '../sim/combat';
 import { edible } from '../sim/abilities';
 
 /** How the AI plays; numbers are counts unless noted. */
@@ -687,7 +688,7 @@ export class AI {
       const z = all.find((z) => dist(x, y, z.x, z.y) <= z.r + (z.edge ? u.radius : 0) + margin);
       if (z || !storms.length) return z;
       const a = w.weapon(u);
-      return a && !isMelee(a) ? storms.find((z) => dist(x, y, z.x, z.y) <= z.r + margin) : undefined;
+      return a && !isMelee(a.second ?? a) ? storms.find((z) => dist(x, y, z.x, z.y) <= z.r + margin) : undefined;
     };
     // A site no zone touches, the ground beside it where its builder stands neither.
     const clear = (u: Entity, o: { type: string; tx: number; ty: number }) => {
@@ -3638,7 +3639,7 @@ export class AI {
         } else if (CROWD[name]) {
           // The Lumière ardente only takes living foes, not machines (the simulation found nothing to aim at: QA 0.9.196).
           // The Tempête de sable silences the shooters, ours too, and shields all in it from ours outside (Adrien 22/12).
-          const shoots = (f: Entity) => arms(w.weapon(f)) && !isMelee(w.weapon(f)!);
+          const shoots = (f: Entity) => arms(w.weapon(f)) && !isMelee(w.weapon(f)!.second ?? w.weapon(f)!); // (the Golem fights units with its fists)
           const pool = inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical) && (name !== 'tempete' || shoots(f)));
           // The Pluie de feu burns its own side too: not where as many of ours stand.
           const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : name === 'tempete' ? around(army, f.x, f.y, radius).filter(shoots).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
@@ -3927,7 +3928,7 @@ export class AI {
       const reach = (a.range + 0.5) * FP + u.radius;
       let best = current;
       for (const e of w.entities.values()) {
-        if (e.def.kind !== 'unit' || e.hp <= 0 || e.inside || !w.hostile(e.owner, this.player) || !reaches(a, flies(e)) || !w.sees(this.player, e) || !w.faces(u, e) || w.sanded(u, e, a)) continue;
+        if (e.def.kind !== 'unit' || e.hp <= 0 || e.inside || !w.hostile(e.owner, this.player) || !reaches(a, flies(e)) || !w.sees(this.player, e) || !w.faces(u, e) || w.sanded(u, e, against(a, e))) continue;
         if (dist(e.x, e.y, u.x, u.y) - e.radius > reach) continue;
         if (e.hp + e.shield < best.hp + best.shield || (e.hp + e.shield === best.hp + best.shield && e.id < best.id)) best = e;
       }

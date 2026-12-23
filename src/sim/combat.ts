@@ -804,7 +804,8 @@ export function faces(this: World, e: Entity, t: Entity): boolean {
 }
 
 /** Whether a Tempête de sable stops that shot (Adrien 22/12), whoever cast it: a unit caught in one shoots at nothing,
- * and none outside it, unit or building, hits it from afar. A Fortin's garrison counts as the Fortin; blows and spells pass. */
+ * and none outside it, unit or building, hits it from afar. A Fortin's garrison counts as the Fortin; blows and spells pass.
+ * `a`: the attack that would strike `t` (against: the Golem's fists are no shot), or the shot whose splash reaches it. */
 export function sanded(this: World, e: Entity, t: Entity, a: Attack): boolean {
   if (!this.storms.length || a.escort || (isMelee(a) && !this.rangeBonus(e, t))) return false;
   if (e.inside) e = this.entities.get(e.inside) ?? e;
@@ -1182,7 +1183,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const td = t.def as UnitDef;
-  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e) && this.faces(t, e) && !this.sanded(t, e, td.attack)) {
+  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e) && this.faces(t, e) && !this.sanded(t, e, against(td.attack, e))) {
     this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
   }
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an
@@ -1194,7 +1195,7 @@ export function finishHit(this: World, e: Entity, t: Entity, a: Attack, beamSwee
     const mr = tw && against(tw, e).minRange;
     return !!mr && this.gap(t, e) < toFp(mr);
   };
-  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil) && !tooNear() && !this.sanded(t, e, td.attack!)) {
+  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil) && !tooNear() && !this.sanded(t, e, against(td.attack!, e))) {
     const current = this.entities.get(o.target);
     if (!current || current.hp <= 0 || this.rank(current) > this.rank(e)) {
       o.target = e.id;
@@ -1316,7 +1317,7 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
   for (const t of this.around(e.x, e.y, range)) {
     if (!this.hostile(t.owner, e.owner) || t.def.kind === 'resource' || t.hp <= 0 || (unitsOnly && t.def.kind !== 'unit')) continue;
     if (a && !hits(a, t)) continue;
-    if (!this.faces(e, t) || (a && this.sanded(e, t, a))) continue;
+    if (!this.faces(e, t) || (a && this.sanded(e, t, against(a, t)))) continue;
     if (t.id === e.ignore && this.tick < e.ignoreUntil) continue;
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);

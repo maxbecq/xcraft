@@ -245,6 +245,25 @@ describe('502: the Tempête de sable', () => {
     expect(near.hp).toBe(5000);
   });
 
+  it.each([1, 9])('the Golem still strikes units with its fists, at rest or struck first (a storm of radius %i on its foe)', (r) => {
+    for (const struck of [true, false]) {
+      const w = createMatch(['dieux', 'humains']);
+      const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+      const golem = w.spawn('golem', 0, x, y);
+      const foe = w.spawn('legionnaire', 1, x, y);
+      foe.maxHp = foe.hp = 5000;
+      foe.held = ticks(60);
+      w.placeAt(foe, x + golem.radius + foe.radius + FP, y);
+      w.storms.push({ owner: 1, x: foe.x, y, r: r * FP, until: w.tick + ticks(30) });
+      if (struck) {
+        w.hit(foe, golem, w.weapon(foe)!);
+        expect(golem.order).toMatchObject({ kind: 'attack', target: foe.id });
+      }
+      run(w, 6);
+      expect(foe.hp, `${struck}`).toBeLessThan(5000);
+    }
+  });
+
   it('a defence outside spares the units inside; one inside, no unit, shoots at them', () => {
     const w = createMatch(['humains', 'dieux']);
     const [x, y] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
