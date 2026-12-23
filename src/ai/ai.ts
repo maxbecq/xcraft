@@ -325,6 +325,8 @@ export class AI {
   private holdOutAsked = -1e9;
   /** Since when the Obélisque's price has been kept from the units, the base running dry (-1: not kept). */
   private awaitingSince = -1;
+  /** The same for the Isdaris's natural past its window: since when its price is there, its site unseen. */
+  private naturalSince = -1;
   private rushes: boolean;
   private readonly seed: number;
   /** The rush's strike group: units made at the hidden Caserne volante, sent together at a point away from the enemy
@@ -1368,7 +1370,14 @@ export class AI {
     // Isdaris, their natural past its window: saved for with the units held, it stood last of the buildings, and a
     // Récepteur then a Portail took the bank at 820 of its 1 000 (none in their games on Astéroïdes, Humains against
     // Isdaris). Supply short aside, it comes first.
-    const natural = f === FACTIONS.isdaris && expand && councils < 2 && !opened && army.filter((u) => !this.wave.has(u.id)).length >= 8 && w.tick - this.lastIncome < ticks(60);
+    // 45 s at most from its price in the bank, as above (a site camped, each scout killed, kept the price for good).
+    // Counted on while the units take the bank just under the price, or it would never end; again once it is let go.
+    const first = f === FACTIONS.isdaris && !this.easy && expand && councils < 2 && !opened && army.filter((u) => !this.wave.has(u.id)).length >= 8 && w.tick - this.lastIncome < ticks(60);
+    const paid = ctx.minerals >= outpostDef.cost.minerals;
+    if (!first) this.naturalSince = -1;
+    else if (this.naturalSince < 0 && paid) this.naturalSince = w.tick;
+    const natural = first && (this.naturalSince < 0 || w.tick - this.naturalSince < ticks(45));
+    if (!natural && !paid) this.naturalSince = -1;
     if (natural) {
       wants.splice(wants.indexOf(outpost), 1);
       wants.splice(supplyShort ? wants.indexOf(f.supply) + 1 : 0, 0, outpost);
