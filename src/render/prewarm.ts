@@ -507,6 +507,16 @@ const PASSES: ((c: PassContext) => void)[] = [
     m.renderer.render(scene, m.rig.camera);
     shapes.signalAll(false);
   },
+  // Every unit and building that dies in a program of its own (units.ts dyingAll), compiled at the first such death.
+  ({ m, scene, shapes }) => {
+    const back = shapes.dyingAll();
+    if (!back) return;
+    try {
+      m.renderer.render(scene, m.rig.camera);
+    } finally {
+      WARM_KEEP.push(...back());
+    }
+  },
   // Through the ambient occlusion's normal pass (post.ts): its skinned variant compiled in play when the first animated
   // character (a Human soldier, under a Z player's first Lance-flammes jet) came into view.
   ({ m, scene }) => {

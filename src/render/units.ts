@@ -3226,6 +3226,35 @@ export class EntityRenderer {
     }
     return n;
   }
+  /** The warm-up's (render/prewarm.ts): what wears, as it dies, a program nothing alive has: a unit going up in mist
+   * (toMist), a trunk on bones broken as it stands (RUIN_TUNE.skin), its skin drawn by plain pieces. Shown so until
+   * the function given back is called, which hands out the copies to keep; null for none. */
+  dyingAll(): (() => Material[]) | null {
+    const worn: [Mesh, Material | Material[], boolean][] = [];
+    const mist: Material[] = [];
+    const plain: Mesh[] = [];
+    for (const v of this.views.values()) {
+      if (EVAPORATE.has(v.type)) {
+        v.model.traverse((o) => void (o instanceof Mesh && worn.push([o, o.material, o.castShadow])));
+        mist.push(...toMist(v.model));
+      }
+      if (!RUIN_TUNE[v.type]?.skin) continue;
+      const skins: SkinnedMesh[] = [];
+      v.model.traverse((o) => void (o instanceof SkinnedMesh && skins.push(o)));
+      for (const o of skins) {
+        const piece = new Mesh(o.geometry, o.material);
+        piece.receiveShadow = o.receiveShadow;
+        v.model.add(piece);
+        plain.push(piece);
+      }
+    }
+    if (!worn.length && !plain.length) return null;
+    return () => {
+      for (const [o, material, cast] of worn) Object.assign(o, { material, castShadow: cast });
+      for (const o of plain) o.removeFromParent();
+      return mist;
+    };
+  }
   /** Back from phaseAll; the holograms' materials handed out to be kept, not freed (freeing them frees their programs). */
   unphaseAll(): Material[] {
     const kept: Material[] = [];
