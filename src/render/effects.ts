@@ -22,6 +22,7 @@ import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from '
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { HeavyUnits } from './gravityfx';
+import { ZShots } from './zshots';
 import { BALISE, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -307,6 +308,8 @@ const Z_GREEN = 0x8cff5a;
  * less red than its model's: a shot adds its light to the ground's, and turned mauve on the sand. */
 const ARC_BLUE = 0x40b0ff;
 const LASER_CYAN = 0x3ff3ed;
+/** How long the Laser's beam lasts (s). */
+const LASER_LIFE = 0.25;
 /** How long an Arc's shot holds (s), and how often its jaws' halo is laid anew. */
 const ARC_HOLD = 0.42;
 const ARC_GLOW = 0.035;
@@ -581,6 +584,7 @@ export class Effects {
   private readonly fans: Fans;
   private readonly shafts: Shafts;
   private readonly deathBeams: DeathBeams;
+  private readonly zShots: ZShots;
   private readonly chips: Chips;
   /** A Kit Réparateur's welding sparks: grains of molten metal. */
   private readonly weldSparks: KitSparks;
@@ -856,7 +860,7 @@ export class Effects {
   foeAt: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
    * keeps it going), `spill` the particles owed between frames. */
-  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; root?: number; breath?: boolean; reach?: number }>();
+  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean; painted?: boolean; reach?: number }>();
 
   /** Sprites go to `fx` (drawn after ambient occlusion); debris, which casts shadows, to the main scene. */
   /** Concentrations énergétiques standing, and which of them are in sight (as `collect` last saw it). */
@@ -881,6 +885,7 @@ export class Effects {
     this.fans = new Fans(scene);
     this.shafts = new Shafts(scene);
     this.deathBeams = new DeathBeams(scene);
+    this.zShots = new ZShots(fx);
     this.chips = new Chips(scene);
     this.weldSparks = new KitSparks(scene);
     this.nets = new Nets(scene);
@@ -943,7 +948,7 @@ export class Effects {
     const charts = humans ? this.charts.samples() : [];
     for (const c of charts) c.position.copy(at);
     // A destroyed building's blast on the ground and the flames of its burning heap (render/blast.ts, fireaura.ts).
-    const fire = [...this.blasts.samples(), this.fireAuras.sample()];
+    const fire = [...this.blasts.samples(), this.fireAuras.sample(), ...this.zShots.samples()];
     for (const o of fire) o.position.copy(at);
     // The Baliste's shell (its coil and its wake keep a hidden one in the scene).
     const shell = obusMesh();
@@ -1037,7 +1042,7 @@ export class Effects {
           if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
           else to = this.flameEnd(nozzle, to, (long = flatTo(p)));
         }
-        const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, root: 0 };
+        const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, painted: FX_STYLE !== 'avant' };
         [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
         this.jets.set(s.id!, jet);
         continue;
@@ -1926,14 +1931,14 @@ export class Effects {
           this.later.push({
             t: at.wait + k * 0.03,
             fn: () => {
+              // straight from its mouth, only its width alive (the user 23/12: « Ne pas bouger le rayon pendant le tir »)
               const from = at.wait ? at.from() : head(caster);
               const w = 0.1 + 0.06 * Math.sin(k * 1.3) * Math.sin(k * 0.45);
-              const mid = from.clone().lerp(to, 0.5).add(new Vector3(0, Math.sin(k * 0.9) * 0.12, 0));
-              this.streaks.spawn(0x9adfff, from, mid, 0, 0.05, 0, w, 0.9);
-              this.streaks.spawn(0x9adfff, mid, to, 0, 0.05, 0, w, 0.9);
+              this.streaks.spawn(0x9adfff, from, to, 0, 0.05, 0, w, 0.9);
               this.streaks.spawn(0xffffff, from, to, 0, 0.04, 0, w * 0.35, 0.8);
             },
           });
+        // (from its mouth as it fires, not where it was before it turned)
         this.later.push({ t: at.wait, fn: () => this.pulses.send(at.wait ? at.from() : from, to, 0x9adfff, 10, 0.07, T - at.wait, 0.35, 0.35) });
         if (b) this.awaiting.add(b.id);
         this.later.push({
@@ -3515,7 +3520,8 @@ export class Effects {
     }
     const muzzle2 = (kit === 'roquettes' && s.id !== undefined && this.muzzle(s.id, true)) || muzzle; // the other rack of a pair under a flyer's wings
     if (kit === 'roquettes') for (const m of new Set([muzzle, muzzle2])) this.flash(m, 0xffa040, 1);
-    else this.flash(muzzle, kit === 'arc' ? ARC_BLUE : kit === 'laser' ? LASER_CYAN : Z_GREEN, kit === 'canonx04' ? 2 : 1);
+    // None for the Laser (the user 23/12: « Pas sûr que la boule de lumière à la sortie du canon soit nécessaire »).
+    else if (kit !== 'laser') this.flash(muzzle, kit === 'arc' ? ARC_BLUE : Z_GREEN, kit === 'canonx04' ? 2 : 1);
     const flight = Math.min(0.3, Math.max(0.06, dist / 30));
     switch (kit) {
       case 'mitrailleuse': // a burst of three short green tracers
@@ -3526,9 +3532,14 @@ export class Effects {
         this.hits.push({ at: to, color: Z_GREEN, left: flight });
         return true;
       case 'laser': // a straight beam, instant, fading
-        this.streaks.spawn(0x7affb8, muzzle, to, 0, 0.25, 0, 0.1, 1);
-        this.streaks.spawn(0xffffff, muzzle, to, 0, 0.12, 0, 0.04, 1);
-        this.hits.push({ at: to, color: 0x7affb8, left: 0 });
+        this.zShots.beam(muzzle, to, LASER_CYAN, LASER_LIFE);
+        this.halo(LASER_CYAN, to, LASER_LIFE, 0.42, 0.7);
+        for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, LASER_CYAN, to.clone(), rnd(2).setY(1 + Math.random()), 0.28, 0.08, 0.02, 1, 9, false);
+        if (s.id !== undefined) { // its coil lit while its beam is out, as the Laser lourd's rings
+          const id = s.id;
+          LASER_ON.set(id, LASER_ON.get(id));
+          this.later.push({ t: LASER_LIFE, fn: () => unlit(id) });
+        }
         return true;
       case 'roquettes': // two rusty finned rockets (backlog 424, track A, the user 22/12: « orienter un peu le lance roquette
         // vers le haut à la manière d'un orgue de Staline »): off the raised rack, high over and down on the foe, a flame
@@ -3573,38 +3584,17 @@ export class Effects {
 
   /**
    * The Arc électrique's shot (the user 23/12: « L'éclair envoyé doit être un peu plus long et moins nu, avec plus d'effet
-   * "Thresh" »): it holds ARC_HOLD s, from the jaws as they move. A bolt struck again and
-   * again in its own blue mist, thick at the gun and tapered to the foe, throwing forks; at the foe's feet Thresh's ring, its rim sharp and its heart dark, a crescent of light round the body, crackles off it.
+   * "Thresh" »): it holds ARC_HOLD s, from the jaws as they move. One unbroken bolt in its own blue mist, its small forks
+   * dying out (render/zshots.ts), thick at the gun and tapered to the foe; crackles off the foe's body, no ring at its feet
+   * (the user 23/12: « pas besoin des cercles de sol sur l'unité, l'effet d'électrification de l'unité suffit »).
    */
   private arcShot(id: number | undefined, muzzle: Vector3, to: Vector3): void {
-    const from = () => (id !== undefined && this.muzzle(id)) || muzzle;
-    const strike = (life: number) => {
-      const a = from();
-      const n = Math.max(6, Math.round(a.distanceTo(to) * 4.5));
-      let p = a.clone();
-      for (let k = 1; k <= n; k++) {
-        const u = k / n;
-        const q = a.clone().lerp(to, u).add(k < n ? rnd(0.24 * Math.sin(Math.PI * Math.min(u + 0.12, 1)) + 0.03) : new Vector3());
-        const w = 1.5 - 0.95 * u;
-        for (const v of [0.5, 1]) this.halo(0x0a86ff, p.clone().lerp(q, v), life, 0.46 * w, 0.5);
-        this.streaks.spawn(ARC_BLUE, p, q, 0, life, 0, 0.13 * w, 0.9);
-        this.streaks.spawn(0xd8f2ff, p, q, 0, life, 0, 0.055 * w, 1);
-        if (k > 1 && k < n && Math.random() < 0.4) { // a fork, running on with it
-          const way = to.clone().sub(a).normalize().multiplyScalar(0.35).add(rnd(0.8));
-          this.bolt(q, q.clone().add(way), ARC_BLUE, 0.035, life, 0.07);
-        }
-        p = q;
-      }
-    };
-    for (let t = 0; t < ARC_HOLD; t += 0.08) this.later.push({ t, fn: () => strike(0.17) });
+    this.zShots.arc(muzzle, to, ARC_HOLD, 1, id === undefined ? undefined : () => this.muzzle(id));
     this.flash(muzzle, ARC_BLUE, 0.6);
-    const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.05);
-    this.groundFx.burst('bind', ground, 1.7, ARC_BLUE, ARC_HOLD + 0.35);
-    this.groundFx.burst('crescent', ground.clone().setY(ground.y + 0.02), 0.95, 0x9adcff, ARC_HOLD + 0.1);
     for (let i = 0; i < 7; i++)
       this.later.push({ t: Math.random() * ARC_HOLD, fn: () => {
         const a = Math.random() * Math.PI * 2;
-        this.bolt(to, to.clone().add(new Vector3(Math.cos(a), 0.3 - Math.random() * 0.9, Math.sin(a)).multiplyScalar(0.45 + Math.random() * 0.35)), ARC_BLUE, 0.04, 0.1, 0.09);
+        this.zShots.arc(to, to.clone().add(new Vector3(Math.cos(a), 0.3 - Math.random() * 0.9, Math.sin(a)).multiplyScalar(0.45 + Math.random() * 0.35)), 0.1, 0.4);
       } });
     this.hits.push({ at: to, color: ARC_BLUE, left: 0 });
   }
@@ -5329,7 +5319,7 @@ export class Effects {
    * red tips, widening as they go), a flickering glow at the nozzle, a little dark smoke rising where it lands. Its
    * sprites share the flame and glow textures of the fires, so no new shader.
    */
-  private flameJet(jet: { id: number; from: Vector3; to: Vector3; spill: number; root?: number }, dt: number): void {
+  private flameJet(jet: { id: number; from: Vector3; to: Vector3; spill: number }, dt: number): void {
     const from = this.muzzle(jet.id) ?? jet.from;
     const dir = jet.to.clone().sub(from);
     const reach = Math.max(0.3, dir.length());
@@ -5350,21 +5340,35 @@ export class Effects {
       const color = u < 0.3 && f < 0.6 ? 0xfff0b0 : u < 0.75 ? (f < 0.5 ? 0xffb030 : 0xff7a14) : f < 0.5 ? 0xff6010 : 0xd83a10;
       this.spawn(f < 0.5 ? this.tex.glow : this.tex.flame, color, at, v, left, w, w * 1.4, 0.9, -0.6, true);
     }
-    // The Lance-flammes' root (23/12): those above, born all along and flying on, thin out to nothing at the nozzle, and
-    // the flame hung in the air ahead of the gun. These all leave the nozzle itself, small and hot, and die on the way.
-    if (jet.root !== undefined) {
-      jet.root += dt * FLAME_RATE * Math.max(1, reach / 1.5) * Math.min(1, 6 / this.jets.size);
-      for (; jet.root >= 1; jet.root--) {
-        const f = Math.random();
-        const at = from.clone().addScaledVector(dir, Math.random() * speed * dt); // spread over the frame's own travel
-        const v = dir.clone().multiplyScalar(speed).add(rnd(speed * 0.05));
-        this.spawn(f < 0.5 ? this.tex.glow : this.tex.flame, f < 0.35 ? 0xfff0b0 : f < 0.7 ? 0xffb030 : 0xff7a14, at, v, life * (0.25 + 0.45 * Math.random()), 0.12, 0.3, 0.9, 0, true);
-      }
-    }
     if (Math.random() < dt * 30) this.spawn(this.tex.glow, 0xff9a30, from.clone(), new Vector3(), 0.08, 0.3, 0.45, 1, 0, true);
     if (Math.random() < dt * 20) this.spawn(this.tex.glow, 0xff6a10, jet.to.clone().add(rnd(0.15)), new Vector3(0, 0.5, 0), 0.15, 0.3, 0.6, 0.8, 0, true);
     if (Math.random() < dt * 5) {
       this.spawn(this.tex.smoke, 0x2c2622, jet.to.clone().add(rnd(0.2)), rnd(0.2).setY(0.7 + Math.random() * 0.4), 1.2, 0.2, 0.7, 0.5, -0.1, false);
+    }
+  }
+
+  /**
+   * One frame of a Z Lance-flammes' jet: the burning buildings' painted flames run down it (render/zshots.ts), tongues
+   * and dark smoke rise off its end, embers fly on past it, its light flickers on the ground and its foe.
+   */
+  private paintedJet(jet: { id: number; from: Vector3; to: Vector3; left: number; spill: number }, dt: number): void {
+    const c = FIRE.human;
+    const from = this.muzzle(jet.id) ?? jet.from;
+    const on = jet.left > 0.22;
+    this.zShots.jet(jet.id, from, jet.to, on, dt, heightAt(this.map, jet.to.x, jet.to.z));
+    if (!on) return;
+    const way = jet.to.clone().sub(from);
+    const share = Math.min(1, 6 / this.jets.size);
+    for (jet.spill += dt * 26 * share; jet.spill >= 1; jet.spill--) {
+      const u = 0.8 + 0.2 * Math.random();
+      const at = from.clone().addScaledVector(way, u).add(rnd(0.15));
+      this.spawn(this.tex.tongue, c.body[Math.random() < 0.5 ? 0 : 1], at, way.clone().multiplyScalar(0.7).add(new Vector3(0, 0.9 + Math.random() * 0.5, 0)), 0.3 + Math.random() * 0.15, 0.5, 0.16, 0.7, -1, false);
+    }
+    if (Math.random() < dt * 16 * share) this.spawn(this.tex.smoke, c.smoke[Math.random() < 0.5 ? 0 : 1], from.clone().addScaledVector(way, 0.75 + 0.3 * Math.random()).setY(jet.to.y + 0.25), way.clone().multiplyScalar(0.25).add(new Vector3(0, 0.8 + Math.random() * 0.4, 0)), 1.2, 0.25, 0.9, 0.55, -0.05, false);
+    if (Math.random() < dt * 14 * share) this.chips.spawn(from.clone().addScaledVector(way, 0.6 + 0.4 * Math.random()), way.clone().multiplyScalar(0.8).add(rnd(0.8)).setY(0.8 + Math.random()), 0.7, 0.022, c.embers[Math.random() < 0.5 ? 0 : 1], 3, 0.5, jet.to.y - 0.4);
+    if (Math.random() < dt * 25) {
+      const mid = from.clone().addScaledVector(way, 0.65);
+      this.spawn(this.tex.glow, c.glow, mid.setY(heightAt(this.map, mid.x, mid.z) + 0.05), new Vector3(), 0.14, 1.1, 1.3, 0.12, 0, true);
     }
   }
 
@@ -5525,6 +5529,7 @@ export class Effects {
     this.fans.step(dt);
     this.shafts.step(dt);
     this.deathBeams.step(dt);
+    this.zShots.step(dt);
     this.wakes.step(dt);
     this.chips.step(dt);
     this.weldSparks.step(dt);
@@ -5554,6 +5559,7 @@ export class Effects {
       if (nozzle && aim) jet.to = this.flameEnd(nozzle, aim, jet.reach!);
       if (jet.left <= 0) this.jets.delete(jet.id);
       else if (jet.breath) this.breath(jet, dt);
+      else if (jet.painted) this.paintedJet(jet, dt);
       else this.flameJet(jet, dt);
     }
     if (this.eye) {

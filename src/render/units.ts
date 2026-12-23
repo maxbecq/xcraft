@@ -551,13 +551,46 @@ function modelBox(name: string, o: Object3D): Box3 {
 // `pitch` (rad): the module raised toward the sky. The Lance-roquettes as an « orgue de Staline » (the user 22/12, backlog 424).
 const WEAPON_TUNE: Record<string, { yaw?: number; scale?: number; pitch?: number }> = { zw_roquettes: { pitch: 0.6 } };
 /** The Laser lourd's focusing rings (tools/blender/z_armes.py), breech to muzzle, each lit on its own; none on the others. */
-function ownRings(o: Object3D): MeshStandardMaterial[] | undefined {
+function ownRings(o: Object3D, name: string): MeshStandardMaterial[] | undefined {
   const rings: MeshStandardMaterial[] = [];
+  if (name === 'zw_laser') return coilTurns(o.getObjectByName('cyan_glow') as Mesh | undefined);
   for (let k = 0; o.getObjectByName(`zring_${k}`); k++) {
     const ring = o.getObjectByName(`zring_${k}`) as Mesh;
     rings.push((ring.material = owned((ring.material as MeshStandardMaterial).clone())));
   }
   return rings.length ? rings : undefined;
+}
+
+/** The turns of the Laser's coil, breech to muzzle, one mesh in its model: cut once, each lit on its own as the Laser
+ * lourd's rings (the user 23/12: « les anneaux s'allument progressivement vers l'avant juste avant l'émission du rayon »). */
+const TURNS = 5;
+const COILS = new WeakMap<BufferGeometry, BufferGeometry[]>();
+export function coilTurns(coil: Mesh | undefined): MeshStandardMaterial[] | undefined {
+  if (!coil?.parent) return undefined;
+  let cuts = COILS.get(coil.geometry);
+  if (!cuts) {
+    const g = coil.geometry, z = g.getAttribute('position');
+    const at = (i: number) => g.index?.getX(i) ?? i;
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    const tris: number[][] = Array.from({ length: TURNS }, () => []);
+    for (let i = 0; i < (g.index?.count ?? z.count); i += 3) {
+      const t = [at(i), at(i + 1), at(i + 2)];
+      const mid = t.reduce((sum, k) => sum + z.getZ(k), 0) / 3;
+      tris[Math.min(TURNS - 1, Math.floor((TURNS * (mid - min.z)) / (max.z - min.z)))].push(...t);
+    }
+    COILS.set(g, (cuts = tris.map((t) => g.clone().setIndex(t))));
+  }
+  const skin = coil.material as MeshStandardMaterial;
+  return cuts.map((g, k) => {
+    // the first in the coil's own place, the others copies of it
+    const turn = k ? coil.clone(false) : coil;
+    turn.geometry = g;
+    if (k) coil.parent!.add(turn);
+    const m = (turn.material = owned(skin.clone()));
+    m.color.multiplyScalar(0.3); // dark when unlit: the coil's own cyan showed as bright as its light
+    return m;
+  });
 }
 
 /** The Arc's bolts between its mandibles (tools/blender/z_armes.py), two shapes of them; none on the others. */
@@ -691,6 +724,13 @@ function ownSpindle(o: Object3D): Spindle | undefined {
   const lit = (thread.material = owned((thread.material as MeshStandardMaterial).clone()));
   return { ribs: pivot(ribs, 0, SPINDLE.y, 0), claws, charge: pivot(ball, 0, SPINDLE.y, SPINDLE.charge), thread: lit, speed: 0 };
 }
+/** While it charges and its beam is out, its gun stays on what it cast at: it turned to a foe on the move, its beam's
+ * start with it (the user 23/12: « Ne pas bouger le rayon pendant le tir pour suivre une unité »). */
+function spindleCasting(id: number, now: number): boolean {
+  const cast = SPINDLE_CASTS.get(id);
+  return !!cast && now - cast.at < (SPINDLE_CHARGE + cast.hold) * 1000;
+}
+const FULL_VIOLET = new Color(0xc090ff);
 /** At rest its ribs barely turn, its charge breathing. A cast: they race, its claws open round a swelling charge; the shot
  * leaves, they snap shut behind it and the weapon kicks back, then it winds down. Render only. */
 function turnSpindle(v: View, s: Spindle, id: number, dt: number, now: number): void {
@@ -706,7 +746,12 @@ function turnSpindle(v: View, s: Spindle, id: number, dt: number, now: number): 
   const open = 0.55 * Math.max(drawn, held * 0.6) - 0.3 * after * Math.min(1, (shot - (cast?.hold ?? 0)) * 12);
   for (const c of s.claws) c.hinge.quaternion.setFromAxisAngle(c.across, -open);
   s.charge.scale.setScalar(Math.max(0.02, drawn ? 1 + 1.9 * drawn : held ? 1.5 + 0.35 * Math.sin(now * 0.05) : Math.min(1, Math.max(0, (shot - 0.3) * 1.2)) * (1 + 0.12 * Math.sin(now * 0.003 + id))));
-  s.thread.emissiveIntensity = 0.75 + 1.1 * Math.max(want, after) + 0.12 * Math.sin(now * 0.003 + id);
+  // Its tube of light, low at rest, swells evenly all through the charge, full as the shot leaves, then ebbs (the user
+  // 23/12: « Je verrais bien la luminosité du tube violet augmenter graduellement »).
+  const full = t < SPINDLE_CHARGE ? t / SPINDLE_CHARGE : held ? 1 : cast ? Math.exp(-(shot - cast.hold) * 2.2) : 0;
+  // Its colour runs from a deep violet to a pale one: the violet alone only turned pink as it got brighter.
+  s.thread.emissive.setHex(0x5a18d8).lerp(FULL_VIOLET, full * full);
+  s.thread.emissiveIntensity = 0.22 + 2.4 * full + 0.03 * Math.sin(now * 0.003 + id);
   const mod = v.weapon!.mod!;
   const rest = (mod.userData.rest ??= mod.position.clone()) as Vector3;
   const kick = shot >= 0 && shot < 0.5 ? Math.min(1, shot * 25) * (1 - shot / 0.5) ** 2 : 0;
@@ -2351,7 +2396,7 @@ export class EntityRenderer {
       sawW = sawR * bodyScale;
     }
     o.userData.yaw0 = o.rotation.y;
-    v.weapon = { name, o, fixed, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o), bolts: ownBolts(o), spindle: ownSpindle(o) };
+    v.weapon = { name, o, fixed, arm, saw, reach, mod, tip, sawR: sawW, rings: ownRings(o, name), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
   /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
@@ -2436,7 +2481,7 @@ export class EntityRenderer {
     o.userData.mounted = true;
     v.model.children[0].add(o);
     delete v.model.userData.top;
-    v.weapon = { name, o, fixed, mod: mods[0], twin: mods[1], tip, rings: ownRings(o), bolts: ownBolts(o), spindle: ownSpindle(o) };
+    v.weapon = { name, o, fixed, mod: mods[0], twin: mods[1], tip, rings: ownRings(o, name), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
   /**
@@ -5556,7 +5601,7 @@ export class EntityRenderer {
       }
       if (v.weapon?.spindle) turnSpindle(v, v.weapon.spindle, e.id, dt, now);
       if (v.weapon?.bolts) crackle(v.weapon.bolts, e.id, e.cooldown > 0, now);
-      if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, v.weapon.o, 8, e, world, foe, dt);
+      if (v.weapon && !v.weapon.pivot) this.aimWeapon(v, v.weapon.o, 8, e, world, spindleCasting(e.id, now) ? undefined : foe, dt);
       if (v.cargo) v.cargo.visible = e.carry > 0;
       if (v.aboard || v.out) showBody(v, !lettingOut(v, e, world, this.views, dt));
       if (e.type === 'barge' && !v.ghost) {
