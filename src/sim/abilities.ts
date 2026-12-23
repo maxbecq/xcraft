@@ -128,12 +128,6 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     // Allies round the caster unhurt for a while (an aura: out of it, no more).
     if (e.cone === 0) this.cones++;
     e.cone = ticks(ab.duration);
-  } else if (name === 'generebalise') {
-    // Z Espion (Adrien 22/12, backlog 514): a Balise on the tile under it, its creep round it for as long as it stands.
-    if (banned(this, e.owner, 'balisecreep')) return void this.say(e.owner, 'Interdit sur cette carte.');
-    const [tx, ty] = [tileOf(e.x), tileOf(e.y)];
-    if (!this.canPlace('balisecreep', tx, ty, e.owner, undefined, true)) return void this.say(e.owner, 'Impossible de poser une balise ici.');
-    this.spawn('balisecreep', e.owner, tx * FP, ty * FP);
   } else if (name === 'gravite') {
     e.gravity = ticks(ab.duration);
   } else if (name === 'enfouissement') {
@@ -458,6 +452,16 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     if (banned(this, e.owner, 'vacarme')) return this.say(e.owner, 'Interdit sur cette carte.');
     const v = this.spawn('vacarme', e.owner, x - FP / 2, y - FP / 2);
     v.ttl = ticks(ab.duration);
+  } else if (name === 'generebalise') {
+    // Z Espion (Adrien 22/12, backlog 514; aimed, 23/12): a Balise on that tile, its creep round it for as long as it
+    // stands. Refused with its reason, and nothing paid.
+    const [tx, ty] = [tileOf(x), tileOf(y)];
+    const no = banned(this, e.owner, 'balisecreep') ? 'Interdit sur cette carte.' : !this.canPlace('balisecreep', tx, ty, e.owner, undefined, true) ? 'Impossible de poser une balise ici.' : '';
+    if (no) {
+      this.say(e.owner, no);
+      return true;
+    }
+    this.spawn('balisecreep', e.owner, tx * FP, ty * FP);
   } else if (name === 'balisez') {
     // An invulnerable beacon: sight of the zone for 50 s.
     this.scans.push({ owner: e.owner, x, y, left: ticks(ab.duration), radius: ab.radius });

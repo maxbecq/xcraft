@@ -409,8 +409,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Forge (notice): its telescope reveals a zone and detects invisible units there, for 50 energy. */
   /** Z Espion (Z.doc): a beacon that gives sight of a zone for 50 s; units of a small zone held 5 s; invisible 20 s. */
   balisez: { name: 'Balise de révélation', effect: 'Pose une balise qui révèle une zone de la carte pendant un long moment.', hotkey: 'B', ...(BALANCE.abilities.balisez as object) } as AbilityDef,
-  /** Adrien 22/12, backlog 514: no research; the beacon stands where the Espion flies (provisional: he gives no range). */
-  generebalise: { name: 'Générer une balise', effect: `Pose sous l'Espion une Balise (${BALANCE.units.balisecreep.hp} PV, immobile) qui étend le creep sur ${BALANCE.units.balisecreep.power} cases autour d'elle.`, hotkey: 'G', ...(BALANCE.abilities.generebalise as object) } as AbilityDef,
+  /** Adrien 22/12, backlog 514: no research; set down within 3 tiles of the Espion (23/12). */
+  generebalise: { name: 'Générer une balise', effect: `Pose à ${BALANCE.abilities.generebalise.range} cases au plus une Balise (${BALANCE.units.balisecreep.hp} PV, immobile) qui étend le creep sur ${BALANCE.units.balisecreep.power} cases autour d'elle.`, hotkey: 'G', ...(BALANCE.abilities.generebalise as object) } as AbilityDef,
   impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'megaespion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
   /** Z Accumulateur (Z.doc): an enemy building frozen 20 s (no attack, no production, unhurt); a beacon that deafens
    * living units; allies round the caster unhurt. Energy costs (55, 130, 170) become cooldowns. */

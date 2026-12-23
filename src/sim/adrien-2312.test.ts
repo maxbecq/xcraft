@@ -183,27 +183,38 @@ describe('Adrien 22/12, figures', () => {
     expect(free('fortin', 1, near)).toBe(true);
   });
 
-  it('514: the Espion sets down a Balise for 50 of energy, its creep 2 tiles round it, again 30 s later', () => {
+  it('514: the Espion sets down a Balise where it is told, 3 tiles off at most (23/12), for 50 of energy, its creep 2 tiles round it, again 30 s later', () => {
     const w = createMatch(['z', 'humains']);
     const spy = Object.assign(w.spawn('zespion', 0, 48 * FP, 48 * FP), { mana: 100 * FP });
     const beacons = () => [...w.entities.values()].filter((e) => e.type === 'balisecreep');
-    const cast = () => w.step([{ player: 0, kind: 'ability', ids: [spy.id], name: 'generebalise' }]);
-    cast();
+    const cast = (tx: number) => w.step([{ player: 0, kind: 'ability', ids: [spy.id], name: 'generebalise', x: tx * FP + FP / 2, y: 48 * FP + FP / 2 }]);
+    cast(50);
     const [b] = beacons();
     expect([b.hp, w.armorBonus(b), (b.def as BuildingDef).cls, (b.def as BuildingDef).armor, b.buildLeft]).toEqual([50, 0, 'M', 0, 0]);
-    expect([b.tx, b.ty]).toEqual([48, 48]);
+    expect([b.tx, b.ty, spy.x]).toEqual([50, 48, 48 * FP]);
     expect(spy.mana).toBeLessThan(51 * FP);
     expect([w.powered(0, b.x + 2 * FP, b.y), w.powered(0, b.x + 2 * FP + FP / 2, b.y)]).toEqual([true, false]);
-    expect(w.foreignCreep(1, 49, 48)).toBe(true);
+    expect(w.foreignCreep(1, 51, 48)).toBe(true);
     // Its rest runs from the cast; elsewhere, once it is over.
-    spy.x += 3 * FP;
     for (let i = 0; i < ticks(28); i++) w.step([]);
     spy.mana = 100 * FP;
-    cast();
+    cast(46);
     expect(beacons()).toHaveLength(1);
     for (let i = 0; i < ticks(3); i++) w.step([]);
-    cast();
+    // Not on another building, and nothing paid for the refusal.
+    cast(50);
+    expect([beacons().length, spy.mana]).toEqual([1, 100 * FP]);
+    expect(w.events.some((e) => e.text === 'Impossible de poser une balise ici.')).toBe(true);
+    cast(46);
     expect(beacons()).toHaveLength(2);
+    // Farther than 3 tiles, it flies up to it first.
+    for (let i = 0; i < ticks(31); i++) w.step([]);
+    spy.mana = 100 * FP;
+    cast(58);
+    expect(beacons()).toHaveLength(2);
+    for (let i = 0; i < ticks(15); i++) w.step([]);
+    expect(beacons()).toHaveLength(3);
+    expect(Math.hypot(spy.x - 58.5 * FP, spy.y - 48.5 * FP)).toBeLessThanOrEqual(3 * FP);
     // It does not keep a side with nothing else in the game.
     for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type !== 'balisecreep') w.remove(e);
     for (let i = 0; i < ticks(2); i++) w.step([]);

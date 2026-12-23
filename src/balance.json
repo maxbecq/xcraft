@@ -311,7 +311,7 @@
     "vacarme": { "mana": 120, "cooldown": 30, "duration": 60, "radius": 4, "range": 8, "damage": 10, "target": "point" },
     "cone": { "mana": 170, "cooldown": 15, "duration": 60, "radius": 6 },
     "gravite": { "mana": 205, "cooldown": 15, "duration": 60, "radius": 18, "damage": 50, "max": 125 },
-    "generebalise": { "mana": 50, "cooldown": 30, "duration": 0, "target": "self" },
+    "generebalise": { "mana": 50, "cooldown": 30, "duration": 0, "range": 3, "target": "point" },
     "balisez": { "mana": 20, "cooldown": 1, "duration": 50, "radius": 4, "range": 6, "target": "point" },
     "impulsion": { "mana": 60, "cooldown": 40, "duration": 5, "radius": 2, "range": 3, "target": "point" },
     "kitdetection": { "cooldown": 10, "duration": 0, "minerals": 50, "energy": 100, "target": "point", "radius": 2 },
