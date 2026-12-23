@@ -23,13 +23,15 @@ const FOOT = MathUtils.degToRad(-25);
  * by its foot, its orb at 0.917 under its point, the Pod's arm at 0.899).
  */
 const THICK: Record<string, readonly [number, number]> = { supreme: [0.05, 0.08], podsup: [0.1, 0.1] };
+/** How far out the building may show in its shut egg, of its shell: to the middle of its thinner plates. */
+export const eggHold = (kind: string) => 1 - Math.min(...THICK[kind]) / 2;
 /** How far the shell of models/zoeuf-meshy.glb stands from its middle, from its foot to its top by even angles, its
  * relief smoothed out (measured on it, the middle of forty rays at each), without the disc at its top. */
 const SHELL = [1.28, 1.284, 1.26, 1.212, 1.154, 1.097, 1.047, 0.997, 0.96, 0.924, 0.899, 0.875, 0.86, 0.848, 0.84, 0.838, 0.839, 0.844, 0.849, 0.871, 0.865, 0.88, 0.895, 0.918, 0.943, 0.975, 1.013, 1.057, 1.101, 1.151, 1.196, 1.232, 1.24];
 /** That disc: from what angle, how much higher. */
 const HUB = MathUtils.degToRad(87.2), HUB_UP = 0.045;
 /** That curve, its unevenness eased (as peindre.py does). */
-const CURVE = SHELL.map((r, i) => (i && i < SHELL.length - 1 ? (SHELL[i - 1] + 2 * r + SHELL[i + 1]) / 4 : r));
+export const CURVE = SHELL.map((r, i) => (i && i < SHELL.length - 1 ? (SHELL[i - 1] + 2 * r + SHELL[i + 1]) / 4 : r));
 const reach = (angle: number) => {
   const x = MathUtils.clamp(angle / Math.PI + 0.5, 0, 1) * (CURVE.length - 1), i = Math.min(CURVE.length - 2, Math.floor(x));
   return MathUtils.lerp(CURVE[i], CURVE[i + 1], x - i);

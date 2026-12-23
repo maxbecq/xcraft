@@ -1,8 +1,8 @@
-import { Box3, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Box3, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Matrix4, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { canvas2d } from './canvas';
 import { owned } from './models';
 import { ZDust } from './zdust';
-import { paintEgg } from './zeggpaint';
+import { CURVE, eggHold, paintEgg } from './zeggpaint';
 import { ZShell } from './zshell';
 
 /**
@@ -35,6 +35,10 @@ export interface ZMorph {
   saved: [Mesh, Material | Material[]][];
   /** The buildings' materials with their traces, freed at the end. */
   traced: Material[];
+  /** The world in the shut egg's frame, how far in it the building is drawn, and how far up each column of plates stands (its lower one, its upper one shut). */
+  egg: { value: Matrix4 };
+  hold: U;
+  up: { value: Float32Array };
   glows: [Object3D, boolean][];
   /** Smoke and debris where its plates come out of the ground and go back in (zdust.ts); each column's last rise, and its share of a chip not yet thrown. */
   dust: ZDust;
@@ -144,6 +148,9 @@ function pcbTexture(): CanvasTexture {
   return pcb;
 }
 
+/** Further out than any corner of the buildings, of the egg's shell. */
+const JUT = 1.4;
+
 /** A printed circuit board lit on a model below the front, wrapped round it (pcbTexture). */
 function traced(m: Material, z: ZMorph): Material {
   const c = owned(m.clone());
@@ -151,11 +158,28 @@ function traced(m: Material, z: ZMorph): Material {
   const key = m.customProgramCacheKey.bind(m);
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
     prev(sh, r);
-    Object.assign(sh.uniforms, { uZBase: z.base, uZClock: z.clock, uZTrace: z.trace, uZGlow: z.glow, uZPcb: { value: pcbTexture() } });
+    Object.assign(sh.uniforms, { uZBase: z.base, uZClock: z.clock, uZTrace: z.trace, uZGlow: z.glow, uZPcb: { value: pcbTexture() }, uZEgg: z.egg, uZHold: z.hold, uZUp: z.up });
     sh.vertexShader = `varying vec3 vZW;\n${sh.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\n  vZW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `uniform vec3 uZBase;\nuniform float uZClock;\nuniform float uZTrace;\nuniform float uZGlow;\nuniform sampler2D uZPcb;\nvarying vec3 vZW;
+    sh.fragmentShader = `uniform vec3 uZBase;\nuniform float uZClock;\nuniform float uZTrace;\nuniform float uZGlow;\nuniform sampler2D uZPcb;\nuniform mat4 uZEgg;\nuniform float uZHold;\nuniform float uZUp[16];\nvarying vec3 vZW;
+const float Z_CURVE[${CURVE.length}] = float[](${CURVE.map((v) => v.toFixed(4)).join(', ')});
+/** How far out it is, of the egg's shell once shut (1 on it). */
+float zOut(vec3 q) {
+  float x = clamp(atan(q.y, length(q.xz)) / 3.14159265 + 0.5, 0.0, 1.0) * ${(CURVE.length - 1).toFixed(1)};
+  int i = min(int(x), ${CURVE.length - 2});
+  return length(q) / mix(Z_CURVE[i], Z_CURVE[i + 1], x - float(i));
+}
 float zh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 ${sh.fragmentShader}`.replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+  {
+    // what juts out of the egg (the corners of its foot, a screen) drawn in as its plates come round it, back out as they leave
+    vec3 q = (uZEgg * vec4(vZW, 1.0)).xyz;
+    int col = int(mod(atan(q.z, -q.x) / 6.28318531 * 8.0 + 8.0, 8.0));
+    float up = uZUp[q.y > 0.0 ? col + 8 : col];
+    if (up > 0.0 && zOut(q) > mix(${JUT.toFixed(2)}, uZHold, up)) discard;
+  }`,
+    ).replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
   {
@@ -187,7 +211,7 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   const skin = oldBody.clone();
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
-  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], traced: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
+  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], traced: [], egg: { value: new Matrix4() }, hold: { value: eggHold(kind) }, up: { value: new Float32Array(16) }, glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
   z.warm.scale.setScalar(1e-3);
   z.warm.userData.noPick = true;
   root.add(z.warm);
@@ -252,7 +276,14 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
     return Math.min(S(p, 0.12 + 0.2 * o, 0.32 + 0.2 * o), 1 - S(p, 0.72 + 0.12 * o, 0.86 + 0.12 * o));
   };
   z.lit.value = S(p, 0.5, 0.75);
-  z.shell.drive(rise, Math.min(S(p, 0.5, 0.62), 1 - S(p, 0.68, 0.74)), S(p, 0.5, 0.75), dt, SEAT);
+  const close = Math.min(S(p, 0.5, 0.62), 1 - S(p, 0.68, 0.74));
+  z.shell.drive(rise, close, S(p, 0.5, 0.75), dt, SEAT);
+  z.shell.mesh.updateWorldMatrix(true, false);
+  z.egg.value.copy(z.shell.mesh.matrixWorld).invert();
+  for (let i = 0; i < 8; i++) {
+    z.up.value[i] = S(rise(i), 0.35, 0.75);
+    z.up.value[i + 8] = Math.min(z.up.value[i], close);
+  }
   // where a column of plates moves through the ground: earth thrown up and dust (the user 19/12: « de la fumée ou de
   // l'éjection de débris lorsque les pans sortent et rentrent du sol »), as much as it moved
   const at = new Vector3(), out = new Vector3(), along = new Vector3();
