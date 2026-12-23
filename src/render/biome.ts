@@ -60,7 +60,7 @@ export interface Biome {
    * The ground on the map picker's pictures and the minimap, where a picture carries the colour: the levels above only
    * tint it (or light the units, in the painted city), and alone they are near white. Its colour as seen in game, the
    * glow of its cracks, and the city's roofs with the lights along its streets.
-   * `fog`: how much lighter the minimap shows it out of sight, for its cliffs to read there.
+   * `fog`: how much lighter the minimap shows it out of sight, for its cliffs and its edges on the void to read there.
    */
   thumb?: { ground: Color; glow?: Color; roofs?: Color; lights?: Color[]; fog?: number };
   /**
@@ -229,7 +229,7 @@ export const BIOMES: Record<string, Biome> = {
     warmShadows: 0,
     decorTint: new Color(0.34, 0.33, 0.32),
     ground: 'asteroides',
-    thumb: { ground: new Color(0x84807c) },
+    thumb: { ground: new Color(0x84807c), fog: 1.4 },
     greyStones: true,
     space: true,
     // The asteroid's thickness down to its broken underside: no floor, space below.

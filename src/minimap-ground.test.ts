@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { Color } from 'three';
-import { minimapColor, setBiome, thumbColor, tileColor } from './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
+import { minimapColor, minimapFog, setBiome, thumbColor, tileColor } from './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
 import { type MapFile, buildMap } from './maps';
 import { BIOMES } from './render/biome';
 
@@ -38,4 +38,15 @@ it('every other planet keeps its minimap, and its picture in the menu, as they w
     expect(same(minimapColor), b.id).toBe(!['volcan', 'asteroides'].includes(b.id));
     expect(same((m, x, y) => thumbColor(m, x, y, b)), b.id).toBe(!['volcan', 'asteroides', 'villenuit'].includes(b.id));
   }
+});
+
+it('the asteroids out of sight are no darker than with the light ground: their edges on the black void must read', () => {
+  const map = mapOf('asteroides', 'asteroides');
+  setBiome(BIOMES.asteroides);
+  let [now, was] = [0, 0];
+  for (let y = 0; y < map.height; y += 3) for (let x = 0; x < map.width; x += 3) if (!map.chasm?.[y * map.width + x]) {
+    now += minimapColor(map, x, y).g * minimapFog();
+    was += tileColor(map, x, y).g;
+  }
+  expect(now).toBeGreaterThanOrEqual(was);
 });
