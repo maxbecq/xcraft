@@ -98,6 +98,9 @@
   :root body.z.z.z:not(.mobile, .alt) .hud-bar .res::after { font-size: 14px; font-weight: 800; }
   :root body.z.z.z:not(.mobile, .alt) .console > .map-slot::before { font-size: 17px; font-weight: 800; }
   :root body.z.z.z:not(.mobile, .alt) :is(.tool, .tools .tool) { font-size: 18px; font-weight: 800; }
+  /* The army and base keys: pictures alone once the interface size leaves under 1100 px across (150 % on a 1280 screen; room kept for the groups),
+     where their words ran over the commands (a media query cannot see --vw). */
+  :root body.z.z.z:not(.mobile, .alt) .tools > .tool:is([data-t="army"], [data-t="home"]) span { display: inline-block; max-width: clamp(0px, calc((100 * var(--vw) - 1100px) * 999), 200px); overflow: hidden; vertical-align: bottom; white-space: pre; }
 }
 
 /* The command card: lit rules, bright pictures and letters. */
