@@ -661,41 +661,62 @@ function hung(mod: Object3D, t: Tilt, forkAt?: { y: number; z: number }): { whol
 }
 
 /** How steeply (rad, down negative) a gun `long` and `thick` (radius) may point before its barrel meets the hull under it, by
- * the way it turns: `points` over the hull, `axle` its axle for a turn, all in the hull's frame, `lean` its turret's. */
+ * the way it turns: `points` (x, y, z in turn) over the hull, `axle` its axle for a turn, all in the hull's frame, `lean`
+ * its turret's. Worked out as a type first comes up, in play: a hull's points by the 48 turns, so no object a point. */
 const LOW_STEPS = 48;
-export function lowest(points: Vector3[], axle: (yaw: number) => Vector3, lean: number, long: number, thick: number, most: number): number[] {
+export function lowest(points: Float64Array, axle: (yaw: number) => Vector3, lean: number, long: number, thick: number, most: number): number[] {
+  const turn = new Matrix4(), x = new Vector3(), y = new Vector3(), z = new Vector3();
   return Array.from({ length: LOW_STEPS }, (_, k) => {
     const yaw = (k * 2 * Math.PI) / LOW_STEPS;
     const at = axle(yaw);
-    const back = new Quaternion().setFromEuler(new Euler(lean, yaw, 0, 'XYZ')).invert();
-    let low = -most;
-    const p = new Vector3();
-    for (const q of points) {
-      p.copy(q).sub(at).applyQuaternion(back);
-      if (Math.abs(p.x) > thick || p.z < thick || p.z > long) continue;
-      low = Math.max(low, Math.atan2(p.y + thick, p.z));
-    }
-    return Math.min(0, low);
+    turn.makeRotationFromEuler(new Euler(lean, yaw, 0, 'XYZ')).extractBasis(x, y, z);
+    return Math.min(0, Math.max(-most, Math.atan(steepest(points, at, x, y, z, long, thick))));
   });
 }
+/** The steepest slope from `at` to a point under a barrel along `z`, `long` and `thick`, `x` across it. */
+function steepest(points: Float64Array, at: Vector3, x: Vector3, y: Vector3, z: Vector3, long: number, thick: number): number {
+  const { x: ax, y: ay, z: az } = at, { x: xx, y: xy, z: xz } = x, { x: yx, y: yy, z: yz } = y, { x: zx, y: zy, z: zz } = z;
+  let slope = -Infinity;
+  for (let i = 0; i < points.length; i += 3) {
+    const px = points[i] - ax, py = points[i + 1] - ay, pz = points[i + 2] - az;
+    const across = px * xx + py * xy + pz * xz;
+    if (across > thick || across < -thick) continue;
+    const ahead = px * zx + py * zy + pz * zz;
+    if (ahead < thick || ahead > long) continue;
+    const s = (px * yx + py * yy + pz * yz + thick) / ahead;
+    if (s > slope) slope = s;
+  }
+  return slope;
+}
 /** Its hull's points, close enough together for a barrel not to pass between them; once a shape. */
-const HULL_POINTS = new Map<string, Vector3[]>();
+const HULL_POINTS = new Map<string, Float64Array>();
 const LOWEST = new Map<string, number[]>();
-function hullPoints(key: string, body: Object3D, parts: Object3D[]): Vector3[] {
-  let out = HULL_POINTS.get(key);
-  if (out) return out;
-  out = [];
+function hullPoints(key: string, body: Object3D, parts: Object3D[]): Float64Array {
+  const known = HULL_POINTS.get(key);
+  if (known) return known;
+  const at: number[] = [];
   const inv = body.matrixWorld.clone().invert();
   for (const o of parts as Mesh[]) {
     const m = new Matrix4().multiplyMatrices(inv, o.matrixWorld);
     const { index, attributes: { position } } = o.geometry;
     const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    const seen = new Uint8Array(position.count); // a corner shared by several faces, once
     for (let t = 0; t < (index ?? position).count; t += 3) {
-      [a, b, c].forEach((v, k) => o.getVertexPosition(index ? index.getX(t + k) : t + k, v).applyMatrix4(m));
+      [a, b, c].forEach((v, k) => {
+        const i = index ? index.getX(t + k) : t + k;
+        o.getVertexPosition(i, v).applyMatrix4(m);
+        if (!seen[i]) at.push(v.x, v.y, v.z);
+        seen[i] = 1;
+      });
       const n = Math.min(12, Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.07)));
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) out.push(new Vector3().addScaledVector(a, i / n).addScaledVector(b, j / n).addScaledVector(c, (n - i - j) / n));
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+        if (i === n || j === n || i + j === 0) continue; // the corners, above
+        const u = i / n, v = j / n, w = (n - i - j) / n;
+        at.push(a.x * u + b.x * v + c.x * w, a.y * u + b.y * v + c.y * w, a.z * u + b.z * v + c.z * w);
+      }
     }
   }
+  const out = new Float64Array(at);
   HULL_POINTS.set(key, out);
   return out;
 }
