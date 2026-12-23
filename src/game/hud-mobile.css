@@ -634,9 +634,15 @@ body.mobile { --carte: 132px; }
    queue / bar line is no longer cut by the frame's bottom edge. */
 @media (orientation: portrait) {
   :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .name { margin: 0 0 2px 0 !important; min-height: 0 !important; line-height: 1.05 !important; }
+  /* Two lines at most while it produces: the larger map (464) cut « Conseil des échevins » on one. */
+  :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel:has(.queue, .details > .prod) .details > .name { white-space: normal !important; font-size: 12px !important; line-height: 1 !important; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; }
+  :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .prod { row-gap: 2px !important; }
+  :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > .prod > .queue { margin-top: 0 !important; }
+  :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel:has(.queue, .details > .prod) .details :is(.stats, .stats > *) { line-height: 14px !important; }
   :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .details > :not(.name) { margin-top: 0 !important; margin-bottom: 0 !important; }
   :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel .bar { margin: 2px 0 !important; }
   :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel { padding-top: 6px !important; padding-bottom: 6px !important; }
+  :root body.humains.humains.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .hud-panel:has(.queue, .details > .prod) { padding-top: 9px !important; }
 }
 
 /* Point 461 (the user), Dieux: the top bar over the whole width of the screen, either way up; no side edge, no round corner. */
