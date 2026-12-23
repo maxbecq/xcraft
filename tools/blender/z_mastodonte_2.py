@@ -38,83 +38,36 @@ def U(px, py, l=0.0):
 
 
 # ---------------------------------------------------------------- paints
-def coat(name, base, worn_, spots, share=0.6, metal=0.1):
-    """Painted metal, matt: the paint, darker clouds of grime, a fine grain, specks of `spots` (rust on the grey, bare
-    paint on the red) and light rubbed edges. Each plate wears its own way (the "plaque" values laid by lay())."""
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    N, L = m.node_tree.nodes, m.node_tree.links
-    b = next(n for n in N if n.type == "BSDF_PRINCIPLED")
-    co, own = N.new("ShaderNodeTexCoord"), N.new("ShaderNodeAttribute")
-    own.attribute_name = "plaque"
-    sep = N.new("ShaderNodeSeparateColor")
-    L.new(own.outputs["Color"], sep.inputs[0])
-    shift = N.new("ShaderNodeVectorMath")                          # its own patch of the clouds
-    shift.operation = "MULTIPLY_ADD"
-    L.new(own.outputs["Color"], shift.inputs[0])
-    shift.inputs[1].default_value = (7, 7, 7)
-    L.new(co.outputs["Object"], shift.inputs[2])
+PT = "../../unites-2012/octopode/texture-peinte/"
+BRONZE, COQUE_IMG = PT + "peint-manchon-bronze.png", PT + "peint-net-coque-gris-rouille.png"
+GRIS = "../../unites-2012/mastodonte/texture-peinte/finale-metal-gris.png"
 
-    def noise(scale, detail, lo, hi):
-        n, r = N.new("ShaderNodeTexNoise"), N.new("ShaderNodeMapRange")
-        n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = scale, detail
-        n.inputs["Roughness"].default_value = 0.68
-        L.new(shift.outputs[0], n.inputs["Vector"])
-        r.interpolation_type = "SMOOTHSTEP"
-        r.inputs["From Min"].default_value, r.inputs["From Max"].default_value = lo, hi
-        L.new(n.outputs["Fac"], r.inputs["Value"])
-        return r.outputs[0]
 
-    def times(x, y):
-        k = N.new("ShaderNodeMath")
-        k.operation = "MULTIPLY"
-        L.new(x, k.inputs[0])
-        if isinstance(y, float):
-            k.inputs[1].default_value = y
-        else:
-            L.new(y, k.inputs[1])
-        return k.outputs[0]
-
-    def over(under, colour, amount):
-        x = N.new("ShaderNodeMix")
-        x.data_type = "RGBA"
-        L.new(amount, x.inputs["Factor"])
-        if isinstance(under, tuple):
-            x.inputs[6].default_value = (*under, 1)
-        else:
-            L.new(under, x.inputs[6])
-        x.inputs[7].default_value = (*colour, 1)
-        return x.outputs[2]
-
-    wear = N.new("ShaderNodeMapRange")                             # how grimy this plate is
-    L.new(sep.outputs[0], wear.inputs["Value"])
-    wear.inputs["To Min"].default_value, wear.inputs["To Max"].default_value = 0.25, 0.95
-    c = over(base, worn_, times(noise(9, 8, 0.38, 0.66), wear.outputs[0]))
-    c = over(c, worn_, times(noise(70, 4, 0.5, 0.68), 0.55))
-    c = over(c, spots, times(noise(22, 7, share, share + 0.07), 0.75))
-    tone = N.new("ShaderNodeMapRange")                             # and how light
-    L.new(sep.outputs[1], tone.inputs["Value"])
-    tone.inputs["To Min"].default_value, tone.inputs["To Max"].default_value = 0.8, 1.2
-    k = N.new("ShaderNodeVectorMath")
-    k.operation = "SCALE"
-    L.new(c, k.inputs[0])
-    L.new(tone.outputs[0], k.inputs["Scale"])
-    bev, geo, dot, ed = (N.new("ShaderNode" + t) for t in ("Bevel", "NewGeometry", "VectorMath", "MapRange"))
-    bev.inputs["Radius"].default_value = 0.006
-    dot.operation = "DOT_PRODUCT"
-    L.new(bev.outputs["Normal"], dot.inputs[0])
-    L.new(geo.outputs["Normal"], dot.inputs[1])
-    ed.inputs["From Min"].default_value, ed.inputs["From Max"].default_value = 0.93, 0.995
-    ed.inputs["To Min"].default_value, ed.inputs["To Max"].default_value = 0.55, 0.0
-    L.new(dot.outputs["Value"], ed.inputs["Value"])
-    c = over(k.outputs[0], tuple(min(1.0, v * 1.7 + 0.02) for v in base), times(ed.outputs[0], noise(30, 4, 0.35, 0.6)))
-    L.new(c, b.inputs["Base Color"])
-    b.inputs["Metallic"].default_value, b.inputs["Roughness"].default_value = metal, 0.62
-    bump = N.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.25, 0.004
-    L.new(noise(45, 6, 0.3, 0.7), bump.inputs["Height"])
-    L.new(bump.outputs[0], b.inputs["Normal"])
-    return m
+def ground_paints(dirt):
+    """The ground units' own paints (the user 23/12: « textures plus salies, en reprenant celles générées pour les unités
+    au sol »): quadri_paints() with its tiles and its grime, tinted to the board's brick red and neutral grey; a plate is
+    one patch of its tile, not cells within it; the metal shines a little where the grime leaves it bare."""
+    out = quadri_paints(0, "masto")
+    #          tile, tint, chips, roughness from grime to bare paint, metal
+    look = ((BRONZE, (1.55, 0.72, 0.95), (0.05, 0.04, 0.035), (0.9, 0.42), 0.15), (COQUE_IMG, (1.15, 1.2, 1.3), (0.2, 0.075, 0.03), (0.9, 0.34), 0.35),
+            (GRIS, (0.75, 0.73, 0.72), (0.2, 0.075, 0.03), (0.9, 0.4), 0.35), (GRIS, (2.3, 2.3, 2.4), (0.2, 0.075, 0.03), (0.85, 0.42), 0.4),
+            (GRIS, (1.35, 1.6, 2.3), (0.2, 0.075, 0.03), (0.85, 0.25), 0.55), (GRIS, (0.12, 1.0, 8.0), (0.2, 0.075, 0.03), (0.85, 0.4), 0.15))
+    for m, (img, tint, chip, rough, metal) in zip(out, look):
+        N, L = m.node_tree.nodes, m.node_tree.links
+        for n in N:                                               # warm()'s cells: false plates inside ours
+            if n.type == "MAP_RANGE" and abs(n.inputs["To Min"].default_value - 0.7) < 1e-4 and abs(n.inputs["To Max"].default_value - 1.3) < 1e-4:
+                n.inputs["To Min"].default_value = n.inputs["To Max"].default_value = 1.0
+        repaint(m, img, tint)
+        dirty(m, dirt, chip)
+        b = N["Principled BSDF"]
+        bw, r = N.new("ShaderNodeRGBToBW"), N.new("ShaderNodeMapRange")
+        L.new(b.inputs["Base Color"].links[0].from_socket, bw.inputs[0])
+        L.new(bw.outputs[0], r.inputs["Value"])
+        r.inputs["From Min"].default_value, r.inputs["From Max"].default_value = 0.02, 0.14
+        r.inputs["To Min"].default_value, r.inputs["To Max"].default_value = rough
+        L.new(r.outputs[0], b.inputs["Roughness"])
+        b.inputs["Metallic"].default_value, b.inputs["Specular IOR Level"].default_value = metal, 0.5
+    return out
 
 
 if FORM:
@@ -122,13 +75,7 @@ if FORM:
         ("rouille", (0.36, 0.075, 0.035)), ("gris", (0.115, 0.108, 0.095)), ("sombre", (0.05, 0.05, 0.055)),
         ("acier", (0.2, 0.2, 0.2)), ("canon", (0.09, 0.1, 0.13)), ("bleu", (0.01, 0.035, 0.42))))
 else:
-    # read off the board: brick red, a neutral grey, bluish steel on what moves, bright steel on the snout and the rims
-    RUST = coat("rouille_masto", (0.33, 0.055, 0.028), (0.04, 0.012, 0.009), (0.5, 0.14, 0.07), 0.62)
-    HULLG = coat("gris_masto", (0.118, 0.109, 0.094), (0.03, 0.027, 0.023), (0.2, 0.062, 0.028), 0.6)
-    DARK = coat("sombre_masto", (0.05, 0.048, 0.045), (0.016, 0.015, 0.014), (0.11, 0.05, 0.03), 0.66)
-    STEELC = coat("acier_masto", (0.17, 0.168, 0.16), (0.028, 0.026, 0.024), (0.2, 0.09, 0.05), 0.64, 0.35)
-    GUN = coat("canon_masto", (0.085, 0.102, 0.15), (0.02, 0.022, 0.03), (0.2, 0.2, 0.2), 0.7, 0.3)
-    BLUEP = coat("bleu_masto", (0.01, 0.035, 0.34), (0.008, 0.016, 0.12), (0.05, 0.12, 0.6), 0.68)
+    RUST, HULLG, DARK, STEELC, GUN, BLUEP = ground_paints(2 if DIRT is None else DIRT)
 NOIR = plain("noir_masto", (0.012, 0.011, 0.01), rough=0.9)
 GLASS = plain("verriere", (0.006, 0.085, 0.09), rough=0.12)
 CY = plain("cyan_masto", (0.0, 0.05, 0.08), glow=0.9)
@@ -201,7 +148,7 @@ def lay(bm, q, slot, mid, shut=None):
     if nrm.dot(c - mid) < 0:                              # facing out
         q = q[::-1]
         shut = shut[::-1][1:] + shut[::-1][:1]
-    own = bm.loops.layers.float_color.get("plaque") or bm.loops.layers.float_color.new("plaque")
+    own = bm.loops.layers.float_color.get("piece") or bm.loops.layers.float_color.new("piece")
     tint = (rnd.random(), rnd.random(), rnd.random(), 1.0)
     if LOW:
         bm.faces.new([bm.verts.new(p) for p in q]).material_index = slot
@@ -571,26 +518,22 @@ gun = [tube([along(t) for t in (0, 0.42, 0.44, 0.58, 0.6)], [r * K for r in (27,
 rig("zcanon", g0, None, gun)
 
 
-# ---------------------------------------------------------------- the feelers, each with its own pose, as on the board
-def feeler(pix, name):
-    p = [U(*q) for q in pix]
+# ---------------------------------------------------------------- the feelers
+def feeler(name):
+    """At rest the two are alike: the board's raised one, on both sides."""
     from mathutils.bvhtree import BVHTree
-    root, _, _, gap = BVHTree.FromPolygons([v.co.copy() for v in COQUE.data.vertices], [list(f.vertices) for f in COQUE.data.polygons]).find_nearest(p[0])
-    print("antenne", name, "a", round(gap, 3), "de la coque")
+    p = [flip(U(*a)) for a in RAISED]
+    root = BVHTree.FromPolygons([v.co.copy() for v in COQUE.data.vertices], [list(f.vertices) for f in COQUE.data.polygons]).find_nearest(p[0])[0]
     out = [tube([root.lerp(p[0], -0.3), p[0]], [0.036, 0.03], STEELC, 10, "pied"), tube([p[0], p[1]], [0.03, 0.024], STEELC, 10, "embase"), tube([p[1], p[2]], [0.026, 0.026], RUST, 10, "manchon"),
            tube([p[2], p[3]], [0.018, 0.012], GUN, 8, "antenne"), tube([p[3], p[4]], [0.012, 0.011], GUN, 8, "antenne"),
            tube([p[4], p[4].lerp(p[5], 0.25)], [0.016, 0.014], GUN, 8, "bague"), tube([p[4].lerp(p[5], 0.2), p[5], p[6]], [0.009, 0.008, 0.007], GUN, 6, "fouet"),
            cyl(0.02, 0.05, frame(p[3], Xp), STEELC, 10, 0.0),
            tube([p[6], p[6].lerp(p[7], 0.12), p[6].lerp(p[7], 0.88), p[7]], [0.008, 0.014, 0.014, 0.006], CY, 8, "bout")]
-    RIG.append((name, tuple(p[0]), None, out))
+    rig(name, p[0], None, out)
 
 
-feeler([(682, 872, 128), (652, 945, 138), (628, 1028, 148), (583, 1135, 165), (480, 1190, 190), (380, 1228, 215), (288, 1245, 235), (246, 1256, 245)], "zantenne_l")
-feeler([(530, 672, -128), (505, 650, -134), (458, 575, -146), (376, 453, -165), (288, 424, -190), (205, 408, -215), (118, 409, -235), (74, 406, -245)], "zantenne_r")
+RAISED = [(530, 672, -128), (505, 650, -134), (458, 575, -146), (376, 453, -165), (288, 424, -190), (205, 408, -215), (118, 409, -235), (74, 406, -245)]
+feeler("zantenne")
 
-for o in bpy.data.objects:                                  # the parts that are not plates: one tint each
-    if o.type == "MESH" and "plaque" not in o.data.color_attributes:
-        v = (rnd.random(), rnd.random(), rnd.random(), 1.0)
-        for d in o.data.color_attributes.new("plaque", "FLOAT_COLOR", "CORNER").data:
-            d.color = v
+piece_colours()                                          # the parts that are not plates: one patch each
 done()
