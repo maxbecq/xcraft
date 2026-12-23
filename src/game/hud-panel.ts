@@ -109,9 +109,9 @@ export function updatePanel(h: Hud): void {
   }
   // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): the zone's slots at rest
   // on one line, how many are ready and the time left of the soonest back, for its side and spectators; all ready, it
-  // shows nothing (point 532). The same sheet in both interfaces (the console's middle, or the experimental one's on the right).
+  // shows nothing (point 532). Phones only: on computers the hammer's own rest is enough (Adrien 23/12).
   let mat = '';
-  if (e.def.kind === 'building' && (e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
+  if (h.mobile && e.def.kind === 'building' && (e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
     const slots = h.world.matSlots(e);
     const resting = slots.filter((s) => (s.spellCd.materialisation ?? 0) > h.world.tick);
     if (resting.length) {
@@ -144,14 +144,13 @@ export function updatePanel(h: Hud): void {
           const name = e.kits[i] ? `${DEFS[t].name} : ${WEAPONS[e.kits[i]].name}` : DEFS[t].name;
           return own ? `<span class="cancel" data-of="${e.id}" data-slot="${i}" title="${name}. Clic : annuler">${queuePicture(h.world.players[e.owner].faction, t, name)}</span>` : `<span>${queuePicture(h.world.players[e.owner].faction, t, name)}</span>`;
         })
-        .join('')}</div>${h.mobile ? '' : mat}</div>`; // under the queue: two blocks were laid one over the other (point 465)
+        .join('')}</div></div>`;
     } else if (h.world.unplugged(e)) {
       // Its queue empty: its buttons alone would say « Requiert : … » (backlog 385, Fable).
       html += `<div class="info">Non relié : rien ne s’y lance avant la reconstruction de son bâtiment à sa place.</div>`;
     }
   }
-  // Nothing in training beside it, or on a phone: a block of its own.
-  if (mat && (h.mobile || !e.queue.length)) html += `<div class="prod mat">${mat}</div>`;
+  if (mat) html += `<div class="prod mat">${mat}</div>`;
   // The Temple primordial: each mythology's ultimate, charging while its three gods stand.
   if (e.type === 'primordial' && e.buildLeft === 0 && e.owner === h.player) {
     // One short line each, by mythology (the spell and gods in its tooltip): spelt out, the third fell below the panel.

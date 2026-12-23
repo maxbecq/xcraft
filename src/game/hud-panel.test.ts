@@ -30,8 +30,8 @@ it('shows the sight inherited by a Double of a T2 Barge', () => {
   expect(details.innerHTML).toContain('<span><span class="k">Vue</span> 10</span>');
 });
 
-// Point 532 (balance designer, 22/12): the sheet shows the materialisations at rest only.
-it('shows an Obélisque\'s materialisations at rest only, and no block when all are ready', () => {
+// Point 532 (balance designer, 22/12): the materialisations at rest only; on computers, none (23/12: the hammer's rest is enough).
+it('shows an Obélisque\'s materialisations at rest on phones only, and no block when all are ready', () => {
   const world = new World(createMap());
   const o = world.spawn('obelisque', 0, 40 * FP, 60 * FP);
   const second = world.spawn('obelisque', 0, 44 * FP, 60 * FP);
@@ -49,7 +49,8 @@ it('shows an Obélisque\'s materialisations at rest only, and no block when all 
     expect(sheet()).not.toMatch(/Matérialisation|class="prod/);
     // One slot for each Obélisque of the zone (point 515), on one line.
     second.spellCd.materialisation = world.tick + 200;
-    expect(sheet().match(/Matérialisation[^<]*/g)).toEqual([expect.stringMatching(/^Matérialisations · 1\/2 prêtes · recharge \d+ s$/)]);
+    if (!mobile) expect(sheet()).not.toMatch(/Matérialisation|class="prod/);
+    else expect(sheet().match(/Matérialisation[^<]*/g)).toEqual([expect.stringMatching(/^Matérialisations · 1\/2 prêtes · recharge \d+ s$/)]);
     second.spellCd = {};
   }
 });
