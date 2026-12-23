@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, NormalBlending, type Scene, ShaderMaterial, Vector3 } from 'three';
+import { NOISE } from './glsl';
 
 /**
  * The Transporteur's Boost (Adrien 22/12, backlog 549: « il faut faire des traînées d'énergie derrière ses réacteurs »):
@@ -35,13 +36,7 @@ const FRAGMENT = /* glsl */ `
   uniform float uT, uSeed, uK;
   varying vec2 vAt;
   varying float vAlong;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-  }
-  float fbm(vec2 p) { return 0.5 * noise(p) + 0.3 * noise(p * 2.1 + 3.7) + 0.2 * noise(p * 4.3 + 7.1); }
+  ${NOISE}
   void main() {
     float t = vAt.y;
     float x = abs(vAt.x);
