@@ -51,7 +51,7 @@ function sandTexture(map: GameMap, id: string): DataTexture {
     for (let i = 0; i < w * h; i++) {
       for (const [k, zone] of [ripples, stones, scree].entries()) d[i * 4 + 1 + k] = Math.round(zone[i] * d[i * 4]);
       // A ramp: trodden earth showing through the sand, broken stones down both sides.
-      const ramp = smooth01((3 - near[i]) / 1.6), side = ramp * smooth01((1.7 - flank[i]) / 1.3);
+      const ramp = smooth01((3 - near[i]) / 1.6), side = ramp * smooth01((2.2 - flank[i]) / 2.2);
       d[i * 4 + 2] = Math.max(d[i * 4 + 2], 255 * Math.max(0.85 * ramp, side));
       d[i * 4 + 3] = Math.max(d[i * 4 + 3], 255 * side);
     }
@@ -180,9 +180,10 @@ const DESERT_GROUND = `{
           // Broken stones fallen from the cliffs, thinning out into the clay a few tiles away.
           vec3 fallen = texture2D(screePic, mat2(0.866, -0.5, 0.5, 0.866) * vGround / 5.5).rgb;
           float near = texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).a;
-          near += (gFbm(vGround * 0.55 + 90.0) - 0.5) * 0.9 * smoothstep(0.15, 0.7, near); // no stray trail out on the sand
+          float onRamp = 1.0 - sandAt(); // on a ramp the stones lie in heaps, wide here and gone there: a band of even width drew its rectangle
+          near += ((gFbm(vGround * 0.55 + 90.0) - 0.5) * mix(0.9, 0.5, onRamp) + ((gFbm(vGround * 1.3 + 70.0) - 0.5) * 2.2 - 0.12) * onRamp) * smoothstep(0.15, 0.7, near); // no stray trail out on the sand
           near = near * 1.25 - 0.05;
-          float scree = smoothstep(0.35, 0.6, near + (fallen.b - 0.35) * 0.8);
+          float scree = smoothstep(0.35, mix(0.6, 1.1, onRamp), near + (fallen.b - 0.35) * 0.8) * (1.0 - 0.3 * onRamp);
           reg = mix(reg, mean * mix(1.0, dot(plain, vec3(0.3333)) / mean, 0.7) * mix(vec3(1.27, 0.78, 0.55), vec3(1.2, 0.88, 0.7), smoothstep(0.33, 0.48, fallen.b)) * (0.2 + 1.7 * fallen.b), scree);
           high *= 1.0 - scree;
           pits *= 1.0 - scree;
@@ -192,7 +193,7 @@ const DESERT_GROUND = `{
           float sandy = smoothstep(-0.05, 0.12, over - max(high, 0.0) * 0.3 * smoothstep(0.5, 0.2, over) - min(high, 0.0) * 0.3);
           texelColor.rgb = mix(reg, plain, sandy);
           // The way up a ramp, between its stony sides: trodden, a little paler, its edges ragged.
-          float trod = smoothstep(0.4, 1.05, 1.0 - sandAt() - 0.8 * scree + (gFbm(vGround * 0.7 + 15.0) - 0.5) * 0.9);
+          float trod = smoothstep(0.3, 1.15, onRamp - 0.6 * scree + (gFbm(vGround * 0.7 + 15.0) - 0.5) * 0.9);
           texelColor.rgb = mix(texelColor.rgb, vec3(dot(texelColor.rgb, vec3(0.3333))), 0.12 * trod) * (1.0 + 0.38 * trod);
           float lip = (1.0 - smoothstep(0.0, 0.35, over)) * smoothstep(-0.03, 0.03, over);
           vec2 broken = mat2(0.866, 0.5, -0.5, 0.866) * ((fallen.rg - 0.5) * vec2(1.0, -1.0)) * scree * (1.0 - sandy) * (1.0 - 0.35 * dust) * 9.0;
