@@ -1,7 +1,8 @@
-"""The desert's angular rocks (public/models/rochers-gres.glb): a big leaning block, a heap, a low group and small stones.
+"""The desert's angular rocks (public/models/rochers-gres.glb): a big leaning block, a heap, a low group, small stones
+and an outcrop of pointed rock.
 The big block is kept corner for corner, with its beds; the others are convex stones cut by many uneven planes (faces of
 five to seven sides, none square), pointed or flat, half sunk into each other. Their worn pale edges, dark hollows, grain
-and thin cracks are baked into one colour and one normal picture for the four.
+and thin cracks are baked into one colour and one normal picture for all.
 blender -b -P tools/blender/rochers.py -- BLOCK_PICTURE STONE_PICTURE OUT.glb [PREVIEW.png]"""
 import bpy, bmesh, math, random, sys
 from mathutils import Vector, Matrix
@@ -31,14 +32,25 @@ HEAP = [
 ]
 LOW = [
     (-0.18, 0.10, 0.47, 0.34, 0.66, 0.35), (0.32, -0.04, 0.32, 0.25, 0.52, 0.5), (-0.60, -0.12, 0.25, 0.18, 0.26, 0), (0.08, -0.36, 0.21, 0.15, 0.24, 0.2), (0.66, 0.16, 0.16, 0.12, 0.20, 0.3),
-    (-0.40, -0.46, 0.10, 0.08, 0.12, 0), (0.50, -0.42, 0.07, 0.06, 0.09, 0.3), (-0.90, 0.16, 0.07, 0.05, 0.08, 0), (0.88, -0.10, 0.05, 0.04, 0.06, 0), (0.22, 0.52, 0.06, 0.05, 0.08, 0.2),
+    (-0.40, -0.46, 0.10, 0.08, 0.12, 0), (0.50, -0.42, 0.07, 0.06, 0.09, 0.3),
 ]
 SMALL = [
     (-0.10, 0.06, 0.22, 0.16, 0.30, 0.45), (0.18, -0.10, 0.15, 0.10, 0.13, 0), (-0.34, -0.12, 0.09, 0.07, 0.13, 0.3),
-    (0.04, -0.28, 0.05, 0.04, 0.06, 0), (0.42, 0.14, 0.06, 0.05, 0.08, 0.3), (-0.30, 0.30, 0.04, 0.03, 0.05, 0), (0.34, -0.30, 0.03, 0.03, 0.04, 0),
+    (0.04, -0.28, 0.05, 0.04, 0.06, 0), (0.42, 0.14, 0.06, 0.05, 0.08, 0.3),
 ]
-FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL)]
-APART = 6 # the four side by side while they are baked
+# Pointed rock rising out of the sand, all of one mass, its length along the cliff (which stands towards +x); two more
+# figures: how far its top is set over, along x and y (in heights).
+CROP = [
+    (-0.25, 0.00, 0.72, 1.15, 1.15, 0.4, 0, 0), (-0.62, 0.25, 0.56, 0.78, 0.72, 0.4, 0, 0),
+    (-0.22, -0.22, 0.58, 0.66, 2.35, 0.78, -0.04, -0.14), (-0.10, 0.50, 0.52, 0.60, 1.9, 0.78, -0.05, 0.2), (-0.55, -0.74, 0.40, 0.48, 1.4, 0.76, -0.14, -0.28),
+    (-0.78, 0.16, 0.36, 0.42, 1.2, 0.76, -0.22, 0.05), (-0.25, 1.05, 0.34, 0.40, 1.1, 0.74, -0.1, 0.34), (-1.05, -0.30, 0.22, 0.26, 0.55, 0.6, -0.25, 0), (-1.00, 0.72, 0.20, 0.24, 0.45, 0.6, -0.25, 0.2),
+]
+# Massive rounded stones split in two, one or two a group: x, y, half width, half depth, height, the split's way (radians).
+SPLIT = {'gres_tas': [(0.66, -0.34, 0.37, 0.27, 0.46, 1.2), (-0.84, 0.30, 0.31, 0.25, 0.42, 1.9)], 'gres_groupe': [(0.56, 0.32, 0.31, 0.23, 0.38, 1.0)]}
+GRAVEL = {'gres_tas': (12, 1.28, 0.86), 'gres_groupe': (6, 0.95, 0.66), 'gres_pierres': (5, 0.5, 0.42), 'gres_pointes': (10, 1.4, 1.5)} # how many, how far out
+FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL), ('gres_pointes', CROP)]
+BEDS = True # the big block's own skin
+APART = 6 # all side by side while they are baked
 
 
 def closed(bm):
@@ -64,9 +76,9 @@ def slice_(bm, co, no):
     bmesh.ops.contextual_create(bm, geom=[e for e in cut['geom_cut'] if isinstance(e, bmesh.types.BMEdge)])
 
 
-def stone(w, d, h, point):
+def stone(w, d, h, point, ox=None, oy=0):
     """Planes from all sides, unevenly near: faces of five to seven sides. Then a few corners broken off."""
-    n = 13 if w > 0.3 else 11 if w > 0.12 else 8
+    n = 9 if ox is not None else 13 if w > 0.3 else 11 if w > 0.12 else 8 if w > 0.04 else 5
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=6)
     turn = R.uniform(0, 6.28)
@@ -83,25 +95,66 @@ def stone(w, d, h, point):
     for v in bm.verts:
         t = min(1, max(0, v.co.z * 0.5 + 0.5))
         k = 1.08 - point * t
-        v.co = Vector((v.co.x * w * k + point * 0.12 * h * t, v.co.y * d * k, v.co.z * h * 0.55))
+        v.co = Vector((v.co.x * w * k + (point * 0.12 if ox is None else ox) * h * t, v.co.y * d * k + oy * h * t, v.co.z * h * 0.55))
     return closed(bm)
 
 
+def split(w, d, h, way):
+    """A rounded stone, its two halves a crack apart, one sunk a little and turned."""
+    whole = bmesh.new()
+    bmesh.ops.create_cube(whole, size=6)
+    n = 17
+    for k in range(n):
+        z = 1 - (2 * k + 1) / n
+        v = Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z)) + Vector([R.gauss(0, 0.12) for _ in range(3)])
+        slice_(whole, v.normalized() * R.uniform(0.82, 1.0), v.normalized())
+    bmesh.ops.remove_doubles(whole, verts=whole.verts, dist=0.2)
+    whole = closed(whole)
+    no = Vector((math.cos(way), math.sin(way), 0.18)).normalized()
+    out = []
+    for side in (1, -1):
+        half = whole.copy()
+        slice_(half, no * (0.15 + side * 0.035), -no * side)
+        half = closed(half)
+        half.transform(Matrix.Diagonal((w, d, h * 0.62, 1)) @ Matrix.Translation((0, 0, -0.1 if side > 0 else 0)) @ Matrix.Rotation(0.07 * side, 4, 'Z'))
+        out.append(half)
+    whole.free()
+    return out
+
+
 full = bmesh.new()
+
+
+def lay(bm):
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -0.079), plane_no=(0, 0, -1), clear_outer=True) # nothing drawn underground
+    tmp = bpy.data.meshes.new('t')
+    bm.to_mesh(tmp)
+    full.from_mesh(tmp)
+
+
 for i, (_, blocks) in enumerate(FORMS):
     for b in blocks:
         if blocks is BLOC:
             bm = corners(b)
             bm.transform(Matrix.Translation((i * APART, 0, 0)))
         else:
-            x, y, w, d, h, point = b
-            bm = stone(w, d, h, point)
-            lean = 0.14 if w > 0.35 else 0.35
-            bm.transform(Matrix.Translation((x + i * APART, y, h * 0.24)) @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'X') @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'Y') @ Matrix.Rotation(R.uniform(0, 6.28), 4, 'Z'))
-        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -0.079), plane_no=(0, 0, -1), clear_outer=True) # nothing drawn underground
-        tmp = bpy.data.meshes.new('t')
-        bm.to_mesh(tmp)
-        full.from_mesh(tmp)
+            x, y, w, d, h, point, *over = b
+            bm = stone(w, d, h, point, *over)
+            lean = 0.05 if over else 0.14 if w > 0.35 else 0.35
+            bm.transform(Matrix.Translation((x + i * APART, y, h * 0.24)) @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'X') @ Matrix.Rotation(R.uniform(-lean, lean), 4, 'Y') @ Matrix.Rotation(R.uniform(-0.3, 0.3) if over else R.uniform(0, 6.28), 4, 'Z'))
+        lay(bm)
+R.seed(12) # whatever the forms above drew
+for i, (name, _) in enumerate(FORMS):
+    for x, y, w, d, h, way in SPLIT.get(name, []):
+        for bm in split(w, d, h, way):
+            bm.transform(Matrix.Translation((x + i * APART, y, h * 0.36)))
+            lay(bm)
+    many, far, deep = GRAVEL.get(name, (0, 0, 0))
+    for _ in range(many):
+        a, k, w = R.uniform(0, 6.28), R.uniform(0.72, 1.05), R.uniform(0.018, 0.038)
+        bm = stone(w * 1.2, w, w * 1.6, 0.1)
+        bm.transform(Matrix.Translation((i * APART + math.cos(a) * far * k, math.sin(a) * deep * k, w * 0.3)) @ Matrix.Rotation(R.uniform(0, 6.28), 4, 'Z'))
+        lay(bm)
 bmesh.ops.dissolve_limit(full, angle_limit=0.12, verts=full.verts, edges=full.edges)
 bmesh.ops.triangulate(full, faces=full.faces)
 bmesh.ops.recalc_face_normals(full, faces=full.faces)
@@ -242,11 +295,11 @@ L.new(grey2.outputs[0], tone2.inputs[0])
 tone2.inputs['Contrast'].default_value = 0.75
 tone2.inputs['Bright'].default_value = -0.2
 e = mix('MULTIPLY', 1.0, tone2.outputs[0], tint)
-e = mix('MULTIPLY', 1.0, e, (1.12, 0.97, 0.72, 1)) # the big block's ochre
+e = mix('MULTIPLY', 1.0, e, (1.22, 0.98, 0.62, 1)) # the big block's ochre
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(5), 0.3, 0.7), (0.66, 0.62, 0.60, 1), (1.2, 1.17, 1.1, 1)))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(70, 2), 0.3, 0.7), (0.72, 0.72, 0.72, 1), (1.2, 1.2, 1.2, 1)))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.58, 0.56, 1), (1.12, 1.12, 1.1, 1)))
-e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.70, 0.53, 0.37, 1))
+e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.74, 0.54, 0.33, 1))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
 e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), e, (0.30, 0.19, 0.09, 1))
 bump2 = node('ShaderNodeBump')
@@ -256,7 +309,11 @@ L.new(math_('ADD', math_('MULTIPLY', pic2.outputs[0], 0.55), math_('MULTIPLY', n
 L.new(bev2.outputs[0], bump2.inputs['Normal'])
 own = math_('COMPARE', xyz.outputs[0], APART) # 1 on the big block
 own.node.inputs[2].default_value = APART / 2
-c = mix('MIX', own, e, c)
+if BEDS:
+    c = mix('MIX', own, e, c)
+else:
+    c = e
+    own = math_('MULTIPLY', own, 0)
 turned = node('ShaderNodeMix', data_type='VECTOR')
 L.new(own, turned.inputs[0])
 L.new(bump2.outputs[0], turned.inputs[4])
@@ -314,7 +371,7 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='WEBP', export_image_quality=82, use_selection=True, export_yup=True)
 
 if rest:
-    for (name, _), at in zip(FORMS, ((-2.2, 0.9), (1.1, 1.0), (-1.2, -1.5), (1.4, -1.4))):
+    for (name, _), at in zip(FORMS, ((-2.2, 0.9), (1.1, 1.0), (-1.9, -1.5), (0.1, -1.6), (2.1, -1.4))):
         bpy.data.objects[name].location = (*at, 0)
     bpy.ops.mesh.primitive_plane_add(size=12)
     s = bpy.data.materials.new('sable')
@@ -332,7 +389,7 @@ if rest:
     d = Vector((0.45, -0.75, 1.0)).normalized()
     cam.location = d * 13
     cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
-    cam.data.angle = math.radians(24)
+    cam.data.angle = math.radians(28)
     sc.collection.objects.link(cam)
     sc.camera = cam
     sc.view_settings.view_transform = 'Standard'
