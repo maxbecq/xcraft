@@ -2,6 +2,7 @@ import type { SandboxTool, World } from '../sim/world';
 import { PLAYER, SANDBOX, SOLO, TOUCH } from './config';
 import { fmt, SANDBOX_TOOLS, SCROLL, SCROLL_RANGE } from './settings';
 import { accessFields } from '../access';
+import { DEFS, type Faction, FACTIONS } from '../data';
 
 /** The tool buttons over the map: menu, whole army, back to the main base. */
 export const TOOLS_HTML = '<button class="tool" data-t="menu" title="Menu"><svg class="burger" viewBox="0 0 20 16" aria-hidden="true"><path d="M2 2h16M2 8h16M2 14h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span> Menu</span></button><button class="tool" data-t="army" title="Toute l\'armée"><svg class="swords" viewBox="0 0 20 20" aria-hidden="true"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M3 3l11 11M17 3L6 14"/><path d="M11.5 16.5l5-5M3.5 11.5l5 5" stroke-width="2"/><path d="M15.5 15.5l2 2M4.5 15.5l-2 2"/></g></svg><span> Armée</span></button><button class="tool" data-t="home" title="Retour à la base principale"><svg class="keep" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 9.5 10 3l7.5 6.5M4.5 8.2V17.5h11V8.2M8.4 17.5v-4.6h3.2v4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span> Base</span></button>';
@@ -76,11 +77,19 @@ export function controlFields(inMatch: boolean): string {
     </fieldset>
     ${inMatch && SOLO ? `<fieldset class="options"><legend>Partie contre l'IA</legend>${range('game', 'Vitesse du jeu', 0.25, '×')}</fieldset>` : ''}`;
 }
+/** Every camp's units that walk or fly (no mine nor drone set on the ground), for the list of inert enemies. */
+const dummies = (f: Faction): string =>
+  Object.entries(DEFS)
+    .filter(([, d]) => d.kind === 'unit' && d.faction === f && d.speed > 0)
+    .map(([t, d]) => `<option value="${t}">${d.name}</option>`)
+    .join('');
 /** Bac à sable: its options in the pause menu, as they stand now (shown on touch screens too). */
 export function sandboxFields(world: World): string {
   if (!SANDBOX) return '';
   const p = world.players[PLAYER];
   return `<fieldset class="options"><legend>Bac à sable</legend>${Object.entries(SANDBOX_TOOLS)
     .map(([k, label]) => `<label><input type="checkbox" data-sandbox="${k}"${p[k as SandboxTool] ? ' checked' : ''}> ${label}</label>`)
-    .join('')}</fieldset>`;
+    .join('')}
+    <label>Unité ennemie inerte <select data-dummy>${(Object.keys(FACTIONS) as Faction[]).map((f) => `<optgroup label="${FACTIONS[f].name}">${dummies(f)}</optgroup>`).join('')}</select></label>
+    <button data-p="dummy">Placer sur la carte</button></fieldset>`;
 }

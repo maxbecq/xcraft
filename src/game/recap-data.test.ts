@@ -73,4 +73,25 @@ describe('end-of-game analysis data', () => {
     expect(rec.totals[1].unitsKilled).toBe(0);
     expect(rec.timeline.at(-1)!.players[0].lost).toBe(0);
   });
+
+  it('Bac à sable: its inert enemy units are no player of the analysis, one taken over neither', () => {
+    const w = createMatch(['humains']);
+    const rec = new Recorder(w);
+    const step = () => (w.step([]), rec.observe([]));
+    step();
+    w.step([{ player: 0, kind: 'dummy', ids: [], type: 'archer', x: 20 * FP, y: 20 * FP }]);
+    rec.observe([]);
+    const foe = [...w.entities.values()].at(-1)!;
+    w.turn(foe, 0);
+    const made = rec.totals[0].unitsMade;
+    step();
+    expect(rec.totals[0].unitsMade).toBe(made);
+    foe.charm = 100;
+    foe.charmOwner = 1;
+    foe.hp = 0;
+    for (let i = 0; i < 5 * TICK_RATE; i++) step();
+    expect(w.entities.has(foe.id)).toBe(false);
+    expect(rec.totals.length).toBe(1);
+    expect(rec.timeline.at(-1)!.players.length).toBe(1);
+  });
 });

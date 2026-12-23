@@ -454,6 +454,8 @@ describe('lockstep between two browsers', () => {
     ];
     for (const c of local) expect(commandOk(c, true, true), c.kind).toBe(true);
     expect(commandOk({ player: 0, kind: 'sandbox', ids: [], tool: 'reveal', on: true }, true)).toBe(true);
+    const dummy = { player: 0, kind: 'dummy', ids: [], type: 'archer', x: 1, y: 2 };
+    expect([commandOk(dummy, true), commandOk(dummy), commandOk({ ...dummy, x: 0.5 }, true)]).toEqual([true, false, false]);
     expect(commandOk({ player: 0, kind: 'resign', ids: [] }, false, true)).toBe(true);
     const bad = [
       { kind: 'move', ids: [1], x: 'a', y: 2 },

@@ -457,7 +457,8 @@ export class Hud {
   click(button: number, ground: Vector3 | null, shift: boolean, target?: Entity): boolean {
     if (this.targeting) {
       if (button === 0 && ground) this.aim(ground.x, ground.z, target, shift);
-      if (!shift || button === 2) this.setTargeting(false);
+      // Inert units are placed one after the other, till cancelled (a finger has no Shift).
+      if ((!shift && this.aimed !== 'dummy') || button === 2) this.setTargeting(false);
       if (button === 2) this.altGone = false; // cancelled: no choice made, the panel back
       return true;
     }
@@ -540,7 +541,7 @@ export class Hud {
 
   /** Left-click on the minimap: attack-move when targeting. */
   minimapClick(x: number, y: number): boolean {
-    if (!this.targeting) return false;
+    if (!this.targeting || this.aimed === 'dummy') return false; // there it moves the view, to place further on
     this.aim(x, y);
     this.setTargeting(false);
     return true;
@@ -559,6 +560,10 @@ export class Hud {
   private aim(x: number, z: number, target?: Entity, queue = false): void {
     // Rally point: of the selected producers, on the ground, a unit or a resource (as a building's right click).
     if (this.aimed === 'rally') return this.input.rallyAt(x, z, target);
+    if (this.aimed === 'dummy') {
+      this.audio.play('order');
+      return this.issue({ player: this.player, kind: 'dummy', ids: [], type: this.dummy, x: Math.round(x * FP), y: Math.round(z * FP) });
+    }
     if (this.aimed === 'move') {
       // Bouger (the alternative interface's card): a plain move to the point, as a right click on the ground.
       this.issue({ player: this.player, kind: 'move', ids: this.input.own().map((e) => e.id), x: Math.round(x * FP), y: Math.round(z * FP), queue });
@@ -583,6 +588,9 @@ export class Hud {
   private keyed: 'press' | 'repeat' | null = null;
   private rapidCast = false;
   private rapidKey: string | null = null;
+
+  /** Bac à sable: the inert enemy unit each click places while `aimed` is 'dummy'. */
+  dummy = '';
 
   setTargeting(on: boolean, scan = false, ability?: string): void {
     if (on && scan && this.keyed && rapid(ability) && castUnderCursor(this, ability!, this.keyed === 'repeat')) {

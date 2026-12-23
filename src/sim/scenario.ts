@@ -109,7 +109,7 @@ export class Scenario {
     const standing = new Set<number>();
     const add = (k: string) => c.set(k, (c.get(k) ?? 0) + 1);
     for (const e of w.entities.values()) {
-      if (e.hp <= 0 || e.owner < 0) continue;
+      if (e.hp <= 0 || e.owner < 0 || w.inert(e)) continue; // an inert unit (Bac à sable) counts for no player
       if (e.def.kind === 'building' && !w.unplugged(e)) standing.add(e.owner); // as the judge sees a side (world.ts judge)
       // Units: not the illusions; buildings: the finished ones.
       if ((e.def.kind === 'unit' && !e.illusion) || (e.def.kind === 'building' && e.buildLeft === 0)) {
@@ -121,7 +121,7 @@ export class Scenario {
     return (this.counts = c);
   }
   private env(w: World): Env {
-    const player = (p: number) => (Number.isInteger(p) && p >= 1 && p <= w.players.length ? w.players[p - 1] : undefined);
+    const player = (p: number) => (Number.isInteger(p) && p >= 1 && p <= w.players.length && !w.players[p - 1].inert ? w.players[p - 1] : undefined);
     const n = (kind: string) => (p: number, type?: string) => this.count(w).get(`${p - 1}|${kind}|${type ?? ''}`) ?? 0;
     return {
       vars: this.vars,
@@ -243,14 +243,14 @@ export class Scenario {
 
   private act(w: World, a: Action, exprs: Record<string, Expr>, value: (e: Expr) => number): void {
     const x = a as Record<string, unknown>;
-    const seat = (p: unknown) => (typeof p === 'number' && p >= 0 && p < w.players.length ? w.players[p] : undefined);
+    const seat = (p: unknown) => (typeof p === 'number' && p >= 0 && p < w.players.length && !w.players[p].inert ? w.players[p] : undefined);
     switch (kindOf(a)) {
       case 'message':
         for (const p of w.players) if (x.to === 'all' || x.to === p.id) w.events.push({ player: p.id, text: x.message as string, kind: 'info' });
         break;
       case 'spawn': {
         const owner = x.owner as number;
-        if (owner >= w.players.length) break;
+        if (owner >= w.players.length || w.players[owner]?.inert) break;
         const r = this.table.regions.find((g) => g.id === x.in);
         if (!r || DEFS[x.spawn as string]?.kind !== 'unit') break;
         const n = Math.min(clamp(value(exprs.count), 0, MAX_SPAWN), MAX_SPAWNS_PER_TICK - this.spawned);

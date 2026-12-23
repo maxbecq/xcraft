@@ -124,13 +124,21 @@ export function apply(this: World, c: Command): void {
     case 'sandbox': {
       // Never in a real match: only a match with one player has these tools.
       const p = this.players[c.player];
-      if (this.players.length !== 1 || !p || (c.tool !== 'unlimited' && c.tool !== 'instant' && c.tool !== 'reveal')) return;
+      if (!this.solo || !p || (c.tool !== 'unlimited' && c.tool !== 'instant' && c.tool !== 'reveal')) return;
       p[c.tool] = !!c.on;
+      return;
+    }
+    case 'dummy': {
+      const def = Object.hasOwn(DEFS, c.type) ? DEFS[c.type] : undefined;
+      // As the menu lists them: no mine nor drone set on the ground (an inert mine would go off).
+      if (!this.solo || c.player !== 0 || def?.kind !== 'unit' || !((def as UnitDef).speed > 0)) return;
+      const [x, y] = [Math.min(this.map.width * FP - 1, Math.max(0, c.x)), Math.min(this.map.height * FP - 1, Math.max(0, c.y))];
+      this.place(this.spawn(c.type, this.inertSide(), x, y), x, y);
       return;
     }
     case 'resign': {
       const p = this.players[c.player];
-      if (!p || p.resigned || this.winner !== null || this.players.length < 2) return;
+      if (!p || p.resigned || this.winner !== null || this.solo) return;
       p.resigned = true;
       for (const o of this.players) if (o !== p) this.say(o.id, o.team === p.team ? 'Votre allié abandonne.' : "L'adversaire abandonne.", 'alert');
       return;
@@ -763,6 +771,7 @@ export function formation(this: World, units: Entity[], to?: [number, number], c
 }
 
 export function setOrder(this: World, e: Entity, order: Order | null): void {
+  if (order && this.inert(e)) return;
   if (order && STILL.has(order.kind) && this.busy(e)) return;
   // Its number for good, kept as it waits in the list, turns round (a patrol) or moves up (unqueue names it).
   if (order && order.oid === undefined) order.oid = ++e.orderSeq;

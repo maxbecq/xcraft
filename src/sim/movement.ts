@@ -1110,8 +1110,10 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   // nor by an ally walking, which goes round it, unless it bars that walk outright (found so, separate).
   const over = aloft(a) !== aloft(b);
   const foes = this.hostile(a.owner, b.owner);
-  const fa = fixedInPlace(a) || (over && !aloft(a)) || stands(this, a, b, foes);
-  const fb = fixedInPlace(b) || (over && !aloft(b)) || stands(this, b, a, foes);
+  // An inert unit (Bac à sable) is pushed only by another one, placed on the same spot.
+  const [ia, ib] = [this.inert(a), this.inert(b)];
+  const fa = (ia && !ib) || fixedInPlace(a) || (over && !aloft(a)) || stands(this, a, b, foes);
+  const fb = (ib && !ia) || fixedInPlace(b) || (over && !aloft(b)) || stands(this, b, a, foes);
   if (fa && fb) return;
   const pa = fa ? 0 : fb ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
   const pb = overlap - pa;

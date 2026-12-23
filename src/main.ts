@@ -780,6 +780,18 @@ document.addEventListener('click', (e) => {
     pauseOptions.hidden = !pauseOptions.hidden;
     if (!pauseOptions.hidden) helpText.hidden = true;
   }
+  else if (p === 'dummy') {
+    const type = pauseOptions.querySelector<HTMLSelectElement>('[data-dummy]')!.value;
+    (button as HTMLButtonElement).disabled = true; // its model on the way
+    loadDummies([type]).then(() => {
+      setPaused(false);
+      hud.dummy = type;
+      hud.setTargeting(true, false, 'dummy');
+    }, () => {
+      (button as HTMLButtonElement).disabled = false;
+      button!.textContent = 'Chargement impossible : réessayer';
+    });
+  }
   else if (p === 'fullscreen') toggleFullscreen();
   else if (p === 'restart' && !net) {
     page.leaving = true;
@@ -812,7 +824,7 @@ document.addEventListener('click', (e) => {
     const others = fromBanner ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
     const more = analysisMore(fromBanner, others, pause.querySelector<HTMLElement>('[data-p="perfrec"]'), rec.on);
     void askPersist(); // a calm moment, on a click: keep the game's files on this device
-    showRecap(recap, world, world.players.map((q) => FACTIONS[q.faction].name), () => button.click(), more);
+    showRecap(recap, world, world.players.filter((q) => !q.inert).map((q) => FACTIONS[q.faction].name), () => button.click(), more);
   }
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
@@ -867,6 +879,15 @@ let menuFonts: Promise<void> = Promise.resolve();
 const shown = ATTRACT
   ? [...new Set([...world.entities.values()].map((e) => e.type))]
   : Object.keys(DEFS).filter((t) => DEFS[t].kind !== 'upgrade' && (!('faction' in DEFS[t]) || factions.includes(DEFS[t].faction)));
+/** With the modules a Z unit carries, a camp of its own or not. */
+const withWeapons = (types: string[]) => (types.some((t) => (DEFS[t] as { faction?: string } | undefined)?.faction === 'z') ? [...types, ...WEAPON_MODELS] : types);
+/** Bac à sable: the inert units placed in a match watched or taken up again, their models loaded with the rest. */
+for (const [, cmds] of REPLAY?.ticks ?? RESUME?.mine ?? []) for (const c of cmds) if (c.kind === 'dummy' && c.type in DEFS && !shown.includes(c.type)) shown.push(c.type);
+/** The models of units of other camps, loaded as they are first placed (Bac à sable). */
+const loadDummies = (types: string[]): Promise<void> => {
+  const more = withWeapons([...new Set(types.flatMap((t) => [t, LOOKS[t] ?? t]))]).filter((t) => !shown.includes(t));
+  return more.length ? loadModels(more).then(() => void shown.push(...more)) : Promise.resolve();
+};
 /** Bumped as files arrive: a loading that stops moving for STALL_MS is given up. */
 let stirred = 0;
 /** Debug mode: said under the loading bar once `p` is in (perf.ts loading). */
@@ -876,7 +897,7 @@ const told = <T,>(what: string, p: T): T => {
 };
 perf.loading('Modèles, décor');
 const loaded = VIDEO ? Promise.resolve([]) : Promise.all([
-  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
+  loadModels([...withWeapons(shown), ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS], (done, total, type) => {
     stirred++;
     bar(BAR.start + (BAR.models - BAR.start) * (done / total));
     perf.loading(`Modèle ${done}/${total} : ${type}`);

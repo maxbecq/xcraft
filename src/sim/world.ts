@@ -342,6 +342,9 @@ export interface Player {
   reveal?: boolean;
   /** Gave up (an AI that had lost): out of the match, its buildings standing or not. */
   resigned?: boolean;
+  /** Bac à sable: the side of the enemy units placed to be shot at (`dummy` orders). Its units never move, fight, answer a
+   * blow nor cast; they take damage and effects, and die, as any. */
+  inert?: boolean;
   /** What the map forbids this player (MapFile.seats): units, buildings, research. Set only when some. */
   forbid?: readonly string[];
 }
@@ -383,6 +386,8 @@ export type Command =
   /** Bac à sable only (a match with one player): one of its options turned on or off. Orders like any other, so a
    * replay plays them back. */
   | { player: number; kind: 'sandbox'; ids: number[]; tool: SandboxTool; on: boolean }
+  /** Bac à sable only: an inert enemy unit of that type, placed at (x, y) (Player.inert). */
+  | { player: number; kind: 'dummy'; ids: number[]; type: string; x: number; y: number }
   /** An ability used on its own or not (Soin, Réanimation), for the units named that have it. */
   /** The player gives up. Only the AI sends it; a network game refuses it (net.ts has no fields for it). */
   | { player: number; kind: 'resign'; ids: number[] }
@@ -560,6 +565,28 @@ export class World {
     this.vision = this.players.map(() => new Vision(this.grid));
     this.team = this.players.map((p) => [p.id]);
     this.detected = this.players.map(() => new Set());
+  }
+
+  /** A match with one player (Bac à sable), the side of its inert units not counted. */
+  get solo(): boolean {
+    return this.players.length < 2 || !!this.players[1].inert;
+  }
+
+  /** Of the Bac à sable's inert side (Player.inert); a unit taken over acts for its taker. */
+  inert(e: Entity): boolean {
+    return !!this.players[e.owner]?.inert;
+  }
+
+  /** Bac à sable: the inert units' side, made as the first of them is placed. */
+  inertSide(): number {
+    if (!this.players[1]) {
+      const team = this.players[0].team + 1;
+      this.players.push({ id: 1, faction: 'humains', minerals: 0, energy: 0, handicap: 100, upgrades: { melee: 0, ranged: 0, armor: 0 }, team, inert: true });
+      this.vision.push(new Vision(this.grid));
+      this.team.push([1]);
+      this.detected.push(new Set());
+    }
+    return 1;
   }
 
   /** Units spawn centred on (x, y); buildings and resources at top-left tile (tx, ty). */
@@ -747,7 +774,7 @@ export class World {
       if (e.dome > 0) e.dome--;
       if (e.charm > 0 && --e.charm === 0) this.turn(e, e.charmOwner);
       // Once a second, staggered: Osiris's putrid aura and swarm, the Fontaine du Nil.
-      if ((this.tick + e.id) % ticks(1) === 0) this.pulse(e);
+      if ((this.tick + e.id) % ticks(1) === 0 && !this.inert(e)) this.pulse(e);
       // Minage (mod): every 12 s the crew makes a mine, for 35 minerals and 20 energy, while the stock is not full and the side can pay.
       if (e.charges < (ABILITIES.posermine.max ?? 0) && e.type === 'pegase' && !e.illusion && (e.def as UnitDef).abilities?.includes('posermine') && (this.tick + e.id) % ticks(ABILITIES.posermine.cooldown) === 0) {
         const [p, price] = [this.players[e.owner], BALANCE.rules.upgrades.minePrice];
@@ -771,7 +798,7 @@ export class World {
       // Canon IEM: the machine goes back when its time is up or when the Centre K holding it falls.
       if (e.seizedLeft > 0 && (--e.seizedLeft === 0 || this.entities.get(e.seizedBy)?.owner !== e.owner)) this.unseize(e);
       this.regenerate(e);
-      this.rechargeShields(e);
+      if (!this.inert(e)) this.rechargeShields(e);
     }
     // Gather proximity triggers and expired fuses before any blast deals damage.
     // A Réservoir's fuse is put out at boarding (Q15 D). Alchemical mines still expire inside, without detonating.
@@ -962,7 +989,7 @@ export class World {
     for (const e of this.entities.values()) {
       if (e.hp > 0 || e.def.kind === 'resource') continue;
       // Retour à la vie (Osiris, Adrien 20/12): up again where he fell, his energy, level and artefacts his own.
-      if (e.type === 'osiris' && !e.illusion && this.players[e.owner] && (e.spellCd.retourvie ?? 0) <= this.tick) {
+      if (e.type === 'osiris' && !e.illusion && this.players[e.owner] && !this.inert(e) && (e.spellCd.retourvie ?? 0) <= this.tick) {
         const R = BALANCE.rules.upgrades.retourvie;
         e.hp = Math.min(e.maxHp, R.hp[e.lvl - 1]);
         e.spellCd.retourvie = this.tick + ticks(R.cooldown[e.lvl - 1]);
@@ -985,7 +1012,7 @@ export class World {
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
       // Not a Double énergétique's: no god comes back for a decoy (Fable 12/12).
-      if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
+      if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner] && !this.inert(e)) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
       this.remove(e);
     }
   }
@@ -1085,7 +1112,7 @@ export class World {
    * match with one player (Bac à sable) never ends. A module whose building fell (unplugged) does not keep its player in
    * the game (Adrien 20/12, Q26 B, backlog 395), nor does an Espion's Balise (backlog 514). */
   private judge(): void {
-    if (this.winner !== null || this.players.length < 2) return;
+    if (this.winner !== null || this.solo) return;
     const alive = this.players.filter((p) => !p.resigned && [...this.entities.values()].some((e) => e.owner === p.id && e.def.kind === 'building' && e.type !== 'balisecreep' && !this.unplugged(e)));
     if (alive.length === 0) this.winner = -1;
     else if (alive.every((p) => p.team === alive[0].team)) this.winner = alive[0].id;
@@ -1348,6 +1375,7 @@ export class World {
   // ---------------------------------------------------------------- unit behaviour
 
   private think(e: Entity): void {
+    if (this.inert(e)) return;
     if (e.inside) return this.shelter(e);
     // Let out this tick of a shelter fallen as the commands began (point 349): nothing more this tick, as those still in
     // it, who only step out (shelter), whatever order the unload came in.

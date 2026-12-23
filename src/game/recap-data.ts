@@ -76,6 +76,8 @@ export class Recorder {
   readonly moments: Moment[] = [];
   readonly totals: Totals[];
   private known = new Map<number, Known>();
+  /** Bac à sable: inert units seen, not made by who takes one over. */
+  private inert = new Set<number>();
   private seenTypes: Set<string>[];
   private produced: number[];
   private lost: number[];
@@ -104,7 +106,7 @@ export class Recorder {
   }
 
   private owned(e: Entity): boolean {
-    return e.owner >= 0 && !!this.world.players[e.owner] && e.def.kind !== 'resource';
+    return e.owner >= 0 && !!this.totals[e.owner] && e.def.kind !== 'resource';
   }
 
   private know(e: Entity): Known {
@@ -130,6 +132,7 @@ export class Recorder {
   /** What went into and out of each bank this step. */
   private bankMoves(): void {
     for (const p of this.world.players) {
+      if (p.inert) continue;
       const b = this.bank[p.id];
       const t = this.totals[p.id];
       const dm = p.minerals - b.m;
@@ -148,12 +151,13 @@ export class Recorder {
     const w = this.world;
     const here = new Set<number>();
     for (const e of w.entities.values()) {
+      if (w.inert(e)) this.inert.add(e.id);
       if (!this.owned(e)) continue;
       here.add(e.id);
       const k = this.known.get(e.id);
       if (k && k.type === e.type) continue;
       this.known.set(e.id, this.know(e));
-      if (k) continue; // changed in place (evolved, landed): not made anew
+      if (k || this.inert.has(e.id)) continue; // changed in place (evolved, landed), or taken over: not made anew
       this.produced[e.owner] += worth(e);
       if (e.def.kind === 'building') this.totals[e.owner].buildingsMade++;
       else this.totals[e.owner].unitsMade++;
@@ -172,6 +176,7 @@ export class Recorder {
       const foe = hitBy >= 0 && w.players[hitBy] && w.hostile(hitBy, owner) ? this.totals[hitBy] : undefined;
       if (!foe && hitBy !== TIED_HOSTILE_HIT) continue;
       const own = this.totals[owner];
+      if (!own) continue; // an inert unit (Bac à sable) we had taken over
       if (k.building) {
         own.buildingsLost++;
         if (foe) foe.buildingsRazed++;
@@ -204,7 +209,7 @@ export class Recorder {
     const span = (w.tick - (last?.tick ?? 0)) / TICK_RATE || EVERY;
     this.timeline.push({
       tick: w.tick,
-      players: w.players.map((p) => {
+      players: w.players.filter((p) => !p.inert).map((p) => {
         let army = 0;
         let workers = 0;
         for (const e of w.entities.values()) {

@@ -31,18 +31,18 @@ const FIELDS: Record<string, Record<string, string>> = {
   attack: { x: 'n', y: 'n', target: 'n?', queue: 'b?' },
   resume: {},
 };
-/** The Bac à sable's switches: one-player matches (and their replays) only, never online. */
-const SANDBOX_FIELDS = { tool: 's', on: 'b' };
+/** The Bac à sable's own orders, its switches and its inert enemy units: one-player matches (and their replays) only, never online. */
+const SANDBOX_FIELDS: Record<string, Record<string, string>> = { sandbox: { tool: 's', on: 'b' }, dummy: { type: 's', x: 'n', y: 'n' } };
 const SANDBOX_TOOLS = ['unlimited', 'instant', 'reveal'];
 
 /**
  * Whether an order has the shape the simulation expects; anything else never reaches it. `sandbox`: the Bac à sable's
- * switches are allowed too. `replay`: an AI giving up too (a replay file, the simulation; never from the network,
+ * own orders are allowed too. `replay`: an AI giving up too (a replay file, the simulation; never from the network,
  * where nobody gives up a game between friends).
  */
 export function commandOk(c: unknown, sandbox = false, replay = false): boolean {
   if (!isRecord(c) || typeof c.kind !== 'string') return false;
-  const fields = sandbox && c.kind === 'sandbox' ? SANDBOX_FIELDS : replay && c.kind === 'resign' ? {} : Object.hasOwn(FIELDS, c.kind) ? FIELDS[c.kind] : null;
+  const fields = sandbox && Object.hasOwn(SANDBOX_FIELDS, c.kind) ? SANDBOX_FIELDS[c.kind] : replay && c.kind === 'resign' ? {} : Object.hasOwn(FIELDS, c.kind) ? FIELDS[c.kind] : null;
   if (!fields) return false;
   if (!Array.isArray(c.ids) || c.ids.length > MAX_IDS || !c.ids.every(int)) return false;
   if (c.kind === 'trade' && c.sell !== 'minerals' && c.sell !== 'energy') return false;
