@@ -5375,6 +5375,8 @@ export class EntityRenderer {
       const reach = foe && ((world.weapon(e)?.range ?? 2) + world.rangeBonus(e, foe) + 1.5) * FP + foe.radius + e.radius;
       // A gunner's barrel points at its foe outright, even while its body is still turning to it (render/units.ts holdAim).
       v.aimAt = foe && reach && Math.hypot(foe.x - e.x, foe.y - e.y) <= reach ? Math.atan2(foe.x - e.x, foe.y - e.y) : undefined;
+      // A flyer right over its foe has no side to turn to: it keeps its way.
+      if (v.aimAt !== undefined && soars(e) && Math.hypot(foe!.x - e.x, foe!.y - e.y) < 0.25 * FP) v.aimAt = v.heading;
       // Seen by this player too: an arm raised at a foe in the fog would tell of it.
       v.nearing = foe && STRIKES[e.type]?.ready && o!.kind !== 'heal' && foe.hp > 0 && !foe.inside && (foe.owner === player || sees(foe)) ? msToReach(world, e, foe, alpha) : undefined;
       // The Baliste aims and lights up its mouth ring before a fight's first laser, never while it gathers its shell.

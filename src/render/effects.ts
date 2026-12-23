@@ -3591,6 +3591,11 @@ export class Effects {
    */
   private zShot(kit: string, s: Shot, from: Vector3, to: Vector3, band = 0.5): boolean {
     const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
+    // A flyer shoots while it still turns to its foe: what it shoots keeps to its gun, not to where the gun was. A walker's
+    // and a turret's stays as shot.
+    let last = muzzle;
+    const live = s.air1 && s.id !== undefined ? () => (last = this.muzzle(s.id!) ?? last) : undefined;
+    const ride = live && (() => live().clone().sub(muzzle));
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
       // Réparateur: a steady green-white beam, sparks of welding where it lands.
@@ -3615,7 +3620,7 @@ export class Effects {
       return true;
     }
     if (kit === 'laserlourd') {
-      this.heavyBeam(muzzle, to);
+      this.heavyBeam(muzzle, to, ride);
       return true;
     }
     const muzzle2 = (kit === 'roquettes' && s.id !== undefined && this.muzzle(s.id, true)) || muzzle; // the other rack of a pair under a flyer's wings
@@ -3627,12 +3632,12 @@ export class Effects {
       case 'mitrailleuse': // a burst of three short green tracers
         for (let k = 0; k < 3; k++) {
           const off = rnd(0.12);
-          this.streaks.spawn(Z_GREEN, muzzle.clone().addScaledVector(to.clone().sub(muzzle), -k * 0.12), to.clone().add(off), flight * (1 + k * 0.35), 0.04, 0.6, 0.09, 1);
+          this.streaks.spawn(Z_GREEN, muzzle.clone().addScaledVector(to.clone().sub(muzzle), -k * 0.12), to.clone().add(off), flight * (1 + k * 0.35), 0.04, 0.6, 0.09, 1, 0, ride);
         }
         this.hits.push({ at: to, color: Z_GREEN, left: flight });
         return true;
       case 'laser': // a straight beam, instant, fading
-        this.zShots.beam(muzzle, to, LASER_CYAN, LASER_LIFE);
+        this.zShots.beam(muzzle, to, LASER_CYAN, LASER_LIFE, live);
         this.halo(LASER_CYAN, to, LASER_LIFE, 0.42, 0.7);
         for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, LASER_CYAN, to.clone(), rnd(2).setY(1 + Math.random()), 0.28, 0.08, 0.02, 1, 9, false);
         if (s.id !== undefined) { // its coil lit while its beam is out, as the Laser lourd's rings
@@ -3653,12 +3658,14 @@ export class Effects {
       case 'jetsonique': { // a flat band of sound as wide as its rule's (Adrien 22/12, backlog 507), waves running down it
         const across = to.clone().sub(muzzle).setY(0).normalize();
         across.set(-across.z, 0, across.x).multiplyScalar(band / 2);
-        this.streaks.spawn(Z_GREEN, muzzle, to, 0, 0.4, 0, band, 0.35);
-        for (const side of [-1, 1]) this.streaks.spawn(0xd8ffd0, muzzle.clone().addScaledVector(across, side), to.clone().addScaledVector(across, side), 0, 0.4, 0, 0.05, 0.8);
+        this.streaks.spawn(Z_GREEN, muzzle, to, 0, 0.4, 0, band, 0.35, 0, ride);
+        for (const side of [-1, 1]) this.streaks.spawn(0xd8ffd0, muzzle.clone().addScaledVector(across, side), to.clone().addScaledVector(across, side), 0, 0.4, 0, 0.05, 0.8, 0, ride);
         const n = Math.max(4, Math.round(dist * 4));
         for (let k = 0; k <= n; k++) {
-          const at = muzzle.clone().lerp(to, k / n);
-          this.later.push({ t: (k / n) * 0.25, fn: () => this.streaks.spawn(0xd8ffd0, at.clone().sub(across), at.clone().add(across), 0, 0.2, 0, 0.09, 0.9) });
+          this.later.push({ t: (k / n) * 0.25, fn: () => {
+            const at = (live?.() ?? muzzle).clone().lerp(to, k / n);
+            this.streaks.spawn(0xd8ffd0, at.clone().sub(across), at.clone().add(across), 0, 0.2, 0, 0.09, 0.9);
+          } });
         }
         return true;
       }
@@ -4696,12 +4703,12 @@ export class Effects {
    * core lingers half a second and narrows as it fades; the air along it glows in motes drifting off; a big flare at the
    * muzzle, and where it lands a white burst, a blue flare and a spray of short white-blue sparks.
    */
-  private heavyBeam(muzzle: Vector3, to: Vector3): void {
+  private heavyBeam(muzzle: Vector3, to: Vector3, ride?: () => Vector3): void {
     const BLUE = 0x3ac8ff;
     this.flash(muzzle, BLUE, 2.2);
-    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34, 0.75);
-    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16, 1);
-    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07, 1);
+    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34, 0.75, 0, ride);
+    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16, 1, 0, ride);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07, 1, 0, ride);
     const along = to.clone().sub(muzzle);
     for (let k = 1; k <= 10; k++) this.spawn(this.tex.glow, k % 2 ? 0xc8f4ff : BLUE, muzzle.clone().addScaledVector(along, k / 11).add(rnd(0.06)), rnd(0.5).setY(0.25), 0.5 + Math.random() * 0.3, 0.12, 0.05, 0.7, 0, true);
     this.flash(to, BLUE, 2.4);

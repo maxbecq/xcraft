@@ -262,9 +262,9 @@ export class ZShots {
     return u;
   }
 
-  /** The Laser's beam from its mouth to its foe, all there at once, thinning out over `life` s. */
-  beam(from: Vector3, to: Vector3, color: number, life: number): void {
-    this.lay('beam', from, to, life, 0.25, 0.25).uColor.value.set(color);
+  /** The Laser's beam from its mouth to its foe, all there at once, thinning out over `life` s, its start kept at `follow`. */
+  beam(from: Vector3, to: Vector3, color: number, life: number, follow?: () => Vector3 | undefined): void {
+    this.lay('beam', from, to, life, 0.25, 0.25, follow).uColor.value.set(color);
   }
 
   /** An electric arc held `life` s, its start kept at `follow`; `size` 1 for the weapon's bolt, less for a crackle. */

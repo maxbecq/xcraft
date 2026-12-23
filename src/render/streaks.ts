@@ -18,6 +18,7 @@ export class Streaks {
   private readonly rgb: Float32Array;
   /** Per streak: how high its path bows above the straight line, mid-way (0: straight; a spark's ballistic arc). */
   private readonly arc: Float32Array;
+  private readonly rides: ((() => Vector3) | undefined)[] = [];
   private readonly a: InstancedBufferAttribute;
   private readonly b: InstancedBufferAttribute;
   private readonly color: InstancedBufferAttribute;
@@ -91,8 +92,9 @@ export class Streaks {
   }
 
   /** A streak from `from` to `to`: `flight` seconds to get there (0: a beam over the whole line), then `linger` to fade;
-   * `arc` bows its path up by that much mid-way, so a spark flies up and falls back onto `to`. */
-  spawn(color: number, from: Vector3, to: Vector3, flight: number, linger: number, length: number, width: number, alpha: number, arc = 0): number {
+   * `arc` bows its path up by that much mid-way, so a spark flies up and falls back onto `to`; `ride`: how far its start
+   * has moved since (its shooter's gun, still turning). */
+  spawn(color: number, from: Vector3, to: Vector3, flight: number, linger: number, length: number, width: number, alpha: number, arc = 0, ride?: () => Vector3): number {
     let i = this.free.pop();
     if (i === undefined) {
       if (this.used >= this.capacity) return -1;
@@ -103,6 +105,7 @@ export class Streaks {
     this.line.set([from.x, from.y, from.z, to.x, to.y, to.z], i * 6);
     this.course.set([0, flight + linger, flight, length, width, alpha], i * 6);
     this.arc[i] = arc;
+    this.rides[i] = ride;
     this.tint.set(color);
     this.rgb.set([this.tint.r, this.tint.g, this.tint.b], i * 3);
     return i;
@@ -130,6 +133,8 @@ export class Streaks {
         continue;
       }
       const p0 = this.tail.set(l[i * 6], l[i * 6 + 1], l[i * 6 + 2]);
+      const ride = this.rides[i];
+      if (ride) p0.add(ride());
       const p1 = this.head.set(l[i * 6 + 3], l[i * 6 + 4], l[i * 6 + 5]);
       let [k0, k1, fade] = [0, 1, 1 - age / life];
       if (flight > 0) {
