@@ -9222,8 +9222,9 @@ const STRIKES: Record<string, Strike> = {
   apollon: { arms: [0, 1], up: 0, down: 0, lean: 0, twist: 0, bow: true },
   // The double axe, whole on arm 1, raised over the head and brought down hard on the foe (out < 0: the arm in, the
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
-  // droit lorsqu'il attaque, celui qui tient la double hache").
-  minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
+  // droit lorsqu'il attaque, celui qui tient la double hache"). The blow ends in front of it (down
+  // < 0): swung on to the vertical, the axe went through its legs.
+  minotaure: { arms: [1], up: -2.7, down: -1, lean: 0.35, twist: 0.75, out: -0.5 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
   // thrust (her spear is not on her arms: an arm moved would leave it standing); Seth and Osiris strike in their
   // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
