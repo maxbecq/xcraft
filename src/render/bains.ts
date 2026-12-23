@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, RingGeometry, LinearFilter, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, AdditiveBlending, NormalBlending, type Material, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter,
+  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter, Euler
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -11,7 +11,7 @@ import { sign } from './module-places';
 import { alive, churning, falling, ofLife } from './waterlife';
 import { evenRuns, beside, eightWay, endsApart, evenly, noHook, noSpur, paving, straighten, unjog } from './bains-lines';
 import { around, broken, type Hole, type Tile } from './bains-holes';
-import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE_W, leafMaterial, LIP_H, LIP_W, hoop, monument, obelisk, parapet, plants, SPOUT_ENDS, type Kit } from './bains-decor';
+import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE_W, leafMaterial, LIP_H, LIP_W, HOOP, hoop, monument, obelisk, parapet, plants, SPOUT_ENDS, type Kit } from './bains-decor';
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
 import { FOG_AT } from '../terrain';
@@ -4167,7 +4167,7 @@ export class PoolRooms {
           at(x, floorY, z, yawOf(d.dir), () => monument(kit, d.dir === 'W' || d.dir === 'E'));
           break;
         case 'hoop':
-          at(x, floorY, z, -Math.PI / 4, () => hoop(kit));
+          this.afloat(map, { ...d, at: [x + HOOP.at[0], z + HOOP.at[2]] }, floorY + HOOP.at[1], 0.25, kit, hoop, HOOP.lean);
           break;
         case 'fountain':
           // `dir`: its front, away from the cliff; a mirrored map's copy (S and W) swaps its two sides.
@@ -4270,7 +4270,7 @@ export class PoolRooms {
    * the clearest of the water's under its middle and the nearest banks' on its four sides: read under each of its points,
    * the fog cut it in two.
    */
-  private afloat(map: GameMap, d: Placed, y: number, speed: number, kit: Kit, build: (k: Kit) => void): void {
+  private afloat(map: GameMap, d: Placed, y: number, speed: number, kit: Kit, build: (k: Kit) => void, lean = new Euler()): void {
     const [x, z] = d.at;
     const near: ([number, number, number] | undefined)[] = [];
     for (let j = Math.max(0, Math.floor(z) - 9); j < Math.min(map.height, z + 9); j++) for (let i = Math.max(0, Math.floor(x) - 9); i < Math.min(map.width, x + 9); i++) {
@@ -4318,6 +4318,7 @@ export class PoolRooms {
       node.add(mesh);
     }
     node.position.set(x, y, z);
+    node.rotation.copy(lean); // it turns on its own axis, so leant
     this.root.add(node);
     if (speed) this.drifters.push({ node, y, phase: 0, bob: 0, spin: new Vector3(0, 1, 0), speed: d.dir === 'W' || d.dir === 'N' ? -speed : speed });
   }

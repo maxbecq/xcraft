@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Euler, ExtrudeGeometry, LatheGeometry, type Material, Matrix4, MeshStandardMaterial, OctahedronGeometry, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, Euler, ExtrudeGeometry, LatheGeometry, type Material, MeshStandardMaterial, OctahedronGeometry, Path, PlaneGeometry, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import MODELS from './bains-plantes.json';
 
@@ -224,10 +224,12 @@ export function monument(k: Kit, flip: boolean): void {
 }
 
 /** The ring leaning over the monument's last pool, leant in the map's own frame; high enough to leave the fall and the ground's units clear (the user, 23/12: « B, plus haut »). */
+export const HOOP = { at: [-2.1, 3, 4.9], lean: new Euler(0.3, 0, 0.3) } as const; // its middle from the piece's point
+
+/** That ring, flat round its own middle: it turns on its axis (the user, 23/12: « Rotation continue »). */
 export function hoop(k: Kit): void {
-  const [R, up] = [3.5, 3]; // its radius, its height
-  const lean = new Matrix4().makeRotationY(Math.PI / 4).multiply(new Matrix4().makeRotationFromEuler(new Euler(0.3, 0, 0.3)));
-  const ring = (g: BufferGeometry, m: Material) => k.put(g.applyMatrix4(lean), m, 1.98, up, 4.95);
+  const R = 3.5; // its radius
+  const ring = (g: BufferGeometry, m: Material) => k.put(g, m, 0, 0, 0);
   const arc = (r0: number, r1: number, a0: number, a1: number, h: number) => {
     const s = new Shape();
     if (a1 - a0 >= Math.PI * 2) { s.absarc(0, 0, r1, 0, Math.PI * 2, false); s.holes.push(round(0, 0, r0)); } else { s.absarc(0, 0, r1, a0, a1, false); s.absarc(0, 0, r0, a1, a0, true); }
