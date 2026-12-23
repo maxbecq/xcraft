@@ -58,9 +58,10 @@
 /* The minimap's pane, its side (point 464, a trial: 132 px, it was 112 upright and 108 on its side); the sheet, the commands
    and the production panel are placed from it. */
 body.mobile { --carte: 132px; }
-/* The quick actions' column from the edge, a phone on its side: the same for the Dieux and the Z (points 461 and 462, the user
-   23/12: a third of the 30 px the others keep, the Z's 3 px were too near). */
-@media (orientation: landscape) { body.mobile:is(.dieux, .z) { --col: 10px; } }
+/* The quick actions' column from the edge, a phone on its side: the same for every camp (points 461, 462 and 562, the user 23/12:
+   a third of the former 30 px, the Z's 3 px were too near). On the camera's side the safe area already keeps more than the
+   camera's width: no gap on top of it. */
+@media (orientation: landscape) { body.mobile { --col: 10px; } body.mobile.island-right { --col: 0px; } }
 :root body.mobile.mobile .console > .map-slot {
   position: absolute !important; left: calc(8px + var(--inset-l)) !important; right: auto !important; top: auto !important;
   bottom: calc(8px + var(--sb)) !important; width: var(--carte) !important; height: var(--carte) !important; margin: 0 !important;
@@ -446,7 +447,7 @@ body.mobile { --carte: 132px; }
    the resources' bar ends before the column, its right end bevelled like its left (a line along the cut, the side's colour). */
 @media (orientation: landscape) {
   :root body.mobile.mobile:not(.isdaris):not(.gaucher) .tools { top: calc(38px + var(--st)) !important; right: calc(var(--col, 30px) + var(--inset-r)) !important; max-height: calc(100 * var(--vh) - 38px - 8px - var(--st) - var(--sb)) !important; }
-  :root body.isdaris.mobile.mobile:not(.gaucher) .tools { right: calc(30px + var(--inset-r)) !important; }
+  :root body.isdaris.mobile.mobile:not(.gaucher) .tools { right: calc(var(--col) + var(--inset-r)) !important; }
   :root body.mobile.mobile:is(.humains, .z):not(.gaucher) .hud-bar {
     right: calc(var(--col, 30px) + 40px + 10px + var(--inset-r)) !important; padding-right: 26px !important;
     clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
@@ -499,7 +500,7 @@ body.mobile { --carte: 132px; }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res:nth-child(even) { border-left: 0; }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res + .res { border-left: 1px solid rgba(190, 236, 245, 0.3); }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] {
-    position: static !important; z-index: auto; width: 33px !important; height: 33px !important; min-width: 33px !important; padding: 0 !important; gap: 0; border-radius: 14px !important;
+    position: static !important; z-index: auto; width: 33px !important; height: 33px !important; min-width: 33px !important; padding: 0 !important; gap: 0; border-radius: 0 !important;
     background: rgba(4, 12, 15, 0.72) !important; border: 1px solid rgba(120, 225, 245, 0.7) !important; clip-path: none !important;
     box-shadow: 0 0 8px rgba(56, 230, 255, 0.3), inset 0 0 8px rgba(56, 230, 255, 0.12) !important;
   }
@@ -553,13 +554,13 @@ body.mobile { --carte: 132px; }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res:nth-child(even) { border-left: 0; }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-bar .res + .res { border-left: 1px solid rgba(190, 236, 245, 0.3); }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] {
-    position: static !important; z-index: auto; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important; gap: 0; border-radius: 10px !important;
+    position: static !important; z-index: auto; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important; gap: 0; border-radius: 0 !important;
     background: rgba(4, 12, 15, 0.72) !important; border: 1px solid rgba(120, 225, 245, 0.7) !important; clip-path: none !important;
     box-shadow: 0 0 8px rgba(56, 230, 255, 0.3), inset 0 0 8px rgba(56, 230, 255, 0.12) !important;
   }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .tools .tool[data-t="menu"] span { display: none !important; }
   :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { gap: 3px !important; width: 40px !important; }
-  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important; border-radius: 10px !important; }
+  :root body.isdaris.isdaris.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 40px !important; height: 40px !important; min-width: 40px !important; min-height: 40px !important; border-radius: 0 !important; }
   :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { top: calc(34px + var(--st) + 22px) !important; }
   :root body.isdaris.isdaris.mobile.mobile.mobile:not(.attract):not(.x) .hud-toasts { top: calc(92px + var(--st)); }
   :root body.isdaris.isdaris.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .console > .map-slot { height: calc(var(--carte) + var(--sb)) !important; width: calc(var(--carte) + 8px + var(--inset-l)) !important; padding: 0 0 calc(4px + var(--sb)) var(--inset-l) !important; align-items: end; }
@@ -580,7 +581,7 @@ body.mobile { --carte: 132px; }
   :root body.mobile.mobile.mobile.mobile .console > .hud-card.tree.lvl { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 10px 8px !important; grid-auto-rows: auto !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head { padding: 2px 0 !important; flex-wrap: nowrap !important; align-items: center; grid-column: 1 / -1 !important; background: #0a1016; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > b { font-size: 17px !important; flex: none; }
-  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > span { order: 0 !important; flex: 1 1 auto !important; font-size: 12px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > span { order: 0 !important; flex: 1 1 auto !important; font-size: 11px !important; line-height: 1.15 !important; } /* two lines rather than cut */
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .tree-head > .cmd.close { height: 32px !important; padding: 0 12px !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .floor { margin-top: 0 !important; font-size: 11px !important; }
   :root body.mobile.mobile.mobile.mobile .hud-card.tree.lvl > .floor::after { display: none; } /* no rule after the label (the user, 13/12) */
@@ -841,4 +842,13 @@ body.mobile { --carte: 132px; }
     :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile.isdaris:not(.gaucher):not(.attract):not(.x) .hud-bar { padding-left: calc(2px + 190px + 12px + var(--inset-l)) !important; padding-right: calc(8px + var(--inset-r)) !important; }
     :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile.gaucher.isdaris:not(.attract):not(.x):not(.y) .hud-bar { padding-left: calc(8px + 46px + 8px + var(--inset-l)) !important; padding-right: calc(2px + 190px + 12px + var(--inset-r)) !important; }
   }
+}
+
+/* On its side, the quick actions' column whole: seven keys at most, as tall as the room left under the bar allows (the last was
+   cut on a low screen). */
+@media (orientation: landscape) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { --cle: min(var(--large, 38px), calc((100dvh / var(--ui-scale, 1) - var(--haut, 38px) - var(--st) - var(--sb) - 26px) / 7)); }
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools { --haut: 36px; --large: 33px; }
+  :root body.isdaris.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 33px !important; min-width: 33px !important; }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { height: var(--cle) !important; min-height: 0 !important; }
 }
