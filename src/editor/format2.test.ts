@@ -17,10 +17,13 @@ const exported = (f: MapFile2) => {
 };
 import { previewWorld } from './world';
 
+/** The maps the editor opens: not yet the mirrored ones (fromGameFile refuses them). */
+const opened = Object.values(MAPS).filter((m) => m.symmetry !== 'mirror');
+
 describe('format 2', () => {
   // Every map file read through format 2 gives the game's own map, tile for tile.
   // shortcut: the editor takes four players at most; maps for six are left out until it takes them.
-  for (const def of Object.values(MAPS).filter((m) => Math.max(...m.players) <= 4)) {
+  for (const def of opened.filter((m) => Math.max(...m.players) <= 4)) {
     it(`${def.id} : format 1 → format 2 → carte du jeu identique`, () => {
       const biome = def.biome;
       const players = Math.max(...def.players);
@@ -272,7 +275,7 @@ describe('export pour le jeu (format 3)', () => {
 
   // The game's own maps, opened in the editor and exported again, give the same terrain, at every players count they
   // take (3 v 3, 4 v 4 and the Grand Sanctuaire, its relief in 557 rectangles, too).
-  for (const def of Object.values(MAPS)) {
+  for (const def of opened) {
     // The Grand Sanctuaire's (~35 s): each night only (src/slow-tests.ts).
     it.skipIf(SLOW_OFF && def.id === 'sanctuaire-six')(`${def.id} : format 3 → éditeur → format 3 → mapcheck → même terrain`, () => {
       const players = Math.max(...def.players);
@@ -296,7 +299,7 @@ describe('export pour le jeu (format 3)', () => {
       expect(unplayable(out as MapFile)).toBe(unplayable(def));
     }, 120_000);
   }
-  it('les quatorze cartes du jeu passent toutes', () => expect(Object.keys(MAPS)).toHaveLength(14));
+  it('les quinze cartes du jeu passent toutes, sauf Thermes, en miroir', () => expect([Object.keys(MAPS).length, opened.length]).toEqual([15, 14]));
   it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
     const f = fromGameFile(MAPS['quatre-contre-quatre']);
     expect(f.players.map((p, i) => !!p.workers === (i % 2 === 0))).toEqual(Array(8).fill(true));
@@ -338,7 +341,7 @@ describe('export pour le jeu (format 3)', () => {
   });
 
   // The preview's first units where the game puts them, every seat, every map (Fable: 9 of 12 were not).
-  for (const def of Object.values(MAPS)) {
+  for (const def of opened) {
     it(`${def.id} : l'aperçu met les premières unités où le jeu les met`, () => {
       const n = Math.max(...def.players);
       const f = fromGameFile(def, def.biome, n);

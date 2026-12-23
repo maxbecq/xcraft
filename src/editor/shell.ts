@@ -141,7 +141,11 @@ function newMap(): void {
 }
 function openGameMap(id: string): void {
   if (!ed.saved && !confirmLoss()) return;
-  act.open(fromGameFile(MAPS[id], MAPS[id].biome), MAPS[id].name);
+  try {
+    act.open(fromGameFile(MAPS[id], MAPS[id].biome), MAPS[id].name);
+  } catch (err) {
+    act.say(`Carte refusée : ${(err as Error).message}`);
+  }
 }
 /** Asked before throwing away unsaved work (an inline question would need its own window: the browser's is enough here). */
 const confirmLoss = () => window.confirm('Les changements non enregistrés seront perdus. Continuer ?');

@@ -9,15 +9,23 @@ export interface Street {
 }
 
 /** Tile grid. x grows east (+X), y grows south (+Z). One tile = one world unit. */
+/** What a piece of scenery is (render/bains.ts draws them on the pool rooms' planet). */
+export const DECOR_KINDS = ['arch', 'gate', 'octahedron', 'cube', 'shard', 'ring', 'fall', 'cascade', 'overflow', 'islet', 'canal', 'tunnel', 'obelisk', 'parapet', 'bow', 'baths', 'plants', 'monument', 'hoop', 'fountain', 'path', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'diamond', 'spout', 'creature', 'druid'] as const;
+export type DecorKind = (typeof DECOR_KINDS)[number];
+
 export interface GameMap {
   width: number;
   height: number;
-  /** Cliff level of each tile: 0 (low ground) to 2 (high ground). */
+  /** Cliff level of each tile: 0 (low ground) to MAX_LEVEL (the highest ground). */
   level: Uint8Array;
-  /** Ramp tiles climb from their level to level + 1 towards this side. */
-  ramp: (Dir | null)[];
-  /** Position along a ramp: 0 is the tile touching the higher ground. */
+  /** Ramp tiles climb from their level to level + 1 towards this side, or this corner (a ramp across the grid). */
+  ramp: (RampDir | null)[];
+  /** Position along a ramp: 0 is the tile touching the higher ground (0 to RAMP_LENGTH − 1, DIAGONAL_LENGTH across). */
   rampStep: Uint8Array;
+  /** Quarters of tiers between two ramps in biais (map file `tiers`), turned for each part. */
+  tiers?: Tiers[];
+  /** The tiers' own tiles: their corners' heights (cornerLevels), a cone no single way of climbing gives. */
+  tierLevels?: Map<number, [number, number, number, number]>;
   /** Chasms (city map): tiles open on the void, impassable on foot, flown over. */
   chasm?: Uint8Array;
   /** Natural arches (map file `arch`): ground like any other, drawn as a thin span over the void. Rendering only. */
@@ -26,8 +34,12 @@ export interface GameMap {
   block?: Uint8Array;
   /** Streets painted on the ground (map file `streets`), turned for each part of the map. Rendering only. */
   streets?: Street[];
+  /** Scenery (map file `decor`), turned for each part: points in tile units (`to`, an area's far corner). Rendering only. */
+  decor?: { kind: DecorKind; at: [number, number]; to?: [number, number]; dir?: Dir; size: number; flower?: 'lotus' | 'iris' }[];
   /** Base spots (from the map file), turned for each quarter of the map. */
   sites?: Site[];
+  /** The resources' tiles (x, y, side: a mineral 1, a well 3), every part's. Rendering only: decor keeps off them. */
+  fields?: [number, number, number][];
   /** A sanctuary (map file biome `sanctuaire`): its great gateways stand (gateways.ts), and flyers go round them. */
   sanctuary?: boolean;
   /** The map file's id (maps.ts buildMap): the few rules made for one map only (gateways.ts). */
@@ -44,6 +56,8 @@ export interface Site {
 }
 
 export const LEVEL_HEIGHT = 1.25;
+/** The highest cliff level a map may use: four levels, 0 to 3 (the user, 20/12: « on peut en ajouter un 4e »). */
+export const MAX_LEVEL = 3;
 /** Ramps are this many tiles long, for a gentle slope. */
 export const RAMP_LENGTH = 4;
 /**
@@ -56,6 +70,99 @@ export const SUB = 12;
 
 export const STEP: Record<Dir, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 
+/** The way a ramp climbs: a side, or a corner for a ramp across the grid (in biais, as on Starcraft II's maps). */
+export type RampDir = Dir | 'NE' | 'SE' | 'SW' | 'NW';
+export const RAMP_DIRS: readonly RampDir[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export const RAMP_STEP: Record<RampDir, [number, number]> = { ...STEP, NE: [1, -1], SE: [1, 1], SW: [-1, 1], NW: [-1, -1] };
+export const diagonal = (d: RampDir): d is Exclude<RampDir, Dir> => d.length === 2;
+
+/**
+ * A ramp across the grid: its rows (steps) from its top line, in half-diagonals (a step along the corner direction is
+ * two). 6 is about as long as a straight ramp's RAMP_LENGTH tiles (6 × √2 / 2 ≈ 4.2), and SUB / 6 a whole number.
+ */
+export const DIAGONAL_LENGTH = 6;
+
+/**
+ * A quarter of tiers turning between two ramps in biais: they climb either side of `up` (W: the NW and SW ones) and
+ * their feet's lines cross at `at`, a point. As a theatre's (the user, 22/12: « OK pour ouvrir les angles arrondis à la circulation »).
+ */
+export interface Tiers {
+  at: [number, number];
+  up: Dir;
+  level: number;
+}
+/** The floor's corner between the two ramps, rounded off by this radius (tiles). */
+export const TIERS_R = 1;
+
+/**
+ * The tiles of a quarter of tiers, as [x, y, corners] in 1/SUB of a level over its foot (the corners' order is
+ * cornerLevels'). Worked out per corner of the grid, along the ramps' own slope past the quarter's ends: tiles side by
+ * side always agree. √ and + − × only, the same in every browser.
+ */
+export function tiersTiles({ at, up }: Pick<Tiers, 'at' | 'up'>): [number, number, [number, number, number, number]][] {
+  const [ux, uy] = STEP[up];
+  const R = TIERS_R * Math.sqrt(2); // in half-diagonals, as DIAGONAL_LENGTH
+  // How far a point is up each ramp from its foot's line.
+  const ways = (x: number, y: number): [number, number] => {
+    const [f, s] = [(x - at[0]) * ux + (y - at[1]) * uy, (y - at[1]) * ux - (x - at[0]) * uy];
+    return [f - s + R, f + s + R];
+  };
+  const climb = (x: number, y: number) => {
+    const [a, b] = ways(x, y);
+    const k = a <= 0 || b <= 0 ? Math.max(a, b) : Math.sqrt(a * a + b * b);
+    return k - R;
+  };
+  const out: [number, number, [number, number, number, number]][] = [];
+  const r = DIAGONAL_LENGTH + 2;
+  for (let y = Math.floor(at[1]) - r; y <= at[1] + r; y++) for (let x = Math.floor(at[0]) - r; x <= at[0] + r; x++) {
+    const c: [number, number][] = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
+    if (!c.some(([p, q]) => ways(p, q).every((w) => w > 0)) || climb(x + 0.5, y + 0.5) > r) continue;
+    out.push([x, y, c.map(([p, q]) => Math.round((Math.min(DIAGONAL_LENGTH, Math.max(0, climb(p, q))) * SUB) / DIAGONAL_LENGTH)) as [number, number, number, number]]);
+  }
+  return out;
+}
+
+/**
+ * The tiles a ramp covers and their step (0 at the top), as [x, y, step]. Up a side: RAMP_LENGTH rows of `width` tiles
+ * from `at`, its top corner tile, down the slope. Up a corner (a ramp in biais): `at` is the middle of its top row; the
+ * rows run across the corner direction, `width` tiles wide (about, measured square to the slope), DIAGONAL_LENGTH + 1
+ * of them down it, a staircase of tiles whose corners make one smooth slope.
+ */
+export function rampTiles(at: [number, number], up: RampDir, width: number): [number, number, number][] {
+  const [dx, dy] = RAMP_STEP[up];
+  const out: [number, number, number][] = [];
+  if (!diagonal(up)) {
+    for (let k = 0; k < RAMP_LENGTH; k++) {
+      for (let w = 0; w < width; w++) out.push([at[0] - dx * k + (dx === 0 ? w : 0), at[1] - dy * k + (dy === 0 ? w : 0), k]);
+    }
+    return out;
+  }
+  // t along the slope, p across it (both in half-diagonals; t + p even on every tile).
+  const t0 = dx * at[0] + dy * at[1];
+  const p0 = -dy * at[0] + dx * at[1];
+  const half = Math.max(1, Math.trunc((width * 707 + 500) / 1000)); // width / √2, rounded, in whole numbers (exact-math)
+  const r = DIAGONAL_LENGTH + half + 1;
+  for (let y = at[1] - r; y <= at[1] + r; y++) {
+    for (let x = at[0] - r; x <= at[0] + r; x++) {
+      const k = t0 - (dx * x + dy * y);
+      const p = -dy * x + dx * y - p0;
+      if (k >= 0 && k <= DIAGONAL_LENGTH && Math.abs(p) <= half) out.push([x, y, k]);
+    }
+  }
+  return out;
+}
+
+/**
+ * A direction in part `q` of a map: q quarter turns clockwise, or for a mirrored map (symmetry `mirror`) part 2 is
+ * player 1's reflected across the anti-diagonal (x, y) → (size − 1 − y, size − 1 − x), which sends (dx, dy) to (−dy, −dx).
+ */
+export function turnDir<D extends RampDir>(d: D, q: number, mirror = false): D {
+  let [dx, dy] = RAMP_STEP[d];
+  if (mirror && q === 2) [dx, dy] = [-dy, -dx];
+  else for (let k = 0; k < q % 4; k++) [dx, dy] = [-dy, dx];
+  return RAMP_DIRS.find((r) => RAMP_STEP[r][0] === dx && RAMP_STEP[r][1] === dy) as D;
+}
+
 /** The original map (src/maps/origine.json) for `players` players; `chasms`: as on the city planet. */
 export function createMap(players = 2, chasms = false): GameMap {
   return buildMap(mapFile(DEFAULT_MAP), players, chasms ? 'ville' : '');
@@ -67,13 +174,23 @@ export function rotateTile(size: number, x: number, y: number, q: number): [numb
   return [x, y];
 }
 
+/** A tile in part `q`: rotateTile, or for a mirrored map's part 2 its reflection across the anti-diagonal. */
+export function turnTile(size: number, x: number, y: number, q: number, mirror = false): [number, number] {
+  return mirror && q === 2 ? [size - 1 - y, size - 1 - x] : rotateTile(size, x, y, q);
+}
+
+/** A `s`×`s` footprint's top-left tile in part `q`: rotateFootprint, or reflected for a mirrored map's part 2. */
+export function turnFootprint(size: number, tx: number, ty: number, s: number, q: number, mirror = false): [number, number] {
+  return mirror && q === 2 ? [size - ty - s, size - tx - s] : rotateFootprint(size, tx, ty, s, q);
+}
+
 /** The top-left tile of a `s`×`s` footprint turned `q` quarter turns clockwise. */
 export function rotateFootprint(size: number, tx: number, ty: number, s: number, q: number): [number, number] {
   for (let k = 0; k < q % 4; k++) [tx, ty] = [size - ty - s, tx];
   return [tx, ty];
 }
 
-export function tileAt(map: GameMap, x: number, y: number): { level: number; ramp: Dir | null } | null {
+export function tileAt(map: GameMap, x: number, y: number): { level: number; ramp: RampDir | null } | null {
   if (x < 0 || y < 0 || x >= map.width || y >= map.height) return null;
   const i = y * map.width + x;
   return { level: map.level[i], ramp: map.ramp[i] };
@@ -82,11 +199,26 @@ export function tileAt(map: GameMap, x: number, y: number): { level: number; ram
 /** Corner heights of a tile in 1/SUB level units, in order [nw, ne, se, sw]. */
 export function cornerLevels(map: GameMap, x: number, y: number): [number, number, number, number] {
   const i = y * map.width + x;
+  const own = map.tierLevels?.get(i);
+  if (own) return own;
   const step = map.rampStep[i];
   // Along a ramp: the high side of step k sits k/RAMP_LENGTH below the upper level.
   const hi = (map.level[i] + 1) * SUB - (step * SUB) / RAMP_LENGTH;
   const lo = map.ramp[i] ? hi - SUB / RAMP_LENGTH : map.level[i] * SUB;
-  switch (map.ramp[i]) {
+  const r = map.ramp[i];
+  if (r && diagonal(r)) {
+    // Across the grid: the height falls along the corner direction, SUB over DIAGONAL_LENGTH half-diagonals. Step k's
+    // centre is k below the top line: its corner up the slope at k − 1, the two at its sides at k, the one down at k + 1.
+    const h = (k: number) => (map.level[i] + 1) * SUB - (Math.min(DIAGONAL_LENGTH, Math.max(0, k)) * SUB) / DIAGONAL_LENGTH;
+    const [up, side, down] = [h(step - 1), h(step), h(step + 1)];
+    switch (r) {
+      case 'NE': return [side, up, side, down];
+      case 'SE': return [down, side, up, side];
+      case 'SW': return [side, down, side, up];
+      default: return [up, side, down, side]; // NW
+    }
+  }
+  switch (r) {
     case 'N': return [hi, hi, lo, lo];
     case 'S': return [lo, lo, hi, hi];
     case 'E': return [lo, hi, hi, lo];
@@ -101,7 +233,7 @@ export function cornerHeights(map: GameMap, x: number, y: number): [number, numb
 }
 
 /** Corner offsets, in corner order [nw, ne, se, sw]. */
-const CORNER_DIR: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+export const CORNER_DIR: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
 /**
  * Plateau corners on a staircase cliff are cut diagonally when drawn, so diagonal cliffs look straight.
@@ -172,7 +304,7 @@ function computeRelief(map: GameMap, vx: number, vz: number): number {
   }
   // Plateaus are where bases go (main base on level 2, expansions on level 1): only a gentle swell there.
   const level = tileAt(map, Math.min(map.width - 1, vx), Math.min(map.height - 1, vz))!.level;
-  return relief!(vx, vz) * [1, 0.35, 0.2][Math.min(2, level)];
+  return relief!(vx, vz) * [1, 0.35, 0.2, 0.2][Math.min(MAX_LEVEL, level)];
 }
 
 /** Rendering only: how far a cliff-top corner sinks (the worn lip the ground is drawn with), set with the planet's look. */
@@ -184,13 +316,16 @@ export function setLip(f: ((map: GameMap, vx: number, vz: number) => number) | n
   lipCache = new WeakMap();
 }
 
+/** Is tile `i` a hole in the ground? A chasm, but a `block` among placed scenery (`decor`) is ground its piece stands on. */
+export const pitAt = (map: GameMap, i: number): boolean => !!map.chasm?.[i] && !(map.decor && map.block?.[i]);
+
 function lips(map: GameMap): Float32Array {
   let c = lipCache.get(map);
   if (c) return c;
   c = new Float32Array(map.width * map.height * 4);
   const lv = (x: number, y: number) => {
     const [cx, cy] = [Math.min(map.width - 1, Math.max(0, x)), Math.min(map.height - 1, Math.max(0, y))];
-    return map.chasm?.[cy * map.width + cx] ? -1 : tileAt(map, cx, cy)!.level;
+    return pitAt(map, cy * map.width + cx) ? -1 : tileAt(map, cx, cy)!.level;
   };
   for (let ty = 0; ty < map.height; ty++)
     for (let tx = 0; tx < map.width; tx++)

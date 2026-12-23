@@ -35,7 +35,7 @@ L'id `origine` est la carte d'origine : la carte par défaut, et celle des repla
 | `players` | Nombres de joueurs possibles, par exemple `[2]` ou `[2, 3, 4]`. Le menu n'ouvre pas plus de places que le plus grand. |
 | `symmetry` | On ne décrit que la part du joueur 1, en haut à gauche ; le jeu la recopie par rotation pour les autres. `rot180` : deux parts (le joueur 2 en bas à droite). `rot90` : quatre parts, une par coin (à deux joueurs, ils sont dans les coins opposés et les deux autres coins restent des bases libres). `auto` : deux parts à deux joueurs, quatre au-delà. |
 | `calm` | Facultatif : les points près desquels les bords irréguliers (`ragged`) restent droits. Par défaut, les deux bouts de chaque rampe. |
-| `biome` | La planète de la carte, comme un tileset : le menu ne propose pas d'en changer. Planètes communes : `desert` (Désert), `lune` (Lune), `alien` (Monde étrange), `glace` (Glace), `volcan` (Volcan), `ville` (Ville futuriste), `violet` (Jardins violets). Planètes spéciales, réservées à la carte dessinée pour elles : `asteroides`, `villenuit`, `sanctuaire`. Un lien ou un replay d'avant les planètes par carte (`?biome=`) garde la planète qu'il nomme, sauf une planète spéciale. |
+| `biome` | La planète de la carte, comme un tileset : le menu ne propose pas d'en changer. Planètes communes : `desert` (Désert), `lune` (Lune), `alien` (Monde étrange), `glace` (Glace), `volcan` (Volcan), `ville` (Ville futuriste), `violet` (Jardins violets). Planètes spéciales, réservées à la carte dessinée pour elles : `asteroides`, `villenuit`, `sanctuaire`, `bains`. Un lien ou un replay d'avant les planètes par carte (`?biome=`) garde la planète qu'il nomme, sauf une planète spéciale. |
 
 Coordonnées : `[x, y]` en tuiles, x vers l'est (la droite), y vers le sud (le bas), `[0, 0]` en haut à gauche.
 
@@ -51,8 +51,9 @@ Une liste de formes, peintes dans l'ordre : chaque forme recouvre les précéden
 | `band` | Bande diagonale : les tuiles où `|x + y × diag − offset| ≤ half`. Avec `diag: 1`, la bande va du bas à gauche vers le haut à droite ; avec `diag: -1`, du haut à gauche vers le bas à droite. |
 | `polygon` | `points` : un contour quelconque, `[[x, y], …]` ; il prend les tuiles dont le centre est à l'intérieur. Pour des côtes irrégulières (îlots, arches). |
 | `ramp` | `at` : la tuile de la rampe qui touche le haut. `up` (`N`, `E`, `S` ou `W`) : de quel côté est le haut. `width` : la largeur. `level` : le niveau du bas. Une rampe fait toujours 4 tuiles de long. |
+| `tiers` | Un quart de gradins qui tourne entre deux rampes en biais, posées avant lui. `at` : le point où se croisent leurs lignes de pied. `up` (`N`, `E`, `S` ou `W`) : la direction entre les deux. `level` : le niveau du bas. |
 
-Chaque forme, sauf `ramp`, prend aussi l'un de ces champs :
+Chaque forme, sauf `ramp` et `tiers`, prend aussi l'un de ces champs :
 
 - `level` : elle élève le sol à ce niveau ;
 - `chasm: true` : elle creuse un gouffre, infranchissable à pied mais survolé par les unités volantes ;
@@ -62,6 +63,16 @@ Chaque forme, sauf `ramp`, prend aussi l'un de ces champs :
 `streets` (facultatif, au niveau de `terrain`) : les rues peintes au sol, `[{ "points": [[x, y], …], "width": 10 }]`, la ligne du milieu en tuiles (positions, pas des tuiles : `[0, 39]` est le bord gauche de la carte, au milieu de la tuile 38-39). Seulement pour l'œil ; recopiées par rotation comme le terrain. La carte Ville de nuit est écrite par `tools/maps/ville-nuit.py`.
 
 `biome` (facultatif, l'id d'une planète, par exemple `ville`) : la forme n'existe que sur cette planète.
+
+`part` (facultatif, de 0 à 3, sauf sur une rampe) : la forme n'existe que dans cette part, comptée en quarts de tour depuis celle du joueur 1 (0 : la sienne ; 1 : celle d'un quart de tour, en haut à droite en `rot90` ; 2 : le demi-tour). C'est la brisure de symétrie d'une part : une dalle en moins, une fente. Le jeu vérifie que les parts restent à égalité de marche (voir plus bas).
+
+`decor` (facultatif, au niveau de `terrain`, 200 au plus) : des pièces de décor que la planète dessine là où la carte les met, recopiées par rotation comme le terrain ; seulement pour l'œil, jamais dans le chemin. Une pièce au milieu exact de la carte, qui tourne sur elle-même, n'est dessinée qu'une fois. Champs : `kind`, `at` (une position, en tuiles), `dir` (N, E, S ou W), `size` (1 par défaut), `part` (comme pour une forme : la pièce seulement dans cette part).
+- `arch` : une arche au-dessus d'un passage ; `gate` : un portique (deux piliers, un linteau). `dir` est le sens dans lequel on passe dessous.
+- `octahedron`, `cube`, `shard`, `ring` : un octaèdre, un cube, un éclat, un anneau incliné, qui flottent et tournent lentement.
+- `fall` : une grande chute d'eau, `cascade` : des cascades en escalier ; `dir` est le sens où l'eau s'écoule, `size` la largeur en tuiles.
+- `overflow` : une fine nappe d'eau sur le sol, où l'on marche ; `islet` : un îlot carrelé dans un bassin. Ces deux-là sont des zones : `at` et `to` sont leurs tuiles d'angle, comme `from` et `to` d'un `rect`.
+
+Les Bains (`bains`) dessinent ces pièces ; sur cette planète, un gouffre est un bassin d'eau turquoise.
 
 Le gouffre prend l'aspect de la planète : une crevasse dans le désert et sur la Lune, une faille sombre sur le Monde étrange, un glacier en creux sur la planète de glace, et le vide de la ville basse sur la Ville futuriste.
 
@@ -112,10 +123,11 @@ Le bouton « Importer une carte », sous les cartes de l'écran « Nouvelle part
 | `players` | 1 à 7 nombres de joueurs, de 2 à 8, sans doublon |
 | `biome` | une planète connue (voir plus haut) |
 | `terrain` | 600 formes au plus ; un `polygon` ou une rue, 256 points au plus ; chaque forme fait exactement une chose (`level` de 0 à 2, `chasm` ou `fill`). Pour que la carte ne soit pas plus longue à construire qu'avec les 300 formes d'avant : 76 800 au plus en comptant 1 par forme et 1 par point de polygone ; 300 octogones `ragged` au plus, et au plus 45 000 pour leur nombre × les points calmes (`calm`, sinon 2 par rampe) |
+| `decor` | 200 pièces au plus |
 | `bases` | 1 à 16 bases, dont 1 à 4 de départ ; 32 minerais et 4 puits au plus par base |
 | Coordonnées | toutes sur la carte : une tuile de 0 à `size - 1`, un QG de 0 à `size - 5`, un puits de 0 à `size - 3` ; les points (polygones, centres, rues) de 0 à `size` |
 
-Le jeu vérifie ensuite qu'elle se joue, à chaque nombre de joueurs qu'elle propose : chaque départ a son QG, rejoint les autres départs et chaque base à pied ; chaque base libre a la place pour un QG ; chaque minerai et chaque puits est sur un sol plat, au-dessus d'aucun gouffre, sans chevaucher autre chose, à moins de 12 cases d'une base, et s'atteint à pied. Sinon la carte est refusée avec la raison (par exemple « À 2 joueurs : la base en (24, 24) n'est pas reliée aux départs. »).
+Le jeu vérifie ensuite qu'elle se joue, à chaque nombre de joueurs qu'elle propose : chaque départ a son QG, rejoint les autres départs et chaque base à pied ; chaque base libre a la place pour un QG ; chaque minerai et chaque puits est sur un sol plat, au-dessus d'aucun gouffre, sans chevaucher autre chose, à moins de 12 cases d'une base, et s'atteint à pied. Si une forme est limitée à une part (`part`), chaque départ doit être à la même distance de marche que celui du joueur 1 de chacune de ses bases et du départ de la part suivante. Sinon la carte est refusée avec la raison (par exemple « À 2 joueurs : la base en (24, 24) n'est pas reliée aux départs. »).
 
 Une carte acceptée prend l'id `import-<id>` (jamais celui d'une carte du jeu) et reste dans ce navigateur (20 au plus). Elle apparaît dans la liste, marquée « importée », et le bouton « Supprimer cette carte » l'efface quand elle est choisie.
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS, type Faction, FACTIONS, MODULES } from '../data';
-import { MAPS } from '../maps';
+import { turnFootprint } from '../map';
+import { MAPS, mirrored } from '../maps';
 import { createMatch } from '../sim/setup';
 import { AI } from './ai';
 
@@ -22,7 +23,7 @@ describe('AI building spots', () => {
           if (type === FACTIONS[faction].hq || def.energyRate || def.morphOnly || def.addon) continue;
           const [a, b] = [0, 1].map((p) => (new AI(w, p) as unknown as { spot: (t: string, h: unknown) => [number, number] | null }).spot(type, hq[p]));
           // A building with modules (MODULES): their places stand at a fixed side, not mirrored, so its spot may not be.
-          if (!MODULES[type]) expect([map, type, b], 'mirrored').toEqual([map, type, a && [W - a[0] - def.size, W - a[1] - def.size]]);
+          if (!MODULES[type]) expect([map, type, b], 'mirrored').toEqual([map, type, a && turnFootprint(W, a[0], a[1], def.size, 2, mirrored(MAPS[map]))]);
           // Its modules' places are free on its level, or its extensions never rise (moduleRoom).
           for (const [p, s] of [[0, a], [1, b]] as const) {
             // On an empty base it finds one (a null spot passed the loop below unseen).

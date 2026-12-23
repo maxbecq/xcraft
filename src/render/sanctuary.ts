@@ -2,7 +2,7 @@ import {
   Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
-import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
+import { type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
 import { gate as seenThrough } from './xray';
 import { gatewaysOf, walkedTiles } from '../gateways';
@@ -93,8 +93,8 @@ export class Sanctuary {
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
         const d = ramp(tx, ty);
-        if (!d) continue;
-        const [dx, dy] = STEP[d];
+        if (!d || diagonal(d)) continue; // a ramp in biais: no straight stairs over it
+        const [dx, dy] = RAMP_STEP[d];
         for (let k = 0; k < 2; k++) {
           // Along the ramp, from its low end (s = 0) to its high end (s = 1) across this tile.
           const s0 = k / 2;

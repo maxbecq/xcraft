@@ -1,7 +1,7 @@
 import { type Faction, HQ_MINERAL_GAP } from './data';
 import { IMPORTED, MAX_MAP_ID, mapPrint, parseMap } from './mapcheck';
 import type { Triggers } from './sim/triggers';
-import { type Dir, type GameMap, RAMP_LENGTH, STEP, type Street, rotateFootprint, rotateTile } from './map';
+import { type DecorKind, diagonal, type Dir, type GameMap, RAMP_DIRS, RAMP_LENGTH, type RampDir, RAMP_STEP, type Street, SUB, rampTiles, type Tiers, tiersTiles, turnDir, turnFootprint, turnTile } from './map';
 
 /**
  * Maps are files: one JSON per map in src/maps/ (see src/maps/README.md). They are bundled at build time
@@ -17,8 +17,12 @@ export interface MapFile {
   size: number;
   /** Player counts the map is made for. */
   players: number[];
-  /** How player 0's part is copied for the others: 180° (two parts), quarter turns (four), or 'auto' (two parts for two players, four beyond). */
-  symmetry: 'rot180' | 'rot90' | 'auto';
+  /**
+   * How player 0's part is copied for the others: 180° (two parts), quarter turns (four), 'auto' (two parts for two
+   * players, four beyond), or 'mirror' (two players: player 2's part is player 1's reflected across the anti-diagonal,
+   * from top right to bottom left).
+   */
+  symmetry: 'rot180' | 'rot90' | 'auto' | 'mirror';
   /** Points near which ragged edges stay straight (default: both ends of every ramp). */
   calm?: [number, number][];
   /** The planet it is played on (render/biome.ts BIOMES id): the map gives it, as a tileset does. */
@@ -26,6 +30,8 @@ export interface MapFile {
   terrain: Shape[];
   /** Streets painted on the ground (player 1's part, turned like the terrain). For the eye only. */
   streets?: Street[];
+  /** Scenery the planet draws where the map puts it (player 1's part, turned like the terrain): for the eye only. */
+  decor?: DecorPiece[];
   bases: BaseSpot[];
   /** Rules per seat, player 1 first (a scenario, a campaign): unset, a seat plays as the menu says. */
   seats?: SeatRules[];
@@ -67,15 +73,35 @@ type Area =
   /** Tiles whose centre lies inside this outline (any shape: an island's broken coast, a natural arch). */
   | { shape: 'polygon'; points: [number, number][] };
 
-/** `biome`: the shape only exists on that planet. */
+/** `biome`: the shape only exists on that planet. `part`: only in that part (its quarter turns from player 1's), the
+ * part's own break in the symmetry; mapplay.ts refuses it if the parts are then no longer alike on foot. */
 export type Shape = (
   | (Area & { level: number; chasm?: undefined; fill?: undefined })
   /** `block`: the chasm is a block of buildings (drawn standing on it); for the eye only. */
   | (Area & { chasm: true; block?: boolean; level?: undefined; fill?: undefined })
   /** `arch`: the filled tiles are a natural arch (drawn thin over the void, its vault below); for the eye only. */
   | (Area & { fill: true; arch?: boolean; level?: undefined; chasm?: undefined })
-  | { shape: 'ramp'; at: [number, number]; up: Dir; width: number; level: number }
-) & { biome?: string };
+  | { shape: 'ramp'; at: [number, number]; up: RampDir; width: number; level: number }
+  /** A quarter of tiers between two ramps in biais listed before it, on ground at `level` (map.ts Tiers). */
+  | { shape: 'tiers'; at: [number, number]; up: Dir; level: number }
+) & { biome?: string; part?: number };
+
+/**
+ * A piece of scenery, for the eye only (never in the way, never seen by the simulation). `at` a point (tile units);
+ * `to` the other corner of an area (overflow: shallow water over the floor; islet: a tiled block in a basin; canal: a
+ * narrow basin between two curbs, along a cliff's foot); tunnel: an opening in a cliff's face at `at`, `dir` into it;
+ * `dir` the way it faces or flows (arch, gate: across the way through; fall, cascade: downstream); `size` how big
+ * (1 by default); `flower` the plants in flower: water lilies (on water) or irises; `part` only in that part, as a shape's.
+ */
+export interface DecorPiece {
+  kind: DecorKind;
+  at: [number, number];
+  to?: [number, number];
+  dir?: Dir;
+  size?: number;
+  flower?: 'lotus' | 'iris';
+  part?: number;
+}
 
 export interface BaseSpot {
   name?: string;
@@ -306,11 +332,12 @@ export function seatAt(def: MapFile, players: number, turn: number, k: number): 
   return seat >= 0 && seat < players ? seat : -1;
 }
 
-const TURN: Record<Dir, Dir> = { N: 'E', E: 'S', S: 'W', W: 'N' };
+/** Is the map's second part player 1's mirrored (symmetry `mirror`) rather than turned? */
+export const mirrored = (def: MapFile): boolean => def.symmetry === 'mirror';
 
-/** A point (not a tile: a position in tile units) turned by q quarter turns, as rotateTile turns a tile's centre. */
-function turnPoint(size: number, x: number, y: number, q: number): [number, number] {
-  const [rx, ry] = rotateTile(size, x - 0.5, y - 0.5, q);
+/** A point (not a tile: a position in tile units) in part q, as turnTile moves a tile's centre. */
+function turnPoint(size: number, x: number, y: number, q: number, mirror: boolean): [number, number] {
+  const [rx, ry] = turnTile(size, x - 0.5, y - 0.5, q, mirror);
   return [rx + 0.5, ry + 0.5];
 }
 
@@ -343,20 +370,23 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
     width, height, level: new Uint8Array(width * height), ramp: new Array(width * height).fill(null), rampStep: new Uint8Array(width * height),
   };
   const turns = turnsOf(def, players);
+  const mirror = mirrored(def);
   const shapes = def.terrain.filter((s) => !s.biome || s.biome === biome);
   const calm =
     def.calm ??
     shapes.flatMap((s) => {
       if (s.shape !== 'ramp') return [];
-      const [dx, dy] = STEP[s.up];
+      // Its foot and its top: a ramp in biais is about RAMP_LENGTH corner steps long, `at` the middle of its top row.
+      const [dx, dy] = RAMP_STEP[s.up];
       const [ax, ay] = [dx === 0 ? Math.floor(s.width / 2) : 0, dy === 0 ? Math.floor(s.width / 2) : 0];
       return [[s.at[0] + dx + ax, s.at[1] + dy + ay], [s.at[0] - dx * RAMP_LENGTH + ax, s.at[1] - dy * RAMP_LENGTH + ay]] as [number, number][];
     });
 
-  const each = (x: number, y: number, f: (i: number, q: number) => void) => {
+  const each = (x: number, y: number, f: (i: number, q: number) => void, part?: number) => {
     if (x < 0 || y < 0 || x >= width || y >= height) return; // off the grid: never another tile by its index
     for (const q of turns) {
-      const [rx, ry] = rotateTile(width, x, y, q);
+      if (part !== undefined && q !== part) continue;
+      const [rx, ry] = turnTile(width, x, y, q, mirror);
       f(ry * width + rx, q);
     }
   };
@@ -407,18 +437,29 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
 
   for (const s of shapes) {
     if (s.shape === 'ramp') {
-      const [dx, dy] = STEP[s.up];
-      for (let k = 0; k < RAMP_LENGTH; k++) {
-        for (let w = 0; w < s.width; w++) {
-          const tx = s.at[0] - dx * k + (dx === 0 ? w : 0);
-          const ty = s.at[1] - dy * k + (dy === 0 ? w : 0);
-          each(tx, ty, (i, q) => {
-            let r: Dir = s.up;
-            for (let n = 0; n < q; n++) r = TURN[r];
-            map.level[i] = s.level;
-            map.ramp[i] = r;
-            map.rampStep[i] = k;
-          });
+      for (const [tx, ty, k] of rampTiles(s.at, s.up, s.width)) {
+        each(tx, ty, (i, q) => {
+          map.level[i] = s.level;
+          map.ramp[i] = turnDir(s.up, q, mirror);
+          map.rampStep[i] = k;
+        }, s.part);
+      }
+      continue;
+    }
+    if (s.shape === 'tiers') {
+      for (const q of turns) {
+        const t: Tiers = { at: turnPoint(width, ...s.at, q, mirror), up: turnDir(s.up, q, mirror), level: s.level };
+        (map.tiers ??= []).push(t);
+        for (const [x, y, c] of tiersTiles(t)) {
+          const i = y * width + x;
+          if (x < 0 || y < 0 || x >= width || y >= height || map.chasm?.[i] || map.level[i] !== s.level) continue;
+          const [lo, hi] = [Math.min(...c), Math.max(...c)];
+          const flat = lo === hi && lo % SUB === 0;
+          map.level[i] = s.level + (flat ? lo / SUB : 0);
+          // Which of the two ramps it leans as: for what only asks « a ramp? ».
+          map.ramp[i] = flat ? null : (map.ramp[i] ?? RAMP_DIRS.find((d) => diagonal(d) && RAMP_STEP[d][0] * RAMP_STEP[t.up][0] + RAMP_STEP[d][1] * RAMP_STEP[t.up][1] > 0)!);
+          map.rampStep[i] = flat || hi === SUB ? 0 : 1;
+          if (!flat) (map.tierLevels ??= new Map()).set(i, c.map((h) => h + s.level * SUB) as typeof c);
         }
       }
       continue;
@@ -444,13 +485,33 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
             map.ramp[i] = null;
             map.rampStep[i] = 0;
           }
-        });
+        }, s.part);
       }
     }
   }
   // Streets: player 1's, and each turned copy.
   if (def.streets) {
-    map.streets = turns.flatMap((q) => def.streets!.map((s) => ({ width: s.width, points: s.points.map(([x, y]) => turnPoint(width, x, y, q)) })));
+    map.streets = turns.flatMap((q) => def.streets!.map((s) => ({ width: s.width, points: s.points.map(([x, y]) => turnPoint(width, x, y, q, mirror)) })));
+  }
+  if (def.decor) {
+    map.decor = turns.flatMap((q) => def.decor!.filter((d) => d.part === undefined || d.part === q).map((d) => {
+      const dir = d.dir && turnDir(d.dir, q, mirror);
+      const at = turnPoint(width, ...d.at, q, mirror);
+      // An area's corners turned: kept as the box they span (tile corners, so the far one is a tile further).
+      // A path's are its line's two ends, in their order.
+      const line = d.kind === 'path' && d.to ? turnPoint(width, ...d.to, q, mirror) : undefined;
+      const to = line ? undefined : d.to && turnPoint(width, d.to[0] + 1, d.to[1] + 1, q, mirror);
+      return {
+        kind: d.kind, size: d.size ?? 1,
+        at: to ? [Math.min(at[0], to[0]), Math.min(at[1], to[1])] as [number, number] : at,
+        ...(to ? { to: [Math.max(at[0], to[0]), Math.max(at[1], to[1])] as [number, number] } : {}),
+        ...(line ? { to: line } : {}),
+        ...(dir ? { dir } : {}),
+        ...(d.flower ? { flower: d.flower } : {}),
+      };
+    }))
+      // A piece in the very middle turns onto itself: drawn once.
+      .filter((d, i, all) => all.findIndex((o) => JSON.stringify(o) === JSON.stringify(d)) === i);
   }
   // A base in the very middle turns onto itself: one spot, shared by everyone (turn -1).
   // Matched by the file's 5x5 slot, before the 4x4 corner is picked: a shared middle slot turned stays one site.
@@ -459,15 +520,19 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
   const starts = def.bases.filter((b) => b.start);
   for (const turn of turns) {
     for (const b of def.bases) {
-      const slot = rotateFootprint(width, ...b.hq, 5, turn);
+      const slot = turnFootprint(width, ...b.hq, 5, turn, mirror);
       const at = slots.findIndex((s) => s[0] === slot[0] && s[1] === slot[1]);
       if (at >= 0) map.sites[at].turn = -1;
       else {
         slots.push(slot);
-        map.sites.push({ hq: rotateFootprint(width, ...hqSlot(def, b.hq), HQ_SIZE, turn), turn, start: !!b.start, k: Math.max(0, starts.indexOf(b)) });
+        map.sites.push({ hq: turnFootprint(width, ...hqSlot(def, b.hq), HQ_SIZE, turn, mirror), turn, start: !!b.start, k: Math.max(0, starts.indexOf(b)) });
       }
     }
   }
+  map.fields = turns.flatMap((turn) => def.bases.flatMap((b) => [
+    ...b.minerals.map(([x, y]): [number, number, number] => [...turnFootprint(width, x, y, 1, turn, mirror), 1]),
+    ...b.wells.map(([x, y]): [number, number, number] => [...turnFootprint(width, x, y, 3, turn, mirror), 3]),
+  ]));
   // The sanctuary planet's scenery (render/biome.ts `sanctuaire`, special: always its own) stands its great gateways.
   if (def.biome === 'sanctuaire') map.sanctuary = true;
   map.id = def.id;

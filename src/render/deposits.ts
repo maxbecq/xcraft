@@ -6,15 +6,16 @@ import { canvas2d } from './canvas';
 
 /**
  * Ground under resources: a dark, cracked stain with glowing veins, so a mineral line reads as a
- * glowing geode bed and a well as a scorched fissure field. Rendering only.
+ * glowing geode bed and a well as a scorched fissure field. Rendering only. `skip`: those with a ground of their own.
  */
-export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: Material) => void): void {
+export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: Material) => void, skip?: (x: number, z: number) => boolean): void {
   const mineral = deposit('#2a2018', '#c06a28', 11);
   const well = deposit('#24162e', '#c070ff', 23);
   const geo = new PlaneGeometry(1, 1);
   geo.rotateX(-Math.PI / 2);
   for (const e of world.entities.values()) {
     if (e.type !== 'minerai' && e.type !== 'puits') continue;
+    if (skip?.(e.x / FP, e.y / FP)) continue;
     const [maps, color] = e.type === 'minerai' ? [mineral, 0xb0581c] : [well, 0xb060ff];
     const m = new MeshStandardMaterial({
       map: maps[0], emissiveMap: maps[1], emissive: new Color(color), emissiveIntensity: 1.6,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MAP, buildMap, mapFile } from './maps';
-import { type GameMap, LEVEL_HEIGHT, RAMP_LENGTH, STEP, SUB, cornerHeights, cornerLevels, createMap, cutCorner, cutLevel, heightAt, inCut, reliefAt, setRelief, tileAt } from './map';
+import { type GameMap, LEVEL_HEIGHT, RAMP_LENGTH, RAMP_STEP, SUB, cornerHeights, cornerLevels, createMap, cutCorner, cutLevel, heightAt, inCut, reliefAt, setRelief, tileAt } from './map';
 
 const map = createMap();
 
@@ -21,7 +21,7 @@ describe('createMap', () => {
         if (!t.ramp) continue;
         ramps++;
         const step = map.rampStep[y * map.width + x];
-        const [sx, sy] = STEP[t.ramp];
+        const [sx, sy] = RAMP_STEP[t.ramp];
         const up = tileAt(map, x + sx, y + sy)!;
         const down = tileAt(map, x - sx, y - sy)!;
         // Uphill: the next ramp step, or the higher ground at the top.

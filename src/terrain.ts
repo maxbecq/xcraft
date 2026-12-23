@@ -2,7 +2,7 @@ import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, PlaneGeometry,
   type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
-import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
+import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, pitAt, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { weld } from './render/weld';
 import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWings, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
@@ -82,7 +82,7 @@ export const UNDER_DECK = -6;
 export const DECK_SLAB = 0.45;
 const WALL_SEGMENTS = 7;
 /** Each level a little brighter than the one below, the hue unchanged: which way is up reads at a glance (StarCraft II). */
-const LEVEL_LIGHT = [0.9, 1, 1.1];
+const LEVEL_LIGHT = [0.9, 1, 1.1, 1.18];
 /** Natural ground: tile edges along walls are moved off the grid, the walls with them (edgeJag); built ground keeps its lines. */
 const jaggy = (): boolean => !B.style && !B.sanctuary && !B.space;
 const WALL_ROWS = 6;
@@ -105,8 +105,9 @@ export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Col
     if (t.ramp) v.lerp(level(t.level + 1), 0.5).lerp(VIOLET_RAMP, 0.45);
     return v.multiplyScalar(0.94 + noise(x, y, 9, 3) * 0.12);
   }
-  const c = b.levels[t.level].clone();
-  if (t.ramp) c.lerp(b.levels[t.level + 1], 0.5);
+  // A planet has three ground colours: the fourth level (MAX_LEVEL) takes the highest's.
+  const c = b.levels[Math.min(2, t.level)].clone();
+  if (t.ramp) c.lerp(b.levels[Math.min(2, t.level + 1)], 0.5);
   return c.lerp(b.patch, noise(x, y, 9, 3) * 0.5);
 }
 
@@ -134,7 +135,7 @@ function drawnEdge(map: GameMap, x: number, y: number, edge: number): [number, n
 /** Whether a wall stands on this tile edge, seen from either side (the violet gardens' jagged edges, see edgeJag). */
 function walled(map: GameMap, x: number, y: number, e: number): boolean {
   const { dx, dy } = EDGES[e];
-  const pit = (tx: number, ty: number) => !!map.chasm?.[ty * map.width + tx];
+  const pit = (tx: number, ty: number) => pitAt(map, ty * map.width + tx);
   if (!tileAt(map, x, y) || !tileAt(map, x + dx, y + dy) || pit(x, y)) return false;
   if (cutCorner(map, x, y) >= 0 || cutCorner(map, x + dx, y + dy) >= 0) return false; // a diagonal cliff keeps its plain tile (its ground keeps a straight edge: so does the wall, even down a chasm)
   if (pit(x + dx, y + dy)) return B.style !== 'city'; // the wall down into a natural chasm
@@ -244,7 +245,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const rim = (edge && !B.mixed && level >= Math.max(...ls) ? 1.18 : 1) * footShade(map, vx, vz, level); // the violet gardens: no light rim, the sand runs on over the edge (layeredWalls)
     const bump = bumpAt(map, vx, vz);
     const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6 * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
-    c.multiplyScalar(rim * LEVEL_LIGHT[Math.max(0, Math.min(2, level))] * (0.94 + noise(vx, vz, 2, 5) * 0.12));
+    c.multiplyScalar(rim * LEVEL_LIGHT[Math.max(0, Math.min(3, level))] * (0.94 + noise(vx, vz, 2, 5) * 0.12));
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
     if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
     // Dune crests a little paler than the hollows.
@@ -256,7 +257,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     return [new Vector3(vx + (shift?.x ?? 0), h + bump + dune - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0)), c];
   };
 
-  const chasm = (x: number, y: number) => !!map.chasm?.[y * map.width + x];
+  const chasm = (x: number, y: number) => pitAt(map, y * map.width + x);
   // Natural chasms have a floor far below (city ones open onto the lower city).
   const pit = B.style !== 'city';
   const floorY = -B.chasm.depth * LEVEL_HEIGHT;
@@ -982,7 +983,7 @@ const underAt = (vx: number, vz: number) => under![vz * (leanMap.width + 1) + vx
 
 /** A tile's level as drawn: a natural chasm counts as its floor, far below, so its rim and walls lean like a cliff's. */
 function drawnLevel(map: GameMap, x: number, y: number): number {
-  return B.style !== 'city' && map.chasm?.[y * map.width + x] ? -B.chasm.depth : tileAt(map, x, y)!.level;
+  return B.style !== 'city' && pitAt(map, y * map.width + x) ? -B.chasm.depth : tileAt(map, x, y)!.level;
 }
 
 /**
@@ -1240,7 +1241,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         // sand stopped dead at its flank, which has none (Discord 22/12: the shapes' polygons showed).
         const drift = (1 - Math.min(1, sl / 0.4)) * (1 - smooth01(rootsAt(px, pz) / 0.8));
         // Where it is sand, the ground's own grey and none of the rock's mottling, so its edge does not show.
-        const lit = LEVEL_LIGHT[Math.max(0, Math.min(2, Math.round(top / LEVEL_HEIGHT)))]; // as the ground it runs on from
+        const lit = LEVEL_LIGHT[Math.max(0, Math.min(3, Math.round(top / LEVEL_HEIGHT)))]; // as the ground it runs on from
         c.lerp(B.sand, drift).multiplyScalar((1 + (n + m - 0.43) * 0.35 * (1 - drift)) * (1 + (lit - 1) * drift));
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
@@ -1794,6 +1795,9 @@ export const FOG_GLSL = (f: string) => `{
   gl_FragColor.rgb = mix(vec3(fogLum) * 0.55, gl_FragColor.rgb, smoothstep(0.55, 0.95, fogF)) * smoothstep(0.08, 0.45, fogF);
 }`;
 
+/** Where a material reads its fog (a piece in one fog of its own, render/bains.ts afloat(), reads it elsewhere). */
+export const FOG_AT = 'texture2D(fogMap, clamp(vFogUv, fogLo, 1.0 - fogLo)).r';
+
 /** Makes a material darker where the player has no vision (works for instanced meshes too). */
 export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void {
   if (mat.userData.fogged) return;
@@ -1823,7 +1827,7 @@ export function fogMaterial(mat: Material, fog: DataTexture, map: GameMap): void
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
         vec2 fogLo = 0.5 / mapSize;
-        ${FOG_GLSL('texture2D(fogMap, clamp(vFogUv, fogLo, 1.0 - fogLo)).r')}
+        ${FOG_GLSL(FOG_AT)}
         gl_FragColor.rgb *= 1.0 - smoothstep(2.0, 4.0, length((vFogUv - clamp(vFogUv, 0.0, 1.0)) * mapSize));`,
       );
   };

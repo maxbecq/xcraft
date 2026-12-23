@@ -1,7 +1,7 @@
 import { DEFS, depthOf, type Faction, FACTIONS, HQ_MINERAL_GAP, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
-import { type Dir, type GameMap, RAMP_LENGTH, STEP, rotateFootprint, rotateTile } from '../map';
-import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, placeOf, turnsOf } from '../maps';
+import { type Dir, type GameMap, RAMP_LENGTH, STEP, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
+import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, mirrored, placeOf, turnsOf } from '../maps';
 import { checkTerrain, parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
@@ -215,6 +215,11 @@ const dist = (a: [number, number], b: [number, number]) => Math.abs(a[0] - b[0])
  */
 export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max(...def.players)): MapFile2 {
   const map = buildMap(def, players, biome);
+  // What format 2 cannot hold yet: refused here, not lost on saving (a mirror would come back turned, a ramp in biais
+  // flat, a 4th level as a chasm).
+  if (mirrored(def) || map.ramp.some((r) => r && diagonal(r)) || map.level.some((l) => l > 2)) {
+    throw new Error("L'éditeur n'ouvre pas encore les cartes en miroir, à rampes en biais ou à quatre niveaux.");
+  }
   const n = def.size;
   const tiles = Array.from({ length: n }, (_, y) =>
     Array.from({ length: n }, (_, x) => (map.chasm?.[y * n + x] ? 'x' : String(map.level[y * n + x]))).join(''),
@@ -226,7 +231,8 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
       const up = map.ramp[i];
-      if (!up || map.rampStep[i] !== 0 || seen.has(i)) continue;
+      // A ramp in biais has no place in the editor's file: its tiles come in as level ground.
+      if (!up || diagonal(up) || map.rampStep[i] !== 0 || seen.has(i)) continue;
       const [ax, ay] = STEP[up][0] === 0 ? [1, 0] : [0, 1];
       let w = 0;
       for (;;) {
@@ -239,12 +245,13 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     }
   }
   const turns = turnsOf(def, players);
-  const symmetry = turns.length === 4 ? 'rot90' : 'rot180';
+  const mirror = mirrored(def);
+  const symmetry: Symmetry = turns.length === 4 ? 'rot90' : 'rot180';
   const key = new Set<string>();
   const once = (list: [number, number][]) => list.filter(([x, y]) => !key.has(`${x},${y}`) && !!key.add(`${x},${y}`));
-  const minerals = once(turns.flatMap((q) => def.bases.flatMap((b) => b.minerals.map(([x, y]) => rotateTile(n, x, y, q)))));
+  const minerals = once(turns.flatMap((q) => def.bases.flatMap((b) => b.minerals.map(([x, y]) => turnTile(n, x, y, q, mirror)))));
   key.clear();
-  const wells = once(turns.flatMap((q) => def.bases.flatMap((b) => b.wells.map(([x, y]) => rotateFootprint(n, x, y, 3, q)))));
+  const wells = once(turns.flatMap((q) => def.bases.flatMap((b) => b.wells.map(([x, y]) => turnFootprint(n, x, y, 3, q, mirror)))));
   const sites = map.sites ?? [];
   const seats = Array.from({ length: players }, (_, i) => {
     const at = placeOf(def, players, i);
@@ -467,6 +474,41 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
         terrain.push(k === 4 ? { ...rect, fill: true, arch: true } : k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });
       }
     }
+  }
+  // A part unlike the kept one (a break in one of them): its tiles as shapes of that part
+  // (`part`), drawn in the kept tile's frame and turned there by the game. Not without symmetry: player 1's part rules.
+  if (f.symmetry !== 'none') {
+    for (const [t, q] of turns.entries()) {
+      if (!t) continue;
+      for (const k of [0, 1, 2, 3]) {
+        const todo = new Uint8Array(n * n);
+        for (let y = 0; y < n; y++) {
+          for (let x = 0; x < n; x++) {
+            const orbit = tileOrbit(x, y);
+            if (!same(first(orbit), [x, y])) continue;
+            const there = kind(key(orbit[t]));
+            if (there === k && there !== kind(y * n + x) && kind(y * n + x) !== -1) todo[y * n + x] = kind(y * n + x) === 3 ? 2 : 1;
+          }
+        }
+        for (let y = 0; y < n; y++) {
+          for (let x = 0; x < n; x++) {
+            const v = todo[y * n + x];
+            if (!v) continue;
+            let w = 1;
+            while (x + w < n && todo[y * n + x + w] === v) w++;
+            let h = 1;
+            while (y + h < n && Array.from({ length: w }, (_, d) => todo[(y + h) * n + x + d] === v).every(Boolean)) h++;
+            for (let yy = y; yy < y + h; yy++) todo.fill(0, yy * n + x, yy * n + x + w);
+            const rect = { shape: 'rect' as const, from: [x, y] as [number, number], to: [x + w - 1, y + h - 1] as [number, number], part: q };
+            // A chasm on ground: the ground brought down first (no level under a chasm). Ground where the kept part has a
+            // chasm: filled (a level shape leaves the chasm), then its level.
+            terrain.push(...(k === 3 ? [{ ...rect, level: 0 }, { ...rect, chasm: true as const }] : v === 2 ? [{ ...rect, fill: true as const }, { ...rect, level: k }] : [{ ...rect, level: k }]));
+          }
+        }
+      }
+    }
+    // What parts hold now is no longer lopsided; ramps still are, below.
+    lopsided = false;
   }
   // Ramps: one of each turned group.
   const kept: Ramp2[] = [];

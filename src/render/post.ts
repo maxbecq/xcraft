@@ -1,4 +1,4 @@
-import { type Camera, type Line, type Material, type Mesh, type Object3D, type OrthographicCamera, type Points, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { type Camera, type Line, type Material, type Mesh, type Object3D, type OrthographicCamera, type Points, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, type Texture, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { inkPass } from './ink';
@@ -174,6 +174,33 @@ export class Post {
     composer.addPass(new OutputPass());
     if (!light) composer.addPass(new SMAAPass());
     this.composer = composer;
+  }
+
+  /**
+   * A colour grade after the tone mapping: `lut` a 256×1 picture, one curve per channel (red in red...). The pool
+   * rooms use it to land on their mockup's colours (computed from the decor alone; render/bains.ts). Nothing at the
+   * basse level, which has no post-processing.
+   */
+  grade(lut: Texture): void {
+    if (!this.composer) return;
+    const pass = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, lut: { value: lut } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D lut; varying vec2 vUv;
+        float curve(float v, int c) { vec4 k = texture2D(lut, vec2(clamp(v, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0, 0.5)); return c == 0 ? k.r : c == 1 ? k.g : k.b; }
+        void main() { vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(curve(c.r, 0), curve(c.g, 1), curve(c.b, 2), c.a); }`,
+    });
+    const passes = this.composer.passes;
+    const out = passes.findIndex((q) => q instanceof OutputPass);
+    this.composer.insertPass(pass, out + 1);
+  }
+
+  /** Only what truly glows blooms: white stone in full light (the pool rooms) would pass the usual threshold and fog over. */
+  bloomAbove(threshold: number, radius?: number, strength?: number): void {
+    const bloom = this.composer?.passes.find((q) => q instanceof UnrealBloomPass);
+    if (bloom) bloom.threshold = threshold;
+    if (bloom && radius !== undefined) bloom.radius = radius; // a tight halo: thin lights, not a haze
+    if (bloom && strength !== undefined) bloom.strength = strength;
   }
 
   /**

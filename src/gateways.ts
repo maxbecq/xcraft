@@ -1,4 +1,4 @@
-import { type GameMap, STEP, tileAt } from './map';
+import { type GameMap, STEP, diagonal, tileAt } from './map';
 
 /**
  * The sanctuary's two great gateways (the round arch B and the portico C, about 11 high): where they stand, worked out
@@ -70,7 +70,7 @@ export function gatewaysOf(map: GameMap, walked = walkedTiles(map)): Gateway[] {
   const done = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {
     const d = map.ramp[i];
-    if (!d || done[i]) continue;
+    if (!d || done[i] || diagonal(d)) continue; // a ramp in biais has no gateway (Les Ponts' are all square)
     const run = [i];
     done[i] = 1;
     let [x0, x1, y0, y1] = [W, 0, H, 0];

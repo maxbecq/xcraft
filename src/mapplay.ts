@@ -1,6 +1,6 @@
 import { type BuildingDef, depthOf, type Faction, FACTIONS } from './data';
-import type { GameMap } from './map';
-import { buildMap, type MapFile, seatAt, turnsOf } from './maps';
+import { type GameMap, turnTile } from './map';
+import { buildMap, type MapFile, mirrored, seatAt, turnsOf } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import type { Entity, World } from './sim/world';
@@ -29,7 +29,7 @@ export function unplayableAt(def: MapFile, players: number, shared = true): stri
     const built = shared ? terrain(def, players) : undefined;
     const match = (f: Faction) => createMatch(Array(players).fill(f), undefined, def, def.biome, built);
     const w = match('humains');
-    const why = check(def, players, w) ?? starts(players, shared ? w : match('humains'), match);
+    const why = check(def, players, w) ?? unfair(def, players, w) ?? starts(players, shared ? w : match('humains'), match);
     return why ? `À ${players} joueurs : ${why}` : null;
   } catch {
     return 'la carte ne se construit pas.';
@@ -150,6 +150,66 @@ function check(def: MapFile, players: number, w: World): string | null {
 }
 
 /** Tiles a ground unit reaches from (x, y), walking round what stands on the map (headquarters, resources). */
+/**
+ * A map whose parts differ (a shape kept to one part, MapFile `part`): each part's start must stand as far on foot from
+ * each of its own base spots, and from the next part's start, as player 1's does. The break is the look's, not the game's.
+ */
+function unfair(def: MapFile, players: number, w: World): string | null {
+  if (!def.terrain.some((s) => s.part !== undefined)) return null;
+  const g = w.grid;
+  const W = w.map.width;
+  const turns = turnsOf(def, players);
+  const own = w.map.sites!.filter((s) => s.turn === 0);
+  const start = own.find((s) => s.start && s.k === 0);
+  if (!start) return null;
+  // A spot's doorstep: the first open tile round its headquarters' place, in player 1's part.
+  const door = (hq: [number, number]): [number, number] | null => {
+    for (let y = hq[1] - 1; y <= hq[1] + 4; y++) for (let x = hq[0] - 1; x <= hq[0] + 4; x++) if (g.inside(x, y) && g.open(x, y)) return [x, y];
+    return null;
+  };
+  const from0 = door(start.hq);
+  const doors = own.map((s) => door(s.hq));
+  if (!from0 || doors.some((d) => !d)) return null; // check() has said why
+  // A walk's length on the eight directions units take, a diagonal 3 to a straight step's 2 (near √2): a square pool in
+  // the way lengthens a walk, which on four directions it often does not.
+  const steps = (from: [number, number]) => {
+    const d = new Int32Array(W * w.map.height).fill(-1);
+    const buckets: number[][] = [[from[1] * W + from[0]]];
+    d[from[1] * W + from[0]] = 0;
+    for (let c = 0; c < buckets.length; c++) {
+      for (const i of buckets[c] ?? []) {
+        if (d[i] !== c) continue;
+        const [ax, ay] = [i % W, Math.floor(i / W)];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const j = (ay + dy) * W + ax + dx;
+          const n = c + (dx && dy ? 3 : 2);
+          if (g.inside(ax + dx, ay + dy) && (d[j] < 0 || d[j] > n) && g.canStep(ax, ay, ax + dx, ay + dy)) {
+            d[j] = n;
+            (buckets[n] ??= []).push(j);
+          }
+        }
+      }
+    }
+    return d;
+  };
+  const turned = ([x, y]: [number, number], q: number) => turnTile(W, x, y, q, mirrored(def));
+  const walks = (n: number) => {
+    const q = turns[n];
+    const d = steps(turned(from0, q));
+    const at = ([x, y]: [number, number]) => d[y * W + x];
+    return [...doors.map((p) => at(turned(p!, q))), at(turned(from0, turns[(n + 1) % turns.length]))];
+  };
+  const first = walks(0);
+  for (let n = 1; n < turns.length; n++) {
+    const these = walks(n);
+    const k = these.findIndex((v, i) => v !== first[i]);
+    if (k < 0) continue;
+    const to = k < own.length ? `de sa base n° ${k + 1}` : 'du départ suivant';
+    return `les parts ne sont plus à égalité : la part ${turns[n] + 1} est à ${these[k] / 2} cases ${to}, la part 1 à ${first[k] / 2}.`;
+  }
+  return null;
+}
+
 function reach(w: World, x: number, y: number): Uint8Array {
   const g = w.grid;
   const seen = new Uint8Array(g.width * g.height);

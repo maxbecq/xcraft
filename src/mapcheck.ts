@@ -1,6 +1,6 @@
-import { RAMP_LENGTH, STEP, type Street } from './map';
+import { DECOR_KINDS, type DecorKind, type Dir, MAX_LEVEL, RAMP_DIRS, type RampDir, type Street, rampTiles, turnDir } from './map';
 import { DEFS, depthOf, FACTIONS, type Faction } from './data';
-import type { BaseSpot, MapFile, PlacedUnit, SeatRules, Shape } from './maps';
+import type { BaseSpot, DecorPiece, MapFile, PlacedUnit, SeatRules, Shape } from './maps';
 import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 
 /**
@@ -28,7 +28,7 @@ export function pngSize(url: string): [number, number] | undefined {
   }
 }
 /** The planets a map may name (render/biome.ts BIOMES; a test keeps the two lists the same). */
-export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire', 'violet'];
+export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire', 'violet', 'bains'];
 const MIN_SIZE = 32;
 const MAX_SIZE = 160;
 /** 600 (300 until 2026-12-07): the Grand Sanctuaire through the editor, its relief in 557 rectangles, with room left. */
@@ -52,6 +52,8 @@ const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 const MAX_CALM = 64;
 const MAX_STREETS = 64;
+/** Pieces of scenery at most (each is drawn in every part). */
+const MAX_DECOR = 200;
 /** Players a map may take (a 4 v 4: maps.ts placeOf). */
 const MAX_SEATS = 8;
 /** Start bases in player 0's part (several per part: eight players on a two-part map). */
@@ -116,30 +118,33 @@ function shape(v: unknown, size: number, n: number): Shape {
   const what = `Forme ${n + 1}`;
   if (!isRecord(v)) return refuse(`${what} : un objet est attendu.`);
   const biome = v.biome === undefined ? undefined : PLANETS.includes(v.biome as string) ? (v.biome as string) : refuse(`${what} : planète inconnue.`);
-  const tail = biome ? { biome } : {};
+  const tail = { ...(biome ? { biome } : {}), ...(v.part === undefined ? {} : { part: int(v.part, 0, 3, `${what}, part`) }) };
   if (v.shape === 'ramp') {
+    if (v.part !== undefined) refuse(`${what} : une rampe est dans toutes les parts (« part » refusé).`);
     only(v, ['shape', 'at', 'up', 'width', 'level', 'biome'], what);
-    if (!['N', 'E', 'S', 'W'].includes(v.up as string)) refuse(`${what} : « up » vaut N, E, S ou W.`);
-    const ramp = { shape: 'ramp' as const, at: tile(v.at, size, `${what}, at`), up: v.up as 'N', width: int(v.width, 1, 12, `${what}, width`), level: int(v.level, 0, 1, `${what}, level`), ...tail };
+    if (!RAMP_DIRS.includes(v.up as RampDir)) refuse(`${what} : « up » vaut N, E, S, W, ou NE, SE, SW, NW pour une rampe en biais.`);
+    const ramp = { shape: 'ramp' as const, at: tile(v.at, size, `${what}, at`), up: v.up as RampDir, width: int(v.width, 1, 12, `${what}, width`), level: int(v.level, 0, MAX_LEVEL - 1, `${what}, level`), ...tail };
     // Every tile it covers on the map (maps.ts buildMap paints them all), not its anchor only.
-    const [dx, dy] = STEP[ramp.up];
-    for (let k = 0; k < RAMP_LENGTH; k++) {
-      for (let w = 0; w < ramp.width; w++) {
-        const [x, y] = [ramp.at[0] - dx * k + (dx === 0 ? w : 0), ramp.at[1] - dy * k + (dy === 0 ? w : 0)];
-        if (x < 0 || y < 0 || x >= size || y >= size) refuse(`${what} : la rampe sort de la carte.`);
-      }
+    for (const [x, y] of rampTiles(ramp.at, ramp.up, ramp.width)) {
+      if (x < 0 || y < 0 || x >= size || y >= size) refuse(`${what} : la rampe sort de la carte.`);
     }
     return ramp;
+  }
+  if (v.shape === 'tiers') {
+    if (v.part !== undefined) refuse(`${what} : des gradins sont dans toutes les parts (« part » refusé).`);
+    only(v, ['shape', 'at', 'up', 'level', 'biome'], what);
+    if (!['N', 'E', 'S', 'W'].includes(v.up as string)) refuse(`${what} : « up » vaut N, E, S ou W.`);
+    return { shape: 'tiers' as const, at: point(v.at, size, `${what}, at`), up: v.up as Dir, level: int(v.level, 0, MAX_LEVEL - 1, `${what}, level`), ...tail };
   }
   // Every other shape is an area that raises the ground, digs a chasm or fills one.
   const kinds = ['level', 'chasm', 'fill'].filter((k) => v[k] !== undefined);
   if (kinds.length !== 1) refuse(`${what} : il faut exactement un de « level », « chasm » ou « fill ».`);
   const effect =
-    kinds[0] === 'level' ? { level: int(v.level, 0, 2, `${what}, level`) }
+    kinds[0] === 'level' ? { level: int(v.level, 0, MAX_LEVEL, `${what}, level`) }
     : kinds[0] === 'chasm' ? (v.chasm === true ? { chasm: true as const, ...flag(v, 'block', what) } : refuse(`${what} : « chasm » vaut true.`))
     : v.fill === true ? { fill: true as const, ...flag(v, 'arch', what) }
     : refuse(`${what} : « fill » vaut true.`);
-  const common = ['shape', 'level', 'chasm', 'fill', 'biome', ...(kinds[0] === 'fill' ? ['arch'] : kinds[0] === 'chasm' ? ['block'] : [])];
+  const common = ['shape', 'level', 'chasm', 'fill', 'biome', 'part', ...(kinds[0] === 'fill' ? ['arch'] : kinds[0] === 'chasm' ? ['block'] : [])];
   let area;
   switch (v.shape) {
     case 'octagon':
@@ -164,7 +169,7 @@ function shape(v: unknown, size: number, n: number): Shape {
       area = { shape: 'polygon' as const, points: list(v.points, MAX_POINTS, `${what}, points`, 3).map((p, i) => point(p, size, `${what}, point ${i + 1}`)) };
       break;
     default:
-      return refuse(`${what} : forme inconnue (octagon, rect, circle, band, polygon ou ramp).`);
+      return refuse(`${what} : forme inconnue (octagon, rect, circle, band, polygon, ramp ou tiers).`);
   }
   return { ...area, ...effect, ...tail } as Shape;
 }
@@ -174,6 +179,29 @@ function street(v: unknown, size: number, n: number): Street {
   if (!isRecord(v)) return refuse(`${what} : un objet est attendu.`);
   only(v, ['points', 'width'], what);
   return { points: list(v.points, MAX_POINTS, `${what}, points`, 2).map((p, i) => point(p, size, `${what}, point ${i + 1}`)), width: num(v.width, 1, 20, `${what}, width`) };
+}
+
+function decorPiece(v: unknown, size: number, n: number): DecorPiece {
+  const what = `Décor ${n + 1}`;
+  if (!isRecord(v)) return refuse(`${what} : un objet est attendu.`);
+  only(v, ['kind', 'at', 'to', 'dir', 'size', 'flower', 'part'], what);
+  if (!DECOR_KINDS.includes(v.kind as DecorKind)) refuse(`${what} : « kind » inconnu (${DECOR_KINDS.join(', ')}).`);
+  const area = v.kind === 'overflow' || v.kind === 'islet' || v.kind === 'canal';
+  const path = v.kind === 'path'; // a line, from point to point
+  if ((area || path) !== (v.to !== undefined)) refuse(`${what} : « to » ${area || path ? 'est attendu' : "n'a de sens que"} pour overflow, islet, canal et path.`);
+  if (v.kind === 'tunnel' && v.dir === undefined) refuse(`${what} : un tunnel a besoin de « dir » (le sens vers l'intérieur de la falaise).`);
+  if (['parapet', 'baths', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'creature'].includes(v.kind as string) && v.dir === undefined) refuse(`${what} : ${v.kind} a besoin de « dir ».`);
+  if (v.dir !== undefined && !['N', 'E', 'S', 'W'].includes(v.dir as string)) refuse(`${what} : « dir » vaut N, E, S ou W.`);
+  if (v.flower !== undefined && (v.kind !== 'plants' || !['lotus', 'iris'].includes(v.flower as string))) refuse(`${what} : « flower » vaut lotus ou iris, pour plants seulement.`);
+  return {
+    kind: v.kind as DecorKind,
+    at: area ? tile(v.at, size, `${what}, at`) : point(v.at, size, `${what}, at`),
+    ...(area ? { to: tile(v.to, size, `${what}, to`) } : path ? { to: point(v.to, size, `${what}, to`) } : {}),
+    ...(v.dir === undefined ? {} : { dir: v.dir as DecorPiece['dir'] }),
+    ...(v.size === undefined ? {} : { size: num(v.size, 0.1, 10, `${what}, size`) }),
+    ...(v.flower === undefined ? {} : { flower: v.flower as DecorPiece['flower'] }),
+    ...(v.part === undefined ? {} : { part: int(v.part, 0, 3, `${what}, part`) }),
+  };
 }
 
 function base(v: unknown, size: number, n: number): BaseSpot {
@@ -249,7 +277,7 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
 export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | string {
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
-    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
+    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
     if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus.");
     if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
     if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
@@ -269,7 +297,9 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
     const size = int(v.size, MIN_SIZE, MAX_SIZE, '« size »');
     const players = list(v.players, MAX_SEATS - 1, '« players »', 1).map((p) => int(p, 2, MAX_SEATS, '« players »'));
     if (new Set(players).size !== players.length) refuse('« players » : chaque nombre de joueurs une seule fois.');
-    if (!['rot180', 'rot90', 'auto'].includes(v.symmetry as string)) refuse('« symmetry » vaut rot180, rot90 ou auto.');
+    if (!['rot180', 'rot90', 'auto', 'mirror'].includes(v.symmetry as string)) refuse('« symmetry » vaut rot180, rot90, auto ou mirror.');
+    // A mirror has two parts: player 1's and its reflection, for two players only.
+    if (v.symmetry === 'mirror' && players.some((n) => n !== 2)) refuse('« symmetry » mirror : deux joueurs seulement (« players » : [2]).');
     if (!PLANETS.includes(v.biome as string)) refuse(`« biome » : planète inconnue (${PLANETS.join(', ')}).`);
     const bases = list(v.bases, MAX_BASES, '« bases »', 1).map((b, i) => base(b, size, i));
     const starts = bases.filter((b) => b.start).length;
@@ -291,8 +321,9 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       symmetry: v.symmetry as MapFile['symmetry'],
       biome: v.biome as string,
       ...(v.calm === undefined ? {} : { calm: list(v.calm, MAX_CALM, '« calm »').map((p, i) => point(p, size, `« calm » ${i + 1}`)) }),
-      terrain: bounded(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)), (v.calm as unknown[] | undefined)?.length),
+      terrain: astride(bounded(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)), (v.calm as unknown[] | undefined)?.length), size, v.symmetry === 'mirror'),
       ...(v.streets === undefined ? {} : { streets: list(v.streets, MAX_STREETS, '« streets »').map((s, i) => street(s, size, i)) }),
+      ...(v.decor === undefined ? {} : { decor: list(v.decor, MAX_DECOR, '« decor »').map((d, i) => decorPiece(d, size, i)) }),
       bases,
       ...(seats ? { seats } : {}),
       ...(v.units === undefined ? {} : { units: list(v.units, MAX_UNITS, '« units »').map((u, i) => placed(u, size, i)) }),
@@ -303,6 +334,22 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
     if (e instanceof Refused) return e.message;
     throw e;
   }
+}
+
+/**
+ * The shapes, if no ramp of a mirror lies across its axis climbing another way than its reflection (maps.ts paints the
+ * reflection over it: a slope at odds with itself). A ramp in biais along the axis's way (NE, SW) is its own reflection.
+ */
+function astride(shapes: Shape[], size: number, mirror: boolean): Shape[] {
+  if (!mirror) return shapes;
+  shapes.forEach((s, i) => {
+    if (s.shape !== 'ramp' || turnDir(s.up, 2, true) === s.up) return;
+    const own = new Set(rampTiles(s.at, s.up, s.width).map(([x, y]) => y * size + x));
+    if (rampTiles(s.at, s.up, s.width).some(([x, y]) => own.has((size - 1 - x) * size + size - 1 - y))) {
+      refuse(`« terrain », forme ${i + 1} : la rampe est à cheval sur l'axe du miroir, son reflet la recouvre en sens contraire.`);
+    }
+  });
+  return shapes;
 }
 
 /** Relief shapes alone, checked as checkMap checks a map's « terrain » (the editor keeps a game file's own in its files). */

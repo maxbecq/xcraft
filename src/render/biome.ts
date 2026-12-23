@@ -35,6 +35,11 @@ export interface Biome {
   sky: { color: number; ground: number; intensity: number };
   background: number;
   exposure: number;
+  /** Neutral tone mapping in place of the filmic one: hues and whites kept as drawn (the pool rooms, to match an
+   * illustration whose whites the filmic curve flattened to grey). */
+  neutral?: boolean;
+  /** Where the sun stands, from the point it looks at, when not the usual north-west. */
+  sunFrom?: [number, number, number];
   /** Multiplies the colours of scenery (rocks, wrecks…). */
   decorTint: Color;
   /** How much the painterly grade warms dark tones (1 when unset; 0 keeps a near-black ground black, not brown). */
@@ -320,6 +325,36 @@ export const BIOMES: Record<string, Biome> = {
     decorTint: new Color(0.7, 0.72, 0.8),
     style: 'city',
     chasm: { depth: 6, floor: new Color(0x050409) }, // unused: the lower city fills the void (cityUnderdeck)
+  },
+  // The pool rooms (the « bains d'Isdaris » test, xcraft-revues/biomes/pool-rooms, piste A6 a): white tiled terraces
+  // and connected basins built by something not human, clinical and silent. The ground, basins, arches and the
+  // waterfall are drawn by render/bains.ts over the map's middle; nothing grows nor lies about.
+  bains: {
+    id: 'bains',
+    name: 'Bains d’Isdaris',
+    special: true,
+    levels: [new Color(0xe8eaee), new Color(0xeceef2), new Color(0xf0f2f6)],
+    patch: new Color(0xdfe3ea),
+    sand: new Color(0xe4e7ec),
+    ramp: new Color(0xe0e4ea),
+    rock: new Color(0xe6e8ec),
+    rockDark: new Color(0x9aa2ae),
+    veins: null,
+    // Flat, cold, overcast: a weak sun for a little shape, the sky doing the lighting; the whites kept under the
+    // bloom's threshold (post.ts), else the whole floor glows into a white fog.
+    // The mockup's light comes from the back right: tops brightest, right faces a little under, left faces darker,
+    // short shadows toward the bottom left.
+    sun: { color: 0xffffff, intensity: 0.6 }, // the mockup's milky light: shadows faint, faces apart by little
+    sunFrom: [18, 40, -24],
+    sky: { color: 0xffffff, ground: 0xd6d9e6, intensity: 1.35 },
+    background: 0xc8cfe2,
+    exposure: 1.12,
+    neutral: true,
+    warmShadows: 0,
+    decorTint: new Color(1, 1, 1),
+    greyStones: true,
+    decorSkip: ['rocks_a', 'rocks_b', 'pebbles'],
+    chasm: { depth: 1.2, floor: new Color(0x9fdcd6) },
   },
 };
 

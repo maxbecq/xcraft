@@ -1,5 +1,5 @@
-import { MAPS, seatAt, type MapFile, buildMap, isImported, turnsOf } from './maps';
-import { rotateFootprint } from './map';
+import { MAPS, seatAt, type MapFile, buildMap, isImported, mirrored, turnsOf } from './maps';
+import { turnFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
 import { biomeOf } from './render/biome';
@@ -39,8 +39,8 @@ export function thumbPlan(def: MapFile): { style: typeof THUMB_STYLE; size: numb
   const wells: [number, number][] = [];
   for (const q of turnsOf(def, players)) {
     for (const b of def.bases) {
-      for (const [x, y] of b.minerals) minerals.push(rotateFootprint(map.width, x, y, 1, q));
-      for (const [x, y] of b.wells) wells.push(rotateFootprint(map.width, x, y, 3, q));
+      for (const [x, y] of b.minerals) minerals.push(turnFootprint(map.width, x, y, 1, q, mirrored(def)));
+      for (const [x, y] of b.wells) wells.push(turnFootprint(map.width, x, y, 3, q, mirrored(def)));
     }
   }
   const colour = (seat: number) => (seat < 0 ? '' : `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`);

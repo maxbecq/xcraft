@@ -1,6 +1,6 @@
 import { type BuildingDef, DEFS, FACTIONS, type Faction, START } from '../data';
-import { type GameMap, rotateFootprint, type Site } from '../map';
-import { CORNERS, DEFAULT_MAP, type MapFile, buildMap, hqSlot, mapFile, placeOf, turnsOf } from '../maps';
+import { type GameMap, turnFootprint, type Site } from '../map';
+import { CORNERS, DEFAULT_MAP, type MapFile, buildMap, hqSlot, mapFile, mirrored, placeOf, turnsOf } from '../maps';
 import { FP } from './fixed';
 import { Scenario } from './scenario';
 import { World } from './world';
@@ -70,7 +70,7 @@ export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?
   factions = seatFactions(def, factions);
   const world = new World(built ?? buildMap(def, factions.length, biome), factions.length);
   const w = world.map.width;
-  const at = (q: number, tx: number, ty: number, size: number): [number, number] => rotateFootprint(w, tx, ty, size, q);
+  const at = (q: number, tx: number, ty: number, size: number): [number, number] => turnFootprint(w, tx, ty, size, q, mirrored(def));
   const starts = def.bases.filter((b) => b.start);
   // All minerals, then all wells, of a quarter: ids in the same order as the original map always had.
   // Resources a turn brings onto themselves (a ring round the middle) are placed once.

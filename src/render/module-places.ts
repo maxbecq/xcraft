@@ -61,8 +61,9 @@ function letter(code: number): (x: CanvasRenderingContext2D, ox: number, oy: num
 /** An extension's glyph, one sign of that script (the user 15/12: « un seul glyphe par emplacement, pas d'une
  * phrase. il doit être cyan avec halo »): two letters of the extension's own bound under one head stroke, drawn
  * in layers, halo first, as a texture. */
-function sign(ext: string): MeshBasicMaterial {
-  const known = SIGNS.get(ext);
+export function sign(ext: string, cyan = false): MeshBasicMaterial {
+  const id = cyan ? `${ext}/cyan` : ext;
+  const known = SIGNS.get(id);
   if (known) return known;
   const N = 512;
   const [c, x] = canvas2d(N);
@@ -87,9 +88,17 @@ function sign(ext: string): MeshBasicMaterial {
     x.filter = blur ? `blur(${N * blur}px)` : 'none';
     draw();
   };
-  pass('#0a8cff', 0.085, 0.022, 0.75);
-  pass('#0062c4', 0.05, 0, 1);
-  pass('#38e4ff', 0.028, 0, 1);
+  // `cyan`: all of the bath's rings' cyan, lit over the bloom's threshold as they are (the user, 22/12: « faire les
+  // runes en cyan »).
+  if (cyan) {
+    pass('#4fe6ff', 0.085, 0.022, 0.55);
+    pass('#7ff0ff', 0.05, 0, 1);
+    pass('#e6fdff', 0.028, 0, 1);
+  } else {
+    pass('#0a8cff', 0.085, 0.022, 0.75);
+    pass('#0062c4', 0.05, 0, 1);
+    pass('#38e4ff', 0.028, 0, 1);
+  }
   x.filter = 'none';
   x.globalAlpha = 1;
   const t = new CanvasTexture(c);
@@ -97,7 +106,8 @@ function sign(ext: string): MeshBasicMaterial {
   t.anisotropy = 4;
   // Laid over the marble, not added to it: added, the cyan faded on the light stone.
   const m = new MeshBasicMaterial({ map: t, color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  SIGNS.set(ext, m);
+  if (cyan) m.color.set(0x9ff6ff).multiplyScalar(2.15); // the rings' CYAN × 2.15 (bains.ts groundMark)
+  SIGNS.set(id, m);
   return m;
 }
 

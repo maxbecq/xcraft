@@ -4,7 +4,7 @@ import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader } from './gltf';
-import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
+import { type GameMap, cutCorner, diagonal, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving } from './mixedground';
@@ -426,7 +426,8 @@ export class Decor {
    */
   private rampCorners(keepClear: Set<number>, spots: Spot[]): void {
     const m = this.map;
-    const ramp = (x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && !!m.ramp[y * m.width + x];
+    // Not a ramp in biais: its corners are not a straight ramp's (drawn on the pool rooms only, by bains.ts).
+    const ramp = (x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && !!m.ramp[y * m.width + x] && !diagonal(m.ramp[y * m.width + x]!);
     const seen = new Set<number>();
     for (let y = 0; y < m.height; y++)
       for (let x = 0; x < m.width; x++) {

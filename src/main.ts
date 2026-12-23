@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, Fog, NeutralToneMapping, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
 import { AI, DIFFICULTY } from './ai/ai';
 import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
@@ -40,6 +40,7 @@ import { Space } from './render/space';
 import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
 import { SANCTUARY_HAZE, Sanctuary } from './render/sanctuary';
+import { PoolRooms } from './render/bains';
 import { PaintedCity, Rain } from './render/painted';
 import { dropMeasures, forgetRescued, keepMeasures, PerfRecorder, rescuedMeasures } from './perfrec';
 import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
@@ -121,6 +122,7 @@ window.addEventListener('orientationchange', island);
 renderer.toneMapping = ACESFilmicToneMapping;
 const biome = pickBiome(withReplayBiome(params, REPLAY), MAP);
 renderer.toneMappingExposure = biome.exposure;
+if (biome.neutral) renderer.toneMapping = NeutralToneMapping;
 renderer.shadowMap.enabled = GFX.shadows > 0;
 renderer.shadowMap.type = PCFShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -303,6 +305,11 @@ if (painted) {
 // over the whole map, a square of it would hold a few hundred triangles, cheaper drawn than one more draw call.
 chunkStatic(terrain, CHUNK_TILES);
 const decor = new Decor(map, world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
+// The pool rooms' floor, basins, arches and waterfall (render/bains.ts), over the map's middle.
+const pools = biome.id === 'bains' ? new PoolRooms(map, (m) => fogMaterial(m, fog, map)) : null;
+if (pools) scene.add(pools.root);
+// A map that places the pool rooms' scenery: they draw its whole ground, the usual terrain left unseen (still picked).
+if (pools?.mapped) terrain.visible = false;
 // The asteroids float over space, seen through the chasms and past the edges.
 const space = biome.space ? new Space(map.width, map.height) : null;
 if (space) scene.add(space.root);
@@ -318,7 +325,7 @@ if (sanctuary) {
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
 const spots = baseMarks(map, biome.id, sceneryFog);
 if (spots) scene.add(spots);
-addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
+addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : undefined);
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
 const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
 if (aurora) scene.add(aurora.root);
@@ -326,7 +333,7 @@ if (aurora) scene.add(aurora.root);
 // Warm low sun from the north-west, cool sky fill: long readable shadows like SC2.
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
 const sun = new DirectionalLight(biome.sun.color, biome.sun.intensity);
-const SUN_OFFSET = new Vector3(-22, 40, -12);
+const SUN_OFFSET = new Vector3(...(biome.sunFrom ?? [-22, 40, -12]));
 const TO_CAMERA = isoOffset(1);
 /** A hammer blow's shake of the view at its strongest, as a share of the view's height (Thor, render/effects.ts quake). */
 const SHAKE = 0.012;
@@ -633,6 +640,9 @@ if (TOUCH && QUALITY_LEVEL !== 'haute') {
   if (!params.has('xray')) post.xray = false;
   if (!params.has('ink')) post.noInk();
 }
+// `?nograde`: the pool rooms without their colour grade (to measure the decor against its mockup again).
+if (pools) post.bloomAbove(1.6, 0.05, 0.35);
+if (pools && !params.has('nograde')) post.grade(pools.grade());
 const resize = () => {
   renderWidth = viewW();
   renderHeight = viewH();
@@ -1267,6 +1277,7 @@ function start(): void {
     chat?.stayAbove(hud.mapSlot);
     lap('hud');
     ambientEffects(world, units, effects, sees, dt, (w) => !freeAsSeen(hud, w)); // a well's mist: found, and free as last seen
+    pools?.update(dt);
     effects.lasting(world, sees, acc / TICK, dt);
     effects.update(dt);
     marks.update(world, sees, seenAt, acc / TICK, dt);
