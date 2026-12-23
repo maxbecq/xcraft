@@ -1,4 +1,4 @@
-import { type LoadingManager, type Material, type Mesh, type Object3D, SRGBColorSpace, type Texture, TextureLoader } from 'three';
+import { ImageBitmapLoader, ImageLoader, type LoadingManager, type Material, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, Texture, TextureLoader } from 'three';
 import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /** Safari and every browser on an iPhone or iPad (WebKit), not Chrome, Edge or Android's. */
@@ -74,6 +74,20 @@ function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> {
       return im;
     })
     .catch(() => null);
+}
+
+/** A picture apart from the models into `t`, by their rules: off the main thread, but on WebKit an image; within
+ * smallTexture on phones and tablets; a colour one sent as plain bytes whatever its size, so its shader is known before it is in (see quick). */
+export function loadPicture(url: string, colour: boolean): Texture {
+  const t = new Texture();
+  t.flipY = false;
+  if (colour) Object.assign(t, { colorSpace: SRGBColorSpace, isVideoTexture: true, update: () => {} });
+  void (async () => {
+    t.image = WEBKIT ? await new ImageLoader().loadAsync(url) : await new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(url);
+    if (SMALL) await shrink([new Mesh(undefined, new MeshStandardMaterial({ map: t }))], smallTexture);
+    t.needsUpdate = true;
+  })().catch((e) => console.warn(url, e));
+  return t;
 }
 
 /** Over this many pixels a model's colour picture is sent to the graphics chip as plain bytes (see quick); ?srgb8 keeps the sRGB upload. */

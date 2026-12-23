@@ -1,7 +1,8 @@
-import { Box3, Group, CanvasTexture, Color, DoubleSide, type Mesh as MeshT, MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Texture, LinearMipmapLinearFilter, RepeatWrapping, type Material, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Box3, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { canvas2d } from './canvas';
 import { owned } from './models';
 import { ZDust } from './zdust';
+import { paintEgg } from './zeggpaint';
 import { ZShell } from './zshell';
 
 /**
@@ -21,8 +22,9 @@ export interface ZMorph {
   oldBody: Object3D;
   pivot: Object3D;
   shell: ZShell;
-  /** Its plates' own paint (platePaint), freed at the end. */
-  paint: MeshStandardMaterial;
+  /** Its plates' own paints (zeggpaint.ts), freed at the end; its cells alight so far. */
+  paint?: MeshStandardMaterial[];
+  lit: U;
   lo: number;
   hi: number;
   base: { value: Vector3 };
@@ -173,56 +175,17 @@ ${sh.fragmentShader}`.replace(
   return c;
 }
 
-let panel: Texture | undefined;
-/**
- * The egg's plates repainted for this evolution (the user 19/12: « Refaire la texture des pans de l'oeuf, en générant
- * au besoin la peinture avec codex »): one panel painted by Codex (textures/z-oeuf-pan.jpg: worn gunmetal, a teal
- * screen above, a band of orange LCD cells at the waist, console keys below), laid on every plate, across it round the
- * egg and along it from its foot to its top. Its glowing cells and screen light up. The Z socles' eggs keep theirs.
- */
-function platePaint(): MeshStandardMaterial {
-  panel ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/z-oeuf-pan.jpg`, (t) => (t.colorSpace = SRGBColorSpace));
-  const m = owned(new MeshStandardMaterial({ map: panel, color: new Color(1, 1, 1), metalness: 0.55, roughness: 0.5, side: DoubleSide }));
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = `varying vec3 vPanP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPanP = position;');
-    sh.fragmentShader = `varying vec3 vPanP;\n${sh.fragmentShader}`
-      .replace(
-        '#include <map_fragment>',
-        `{
-    // across the plate round the egg (eight plates), along it from the egg's foot (-1.28) to its top (1.28)
-    float a = atan(vPanP.z, -vPanP.x) / 6.28318 + 1.0;
-    vec2 uv = vec2(fract(a * 8.0), clamp((vPanP.y + 1.28) / 2.56, 0.0, 1.0));
-    diffuseColor *= texture2D(map, uv);
-  }`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-  {
-    // its orange cells and teal screen alight: the bright, coloured parts of the paint
-    vec3 c = diffuseColor.rgb;
-    float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-    totalEmissiveRadiance += c * 1.6 * smoothstep(0.25, 0.45, sat) * smoothstep(0.3, 0.55, max(c.r, max(c.g, c.b)));
-  }`,
-      );
-  };
-  m.customProgramCacheKey = () => 'z09-panel';
-  return m;
-}
-
 /** Starts it: `oldBody` the Intelligence's model in `root`, `pivot` the Suprême's (its body inside), just added to `root`; `r` the building's radius. */
-/** `grow`: the egg widened and heightened past its fit by these factors, for a building whose parts reach far out at its
+/** `kind`: what it becomes, for its egg's paint; `grow`: the egg widened and heightened past its fit by these factors, for a building whose parts reach far out at its
  * top (the Pod's crane arm, the Pod supérieur's crown: the user 20/12, « La coque n'est pas assez grande pour contenir le
  * pod initial et son bras et le pod supérieur »). */
-export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color, grow: readonly [number, number] = [1, 1], debris = 1): ZMorph {
+export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, r: number, earth: Color, kind: string, grow: readonly [number, number] = [1, 1], debris = 1): ZMorph {
   root.updateMatrixWorld(true);
+  // (its own materials, before the traces are laid on them)
+  const skin = oldBody.clone();
   const shell = new ZShell(pivot, r, root);
   root.add(shell.mesh);
-  const paint = platePaint();
-  shell.mesh.traverse((o) => {
-    if ((o as MeshT).isMesh) (o as MeshT).material = paint;
-  });
-  const z: ZMorph = { oldBody, pivot, shell, paint, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
+  const z: ZMorph = { oldBody, pivot, shell, lit: { value: 0 }, lo: -0.4, hi: 0, base: { value: root.getWorldPosition(new Vector3()) }, clock: { value: 0 }, trace: { value: -1e4 }, glow: { value: 1 }, saved: [], glows: [], dust: new ZDust(root, earth), rose: Array<number>(8).fill(0), owed: Array<number>(8).fill(0), debris, warm: new Group() };
   z.warm.scale.setScalar(1e-3);
   z.warm.userData.noPick = true;
   root.add(z.warm);
@@ -250,6 +213,7 @@ export function zmorphStart(root: Object3D, oldBody: Object3D, pivot: Object3D, 
   const tall = (z.hi + 0.1) / (SEAT + 1.2);
   shell.mesh.scale.set(half * 1.2 * grow[0], tall * grow[1], half * 1.2 * grow[0]);
   pivot.visible = false;
+  z.paint = paintEgg(shell.mesh, skin, kind, z.lit, z.warm);
   return z;
 }
 
@@ -275,6 +239,7 @@ export function zmorphStep(z: ZMorph, p: number, dt: number, root: Object3D): vo
     const o = order.indexOf(i) / 8;
     return Math.min(S(p, 0.12 + 0.2 * o, 0.32 + 0.2 * o), 1 - S(p, 0.72 + 0.12 * o, 0.86 + 0.12 * o));
   };
+  z.lit.value = S(p, 0.5, 0.75);
   z.shell.drive(rise, Math.min(S(p, 0.5, 0.62), 1 - S(p, 0.68, 0.74)), S(p, 0.5, 0.75), dt, SEAT);
   // where a column of plates moves through the ground: earth thrown up and dust (the user 19/12: « de la fumée ou de
   // l'éjection de débris lorsque les pans sortent et rentrent du sol »), as much as it moved
@@ -307,7 +272,7 @@ export function zmorphEnd(z: ZMorph, keepDust = false): void {
   }
   for (const [o] of z.glows) o.visible = true;
   z.shell.dispose();
-  z.paint.dispose();
+  z.paint?.forEach((m) => m.dispose());
   if (!keepDust) z.dust.dispose();
   z.warm.removeFromParent();
   z.oldBody.visible = true;

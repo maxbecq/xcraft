@@ -2579,7 +2579,7 @@ export class EntityRenderer {
       v.root.add(pivot);
       // the ground's colour there, for the earth its plates throw up (as the Antre's, swell)
       const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
-      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), to === 'podsup' ? [1.3, 1.25] : undefined, to === 'podsup' ? 0.35 : 1), p: 0 };
+      a = v.zm = { z: zmorphStart(v.root, v.model, pivot, (e.radius / FP) * 1.1, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), to, to === 'podsup' ? [1.3, 1.25] : undefined, to === 'podsup' ? 0.35 : 1), p: 0 };
     }
     a.p = raw >= a.p && raw - a.p < 0.1 ? raw : a.p + (raw - a.p) * (1 - Math.exp(-dt * 1.5));
     if (raw === 0 && a.p < 1e-3) {
@@ -5612,7 +5612,8 @@ export class EntityRenderer {
       if (dock) {
         const addons = hosted.get(e.id) ?? [];
         const ready = e.buildLeft <= 0;
-        dock.ports.visible = ready && !addons.length;
+        // (a Pod evolving: its sockets gone once the egg has closed on it, they stood through the Pod supérieur coming out)
+        dock.ports.visible = ready && !addons.length && !(v.zm && v.zm.p > 0.6);
         dock.glow.opacity = 0.45 + 0.4 * Math.sin(now / 300);
         // A Plate-forme turned once, its ramp (its model's +z) away from its Pod, square to the side it stands on (render
         // only: the simulation has no ramp, its units come out round its square footprint).
@@ -7867,8 +7868,8 @@ export class EntityRenderer {
     let dock: View['dock'];
     if (e.type === 'pod' || e.type === 'podsup') {
       const box = new Box3().setFromObject(body).getSize(new Vector3());
-      // The Pod supérieur's sockets sit on its plinth, just out from its turning fins (tools/blender/z_podsup.py)
-      dock = e.type === 'podsup' ? podDock(0.7, box.y, 0.38) : podDock(Math.min(box.x, box.z) * 0.42, box.y);
+      // The Pod supérieur's mouths lie flat on its plinth, just out from its turning fins (tools/blender/z_podsup.py RB, ZB)
+      dock = e.type === 'podsup' ? podDock(0.69, box.y, 0.38, 0.341) : podDock(Math.min(box.x, box.z) * 0.42, box.y);
       root.add(dock.ports, dock.arm);
     }
     const rotors: Object3D[] = [];

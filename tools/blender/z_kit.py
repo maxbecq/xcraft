@@ -372,21 +372,26 @@ def body_colour(body):
 def grade(body, sat=1.0, contrast=1.0, detail=0.0):
     """The baked colour graded (the Pod, the user 19/12: « avive les couleurs », then « trop saturé… on perd toute la
     finesse »): local contrast (detail: the texture less its blur, added back), then saturation and contrast about
-    the texture's own mean grey."""
+    the texture's own mean grey. The atlas's empty gaps, black, count in neither (backlog 481: they took the mean down,
+    so the contrast lightened the paint, and drew a bright line along the islands' borders)."""
     import numpy as np
     col = body_colour(body)
     c = np.array(col.pixels[:], np.float32).reshape(BAKE, BAKE, 4)
+    painted = c[..., :3].max(-1) > 0
     if detail:
-        b = c[..., :3].copy()
-        for _ in range(3):  # a wide box blur, ~12 px
-            for ax in (0, 1):
-                b = sum(np.roll(b, k, ax) for k in range(-4, 5)) / 9.0
-        c[..., :3] = c[..., :3] + (c[..., :3] - b) * detail
-    c = c.reshape(-1, 4)
+        w = 4 * BAKE // 2048
+        def blur(b):  # a wide box blur, ~12 px of a 2048 bake, as wide on the model whatever its size
+            for _ in range(3):
+                for ax in (0, 1):
+                    b = sum(np.roll(b, k, ax) for k in range(-w, w + 1)) / (2 * w + 1)
+            return b
+        b = blur(c[..., :3]) / np.maximum(blur(painted.astype(np.float32)), 1e-6)[..., None]
+        c[painted, :3] += (c[painted, :3] - b[painted]) * detail
+    c, painted = c.reshape(-1, 4), painted.ravel()
     g = c[:, :3].mean(1, keepdims=True)
     c[:, :3] = g + (c[:, :3] - g) * sat
-    mid = float(g.mean())
-    c[:, :3] = np.clip(mid + (c[:, :3] - mid) * contrast, 0.0, 1.0)
+    mid = float(g[painted].mean())
+    c[painted, :3] = np.clip(mid + (c[painted, :3] - mid) * contrast, 0.0, 1.0)
     col.pixels[:] = c.ravel()
     resave(col)
 
@@ -976,6 +981,51 @@ def lean_shapes(plates):
                      drum=lambda p, n, r, depth, eye=None, mat=None: [lean_cyl(r, depth + 0.004, frame(p, n), mat or DARK)])
 
 
+def drop_hidden(body, solids, moving):
+    """For low=1: the body's faces nothing outside can see (inside the dome, under a frame) taken off, so that neither the
+    cut's triangles nor the new atlas go to them. The moving parts hide only themselves (they turn before the rest).
+    A part in the vertex group "plancher" stays: a floor, seen only while the building rises or bursts."""
+    from mathutils.bvhtree import BVHTree
+    groups = {body.vertex_groups[n].index for n in moving}
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    layer = bm.verts.layers.deform.active
+    mw = body.matrix_world
+    for _ in range(6):  # a disc seen by its rim alone, cut into rings: its middle goes
+        wide = [f for f in bm.faces if len(f.verts) >= 8 and max((v.co - f.calc_center_median()).length for v in f.verts) > 0.2]
+        if wide:
+            bmesh.ops.inset_individual(bm, faces=wide, thickness=0.07)
+    turns = {f for f in bm.faces if layer and any(g in groups for g in f.verts[0][layer].keys())}
+
+    def solid_of(faces):
+        polys = [[mw @ v.co for v in f.verts] for f in faces]
+        polys += [[o.matrix_world @ o.data.vertices[v].co for v in f.vertices] for o in solids for f in o.data.polygons]
+        co, tri = [], []
+        for q in polys:
+            tri.append(list(range(len(co), len(co) + len(q))))
+            co += q
+        return BVHTree.FromPolygons(co, tri)
+    still, whole = solid_of([f for f in bm.faces if f not in turns]), solid_of(bm.faces)
+    n = 96
+    sky = [Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z))
+           for k in range(n) for z in [1 - (k + 0.5) / n]]  # from above only: no view of the game looks up at a building
+
+    def seen(f):
+        no, vs = (mw.to_3x3() @ f.normal).normalized(), [mw @ v.co for v in f.verts]
+        c = sum(vs, Vector()) / len(vs)
+        spots = [c] + [c.lerp(v, t) for v in vs for t in (0.5, 0.93)] + [c.lerp((a + b) / 2, 0.9) for a, b in zip(vs, vs[1:] + vs[:1])]
+        tree = whole if f in turns else still
+        return any(d.dot(no) > 0.02 and tree.ray_cast(p + no * 0.0004, d)[0] is None for p in spots for d in sky)
+
+    floor = body.vertex_groups.get("plancher")
+    kept = {f for f in bm.faces if floor and layer and floor.index in f.verts[0][layer]}
+    gone = [f for f in bm.faces if f not in kept and not seen(f)]
+    print("hidden faces", len(gone), "of", len(bm.faces))
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bm.to_mesh(body.data)
+    bm.free()
+
+
 def done():
     for o in RIVETS:
         finish(o, STEEL, 0, True)
@@ -1050,6 +1100,9 @@ def done():
         return next(o for o in bpy.context.selected_objects if o is not src)
 
     print("triangles", tris(body), "+", sum(tris(p) for p in parts))
+    if LOW and globals().get("HIDDEN_OFF"):
+        drop_hidden(body, parts, moving)
+        print("seen triangles", tris(body))
     if LOW:
         body.data.materials.clear()
         body.data.materials.append(flat("meshy", (1.0, 1.0, 1.0), *globals().get("PBR", (0.0, 0.35, 0.65))))

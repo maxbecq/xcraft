@@ -63,19 +63,20 @@ SOURCES = {
 # 2048 px; the shipped texture is that image at 1024): the image itself.
 Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
 SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'intelligence-s9.png', 'plateforme': Z + 'plateforme-v6.png'})
-# the Pod supérieur built in Blender on the Pod (20/12, tools/blender/z_podsup.py game=): its bake, before compression
-SOURCES['podsup'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/podsup-2012/blender/jeu/podsup-meshy.glb'
 # the Assimilateur built in Blender (08/12, tools/blender/z_assimilateur.py game=): its 2048 px bake, before compression
 SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
 # the Centre de recherche built in Blender (09/12, tools/blender/z_centrerecherche.py game=): the same
 SOURCES['centrerecherche'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/batiments-0812/centrerecherche-blender/jeu/centre-hd-source.glb'
-# the Pod built in Blender (v12, 19/12, tools/blender/z_pod.py game=): its bake, before compression
-SOURCES['pod'] = '~/Documents/INFORMATIQUE/Xcraft/revues/z/blender-1912/retouches-1912/jeu/pod-meshy.glb'
 # the other Z buildings built in Blender the same way (20/12): their bakes, before compression
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/revues/z/blender-1912/hd-2012/jeu/{t}-meshy.glb' for t in ('centresocles', 'armement', 'optimisation', 'centrek', 'vacarme', 'tourelle')})
 
 # the four Z buildings cut on 23/12 (points 399, 451) have new UVs: their 2048 px colour baked again from those same sources
-SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/{t}-couleur.png') for t in ('pod', 'assimilateur', 'centrerecherche', 'centrek')})
+SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/{t}-couleur.png') for t in ('assimilateur', 'centrerecherche', 'centrek')})
+
+# the two Pods, baked again with the contrast set right (backlog 481): the 2048 px colour in the shipped UVs. The Pod
+# supérieur's (tools/blender/z_podsup.py, cut by z_cut.sh with REBAKE=1) has its own folder, with its full export.
+SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')
+SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/podsup-texture-481/podsup-couleur.png')
 
 
 def base_colour(path):

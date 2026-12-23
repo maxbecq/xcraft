@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, TextureLoader, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, type Material, type Texture,
+  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, TextureLoader, TorusGeometry, Quaternion, InstancedMesh, LatheGeometry, Matrix4, Vector2, type Scene, BufferGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
@@ -400,11 +400,25 @@ function paint(g: BufferGeometry, c: Color): BufferGeometry {
   return g;
 }
 
+/** The breath of a flat mouth, over the model's own cyan ring: under the Pod supérieur's two big lens rings. */
+const MOUTH_GLOW = 0.35;
+
 /** A Z Pod's docking gear (see View.dock): four flush sockets, one a side at the model's edge (`reach`), each a worn
  * copper rim round a dark iris with four rivets and a cyan ring that breathes while the port is free, and a gantry
- * along +x from the Pod's centre. As cheap as the boxes they replace: 2 draws, 328 triangles (dock.test.ts). */
-export function podDock(reach: number, height: number, y = Math.min(height * 0.4, 0.55)): NonNullable<View['dock']> {
+ * along +x from the Pod's centre. As cheap as the boxes they replace: 2 draws, 328 triangles (dock.test.ts).
+ * `mouths`: the height of the model's own two mouths lying flat (the Pod supérieur's, under its front and right lenses,
+ * the user 23/12: « Reprendre le socle »): no socket of its own then, only the breathing light on their cyan rings. */
+export function podDock(reach: number, height: number, y = Math.min(height * 0.4, 0.55), mouths?: number): NonNullable<View['dock']> {
   const glow = owned(new MeshBasicMaterial({ color: 0x5ff3ff, transparent: true, depthWrite: false, side: DoubleSide }));
+  if (mouths !== undefined) {
+    const band = () => new LatheGeometry([new Vector2(0.08, mouths - 0.015), new Vector2(0.07, mouths - 0.003), new Vector2(0.05, mouths + 0.004)], 16);
+    glow.color.multiplyScalar(MOUTH_GLOW);
+    glow.blending = AdditiveBlending;
+    const ports = new Group().add(new Mesh(mergeGeometries([band().translate(reach, 0, 0), band().translate(0, 0, reach)]), glow));
+    const arm = dockArm(y);
+    for (const o of [ports, arm]) o.traverse((m) => (m.userData.noPick = true));
+    return { ports, arm, arms: [arm], glow, y, reach };
+  }
   // One socket facing +x at (reach, y, 0), in its own parts; turned to each side, then merged per material.
   const face = (g: BufferGeometry, x: number) => g.rotateY(Math.PI / 2).translate(x, y, 0);
   const metal: BufferGeometry[] = [

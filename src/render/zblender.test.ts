@@ -40,8 +40,8 @@ it('the Z Blender buildings stay cheap and within their footprint', () => {
       }
     }
     // the Centre de socles' welding arm: its upper arm, forearm and torch, three parts that move
-    expect(draws, name).toBeLessThanOrEqual(name === 'centresocles' ? 6 : name === 'tourelle' ? 5 : name === 'podsup' ? 7 : 4); // the Tourelle's slits in the team colour, a draw of their own; the Pod supérieur's
-    // two painted decals (screen, portholes), as the Pod's, its turning fins and its dimmer hatch
+    expect(draws, name).toBeLessThanOrEqual(name === 'centresocles' ? 6 : name === 'tourelle' ? 5 : name === 'podsup' ? 8 : 4); // the Tourelle's slits in the team colour, a draw of their own; the Pod supérieur's
+    // two painted decals (screen, portholes), as the Pod's, its turning fins with their lit lines (one draw less on its dock: podDock) and its dimmer hatch
     expect(tris, name).toBeLessThanOrEqual(cap);
     expect(reach, name).toBeLessThanOrEqual((('size' in DEFS[name] ? DEFS[name].size : 1) / 2 + 0.1));
   }

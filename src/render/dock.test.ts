@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Mesh, type Object3D } from 'three';
+import { Box3, Mesh, type Object3D } from 'three';
 import { bendDock, dockArm, podDock } from './sites';
 
 /** Draws and triangles of what is shown under `o`. */
@@ -29,5 +29,13 @@ describe("the Pod's dock", () => {
     // + the faint halo round its cyan (the user, 20/12): a third draw, 104 triangles
     expect(folded.draws).toBeLessThanOrEqual(3);
     expect(folded.triangles).toBeLessThanOrEqual(472);
+  });
+
+  it("only lights the Pod supérieur's own flat mouths: one draw, 128 triangles, lying over its model's rings", () => {
+    const dock = podDock(0.69, 1.65, 0.38, 0.341);
+    expect(cost(dock.ports)).toEqual({ draws: 1, triangles: 128 });
+    const box = new Box3().setFromObject(dock.ports);
+    expect(box.max.y).toBeLessThan(0.35);
+    expect(box.max.y - box.min.y).toBeLessThan(0.03); // flat, no longer upright
   });
 });

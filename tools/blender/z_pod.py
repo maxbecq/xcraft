@@ -18,7 +18,7 @@ GRADE = (0.8, 1.3, 1.2)  # the baked colour: saturation under v8's, contrast, lo
 HULL = riveted("coque_pod", HULL_IMG, (0.46, 0.41, 0.37), 0.6)  # brown rust, as the 2D
 LAMP = plain("hublot", (1.0, 0.22, 0.0), glow=1.1)
 ORANGE_NAMES = {LAMP.name}
-PAINTED = "/Users/keub/Documents/INFORMATIQUE/xcraft-revues/z/peinture-1912/pod/"  # tools/blender/z_pod_paint.py
+PAINTED = "/Users/keub/Documents/INFORMATIQUE/Xcraft/revues/z/peinture-1912/pod/"  # tools/blender/z_pod_paint.py
 CYAN.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.6  # lit rings, as the concept
 
 

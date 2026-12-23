@@ -2,17 +2,20 @@
 # atlas holds too many small islands for the cut to keep off its seams (the Z Mastodonte, Coléoptère: z_kit's bake).
 # The body's material is the one named `meshy`; the glows are left to the cut as they were. A model in several moving
 # parts (the Octopode's hull, thighs and shins): each baked from its own part, all on one atlas.
-# Usage: blender -b -P tools/meshy/rebake.py -- full.glb low.glb out.glb 2048 [fine=x0,y0,z0,x1,y1,z1,k[;...]] [cleanblue] [joints=0.012]
+# Usage: blender -b -P tools/meshy/rebake.py -- full.glb low.glb out.glb 2048 [fine=x0,y0,z0,x1,y1,z1,k[;...]] [cleanblue] [joints=0.012] [soft]
 # fine: the pieces wholly in this box (Blender axes, x either side) given k times the texels: an engine's machinery
 # cleanblue: the dark specks along the team blue's edges filled in
 # joints: the shade of the full model's own gaps, looked for this far (metres), kept in the colour: a joint cut between
 # two plates is dark only by its depth, which the cut fills
+# soft: baked twice as large, then halved: a bake has one ray a texel, so an edge painted across a face (the Pod
+# supérieur's blue band) came out in steps
 # (both glbs without meshopt compression: tools/meshy/plainglb.mjs; out.glb holds the body alone, for swapbody.mjs)
 import bmesh, bpy, sys
 from mathutils import Matrix, Vector
 
 full, low, out, size = sys.argv[sys.argv.index('--') + 1:][:4]
-size = int(size)
+soft = 'soft' in sys.argv
+size = int(size) * (2 if soft else 1)
 fine = [tuple(map(float, b.split(','))) for a in sys.argv if a.startswith('fine=') for b in a[5:].split(';')]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -131,7 +134,7 @@ scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
 scene.cycles.samples = 1
-kw = dict(use_selected_to_active=True, cage_extrusion=0.01 * dim, max_ray_distance=0.04 * dim, margin=3)
+kw = dict(use_selected_to_active=True, cage_extrusion=0.01 * dim, max_ray_distance=0.04 * dim, margin=6 if soft else 3)
 
 
 def bake(image, **how):
@@ -223,6 +226,11 @@ nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 for img, tag in ((colour, 'couleur'), (normal, 'normale'), (glow, 'lueur')):
     if not img:
         continue
+    if soft:
+        import numpy as np
+        px = np.array(img.pixels[:], np.float32).reshape(size // 2, 2, size // 2, 2, 4).mean((1, 3))
+        img.scale(size // 2, size // 2)
+        img.pixels[:] = px.ravel()
     img.filepath_raw = out.replace('.glb', f'-{tag}.png')
     img.file_format = 'PNG'
     img.save()
