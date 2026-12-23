@@ -731,7 +731,7 @@ function paintedTex(name: string): Texture {
  * level ones), projected from the three axes in the decor's own units, each `span` tiles across.
  */
 function painted(m: MeshStandardMaterial, level: Texture, upright: Texture, span: [number, number], key: string,
-  o: { contrast?: number; gloss?: boolean; rough?: Texture; sheen?: number; riser?: number; veins?: number; cold?: boolean; warm?: boolean } = {}): MeshStandardMaterial {
+  o: { contrast?: number; gloss?: boolean; rough?: Texture; sheen?: number; riser?: number; veins?: number; cold?: boolean } = {}): MeshStandardMaterial {
   m.customProgramCacheKey = () => `bains-${key}-${!!o.cold}`;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLevel = { value: level };
@@ -772,7 +772,7 @@ ${o.gloss ? `  // A picture (piste B's mosaic): each repeat turned a quarter at 
   diffuseColor.rgb *= t;
 ${o.cold ? `  // Level 2's flags' cold white on every marble (the user, 22/12: « harmoniser la couleur du marbre utilisé pour les
   // autres éléments de N2 : escaliers, falaises, parapets, etc. »): the picture's light and shade kept, not its lavender.
-  diffuseColor.rgb = ${o.warm ? 'vec3(0.80, 0.762, 0.725)' : 'COLD * (lv ? vec3(1.0) : vec3(1.0, 1.06, 0.99))'} * mix(1.0, dot(diffuseColor.rgb, vec3(0.333)) / 0.72, 0.6);
+  diffuseColor.rgb = COLD * (lv ? vec3(1.0) : vec3(1.0, 1.06, 0.99)) * mix(1.0, dot(diffuseColor.rgb, vec3(0.333)) / 0.72, 0.6);
 ` : ''}${o.riser ? `  if (!lv) diffuseColor.rgb *= ${o.riser.toFixed(2)}; // the risers a shade under the treads, so each step reads
 ` : ''}${o.veins ? `  // Marble veins drawn over the picture (the user, 22/12: « la texture marbrée n'est pas là », « rendre la texture
   // de marbre plus apparente »): soft grey-lavender drifts and a few marked threads, as the mockup's Carrara.
@@ -1164,7 +1164,7 @@ export class PoolRooms {
       ? painted(new MeshStandardMaterial({ roughness: 0.4 }), paintedTex('uni'), paintedTex('marbre'), [3.0, 4.2], 'bordures', { cold: this.mapped, contrast: 2.4, veins: 0.45 })
       : marble(new MeshStandardMaterial({ color: 0xf0f1f8, roughness: 0.5, metalness: 0 }), 0.1, 2);
     this.cliff = painted(new MeshStandardMaterial({ roughness: 0.42 }), paintedTex('uni'), paintedTex('marbre'), [3.0, 4.2], 'falaises', { cold: this.mapped, contrast: 3.0, veins: 0.55 });
-    this.marble = painted(new MeshStandardMaterial({ roughness: 0.42 }), paintedTex('uni'), paintedTex('marbre'), [3.0, 4.2], 'batiment', { cold: this.mapped, contrast: 3.0, veins: 0.55, warm: true });
+    this.marble = painted(new MeshStandardMaterial({ roughness: 0.42 }), paintedTex('uni'), paintedTex('marbre'), [3.0, 4.2], 'batiment', { cold: this.mapped, contrast: 3.0, veins: 0.55 });
     // A band of blue glass, lit from within a little: the mockup's is pale and bright, not paint.
     this.blue = new MeshStandardMaterial({ color: BLUE, emissive: 0x3a62d0, emissiveIntensity: 0.25, roughness: 0.25, metalness: 0 });
     // Over the bloom's threshold: the circuits glow, as on the mockup.
