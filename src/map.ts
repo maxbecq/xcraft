@@ -10,7 +10,7 @@ export interface Street {
 
 /** Tile grid. x grows east (+X), y grows south (+Z). One tile = one world unit. */
 /** What a piece of scenery is (render/bains.ts draws them on the pool rooms' planet). */
-export const DECOR_KINDS = ['arch', 'gate', 'octahedron', 'cube', 'shard', 'ring', 'fall', 'cascade', 'overflow', 'islet', 'canal', 'tunnel', 'obelisk', 'parapet', 'bow', 'baths', 'plants', 'monument', 'hoop', 'fountain', 'path', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'diamond', 'spout', 'creature', 'druid'] as const;
+export const DECOR_KINDS = ['arch', 'gate', 'octahedron', 'cube', 'shard', 'ring', 'fall', 'cascade', 'overflow', 'islet', 'canal', 'tunnel', 'obelisk', 'parapet', 'bow', 'baths', 'plants', 'planting', 'monument', 'hoop', 'fountain', 'path', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'diamond', 'spout', 'creature', 'druid'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
 export interface GameMap {

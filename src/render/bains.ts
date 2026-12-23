@@ -3959,7 +3959,7 @@ export class PoolRooms {
     }
     for (const [x, y] of lips) hold(x, y, 0);
     // The pools the user took as they are (B2's « Intégrer tel quel », the plants', « Validé ») keep their shapes.
-    for (const { kind, at: [x, y] } of map.decor ?? []) if (!['baths', 'path', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'diamond', 'spout', 'creature', 'druid'].includes(kind)) hold(Math.floor(x), Math.floor(y), kind === 'monument' ? 9 : kind === 'plants' ? 3 : kind === 'canal' || kind === 'tunnel' ? 0 : 1);
+    for (const { kind, at: [x, y] } of map.decor ?? []) if (!['baths', 'path', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'diamond', 'spout', 'creature', 'druid', 'planting'].includes(kind)) hold(Math.floor(x), Math.floor(y), kind === 'monument' ? 9 : kind === 'plants' ? 3 : kind === 'canal' || kind === 'tunnel' ? 0 : 1);
     const still = ([x, y]: Point) => x === 0 || y === 0 || x === W || y === H || !!held[y * (W + 1) + x];
     let moved = new Map<number, Point>();
     for (let n = 0; n < 6; n++) {
@@ -4219,6 +4219,7 @@ export class PoolRooms {
           // `dir`: the tower's end. N and E, a mirrored map's two sides, both turn its fronts to the view.
           at(x, floorY, z, yawOf(d.dir) - Math.PI / 2, () => baths(kit));
           break;
+        case 'planting':
         case 'plants': {
           // At a wall's foot, `dir` away from it (none: a wall in biais, facing the view): on a basin's water, else on the ground.
           const [dx, dz] = d.dir === 'E' ? [1, 0] : d.dir === 'W' ? [-1, 0] : d.dir === 'N' ? [0, -1] : d.dir === 'S' ? [0, 1] : [Math.SQRT1_2, Math.SQRT1_2];

@@ -192,7 +192,7 @@ function decorPiece(v: unknown, size: number, n: number): DecorPiece {
   if (v.kind === 'tunnel' && v.dir === undefined) refuse(`${what} : un tunnel a besoin de « dir » (le sens vers l'intérieur de la falaise).`);
   if (['parapet', 'baths', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'creature'].includes(v.kind as string) && v.dir === undefined) refuse(`${what} : ${v.kind} a besoin de « dir ».`);
   if (v.dir !== undefined && !['N', 'E', 'S', 'W'].includes(v.dir as string)) refuse(`${what} : « dir » vaut N, E, S ou W.`);
-  if (v.flower !== undefined && (v.kind !== 'plants' || !['lotus', 'iris'].includes(v.flower as string))) refuse(`${what} : « flower » vaut lotus ou iris, pour plants seulement.`);
+  if (v.flower !== undefined && (!['plants', 'planting'].includes(v.kind as string) || !['lotus', 'iris'].includes(v.flower as string))) refuse(`${what} : « flower » vaut lotus ou iris, pour plants et planting seulement.`);
   return {
     kind: v.kind as DecorKind,
     at: area ? tile(v.at, size, `${what}, at`) : point(v.at, size, `${what}, at`),

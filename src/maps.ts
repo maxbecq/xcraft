@@ -91,7 +91,7 @@ export type Shape = (
  * `to` the other corner of an area (overflow: shallow water over the floor; islet: a tiled block in a basin; canal: a
  * narrow basin between two curbs, along a cliff's foot); tunnel: an opening in a cliff's face at `at`, `dir` into it;
  * `dir` the way it faces or flows (arch, gate: across the way through; fall, cascade: downstream); `size` how big
- * (1 by default); `flower` the plants in flower: water lilies (on water) or irises; `part` only in that part, as a shape's.
+ * (1 by default); plants: at a wall's foot, its edge left in steps as the map has it; planting: the same, the edge drawn straight; `flower` them in flower: water lilies (on water) or irises; `part` only in that part, as a shape's.
  */
 export interface DecorPiece {
   kind: DecorKind;
