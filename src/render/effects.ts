@@ -21,7 +21,8 @@ import { DeathBeams } from './deathbeam';
 import { Chips, FAN_LIFE, Fans, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
-import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
+import { HeavyUnits } from './gravityfx';
+import { BALISE, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 import { Coils } from './coil';
@@ -595,6 +596,9 @@ export class Effects {
   private readonly fronts: Fronts;
   private readonly nanites: Nanites;
   private readonly field: GravityField;
+  private readonly heavies: HeavyUnits;
+  /** A unit's drawn model, when it shows (render/units.ts). */
+  model: (id: number) => Object3D | undefined = () => undefined;
   private readonly lcd: Lcd;
   /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
   private later: { t: number; fn: () => void }[] = [];
@@ -799,7 +803,6 @@ export class Effects {
   mouthRing: (id: number, k: number) => void = () => undefined;
   /** A model's middle as drawn (render/units.ts centre). */
   centre: (id: number) => Vector3 | undefined = () => undefined;
-  private readonly badges: Badges;
   /** A point on a unit's model (world), its hand say: render/units.ts handAt. */
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
@@ -878,10 +881,10 @@ export class Effects {
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
-    this.nanites = new Nanites(scene);
+    this.nanites = new Nanites(scene, (x, z) => heightAt(this.map, x, z));
     this.field = new GravityField(scene);
+    this.heavies = new HeavyUnits(scene);
     this.lcd = new Lcd(scene);
-    this.badges = new Badges(scene);
     this.owls = new Owls(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
@@ -1911,21 +1914,9 @@ export class Effects {
         });
         return true;
       }
-      case 'cone': {
-        // Nuage de nanites (the user 07/12: « plus technologique et moins basique/magique »): the Accumulateur opens and
-        // its micro-machines leave it in ordered files, a stream of dull metal flakes to each machine it covers, where
-        // they take their places (Effects.zSpells, render/zfx.ts Nanites). No haze, no glow.
-        const R = BALANCE.abilities.cone.radius ?? 6;
-        const up = p.clone().setY(p.y + 1);
-        const caster = near((e) => e.kit === 'accumulateur');
-        for (const m of world.entities.values()) {
-          if (m.hp <= 0 || m.def.kind !== 'unit' || !(m.def as UnitDef).mechanical || (caster && world.hostile(caster.owner, m.owner)) || Math.hypot(m.x - c.x, m.y - c.y) > R * FP) continue;
-          const to = this.at(m.x, m.y, 0.6);
-          const T = 0.25 + up.distanceTo(to) * 0.05;
-          for (let k = 0; k < 18; k++) this.later.push({ t: k * 0.025, fn: () => this.chips.spawn(up.clone().add(rnd(0.05)), to.clone().add(rnd(0.15)).sub(up).divideScalar(T), T, 0.035, k % 2 ? 0x4a5250 : 0x2e3634, 0, 0.6, to.y - 2, 0) });
-        }
+      case 'cone':
+        // Nuage de nanites: nothing but its flies, pouring out of the caster (Effects.zSpells, render/zfx.ts Nanites).
         return true;
-      }
       case 'gravite':
         // Gravité alourdie (the user 07/12: « Trop d'animations. il faut juste les cercles qui émanent de l'unité »):
         // nothing at the cast but its field, the dotted green rings going out of the socle (zfx.ts GravityField).
@@ -2410,7 +2401,7 @@ export class Effects {
 
   /**
    * The Z's lasting spells drawn their own way (the user's picks, 2026-11-23): Gravité alourdie's rings crushing down
-   * on a slowed enemy, the Nuage de nanites' swarm round the machines it covers, a frozen grid turning round a building
+   * on a slowed enemy, the Nuage de nanites' swarm of flies round its caster, a frozen grid turning round a building
    * under Gel électronique, sound rings from a Balise de vacarme, magnetic rings orbiting what an Impulsion holds, a link
    * of light from the Centre K to what its Canon IEM took (its green shell: render/marks.ts), sparkles on an invisible
    * socle (its see-through body: render/units.ts), welding sparks on a self-repairing one, a radar sweep over a
@@ -2419,20 +2410,25 @@ export class Effects {
   private zSpells(world: World, sees: (e: Entity) => boolean, alpha: number, dt: number): void {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
-    const cones = world.cones > 0 ? [...world.entities.values()].filter((c) => c.cone > 0 && c.hp > 0) : [];
-    const R = BALANCE.abilities.cone.radius * FP;
     for (const e of world.entities.values()) {
-      const zfx = e.heavy > 0 || e.gravity > 0 || e.frozen > 0 || e.type === 'vacarme' || e.seizedLeft > 0 || HELD_BY.get(e.id) === 'impulsion' || (e.support & (KIT.detection | KIT.invisibilite | KIT.reparateur)) !== 0 || cones.length > 0;
+      const zfx = e.heavy > 0 || e.gravity > 0 || e.frozen > 0 || e.type === 'vacarme' || e.seizedLeft > 0 || HELD_BY.get(e.id) === 'impulsion' || (e.support & (KIT.detection | KIT.invisibilite | KIT.reparateur)) !== 0 || e.cone > 0;
       if (!zfx || e.inside || e.hp <= 0 || !sees(e)) continue;
       const { foot, building, r, tall, seed } = this.frame(e, alpha);
-      // Gravité alourdie (the user 07/12: electronics and LCD for the machines, no dot rings): an LCD readout of the
-      // weight over a slowed enemy, and the field round the socle drawn in dashes (render/zfx.ts Badges, GravityField).
-      const over = () => foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.7);
-      if (e.heavy > 0) this.badges.put(`${e.id}:weight`, 'weight', over());
+      // Gravité alourdie (the user 07/12: electronics and LCD for the machines, no dot rings): a slowed enemy's
+      // afterimages (render/gravityfx.ts; no icon over it, the user 23/12), and the field round the socle drawn in dashes
+      // (render/zfx.ts GravityField).
+      if (e.heavy > 0 && this.inView(foot.x, foot.z)) {
+        const model = this.model(e.id);
+        const hang = model && (e.def as UnitDef).flying ? Math.max(0, model.getWorldPosition(this.flyAt).y - foot.y) : 0;
+        if (model) this.heavies.put(e.id, model, foot, Math.max(0.5, (this.top(e.id) ?? foot.y + hang + tall) - foot.y - hang));
+      }
       if (e.gravity > 0) this.field.put(String(e.id), foot, 18);
-      // Nuage de nanites: micro-machines round each allied machine it covers (render/zfx.ts Nanites).
-      if (cones.length && e.def.kind === 'unit' && (e.def as { mechanical?: boolean }).mechanical && cones.some((c) => !world.hostile(c.owner, e.owner) && Math.hypot(c.x - e.x, c.y - e.y) <= R)) {
-        this.nanites.put(e.id, foot, r, this.top(e.id) ?? tall, t);
+      // Nuage de nanites: its swarm of mechanical flies whirls round the caster, nothing on the machines it covers.
+      if (e.cone > 0) {
+        const h = (this.top(e.id) ?? foot.y + tall) - foot.y;
+        const ahead = this.model(e.id)?.getWorldDirection(new Vector3());
+        const from = this.muzzle(e.id)?.sub(foot) ?? new Vector3(0, h * 0.8, 0);
+        this.nanites.put(e.id, foot, BALANCE.abilities.cone.radius, h, Math.min(1, this.density + 0.2), BALANCE.abilities.cone.duration - e.cone / TICK_RATE, from, ahead ? Math.atan2(ahead.z, ahead.x) : e.id * 2.4);
       }
       // Gel électronique: a shell of stasis round the whole building (render/zfx.ts Stasis).
       if (building && e.frozen > 0 && !this.awaiting.has(e.id)) this.stasis.put(e.id, foot, r * 1.25, (this.top(e.id) ?? tall) * 1.15, 0x9adfff, true);
@@ -2465,9 +2461,9 @@ export class Effects {
       // (Kit d'invisibilité: no sparkles, the user 07/12; its LCD skeleton as it takes hold: render/units.ts lcdSkeleton.)
       // (Kits Détection and auto-réparateur: no icon floating over the socle, it hid the view: the balancer, 13/12.)
     }
-    this.nanites.step(dt);
-    this.badges.step(dt);
+    this.nanites.step(dt, this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0);
     this.field.step(dt);
+    this.heavies.step(dt);
     // Balise de révélation (a Z player's scans): a radar sweep turning over the zone, thin and soft (the user, 04/12:
     // it dazzled), a short trail behind it.
     for (const sc of world.scans) {

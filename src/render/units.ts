@@ -1611,6 +1611,12 @@ export class EntityRenderer {
     return box.isEmpty() ? undefined : box.getCenter(new Vector3());
   }
 
+  /** Its drawn model, while it shows (the looks laid over a unit: render/gravityfx.ts). */
+  model(id: number): Object3D | undefined {
+    const v = this.views.get(id);
+    return v?.root.visible ? v.model : undefined;
+  }
+
   top(id: number, built = true): number | undefined {
     const v = this.views.get(id);
     if (!v) return undefined;

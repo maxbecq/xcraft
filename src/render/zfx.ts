@@ -1,4 +1,5 @@
-import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Euler, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvas2d } from './canvas';
 
 /**
@@ -367,68 +368,155 @@ export class Fronts {
   }
 }
 
-const MAX_FLAKES = 2400;
-const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const SWARM = 340; // flies of one cloud, on high quality
+const MAX_FLIES = SWARM * 6;
+const FLY = 0.32; // tiles, nose to tail
+const JET = 1.3; // seconds the caster spits them for
+const REACH = 3.9; // tiles the jet carries before it opens
+
+/** A small mechanical fly, one tile long, nose to +Z: its steel body, and its two wings (hinged on x = 0). */
+function flyParts(): [BufferGeometry, BufferGeometry] {
+  const part = (g: BufferGeometry, x: number, y: number, z: number, color: number) => {
+    const out = g.index ? g.toNonIndexed() : g;
+    out.translate(x, y, z);
+    const c = new Color(color);
+    const n = out.getAttribute('position').count;
+    out.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 0 ? c.r : i % 3 === 1 ? c.g : c.b)), 3));
+    out.deleteAttribute('uv');
+    return out;
+  };
+  const legs = [-1, 1].flatMap((side) => [-0.12, 0.06, 0.24].map((z) => part(new BoxGeometry(0.03, 0.26, 0.03).rotateZ(side * 0.6), side * 0.2, -0.17, z, 0x15181b)));
+  const body = mergeGeometries([
+    part(new IcosahedronGeometry(0.17, 0), 0, 0, 0.36, 0x465059), // head
+    part(new IcosahedronGeometry(0.21, 0).scale(1, 0.95, 1.15), 0, 0.02, 0.08, 0x2a3239), // thorax
+    part(new ConeGeometry(0.19, 0.52, 6).rotateX(-Math.PI / 2), 0, -0.01, -0.28, 0x1c2126), // abdomen
+    ...legs,
+  ]);
+  const wing = (side: number) => {
+    const rim = [[0.05, 0.14], [0.3, 0.06], [0.52, -0.12], [0.6, -0.34], [0.5, -0.46], [0.28, -0.32], [0.05, 0]];
+    return rim.slice(1, -1).flatMap((p, i) => [rim[0], p, rim[i + 2]].flatMap(([x, z]) => [x * side, 0.17, z]));
+  };
+  const wings = new BufferGeometry();
+  wings.setAttribute('position', new Float32BufferAttribute([...wing(1), ...wing(-1)], 3));
+  wings.computeVertexNormals();
+  return [body, wings];
+}
 
 /**
- * The Nuage de nanites round each machine it covers (the user 07/12: « une idée plus technologique et moins
- * basique/magique »): micro-machines, plates of dull metal, no glow, a swarm in formation: a lattice shell over the
- * machine, turning slowly (the user 07/12, between it and orbiting bands: « Sphère »). Its plates 0.2 across, 54 of
- * them (« avec des plaques un peu plus grandes et moins nombreuses pour améliorer la lisibilité »).
+ * The Nuage de nanites: a swarm of small mechanical flies whirling round the caster, out to the spell's reach, and
+ * nothing on the machines it covers (Adrien 22/12: « il faut plutôt faire un nuage d'insectes mécaniques volant autour
+ * du lancer de sort »; the user 23/12 picked « essaim qui tourbillonne »). Lit steel, no glow, no haze; thickest
+ * round the caster. At the cast they leave it in a tight jet that opens into the cloud (the user 23/12: « Pas d'effet de
+ * gonflement. Il faut que ça sorte en jet et que ça se diffuse en nuage. »); at the end they scatter one by one.
  */
 export class Nanites {
-  private readonly flakes = new InstancedMesh(new BoxGeometry(0.2, 0.2, 0.025), new MeshStandardMaterial({ color: 0x8a9290, metalness: 0.7, roughness: 0.6 }), MAX_FLAKES);
+  private readonly beat = { value: 0 };
+  private readonly bodies: InstancedMesh;
+  private readonly wings: InstancedMesh;
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
+  private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly s = new Vector3();
-  private readonly at = new Vector3();
-  private readonly ages = new Map<number, { age: number; seen: boolean }>();
-  private nf = 0;
-  constructor(scene: Scene) {
-    for (const im of [this.flakes]) {
+  private readonly p = new Vector3();
+  private readonly swarms = new Map<number, { at: Vector3; from: Vector3; jet: number; R: number; h: number; n: number; age: number; left: number; seen: boolean; ground: Float32Array }>();
+  constructor(scene: Scene, private readonly groundAt: (x: number, z: number) => number) {
+    const [body, wing] = flyParts();
+    this.bodies = new InstancedMesh(body, new MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.7, flatShading: true }), MAX_FLIES);
+    const glass = new MeshStandardMaterial({ color: 0x6f7c86, metalness: 0, roughness: 1, transparent: true, opacity: 0.5, side: DoubleSide, depthWrite: false });
+    // the wings beat about their hinge, each fly at its own moment
+    glass.onBeforeCompile = (sh) => {
+      sh.uniforms.beat = this.beat;
+      sh.vertexShader = `uniform float beat;\n${sh.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float lift = 0.35 + 0.75 * sin(beat * 75.0 + float(gl_InstanceID) * 2.4);
+        transformed.y += abs(position.x) * sin(lift);
+        transformed.x *= cos(lift);`,
+      );
+    };
+    this.wings = new InstancedMesh(wing, glass, MAX_FLIES);
+    for (const im of [this.bodies, this.wings]) {
       im.count = 0;
       im.frustumCulled = false;
-      im.castShadow = false;
       scene.add(im);
     }
+    this.bodies.castShadow = true;
   }
 
-  /** Called every frame for each machine it covers: its foot, half-width, height. */
-  put(id: number, foot: Vector3, r: number, h: number, t: number): void {
-    const a = this.ages.get(id) ?? { age: 0, seen: true };
-    a.seen = true;
-    this.ages.set(id, a);
-    const centre = this.at.copy(foot).setY(foot.y + h * 0.5);
-    const R = r + 0.25;
-    const H = h * 0.6 + 0.15;
-    const grow = Math.min(1, a.age / 0.6);
-    const point = (i: number, n: number, out: Vector3) => {
-      // a point of a lattice over the shell (fibonacci sphere), squashed to its height
-      const y = 1 - (2 * (i + 0.5)) / n;
-      const rr = Math.sqrt(1 - y * y);
-      return out.set(Math.cos(i * GOLDEN) * rr * R, y * H, Math.sin(i * GOLDEN) * rr * R);
-    };
-    {
-      const n = 54;
-      // the lattice shell for as long as it lasts, turning slowly (the user 07/12 picked « Sphère », no orbiting bands)
-      for (let i = 0; i < n && this.nf < MAX_FLAKES; i++) {
-        const pos = point(i, n, new Vector3()).applyAxisAngle(new Vector3(0, 1, 0), t * 0.4 + id * 0.37).multiplyScalar(0.3 + 0.7 * grow);
-        this.q.setFromUnitVectors(new Vector3(0, 0, 1), pos.clone().normalize());
-        this.m.compose(pos.add(centre), this.q, this.s.set(1, 1, 1));
-        this.flakes.setMatrixAt(this.nf++, this.m);
+  /** Called every frame for each caster in sight: its foot, the spell's reach, its height, the share of flies drawn, how
+   * long ago it cast (s: a cloud come into sight later is already open), its nozzle from its foot, and its heading. */
+  put(id: number, foot: Vector3, R: number, h: number, density: number, since: number, from: Vector3, heading: number): void {
+    let w = this.swarms.get(id);
+    if (!w || (w.left < 1 && since < 1)) {
+      w = { at: foot.clone(), from: from.clone(), jet: heading, R, h, n: 0, age: since, left: 1, seen: true, ground: new Float32Array(SWARM).fill(foot.y) };
+      this.swarms.set(id, w);
+    }
+    w.seen = true;
+    w.at.copy(foot);
+    w.h = h;
+    w.n = Math.round(SWARM * density);
+  }
+
+  /** Flies the swarms and scatters those not put any more. Call once a frame, after the puts. `px`: a pixel's size. */
+  step(dt: number, px: number): void {
+    this.beat.value = (this.beat.value + dt) % 1000;
+    let k = 0;
+    for (const [id, w] of this.swarms) {
+      w.age += dt;
+      w.left = w.seen ? 1 : w.left - dt / 0.9;
+      if (w.left <= 0) {
+        this.swarms.delete(id);
+        continue;
+      }
+      w.seen = false;
+      const size = Math.max(FLY, 9 * px);
+      for (let i = 0; i < w.n && k < MAX_FLIES; i++, k++) {
+        const h1 = (i * 0.61803) % 1, h2 = (i * 0.75488 + 0.31) % 1, h3 = (i * 0.56984 + 0.77) % 1;
+        const t = w.age - (i / w.n) * JET;
+        if (t <= 0) {
+          // not out yet
+          this.m.makeScale(0, 0, 0);
+          this.bodies.setMatrixAt(k, this.m);
+          this.wings.setMatrixAt(k, this.m);
+          continue;
+        }
+        const d0 = w.R * (0.1 + 0.86 * h1 ** 0.72);
+        // round the caster all one way, the inner ones faster, each weaving across its lane, bobbing and darting
+        const speed = 2.3 / (1.2 + d0 * 0.55);
+        const wa = 1.1 + h2 * 1.7, wb = 1.9 + h3 * 2.3;
+        const place = (at: number, v: Vector3) => {
+          // the jet: straight out of the nozzle, up and ahead, slowing in the air, barely wider at its end
+          const u = 1 - Math.exp(-at / 0.3);
+          const thick = 0.06 + 0.75 * u * u;
+          const j = REACH * u;
+          // then each fly leaves it at its own moment and wanders off to its place, the farthest round the last
+          const leave = 0.35 + h2 * 0.45;
+          const open = MathUtils.smoothstep(at, leave, leave + 1.2 + Math.abs(h3 - 0.5) * 2.4);
+          const a = w.jet + ((h1 - 0.5) * thick) / Math.max(1, j) + open * ((h3 - 0.5) * 6.283 + (at - leave) * speed + 0.22 * Math.sin(at * wb + i));
+          const cloud = Math.min(w.R, d0 + 0.45 * Math.sin(at * wa + i * 1.7) + 0.2 * Math.sin(at * 5.3 + i));
+          const d = MathUtils.lerp(j, cloud, open);
+          const low = 1 - 0.45 * (d0 / w.R);
+          const y = 0.35 + (h2 * (w.h + 1.1) + 0.25 * Math.sin(at * wb * 1.3 + i * 2.1)) * low;
+          const high = w.from.y + 1.7 * u + (h2 - 0.5) * thick;
+          return v.set(Math.cos(a) * d + w.from.x * (1 - u), MathUtils.lerp(high, Math.max(0.25, y), open), Math.sin(a) * d + w.from.z * (1 - u));
+        };
+        place(t, this.p);
+        const x = this.p.x, y = this.p.y, z = this.p.z;
+        place(t + 0.05, this.p);
+        const dx = this.p.x - x, dz = this.p.z - z;
+        const g = Math.max(w.at.y, this.groundAt(w.at.x + x, w.at.z + z));
+        w.ground[i] += (g - w.ground[i]) * Math.min(1, dt * 6); // over a cliff's edge it climbs, it does not jump
+        this.e.set(-Math.atan2(this.p.y - y, Math.hypot(dx, dz)) * 0.6, Math.atan2(dx, dz), 0.35 * Math.sin(t * wa + i));
+        this.m.compose(this.p.set(w.at.x + x, w.ground[i] + y, w.at.z + z), this.q.setFromEuler(this.e), this.s.setScalar(size * (0.8 + 0.4 * h3) * Math.min(1, 0.3 + t * 12) * MathUtils.clamp((w.left - h2 * 0.7) / 0.3, 0, 1)));
+        this.bodies.setMatrixAt(k, this.m);
+        this.wings.setMatrixAt(k, this.m);
       }
     }
-  }
-
-  /** Ages the swarms, forgets those not put, and shows this frame's flakes. Call once a frame, after the puts. */
-  step(dt: number): void {
-    for (const [id, a] of this.ages) {
-      if (!a.seen) this.ages.delete(id);
-      else (a.age += dt), (a.seen = false);
+    for (const im of [this.bodies, this.wings]) {
+      im.count = k;
+      im.visible = k > 0;
+      if (k) im.instanceMatrix.needsUpdate = true;
     }
-    this.flakes.count = this.nf;
-    this.flakes.instanceMatrix.needsUpdate = true;
-    this.nf = 0;
   }
 }
 
@@ -532,119 +620,6 @@ export class Lcd {
       ((s.mesh.children[0] as Mesh).material as MeshBasicMaterial).dispose();
       s.tex.dispose();
       this.screens.delete(key);
-    }
-  }
-}
-
-/** What a small LCD readout shows (Badges): the weight of a Gravité alourdie, the Patte's leg. */
-type Readout = 'weight' | 'patte';
-const BC = 16; // cells a side
-const BPX = 128;
-
-/**
- * Small LCD readouts hanging over a Z-touched unit (the user 07/12: « des choses plus en rapport avec l'électronique et
- * le LCD pour les machines »): a square screen of green cells, refreshed at an LCD's pace. Gravité alourdie: chevrons
- * running down, the weight on it; Kit Patte ultramécanique: a mechanical leg drawn joint by joint, arrows up and down for the cliffs. put() every
- * frame while it shows; it goes when put() stops.
- */
-export class Badges {
-  private readonly live = new Map<string, { sprite: Sprite; ctx: CanvasRenderingContext2D; tex: CanvasTexture; age: number; seen: boolean; next: number; kind: Readout; f: number }>();
-  constructor(private readonly scene: Scene) {}
-
-  /** Returns how long it has shown (s). */
-  put(key: string, kind: Readout, at: Vector3, f = 0): number {
-    let b = this.live.get(key);
-    if (!b) {
-      const [canvas, ctx] = canvas2d(BPX);
-      const tex = new CanvasTexture(canvas);
-      tex.magFilter = NearestFilter;
-      tex.colorSpace = SRGBColorSpace;
-      const sprite = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
-      sprite.renderOrder = 3;
-      this.scene.add(sprite);
-      b = { sprite, ctx, tex, age: 0, seen: true, next: 0, kind, f };
-      this.live.set(key, b);
-    }
-    b.seen = true;
-    b.f = f;
-    b.sprite.position.copy(at);
-    const on = Math.min(1, b.age / 0.25); // switching on: grows from a line
-    b.sprite.scale.set(0.95, 0.95 * on, 1);
-    if (b.age >= b.next) {
-      b.next = b.age + 1 / 15;
-      this.draw(b);
-    }
-    return b.age;
-  }
-
-  private draw(b: { ctx: CanvasRenderingContext2D; tex: CanvasTexture; age: number; kind: Readout; f: number }): void {
-    const lit = new Float32Array(BC * BC);
-    const set = (x: number, y: number, v = 1) => {
-      if (x >= 0 && y >= 0 && x < BC && y < BC) lit[y * BC + x] = Math.max(lit[y * BC + x], v);
-    };
-    const line = (x0: number, y0: number, x1: number, y1: number, v = 1) => {
-      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-      for (let i = 0; i <= n; i++) set(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), v);
-    };
-    const t = b.age;
-    if (b.kind === 'weight') {
-      // (the user 07/12: « l'icône d'alourdissement mieux dessinée et sans le trait qui figure le sol »): the cartoon
-      // ton weight, a knob on a flat-topped trapezoid with a big dark T cut in it (no handle loop, never a padlock nor
-      // a bell), sinking a cell now and then as if it pressed down; no floor
-      const y0 = 1 + (Math.floor(t * 1.6) % 2);
-      line(7, y0, 8, y0), line(7, y0 + 1, 8, y0 + 1); // the knob
-      for (let r = 0; r < 11; r++) line(4 - Math.floor(r / 3), y0 + 2 + r, 11 + Math.floor(r / 3), y0 + 2 + r, 0.9);
-      const cut = (x: number, y: number) => (lit[(y0 + y) * BC + x] = 0.12);
-      for (let x = 5; x <= 10; x++) cut(x, 4), cut(x, 5); // the T's bar
-      for (let y = 6; y <= 10; y++) cut(7, y), cut(8, y); // its stem
-    } else {
-      // the leg drawn hip to foot as it is fitted, joints blinking, arrows up and down for the cliffs
-      const d = Math.min(1, t / 0.8);
-      const parts: [number, number, number, number][] = [[3, 2, 6, 7], [6, 7, 3, 12], [3, 12, 7, 13]];
-      parts.forEach(([x0, y0, x1, y1], i) => {
-        const k = Math.max(0, Math.min(1, d * 3 - i));
-        if (k > 0) line(x0, y0, Math.round(x0 + (x1 - x0) * k), Math.round(y0 + (y1 - y0) * k));
-      });
-      const j = Math.floor(t * 4) % 2 ? 1 : 0.4;
-      if (d > 0.3) set(6, 7, j), set(7, 7, j);
-      if (t > 0.8) {
-        const up = Math.floor(t * 1.5) % 2 === 0;
-        const ay = up ? 3 : 12;
-        const dir = up ? 1 : -1;
-        line(12, 2, 12, 13, 0.4);
-        line(12, ay, 10, ay + 2 * dir), line(12, ay, 14, ay + 2 * dir);
-      }
-    }
-    const flicker = Math.random() < 0.06 ? 0.6 : 1;
-    const cell = BPX / BC;
-    const { ctx } = b;
-    ctx.clearRect(0, 0, BPX, BPX);
-    ctx.fillStyle = `rgba(8,22,6,${0.75 * flicker})`;
-    ctx.fillRect(0, 0, BPX, BPX);
-    for (let y = 0; y < BC; y++)
-      for (let x = 0; x < BC; x++) {
-        const v = lit[y * BC + x];
-        ctx.fillStyle = v > 0.05 ? `rgba(${110 + 90 * v},255,${70 + 60 * v},${(0.3 + 0.7 * v) * flicker})` : `rgba(40,90,30,${0.3 * flicker})`;
-        ctx.fillRect(x * cell + 0.8, y * cell + 0.8, cell - 1.6, cell - 1.6);
-      }
-    // the screen's bezel
-    ctx.strokeStyle = 'rgba(70,82,76,1)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, BPX - 4, BPX - 4);
-    b.tex.needsUpdate = true;
-  }
-
-  step(dt: number): void {
-    for (const [key, b] of this.live) {
-      if (b.seen) {
-        b.age += dt;
-        b.seen = false;
-        continue;
-      }
-      this.scene.remove(b.sprite);
-      b.sprite.material.dispose();
-      b.tex.dispose();
-      this.live.delete(key);
     }
   }
 }
