@@ -21,9 +21,13 @@ const WALL = ['walldoor', 'wallpanel', 'wallpipe', 'shopfront'];
 const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 /** Doodads that are plain stone. */
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
-/** The desert's heap of angular boulders, a model of its own (public/models/rochers-gres.glb). */
-const HEAP = 'rochers_gres';
+/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb): a heap, a big leaning block, a low group, small stones. */
+const HEAP = 'gres_tas';
 const HEAP_SIZE = 1.35;
+const BIG = 'gres_bloc';
+const GROUP = 'gres_groupe';
+const SMALL = 'gres_pierres';
+const GRES = [HEAP, BIG, GROUP, SMALL];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -142,7 +146,7 @@ interface Placed {
 export const LIP = 0.55;
 
 /** Stones and rock pieces: kept clear of a chasm's rim (see LIP). */
-export const isStone = (type: string): boolean => STONES.includes(type) || MARS.includes(type);
+export const isStone = (type: string): boolean => STONES.includes(type) || MARS.includes(type) || GRES.includes(type);
 
 /** Whether a chasm tile lies within `r` of (x, z). */
 export function voidWithin(map: GameMap, x: number, z: number, r: number): boolean {
@@ -198,7 +202,7 @@ export class Decor {
   private turns: number[] = [0];
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; heap?: boolean } = {}) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; gres?: boolean } = {}) {
     const trial = treeTrial();
     this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
     this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
@@ -292,7 +296,10 @@ export class Decor {
     }
     if (!currentBiome().sanctuary) this.rampCorners(rampClear, spots); // the sanctuary's ramps are stairs between walls
     if (!clearOfVoid) this.outskirts(spots); // beyond the edges is space: they would float
-    if (add.heap) this.heap(spots, keepClear);
+    if (add.gres) {
+      this.heap(spots, keepClear);
+      this.angular(spots, keepClear);
+    }
     for (const p of spots) this.placeTurned(p, keepClear);
     dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
@@ -347,6 +354,41 @@ export class Decor {
     if (!best) return;
     const { x, z } = best;
     spots.splice(0, spots.length, ...spots.filter((q) => Math.hypot(q.x - x, q.z - z) >= (STONES.includes(q.type) ? 1.1 : 1.25) * HEAP_SIZE), best);
+  }
+
+  /**
+   * Every round stone left becomes an angular one. Units walk through scenery: the big blocks only against a cliff's
+   * foot, leaning on it, or beyond the map's edges; low shapes everywhere else.
+   */
+  private angular(spots: Spot[], keepClear: Set<number>): void {
+    const { map: m } = this;
+    const big: Spot[] = [];
+    for (const p of spots) {
+      if (!STONES.includes(p.type)) continue;
+      const outside = p.x < 0 || p.z < 0 || p.x >= m.width || p.z >= m.height;
+      const wall = outside || p.free ? undefined : this.wallBy(p.seed[0], p.seed[1], keepClear);
+      const tall = (p.type === 'rocks_b' ? outside || !!wall : p.type === 'rocks_a' && !!wall && rand(p.seed[0], p.seed[1], 103) < 0.45) && !big.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.6);
+      if (tall) {
+        big.push(p);
+        if (wall) p.yaw = Math.atan2(-wall[1], wall[0]) + (rand(p.seed[0], p.seed[1], 101) - 0.5) * 1.2;
+      }
+      p.type = tall ? BIG : p.type === 'rocks_b' || (p.type === 'rocks_a' && wall) ? GROUP : SMALL;
+    }
+    // Nothing standing inside a big block.
+    spots.splice(0, spots.length, ...spots.filter((p) => p.type === BIG || p.type === HEAP || !big.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.7)));
+  }
+
+  /** The way from a tile to the cliff rising beside it, when the ground round it has room for a big block. */
+  private wallBy(x: number, y: number, keepClear: Set<number>): [number, number] | undefined {
+    const m = this.map;
+    const level = tileAt(m, x, y)!.level;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const t = tileAt(m, x + dx, y + dy);
+        const i = (y + dy) * m.width + x + dx;
+        if (!t || t.ramp || t.level < level || m.chasm?.[i] || (t.level === level && keepClear.has(i))) return undefined;
+      }
+    return ([[0, -1], [-1, 0], [1, 0], [0, 1]] as [number, number][]).find(([dx, dy]) => tileAt(m, x + dx, y + dy)!.level > level);
   }
 
   /** Whether the heap's whole outline there lies level, clear of what is kept clear, with a cliff within two tiles. */
@@ -513,6 +555,8 @@ export class Decor {
     if (type === HEAP) return HEAP_SIZE;
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
+    if (type === BIG) return 0.62 + r * 0.3;
+    if (type === GROUP) return 0.6 + r * 0.45;
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }
 
@@ -556,9 +600,9 @@ export class Decor {
     const mars = MARS.map((t) => gltf.scene.getObjectByName(t)).filter((n) => n !== undefined);
     if (mars.length) await hdSkin('mars', { traverse: (f: (o: Object3D) => void) => mars.forEach((n) => n.traverse(f)) } as Object3D);
     gltf.scene.updateMatrixWorld(true);
-    const heap = this.placed.some((p) => p.type === HEAP) ? await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rochers-gres.glb`).catch(() => null) : null;
-    heap?.scene.updateMatrixWorld(true);
-    heap?.scene.traverse((o) => {
+    const gres = this.placed.some((p) => GRES.includes(p.type)) ? await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rochers-gres.glb`).catch(() => null) : null;
+    gres?.scene.updateMatrixWorld(true);
+    gres?.scene.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       (o.material as MeshStandardMaterial).userData.garden = true; // its own colours
     });
@@ -582,7 +626,7 @@ export class Decor {
         this.sortByBlock(list, ims);
         continue;
       }
-      const node = gltf.scene.getObjectByName(type) ?? (type === HEAP ? heap?.scene.getObjectByName(HEAP) : undefined) ?? gardenPiece(type);
+      const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
@@ -651,7 +695,7 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && !own) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
+        if (!varied && (!own || GRES.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;

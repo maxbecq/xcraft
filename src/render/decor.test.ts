@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../maps';
-import { heightAt } from '../map';
+import { heightAt, tileAt } from '../map';
 import { createMatch } from '../sim/setup';
 import { Decor, isStone, LIP, voidWithin } from './decor';
 
@@ -32,16 +32,23 @@ describe('scattered scenery', () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'origine');
     type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
-    const at = (heap: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.desert.decorAdd, heap }) as unknown as { placed: P[] }).placed;
-    const heaps = at(true).filter((p) => p.type === 'rochers_gres');
-    expect(at(false).some((p) => p.type === 'rochers_gres')).toBe(false);
+    const at = (gres: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.desert.decorAdd, gres }) as unknown as { placed: P[] }).placed;
+    const [before, after] = [at(false), at(true)];
+    const heaps = after.filter((p) => p.type === 'gres_tas');
+    expect(before.some((p) => p.type === 'gres_tas')).toBe(false);
     expect(heaps.length).toBeGreaterThan(0);
     expect(heaps.length).toBeLessThanOrEqual(4);
-    expect(at(true).length).toBeLessThan(at(false).length);
+    expect(after.length).toBeLessThan(before.length);
     for (const { tx, ty, matrix: { elements: e } } of heaps) {
-      expect(at(true).filter((p) => isStone(p.type) && Math.hypot(p.matrix.elements[12] - e[12], p.matrix.elements[14] - e[14]) < 1.3)).toEqual([]);
+      expect(after.filter((p) => isStone(p.type) && p.type !== 'gres_tas' && Math.hypot(p.matrix.elements[12] - e[12], p.matrix.elements[14] - e[14]) < 1.3)).toEqual([]);
       for (const [dx, dy] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) expect(heightAt(w.map, e[12] + dx, e[14] + dy)).toBe(heightAt(w.map, tx + 0.5, ty + 0.5));
     }
+    // No round stone left; a big block only where a cliff rises beside it, or beyond the map's edges.
+    expect(after.filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
+    const level = (x: number, y: number) => tileAt(w.map, x, y)?.level ?? -1;
+    const big = after.filter((p) => p.type === 'gres_bloc');
+    expect(big.length).toBeGreaterThan(0);
+    for (const { tx, ty } of big) if (tileAt(w.map, tx, ty)) expect([-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => level(tx + dx, ty + dy) !== level(tx, ty)))).toBe(true);
   });
 });
 

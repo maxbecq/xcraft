@@ -58,7 +58,7 @@ export interface Biome {
   /** Scenery left out on this planet (names from decor.ts, e.g. 'wreck': the burnt-out cars). */
   decorSkip?: string[];
   /** Scenery of this planet's own, added to the open ground's and the map border's (decor.ts), as [doodad, chance per tile]. */
-  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; heap?: boolean };
+  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; gres?: boolean };
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
@@ -124,7 +124,7 @@ export const BIOMES: Record<string, Biome> = {
     // Mars, not Nevada: wind-carved ridges and fairy chimneys, small layered mesas, a giant's fossil, scoured pillars;
     // the big ones on the map's border, the small ones now and then on the open ground (the user, 2026-11-29).
     decorAdd: {
-      heap: true,
+      gres: true,
       open: [['hoodoos', 0.004], ['pillars', 0.004], ['fossil', 0.0015], ['yardang', 0.002]],
       border: [['mesa', 0.05], ['yardang', 0.04], ['hoodoos', 0.02], ['pillars', 0.02], ['fossil', 0.01]],
       // half its alien trees crystal palms (piste C2, the user 19/12: several kinds of tree in the desert)
