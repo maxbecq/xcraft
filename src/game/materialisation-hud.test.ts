@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
+import { FACTIONS } from '../data';
 import { FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity, World } from '../sim/world';
@@ -8,6 +9,7 @@ import type { Entity, World } from '../sim/world';
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
 const { buttonsFor, rechargeText, showsTree } = await import('./hud-card');
+const { updateGrid } = await import('./hud-place');
 const { secondsLeft } = await import('./hud-panel');
 const { materialisationReady } = await import('./hud-toasts');
 
@@ -170,5 +172,35 @@ describe('Matérialisation : sa recharge à l’écran', () => {
   it('compte les secondes du jeu : une recharge de 42 s affiche 42 s', () => {
     for (const s of [1, 10, 12.5, 30, 42, 60]) expect(secondsLeft(ticks(s)), String(s)).toBe(Math.ceil(s));
     expect(secondsLeft(1)).toBe(1);
+  });
+});
+
+describe('La grille de pose', () => {
+  /** The tiles the grid shows green, for this selection. */
+  const green = (w: World, selected: Entity[], type: string) => {
+    let fits = (_x: number, _y: number) => false;
+    const h = Object.assign(hud(w, selected), { placing: type, map: w.map, input: { own: () => selected, groundAt: () => null }, grid: { wells() {}, cellsAt: (_cx: number, _cy: number, _r: number, f: typeof fits) => (fits = f) } });
+    Object.assign(globalThis, { innerWidth: 0, innerHeight: 0 });
+    updateGrid(h as never, type, { x: 40, z: 40 } as never);
+    return fits;
+  };
+
+  it('515 : verte dans la zone des Obélisques sélectionnés seulement', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    for (const e of [...w.entities.values()]) if (e.owner === 0) w.remove(e);
+    const [near, far] = [40, 90].map((y) => w.spawn('obelisque', 0, 40 * FP, y * FP));
+    for (const type of ['emetteur', 'portail']) {
+      expect([green(w, [near], type)(44, 40), green(w, [near], type)(44, 90)], type).toEqual([true, false]);
+      expect([green(w, [near, far], type)(44, 40), green(w, [near, far], type)(44, 90)], type).toEqual([true, true]);
+    }
+  });
+
+  it('un drone Z : verte sur son creep seulement', () => {
+    const w = createMatch(['z', 'humains']);
+    const drone = [...w.entities.values()].find((e) => e.type === FACTIONS.z.worker && e.owner === 0)!;
+    w.spawn('podsup', 0, 60 * FP, 60 * FP);
+    const fits = green(w, [drone], 'centresocles');
+    expect([fits(63, 60), fits(75, 60)]).toEqual([true, false]);
+    expect(w.grid.open(75, 60)).toBe(true);
   });
 });

@@ -54,17 +54,21 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
  * (Adrien 22/12, backlog 513). What is only moved (a Caserne volante landing, a tree taking root, an Orbe plasma) is not
  * built: canPlace's `moved`. `seen`: for the placement on screen and the answer to an order, only the
  * creep whose source the player sees (told of the rest, they would find a Z base in the fog). */
-export function foreignCreep(this: World, player: number, tx: number, ty: number, size = 1, seen = false): boolean {
-  if (player < 0) return false;
-  for (const p of this.players) {
-    if (p.faction !== 'z' || p.id === player) continue;
-    for (const b of this.powerNetwork(p.id)) {
-      const r = (b.def as BuildingDef).power! * FP;
-      if (b.illusion || (seen && !this.sees(player, b)) || Math.abs(b.x - tx * FP) > r + size * FP || Math.abs(b.y - ty * FP) > r + size * FP) continue;
-      for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) if (dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= r) return true;
-    }
+export function foreignCreep(this: World, player: number, tx: number, ty: number, size = 1, seen = false, sources = this.creepSources(player)): boolean {
+  for (const b of sources) {
+    const r = (b.def as BuildingDef).power! * FP;
+    if (Math.abs(b.x - tx * FP) > r + size * FP || Math.abs(b.y - ty * FP) > r + size * FP) continue;
+    let under = false;
+    for (let y = ty; y < ty + size && !under; y++) for (let x = tx; x < tx + size && !under; x++) under = dist(b.x, b.y, x * FP + FP / 2, y * FP + FP / 2) <= r;
+    if (under && (!seen || this.sees(player, b))) return true;
   }
   return false;
+}
+
+/** What spreads creep for the Z players other than this one: worked out once for a whole grid of tiles (tileFits). */
+export function creepSources(this: World, player: number): Entity[] {
+  if (player < 0) return [];
+  return this.players.flatMap((p) => (p.faction !== 'z' || p.id === player ? [] : this.powerNetwork(p.id).filter((b) => !b.illusion)));
 }
 
 const KEPT = new WeakMap<World, { at: number; tiles: Set<number> }>();
@@ -251,11 +255,11 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
  * Could this building cover tile (x, y)? canPlace one tile at a time, for the placement grid: open, flat, and in the
  * power field or on the creep where it must be. (The whole footprint also needs one level, away from a cliff, and an
  * emitter must join the network: canPlace checks those for the building as a whole.) `zoned`: in the field of `net` even
- * for a building that needs none, raised by an Obélisque.
+ * for a building that needs none, raised by an Obélisque. `creep`: the other sides' creepSources, once for the grid too.
  */
-export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles, moved = false, zoned = !!(DEFS[type] as BuildingDef).needsPower): boolean {
+export function tileFits(this: World, type: string, x: number, y: number, player: number, net = this.powerNetwork(player), free?: FreeTiles, moved = false, zoned = !!(DEFS[type] as BuildingDef).needsPower, creep = moved ? [] : this.creepSources(player)): boolean {
   const def = DEFS[type] as BuildingDef;
-  if (!(this.grid.open(x, y) || (free?.(x, y) && this.grid.inside(x, y))) || this.grid.flatLevel(x, y) < 0 || (this.reservedTiles().has(y * this.grid.width + x) && !free?.(x, y, true)) || (!moved && this.foreignCreep(player, x, y, 1, !!free))) return false;
+  if (!(this.grid.open(x, y) || (free?.(x, y) && this.grid.inside(x, y))) || this.grid.flatLevel(x, y) < 0 || (this.reservedTiles().has(y * this.grid.width + x) && !free?.(x, y, true)) || this.foreignCreep(player, x, y, 1, !!free, creep)) return false;
   // `net`: the player's power network, worked out once for a whole grid of tiles. canPlace wants the building's
   // centre in the field: this tile counts if it lies within reach of a centre that is (half the footprint's diagonal).
   const slack = Math.ceil((def.size - 1) * FP * Math.SQRT1_2);

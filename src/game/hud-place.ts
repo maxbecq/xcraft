@@ -305,7 +305,7 @@ function zoneCursor(h: Hud): void {
 }
 
 /** The placement grid's tiles round the cursor, redrawn when it changes tile and once a second (sites come and go). */
-function updateGrid(h: Hud, type: string, at: Vector3): void {
+export function updateGrid(h: Hud, type: string, at: Vector3): void {
   const cx = Math.floor(at.x);
   const cy = Math.floor(at.z);
   const key = `${type}|${cx}|${cy}|${Math.floor(h.world.tick / TICK_RATE)}`;
@@ -322,13 +322,14 @@ function updateGrid(h: Hud, type: string, at: Vector3): void {
   const by = h.placing ? obelisksOf(h, type) : undefined;
   const net = by ? h.world.buildZones(h.player).filter((z) => by.some((o) => z.includes(o))).flat() : h.world.powerNetwork(h.player);
   const open = freeAsKnown(h);
-  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing, !!by);
+  const creep = h.placing ? h.world.creepSources(h.player) : []; // a Caserne volante lands on any
+  let fits = (x: number, y: number) => h.world.tileFits(type, x, y, h.player, net, open, !h.placing, by ? true : undefined, creep);
   const wells: [number, number][] = [];
   if (def.energyRate) {
     // Extractors: the free wells light up, every other tile is red.
     const free = new Set<number>();
     for (const w of h.world.entities.values()) {
-      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true) || (by && !h.world.materialisable(h.player, type, w.tx, w.ty, by))) continue;
+      if (w.type !== 'puits' || !freeAsSeen(h, w) || h.world.foreignCreep(h.player, w.tx, w.ty, def.size, true, creep) || (by && !h.world.materialisable(h.player, type, w.tx, w.ty, by))) continue;
       wells.push([w.tx, w.ty]);
       for (let y = w.ty; y < w.ty + def.size; y++) for (let x = w.tx; x < w.tx + def.size; x++) free.add(y * h.map.width + x);
     }
