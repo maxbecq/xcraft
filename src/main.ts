@@ -155,7 +155,8 @@ document.body.classList.toggle('gaucher', TOUCH && SCROLL.gaucher);
 /** What the local player can see (everything when spectating). Rendering only: the simulation never uses it. */
 /** No fog: spectating, or the Bac à sable's « Carte révélée ». */
 const revealed = () => SPECTATE || !!world.players[PLAYER].reveal;
-const sees = (e: Entity) => revealed() || world.sees(PLAYER, e);
+// Osiris getting up again (inside himself): out of reach for all, yet seen by who looks there.
+const sees = (e: Entity) => revealed() || world.sees(PLAYER, e) || (e.inside === e.id && seenAt(e.x, e.y));
 const seenAt = (x: number, y: number) => revealed() || world.vision[PLAYER].visible(Math.floor(x / FP), Math.floor(y / FP));
 /** The same for a tile, as the fog's texture has it. */
 const inSight = (tx: number, ty: number) => revealed() || world.vision[PLAYER].visible(tx, ty);

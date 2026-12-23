@@ -5252,9 +5252,11 @@ export class EntityRenderer {
         if (body) body.age = 99;
         this.onRaise?.(new Vector3(x, heightAt(this.map, x, z), z));
       }
+      // Osiris back to life: the same light under him as under those Isis raises.
+      if (fresh && e.inside === e.id && sees(e)) this.onRaise?.(new Vector3(e.x / FP, heightAt(this.map, e.x / FP, e.y / FP), e.y / FP));
       // A Dieux unit new in the match (not one there from the start, nor one changing its form): it comes in from
       // another world (warpIn). Jörmungand rises from the ground its own way.
-      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
+      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && e.inside !== e.id && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
         // under a crane, it stays up until the new dome is set (CROWN_WAIT + CROWN_LOWER)
@@ -5334,8 +5336,11 @@ export class EntityRenderer {
       }
       if (!(v.zshell?.ahead && e.evolving > 0)) this.sizeTier(v, e.tier);
       // In a bunker: not drawn (the Fortin shows its occupants in its command card).
-      v.root.visible = !e.inside;
-      if (e.inside) {
+      // Osiris getting up again is inside himself (World.rise): drawn, off his back as his time runs.
+      const rises = e.inside === e.id;
+      if (rises) v.rise = { at: now - RISE_S * 1000 * (1 - e.held / ticks(BALANCE.rules.upgrades.retourvie.rise)), side: e.id % 2 ? 1 : -1 };
+      v.root.visible = !e.inside || rises;
+      if (e.inside && !rises) {
         if (v.out) showBody(v, true);
         (v.aboard = e.inside), (v.out = undefined);
         continue;

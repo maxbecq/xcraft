@@ -83,9 +83,10 @@ export function fingerprint(world: World): number {
   tiles(world.grid.blocked);
   for (const v of world.vision) tiles(v.tiles);
   for (const lasting of [world.scans, world.walls, world.silences, world.storms, world.clouds, world.recalls, world.strikes, world.shells, world.phaseGroups, world.corpses, world.redeploys, world.rains, world.homings, world.zeus, world.ultis]) value(lasting, 3);
-  // Private to the World but lasting: units coming back (Gaïa), and the next id (an entity made on one side only).
+  // Private to the World but lasting: units coming back (Gaïa, Osiris with all he is), and the next id (an entity made on one side only).
   const inside = world as unknown as { respawns: unknown; nextId: number };
   value(inside.respawns, 3);
+  for (const r of world.respawns) if (r.back) fields(r.back as unknown as Record<string, unknown>, 3, 'def');
   // The paths still lent (movement.ts pathFor): they settle the way of the units that plan next.
   value(world.searched, 3);
   // The regions no way led out of of late (movement.ts pathFor): they settle where the units sent out next plan to.

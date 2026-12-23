@@ -47,4 +47,17 @@ describe('the gods bar (E1)', () => {
     expect(after.find((v) => v.type === 'apollon')).toMatchObject({ state: 'dead', id: 0 });
     expect(after.find((v) => v.type === 'gaia')?.state).toBe('back');
   });
+
+  it('counts Osiris down to his return, then shows him getting up, not to be picked yet', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const osiris = w.spawn('osiris', 0, 30 * FP, 30 * FP);
+    osiris.hp = 0;
+    w.step([]);
+    const view = () => godViews(w, 0, new Set(['osiris']), () => 0).find((v) => v.type === 'osiris')!;
+    expect(view()).toMatchObject({ state: 'back', label: 'retour 6 s', id: 0 });
+    while (!w.entities.has(osiris.id)) w.step([]);
+    expect(view()).toMatchObject({ state: 'back', label: 'se relève', id: 0 });
+    while (osiris.inside) w.step([]);
+    expect(view()).toMatchObject({ id: osiris.id, state: 'idle' });
+  });
 });

@@ -721,7 +721,8 @@ export class Input {
   prune(): void {
     for (const id of this.selected) {
       const e = this.world.entities.get(id);
-      if (e && e.inside && this.outside.has(id)) this.selected.delete(id);
+      // (Osiris getting up, inside himself, cannot be picked yet)
+      if (e && e.inside && (this.outside.has(id) || e.inside === id)) this.selected.delete(id);
       else if (e && !e.inside) this.outside.add(id);
       else if (!e) this.selected.delete(id);
     }

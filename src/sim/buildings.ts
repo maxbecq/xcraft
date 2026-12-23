@@ -723,6 +723,13 @@ export function deliver(this: World, b: Entity, type: string, kit: string): void
  * (mod: « Bonus 1 portée »); thrown out if the bunker falls.
  */
 export function shelter(this: World, e: Entity): void {
+  // Osiris getting up (World.rise): to be reached and told what to do again, both at once.
+  if (e.inside === e.id) {
+    if (e.held > 0) return;
+    e.inside = 0;
+    if (this.cells) this.file(e);
+    return;
+  }
   const b = this.entities.get(e.inside);
   // Shot down in the air, its passengers die with it (équilibreur 01/12); out of a ground one, they step out.
   if (b && b.hp <= 0 && b.def.kind === 'unit' && flies(b)) return void (e.hp = 0);

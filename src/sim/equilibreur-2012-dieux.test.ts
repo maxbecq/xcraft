@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, spell, type UnitDef } from '../data';
+import { fingerprint } from './fingerprint';
 import { FP, ticks } from './fixed';
 import { noRegen } from './noregen';
 import { createMatch } from './setup';
-import { type Entity } from './world';
+import { type Entity, type World } from './world';
 
 const run = (w: ReturnType<typeof createMatch>, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
@@ -112,17 +113,88 @@ describe('Adrien 20/12, Dieux', () => {
     expect(swarmed[1]).toBe(bare[1]);
   });
 
-  it('Retour à la vie: Osiris up again where he fell with 200 / 300 / 400 hp, his energy and level; dead for good within its recharge', () => {
-    const w = createMatch(['dieux', 'humains']);
-    const osiris = Object.assign(w.spawn('osiris', 0, 30 * FP, 30 * FP), { mana: 77 * FP, lvl: 2 });
-    osiris.hp = 0;
-    w.step([]);
-    expect(w.entities.get(osiris.id)).toBe(osiris);
-    expect([osiris.hp, osiris.lvl, osiris.x]).toEqual([300, 2, 30 * FP]);
-    expect(Math.floor(osiris.mana / FP)).toBe(77); // kept, a tick's regain over it
-    expect(osiris.spellCd.retourvie).toBe(w.tick - 1 + ticks(290));
-    osiris.hp = 0;
-    w.step([]);
-    expect(w.entities.has(osiris.id)).toBe(false);
+  describe('Retour à la vie (Adrien 20/12, 22/12)', () => {
+    const R = BALANCE.rules.upgrades.retourvie;
+    const fallen = (lvl = 2) => {
+      const w = createMatch(['dieux', 'humains']);
+      const osiris = Object.assign(w.spawn('osiris', 0, 30 * FP + FP / 2, 30 * FP + FP / 2), { mana: 77 * FP, lvl, ferveur: ticks(5), poison: ticks(5) });
+      const used = w.supply(0).used;
+      osiris.hp = 0;
+      w.step([]);
+      return { w, osiris, used };
+    };
+    const steps = (w: World, n: number) => { for (let i = 0; i < n; i++) w.step([]); };
+
+    it('dies as any god, then rises where he fell 6 s later with 200 / 300 / 400 hp, his energy and level', () => {
+      const { w, osiris, used } = fallen();
+      expect(w.entities.has(osiris.id)).toBe(false);
+      expect(w.deaths.map((d) => d.id)).toContain(osiris.id);
+      // His room kept, and no other Osiris meanwhile.
+      expect([w.supply(0).used, w.lacks(0, 'osiris')]).toEqual([used, 'Un seul par joueur.']);
+      steps(w, ticks(6) - 1);
+      expect(w.entities.has(osiris.id)).toBe(false);
+      steps(w, 1);
+      expect(w.entities.get(osiris.id)).toBe(osiris);
+      expect([osiris.hp, osiris.lvl, osiris.x, osiris.y, osiris.ferveur, osiris.poison]).toEqual([300, 2, 30 * FP + FP / 2, 30 * FP + FP / 2, 0, 0]);
+      expect(Math.floor(osiris.mana / FP)).toBe(77);
+      expect(osiris.spellCd.retourvie).toBe(w.tick - 1 + ticks(290));
+      expect([w.supply(0).used, w.respawns.length]).toEqual([used, 0]);
+    });
+
+    it('is out of all reach until he can be told what to do, then both at once', () => {
+      const { w, osiris } = fallen();
+      steps(w, ticks(6));
+      const foe = w.spawn('auxiliaire', 1, osiris.x + 3 * FP, osiris.y);
+      w.clouds.push({ owner: 1, x: osiris.x, y: osiris.y, r: 3 * FP, damage: 20, hits: 60, next: w.tick });
+      const go = () => w.step([{ player: 0, kind: 'move', ids: [osiris.id], x: osiris.x - 6 * FP, y: osiris.y }]);
+      const hp = osiris.hp;
+      let n = 0;
+      while (osiris.inside && n++ < ticks(10)) {
+        go();
+        expect(osiris.hp).toBeGreaterThanOrEqual(hp);
+        expect(osiris.order).toBeNull();
+        if (osiris.inside) expect(foe.order && 'target' in foe.order ? foe.order.target : 0).not.toBe(osiris.id);
+      }
+      expect(Math.abs(n - ticks(R.rise))).toBeLessThanOrEqual(1);
+      go();
+      expect(osiris.order?.kind).toBe('move');
+      steps(w, ticks(2));
+      expect(osiris.hp).toBeLessThan(hp);
+    });
+
+    it('dies for good while it recharges, or as a double', () => {
+      const { w, osiris } = fallen();
+      steps(w, ticks(6 + R.rise) + 1);
+      osiris.hp = 0;
+      steps(w, ticks(8));
+      expect([w.entities.has(osiris.id), w.respawns.length]).toEqual([false, 0]);
+      expect(w.lacks(0, 'osiris')).not.toBe('Un seul par joueur.');
+      const double = Object.assign(w.spawn('osiris', 0, 30 * FP, 30 * FP), { illusion: true });
+      double.hp = 0;
+      w.step([]);
+      expect(w.respawns).toHaveLength(0);
+    });
+
+    it('does not bring back the god of a side that gave up, nor keep in the game a side without a building', () => {
+      const w = createMatch(['dieux', 'humains', 'z'], [0, 0, 1]);
+      const osiris = w.spawn('osiris', 0, 30 * FP, 30 * FP);
+      osiris.hp = 0;
+      w.step([]);
+      expect(w.respawns).toHaveLength(1);
+      w.players[0].resigned = true;
+      steps(w, ticks(8));
+      expect([w.respawns.length, w.entities.has(osiris.id)]).toEqual([0, false]);
+      const { w: v } = fallen();
+      for (const e of [...v.entities.values()]) if (e.owner === 0 && e.def.kind === 'building') v.remove(e);
+      steps(v, 21);
+      expect(v.winner).toBe(1);
+    });
+
+    it('counts in the print of the game while he is dead', () => {
+      const [a, b] = [fallen(), fallen()];
+      expect(fingerprint(a.w)).toBe(fingerprint(b.w));
+      b.osiris.mana++;
+      expect(fingerprint(a.w)).not.toBe(fingerprint(b.w));
+    });
   });
 });

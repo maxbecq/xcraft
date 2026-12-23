@@ -57,6 +57,8 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
       return { type, id: 0, hp: 0, lvl: 1, state: back ? 'back' : 'dead', label: back ? `retour ${s} s` : 'mort', spells: [], ult, queue: [], done: 0 };
     }
     const mana = w.manaOf(e);
+    // Osiris getting up again (Retour à la vie): not yet to be picked.
+    if (e.inside === e.id) return { type, id: 0, hp: e.hp / e.maxHp, lvl: e.lvl, state: 'back', label: 'se relève', spells: [], ult, queue: [], done: 0 };
     const busy = w.busy(e);
     const k = e.order?.kind;
     const paused = e.paused && e.queue.length > 0;

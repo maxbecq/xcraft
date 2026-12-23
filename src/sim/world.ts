@@ -119,7 +119,7 @@ export interface Entity {
   round: number;
   /** Allies standing in its way pushed aside till then, one found to bar its walk outright (movement.ts separate, point 367). */
   barredUntil: number;
-  /** The bunker (Fortin) this unit shelters in, or 0. */
+  /** The bunker (Fortin) this unit shelters in, or 0; its own id: Osiris getting up again (Retour à la vie), out of all reach. */
   inside: number;
   /** A target found out of reach (under a cliff, say), left alone until `ignoreUntil`. */
   ignore: number;
@@ -541,7 +541,7 @@ export class World {
   /** Units coming back by themselves at their side's headquarters (Gaïa), at a tick. */
   /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). At their level, where they fell if no Porte
    * stands then (équilibreur 05/12). */
-  respawns: { owner: number; type: string; at: number; lvl?: number; x?: number; y?: number; arts?: string[] }[] = [];
+  respawns: { owner: number; type: string; at: number; lvl?: number; x?: number; y?: number; arts?: string[]; /** Osiris himself, back as he was. */ back?: Entity }[] = [];
   /** Gods under Retour à Asgaard (équilibreur 05/12): by their Porte at tick `at`. */
   homings: { id: number; at: number }[] = [];
   /** Tempêtes de Zeus brewing (équilibreur 05/12): the bolts fall at tick `at`, `damage` and `building` percent. */
@@ -989,21 +989,13 @@ export class World {
     // No copy: only the entity at hand leaves the map, which a Map's iteration allows.
     for (const e of this.entities.values()) {
       if (e.hp > 0 || e.def.kind === 'resource') continue;
-      // Retour à la vie (Osiris, Adrien 20/12): up again where he fell, his energy, level and artefacts his own.
-      if (e.type === 'osiris' && !e.illusion && this.players[e.owner] && !this.inert(e) && (e.spellCd.retourvie ?? 0) <= this.tick) {
-        const R = BALANCE.rules.upgrades.retourvie;
-        e.hp = Math.min(e.maxHp, R.hp[e.lvl - 1]);
-        e.spellCd.retourvie = this.tick + ticks(R.cooldown[e.lvl - 1]);
-        e.poison = 0;
-        this.say(e.owner, 'Osiris revient à la vie.', 'done');
-        this.casts.push({ kind: 'retourvie', x: e.x, y: e.y });
-        continue;
-      }
+      // Retour à la vie (Osiris, Adrien 20/12): he dies as any god, and is back 6 s later (22/12: rise).
+      const back = e.type === 'osiris' && !e.illusion && !!this.players[e.owner] && !this.inert(e) && (e.spellCd.retourvie ?? 0) <= this.tick;
       // A unit taken for a while (Soumission, Canon IEM) dies its own player's.
       const owner = e.charm ? e.charmOwner : e.seizedLeft ? e.seizedFrom : e.owner;
       this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), hitBy: e.lastHitBy, ...(e.illusion ? { illusion: true } : {}) });
       // Living units leave a body an Alchimiste can raise for a while; a Double énergétique none (Fable 11/12).
-      if (e.def.kind === 'unit' && !e.def.mechanical && !flies(e) && e.type !== 'cadavre' && !e.illusion) this.corpses.push({ x: e.x, y: e.y, tick: this.tick, owner, type: e.type });
+      if (e.def.kind === 'unit' && !e.def.mechanical && !flies(e) && e.type !== 'cadavre' && !e.illusion && !back) this.corpses.push({ x: e.x, y: e.y, tick: this.tick, owner, type: e.type });
       // Pillage: the player who brings an enemy building down takes a share of what it cost.
       if (e.def.kind === 'building' && e.lastHitBy >= 0 && this.hostile(e.lastHitBy, e.owner) && this.level(e.lastHitBy, 'pillage')) {
         const share = BALANCE.rules.upgrades.pillageShare;
@@ -1014,6 +1006,7 @@ export class World {
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
       // Not a Double énergétique's: no god comes back for a decoy (Fable 12/12).
       if (e.def.kind === 'unit' && e.def.respawn && !e.illusion && this.players[e.owner] && !this.inert(e)) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
+      if (back) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(BALANCE.rules.upgrades.retourvie.delay), back: e });
       this.remove(e);
     }
   }
@@ -1048,11 +1041,39 @@ export class World {
     return (this.players[player].ultimates?.[m] ?? 0) >= ticks(BALANCE.units.primordial.charge);
   }
 
+  /**
+   * Retour à la vie (Adrien 20/12, 22/12): Osiris himself on the map again where he fell, under the same id, with his
+   * energy, level, artefacts and summonings; what else he was under is over. While he gets up he is inside himself, out
+   * of all reach and orders (shelter), until he can be told what to do again.
+   */
+  private rise(e: Entity): void {
+    const R = BALANCE.rules.upgrades.retourvie;
+    e.hp = Math.min(e.maxHp, R.hp[e.lvl - 1]);
+    e.spellCd.retourvie = this.tick + ticks(R.cooldown[e.lvl - 1]);
+    for (const k of ['poison', 'ferveur', 'camo', 'invuln', 'phased', 'marked', 'muted', 'veil', 'reflect', 'skin', 'charged', 'war', 'guard', 'swarm', 'chill', 'pace', 'heavy', 'rooted', 'dome', 'blind', 'frozen', 'boost', 'jolt'] as const) e[k] = 0;
+    e.speed = this.baseSpeed(e);
+    e.next = [];
+    e.stand = false;
+    this.homings = this.homings.filter((h) => h.id !== e.id);
+    this.entities.set(e.id, e);
+    this.unlist();
+    this.place(e, e.x, e.y);
+    e.held = ticks(R.rise);
+    e.inside = e.id;
+    this.say(e.owner, 'Osiris revient à la vie.', 'done');
+    this.casts.push({ kind: 'retourvie', x: e.x, y: e.y });
+  }
+
   /** Gaïa comes back by her side's headquarters once her time is up, at her level; with none standing, she rises where she
    * fell (équilibreur 05/12). */
   private revive(): void {
     for (const r of this.respawns) {
       if (this.tick < r.at || !this.players[r.owner]) continue;
+      if (r.back) {
+        this.rise(r.back);
+        r.at = -1;
+        continue;
+      }
       // The first finished headquarters, looked for without copying every entity (done each tick while there is none).
       let hq: Entity | undefined;
       for (const b of this.entities.values())
@@ -1134,7 +1155,9 @@ export class World {
     let used = 0;
     let max = 0;
     const counts = (t: string) => this.supplyOf(player, t);
-    for (const e of this.entities.values()) {
+    // Osiris keeps his room while he is to come back (Retour à la vie).
+    const rising = this.respawns.flatMap((r) => r.back ?? []);
+    for (const e of rising.length ? [...this.entities.values(), ...rising] : this.entities.values()) {
       if (e.owner !== player) continue;
       // A Jeune Drake in its cocoon already counts as the Drake géant it becomes (Adrien 06/12).
       if (e.def.kind === 'unit') used += counts(e.type === 'drake' && e.evolving > 0 ? 'drakegeant' : e.type);
@@ -1281,7 +1304,7 @@ export class World {
    */
   lacks(player: number, type: string, built?: Map<string, number>, at?: Entity): string {
     if (this.players[player]?.forbid?.includes(type)) return 'Interdit sur cette carte.';
-    if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && ((b.type === type && !b.illusion) || b.queue.includes(type)))) return 'Un seul par joueur.';
+    if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values(), ...this.respawns.flatMap((r) => r.back ?? [])].some((b) => b.owner === player && ((b.type === type && !b.illusion) || b.queue.includes(type)))) return 'Un seul par joueur.';
     const count = (t: string) => (built ??= this.builtCounts(player)).get(t) ?? 0;
     const any = (DEFS[type] as BuildingDef).requiresAny;
     // Or the god(s) before it in its mythology (équilibreur 05/12: Odin « Thor OU Apollon + Seth »).

@@ -70,7 +70,7 @@ Même mail : un dieu qui invoque reste immobile et ne frappe pas, mais un ordre 
 | **Isis** | 2 | soigneuse, attaque symbolique, très endurante | Sphinx, Prêtresse | Soins divins (depuis le mail du 20/12 : 150 / 175 / 200 PV à une autre divinité alliée), Résurrection |
 | **Frigg** | 3 | mentaliste ; ignore le terrain (falaises, eau) | Nain, Walkyrie | Soumission divine (contrôle temporaire d'une unité ennemie), Voile de nuage (elle et les troupes proches invisibles longtemps) |
 | **Hadès** | 3 | attaque à distance très puissante | Minotaure, Titan | Rayon de mort (frappe toutes les unités ennemies en vue), Voyage souterrain (téléportation), Armée des enfers (fantômes invincibles temporaires) |
-| **Osiris** | 3 | mêlée lente, dévastatrice contre l'organique | Sphinx, Immortel | Aura putride (dégâts aux organiques proches), Nuée nauséabonde (essaim autour de lui, rend de la vie) |
+| **Osiris** | 3 | mêlée lente, dévastatrice contre l'organique | Sphinx, Immortel | Aura putride (dégâts aux organiques proches), Nuée nauséabonde (essaim autour de lui, rend de la vie), Retour à la vie (depuis le mail du 22/12 : 6 s après sa mort, il se relève sur place ; ni attaquable ni contrôlable avant la fin de l'animation, 2 s provisoires ; sort non rechargé, il meurt comme les autres dieux) |
 
 ### 3.2 Unités invoquées
 
