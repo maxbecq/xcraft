@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { eggMap, eggShape, owned } from './models';
 
 /**
@@ -84,6 +84,19 @@ const HIGH = [0.75, 1.75];
 const UNHIGH = [0, 0.7];
 const UNLOW = [0.45, 1.25];
 
+/**
+ * A unit's egg, of the size that would hold it unfolded: the balancer, 22/12 (540): « les réduire chacun au moins de
+ * moitié (donner le sentiment d'un insecte qui s'enfouit en se recroquevillant sur la taille minimum possible) »; a
+ * flyer's (541) « le plus petit possible et flotter en l'air à la même hauteur que l'unité ». The unit shrinks to fit as
+ * its legs fold.
+ */
+const CURL = { ground: 0.42, air: 0.3 };
+/** The unit curling up, and back out once done (s). */
+const TUCK = [0, 1.1];
+const UNTUCK = [0.35, 1.25];
+/** A box met by clicks and never drawn. */
+const UNSEEN = new MeshStandardMaterial({ visible: false });
+
 type Plate = { hinge: Object3D; upper: boolean; axis: Vector3 };
 
 export class ZShell {
@@ -95,9 +108,14 @@ export class ZShell {
   private age = 0;
   /** Time since the evolution ended (s), while the shell opens; undefined before. */
   private gone?: number;
+  /** A unit curled up in its egg: how small, its own scale, its middle over its own origin, its top before; the box that keeps its clicks. */
+  private readonly curl?: { k: number; scale: Vector3; mid: number; top: number; hit: Mesh };
+  /** The top of the unit, or of its egg once shut, over the view's root: where its bars go. */
+  top = 0;
 
-  /** `machine`: the socle's model, `root`: what the shell is added to (the unit's view root). */
-  constructor(machine: Object3D, minR: number, root: Object3D) {
+  /** `machine`: the socle's model, `root`: what the shell is added to (the unit's view root); `unit`: it curls up in a
+   * small egg, on the ground or where it flies (none: a building's, zmorph.ts). */
+  constructor(private readonly machine: Object3D, minR: number, root: Object3D, unit?: keyof typeof CURL) {
     root.updateMatrixWorld(true);
     // The body without its legs, in the root's frame: what the egg must hold once they are folded.
     const inv = new Matrix4().copy(root.matrixWorld).invert();
@@ -112,7 +130,16 @@ export class ZShell {
     });
     const s = box.isEmpty() ? new Vector3(minR, minR, minR) : box.getSize(new Vector3());
     // Wide enough round the body, tall enough to reach over it standing on the ground (1.28 r up to its middle).
-    const r = Math.max(minR * 0.8, Math.max(s.x, s.z) * 0.54, box.isEmpty() ? 0 : (box.max.y * 1.06) / 2.56);
+    const high = box.isEmpty() ? 0 : unit === 'air' ? s.y : box.max.y;
+    let r = Math.max(minR * 0.8, Math.max(s.x, s.z) * 0.54, (high * 1.06) / 2.56);
+    if (unit) {
+      r *= CURL[unit];
+      const hit = new Mesh(new BoxGeometry(s.x, s.y, s.z), UNSEEN);
+      if (!box.isEmpty()) box.getCenter(hit.position);
+      root.add(hit);
+      this.curl = { k: CURL[unit] * 0.6, scale: machine.scale.clone(), mid: unit === 'air' ? hit.position.y - machine.position.y : NaN, top: box.isEmpty() ? 2 * r : box.max.y, hit };
+      this.top = this.curl.top;
+    }
     this.mesh.scale.setScalar(r);
     this.mesh.position.y = 1.28 * r;
     this.mesh.userData.noPick = true;
@@ -235,6 +262,7 @@ ${sh.fragmentShader}`
         const plate = new Mesh(cut ? cut.geo[upper ? 1 : 0][i] : HALVES[upper ? 1 : 0], this.mat);
         if (!cut) plate.rotation.y = (i * Math.PI * 2) / PLATES;
         plate.userData.noPick = true;
+        plate.castShadow = !!unit;
         const g = new Group();
         g.add(plate);
         g.position.copy(rim).negate();
@@ -258,6 +286,16 @@ ${sh.fragmentShader}`
     // the legs draw into the body as the bowl forms from them
     const leg = 1 - MathUtils.smoothstep(low, 0, 0.75);
     for (const [o, s] of this.legs) o.scale.copy(s).multiplyScalar(Math.max(leg, 0.001));
+    const c = this.curl;
+    if (c) {
+      const tuck = g === undefined ? k(this.age, TUCK) : Math.min(k(this.age, TUCK), 1 - k(g, UNTUCK));
+      const size = MathUtils.lerp(1, c.k, tuck);
+      this.machine.scale.copy(c.scale).multiplyScalar(size);
+      const r = this.mesh.scale.y;
+      // in the air, round its middle, bobbing with it
+      if (!Number.isNaN(c.mid)) this.mesh.position.y = this.machine.position.y + c.mid * size;
+      this.top = MathUtils.lerp(c.top, this.mesh.position.y + 1.28 * r, tuck);
+    }
     const q = new Quaternion();
     for (const pl of this.plates) {
       const f = pl.upper ? high : low;
@@ -298,6 +336,11 @@ ${sh.fragmentShader}`
 
   dispose(): void {
     for (const [o, s] of this.legs) o.scale.copy(s);
+    if (this.curl) {
+      this.machine.scale.copy(this.curl.scale);
+      this.curl.hit.removeFromParent();
+      this.curl.hit.geometry.dispose();
+    }
     this.mesh.removeFromParent();
     this.mat.dispose();
   }

@@ -1604,6 +1604,7 @@ export class EntityRenderer {
       const bounds = solidBounds(v.model, false, TOP);
       return bounds.isEmpty() ? undefined : bounds.max.y;
     }
+    if (v.zshell) return v.root.position.y + v.zshell.shell.top;
     let h = v.model.userData.top as number | undefined;
     // A unit's pose changes (a god materialising, rising from the ground, was caught at four times its height and its
     // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
@@ -3373,13 +3374,14 @@ export class EntityRenderer {
   /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
   private zShellStep(v: View, e: Entity, dt: number): void {
     if (!v.zshell) {
-      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root), total: e.evolving };
+      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root, soars(e) ? 'air' : 'ground'), total: e.evolving };
       v.root.add(v.zshell.shell.mesh);
     }
     const z = v.zshell;
     if (!z.shell.step(1 - e.evolving / z.total, e.evolving <= 0, dt)) {
       z.shell.dispose();
       v.zshell = undefined;
+      delete v.model.userData.top;
     }
   }
 
@@ -4449,6 +4451,8 @@ export class EntityRenderer {
             this.dying.push({ v, age: 0, side: 0, mist });
             continue;
           }
+          v.zshell?.shell.dispose(); // killed in its egg: blown away, its wreck falls
+          v.zshell = undefined;
           // The Golem's stones keep their own colour as they fall, not the corpse's (render/godrig.ts crumble).
           if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
