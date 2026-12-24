@@ -67,9 +67,10 @@ describe('the ice planet\'s rocks', () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'l-anneau');
     type P = { type: string; tx: number; ty: number };
-    const at = (fallen: number) => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, fallen }) as unknown as { placed: P[] }).placed;
+    const at = (fallen: number, rocks?: 'glace') => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, rocks, fallen }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(0), at(0.35)];
-    expect(after.filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
+    expect(at(0.35, 'glace').filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
+    // (Told apart before they turn angular: the heap moves with them.)
     const key = (p: P) => `${p.tx},${p.ty}`;
     const had = new Set(before.map(key));
     const more = after.filter((p) => !had.has(key(p)));
