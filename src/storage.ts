@@ -1,5 +1,8 @@
 /** The game's files kept on this device: the service worker (public/sw.js), durable storage, the Options' summary. */
 
+/** How often a page says its build again to the worker (ms). */
+const TELL_AGAIN = 60_000;
+
 /** Installs the service worker once the page has loaded (built game only: the dev server serves fresh files).
  * Kill switch: public/sw.json with "off": true removes the worker and its caches instead (see public/sw.js). */
 export function registerWorker(): void {
@@ -12,6 +15,9 @@ export function registerWorker(): void {
   tell();
   navigator.serviceWorker.addEventListener('controllerchange', tell);
   addEventListener('pageshow', tell);
+  // Again now and then: the browser stops an idle worker after about 30 s, its timers with it. An idle tab asks for
+  // no file, and nothing else would wake the worker to have a manifest or a file that was missing a moment.
+  setInterval(tell, TELL_AGAIN);
   const go = async () => {
     const off = await fetch(`${base}sw.json`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : {}))
