@@ -48,6 +48,36 @@ describe('a cliff\'s wall', () => {
   });
 });
 
+// Backlog 584: a diagonal cliff over a chasm, or three levels at a corner: each wall leans by its own height, their ends
+// parted and the void showed between them.
+describe('walls of different heights meeting at a corner', () => {
+  it.each(['desert', 'glace'])('leave no slit between their ends (%s)', async (biome) => {
+    const { buildMap, MAPS } = await import('./maps');
+    const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+    vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas });
+    setBiome(BIOMES[biome]);
+    const map = buildMap(MAPS['l-anneau'], 2, biome);
+    const g = (buildTerrain(map).children[1] as Mesh).geometry;
+    const p = g.getAttribute('position');
+    const at = (k: number) => [p.getX(k), p.getY(k), p.getZ(k)];
+    const key = (a: number[]) => a.map((v) => Math.round(v * 1000)).join();
+    const edges = new Map<string, [number, number[], number[]]>();
+    for (let k = 0; k < (g.index?.count ?? p.count); k += 3) {
+      const tri = [0, 1, 2].map((i) => at(g.index ? g.index.getX(k + i) : k + i));
+      for (let i = 0; i < 3; i++) {
+        const [a, b] = [tri[i], tri[(i + 1) % 3]];
+        const e = [key(a), key(b)].sort().join('|');
+        edges.set(e, [(edges.get(e)?.[0] ?? 0) + 1, a, b]);
+      }
+    }
+    // A wall's end left open runs down leaning; closed, only the corner's plumb line is left. Down the chasm: that is where the void shows.
+    const open = [...edges.values()].filter(([n, a, b]) => n === 1 && Math.max(a[1], b[1]) < -0.25 && Math.abs(a[1] - b[1]) > 0.03 && Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.01 && Math.hypot(a[0] - b[0], a[2] - b[2]) < 2 * Math.abs(a[1] - b[1]) && Math.min(a[0], a[2]) > 1 && Math.max(a[0], a[2]) < map.width - 1);
+    expect(open.length, JSON.stringify(open.slice(0, 6))).toBe(0);
+    setBiome(BIOMES.desert);
+  }, 60000);
+});
+
 // Backlog 145: the ground at the map's edge has bumps and dunes, but the skirt under it and the land beyond were laid at
 // the tile's flat height: a step where the ground stood higher, the skirt showing as a dark slit where it lay lower.
 describe('the map\'s edge', () => {

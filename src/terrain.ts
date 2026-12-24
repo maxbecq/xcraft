@@ -1468,6 +1468,14 @@ function bedOut(x: number, y: number, z: number, top: number, ledges: number[]):
 /** Whether three levels or more meet at a tile corner. */
 const threeLevels = (c: Vector2) => new Set([[1, 1], [0, 1], [1, 0], [0, 0]].filter(([x, y]) => tileAt(leanMap, c.x - x, c.y - y)).map(([x, y]) => drawnLevel(leanMap, c.x - x, c.y - y))).size > 2;
 
+/** As threeLevels, the low half of a tile cut by a diagonal cliff counted too: a chasm at its foot makes three. */
+const partedWalls = (c: Vector2) => threeLevels(c) || [[1, 1], [0, 1], [1, 0], [0, 0]].some(([x, y]) => {
+  const cut = tileAt(leanMap, c.x - x, c.y - y) ? cutCorner(leanMap, c.x - x, c.y - y) : -1;
+  if (cut < 0) return false;
+  const low = cutLevel(leanMap, c.x - x, c.y - y, cut);
+  return [[1, 1], [0, 1], [1, 0], [0, 0]].some(([u, v]) => tileAt(leanMap, c.x - u, c.y - v) && ![low, drawnLevel(leanMap, c.x - x, c.y - y)].includes(drawnLevel(leanMap, c.x - u, c.y - v)));
+});
+
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
 const RIM_SIGMA = 1;
 /**
@@ -1547,6 +1555,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const cols: Color[][] = [];
   const fuses: number[][] = [];
   const pics: number[][][] = [];
+  const axes: Vector2[] = [];
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
   const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
   const soft = !!B.mixed || (!!B.wall && !B.wall.facets && !plumb); // a worn, rounded edge
@@ -1723,6 +1732,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       crow.push(c);
     }
     grid.push(row);
+    axes.push(new Vector2(px, pz));
     cols.push(crow);
     fuses.push(frow);
     if (w.crags) pics.push(row.map((p) => (pictured ? w.crags!.at(pictured, p.x, p.y, p.z) : [0, 0, 0])));
@@ -1738,6 +1748,18 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       if (grid[i][j].equals(grid[i][j + 1]) && grid[i + 1][j].equals(grid[i + 1][j + 1])) continue;
       w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true, fused || w.shakes ? [fuses[i][j], fuses[i + 1][j], fuses[i + 1][j + 1], fuses[i][j + 1]] : undefined, wind, w.crags ? [pics[i][j], pics[i + 1][j], pics[i + 1][j + 1], pics[i][j + 1]] : undefined);
     }
+  }
+  // Where walls of different heights meet, each leans by its own height and their ends part, the void showing between them
+  // (dark slits): each end closed back to the corner's plumb line, which they share. Darker: a hollow, and so never welded
+  // to the wall, whose normals stay as they are.
+  if (B.style === 'city' || plumb || B.space || w.shakes) return;
+  for (const [i, c, o] of [[0, c0, c1], [WALL_SEGMENTS, c1, c0]] as const) {
+    if (!Number.isInteger(c.x) || !Number.isInteger(c.y) || !partedWalls(c)) continue;
+    const away = new Vector3(c.x - o.x, 0, c.y - o.y);
+    const back = grid[i].map((p) => new Vector3(axes[i].x, p.y, axes[i].y));
+    const dark = cols[i].map((k) => k.clone().multiplyScalar(0.6));
+    for (let j = 0; j < rows + more; j++)
+      w.quad([grid[i][j], back[j], back[j + 1], grid[i][j + 1]], [dark[j], dark[j], dark[j + 1], dark[j + 1]], away, true, fused ? [fuses[i][j], fuses[i][j], fuses[i][j + 1], fuses[i][j + 1]] : undefined, undefined, w.crags ? [pics[i][j], pics[i][j], pics[i][j + 1], pics[i][j + 1]] : undefined);
   }
 }
 
