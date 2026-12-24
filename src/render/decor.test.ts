@@ -67,7 +67,7 @@ describe('the ice planet\'s rocks', () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'l-anneau');
     type P = { type: string; tx: number; ty: number };
-    const at = (fallen: number, rocks?: 'glace') => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, rocks, fallen, flora: undefined }) as unknown as { placed: P[] }).placed;
+    const at = (fallen: number, rocks?: 'glace') => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, rocks, fallen }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(0), at(0.35)];
     expect(at(0.35, 'glace').filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
     // (Told apart before they turn angular: the heap moves with them.)
@@ -123,7 +123,7 @@ describe('the planets\' own plants', () => {
     const { setBiome } = await import('../terrain');
     const { BIOMES } = await import('./biome');
     type P = { type: string; tx: number; ty: number };
-    for (const [biome, own] of [['volcan', /^vol_/], ['glace', /^gla_/], ['desert', /^des_/], ['violet', /^vio_/]] as const) {
+    for (const [biome, own] of [['volcan', /^vol_/], ['desert', /^des_/], ['violet', /^vio_/]] as const) {
       setBiome(BIOMES[biome]);
       const w = createMatch(['humains', 'humains'], undefined, 'le-col');
       const at = (flora?: string) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES[biome].decorAdd, flora }) as unknown as { placed: P[] }).placed;
@@ -131,14 +131,24 @@ describe('the planets\' own plants', () => {
       const plants = after.filter((p) => own.test(p.type));
       expect(plants.length, biome).toBeGreaterThan(0);
       for (const p of plants) expect(tileAt(w.map, p.tx, p.ty)?.ramp, `${biome} ${p.type}`).toBeFalsy();
-      // Clumps, never a plant alone, on the planets that had none.
+      // Clumps, never a plant alone, on the planet that had none.
       const here = plants.filter((p) => tileAt(w.map, p.tx, p.ty));
-      if (biome === 'volcan' || biome === 'glace') for (const p of here) expect(here.filter((q) => Math.hypot(q.tx - p.tx, q.ty - p.ty) <= 3).length, `${biome} ${p.tx},${p.ty}`).toBeGreaterThan(2);
-      const others = (l: P[]) => l.filter((p) => !/^(vol|gla|des|vio)_|^(dry_bush|dead_tree|planter|glowtree)$/.test(p.type)).map((p) => `${p.type} ${p.tx},${p.ty}`);
+      if (biome === 'volcan') for (const p of here) expect(here.filter((q) => Math.hypot(q.tx - p.tx, q.ty - p.ty) <= 3).length, `${biome} ${p.tx},${p.ty}`).toBeGreaterThan(2);
+      const others = (l: P[]) => l.filter((p) => !/^(vol|des|vio)_|^(dry_bush|dead_tree|planter|glowtree)$/.test(p.type)).map((p) => `${p.type} ${p.tx},${p.ty}`);
       expect(others(after), biome).toEqual(others(before));
     }
     setBiome(BIOMES.desert);
   });
+});
+
+// The user, 24/12: « Pas de plante pour les mondes glace et lune ni pour l'astéroïde ».
+it('leaves the ice planet, the moon and the asteroids without a plant', async () => {
+  const { BIOMES } = await import('./biome');
+  for (const id of ['glace', 'lune', 'asteroides']) {
+    const { greyStones, decorAdd: { flora, plants, palms, ferns, open, border } = {} } = BIOMES[id];
+    expect(greyStones, id).toBe(true); // decor.ts load(): stones only
+    expect([flora, plants, palms, ferns, open, border].filter(Boolean), id).toEqual([]);
+  }
 });
 
 // The user, 19/12: stones hung over the void on the lip of the bottomless chasms.

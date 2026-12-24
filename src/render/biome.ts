@@ -61,7 +61,7 @@ export interface Biome {
   /** Scenery left out on this planet (names from decor.ts, e.g. 'wreck': the burnt-out cars). */
   decorSkip?: string[];
   /** Scenery of this planet's own, added to the open ground's and the map border's (decor.ts), as [doodad, chance per tile]. `rocks`: angular rocks for the round stones (public/models/rochers-<rocks>.glb); `plants`: the strange world's for the dead trees and shrubs; `fallen`: blocks fallen at the cliffs' feet, by chance per tile; `flora`: the planet's own plants (decor.ts FLORA). */
-  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: 'gres' | 'glace' | 'etrange'; plants?: boolean; fallen?: number; flora?: 'desert' | 'volcan' | 'glace' | 'etrange' | 'violet' };
+  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: 'gres' | 'glace' | 'etrange'; plants?: boolean; fallen?: number; flora?: 'desert' | 'volcan' | 'etrange' | 'violet' };
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
@@ -186,7 +186,8 @@ export const BIOMES: Record<string, Biome> = {
     // A dark lake four levels down, needles of rock standing in it (the user, 24/12: no bottomless chasms on this planet).
     chasm: { depth: 4, floor: new Color(0x10222f), void: new Color(0x020406), below: 'contrebas-lac' },
   },
-  // Frozen world: blue-white ice, snow drifts for dunes, pale light in the cracks.
+  // Frozen world: blue-white ice, snow drifts for dunes, pale light in the cracks. No plants, nor on the moon and the
+  // asteroids (the user, 24/12).
   glace: {
     id: 'glace',
     name: 'Planète de glace',
@@ -203,7 +204,7 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x0a1220,
     exposure: 1.0,
     decorTint: new Color(0.82, 0.92, 1.05),
-    decorAdd: { rocks: 'glace', fallen: 0.35, flora: 'glace' },
+    decorAdd: { rocks: 'glace', fallen: 0.35 },
     dunes: 0.6,
     greyStones: true,
     // A glacier in a hollow: a smooth sheet of blue ice a level and a half down.
