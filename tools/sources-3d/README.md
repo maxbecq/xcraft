@@ -111,6 +111,7 @@ Examen complet du 24/12 (point 612, seconde partie). Les .glb d'avant : `/Users/
 - Scarabée : recoupé par `node tools/meshy/recut-paint.mjs <glb d'avant l'allègement> <sa texture> public/models/scarabee-meshy.glb 3376 14 humains-examen-612/avant/scarabee-meshy.glb`, sans la carte de relief du 23/12 : ses bandes claires et sombres venaient d'elle.
 - Ankylosaure : corps recoupé de même à 2 825 triangles (texture `ankylosaure`), puis la catapulte (`MESH=catapulte`, 1 707) et son bras (`MESH=catapulte_bras`, 426) avec leur propre texture, sans carte de relief (elle rayait la housse bleue) ; les trous du col du cavalier fermés par `node tools/meshy/closeholes.mjs <entrée> <sortie> 0.076,0.921,0.035,0.03,0.429,0.9917 -0.060,0.916,0.029,0.03,0.429,0.9917 0.071,0.803,0.035`.
 - Allosaure : son ventre rendu à la colonne par `node tools/meshy/allosaure-belly.mjs humains-examen-612/avant/allosaure-meshy.glb public/models/allosaure-meshy.glb` (les pattes l'ouvraient à la marche) ; à refaire après tout nouveau passage par `saurian.py`.
+- Char Pégase : ses ventilateurs rendus entiers à la caisse (découpés et tournés, ils faisaient des demi-coques de travers) ; seul le capuchon de leur moyeu tourne. Refait depuis le modèle non découpé du commit `5d12a281` par `pegaseparts.py`, `pivots.py`, puis `npx -y @gltf-transform/cli@4.1.1 meshopt`.
 
 ## Allègement des unités Isdaris du 23/12 (point 399)
 
