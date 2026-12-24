@@ -51,7 +51,7 @@ const REACH = 6;
 /** How far round a bridge the land shapes its feet (tiles): as far across as they go, and the blend with it. */
 const LAND_ROUND = 11;
 
-/** Where the window's top is, under the bridge's top. */
+/** Where the window's top is, under the bridge's top (nearer it over a chasm with a floor: chasmfloor.ts). */
 const WINDOW_TOP = 3.2;
 
 /** The arch under the middle bridge's back foot, as the user picked it on the screen (22/12, sketch 3: « Je préfère
@@ -147,7 +147,7 @@ const folds = (x: number, y: number): [number, number] => {
 export const bridgeWings = (map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Wing[] => whole(bridgeWingSteps(map, depth, rock, dark, cellSize));
 
 /** The same, a little at a time (render/slices.ts). */
-export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Steps<Wing[]> {
+export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52, windowTop = WINDOW_TOP): Steps<Wing[]> {
   const { width: W, height: H } = map;
   const arch = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.arch?.[y * W + x];
   const plain = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !map.arch?.[y * W + x] && !map.chasm?.[y * W + x];
@@ -358,7 +358,8 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     const strata = (y: number) => -y / 0.9 + 0.2 * Math.sin(1.3 * y) + 0.1 * Math.sin(3.1 * y + 1);
     const R = Math.max(1.2, span * 0.3); // the window: 0.6 of the span across, compact
     const RY = Math.max(1.1, R * 0.8);
-    const wy = -(WINDOW_TOP + RY); // its middle
+    const wy = -(windowTop + RY); // its middle
+    const opened = windowTop < WINDOW_TOP; // over a floor: slim, open right through down to it, or a short bridge read as one more wall
     const bottom = wy - RY - 2.5; // the wing's own bottom, under the window
     const RING = Math.max(1.6, Math.min(3, span * 0.11)); // the ring's thickness round it
     const feetHalf = [half(Math.max(0, c - R)), half(Math.min(span, c + R))];
@@ -433,7 +434,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     // The field down one place of the frame: all that does not change with the height worked out once.
     function column(s0: number, t: number, as: Rock = 'hollowed'): (y: number) => number {
       const own = half(Math.min(span, Math.max(0, s0)));
-      const splay = (FLARE + (hollowed && wider ? wider * ease(0, -2, seenAt(s0, t)[0]) : 0) + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0)));
+      const splay = (FLARE + (hollowed && wider ? wider * ease(0, -2, seenAt(s0, t)[0]) : 0) + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (opened ? 0.15 : 1);
       const at = Math.abs(t);
       // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
       const across = (d2: number, w: number, r: number) => {
@@ -448,7 +449,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
         const flare = splay * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
         const hw = own + flare;
         // The crown: the slab fills from the top down to the window's top, to the top's edges.
-        const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
+        const slab = across(roundBox(s0 - c, y + windowTop / 2 + 0.3, c + 0.6, windowTop / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
         // The ring round the window, closed: the rock under it goes out by the colour, darker down.
         const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
         let d = smin(ring, slab, 1.5);
@@ -457,7 +458,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
         for (let g = -1; g < 2; g += 2) {
           const hwr = feetHalf[g < 0 ? 0 : 1];
           const a = (s0 - c) * g;
-          const foot = smax(Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP), bottom - y, 1.5);
+          const foot = smax(Math.max(a - outer, R * 0.35 - a, y + windowTop), bottom - y, 1.5);
           d = smin(d, across(foot, hwr * 1.15 + flare, Math.min(hwr, 1.6)), 3.4);
         }
         // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
@@ -465,7 +466,8 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
         d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
         // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
         // wider the lower, no edge between.
-        d = smin(d, shoreD, 0.8 + 4.2 * ease(0.6, 4, -y));
+        d = smin(d, shoreD, 0.8 + (opened ? 0.6 : 4.2) * ease(0.6, 4, -y));
+        if (opened) d = smax(d, -ellipse(s0 - c, y + windowTop + 3.6, span * 0.42, 3.6), 0.35);
         const up = y * COS - near * SIN;
         if (cut && up < 0) d += cut * ease(0, 0.4, -outline(x, up));
         // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.

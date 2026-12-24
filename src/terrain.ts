@@ -9,6 +9,7 @@ import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWingSteps, forgetBridgeWin
 export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
+import { chasmFloor } from './render/chasmfloor';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
@@ -544,7 +545,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const u = B.space || (B.chasm.void && map.arch?.includes(1)) ? undersides(map) : null;
     yield;
     // Low quality: a coarser grid under the bridges (about a third of the triangles, a third of the time).
-    const wings = u && !B.space ? yield* bridgeWingSteps(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK, isLite() ? 0.8 : 0.52) : [];
+    const wings = u && !B.space ? yield* bridgeWingSteps(map, WING_DEPTH, WING_ROCK, WING_ROCK_DARK, isLite() ? 0.8 : 0.52, B.chasm.below ? 1.5 : undefined) : [];
     if (!(u && !B.space)) forgetBridgeWings();
     let winged: Uint8Array | null = null;
     if (wings.length) {
@@ -792,8 +793,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
   if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && (!B.space || B.wall)) B.wall ? pictureWalls(cliffMat, B.wall, gMap, groundMat.userData.sand as Texture | undefined, map) : fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
-  if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade()); // bottomless chasms: their walls sink into the dark
-  if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock);
+  if (B.chasm.void) abyss(cliffMat, sunk(), chasmFade()); // bottomless chasms: their walls sink into the dark
+  if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock, false, !!B.chasm.below);
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (B.space) cliffMat.side = DoubleSide;
   const cliffMesh = yield* cliffs.mesh(cliffMat, !!B.cliff || !!B.mixed || !!B.wall);
@@ -811,7 +812,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const flankMat = bridges!.wings.length
       ? new MeshStandardMaterial({ map: layeredRock(), roughness: 0.9, flatShading: true, color: WING_ROCK.clone().multiply(archRock()).multiply(LAYERED).multiply(CLIFFS) })
       : new MeshStandardMaterial({ map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
-    abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
+    abyss(flankMat, sunk(), B.chasm.below ? chasmFade() : WING_DEPTH * 0.85, B.chasm.below ? 1 : 3);
     if (bridges!.crags) cragPicture(flankMat, B.mixed ? null : B.rock);
     shaken(flankMat);
     const flanks = yield* bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
@@ -829,8 +830,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const rock = layeredRock();
     const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rock, color: archRock().multiply(LAYERED).multiply(CLIFFS), roughness: 0.9 });
     // Its own strata in its colours (render/bridgewing.ts): none of the walls' layered sand, read from their blue.
-    abyss(wingMat, B.chasm.void!, WING_FADE, 2);
-    cragPicture(wingMat, B.mixed ? null : B.rock, true);
+    abyss(wingMat, sunk(), B.chasm.below ? chasmFade() : WING_FADE, B.chasm.below ? 1 : 2);
+    cragPicture(wingMat, B.mixed ? null : B.rock, true, !!B.chasm.below);
     shaken(wingMat);
     const wingDepth = new MeshDepthMaterial();
     wingDepth.userData.own = true;
@@ -868,6 +869,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     }
   }
   if (pit && !B.space && (part.outskirts ?? !part.area)) g.add(yield* outskirts(map, gMap, gNormal, rMap));
+  if (pit && map.chasm && B.chasm.below) g.add(chasmFloor(map, [x0, y0, x1, y1], floorY, B.chasm.below, sunk(), (m) => abyss(m, sunk(), -floorY * 1.35, 2.5), lipAt));
   if (pit && map.chasm && B.chasm.mist) g.add(chasmMist(map, x0, y0, x1, y1, B.chasm.mist));
   if (pit && map.chasm && B.chasm.glossy) {
     const { glow, glossy, lava } = B.chasm;
@@ -1475,7 +1477,9 @@ function spread(mark: Uint8Array, W: number, H: number, r: number): Uint8Array {
 }
 /** How deep a bridge's wing goes, into the dark. */
 /** How deep under the ground a bottomless chasm's walls are gone into the void's dark (abyss). */
-const chasmFade = () => (B.chasm.depth - 1) * LEVEL_HEIGHT;
+const chasmFade = () => (B.chasm.below ? B.chasm.depth * 1.35 : B.chasm.depth - 1) * LEVEL_HEIGHT;
+/** What the chasm's walls sink into: the void's dark, or the haze over the scenery down there. */
+const sunk = () => (B.chasm.below ? B.chasm.floor : B.chasm.void!);
 const WING_DEPTH = 22;
 /** How deep under the ground a wing is gone into the void's dark (its feet fade out as on the user's pick, piste C). */
 const WING_FADE = 8.5;

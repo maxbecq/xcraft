@@ -162,3 +162,12 @@ magick "$TMP/c.ppm" -quality 84 "$OUT/etrange-fissures.webp"
 magick "$TMP/r.ppm" -set colorspace sRGB -sampling-factor 4:4:4 -quality 80 "$OUT/etrange-roche.jpg" # each channel whole: WebP would blur the slope
 normal "$TMP/a.ppm" "$OUT/etrange-sol-n.jpg" 2
 rm -r "$TMP"
+# The lake at the bottom of its chasms (render/chasmfloor.ts; prompt eau.txt beside the source): its broad shades evened
+# out, its glowing silt toned down, all of it in blue, its drowned slabs lifted out of the black. Mirrored in the game: no blend.
+LAC="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../revues/cartes/monde-etrange-gouffres/matieres"
+TMP="$(mktemp -d)"
+magick "$LAC/eau-4.png" -resize 1024x768! \( +clone -colorspace Gray -resize 6x5! -resize 1024x768! \) -fx "u*(0.25+0.75*0.085/max(v,0.04))" "$TMP/lac.png"
+magick "$TMP/lac.png" -modulate 140,115 -channel RGB -fx "u>0.3?0.3+(u-0.3)*0.4:u" +channel \
+  -channel B -fx "min(1,1.1*max(u.b,u.g*0.95))" -channel R -fx "min(u.r,u.g*0.42)" +channel -evaluate multiply 1.12 \
+  -channel R -fx "max(u,0.7*u+0.028)" -channel G -fx "max(u,0.7*u+0.085)" -channel B -fx "max(u,0.7*u+0.115)" +channel -quality 82 "$OUT/contrebas-lac.webp"
+rm -r "$TMP"
