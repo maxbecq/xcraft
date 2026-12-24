@@ -29,10 +29,8 @@ SOURCES = {
     'mine': 'tools/meshy/out/mine-img.glb',
     'tour': R + 'bat/tour/3d/rewired.glb',
     # units, and the staff and shield they carry
-    'alchimiste': R + 'p12/alchimiste-die.glb',
     'allosaure': R + 'bat/allosaure/3d/rewired.glb',
     'ankylosaure': R + 'bat/ankylosaure/3d/rewired.glb',
-    'auxiliaire': R + 'p9/auxiliaire-fire.glb',
     # its 2048 px source repainted by tools/meshy/bourdonfix.py (hull wood, cyan bottle), before compression
     'bourdon': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/bourdon-hd-2312/bourdon-couleur.png',
     # its 2048 px map cleaned by sources-3d/legionnaire-texture-577/clean.py (navy folds out of the team colour), before compression
@@ -40,11 +38,8 @@ SOURCES = {
     'minealchimique': R + 'bat/minealchimique/3d/rewired.glb',
     'minechimique': R + 'bat/minechimique/3d/rodin.glb',
     'pegase': R + 'bat/pegase/3d/rewired.glb',
-    'phalangiste': R + 'p14/phalangiste-walk.glb',
     'plesiosaure': 'tools/meshy/out/plesiosaure-img.glb',
     'scarabee': R + 'bat/scarabee/3d/rewired.glb',
-    'serf': R + '3d/prod/serf-idle.glb',
-    'soigneur': R + 'p12/soigneur-die.glb',
     'cristal': R + 'p12/baton-cristal.glb',
     # its 2048 px map cleaned by sources-3d/scutum-texture-575/clean.py (smooth blue, even cyan rim), before compression
     'scutum': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/scutum-texture-575/scutum-couleur.png',
@@ -76,6 +71,9 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/revues/z/blender-1912/hd-20
 # the four Z buildings cut on 23/12 (points 399, 451) have new UVs: their 2048 px colour baked again from those same sources
 SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/{t}-couleur.png') for t in ('assimilateur', 'centrerecherche', 'centrek')})
 
+# the infantry lightened on 23/12: their 2048 px colour, the empty UV gutter their coarser triangles showed in black filled
+# (sources-3d/humains-gouttieres-612/remplir.py, backlog 612)
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/{t}-couleur.png' for t in ('alchimiste', 'auxiliaire', 'phalangiste', 'serf', 'soigneur')})
 # the two Pods, baked again with the contrast set right (backlog 481): the 2048 px colour in the shipped UVs. The Pod
 # supérieur's (tools/blender/z_podsup.py, cut by z_cut.sh with REBAKE=1) has its own folder, with its full export.
 SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')
