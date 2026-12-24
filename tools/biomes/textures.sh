@@ -142,11 +142,11 @@ magick montage "$TMP/crater-4.png" "$TMP/crater-2.png" "$TMP/crater-3.png" "$TMP
 rm -r "$TMP"
 # The strange world's grounds (Mistral's image tool, prompts beside the sources, revues/cartes/monde-etrange-0300/sol/matieres,
 # out of git): seamless, one scale, the cracks' light painted in (etrange.py).
-ETR="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../revues/cartes/monde-etrange-0300/sol/matieres"
+ETR="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../revues/cartes/monde-etrange-0300"
 BPY="$(ls /Applications/Blender.app/Contents/Resources/*/python/bin/python3* | head -1)"
 TMP="$(mktemp -d)"
-for n in poussiere-1 plaques-1 fissures-1; do magick "$ETR/$n.png" -resize 1300x1000! -depth 8 "$TMP/$n.ppm"; done
-"$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/plaques-1.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm"
+for n in sol/matieres/poussiere-1 dalles/matieres/${DALLES:-a-1} sol/matieres/fissures-1; do magick "$ETR/$n.png" -resize 1300x1000! -depth 8 "$TMP/$(basename $n).ppm"; done
+"$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/${DALLES:-a-1}.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm"
 magick "$TMP/a.ppm" -resize 1024x1024! -quality 86 "$OUT/etrange-sol.jpg"
 magick "$TMP/b.ppm" -quality 82 "$OUT/etrange-plaques.webp"
 magick "$TMP/c.ppm" -quality 84 "$OUT/etrange-fissures.webp"

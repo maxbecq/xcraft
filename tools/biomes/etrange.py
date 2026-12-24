@@ -1,4 +1,4 @@
-"""The strange world's three grounds, for tools/biomes/textures.sh: pale dust, broken plates half buried in it, and a dark
+"""The strange world's three grounds, for tools/biomes/textures.sh: pale dust, flat slabs half buried in it, and a dark
 crust whose cracks give a turquoise light, painted here (halo and dusted crumbs included), not left to the scene's lights.
 
 Each picture is evened out, cut along its least visible path so that it repeats without a seam, and brought to one scale:
@@ -85,11 +85,23 @@ dust = seamless(even(dust, 60))
 dust = dust / dust.mean((0, 1)) * MEAN
 save(sys.argv[4], dust)
 
-# The plates in the dust's own scale: their dust (the palest third) as light as it, the stone darker and more violet.
-plates = seamless(even(plates, 220))
+# Flat slabs seen from above (the user, 24/12: « il faut que ça soit des dalles, avec un peu de relief, mais pas des
+# rochers en 2D »): their stone a little darker than the dust, their joints calmed, neither white nor black.
+plates = np.maximum(seamless(even(plates, 200, 0.25)), 0.01)
 light = grey(plates)
-pale = plates[light > np.quantile(light, 0.6)].mean(0)
-plates = plates / pale * MEAN * 1.05
+rel = light / np.median(light)
+calm = np.where(rel > 1.12, 1.12 + 0.35 * np.tanh((rel - 1.12) / 0.9), np.where(rel < 0.8, 0.8 * (rel / 0.8) ** 0.62, rel))
+hue = plates / light[..., None]
+hue = np.clip(hue / np.median(hue, (0, 1)), 0.7, 1.4)
+# The joints: what is far paler or far darker than the slabs, in lines; filled with the dust, sunk a little.
+joint = np.clip(blur(np.maximum(smooth(1.2, 1.5, rel), smooth(0.5, 0.25, rel)), 1.2), 0, 1)
+high = blur(1 - joint, 2.2) * 0.6 + blur(1 - joint, 6) * 0.4
+lie = np.clip(calm, 0.72, 1.14) * (1 - joint) + 0.98 * joint
+# Low relief, painted: worn edges lit from the game's light (it comes from the picture's left), a short soft shade behind them.
+slope = (np.roll(high, -2, 1) - np.roll(high, 2, 1)) + 0.35 * (np.roll(high, 2, 0) - np.roll(high, -2, 0))
+lie = lie * (1 + np.clip(slope * 2.5, -0.5, 0.42)) * (0.64 + 0.36 * high)
+hue = 1 + (hue - 1) * (0.55 * (1 - joint))[..., None]
+plates = MEAN * 0.92 * lie[..., None] * hue
 save(sys.argv[5], plates)
 
 cracks = seamless(even(cracks, 160))

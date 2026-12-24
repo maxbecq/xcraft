@@ -2098,6 +2098,8 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
         // The painted light: where the picture turns turquoise.
         gLight = clamp((crust.g - crust.r) * 1.5 - 0.03, 0.0, 1.0) * overCrust;
         diffuseColor *= texelColor;`)
+      // The slabs' own relief is painted: the dust's pits are not pressed into them.
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, overPlates * (1.0 - overCrust) * 0.75));')
       .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
   };
 }
