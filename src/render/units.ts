@@ -401,11 +401,11 @@ function cropTo(o: Object3D, { foot = -9, top = 9, from = -9, half = 9 }: Cut): 
  * the Réparateur's arms it leaves off (its third is set on the Quadripode's front corner: off a flyer's hull it hung in
  * the air), `seat` each of its arms set down on the hull under it, its spots on the hull's top, `mast` how much is taken
  * off the radar's mast (kit units), `under` how high (body's frame) its spots are looked for from, under a tail arched
- * over the back, `sunk` how far its foot goes into the very point under it, not set on the highest round it. A socle
+ * over the back, `both` its spot instead of `at` with the other kit there too, `sunk` how far its foot goes into the very point under it, not set on the highest round it. A socle
  * remodelled (z-3d-hd) changes its own line only. The Quadripode's are the ones the user saw on the boards (20/12): the
  * radar behind the exhausts at the back's left, the Réparateur on the back's middle, its arms down the flanks.
  */
-type KitPose = { at: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean; mast?: number; under?: number; sunk?: number };
+type KitPose = { at: [number, number]; both?: [number, number]; size: number; turn?: number; without?: string[]; seat?: boolean; mast?: number; under?: number; sunk?: number };
 /** The radar's mast this much shorter on the flyers and the Quadripode, their back clear of a weapon (the user 22/12: « bras plus
  * court »; « Du coût, le mât du radar pourrait être diminué »). */
 const MAST_OFF = 0.2;
@@ -417,7 +417,9 @@ export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose
   // The Coléoptère's radar smaller, the Octopode's larger (the user 20/12 on the first in-game view).
   // On their narrow Blender hulls (22/12), not over their wings where they hung in the air: the radar on the spine, the
   // arms smaller, each set down on the hull.
-  coleoptere: { detection: { at: [0, -0.155], size: 0.75, mast: MAST_OFF, under: 0.75, sunk: 0.015 }, reparateur: { at: [0, 0.11], size: 0.41, without: ['bras3'], seat: true, under: 0.75 } },
+  // The Coléoptère's radar on its blue back between its front wings, its mast next to nothing (the user 24/12: « poser le
+  // radar ici, quasiment sans bras, mais avec un socle et un bras très court »).
+  coleoptere: { detection: { at: [0, 0.103], size: 0.75, mast: 0.25, under: 0.75, sunk: 0.008 }, reparateur: { at: [0, 0.11], both: [0, -0.02], size: 0.41, without: ['bras3'], seat: true, under: 0.75 } },
   octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
   mastodonte: { detection: { at: [0, -0.15], size: 0.75, mast: MAST_OFF }, reparateur: { at: [0, -0.035], size: 0.62, without: ['bras3'], seat: true } },
 };
@@ -2276,7 +2278,8 @@ export class EntityRenderer {
       if (!(bits & bit) || !templates.has(name)) continue;
       const o = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
       const above = p.under ?? box.max.y + 1;
-      const spot = new Vector3(centre.x + p.at[0] * size.x, above, centre.z + p.at[1] * size.z);
+      const at = (bits === (KIT.detection | KIT.reparateur) && p.both) || p.at;
+      const spot = new Vector3(centre.x + at[0] * size.x, above, centre.z + at[1] * size.z);
       // On the highest of the rays dropped round its foot (as mount): on the hull, not down an opening onto its belly.
       const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
       let top = -Infinity;
