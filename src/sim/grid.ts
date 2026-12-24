@@ -13,7 +13,7 @@ export class Grid {
   private readonly corners: Int8Array;
   /** Tiles drawn with a diagonal cliff cut: walkable, but not buildable. The corner cut away + 1 (cutCorner), 0 for none. */
   private readonly cut: Uint8Array;
-  /** Chasms: never walkable nor buildable. */
+  /** Chasms, and the ground under the scenery's big stones (map.rocks): never walkable nor buildable. */
   private readonly chasm: Uint8Array;
   /**
    * Per tile, the sides a ground unit may cross on terrain alone (bits 1 N, 2 E, 4 S, 8 W): the neighbour is on the
@@ -73,7 +73,7 @@ export class Grid {
     this.blocked = new Uint8Array(map.width * map.height);
     this.corners = new Int8Array(map.width * map.height * 4);
     this.cut = new Uint8Array(map.width * map.height);
-    this.chasm = map.chasm ?? new Uint8Array(map.width * map.height);
+    this.chasm = map.rocks ? map.rocks.map((r, i) => r | (map.chasm?.[i] ?? 0)) : (map.chasm ?? new Uint8Array(map.width * map.height));
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         this.corners.set(cornerLevels(map, x, y), (y * map.width + x) * 4);

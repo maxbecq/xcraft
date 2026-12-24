@@ -106,12 +106,13 @@ function check(def: MapFile, players: number, w: World): string | null {
     // Units may stand together (they step apart), not on a building or a resource, nor over a chasm.
     if (e.def.kind === 'unit') {
       const [ux, uy] = [Math.floor(e.x / FP), Math.floor(e.y / FP)]; // a unit's tx, ty are a building's only
-      if (!(e.def as { flying?: boolean }).flying && (w.map.chasm?.[uy * W + ux] || taken.has(uy * W + ux))) return `${what} en (${ux}, ${uy}) est mal placé (gouffre, bâtiment ou ressource).`;
+      if (!(e.def as { flying?: boolean }).flying && (w.map.chasm?.[uy * W + ux] || w.map.rocks?.[uy * W + ux] || taken.has(uy * W + ux))) return `${what} en (${ux}, ${uy}) est mal placé (gouffre, rocher, bâtiment ou ressource).`;
       continue;
     }
     for (let y = e.ty; y < e.ty + depth; y++) {
       for (let x = e.tx; x < e.tx + size; x++) {
         if (w.map.chasm?.[y * W + x]) return `${what} en (${e.tx}, ${e.ty}) est au-dessus d'un gouffre.`;
+        if (w.map.rocks?.[y * W + x]) return `${what} en (${e.tx}, ${e.ty}) est sur un gros rocher.`;
         const other = taken.get(y * W + x);
         if (other) return `${what} en (${e.tx}, ${e.ty}) chevauche ${other}.`;
         taken.set(y * W + x, `${what} en (${e.tx}, ${e.ty})`);

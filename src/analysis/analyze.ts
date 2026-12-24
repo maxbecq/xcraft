@@ -4,8 +4,7 @@
  * thresholds are rules of thumb, a fault here is a hint to look at that moment of the game.
  */
 import { arms, type Attack, CLASSES, DEFS, FACTIONS, type UnitDef, withKit } from '../data';
-import type { Replay } from '../game/replay';
-import { DEFAULT_MAP } from '../maps';
+import { type Replay, replayMap } from '../game/replay';
 import { clsOf, hits } from '../sim/combat';
 import { FP, TICK_RATE } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
@@ -591,7 +590,7 @@ export const REPLAY_TAIL = 10 * 60;
  */
 export function analyzeReplay(r: Replay, maxTicks = Infinity): Analysis {
   // A replay's own map first: the page's registry may not have it, or have another under its id (Codex, 2026-11-26).
-  const w = createMatch([...r.factions], r.teams, r.carte ?? r.map ?? DEFAULT_MAP, r.biome);
+  const w = createMatch([...r.factions], r.teams, replayMap(r), r.biome);
   r.handicap.forEach((h, i) => (w.players[i].handicap = h));
   const a = new Analyzer(w, r.strategies);
   const orders = new Map<number, Command[]>(r.ticks);

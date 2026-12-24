@@ -1,6 +1,6 @@
 /** Replays: a game kept as the commands the simulation took, saved, opened from a file and played back. */
 import { type Faction, FACTIONS } from '../data';
-import { DEFAULT_MAP, MAPS, type MapFile } from '../maps';
+import { DEFAULT_MAP, mapFile, MAPS, type MapFile } from '../maps';
 import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
 import { commandOk } from '../net';
@@ -212,7 +212,16 @@ export function parseReplay(text: string): Replay | string {
 //     24/12, provisional).
 // 58: a flyer nearer than that least distance never shoots its ground target; unable to get away, it turns to a foe far
 //     enough (Q90 B).
-export const REPLAY_RULES = 58;
+// 59: the scenery's big stones stop ground units and buildings (backlog 598). A replay from before plays without them
+//     (replayMap).
+export const REPLAY_RULES = 59;
+const ROCKS_SINCE = 59;
+
+/** The map a replay plays on, its ground as it was then: no big stones before they stopped anyone. */
+export function replayMap(r: Replay): MapFile {
+  const def = r.carte ?? mapFile(r.map ?? DEFAULT_MAP);
+  return (r.rules ?? 1) < ROCKS_SINCE ? { ...def, rocks: undefined, rocks4: undefined } : def;
+}
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

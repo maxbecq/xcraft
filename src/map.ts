@@ -32,7 +32,7 @@ export interface GameMap {
   arch?: Uint8Array;
   /** Blocks of buildings (map file `block`): chasm tiles drawn as buildings standing on them. Rendering only. */
   block?: Uint8Array;
-  /** Tiles under the big stones of the scenery (map file `rocks`): render/decor.ts stands a big stone on no other. */
+  /** Tiles under the big stones of the scenery (map file `rocks`): render/decor.ts stands a big stone on no other. No unit walks nor building stands there (Grid). */
   rocks?: Uint8Array;
   /** Streets painted on the ground (map file `streets`), turned for each part of the map. Rendering only. */
   streets?: Street[];
