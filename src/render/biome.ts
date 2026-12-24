@@ -35,9 +35,9 @@ export interface Biome {
    * pictureWalls). `facets`: broken faces (ice) instead of worn, rounded ones. `rubble`: the picture
    * of broken stones (falaise-<rubble>.webp) the rock runs on in over the flat ground along its edges, fading into the sand; `pale`: how much lighter than its picture (ice).
    * `ledges`: its beds' tops in the picture, as heights up it (the picture two levels high), cut into the wall as ledges the snow lies on.
-   * `follow`: the ground on the lip and the foot takes the patches of the ground beside it (terrain.ts toneTexture).
+   * `follow`: the ground on the lip and the foot takes the patches of the ground beside it (terrain.ts toneTexture). `stones`: the round boulders in the same picture (decor.ts).
    */
-  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean };
+  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -147,7 +147,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0x96989c),
     rock: new Color(0x7a7c80),
     rockDark: new Color(0x2c2d31),
-    wall: { picture: 'lune', size: [4, 2.9], top: new Color(0.8, 0.81, 0.83), foot: new Color(0.17, 0.17, 0.185), rubble: 'lune-eboulis', follow: true },
+    wall: { picture: 'lune', size: [4, 2.9], top: new Color(0.8, 0.81, 0.83), foot: new Color(0.27, 0.27, 0.29), rubble: 'lune-eboulis', follow: true, stones: true },
     veins: null,
     sun: { color: 0xf2f4ff, intensity: 3.6 },
     sky: { color: 0x9aa4bc, ground: 0x1a1b1f, intensity: 0.7 },

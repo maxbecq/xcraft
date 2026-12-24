@@ -104,7 +104,7 @@ magick "$TMP/gravier.pgm" "$TMP/large.png" "$TMP/fin.png" -colorspace Gray -set 
 "$BLENDER_PYTHON" tools/biomes/scree.py "$TMP/rocaille.ppm" # the scree by the cliffs: its slope and its tone, lit by the game too
 magick "$TMP/rocaille.ppm" -quality 84 "$OUT/desert-rocaille.webp"
 # The moon's: dusty grey blocks, and its boulders in the dust (the dust dark, so the ground's own shows between them).
-magick "$FAL/../lune/matieres/roche-1.png" -modulate 100,0 -sigmoidal-contrast 3,55% -channel R -evaluate multiply 0.905 -channel G -evaluate multiply 0.92 -channel B -evaluate multiply 0.96 +channel "$TMP/lune.png"
+magick "$FAL/../lune/matieres/roche-1.png" -modulate 100,0 -sigmoidal-contrast 3,55% +level 13%,100% -channel R -evaluate multiply 0.905 -channel G -evaluate multiply 0.92 -channel B -evaluate multiply 0.96 +channel "$TMP/lune.png"
 wall "$TMP/lune.png" "$OUT/falaise-lune.webp"
 magick "$FAL/../lune/matieres/eboulis-2.png" -modulate 100,0 -level 27%,110% -channel R -evaluate multiply 0.95 -channel G -evaluate multiply 0.97 +channel "$TMP/lune-eboulis.png"
 wall "$TMP/lune-eboulis.png" "$OUT/falaise-lune-eboulis.webp"

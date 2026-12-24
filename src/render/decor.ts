@@ -94,8 +94,9 @@ function rand(x: number, y: number, k: number): number {
  * A copy of a stone doodad's mesh shaded in broad patches (smooth waves across it, about a stone wide): the stones of a
  * cluster, welded into one mesh, each come out lighter or darker, warmer or cooler.
  */
-/** The violet gardens' boulder stone (render/decor.ts greyStones), loaded once. */
-let rockStone: Texture | undefined;
+/** The boulders' stone, laid on by their shape (the violet gardens', the cliffs' own: Biome.wall.stones), loaded once each. */
+const rockStones = new Map<string, Texture>();
+const rockStone = (name: string, type?: string): Texture => rockStones.get(name) ?? rockStones.set(name, picture(name, true, 1, type)).get(name)!;
 
 function shadeStones(geo: BufferGeometry): BufferGeometry {
   const g = geo.clone();
@@ -691,11 +692,18 @@ export class Decor {
           }
           // The stones' rock texture carries a little warm and cool drift: grey it as it is read.
           if (m.map) {
-            if (mixed) m.map = rockStone ??= picture('violet-roche', true); // read below, laid on by the stone's shape
+            const wall = currentBiome().wall;
+            const cliff = !mixed && !!wall?.stones;
+            // read below, laid on by the stone's shape
+            if (mixed) m.map = rockStone('violet-roche');
+            if (cliff) {
+              m.map = rockStone(`falaise-${wall!.picture}`, 'webp');
+              m.normalMap = null; // its own cracks, not the old picture's
+            }
             const box = (part.geometry.computeBoundingBox(), part.geometry.boundingBox!);
-            const across = 1.3 / Math.max(0.001, box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+            const across = (cliff ? 0.6 : 1.3) / Math.max(0.001, box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
             m.onBeforeCompile = (sh) => {
-              if (!mixed) {
+              if (!mixed && !cliff) {
                 sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));');
                 return;
               }
@@ -712,11 +720,11 @@ export class Decor {
                   `vec3 rockW = pow(abs(normalize(vRockN)), vec3(4.0));
                   rockW /= rockW.x + rockW.y + rockW.z;
                   // The picture alone (the model's own colour is near black under its old map).
-                  diffuseColor.rgb = 1.35 * (texture2D(map, vRockP.yz).rgb * rockW.x + texture2D(map, vRockP.xz).rgb * rockW.y + texture2D(map, vRockP.xy).rgb * rockW.z);`,
+                  diffuseColor.rgb = ${cliff ? '0.45' : '1.35'} * (texture2D(map, vRockP.yz).rgb * rockW.x + texture2D(map, vRockP.xz).rgb * rockW.y + texture2D(map, vRockP.xy).rgb * rockW.z);${cliff ? '\n                  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.142, 0.15), 0.4); // calmer: worn, dusty' : ''}`,
                 )
-                .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ndiffuseColor.rgb *= mix(0.3, 1.25, smoothstep(-0.6, 0.9, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));');
+                .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\ndiffuseColor.rgb *= mix(${cliff ? '0.5, 1.1' : '0.3, 1.25'}, smoothstep(-0.6, 0.9, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));`);
             };
-            m.customProgramCacheKey = () => (mixed ? `grey-stone-sky${across.toFixed(3)}` : 'grey-stone');
+            m.customProgramCacheKey = () => (mixed || cliff ? `grey-stone-sky${cliff}${across.toFixed(3)}` : 'grey-stone');
           }
         } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
