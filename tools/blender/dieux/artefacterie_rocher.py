@@ -100,7 +100,10 @@ class Nodes:
         self.link(g.outputs['Normal'], d.inputs[1])
         return self.ramp(d.outputs['Value'], (0.80, 1.0), (0.985, 0.0))
 
-    def done(self, col, height=None, strength=0.35, dist=0.02):
+    def done(self, col, height=None, strength=0.35, dist=0.02, lit=True):
+        if lit:  # the drawing's light, painted into the colour itself (paint_light)
+            col = self.mix(1.0, col, self.add('ShaderNodeAttribute', attribute_name='peint').outputs['Color'], 'MULTIPLY')
+            col = self.mix(1.0, col, self.add('ShaderNodeAttribute', attribute_type='VIEW_LAYER', attribute_name='gain').outputs['Color'], 'MULTIPLY')
         self.link(col, self.b.inputs['Base Color'])
         if height is not None:
             b = self.add('ShaderNodeBump')
@@ -110,7 +113,7 @@ class Nodes:
         return self.m
 
 
-STONE, STONE_TOP = lin('746A63'), lin('7E7C7B')  # its mean shades
+STONE, STONE_TOP = lin('726C69'), lin('7F7F81')  # its mean shades
 
 
 def basalt():
@@ -132,14 +135,15 @@ def basalt():
 
     top = fac('haut')
     grain = n.mix(top, sheet('basalte-faces.png', 'face', 2.4, 4.4), sheet('basalte-sommets.png', 'dessus', 1.4, 1.4))
-    col = by(n.mix(top, STONE, STONE_TOP), n.ramp(fac('ton'), (0, [.80, .83, .88, 1]), (1, [1.14, 1.10, 1.05, 1])))
-    col = by(col, n.mix(1.0, grain, grain, 'ADD'))
-    ao = n.add('ShaderNodeAmbientOcclusion', samples=8, Distance=.42)
-    col = by(col, n.ramp(ao.outputs['AO'], (.12, [.20, .19, .18, 1]), (.55, [.80, .79, .78, 1]), (.85, [1, 1, 1, 1])))
+    col = by(n.mix(top, STONE, STONE_TOP), n.ramp(fac('ton'), (0, [.70, .74, .82, 1]), (1, [1.24, 1.17, 1.07, 1])))
+    marks = n.ramp(n.noise(6.5, 5, .4), (.36, .35), (.62, 1.0))  # its speckle dense here, worn away there
+    col = by(col, n.mix(marks, [1, 1, 1, 1], n.mix(1.0, grain, grain, 'ADD')))
+    col = by(col, n.ramp(n.noise(3.2, 4, .5), (.36, [.74, .77, .83, 1]), (.52, [1, 1, 1, 1]), (.68, [1.16, 1.12, 1.06, 1])))
     worn = n.ramp(grain, (.30, 0.3), (.50, .95))
-    col = n.mix(by(n.mix(1.0, n.wear(0.014), fac('arete'), 'ADD'), worn), col, lin('BEB7AF'))
+    worn = by(worn, n.ramp(n.noise(11, 4), (.38, .15), (.58, 1.0)))  # the light catches an edge here and there
+    col = n.mix(by(n.mix(1.0, n.wear(0.014), fac('arete'), 'ADD'), worn), col, lin('CFC6BB'))
     col = n.mix(by(fac('levre'), worn), col, lin('A0988F'))
-    col = n.mix(n.ramp(fac('creux'), (.15, 0.0), (.6, 1.0)), col, lin('0F0D0C'))
+    col = n.mix(n.ramp(fac('creux'), (.15, 0.0), (.6, 1.0)), col, lin('1E1916'))
     return n.done(col, grain, 0.35, 0.006)
 
 
@@ -170,10 +174,13 @@ def cloth():
 def gravel():
     n = Nodes('gravier', 0.95)
     v = n.add('ShaderNodeTexVoronoi')
-    v.inputs['Scale'].default_value = 26
+    v.inputs['Scale'].default_value = 85  # fine: small stones of every shade, no scales
     n.link(n.add('ShaderNodeTexCoord').outputs['Object'], v.inputs['Vector'])
-    col = n.ramp(v.outputs['Distance'], (0.0, lin('7A6458')), (0.55, lin('3A2E29')), (0.8, lin('1E1815')))
-    return n.done(col, n.ramp(v.outputs['Distance'], (0.0, 1.0), (0.7, 0.0)), 0.8, 0.03)
+    each = n.add('ShaderNodeSeparateXYZ')
+    n.link(v.outputs['Color'], each.inputs[0])
+    col = n.ramp(each.outputs[0], (0.0, lin('2C221D')), (0.55, lin('5B483E')), (0.9, lin('80695C')), (1.0, lin('A8917F')))
+    col = n.mix(1.0, col, n.ramp(n.noise(9, 6), (.35, [.6, .58, .56, 1]), (.65, [1.15, 1.1, 1.05, 1])), 'MULTIPLY')
+    return n.done(col, n.ramp(v.outputs['Distance'], (0.0, 1.0), (0.7, 0.0)), 0.8, 0.012)
 
 
 def embers():
@@ -184,7 +191,7 @@ def embers():
     col = n.ramp(v.outputs['Distance'], (0.0, lin('FFB23C')), (0.35, lin('F0650F')), (0.7, lin('5A1503')))
     n.link(col, n.b.inputs['Emission Color'])
     n.b.inputs['Emission Strength'].default_value = 1.8
-    return n.done(col)
+    return n.done(col, lit=False)
 
 
 def frise():
@@ -201,7 +208,7 @@ def frise():
 
 
 M = dict(basalt=basalt(), frise=frise(), bronze=bronze('bronze', '8A7030', '4A3D1C', 'CDAE5A'), gold=bronze('bronze_clair', '9A772B', '5C4417', 'E2BF68', 0.38),
-         kerb=stone('margelle', '9A7F72', 'B79C8C', '5C463C'), pale=stone('dalle', 'BDB2A3', 'D6CCBD', '8A7D6E'), cloth=cloth(), gravel=gravel(), embers=embers())
+         kerb=stone('margelle', '9A7F72', 'B79C8C', '5C463C'), pale=stone('dalle', '9C8779', 'B7A394', '55433A'), cloth=cloth(), gravel=gravel(), embers=embers())
 
 
 # --- shapes ---
@@ -494,14 +501,6 @@ for i in range(74):
     for p in o.data.polygons:
         p.use_smooth = True
     o.matrix_world = Matrix.Rotation(TURN, 4, 'Z')
-for i in range(14):
-    a = 2 * math.pi * i / 14
-    li = bpy.data.lights.new('lueur', 'POINT')
-    li.energy, li.color, li.shadow_soft_size = 7.5, (1, .42, .12), .12
-    o = bpy.data.objects.new('lueur', li)
-    o.location = (1.33 * math.cos(a), 1.33 * math.sin(a), .34)
-    fire.objects.link(o)
-
 # --- renders ---
 stage = bpy.data.collections.new('plateau')
 sc.collection.children.link(stage)
@@ -511,13 +510,13 @@ bm = bmesh.new()
 bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=40)
 finish(bm, 'plateau', g.m, coll=stage)
 sun = bpy.data.lights.new('soleil', 'SUN')
-sun.energy, sun.angle, sun.color = 2.6, .06, (1, .97, .93)
+sun.energy, sun.angle, sun.color = 3.2, .06, lin('FFE2B8')[:3]  # the game's own (biome.ts), behind to the left: it only takes the tops
 so = bpy.data.objects.new('soleil', sun)
 stage.objects.link(so)
 sc.world = bpy.data.worlds.new('w')
 sc.world.use_nodes = True
 bg = next(n for n in sc.world.node_tree.nodes if n.type == 'BACKGROUND')
-bg.inputs[0].default_value, bg.inputs[1].default_value = (.62, .65, .72, 1), .55
+bg.inputs[0].default_value = (1, 1, 1, 1)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
 stage.objects.link(cam)
 sc.camera = cam
@@ -538,8 +537,137 @@ sc.render.image_settings.file_format = 'PNG'
 bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/artefacterie-rocher.blend')  # its columns still plain: the fine ones weigh 200 MB
 for i in range(len(COLS)):
     worn(i)
+
+
+def brush(o):
+    """By hand over the baked light, as the drawing has it: each column one blue-grey pale face and its neighbours brown
+    and dark, the fire's orange up its lower third, the gaps deep and warm; the cloth warmed toward its foot."""
+    me, n = o.data, len(o.data.vertices)
+    c, p, v = np.empty(n * 4, np.float32), np.empty(n * 3, np.float32), np.empty(n * 3, np.float32)
+    me.attributes['peint'].data.foreach_get('color', c)
+    me.vertices.foreach_get('co', p)
+    me.vertex_normals.foreach_get('vector', v)
+    c, p, v = c.reshape(-1, 4), p.reshape(-1, 3), v.reshape(-1, 3)
+    L = c[:, :3]
+    if o in ROCK:
+        i = ROCK.index(o)
+        t = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+        shade = np.maximum(L.mean(1, keepdims=True), 1e-4)
+        L = L * np.clip(shade / .55, .02, 1.5) ** .45  # deeper gaps, clearer lights
+        front = YAWS[i] - math.pi / 2
+        off = np.abs((np.arctan2(v[:, 1], v[:, 0]) - front + math.pi) % (2 * math.pi) - math.pi)
+        side = (t(math.radians(24), math.radians(36), off) * t(.75, .5, np.abs(v[:, 2])))[:, None]
+        L = L * ((1 - side) * np.array([1.03, 1.06, 1.11]) * (1 - .14 * np.clip(v[:, 2:3], 0, 1)) + side * np.array([.74, .60, .49]))
+        z = p[:, 2:3]
+        out = np.clip((v[:, :1] * p[:, :1] + v[:, 1:2] * p[:, 1:2]) / np.maximum(np.hypot(p[:, :1], p[:, 1:2]), .1), 0, 1)
+        far = t(.35, 1.05, np.hypot(p[:, :1], p[:, 1:2]))  # the ring is near the outer ones
+        open_ = np.clip(shade / .35, .12, 1)
+        glow = np.exp(-(np.maximum(z - .12, 0) / .62) ** 1.4) * (.35 + .65 * out) * (.35 + .65 * far) * open_
+        low = 1 - .30 * np.exp(-(z / .45) ** 2)  # its foot smoked darker
+        L = L * low + glow * np.array([1.25, .47, .12]) * 1.35
+    elif me.materials and o.name.startswith('banniere'):
+        k = 1 - (p[:, 2:3] - p[:, 2].min()) / max(1e-6, np.ptp(p[:, 2]))
+        L = L * (1 + k ** 1.5 * np.array([3.2, .7, -.08]))
+    c[:, :3] = L
+    me.attributes['peint'].data.foreach_set('color', c.ravel())
+
+
+def paint_light(samples=48):
+    """The drawing's light, baked in the attribute `peint` every material multiplies its colour by: a warm sun from the
+    front right with its shadows, a cool sky, the ring of fire's glow climbing from the foot. The game then needs none."""
+    things = [o for o in sc.collection.objects if o.type == 'MESH']
+    for o in things:
+        if o in ROCK or o == FRISE:
+            continue
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        o.modifiers.clear()
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        for _ in range(6):  # fine enough to hold a shadow's edge
+            long = [e for e in bm.edges if e.calc_length() > .022]
+            if not long:
+                break
+            bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+        if (sum(f.normal.z for f in bm.faces) if o.name.startswith('sol') else bm.calc_volume(signed=True)) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)  # inside out, it would take no light
+        bm.to_mesh(me)
+        bm.free()
+        o.data = me
+    lights = bpy.data.collections.new('peinture')
+    sc.collection.children.link(lights)
+
+    def light(kind, energy, colour, at, soft):
+        li = bpy.data.lights.new('peinture', kind)
+        li.energy, li.color = energy, colour
+        setattr(li, 'angle' if kind == 'SUN' else 'shadow_soft_size', soft)
+        o = bpy.data.objects.new('peinture', li)
+        o.location = at
+        lights.objects.link(o)
+        return o
+
+    az, el = math.radians(-38), math.radians(44)
+    to = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+    light('SUN', 4.7, (1, .96, .92), (0, 0, 5), .05).rotation_euler = to.to_track_quat('Z', 'Y').to_euler()
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        for r, z, e in ((1.33, .36, 2.8), (1.42, .80, 4.0)):  # the flames, and the glow above them
+            light('POINT', e, (1, .40, .07), (r * math.cos(a), r * math.sin(a), z), .15)
+    hidden = [o for c in (fire, stage) for o in c.objects if o != cam]
+    for o in hidden:
+        o.hide_render = True
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (.60, .66, .78, 1), .36
+    grey = bpy.data.materials.new('gris')
+    grey.use_nodes = True
+    next(n for n in grey.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value = (.3, .27, .25, 1)
+    kept = {}
+    for o in things:
+        kept[o] = list(o.data.materials)
+        o.data.attributes.new('peint', 'FLOAT_COLOR', 'POINT')
+        o.data.color_attributes.active_color = o.data.color_attributes['peint']
+        for k in range(len(kept[o])):
+            o.data.materials[k] = grey
+    n, sc.cycles.samples = sc.cycles.samples, samples
+    for o in things:
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS')
+    sc.cycles.samples = n
+    for o in things:
+        brush(o)
+        for k, m in enumerate(kept[o]):
+            o.data.materials[k] = m
+    for o in hidden:
+        o.hide_render = False
+    for o in list(lights.objects):
+        bpy.data.objects.remove(o)
+
+
+paint_light()
+
+
+def flat(on):
+    """Colour alone, no light at all (on), or lit again."""
+    for m in bpy.data.materials:
+        t = m.node_tree
+        b = t and next((x for x in t.nodes if x.type == 'BSDF_PRINCIPLED'), None)
+        if not b or m.name.endswith('_lueur') or m.name == 'flamme':
+            continue
+        out = next(x for x in t.nodes if x.type == 'OUTPUT_MATERIAL')
+        if on:
+            e = t.nodes.new('ShaderNodeEmission')
+            src = b.inputs['Base Color']
+            if src.links:
+                t.links.new(src.links[0].from_socket, e.inputs[0])
+            else:
+                e.inputs[0].default_value = src.default_value
+            t.links.new(e.outputs[0], out.inputs[0])
+        else:
+            t.links.new(b.outputs[0], out.inputs[0])
+
+
 # yaw of the eye from the front (degrees to its left), pitch, distance (0: orthographic), what it frames, its height
-V = {'planche': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'trois-quarts': (50, 35, 11, 4.0, 1.2), 'profil': (90, 12, 11, 4.0, 1.4), 'dos': (190, 35, 11, 4.0, 1.2), 'pierre': (20, 30, 9.5, 1.5, 1.75), 'socle': (28, 22, 9.5, 1.35, .22), 'proche': (22, 30, 9.5, 2.0, .75), 'jeu': (45, 35, 0, 16, 1.0), 'cote': (45, 35, 0, 8.4, 1.05)}
+V = {'couleur': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'planche': (11, 40, 9.5, 3.85 + 1.1 * (HIGH - 2.9), 1.12 + .42 * (HIGH - 2.9)), 'trois-quarts': (50, 35, 11, 4.0, 1.2), 'profil': (90, 12, 11, 4.0, 1.4), 'dos': (190, 35, 11, 4.0, 1.2), 'pierre': (20, 30, 9.5, 1.5, 1.75), 'socle': (28, 22, 9.5, 1.35, .22), 'proche': (22, 30, 9.5, 2.0, .75), 'jeu': (45, 35, 0, 16, 1.0), 'cote': (45, 35, 0, 8.4, 1.05)}
 AIM = {'pierre': (-.25, -.2), 'socle': (-.62, -1.2), 'proche': (-.75, -.85)}
 for name in VIEWS:
     yaw, pitch, dist, span, look = V[name]
@@ -552,7 +680,13 @@ for name in VIEWS:
     aim = Vector((*AIM.get(name, (0, 0)), look))
     cam.location = aim + e * (dist or 30)
     cam.rotation_euler = (-e).to_track_quat('-Z', 'Y').to_euler()
-    so.rotation_euler = (Matrix.Rotation(a + math.pi / 2, 3, 'Z') @ Vector((-.75, .35, -1.1))).to_track_quat('-Z', 'Y').to_euler()
+    game = name in ('jeu', 'cote')  # the game's light (its sun, its sky, its room of soft light), else a plain white dome
+    so.hide_render = not game
+    back = Matrix.Rotation(a + math.pi / 2, 3, 'Z') @ Vector((-.16, .56, .93))
+    so.rotation_euler = back.to_track_quat('Z', 'Y').to_euler()
+    bg.inputs[0].default_value, bg.inputs[1].default_value = ((.80, .86, 1, 1), .62) if game else ((1, 1, 1, 1), 1.0)
+    flat(name == 'couleur')
+    sc['gain'] = [1.6] * 3 if game else [1.0] * 3  # the game's shade is dim: its texture baked that much brighter
     if name == 'cote':  # the one in the game today beside it, same scale (last view asked: it stays in the scene)
         right = Vector((-math.sin(a), math.cos(a), 0))
         root.location, fire_at = right * -1.9, right * -1.9

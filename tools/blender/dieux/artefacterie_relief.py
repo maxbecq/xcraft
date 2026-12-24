@@ -94,12 +94,12 @@ def weather(p, nrm, seed, cracks, R, yaw, x, y, lean, h):
         s = (face * R + u - mid + 3 * R) % (6 * R) - 3 * R + mid
         d, t, hand = along(np.stack([s, p[:, 2]], 1), line)
         jag = fbm(np.stack([t * 14, np.full(len(t), k * 7.0), np.full(len(t), seed * 1.0)], 1), 2)
-        w = (.003 + .015 * jag ** 1.6) * np.clip(np.minimum(t * 9, (1 - t) * 5) + .15, 0, 1)
+        w = (.0025 + .010 * jag ** 1.6) * np.clip(np.minimum(t * 9, (1 - t) * 5) + .15, 0, 1)
         g = (1 - smooth(w * .45, w * 1.15, d)) * side
         # one side of it has lost its skin, down to a jagged line
         rag = .016 + .040 * fbm(at * 24, 2) * smooth(.45, .60, fbm(at * 7 + 5, 2))
         flake = (1 - smooth(rag * .85, rag, d)) * (hand > 0) * smooth(0, .12, t) * smooth(0, .12, 1 - t) * side
-        q -= out * (np.maximum(g * .034, flake * .0065))[:, None]
+        q -= out * (np.maximum(g * .022, flake * .0065))[:, None]
         deep, lip = np.maximum(deep, g), np.maximum(lip, side * (1 - smooth(w * 1.1, w * 1.1 + .008, d)) * (1 - g))
         if line[0, 1] > h - .12:  # it comes from the top: carry it on over the top toward the heart
             b = yaw + math.pi / 6 + math.floor(line[0, 0] / R + .5) * math.pi / 3
