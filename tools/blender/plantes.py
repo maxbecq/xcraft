@@ -108,8 +108,10 @@ for i, k in enumerate(P):
 for k, (power, gain) in {'stem': (0.62, 1.05), 'pod': (0.72, 1.05), 'fan': (0.66, 1.0), 'pipe': (0.66, 1.05), 'hole': (0.85, 1.0), 'vine': (0.62, 1.0), 'node': (0.66, 1.05), 'bell': (0.95, 0.72), 'thread': (0.9, 0.75)}.items():
     P[k] = np.clip(P[k], 0, 1) ** power * gain
 # (Its warm sun turns jade to olive and garnet to scarlet: both laid down colder.)
-for k, tint in {'pipe': (0.62, 0.98, 0.95), 'node': (0.66, 0.98, 0.92), 'stem': (0.72, 0.94, 0.86), 'pod': (0.72, 0.62, 1.05)}.items():
+for k, tint in {'pipe': (0.60, 0.88, 1.0), 'node': (0.64, 0.88, 0.98), 'stem': (0.72, 0.94, 0.86), 'pod': (0.50, 0.40, 0.95)}.items():
     P[k] = P[k] * np.array(tint)
+for k in ('pipe', 'node'): # milky: its darks and its lights nearer one pale blue-green, the pores left dark
+    P[k] = over(P[k], (0.30, 0.52, 0.47), 0.42 * step(0.08, 0.3, P[k][..., 1]))
 grey = (P['bell'] @ np.array([0.3, 0.59, 0.11]))[..., None]
 P['bell'] = P['bell'] * 0.72 + grey * np.array([0.34, 0.26, 0.34])
 picture = np.concatenate([np.clip(P[k], 0, 1) for k in KIND], 1)
