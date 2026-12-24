@@ -47,8 +47,14 @@ CROP = [
 ]
 # Massive rounded stones split in two, one or two a group: x, y, half width, half depth, height, the split's way (radians).
 SPLIT = {'gres_tas': [(0.66, -0.34, 0.37, 0.27, 0.46, 1.2), (-0.84, 0.30, 0.31, 0.25, 0.42, 1.9)], 'gres_groupe': [(0.56, 0.32, 0.31, 0.23, 0.38, 1.0)]}
-GRAVEL = {'gres_tas': (12, 1.28, 0.86), 'gres_groupe': (6, 0.95, 0.66), 'gres_pierres': (5, 0.5, 0.42), 'gres_pointes': (10, 1.4, 1.5)} # how many, how far out
-FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL), ('gres_pointes', CROP)]
+# The rounded heap in the old mesa's stead (same width on the ground): x, y, half width, half depth, height, the split's
+# way (none: whole) and how far that split lies over, the stone's own lean.
+ROUND = [
+    (-0.12, 0.20, 0.42, 0.52, 1.05, 0.1, 0.5, -0.30), (0.24, -0.30, 0.52, 0.33, 0.62, 0.25, 0.1, 0.12), (-0.50, -0.30, 0.30, 0.38, 0.52, 1.4, 1.5, -0.1),
+    (0.46, 0.34, 0.30, 0.38, 0.52, None, 0, 0.3), (-0.62, 0.36, 0.17, 0.22, 0.30, None, 0, -0.2), (-0.16, -0.66, 0.19, 0.13, 0.20, None, 0, 0.2), (0.78, 0.02, 0.09, 0.08, 0.13, None, 0, 0),
+]
+GRAVEL = {'gres_tas': (12, 1.28, 0.86), 'gres_groupe': (6, 0.95, 0.66), 'gres_pierres': (5, 0.5, 0.42), 'gres_pointes': (10, 1.4, 1.5), 'gres_ronds': (9, 0.86, 0.84)} # how many, how far out
+FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL), ('gres_pointes', CROP), ('gres_ronds', [])] # the last laid on its own, below
 BEDS = True # the big block's own skin
 APART = 6 # all side by side while they are baked
 
@@ -99,18 +105,22 @@ def stone(w, d, h, point, ox=None, oy=0):
     return closed(bm)
 
 
-def split(w, d, h, way):
+def split(w, d, h, way, over=0.18, n=17):
     """A rounded stone, its two halves a crack apart, one sunk a little and turned."""
     whole = bmesh.new()
     bmesh.ops.create_cube(whole, size=6)
-    n = 17
     for k in range(n):
         z = 1 - (2 * k + 1) / n
         v = Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z)) + Vector([R.gauss(0, 0.12) for _ in range(3)])
         slice_(whole, v.normalized() * R.uniform(0.82, 1.0), v.normalized())
     bmesh.ops.remove_doubles(whole, verts=whole.verts, dist=0.2)
     whole = closed(whole)
-    no = Vector((math.cos(way), math.sin(way), 0.18)).normalized()
+    if way is None: # whole, but for a flake broken off
+        slice_(whole, Vector((0.35, -0.5, 0.45)), Vector((0.45, -0.7, 0.55)).normalized())
+        whole = closed(whole)
+        whole.transform(Matrix.Diagonal((w, d, h * 0.62, 1)))
+        return [whole]
+    no = Vector((math.cos(way), math.sin(way), over)).normalized()
     out = []
     for side in (1, -1):
         half = whole.copy()
@@ -154,6 +164,10 @@ for i, (name, _) in enumerate(FORMS):
         a, k, w = R.uniform(0, 6.28), R.uniform(0.72, 1.05), R.uniform(0.018, 0.038)
         bm = stone(w * 1.2, w, w * 1.6, 0.1)
         bm.transform(Matrix.Translation((i * APART + math.cos(a) * far * k, math.sin(a) * deep * k, w * 0.3)) @ Matrix.Rotation(R.uniform(0, 6.28), 4, 'Z'))
+        lay(bm)
+for x, y, w, d, h, way, over, lean in ROUND:
+    for bm in split(w, d, h, way, over, 21 if w > 0.25 else 13):
+        bm.transform(Matrix.Translation((x + (len(FORMS) - 1) * APART, y, h * 0.36)) @ Matrix.Rotation(lean, 4, 'Y') @ Matrix.Rotation(-lean / 2, 4, 'X'))
         lay(bm)
 bmesh.ops.dissolve_limit(full, angle_limit=0.12, verts=full.verts, edges=full.edges)
 bmesh.ops.triangulate(full, faces=full.faces)
@@ -302,11 +316,17 @@ e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.
 e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.74, 0.54, 0.33, 1))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
 e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), e, (0.30, 0.19, 0.09, 1))
+soft = node('ShaderNodeBevel', samples=24) # the rounded heap's edges, worn far wider
+soft.inputs[0].default_value = 0.15
+worn = node('ShaderNodeMix', data_type='VECTOR')
+L.new(math_('GREATER_THAN', xyz.outputs[0], (len(FORMS) - 1.5) * APART), worn.inputs[0])
+L.new(bev2.outputs[0], worn.inputs[4])
+L.new(soft.outputs[0], worn.inputs[5])
 bump2 = node('ShaderNodeBump')
 bump2.inputs['Strength'].default_value = 0.8
 bump2.inputs['Distance'].default_value = 0.04
 L.new(math_('ADD', math_('MULTIPLY', pic2.outputs[0], 0.55), math_('MULTIPLY', noise_(22, 6), 0.45)), bump2.inputs['Height'])
-L.new(bev2.outputs[0], bump2.inputs['Normal'])
+L.new(worn.outputs[1], bump2.inputs['Normal'])
 own = math_('COMPARE', xyz.outputs[0], APART) # 1 on the big block
 own.node.inputs[2].default_value = APART / 2
 if BEDS:
@@ -371,7 +391,7 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='WEBP', export_image_quality=82, use_selection=True, export_yup=True)
 
 if rest:
-    for (name, _), at in zip(FORMS, ((-2.2, 0.9), (1.1, 1.0), (-1.9, -1.5), (0.1, -1.6), (2.1, -1.4))):
+    for (name, _), at in zip(FORMS, ((-2.2, 0.9), (1.1, 1.0), (-1.9, -1.5), (0.1, -1.6), (2.1, -1.4), (-2.6, -0.4))):
         bpy.data.objects[name].location = (*at, 0)
     bpy.ops.mesh.primitive_plane_add(size=12)
     s = bpy.data.materials.new('sable')

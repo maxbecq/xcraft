@@ -21,14 +21,15 @@ const WALL = ['walldoor', 'wallpanel', 'wallpipe', 'shopfront'];
 const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 /** Doodads that are plain stone. */
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
-/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb): a heap, a big leaning block, a low group, small stones, an outcrop of pointed rock. */
+/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb): a heap, a big leaning block, a low group, small stones, an outcrop of pointed rock, a heap of rounded broken stones (the old mesa's stead). */
 const HEAP = 'gres_tas';
 const HEAP_SIZE = 1.35;
 const BIG = 'gres_bloc';
 const GROUP = 'gres_groupe';
 const SMALL = 'gres_pierres';
 const CROP = 'gres_pointes';
-const GRES = [HEAP, BIG, GROUP, SMALL, CROP];
+const ROUND = 'gres_ronds';
+const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -365,6 +366,7 @@ export class Decor {
     const { map: m } = this;
     const big: Spot[] = [];
     for (const p of spots) {
+      if (p.type === 'mesa') p.type = ROUND; // same places, same width
       if (!STONES.includes(p.type)) continue;
       const outside = p.x < 0 || p.z < 0 || p.x >= m.width || p.z >= m.height;
       const wall = outside || p.free ? undefined : this.wallBy(p.seed[0], p.seed[1], keepClear);
