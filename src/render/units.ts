@@ -4574,7 +4574,7 @@ export class EntityRenderer {
     const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
     const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
     for (const mesh of own) {
-      parts.push({ mesh, geos: yield* breakUpSteps(posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
+      parts.push({ mesh, geos: yield* breakUpSteps(yield* posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
       yield;
     }
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
@@ -8991,8 +8991,11 @@ export function rubbleSamples(): Object3D[] {
     return mesh;
   });
 }
-/** A mesh's geometry as drawn: a skinned one's posed by its bones (its own frame, plain floats, normals redone). */
-function posed(m: Mesh): BufferGeometry {
+/**
+ * A mesh's geometry as drawn: a skinned one's posed by its bones (its own frame, plain floats, normals redone), some
+ * vertices at a time (ruinStarts): the Furieux's in one go held a phone's frame 120 ms.
+ */
+function* posed(m: Mesh): Generator<void, BufferGeometry, void> {
   const sk = m as SkinnedMesh;
   if (!sk.isSkinnedMesh) return m.geometry;
   sk.skeleton.update();
@@ -9000,7 +9003,11 @@ function posed(m: Mesh): BufferGeometry {
   const from = sk.geometry.getAttribute('position');
   const out = new Float32Array(from.count * 3);
   const p = new Vector3();
-  for (let i = 0; i < from.count; i++) sk.applyBoneTransform(i, p.fromBufferAttribute(from, i)).toArray(out, i * 3);
+  for (let i = 0; i < from.count; i++) {
+    sk.applyBoneTransform(i, p.fromBufferAttribute(from, i)).toArray(out, i * 3);
+    if (i % 1000 === 999) yield;
+  }
+  yield;
   g.setAttribute('position', new BufferAttribute(out, 3));
   g.deleteAttribute('normal');
   g.computeVertexNormals();
