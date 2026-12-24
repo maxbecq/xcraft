@@ -89,7 +89,7 @@ describe('the strange world\'s plants', () => {
     const [before, after] = [at(false), at(true)];
     expect(before.some((p) => p.type.startsWith('etr_'))).toBe(false);
     expect(after.filter((p) => ['dead_tree', 'dry_bush', 'bones', 'rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
-    expect([...new Set(after.map((p) => p.type).filter((t) => t.startsWith('etr_')))].sort()).toEqual(['etr_crosse', 'etr_liane', 'etr_meduse']); // no pipes nor membranes (the user, 24/12)
+    expect([...new Set(after.map((p) => p.type).filter((t) => t.startsWith('etr_')))].sort()).toEqual(['etr_crosse', 'etr_liane', 'etr_meduse', 'etr_urne', 'etr_urnette']); // no pipes nor membranes (the user, 24/12)
     const plants = after.filter((p) => p.type.startsWith('etr_') && tileAt(w.map, p.tx, p.ty)); // on the map: others stand beyond its edge
     expect(plants.filter((p) => tileAt(w.map, p.tx, p.ty)?.ramp)).toEqual([]);
     // Along the cliffs above all (the user, 24/12: « je voulais surtout qu'elles soient près des falaises »).

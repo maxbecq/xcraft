@@ -182,7 +182,7 @@ export const BIOMES: Record<string, Biome> = {
     exposure: 1.1,
     decorTint: new Color(0.55, 0.5, 0.75),
     // Its round beige stones left for its ground's own broken slate, against the cliffs and at their feet; its dead trees and dry shrubs, for fleshy plants.
-    decorAdd: { rocks: 'etrange', fallen: 0.35, plants: true },
+    decorAdd: { rocks: 'etrange', fallen: 0.35, plants: true, flora: 'etrange' },
     // A dark lake four levels down, needles of rock standing in it (the user, 24/12: no bottomless chasms on this planet).
     chasm: { depth: 4, floor: new Color(0x10222f), void: new Color(0x020406), below: 'contrebas-lac' },
   },

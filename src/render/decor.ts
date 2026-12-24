@@ -37,6 +37,8 @@ const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 const PLANTS = ['etr_crosse', 'etr_meduse', 'etr_eponge', 'etr_membrane', 'etr_liane'];
 /** Two of them, the pipes and the membranes, taken out (the user, 24/12) and nothing put in their place: drawn all the same, so the others stay where they were. */
 const NO_MORE = ['etr_eponge', 'etr_membrane'];
+/** And the pitcher plants (the user, 24/12: « Inspiration pour des fleurs étranges (monde étrange, jardin violet) »): under broad leaves, or young. */
+const URNS = ['etr_urne', 'etr_urnette'];
 /**
  * The planets' own plants (Biome.decorAdd.flora: tools/blender/vegetation.py, public/models/vegetation-<flora>.glb, and their
  * bare trees, troncs_desert.py, arbres-<flora>.glb), from a study of StarCraft II's vegetation: `low` for the dry shrubs, as
@@ -50,9 +52,9 @@ const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: n
   violet: { low: [['vio_urnette', 1], ['vio_urne', 1]], trees: ['vio_urne'], kept: 1, beside: 0 },
 };
 const FLORA_TREES = Object.values(FLORA).flatMap((f) => f.trees ?? []);
-const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.map(([t]) => t))];
+const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.map(([t]) => t)), ...URNS];
 /** How far each spreads round its foot at size 1, and the stones (the pebbles hide nothing). */
-const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75 };
+const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75, etr_urne: 0.6, etr_urnette: 0.45 };
 const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85 };
 /** Tiles between two clumps of the strange world's plants, at least. */
 const CLUMPS_APART = 2.5;
@@ -513,8 +515,9 @@ export class Decor {
       for (let k = 0; k < n; k++) {
         // The clump's own kind again, its young, among others; most small or middling, a great one here and there.
         const g = rand(x, y, 143);
-        const type = !k || rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
-        const size = k || !tree ? 0.75 + rand(x, y, 149 + k) * 0.4 : g < 0.35 ? 1.6 + g : 1.1 + (g - 0.35) * 0.4;
+        const urn = !k && !NO_MORE.includes(kind) && rand(x, y, 171) < 0.6; // in the stead of another: no more plants for them (« encore moins de plantes »)
+        const type = urn ? URNS[tree || g < 0.7 ? 0 : 1] : !k || rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
+        const size = urn ? 1.05 + rand(x, y, 149) * 0.35 : k || !tree ? 0.75 + rand(x, y, 149 + k) * 0.4 : g < 0.35 ? 1.6 + g : 1.1 + (g - 0.35) * 0.4;
         const r = PLANT_REACH[type] * size;
         for (let j = 0; j < 12; j++) {
           const a = (rand(x, y, 127 + k) + j * 0.382) * Math.PI * 2;
