@@ -88,7 +88,8 @@ describe('the map\'s edge', () => {
     for (let y = 0; y < 8; y++) for (let x = 10; x < 16; x++) level[y * N + x] = 1; // a plateau that ends on the edge
     const map = { width: N, height: N, level, ramp: new Array(N * N).fill(null), rampStep: new Uint8Array(N * N) };
     const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
-    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });
+    vi.stubGlobal('document', { createElement: canvas, createElementNS: canvas }); // the walls' picture is loaded
     const [groundMesh, cliffMesh, out] = buildTerrain(map).children;
     const points = (m: Mesh) => {
       const p = m.geometry.getAttribute('position');

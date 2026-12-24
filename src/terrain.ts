@@ -115,6 +115,15 @@ export function desertZones(map: GameMap): Zones {
   zonesOf.set(map, zones);
   return zones;
 }
+/** How light the ground's patches are, one texel per tile corner (half: the level's plain colour), for the cliffs' lip and foot (Biome.wall.follow). */
+function toneTexture(map: GameMap): DataTexture {
+  const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
+  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) d[(z * w + x) * 4] = Math.min(255, (groundTone(x, z, 1).g / B.levels[1].g) * 127.5);
+  const t = new DataTexture(d, w, h);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 /** The dune painting at a place of the ground (`at`), as `paint`: with its own colour and light (see DUNES). */
 const dunePaint = (id: string, at: string, mean: string) => `vec2 sc = vec2(${at}.x - ${at}.y, -(${at}.x + ${at}.y)) * 0.70711; // screen axes (45° yaw)
           vec3 paint = texture2D(dunePic, sc / ${DUNES[id].size}, -1.0).rgb;
@@ -422,6 +431,13 @@ function footShade(map: GameMap, vx: number, vz: number, level: number): number 
   return k;
 }
 
+/** The ground's own colour at a tile corner of a level: patches, sand and a fine grain over the level's. */
+const groundTone = (vx: number, vz: number, level: number): Color =>
+  B.levels[level].clone()
+    .lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6 * (B.id === 'desert' ? 0.25 : 1))
+    .lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1))
+    .multiplyScalar(0.94 + noise(vx, vz, 2, 5) * 0.12);
+
 /** How much of the cliffs' rubble (Biome.wall) the ground wears at a tile corner: 1 along a cliff's top, -1 along its foot, none by a ramp. */
 function stoneAt(map: GameMap, vx: number, vz: number, edge: boolean, top: boolean): number {
   if (!edge) return 0;
@@ -480,8 +496,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     // Painted cliffs: a light rim along the top, a dark band at the foot.
     const rim = (edge && !B.mixed && level >= Math.max(...ls) ? 1.18 : 1) * footShade(map, vx, vz, level); // the violet gardens: no light rim, the sand runs on over the edge (layeredWalls)
     const bump = bumpAt(map, vx, vz);
-    const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6 * (B.id === 'desert' ? 0.25 : 1)).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8 * (B.id === 'desert' ? 0.25 : 1));
-    c.multiplyScalar(rim * LEVEL_LIGHT[Math.max(0, Math.min(3, level))] * (0.94 + noise(vx, vz, 2, 5) * 0.12));
+    const c = groundTone(vx, vz, Math.min(2, level));
+    c.multiplyScalar(rim * LEVEL_LIGHT[Math.max(0, Math.min(3, level))]);
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
     if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
     // Dune crests a little paler than the hollows.
@@ -833,6 +849,8 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   m.flatShading = !!wall.facets;
   const dunes = sand && DUNES[B.id] ? B.id : '';
   const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
+  const tone = wall.follow ? toneTexture(map) : null;
+  if (tone) m.addEventListener('dispose', () => tone.dispose());
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `picture${B.id}${wall.size}${key()}`;
@@ -841,7 +859,9 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
     shader.uniforms.groundMap = { value: ground };
     shader.uniforms.groundTint = { value: tints };
     if (wall.rubble) shader.uniforms.rubbleMap = { value: wallPicture(wall.rubble) };
-    if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) }, mapSize: { value: new Vector2(map.width, map.height) } });
+    if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) } });
+    if (tone) shader.uniforms.toneMap = { value: tone };
+    shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuse = fuse;\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWallN = mat3(modelMatrix) * objectNormal;')
@@ -851,7 +871,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0) * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\nuniform vec2 mapSize;\n' : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
+      .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
       .replace(
         '#include <map_fragment>',
         `{
@@ -877,10 +897,11 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
-          soil = mix(${dunes === 'desert' ? 'calm' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
+          soil = mix(${dunes === 'desert' ? 'calm' : dunes === 'lune' ? 'soil' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
           ${wall.rubble ? 'soil = rubbleOver(soil, at, 1.0);' : ''}
           soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
+          ${tone ? 'soil *= texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).r * 2.0;' : ''}
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
