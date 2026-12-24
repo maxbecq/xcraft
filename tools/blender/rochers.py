@@ -1,13 +1,13 @@
 """The desert's angular rocks (public/models/rochers-gres.glb): a big leaning block, a heap, a low group, small stones
 and an outcrop of pointed rock.
-The big block is kept corner for corner, with its beds; the others are convex stones cut by many uneven planes (faces of
+The big block is kept corner for corner; the others are convex stones cut by many uneven planes (faces of
 five to seven sides, none square), pointed or flat, half sunk into each other. Their worn pale edges, dark hollows, grain
 and thin cracks are baked into one colour and one normal picture for all.
-blender -b -P tools/blender/rochers.py -- BLOCK_PICTURE STONE_PICTURE OUT.glb [PREVIEW.png]"""
+blender -b -P tools/blender/rochers.py -- STONE_PICTURE OUT.glb [PREVIEW.png]"""
 import bpy, bmesh, math, random, sys
 from mathutils import Vector, Matrix
 
-rock, stone_rock, out, *rest = sys.argv[sys.argv.index('--') + 1:]
+stone_rock, out, *rest = sys.argv[sys.argv.index('--') + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 R = random.Random(11)
@@ -55,7 +55,6 @@ ROUND = [
 ]
 GRAVEL = {'gres_tas': (12, 1.28, 0.86), 'gres_groupe': (6, 0.95, 0.66), 'gres_pierres': (5, 0.5, 0.42), 'gres_pointes': (10, 1.4, 1.5), 'gres_ronds': (9, 0.86, 0.84)} # how many, how far out
 FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL), ('gres_pointes', CROP), ('gres_ronds', [])] # the last laid on its own, below
-BEDS = True # the big block's own skin
 APART = 6 # all side by side while they are baked
 
 
@@ -227,66 +226,37 @@ def ramp(v, a, b):
 
 
 co = node('ShaderNodeTexCoord')
-sc_ = node('ShaderNodeMapping')
-sc_.inputs['Scale'].default_value = (1.35, 1.35, 1.35)
-sc_.inputs['Rotation'].default_value = (0.3, 0.5, 0.9)
-L.new(co.outputs['Object'], sc_.inputs[0])
-pic = node('ShaderNodeTexImage', image=bpy.data.images.load(rock), projection='BOX', projection_blend=0.25)
-L.new(sc_.outputs[0], pic.inputs[0])
 geo = node('ShaderNodeNewGeometry')
-bev = node('ShaderNodeBevel', samples=16)
-bev.inputs[0].default_value = 0.028
-bump = node('ShaderNodeBump') # the big block's skin
-bump.inputs['Strength'].default_value = 0.55
-bump.inputs['Distance'].default_value = 0.03
-grey = node('ShaderNodeRGBToBW')
-L.new(pic.outputs[0], grey.inputs[0])
-L.new(grey.outputs[0], bump.inputs['Height'])
-L.new(bev.outputs[0], bump.inputs['Normal'])
-dot = node('ShaderNodeVectorMath', operation='DOT_PRODUCT')
-L.new(bev.outputs[0], dot.inputs[0])
-L.new(geo.outputs['True Normal'], dot.inputs[1])
-noise = node('ShaderNodeTexNoise')
-noise.inputs['Scale'].default_value = 9
-L.new(co.outputs['Object'], noise.inputs['Vector'])
 near = node('ShaderNodeAmbientOcclusion', samples=24)
 near.inputs['Distance'].default_value = 0.35
-edge = math_('MULTIPLY', math_('SUBTRACT', 1, ramp(dot.outputs['Value'], 0.88, 0.995)), math_('MULTIPLY', ramp(noise.outputs[0], 0.35, 0.6), ramp(near.outputs[1], 0.35, 0.75)))
 xyz = node('ShaderNodeSeparateXYZ')
 L.new(co.outputs['Object'], xyz.inputs[0])
 up = node('ShaderNodeSeparateXYZ')
 L.new(geo.outputs['True Normal'], up.inputs[0])
-# contrast of the picture itself, then its tint: pale warm grey, browner low down where the sand has rubbed off on it
-tone = node('ShaderNodeBrightContrast')
-L.new(pic.outputs[0], tone.inputs[0])
-tone.inputs['Contrast'].default_value = 0.35
-tone.inputs['Bright'].default_value = -0.12
+# the tint: pale warm grey, browner in patches
 isl = node('ShaderNodeTexNoise')
 isl.inputs['Scale'].default_value = 1.7
 L.new(co.outputs['Object'], isl.inputs['Vector'])
 tint = mix('MIX', ramp(isl.outputs[0], 0.4, 0.6), (0.350, 0.228, 0.158, 1), (0.375, 0.212, 0.128, 1))
-c = mix('MULTIPLY', 1.0, tone.outputs[0], tint)
-# the big block's beds: thin bands lying askew, darker and lighter
-beds = node('ShaderNodeMapping')
-beds.inputs['Rotation'].default_value = (0.12, 0.3, 0)
-beds.inputs['Scale'].default_value = (0.5, 0.5, 8)
-L.new(co.outputs['Object'], beds.inputs[0])
-band = node('ShaderNodeTexNoise')
-band.inputs['Scale'].default_value = 1.6
-L.new(beds.outputs[0], band.inputs['Vector'])
-c = mix('MULTIPLY', 1.0, c, mix('MIX', ramp(band.outputs[0], 0.38, 0.62), (0.74, 0.70, 0.66, 1), (1.16, 1.14, 1.1, 1)))
-c = mix('MULTIPLY', 1.0, c, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.58, 0.56, 1), (1.12, 1.12, 1.1, 1)))
-c = mix('MIX', math_('MULTIPLY', edge, 0.75), c, (0.66, 0.50, 0.35, 1))
-c = mix('MULTIPLY', 1.0, c, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
-c = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), c, (0.30, 0.19, 0.09, 1))
 
-# --- the other stones' skin: a picture without direction, a fine grain, broad pale edges, no beds
+# --- the skin: a picture without direction, a fine grain, broad pale edges
 pic2 = node('ShaderNodeTexImage', image=bpy.data.images.load(stone_rock), projection='BOX', projection_blend=0.3)
 sc2 = node('ShaderNodeMapping')
 sc2.inputs['Scale'].default_value = (1.7, 1.7, 1.7)
 sc2.inputs['Rotation'].default_value = (0.7, 0.3, 0.4)
 L.new(co.outputs['Object'], sc2.inputs[0])
-L.new(sc2.outputs[0], pic2.inputs[0])
+# on the big block laid once, whole: repeated, the picture's own broken border drew a regular lattice across its broad faces
+once = node('ShaderNodeMapping')
+once.inputs['Scale'].default_value = (0.28, 0.28, 0.28)
+once.inputs['Location'].default_value = (0.5 - APART * 0.28, 0.5, 0.3)
+L.new(co.outputs['Object'], once.inputs[0])
+own = math_('COMPARE', xyz.outputs[0], APART) # 1 on the big block
+own.node.inputs[2].default_value = APART / 2
+laid = node('ShaderNodeMix', data_type='VECTOR')
+L.new(own, laid.inputs[0])
+L.new(sc2.outputs[0], laid.inputs[4])
+L.new(once.outputs[0], laid.inputs[5])
+L.new(laid.outputs[1], pic2.inputs[0])
 
 
 def noise_(scale, detail=4):
@@ -309,7 +279,7 @@ L.new(grey2.outputs[0], tone2.inputs[0])
 tone2.inputs['Contrast'].default_value = 0.75
 tone2.inputs['Bright'].default_value = -0.2
 e = mix('MULTIPLY', 1.0, tone2.outputs[0], tint)
-e = mix('MULTIPLY', 1.0, e, (1.22, 0.98, 0.62, 1)) # the big block's ochre
+e = mix('MULTIPLY', 1.0, e, (1.22, 0.98, 0.62, 1)) # ochre
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(5), 0.3, 0.7), (0.66, 0.62, 0.60, 1), (1.2, 1.17, 1.1, 1)))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(70, 2), 0.3, 0.7), (0.72, 0.72, 0.72, 1), (1.2, 1.2, 1.2, 1)))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.58, 0.56, 1), (1.12, 1.12, 1.1, 1)))
@@ -327,21 +297,10 @@ bump2.inputs['Strength'].default_value = 0.8
 bump2.inputs['Distance'].default_value = 0.04
 L.new(math_('ADD', math_('MULTIPLY', pic2.outputs[0], 0.55), math_('MULTIPLY', noise_(22, 6), 0.45)), bump2.inputs['Height'])
 L.new(worn.outputs[1], bump2.inputs['Normal'])
-own = math_('COMPARE', xyz.outputs[0], APART) # 1 on the big block
-own.node.inputs[2].default_value = APART / 2
-if BEDS:
-    c = mix('MIX', own, e, c)
-else:
-    c = e
-    own = math_('MULTIPLY', own, 0)
-turned = node('ShaderNodeMix', data_type='VECTOR')
-L.new(own, turned.inputs[0])
-L.new(bump2.outputs[0], turned.inputs[4])
-L.new(bump.outputs[0], turned.inputs[5])
 emit = node('ShaderNodeEmission')
-L.new(c, emit.inputs[0])
+L.new(e, emit.inputs[0])
 bsdf = node('ShaderNodeBsdfDiffuse')
-L.new(turned.outputs[1], bsdf.inputs['Normal'])
+L.new(bump2.outputs[0], bsdf.inputs['Normal'])
 end = node('ShaderNodeOutputMaterial')
 sc.render.engine = 'CYCLES'
 sc.cycles.samples = 24
