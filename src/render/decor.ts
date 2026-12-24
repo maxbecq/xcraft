@@ -1,6 +1,6 @@
 import { type BufferGeometry, type Camera, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture } from 'three';
 import { hdSkin } from './hd';
-import { loadTrunks, PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
+import { loadTrunks, PALM_KINDS, palmMeshes, sway, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader } from './gltf';
@@ -37,6 +37,17 @@ const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 const PLANTS = ['etr_crosse', 'etr_meduse', 'etr_eponge', 'etr_membrane', 'etr_liane'];
 /** Two of them, the pipes and the membranes, taken out (the user, 24/12) and nothing put in their place: drawn all the same, so the others stay where they were. */
 const NO_MORE = ['etr_eponge', 'etr_membrane'];
+/**
+ * The planets' own plants (Biome.decorAdd.flora: tools/blender/vegetation.py, public/models/vegetation-<flora>.glb, and their
+ * bare trees, troncs_desert.py, arbres-<flora>.glb), from a study of StarCraft II's vegetation: `low` for the dry shrubs, as
+ * [doodad, weight], `trees` for the dead trees; `kept`: the share of those places that grow anything; `beside`: how
+ * often a smaller one of another kind stands by a low one (SC2: hardly ever a plant alone).
+ */
+const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: number; beside: number }> = {
+  volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5 },
+};
+const FLORA_TREES = Object.values(FLORA).flatMap((f) => f.trees ?? []);
+const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.map(([t]) => t))];
 /** How far each spreads round its foot at size 1, and the stones (the pebbles hide nothing). */
 const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75 };
 const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85 };
@@ -212,6 +223,8 @@ export class Decor {
 
   /** The planet's own angular rocks (Biome.decorAdd.rocks). */
   private readonly rocks?: string;
+  /** The planet's own plants (FLORA). */
+  private readonly flora?: string;
   private readonly border: [string, number][];
   /** Share of the alien trees that grow as crystal palms instead (Biome.decorAdd.palms). */
   private readonly palms: number;
@@ -221,8 +234,9 @@ export class Decor {
   private turns: number[] = [0];
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number } = {}) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number; flora?: string } = {}) {
     this.rocks = add.rocks;
+    this.flora = add.flora;
     const trial = treeTrial();
     this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
     this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
@@ -322,6 +336,7 @@ export class Decor {
       this.angular(spots, keepClear);
     }
     if (add.plants) this.plants(spots, keepClear);
+    if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!]);
     for (const p of spots) this.placeTurned(p, keepClear);
     dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
@@ -351,7 +366,7 @@ export class Decor {
         const pz = y + rand(x + 500, y + 500, 35) * 2;
         if (!this.first(px, pz)) continue;
         const type = r < 0.08 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : r < 0.26 ? 'dead_tree' : r < 0.32 ? 'dry_bush' : own[Math.floor(rand(x + 500, y + 500, 37) * own.length)][0];
-        spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500] });
+        spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500], size: type === 'dead_tree' ? 1.3 + rand(x + 500, y + 500, 41) * 0.4 : undefined }); // the trees taller out there, where they hide no unit
       }
     }
   }
@@ -494,8 +509,8 @@ export class Decor {
       const clump: (Spot & { r: number })[] = [];
       for (let k = 0; k < n; k++) {
         // The clump's own kind again, its young, among others; most small or middling, a great one here and there.
-        const type = !k || rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
         const g = rand(x, y, 143);
+        const type = !k || rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
         const size = k || !tree ? 0.75 + rand(x, y, 149 + k) * 0.4 : g < 0.35 ? 1.6 + g : 1.1 + (g - 0.35) * 0.4;
         const r = PLANT_REACH[type] * size;
         for (let j = 0; j < 12; j++) {
@@ -529,6 +544,37 @@ export class Decor {
       }
     }
     spots.push(...grown);
+  }
+
+  /** The planet's own plants in the stead of the dry shrubs and dead trees, neighbours mostly of a kind; the desert keeps its trees, the gardens most of their shrubs. */
+  private grow(spots: Spot[], { low, trees, kept, beside }: (typeof FLORA)[string]): void {
+    const gardens = !!currentBiome().mixed;
+    const out: Spot[] = [];
+    for (const p of spots) {
+      const [x, y] = p.seed;
+      const tree = !!trees && p.type === (gardens ? 'glowtree' : 'dead_tree');
+      if (!tree && p.type !== (gardens ? 'planter' : 'dry_bush')) {
+        out.push(p);
+        continue;
+      }
+      if (gardens && (![0, 1, 2, 3].some((q) => this.byEdge(p.x + [1, 0, -1, 0][q], p.z + [0, 1, 0, -1][q])) || spots.some((q) => q !== p && GARDEN.includes(q.type) && Math.hypot(q.x - p.x, q.z - p.z) < 1.6))) out.push(p); // the pitchers by the cliffs only (« surtout [...] près des falaises »), among these two
+      else if (rand(x, y, 171) < kept) {
+        const kind = (k: number) => pick(low, Math.min(0.999, Math.max(0, (smooth(x / 5, y / 5, 173) - 0.5) * 1.5 + 0.5 + (rand(x, y, k) - 0.5) * 0.6)));
+        p.type = tree ? trees[Math.floor(rand(x, y, 175) * trees.length)] : kind(177);
+        out.push(p);
+        if (rand(x, y, 179) >= beside) continue;
+        const a = rand(x, y, 181) * Math.PI * 2;
+        const d = 0.5 + rand(x, y, 183) * 0.3;
+        const [qx, qz] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
+        const t = tileAt(this.map, Math.floor(p.x), Math.floor(p.z));
+        const u = tileAt(this.map, Math.floor(qx), Math.floor(qz));
+        // on the same ground, not in a stone
+        if (t?.level !== u?.level || u?.ramp || spots.some((q) => isStone(q.type) && Math.hypot(q.x - qx, q.z - qz) < (STONE_REACH[q.type] ?? 0.5) * 0.7)) continue;
+        const other = low[Math.floor(rand(x, y, 185) * low.length)][0];
+        out.push({ type: other, x: qx, z: qz, yaw: a * 3, seed: [x + 7, y], size: 0.65 + rand(x, y, 187) * 0.25 });
+      }
+    }
+    spots.splice(0, spots.length, ...out);
   }
 
   /** Whether a cliff, up or down, or a chasm lies within two tiles of (x, z). */
@@ -723,6 +769,8 @@ export class Decor {
     if (type === HEAP) return HEAP_SIZE;
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
+    if (FLORA_TREES.includes(type) && !type.startsWith('vio_')) return 1.05 + r * 0.4;
+    if (FLORA_ALL.includes(type)) return 1.0 + r * 0.45;
     if (type === BIG || type === CROP) return 0.62 + r * 0.3;
     if (type === GROUP) return (0.7 + r * 0.5) * (this.rocks === 'gres' ? 1 : this.rocks === 'etrange' ? 1.6 : 1.3); // the ice, the strange world: nearer the great round stones they replace
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
@@ -777,7 +825,7 @@ export class Decor {
       });
       return model;
     };
-    const [gres, chimneys, plants] = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange')]);
+    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`)]);
     if (this.placed.some((p) => /^(crystal_palm|fern_tree)/.test(p.type))) await loadTrunks();
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
@@ -799,9 +847,9 @@ export class Decor {
         this.sortByBlock(list, ims);
         continue;
       }
-      const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? chimneys?.scene.getObjectByName(type) ?? plants?.scene.getObjectByName(type) ?? gardenPiece(type);
+      const node = gltf.scene.getObjectByName(type) ?? own.map((m) => m?.scene.getObjectByName(type)).find((n) => n) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
-      if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
+      if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type) && !FLORA_ALL.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
       const ims = parts.map((part) => {
@@ -868,6 +916,8 @@ export class Decor {
             m.customProgramCacheKey = () => (mixed || cliff ? `grey-stone-sky${cliff}${across.toFixed(3)}` : 'grey-stone');
           }
         } else if (!own) weather(m, this.city ? 1.8 : 1); // the dead city: filthier
+        if (FLORA_TREES.includes(type) && !type.startsWith('vio_')) sway(m, 0.008);
+        else if (FLORA_ALL.includes(type)) sway(m, 0.05, 0.012); // a light wind, as SC2's tall grass
         fog(m);
         const im = new InstancedMesh(part.geometry, part.material, list.length);
         // Parts keep their offset inside the doodad (whose origin is the file origin).
@@ -875,7 +925,7 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
+        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;

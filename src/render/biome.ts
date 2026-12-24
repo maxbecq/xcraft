@@ -60,8 +60,8 @@ export interface Biome {
   greyStones?: boolean;
   /** Scenery left out on this planet (names from decor.ts, e.g. 'wreck': the burnt-out cars). */
   decorSkip?: string[];
-  /** Scenery of this planet's own, added to the open ground's and the map border's (decor.ts), as [doodad, chance per tile]. `rocks`: angular rocks for the round stones (public/models/rochers-<rocks>.glb); `plants`: the strange world's for the dead trees and shrubs; `fallen`: blocks fallen at the cliffs' feet, by chance per tile. */
-  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: 'gres' | 'glace' | 'etrange'; plants?: boolean; fallen?: number };
+  /** Scenery of this planet's own, added to the open ground's and the map border's (decor.ts), as [doodad, chance per tile]. `rocks`: angular rocks for the round stones (public/models/rochers-<rocks>.glb); `plants`: the strange world's for the dead trees and shrubs; `fallen`: blocks fallen at the cliffs' feet, by chance per tile; `flora`: the planet's own plants (decor.ts FLORA). */
+  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: 'gres' | 'glace' | 'etrange'; plants?: boolean; fallen?: number; flora?: 'desert' | 'volcan' | 'glace' | 'etrange' | 'violet' };
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
@@ -225,6 +225,7 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x070302,
     exposure: 1.05,
     decorTint: new Color(0.32, 0.29, 0.28),
+    decorAdd: { flora: 'volcan' },
     ground: 'volcan',
     thumb: { ground: new Color(0x6e5743), glow: new Color(0xff5a14), fog: 1.3 },
     greyStones: true,

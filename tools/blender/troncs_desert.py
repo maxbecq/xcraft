@@ -1,10 +1,11 @@
 """The desert trees' gnarled trunks (src/render/desert-trees.ts, fern-trees.ts): three families, each with three palms' and three fern trees' wood.
 
-blender -b -P troncs_desert.py -- <a|b|c> <out dir> [preview]
+blender -b -P troncs_desert.py -- <a|b|c|volcan|glace> <out dir> [preview]
   a  twisted old wood: fluted, elbowed, a few stubs of dead boughs
   b  braided: strands wound round each other, each going on into a bough
   c  swollen: a bottle of a trunk, creased, its boughs thin and crooked
-Writes troncs-<f>.glb (one node a tree, its boughs' tips in the node's extras), troncs-<f>.jpg (bark, light painted in) and
+  volcan, glace  the bare trees of two other planets (decor.ts), twisted as a: charred, embers in its cracks; frosted, snow on its boughs
+Writes (those two: arbres-<f>.glb alone, its bark in it) troncs-<f>.glb (one node a tree, its boughs' tips in the node's extras), troncs-<f>.jpg (bark, light painted in) and
 troncs-<f>-lueur.jpg (the molten fissures). Modelled as the fixed camera sees it: x to its right, -y towards it, z up.
 """
 import bpy, sys, os, json, math, random
@@ -14,8 +15,9 @@ from mathutils.kdtree import KDTree
 
 FAM, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 PREVIEW = sys.argv[-1] == 'preview'
-SIZE = 1024
-R = random.Random({'a': 5, 'b': 11, 'c': 23}[FAM])
+BARE = FAM in ('volcan', 'glace')
+SIZE = 512 if BARE else 1024
+R = random.Random({'a': 5, 'b': 11, 'c': 23, 'volcan': 31, 'glace': 47}[FAM])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 
@@ -118,7 +120,7 @@ def tree(foot, tips, k, kind):
     P = lambda x, y, z, r: [*(F0 + np.array([x, y, z]) * k), r * k]
     s = R.choice([-1, 1])
     end = .02 if fern else .036
-    if FAM == 'a':
+    if FAM == 'a' or BARE:
         r = .1 if fern else .125
         fk = (R.uniform(.04, .15) * s, .02, R.uniform(.5, .66))
         b = R.uniform(-.13, .03) * s
@@ -171,6 +173,12 @@ def tree(foot, tips, k, kind):
                 limbs.append(limb(crook([P(*(g - [0, 0, .015]), .021), P(*((g + e) / 2 + [dx * m * .25, 0, -.015]), .017), P(*e, .011)], .1), 0, 0, 0, .05, 1))
                 out.append(P(*e, 0)[:3])
         return limbs, out
+    if BARE:  # crooked twigs at the boughs' ends and along them, nothing on them
+        for x, y, z in tips:
+            g = np.array([x, y, z])
+            for dx, dz in ((-.26, .12), (.05, .34), (.24, .10)):
+                e = g + [dx + R.uniform(-.08, .08), R.uniform(-.18, .18), dz + R.uniform(-.08, .08)]
+                limbs.append(limb(crook(crook([P(*(g - [0, 0, .02]), .030), P(*((g + e) / 2), .021), P(*e, .009)], .16), .1), 0, 0, 0, .05, 1))
     return limbs, [P(*t, 0)[:3] for t in tips]
 
 
@@ -183,7 +191,14 @@ KINDS = {
     'fern1': ('fern', [((.12, -.1), 1.05, [(-.4, 0, .82), (.3, .05, 1.0)]), ((-.42, .2), .85, [(-.3, 0, .84), (.18, .05, 1.08), (.4, 0, .74)])]),
     'fern2': ('fern', [((0, 0), 1.15, [(-.42, 0, .84), (.42, 0, .92), (-.05, .1, 1.1)])]),
 }
-BUDGET = {'palm': 1900, 'fern': 1500}  # triangles, as the tubes they replace (1224-2168, 1152)
+if BARE:
+    p = FAM[:3] + '_arbre'
+    KINDS = {
+        p + '0': ('bare', [((0, 0), 1.35, [(-.62, .1, 1.0), (.55, -.1, 1.12), (.02, .3, 1.36)])]),
+        p + '1': ('bare', [((0, 0), 1.15, [(-.5, -.1, 1.2), (.66, .1, .86)])]),
+        p + '2': ('bare', [((0, 0), .95, [(.42, .05, .92)]), ((-.5, .25), .6, [(-.35, 0, .95), (.3, .1, 1.05)])]),
+    }
+BUDGET = {'bare': 900, 'palm': 1400, 'fern': 1100}  # triangles: under the tubes they replace (1224-2168, 1152)
 
 
 def active(o):
@@ -249,6 +264,7 @@ bpy.ops.object.mode_set(mode='OBJECT')
 
 BARK = {  # hollow, wood, ridge; the palms' darker (board C2's basalt), the fern trees' grey-taupe
     'palm': ((.010, .006, .005), (.044, .029, .022), (.22, .15, .105)),
+    'bare': ((.004, .003, .003), (.017, .014, .014), (.13, .115, .11)) if FAM == 'volcan' else ((.016, .016, .022), (.085, .078, .085), (.30, .31, .35)),
     'fern': ((.026, .015, .009), (.15, .098, .064), (.42, .30, .20)),
 }
 
@@ -290,7 +306,7 @@ def paint(kind, glow):
     dark, wood, pale = BARK[kind]
     hollow = math_('MULTIPLY', rng(near.outputs['AO'], .35, .95), rng(geo.outputs['Pointiness'], .36, .5))
     if glow:
-        seam = math_('MULTIPLY', rng(crack, .62, .92), rng(big.outputs['Fac'], .47, .56), clamp=True) if kind == 'palm' else math_('ADD', 0.0, 0.0)
+        seam = math_('MULTIPLY', rng(crack, .62, .92), rng(big.outputs['Fac'], .47, .56), clamp=True) if kind == 'palm' or FAM == 'volcan' else math_('ADD', 0.0, 0.0)
         out = mix(seam, (0, 0, 0), (1, 1, 1))
     else:
         c = mix(rng(streak, .25, .75), tuple(v * .5 for v in wood), tuple(v * 1.6 for v in wood))
@@ -302,7 +318,18 @@ def paint(kind, glow):
         lit = math_('MULTIPLY', lit, rng(ao.outputs['AO'], .1, .95, .45, 1.0))
         sep = nd('SeparateXYZ'); link(tc.outputs['Object'], sep.inputs[0])
         s = nd('VectorMath', operation='SCALE'); link(c, s.inputs[0]); link(lit, s.inputs['Scale'])
-        out = mix(rng(sep.outputs['Z'], -.02, .13, .38, 0.0), s.outputs[0], (.36, .19, .07))  # sand blown on the foot
+        out = s.outputs[0]
+        if FAM == 'volcan':
+            seam = math_('MULTIPLY', rng(crack, .62, .92), rng(big.outputs['Fac'], .50, .60), clamp=True)
+            out = mix(seam, out, (.95, .11, .006))
+        elif FAM == 'glace':  # snow lying on whatever looks up, rime on the ridges
+            up = nd('SeparateXYZ'); link(geo.outputs['Normal'], up.inputs[0])
+            snow = rng(math_('ADD', up.outputs[2], math_('MULTIPLY', big.outputs['Fac'], .5)), .78, 1.02)
+            shade = nd('VectorMath', operation='SCALE'); shade.inputs[0].default_value = (.46, .56, .68); link(rng(ao.outputs['AO'], .1, .95, .5, 1.0), shade.inputs['Scale'])
+            out = mix(snow, out, shade.outputs[0])
+            out = mix(math_('MULTIPLY', ridge, .25), out, (.40, .50, .60))
+        else:
+            out = mix(rng(sep.outputs['Z'], -.02, .13, .38, 0.0), out, (.36, .19, .07))  # sand blown on the foot
     e = nd('Emission'); link(out, e.inputs[0]); o = nd('OutputMaterial'); link(e.outputs[0], o.inputs[0])
     return m
 
@@ -315,12 +342,12 @@ sc.render.bake.use_selected_to_active = True
 sc.render.bake.cage_extrusion = .03
 sc.render.bake.max_ray_distance = .08
 sc.render.bake.margin = 6
-for glow, name, size in ((False, f'troncs-{FAM}', SIZE), (True, f'troncs-{FAM}-lueur', SIZE // 2)):
+for glow, name, size in ((False, f'arbres-{FAM}', SIZE),) if BARE else ((False, f'troncs-{FAM}', SIZE), (True, f'troncs-{FAM}-lueur', SIZE // 2)):
     img = bpy.data.images.new(name, size, size)
     if glow: img.colorspace_settings.name = 'Non-Color'
     first = True
     for hi, lo in zip(highs, lows):
-        kind = lo.name[:4]
+        kind = 'bare' if BARE else lo.name[:4]
         hi.data.materials.clear(); hi.data.materials.append(paint(kind, glow))
         lm = bpy.data.materials.new('bake'); lm.use_nodes = True
         ti = lm.node_tree.nodes.new('ShaderNodeTexImage'); ti.image = img; lm.node_tree.nodes.active = ti
@@ -331,14 +358,17 @@ for glow, name, size in ((False, f'troncs-{FAM}', SIZE), (True, f'troncs-{FAM}-l
     img.filepath_raw = os.path.join(OUT, name + '.png'); img.file_format = 'PNG'; img.save()
     if not glow: colour = img
 
-bark = bpy.data.materials.new('troncs'); bark.use_nodes = True
+bark = bpy.data.materials.new('troncs' if not BARE else 'arbres-' + FAM); bark.use_nodes = True
+if BARE:
+    ti = bark.node_tree.nodes.new('ShaderNodeTexImage'); ti.image = colour; colour.pack()
+    bark.node_tree.links.new(ti.outputs[0], bark.node_tree.nodes['Principled BSDF'].inputs['Base Color']); bark.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .9
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'troncs-{FAM}.blend'), compress=True)
 for hi in highs: bpy.data.objects.remove(hi)
 for o in lows:
     o.data.materials.clear(); o.data.materials.append(bark); o['x'] = o.location.x; o.location.x = 0
     active(o); bpy.ops.object.shade_smooth()
 for o in lows: o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f'troncs-{FAM}.glb'), use_selection=True, export_extras=True, export_materials='NONE', export_yup=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f'arbres-{FAM}.glb' if BARE else f'troncs-{FAM}.glb'), use_selection=True, export_extras=not BARE, export_materials='EXPORT' if BARE else 'NONE', export_image_format='WEBP' if BARE else 'AUTO', export_image_quality=86, export_yup=True)
 
 if PREVIEW:
     m = bpy.data.materials.new('see'); m.use_nodes = True

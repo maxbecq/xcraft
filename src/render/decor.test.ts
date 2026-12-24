@@ -118,6 +118,26 @@ describe('the strange world\'s plants', () => {
   });
 });
 
+describe('the planets\' own plants', () => {
+  it('stand for the dry shrubs and dead trees, on their ground, the other pieces where they were', async () => {
+    const { setBiome } = await import('../terrain');
+    const { BIOMES } = await import('./biome');
+    type P = { type: string; tx: number; ty: number };
+    for (const [biome, own] of [['volcan', /^vol_/]] as const) {
+      setBiome(BIOMES[biome]);
+      const w = createMatch(['humains', 'humains'], undefined, 'le-col');
+      const at = (flora?: string) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES[biome].decorAdd, flora }) as unknown as { placed: P[] }).placed;
+      const [before, after] = [at(), at(BIOMES[biome].decorAdd?.flora)];
+      const plants = after.filter((p) => own.test(p.type));
+      expect(plants.length, biome).toBeGreaterThan(0);
+      for (const p of plants) expect(tileAt(w.map, p.tx, p.ty)?.ramp, `${biome} ${p.type}`).toBeFalsy();
+      const others = (l: P[]) => l.filter((p) => !/^(vol|gla|des|vio)_|^(dry_bush|dead_tree|planter|glowtree)$/.test(p.type)).map((p) => `${p.type} ${p.tx},${p.ty}`);
+      expect(others(after), biome).toEqual(others(before));
+    }
+    setBiome(BIOMES.desert);
+  });
+});
+
 // The user, 19/12: stones hung over the void on the lip of the bottomless chasms.
 describe('the lip of a bottomless chasm', () => {
   it('bears nothing over the void: each piece on a solid tile, clear of the rim', async () => {
