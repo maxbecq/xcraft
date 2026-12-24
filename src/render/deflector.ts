@@ -54,7 +54,7 @@ float dfN(vec3 p) { return texture(uNoise, p * ${(1 / (SIDE / CELL)).toFixed(4)}
 /** The sheet of light on one side of the cylinder (`back`: its far half, behind the tower, dimmer). `aspect`: height / radius. */
 const sheetMat = (t: { value: number }, reveal: { value: number }, seed: number, aspect: number, back: boolean) =>
   new ShaderMaterial({
-    uniforms: { uT: t, uReveal: reveal, uNoise: { value: noise3d() } },
+    uniforms: { uT: t, uReveal: reveal, uNoise: { value: noise3d() }, uSeed: { value: +seed.toFixed(2) }, uTall: { value: +(aspect * 2.5).toFixed(2) } }, // (uniforms: written into the shader, each tower's program was its own, compiled as it came into view)
     transparent: true,
     depthWrite: false,
     blending: NormalBlending,
@@ -65,7 +65,7 @@ void main() {
   vP = vec3(normalize(position.xz), position.y).xzy; // round it (x, z) and up it (y, 0 at the foot, 1 at the top)
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
-    fragmentShader: `uniform float uT; uniform float uReveal; varying vec3 vP;
+    fragmentShader: `uniform float uT; uniform float uReveal; uniform float uSeed; uniform float uTall; varying vec3 vP;
 ${NOISE}
 void main() {
   float y = vP.y;
@@ -73,7 +73,7 @@ void main() {
   // that change on their own as time goes, so the whirls are born, curl, stretch and come undone, not a still texture sliding
   float a = -uT * 0.12;
   float c = cos(a), s = sin(a);
-  vec3 q = vec3((c * vP.x - s * vP.z) * 5.0, y * ${(aspect * 2.5).toFixed(2)} - uT * 0.22, (s * vP.x + c * vP.z) * 5.0) + ${seed.toFixed(2)};
+  vec3 q = vec3((c * vP.x - s * vP.z) * 5.0, y * uTall - uT * 0.22, (s * vP.x + c * vP.z) * 5.0) + uSeed;
   vec3 w = vec3(dfN(q * 0.7 + vec3(uT * 0.21, 0.0, uT * 0.17)), dfN(q * 0.7 + vec3(5.2, 1.3 + uT * 0.19, -uT * 0.23)), dfN(q * 0.7 + vec3(9.1 - uT * 0.18, 4.7, 2.0 + uT * 0.2))) - 0.5;
   q += w * 2.2;
   vec3 v = vec3(dfN(q * 1.4 + vec3(3.3, uT * 0.31, 0.0)), dfN(q * 1.4 + vec3(7.7, 0.0, -uT * 0.27)), dfN(q * 1.4 + vec3(-uT * 0.29, 1.9, 0.0))) - 0.5;

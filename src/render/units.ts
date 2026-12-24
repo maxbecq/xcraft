@@ -8261,6 +8261,7 @@ export class EntityRenderer {
     stableShadowDepth(root);
     this.contacts.add(root);
     this.views.set(e.id, v);
+    if (e.type === 'baliste') this.ringAt(e.id, 0); // its ring's own material from the start: the warm-up readies it
     return v;
   }
 }

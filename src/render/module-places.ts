@@ -177,6 +177,16 @@ function hexMark(poly: [number, number][], ext: string): Group {
   return g;
 }
 
+/** Hidden, for the loading's warm-up: the platforms' marble. They are drawn apart from their building's view, so a Portail
+ * raised before the warm-up in play had readied a module showed without them until its program was linked. */
+export function placeSamples(): Object3D[] {
+  const o = new Mesh(new BoxGeometry(0.01, 0.01, 0.01), gridMarble);
+  o.castShadow = o.receiveShadow = true;
+  o.visible = false;
+  o.userData.keep = o.userData.noPick = true;
+  return [o];
+}
+
 /** Each building's marks laid out, by its id: broken up with it when it is destroyed (units.ts ruinBuild). */
 export const PLACE_MARKS = new Map<number, Group[]>();
 

@@ -18,7 +18,7 @@ import { Effects, FX_STYLE } from './render/effects';
 import { Marks } from './render/marks';
 import { Post } from './render/post';
 import { Paving } from './render/paving';
-import { ModulePlaces } from './render/module-places';
+import { ModulePlaces, placeSamples } from './render/module-places';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
@@ -1047,7 +1047,7 @@ if (!ATTRACT) {
       const now = portraits.filter(([t, o]) => onMap(t, o));
       lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE, pictures: !TOUCH || QUALITY_LEVEL === 'haute' }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
       await breathe();
-      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
+      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples(), ...(factions.includes('isdaris') ? placeSamples() : [])], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);
       if (!late()) await firstShow();
       warming(1);
