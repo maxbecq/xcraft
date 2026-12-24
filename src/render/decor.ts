@@ -423,6 +423,13 @@ export class Decor {
       const [x, y] = p.seed;
       const tree = p.type === 'dead_tree';
       if (!tree && p.type !== 'dry_bush' && p.type !== 'bones') continue;
+      // Fewer of them, along the cliffs above all (the user, 24/12: « Il en faut moins, surtout près des bords falaise »):
+      // whole stretches bare, a few real clumps left, the lone ones first to go.
+      const odds = smooth(x / 6, y / 6, 151) * 0.55 + rand(x, y, 153) * 0.45;
+      if (odds < (this.byEdge(p.x, p.z) ? (tree ? 0.66 : 0.76) : tree ? 0.34 : 0.48)) {
+        spots.splice(spots.indexOf(p), 1);
+        continue;
+      }
       const kind = tree ? PLANTS[Math.floor(rand(x, y, 123) * 3)] : low(rand(x, y, 121));
       p.type = kind;
       // Most of them small or middling, a great one here and there.
@@ -440,11 +447,27 @@ export class Decor {
         const home = tileAt(m, Math.floor(p.x), Math.floor(p.z));
         if (t && (t.ramp || t.level !== home?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0)) continue;
         if (!t && home) continue;
+        if (this.byEdge(px, pz) && rand(x, y, 155 + k) < 0.6) continue;
         // The clump's own kind again, its young, among others.
         const type = rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
         spots.push({ type, x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y], size: small(rand(x, y, 149 + k)) });
       }
     }
+  }
+
+  /** Whether a cliff, up or down, or a chasm lies within two tiles of (x, z). */
+  private byEdge(x: number, z: number): boolean {
+    const m = this.map;
+    const [tx, ty] = [Math.floor(x), Math.floor(z)];
+    const own = tileAt(m, tx, ty);
+    if (!own) return false; // out past the map's edge
+    for (let j = ty - 2; j <= ty + 2; j++)
+      for (let i = tx - 2; i <= tx + 2; i++) {
+        const t = tileAt(m, i, j);
+        if (!t || Math.hypot(Math.max(i - x, 0, x - i - 1), Math.max(j - z, 0, z - j - 1)) >= 2) continue;
+        if (m.chasm?.[j * m.width + i] || (!t.ramp && !own.ramp && t.level !== own.level)) return true;
+      }
+    return false;
   }
 
   /** The way from a tile to the cliff rising beside it, when the ground round it has room for a big block. */

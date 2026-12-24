@@ -93,6 +93,11 @@ describe('the strange world\'s plants', () => {
     expect(after.length).toBeGreaterThan(before.length);
     const plants = after.filter((p) => p.type.startsWith('etr_') && tileAt(w.map, p.tx, p.ty)); // on the map: others stand beyond its edge
     expect(plants.filter((p) => tileAt(w.map, p.tx, p.ty)?.ramp)).toEqual([]);
+    // Hardly any along the cliffs (the user, 24/12: « Il en faut moins, surtout près des bords falaise »).
+    const level = (x: number, y: number) => tileAt(w.map, x, y)?.level;
+    const edge = plants.filter((p) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => w.map.chasm?.[(p.ty + dy) * w.map.width + p.tx + dx] || (level(p.tx + dx, p.ty + dy) ?? level(p.tx, p.ty)) !== level(p.tx, p.ty)));
+    expect(plants.length).toBeGreaterThan(50);
+    expect(edge.length).toBeLessThan(plants.length * 0.1);
     for (const e of w.entities.values()) if (e.def.kind === 'resource') expect(plants.some((p) => Math.abs(p.tx - e.tx - 1) <= 3 && Math.abs(p.ty - e.ty - 1) <= 3)).toBe(false);
   });
 });
