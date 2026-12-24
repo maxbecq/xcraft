@@ -32,10 +32,11 @@ const ROUND = 'gres_ronds';
 const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
 /** The desert's fairy chimneys (tools/blender/cheminees.py, public/models/cheminees-gres.glb): a tall one, two middling ones, a squat one. */
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
-/** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb): the tall rosette on its trunk, the stalks with glowing pores, a rosette, stiff blades, a small tuft. */
+/** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb): the tall rosette on its trunk, the stalks with glowing pores, a rosette, stiff blades, a small tuft; and the few in other colours: garnet, orchid, jade. */
 const PALM = 'etr_palme';
 const SHOOTS = 'etr_pousses';
-const PLANTS = [PALM, SHOOTS, 'etr_rosette', 'etr_lances', 'etr_touffe'];
+const BRIGHT = ['etr_rouge', 'etr_orchidee', 'etr_jade'];
+const PLANTS = [PALM, SHOOTS, 'etr_rosette', 'etr_lances', 'etr_touffe', ...BRIGHT];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -418,24 +419,28 @@ export class Decor {
   private plants(spots: Spot[], keepClear: Set<number>): void {
     const { map: m } = this;
     const low = (r: number) => (r < 0.4 ? 'etr_rosette' : r < 0.7 ? 'etr_lances' : 'etr_touffe');
+    let nth = 0;
     for (const p of [...spots]) {
       const [x, y] = p.seed;
+      const tree = p.type === 'dead_tree';
       if (p.type === 'dry_bush' || p.type === 'bones') p.type = low(rand(x, y, 121));
-      if (p.type !== 'dead_tree') continue;
-      p.type = rand(x, y, 123) < 0.6 ? PALM : SHOOTS;
-      const n = 2 + Math.floor(rand(x, y, 125) * 2);
+      else if (tree) p.type = rand(x, y, 123) < 0.6 ? PALM : SHOOTS;
+      else continue;
+      const green = tree ? 2 + Math.floor(rand(x, y, 125) * 2) : 0;
+      // One in another colour here and there, added to the green (the user, 24/12: « ajoute quelques plantes avec des couleurs plus originales »).
+      const bright = rand(x, y, 141) < (tree ? 0.55 : 0.16) ? 1 : 0;
       const from = rand(x, y, 127) * Math.PI * 2;
-      for (let k = 0; k < n; k++) {
-        const a = from + (k * Math.PI * 2) / n + rand(x, y, 129 + k) * 0.8;
+      for (let k = 0; k < green + bright; k++) {
+        const a = from + (k * Math.PI * 2) / (green + bright) + rand(x, y, 129 + k) * 0.8;
         const d = 0.65 + rand(x, y, 133 + k) * 0.45;
         const [px, pz] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
         const [tx, ty] = [Math.floor(px), Math.floor(pz)];
         const t = tileAt(m, tx, ty);
-        // On the tree's own level, on flat ground nothing keeps clear.
+        // On the first one's own level, on flat ground nothing keeps clear.
         const home = tileAt(m, Math.floor(p.x), Math.floor(p.z));
         if (t && (t.ramp || t.level !== home?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0)) continue;
         if (!t && home) continue;
-        spots.push({ type: low(rand(x, y, 137 + k)), x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y] });
+        spots.push({ type: k < green ? low(rand(x, y, 137 + k)) : BRIGHT[nth++ % BRIGHT.length], x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y] });
       }
     }
   }
