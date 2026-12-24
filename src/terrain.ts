@@ -115,10 +115,15 @@ export function desertZones(map: GameMap): Zones {
   zonesOf.set(map, zones);
   return zones;
 }
-/** How light the ground's patches are, one texel per tile corner (half: the level's plain colour), for the cliffs' lip and foot (Biome.wall.follow). */
+/** How light the ground's patches are, one texel per tile corner (half: the level's plain colour), for the cliffs' foot (red) and lip (green: at the plateau's own level, as groundVertex) (Biome.wall.follow). */
 function toneTexture(map: GameMap): DataTexture {
   const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
-  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) d[(z * w + x) * 4] = Math.min(255, (groundTone(x, z, 1).g / B.levels[1].g) * 127.5);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      const top = Math.max(...levelsAround(map, x, z)), up = Math.max(0, Math.min(2, top));
+      d[(z * w + x) * 4] = Math.min(255, (groundTone(x, z, 1).g / B.levels[1].g) * 127.5);
+      d[(z * w + x) * 4 + 1] = Math.min(255, (groundTone(x, z, up).g / B.levels[up].g) * footShade(map, x, z, top) * 127.5);
+    }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
@@ -445,6 +450,40 @@ function stoneAt(map: GameMap, vx: number, vz: number, edge: boolean, top: boole
   return top ? 1 : -1;
 }
 
+/** How far in from the cliffs the ground still wears their rock, in tiles (Biome.wall.follow). */
+const LIP_REACH = 3;
+const lips = new WeakMap<GameMap, Float32Array>();
+/**
+ * How near the top of a cliff each tile corner is, on the ground above it: 1 at the edge, 0 from LIP_REACH tiles in, and
+ * nothing by a ramp. Once per map: the editor makes a new one at each stroke.
+ */
+function lipNear(map: GameMap): Float32Array {
+  const known = lips.get(map);
+  if (known) return known;
+  const w = map.width + 1, h = map.height + 1;
+  const far = new Float32Array(w * h).fill(99), ramp = new Float32Array(w * h).fill(99), level = new Float32Array(w * h);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      const i = z * w + x, ls = levelsAround(map, x, z);
+      level[i] = Math.max(...ls);
+      if ([[x - 1, z - 1], [x, z - 1], [x - 1, z], [x, z]].some(([tx, tz]) => tileAt(map, tx, tz)?.ramp)) ramp[i] = 0;
+      else if (Math.min(...ls) < level[i]) far[i] = 0;
+    }
+  // Distances to those corners in two sweeps, the cliffs' along their own plateau only.
+  for (const d of [far, ramp])
+    for (const s of [1, -1])
+      for (let n = 0; n < w * h; n++) {
+        const i = s > 0 ? n : w * h - 1 - n, x = i % w, z = (i / w) | 0;
+        for (const [dx, dz] of [[-1, 0], [0, -1], [-1, -1], [1, -1]]) {
+          const [a, b] = [x + dx * s, z + dz * s];
+          if (a >= 0 && b >= 0 && a < w && b < h && (d === ramp || level[b * w + a] === level[i])) d[i] = Math.min(d[i], d[b * w + a] + Math.hypot(dx, dz));
+        }
+      }
+  const near = far.map((d, i) => Math.max(0, 1 - d / LIP_REACH) * smooth01(ramp[i] / 2.5));
+  lips.set(map, near);
+  return near;
+}
+
 /** Small bumps of the ground at a tile corner, none along cliffs. The skirt and the outskirts follow them too. */
 function bumpAt(map: GameMap, vx: number, vz: number): number {
   const ls = levelsAround(map, vx, vz);
@@ -506,10 +545,11 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     // On a cliff top, the corner is pushed out or in a little, so the plateau's edge is not a ruled line.
     const top = edge && level >= Math.max(...ls);
     const shift = top ? rimShift(vx, vz) : null;
-    return [new Vector3(vx + (shift?.x ?? 0), h + bump + dune - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0)), c, stony ? stoneAt(map, vx, vz, edge, top) : 0];
+    return [new Vector3(vx + (shift?.x ?? 0), h + bump + dune - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0)), c, stony ? (near && level >= Math.max(...ls) ? near[vz * (map.width + 1) + vx] : stoneAt(map, vx, vz, edge, top)) : 0];
   };
 
   const stony = !!B.wall?.rubble;
+  const near = stony && B.wall!.follow ? lipNear(map) : null;
   const chasm = (x: number, y: number) => pitAt(map, y * map.width + x);
   // Natural chasms have a floor far below (city ones open onto the lower city).
   const pit = B.style !== 'city';
@@ -868,10 +908,11 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
       // Lit as flat ground, its steep faces wore the shadow map's stripes: there it is read half a tile nearer the sun.
       .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-          vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0) * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
+          vDirectionalShadowCoord[0].z -= 0.5 * min(1.0, abs(fuse) * 2.0)${wall.follow && !B.space ? ' * (fuse > 0.0 ? min(1.0, (1.0 - fuse) * 3.0) : 1.0)' : ''} * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;\nuniform sampler2D groundMap;\nuniform vec3 groundTint[3];\nuniform vec2 mapSize;\n${dunes ? 'uniform sampler2D sandMap;\nuniform sampler2D dunePic;\n' : ''}${tone ? 'uniform sampler2D toneMap;\n' : ''}${wall.rubble ? rubbleGlsl() : ''}\nfloat gFuseK = 0.0;`)
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>${wall.follow ? lipGlsl('map') : ''}`)
       .replace(
         '#include <map_fragment>',
         `{
@@ -899,9 +940,9 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
           soil = mix(${dunes === 'desert' ? 'calm' : dunes === 'lune' ? 'soil' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
-          ${wall.rubble ? 'soil = rubbleOver(soil, at, 1.0);' : ''}
-          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
-          ${tone ? 'soil *= texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).r * 2.0;' : ''}
+          ${wall.rubble ? `soil = ${wall.follow ? 'vFuse > 0.0 ? lipOver(soil, at, 1.0) : ' : ''}rubbleOver(soil, at, 1.0);` : ''}
+          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.follow ? '1.18' : wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
+          ${tone ? 'vec2 tones = texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).rg;\n          soil *= (vFuse > 0.0 ? tones.g : tones.r) * 2.0;' : ''}
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
@@ -921,7 +962,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
         }`,
       )
       .replace('#include <color_fragment>', '')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * 0.8));');
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * ${wall.follow ? 'mix(0.8, 1.0, smoothstep(0.5, 0.95, vFuse))' : '0.8'}));`);
   };
 }
 /**
@@ -948,6 +989,42 @@ const rubbleGlsl = () => {
     return mix(ground * (1.0 - 0.5 * smoothstep(0.1, 0.8, k)), stone * vec3(${[t.r, t.g, t.b].map((v) => ((grey / v) * (B.wall?.pale ?? 1)).toFixed(3)).join(', ')}), m);
   }`;
 };
+/**
+ * The same on the ground above a cliff where the rock and the ground are of one colour (Biome.wall.follow):
+ * `lipOver(ground, at, a)`, `a` 1 at the edge, 0 LIP_REACH tiles in. Only the picture's stones and their shadows are
+ * laid, on the ground's own dust: a wide bank here, none there, lone stones further in, and no line where they end.
+ */
+const lipGlsl = (rock: string) => `
+  float gBare = 0.0;
+  float lHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float lNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(lHash(i), lHash(i + vec2(1, 0)), f.x), mix(lHash(i + vec2(0, 1)), lHash(i + vec2(1, 1)), f.x), f.y);
+  }
+${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes up through the slabs in ragged plates, nearly all
+  // along the edge, scattered further in, shards round them. The slabs give way first where that rock stands high.
+  vec3 lipOver(vec3 ground, vec2 at, float a) {
+    vec3 bare = mix(texture2D(${rock}, at / vec2(5.0, 3.75)).rgb, texture2D(${rock}, mat2(0.8, -0.6, 0.6, 0.8) * at / vec2(3.6, 2.7) + 0.4).rgb, smoothstep(0.45, 0.55, lNoise(at * 0.6 + 3.0)));
+    float high = dot(bare, vec3(0.3333));
+    float bank = a * 1.5 - 0.95 + ((lNoise(at * 0.5 + 11.0) - 0.45) * 2.0 + (lNoise(at * 1.7 + 5.0) - 0.5) * 0.7) * smoothstep(0.0, 0.3, a);
+    // Its hollows hold the slabs' own debris.
+    gBare = smoothstep(0.0, 0.22, bank + (high - 0.1) * 2.5) * smoothstep(0.02, 0.07, high);
+    float shard = clamp(dot(texture2D(rubbleMap, at / vec2(2.4, 1.8)).rgb, vec3(0.3333)) / 0.1, 0.4, 1.5);
+    ground *= mix(1.0, shard, smoothstep(-0.32, -0.05, bank + (lNoise(at * 3.1 + 40.0) - 0.5) * 0.3) * smoothstep(0.0, 0.1, a));
+    // In the slabs' own grey, and their brightness: only its shape tells it apart, less and less to the edge.
+    return mix(ground, high * vec3(0.98, 1.0, 1.02) * (0.55 + 0.17 * a), gBare);
+  }` : `vec3 lipOver(vec3 ground, vec2 at, float a) {
+    // How thick the stones lie: gone along whole stretches of the edge, a tongue two tiles long elsewhere.
+    float bank = a * 1.35 - 1.4 + (lNoise(at * 0.5 + 11.0) - 0.3) * 2.0 * smoothstep(0.0, 0.3, a) + (lNoise(at * 1.4 + 5.0) - 0.5) * 0.55;
+    float grit = dot(texture2D(rubbleMap, at / vec2(2.6, 1.95)).rgb, vec3(0.3333)) / 0.215;
+    float rocks = dot(texture2D(rubbleMap, mat2(0.8, -0.6, 0.6, 0.8) * at / vec2(4.6, 3.45)).rgb, vec3(0.3333)) / 0.215;
+    float cut = (lNoise(at * 3.1 + 40.0) - 0.5) * 0.3;
+    float m1 = smoothstep(0.0, 0.3, bank + cut), m2 = smoothstep(0.0, 0.2, bank + 0.22 - cut * 1.4) * smoothstep(0.0, 0.1, a);
+    float lit = mix(mix(1.0, clamp(rocks, 0.35, 1.55), m2), clamp(grit, 0.35, 1.5), m1 * smoothstep(0.45, 0.55, lNoise(at * 0.9 + 23.0)));
+    return ground * lit * (1.0 - 0.12 * m1);
+  }`}
+`;
 /** Where the ground is dark and strewn with stones round a heap of boulders (render/decor.ts): x, z, reach; at most four. */
 const heapSpots = { value: [0, 1, 2, 3].map(() => new Vector3()) };
 export function dirtyGround(spots: [number, number, number][]): void {
@@ -957,20 +1034,27 @@ export function dirtyGround(spots: [number, number, number][]): void {
 function rubbleEdge(m: MeshStandardMaterial, name: string): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `rubble-${key()}`;
+  const id = B.id;
+  m.customProgramCacheKey = () => `rubble-${id}-${key()}`;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     shader.uniforms.rubbleMap = { value: wallPicture(name) };
+    if (B.wall?.follow) shader.uniforms.wallMap = { value: wallPicture(B.wall.picture) };
     shader.uniforms.heapSpots = heapSpots;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vStone;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = fuse;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vStone;\nuniform vec3 heapSpots[4];\n${rubbleGlsl()}`)
+      .replace('#include <common>', `#include <common>\nvarying float vStone;\nuniform vec3 heapSpots[4];\n${rubbleGlsl()}${B.wall?.follow ? `uniform sampler2D wallMap;${lipGlsl('wallMap')}` : ''}`)
+      // No slab of bedrock on the very edge: the wall's top wears none, it was cut there in a straight line.
+      .replace('float slab = ', `${B.wall?.follow ? 'n -= smoothstep(0.35, 0.9, vStone) * 0.3;\n        ' : ''}float slab = `)
       .replace('diffuseColor *= texelColor;', `float heap = 0.0;
         for (int i = 0; i < 4; i++) if (heapSpots[i].z > 0.0) heap = max(heap, 1.0 - smoothstep(0.6, 1.5, distance(vGround, heapSpots[i].xy) / heapSpots[i].z + (gNoise(vGround * 2.3) - 0.5) * 0.35));
-        texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
+        ${B.wall?.follow ? 'if (vStone > 0.0) texelColor.rgb = lipOver(texelColor.rgb, vGround, vStone); else ' : ''}texelColor.rgb = rubbleOver(texelColor.rgb, vGround, max(abs(vStone), heap * 0.62)) * (1.0 - 0.5 * heap);
         diffuseColor *= texelColor;`);
+    // At the edge, lit as the wall's top row is (pictureWalls): the two meshes' slopes and relief drew a line where they meet.
+    if (B.wall?.follow) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), max(smoothstep(0.6, 0.98, vStone), gBare * 0.85)));`);
   };
 }
 /** The walls' rock pictures, loaded once each. */
