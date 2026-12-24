@@ -1647,6 +1647,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const scree = rock && footOver < want ? (want - footOver) * banded : 0;
     // Three levels at one corner: their walls start from different heights there and part, more so with ledges. Plain there.
     const beds = ledges ? (threeLevels(c0) ? Math.min(1, t * 2) : 1) * (threeLevels(c1) ? Math.min(1, (1 - t) * 2) : 1) : 0;
+    const bedFoot = ledges ? bedOut(px, bottom, pz, top, ledges) : 0;
     const pictured = deep ? w.crags?.column(px, pz) : null;
     // A bridge's flank: only by the rim it springs from.
     if (pictured && w.shakes) pictured.share *= 1 - smooth01((pictured.away - 0.6) / 1.6);
@@ -1673,7 +1674,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       const lift = j === 0 || j === rows + more || (deep && j >= rows + upper) || ledges ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : B.wall && soft ? Math.min(0.4, 0.2 * (top - y)) : 0.4); // (a worn edge's first rows lie close)
       // The scree spreads low on the wall (the base flares, the top keeps its line).
       let back = reached + scree * Math.pow(s, 2.2);
-      if (ledges && j) back += bedOut(px, y, pz, top, ledges) * tall * beds;
+      // Where no band holds its foot (a diagonal cliff, and the ends shared with one), its beds lean back by as much as they
+      // stand out, or a high wall's swallowed the units standing along it.
+      if (ledges && j) back += (bedOut(px, y, pz, top, ledges) - bedFoot * s * (rock ? 1 - banded : 1)) * tall * beds;
       if (rock && rim + back > 0) {
         // Never past the strip: what reaches over the low tile is eased under it (a soft limit, the bulges stay).
         const most = Math.max(CLIFF_FOOT, rim * (1 - s) + CLIFF_FOOT * s);
