@@ -114,3 +114,29 @@ wall "$TMP/asteroides.png" "$OUT/falaise-asteroides.webp"
 magick "$FAL/../asteroides/matieres/eclats-2.png" -modulate 100,0 -level 0%,74% "$TMP/asteroides-eclats.png"
 wall "$TMP/asteroides-eclats.png" "$OUT/falaise-asteroides-eclats.webp"
 rm -r "$TMP"
+# The asteroids' other grounds (render/asteroidground.ts), drawn by Mistral's image tool (prompts beside the sources): fine
+# dust and veined rock, their broad shades evened out so the repeat does not show, as bright as the slabs.
+AST="$FAL/../../asteroides-sols-0301/matieres"
+TMP="$(mktemp -d)"
+even() { # in out mean contrast
+  magick "$1" -resize 1024x768! \( +clone -colorspace Gray -resize 5x4! -resize 1024x768! \) -fx "$3*(1+$4*(u/max(v,0.02)-1))" "$2"
+}
+magick "$AST/poussiere-3.png" -modulate 100,0 "$TMP/a.png"
+even "$TMP/a.png" "$TMP/b.png" 0.36 1.25
+wall "$TMP/b.png" "$OUT/asteroides-poussiere.webp"
+magick "$AST/veines-1.png" -modulate 100,24 "$TMP/a.png" # the gold of its veins gone to a dull ochre ash
+even "$TMP/a.png" "$TMP/c.png" 0.36 0.62
+magick "$TMP/c.png" -channel RGB -fx "u>0.45?0.45+(u-0.45)*0.35:u" "$TMP/b.png" # matt: never as light as a unit
+wall "$TMP/b.png" "$OUT/asteroides-veines.webp"
+# Four craters in one picture: how much darker or lighter than the ground round them (half: as it is), gone before the
+# picture's edge, their rims at 0.7 of the way there.
+crater() { # n x y half
+  magick "$AST/cratere-$1.png" -colorspace Gray -crop "$(($4 * 2))x$(($4 * 2))+$(($2 - $4))+$(($3 - $4))" +repage -resize 512x512! "$TMP/c.png"
+  magick "$TMP/c.png" \( +clone -resize 1x1! -resize 512x512! \) -fx "far=hypot(2*i/w-1,2*j/h-1); kk=1-min(1,max(0,(far-0.74)/0.22)); kk=kk*kk*(3-2*kk); 0.5+0.5*kk*$5*min(1,max(-0.8,u/$6-1))" "$TMP/crater-$1.png"
+}
+crater 4 512 388 325 0.55 0.17
+crater 2 520 371 370 0.7 0.2
+crater 3 486 367 367 0.6 0.27
+crater 5 503 369 299 0.8 0.19
+magick montage "$TMP/crater-4.png" "$TMP/crater-2.png" "$TMP/crater-3.png" "$TMP/crater-5.png" -tile 2x2 -geometry +0+0 -quality 84 "$OUT/asteroides-crateres.webp"
+rm -r "$TMP"
