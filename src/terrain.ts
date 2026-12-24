@@ -738,13 +738,14 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     // Strange worlds: light glows up through the cracks.
     groundMat.emissiveMap = cracks;
     groundMat.emissive = B.veins;
-    groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
+    groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : B.ground === 'etrange' ? 0.9 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
   if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble);
   if (B.ground === 'volcan') basalt(groundMat, map);
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
+  if (B.ground === 'etrange') strangeGround(groundMat, map);
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
   const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
@@ -2035,6 +2036,66 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
   };
 }
 
+/** The strange world's zones, one texel per tile corner: red the glowing cracks, green the broken plates. Dust elsewhere and on the ramps.
+ * Worked out once per map, as desertZones: the editor asks for each of its pieces. */
+const strangeZonesOf = new WeakMap<GameMap, Uint8Array>();
+function strangeZones(map: GameMap): DataTexture {
+  const w = map.width + 1, h = map.height + 1;
+  const known = strangeZonesOf.get(map);
+  const d = known ?? new Uint8Array(w * h * 4);
+  if (!known) strangeZonesOf.set(map, d);
+  for (let z = 0; z < h && !known; z++)
+    for (let x = 0; x < w; x++) {
+      const around = [-2, -1, 0, 1].flatMap((dz) => [-2, -1, 0, 1].map((dx) => tileAt(map, x + dx, z + dz)));
+      if (around.some((t) => t?.ramp)) continue;
+      // Broken ground along the cliffs and chasms, wide here and gone there; a few banks of it in the open.
+      const wall = around.some((t, i) => t && (t.level !== around[5]?.level || pitAt(map, (z - 2 + ((i / 4) | 0)) * map.width + x - 2 + (i % 4))));
+      const plates = smooth01((noise(x, z, 11, 41) - (wall ? 0.36 : 0.52)) / 0.12);
+      const cracks = smooth01((noise(x, z, 13, 71) - 0.5) / 0.1);
+      const i = (z * w + x) * 4;
+      d[i] = cracks * 255;
+      d[i + 1] = plates * (1 - cracks) * 255;
+    }
+  const t = new DataTexture(d, w, h);
+  t.magFilter = t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+const strangePictures = new Map<string, Texture>();
+const strangePicture = (name: string) => strangePictures.get(name) ?? strangePictures.set(name, picture(`etrange-${name}`, true, 1, 'webp')).get(name)!;
+/**
+ * The strange world's ground (after StarCraft II's Ulaan, the user's main reference, 24/12): lanes of pale dust between
+ * banks of broken plates and stretches of dark crust whose cracks glow. All of it painted, light included
+ * (tools/biomes/etrange.py): six plain reads a pixel, no pattern worked out there. Chained after untile.
+ */
+function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
+  const prev = m.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `etrange-${key()}`;
+  const zones = strangeZones(map);
+  m.addEventListener('dispose', () => zones.dispose());
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    Object.assign(shader.uniforms, { zoneMap: { value: zones }, platesMap: { value: strangePicture('plaques') }, cracksMap: { value: strangePicture('fissures') } });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;')
+      .replace('diffuseColor *= texelColor;', `vec2 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rg;
+        vec3 plates = texture2D(platesMap, vGround / vec2(12.0, 8.9)).rgb;
+        vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
+        // The dust lies over both, deeper and deeper towards their edge: it covers the low parts first.
+        float dustT = dot(texelColor.rgb, vec3(0.3333)) - 0.42;
+        float overPlates = smoothstep(0.35, 0.6, zone.g + (0.42 - dot(plates, vec3(0.3333))) * 0.7 * step(0.01, zone.g));
+        // Drifts of dust run out over the crust: the dust's own picture, read very large, breaks up the edge.
+        float drift = dot(texture2D(map, vGround / 23.0).rgb + texture2D(map, vGround / 6.1).rgb, vec3(0.3333)) - 0.84;
+        float overCrust = smoothstep(0.36, 0.7, zone.r + (drift * 1.6 - dustT * 0.6 + (0.2 - dot(crust, vec3(0.3333))) * 0.5) * 4.0 * zone.r * (1.0 - zone.r));
+        texelColor.rgb = mix(mix(texelColor.rgb, plates, overPlates), crust, overCrust);
+        // The painted light: where the picture turns turquoise.
+        gLight = clamp((crust.g - crust.r) * 1.5 - 0.03, 0.0, 1.0) * overCrust;
+        diffuseColor *= texelColor;`)
+      .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
+  };
+}
+
 /** No glowing vein under the bases' seals nor in their gaps (render/basemarks.ts; the user, 22/12). Chained after untile. */
 function coolSpots(m: MeshStandardMaterial, sites: NonNullable<GameMap['sites']>): void {
   const prev = m.onBeforeCompile;
@@ -2356,6 +2417,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
   // The ground's own look (see buildTerrain), or the edge would show as a change of grain.
   const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
   untile(mat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), false, undefined, map);
+  if (B.ground === 'etrange') strangeGround(mat, map);
   if (B.mixed) mixedGround(mat);
   const g = new Group();
   const land = yield* b.mesh(mat);

@@ -64,7 +64,7 @@ export interface Biome {
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
-  ground?: 'volcan' | 'asteroides' | 'violet';
+  ground?: 'volcan' | 'asteroides' | 'violet' | 'etrange';
   /**
    * The ground on the map picker's pictures and the minimap, where a picture carries the colour: the levels above only
    * tint it (or light the units, in the painted city), and alone they are near white. Its colour as seen in game, the
@@ -162,13 +162,15 @@ export const BIOMES: Record<string, Biome> = {
   alien: {
     id: 'alien',
     name: 'Monde étrange',
-    levels: [new Color(0x2a2a3c), new Color(0x323047), new Color(0x403a56)],
-    patch: new Color(0x16182a),
-    sand: new Color(0x4a3d66),
-    ramp: new Color(0x3c3654),
+    // Pale slate-blue dust (Ulaan's, the user's main reference, 24/12), a little violet on the heights.
+    levels: [new Color(0x7e8f9e), new Color(0x8a94a8), new Color(0x9a9cb4)],
+    patch: new Color(0x687a90),
+    sand: new Color(0x9a92b4),
+    ramp: new Color(0x9098ac),
+    ground: 'etrange',
     rock: new Color(0x4e3f66),
     rockDark: new Color(0x16121f),
-    veins: new Color(0x2ef2d0),
+    veins: new Color(0x3ce6dc),
     sun: { color: 0xa8c8ff, intensity: 2.4 },
     sky: { color: 0x7a5cc8, ground: 0x10301c, intensity: 0.9 },
     background: 0x07040e,
