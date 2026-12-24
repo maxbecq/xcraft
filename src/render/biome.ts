@@ -234,6 +234,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0x8e8a84),
     rock: new Color(0xc4beb4),
     rockDark: new Color(0x5a5650),
+    wall: { picture: 'asteroides', size: [5, 3.75], top: new Color(1, 0.99, 0.97), foot: new Color(0.3, 0.29, 0.34), facets: true, rubble: 'asteroides-eclats', follow: true },
     veins: null,
     sun: { color: 0xfff0dc, intensity: 3.4 },
     // Light from below too (the nebula's glow), so the islands' undersides and the arches' vaults read against space.

@@ -108,4 +108,9 @@ magick "$FAL/../lune/matieres/roche-1.png" -modulate 100,0 -sigmoidal-contrast 3
 wall "$TMP/lune.png" "$OUT/falaise-lune.webp"
 magick "$FAL/../lune/matieres/eboulis-2.png" -modulate 100,0 -level 27%,110% -channel R -evaluate multiply 0.95 -channel G -evaluate multiply 0.97 +channel "$TMP/lune-eboulis.png"
 wall "$TMP/lune-eboulis.png" "$OUT/falaise-lune-eboulis.webp"
+# The asteroids': dark broken rock and its shards, lifted to the ground's own brightness.
+magick "$FAL/../asteroides/matieres/roche-1.png" -modulate 100,0 -level 0%,70%,1.1 -channel G -evaluate multiply 0.965 -channel B -evaluate multiply 0.9 +channel "$TMP/asteroides.png"
+wall "$TMP/asteroides.png" "$OUT/falaise-asteroides.webp"
+magick "$FAL/../asteroides/matieres/eclats-2.png" -modulate 100,0 -level 0%,74% "$TMP/asteroides-eclats.png"
+wall "$TMP/asteroides-eclats.png" "$OUT/falaise-asteroides-eclats.webp"
 rm -r "$TMP"

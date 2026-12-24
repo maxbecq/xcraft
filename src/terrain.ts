@@ -712,7 +712,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   if (!B.mixed && !B.wall) weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock (none on the violet gardens: the mock-ups wear none)
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
-  if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space) B.wall ? pictureWalls(cliffMat, B.wall, gMap, groundMat.userData.sand as Texture | undefined, map) : fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
+  if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && (!B.space || B.wall)) B.wall ? pictureWalls(cliffMat, B.wall, gMap, groundMat.userData.sand as Texture | undefined, map) : fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
   if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade()); // bottomless chasms: their walls sink into the dark
   if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock);
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
@@ -846,7 +846,7 @@ function fusedWalls(m: MeshStandardMaterial, ground: Texture): void {
 function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>, ground: Texture, sand: Texture | undefined, map: GameMap): void {
   m.map = wallPicture(wall.picture);
   m.normalMap = null;
-  m.flatShading = !!wall.facets;
+  m.flatShading = !!wall.facets && !B.space; // an asteroid's flank: its columns are thin for its height, each one showed as a splinter
   const dunes = sand && DUNES[B.id] ? B.id : '';
   const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
   const tone = wall.follow ? toneTexture(map) : null;
@@ -905,7 +905,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
-          float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets ? '0.5' : '0.2'};
+          float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets && !B.space ? '0.5' : '0.2'};
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
           ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
           vec3 stone = rock * vColor.rgb;
@@ -1585,7 +1585,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const pics: number[][][] = [];
   const axes: Vector2[] = [];
   // Natural rock walls: the top and the foot take the ground's own picture and colour (fusedWalls), no seam between.
-  const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && !B.space && !plumb;
+  const fused = !B.mixed && !B.cliff && !B.style && !B.sanctuary && (!B.space || !!B.wall) && !plumb;
   const soft = !!B.mixed || (!!B.wall && !B.wall.facets && !plumb); // a worn, rounded edge
   // A bay one tile wide that opens away from the camera (it looks from +x +z): its walls all sand (over 1: no rock
   // shows), the rock there was a dark gash in the plateau's edge. Not one open to the camera: it would read as a ramp;
@@ -1597,7 +1597,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const [thin0, thin1] = sandy ? [thinLip(c0), thinLip(c1)] : [0, 0];
   const ledges = soft ? B.wall?.ledges : undefined;
   const worn = ledges ? 1.15 : 2.2; // how the rows gather under a rounded edge; a wall in ledges needs them all the way down
-  const rows = soft ? 12 : WALL_ROWS; // a rounded edge needs more of them
+  const rows = soft || (B.space && B.wall) ? 12 : WALL_ROWS; // a rounded edge needs more of them, an asteroid's flank is four levels high
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
   const deep = !!B.chasm.void && Math.min(b0, b1) < -0.5 * LEVEL_HEIGHT;
@@ -1640,7 +1640,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
-      const n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1) * (B.wall && soft ? 0.8 * Math.min(1, (top - y) / 0.4) : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
+      let n = (noise(px * 2.3 + y * 1.1, pz * 2.3 - y * 1.1, 1, 13) - 0.5 + (noise(px * 5 + y * 3, pz * 5 - y * 3, 1, 29) - 0.5) * 0.6) * rough * (deep && B.mixed && y < top - head ? 2.2 : 1) * (B.wall && soft ? 0.8 * Math.min(1, (top - y) / 0.4) : 1); // the gardens' smooth walls rougher down a chasm (others: rough enough, spikes past that)
+      // An asteroid's flank: large broken faces and hollows, no splinters.
+      if (B.space && B.wall) n = ((noise(px * 0.9 + y * 0.7, pz * 0.9 - y * 0.7, 1, 13) - 0.5) * 1.7 + (noise(px * 1.9 - y * 1.3, pz * 1.9 + y * 1.3, 1, 29) - 0.5) * 0.7) * Math.min(1, (top - y) / 0.6);
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
       const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
@@ -1750,7 +1752,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         // Faceted: a thin line of it, and none down a chasm: higher up it lay in grey plates with ruled edges.)
         // How far down the sand comes: a third of the wall, a thin lip where the edge must show (thinLip).
         const over = sandy ? 0.26 - 0.15 * (thin0 + (thin1 - thin0) * t) : 0.32;
-        const past = deep && sandy ? (top - y) / LEVEL_HEIGHT : down;
+        const past = (deep && sandy) || B.space ? (top - y) / LEVEL_HEIGHT : down;
         const f = bay ? 1.6 : B.wall ? (past < over ? 1 - past / over : rock && !deep && !(B.wall.facets && bottom < -0.1) ? -Math.max(0, (B.wall.facets ? (down - 0.86) / 0.22 : (down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         if (!B.wall) c.lerp(ground, Math.max(0, f));
