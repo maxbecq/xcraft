@@ -1209,7 +1209,7 @@ export class AI {
     // Not while the base is raided; from three bases on, only a raid by the well itself holds it (in a match of four a
     // foe always stood by one of them: a quiet centre of Carrefour kept its four wells free until it fell).
     const well = !firstExtractor && (count(f.extractor) < bases || producers >= 2) && !building(f.extractor) && (!this.homeThreat || bases >= 3) ? this.spot(f.extractor, home) : null;
-    const moreEnergy = !!well && (!this.homeThreat || !this.foesBy(well));
+    const moreEnergy = !!well;
     // Humans too: with one Mine, the Créaturium's units took every point of energy and no research came in 35 min.
     // The Z too since the second well of each base (équilibreur 28/11: taken early).
     if (moreEnergy) wants.push(f.extractor);
@@ -4472,10 +4472,9 @@ export class AI {
         if (e.type !== 'puits' || !w.canPlace(type, e.tx, e.ty, this.player)) continue;
         // Isdaris: an Obélisque raises it, in its construction zone only (Adrien 20/12: the robots build nothing).
         if (this.faction === FACTIONS.isdaris && !w.materialisable(this.player, type, e.tx, e.ty)) continue;
-        for (const b of bases) {
-          const d = dist(e.x, e.y, b.x, b.y);
-          if (d < bestD) [best, bestD] = [e, d];
-        }
+        const d = Math.min(...bases.map((b) => dist(e.x, e.y, b.x, b.y)));
+        // From three bases on, a raid holds the wells it stands by, not the others (asked last: it goes over every unit).
+        if (d < bestD && !(this.homeThreat && bases.length >= 3 && this.foesBy([e.tx, e.ty]))) [best, bestD] = [e, d];
       }
       return best ? [best.tx, best.ty] : null;
     }

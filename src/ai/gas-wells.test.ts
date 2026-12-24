@@ -29,13 +29,13 @@ describe('AI, the second gas well', () => {
 // Carrefour's centre: taken by the Humans, it kept its four wells free for the four minutes a raid stood by another of
 // their three bases.
 describe('AI, a raid and the wells still free', () => {
-  /** Whether a Mine is asked for, the centre's wells the only free ones by them, `bases` taken, foes standing by `raid`. */
-  const mines = (bases: [number, number][], raid: [number, number]) => {
+  /** Whether a Mine is asked for, the centre's wells the only free ones by them (and the one at `free`), `bases` taken, foes standing by `raid`. */
+  const mines = (bases: [number, number][], raid: [number, number], free?: [number, number]) => {
     const w = createMatch(['humains', 'z'], undefined, 'carrefour');
     const ai = new AI(w, 0);
     const put = (type: string, tx: number, ty: number) => w.spawn(type, 0, tx * FP, ty * FP);
     for (const [x, y] of bases) put('conseil', x, y);
-    for (const e of [...w.entities.values()]) if (e.type === 'puits' && e.tx < 40 && e.ty < 40) put('mine', e.tx, e.ty);
+    for (const e of [...w.entities.values()]) if (e.type === 'puits' && e.tx < 40 && e.ty < 40 && !(e.tx === free?.[0] && e.ty === free[1])) put('mine', e.tx, e.ty);
     for (const y of [18, 24]) put('caserne', 18, y);
     const foes = [0, 1, 2].map((k) => w.spawn('auxiliaire', 1, (raid[0] + k) * FP, raid[1] * FP));
     let asked = false;
@@ -52,6 +52,7 @@ describe('AI, a raid and the wells still free', () => {
   const [natural, centre]: [number, number][] = [[25, 25], [53, 53]];
   it('three bases: taken while another base is raided', () => expect(mines([natural, centre], [18, 8])).toBe(true));
   it('three bases: not with the raid by the well', () => expect(mines([natural, centre], [58, 58])).toBe(false));
+  it('three bases: the main\'s quiet one taken though the nearest free ones stand by the raid', () => expect(mines([natural, centre], [58, 58], [18, 11])).toBe(true));
   it('two bases: none while raided', () => expect(mines([centre], [18, 8])).toBe(false));
   it('two bases, no raid: taken', () => expect(mines([centre], [100, 100])).toBe(true));
 });
