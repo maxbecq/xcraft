@@ -1919,10 +1919,10 @@ export class Effects {
   /**
    * An Accumulateur casting: its weapon turns to `to` and draws its charge in (render/units.ts turnSpindle), violet
    * threads running from its reactor to its claws; the shot leaves from between them `wait` s later (0: no spindle shown,
-   * a flyer's), with a burst of violet crackles, the claws held open `hold` s.
+   * the Coléoptère's: units.ts shownModule), with a burst of violet crackles, the claws held open `hold` s.
    */
   private spindleCast(e: Entity | undefined, to: Vector3, hold: number): { wait: number; from: () => Vector3 } {
-    const tip = e && e.kit === 'accumulateur' && !soars(e) && this.muzzle(e.id);
+    const tip = e && e.kit === 'accumulateur' && e.type !== 'coleoptere' && this.muzzle(e.id);
     if (!e || !tip) return { wait: 0, from: () => to };
     SPINDLE_CASTS.set(e.id, { at: performance.now(), x: to.x, y: to.y, z: to.z, hold });
     const from = () => this.muzzle(e.id) ?? tip;

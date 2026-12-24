@@ -226,10 +226,10 @@ const FORK = { ahead: 0.16, y: 0.3, z: -0.015, down: 1, up: 1.15 };
 const POTENCE = { model: 'zw_potence', y: 0.62, z: 0.3, down: 1.15, up: 1.15 };
 WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model), TURRET.model, CANS.model, POTENCE.model, 'zw_fuseau', 'zw_roquettes6');
 /** The model a weapon shows on a type: six tubes on the Octopode (as many rockets fired), the spindle for the Accumulateur
- * (the user 23/12: « Je vote C ») but on the flyers, till they are remade. */
+ * (the user 23/12: « Je vote C ») but on the Coléoptère, till its own remake comes. */
 function shownModule(name: string, type: string): string {
   if (name === 'zw_roquettes' && type === 'octopode') return 'zw_roquettes6';
-  return name === 'zw_accumulateur' && !WING_RACKS[type] ? 'zw_fuseau' : name;
+  return name === 'zw_accumulateur' && type !== 'coleoptere' ? 'zw_fuseau' : name;
 }
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
@@ -256,10 +256,10 @@ const WEAPON_MOUNTS: Record<
  * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
  * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount),
  * its Lance-roquettes and its Canon X-04 (BACK_MOUNTS).
- * In the body's frame: the middle of the snout's front face, and the module's scale.
+ * In the body's frame: the middle of the snout's front face, and the module's scale; `fit`, its own instead of NOSE_FIT's.
  */
-const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number }> = {
-  mastodonte: { y: 0.7, z: 0.8, scale: 0.55 }, // under its snout, where its board has two guns (z_mastodonte_2.py)
+const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; fit?: typeof NOSE_FIT }> = {
+  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } }, // under its snout, where its board has two guns (z_mastodonte_2.py)
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
@@ -295,7 +295,7 @@ const NOSE_YAW = 0.9;
  * les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right one's
  * top, and the module's scale. */
 export const WING_RACKS: Record<string, { x: number; y: number; z: number; scale: number }> = {
-  mastodonte: { x: 0.5, y: 0.9, z: 0.18, scale: 0.42 }, // it has no wings: on its thighs' outer faces
+  mastodonte: { x: 0.5, y: 1.02, z: 0.15, scale: 0.75 }, // it has no wings: on its thighs, against its flanks
   coleoptere: { x: 0.7, y: 0.35, z: 0, scale: 0.34 },
 };
 /** The Quadripode's weapons that turn to their target on its back, not on its nose: its Lance-roquettes (the user 22/12:
@@ -2579,7 +2579,7 @@ export class EntityRenderer {
 
   /** Puts a module at its unit's snout's end, without its stand (NOSE_MOUNTS): it turns about the snout's face; the
    * Lance-roquettes under a flyer's wings (WING_RACKS), held to them, or on the Quadripode's back (BACK_MOUNTS). */
-  private mountNose(v: View, e: Entity, name: string, nose: { y: number; z: number; scale: number }): void {
+  private mountNose(v: View, e: Entity, name: string, nose: (typeof NOSE_MOUNTS)[string]): void {
     const o = new Group();
     const shown = shownModule(name, e.type);
     let fixed: Object3D | undefined;
@@ -2629,7 +2629,7 @@ export class EntityRenderer {
       tip = new Vector3(0, (RACK.foot + RACK.top) / 2, made[0].front);
       o.userData.yawMost = 0;
     } else {
-      const fit = NOSE_FIT[name];
+      const fit = nose.fit?.[shown] ?? NOSE_FIT[shown];
       const { mod, front } = make(fit);
       mod.rotation.x = -(fit.pitch ?? WEAPON_TUNE[name]?.pitch ?? 0);
       mod.scale.setScalar(nose.scale * (fit.scale ?? 1));
@@ -2638,8 +2638,11 @@ export class EntityRenderer {
       mods = [mod];
       tip = new Vector3(0, fit.tip ?? fit.axis, front - (fit.past ?? 0));
       o.userData.yawMost = NOSE_YAW;
-      const cans = mod.getObjectByName('zbidons');
-      if (cans) cans.visible = false;
+      // the Lance-flammes' cans, the spindle's foot
+      for (const part of ['zbidons', 'zpied']) {
+        const p = mod.getObjectByName(part);
+        if (p) p.visible = false;
+      }
       // up and down too, but on the flyers, till they are remade
       if (!rack && TILTS[shown]) {
         const hinge = new Group();
