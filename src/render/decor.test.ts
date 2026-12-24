@@ -32,8 +32,8 @@ describe('scattered scenery', () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'origine');
     type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
-    const at = (gres: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.desert.decorAdd, gres }) as unknown as { placed: P[] }).placed;
-    const [before, after] = [at(false), at(true)];
+    const at = (rocks?: 'gres') => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.desert.decorAdd, rocks }) as unknown as { placed: P[] }).placed;
+    const [before, after] = [at(), at('gres')];
     const heaps = after.filter((p) => p.type === 'gres_tas');
     expect(before.some((p) => p.type === 'gres_tas')).toBe(false);
     expect(heaps.length).toBeGreaterThan(0);

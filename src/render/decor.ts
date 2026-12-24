@@ -21,7 +21,7 @@ const WALL = ['walldoor', 'wallpanel', 'wallpipe', 'shopfront'];
 const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 /** Doodads that are plain stone. */
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
-/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb): a heap, a big leaning block, a low group, small stones, an outcrop of pointed rock, a heap of rounded broken stones (the old mesa's stead). */
+/** The desert's angular rocks, a model of their own (public/models/rochers-gres.glb; the ice's the same in ice, rochers-glace.glb): a heap, a big leaning block, a low group, small stones, an outcrop of pointed rock, a heap of rounded broken stones (the old mesa's stead). */
 const HEAP = 'gres_tas';
 const HEAP_SIZE = 1.35;
 const BIG = 'gres_bloc';
@@ -197,6 +197,8 @@ export class Decor {
   readonly root = new Object3D();
   private readonly city: boolean;
 
+  /** The planet's own angular rocks (Biome.decorAdd.rocks). */
+  private readonly rocks?: string;
   private readonly border: [string, number][];
   /** Share of the alien trees that grow as crystal palms instead (Biome.decorAdd.palms). */
   private readonly palms: number;
@@ -206,7 +208,8 @@ export class Decor {
   private turns: number[] = [0];
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; gres?: boolean } = {}) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; fallen?: number } = {}) {
+    this.rocks = add.rocks;
     const trial = treeTrial();
     this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
     this.ferns = trial === 'f2' || (trial !== 'c2' && !!add.ferns);
@@ -300,7 +303,8 @@ export class Decor {
     }
     if (!currentBiome().sanctuary) this.rampCorners(rampClear, spots); // the sanctuary's ramps are stairs between walls
     if (!clearOfVoid) this.outskirts(spots); // beyond the edges is space: they would float
-    if (add.gres) {
+    if (add.fallen) this.fallen(spots, keepClear, add.fallen);
+    if (add.rocks) {
       this.heap(spots, keepClear);
       this.angular(spots, keepClear);
     }
@@ -385,6 +389,20 @@ export class Decor {
     }
     // Nothing standing inside a big block.
     spots.splice(0, spots.length, ...spots.filter((p) => p.type === BIG || p.type === CROP || p.type === HEAP || !big.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.7)));
+  }
+
+  /** Stones fallen from the cliffs, a few to a stretch, lying against their feet (in the band no unit walks). */
+  private fallen(spots: Spot[], keepClear: Set<number>, chance: number): void {
+    const { width: W, height: H } = this.map;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (rand(x, y, 121) > chance || keepClear.has(y * W + x) || !this.first(x + 0.5, y + 0.5) || cutCorner(this.map, x, y) >= 0 || this.map.ramp[y * W + x] || this.map.chasm?.[y * W + x]) continue;
+        const wall = this.wallBy(x, y, keepClear);
+        if (!wall) continue;
+        const along = (rand(x, y, 123) - 0.5) * 0.7;
+        const type = rand(x, y, 125) < 0.4 ? 'rocks_a' : 'pebbles';
+        spots.push({ type, x: x + 0.5 + wall[0] * 0.28 + wall[1] * along, z: y + 0.5 + wall[1] * 0.28 + wall[0] * along, yaw: rand(x, y, 127) * Math.PI * 2, seed: [x + 0.5, y] });
+      }
   }
 
   /** The way from a tile to the cliff rising beside it, when the ground round it has room for a big block. */
@@ -618,7 +636,7 @@ export class Decor {
       });
       return model;
     };
-    const [gres, chimneys] = await Promise.all([rocks(GRES, 'rochers-gres'), rocks(CHIMNEYS, 'cheminees-gres')]);
+    const [gres, chimneys] = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres')]);
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
@@ -641,7 +659,7 @@ export class Decor {
       }
       const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? chimneys?.scene.getObjectByName(type) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
-      if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
+      if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
       const ims = parts.map((part) => {
