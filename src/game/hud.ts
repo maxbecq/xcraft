@@ -24,7 +24,7 @@ import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
 import { updateGods } from './hud-gods';
 import { AimPreview } from './aim-preview';
 import { uiScale } from '../access';
-import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
+import { type Button, buttonOf, buttonsFor, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
 const TUCK_MS = 2800;
@@ -412,6 +412,7 @@ export class Hud {
         this.activeType = cycle[(cycle.indexOf(this.activeType) + (e.shiftKey ? cycle.length - 1 : 1)) % cycle.length];
         return;
       }
+      this.commandsNow();
       const key = e.key === 'Escape' ? 'Escape' : e.key.toUpperCase();
       if (this.menuItems.length) {
         // The open weapon menu takes its keys and Escape first; any other key closes it and goes on.
@@ -448,15 +449,24 @@ export class Hud {
   /** The selection the sheet last wrote itself in for (Isdaris, hud-isdaris.css): its text redrawn keeps still. */
   writtenSel = '';
 
+  /** When and where (tiles) an order was last aimed by a click on the map. */
+  private aimedLast = { t: -Infinity, x: 0, z: 0 };
+
   /** Mouse clicks on the map while placing a building or choosing an attack target. */
   click(button: number, ground: Vector3 | null, shift: boolean, target?: Entity): boolean {
     if (this.targeting) {
-      if (button === 0 && ground) this.aim(ground.x, ground.z, target, shift);
+      if (button === 0 && ground) {
+        this.aim(ground.x, ground.z, target, shift);
+        this.aimedLast = { t: performance.now(), x: ground.x, z: ground.z };
+      }
       // Inert units are placed one after the other, till cancelled (a finger has no Shift).
       if ((!shift && this.aimed !== 'dummy') || button === 2) this.setTargeting(false);
       if (button === 2) this.altGone = false; // cancelled: no choice made, the panel back
       return true;
     }
+    // The second click of a double click on what was just aimed at: it goes with the order, it picks nothing (point 230).
+    const last = this.aimedLast;
+    if (button === 0 && !this.placing && ground && !this.input.touching && performance.now() - last.t < DOUBLE_TAP_MS && Math.hypot(ground.x - last.x, ground.z - last.z) < 1) return true;
     // Shift-click on a waypoint of the queues shown: that order taken out.
     // On a waypoint, even one drawn over its target's model (an attack): the waypoint first (Codex 29/11).
     if (!this.placing && !this.spectator && shift && button === 0 && ground && unqueueAt(this, ground)) return true;
@@ -640,16 +650,32 @@ export class Hud {
     this.pickedBuilding = building;
   }
 
+  /** The selection changed since the last frame shown. */
+  private picked = false;
+
+  private followSelection(): void {
+    const sel = [...this.input.selected].join();
+    if (sel === this.selKey) return;
+    this.selKey = sel;
+    this.picked = true;
+    this.toBase();
+  }
+
+  /** For a key: picked since the last frame (a group recalled, then A at once), this selection's commands, not the last one's (point 230). */
+  private commandsNow(): void {
+    this.followSelection();
+    if (this.picked) this.buttons = buttonsFor(this);
+  }
+
   /** What the selection panel last showed (tick, selection, active kind). */
   panelKey = '';
 
   update(): void {
     const fresh = this.world.tick !== this.shownTick;
     this.shownTick = this.world.tick;
-    const sel = [...this.input.selected].join();
-    const picked = sel !== this.selKey;
-    this.selKey = sel;
-    if (picked) this.toBase();
+    this.followSelection();
+    const picked = this.picked;
+    this.picked = false;
     // A spectator's bar follows the side picked, at once (a paused replay has no tick to wait for).
     if (fresh || (picked && this.spectator)) {
       updateBar(this);

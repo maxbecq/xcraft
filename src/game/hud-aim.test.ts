@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FP, ticks, toFp } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command } from '../sim/world';
@@ -49,4 +49,32 @@ it.each(['moved', 'changed owner', 'silenced'])('keeps the Peau de roc order bou
   expect(substitute.skin).toBe(0);
   expect(picked.skin > 0).toBe(state === 'moved');
   expect(healer.mana < toFp(40)).toBe(state === 'moved');
+});
+
+describe('A then a click on a foe keeps the selection (point 230)', () => {
+  const hudWith = (fields: object) => Object.assign(Object.create(Hud.prototype), { aimedLast: { t: -Infinity, x: 0, z: 0 }, ...fields }) as InstanceType<typeof Hud>;
+
+  it('a double click: the second one is the order’s too, a later or a farther one picks as usual', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const hud = hudWith({ targeting: true, aim: vi.fn(), setTargeting(this: { targeting: boolean }, on: boolean) { this.targeting = on; }, input: { touching: false }, placing: null });
+    const at = new Vector3(10, 0, 10);
+    expect(hud.click(0, at, false)).toBe(true);
+    now.mockReturnValue(1100);
+    expect(hud.click(0, new Vector3(10.2, 0, 10), false)).toBe(true);
+    expect(hud.click(0, new Vector3(14, 0, 10), false)).toBe(false);
+    expect(hud.click(2, at, false)).toBe(false); // a right click is an order of its own
+    now.mockReturnValue(1500);
+    expect(hud.click(0, at, false)).toBe(false);
+    expect((hud as unknown as { aim: ReturnType<typeof vi.fn> }).aim).toHaveBeenCalledTimes(1);
+    now.mockRestore();
+  });
+
+  it('a group recalled and A in the same frame: the key finds the commands of what is now picked', () => {
+    const w = createMatch(['humains', 'humains']);
+    const u = w.spawn('legionnaire', 0, 40 * FP, 60 * FP);
+    const hud = hudWith({ player: 0, world: w, input: { selected: new Set([u.id]), own: () => [u] }, selKey: '', picked: false, buttons: [], activeType: null, buildMenu: false, placing: null, targeting: false }) as unknown as { commandsNow(): void; buttons: { cmd?: string; key: string }[]; picked: boolean };
+    hud.commandsNow();
+    expect(hud.buttons.find((b) => b.key === 'A')?.cmd).toBe('attaquer');
+    expect(hud.picked).toBe(true); // the next frame still redraws all that follows the selection
+  });
 });
