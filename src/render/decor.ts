@@ -34,6 +34,8 @@ const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 /** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb; the user, 24/12: « Je veux des formes de plantes plus alien. »): coiling crooks, drooping bells, sponge pipes, ribbed membranes, a creeping vine. The first three also stand tall. */
 const PLANTS = ['etr_crosse', 'etr_meduse', 'etr_eponge', 'etr_membrane', 'etr_liane'];
+/** Two of them, the pipes and the membranes, taken out (the user, 24/12) and nothing put in their place: drawn all the same, so the others stay where they were. */
+const NO_MORE = ['etr_eponge', 'etr_membrane'];
 /** How far each spreads round its foot at size 1, and the stones (the pebbles hide nothing). */
 const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75 };
 const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85 };
@@ -485,7 +487,7 @@ export class Decor {
         }
       }
       if (clump.length < 2) continue; // never one alone
-      spots.push(...clump);
+      spots.push(...clump.filter((q) => !NO_MORE.includes(q.type)));
       if (cliff) room -= clump.length;
       else if (!out) lone -= clump.length;
       for (const q of this.turns) clumps.push(this.turned(p.x, p.z, q));

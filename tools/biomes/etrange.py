@@ -89,6 +89,16 @@ def grey(a):
     return a @ np.array([0.3, 0.59, 0.11])
 
 
+def soften(a, dark, lit=0.0):
+    """The wide black cracks less black and without their pale rims (the user, 24/12: « Atténuer un peu des fissures, d'autant que
+    l'effet de relief ne marche pas trop. »). `dark`: 1 down in a crack; the hairlines and what is `lit` stay as they are."""
+    soft = (smooth(0.04, 0.22, blur(smooth(0.42, 0.7, blur(dark, 5)), 8)) * (1 - lit))[..., None]
+    dark = dark[..., None]
+    stone = blur(a * (1 - dark), 12) / np.maximum(blur(1 - dark, 12), 0.02)
+    a = a - soft * 0.85 * np.maximum(a - stone * 1.02, 0) * (1 - dark)
+    return a + (stone * np.array([0.27, 0.30, 0.48]) - a) * 0.5 * soft * dark
+
+
 dust, cracks = (load(p) for p in sys.argv[1:3])
 
 dust = seamless(even(dust, 60))
@@ -135,7 +145,8 @@ def slate(plates):
 a, b, c = (slate(load(p)) for p in sys.argv[6:9])
 d = slate(load(sys.argv[6])[::-1])
 turn = lambda x: x.transpose(1, 0, 2)
-save(sys.argv[4], seamless(turn(beside(turn(beside(a, b)), turn(beside(c, d)))), 300))
+slabs = seamless(turn(beside(turn(beside(a, b)), turn(beside(c, d)))), 300)
+save(sys.argv[4], soften(slabs, smooth(0.55, 0.3, grey(slabs) / MEAN)))
 
 cracks = seamless(even(cracks, 160))
 light = grey(cracks)
@@ -166,4 +177,5 @@ inside = blur(dark, 1)
 halo = halo * (1 - inside * (1 - 0.8 * smooth(0.08, 0.25, blur(lit, 3))))
 main = (inside * (0.6 + 0.4 * smooth(0.05, 0.14, wide)))[..., None]
 crust = crust * (1 - main) + MEAN * 0.05 * COLD * main
+crust = soften(crust, inside, smooth(0.01, 0.06, blur(lit, 6)))
 save(sys.argv[5], crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot))
