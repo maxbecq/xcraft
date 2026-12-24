@@ -2058,7 +2058,7 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
   };
 }
 
-/** The strange world's zones, one texel per tile corner: red the glowing cracks, green the broken plates. Dust elsewhere and on the ramps.
+/** The strange world's zones, one texel per tile corner: red the glowing cracks, green the broken plates, blue the bare dark rock. Dust elsewhere and on the ramps.
  * Worked out once per map, as desertZones: the editor asks for each of its pieces. */
 const strangeZonesOf = new WeakMap<GameMap, Uint8Array>();
 function strangeZones(map: GameMap): DataTexture {
@@ -2081,6 +2081,16 @@ function strangeZones(map: GameMap): DataTexture {
       const i = (z * w + x) * 4;
       d[i] = cracks * 255;
       d[i + 1] = plates * (1 - cracks) * 255;
+      // Bare rock on the high ground, from the brink of its cliffs and of the chasms inwards, in broad ragged stretches (the user, 24/12).
+      const own = tileAt(map, x, z) ?? tileAt(map, x - 1, z - 1);
+      const top = Math.max(...[0, 1].flatMap((dz) => [0, 1].map((dx) => tileAt(map, x - dx, z - dz)?.level ?? 0)));
+      let brink = 9;
+      for (let dz = -5; dz < 5 && own; dz++)
+        for (let dx = -5; dx < 5; dx++) {
+          const t = tileAt(map, x + dx, z + dz);
+          if (t && (t.level < top || pitAt(map, (z + dz) * map.width + x + dx))) brink = Math.min(brink, Math.hypot(dx + 0.5, dz + 0.5));
+        }
+      d[i + 2] = smooth01((1 - brink / 5.5 + (noise(x, z, 8, 83) - 0.55) * 1.9) / 0.3) * (1 - span) * 255;
     }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
@@ -2092,7 +2102,7 @@ const strangePicture = (name: string) => strangePictures.get(name) ?? strangePic
 /**
  * The strange world's ground (after StarCraft II's Ulaan, the user's main reference, 24/12): lanes of pale dust between
  * banks of broken plates and stretches of dark crust whose cracks glow. All of it painted, light included
- * (tools/biomes/etrange.py): seven plain reads a pixel, no pattern worked out there. Chained after untile.
+ * (tools/biomes/etrange.py): eight plain reads a pixel, no pattern worked out there. Chained after untile.
  */
 function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
   const prev = m.onBeforeCompile;
@@ -2102,10 +2112,10 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
   m.addEventListener('dispose', () => zones.dispose());
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
-    Object.assign(shader.uniforms, { zoneMap: { value: zones }, platesMap: { value: strangePicture('plaques') }, cracksMap: { value: strangePicture('fissures') } });
+    Object.assign(shader.uniforms, { zoneMap: { value: zones }, platesMap: { value: strangePicture('plaques') }, cracksMap: { value: strangePicture('fissures') }, bareMap: { value: strangePicture('roche') } });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;')
-      .replace('diffuseColor *= texelColor;', `vec2 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rg;
+      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nuniform sampler2D bareMap;\nfloat gLight = 0.0;')
+      .replace('diffuseColor *= texelColor;', `vec3 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rgb;
         vec3 plates = texture2D(platesMap, vGround / vec2(22.0, 15.3)).rgb;
         vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
         // The dust's own cracks: laid half and half with the same picture elsewhere (untile), they came out pale.
@@ -2123,11 +2133,16 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
         texelColor.rgb = mix(mix(texelColor.rgb, plates, overPlates), crust, overCrust);
         // The painted light: where the picture turns turquoise.
         gLight = clamp((crust.g - crust.r) * 1.5 - 0.03, 0.0, 1.0) * overCrust;
+        // The bare rock shows through all of it, its ledges first.
+        vec3 bare = texture2D(bareMap, vGround / vec2(15.0, 10.4)).rgb;
+        float overBare = smoothstep(0.4, 0.62, zone.b + (drift * 1.2 - dustT * 0.4 + (dot(bare, vec3(0.3333)) - 0.08) * 2.0) * 4.0 * zone.b * (1.0 - zone.b));
+        texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.25 * smoothstep(0.1, 0.5, zone.b)), bare, overBare);
+        gLight *= 1.0 - overBare;
         diffuseColor *= texelColor;`)
       // The slabs' own relief is painted: the dust's pits are not pressed into them.
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, overPlates * (1.0 - overCrust) * 0.75));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(overPlates * (1.0 - overCrust), overBare) * 0.75));')
       // No sheen down in the cracks: the sun's turned their cold dark brown.
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust));')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust)) * (1.0 - 0.6 * overBare);')
       .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
   };
 }
