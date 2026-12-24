@@ -171,7 +171,7 @@ export const BIOMES: Record<string, Biome> = {
     ground: 'etrange',
     rock: new Color(0x4e3f66),
     rockDark: new Color(0x16121f),
-    wall: { picture: 'etrange', size: [3.4, 2.5], top: new Color(0.9, 0.84, 0.97), foot: new Color(0.19, 0.17, 0.28), rubble: 'etrange-eboulis', pale: 0.9, ledges: [0.6, 1.2, 1.75], deep: new Color(1.15, 0.58, 0.92) },
+    wall: { picture: 'etrange', size: [3.4, 2.5], top: new Color(0.9, 0.84, 0.97), foot: new Color(0.19, 0.17, 0.28), rubble: 'etrange-eboulis', pale: 0.9, follow: true, ledges: [0.6, 1.2, 1.75], deep: new Color(1.15, 0.58, 0.92) },
     veins: new Color(0x3ce6dc),
     sun: { color: 0xa8c8ff, intensity: 2.4 },
     sky: { color: 0x7a5cc8, ground: 0x10301c, intensity: 0.9 },

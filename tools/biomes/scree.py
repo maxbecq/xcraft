@@ -3,12 +3,13 @@
 Out: a PPM that repeats without a seam, red and green the slope across x and y (0.5 = flat), blue the tone (dirt dark,
 stones pale, each its own; the hollows round them darker). The light comes from the game.
 
-python scree.py scree.ppm   (needs numpy: Blender's own Python has it)"""
+python scree.py scree.ppm [rock]   (`rock`: the strange world's bare plateaus, a broken bedrock under more stones; needs numpy: Blender's own Python has it)"""
 import sys
 
 import numpy as np
 
 N = 1024
+ROCK = len(sys.argv) > 2
 f = np.fft.fftfreq(N, 1 / N)
 kx, ky = np.meshgrid(f, f)
 rng = np.random.default_rng(5)
@@ -28,10 +29,13 @@ h = soft(6, 1) * 2.0 + soft(25, 2) * 0.8 + soft(90, 3) * 0.35 + soft(260, 4) * 0
 tone = 0.30 + 0.035 * soft(9, 6) + 0.03 * soft(200, 7)
 rough = soft(130, 10) + soft(45, 11) * 1.4
 where = soft(5, 8)  # stones in drifts, bare dirt between
-sizes = np.concatenate([rng.uniform(16, 28, 130), rng.uniform(8, 16, 750), rng.uniform(4, 8, 2600), rng.uniform(2, 4, 4500)])
-for r in sizes[::-1]:
+sizes = np.concatenate([rng.uniform(16, 28, 130), rng.uniform(8, 16, 750), rng.uniform(4, 8, 2600), rng.uniform(2, 4, 4500)])[::-1]
+if ROCK:  # the bedrock's low broken shelves first, overlapping, then the stones on them
+    sizes = np.concatenate([rng.uniform(60, 130, 110), rng.uniform(29, 60, 330), sizes, rng.uniform(5, 12, 900)])
+for r in sizes:
+    shelf = r > 29
     x, y = rng.integers(N), rng.integers(N)
-    if where[y, x] + rng.normal(0, 0.45) < (0.1 if r > 8 else -0.2):
+    if not shelf and where[y, x] + rng.normal(0, 0.45) < (0.1 if r > 8 else -0.2):
         continue
     R = int(r * 1.6) + 2
     v, u = np.mgrid[-R:R + 1, -R:R + 1].astype(float)
@@ -46,15 +50,19 @@ for r in sizes[::-1]:
         s = np.minimum(s, (reach - (u * np.cos(k) + v * np.sin(k))) * rng.uniform(0.5, 1.3))
     lean = rng.uniform(0, 2 * np.pi)
     top = r * rng.uniform(0.3, 0.55) + (u * np.cos(lean) + v * np.sin(lean)) * rng.uniform(0.1, 0.4)
-    s = np.minimum(s, top) + rough[(y + v.astype(int)) % N, (x + u.astype(int)) % N] * min(r * 0.02, 0.35)
+    if shelf:  # flat-topped, a little tilted, its flanks steep
+        top = rng.uniform(6, 15) + (u * np.cos(lean) + v * np.sin(lean)) * rng.uniform(0.08, 0.26)
+    s = np.minimum(s, top) + rough[(y + v.astype(int)) % N, (x + u.astype(int)) % N] * (0.3 if shelf else min(r * 0.02, 0.35))
     yy, xx = (y + v.astype(int)) % N, (x + u.astype(int)) % N
     old = h[yy, xx]
-    base = old.mean() - r * 0.12  # sunk
+    base = old.mean() - (rng.uniform(2, 6) if shelf else r * 0.12)  # sunk
     on = base + s > old
     on &= s > 0
     h[yy, xx] = np.where(on, base + s, old)
-    tone[yy, xx] = np.where(on, rng.uniform(0.38, 0.5) + rough[yy, xx] * 0.02, tone[yy, xx])
+    tone[yy, xx] = np.where(on, (rng.uniform(0.27, 0.36) if shelf else rng.uniform(0.38, 0.5)) + rough[yy, xx] * 0.02, tone[yy, xx])
 h += soft(300, 9) * 0.12
+if ROCK:  # its worn faces: lumps across the shelves, and scratches
+    h += soft(14, 21) * 1.6 + soft(40, 22) * 0.5
 h = blur(h, 300)
 hollow = np.clip(blur(h, 60) - h, 0, 4) / 4
 sx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2

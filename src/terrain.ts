@@ -123,11 +123,19 @@ function toneTexture(map: GameMap): DataTexture {
   const known = tones.get(map);
   if (known?.biome === B) return known.texture;
   const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
+  const near = B.ground === 'etrange' ? lipNear(map) : null; // blue: how much of the bare rock's band the ground wears there, for the wall's lip to wear as much
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) {
       const top = Math.max(...levelsAround(map, x, z)), up = Math.max(0, Math.min(2, top));
       d[(z * w + x) * 4] = Math.min(255, (groundTone(x, z, 1).g / B.levels[1].g) * 127.5);
       d[(z * w + x) * 4 + 1] = Math.min(255, (groundTone(x, z, up).g / B.levels[up].g) * footShade(map, x, z, top) * 127.5);
+      if (near) {
+        // Below a brink, that brink's own: the wall bulges out over the lower ground, or the void.
+        let k = near[z * w + x];
+        for (let j = Math.max(0, z - 1); j <= Math.min(h - 1, z + 1); j++)
+          for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) if (Math.max(...levelsAround(map, i, j)) > top) k = Math.max(k, near[j * w + i]);
+        d[(z * w + x) * 4 + 2] = k * 255;
+      }
     }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
@@ -459,8 +467,10 @@ function stoneAt(map: GameMap, vx: number, vz: number, edge: boolean, top: boole
 /** How far in from the cliffs the ground still wears their rock, in tiles (Biome.wall.follow). */
 const LIP_REACH = 3;
 const lips = new WeakMap<GameMap, Float32Array>();
+/** How wide the strange world's bare rock runs along its brinks at a tile corner, 0 (a thin torn edging, broken here and there) to 1 (a broad advance): of one width all along, it framed the hills. */
+const bareWide = (x: number, z: number): number => smooth01((noise(x, z, 7, 29) * 0.7 + noise(x, z, 3, 61) * 0.3 - 0.34) / 0.32);
 /**
- * How near the top of a cliff each tile corner is, on the ground above it: 1 at the edge, 0 from LIP_REACH tiles in, and
+ * How near the top of a cliff each tile corner is, on the ground above it: 1 at the edge, 0 from LIP_REACH tiles in (the strange world: bareWide), and
  * nothing by a ramp. Once per map: the editor makes a new one at each stroke.
  */
 function lipNear(map: GameMap): Float32Array {
@@ -485,7 +495,11 @@ function lipNear(map: GameMap): Float32Array {
           if (a >= 0 && b >= 0 && a < w && b < h && (d === ramp || level[b * w + a] === level[i])) d[i] = Math.min(d[i], d[b * w + a] + Math.hypot(dx, dz));
         }
       }
-  const near = far.map((d, i) => Math.max(0, 1 - d / LIP_REACH) * smooth01(ramp[i] / 2.5));
+  const near = far.map((d, i) => {
+    if (B.ground !== 'etrange') return Math.max(0, 1 - d / LIP_REACH) * smooth01(ramp[i] / 2.5);
+    const wide = bareWide(i % w, (i / w) | 0);
+    return Math.max(0, 1 - d / (1.6 + 4.4 * wide)) * (0.8 + 0.2 * smooth01(wide / 0.4)) * smooth01(ramp[i] / 1.4);
+  });
   lips.set(map, near);
   return near;
 }
@@ -927,6 +941,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
     if (wall.rubble) shader.uniforms.rubbleMap = { value: wallPicture(wall.rubble) };
     if (dunes) Object.assign(shader.uniforms, { sandMap: { value: sand }, dunePic: { value: dunePicture(dunes) } });
     if (tone) shader.uniforms.toneMap = { value: tone };
+    if (B.ground === 'etrange') shader.uniforms.bareMap = { value: bareRock() };
     shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float fuse;\nvarying float vFuse;\nvarying vec3 vWall;\nvarying vec3 vWallN;')
@@ -970,16 +985,18 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
           soil = mix(${dunes === 'desert' ? 'calm' : dunes === 'lune' ? 'soil' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
-          ${wall.rubble ? `soil = ${wall.follow ? 'vFuse > 0.0 ? lipOver(soil, at, 1.0) : ' : ''}rubbleOver(soil, at, 1.0);` : ''}
-          ${slate ? 'vec3 dust = texture2D(groundMap, fu).rgb * groundTint[1]; // lying on the ledges' : ''}
-          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${tone ? '1.18' : wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
-          ${tone ? 'vec2 tones = texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).rg;\n          soil *= (vFuse > 0.0 ? tones.g : tones.r) * 2.0;' : ''}
+          ${slate ? '// A chasm\'s brink, over its picture: the band turns down into it.\n          float rim = vWall.y < 0.0 ? smoothstep(-0.7, -0.35, vWall.y + 0.12 * sin(vWall.x * 3.7 - vWall.z * 2.9)) : 0.0;' : ''}
+          ${wall.rubble ? `soil = ${wall.follow ? `vFuse > 0.0${slate ? ' || rim > 0.0' : ''} ? lipOver(soil, at, ${slate ? 'texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).b' : '1.0'}) : ` : ''}rubbleOver(soil, at, 1.0);` : ''}
+          ${slate ? 'vec3 dust = mix(texture2D(groundMap, fu).rgb, bareColour(bareRock(at).z) * 1.15, smoothstep(0.02, 0.2, vFuse)) * groundTint[1]; // lying on the ledges, the brink its own rock' : ''}
+          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0${slate ? ' || rim > 0.0' : ''} ? ${tone ? '1.18' : wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
+          ${tone ? 'vec2 tones = texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).rg;\n          soil *= (vFuse > 0.0' + (slate ? ' || rim > 0.0' : '') + ' ? tones.g : tones.r) * 2.0;' : ''}
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
           float k = clamp(abs(vFuse) * (0.5 + w) * 1.3 - 0.12, 0.0, 1.0);
           float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets && !B.space ? '0.5' : '0.2'};
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
           ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
+          ${slate ? 'gFuseK = max(gFuseK, rim);' : ''}
           vec3 stone = rock * vColor.rgb;
           ${snow ? `// Its lines of snow, the picture's own too, blown off by stretches, each bed apart: unbroken they ruled the high walls.
           float kept = 1.0 - smoothstep(0.4, 0.56, 0.5 + 0.5 * sin(vWall.x * 0.8 - vWall.z * 0.6 + face.y * 2.7) * sin(vWall.x * 0.5 + vWall.z * 0.9 - face.y * 1.9 + 1.0));
@@ -993,7 +1010,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
         }`,
       )
       .replace('#include <color_fragment>', '')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * ${wall.follow ? 'mix(0.8, 1.0, smoothstep(0.5, 0.95, vFuse))' : '0.8'}));`);
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), gFuseK * ${wall.follow ? 'mix(0.8, 1.0, smoothstep(0.5, 0.95, vFuse))' : '0.8'})${B.ground === 'etrange' ? ' - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * 4.5 * gFuseK' : ''});`);
   };
 }
 /**
@@ -1021,11 +1038,32 @@ const rubbleGlsl = () => {
   }`;
 };
 /**
+ * The strange world's bare rock (tools/biomes/scree.py, `rock`): its slope and its tone, lit by the game as the desert's scree is
+ * (the user, 24/12: « la texture est floue, manque de réalisme, inspire toi des rocailles du désert plutôt »). On its plateaus
+ * (strangeGround) and along the top of its cliffs, ground and wall alike (lipGlsl).
+ */
+const STRANGE_ROCK = `
+#ifndef STRANGE_ROCK
+#define STRANGE_ROCK
+  uniform sampler2D bareMap;
+  vec2 gSlope = vec2(0.0); // the rock's slope (x, z), where it shows
+  // xy its slope, z its tone. Laid two ways, by patches: its repeat does not show.
+  vec4 bareRock(vec2 at) {
+    const mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
+    vec3 a = texture2D(bareMap, at / 12.0).rgb, b = texture2D(bareMap, turn * at / 10.5 + 0.37).rgb;
+    float k = smoothstep(0.4, 0.6, 0.5 + 0.5 * sin(at.x * 0.61 + 1.7 * sin(at.y * 0.37)) * sin(at.y * 0.53 + 1.3 * sin(at.x * 0.41 + 2.0)) + (a.b - b.b) * 0.8);
+    return vec4(mix((a.rg - 0.5) * vec2(1.0, -1.0), ((b.rg - 0.5) * vec2(1.0, -1.0)) * turn, k), mix(a.b, b.b, k), k);
+  }
+  // Violet-brown, its broken stones a little paler and greyer than the shelves they lie on.
+  vec3 bareColour(float tone) { return mix(vec3(0.092, 0.064, 0.108), vec3(0.106, 0.086, 0.120), smoothstep(0.34, 0.44, tone)) * max(0.12, 3.6 * tone - 0.1); }
+#endif
+`;
+/**
  * The same on the ground above a cliff where the rock and the ground are of one colour (Biome.wall.follow):
  * `lipOver(ground, at, a)`, `a` 1 at the edge, 0 LIP_REACH tiles in. Only the picture's stones and their shadows are
  * laid, on the ground's own dust: a wide bank here, none there, lone stones further in, and no line where they end.
  */
-const lipGlsl = (rock: string) => `
+const lipGlsl = (rock: string) => `${B.ground === 'etrange' ? STRANGE_ROCK : ''}
   float gBare = 0.0;
   float lHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float lNoise(vec2 p) {
@@ -1045,6 +1083,14 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     ground *= mix(1.0, shard, smoothstep(-0.32, -0.05, bank + (lNoise(at * 3.1 + 40.0) - 0.5) * 0.3) * smoothstep(0.0, 0.1, a));
     // In the slabs' own grey, and their brightness: only its shape tells it apart, less and less to the edge.
     return mix(ground, high * vec3(0.98, 1.0, 1.02) * (0.55 + 0.17 * a), gBare);
+  }` : B.ground === 'etrange' ? `// Between any ground and the brink, the plateau's bare rock (StarCraft II; the user, 24/12: « un terrain intermédiaire en haut des
+  // falaises »): unbroken on the very edge, in tongues further in, then stones alone, the ground darker between them.
+  vec3 lipOver(vec3 ground, vec2 at, float a) {
+    vec4 rock = bareRock(at);
+    float bank = a * 1.7 - 1.05 + ((lNoise(at * 0.5 + 11.0) - 0.45) * 1.7 + (lNoise(at * 1.7 + 5.0) - 0.5) * 0.7) * smoothstep(0.0, 0.3, a) * (1.0 - 0.65 * smoothstep(0.75, 1.0, a));
+    gBare = smoothstep(0.0, 0.16, bank + (rock.z - 0.36) * 2.2);
+    gSlope = mix(gSlope, rock.xy, gBare);
+    return mix(ground * (1.0 - 0.35 * smoothstep(-0.45, 0.05, bank)), bareColour(rock.z) * 1.15, gBare);
   }` : `vec3 lipOver(vec3 ground, vec2 at, float a) {
     // How thick the stones lie: gone along whole stretches of the edge, a tongue two tiles long elsewhere.
     float bank = a * 1.35 - 1.4 + (lNoise(at * 0.5 + 11.0) - 0.3) * 2.0 * smoothstep(0.0, 0.3, a) + (lNoise(at * 1.4 + 5.0) - 0.5) * 0.55;
@@ -2092,25 +2138,28 @@ function strangeZones(map: GameMap): DataTexture {
       // Bare rock on the high ground, from the brink of its cliffs and of the chasms inwards, in broad ragged stretches (the user, 24/12).
       const own = tileAt(map, x, z) ?? tileAt(map, x - 1, z - 1);
       const top = Math.max(...[0, 1].flatMap((dz) => [0, 1].map((dx) => tileAt(map, x - dx, z - dz)?.level ?? 0)));
+      const wide = bareWide(x, z);
       let brink = 9;
       for (let dz = -5; dz < 5 && own; dz++)
         for (let dx = -5; dx < 5; dx++) {
           const t = tileAt(map, x + dx, z + dz);
           if (t && (t.level < top || pitAt(map, (z + dz) * map.width + x + dx))) brink = Math.min(brink, Math.hypot(dx + 0.5, dz + 0.5));
         }
-      d[i + 2] = smooth01((1 - brink / 5.5 + (noise(x, z, 8, 83) - 0.55) * 1.9) / 0.3) * (1 - span) * 255;
+      d[i + 2] = smooth01((1 - brink / (1 + 6 * wide) + (noise(x, z, 8, 83) - 0.55) * 1.5) / 0.3) * smooth01(wide / 0.4) * (1 - span) * 255;
     }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
 }
+let bareTexture: Texture | undefined;
+const bareRock = () => (bareTexture ??= picture('etrange-roche', false)); // slopes, not a colour
 const strangePictures = new Map<string, Texture>();
 const strangePicture = (name: string) => strangePictures.get(name) ?? strangePictures.set(name, picture(`etrange-${name}`, true, 1, 'webp')).get(name)!;
 /**
  * The strange world's ground (after StarCraft II's Ulaan, the user's main reference, 24/12): lanes of pale dust between
  * banks of broken plates and stretches of dark crust whose cracks glow. All of it painted, light included
- * (tools/biomes/etrange.py): eight plain reads a pixel, no pattern worked out there. Chained after untile.
+ * (tools/biomes/etrange.py): ten plain reads a pixel, no pattern worked out there. Chained after untile.
  */
 function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): void {
   const prev = m.onBeforeCompile;
@@ -2120,9 +2169,9 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
   m.addEventListener('dispose', () => zones.dispose());
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
-    Object.assign(shader.uniforms, { zoneMap: { value: zones }, platesMap: { value: strangePicture('plaques') }, cracksMap: { value: strangePicture('fissures') }, bareMap: { value: strangePicture('roche') } });
+    Object.assign(shader.uniforms, { zoneMap: { value: zones }, platesMap: { value: strangePicture('plaques') }, cracksMap: { value: strangePicture('fissures') }, bareMap: { value: bareRock() } });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nuniform sampler2D bareMap;\nfloat gLight = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;' + STRANGE_ROCK)
       .replace('diffuseColor *= texelColor;', `vec3 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rgb;
         vec3 plates = texture2D(platesMap, vGround / vec2(22.0, 15.3)).rgb;
         vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
@@ -2146,13 +2195,14 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
         // The painted light: where the picture turns turquoise.
         gLight = clamp((crust.g - crust.r) * 1.5 - 0.03, 0.0, 1.0) * overCrust;
         // The bare rock shows through all of it, its ledges first.
-        vec3 bare = texture2D(bareMap, vGround / vec2(15.0, 10.4)).rgb;
-        float overBare = smoothstep(0.4, 0.62, zone.b + (drift * 1.2 - dustT * 0.4 + (dot(bare, vec3(0.3333)) - 0.08) * 2.0) * 4.0 * zone.b * (1.0 - zone.b));
-        texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.25 * smoothstep(0.1, 0.5, zone.b)), bare, overBare);
+        vec4 bare = bareRock(vGround);
+        float overBare = smoothstep(0.42, 0.56, zone.b + (drift * 1.2 - dustT * 0.4 + (bare.z - 0.34) * 2.6) * 4.0 * zone.b * (1.0 - zone.b));
+        texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.3 * smoothstep(0.1, 0.5, zone.b)), bareColour(bare.z), overBare);
+        gSlope = bare.xy * overBare;
         gLight *= 1.0 - overBare;
         diffuseColor *= texelColor;`)
       // The slabs' own relief is painted: the dust's pits are not pressed into them.
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(overPlates * (1.0 - overCrust), overBare) * 0.75));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(overPlates * (1.0 - overCrust) * 0.75, overBare * 0.9)) - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * 4.5);')
       // No sheen down in the cracks: the sun's turned their cold dark brown.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust)) * (1.0 - 0.6 * overBare);')
       .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');

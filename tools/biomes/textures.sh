@@ -153,13 +153,12 @@ ETR="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../re
 BPY="$(ls /Applications/Blender.app/Contents/Resources/*/python/bin/python3* | head -1)"
 TMP="$(mktemp -d)"
 DALLES="sol/matieres/fissures-3 dalles/matieres/d-2 dalles/matieres/d-4"
-ROCHES="u-1 u-3 u-2"
-for n in $ROCHES; do magick "$ETR/../monde-etrange-0302/roche/$n.png" -resize 1300x1000! -depth 8 "$TMP/$n.ppm"; done
 for n in sol/matieres/poussiere-1 sol/matieres/fissures-1 $DALLES; do magick "$ETR/$n.png" -resize 1300x1000! -depth 8 "$TMP/$(basename $n).ppm"; done
-"$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm" $(for n in $DALLES; do echo "$TMP/$(basename $n).ppm"; done) "$TMP/r.ppm" $(for n in $ROCHES; do echo "$TMP/$n.ppm"; done)
+"$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm" $(for n in $DALLES; do echo "$TMP/$(basename $n).ppm"; done)
 magick "$TMP/a.ppm" -resize 1024x1024! -quality 86 "$OUT/etrange-sol.jpg"
 magick "$TMP/b.ppm" -resize 2048x -quality 82 "$OUT/etrange-plaques.webp"
 magick "$TMP/c.ppm" -quality 84 "$OUT/etrange-fissures.webp"
-magick "$TMP/r.ppm" -resize 1536x -quality 80 "$OUT/etrange-roche.webp"
+"$BPY" "$(dirname "$0")/scree.py" "$TMP/r.ppm" rock # its bare rock: a slope and a tone, lit by the game
+magick "$TMP/r.ppm" -set colorspace sRGB -sampling-factor 4:4:4 -quality 80 "$OUT/etrange-roche.jpg" # each channel whole: WebP would blur the slope
 normal "$TMP/a.ppm" "$OUT/etrange-sol-n.jpg" 2
 rm -r "$TMP"

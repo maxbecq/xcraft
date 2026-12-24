@@ -1,17 +1,16 @@
-"""The strange world's grounds, for tools/biomes/textures.sh: pale dust, flat slabs half buried in it, bare dark rock, and a dark
+"""The strange world's three grounds, for tools/biomes/textures.sh: pale dust, flat slabs half buried in it, and a dark
 crust whose cracks give a turquoise light, painted here (halo and dusted crumbs included), not left to the scene's lights.
 
 Each picture is evened out, cut along its least visible path so that it repeats without a seam, and brought to one scale:
 the dust neutral (its mean is MEAN), the planet's level colours tinting all three alike.
 
-python etrange.py dust.ppm cracks.ppm out-dust.ppm out-plates.ppm out-cracks.ppm plates.ppm (three) out-rock.ppm rock.ppm (three)   (needs numpy: Blender's own Python has it)"""
+python etrange.py dust.ppm cracks.ppm out-dust.ppm out-plates.ppm out-cracks.ppm plates.ppm (three)   (needs numpy: Blender's own Python has it)"""
 import sys
 
 import numpy as np
 
 MEAN = 0.42  # linear
 COLD = np.array([0.75, 0.8, 1.9])  # the bottom of a crack
-ROCK = np.array([0.088, 0.062, 0.105])  # the bare rock (nearly black: 0.056, 0.044, 0.066)
 LESS, FEWER = 0.67, 0.5  # how much of a wide crack's width goes, and from what noise on nearly all of it (a third: 0.33, 0.62)
 
 
@@ -221,18 +220,3 @@ halo = halo * (1 - inside * (1 - 0.8 * smooth(0.08, 0.25, blur(lit, 3))))
 main = (inside * (0.6 + 0.4 * smooth(0.05, 0.14, wide)))[..., None]
 crust = crust * (1 - main) + MEAN * 0.05 * COLD * main
 save(sys.argv[5], narrow(crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot), inside, smooth(0.01, 0.06, blur(lit, 6))))
-
-
-# Bare rock, very dark, violet-brown, one lumpy mass that carries the cliff on (the user, 24/12: « Il nous manque un troisième sol plus
-# rocheux et sombre de ce type. »): its cracks filled up to shallow folds, its ledges' painted light kept.
-def boulder(rock):
-    rock = np.maximum(even(rock, 90, 0.15), 0.002)
-    rel = grey(rock) / np.median(grey(rock))
-    rel = np.where(rel < 0.6, 0.6 - (0.6 - rel) * 0.45, rel) ** 1.7  # its lumps stronger, for the game's distance
-    rel = np.where(rel > 1.8, 1.8 + 1.2 * np.tanh((rel - 1.8) / 1.5), rel)
-    tone = 0.85 + 0.3 * noise(rel.shape, 5, 33)
-    warm = noise(rel.shape, 7, 34)[..., None]  # browner here, more violet there
-    return (rel * tone)[..., None] * (ROCK * (1 - warm) + ROCK * np.array([1.15, 1.0, 0.8]) * warm)
-
-
-save(sys.argv[9], sewn(boulder, sys.argv[10:13]))
