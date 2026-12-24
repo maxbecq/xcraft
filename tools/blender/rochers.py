@@ -50,10 +50,10 @@ SPLIT = {'gres_tas': [(0.66, -0.34, 0.37, 0.27, 0.46, 1.2), (-0.84, 0.30, 0.31, 
 # The rounded heap in the old mesa's stead (same width on the ground): x, y, half width, half depth, height, the split's
 # way (none: whole) and how far that split lies over, the stone's own lean.
 ROUND = [
-    (-0.12, 0.20, 0.42, 0.52, 1.05, 0.1, 0.5, -0.30), (0.24, -0.30, 0.52, 0.33, 0.62, 0.25, 0.1, 0.12), (-0.50, -0.30, 0.30, 0.38, 0.52, 1.4, 1.5, -0.1),
-    (0.46, 0.34, 0.30, 0.38, 0.52, None, 0, 0.3), (-0.62, 0.36, 0.17, 0.22, 0.30, None, 0, -0.2), (-0.16, -0.66, 0.19, 0.13, 0.20, None, 0, 0.2), (0.78, 0.02, 0.09, 0.08, 0.13, None, 0, 0),
+    (-0.20, 0.22, 0.44, 0.52, 1.02, None, 0, -0.22), (0.26, -0.28, 0.54, 0.38, 0.68, 0.2, 0.2, 0.10), (-0.54, -0.36, 0.27, 0.33, 0.44, None, 0, -0.1),
+    (0.50, 0.36, 0.28, 0.35, 0.50, None, 0, 0.2), (-0.10, -0.70, 0.15, 0.11, 0.17, None, 0, 0.2), (0.77, 0.06, 0.08, 0.09, 0.12, None, 0, 0),
 ]
-GRAVEL = {'gres_tas': (12, 1.28, 0.86), 'gres_groupe': (6, 0.95, 0.66), 'gres_pierres': (5, 0.5, 0.42), 'gres_pointes': (10, 1.4, 1.5), 'gres_ronds': (9, 0.86, 0.84)} # how many, how far out
+GRAVEL = {'gres_tas': (12, 1.28, 0.86), 'gres_groupe': (6, 0.95, 0.66), 'gres_pierres': (5, 0.5, 0.42), 'gres_pointes': (10, 1.4, 1.5), 'gres_ronds': (3, 0.86, 0.84)} # how many, how far out
 FORMS = [('gres_tas', HEAP), ('gres_bloc', BLOC), ('gres_groupe', LOW), ('gres_pierres', SMALL), ('gres_pointes', CROP), ('gres_ronds', [])] # the last laid on its own, below
 APART = 6 # all side by side while they are baked
 
@@ -104,26 +104,28 @@ def stone(w, d, h, point, ox=None, oy=0):
     return closed(bm)
 
 
-def split(w, d, h, way, over=0.18, n=17):
+def split(w, d, h, way, over=0.18, n=17, uneven=0.12, near=0.82, gap=0.035):
     """A rounded stone, its two halves a crack apart, one sunk a little and turned."""
     whole = bmesh.new()
     bmesh.ops.create_cube(whole, size=6)
     for k in range(n):
         z = 1 - (2 * k + 1) / n
-        v = Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z)) + Vector([R.gauss(0, 0.12) for _ in range(3)])
-        slice_(whole, v.normalized() * R.uniform(0.82, 1.0), v.normalized())
+        v = Vector((math.sqrt(1 - z * z) * math.cos(k * 2.39996), math.sqrt(1 - z * z) * math.sin(k * 2.39996), z)) + Vector([R.gauss(0, uneven) for _ in range(3)])
+        slice_(whole, v.normalized() * R.uniform(near, 1.0), v.normalized())
     bmesh.ops.remove_doubles(whole, verts=whole.verts, dist=0.2)
     whole = closed(whole)
-    if way is None: # whole, but for a flake broken off
-        slice_(whole, Vector((0.35, -0.5, 0.45)), Vector((0.45, -0.7, 0.55)).normalized())
+    for _ in range(2 if near > 0.9 else 0): # a pebble: its furthest corners worn down
+        v = max(whole.verts, key=lambda v: v.co.length).co.copy()
+        slice_(whole, v.normalized() * 1.03, v.normalized())
         whole = closed(whole)
+    if way is None:
         whole.transform(Matrix.Diagonal((w, d, h * 0.62, 1)))
         return [whole]
     no = Vector((math.cos(way), math.sin(way), over)).normalized()
     out = []
     for side in (1, -1):
         half = whole.copy()
-        slice_(half, no * (0.15 + side * 0.035), -no * side)
+        slice_(half, no * (0.15 + side * gap), -no * side)
         half = closed(half)
         half.transform(Matrix.Diagonal((w, d, h * 0.62, 1)) @ Matrix.Translation((0, 0, -0.1 if side > 0 else 0)) @ Matrix.Rotation(0.07 * side, 4, 'Z'))
         out.append(half)
@@ -165,12 +167,15 @@ for i, (name, _) in enumerate(FORMS):
         bm.transform(Matrix.Translation((i * APART + math.cos(a) * far * k, math.sin(a) * deep * k, w * 0.3)) @ Matrix.Rotation(R.uniform(0, 6.28), 4, 'Z'))
         lay(bm)
 for x, y, w, d, h, way, over, lean in ROUND:
-    for bm in split(w, d, h, way, over, 21 if w > 0.25 else 13):
+    for bm in split(w, d, h, way, over, 18 if w > 0.25 else 8, 0.08, 0.92, 0.022):
         bm.transform(Matrix.Translation((x + (len(FORMS) - 1) * APART, y, h * 0.36)) @ Matrix.Rotation(lean, 4, 'Y') @ Matrix.Rotation(-lean / 2, 4, 'X'))
         lay(bm)
 bmesh.ops.dissolve_limit(full, angle_limit=0.12, verts=full.verts, edges=full.edges)
 bmesh.ops.triangulate(full, faces=full.faces)
 bmesh.ops.recalc_face_normals(full, faces=full.faces)
+PEBBLES = (len(FORMS) - 1.5) * APART
+for g in full.edges:
+    g.smooth = g.calc_face_angle(4) < 1.15
 me = bpy.data.meshes.new('gres')
 full.to_mesh(me)
 ob = bpy.data.objects.new('gres', me)
@@ -232,7 +237,6 @@ near.inputs['Distance'].default_value = 0.35
 xyz = node('ShaderNodeSeparateXYZ')
 L.new(co.outputs['Object'], xyz.inputs[0])
 up = node('ShaderNodeSeparateXYZ')
-L.new(geo.outputs['True Normal'], up.inputs[0])
 # the tint: pale warm grey, browner in patches
 isl = node('ShaderNodeTexNoise')
 isl.inputs['Scale'].default_value = 1.7
@@ -256,7 +260,21 @@ laid = node('ShaderNodeMix', data_type='VECTOR')
 L.new(own, laid.inputs[0])
 L.new(sc2.outputs[0], laid.inputs[4])
 L.new(once.outputs[0], laid.inputs[5])
-L.new(laid.outputs[1], pic2.inputs[0])
+heap = math_('GREATER_THAN', xyz.outputs[0], PEBBLES) # 1 on the rounded heap: there too the picture once
+once2 = node('ShaderNodeMapping')
+once2.inputs['Scale'].default_value = (0.48, 0.48, 0.48)
+once2.inputs['Location'].default_value = (0.5 - (len(FORMS) - 1) * APART * 0.48, 0.5, 0.3)
+L.new(co.outputs['Object'], once2.inputs[0])
+
+
+def either(a, b):
+    n = node('ShaderNodeMix', data_type='VECTOR')
+    for k, v in ((0, heap), (4, a), (5, b)):
+        L.new(v, n.inputs[k])
+    return n.outputs[1]
+
+
+L.new(either(laid.outputs[1], once2.outputs[0]), pic2.inputs[0])
 
 
 def noise_(scale, detail=4):
@@ -272,6 +290,21 @@ dot2 = node('ShaderNodeVectorMath', operation='DOT_PRODUCT')
 L.new(bev2.outputs[0], dot2.inputs[0])
 L.new(geo.outputs['True Normal'], dot2.inputs[1])
 edge2 = math_('MULTIPLY', math_('SUBTRACT', 1, ramp(dot2.outputs['Value'], 0.8, 0.99)), math_('MULTIPLY', ramp(noise_(11), 0.42, 0.62), ramp(near.outputs[1], 0.35, 0.8)))
+soft = node('ShaderNodeBevel', samples=24) # the pebbles' own edges: worn far wider, a pale line along each
+soft.inputs[0].default_value = 0.12
+worn = either(bev2.outputs[0], soft.outputs[0])
+L.new(either(geo.outputs['True Normal'], soft.outputs[0]), up.inputs[0])
+fine = node('ShaderNodeBevel', samples=16)
+fine.inputs[0].default_value = 0.022
+dot3 = node('ShaderNodeVectorMath', operation='DOT_PRODUCT')
+L.new(fine.outputs[0], dot3.inputs[0])
+L.new(geo.outputs['True Normal'], dot3.inputs[1])
+line = node('ShaderNodeEmission') # baked first, while every face is still flat: smoothed, no edge would be left to find
+L.new(math_('MULTIPLY', math_('SUBTRACT', 1, ramp(dot3.outputs['Value'], 0.93, 0.995)), math_('MULTIPLY', ramp(noise_(3), 0.42, 0.62), ramp(near.outputs[1], 0.35, 0.8))), line.inputs[0])
+lines = node('ShaderNodeTexImage', image=bpy.data.images.new('lines', 1536, 1536))
+lines.image.colorspace_settings.name = 'Non-Color'
+ridge = lines.outputs[0]
+edge2 = math_('ADD', math_('MULTIPLY', edge2, math_('SUBTRACT', 1, heap)), math_('MULTIPLY', ridge, heap))
 tone2 = node('ShaderNodeBrightContrast')
 grey2 = node('ShaderNodeRGBToBW') # its ochre stains would turn orange with the contrast
 L.new(pic2.outputs[0], grey2.inputs[0])
@@ -286,17 +319,12 @@ e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.62, 0.
 e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.74, 0.54, 0.33, 1))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
 e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), e, (0.30, 0.19, 0.09, 1))
-soft = node('ShaderNodeBevel', samples=24) # the rounded heap's edges, worn far wider
-soft.inputs[0].default_value = 0.15
-worn = node('ShaderNodeMix', data_type='VECTOR')
-L.new(math_('GREATER_THAN', xyz.outputs[0], (len(FORMS) - 1.5) * APART), worn.inputs[0])
-L.new(bev2.outputs[0], worn.inputs[4])
-L.new(soft.outputs[0], worn.inputs[5])
+e = mix('MULTIPLY', heap, e, mix('MIX', ramp(xyz.outputs[2], 0.0, 0.5), (0.5, 0.45, 0.42, 1), (1.12, 1.12, 1.1, 1))) # the pebbles' dark undersides
 bump2 = node('ShaderNodeBump')
 bump2.inputs['Strength'].default_value = 0.8
 bump2.inputs['Distance'].default_value = 0.04
 L.new(math_('ADD', math_('MULTIPLY', pic2.outputs[0], 0.55), math_('MULTIPLY', noise_(22, 6), 0.45)), bump2.inputs['Height'])
-L.new(worn.outputs[1], bump2.inputs['Normal'])
+L.new(worn, bump2.inputs['Normal'])
 emit = node('ShaderNodeEmission')
 L.new(e, emit.inputs[0])
 bsdf = node('ShaderNodeBsdfDiffuse')
@@ -314,6 +342,11 @@ floor = bpy.context.object
 ob.select_set(True)
 floor.select_set(False)
 bpy.context.view_layer.objects.active = ob
+N.active = lines
+L.new(line.outputs[0], end.inputs[0])
+bpy.ops.object.bake(type='EMIT')
+for f in me.polygons: # the rounded heap shaded as pebbles: sharp only where a stone is split
+    f.use_smooth = f.center.x > PEBBLES
 for name, kind, shader in (('colour', 'EMIT', emit), ('normal', 'NORMAL', bsdf)):
     img = bpy.data.images.new(name, SIZE[name], SIZE[name], float_buffer=False)
     if name == 'normal':
