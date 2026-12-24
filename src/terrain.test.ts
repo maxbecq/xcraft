@@ -10,7 +10,7 @@ import { BIOMES } from './render/biome';
 // (0.075 tile on Origine).
 describe('a cliff\'s wall', () => {
   for (const biome of ['desert', 'glace'] as const) it(`hangs from the plateau's edge: its top row lies on each side of the edge, corners included (${biome})`, () => {
-    setBiome(BIOMES[biome]);
+    setBiome(BIOMES[biome]); // glace: a wall in ledges
     // A plateau with bays and spurs, for inner and outer corners.
     const N = 40;
     const level = new Uint8Array(N * N);

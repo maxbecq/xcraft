@@ -858,7 +858,8 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vec2 wq = pow(abs(normalize(vWallN).xz) + 1e-4, vec2(4.0));
           wq /= wq.x + wq.y;
           vec2 size = vec2(${wall.size.map((n) => n.toFixed(2)).join(', ')});
-          vec3 rock = texture2D(map, vWall.zy / size).rgb * wq.x + texture2D(map, vWall.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
+          vec3 face = vWall${wall.ledges ? ` - vec3(0.0, ${BED_DIP}, 0.0)` : ''};
+          vec3 rock = texture2D(map, face.zy / size).rgb * wq.x + texture2D(map, face.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
           ${wall.facets ? `{
             // Its cracks of uneven strength along the wall, gone in places: the picture's repeat does not show.
             vec3 calm = texture2D(map, vWall.zy / size, 5.0).rgb * wq.x + texture2D(map, vWall.xy / size + vec2(0.37, 0.0), 5.0).rgb * wq.y;
@@ -872,7 +873,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           float past = vWall.y - ${LEVEL_HEIGHT.toFixed(2)} * floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5);
           vec2 at = vWall.xz - wn.xz * past;
           vec2 fu = at / 5.0;
-          ${wall.facets ? '' : '// Its rounded shoulder from above: from the side the picture was drawn out in streaks across it.\n          rock = mix(rock, texture2D(map, vWall.xz / size.x).rgb * 0.7, smoothstep(0.5, 0.8, wn.y));'}
+          ${wall.facets || wall.ledges ? '' : '// Its rounded shoulder from above: from the side the picture was drawn out in streaks across it.\n          rock = mix(rock, texture2D(map, vWall.xz / size.x).rgb * 0.7, smoothstep(0.5, 0.8, wn.y));'}
           vec3 soil = mix(texture2D(groundMap, fu), texture2D(groundMap, mat2(0.8, -0.6, 0.6, 0.8) * fu * 0.37 + 0.31), 0.45).rgb;
           ${dunes ? `{
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
@@ -886,7 +887,9 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           float dh = dot(rock, vec3(0.3, 0.59, 0.11)) - ${wall.facets ? '0.5' : '0.2'};
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
           ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
-          diffuseColor.rgb *= mix(rock * vColor.rgb, soil, gFuseK);
+          vec3 stone = rock * vColor.rgb;
+          ${wall.ledges ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w));' : ''}
+          diffuseColor.rgb *= mix(stone, soil, gFuseK);
         }`,
       )
       .replace('#include <color_fragment>', '')
@@ -914,7 +917,7 @@ const rubbleGlsl = () => {
     float high = dot(stone, vec3(0.3, 0.59, 0.11));
     // Even at the edge the gaps hold sand: stones lying in it, never a paving.
     float m = smoothstep(0.4, 0.6, k + (high - 0.22) * 4.0 * k * (1.0 - k)) * mix(smoothstep(0.03, 0.1, high), 1.0, 0.45 * k);
-    return mix(ground * (1.0 - 0.5 * smoothstep(0.1, 0.8, k)), stone * vec3(${[t.r, t.g, t.b].map((v) => (grey / v).toFixed(3)).join(', ')}), m);
+    return mix(ground * (1.0 - 0.5 * smoothstep(0.1, 0.8, k)), stone * vec3(${[t.r, t.g, t.b].map((v) => ((grey / v) * (B.wall?.pale ?? 1)).toFixed(3)).join(', ')}), m);
   }`;
 };
 /** Where the ground is dark and strewn with stones round a heap of boulders (render/decor.ts): x, z, reach; at most four. */
@@ -1440,6 +1443,31 @@ function rimDrop(vx: number, vz: number, m = leanMap): number {
   return t * t * (3 - 2 * t) * (B.cliff ? LIP : 0.24);
 }
 
+/** How far the beds of a wall in ledges (Biome.wall) rise and dip along it: the same in its picture (pictureWalls), so the snow drawn on them lies on the ledges. */
+const bedDip = (x: number, z: number) => 0.1 * Math.sin(x * 0.9 + z * 0.5) + 0.07 * Math.sin(z * 1.3 - x * 0.7 + 1);
+const BED_DIP = '(0.1 * sin(vWall.x * 0.9 + vWall.z * 0.5) + 0.07 * sin(vWall.z * 1.3 - vWall.x * 0.7 + 1.0))';
+/**
+ * A wall broken into beds and blocks (Biome.wall ledges): how far out it stands at a point, by its place only, so faces sharing
+ * a point agree. Each bed stands out past the one over it, its blocks (some 0.7 long) in and out with clean breaks between.
+ */
+function bedOut(x: number, y: number, z: number, top: number, ledges: number[]): number {
+  const two = 2 * LEVEL_HEIGHT;
+  const h = y - bedDip(x, z);
+  let [out, bed] = [0, 0];
+  for (let k = Math.floor(h / two); k <= Math.floor(top / two); k++)
+    for (const l of ledges) {
+      const at = k * two + l;
+      if (at > top - 0.12) continue;
+      out += 0.12 * smooth01((at + 0.05 - h) / 0.1);
+      if (h < at) bed++;
+    }
+  const block = noise(Math.floor(x * 1.15 + z * 0.75 + bed * 0.37), Math.floor(z * 1.15 - x * 0.75 + bed * 0.61), 1, 61 + bed);
+  return out + (block - 0.5) * 0.3 * Math.min(1, (top - y) / 0.15);
+}
+
+/** Whether three levels or more meet at a tile corner. */
+const threeLevels = (c: Vector2) => new Set([[1, 1], [0, 1], [1, 0], [0, 0]].filter(([x, y]) => tileAt(leanMap, c.x - x, c.y - y)).map(([x, y]) => drawnLevel(leanMap, c.x - x, c.y - y))).size > 2;
+
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
 const RIM_SIGMA = 1;
 /**
@@ -1530,6 +1558,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const bay = soft && !!B.wall && strip && high(low[0] + 1, low[1]) && high(low[0], low[1] + 1) && high(low[0] - 1, low[1]) !== high(low[0], low[1] - 1) && !(high(low[0] - 1, low[1]) ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]).some(([x, y]) => cutCorner(leanMap, low[0] + x, low[1] + y) >= 0);
   const sandy = soft && !!B.wall;
   const [thin0, thin1] = sandy ? [thinLip(c0), thinLip(c1)] : [0, 0];
+  const ledges = soft ? B.wall?.ledges : undefined;
+  const worn = ledges ? 1.15 : 2.2; // how the rows gather under a rounded edge; a wall in ledges needs them all the way down
   const rows = soft ? 12 : WALL_ROWS; // a rounded edge needs more of them
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
@@ -1599,6 +1629,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const ease = (c: Vector2, d: number) => (byCut(c) ? Math.min(1, d * 2) : 1);
     const banded = ease(c0, t) * ease(c1, 1 - t) * tall;
     const scree = rock && footOver < want ? (want - footOver) * banded : 0;
+    // Three levels at one corner: their walls start from different heights there and part, more so with ledges. Plain there.
+    const beds = ledges ? (threeLevels(c0) ? Math.min(1, t * 2) : 1) * (threeLevels(c1) ? Math.min(1, (1 - t) * 2) : 1) : 0;
     const pictured = deep ? w.crags?.column(px, pz) : null;
     // A bridge's flank: only by the rim it springs from.
     if (pictured && w.shakes) pictured.share *= 1 - smooth01((pictured.away - 0.6) / 1.6);
@@ -1606,7 +1638,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // sl: down the wall's head (all of it, but on a chasm's deep wall); s: down the whole wall.
       const sl = Math.min(1, j / rows);
       // The violet gardens: the wall leaves its top slowly, so the edge is worn round, as on the mock-ups.
-      const y = deep ? (j <= rows ? top - head * (soft ? Math.pow(sl, 2.2) : sl) : j - rows <= upper ? top - head - ((top - head - ref) * (j - rows)) / upper : ref - ((ref - bottom) * (j - rows - upper)) / lower) : top + (bottom - top) * (soft ? Math.pow(sl, 2.2) : sl);
+      const y = deep ? (j <= rows ? top - head * (soft ? Math.pow(sl, worn) : sl) : j - rows <= upper ? top - head - ((top - head - ref) * (j - rows)) / upper : ref - ((ref - bottom) * (j - rows - upper)) / lower) : top + (bottom - top) * (soft ? Math.pow(sl, worn) : sl);
       // A bridge's flanks stop short (the rock under it is its wing, render/bridgewing.ts): the rows past that depth
       // lie on the last one, drawn as nothing; above it the rows are the chasm walls' own, so they meet at the abutments.
       if (w.short !== undefined && j > 0 && y < top - w.short) {
@@ -1622,9 +1654,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // face open (dark slits, 19/12).
       // None from the row a deep wall shares with the others at the chasm's floor down (a flank's own rows below it):
       // that row at one fixed height on both, the rows under it never folding back up (Codex 22/12, 0.021 and 0.024).
-      const lift = j === 0 || j === rows + more || (deep && j >= rows + upper) ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : B.wall && soft ? Math.min(0.4, 0.2 * (top - y)) : 0.4); // (a worn edge's first rows lie close)
+      const lift = j === 0 || j === rows + more || (deep && j >= rows + upper) || ledges ? 0 : m * (deep ? Math.min(0.4, 0.35 * (j <= rows ? head / rows : 0.2)) : B.wall && soft ? Math.min(0.4, 0.2 * (top - y)) : 0.4); // (a worn edge's first rows lie close)
       // The scree spreads low on the wall (the base flares, the top keeps its line).
       let back = reached + scree * Math.pow(s, 2.2);
+      if (ledges && j) back += bedOut(px, y, pz, top, ledges) * tall * beds;
       if (rock && rim + back > 0) {
         // Never past the strip: what reaches over the low tile is eased under it (a soft limit, the bulges stay).
         const most = Math.max(CLIFF_FOOT, rim * (1 - s) + CLIFF_FOOT * s);
@@ -1635,7 +1668,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (over > knee) back += (knee + (most - knee) * (1 - Math.exp(-(over - knee) / (most - knee))) - over) * banded * Math.min(1, s * 3);
       }
       // ... and bulges out under it before falling away: a rounded shoulder, back to the wall's own line at the foot.
-      if (soft) back += 0.32 * Math.sqrt(sl) * (1 - sl);
+      if (soft) back += (ledges ? 0.16 : 0.32) * Math.sqrt(sl) * (1 - sl);
       // A chasm's deep wall: bands 0.9 high, wandering, each swelling out to a rounded ledge (four rows or more to a band,
       // so no saw's teeth), and broad buttresses.
       const d = deep ? Math.min(1, Math.max(0, (top - head - y) / 0.6)) : 0;
