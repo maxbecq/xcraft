@@ -4,6 +4,7 @@
  * smeared on 23/12. Here each cut is compared with the model of before, colour against colour at the same point of the
  * body; where it differs the vertices of before are locked, and the cut done again, until the paint holds or the
  * budget is spent. Hands and faces stay whole (protect.json).
+ * The model's biggest mesh is the one cut. SEAMS=1 also collapses across its seams (a faceted mesh hardly cuts otherwise).
  * Usage: node tools/meshy/recut-paint.mjs <before.glb> <colour map> <out.glb> <triangles> [rounds] [glb whose textures it takes]
  */
 import { NodeIO } from '@gltf-transform/core';
@@ -20,7 +21,8 @@ const [src, paint, dst, budget, rounds = 14, skin] = process.argv.slice(2);
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(src), root = doc.getRoot();
-const node = root.listNodes().find((n) => n.getMesh()), prim = node.getMesh().listPrimitives()[0], m = bindMatrix(node);
+const tris = (n) => n.getMesh()?.listPrimitives()[0].getIndices().getCount() ?? 0;
+const node = root.listNodes().sort((a, b) => tris(b) - tris(a))[0], prim = node.getMesh().listPrimitives()[0], m = bindMatrix(node);
 const [pos, nor, uv] = ['POSITION', 'NORMAL', 'TEXCOORD_0'].map((s) => prim.getAttribute(s)), n = pos.getCount(), idx = Uint32Array.from(prim.getIndices().getArray());
 const N = 1024, px = execFileSync('magick', [paint, '-resize', `${N}x${N}!`, '-depth', '8', 'rgb:-'], { maxBuffer: 1 << 28 });
 const P = new Float32Array(n * 3), A = new Float32Array(n * 5), at = [];
@@ -45,7 +47,7 @@ const nearest = (p, nn) => { let best = null, d = Infinity; for (const q of face
 const SAMPLES = []; for (let a = 0; a < 5; a++) for (let b = 0; a + b < 5; b++) SAMPLES.push([(a + 1 / 3) / 5, (b + 1 / 3) / 5, 1 - (a + b + 2 / 3) / 5]);
 let best = null;
 for (let k = 0; k < +rounds; k++) {
-  const u = size, [cut, err] = MeshoptSimplifier.simplifyWithAttributes(idx, P, 3, A, 5, [0.1, 0.1, 0.1, 1, 1], lock, budget * 3, 1, []);
+  const u = size, [cut, err] = MeshoptSimplifier.simplifyWithAttributes(idx, P, 3, A, 5, [0.1, 0.1, 0.1, 1, 1], lock, budget * 3, 1, process.env.SEAMS ? ['Permissive'] : []);
   let bad = 0, all = 0; const wrong = new Map();
   for (let t = 0; t < cut.length; t += 3) {
     const f = [...cut.slice(t, t + 3)], T = new Triangle(...f.map((i) => at[i])), area = T.getArea(), nn = T.getNormal(new Vector3()); let miss = 0;
