@@ -2325,7 +2325,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             meshySkins.get(type)?.forEach(fantomeSkin);
           }
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
-          if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
+          if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene, TAILS[type]);
           if (type === 'grandconseil') grandDome(gltf.scene);
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (GEODE[type]) geodeGlow(gltf.scene, GEODE[type]);
@@ -2598,20 +2598,41 @@ function worldCopy(o: Mesh): BufferGeometry {
   return g;
 }
 
+/** A tail that bends as it aims (render/units.ts raiseTail), in the mesh `part`: its joints from the root out, each [z, y]
+ * of the model's own frame, a chain of nodes `zqueue_<k>`; what lies over `above` and in front of a joint follows it. */
+type Tail = { part: string; joints: [z: number, y: number][]; above: number };
+const TAILS: Record<string, Tail> = { coleoptere: { part: 'corps', joints: [[-0.5, 0.82], [-0.3, 0.97], [-0.08, 0.98]], above: 0.65 } };
+/** How far either side of a joint its bend spreads. */
+const TAIL_SOFT = 0.08;
+/** The weights of a point at `z` on a tail: the last joint it is wholly past (-1: none), and how much of it follows the next. */
+export function tailWeight(joints: [z: number, y: number][], z: number): [joint: number, next: number] {
+  let k = -1;
+  while (k + 1 < joints.length && z >= joints[k + 1][0] + TAIL_SOFT) k++;
+  return [k, k + 1 < joints.length ? Math.max(0, (z - joints[k + 1][0] + TAIL_SOFT) / (2 * TAIL_SOFT)) : 0];
+}
+
 /**
  * A Z machine as one skinned mesh per material: a Hexapode's 51 parts become 10 draw calls. Each part is a bone
  * moving only its own vertices, so the legs, shins and wheels the animation turns carry their parts as before.
  * The parts stay where they were, for measuring, on a layer no camera, light or ray sees.
  */
-function rigidSkin(scene: Group): void {
+function rigidSkin(scene: Group, tail?: Tail): void {
   // Only where parts share materials: one skin per material is no fewer draws than one mesh per part.
   const meshes: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && !inCargo(o) && meshes.push(o));
   if (new Set(meshes.map((m) => m.material)).size >= meshes.length) return;
+  const bones: Object3D[] = [];
+  tail?.joints.forEach(([z, y], k) => {
+    const joint = new Object3D();
+    joint.name = `zqueue_${k}`;
+    const [z0, y0] = tail.joints[k - 1] ?? [0, 0];
+    joint.position.set(0, y - y0, z - z0);
+    (bones[k - 1] ?? scene).add(joint);
+    bones.push(joint);
+  });
   scene.updateMatrixWorld(true);
   const all: Object3D[] = [];
   scene.traverse((o) => all.push(o));
-  const bones: Object3D[] = [];
   const parts = new Map<Material, BufferGeometry[]>();
   const hidden: Mesh[] = [];
   for (const o of all) {
@@ -2625,6 +2646,15 @@ function rigidSkin(scene: Group): void {
     const n = g.getAttribute('position').count;
     g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(n * 4).fill(0).map((_, i) => (i % 4 ? 0 : bone)), 4));
     g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 ? 0 : 1)), 4));
+    if (tail && node.name === tail.part) {
+      const at = g.getAttribute('position');
+      for (let i = 0; i < n; i++) {
+        if (at.getY(i) < tail.above) continue;
+        const [k, next] = tailWeight(tail.joints, at.getZ(i));
+        g.getAttribute('skinIndex').setXY(i, k < 0 ? bone : k, next ? k + 1 : 0);
+        g.getAttribute('skinWeight').setXY(i, 1 - next, next);
+      }
+    }
     const list = parts.get(o.material as Material) ?? parts.set(o.material as Material, []).get(o.material as Material)!;
     list.push(g);
   }

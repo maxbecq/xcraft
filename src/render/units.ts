@@ -278,6 +278,9 @@ function noseOff(o: Object3D, aim: [number, number, number]): number {
   const under = tilt < -Math.PI / 2 && tilt > 0.15 - aimed!.down; // past straight down, not so far that its bobbing loses it
   return under || off <= Math.max(yawMost, NOSE_AIM.yaw) ? 0 : off;
 }
+/** A gun at the end of a tail (models.ts TAILS): as it points further down than `from` (rad), the tail opens by up to `most`
+ * over the next `over`, its muzzle clear of the head under it and its shot in front of it at its longest reach. */
+const TAIL_UP = { from: 0.35, over: 0.5, most: 0.5 };
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte_2.py,
@@ -2392,6 +2395,7 @@ export class EntityRenderer {
   private mount(v: View, e: Entity, name: string): void {
     if (v.weapon) {
       v.weapon.o.removeFromParent();
+      for (const j of (v.weapon.o.userData.tail as Object3D[] | undefined) ?? []) j.rotation.x = 0; // its rockets leave it bare
       free(v.weapon.o);
       v.weapon.fixed?.removeFromParent();
       if (v.weapon.fixed) free(v.weapon.fixed);
@@ -2676,6 +2680,9 @@ export class EntityRenderer {
       tip = new Vector3(0, fit.tip ?? fit.axis, front - (fit.past ?? 0));
       const aim = nose.aim ?? NOSE_AIM;
       Object.assign(o.userData, { aimed: aim, yawMost: aim.yaw });
+      const tail: Object3D[] = [];
+      for (let j; (j = v.model.children[0].getObjectByName(`zqueue_${tail.length}`)); ) tail.push(j);
+      if (tail.length) Object.assign(o.userData, { tail, rest: o.position.clone(), end: o.position.clone().sub(tail.reduce((at, j) => at.add(j.position), new Vector3())) });
       for (const part of ['zbidons', 'zpied']) {
         const rest = mod.getObjectByName(part); // its cans, or the spindle's foot
         if (rest) rest.visible = false;
@@ -6825,6 +6832,7 @@ export class EntityRenderer {
     const on = ud.on === undefined || !(swings || (!held && e.def.kind === 'building')) ? undefined : world.entities.get(ud.on);
     if (on && on.hp > 0 && Math.hypot(on.x - e.x, on.y - e.y) < (swings ? 5 : 12) * FP) at(on);
     const aiming = ud.aim && now - ud.aimAt < 2500 && o.parent;
+    if (ud.tail && o.parent) this.raiseTail(o, aiming ? ud.aim : undefined, Math.min(1, dt * pace));
     const want = aiming ? this.gunYaw(o, ud.aim)
       : TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
     const yaw0 = (ud.yaw0 as number | undefined) ?? 0;
@@ -6864,6 +6872,21 @@ export class EntityRenderer {
     Object.assign(o.userData, { aim: [s.x2 / FP, s.y2 / FP, this.aimHeight(v, s.x2, s.y2, !!s.air2)], aimAt: now });
     if (o.userData.shotTick !== world.tick) [o.userData.shotTick, o.userData.hold] = [world.tick, now + (HOLDS[v.weapon?.name ?? ''] ?? 0) * 1000];
     return true;
+  }
+
+  /** Opens the tail that holds a gun as it aims low (TAIL_UP), `k` of the way there, and keeps the gun at its end. */
+  private raiseTail(o: Object3D, aim: [number, number, number] | undefined, k: number): void {
+    const { tail, rest, end } = o.userData as { tail: Object3D[]; rest: Vector3; end: Vector3 };
+    let up = 0;
+    if (aim) {
+      const p = o.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(rest);
+      const down = Math.atan2(-p.y, Math.hypot(p.x, p.z));
+      up = TAIL_UP.most * MathUtils.clamp((down - TAIL_UP.from) / TAIL_UP.over, 0, 1);
+    }
+    for (const j of tail) j.rotation.x += (-up / tail.length - j.rotation.x) * k;
+    // from the last joint back to the root, each turned about its own place
+    o.position.copy(end);
+    for (let i = tail.length - 1; i >= 0; i--) o.position.applyEuler(tail[i].rotation).add(tail[i].position);
   }
 
   /** A nose module's turn and tilt to `aim` (gunTurn), its axle at its mount's place. */

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
+import { tailWeight } from './models';
 import { AIM_UNDER, BACK_MOUNTS, NOSE_FIT, WING_RACKS, gunTurn } from './units';
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
@@ -156,4 +157,19 @@ it('a gun that points past straight down lies along its shot; one that cannot re
     expect(along, `${a} ${flat} ${y}`).toBeCloseTo(1, 6);
   }
   expect(gunTurn({ x: 0, y: -3, z: 1 }, { yaw: 0.9, down: 0.7, up: 0.7 })).toEqual([0, -0.7]);
+});
+
+it("a tail's points pass from joint to joint without a step", () => {
+  const joints: [number, number][] = [[-0.5, 0], [-0.3, 0], [-0.08, 0]];
+  let last = 0;
+  for (let z = -0.8; z < 0.4; z += 0.005) {
+    const [k, next] = tailWeight(joints, z);
+    expect(next).toBeGreaterThanOrEqual(0);
+    expect(next).toBeLessThanOrEqual(1);
+    const along = k + 1 + next; // how many of the joints it has passed
+    expect(along - last).toBeGreaterThanOrEqual(0);
+    expect(along - last).toBeLessThan(0.05);
+    last = along;
+  }
+  expect(last).toBe(3);
 });
