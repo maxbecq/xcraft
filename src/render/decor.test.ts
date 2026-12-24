@@ -89,7 +89,7 @@ describe('the strange world\'s plants', () => {
     const [before, after] = [at(false), at(true)];
     expect(before.some((p) => p.type.startsWith('etr_'))).toBe(false);
     expect(after.filter((p) => ['dead_tree', 'dry_bush', 'bones', 'rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
-    expect(new Set(after.map((p) => p.type).filter((t) => t.startsWith('etr_'))).size).toBe(8);
+    expect(new Set(after.map((p) => p.type).filter((t) => t.startsWith('etr_'))).size).toBe(5);
     expect(after.length).toBeGreaterThan(before.length);
     const plants = after.filter((p) => p.type.startsWith('etr_') && tileAt(w.map, p.tx, p.ty)); // on the map: others stand beyond its edge
     expect(plants.filter((p) => tileAt(w.map, p.tx, p.ty)?.ramp)).toEqual([]);

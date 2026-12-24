@@ -32,11 +32,8 @@ const ROUND = 'gres_ronds';
 const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
 /** The desert's fairy chimneys (tools/blender/cheminees.py, public/models/cheminees-gres.glb): a tall one, two middling ones, a squat one. */
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
-/** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb): the tall rosette on its trunk, the stalks with glowing pores, a rosette, stiff blades, a small tuft; and the few in other colours: garnet, orchid, jade. */
-const PALM = 'etr_palme';
-const SHOOTS = 'etr_pousses';
-const BRIGHT = ['etr_rouge', 'etr_orchidee', 'etr_jade'];
-const PLANTS = [PALM, SHOOTS, 'etr_rosette', 'etr_lances', 'etr_touffe', ...BRIGHT];
+/** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb; the user, 24/12: « Je veux des formes de plantes plus alien. »): coiling crooks, drooping bells, sponge pipes, ribbed membranes, a creeping vine. The first three also stand tall. */
+const PLANTS = ['etr_crosse', 'etr_meduse', 'etr_eponge', 'etr_membrane', 'etr_liane'];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -87,6 +84,8 @@ interface Spot {
   seed: [number, number];
   /** Placed where the bases' and ramps' margins are kept clear all the same (a ramp's corner rocks). */
   free?: boolean;
+  /** Its size, when not drawn by its kind (scale()). */
+  size?: number;
 }
 
 function rand(x: number, y: number, k: number): number {
@@ -418,20 +417,21 @@ export class Decor {
    */
   private plants(spots: Spot[], keepClear: Set<number>): void {
     const { map: m } = this;
-    const low = (r: number) => (r < 0.4 ? 'etr_rosette' : r < 0.7 ? 'etr_lances' : 'etr_touffe');
-    let nth = 0;
+    const low = (r: number) => PLANTS[r < 0.16 ? 0 : r < 0.28 ? 1 : r < 0.48 ? 2 : r < 0.76 ? 3 : 4];
+    const small = (r: number) => 0.7 + r * 0.4;
     for (const p of [...spots]) {
       const [x, y] = p.seed;
       const tree = p.type === 'dead_tree';
-      if (p.type === 'dry_bush' || p.type === 'bones') p.type = low(rand(x, y, 121));
-      else if (tree) p.type = rand(x, y, 123) < 0.6 ? PALM : SHOOTS;
-      else continue;
-      const green = tree ? 2 + Math.floor(rand(x, y, 125) * 2) : 0;
-      // One in another colour here and there, added to the green (the user, 24/12: « ajoute quelques plantes avec des couleurs plus originales »).
-      const bright = rand(x, y, 141) < (tree ? 0.55 : 0.16) ? 1 : 0;
+      if (!tree && p.type !== 'dry_bush' && p.type !== 'bones') continue;
+      const kind = tree ? PLANTS[Math.floor(rand(x, y, 123) * 3)] : low(rand(x, y, 121));
+      p.type = kind;
+      // Most of them small or middling, a great one here and there.
+      const r = rand(x, y, 143);
+      p.size = tree ? (r < 0.35 ? 1.6 + r : 1.1 + (r - 0.35) * 0.4) : small(r) + 0.1;
+      const round = (tree ? 2 + Math.floor(rand(x, y, 125) * 2) : 0) + (rand(x, y, 141) < (tree ? 0.55 : 0.16) ? 1 : 0);
       const from = rand(x, y, 127) * Math.PI * 2;
-      for (let k = 0; k < green + bright; k++) {
-        const a = from + (k * Math.PI * 2) / (green + bright) + rand(x, y, 129 + k) * 0.8;
+      for (let k = 0; k < round; k++) {
+        const a = from + (k * Math.PI * 2) / round + rand(x, y, 129 + k) * 0.8;
         const d = 0.65 + rand(x, y, 133 + k) * 0.45;
         const [px, pz] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
         const [tx, ty] = [Math.floor(px), Math.floor(pz)];
@@ -440,7 +440,9 @@ export class Decor {
         const home = tileAt(m, Math.floor(p.x), Math.floor(p.z));
         if (t && (t.ramp || t.level !== home?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0)) continue;
         if (!t && home) continue;
-        spots.push({ type: k < green ? low(rand(x, y, 137 + k)) : BRIGHT[nth++ % BRIGHT.length], x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y] });
+        // The clump's own kind again, its young, among others.
+        const type = rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
+        spots.push({ type, x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y], size: small(rand(x, y, 149 + k)) });
       }
     }
   }
@@ -494,7 +496,7 @@ export class Decor {
       const inside = tx >= 0 && ty >= 0 && tx < this.map.width && ty < this.map.height;
       // A part of the map that is not quite the turned copy of the first (a centre base, a planet's own shapes).
       if (inside && (this.map.chasm?.[ty * this.map.width + tx] || this.map.ramp[ty * this.map.width + tx] || (!p.free && keepClear.has(ty * this.map.width + tx)))) continue;
-      this.place(p.type, tx, ty, x, z, p.yaw - (q * Math.PI) / 2, inside ? undefined : outskirtHeight(this.map, x, z), p.seed);
+      this.place(p.type, tx, ty, x, z, p.yaw - (q * Math.PI) / 2, inside ? undefined : outskirtHeight(this.map, x, z), p.seed, p.size);
     }
   }
 
@@ -624,12 +626,11 @@ export class Decor {
     const r = rand(tx, ty, 4);
     if (type === BIG || type === CROP) return 0.62 + r * 0.3;
     if (type === GROUP) return (0.7 + r * 0.5) * (this.rocks === 'gres' ? 1 : this.rocks === 'etrange' ? 1.6 : 1.3); // the ice, the strange world: nearer the great round stones they replace
-    if (PLANTS.includes(type)) return (type === PALM || type === SHOOTS ? 1.45 : 1.25) * (0.8 + r * 0.4);
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }
 
   /** `seed`: the tile its draws are made from, when not its own (the turned copies of a piece, alike). */
-  private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number, seed?: [number, number]): void {
+  private place(type: string, tx: number, ty: number, px?: number, pz?: number, yaw?: number, py?: number, seed?: [number, number], size?: number): void {
     const scaled = yaw === undefined || !!seed;
     const [sx, sy] = seed ?? [tx, ty];
     if (type === 'dead_tree' && treeTrial() === 'none') return; // the trial's bare ground, to cut the boards' trees from
@@ -644,7 +645,7 @@ export class Decor {
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.
-    const s = scaled ? this.scale(type, sx, sy) : currentBiome().mixed && STONES.includes(type) ? 0.6 : 1;
+    const s = size ?? (scaled ? this.scale(type, sx, sy) : currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
     // Over a bottomless chasm the rim is pulled in and meanders (terrain.ts rimShift, edgeJag): nothing within reach of it.
     // (A stone sits on the ground there; a plant's, tree's or bone's foot only needs solid ground under it, leaning over.)
     if (currentBiome().chasm.void && voidWithin(this.map, x, z, isStone(type) ? LIP + 0.3 * s : 0.45)) return;
