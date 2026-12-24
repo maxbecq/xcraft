@@ -558,16 +558,20 @@ def brush(o):
         off = np.abs((np.arctan2(v[:, 1], v[:, 0]) - front + math.pi) % (2 * math.pi) - math.pi)
         side = (t(math.radians(24), math.radians(36), off) * t(.75, .5, np.abs(v[:, 2])))[:, None]
         L = L * ((1 - side) * np.array([1.03, 1.06, 1.11]) * (1 - .14 * np.clip(v[:, 2:3], 0, 1)) + side * np.array([.74, .60, .49]))
+        # A0's dark stone once in the game, whose sun falls on the tops: they come down further than the faces
+        L = L * np.array([.30, .355, .42]) * (1.3 - .6 * side) * (1 - .40 * np.clip(v[:, 2:3], 0, 1))
         z = p[:, 2:3]
         out = np.clip((v[:, :1] * p[:, :1] + v[:, 1:2] * p[:, 1:2]) / np.maximum(np.hypot(p[:, :1], p[:, 1:2]), .1), 0, 1)
         far = t(.35, 1.05, np.hypot(p[:, :1], p[:, 1:2]))  # the ring is near the outer ones
         open_ = np.clip(shade / .35, .12, 1)
-        glow = np.exp(-(np.maximum(z - .12, 0) / .62) ** 1.4) * (.35 + .65 * out) * (.35 + .65 * far) * open_
+        glow = np.exp(-(np.maximum(z - .12, 0) / .72) ** 1.3) * (.35 + .65 * out) * (.35 + .65 * far) * open_
         low = 1 - .30 * np.exp(-(z / .45) ** 2)  # its foot smoked darker
-        L = L * low + glow * np.array([1.25, .47, .12]) * 1.35
+        L = L * low + glow * np.array([1.25, .38, .09]) * 3.6
     elif me.materials and o.name.startswith('banniere'):
         k = 1 - (p[:, 2:3] - p[:, 2].min()) / max(1e-6, np.ptp(p[:, 2]))
-        L = L * (1 + k ** 1.5 * np.array([3.2, .7, -.08]))
+        L = L * (1 + k ** 1.5 * np.array([3.2, .7, -.08])) * .8
+    else:
+        L = L * .8  # in the game's own light, no more toning down there
     c[:, :3] = L
     me.attributes['peint'].data.foreach_set('color', c.ravel())
 

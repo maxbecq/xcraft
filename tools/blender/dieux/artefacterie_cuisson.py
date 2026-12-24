@@ -67,14 +67,19 @@ bpy.ops.uv.smart_project(angle_limit=1.0, island_margin=.0015)
 bpy.ops.object.mode_set(mode='OBJECT')
 sc.cycles.samples = 8
 frieze = next(o for n, o in fine.items() if n.startswith('frise'))
+for o in bpy.data.objects:
+    o.hide_render = True  # one colour alone is read: the rest of the scene would be loaded for nothing at each bake
 for i, (o, f) in enumerate(pairs):
     bpy.ops.object.select_all(action='DESELECT')
+    f.hide_render = o.hide_render = False
     f.select_set(True)
     if o.name.startswith('bande'):
         frieze.select_set(True)
+        frieze.hide_render = False
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.bake(type='EMIT', use_selected_to_active=True, cage_extrusion=.035, max_ray_distance=.10, margin=0, use_clear=i == 0)
+    f.hide_render = o.hide_render = True
 a = np.empty(PX * PX * 4, np.float32)
 img.pixels.foreach_get(a)
 a = a.reshape(PX, PX, 4)
