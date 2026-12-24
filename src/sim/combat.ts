@@ -38,6 +38,12 @@ export const against = (a: Attack, t: Entity): Attack => (a.second && !hitsOne(a
  * no figure, 1 is provisional). 0 in balance.json takes the rule away. */
 const leastReach = (e: Entity, t: Entity, a: Attack): number => a.min ?? (flies(e) && !flies(t) && !a.escort && !isMelee(a) ? BALANCE.rules.flyerMin : 0);
 
+/** Whether that target is nearer than the least reach. Without one, never: even a flyer it overlaps, their gap below 0. */
+const tooNear = (w: World, e: Entity, t: Entity, a: Attack): boolean => {
+  const least = leastReach(e, t, a);
+  return least > 0 && w.gap(e, t) < toFp(least);
+};
+
 /** Reach of the cell index beyond a search range, in tiles: the widest building's half plus a tick's walk. */
 const CELL_MARGIN = 4;
 
@@ -851,21 +857,34 @@ export function strike(this: World, e: Entity, t: Entity): void {
   if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
   // Too near for it (the Golem's blocks, Adrien 20/12; a flyer over the ground, 24/12): it steps back to its least reach,
   // straight away from the target.
-  const least = leastReach(e, t, a);
-  if (least && this.gap(e, t) < toFp(least)) {
+  if (tooNear(this, e, t, a)) {
     const flyer = flies(e);
-    if (!e.stand && e.held === 0) {
+    const fixed = e.stand || e.held > 0;
+    if (fixed && !flyer) return this.setOrder(e, null);
+    let there = false;
+    if (!fixed) {
       const d = dist(e.x, e.y, t.x, t.y);
       const [dx, dy] = d > 0 ? [e.x - t.x, e.y - t.y] : [FP, 0];
       // A flyer aims further, past a building's corners: it stops as soon as it is far enough.
-      const want = toFp(least) + e.radius + t.radius * (flyer ? 2 : 1) + FP / 4;
+      const want = toFp(leastReach(e, t, a)) + e.radius + t.radius * (flyer ? 2 : 1) + FP / 4;
       const n = d > 0 ? d : FP;
-      const there = this.goTo(e, t.x + idiv(dx * want, n), t.y + idiv(dy * want, n));
-      // Followed as fast as it backs off, a flyer shoots from where it is after two seconds: never silenced for good.
-      const pressed = flyer && ++e.shortTicks >= ticks(2) && e.cooldown === 0;
-      if (!there && !pressed) return;
-    } else if (!flyer) return this.setOrder(e, null);
-    // A flyer that holds its position, or is stopped by the map's edge, shoots from where it is.
+      there = this.goTo(e, t.x + idiv(dx * want, n), t.y + idiv(dy * want, n));
+    }
+    // It never shoots from too near (Adrien 24/12, Q90 B). A flyer that cannot get away (it holds its position, is netted,
+    // stopped by the map's edge, or followed for two seconds) turns to a foe far enough; short of one, under an
+    // attack-move, it goes on its way as the Canon X-04 does. A target the player named is kept.
+    if (!flyer || (!fixed && !there && ++e.shortTicks < ticks(2)) || (this.tick + e.id) % 4 !== 0) return;
+    const o = e.order;
+    if (o?.kind !== 'attackMove' && !(o?.kind === 'attack' && o.auto)) return;
+    const other = this.enemyNear(e, fixed ? toFp(a.range) : (e.def as UnitDef).sight * FP, false, w, o.kind === 'attackMove', true);
+    if (!other && (fixed || o.kind === 'attack')) return;
+    e.shortTicks = 0;
+    e.goal = null;
+    o.target = other?.id ?? 0;
+    // Left be meanwhile, else the next look round comes back to it at once.
+    if (!fixed) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(2)];
+    if (other) this.strike(e, other);
+    return;
   }
   e.shortTicks = 0;
   e.goal = null;
@@ -905,8 +924,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
     const more = named ? [] : [...this.entities.values()]
       .filter((o) => {
         if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o) || this.sanded(e, o, a)) return false;
-        const [gap, least] = [this.gap(e, o), leastReach(e, o, a)];
-        return gap <= reach && (!least || gap >= toFp(least)); // (no least reach for it: even one it overlaps, their gap below 0)
+        return this.gap(e, o) <= reach && !tooNear(this, e, o, a);
       })
       .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
       .slice(0, 2);
@@ -1330,9 +1348,9 @@ export function rank(this: World, t: Entity): number {
 /** Most threatening visible enemy within range: armed units and defences first, then workers, then buildings. */
 /**
  * `strongest` (an attack-move, équilibreur 05/12): of the nearest, the one this weapon hits hardest by its class; two
- * enemies are as near when within half a tile of each other.
+ * enemies are as near when within half a tile of each other. `clear`: none nearer than the least reach.
  */
-export function enemyNear(this: World, e: Entity, range: number, unitsOnly = false, a = this.weapon(e), strongest = false): Entity | undefined {
+export function enemyNear(this: World, e: Entity, range: number, unitsOnly = false, a = this.weapon(e), strongest = false, clear = false): Entity | undefined {
   let best: Entity | undefined;
   let bestScore = Infinity;
   const slack = strongest && a ? FP / 2 : 0;
@@ -1347,6 +1365,7 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
     const d = this.gap(e, t);
     // The Canon X-04 (Adrien 20/12): nothing closer than its minimum range.
     if (a?.minRange && d < toFp(a.minRange)) continue;
+    if (clear && a && tooNear(this, e, t, against(a, t))) continue;
     // No rank brings the score under d: past the best already, it cannot win (rank costs a weapon lookup).
     if (d > range || d > bestScore + slack || !this.sees(e.owner, t)) continue;
     const score = d + [0, 3 * FP, 8 * FP][this.rank(t)];

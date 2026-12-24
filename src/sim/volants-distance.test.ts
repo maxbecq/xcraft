@@ -89,34 +89,101 @@ describe('flyers keep a least distance from the ground they shoot at (Adrien 24/
     expect(Math.abs(e.x - x)).toBeLessThan(FP / 4);
   });
 
-  it('shoots from where it is when told to hold its position', () => {
-    const w = world();
-    const t = dummy(w, 30 * FP, 30 * FP);
-    const e = w.spawn('chimere', 0, 30 * FP + 50, 30 * FP);
-    w.step([{ player: 0, kind: 'hold', ids: [e.id] }]);
-    const at = [e.x, e.y];
-    expect(shots(w, e, t, 8).length).toBeGreaterThan(2);
-    expect([e.x, e.y]).toEqual(at);
-  });
-
-  it('shoots on, backed against the map’s edge or into its corner', () => {
-    for (const [x, y] of [[0.2, 30], [0.2, 0.2]]) {
+  describe('too near and unable to get away, it does not shoot (Adrien 24/12, Q90 B)', () => {
+    it('holding its position: neither shoots nor moves, until the foe is far enough', () => {
       const w = world();
-      const e = w.spawn('chimere', 0, toFp(x), toFp(y));
-      const t = dummy(w, toFp(x) + 60, toFp(y) + (y < 1 ? 60 : 0));
-      w.step([attack(e, t)]);
-      expect(shots(w, e, t, 12).length).toBeGreaterThan(3);
-    }
-  });
+      const t = dummy(w, 30 * FP, 30 * FP);
+      const e = w.spawn('chimere', 0, 30 * FP + 50, 30 * FP);
+      w.step([{ player: 0, kind: 'hold', ids: [e.id] }]);
+      const at = [e.x, e.y];
+      expect(shots(w, e, t, 8)).toEqual([]);
+      w.place(t, 33 * FP, 30 * FP);
+      expect(shots(w, e, t, 8).length).toBeGreaterThan(2);
+      expect([e.x, e.y]).toEqual(at);
+    });
 
-  it('shoots on, pressed by a foe that keeps right below it', () => {
-    const w = world();
-    const t = dummy(w, 30 * FP, 30 * FP);
-    const e = w.spawn('mastodonte', 0, 30 * FP + 50, 30 * FP);
-    w.step([attack(e, t)]);
-    const got = shots(w, e, t, 12, () => w.place(t, e.x - 50, e.y));
-    // Every two seconds at least.
-    expect(got.length).toBeGreaterThanOrEqual(5);
+    it('holding its position: shoots another foe far enough, a building too', () => {
+      for (const type of ['legionnaire', 'conseil']) {
+        const w = world();
+        const t = dummy(w, 30 * FP, 30 * FP);
+        const far = dummy(w, 34 * FP, 30 * FP, type);
+        const e = w.spawn('chimere', 0, 30 * FP + 50, 30 * FP);
+        w.step([{ player: 0, kind: 'hold', ids: [e.id] }]);
+        const at = [e.x, e.y];
+        expect(shots(w, e, far, 8).length).toBeGreaterThan(2);
+        expect(shots(w, e, t, 8)).toEqual([]);
+        expect([e.x, e.y]).toEqual(at);
+      }
+    });
+
+    it('against the map’s edge or in its corner: silent, and still goes where it is told', () => {
+      for (const [x, y] of [[0.2, 30], [0.2, 0.2]]) {
+        const w = world();
+        const e = w.spawn('chimere', 0, toFp(x), toFp(y));
+        const t = dummy(w, toFp(x) + 60, toFp(y) + (y < 1 ? 60 : 0));
+        w.step([attack(e, t)]);
+        expect(shots(w, e, t, 12)).toEqual([]);
+        w.step([{ player: 0, kind: 'move', ids: [e.id], x: 10 * FP, y: 30 * FP }]);
+        // (Once there it is idle, and may go back to the foe it still sees.)
+        let near = Infinity;
+        shots(w, e, t, 20, () => { near = Math.min(near, Math.hypot(e.x - 10 * FP, e.y - 30 * FP)); });
+        expect(near).toBeLessThan(FP);
+      }
+    });
+
+    it('against the map’s edge: turns to another foe far enough, or goes on with its attack-move', () => {
+      for (const other of [true, false]) {
+        const w = world();
+        const e = w.spawn('chimere', 0, toFp(0.2), 30 * FP);
+        const t = dummy(w, toFp(1), 30 * FP);
+        const far = other ? dummy(w, 5 * FP, 30 * FP) : undefined;
+        look(w, e);
+        // Straight back is the edge: it cannot get away.
+        w.place(e, toFp(0.2), 30 * FP);
+        w.setOrder(e, { kind: 'attackMove', x: toFp(0.5), y: 45 * FP, target: t.id });
+        let pinned = 0;
+        // Off the edge, it has room enough: it shoots, from the least distance.
+        const got = shots(w, e, far ?? t, 12, () => { if (e.x < FP && w.gap(e, t) < MIN) pinned++; });
+        expect(pinned).toBeGreaterThan(1);
+        expect(got.length).toBeGreaterThan(2);
+        for (const s of got) expect(s.gap).toBeGreaterThanOrEqual(MIN);
+      }
+    });
+
+    it('followed by a foe that keeps right below it: never shoots it, named or not', () => {
+      for (const named of [true, false]) {
+        const w = world();
+        const t = dummy(w, 30 * FP, 30 * FP);
+        const e = w.spawn('mastodonte', 0, 30 * FP + 50, 30 * FP);
+        w.step(named ? [attack(e, t)] : []);
+        expect(shots(w, e, t, 12, () => w.place(t, e.x - 50, e.y))).toEqual([]);
+      }
+    });
+
+    it('followed so: shoots another foe far enough, but keeps to the one it was told to attack', () => {
+      for (const order of ['none', 'attackMove', 'named'] as const) {
+        const w = world();
+        const t = dummy(w, 30 * FP, 30 * FP);
+        const far = dummy(w, 34 * FP, 30 * FP);
+        const e = w.spawn('mastodonte', 0, 30 * FP + 50, 30 * FP);
+        w.step(order === 'none' ? [] : order === 'named' ? [attack(e, t)] : [{ player: 0, kind: 'attack', ids: [e.id], x: 40 * FP, y: 30 * FP }]);
+        const got = shots(w, e, far, 12, () => w.place(t, e.x - 50, e.y));
+        if (order === 'named') expect(got).toEqual([]);
+        else expect(got.length).toBeGreaterThan(1);
+      }
+    });
+
+    it('followed so: still goes where it is told, by an attack-move too', () => {
+      for (const kind of ['move', 'attack'] as const) {
+        const w = world();
+        const t = dummy(w, 30 * FP, 30 * FP);
+        const e = w.spawn('mastodonte', 0, 30 * FP - 50, 30 * FP);
+        w.step([{ player: 0, kind, ids: [e.id], x: 40 * FP, y: 30 * FP }]);
+        let near = Infinity;
+        shots(w, e, t, 60, () => { w.place(t, e.x + 50, e.y); near = Math.min(near, Math.hypot(e.x - 40 * FP, e.y - 30 * FP)); });
+        expect(near).toBeLessThan(2 * FP);
+      }
+    });
   });
 
   it('a group on one point all shoot, by an attack-move too', () => {
@@ -162,7 +229,7 @@ describe('flyers keep a least distance from the ground they shoot at (Adrien 24/
     expect(w.shots.filter((s) => s.id === e.id && s.to === over.id)).toHaveLength(1);
   });
 
-  it('an AI’s flyers shoot, and mostly from that distance', () => {
+  it('an AI’s flyers shoot, and only from that distance', () => {
     const w = world();
     const ai = new AI(w, 0);
     const es = Array.from({ length: 6 }, (_, i) => w.spawn('chimere', 0, 30 * FP + 60 * i, 30 * FP));
@@ -177,11 +244,12 @@ describe('flyers keep a least distance from the ground they shoot at (Adrien 24/
         if (!e || !t || !n.has(e.id)) continue;
         n.set(e.id, n.get(e.id)! + 1);
         all++;
-        if (w.gap(e, t) < MIN - FP / 8) near++;
+        if (w.gap(e, t) < MIN) near++;
       }
     }
     for (const c of n.values()) expect(c).toBeGreaterThan(2);
-    expect(near / all).toBeLessThan(0.5);
+    expect(all).toBeGreaterThan(0);
+    expect(near).toBe(0);
   });
 });
 
