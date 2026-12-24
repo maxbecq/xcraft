@@ -751,8 +751,8 @@ export class Hud {
   workers(): Entity[] {
     // Those that place buildings: workers, or Gaïa for the Dieux (their Esprits only harvest).
     // The Isdaris Obélisque too: it materialises its side's buildings. Not their Robot moissonneur, whose list is empty
-    // (point 469, the user 22/12); the touch interface keeps its button for now.
-    const raiser = (d: UnitDef) => (d.builds && !this.mobile ? d.builds.length > 0 : d.builds?.length || (d.builder ?? d.worker));
+    // (points 469 and 596).
+    const raiser = (d: UnitDef) => (d.builds ? d.builds.length > 0 : (d.builder ?? d.worker));
     return this.input.own().filter((e) => (e.def.kind === 'unit' && raiser(e.def as UnitDef)) || (e.def.kind === 'building' && e.buildLeft === 0 && !!(e.def as BuildingDef).builds));
   }
 

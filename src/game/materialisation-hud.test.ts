@@ -119,7 +119,13 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     const robot = w.spawn('moissonneur', 0, 30 * FP, 30 * FP);
     expect(card(w, [robot], false, false).map((b) => b.label)).toContain('Réparer');
     for (const alt of [false, true]) for (const menu of [false, 'basic'] as const) expect(card(w, [robot], menu, alt).some((b) => ['Construire', 'Avancé'].includes(b.label) || b.icon)).toBe(false);
-    const h = hud(w, [w.spawn('serf', 1, 40 * FP, 40 * FP)], false, false);
+    // On a phone too (596).
+    const touch = (e: Entity, player: number) => buttonsFor(Object.assign(hud(w, [e], false, true), { player, mobile: true })).map((b) => (b as { label: string }).label);
+    expect(touch(robot, 0)).toContain('Réparer');
+    expect(touch(robot, 0)).not.toContain('Construire');
+    const serf = w.spawn('serf', 1, 40 * FP, 40 * FP);
+    expect(touch(serf, 1)).toContain('Construire');
+    const h = hud(w, [serf], false, false);
     Object.assign(h, { player: 1 });
     expect(buttonsFor(h).some((b) => b.label === 'Construire')).toBe(true);
   });

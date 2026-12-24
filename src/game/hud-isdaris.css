@@ -382,17 +382,12 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .bar { background: repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.12) 0 18px, transparent 18px 23px) !important; border: 0; border-radius: 0; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .bar > div { background: repeating-linear-gradient(90deg, #38e6ff 0 18px, transparent 18px 23px) !important; box-shadow: none; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel > .deselect { background: none; border: 1px solid rgba(207, 239, 255, 0.45); border-radius: 50%; color: #dffaff; }
-/* Square, sketched by two opposite corners, as on computers (the user 23/12). */
+/* Square, in a plain thin frame, as on computers (the user 23/12: « A pour les Isdaris », and again 24/12, 596). */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd {
-  --coin: rgba(207, 239, 255, 0.8);
-  background:
-    linear-gradient(var(--coin) 0 0) 0 0 / 14px 1.5px, linear-gradient(var(--coin) 0 0) 0 0 / 1.5px 14px,
-    linear-gradient(var(--coin) 0 0) 100% 100% / 14px 1.5px, linear-gradient(var(--coin) 0 0) 100% 100% / 1.5px 14px,
-    rgba(120, 225, 245, 0.05);
-  background-repeat: no-repeat; border: 0; border-radius: 0; color: #dffaff; text-shadow: none;
+  background: rgba(120, 225, 245, 0.05); border: 1px solid rgba(207, 239, 255, 0.55); border-radius: 0; color: #dffaff; text-shadow: none;
   font-family: var(--isd-font);
 }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd:is(:hover, .vhover, :active) { --coin: #38e6ff; box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd:is(:hover, .vhover, :active) { border-color: #38e6ff; box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd.off { filter: none; opacity: 0.4; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd img { filter: grayscale(1) brightness(1.7); }
 
