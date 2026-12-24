@@ -208,7 +208,9 @@ export function parseReplay(text: string): Replay | string {
 // 56: Adrien's rules of 23/12: the Trébuchet's 3.2 s pace at the units of class S too, never at the gods, and its rock at
 //     every class S, uprooted trees and floating Orbes too; the Redéploiement gives its 50 minerals back when its spot is
 //     taken. And the AI's wells: from three bases on, only a raid by the well itself holds it.
-export const REPLAY_RULES = 56;
+// 57: every flyer keeps a least distance of 1 from what it shoots at on the ground, and steps back when nearer (Adrien
+//     24/12, provisional).
+export const REPLAY_RULES = 57;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
