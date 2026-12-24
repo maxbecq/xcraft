@@ -47,6 +47,7 @@ const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: n
   desert: { low: [['des_epineux', 3], ['des_herbe', 4], ['des_agave', 2]], kept: 1, beside: 0.55 },
   volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5 },
   glace: { low: [['gla_lames', 3], ['gla_corolle', 2]], trees: ['gla_arbre0', 'gla_arbre1', 'gla_arbre2'], kept: 0.5, beside: 0.5 },
+  violet: { low: [['vio_urnette', 1], ['vio_urne', 1]], trees: ['vio_urne'], kept: 1, beside: 0 },
 };
 const FLORA_TREES = Object.values(FLORA).flatMap((f) => f.trees ?? []);
 const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.map(([t]) => t))];
@@ -791,6 +792,7 @@ export class Decor {
       type = `fern_tree${Math.floor(rand(sx, sy, 62) * FERN_KINDS)}`;
       yaw = seed ? (rand(sx, sy, 5) - 0.5) * 0.5 : yaw ?? (rand(sx, sy, 5) - 0.5) * 0.5; // their crosiers too are cards turned to the camera
     }
+    if (/_urne/.test(type)) yaw = (rand(sx, sy, 5) - 0.5) * 0.9; // their mouths towards the fixed camera
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.

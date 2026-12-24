@@ -287,7 +287,7 @@ export const BIOMES: Record<string, Biome> = {
     greyStones: true,
     // Its own planters and trees (decor.ts); no dry bushes, bones nor dead trees.
     decorSkip: ['dry_bush', 'bones', 'dead_tree'],
-    decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]] },
+    decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]], flora: 'violet' },
     chasm: { depth: 6, floor: new Color(0x45464c), void: new Color(0x111624), mist: new Color(0x8a8cb4), fireflies: new Color(0x5ff0dc) }, // mock-up maquette-gouffre-violet
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.

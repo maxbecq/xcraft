@@ -369,7 +369,7 @@ const PLANTERS = false;
 export const GARDEN = ['planter', 'planterlong', 'glowtree'];
 
 /** How far round each piece its island of paving reaches, in tiles (mixedground.ts gardenPaving). */
-export const GARDEN_PAVING: Record<string, number> = { planter: 1.25, planterlong: 1.7, glowtree: 1.1 };
+export const GARDEN_PAVING: Record<string, number> = { planter: 1.25, planterlong: 1.7, glowtree: 1.1, vio_urne: 1.3, vio_urnette: 1.0 };
 
 /** The piece `type`, or null for any other name. */
 export function gardenPiece(type: string): Group | null {
