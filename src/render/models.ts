@@ -407,10 +407,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // 4 wide on its 4 tiles; its altar a basin of magic water and a flame of light (unitfx.ts primordialFx); the Rodin
   // try is tools/meshy/primordial.py, the Blender rotunda stays as primordial.glb
   'primordial',
-  // Frigg's Artefacterie « Cadre de métier » (A2.2, the user, 05/12): Rodin Low Poly from its face, side and back views
-  // (xcraft-revues/dieux/batiments/artefacterie), corrected to the board and made 1.8 deeper (tools/meshy/artefacterie.py),
-  // 2.9 wide on its 3 tiles; its cyan ring and frame edge glow (*_lueur), its pane a dark see-through glass; the
-  // Blender forge stays as artefacterie.glb
+  // the Artefacterie as a basalt rock ringed with fire (A0, backlog 539, the user 24/12: « OK pour V6 »), built and
+  // painted in Blender (tools/blender/dieux/artefacterie_rocher.py, artefacterie_cuisson.py), 2.9 high on its 3 tiles;
+  // its flames are drawn by the game (unitfx.ts artefactFx); the Blender forge stays as artefacterie.glb
   'artefacterie',
   // the Fontaine du Nil « Mare aux papyrus » (piste D, the user, 05/12): Rodin Low Poly's spout rock (3 dry views), its
   // ring of flat slabs, strata and ground rebuilt in Blender to the board, with the pool's water, the spout's stream and
@@ -687,7 +686,7 @@ const REVIVED = new Set(['plesiosaure']);
 const DULL = new Set(['cadavre']);
 /** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
 const THOR_RUNES = 1.6;
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'optimisation', 'vacarme', 'nain', 'gaia']);
+const NO_RIM = new Set(['artefacterie', 'intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'centrek', 'pod', 'tourelle', 'armement', 'centresocles', 'optimisation', 'vacarme', 'nain', 'gaia']);
 /** Models whose team colour is held to their cape's band of the atlas (texture v past this, as glTF reads it): Hadès v4
  * (tools/meshy/hadescape.py, the cape painted below the Meshy texture), his night-blue robe would else have turned the
  * team's colour with it (the user, 15/12: « Il faut refaire la cape de Hadès en bleu »). */
@@ -3209,8 +3208,8 @@ const SOBER: Record<string, Sober> = {
   antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
   // the Temple primordial's white marble, as the Antre's limestone
   primordial: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
-  // the Artefacterie's white marble, as the Antre's limestone
-  artefacterie: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Artefacterie's basalt, painted light and all for the game's own light (539): its colour as it is, matte
+  artefacterie: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [1, 0.9] } },
   // the Branche of track B (534): its ivory bark, baked full, haloed in the sun's bloom; the blue cloth darker with it
   // planted, a building: its bark's tone is applied twice (its skins, then dimGodGlow), so its square root, to match
   // the walking one's (the vigie 23/12: the wood and hands lightened as the planted tree took the walker's place)

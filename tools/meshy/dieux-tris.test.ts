@@ -25,6 +25,8 @@ const CAPS: Record<string, number> = {
   'sphinx-meshy': GOD,
   'temple-meshy': BUILDING,
   'primordial-meshy': BUILDING,
+  // Its forty columns, their cracks and its frieze; under 10 000 a hole shows in a banner (539).
+  'artefacterie-meshy': 11000,
   jormungandr: GOD,
   branche: BUILDING,
   protecteur: BUILDING,

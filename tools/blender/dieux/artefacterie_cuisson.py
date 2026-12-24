@@ -3,6 +3,8 @@ painted in) baked on the plain shapes it saved in artefacterie-rocher.blend, one
 flames apart as glows.
 
   blender -b --factory-startup -P artefacterie_rocher.py -P artefacterie_cuisson.py -- <out dir> '' 16 256 2.9 <sheets> <out.glb> [gain] [texture px]
+
+Then artefacterie_alleger.mjs takes the stand-in flames off and cuts it for the game.
 """
 import os
 import shutil

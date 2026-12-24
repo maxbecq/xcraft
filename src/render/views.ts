@@ -3,7 +3,7 @@ import type { ZMorph } from './zmorph';
 import type { Rig } from './godrig';
 import type { Serpent } from './serpent';
 import {
-  Quaternion, SpriteMaterial, AdditiveBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
+  Quaternion, SpriteMaterial, AdditiveBlending, CustomBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
   ShaderMaterial, type Material, PointsMaterial, Box3, SkinnedMesh, type InstancedMesh,
 } from 'three';
 import { owned, veinTime } from './models';
@@ -352,7 +352,7 @@ export function toGhost(v: View): void {
     const m = (o as Mesh).material as Material | Material[] | undefined;
     if (!m || !o.visible) return;
     // Lights, glows and shader effects go dark; the rest turns grey.
-    const lit = (x: Material) => x.blending === AdditiveBlending || x instanceof ShaderMaterial || x instanceof PointsMaterial || x instanceof SpriteMaterial;
+    const lit = (x: Material) => x.blending === AdditiveBlending || x.blending === CustomBlending || x instanceof ShaderMaterial || x instanceof PointsMaterial || x instanceof SpriteMaterial;
     if (!(o instanceof Mesh) || (Array.isArray(m) ? m.some(lit) : lit(m))) {
       o.visible = false;
       v.dimmed!.push(o);

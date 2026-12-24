@@ -4159,6 +4159,11 @@ export class EntityRenderer {
     v.root.updateMatrixWorld(true);
     const box = solidBounds(v.model, false, new Box3());
     if (box.isEmpty()) box.setFromObject(v.model);
+    const round = RUIN_TUNE[v.type]?.round;
+    if (round) {
+      const c = box.getCenter(new Vector3()), s = box.getSize(new Vector3());
+      box.setFromCenterAndSize(c, s.set(s.x * round, s.y, s.z * round));
+    }
     const ground = v.root.position.y;
     const h = Math.max(0.4, box.max.y - ground);
     // which corner breaks, and how: fixed per building
@@ -8169,7 +8174,7 @@ export class EntityRenderer {
     if (e.type === 'armement') fx = forgeFx(body, e);
     if (e.type === 'optimisation') fx = optimFx(body, e);
     if (e.type === 'centrek') fx = beaconFx(body, e);
-    if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
+    if (e.type === 'artefacterie') fx = artefactFx(body, e); // its ring of fire (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'coleoptere') fx = wingFx(body, e);
     if (e.type === 'droneprotecteur') {
@@ -9033,8 +9038,12 @@ const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
  * Then after the user's notes of 20/12:
  * - fling: small bits thrown far all round in the blast, lying where they land (« il manque des projections loin comme
  *   sur SC2, de petits bouts, pour donner l'effet feu d'artifice »).
+ * And for a badly damaged one (wreckStart):
+ * - round: how much of its box's width its body fills at mid-height; its broken corner taken there, or a round
+ *   building's fire burned in the air beside it (the Artefacterie's rock on its wide ring, 539).
  */
-const RUIN_TUNE: Record<string, { spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
+const RUIN_TUNE: Record<string, { round?: number; spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
+  artefacterie: { round: 0.6 },
   tour: { debris: true, still: true },
   grandconseil: { spray: true, dome: true },
   caserne: { spray: true },

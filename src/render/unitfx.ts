@@ -2,11 +2,13 @@ import {
   Sprite, SpriteMaterial, AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Entity, World } from '../sim/world';
 import { DEFS } from '../data';
 import { asBuilt, GRID_BEAMS, owned } from './models';
 import type { View } from './views';
 import { canvas2d } from './canvas';
+import { fireBeat, flameMaterial, ofFire } from './ownfire';
 
 /** A drop for death bursts: deep red ringed with near black, so it shows on pale sand, ice and dark rock alike. */
 let dropTex: CanvasTexture | undefined;
@@ -1009,93 +1011,42 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
   };
 }
 
+/** The Artefacterie's ring of fire (artefacterie_rocher.py: its bed of embers' middle radius and height, its marble step's bearing). */
+const FORGE_RING = { r: 1.31, y: 0.15, n: 56, step: Math.PI / 2, gap: 0.2 };
 /**
- * The Artefacterie's frame alive (the user, 05/12: "animer cet écran transparent dans lequel il y a l'anneau"; of three
- * ways filmed he chose « C en production et A sinon »). At rest the ring floats up and down and turns on itself while slow
- * cyan ripples glide up the pane; while it prepares (abilityCd, after giving an artefact) the ring turns faster, the
- * pane lights in quicker, brighter waves and cyan sparks rise from the bottom of the frame.
- * Only the pane's and the ring's own materials change (this view's copies, a few uniforms): no draw added. The ring
- * turns about its own middle in the vertex shader. None on the low graphics level; nothing while it is built (the
- * growth swaps the materials and gives the originals back at the end, so the copies go on once it stands).
+ * The Artefacterie's ring of fire (539, the user 24/12): the braziers' flames (render/ownfire.ts), one small tongue
+ * after another round its bed of embers but for the marble step, of uneven heights as on its board, each on its own
+ * beat; higher while it prepares (abilityCd, after giving an artefact), as its former ring turned faster. One draw, on
+ * the low graphics level too (without its fire it would be another building). None while it is built.
  */
-export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } | null {
-  if (lite) return null;
-  let pane: Mesh | undefined;
-  let ring: Mesh | undefined;
-  body.traverse((o) => {
-    const name = ((o as Mesh).material as MeshStandardMaterial | undefined)?.name;
-    if (name === 'artefacterie_vitre') pane = o as Mesh;
-    if (name === 'artefacterie_anneau_lueur') ring = o as Mesh;
-  });
-  if (!pane || !ring) return null;
-  const seed = (e.id * 0.618) % 1;
-  pane.geometry.computeBoundingBox();
-  ring.geometry.computeBoundingBox();
-  const u = {
-    aTime: { value: 0 }, aForge: { value: 0 }, aSpin: { value: 0 }, aBob: { value: 0 }, aPulse: { value: 1 },
-    aLo: { value: pane.geometry.boundingBox!.min.clone() }, aHi: { value: pane.geometry.boundingBox!.max.clone() },
-    aMid: { value: ring.geometry.boundingBox!.getCenter(new Vector3()) },
-  };
-  const own = (cur: MeshStandardMaterial, edit: (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => void, key: string) => {
-    const m = asBuilt(cur);
-    const c = owned(m.clone());
-    const prev = m.onBeforeCompile.bind(m);
-    const prevKey = m.customProgramCacheKey.bind(m);
-    c.onBeforeCompile = (sh, r) => {
-      prev(sh, r);
-      Object.assign(sh.uniforms, u);
-      edit(sh);
-    };
-    c.customProgramCacheKey = () => `${prevKey()}-${key}`;
-    return c;
-  };
-  const paneMat = own(pane.material as MeshStandardMaterial, (sh) => {
-    sh.vertexShader = `varying vec3 aP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  aP = position;');
-    sh.fragmentShader = `uniform float aTime, aForge;\nuniform vec3 aLo, aHi;\nvarying vec3 aP;
-      float aHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      ${sh.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      vec2 q = (aP.xy - aLo.xy) / max(aHi.xy - aLo.xy, vec2(1e-4));
-      vec3 cyan = vec3(0.25, 0.85, 1.0);
-      // Ripples: two soft bands gliding up, swaying a little across; faster and brighter while it forges.
-      float speed = 0.16 + 0.3 * aForge;
-      float sway = 0.035 * sin(q.x * 7.0 + aTime * 1.3);
-      float b1 = fract(aTime * speed), b2 = fract(aTime * speed + 0.5);
-      float d1 = (q.y + sway - (b1 * 1.4 - 0.2)) / 0.09, d2 = (q.y + sway - (b2 * 1.4 - 0.2)) / 0.09;
-      float lit = 0.1 + (0.55 + 0.6 * aForge) * exp(-d1 * d1) + (0.3 + 0.5 * aForge) * exp(-d2 * d2);
-      // Sparks rising from the frame's foot while it forges: a dot in some cells of a grid climbing the pane.
-      vec2 g = vec2(q.x * 7.0, q.y * 9.0 - aTime * 1.6);
-      vec2 cell = floor(g);
-      float h = aHash(cell);
-      vec2 f = fract(g) - vec2(0.3 + 0.4 * fract(h * 7.3), 0.5);
-      lit += aForge * step(0.72, h) * exp(-dot(f, f) * 90.0) * 2.2 * (1.0 - smoothstep(0.2, 0.85, q.y));
-      // Fading at the frame's edge, so the light stays in it.
-      lit *= smoothstep(0.0, 0.06, q.x) * smoothstep(1.0, 0.94, q.x) * smoothstep(0.0, 0.04, q.y) * smoothstep(1.0, 0.96, q.y);
-      totalEmissiveRadiance += cyan * lit;
-      diffuseColor.a = min(1.0, diffuseColor.a + 0.35 * lit);`);
-  }, 'artefact-pane');
-  const ringMat = own(ring.material as MeshStandardMaterial, (sh) => {
-    const turn = `mat3(cos(aSpin), 0.0, -sin(aSpin), 0.0, 1.0, 0.0, sin(aSpin), 0.0, cos(aSpin))`;
-    sh.vertexShader = `uniform float aSpin, aBob;\nuniform vec3 aMid;\n${sh.vertexShader}`
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  objectNormal = ${turn} * objectNormal;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed = ${turn} * (transformed - aMid) + aMid + vec3(0.0, aBob, 0.0);`);
-    sh.fragmentShader = `uniform float aPulse;\n${sh.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= aPulse;');
-  }, 'artefact-ring');
-  const span = u.aHi.value.y - u.aLo.value.y;
-  let spin = seed * 6.28;
+export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
+  const { r, y, n, step, gap } = FORGE_RING;
+  const time = { value: 0 }, forge = { value: 0 };
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) {
+    const rnd = (k: number) => fireBeat(i, k)[0] / 40; // 0 to 1, the same every game
+    const a = (i / n) * Math.PI * 2 + (rnd(1) - 0.5) * 0.06, tall = [0.28, 0.38, 0.52, 0.7, 0.95][(i * 2 + (i % 7)) % 5] * (0.8 + rnd(2) * 0.35);
+    const off = Math.abs(((a - step + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (off < gap) continue;
+    const at = r + (rnd(3) - 0.5) * 0.06, x = Math.cos(a) * at, z = Math.sin(a) * at, wide = 0.14 + tall * 0.45;
+    const quad = ofFire(new PlaneGeometry(wide, tall), x, z).translate(x, y + tall / 2, z);
+    parts.push(quad.setAttribute('flame', new BufferAttribute(Float32Array.from({ length: 8 }, (_, k) => (k & 1 ? tall : wide)), 2)));
+  }
+  const mat = owned(flameMaterial(time, true));
+  const flames = new Mesh(mergeGeometries(parts)!, mat);
+  const group = new Group().add(flames);
+  flames.userData.noPick = flames.userData.noAo = true;
+  group.visible = false;
+  body.add(group);
+  const seed = ((e.id * 0.618) % 1) * 40; // each Artefacterie its own fire
   return {
-    group: new Group(),
+    group,
     update(dt, t) {
-      if (e.buildLeft > 0) return;
-      if (pane!.material !== paneMat) pane!.material = paneMat;
-      if (ring!.material !== ringMat) ring!.material = ringMat;
-      const time = t + seed * 40;
-      u.aTime.value = time;
-      const forge = e.abilityCd > 0 ? 1 : 0;
-      u.aForge.value += (forge - u.aForge.value) * Math.min(1, dt * 1.5);
-      spin += dt * (0.7 + 3.3 * u.aForge.value);
-      u.aSpin.value = spin;
-      u.aBob.value = span * 0.035 * Math.sin(time * 0.9);
-      u.aPulse.value = 1 + 0.5 * u.aForge.value;
+      group.visible = e.buildLeft === 0;
+      time.value = t + seed;
+      forge.value += ((e.abilityCd > 0 ? 1 : 0) - forge.value) * Math.min(1, dt * 1.5);
+      flames.scale.y = 1 + 0.4 * forge.value;
+      flames.position.y = -y * 0.4 * forge.value; // from the embers up
     },
   };
 }

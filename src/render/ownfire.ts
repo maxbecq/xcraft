@@ -65,21 +65,23 @@ const premultiplied = { transparent: true, depthWrite: false, blending: CustomBl
  * (ofFire, then Batch.add with no rotation), turned to face the camera round its upright axis in the vertex shader;
  * the flame drawn in the fragment shader: a teardrop eaten by rising noise into licks that bend and sway more towards
  * the tip, coloured by its heat from a white-yellow core through orange to dark red edges that dim what is behind.
- * Each fire on its own beat (the `fire` attribute), all of them in one draw call. The scenery stands at the origin
- * unturned (Sanctuary.root): the shader works in the geometry's coordinates as world ones.
+ * Each fire on its own beat (the `fire` attribute), all of them in one draw call. On a model turned on its upright
+ * axis, the quads turn back to face the camera. `close`: small tongues standing close together (unitfx.ts artefactFx),
+ * each quad's width and height its own (the `flame` attribute), more torn, and hiding what is behind them, or their
+ * light added up to white.
  */
-export function flameMaterial(time: { value: number }): MeshBasicMaterial {
+export function flameMaterial(time: { value: number }, close = false): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ ...premultiplied, side: DoubleSide });
   m.onBeforeCompile = (s) => {
     s.uniforms.uFireTime = time;
-    s.vertexShader = `attribute vec2 fire;\nuniform float uFireTime;\nvarying float vFireT;\nvarying float vFire;\nvarying vec2 vFlameUv;\n${FLICKER}\n${s.vertexShader}`.replace(
+    s.vertexShader = `${close ? 'attribute vec2 flame;' : ''}\nattribute vec2 fire;\nuniform float uFireTime;\nvarying float vFireT;\nvarying float vFire;\nvarying vec2 vFlameUv;\n${FLICKER}\n${s.vertexShader}`.replace(
       '#include <project_vertex>',
       // wrapped every 10 minutes or so (an unseen jump in a flame's noise), lest a long game's clock blur the noise
       `vFireT = mod(uFireTime * fire.y, 600.0) + fire.x;
       vFire = fireFlicker(vFireT);
       vFlameUv = uv;
-      vec2 flameOff = (uv - 0.5) * vec2(${FLAME_W.toFixed(3)}, ${FLAME_H.toFixed(3)});
-      vec3 flameSide = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); // the camera's right, in the world
+      vec2 flameOff = (uv - 0.5) * ${close ? 'flame' : `vec2(${FLAME_W.toFixed(3)}, ${FLAME_H.toFixed(3)})`};
+      vec3 flameSide = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * mat3(modelMatrix); // the camera's right, in the model
       flameSide = normalize(vec3(flameSide.x, 0.0, flameSide.z) + vec3(1e-5, 0.0, 0.0));
       transformed = transformed - vec3(flameOff, 0.0) + flameSide * flameOff.x + vec3(0.0, flameOff.y, 0.0);
       #include <project_vertex>`,
@@ -95,22 +97,22 @@ export function flameMaterial(time: { value: number }): MeshBasicMaterial {
       float n2 = fireNoise(vec2(u * 7.0 - n1 * 1.5, y * 4.5 - t * 3.6));
       float n3 = fireNoise(vec2(u * 15.0, y * 9.0 - t * 6.1));
       float turb = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
-      float x = u - 0.5 + (turb - 0.5) * 0.6 * y + sin(t * 2.3 + y * 4.0) * 0.035 * y;
+      float x = u - 0.5 + (turb - 0.5) * ${close ? '1.5' : '0.6'} * y + sin(t * 2.3 + y * 4.0) * 0.035 * y;
       // Its height breathes with the flicker; a teardrop, round at the root (down in the bowl), widest low, tapering.
       float yy = y / (0.78 + 0.25 * (vFire - 0.85) / 0.15);
       float wide = 0.44 * smoothstep(0.0, 0.2, yy) * max(1.0 - yy, 0.0);
       float body = 1.0 - abs(x) / max(wide, 1e-3);
-      float heat = body * (1.1 - 0.4 * yy) - turb * (0.15 + 1.05 * yy) - n3 * 0.12;
+      float heat = body * (1.1 - 0.4 * yy) - turb * (0.15 + ${close ? '1.5' : '1.05'} * yy) - n3 * 0.12;
       float T = clamp(heat * 1.3, 0.0, 1.2);
       vec3 col = mix(vec3(0.22, 0.015, 0.0), vec3(1.0, 0.2, 0.015), smoothstep(0.0, 0.3, T));
       col = mix(col, vec3(1.0, 0.55, 0.1), smoothstep(0.28, 0.62, T));
       col = mix(col, vec3(1.0, 0.9, 0.62), smoothstep(0.62, 1.05, T));
       float inside = smoothstep(0.0, 0.05, heat);
       // Light given (premultiplied), and the dark red rim's smoky dimming of what is behind.
-      diffuseColor = vec4(col * (0.25 + 0.95 * T) * inside, inside * 0.5 * (1.0 - smoothstep(0.2, 0.7, T)));`,
+      diffuseColor = vec4(col * (0.25 + 0.95 * T) * inside, inside * ${close ? '0.9 * smoothstep(0.12, 0.5, T)' : '0.5 * (1.0 - smoothstep(0.2, 0.7, T))'});`,
     );
   };
-  m.customProgramCacheKey = () => 'fire-flame';
+  m.customProgramCacheKey = () => `fire-flame${close ? '-close' : ''}`;
   return m;
 }
 
