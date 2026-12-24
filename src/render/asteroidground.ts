@@ -16,6 +16,8 @@ export interface AsteroidZones {
   /** Four a texel, 0..255: dust, shards, veins, dark rock. */
   mask: Uint8Array;
   craters: Crater[];
+  /** Their picture (see craterPicture): once per map, the editor draws the terrain in many pieces. */
+  pits: Uint16Array;
   /** At each tile corner, how far the void is, in tiles. */
   far: Float32Array;
 }
@@ -77,10 +79,10 @@ export function asteroidZones(map: GameMap): AsteroidZones {
       const drift = noise(x, z, 8, 11), fine = noise(x, z, 2.6, 23) - 0.5;
       // Dust settles round the bases, trodden flat, and in the hollows of the open ground.
       let calm = 0;
-      for (const b of bases) calm = Math.max(calm, 1 - Math.hypot(b.x - x, b.z - z) / b.r);
+      for (const b of bases) calm = Math.max(calm, 1 - Math.sqrt((b.x - x) ** 2 + (b.z - z) ** 2) / b.r);
       let ring = 0, thrown = 0, floor = 0;
       for (const c of craters) {
-        const [dx, dz] = [x - c.x, z - c.z], out = Math.hypot(dx, dz) / c.r;
+        const dx = x - c.x, dz = z - c.z, out = Math.sqrt(dx * dx + dz * dz) / c.r; // (not hypot: ten million of them, 0.2 s at each stroke in the editor)
         if (out > 2.4) continue;
         ring = Math.max(ring, 1 - Math.abs(out - 1.1) / 0.9);
         floor = Math.max(floor, step(1.05, 0.7, out));
@@ -101,13 +103,13 @@ export function asteroidZones(map: GameMap): AsteroidZones {
       mask[o + 2] = 255 * veins * inland;
       mask[o + 3] = 255 * dark * inland;
     }
-  const zones = { w, h, mask, craters, far };
+  const zones = { w, h, mask, craters, pits: craterPicture(w, h, craters), far };
   known.set(map, zones);
   return zones;
 }
 
 /** Where each texel lies in the picture of craters (red, green), and how strongly it wears it (blue, 0 out of any). */
-function craterTexture({ w, h, craters }: AsteroidZones): DataTexture {
+function craterPicture(w: number, h: number, craters: Crater[]): Uint16Array {
   const d = new Uint16Array(w * h * 4);
   const half = DataUtils.toHalfFloat;
   for (const c of craters) {
@@ -127,10 +129,7 @@ function craterTexture({ w, h, craters }: AsteroidZones): DataTexture {
         d[o + 2] = half(far < 1 ? worn : 0);
       }
   }
-  const t = new DataTexture(d, w, h, RGBAFormat, HalfFloatType);
-  t.magFilter = t.minFilter = LinearFilter;
-  t.needsUpdate = true;
-  return t;
+  return d;
 }
 const pictures = new Map<string, Texture>();
 const pic = (name: string, colour = true) => pictures.get(name) ?? pictures.set(name, picture(`asteroides-${name}`, colour, 1, 'webp')).get(name)!;
@@ -144,7 +143,9 @@ export function asteroidGround(m: MeshStandardMaterial, map: GameMap, rock: Text
   const mask = new DataTexture(zones.mask, zones.w, zones.h);
   mask.magFilter = mask.minFilter = LinearFilter;
   mask.needsUpdate = true;
-  const pits = craterTexture(zones);
+  const pits = new DataTexture(zones.pits, zones.w, zones.h, RGBAFormat, HalfFloatType);
+  pits.magFilter = pits.minFilter = LinearFilter;
+  pits.needsUpdate = true;
   m.addEventListener('dispose', () => (mask.dispose(), pits.dispose()));
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
