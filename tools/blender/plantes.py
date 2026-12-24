@@ -4,7 +4,7 @@ sponge pipes, a creeping vine with nodules, drooping bells with hanging threads.
 here; the shade is baked over them from above (no side: each plant is turned its own way in the game), the ground's own
 darkness at their feet included, into one picture.
 blender -b -P tools/blender/plantes.py -- OUT.glb [SHEET.png FIGURE.glb TEXTURES_DIR]"""
-import bpy, math, os, random, sys
+import bpy, math, random, sys
 import numpy as np
 from mathutils import Vector
 
@@ -114,9 +114,8 @@ for k in ('pipe', 'node'): # milky: its darks and its lights nearer one pale blu
     P[k] = over(P[k], (0.30, 0.52, 0.47), 0.42 * step(0.08, 0.3, P[k][..., 1]))
 grey = (P['bell'] @ np.array([0.3, 0.59, 0.11]))[..., None]
 P['bell'] = P['bell'] * 0.72 + grey * np.array([0.34, 0.26, 0.34])
-# The bells deep violet or a blue cyan, away from the ground's turquoise veins (the user, 24/12: « Peut-être privilégier un violet profond, ou un cyan. »).
-HUE = {'violet': ((0.02, 0.005, 0.08), (0.10, 0.026, 0.30), (0.25, 0.08, 0.60), (0.64, 0.42, 0.96)),
-       'cyan': ((0.0, 0.03, 0.09), (0.0, 0.22, 0.42), (0.03, 0.56, 0.82), (0.62, 0.94, 1.0))}[os.environ.get('OMBRELLE', 'violet')]
+# The bells a blue cyan, away from the ground's turquoise veins (the user, 24/12: « Pour les ombrelles, je vote cyan. »).
+HUE = (0.0, 0.03, 0.09), (0.0, 0.22, 0.42), (0.03, 0.56, 0.82), (0.62, 0.94, 1.0)
 for k, (dark, light) in {'bell': (0.05, 0.42), 'thread': (0.10, 0.62), 'flesh': (0.0, 0.5)}.items():
     P[k] = ramp((P[k] @ np.array([0.3, 0.59, 0.11]) - dark) / (light - dark), *HUE)
 picture = np.concatenate([np.clip(P[k], 0, 1) for k in KIND], 1)

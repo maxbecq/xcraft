@@ -11,6 +11,7 @@ import numpy as np
 
 MEAN = 0.42  # linear
 COLD = np.array([0.75, 0.8, 1.9])  # the bottom of a crack
+LESS, FEWER = 0.67, 0.5  # how much of a wide crack's width goes, and from what noise on nearly all of it (a third: 0.33, 0.62)
 
 
 def load(path):
@@ -89,14 +90,51 @@ def grey(a):
     return a @ np.array([0.3, 0.59, 0.11])
 
 
-def soften(a, dark, lit=0.0):
-    """The wide black cracks less black and without their pale rims (the user, 24/12: « Atténuer un peu des fissures, d'autant que
-    l'effet de relief ne marche pas trop. »). `dark`: 1 down in a crack; the hairlines and what is `lit` stay as they are."""
-    soft = (smooth(0.04, 0.22, blur(smooth(0.42, 0.7, blur(dark, 5)), 8)) * (1 - lit))[..., None]
-    dark = dark[..., None]
-    stone = blur(a * (1 - dark), 12) / np.maximum(blur(1 - dark, 12), 0.02)
-    a = a - soft * 0.85 * np.maximum(a - stone * 1.02, 0) * (1 - dark)
-    return a + (stone * np.array([0.27, 0.30, 0.48]) - a) * 0.5 * soft * dark
+def nearest(seeds):
+    """For each point the closest seed, row and column (wrapping, so counted past the edges), by jump flooding."""
+    h, w = seeds.shape
+    yy, xx = np.mgrid[:h, :w]
+    by, bx = np.where(seeds, yy, 1e6), np.where(seeds, xx, 1e6)
+    for step in [2 ** k for k in range(int(np.log2(max(h, w))), -1, -1)] + [1]:
+        for dy in (-step, 0, step):
+            for dx in (-step, 0, step):
+                y, x = (np.roll(b, (dy, dx), (0, 1)) for b in (by, bx))
+                y, x = y + h * np.round((yy - y) / h) * (y < 1e5), x + w * np.round((xx - x) / w) * (x < 1e5)
+                near = (y - yy) ** 2 + (x - xx) ** 2 < (by - yy) ** 2 + (bx - xx) ** 2
+                by, bx = np.where(near, y, by), np.where(near, x, bx)
+    return by, bx
+
+
+def narrow(a, dark, lit=0.0):
+    """The wide black cracks drawn in, as black as before, some down to a hairline, and without their pale rims (the user, 24/12:
+    « Il s'agissait moins d'atténuer les failles que de les réduire. »). The stone is pulled over them, so what branches off still
+    meets them. `dark`: 1 down in a crack; the hairlines and what is `lit` stay as they are."""
+    wide = (smooth(0.04, 0.22, blur(smooth(0.42, 0.7, blur(dark, 5)), 8)) * (1 - lit))[..., None]
+    stone = blur(a * (1 - dark[..., None]), 12) / np.maximum(blur(1 - dark[..., None], 12), 0.02)
+    a = a - wide * 0.85 * np.maximum(a - stone * 1.02, 0) * (1 - dark[..., None])
+    h, w = dark.shape
+    yy, xx = np.mgrid[:h, :w]
+    # The rubble in a wide crack goes down in it: drawn in with it, it made a froth.
+    solid = smooth(0.52, 0.6, blur(dark, 5)) * (1 - lit)
+    deep = blur(a * dark[..., None] ** 6, 6) / np.maximum(blur(dark ** 6, 6), 0.02)[..., None]
+    a = a + (deep - a) * (solid * (1 - dark))[..., None]
+    by, bx = nearest(np.maximum(blur(dark, 1.2), solid) < 0.5)
+    half = np.hypot(by - yy, bx - xx)  # how far the crack's edge is, from inside it
+    top = np.max([np.roll(half, (y, x), (0, 1)) for y in range(-2, 3) for x in range(-2, 3)], 0)
+    cy, cx = nearest((half >= top) & (half > 2.5))  # the middle of each wide crack
+    at = cy.astype(int) % h, cx.astype(int) % w
+    reach = blur(half, 0.8)[at]
+    less = LESS + (0.9 - LESS) * smooth(FEWER, FEWER + 0.12, noise(dark.shape, 5, 21))
+    less = (less * (1 - lit) * smooth(2.5, 5, blur(top, 3)))[at]
+    far = np.hypot(yy - cy, xx - cx)
+    edge, end = reach * (1 - less), reach * 3.5
+    pull = np.where(far < edge, far / (1 - less), np.where(far < end, reach + (far - edge) * (end - reach) / np.maximum(end - edge, 1e-6), far)) - far
+    pull = pull / np.maximum(far, 1e-6)
+    y, x = yy + blur(pull * (yy - cy), 1.5), xx + blur(pull * (xx - cx), 1.5)
+    j, i = np.floor(y).astype(int), np.floor(x).astype(int)
+    v, u = (y - j)[..., None], (x - i)[..., None]
+    pick = lambda dy, dx: a[(j + dy) % h, (i + dx) % w]
+    return (pick(0, 0) * (1 - u) + pick(0, 1) * u) * (1 - v) + (pick(1, 0) * (1 - u) + pick(1, 1) * u) * v
 
 
 dust, cracks = (load(p) for p in sys.argv[1:3])
@@ -146,7 +184,7 @@ a, b, c = (slate(load(p)) for p in sys.argv[6:9])
 d = slate(load(sys.argv[6])[::-1])
 turn = lambda x: x.transpose(1, 0, 2)
 slabs = seamless(turn(beside(turn(beside(a, b)), turn(beside(c, d)))), 300)
-save(sys.argv[4], soften(slabs, smooth(0.55, 0.3, grey(slabs) / MEAN)))
+save(sys.argv[4], narrow(slabs, smooth(0.55, 0.3, grey(slabs) / MEAN)))
 
 cracks = seamless(even(cracks, 160))
 light = grey(cracks)
@@ -177,5 +215,4 @@ inside = blur(dark, 1)
 halo = halo * (1 - inside * (1 - 0.8 * smooth(0.08, 0.25, blur(lit, 3))))
 main = (inside * (0.6 + 0.4 * smooth(0.05, 0.14, wide)))[..., None]
 crust = crust * (1 - main) + MEAN * 0.05 * COLD * main
-crust = soften(crust, inside, smooth(0.01, 0.06, blur(lit, 6)))
-save(sys.argv[5], crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot))
+save(sys.argv[5], narrow(crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot), inside, smooth(0.01, 0.06, blur(lit, 6))))
