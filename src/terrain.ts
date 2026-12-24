@@ -496,6 +496,24 @@ export function bumpAt(map: GameMap, vx: number, vz: number): number {
   return Math.min(...ls) !== Math.max(...ls) ? 0 : (noise(vx, vz, 3, 7) - 0.5) * 0.14;
 }
 
+/** Where the ground is drawn at a tile corner whose own height is `h`, for a tile of this level: its bumps and dunes on. */
+function groundPoint(map: GameMap, vx: number, h: number, vz: number, level: number): Vector3 {
+  const ls = levelsAround(map, vx, vz);
+  // On a cliff top, the corner is pushed out or in a little, so the plateau's edge is not a ruled line.
+  const top = Math.min(...ls) !== Math.max(...ls) && level >= Math.max(...ls);
+  const shift = top ? rimShift(vx, vz) : null;
+  return new Vector3(vx + (shift?.x ?? 0), h + bumpAt(map, vx, vz) + reliefAt(map, vx, vz) - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0));
+}
+
+/** A tile's ground as last drawn (terrainSteps), in triangles: two, or the high half of one a cliff cuts. (Not the jags of its walled edges.) */
+export function groundTriangles(map: GameMap, x: number, y: number): Vector3[][] {
+  const t = tileAt(map, x, y)!;
+  const h = cornerHeights(map, x, y);
+  const v = CORNER_POS.map(([cx, cy], i) => groundPoint(map, x + cx, h[i], y + cy, t.level + (t.ramp && h[i] > t.level * LEVEL_HEIGHT ? 1 : 0)));
+  const cut = cutCorner(map, x, y);
+  return cut < 0 ? [[v[0], v[1], v[2]], [v[0], v[2], v[3]]] : [[v[(cut + 1) % 4], v[(cut + 2) % 4], v[(cut + 3) % 4]]];
+}
+
 /** `roads`: streets to paint on the ground, a texture over the whole map (see cityRoads). */
 export const buildTerrain = (map: GameMap, roads?: Texture, part: TerrainPart = {}): Group => whole(terrainSteps(map, roads, part));
 
@@ -540,7 +558,6 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const edge = Math.min(...ls) !== Math.max(...ls);
     // Painted cliffs: a light rim along the top, a dark band at the foot.
     const rim = (edge && !B.mixed && level >= Math.max(...ls) ? 1.18 : 1) * footShade(map, vx, vz, level); // the violet gardens: no light rim, the sand runs on over the edge (layeredWalls)
-    const bump = bumpAt(map, vx, vz);
     const c = groundTone(vx, vz, Math.min(2, level));
     c.multiplyScalar(rim * LEVEL_LIGHT[Math.max(0, Math.min(3, level))]);
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
@@ -548,10 +565,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     // Dune crests a little paler than the hollows.
     const dune = reliefAt(map, vx, vz);
     if (dune) c.multiplyScalar(1 + (dune / (B.dunes ?? 1)) * 0.25);
-    // On a cliff top, the corner is pushed out or in a little, so the plateau's edge is not a ruled line.
     const top = edge && level >= Math.max(...ls);
-    const shift = top ? rimShift(vx, vz) : null;
-    return [new Vector3(vx + (shift?.x ?? 0), h + bump + dune - (top ? rimDrop(vx, vz) : 0), vz + (shift?.y ?? 0)), c, stony ? (near && level >= Math.max(...ls) ? near[vz * (map.width + 1) + vx] : stoneAt(map, vx, vz, edge, top)) : 0];
+    return [groundPoint(map, vx, h, vz, level), c, stony ? (near && level >= Math.max(...ls) ? near[vz * (map.width + 1) + vx] : stoneAt(map, vx, vz, edge, top)) : 0];
   };
 
   const stony = !!B.wall?.rubble;
