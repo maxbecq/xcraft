@@ -1,6 +1,6 @@
 import { type BufferGeometry, type Camera, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture } from 'three';
 import { hdSkin } from './hd';
-import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
+import { loadTrunks, PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader } from './gltf';
@@ -778,6 +778,7 @@ export class Decor {
       return model;
     };
     const [gres, chimneys, plants] = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange')]);
+    if (this.placed.some((p) => /^(crystal_palm|fern_tree)/.test(p.type))) await loadTrunks();
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {

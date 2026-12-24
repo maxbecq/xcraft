@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, type Material, Matrix3, Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isoOffset, YAW } from '../camera';
 import { currentBiome } from '../terrain';
@@ -368,8 +369,10 @@ function clump(boughs: number, pair: boolean, variant: number): { trunk: BufferG
   const parts: BufferGeometry[] = [];
   const b: Blades = { pos: [], nor: [], uv: [], col: [], glow: [], idx: [] };
   const cards: Cards = { pos: [], uv: [], idx: [] };
-  palm(parts, b, cards, boughs, new Vector3(), 1.15);
-  if (pair) {
+  const wood = trunks?.palms[variant];
+  if (wood) for (const [tip, k] of wood.tips) crown(b, cards, tip, 0.44 * k, k);
+  else palm(parts, b, cards, boughs, new Vector3(), 1.15);
+  if (pair && !wood) {
     // beside the big one on screen, a little behind it
     const side = (rnd() < 0.5 ? -1 : 1) * 1.1;
     palm(parts, b, cards, 2, RIGHT.clone().multiplyScalar(side).addScaledVector(VIEW, -0.5).setY(0), 0.9);
@@ -379,7 +382,39 @@ function clump(boughs: number, pair: boolean, variant: number): { trunk: BufferG
   g.setAttribute('uv', new BufferAttribute(new Float32Array(b.uv), 2));
   g.setIndex(b.idx);
   g.computeBoundingSphere();
-  return { trunk: mergeGeometries(parts), blades: g, crowns: cardGeometry(cards) };
+  return { trunk: wood?.geometry ?? mergeGeometries(parts), blades: g, crowns: cardGeometry(cards) };
+}
+
+/** A tree's wood modelled in Blender (tools/blender/troncs_desert.py) and its boughs' tips: x, y, z and the tree's size. */
+interface Wood { geometry: BufferGeometry; tips: [Vector3, number][] }
+/** The gnarled trunks under trial (localStorage `xcraft-troncs`: a, b or c; the user's remark 601), none: the tubes. */
+let trunks: { palms: Wood[]; ferns: Wood[]; bark: MeshStandardMaterial } | null = null;
+export const gnarled = () => trunks;
+export async function loadTrunks(): Promise<void> {
+  let which: string | null = null;
+  try {
+    which = localStorage.getItem('xcraft-troncs');
+  } catch {}
+  if (trunks || !which || !/^[abc]$/.test(which)) return;
+  const base = import.meta.env.BASE_URL;
+  const [gltf, map, cracks] = await Promise.all([
+    new GLTFLoader().loadAsync(`${base}models/troncs-${which}.glb`),
+    new TextureLoader().loadAsync(`${base}textures/troncs-${which}.webp`),
+    new TextureLoader().loadAsync(`${base}textures/troncs-${which}-lueur.webp`),
+  ]);
+  map.colorSpace = SRGBColorSpace;
+  map.flipY = cracks.flipY = false;
+  map.anisotropy = 4;
+  const wood = (name: string): Wood => {
+    const o = gltf.scene.getObjectByName(name) as Mesh;
+    // modelled as the camera sees it: its x to the screen's right, its z towards the camera
+    const tips = (JSON.parse(o.userData.tips) as number[][]).map(([x, y, z, k]): [Vector3, number] => [new Vector3(x, z, -y).applyAxisAngle(new Vector3(0, 1, 0), YAW), k]);
+    return { geometry: o.geometry.clone().rotateY(YAW), tips };
+  };
+  const bark = new MeshStandardMaterial({ map, emissiveMap: cracks, emissive: new Color(0xff6a1a), emissiveIntensity: 0.7, roughness: 0.9, metalness: 0 });
+  bark.name = 'gnarled_bark';
+  sway(bark, 0.012);
+  trunks = { palms: [0, 1, 2].map((i) => wood(`palm${i}`)), ferns: [0, 1, 2].map((i) => wood(`fern${i}`)), bark };
 }
 
 /** How many kinds of palm clump decor.ts picks among: a pair (two crowns and two), a pair (three and two), one of three alone. */
@@ -401,7 +436,7 @@ export function palmMeshes(): Mesh[][] {
   sway(paint, 0.012, 0.012);
   made = ([[2, true], [3, true], [3, false]] as [number, boolean][]).map(([n, pair], i) => {
     const p = clump(n, pair, i);
-    const trunk = new Mesh(p.trunk, bark), blades = new Mesh(p.blades, shade), crowns = new Mesh(p.crowns, paint);
+    const trunk = new Mesh(p.trunk, trunks?.bark ?? bark), blades = new Mesh(p.blades, shade), crowns = new Mesh(p.crowns, paint);
     trunk.castShadow = blades.castShadow = true;
     return [trunk, blades, crowns];
   });

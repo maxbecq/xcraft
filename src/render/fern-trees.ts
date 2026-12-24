@@ -2,7 +2,7 @@ import { type BufferGeometry, CanvasTexture, CatmullRomCurve3, Mesh, MeshStandar
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { YAW } from '../camera';
 import { canvas2d } from './canvas';
-import { cardGeometry, type Cards, type Painting, paintedCard, paintMaterial, sway, tube } from './desert-trees';
+import { cardGeometry, type Cards, type Painting, paintedCard, gnarled, paintMaterial, sway, tube } from './desert-trees';
 
 /**
  * The desert's alien tree, refined (board F2, the user 19/12: « F2 », xcraft-revues/biomes/arbres-desert/existant-f2):
@@ -94,6 +94,11 @@ function tree(variant: number): { wood: BufferGeometry; crosiers: BufferGeometry
   seed = 211 + variant * 1543;
   const parts: BufferGeometry[] = [];
   const c: Cards = { pos: [], uv: [], idx: [] };
+  const own = gnarled()?.ferns[variant];
+  if (own) {
+    own.tips.forEach(([tip], i) => paintedCard(c, tip, CROSIERS[(i + variant) % 3], 204, 65, rnd() < 0.5));
+    return { wood: own.geometry, crosiers: cardGeometry(c) };
+  }
   for (const [x, z, k] of [[0.15, 0.1, 1], [-0.32, -0.18, 0.8]] as [number, number, number][]) {
     const lean = rnd() * Math.PI * 2;
     const foot = new Vector3(x, -0.12, z);
@@ -116,7 +121,7 @@ export function fernMeshes(): Mesh[][] {
   sway(leaf, 0.014, 0.006);
   made = Array.from({ length: FERN_KINDS }, (_, i) => {
     const t = tree(i);
-    const wood = new Mesh(t.wood, bark);
+    const wood = new Mesh(t.wood, gnarled()?.bark ?? bark);
     wood.castShadow = true;
     wood.userData.noSelfShadow = true; // the shadow map's coarse texels blotch thin boughs: they shade by their normals alone
     return [wood, new Mesh(t.crosiers, leaf)];
