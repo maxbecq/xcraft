@@ -110,11 +110,11 @@ def slate(plates):
     # Down in the cracks: the near side in shadow, the far one catching the light, the picture's own grit at the bottom; a cold dark, as black
     # turned a flat brown under the game's sun.
     deep = blur(hollow, 5)
-    down = np.clip(0.05 + 0.45 * rel + 0.45 * np.clip(slope, 0, 1) - 0.07 * smooth(0.5, 1, deep), 0.015, 0.6)
+    down = np.clip(0.05 + 0.45 * rel + 0.45 * np.clip(slope, 0, 1) - 0.07 * smooth(0.5, 1, deep), 0.03, 0.6)
     hue = plates / light[..., None]
     hue = 1 + (np.clip(hue / np.median(hue, (0, 1)), 0.7, 1.4) - 1) * (0.3 * (1 - hollow))[..., None]
     stone = lie[..., None] * hue
-    return MEAN * 0.95 * (stone * (1 - hollow[..., None]) + down[..., None] * np.array([0.3, 0.8, 2.0]) * hollow[..., None])
+    return MEAN * 0.95 * (stone * (1 - hollow[..., None]) + down[..., None] * np.array([0.75, 0.8, 1.9]) * hollow[..., None])
 
 
 # Three pictures and one of them turned over, sewn into a large one: with one alone, its widest cracks came back three times along a bridge.

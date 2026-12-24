@@ -2072,7 +2072,7 @@ const strangePicture = (name: string) => strangePictures.get(name) ?? strangePic
 /**
  * The strange world's ground (after StarCraft II's Ulaan, the user's main reference, 24/12): lanes of pale dust between
  * banks of broken plates and stretches of dark crust whose cracks glow. All of it painted, light included
- * (tools/biomes/etrange.py): six plain reads a pixel, no pattern worked out there. Chained after untile.
+ * (tools/biomes/etrange.py): seven plain reads a pixel, no pattern worked out there. Chained after untile.
  */
 function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
   const prev = m.onBeforeCompile;
@@ -2090,7 +2090,11 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
         vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
         // The dust lies over both, deeper and deeper towards their edge: it covers the low parts first.
         float dustT = dot(texelColor.rgb, vec3(0.3333)) - 0.42;
-        float overPlates = smoothstep(0.35, 0.6, zone.g + (0.42 - dot(plates, vec3(0.3333))) * 0.7 * step(0.01, zone.g));
+        float plateT = dot(plates, vec3(0.3333));
+        float overPlates = smoothstep(0.35, 0.6, zone.g + (0.42 - plateT) * 0.7 * step(0.01, zone.g));
+        // Its cracks silt up towards that edge, thinner and thinner: read blurred, they are darkest along their middle.
+        float plateMid = dot(texture2D(platesMap, vGround / vec2(22.0, 15.3), 3.0).rgb, vec3(0.3333));
+        overPlates *= mix(1.0, smoothstep(0.55, 0.95, zone.g + (0.24 - plateMid) * 1.5), smoothstep(0.36, 0.2, plateT));
         // Drifts of dust run out over the crust: the dust's own picture, read very large, breaks up the edge.
         float drift = dot(texture2D(map, vGround / 23.0).rgb + texture2D(map, vGround / 6.1).rgb, vec3(0.3333)) - 0.84;
         float overCrust = smoothstep(0.36, 0.7, zone.r + (drift * 1.6 - dustT * 0.6 + (0.2 - dot(crust, vec3(0.3333))) * 0.5) * 4.0 * zone.r * (1.0 - zone.r));
@@ -2100,6 +2104,8 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
         diffuseColor *= texelColor;`)
       // The slabs' own relief is painted: the dust's pits are not pressed into them.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, overPlates * (1.0 - overCrust) * 0.75));')
+      // No sheen down in the cracks: the sun's turned their cold dark brown.
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(1.0, smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust));')
       .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
   };
 }
