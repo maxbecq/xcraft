@@ -486,7 +486,7 @@ function lipNear(map: GameMap): Float32Array {
 }
 
 /** Small bumps of the ground at a tile corner, none along cliffs. The skirt and the outskirts follow them too. */
-function bumpAt(map: GameMap, vx: number, vz: number): number {
+export function bumpAt(map: GameMap, vx: number, vz: number): number {
   const ls = levelsAround(map, vx, vz);
   return Math.min(...ls) !== Math.max(...ls) ? 0 : (noise(vx, vz, 3, 7) - 0.5) * 0.14;
 }
@@ -627,7 +627,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
           const side = flank[vz * (map.width + 1) + vx] < 0.5 ? 0.25 : 1;
           v[i][1].lerp(groundVertex(vx, h[i], vz, t.level)[1], 1 - Math.min(1, up * up * side * (0.5 + noise(vx, vz, 1.7, 61))));
         });
-      } else if (t.ramp && B.id !== 'desert') for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track
+      } else if (t.ramp && B.id !== 'desert' && B.ground !== 'etrange') for (const [, c] of v) c.lerp(B.ramp, 0.6); // packed-dirt track (the strange world's: its dust, a ruled edge at each end otherwise)
       // Natural ground: a tile along a wall cut finer, its walled edges jagged as the wall's top and foot are.
       const jags = jaggy() && cut < 0 ? [0, 1, 2, 3].map((e) => walled(map, x, y, e)) : [];
       if (jags.some(Boolean)) {

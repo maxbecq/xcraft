@@ -32,6 +32,10 @@ const ROUND = 'gres_ronds';
 const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
 /** The desert's fairy chimneys (tools/blender/cheminees.py, public/models/cheminees-gres.glb): a tall one, two middling ones, a squat one. */
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
+/** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb): the tall rosette on its trunk, the stalks with glowing pores, a rosette, stiff blades, a small tuft. */
+const PALM = 'etr_palme';
+const SHOOTS = 'etr_pousses';
+const PLANTS = [PALM, SHOOTS, 'etr_rosette', 'etr_lances', 'etr_touffe'];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -209,7 +213,7 @@ export class Decor {
   private turns: number[] = [0];
 
   /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; fallen?: number } = {}) {
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: string; plants?: boolean; fallen?: number } = {}) {
     this.rocks = add.rocks;
     const trial = treeTrial();
     this.palms = trial === 'c2' ? 1 : trial === 'f2' ? 0 : (add.palms ?? 0);
@@ -309,6 +313,7 @@ export class Decor {
       this.heap(spots, keepClear);
       this.angular(spots, keepClear);
     }
+    if (add.plants) this.plants(spots, keepClear);
     for (const p of spots) this.placeTurned(p, keepClear);
     dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
@@ -404,6 +409,35 @@ export class Decor {
         const type = rand(x, y, 125) < 0.4 ? 'rocks_a' : 'pebbles';
         spots.push({ type, x: x + 0.5 + wall[0] * 0.12 + wall[1] * along, z: y + 0.5 + wall[1] * 0.12 + wall[0] * along, yaw: rand(x, y, 127) * Math.PI * 2, seed: [x + 0.5, y] });
       }
+  }
+
+  /**
+   * The strange world's plants for the planets' dead trees, dry shrubs and bones. They grow in clumps (the user, 24/12, on
+   * Zerus' vegetation: « Garde en mémoire cette végétation »): the tall ones in the trees' places, two or three low ones round each.
+   */
+  private plants(spots: Spot[], keepClear: Set<number>): void {
+    const { map: m } = this;
+    const low = (r: number) => (r < 0.4 ? 'etr_rosette' : r < 0.7 ? 'etr_lances' : 'etr_touffe');
+    for (const p of [...spots]) {
+      const [x, y] = p.seed;
+      if (p.type === 'dry_bush' || p.type === 'bones') p.type = low(rand(x, y, 121));
+      if (p.type !== 'dead_tree') continue;
+      p.type = rand(x, y, 123) < 0.6 ? PALM : SHOOTS;
+      const n = 2 + Math.floor(rand(x, y, 125) * 2);
+      const from = rand(x, y, 127) * Math.PI * 2;
+      for (let k = 0; k < n; k++) {
+        const a = from + (k * Math.PI * 2) / n + rand(x, y, 129 + k) * 0.8;
+        const d = 0.65 + rand(x, y, 133 + k) * 0.45;
+        const [px, pz] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
+        const [tx, ty] = [Math.floor(px), Math.floor(pz)];
+        const t = tileAt(m, tx, ty);
+        // On the tree's own level, on flat ground nothing keeps clear.
+        const home = tileAt(m, Math.floor(p.x), Math.floor(p.z));
+        if (t && (t.ramp || t.level !== home?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0)) continue;
+        if (!t && home) continue;
+        spots.push({ type: low(rand(x, y, 137 + k)), x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y] });
+      }
+    }
   }
 
   /** The way from a tile to the cliff rising beside it, when the ground round it has room for a big block. */
@@ -584,7 +618,8 @@ export class Decor {
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
     if (type === BIG || type === CROP) return 0.62 + r * 0.3;
-    if (type === GROUP) return (0.7 + r * 0.5) * (this.rocks === 'glace' ? 1.3 : 1); // the ice: nearer the great round stones they replace
+    if (type === GROUP) return (0.7 + r * 0.5) * (this.rocks === 'gres' ? 1 : this.rocks === 'etrange' ? 1.6 : 1.3); // the ice, the strange world: nearer the great round stones they replace
+    if (PLANTS.includes(type)) return (type === PALM || type === SHOOTS ? 1.45 : 1.25) * (0.8 + r * 0.4);
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }
 
@@ -637,7 +672,7 @@ export class Decor {
       });
       return model;
     };
-    const [gres, chimneys] = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres')]);
+    const [gres, chimneys, plants] = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange')]);
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
@@ -658,7 +693,7 @@ export class Decor {
         this.sortByBlock(list, ims);
         continue;
       }
-      const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? chimneys?.scene.getObjectByName(type) ?? gardenPiece(type);
+      const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? chimneys?.scene.getObjectByName(type) ?? plants?.scene.getObjectByName(type) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
@@ -734,7 +769,7 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
+        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;

@@ -80,6 +80,23 @@ describe('the ice planet\'s rocks', () => {
   });
 });
 
+describe('the strange world\'s plants', () => {
+  it('stand for every dead tree, shrub and bone, low ones round each tall one, none on a base, a field or a ramp', async () => {
+    const { BIOMES } = await import('./biome');
+    const w = createMatch(['humains', 'humains'], undefined, 'les-ponts');
+    type P = { type: string; tx: number; ty: number };
+    const at = (plants: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.alien.decorAdd, plants }) as unknown as { placed: P[] }).placed;
+    const [before, after] = [at(false), at(true)];
+    expect(before.some((p) => p.type.startsWith('etr_'))).toBe(false);
+    expect(after.filter((p) => ['dead_tree', 'dry_bush', 'bones', 'rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
+    expect(new Set(after.map((p) => p.type).filter((t) => t.startsWith('etr_'))).size).toBe(5);
+    expect(after.length).toBeGreaterThan(before.length);
+    const plants = after.filter((p) => p.type.startsWith('etr_') && tileAt(w.map, p.tx, p.ty)); // on the map: others stand beyond its edge
+    expect(plants.filter((p) => tileAt(w.map, p.tx, p.ty)?.ramp)).toEqual([]);
+    for (const e of w.entities.values()) if (e.def.kind === 'resource') expect(plants.some((p) => Math.abs(p.tx - e.tx - 1) <= 3 && Math.abs(p.ty - e.ty - 1) <= 3)).toBe(false);
+  });
+});
+
 // The user, 19/12: stones hung over the void on the lip of the bottomless chasms.
 describe('the lip of a bottomless chasm', () => {
   it('bears nothing over the void: each piece on a solid tile, clear of the rim', async () => {
