@@ -345,9 +345,11 @@ export class Decor {
     let best: Spot | undefined;
     let most = 0;
     for (const p of stones) {
+      // Those a try may reach: a heap's reach round the farthest try, 0.8 off on each axis.
+      const near = stones.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.1 * HEAP_SIZE + 1.2);
       for (let k = 0; k < 100; k++) {
         const [x, z, yaw] = [p.x + ((k % 5) - 2) * 0.4, p.z + ((Math.floor(k / 5) % 5) - 2) * 0.4, (Math.floor(k / 25) * Math.PI) / 4];
-        const n = stones.reduce((sum, q) => sum + (Math.hypot(q.x - x, q.z - z) < 1.1 * HEAP_SIZE ? (q.type === 'pebbles' ? 0.3 : 1) : 0), 0) - Math.hypot(x - p.x, z - p.z) * 0.1;
+        const n = near.reduce((sum, q) => sum + (Math.hypot(q.x - x, q.z - z) < 1.1 * HEAP_SIZE ? (q.type === 'pebbles' ? 0.3 : 1) : 0), 0) - Math.hypot(x - p.x, z - p.z) * 0.1;
         if (n <= most || !this.flatUnder(x, z, yaw, keepClear)) continue;
         most = n;
         best = { type: HEAP, x, z, yaw, seed: p.seed };
