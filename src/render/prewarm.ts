@@ -6,6 +6,7 @@ import { FP } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import type { Effects } from './effects';
 import { restoreHolo, setHolo } from './holo';
+import { type Pixels, readPixels, sendPixels, stopReading } from './pixels';
 import { keepPrograms, type Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
 import { burstSamples, EntityRenderer, toLight } from './units';
@@ -573,6 +574,8 @@ export class LateWarm {
   /** The type's pictures not yet sent to the graphics chip, sent before its first draw, a few a frame: sent by the draw,
    * a type's all went in one frame (30 to 110 ms of it, CPU slowed 4 times). */
   private pictures: Texture[] = [];
+  /** The last of them, its bytes read (pixels.ts), sent next. */
+  private pixels: Pixels | null = null;
   /** Phones below haute: the type's pictures and their stand-ins (firstuse.ts withoutPictures), for the pass swapsFor. */
   private swaps: Swap[] = [];
   private swapsFor = -1;
@@ -604,10 +607,27 @@ export class LateWarm {
     const t0 = performance.now();
     const count = () => this.m.renderer.info.programs?.length ?? 0;
     do {
-      if (!this.shapes && !this.next()) return false;
+      if (!this.shapes && !this.next()) {
+        stopReading();
+        return false;
+      }
       if (!this.shapes) continue;
       if (this.pictures.length) {
-        this.m.renderer.initTexture(this.pictures.pop()!);
+        const picture = this.pictures.at(-1)!;
+        // Safari: a big one's bytes read off this thread first (pixels.ts), the next frames go on meanwhile.
+        const reading = this.pixels ? null : readPixels(this.m.renderer, picture);
+        if (reading) {
+          const waiting = (this.waiting = reading.then((pixels) => {
+            if (this.waiting !== waiting) return;
+            this.waiting = null;
+            this.pixels = pixels;
+          }));
+          return true;
+        }
+        if (this.pixels) sendPixels(this.m.renderer, picture, this.pixels);
+        else this.m.renderer.initTexture(picture);
+        this.pixels = null;
+        this.pictures.pop();
         continue;
       }
       if (this.fresh.length) {
@@ -726,6 +746,7 @@ export class LateWarm {
     this.shapes = null;
     this.meshes = [];
     this.pictures = [];
+    this.pixels = null;
     this.swaps = [];
   }
 }

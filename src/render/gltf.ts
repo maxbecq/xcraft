@@ -1,5 +1,6 @@
 import { ImageBitmapLoader, ImageLoader, type LoadingManager, type Material, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, Texture, TextureLoader } from 'three';
 import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { keepFile } from './pixels';
 
 /** Safari and every browser on an iPhone or iPad (WebKit), not Chrome, Edge or Android's. */
 const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
@@ -126,6 +127,9 @@ export class GLTFLoader extends Base {
       const images = new TextureLoader(o.manager);
       images.setCrossOrigin(o.crossOrigin ?? 'anonymous');
       images.setRequestHeader(o.requestHeader ?? {});
+      // The big ones' files kept for the late warm-up, their addresses let go right after; phones and tablets shrink theirs.
+      const load = images.load.bind(images);
+      if (!SMALL) images.load = (url, onLoad, onProgress, onError) => load(url, (t) => (keepFile(t.image as HTMLImageElement), onLoad?.(t)), onProgress, onError);
       (parser as unknown as { textureLoader: TextureLoader }).textureLoader = images;
       return { name: 'XCRAFT_images' };
     });
