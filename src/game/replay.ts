@@ -210,7 +210,9 @@ export function parseReplay(text: string): Replay | string {
 //     taken. And the AI's wells: from three bases on, only a raid by the well itself holds it.
 // 57: every flyer keeps a least distance of 1 from what it shoots at on the ground, and steps back when nearer (Adrien
 //     24/12, provisional).
-export const REPLAY_RULES = 57;
+// 58: a flyer nearer than that least distance never shoots its ground target; unable to get away, it turns to a foe far
+//     enough (Q90 B).
+export const REPLAY_RULES = 58;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
