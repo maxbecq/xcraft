@@ -10,6 +10,7 @@ import sys
 import numpy as np
 
 MEAN = 0.42  # linear
+COLD = np.array([0.75, 0.8, 1.9])  # the bottom of a crack
 
 
 def load(path):
@@ -92,6 +93,14 @@ dust, cracks = (load(p) for p in sys.argv[1:3])
 
 dust = seamless(even(dust, 60))
 dust = dust / dust.mean((0, 1)) * MEAN
+# Its long cracks as dark and cold as the slabs' (the user, 24/12: « renforcer la couleur de certaines »): each
+# point is read along eight directions, as a line runs on where a pebble's shadow stops; the hairlines are left as they were.
+light = grey(dust)
+line = smooth(0.8, 0.5, light / blur(light, 14))
+wide = np.clip(blur(line, 1.5) * 1.8, 0, 1)
+runs = np.max([np.mean([np.roll(wide, (round(d * np.sin(t)), round(d * np.cos(t))), (0, 1)) for d in range(-36, 37, 3)], 0) for t in np.arange(8) * np.pi / 8], 0)
+line = np.clip(blur(line * smooth(0.5, 0.72, runs), 1.2) * 1.9, 0, 1)[..., None]
+dust = dust * (1 - line) + MEAN * 0.13 * COLD * line
 save(sys.argv[3], dust)
 
 # A shelf of flat slate split as the dark crust is (the user, 24/12: « il faut que ça soit des dalles, avec un peu de
@@ -114,7 +123,7 @@ def slate(plates):
     hue = plates / light[..., None]
     hue = 1 + (np.clip(hue / np.median(hue, (0, 1)), 0.7, 1.4) - 1) * (0.3 * (1 - hollow))[..., None]
     stone = lie[..., None] * hue
-    return MEAN * 0.95 * (stone * (1 - hollow[..., None]) + down[..., None] * np.array([0.75, 0.8, 1.9]) * hollow[..., None])
+    return MEAN * 0.95 * (stone * (1 - hollow[..., None]) + down[..., None] * COLD * hollow[..., None])
 
 
 # Three pictures and one of them turned over, sewn into a large one: with one alone, its widest cracks came back three times along a bridge.
@@ -140,10 +149,16 @@ for r in (1, 2, 4, 6):
     most = np.max([np.roll(most, (y * r, x * r), (0, 1)) for y in (-1, 0, 1) for x in (-1, 0, 1)], 0)
 thread = dark * smooth(0.6, 0.97, near / np.maximum(most, 0.12))
 lit = thread * (where * (0.4 + 0.6 * smooth(0.04, 0.22, wide))) ** 2.1
+lit = lit * smooth(0.08, 0.3, blur(lit, 6) * 3)  # a crack is lit or it is dark: a faint glimmer read as a pale one
 crumbs = np.clip(rel, 0.4, 1.6)  # the light catches the lips and the grains round the crack
 lit = lit / (1 + 5 * blur(lit, 14))  # calmer where many cracks meet: those stars drew the eye (the user, 24/12)
 halo = (blur(lit, 5) * 1.1 + blur(lit, 20) * 2.4) * crumbs ** 1.6
 teal, core = np.array([0.05, 0.52, 0.55]), np.array([0.12, 0.68, 0.68])
 hot = np.clip(blur(lit, 1) * 1.2, 0, 1)[..., None]
-crust = crust * (1 - 0.6 * blur(dark, 1))[..., None]
+# Down in a crack the halo only shows close to the light itself: it filled the unlit ones with a pale green, beside the slabs'
+# (the user, 24/12: « un peu pale et atténuer en comparaison »). The main ones are the darkest, the hairlines stay faint.
+inside = blur(dark, 1)
+halo = halo * (1 - inside * (1 - 0.8 * smooth(0.08, 0.25, blur(lit, 3))))
+main = (inside * (0.6 + 0.4 * smooth(0.05, 0.14, wide)))[..., None]
+crust = crust * (1 - main) + MEAN * 0.05 * COLD * main
 save(sys.argv[5], crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot))

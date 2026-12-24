@@ -2088,6 +2088,8 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
       .replace('diffuseColor *= texelColor;', `vec2 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rg;
         vec3 plates = texture2D(platesMap, vGround / vec2(22.0, 15.3)).rgb;
         vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
+        // The dust's own cracks: laid half and half with the same picture elsewhere (untile), they came out pale.
+        texelColor.rgb = mix(vec3(0.036, 0.038, 0.09), texelColor.rgb, smoothstep(0.17, 0.31, dot(texelColor.rgb, vec3(0.3333))));
         // The dust lies over both, deeper and deeper towards their edge: it covers the low parts first.
         float dustT = dot(texelColor.rgb, vec3(0.3333)) - 0.42;
         float plateT = dot(plates, vec3(0.3333));
@@ -2105,7 +2107,7 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
       // The slabs' own relief is painted: the dust's pits are not pressed into them.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, overPlates * (1.0 - overCrust) * 0.75));')
       // No sheen down in the cracks: the sun's turned their cold dark brown.
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(1.0, smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust));')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust));')
       .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
   };
 }
