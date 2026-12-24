@@ -105,6 +105,9 @@ Nettoyage du 24/12 (point 612) : Serf, Auxiliaire, Phalangiste, Soigneur et Alch
 - `remplir.py` y met la couleur du modèle d'avant au même point du corps ; maillage, os et pixels peints inchangés.
 - Scripts, couleurs 2048, WebP 512 et .glb d'avant : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/`. La couleur 2048 du Serf vient de son .ktx2 en ligne (sa source beige n'existe plus).
 
+Examen complet du 24/12 (point 612, seconde partie). Les .glb d'avant : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-examen-612/avant/`.
+- Belluaire : recoupé par `node tools/meshy/belluaire-recut.mjs <glb d'avant l'allègement> a.glb`, puis `node tools/meshy/belluaire-fist.mjs a.glb public/models/belluaire-meshy.glb`. La coupe du 23/12, d'une seule erreur pour tout le modèle, avait rongé le cavalier et les rênes ; ses triangles viennent maintenant du tapis de selle.
+
 ## Allègement des unités Isdaris du 23/12 (point 399)
 
 Dix unités sont ramenées vers les tailles de StarCraft II : assassin 6 000 triangles, behemoth et chimere 3 800, voyageur 3 500, transporteur et dragon 3 000, baliste 2 800, archer 2 200, espion 1 800, creature 1 700.
