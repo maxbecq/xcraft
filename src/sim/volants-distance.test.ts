@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { AI } from '../ai/ai';
+import BALANCE from '../balance.json';
+import { DEFS, type UnitDef } from '../data';
+import { createMap } from '../map';
+import { FP, ticks, toFp } from './fixed';
+import { flies, type Entity, World } from './world';
+
+const MIN = toFp(BALANCE.rules.flyerMin);
+const attack = (e: Entity, t: Entity) => ({ player: e.owner, kind: 'attack' as const, ids: [e.id], x: t.x, y: t.y, target: t.id });
+
+/** A world of its own, both sides seeing everything around the fight. */
+const world = () => new World(createMap());
+
+/** Steps on, noting each shot of `e` at `t`: its tick and the gap between them. */
+function shots(w: World, e: Entity, t: Entity, seconds: number, each?: () => void): { tick: number; gap: number }[] {
+  const out: { tick: number; gap: number }[] = [];
+  for (let i = 0; i < ticks(seconds); i++) {
+    each?.();
+    w.step([]);
+    if (w.shots.some((s) => s.id === e.id && s.to === t.id)) out.push({ tick: w.tick, gap: w.gap(e, t) });
+  }
+  return out;
+}
+
+/** A foe on the ground that neither moves, shoots back nor falls. */
+function dummy(w: World, x: number, y: number, type = 'legionnaire'): Entity {
+  const t = w.spawn(type, 1, x, y);
+  t.maxHp = t.hp = 1e6;
+  t.held = 1e6;
+  return t;
+}
+
+// Every flyer whose weapon strikes the ground, of the four sides.
+const FLYERS = Object.keys(DEFS).filter((type) => {
+  const d = DEFS[type];
+  if (d.kind !== 'unit' || !d.flying) return false;
+  const w = world();
+  const a = w.weapon(w.spawn(type, 0, 30 * FP, 30 * FP));
+  return !!a && !a.escort && a.ground !== false;
+});
+
+describe('flyers keep a least distance from the ground they shoot at (Adrien 24/12, Q88 B)', () => {
+  it('touches these units, and no other', () => {
+    expect(FLYERS.sort()).toEqual(['behemoth', 'chimere', 'coleoptere', 'dragon', 'drake', 'drakegeant', 'elemeau', 'mastodonte', 'plesiosaure', 'walkyrie']);
+  });
+
+  it.each(FLYERS)('%s backs off from a foe right below, then shoots, and stays there', (type) => {
+    const w = world();
+    const t = dummy(w, 30 * FP, 30 * FP);
+    const e = w.spawn(type, 0, 30 * FP + 50, 30 * FP);
+    w.step([attack(e, t)]);
+    const got = shots(w, e, t, 12);
+    expect(got.length).toBeGreaterThan(1);
+    for (const s of got) expect(s.gap).toBeGreaterThanOrEqual(MIN);
+    // No to and fro: once there, it does not move.
+    const at = [e.x, e.y];
+    shots(w, e, t, 6, () => expect([e.x, e.y]).toEqual(at));
+  });
+
+  it('counts the distance from a large building’s edge, corners included', () => {
+    for (const [dx, dy] of [[0, 0], [1, 0], [1, 1], [-1.5, 1.2]]) {
+      const w = world();
+      const b = w.spawn('conseil', 1, 30 * FP, 30 * FP);
+      b.maxHp = b.hp = 1e6;
+      const e = w.spawn('chimere', 0, b.x + Math.round(dx * FP), b.y + Math.round(dy * FP));
+      w.step([attack(e, b)]);
+      const got = shots(w, e, b, 10);
+      expect(got.length).toBeGreaterThan(1);
+      for (const s of got) expect(s.gap).toBeGreaterThanOrEqual(MIN);
+    }
+  });
+
+  it('leaves alone a target in the air', () => {
+    const w = world();
+    const t = dummy(w, 30 * FP, 30 * FP, 'espion');
+    const e = w.spawn('chimere', 0, 30 * FP + e0(t), 30 * FP);
+    const x = e.x;
+    w.step([attack(e, t)]);
+    expect(flies(t)).toBe(true);
+    expect(w.shots.some((s) => s.id === e.id)).toBe(true);
+    expect(Math.abs(e.x - x)).toBeLessThan(FP / 4);
+  });
+
+  it('shoots from where it is when told to hold its position', () => {
+    const w = world();
+    const t = dummy(w, 30 * FP, 30 * FP);
+    const e = w.spawn('chimere', 0, 30 * FP + 50, 30 * FP);
+    w.step([{ player: 0, kind: 'hold', ids: [e.id] }]);
+    const at = [e.x, e.y];
+    expect(shots(w, e, t, 8).length).toBeGreaterThan(2);
+    expect([e.x, e.y]).toEqual(at);
+  });
+
+  it('shoots on, backed against the map’s edge or into its corner', () => {
+    for (const [x, y] of [[0.2, 30], [0.2, 0.2]]) {
+      const w = world();
+      const e = w.spawn('chimere', 0, toFp(x), toFp(y));
+      const t = dummy(w, toFp(x) + 60, toFp(y) + (y < 1 ? 60 : 0));
+      w.step([attack(e, t)]);
+      expect(shots(w, e, t, 12).length).toBeGreaterThan(3);
+    }
+  });
+
+  it('shoots on, pressed by a foe that keeps right below it', () => {
+    const w = world();
+    const t = dummy(w, 30 * FP, 30 * FP);
+    const e = w.spawn('mastodonte', 0, 30 * FP + 50, 30 * FP);
+    w.step([attack(e, t)]);
+    const got = shots(w, e, t, 12, () => w.place(t, e.x - 50, e.y));
+    // Every two seconds at least.
+    expect(got.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('a group on one point all shoot, by an attack-move too', () => {
+    for (const kind of ['attack', 'attackMove'] as const) {
+      const w = world();
+      const t = dummy(w, 30 * FP, 30 * FP);
+      const es = Array.from({ length: 8 }, (_, i) => w.spawn('chimere', 0, 30 * FP + 20 * i, 30 * FP + 10 * i));
+      const n = new Map(es.map((e) => [e.id, 0]));
+      const cmd = { player: 0, ids: es.map((e) => e.id), x: t.x, y: t.y };
+      // Without a target, the attack order is an attack-move.
+      w.step([{ ...cmd, kind: 'attack', ...(kind === 'attack' ? { target: t.id } : {}) }]);
+      for (let i = 0; i < ticks(12); i++) {
+        w.step([]);
+        for (const s of w.shots) if (n.has(s.id!)) n.set(s.id!, n.get(s.id!)! + 1);
+      }
+      for (const c of n.values()) expect(c).toBeGreaterThan(2);
+    }
+  });
+
+  it('the Béhémoth’s other rays leave a foe right below it', () => {
+    const w = world();
+    const far = dummy(w, 34 * FP, 30 * FP);
+    const e = w.spawn('behemoth', 0, 30 * FP, 30 * FP);
+    w.setOrder(e, { kind: 'attack', target: far.id, auto: true, lx: e.x, ly: e.y });
+    const below = dummy(w, 30 * FP, 30 * FP);
+    e.cooldown = 0;
+    w.strike(e, far);
+    const mine = w.shots.filter((s) => s.id === e.id);
+    expect(mine).toHaveLength(3);
+    expect(mine.every((s) => s.to !== below.id)).toBe(true);
+  });
+
+  it('an AI’s flyers shoot, and mostly from that distance', () => {
+    const w = world();
+    const ai = new AI(w, 0);
+    const es = Array.from({ length: 6 }, (_, i) => w.spawn('chimere', 0, 30 * FP + 60 * i, 30 * FP));
+    const foes = Array.from({ length: 6 }, (_, i) => dummy(w, 30 * FP + 60 * i, 30 * FP + 40));
+    for (const f of foes) f.held = 0;
+    const n = new Map(es.map((e) => [e.id, 0]));
+    let [near, all] = [0, 0];
+    for (let i = 0; i < ticks(20); i++) {
+      w.step(ai.think());
+      for (const s of w.shots) {
+        const [e, t] = [w.entities.get(s.id!), w.entities.get(s.to!)];
+        if (!e || !t || !n.has(e.id)) continue;
+        n.set(e.id, n.get(e.id)! + 1);
+        all++;
+        if (w.gap(e, t) < MIN - FP / 8) near++;
+      }
+    }
+    for (const c of n.values()) expect(c).toBeGreaterThan(2);
+    expect(near / all).toBeLessThan(0.5);
+  });
+});
+
+/** Just off it. */
+function e0(t: Entity): number {
+  return toFp((DEFS[t.type] as UnitDef).radius) + 200;
+}

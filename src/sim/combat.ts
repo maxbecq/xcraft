@@ -33,6 +33,11 @@ export const hits = (a: Attack, t: Entity): boolean => hitsOne(a, t) || (!!a.sec
 /** Of an attack and its second (the Golem's, Adrien 20/12), the one that strikes this target. */
 export const against = (a: Attack, t: Entity): Attack => (a.second && !hitsOne(a, t) && hitsOne(a.second, t) ? a.second : a);
 
+/** The least reach of a blow at this target, in tiles: too near, the attacker steps back. The Golem's blocks have theirs;
+ * every flyer keeps `flyerMin` from what is on the ground (Adrien 24/12, Q88 B: the same rule for all, on trial; he gave
+ * no figure, 1 is provisional). 0 in balance.json takes the rule away. */
+const leastReach = (e: Entity, t: Entity, a: Attack): number => a.min ?? (flies(e) && !flies(t) && !a.escort && !isMelee(a) ? BALANCE.rules.flyerMin : 0);
+
 /** Reach of the cell index beyond a search range, in tiles: the widest building's half plus a tick's walk. */
 const CELL_MARGIN = 4;
 
@@ -844,14 +849,23 @@ export function strike(this: World, e: Entity, t: Entity): void {
     return this.setOrder(e, null);
   }
   if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
-  // Too near for it (the Golem's blocks, Adrien 20/12): it steps back to its least reach, straight away from the target.
-  if (a.min && this.gap(e, t) < toFp(a.min)) {
-    if (e.stand || e.held > 0) return this.setOrder(e, null);
-    const d = dist(e.x, e.y, t.x, t.y);
-    const [dx, dy] = d > 0 ? [e.x - t.x, e.y - t.y] : [FP, 0];
-    const want = toFp(a.min) + e.radius + t.radius + FP / 4;
-    const n = d > 0 ? d : FP;
-    if (!this.goTo(e, t.x + idiv(dx * want, n), t.y + idiv(dy * want, n))) return;
+  // Too near for it (the Golem's blocks, Adrien 20/12; a flyer over the ground, 24/12): it steps back to its least reach,
+  // straight away from the target.
+  const least = leastReach(e, t, a);
+  if (least && this.gap(e, t) < toFp(least)) {
+    const flyer = flies(e);
+    if (!e.stand && e.held === 0) {
+      const d = dist(e.x, e.y, t.x, t.y);
+      const [dx, dy] = d > 0 ? [e.x - t.x, e.y - t.y] : [FP, 0];
+      // A flyer aims further, past a building's corners: it stops as soon as it is far enough.
+      const want = toFp(least) + e.radius + t.radius * (flyer ? 2 : 1) + FP / 4;
+      const n = d > 0 ? d : FP;
+      const there = this.goTo(e, t.x + idiv(dx * want, n), t.y + idiv(dy * want, n));
+      // Followed as fast as it backs off, a flyer shoots from where it is after two seconds: never silenced for good.
+      const pressed = flyer && ++e.shortTicks >= ticks(2) && e.cooldown === 0;
+      if (!there && !pressed) return;
+    } else if (!flyer) return this.setOrder(e, null);
+    // A flyer that holds its position, or is stopped by the map's edge, shoots from where it is.
   }
   e.shortTicks = 0;
   e.goal = null;
@@ -889,7 +903,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
     const named = e.order?.kind === 'attack' && !e.order.auto;
     const reach = toFp(a.range);
     const more = named ? [] : [...this.entities.values()]
-      .filter((o) => o !== t && o.def.kind !== 'resource' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && hits(a, o) && this.sees(e.owner, o) && this.gap(e, o) <= reach && !this.sanded(e, o, a))
+      .filter((o) => o !== t && o.def.kind !== 'resource' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && hits(a, o) && this.sees(e.owner, o) && this.gap(e, o) <= reach && this.gap(e, o) >= toFp(leastReach(e, o, a)) && !this.sanded(e, o, a))
       .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
       .slice(0, 2);
     for (let i = 0; i < 2; i++) {

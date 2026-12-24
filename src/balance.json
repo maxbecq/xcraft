@@ -414,6 +414,7 @@
     "bioRegen": {"humains": 0.5, "dieux": 0.5, "isdaris": 0.125, "not": ["golem"]}, "creepRepair": 1,
     "canonDelay": 5,
     "balisteRoot": 1.2,
+    "flyerMin": 1,
     "repairMinerals": 1,
     "helperMinerals": 1,
     "escort": { "damage": 0, "vs": [0, 0, 0, 0, 0, 0], "range": 6, "cooldown": 1 },
