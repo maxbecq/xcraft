@@ -34,10 +34,11 @@ export interface Biome {
    * tinted `top` to `foot`; the ground runs down over the worn lip and drifts up the foot in places (terrain.ts
    * pictureWalls). `facets`: broken faces (ice) instead of worn, rounded ones. `rubble`: the picture
    * of broken stones (falaise-<rubble>.webp) the rock runs on in over the flat ground along its edges, fading into the sand; `pale`: how much lighter than its picture (ice).
-   * `ledges`: its beds' tops in the picture, as heights up it (the picture two levels high), cut into the wall as ledges the snow lies on.
+   * `ledges`: its beds' tops in the picture, as heights up it (the picture two levels high), cut into the wall as ledges the snow or the ground's dust lies on; empty: upright blocks, no beds.
    * `follow`: the ground on the lip and the foot takes the patches of the ground beside it (terrain.ts toneTexture). `stones`: the round boulders in the same picture (decor.ts).
+   * `deep`: the walls' tint going down a bottomless chasm.
    */
-  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean };
+  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean; deep?: Color };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -170,6 +171,7 @@ export const BIOMES: Record<string, Biome> = {
     ground: 'etrange',
     rock: new Color(0x4e3f66),
     rockDark: new Color(0x16121f),
+    wall: { picture: 'etrange', size: [3.4, 2.5], top: new Color(0.9, 0.84, 0.97), foot: new Color(0.19, 0.17, 0.28), rubble: 'etrange-eboulis', pale: 0.9, ledges: [0.6, 1.2, 1.75], deep: new Color(1.15, 0.58, 0.92) },
     veins: new Color(0x3ce6dc),
     sun: { color: 0xa8c8ff, intensity: 2.4 },
     sky: { color: 0x7a5cc8, ground: 0x10301c, intensity: 0.9 },

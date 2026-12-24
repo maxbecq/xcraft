@@ -764,10 +764,10 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
-  if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble);
+  if (B.wall?.rubble && B.ground !== 'etrange') rubbleEdge(groundMat, B.wall.rubble);
   if (B.ground === 'volcan') basalt(groundMat, map);
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
-  if (B.ground === 'etrange') strangeGround(groundMat, map);
+  if (B.ground === 'etrange') { strangeGround(groundMat, map, true); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
   const groundMesh = yield* ground.mesh(groundMat, true); // smooth: no tile-sized facets along slopes and ramps (the user's seams, 19/12), the moon's relief included
   // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
@@ -914,7 +914,8 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   m.flatShading = !!wall.facets && !B.space; // an asteroid's flank: its columns are thin for its height, each one showed as a splinter
   const dunes = sand && DUNES[B.id] ? B.id : '';
   const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
-  const tone = wall.follow ? toneTexture(map) : null;
+  const tone = wall.follow || B.ground === 'etrange' ? toneTexture(map) : null;
+  const snow = !!wall.ledges && B.id === 'glace', slate = !!wall.ledges && !snow; // what lies on the ledges: the ice planet's snow, or the ground's dust
   if (tone) wornBy(m, tone);
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
@@ -946,6 +947,10 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           vec2 size = vec2(${wall.size.map((n) => n.toFixed(2)).join(', ')});
           vec3 face = vWall${wall.ledges ? ` - vec3(0.0, ${BED_DIP}, 0.0)` : ''};
           vec3 rock = texture2D(map, face.zy / size).rgb * wq.x + texture2D(map, face.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
+          ${slate ? `// A diagonal wall has its own: the two others laid one over the other left it blurred.
+          vec2 dn = normalize(vWallN).xz;
+          float along = (dn.x * dn.y > 0.0 ? face.x - face.z : face.x + face.z) * 0.70711;
+          rock = mix(rock, texture2D(map, vec2(along, face.y) / size + vec2(0.71, 0.0)).rgb, smoothstep(0.45, 0.75, 2.0 * abs(dn.x * dn.y) / max(dot(dn, dn), 0.01)));` : ''}
           ${wall.facets ? `{
             // Its cracks of uneven strength along the wall, gone in places: the picture's repeat does not show.
             vec3 calm = texture2D(map, vWall.zy / size, 5.0).rgb * wq.x + texture2D(map, vWall.xy / size + vec2(0.37, 0.0), 5.0).rgb * wq.y;
@@ -966,7 +971,8 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           soil = mix(${dunes === 'desert' ? 'calm' : dunes === 'lune' ? 'soil' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
           ${wall.rubble ? `soil = ${wall.follow ? 'vFuse > 0.0 ? lipOver(soil, at, 1.0) : ' : ''}rubbleOver(soil, at, 1.0);` : ''}
-          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.follow ? '1.18' : wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
+          ${slate ? 'vec3 dust = texture2D(groundMap, fu).rgb * groundTint[1]; // lying on the ledges' : ''}
+          soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${tone ? '1.18' : wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
           ${tone ? 'vec2 tones = texture2D(toneMap, (at + 0.5) / (mapSize + 1.0)).rg;\n          soil *= (vFuse > 0.0 ? tones.g : tones.r) * 2.0;' : ''}
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);
@@ -975,14 +981,14 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
           ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
           vec3 stone = rock * vColor.rgb;
-          ${wall.ledges ? `// Its lines of snow, the picture's own too, blown off by stretches, each bed apart: unbroken they ruled the high walls.
+          ${snow ? `// Its lines of snow, the picture's own too, blown off by stretches, each bed apart: unbroken they ruled the high walls.
           float kept = 1.0 - smoothstep(0.4, 0.56, 0.5 + 0.5 * sin(vWall.x * 0.8 - vWall.z * 0.6 + face.y * 2.7) * sin(vWall.x * 0.5 + vWall.z * 0.9 - face.y * 1.9 + 1.0));
           // The bed's own rock, from under the line, in its place.
           vec3 under = face - vec3(0.0, 0.24, 0.0);
           vec3 bed = texture2D(map, under.zy / size).rgb * wq.x + texture2D(map, under.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
           bed *= min(1.0, 0.17 / max(dot(bed, vec3(0.3, 0.59, 0.11)), 0.01));
           stone = mix(stone, bed * vColor.rgb, (1.0 - kept) * smoothstep(0.13, 0.24, dot(rock, vec3(0.3, 0.59, 0.11))));` : ''}
-          ${wall.ledges ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * kept);' : ''}
+          ${snow ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * kept);' : slate ? 'stone = mix(stone, dust * (0.35 + 0.65 * vColor.g), smoothstep(0.5, 0.75, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * 0.8);' : ''}
           diffuseColor.rgb *= mix(stone, soil, gFuseK);
         }`,
       )
@@ -1808,7 +1814,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       let back = reached + scree * Math.pow(s, 2.2);
       // Where no band holds its foot (a diagonal cliff, and the ends shared with one), its beds lean back by as much as they
       // stand out, or a high wall's swallowed the units standing along it.
-      if (ledges && j) back += (bedOut(px, y, pz, top, ledges) - bedFoot * s * (rock ? 1 - banded : 1)) * tall * beds;
+      // None down a bottomless chasm: bed after bed, they stood out past its rim in a bright fringe.
+      if (ledges && j && !deep) back += (bedOut(px, y, pz, top, ledges) - bedFoot * s * (rock ? 1 - banded : 1)) * tall * beds;
       if (rock && rim + back > 0) {
         // Never past the strip: what reaches over the low tile is eased under it (a soft limit, the bulges stay).
         const most = Math.max(CLIFF_FOOT, rim * (1 - s) + CLIFF_FOOT * s);
@@ -1846,6 +1853,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         c.lerp(B.sand, drift).multiplyScalar((1 + (n + m - 0.43) * 0.35 * (1 - drift)) * (1 + (lit - 1) * drift));
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
+      if (deep && B.wall?.deep) c.lerp(c.clone().multiply(B.wall.deep), smooth01((top - y) / 0.8));
       if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
@@ -2104,10 +2112,10 @@ const strangePicture = (name: string) => strangePictures.get(name) ?? strangePic
  * banks of broken plates and stretches of dark crust whose cracks glow. All of it painted, light included
  * (tools/biomes/etrange.py): eight plain reads a pixel, no pattern worked out there. Chained after untile.
  */
-function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
+function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `etrange-${key()}`;
+  m.customProgramCacheKey = () => `etrange${stony ? '-bord' : ''}-${key()}`;
   const zones = strangeZones(map);
   m.addEventListener('dispose', () => zones.dispose());
   m.onBeforeCompile = (shader, r) => {
@@ -2130,6 +2138,10 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
         // Drifts of dust run out over the crust: the dust's own picture, read very large, breaks up the edge.
         float drift = dot(texture2D(map, vGround / 23.0).rgb + texture2D(map, vGround / 6.1).rgb, vec3(0.3333)) - 0.84;
         float overCrust = smoothstep(0.36, 0.7, zone.r + (drift * 1.6 - dustT * 0.6 + (0.2 - dot(crust, vec3(0.3333))) * 0.5) * 4.0 * zone.r * (1.0 - zone.r));
+        ${stony ? `// Along the cliffs, the dust their lip and foot wear (pictureWalls), in tongues: no line where the two meet.
+        float bank = 1.0 - smoothstep(0.4, 0.85, abs(vStone) + drift * 0.5 - dustT * 0.4);
+        overPlates *= bank;
+        overCrust *= bank;` : ''}
         texelColor.rgb = mix(mix(texelColor.rgb, plates, overPlates), crust, overCrust);
         // The painted light: where the picture turns turquoise.
         gLight = clamp((crust.g - crust.r) * 1.5 - 0.03, 0.0, 1.0) * overCrust;

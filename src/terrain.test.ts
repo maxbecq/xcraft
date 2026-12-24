@@ -9,7 +9,7 @@ import { BIOMES } from './render/biome';
 // from the plateau's edge: where the edge is pushed well out (an inner corner), the two meshes parted along that line
 // (0.075 tile on Origine).
 describe('a cliff\'s wall', () => {
-  for (const biome of ['desert', 'glace'] as const) it(`hangs from the plateau's edge: its top row lies on each side of the edge, corners included (${biome})`, () => {
+  for (const biome of ['desert', 'glace', 'alien'] as const) it(`hangs from the plateau's edge: its top row lies on each side of the edge, corners included (${biome})`, () => {
     setBiome(BIOMES[biome]); // glace: a wall in ledges
     // A plateau with bays and spurs, for inner and outer corners.
     const N = 40;
@@ -51,7 +51,7 @@ describe('a cliff\'s wall', () => {
 // Backlog 584: a diagonal cliff over a chasm, or three levels at a corner: each wall leans by its own height, their ends
 // parted and the void showed between them.
 describe('walls of different heights meeting at a corner', () => {
-  it.each(['desert', 'glace'])('leave no slit between their ends (%s)', async (biome) => {
+  it.each(['desert', 'glace', 'alien'])('leave no slit between their ends (%s)', async (biome) => {
     const { buildMap, MAPS } = await import('./maps');
     const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
     const canvas = () => ({ width: 0, height: 0, getContext: () => ctx, addEventListener: () => {}, removeEventListener: () => {}, style: {} });

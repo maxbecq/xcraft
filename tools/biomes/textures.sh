@@ -108,6 +108,13 @@ magick "$FAL/../lune/matieres/roche-1.png" -modulate 100,0 -sigmoidal-contrast 3
 wall "$TMP/lune.png" "$OUT/falaise-lune.webp"
 magick "$FAL/../lune/matieres/eboulis-2.png" -modulate 100,0 -level 27%,110% -channel R -evaluate multiply 0.95 -channel G -evaluate multiply 0.97 +channel "$TMP/lune-eboulis.png"
 wall "$TMP/lune-eboulis.png" "$OUT/falaise-lune-eboulis.webp"
+# The strange world's: beds of dark slate (prompts beside the sources, revues/cartes/monde-etrange-falaises/matieres), and the
+# asteroids' shards in its violet.
+ETF="$FAL/../../monde-etrange-falaises/matieres"
+magick "$ETF/lits-4.png" -modulate 100,60,95 -channel R -evaluate multiply 0.92 +channel "$TMP/etrange.png"
+wall "$TMP/etrange.png" "$OUT/falaise-etrange.webp"
+magick "$FAL/../asteroides/matieres/eclats-2.png" -modulate 100,0 -level 0%,55%,1.1 -channel R -evaluate multiply 0.72 -channel G -evaluate multiply 0.72 -channel B -evaluate multiply 0.9 +channel "$TMP/etrange-eboulis.png"
+wall "$TMP/etrange-eboulis.png" "$OUT/falaise-etrange-eboulis.webp"
 # The asteroids': dark broken rock and its shards, lifted to the ground's own brightness.
 magick "$FAL/../asteroides/matieres/roche-1.png" -modulate 100,0 -level 0%,70%,1.1 -channel G -evaluate multiply 0.965 -channel B -evaluate multiply 0.9 +channel "$TMP/asteroides.png"
 wall "$TMP/asteroides.png" "$OUT/falaise-asteroides.webp"
