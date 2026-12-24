@@ -2086,7 +2086,7 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap): void {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;')
       .replace('diffuseColor *= texelColor;', `vec2 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rg;
-        vec3 plates = texture2D(platesMap, vGround / vec2(12.0, 8.9)).rgb;
+        vec3 plates = texture2D(platesMap, vGround / vec2(22.0, 15.3)).rgb;
         vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
         // The dust lies over both, deeper and deeper towards their edge: it covers the low parts first.
         float dustT = dot(texelColor.rgb, vec3(0.3333)) - 0.42;

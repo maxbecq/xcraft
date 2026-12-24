@@ -145,10 +145,11 @@ rm -r "$TMP"
 ETR="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../revues/cartes/monde-etrange-0300"
 BPY="$(ls /Applications/Blender.app/Contents/Resources/*/python/bin/python3* | head -1)"
 TMP="$(mktemp -d)"
-for n in sol/matieres/poussiere-1 dalles/matieres/${DALLES:-a-1} sol/matieres/fissures-1; do magick "$ETR/$n.png" -resize 1300x1000! -depth 8 "$TMP/$(basename $n).ppm"; done
-"$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/${DALLES:-a-1}.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm"
+DALLES="sol/matieres/fissures-3 dalles/matieres/d-2 dalles/matieres/d-4"
+for n in sol/matieres/poussiere-1 sol/matieres/fissures-1 $DALLES; do magick "$ETR/$n.png" -resize 1300x1000! -depth 8 "$TMP/$(basename $n).ppm"; done
+"$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm" $(for n in $DALLES; do echo "$TMP/$(basename $n).ppm"; done)
 magick "$TMP/a.ppm" -resize 1024x1024! -quality 86 "$OUT/etrange-sol.jpg"
-magick "$TMP/b.ppm" -quality 82 "$OUT/etrange-plaques.webp"
+magick "$TMP/b.ppm" -resize 2048x -quality 82 "$OUT/etrange-plaques.webp"
 magick "$TMP/c.ppm" -quality 84 "$OUT/etrange-fissures.webp"
 normal "$TMP/a.ppm" "$OUT/etrange-sol-n.jpg" 2
 rm -r "$TMP"

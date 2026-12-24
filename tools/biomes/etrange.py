@@ -4,7 +4,7 @@ crust whose cracks give a turquoise light, painted here (halo and dusted crumbs 
 Each picture is evened out, cut along its least visible path so that it repeats without a seam, and brought to one scale:
 the dust neutral (its mean is MEAN), the planet's level colours tinting all three alike.
 
-python etrange.py dust.ppm plates.ppm cracks.ppm out-dust.ppm out-plates.ppm out-cracks.ppm   (needs numpy: Blender's own Python has it)"""
+python etrange.py dust.ppm cracks.ppm out-dust.ppm out-plates.ppm out-cracks.ppm plates.ppm (three)   (needs numpy: Blender's own Python has it)"""
 import sys
 
 import numpy as np
@@ -33,10 +33,9 @@ def blur(a, r):
     return np.fft.ifft2(np.fft.fft2(a, axes=(0, 1)) * (g if a.ndim == 2 else g[..., None]), axes=(0, 1)).real
 
 
-def wrap(a, over):
-    """Repeats across x: the last `over` columns laid on the first ones, cut along the path where the two differ least."""
-    h, w = a.shape[:2]
-    head, tail = a[:, :over], a[:, w - over:]
+def join(tail, head):
+    """One strip out of two: `tail` giving way to `head` along the path where they differ least."""
+    h, over = tail.shape[:2]
     cost = ((head - tail) ** 2).sum(2)
     total = cost.copy()
     for y in range(1, h):
@@ -50,7 +49,17 @@ def wrap(a, over):
             lo = max(0, x - 1)
             x = lo + int(total[y - 1, lo:x + 2].argmin())
     k = np.clip((np.arange(over)[None] - cut[:, None]) / 6 + 0.5, 0, 1)[..., None]
-    return np.concatenate([tail * (1 - k) + head * k, a[:, over:w - over]], 1)
+    return tail * (1 - k) + head * k
+
+
+def wrap(a, over):
+    """Repeats across x: the last `over` columns laid on the first ones."""
+    w = a.shape[1]
+    return np.concatenate([join(a[:, w - over:], a[:, :over]), a[:, over:w - over]], 1)
+
+
+def beside(a, b, over=340):
+    return np.concatenate([a[:, :-over], join(a[:, -over:], b[:, :over]), b[:, over:]], 1)
 
 
 def seamless(a, over=150):
@@ -79,30 +88,40 @@ def grey(a):
     return a @ np.array([0.3, 0.59, 0.11])
 
 
-dust, plates, cracks = (load(p) for p in sys.argv[1:4])
+dust, cracks = (load(p) for p in sys.argv[1:3])
 
 dust = seamless(even(dust, 60))
 dust = dust / dust.mean((0, 1)) * MEAN
-save(sys.argv[4], dust)
+save(sys.argv[3], dust)
 
-# Flat slabs seen from above (the user, 24/12: « il faut que ça soit des dalles, avec un peu de relief, mais pas des
-# rochers en 2D »): their stone a little darker than the dust, their joints calmed, neither white nor black.
-plates = np.maximum(seamless(even(plates, 200, 0.25)), 0.01)
-light = grey(plates)
-rel = light / np.median(light)
-calm = np.where(rel > 1.12, 1.12 + 0.35 * np.tanh((rel - 1.12) / 0.9), np.where(rel < 0.8, 0.8 * (rel / 0.8) ** 0.62, rel))
-hue = plates / light[..., None]
-hue = np.clip(hue / np.median(hue, (0, 1)), 0.7, 1.4)
-# The joints: what is far paler or far darker than the slabs, in lines; filled with the dust, sunk a little.
-joint = np.clip(blur(np.maximum(smooth(1.2, 1.5, rel), smooth(0.5, 0.25, rel)), 1.2), 0, 1)
-high = blur(1 - joint, 2.2) * 0.6 + blur(1 - joint, 6) * 0.4
-lie = np.clip(calm, 0.72, 1.14) * (1 - joint) + 0.98 * joint
-# Low relief, painted: worn edges lit from the game's light (it comes from the picture's left), a short soft shade behind them.
-slope = (np.roll(high, -2, 1) - np.roll(high, 2, 1)) + 0.35 * (np.roll(high, 2, 0) - np.roll(high, -2, 0))
-lie = lie * (1 + np.clip(slope * 2.5, -0.5, 0.42)) * (0.64 + 0.36 * high)
-hue = 1 + (hue - 1) * (0.55 * (1 - joint))[..., None]
-plates = MEAN * 0.92 * lie[..., None] * hue
-save(sys.argv[5], plates)
+# A shelf of flat slate split as the dark crust is (the user, 24/12: « il faut que ça soit des dalles, avec un peu de
+# relief, mais pas des rochers en 2D », then, of a paving with pale joints: « très régulières », « leur jointure sont grises »,
+# « moins de relief que les fissures du sol »): hollow dark cracks, chipped edges, no light in them, its stone grey-blue.
+def slate(plates):
+    plates = np.maximum(even(plates, 110), 0.002)
+    light = grey(plates)
+    rel = light / np.median(light)
+    hollow = smooth(0.55, 0.15, rel)
+    lie = np.where(rel > 1.25, 1.25 + 0.5 * np.tanh((rel - 1.25) / 0.8), rel)
+    # The painted edges a little stronger, lit from the game's light (it comes from the picture's left).
+    high = blur(1 - hollow, 2.5)
+    slope = (np.roll(high, -3, 1) - np.roll(high, 3, 1)) + 0.35 * (np.roll(high, 3, 0) - np.roll(high, -3, 0))
+    lie = np.maximum(lie * (1 + np.clip(slope * 1.1, -0.4, 0.45)), 0.05) * (0.9 + 0.2 * noise(light.shape, 4, 9))
+    # Down in the cracks: the near side in shadow, the far one catching the light, the picture's own grit at the bottom; a cold dark, as black
+    # turned a flat brown under the game's sun.
+    deep = blur(hollow, 5)
+    down = np.clip(0.05 + 0.45 * rel + 0.45 * np.clip(slope, 0, 1) - 0.07 * smooth(0.5, 1, deep), 0.015, 0.6)
+    hue = plates / light[..., None]
+    hue = 1 + (np.clip(hue / np.median(hue, (0, 1)), 0.7, 1.4) - 1) * (0.3 * (1 - hollow))[..., None]
+    stone = lie[..., None] * hue
+    return MEAN * 0.95 * (stone * (1 - hollow[..., None]) + down[..., None] * np.array([0.3, 0.8, 2.0]) * hollow[..., None])
+
+
+# Three pictures and one of them turned over, sewn into a large one: with one alone, its widest cracks came back three times along a bridge.
+a, b, c = (slate(load(p)) for p in sys.argv[6:9])
+d = slate(load(sys.argv[6])[::-1])
+turn = lambda x: x.transpose(1, 0, 2)
+save(sys.argv[4], seamless(turn(beside(turn(beside(a, b)), turn(beside(c, d)))), 300))
 
 cracks = seamless(even(cracks, 160))
 light = grey(cracks)
@@ -127,4 +146,4 @@ halo = (blur(lit, 5) * 1.1 + blur(lit, 20) * 2.4) * crumbs ** 1.6
 teal, core = np.array([0.05, 0.52, 0.55]), np.array([0.12, 0.68, 0.68])
 hot = np.clip(blur(lit, 1) * 1.2, 0, 1)[..., None]
 crust = crust * (1 - 0.6 * blur(dark, 1))[..., None]
-save(sys.argv[6], crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot))
+save(sys.argv[5], crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot))
