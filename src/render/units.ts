@@ -250,18 +250,39 @@ const WEAPON_MOUNTS: Record<
   assimilateur: { size: 0.21, apex: true, ring: 0.58, rotor: 1.45 },
   tourelle: { size: 0.6, grow: { '*': 1.4 } }, // the user 23/12: « Sur la tourelle, augmenter la taille des armes »
 };
+/** How far a nose module turns off its unit's heading, and points down and up (rad). */
+export type Aim = { yaw: number; down: number; up: number };
+/** Further round, it would turn back into the hull. */
+const NOSE_AIM: Aim = { yaw: 0.9, down: 0.7, up: 0.7 };
+/** Round only, its barrel level. */
+const AIM_LEVEL: Aim = { yaw: 0.9, down: 0, up: 0 };
+/** Every way under it: a quarter turn either side, and as far past straight down (what is a little behind it). */
+export const AIM_UNDER: Aim = { yaw: Math.PI / 2, down: Math.PI / 2 + 0.6, up: 1.15 };
+/** The turn and the tilt (up positive) that point a gun at `p`, from its axle in its mount's frame (its front +z), within
+ * `aim`: past straight down rather than round for a target behind and under it; one it cannot reach, straight ahead. */
+export function gunTurn(p: { x: number; y: number; z: number }, aim: Aim): [yaw: number, tilt: number] {
+  const flat = Math.hypot(p.x, p.z);
+  const yaw = Math.atan2(p.x, p.z);
+  const tilt = Math.atan2(p.y, flat);
+  const over = Math.abs(yaw) > Math.PI / 2;
+  if (over && p.y < 0 && Math.PI + tilt <= aim.down) return [yaw - Math.sign(yaw) * Math.PI, -Math.PI - tilt];
+  return [over ? 0 : Math.min(aim.yaw, Math.max(-aim.yaw, yaw)), Math.min(aim.up, Math.max(-aim.down, tilt))];
+}
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte_2.py,
  * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
  * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount),
  * its Lance-roquettes and its Canon X-04 (BACK_MOUNTS).
- * In the body's frame: the middle of the snout's front face, and the module's scale; `down`, how far down
- * it points (rad), instead of 0.7 (a flyer's foe may stand right under it); `fit`, its own instead of NOSE_FIT's.
+ * In the body's frame: the middle of the snout's front face, and the module's scale; `aim`, how far its gun turns to its
+ * target (NOSE_AIM if none): the simulation lets a flyer shoot what stands right under it, so one with room under its gun
+ * points straight down and past it (AIM_UNDER, the user 24/12: « que son canon soit orienté dans l'axe de tir »); `fit`,
+ * its own instead of NOSE_FIT's.
  */
-const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; down?: number; fit?: typeof NOSE_FIT }> = {
-  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, down: 1.35, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } }, // under its snout, where its board has two guns (z_mastodonte_2.py)
-  coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
+const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; aim?: Aim; fit?: typeof NOSE_FIT }> = {
+  // under its snout, where its board has two guns (z_mastodonte_2.py); round no further than its forelegs let it
+  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, aim: { ...AIM_UNDER, yaw: 0.9 }, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } },
+  coleoptere: { y: 0.283, z: 0.64, scale: 0.38, aim: AIM_LEVEL }, // till its own remake comes
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
 /** The other walkers' Réparateur, its arms off the front of the head without its stand: what it mends stands there. */
@@ -290,8 +311,6 @@ export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: 
   zw_arc: Z_GUN,
   zw_fuseau: { axis: 0.28, back: 0, past: 0.1 }, // its shots from between its claws
 };
-/** How far off its unit's heading a nose module turns (rad): further, it would turn back into the hull. */
-const NOSE_YAW = 0.9;
 /** The flyers' Lance-roquettes: not on the nose but two racks under their wings (the user 22/12: « deux batteries sous
  * les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right one's
  * top, and the module's scale. */
@@ -2638,18 +2657,17 @@ export class EntityRenderer {
       o.position.set(0, nose.y, nose.z);
       mods = [mod];
       tip = new Vector3(0, fit.tip ?? fit.axis, front - (fit.past ?? 0));
-      o.userData.yawMost = NOSE_YAW;
-      // the Lance-flammes' cans, the spindle's foot
+      const aim = nose.aim ?? NOSE_AIM;
+      Object.assign(o.userData, { aimed: aim, yawMost: aim.yaw });
       for (const part of ['zbidons', 'zpied']) {
-        const p = mod.getObjectByName(part);
-        if (p) p.visible = false;
+        const rest = mod.getObjectByName(part); // its cans, or the spindle's foot
+        if (rest) rest.visible = false;
       }
-      // up and down too, but on the Coléoptère, till its own remake comes
-      if (e.type !== 'coleoptere' && TILTS[shown]) {
+      if (TILTS[shown]) { // up and down too, about the snout's face
         const hinge = new Group();
         hinge.add(mod);
         o.add(hinge);
-        Object.assign(o.userData, { hinge, low: [-(nose.down ?? 0.7)], up: 0.7 });
+        o.userData.hinge = hinge;
       }
       if (name === 'zw_flammes' && templates.has(CANS.model)) {
         fixed = model(CANS.model, teamMaterials[e.owner] ?? teamMaterials[0]);
@@ -6787,7 +6805,7 @@ export class EntityRenderer {
     const on = ud.on === undefined || !(swings || (!held && e.def.kind === 'building')) ? undefined : world.entities.get(ud.on);
     if (on && on.hp > 0 && Math.hypot(on.x - e.x, on.y - e.y) < (swings ? 5 : 12) * FP) at(on);
     const aiming = ud.aim && now - ud.aimAt < 2500 && o.parent;
-    const want = aiming ? this.gunYaw(o, ud.aim[0], ud.aim[1])
+    const want = aiming ? this.gunYaw(o, ud.aim)
       : TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
     const yaw0 = (ud.yaw0 as number | undefined) ?? 0;
     const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));
@@ -6828,17 +6846,23 @@ export class EntityRenderer {
     return true;
   }
 
-  /** The turn that points a gun at (x, z) of the world, in its own mount's frame. */
-  private gunYaw(o: Object3D, x: number, z: number): number {
+  /** A nose module's turn and tilt to `aim` (gunTurn), its axle at its mount's place. */
+  private noseTurn(o: Object3D, aim: [number, number, number]): [yaw: number, tilt: number] {
+    return gunTurn(o.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(o.position), o.userData.aimed as Aim);
+  }
+
+  /** The turn that points a gun at `aim` (world x, z, height), in its own mount's frame. */
+  private gunYaw(o: Object3D, aim: [number, number, number]): number {
+    if (o.userData.aimed) return this.noseTurn(o, aim)[0];
+    const [x, z] = aim;
     const p = o.parent!.worldToLocal(new Vector3(x, o.getWorldPosition(new Vector3()).y, z)).sub(o.position).applyAxisAngle(X_AXIS, -((o.userData.lean as number | undefined) ?? 0));
     const yaw = Math.atan2(p.x, p.z);
-    // A nose module turns only so far; its foe under the hull, behind the nose: straight ahead.
-    const most = o.userData.yawMost as number | undefined;
-    return most === undefined ? yaw : Math.abs(yaw) > Math.PI / 2 ? 0 : Math.min(most, Math.max(-most, yaw));
+    return o.userData.yawMost === undefined ? yaw : 0; // a flyer's racks, held to its hull
   }
 
   /** The tilt (up positive) that points a gun's barrel at `aim` (world x, z, height), no steeper than its hull lets it. */
   private gunPitch(o: Object3D, hinge: Object3D, aim: [number, number, number]): number {
+    if (o.userData.aimed) return this.noseTurn(o, aim)[1];
     const p = hinge.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(hinge.position);
     const low = o.userData.low as number[];
     const turn = (o.rotation.y / (2 * Math.PI)) * low.length;
@@ -6863,7 +6887,7 @@ export class EntityRenderer {
       const ud = o.userData;
       const firing = v.weapon?.name === 'zw_flammes' && now < (ud.hold ?? 0); // its jet never stopped: it swings (aimWeapon)
       if (!this.takeShot(v, o, id!, world, now) || firing) continue;
-      o.rotation.y = ((ud.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, ud.aim[0], ud.aim[1]);
+      o.rotation.y = ((ud.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, ud.aim);
       if (ud.hinge) ud.hinge.rotation.x = -this.gunPitch(o, ud.hinge, ud.aim);
       ud.off = undefined;
     }

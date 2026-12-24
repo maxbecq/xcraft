@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
-import { BACK_MOUNTS, NOSE_FIT, WING_RACKS } from './units';
+import { AIM_UNDER, BACK_MOUNTS, NOSE_FIT, WING_RACKS, gunTurn } from './units';
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -138,4 +138,20 @@ it('the Z Octopode stays within its budget, its legs jointed', () => {
   for (const n of j.nodes) if (n.mesh !== undefined) for (const p of j.meshes[n.mesh].primitives) tris += j.accessors[p.indices ?? p.attributes.POSITION].count / 3;
   expect(tris).toBeLessThanOrEqual(8000);
   expect(j.nodes.filter((n) => /^zleg_\d_[lr]$/.test(n.name ?? '')).length).toBe(8);
+});
+
+// (the user 24/12: « que son canon soit orienté dans l'axe de tir »): whichever way a flyer's foe stands round and under it
+it('a gun that points past straight down lies along its shot; one that cannot reach stays within its bounds', () => {
+  for (let a = 0; a < 6.3; a += 0.3) for (const flat of [0.05, 0.4, 3]) for (const y of [-3, 0.5]) {
+    const p = { x: flat * Math.sin(a), y, z: flat * Math.cos(a) };
+    const [yaw, tilt] = gunTurn(p, AIM_UNDER);
+    expect(Math.abs(yaw)).toBeLessThanOrEqual(AIM_UNDER.yaw + 1e-9);
+    expect(-tilt).toBeLessThanOrEqual(AIM_UNDER.down + 1e-9);
+    if (p.z < 0 && (y > 0 || flat > 2)) continue; // behind it, out of its reach: its unit turns to it
+    if (Math.atan2(y, flat) > AIM_UNDER.up) continue;
+    const long = Math.hypot(p.x, p.y, p.z);
+    const along = (Math.sin(yaw) * Math.cos(tilt) * p.x + Math.sin(tilt) * p.y + Math.cos(yaw) * Math.cos(tilt) * p.z) / long;
+    expect(along, `${a} ${flat} ${y}`).toBeCloseTo(1, 6);
+  }
+  expect(gunTurn({ x: 0, y: -3, z: 1 }, { yaw: 0.9, down: 0.7, up: 0.7 })).toEqual([0, -0.7]);
 });
