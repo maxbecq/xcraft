@@ -401,7 +401,7 @@ export class Decor {
         if (!wall) continue;
         const along = (rand(x, y, 123) - 0.5) * 0.7;
         const type = rand(x, y, 125) < 0.4 ? 'rocks_a' : 'pebbles';
-        spots.push({ type, x: x + 0.5 + wall[0] * 0.28 + wall[1] * along, z: y + 0.5 + wall[1] * 0.28 + wall[0] * along, yaw: rand(x, y, 127) * Math.PI * 2, seed: [x + 0.5, y] });
+        spots.push({ type, x: x + 0.5 + wall[0] * 0.12 + wall[1] * along, z: y + 0.5 + wall[1] * 0.12 + wall[0] * along, yaw: rand(x, y, 127) * Math.PI * 2, seed: [x + 0.5, y] });
       }
   }
 
@@ -583,7 +583,7 @@ export class Decor {
     // SC2: rocks ±35 %, plants ±20 % (study 391).
     const r = rand(tx, ty, 4);
     if (type === BIG || type === CROP) return 0.62 + r * 0.3;
-    if (type === GROUP) return 0.7 + r * 0.5;
+    if (type === GROUP) return (0.7 + r * 0.5) * (this.rocks === 'glace' ? 1.3 : 1); // the ice: nearer the great round stones they replace
     return (isStone(type) ? 0.65 + r * 0.7 : 0.8 + r * 0.4) * (currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
   }
 

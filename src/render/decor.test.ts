@@ -62,6 +62,23 @@ describe('scattered scenery', () => {
   });
 });
 
+describe('the ice planet\'s rocks', () => {
+  it('are all angular, and the blocks fallen from the cliffs lie on the low ground at their feet', async () => {
+    const { BIOMES } = await import('./biome');
+    const w = createMatch(['humains', 'humains'], undefined, 'l-anneau');
+    type P = { type: string; tx: number; ty: number };
+    const at = (fallen: number) => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, fallen }) as unknown as { placed: P[] }).placed;
+    const [before, after] = [at(0), at(0.35)];
+    expect(after.filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
+    const key = (p: P) => `${p.tx},${p.ty}`;
+    const had = new Set(before.map(key));
+    const more = after.filter((p) => !had.has(key(p)));
+    expect(more.length).toBeGreaterThan(10);
+    const level = (x: number, y: number) => tileAt(w.map, x, y)?.level ?? -1;
+    for (const { tx, ty } of more) expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => level(tx + dx, ty + dy) > level(tx, ty)), `${tx},${ty}`).toBe(true);
+  });
+});
+
 // The user, 19/12: stones hung over the void on the lip of the bottomless chasms.
 describe('the lip of a bottomless chasm', () => {
   it('bears nothing over the void: each piece on a solid tile, clear of the rim', async () => {

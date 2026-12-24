@@ -3,11 +3,13 @@ and an outcrop of pointed rock.
 The big block is kept corner for corner; the others are convex stones cut by many uneven planes (faces of
 five to seven sides, none square), pointed or flat, half sunk into each other. Their worn pale edges, dark hollows, grain
 and thin cracks are baked into one colour and one normal picture for all.
-blender -b -P tools/blender/rochers.py -- STONE_PICTURE OUT.glb [PREVIEW.png]"""
+blender -b -P tools/blender/rochers.py -- STONE_PICTURE OUT.glb [PREVIEW.png] [--glace]
+--glace: the ice planet's (public/models/rochers-glace.glb), the same stones in ice and frozen slate under snow."""
 import bpy, bmesh, math, random, sys
 from mathutils import Vector, Matrix
 
-stone_rock, out, *rest = sys.argv[sys.argv.index('--') + 1:]
+ICE = '--glace' in sys.argv
+stone_rock, out, *rest = [a for a in sys.argv[sys.argv.index('--') + 1:] if a != '--glace']
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 R = random.Random(11)
@@ -320,6 +322,18 @@ e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.74, 0.54, 0.33, 1))
 e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.13, 0.09, 0.07, 1), (1, 1, 1, 1)))
 e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.55), e, (0.30, 0.19, 0.09, 1))
 e = mix('MULTIPLY', heap, e, mix('MIX', ramp(xyz.outputs[2], 0.0, 0.5), (0.5, 0.45, 0.42, 1), (1.12, 1.12, 1.1, 1))) # the pebbles' dark undersides
+if ICE:
+    # the cliffs' own ice, frozen slate showing through it in broad patches; snow on what looks up and drifted round the foot
+    slate = mix('MULTIPLY', 1.0, tone2.outputs[0], (0.30, 0.38, 0.48, 1))
+    ice = mix('MULTIPLY', 1.0, pic2.outputs[0], (0.40, 0.50, 0.60, 1))
+    e = mix('MIX', ramp(noise_(1.6), 0.44, 0.56), slate, ice)
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(70, 2), 0.3, 0.7), (0.8, 0.8, 0.8, 1), (1.15, 1.15, 1.15, 1)))
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.42, 0.50, 0.62, 1), (1.1, 1.1, 1.1, 1)))
+    e = mix('MIX', math_('MULTIPLY', edge2, 0.75), e, (0.42, 0.54, 0.66, 1))
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.06, 0.10, 0.18, 1), (1, 1, 1, 1)))
+    lying = math_('ADD', up.outputs[2], math_('MULTIPLY', math_('SUBTRACT', noise_(4.5), 0.5, False), 0.9, False), False)
+    e = mix('MIX', math_('MULTIPLY', ramp(lying, 0.62, 0.74), ramp(near.outputs[1], 0.2, 0.6)), e, (0.38, 0.45, 0.54, 1))
+    e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.12)), 0.6), e, (0.34, 0.41, 0.50, 1))
 bump2 = node('ShaderNodeBump')
 bump2.inputs['Strength'].default_value = 0.8
 bump2.inputs['Distance'].default_value = 0.04
@@ -388,7 +402,7 @@ if rest:
     bpy.ops.mesh.primitive_plane_add(size=12)
     s = bpy.data.materials.new('sable')
     s.use_nodes = True
-    s.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.55, 0.33, 0.11, 1)
+    s.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.55, 0.62, 0.7, 1) if ICE else (0.55, 0.33, 0.11, 1)
     bpy.context.object.data.materials.append(s)
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
     sun.data.energy, sun.data.angle = 3.6, 0.03

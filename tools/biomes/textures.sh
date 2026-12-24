@@ -82,7 +82,7 @@ wall "$TMP/gres.png" "$OUT/falaise-gres.webp"
 # (terrain.ts) weighs the ground against a picture of the sandstone's depth; Biome.wall brings them back up.
 magick "$FAL/../glace/matieres/paroi-a-1.png" -modulate 100,68 -colorspace RGB -evaluate multiply 0.34 -colorspace sRGB "$TMP/glace.png"
 wall "$TMP/glace.png" "$OUT/falaise-glace.webp"
-magick "$FAL/../glace/matieres/eboulis-1.png" -modulate 100,80 -colorspace RGB -evaluate multiply 0.36 -colorspace sRGB "$TMP/eboulis.png"
+magick "$FAL/../glace/matieres/eboulis-1.png" -modulate 100,105 -colorspace RGB -evaluate multiply 0.36 -colorspace sRGB "$TMP/eboulis.png"
 wall "$TMP/eboulis.png" "$OUT/falaise-eboulis.webp"
 magick "$FAL/pierraille-3.png" -sigmoidal-contrast 3,50% -modulate 88,50,94 "$TMP/pierraille.png" # broken stones, for the flat ground along the sandstone's edges
 wall "$TMP/pierraille.png" "$OUT/falaise-pierraille.webp"
