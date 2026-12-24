@@ -34,6 +34,11 @@ const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 /** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb; the user, 24/12: « Je veux des formes de plantes plus alien. »): coiling crooks, drooping bells, sponge pipes, ribbed membranes, a creeping vine. The first three also stand tall. */
 const PLANTS = ['etr_crosse', 'etr_meduse', 'etr_eponge', 'etr_membrane', 'etr_liane'];
+/** How far each spreads round its foot at size 1, and the stones (the pebbles hide nothing). */
+const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75 };
+const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85 };
+/** Tiles between two clumps of the strange world's plants, at least. */
+const CLUMPS_APART = 2.5;
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -412,58 +417,78 @@ export class Decor {
   }
 
   /**
-   * The strange world's plants for the planets' dead trees, dry shrubs and bones. They grow in clumps (the user, 24/12, on
-   * Zerus' vegetation: « Garde en mémoire cette végétation »): the tall ones in the trees' places, two or three low ones round each.
+   * The strange world's plants for the planets' dead trees, dry shrubs and bones: clumps of two to four with bare ground
+   * between them (the user, 24/12, on Zerus' vegetation: « Garde en mémoire cette végétation »), along the cliffs above
+   * all (« je voulais surtout qu'elles soient près des falaises », then « encore moins de plantes »).
    */
   private plants(spots: Spot[], keepClear: Set<number>): void {
     const { map: m } = this;
     const low = (r: number) => PLANTS[r < 0.16 ? 0 : r < 0.28 ? 1 : r < 0.48 ? 2 : r < 0.76 ? 3 : 4];
-    const small = (r: number) => 0.7 + r * 0.4;
     const isPlant = (p: Spot) => p.type === 'dead_tree' || p.type === 'dry_bush' || p.type === 'bones';
-    // Fewer in all, and those along the cliffs (the user, 24/12: « Je voulais dire pour les plantes que je voulais
-    // surtout qu'elles soient près des falaises »): the open ground all but bare, a lone clump here and there.
-    const all = spots.filter(isPlant);
-    const kept = all.filter((p) => this.byEdge(p.x, p.z) || smooth(p.seed[0] / 6, p.seed[1] / 6, 151) * 0.55 + rand(...p.seed, 153) * 0.45 >= (p.type === 'dead_tree' ? 0.66 : 0.74));
-    spots.splice(0, spots.length, ...spots.filter((p) => !isPlant(p) || kept.includes(p)));
-    // Up to two thirds of what there was: more among the stones at the cliffs, for those taken from the open ground.
-    const odds = (p: Spot) => smooth(p.seed[0] / 5, p.seed[1] / 5, 157) * 0.5 + rand(...p.seed, 159) * 0.5;
-    let room = Math.round(all.length * 0.64) - kept.length;
-    for (const s of spots.filter((p) => isStone(p.type) && this.byEdge(p.x, p.z)).sort((p, q) => odds(q) - odds(p))) {
-      if (room <= 0) break;
+    const odds = (p: Spot) => smooth(p.seed[0] / 6, p.seed[1] / 6, 151) * 0.55 + rand(...p.seed, 153) * 0.45;
+    const stones = spots.filter((p) => isStone(p.type)).map((p) => ({ ...p, r: (STONE_REACH[p.type] ?? 0.5) * this.scale(p.type, ...p.seed) }));
+    // Where a clump may start: a plant's place, or beside a stone at a cliff.
+    const starts = spots.filter(isPlant);
+    const onMap = (p: Spot) => !!tileAt(m, Math.floor(p.x), Math.floor(p.z));
+    // No more than this along the cliffs, however long the map's are: about a third of what the dead plants would have made.
+    let room = starts.filter(onMap).reduce((n, p) => n + (p.type === 'dead_tree' ? 1.2 : 0.4), 0);
+    for (const s of stones) {
+      if (!this.byEdge(s.x, s.z)) continue;
       const a = rand(...s.seed, 161) * Math.PI * 2;
-      const [px, pz] = [s.x + Math.cos(a) * 0.75, s.z + Math.sin(a) * 0.75];
-      const [tx, ty] = [Math.floor(px), Math.floor(pz)];
-      const t = tileAt(m, tx, ty);
-      if (!t || t.ramp || t.level !== tileAt(m, Math.floor(s.x), Math.floor(s.z))?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0) continue;
-      const p: Spot = { type: rand(...s.seed, 163) < 0.4 ? 'dead_tree' : 'dry_bush', x: px, z: pz, yaw: a * 5, seed: [s.seed[0] + 3, s.seed[1]] };
-      spots.push(p);
-      kept.push(p);
-      room--;
+      const d = s.r + 0.5;
+      starts.push({ type: rand(...s.seed, 163) < 0.4 ? 'dead_tree' : 'dry_bush', x: s.x + Math.cos(a) * d, z: s.z + Math.sin(a) * d, yaw: a * 5, seed: [s.seed[0] + 3, s.seed[1]] });
     }
-    for (const p of kept) {
+    spots.splice(0, spots.length, ...spots.filter((p) => !isPlant(p)));
+    // The way to the camera (south-east), as each player's copy sees it from here.
+    const views = this.turns.map((q) => [[1, 1], [1, -1], [-1, -1], [-1, 1]][q % 4]);
+    // On the clump's own level, on flat ground nothing keeps clear, neither in a stone nor hidden behind one.
+    const free = (x: number, z: number, r: number, home: Spot) => {
+      const [tx, ty] = [Math.floor(x), Math.floor(z)];
+      const t = tileAt(m, tx, ty);
+      const at = tileAt(m, Math.floor(home.x), Math.floor(home.z));
+      if (!t !== !at || (t && (t.ramp || t.level !== at!.level || m.chasm?.[ty * m.width + tx] || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0))) return false;
+      if (currentBiome().chasm.void && voidWithin(m, x, z, 0.45)) return false; // place() would drop it
+      return stones.every((s) => {
+        const [dx, dz] = [s.x - x, s.z - z];
+        const d = Math.hypot(dx, dz);
+        if (d < s.r * 0.85 + r * 0.6) return false;
+        return d > s.r + 1.1 || s.r < 0.6 || views.every(([a, b]) => dx * a + dz * b <= 0 || Math.abs(dx * b - dz * a) / Math.SQRT2 > s.r * 0.7);
+      });
+    };
+    const clumps: [number, number][] = [];
+    const edge = new Set(starts.filter((p) => this.byEdge(p.x, p.z)));
+    let lone = room / 9; // on the open ground, hardly any
+    // The cliffs' first, then a clump here and there on the open ground and beyond the map's edge, far from any other.
+    for (const p of starts.sort((a, b) => Number(edge.has(b)) - Number(edge.has(a)) || odds(b) - odds(a))) {
+      const cliff = edge.has(p);
+      const out = !onMap(p);
+      if (cliff ? room <= 0 : out ? odds(p) < 0.66 : lone < 2) continue;
+      if (clumps.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < CLUMPS_APART * (cliff ? 1 : 2))) continue;
       const [x, y] = p.seed;
       const tree = p.type === 'dead_tree';
       const kind = tree ? PLANTS[Math.floor(rand(x, y, 123) * 3)] : low(rand(x, y, 121));
-      p.type = kind;
-      // Most of them small or middling, a great one here and there.
-      const r = rand(x, y, 143);
-      p.size = tree ? (r < 0.35 ? 1.6 + r : 1.1 + (r - 0.35) * 0.4) : small(r) + 0.1;
-      const round = (tree ? 2 + Math.floor(rand(x, y, 125) * 2) : 0) + (rand(x, y, 141) < (tree ? 0.55 : 0.16) ? 1 : 0);
-      const from = rand(x, y, 127) * Math.PI * 2;
-      for (let k = 0; k < round; k++) {
-        const a = from + (k * Math.PI * 2) / round + rand(x, y, 129 + k) * 0.8;
-        const d = 0.65 + rand(x, y, 133 + k) * 0.45;
-        const [px, pz] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
-        const [tx, ty] = [Math.floor(px), Math.floor(pz)];
-        const t = tileAt(m, tx, ty);
-        // On the first one's own level, on flat ground nothing keeps clear.
-        const home = tileAt(m, Math.floor(p.x), Math.floor(p.z));
-        if (t && (t.ramp || t.level !== home?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0)) continue;
-        if (!t && home) continue;
-        // The clump's own kind again, its young, among others.
-        const type = rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
-        spots.push({ type, x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y], size: small(rand(x, y, 149 + k)) });
+      const n = 2 + Math.floor(rand(x, y, 125) * 3);
+      const clump: (Spot & { r: number })[] = [];
+      for (let k = 0; k < n; k++) {
+        // The clump's own kind again, its young, among others; most small or middling, a great one here and there.
+        const type = !k || rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
+        const g = rand(x, y, 143);
+        const size = k || !tree ? 0.75 + rand(x, y, 149 + k) * 0.4 : g < 0.35 ? 1.6 + g : 1.1 + (g - 0.35) * 0.4;
+        const r = PLANT_REACH[type] * size;
+        for (let j = 0; j < 12; j++) {
+          const a = (rand(x, y, 127 + k) + j * 0.382) * Math.PI * 2;
+          const d = k ? 0.8 + j * 0.08 : j * 0.08;
+          const [px, pz] = [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
+          if (!free(px, pz, r, p) || (cliff && !this.byEdge(px, pz)) || clump.some((q) => Math.hypot(q.x - px, q.z - pz) < (q.r + r) * 0.9)) continue;
+          clump.push({ type, x: px, z: pz, yaw: a * 3, seed: [x + 7 * k, y], size, r });
+          break;
+        }
       }
+      if (clump.length < 2) continue; // never one alone
+      spots.push(...clump);
+      if (cliff) room -= clump.length;
+      else if (!out) lone -= clump.length;
+      for (const q of this.turns) clumps.push(this.turned(p.x, p.z, q));
     }
   }
 

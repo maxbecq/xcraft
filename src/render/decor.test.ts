@@ -81,16 +81,15 @@ describe('the ice planet\'s rocks', () => {
 });
 
 describe('the strange world\'s plants', () => {
-  it('stand for every dead tree, shrub and bone, low ones round each tall one, none on a base, a field or a ramp', async () => {
+  it('stand for every dead tree, shrub and bone, in clumps along the cliffs, none on a base, a field or a ramp', async () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'les-ponts');
-    type P = { type: string; tx: number; ty: number };
+    type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
     const at = (plants: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.alien.decorAdd, plants }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(false), at(true)];
     expect(before.some((p) => p.type.startsWith('etr_'))).toBe(false);
     expect(after.filter((p) => ['dead_tree', 'dry_bush', 'bones', 'rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
     expect(new Set(after.map((p) => p.type).filter((t) => t.startsWith('etr_'))).size).toBe(5);
-    expect(after.length).toBeGreaterThan(before.length);
     const plants = after.filter((p) => p.type.startsWith('etr_') && tileAt(w.map, p.tx, p.ty)); // on the map: others stand beyond its edge
     expect(plants.filter((p) => tileAt(w.map, p.tx, p.ty)?.ramp)).toEqual([]);
     // Along the cliffs above all (the user, 24/12: « je voulais surtout qu'elles soient près des falaises »).
@@ -98,7 +97,15 @@ describe('the strange world\'s plants', () => {
     const near = [-2, -1, 0, 1, 2].flatMap((dx) => [-2, -1, 0, 1, 2].map((dy) => [dx, dy]));
     const edge = plants.filter((p) => near.some(([dx, dy]) => w.map.chasm?.[(p.ty + dy) * w.map.width + p.tx + dx] || (level(p.tx + dx, p.ty + dy) ?? level(p.tx, p.ty)) !== level(p.tx, p.ty)));
     expect(plants.length).toBeGreaterThan(50);
-    expect(edge.length).toBeGreaterThan(plants.length * 0.6);
+    expect(plants.length).toBeLessThan(220); // « encore moins de plantes »
+    expect(edge.length).toBeGreaterThan(plants.length * 0.8);
+    // Never one alone, nor one standing in another.
+    for (const p of plants) {
+      const [x, z] = [p.matrix.elements[12], p.matrix.elements[14]];
+      const next = Math.min(...plants.filter((q) => q !== p).map((q) => Math.hypot(q.matrix.elements[12] - x, q.matrix.elements[14] - z)));
+      expect(next).toBeGreaterThan(0.5);
+      expect(next).toBeLessThan(3);
+    }
     for (const e of w.entities.values()) if (e.def.kind === 'resource') expect(plants.some((p) => Math.abs(p.tx - e.tx - 1) <= 3 && Math.abs(p.ty - e.ty - 1) <= 3)).toBe(false);
   });
 });
