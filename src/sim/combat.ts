@@ -870,21 +870,24 @@ export function strike(this: World, e: Entity, t: Entity): void {
       const n = d > 0 ? d : FP;
       there = this.goTo(e, t.x + idiv(dx * want, n), t.y + idiv(dy * want, n));
     }
-    // It never shoots from too near (Adrien 24/12, Q90 B). A flyer that cannot get away (it holds its position, is netted,
-    // stopped by the map's edge, or followed for two seconds) turns to a foe far enough; short of one, under an
-    // attack-move, it goes on its way as the Canon X-04 does. A target the player named is kept.
-    if (!flyer || (!fixed && !there && ++e.shortTicks < ticks(2)) || (this.tick + e.id) % 4 !== 0) return;
-    const o = e.order;
-    if (o?.kind !== 'attackMove' && !(o?.kind === 'attack' && o.auto)) return;
-    const other = this.enemyNear(e, fixed ? toFp(a.range) : (e.def as UnitDef).sight * FP, false, w, o.kind === 'attackMove', true);
-    if (!other && (fixed || o.kind === 'attack')) return;
-    e.shortTicks = 0;
-    e.goal = null;
-    o.target = other?.id ?? 0;
-    // Left be meanwhile, else the next look round comes back to it at once.
-    if (!fixed) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(2)];
-    if (other) this.strike(e, other);
-    return;
+    // The Golem, once it has stepped back, shoots from where it is: beside a building it may still be a little too near.
+    if (flyer || !there) {
+      // A flyer never shoots from too near (Adrien 24/12, Q90 B). One that cannot get away (it holds its position, is netted,
+      // stopped by the map's edge, or followed for two seconds) turns to a foe far enough; short of one, under an
+      // attack-move, it goes on its way as the Canon X-04 does. A target the player named is kept.
+      if (!flyer || (!fixed && !there && ++e.shortTicks < ticks(2)) || (this.tick + e.id) % 4 !== 0) return;
+      const o = e.order;
+      if (o?.kind !== 'attackMove' && !(o?.kind === 'attack' && o.auto)) return;
+      const other = this.enemyNear(e, fixed ? toFp(a.range) : (e.def as UnitDef).sight * FP, false, w, o.kind === 'attackMove', true);
+      if (!other && (fixed || o.kind === 'attack')) return;
+      e.shortTicks = 0;
+      e.goal = null;
+      o.target = other?.id ?? 0;
+      // Left be meanwhile, else the next look round comes back to it at once.
+      if (!fixed) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(2)];
+      if (other) this.strike(e, other);
+      return;
+    }
   }
   e.shortTicks = 0;
   e.goal = null;

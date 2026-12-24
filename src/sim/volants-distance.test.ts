@@ -257,3 +257,14 @@ describe('flyers keep a least distance from the ground they shoot at (Adrien 24/
 function e0(t: Entity): number {
   return toFp((DEFS[t.type] as UnitDef).radius) + 200;
 }
+
+describe('the Golem too near a building', () => {
+  it.each(['named', 'attack-move'])('steps back, then shoots it (%s)', (how) => {
+    const w = world();
+    const t = dummy(w, 23 * FP, 30 * FP, 'conseil');
+    const e = w.spawn('golem', 0, 20 * FP, 30 * FP);
+    look(w, e);
+    w.step([how === 'named' ? attack(e, t) : { player: 0, kind: 'attack', ids: [e.id], x: t.x, y: t.y }]);
+    expect(shots(w, e, t, 20).length).toBeGreaterThan(3);
+  });
+});
