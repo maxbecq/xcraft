@@ -1,5 +1,6 @@
-import { Bone, BufferAttribute, BufferGeometry, Group, Raycaster, Skeleton, SkinnedMesh, Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Raycaster, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { expect, it, vi } from 'vitest';
+import { FP } from '../sim/fixed';
 import { Effects } from './effects';
 import { clawTips } from './units';
 
@@ -24,7 +25,7 @@ it('a Créature rakes claw marks on a building only, a small burst on a unit (po
   const isShot = (Effects.prototype as unknown as { isShot(...a: unknown[]): boolean }).isShot;
   for (const building of [true, false]) {
     const drawn: string[] = [];
-    const fx = { struck: () => ({ at: new Vector3(), n: new Vector3(1, 0, 0), size: 0.3, building }), claws: () => drawn.push('claws'), clawHit: () => drawn.push('burst') };
+    const fx = { inView: () => true, struck: () => ({ at: new Vector3(), n: new Vector3(1, 0, 0), size: 0.3, building }), claws: () => drawn.push('claws'), clawHit: () => drawn.push('burst') };
     isShot.call(fx, 'creature', { kind: 'melee' }, new Vector3(), new Vector3(1, 0, 0));
     expect(drawn).toEqual([building ? 'claws' : 'burst']);
   }
@@ -34,7 +35,7 @@ it("a Créature's burst on a big ground unit stays at its claws' height, the oth
   const struck = (Effects.prototype as unknown as { struck(...a: unknown[]): { at: Vector3 } }).struck;
   const height = (tall: number, kind: string, air2 = false) => {
     const lift = air2 ? 2 : 0;
-    const fx = { at: (x: number, y: number, up: number) => new Vector3(x, up, y), air: () => lift, top: () => lift + tall, ray: new Raycaster(), scene: new Group() };
+    const fx = { at: (x: number, y: number, up: number) => new Vector3(x, up, y), air: () => lift, top: () => lift + tall, ray: new Raycaster(), scene: new Group(), model: () => undefined };
     const world = { entities: new Map([[1, { id: 1, radius: 512, def: { kind } }]]) };
     return struck.call(fx, { to: 1, x2: 5, y2: 5, air2 }, new Vector3(), new Vector3(5, 0, 5), world).at.y - lift;
   };
@@ -42,4 +43,33 @@ it("a Créature's burst on a big ground unit stays at its claws' height, the oth
   expect(height(1.152, 'unit')).toBeCloseTo(0.634); // the Serf
   expect(height(1.797, 'unit', true)).toBeCloseTo(0.988);
   expect(height(1.797, 'building')).toBeCloseTo(0.719);
+});
+
+it("a Créature's blow is looked for on its target's own view, scaffolding included, and not at all off the screen", () => {
+  const struck = (Effects.prototype as unknown as { struck(...a: unknown[]): { at: Vector3 } }).struck;
+  const scene = new Group();
+  const box = (size: number, parent: Group, x = 0) => {
+    const m = new Mesh(new BoxGeometry(size, 4, size), new MeshStandardMaterial());
+    m.position.x = x;
+    parent.add(m);
+    return m;
+  };
+  const [root, model, ground] = [new Group(), new Group(), new Group()];
+  root.position.set(5, 0, 5);
+  scene.add(ground.add(new Mesh(new BoxGeometry(100, 0.1, 100), new MeshStandardMaterial())), root.add(model));
+  box(1, model);
+  scene.updateMatrixWorld(true);
+  const other = vi.spyOn(ground.children[0] as Mesh, 'raycast');
+  const fx = { at: (x: number, y: number, up: number) => new Vector3(x, up, y), air: () => 0, top: () => 2, ray: new Raycaster(), scene, model: () => model };
+  const world = { entities: new Map([[1, { id: 1, radius: FP / 2, def: { kind: 'building' } }]]) };
+  const x = () => struck.call(fx, { to: 1, x2: 5, y2: 5 }, new Vector3(0, 0, 5), new Vector3(5, 0, 5), world).at.x;
+  expect(x()).toBeCloseTo(4.5); // the model's wall
+  box(0.1, root, -0.5); // a pole of its scaffolding, in front of the wall
+  scene.updateMatrixWorld(true);
+  expect(x()).toBeCloseTo(4.45);
+  expect(other).not.toHaveBeenCalled();
+  const isShot = (Effects.prototype as unknown as { isShot(...a: unknown[]): boolean }).isShot;
+  const off = { inView: () => false, struck: vi.fn() };
+  isShot.call(off, 'creature', { kind: 'melee' }, new Vector3(), new Vector3(1, 0, 0));
+  expect(off.struck).not.toHaveBeenCalled();
 });

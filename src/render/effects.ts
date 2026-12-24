@@ -4078,8 +4078,11 @@ export class Effects {
     const size = building ? 0.55 : Math.min(0.55, Math.max(0.22, tall * 0.4));
     this.ray.set(c.clone().addScaledVector(dir, -(R + 1.5)).setY(y), dir);
     this.ray.far = R + 1.6;
-    for (const h of this.ray.intersectObjects(this.scene.children, true)) {
-      // only its own model: not the striker standing in front of it (beyond its radius), nor effects, marks or rings
+    // its view alone (scaffolding included), not the whole scene and its ground
+    let root = s.to !== undefined ? this.model(s.to) : undefined;
+    while (root?.parent && root.parent !== this.scene) root = root.parent;
+    for (const h of root ? this.ray.intersectObject(root, true) : []) {
+      // not what of it stands out beyond its radius, nor effects, marks or rings
       if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
       if (Math.hypot(h.point.x - c.x, h.point.z - c.z) > R + 0.1) continue;
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).setY(0);
@@ -4152,7 +4155,7 @@ export class Effects {
         // On a building, three claw marks raked across its face where the blow lands (point 578: they stood over its
         // centre, in the air above its wall). On a unit no mark on its body (the user 23/12: « cela ne vaut que pour les
         // bâtiments »): a small burst where it is hit, the claws' own trails (units.ts clawTrails) showing the blow.
-        const hit = this.struck(s, from, to, world);
+        const hit = this.inView(to.x, to.z) ? this.struck(s, from, to, world) : undefined;
         if (hit) hit.building ? this.claws(hit.at, hit.n, hit.size) : this.clawHit(hit.at, hit.n, hit.size);
       } else {
         // A bite: a burst of cyan sparks.
