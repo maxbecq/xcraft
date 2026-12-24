@@ -4420,6 +4420,23 @@ export class AI {
       .find((s) => !ok || ok(s));
   }
 
+  /** Whether an enemy unit is in sight within the base's length (14 tiles, as its wells) of a well's top-left tile. */
+  private foesBy([tx, ty]: [number, number]): boolean {
+    const w = this.world;
+    const [x, y] = [(tx + 1.5) * FP, (ty + 1.5) * FP];
+    return [...w.entities.values()].some((e) => e.def.kind === 'unit' && w.hostile(e.owner, this.player) && dist(e.x, e.y, x, y) < 14 * FP && w.sees(this.player, e));
+  }
+
+  /** A spot round one of our other finished bases (its own plateau), for a building the main base has no room left for. */
+  private aside(type: string, home: Entity, buildings: Entity[]): [number, number] | null {
+    for (const b of buildings) {
+      if (b === home || b.buildLeft > 0 || !this.isBase(b)) continue;
+      const at = this.spot(type, b);
+      if (at) return at;
+    }
+    return null;
+  }
+
   /** Where to put a building: a free well for a mine, else a spot spiralling out from the council, away from minerals. */
   /**
    * Where shields recharge fastest: our finished building with a shield aura (Réserve psy) closest to `near`
@@ -4440,23 +4457,6 @@ export class AI {
 
   /** Where to put a building: a free well for a mine, else a spot spiralling out from the council (or from `near`), away from minerals. */
   /** `plateau`: round `near`, on the base's own plateau only. */
-  /** Whether an enemy unit is in sight within the base's length (14 tiles, as its wells) of a well's top-left tile. */
-  private foesBy([tx, ty]: [number, number]): boolean {
-    const w = this.world;
-    const [x, y] = [(tx + 1.5) * FP, (ty + 1.5) * FP];
-    return [...w.entities.values()].some((e) => e.def.kind === 'unit' && w.hostile(e.owner, this.player) && dist(e.x, e.y, x, y) < 14 * FP && w.sees(this.player, e));
-  }
-
-  /** A spot round one of our other finished bases (its own plateau), for a building the main base has no room left for. */
-  private aside(type: string, home: Entity, buildings: Entity[]): [number, number] | null {
-    for (const b of buildings) {
-      if (b === home || b.buildLeft > 0 || !this.isBase(b)) continue;
-      const at = this.spot(type, b);
-      if (at) return at;
-    }
-    return null;
-  }
-
   private spot(type: string, home: Entity, near?: { x: number; y: number }, plateau = false): [number, number] | null {
     const w = this.world;
     const def = DEFS[type] as BuildingDef;
