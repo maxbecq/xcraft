@@ -2612,7 +2612,7 @@ export const TAILS: Record<string, Tail> = {
     path: [[-0.158, 0.352], [-0.368, 0.357], [-0.552, 0.478], [-0.605, 0.688], [-0.5, 0.885], [-0.276, 0.991], [-0.039, 0.978], [0.132, 0.912]],
     wide: 0.16, from: 0.174, to: 0.949,
     strike: [0.454, 0.207, -0.03, -0.224, -0.282, -0.212, -0.051, 0.115], // its muzzle clear of the glass, its rings as long as at rest
-    idle: [0, 0, 0, 0, 0, 0, -0.267, -0.15],
+    idle: [0, 0, 0, 0, 0.04, 0.293, -0.47, -0.282],
   },
 };
 export const tailCurve = (tail: Tail) => new CatmullRomCurve3(tail.path.map(([z, y]) => new Vector3(0, y, z)), false, 'catmullrom', 0.5);
