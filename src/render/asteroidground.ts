@@ -1,6 +1,6 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, type MeshStandardMaterial, RGBAFormat, type Texture, Vector2 } from 'three';
 import { type GameMap, tileAt } from '../map';
-import { fbm, picture } from './textures';
+import { fbm, picture, wornBy } from './textures';
 
 /**
  * The asteroids' ground (the user, 24/12: « Travailler sur la variété des sols des asteroïdes »): their cracked slabs
@@ -16,8 +16,9 @@ export interface AsteroidZones {
   /** Four a texel, 0..255: dust, shards, veins, dark rock. */
   mask: Uint8Array;
   craters: Crater[];
-  /** Their picture (see craterPicture): once per map, the editor draws the terrain in many pieces. */
-  pits: Uint16Array;
+  /** The mask and the craters' picture (see craterPicture) for the shader: once per map, the editor draws the terrain in many pieces. */
+  maskMap: DataTexture;
+  pitMap: DataTexture;
   /** At each tile corner, how far the void is, in tiles. */
   far: Float32Array;
 }
@@ -103,7 +104,13 @@ export function asteroidZones(map: GameMap): AsteroidZones {
       mask[o + 2] = 255 * veins * inland;
       mask[o + 3] = 255 * dark * inland;
     }
-  const zones = { w, h, mask, craters, pits: craterPicture(w, h, craters), far };
+  const maskMap = new DataTexture(mask, w, h);
+  const pitMap = new DataTexture(craterPicture(w, h, craters), w, h, RGBAFormat, HalfFloatType);
+  for (const t of [maskMap, pitMap]) {
+    t.magFilter = t.minFilter = LinearFilter;
+    t.needsUpdate = true;
+  }
+  const zones = { w, h, mask, craters, maskMap, pitMap, far };
   known.set(map, zones);
   return zones;
 }
@@ -139,18 +146,13 @@ export function asteroidGround(m: MeshStandardMaterial, map: GameMap, rock: Text
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `asteroides-${key()}`;
-  const zones = asteroidZones(map);
-  const mask = new DataTexture(zones.mask, zones.w, zones.h);
-  mask.magFilter = mask.minFilter = LinearFilter;
-  mask.needsUpdate = true;
-  const pits = new DataTexture(zones.pits, zones.w, zones.h, RGBAFormat, HalfFloatType);
-  pits.magFilter = pits.minFilter = LinearFilter;
-  pits.needsUpdate = true;
-  m.addEventListener('dispose', () => (mask.dispose(), pits.dispose()));
+  const { maskMap, pitMap } = asteroidZones(map);
+  wornBy(m, maskMap);
+  wornBy(m, pitMap);
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
     Object.assign(shader.uniforms, {
-      zoneMap: { value: mask }, pitMap: { value: pits }, pitPic: { value: pic('crateres', false) }, dustPic: { value: pic('poussiere') }, veinPic: { value: pic('veines') },
+      zoneMap: { value: maskMap }, pitMap: { value: pitMap }, pitPic: { value: pic('crateres', false) }, dustPic: { value: pic('poussiere') }, veinPic: { value: pic('veines') },
       darkPic: { value: rock }, shardPic: { value: shards }, landSize: { value: new Vector2(map.width, map.height) },
     });
     shader.fragmentShader = shader.fragmentShader

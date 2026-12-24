@@ -1,4 +1,4 @@
-import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGFormat, SRGBColorSpace, NoColorSpace, type Texture, TextureLoader } from 'three';
+import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, type Material, RepeatWrapping, RGFormat, SRGBColorSpace, NoColorSpace, type Texture, TextureLoader } from 'three';
 import { canvas2d } from './canvas';
 
 // Procedural textures, generated once at start: no image files to ship.
@@ -258,6 +258,16 @@ export function rockTextures(style?: string): [Texture, Texture] {
   };
   const shade = (h: number) => 0.7 + h * 0.45;
   return bake(512, height, shade, 9);
+}
+
+const wearers = new WeakMap<Texture, Set<Material>>();
+/** A picture a map's grounds share (the editor draws the terrain in pieces, each its own material): freed with the last of them. */
+export function wornBy(m: Material, t: Texture): void {
+  const by = wearers.get(t) ?? new Set<Material>();
+  wearers.set(t, by.add(m));
+  m.addEventListener('dispose', () => {
+    if (by.delete(m) && !by.size) t.dispose();
+  });
 }
 
 /** The same rock seen from above (a natural bridge's top): its grain without the strata, which only read on a wall. */
