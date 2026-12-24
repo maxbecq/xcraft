@@ -2,7 +2,7 @@
 (plantes_base.py). The user, 24/12: a study of a great strategy game's vegetation, then our own brought up to it; and « Inspiration
 pour des fleurs étranges (monde étrange, jardin violet) », a giant pitcher plant under broad drooping leaves.
   desert  a thorn bush of crooked bare wood, a tuft of dry grass, an agave
-  volcan  a plant of blisters lit from within, a crown of black blades with embers for edges
+  volcan  dark blisters sunk in the ground, a few of their cracks alight, a crown of black blades with embers for edges
   glace   a tuft of frosted blades, a cluster of frozen cups
   etrange, violet  the pitcher plant, whole, and a young one: each planet its colours
 blender -b -P tools/blender/vegetation.py -- <set> OUT.glb [PREVIEW.png]"""
@@ -121,19 +121,23 @@ if SET == 'volcan':
     seeds = np.random.default_rng(13).random((34, 2))
     near = np.sort(np.stack([np.hypot(U - a, (V - b) * 1.7) for a, b in seeds * (1, 1.05)]), 0)
     seam = step(0.022, 0.004, near[1] - near[0] + (g - 0.5) * 0.02)
+    # alight in a few of them only: those between some pairs of plates
+    two = np.argsort(np.stack([np.hypot(U - a, (V - b) * 1.7) for a, b in seeds * (1, 1.05)]), 0)[:2]
+    seam = seam * ((two[0] * two[1] + two[0] + two[1]) % 7 < 2)
     # (red, never gold: the minerals are gold)
     lava = ramp(0.25 + 0.7 * V + 0.5 * (h - 0.5), (0.25, 0.01, 0.0), (0.70, 0.06, 0.0), (0.95, 0.17, 0.01), (1.0, 0.32, 0.04))
-    P['blister'] = ramp(0.35 + 0.8 * (h - 0.5) + 0.35 * (g - 0.5) + 0.25 * step(0.02, 0.10, near[1] - near[0]), (0.008, 0.005, 0.005), (0.035, 0.022, 0.022), (0.10, 0.07, 0.065), (0.22, 0.17, 0.155))
-    P['blister'] = over(P['blister'], (0.30, 0.03, 0.01), 0.4 * step(0.07, 0.01, near[1] - near[0]) * step(0.25, 0.8, V))
+    P['blister'] = ramp(0.35 + 0.8 * (h - 0.5) + 0.35 * (g - 0.5) + 0.25 * step(0.02, 0.10, near[1] - near[0]), (0.006, 0.004, 0.004), (0.022, 0.015, 0.015), (0.06, 0.044, 0.042), (0.15, 0.12, 0.11))
+    P['blister'] = over(P['blister'], (0.004, 0.003, 0.003), 0.8 * step(0.03, 0.005, near[1] - near[0]))
     P['blister'] = P['blister'] * (1 - (seam * step(0.2, 0.6, V))[..., None]) + lava * (seam * step(0.2, 0.6, V))[..., None]
     P['black'] = ramp(0.15 + 0.35 * V + 0.6 * (g - 0.5), (0.02, 0.014, 0.016), (0.07, 0.045, 0.045), (0.17, 0.11, 0.10), (0.32, 0.22, 0.19))
     ember = step(0.33, 0.46, np.abs(U - 0.5) + (g - 0.5) * 0.12) * step(0.15, 0.55, V)
     P['black'] = P['black'] * (1 - ember[..., None]) + lava * ember[..., None]
     f = F('vol_cloques')
     f.roots((0, 0, 0), 0.10, 0.30, 'hide', 6)
-    for x, y, r, t, ln in ((0, 0.02, 0.17, 0.52, 0.1), (0.21, 0.02, 0.125, 0.34, 0.35), (-0.18, -0.08, 0.13, 0.38, 0.3), (0.03, -0.20, 0.10, 0.25, 0.35), (-0.08, 0.20, 0.10, 0.30, 0.3), (0.20, -0.18, 0.07, 0.16, 0.3)):
+    # one great one, its young of every size round it, sunk in the ground
+    for x, y, r, t, ln in ((0, 0.02, 0.25, 0.40, 0.1), (0.31, 0.05, 0.13, 0.19, 0.3), (-0.25, -0.13, 0.17, 0.28, 0.3), (0.07, -0.31, 0.075, 0.12, 0.3), (-0.12, 0.29, 0.09, 0.15, 0.3), (0.27, -0.19, 0.05, 0.08, 0.3), (-0.37, 0.11, 0.055, 0.09, 0.3)):
         a = math.atan2(y, x + 0.001)
-        f.ball((x, y, -0.05), r, t, 'blister', UP + way(a) * ln, 9, 6, 1.15)
+        f.ball((x, y, -0.07), r, t + 0.02, 'blister', UP + way(a) * ln, 9 if r > 0.1 else 7, 6 if r > 0.1 else 4, 1.15)
     f = F('vol_lames')
     for ring, (n, long, rise) in enumerate(((8, 0.46, 0.5), (7, 0.48, 1.1), (4, 0.42, 2.0))):
         for k in range(n):

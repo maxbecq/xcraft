@@ -67,7 +67,7 @@ describe('the ice planet\'s rocks', () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'l-anneau');
     type P = { type: string; tx: number; ty: number };
-    const at = (fallen: number, rocks?: 'glace') => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, rocks, fallen }) as unknown as { placed: P[] }).placed;
+    const at = (fallen: number, rocks?: 'glace') => (new Decor(w.map, w, undefined, true, undefined, false, [], { ...BIOMES.glace.decorAdd, rocks, fallen, flora: undefined }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(0), at(0.35)];
     expect(at(0.35, 'glace').filter((p) => ['rocks_a', 'rocks_b', 'pebbles'].includes(p.type))).toEqual([]);
     // (Told apart before they turn angular: the heap moves with them.)
@@ -131,6 +131,9 @@ describe('the planets\' own plants', () => {
       const plants = after.filter((p) => own.test(p.type));
       expect(plants.length, biome).toBeGreaterThan(0);
       for (const p of plants) expect(tileAt(w.map, p.tx, p.ty)?.ramp, `${biome} ${p.type}`).toBeFalsy();
+      // Clumps, never a plant alone, on the planets that had none.
+      const here = plants.filter((p) => tileAt(w.map, p.tx, p.ty));
+      if (biome === 'volcan') for (const p of here) expect(here.filter((q) => Math.hypot(q.tx - p.tx, q.ty - p.ty) <= 3).length, `${biome} ${p.tx},${p.ty}`).toBeGreaterThan(2);
       const others = (l: P[]) => l.filter((p) => !/^(vol|gla|des|vio)_|^(dry_bush|dead_tree|planter|glowtree)$/.test(p.type)).map((p) => `${p.type} ${p.tx},${p.ty}`);
       expect(others(after), biome).toEqual(others(before));
     }

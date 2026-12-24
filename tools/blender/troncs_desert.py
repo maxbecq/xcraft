@@ -198,6 +198,8 @@ if BARE:
         p + '1': ('bare', [((0, 0), 1.15, [(-.5, -.1, 1.2), (.66, .1, .86)])]),
         p + '2': ('bare', [((0, 0), .95, [(.42, .05, .92)]), ((-.5, .25), .6, [(-.35, 0, .95), (.3, .1, 1.05)])]),
     }
+if FAM == 'volcan':  # spread wide
+    KINDS = {n: (k, [(foot, size, [(x * 1.45, y, z * 1.12) for x, y, z in tips]) for foot, size, tips in trees]) for n, (k, trees) in KINDS.items()}
 BUDGET = {'bare': 900, 'palm': 1400, 'fern': 1100}  # triangles: under the tubes they replace (1224-2168, 1152)
 
 
@@ -264,7 +266,7 @@ bpy.ops.object.mode_set(mode='OBJECT')
 
 BARK = {  # hollow, wood, ridge; the palms' darker (board C2's basalt), the fern trees' grey-taupe
     'palm': ((.010, .006, .005), (.044, .029, .022), (.22, .15, .105)),
-    'bare': ((.004, .003, .003), (.017, .014, .014), (.13, .115, .11)) if FAM == 'volcan' else ((.016, .016, .022), (.085, .078, .085), (.30, .31, .35)),
+    'bare': ((.001, .001, .001), (.004, .0035, .0035), (.022, .019, .018)) if FAM == 'volcan' else ((.016, .016, .022), (.085, .078, .085), (.30, .31, .35)),
     'fern': ((.026, .015, .009), (.15, .098, .064), (.42, .30, .20)),
 }
 
@@ -320,7 +322,7 @@ def paint(kind, glow):
         s = nd('VectorMath', operation='SCALE'); link(c, s.inputs[0]); link(lit, s.inputs['Scale'])
         out = s.outputs[0]
         if FAM == 'volcan':
-            seam = math_('MULTIPLY', rng(crack, .62, .92), rng(big.outputs['Fac'], .50, .60), clamp=True)
+            seam = math_('MULTIPLY', rng(crack, .48, .78), rng(big.outputs['Fac'], .44, .54), clamp=True)
             out = mix(seam, out, (.95, .11, .006))
         elif FAM == 'glace':  # snow lying on whatever looks up, rime on the ridges
             up = nd('SeparateXYZ'); link(geo.outputs['Normal'], up.inputs[0])

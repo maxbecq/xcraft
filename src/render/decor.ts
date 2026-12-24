@@ -43,11 +43,12 @@ const URNS = ['etr_urne', 'etr_urnette'];
  * The planets' own plants (Biome.decorAdd.flora: tools/blender/vegetation.py, public/models/vegetation-<flora>.glb, and their
  * bare trees, troncs_desert.py, arbres-<flora>.glb), from a study of StarCraft II's vegetation: `low` for the dry shrubs, as
  * [doodad, weight], `trees` for the dead trees; `kept`: the share of those places that grow anything; `beside`: how
- * often a smaller one of another kind stands by a low one (SC2: hardly ever a plant alone).
+ * often a smaller one of another kind stands by a low one (SC2: hardly ever a plant alone); `clumps`: instead, on the map, only
+ * clumps at the cliffs, a tree with its low plants round it, this many tiles apart and bare ground between.
  */
-const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: number; beside: number }> = {
+const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: number; beside: number; clumps?: number }> = {
   desert: { low: [['des_epineux', 3], ['des_herbe', 4], ['des_agave', 2]], kept: 1, beside: 0.55 },
-  volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5 },
+  volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5, clumps: 5.5 },
   glace: { low: [['gla_lames', 3], ['gla_corolle', 2]], trees: ['gla_arbre0', 'gla_arbre1', 'gla_arbre2'], kept: 0.5, beside: 0.5 },
   violet: { low: [['vio_urnette', 1], ['vio_urne', 1]], trees: ['vio_urne'], kept: 1, beside: 0 },
 };
@@ -341,7 +342,7 @@ export class Decor {
       this.angular(spots, keepClear);
     }
     if (add.plants) this.plants(spots, keepClear);
-    if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!]);
+    if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
     for (const p of spots) this.placeTurned(p, keepClear);
     dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
     // The violet gardens: the ground paved round each planter and tree (mixedground.ts), laid now, with the pieces
@@ -553,9 +554,11 @@ export class Decor {
   }
 
   /** The planet's own plants in the stead of the dry shrubs and dead trees, neighbours mostly of a kind; the desert keeps its trees, the gardens most of their shrubs. */
-  private grow(spots: Spot[], { low, trees, kept, beside }: (typeof FLORA)[string]): void {
+  private grow(spots: Spot[], { low, trees, kept, beside, clumps }: (typeof FLORA)[string], keepClear: Set<number>): void {
     const gardens = !!currentBiome().mixed;
     const out: Spot[] = [];
+    const inStone = (x: number, z: number, r: number) => spots.some((q) => isStone(q.type) && Math.hypot(q.x - x, q.z - z) < (q.type === 'rocks_b' ? 1.0 : STONE_REACH[q.type] ?? 0.5) * (q.size ?? this.scale(q.type, ...q.seed)) + r);
+    const starts: Spot[] = [];
     for (const p of spots) {
       const [x, y] = p.seed;
       const tree = !!trees && p.type === (gardens ? 'glowtree' : 'dead_tree');
@@ -563,6 +566,11 @@ export class Decor {
         out.push(p);
         continue;
       }
+      if (clumps && tileAt(this.map, Math.floor(p.x), Math.floor(p.z))) {
+        if (this.byEdge(p.x, p.z)) starts.push(p);
+        continue;
+      }
+      if (!gardens && inStone(p.x, p.z, 0.1)) continue; // its blades came out through the stone
       if (gardens && (![0, 1, 2, 3].some((q) => this.byEdge(p.x + [1, 0, -1, 0][q], p.z + [0, 1, 0, -1][q])) || spots.some((q) => q !== p && GARDEN.includes(q.type) && Math.hypot(q.x - p.x, q.z - p.z) < 1.6))) out.push(p); // the pitchers by the cliffs only (« surtout [...] près des falaises »), among these two
       else if (rand(x, y, 171) < kept) {
         const kind = (k: number) => pick(low, Math.min(0.999, Math.max(0, (smooth(x / 5, y / 5, 173) - 0.5) * 1.5 + 0.5 + (rand(x, y, k) - 0.5) * 0.6)));
@@ -575,10 +583,42 @@ export class Decor {
         const t = tileAt(this.map, Math.floor(p.x), Math.floor(p.z));
         const u = tileAt(this.map, Math.floor(qx), Math.floor(qz));
         // on the same ground, not in a stone
-        if (t?.level !== u?.level || u?.ramp || spots.some((q) => isStone(q.type) && Math.hypot(q.x - qx, q.z - qz) < (STONE_REACH[q.type] ?? 0.5) * 0.7)) continue;
+        if (t?.level !== u?.level || u?.ramp || inStone(qx, qz, 0.1)) continue;
         const other = low[Math.floor(rand(x, y, 185) * low.length)][0];
         out.push({ type: other, x: qx, z: qz, yaw: a * 3, seed: [x + 7, y], size: 0.65 + rand(x, y, 187) * 0.25 });
       }
+    }
+    // The clumps: at a cliff's foot sooner than along its top.
+    const m = this.map;
+    const level = (x: number, z: number) => tileAt(m, Math.floor(x), Math.floor(z))?.level ?? -1;
+    const foot = (p: Spot) => [-1.5, 0, 1.5].some((dx) => [-1.5, 0, 1.5].some((dz) => level(p.x + dx, p.z + dz) > level(p.x, p.z)));
+    const taken: [number, number][] = [];
+    for (const p of starts.sort((a, b) => Number(foot(b)) - Number(foot(a)))) {
+      const [x, y] = p.seed;
+      if (taken.some(([a, b]) => Math.hypot(a - p.x, b - p.z) < clumps!)) continue;
+      const clump: Spot[] = [];
+      const n = 5 + Math.floor(rand(x, y, 171) * 3);
+      for (let k = 0; k < n; k++) {
+        const type = k ? low[k < 3 ? low.length - 1 : Math.floor(rand(x, y, 185 + k) * low.length)][0] : trees![Math.floor(rand(x, y, 175) * trees!.length)];
+        for (let j = 0; j < 14; j++) {
+          const a = (rand(x, y, 191 + k) + j * 0.382) * Math.PI * 2;
+          const d = k ? 0.55 + j * 0.07 : j * 0.08;
+          const [qx, qz] = [(clump[0] ?? p).x + Math.cos(a) * d, (clump[0] ?? p).z + Math.sin(a) * d];
+          // Room on every player's part, or placeTurned() would leave some of the clump out there.
+          const room = this.turns.every((q) => {
+            const [a, b] = this.turned(qx, qz, q).map(Math.floor);
+            const t = tileAt(m, a, b);
+            return t && !t.ramp && !m.chasm?.[b * m.width + a] && !keepClear.has(b * m.width + a);
+          });
+          if (!room || level(qx, qz) !== level(p.x, p.z) || inStone(qx, qz, 0.15) || clump.some((q) => Math.hypot(q.x - qx, q.z - qz) < 0.5)) continue;
+          clump.push({ type, x: qx, z: qz, yaw: a * 3, seed: [x + 7 * k, y], size: k ? 0.6 + rand(x, y, 201 + k) ** 2 * 0.9 : undefined });
+          break;
+        }
+        if (!clump.length) break;
+      }
+      if (clump.length < 4) continue;
+      out.push(...clump);
+      for (const q of this.turns) taken.push(this.turned(p.x, p.z, q));
     }
     spots.splice(0, spots.length, ...out);
   }
@@ -796,6 +836,7 @@ export class Decor {
       yaw = seed ? (rand(sx, sy, 5) - 0.5) * 0.5 : yaw ?? (rand(sx, sy, 5) - 0.5) * 0.5; // their crosiers too are cards turned to the camera
     }
     if (/_urne/.test(type)) yaw = (rand(sx, sy, 5) - 0.5) * 0.9; // their mouths towards the fixed camera
+    if (/_arbre/.test(type)) yaw = Math.PI / 4 + (rand(sx, sy, 5) - 0.5) * 0.7; // their spread across the fixed camera's view
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.
