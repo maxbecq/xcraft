@@ -280,8 +280,8 @@ export function gunTurn(p: { x: number; y: number; z: number }, aim: Aim): [yaw:
  * its own instead of NOSE_FIT's.
  */
 const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; aim?: Aim; fit?: typeof NOSE_FIT }> = {
-  // under its snout, where its board has two guns (z_mastodonte_2.py); round no further than its forelegs let it
-  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, aim: { ...AIM_UNDER, yaw: 0.9 }, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } },
+  // under its snout, where its board has two guns (z_mastodonte_2.py)
+  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, aim: AIM_UNDER, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } },
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38, aim: AIM_LEVEL }, // till its own remake comes
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
