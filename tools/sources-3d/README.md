@@ -110,6 +110,7 @@ Examen complet du 24/12 (point 612, seconde partie). Les .glb d'avant : `/Users/
 - Légionnaire : recoupé à 2 300 triangles par `node tools/meshy/recut-paint.mjs <glb d'avant l'allègement> legionnaire-texture-577/legionnaire-couleur.png <sortie> 2300 14 humains-examen-612/avant/legionnaire-meshy.glb` (le dernier donne la texture du point 577). L'outil compare la peinture à celle du modèle d'avant et garde entiers les endroits où elle se déforme : 8 % de surface fausse à 2 000 triangles, 3 % à 2 300.
 - Scarabée : recoupé par `node tools/meshy/recut-paint.mjs <glb d'avant l'allègement> <sa texture> public/models/scarabee-meshy.glb 3376 14 humains-examen-612/avant/scarabee-meshy.glb`, sans la carte de relief du 23/12 : ses bandes claires et sombres venaient d'elle.
 - Ankylosaure : corps recoupé de même à 2 825 triangles (texture `ankylosaure`), puis la catapulte (`MESH=catapulte`, 1 707) et son bras (`MESH=catapulte_bras`, 426) avec leur propre texture, sans carte de relief (elle rayait la housse bleue) ; les trous du col du cavalier fermés par `node tools/meshy/closeholes.mjs <entrée> <sortie> 0.076,0.921,0.035,0.03,0.429,0.9917 -0.060,0.916,0.029,0.03,0.429,0.9917 0.071,0.803,0.035`.
+- Allosaure : son ventre rendu à la colonne par `node tools/meshy/allosaure-belly.mjs humains-examen-612/avant/allosaure-meshy.glb public/models/allosaure-meshy.glb` (les pattes l'ouvraient à la marche) ; à refaire après tout nouveau passage par `saurian.py`.
 
 ## Allègement des unités Isdaris du 23/12 (point 399)
 
