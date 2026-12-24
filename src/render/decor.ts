@@ -44,6 +44,7 @@ const NO_MORE = ['etr_eponge', 'etr_membrane'];
  * often a smaller one of another kind stands by a low one (SC2: hardly ever a plant alone).
  */
 const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: number; beside: number }> = {
+  desert: { low: [['des_epineux', 3], ['des_herbe', 4], ['des_agave', 2]], kept: 1, beside: 0.55 },
   volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5 },
   glace: { low: [['gla_lames', 3], ['gla_corolle', 2]], trees: ['gla_arbre0', 'gla_arbre1', 'gla_arbre2'], kept: 0.5, beside: 0.5 },
 };

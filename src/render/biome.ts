@@ -136,6 +136,7 @@ export const BIOMES: Record<string, Biome> = {
       palms: 0.5,
       // and the others, refined, fern trees (board F2, the user 19/12)
       ferns: true,
+      flora: 'desert',
     },
     // A shallow crevasse: a short drop of rock onto dark, stony sand.
     chasm: { depth: 6, floor: new Color(0x5a4028), void: new Color(0x120a05), mist: new Color(0x9a7a56) },

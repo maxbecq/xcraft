@@ -387,21 +387,18 @@ function clump(boughs: number, pair: boolean, variant: number): { trunk: BufferG
 
 /** A tree's wood modelled in Blender (tools/blender/troncs_desert.py) and its boughs' tips: x, y, z and the tree's size. */
 interface Wood { geometry: BufferGeometry; tips: [Vector3, number][] }
-/** The gnarled trunks under trial (localStorage `xcraft-troncs`: a, b or c; the user's remark 601), none: the tubes. */
+/** The gnarled trunks (the user's remark 601: « des troncs pas assez noueux et réalistes »); the tubes if they fail to load. */
 let trunks: { palms: Wood[]; ferns: Wood[]; bark: MeshStandardMaterial } | null = null;
 export const gnarled = () => trunks;
 export async function loadTrunks(): Promise<void> {
-  let which: string | null = null;
-  try {
-    which = localStorage.getItem('xcraft-troncs');
-  } catch {}
-  if (trunks || !which || !/^[abc]$/.test(which)) return;
+  if (trunks) return;
   const base = import.meta.env.BASE_URL;
   const [gltf, map, cracks] = await Promise.all([
-    new GLTFLoader().loadAsync(`${base}models/troncs-${which}.glb`),
-    new TextureLoader().loadAsync(`${base}textures/troncs-${which}.webp`),
-    new TextureLoader().loadAsync(`${base}textures/troncs-${which}-lueur.webp`),
-  ]);
+    new GLTFLoader().loadAsync(`${base}models/troncs-a.glb`),
+    new TextureLoader().loadAsync(`${base}textures/troncs-a.webp`),
+    new TextureLoader().loadAsync(`${base}textures/troncs-a-lueur.webp`),
+  ]).catch(() => []);
+  if (!gltf) return;
   map.colorSpace = SRGBColorSpace;
   map.flipY = cracks.flipY = false;
   map.anisotropy = 4;
