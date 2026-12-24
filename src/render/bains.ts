@@ -1199,11 +1199,13 @@ export class PoolRooms {
       this.floor(map);
       this.build();
     }
+    // Only these, and a material with a picture of its own (`map`), read `uv`: the others work from the point's place on the map.
+    const laid = new Set<Material>([this.n3Stairs, this.n3Diagonal, ...Object.values(this.marks)]);
     for (const [mat, list] of this.parts) {
-      const mesh = new Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => {
-        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', ...(mat === this.glass ? ['color', 'nl', 'nw'] : []), ...(mat === this.corridor ? ['arch'] : []), ...(mat === this.leaf || mat === this.rock ? ['color'] : []), ...((Object.values(this.marks) as Material[]).includes(mat) ? ['edge'] : [])].includes(k)) g.deleteAttribute(k);
+      const mesh = new Mesh(shortNormals(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => {
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', ...(laid.has(mat) || (mat as MeshBasicMaterial).map ? ['uv'] : []), ...(mat === this.glass ? ['color', 'nl', 'nw'] : []), ...(mat === this.corridor ? ['arch'] : []), ...(mat === this.leaf || mat === this.rock ? ['color'] : []), ...((Object.values(this.marks) as Material[]).includes(mat) ? ['edge'] : [])].includes(k)) g.deleteAttribute(k);
         return g;
-      })), mat);
+      }))), mat);
       mesh.castShadow = mat !== this.water && mat !== this.cyan && mat !== this.deep && mat !== this.glass && mat !== this.corridor;
       if (mat === this.deep) mesh.renderOrder = 1;
       if (mat === this.marks.path) mesh.renderOrder = -1; // under the band it runs up to
@@ -4388,6 +4390,14 @@ export class PoolRooms {
     this.fog(this.seam);
     return this.seam;
   }
+}
+
+/** Its normals on 16 bits: 8 bytes a vertex, not 12 (the fourth number is padding: graphics chips read them by fours). */
+export function shortNormals(g: BufferGeometry): BufferGeometry {
+  const n = g.getAttribute('normal');
+  const short = new Int16Array(n.count * 4);
+  for (let i = 0; i < n.count; i++) for (let c = 0; c < 3; c++) short[i * 4 + c] = Math.round(n.getComponent(i, c) * 32767);
+  return g.setAttribute('normal', new BufferAttribute(short, 4, true));
 }
 
 /** A shape whose triangles are wound the other way: right side out again once mirrored. */

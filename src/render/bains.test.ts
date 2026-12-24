@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { at, inset } from './bains';
+import { SphereGeometry } from 'three';
+import { at, inset, shortNormals } from './bains';
 
 describe('bains', () => {
   it('shrinks a basin by the same depth on every side, whichever way it winds, and drops it once it vanishes', () => {
@@ -19,5 +20,12 @@ describe('bains', () => {
     const [hx, hz] = at(836, 470.5, 4);
     expect(hx).toBeGreaterThan(0);
     expect(hz).toBeCloseTo(hx);
+  });
+
+  it('keeps its normals on 16 bits, as they were', () => {
+    const n = new SphereGeometry(1, 24, 16).getAttribute('normal');
+    const short = shortNormals(new SphereGeometry(1, 24, 16)).getAttribute('normal');
+    expect([short.array.BYTES_PER_ELEMENT * short.itemSize, short.count]).toEqual([8, n.count]);
+    for (let i = 0; i < n.count; i++) for (let c = 0; c < 3; c++) expect(short.getComponent(i, c)).toBeCloseTo(n.getComponent(i, c), 4);
   });
 });
