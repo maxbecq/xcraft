@@ -50,14 +50,42 @@ export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: M
   }
 }
 
-/** Cuts a flat stain out of the ground's own triangles, on its level and the ramps that leave it: none of the ground comes through. */
+/** Lays a flat stain on the ground (groundPatch), where it stands. */
 function onGround(mesh: Mesh, map: GameMap, size: number): void {
   const { x, y, z } = mesh.position;
+  const g = groundPatch(map, x, y, z, size, mesh.rotation.y, 0.02);
+  if (!g) return;
+  mesh.geometry = g;
+  (mesh.material as MeshStandardMaterial).vertexColors = g.hasAttribute('color');
+  mesh.rotation.y = 0;
+  mesh.scale.setScalar(1);
+}
+
+/** The planets whose grounds rise the most by the minerals: their light too is laid on the ground, their stains fade out by the cliffs. */
+const steep = (): boolean => currentBiome().id === 'glace' || currentBiome().id === 'violet';
+
+/** A mineral's pool of light (sites.ts POOLS), flat: laid on the ground, which cut it along a dark line where it rose (Ice, violet gardens). */
+export function layPool(pool: Mesh, map: GameMap, x: number, z: number, radius: number): void {
+  const g = steep() && groundPatch(map, x, heightAt(map, x, z) + pool.position.y, z, radius * 2, 0, pool.position.y);
+  if (!g) return;
+  pool.geometry.dispose();
+  pool.geometry = g;
+  (pool.material as MeshStandardMaterial).vertexColors = true;
+}
+
+/**
+ * A square picture's place cut out of the ground's own triangles, on its level and the ramps that leave it, so none of
+ * the ground comes through: `size` wide, turned by `angle`, `lift` over the ground, its points from (x, y, z).
+ */
+function groundPatch(map: GameMap, x: number, y: number, z: number, size: number, angle: number, lift: number): BufferGeometry | null {
   const level = tileAt(map, Math.floor(x), Math.floor(z))?.level;
-  if (level === undefined) return;
-  const [cos, sin] = [Math.cos(mesh.rotation.y) / size, Math.sin(mesh.rotation.y) / size];
+  if (level === undefined) return null;
+  const [cos, sin] = [Math.cos(angle) / size, Math.sin(angle) / size];
   const reach = size * Math.SQRT1_2;
-  const [pos, uv]: number[][] = [[], []];
+  const [pos, uv, color]: number[][] = [[], [], []];
+  const fades = steep();
+  // Whether a tile lies lower (or is no ground at all).
+  const drops = (tx: number, ty: number) => { const t = tileAt(map, tx, ty); return !t || !!map.chasm?.[ty * map.width + tx] || (!t.ramp && t.level < level); };
   for (let ty = Math.floor(z - reach); ty <= z + reach; ty++)
     for (let tx = Math.floor(x - reach); tx <= x + reach; tx++) {
       const t = tileAt(map, tx, ty);
@@ -65,16 +93,20 @@ function onGround(mesh: Mesh, map: GameMap, size: number): void {
       for (const [a, b, c] of groundTriangles(map, tx, ty))
         for (const p of [a, c, b]) { // facing up
           const [dx, dz] = [p.x - x, p.z - z];
-          pos.push(dx, p.y + 0.02 - y, dz);
-          uv.push(dx * cos - dz * sin + 0.5, 0.5 - dx * sin - dz * cos); // the flat stain's, turned as it was
+          pos.push(dx, p.y + lift - y, dz);
+          uv.push(dx * cos - dz * sin + 0.5, 0.5 - dx * sin - dz * cos); // the flat picture's, turned as it was
+          if (!fades) continue;
+          // Nothing left at a cliff's edge, where it stopped along a ruled line. (A corner is moved less than half a tile there.)
+          const [cx, cz] = [Math.round(p.x), Math.round(p.z)];
+          color.push(1, 1, 1, drops(cx - 1, cz - 1) || drops(cx, cz - 1) || drops(cx - 1, cz) || drops(cx, cz) ? 0 : 1);
         }
     }
-  mesh.geometry = new BufferGeometry();
-  mesh.geometry.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  mesh.geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  mesh.geometry.setAttribute('normal', new Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); // lit as the flat one
-  mesh.rotation.y = 0;
-  mesh.scale.setScalar(1);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); // lit as the flat one
+  if (fades) g.setAttribute('color', new Float32BufferAttribute(color, 4));
+  return g;
 }
 
 /** Gives a flat stain points of its own, each as high as the ground's bumps there (read between the tiles' corners). */

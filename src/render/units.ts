@@ -26,6 +26,7 @@ import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
+import { layPool } from './deposits';
 import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
@@ -8085,6 +8086,7 @@ export class EntityRenderer {
         const p = pool(r, c);
         p.userData.noPick = true;
         p.position.set(x, 0.05, z);
+        if (e.type === 'minerai') layPool(p, this.map, e.x / FP, e.y / FP, r);
         return p;
       });
       // A lone pool (a mineral field's, a well's) without a group round it: one node less on each.
