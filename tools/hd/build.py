@@ -14,7 +14,7 @@ Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|e
 import argparse, io, json, os, struct, subprocess, tempfile
 
 R = 'recherches-visuelles/humains/refonte/'
-UASTC = {'scutum'}  # encoded UASTC whatever --mode says (see below)
+UASTC = {'scutum', 'legionnaire'}  # encoded UASTC whatever --mode says (see below)
 SOURCES = {
     # buildings
     'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
@@ -35,7 +35,8 @@ SOURCES = {
     'auxiliaire': R + 'p9/auxiliaire-fire.glb',
     # its 2048 px source repainted by tools/meshy/bourdonfix.py (hull wood, cyan bottle), before compression
     'bourdon': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/bourdon-hd-2312/bourdon-couleur.png',
-    'legionnaire': R + 'p9/legionnaire-die.glb',
+    # its 2048 px map cleaned by sources-3d/legionnaire-texture-577/clean.py (navy folds out of the team colour), before compression
+    'legionnaire': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/legionnaire-texture-577/legionnaire-couleur.png',
     'minealchimique': R + 'bat/minealchimique/3d/rewired.glb',
     'minechimique': R + 'bat/minechimique/3d/rodin.glb',
     'pegase': R + 'bat/pegase/3d/rewired.glb',
@@ -126,7 +127,8 @@ def main():
                 open(src, 'wb').write(data)
             dst = os.path.join(out, name + '.ktx2')
             # UASTC for the scutum always: the team shader multiplies its dark blue's light by 2.4, which blew ETC1S's
-            # blocks up into patches and stair-steps (the user 23/12: « nettoyer la texture du bouclier »)
+            # blocks up into patches and stair-steps (the user 23/12: « nettoyer la texture du bouclier »); the Légionnaire's
+            # cloth the same, its team colour edged against its dark folds (point 577)
             mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' or name in UASTC else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)
             print(f'{name}: {os.path.getsize(dst) / 1e6:.2f} Mo')
