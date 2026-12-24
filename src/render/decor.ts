@@ -4,7 +4,8 @@ import { PALM_KINDS, palmMeshes, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader } from './gltf';
-import { type GameMap, cutCorner, diagonal, heightAt, tileAt } from '../map';
+import { PITCH } from '../camera';
+import { CLIFF_FOOT, type GameMap, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving } from './mixedground';
@@ -457,6 +458,26 @@ export class Decor {
         return d > s.r + 1.1 || s.r < 0.6 || views.every(([a, b]) => dx * a + dz * b <= 0 || Math.abs(dx * b - dz * a) / Math.SQRT2 > s.r * 0.7);
       });
     };
+    // Where each player's copy of a plant stands, those placeTurned() leaves out aside.
+    const copies = (x: number, z: number) => this.turns.map((q) => this.turned(x, z, q)).filter(([a, b]) => {
+      const i = Math.floor(b) * m.width + Math.floor(a);
+      return !tileAt(m, Math.floor(a), Math.floor(b)) || !(m.chasm?.[i] || m.ramp[i] || keepClear.has(i));
+    });
+    // Every copy's foot and leaves clear of the wall rising beside it, which leans out over the low ground, its foot off the brink of a drop, and no higher ground before it from the camera.
+    const clear = (x: number, z: number, r: number) => copies(x, z).every(([a, b]) => {
+      const own = tileAt(m, Math.floor(a), Math.floor(b));
+      if (!own) return true;
+      const above = (tx: number, ty: number) => { const t = tileAt(m, tx, ty); return t ? t.level + (t.ramp ? 1 : 0) - own.level : 0; };
+      const d = CLIFF_FOOT + 0.15 + r * 0.8;
+      for (let ty = Math.floor(b - d); ty <= b + d; ty++)
+        for (let tx = Math.floor(a - d); tx <= a + d; tx++) {
+          const h = above(tx, ty);
+          if (h && Math.hypot(Math.max(tx - a, 0, a - tx - 1), Math.max(ty - b, 0, b - ty - 1)) < (h > 0 ? d : 0.4)) return false;
+        }
+      for (let t = 0.4; t < 5.5; t += 0.1) if (above(Math.floor(a + t * Math.SQRT1_2), Math.floor(b + t * Math.SQRT1_2)) * LEVEL_HEIGHT > (t - 0.4) * Math.tan(PITCH)) return false;
+      return true;
+    });
+    const grown: (Spot & { r: number })[] = [];
     const clumps: [number, number][] = [];
     const edge = new Set(starts.filter((p) => this.byEdge(p.x, p.z)));
     let lone = room / 9; // on the open ground, hardly any
@@ -487,11 +508,27 @@ export class Decor {
         }
       }
       if (clump.length < 2) continue; // never one alone
-      spots.push(...clump.filter((q) => !NO_MORE.includes(q.type)));
+      grown.push(...clump.filter((q) => !NO_MORE.includes(q.type)));
       if (cliff) room -= clump.length;
       else if (!out) lone -= clump.length;
       for (const q of this.turns) clumps.push(this.turned(p.x, p.z, q));
     }
+    // One caught in a wall or hidden behind it steps out to the nearest spot in full sight, the others do not move:
+    // by a cliff on its own level, or else on another, or else on open ground.
+    for (const p of grown) {
+      const { x, z, r } = p;
+      const apart = (px: number, pz: number) => grown.every((q) => q === p || this.turns.every((t) => {
+        const [qx, qz] = this.turned(q.x, q.z, t);
+        return Math.hypot(qx - px, qz - pz) >= Math.max(0.55, (q.r + r) * 0.9);
+      }));
+      for (let k = 0; !clear(p.x, p.z, r) && k < 6000; k++) {
+        const [a, d, pass] = [k * 2.4, 0.15 + (k % 2000) * 0.005, Math.floor(k / 2000)];
+        const [px, pz] = [x + Math.cos(a) * d, z + Math.sin(a) * d];
+        if ((pass < 2 && !this.byEdge(px, pz)) || copies(px, pz).length !== copies(x, z).length || !clear(px, pz, r)) continue;
+        if (free(px, pz, r, pass === 1 ? { ...p, x: px, z: pz } : { ...p, x, z }) && apart(px, pz)) [p.x, p.z] = [px, pz];
+      }
+    }
+    spots.push(...grown);
   }
 
   /** Whether a cliff, up or down, or a chasm lies within two tiles of (x, z). */

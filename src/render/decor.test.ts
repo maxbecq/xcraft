@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../maps';
-import { heightAt, tileAt } from '../map';
+import { CLIFF_FOOT, heightAt, tileAt } from '../map';
 import { createMatch } from '../sim/setup';
 import { Decor, isStone, LIP, voidWithin } from './decor';
 
@@ -104,6 +104,15 @@ describe('the strange world\'s plants', () => {
       const [x, z] = [p.matrix.elements[12], p.matrix.elements[14]];
       const next = Math.min(...plants.filter((q) => q !== p).map((q) => Math.hypot(q.matrix.elements[12] - x, q.matrix.elements[14] - z)));
       expect(next).toBeGreaterThan(0.5);
+    }
+    // None caught in the wall rising beside it, which leans out over the low ground.
+    for (const p of plants) {
+      const [x, z] = [p.matrix.elements[12], p.matrix.elements[14]];
+      for (const [dx, dy] of near) {
+        if ((level(p.tx + dx, p.ty + dy) ?? 0) <= level(p.tx, p.ty)!) continue;
+        const gap = Math.hypot(Math.max(p.tx + dx - x, 0, x - p.tx - dx - 1), Math.max(p.ty + dy - z, 0, z - p.ty - dy - 1));
+        expect(gap, `${p.type} ${x.toFixed(1)},${z.toFixed(1)}`).toBeGreaterThan(CLIFF_FOOT + 0.2);
+      }
     }
     for (const e of w.entities.values()) if (e.def.kind === 'resource') expect(plants.some((p) => Math.abs(p.tx - e.tx - 1) <= 3 && Math.abs(p.ty - e.ty - 1) <= 3)).toBe(false);
   });
