@@ -1966,7 +1966,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
     if (sand) shader.uniforms.dunePic = { value: dunePicture(sand) };
     if (desert) Object.assign(shader.uniforms, { ridesPic: { value: desertPicture('rides') }, regPic: { value: desertPicture('reg') }, screePic: { value: desertPicture('rocaille') } });
     shader.uniforms.mapSize = { value: new Vector2(map?.width ?? 1, map?.height ?? 1) };
-    if (lite) shader.uniforms.noiseMap = { value: noiseTexture() };
+    if (lite || desert) shader.uniforms.noiseMap = { value: noiseTexture() };
     quakeUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\n${QUAKE_GLSL}`)
@@ -1981,7 +1981,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
       uniform sampler2D roadMap;
       uniform vec2 mapSize;
       ${sand ? 'uniform sampler2D sandMap;\n      float sandAt() { return texture2D(sandMap, (vGround + 0.5) / (mapSize + 1.0)).r; }\n      uniform sampler2D dunePic;' : ''}
-      ${lite ? `uniform sampler2D noiseMap;
+      ${lite || desert ? `uniform sampler2D noiseMap;
       float gNoise(vec2 p) { return texture2D(noiseMap, p / 64.0).r; }
       float gFbm(vec2 p) { return texture2D(noiseMap, p / 16.0).g; }` : `float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float gNoise(vec2 p) {
