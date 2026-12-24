@@ -160,10 +160,10 @@ it('a gun that points past straight down lies along its shot; one that cannot re
 });
 
 it("a tail's points pass from joint to joint without a step", () => {
-  const joints: [number, number][] = [[-0.5, 0], [-0.3, 0], [-0.08, 0]];
+  const joints = [0.2, 0.5, 0.8];
   let last = 0;
-  for (let z = -0.8; z < 0.4; z += 0.005) {
-    const [k, next] = tailWeight(joints, z);
+  for (let t = 0; t <= 1; t += 0.005) {
+    const [k, next] = tailWeight(joints, t);
     expect(next).toBeGreaterThanOrEqual(0);
     expect(next).toBeLessThanOrEqual(1);
     const along = k + 1 + next; // how many of the joints it has passed

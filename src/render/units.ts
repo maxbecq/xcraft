@@ -278,9 +278,9 @@ function noseOff(o: Object3D, aim: [number, number, number]): number {
   const under = tilt < -Math.PI / 2 && tilt > 0.15 - aimed!.down; // past straight down, not so far that its bobbing loses it
   return under || off <= Math.max(yawMost, NOSE_AIM.yaw) ? 0 : off;
 }
-/** A gun at the end of a tail (models.ts TAILS): as it points further down than `from` (rad), the tail opens by up to `most`
- * over the next `over`, its muzzle clear of the head under it and its shot in front of it at its longest reach. */
-const TAIL_UP = { from: 0.35, over: 0.5, most: 0.5 };
+/** A gun at the end of a tail (models.ts TAILS): as it points further down than `from` (rad), the tail leans over the head,
+ * its whole stroke at `full`, near and under it, its shot in front of the head; up at `pace` a second, back down at `rest`. */
+const TAIL_UP = { from: 0.35, full: 1.4, pace: 8, rest: 2.5 };
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte_2.py,
@@ -6833,7 +6833,7 @@ export class EntityRenderer {
     const on = ud.on === undefined || !(swings || (!held && e.def.kind === 'building')) ? undefined : world.entities.get(ud.on);
     if (on && on.hp > 0 && Math.hypot(on.x - e.x, on.y - e.y) < (swings ? 5 : 12) * FP) at(on);
     const aiming = ud.aim && now - ud.aimAt < 2500 && o.parent;
-    if (ud.tail && o.parent) this.raiseTail(o, aiming ? ud.aim : undefined, Math.min(1, dt * pace));
+    if (ud.tail && o.parent) this.raiseTail(o, aiming ? ud.aim : undefined, dt);
     const want = aiming ? this.gunYaw(o, ud.aim)
       : TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
     const yaw0 = (ud.yaw0 as number | undefined) ?? 0;
@@ -6875,16 +6875,18 @@ export class EntityRenderer {
     return true;
   }
 
-  /** Opens the tail that holds a gun as it aims low (TAIL_UP), `k` of the way there, and keeps the gun at its end. */
-  private raiseTail(o: Object3D, aim: [number, number, number] | undefined, k: number): void {
+  /** Strikes with the tail that holds a gun as it aims low (TAIL_UP), and keeps the gun at its end. */
+  private raiseTail(o: Object3D, aim: [number, number, number] | undefined, dt: number): void {
     const { tail, rest, end } = o.userData as { tail: Object3D[]; rest: Vector3; end: Vector3 };
     let up = 0;
     if (aim) {
       const p = o.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(rest);
       const down = Math.atan2(-p.y, Math.hypot(p.x, p.z));
-      up = TAIL_UP.most * MathUtils.clamp((down - TAIL_UP.from) / TAIL_UP.over, 0, 1);
+      up = MathUtils.clamp((down - TAIL_UP.from) / (TAIL_UP.full - TAIL_UP.from), 0, 1);
     }
-    for (const j of tail) j.rotation.x += (-up / tail.length - j.rotation.x) * k;
+    const was = (o.userData.stroke as number | undefined) ?? 0;
+    up = o.userData.stroke = was + (up - was) * Math.min(1, dt * (up > was ? TAIL_UP.pace : TAIL_UP.rest));
+    for (const j of tail) j.rotation.x = j.userData.strike * up;
     // from the last joint back to the root, each turned about its own place
     o.position.copy(end);
     for (let i = tail.length - 1; i >= 0; i--) o.position.applyEuler(tail[i].rotation).add(tail[i].position);

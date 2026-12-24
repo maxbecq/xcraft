@@ -2598,17 +2598,28 @@ function worldCopy(o: Mesh): BufferGeometry {
   return g;
 }
 
-/** A tail that bends as it aims (render/units.ts raiseTail), in the mesh `part`: its joints from the root out, each [z, y]
- * of the model's own frame, a chain of nodes `zqueue_<k>`; what lies over `above` and in front of a joint follows it. */
-type Tail = { part: string; joints: [z: number, y: number][]; above: number };
-const TAILS: Record<string, Tail> = { coleoptere: { part: 'corps', joints: [[-0.5, 0.82], [-0.3, 0.97], [-0.08, 0.98]], above: 0.65 } };
-/** How far either side of a joint its bend spreads. */
-const TAIL_SOFT = 0.08;
-/** The weights of a point at `z` on a tail: the last joint it is wholly past (-1: none), and how much of it follows the next. */
-export function tailWeight(joints: [z: number, y: number][], z: number): [joint: number, next: number] {
+/** A tail that strikes over its body's head as it aims low, like a scorpion's (render/units.ts raiseTail; the user 24/12:
+ * « que la queue se replie encore davantage comme un scorpion qui va piquer »), in the mesh `part`: its middle line from its
+ * root out ([z, y] in the model's own frame), `wide` round it at most; from `from` to `to` along it (0 to 1), one joint per
+ * angle of `strike`, how far each bends forward at the full stroke (rad): the whole arch leans over, its end hooks down.
+ * A chain of nodes `zqueue_<k>`, each its angle in userData.strike. */
+type Tail = { part: string; path: [z: number, y: number][]; wide: number; from: number; to: number; strike: number[] };
+const TAILS: Record<string, Tail> = {
+  coleoptere: { // tools/blender/z_coleoptere_s2.py PATH
+    part: 'corps',
+    path: [[-0.158, 0.352], [-0.368, 0.357], [-0.552, 0.478], [-0.605, 0.688], [-0.5, 0.885], [-0.276, 0.991], [-0.039, 0.978], [0.132, 0.912]],
+    wide: 0.16, from: 0.174, to: 0.949,
+    strike: [0.454, 0.207, -0.03, -0.224, -0.282, -0.212, -0.051, 0.115], // its muzzle clear of the glass, its rings as long as at rest
+  },
+};
+const tailCurve = (tail: Tail) => new CatmullRomCurve3(tail.path.map(([z, y]) => new Vector3(0, y, z)), false, 'catmullrom', 0.5);
+/** The weights of a point `t` of the way along a tail whose joints stand at `joints`, each bend spread halfway to the next:
+ * the last joint it is wholly past (-1: none), and how much of it follows the next. */
+export function tailWeight(joints: number[], t: number): [joint: number, next: number] {
+  const soft = (joints[1] - joints[0]) / 2;
   let k = -1;
-  while (k + 1 < joints.length && z >= joints[k + 1][0] + TAIL_SOFT) k++;
-  return [k, k + 1 < joints.length ? Math.max(0, (z - joints[k + 1][0] + TAIL_SOFT) / (2 * TAIL_SOFT)) : 0];
+  while (k + 1 < joints.length && t >= joints[k + 1] + soft) k++;
+  return [k, k + 1 < joints.length ? Math.max(0, (t - joints[k + 1] + soft) / (2 * soft)) : 0];
 }
 
 /**
@@ -2622,11 +2633,14 @@ function rigidSkin(scene: Group, tail?: Tail): void {
   scene.traverse((o) => o instanceof Mesh && !inCargo(o) && meshes.push(o));
   if (new Set(meshes.map((m) => m.material)).size >= meshes.length) return;
   const bones: Object3D[] = [];
-  tail?.joints.forEach(([z, y], k) => {
+  const line = tail ? tailCurve(tail).getSpacedPoints(80) : [];
+  const joints = tail ? tail.strike.map((_, k) => tail.from + (k * (tail.to - tail.from)) / (tail.strike.length - 1)) : [];
+  const spots = joints.map((t) => tailCurve(tail!).getPointAt(t));
+  tail?.strike.forEach((strike, k) => {
     const joint = new Object3D();
     joint.name = `zqueue_${k}`;
-    const [z0, y0] = tail.joints[k - 1] ?? [0, 0];
-    joint.position.set(0, y - y0, z - z0);
+    joint.userData.strike = strike;
+    joint.position.copy(spots[k]).sub(spots[k - 1] ?? new Vector3());
     (bones[k - 1] ?? scene).add(joint);
     bones.push(joint);
   });
@@ -2649,8 +2663,14 @@ function rigidSkin(scene: Group, tail?: Tail): void {
     if (tail && node.name === tail.part) {
       const at = g.getAttribute('position');
       for (let i = 0; i < n; i++) {
-        if (at.getY(i) < tail.above) continue;
-        const [k, next] = tailWeight(tail.joints, at.getZ(i));
+        let near = 0;
+        let d = Infinity;
+        line.forEach((p, q) => {
+          const e = Math.hypot(at.getX(i), at.getY(i) - p.y, at.getZ(i) - p.z);
+          if (e < d) [d, near] = [e, q];
+        });
+        if (d > tail.wide) continue; // the hull's
+        const [k, next] = tailWeight(joints, near / (line.length - 1));
         g.getAttribute('skinIndex').setXY(i, k < 0 ? bone : k, next ? k + 1 : 0);
         g.getAttribute('skinWeight').setXY(i, 1 - next, next);
       }
