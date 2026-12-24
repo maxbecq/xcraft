@@ -888,7 +888,14 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           gFuseK = smoothstep(0.4, 0.6, k + dh * 2.5 * k * (1.0 - k));
           ${wall.facets ? '' : '// The rounded shoulder all sand: the rock, projected from the side, was drawn out in streaks across it.\n          if (vFuse > 0.0) gFuseK = max(gFuseK, smoothstep(0.5, 0.75, wn.y));'}
           vec3 stone = rock * vColor.rgb;
-          ${wall.ledges ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w));' : ''}
+          ${wall.ledges ? `// Its lines of snow, the picture's own too, blown off by stretches, each bed apart: unbroken they ruled the high walls.
+          float kept = 1.0 - smoothstep(0.4, 0.56, 0.5 + 0.5 * sin(vWall.x * 0.8 - vWall.z * 0.6 + face.y * 2.7) * sin(vWall.x * 0.5 + vWall.z * 0.9 - face.y * 1.9 + 1.0));
+          // The bed's own rock, from under the line, in its place.
+          vec3 under = face - vec3(0.0, 0.24, 0.0);
+          vec3 bed = texture2D(map, under.zy / size).rgb * wq.x + texture2D(map, under.xy / size + vec2(0.37, 0.0)).rgb * wq.y;
+          bed *= min(1.0, 0.17 / max(dot(bed, vec3(0.3, 0.59, 0.11)), 0.01));
+          stone = mix(stone, bed * vColor.rgb, (1.0 - kept) * smoothstep(0.13, 0.24, dot(rock, vec3(0.3, 0.59, 0.11))));` : ''}
+          ${wall.ledges ? '// Snow on the ledges, thin or gone in places.\n          stone = mix(stone, vec3(0.6, 0.69, 0.8) * (0.55 + 0.45 * smoothstep(0.0, 2.2, vColor.b)), smoothstep(0.44, 0.64, wn.y + (dot(rock, vec3(0.33)) - 0.15) * 0.8 - 0.15 * w) * kept);' : ''}
           diffuseColor.rgb *= mix(stone, soil, gFuseK);
         }`,
       )
