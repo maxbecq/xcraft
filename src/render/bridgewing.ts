@@ -51,8 +51,12 @@ const REACH = 6;
 /** How far round a bridge the land shapes its feet (tiles): as far across as they go, and the blend with it. */
 const LAND_ROUND = 11;
 
-/** Where the window's top is, under the bridge's top (nearer it over a chasm with a floor: chasmfloor.ts). */
+/** Where the window's top is, under the bridge's top. */
 const WINDOW_TOP = 3.2;
+
+/** Over a chasm with a floor: how thick the bridge is, and how far under its top its rock starts (its flanks' foot). */
+const SLAB = 1.15;
+const OPEN_TOP = 0.42;
 
 /** The arch under the middle bridge's back foot, as the user picked it on the screen (22/12, sketch 3: « Je préfère
  * cette version […] la forme générale de l'arche est la bonne »): its outline as seen, across the view and up it from
@@ -146,8 +150,9 @@ const folds = (x: number, y: number): [number, number] => {
  * grid's step along it (coarser: fewer triangles, quicker). A bridge too short or with one end only gets none. */
 export const bridgeWings = (map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52): Wing[] => whole(bridgeWingSteps(map, depth, rock, dark, cellSize));
 
-/** The same, a little at a time (render/slices.ts). */
-export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52, windowTop = WINDOW_TOP): Steps<Wing[]> {
+/** The same, a little at a time (render/slices.ts). `open`: over a chasm with a floor (render/chasmfloor.ts), a thin slab from
+ * one bank to the other and nothing under it, or a bridge as short as it is wide read as one more cliff. */
+export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark: Color, cellSize = 0.52, open = false): Steps<Wing[]> {
   const { width: W, height: H } = map;
   const arch = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !!map.arch?.[y * W + x];
   const plain = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !map.arch?.[y * W + x] && !map.chasm?.[y * W + x];
@@ -167,27 +172,30 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
   }
   // How far a place is from the land's edge, over the void or a bridge; under the land, below 0.
   const isLand = (x: number, y: number) => plain(Math.min(W - 1, Math.max(0, x)), Math.min(H - 1, Math.max(0, y)));
-  const corners = new Map<number, number>();
-  const cornerShore = (cx: number, cy: number): number => {
+  // The same with the bridges' tops as land (`open`).
+  const isTop = (x: number, y: number) => isLand(x, y) || arch(x, y);
+  type Edge = { of: (x: number, y: number) => boolean; corners: Map<number, number> };
+  const [landEdge, topEdge, archEdge]: Edge[] = [isLand, isTop, arch].map((of) => ({ of, corners: new Map() }));
+  const cornerShore = ({ of, corners }: Edge, cx: number, cy: number): number => {
     const key = (cy + 64) * 8192 + cx + 64;
     let d = corners.get(key);
     if (d !== undefined) return d;
-    const inland = [[0, 0], [-1, 0], [0, -1], [-1, -1]].filter(([dx, dy]) => isLand(cx + dx, cy + dy)).length;
+    const inland = [[0, 0], [-1, 0], [0, -1], [-1, -1]].filter(([dx, dy]) => of(cx + dx, cy + dy)).length;
     d = REACH;
     if (inland && inland < 4) d = 0;
     else
       for (let y = cy - REACH; y < cy + REACH; y++)
-        for (let x = cx - REACH; x < cx + REACH; x++) if (isLand(x, y) !== !!inland) d = Math.min(d, Math.hypot(Math.max(0, x - cx, cx - x - 1), Math.max(0, y - cy, cy - y - 1)));
+        for (let x = cx - REACH; x < cx + REACH; x++) if (of(x, y) !== !!inland) d = Math.min(d, Math.hypot(Math.max(0, x - cx, cx - x - 1), Math.max(0, y - cy, cy - y - 1)));
     if (inland) d = -d;
     corners.set(key, d);
     return d;
   };
-  const shoreAt = (x: number, y: number) => {
+  const shoreAt = (e: Edge, x: number, y: number) => {
     const [i, j] = [Math.floor(x), Math.floor(y)];
     const [u, v] = [x - i, y - j];
-    return (cornerShore(i, j) * (1 - u) + cornerShore(i + 1, j) * u) * (1 - v) + (cornerShore(i, j + 1) * (1 - u) + cornerShore(i + 1, j + 1) * u) * v;
+    return (cornerShore(e, i, j) * (1 - u) + cornerShore(e, i + 1, j) * u) * (1 - v) + (cornerShore(e, i, j + 1) * (1 - u) + cornerShore(e, i + 1, j + 1) * u) * v;
   };
-  const shore = (x: number, y: number) => (2 * shoreAt(x, y) + shoreAt(x - 0.8, y) + shoreAt(x + 0.8, y) + shoreAt(x, y - 0.8) + shoreAt(x, y + 0.8)) / 6;
+  const shore = (x: number, y: number, e = landEdge) => (2 * shoreAt(e, x, y) + shoreAt(e, x - 0.8, y) + shoreAt(e, x + 0.8, y) + shoreAt(e, x, y - 0.8) + shoreAt(e, x, y + 0.8)) / 6;
   const wings: Wing[] = [];
   const kept = new Map<string, Wing | null>();
   const seen = new Uint8Array(W * H);
@@ -216,7 +224,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     for (let k = 0; k < part.length; k++)
       for (let y = Math.max(0, ys[k] - LAND_ROUND); y <= Math.min(H - 1, ys[k] + LAND_ROUND); y++)
         for (let x = Math.max(0, xs[k] - LAND_ROUND); x <= Math.min(W - 1, xs[k] + LAND_ROUND); x++) if (plain(x, y)) beside.add(y * W + x);
-    const key = [W, H, depth, cellSize, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`), 'land', ...[...beside].sort((a, b) => a - b)].join(',');
+    const key = [W, H, depth, cellSize, open, rock.getHex(), dark.getHex(), map.level[part[0]], ...[...round].sort((a, b) => a - b).map((i) => `${i * 4 + (map.arch?.[i] ? 2 : 0) + (map.chasm?.[i] ? 1 : 0)}${map.arch?.[i] ? `:${Math.round(toVoid[i] * 100)}` : ''}`), 'land', ...[...beside].sort((a, b) => a - b)].join(',');
     let wing = built.get(key);
     yield;
     if (wing === undefined) wing = yield* oneWing(part);
@@ -358,8 +366,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     const strata = (y: number) => -y / 0.9 + 0.2 * Math.sin(1.3 * y) + 0.1 * Math.sin(3.1 * y + 1);
     const R = Math.max(1.2, span * 0.3); // the window: 0.6 of the span across, compact
     const RY = Math.max(1.1, R * 0.8);
-    const wy = -(windowTop + RY); // its middle
-    const opened = windowTop < WINDOW_TOP; // over a floor: slim, open right through down to it, or a short bridge read as one more wall
+    const wy = -(WINDOW_TOP + RY); // its middle
     const bottom = wy - RY - 2.5; // the wing's own bottom, under the window
     const RING = Math.max(1.6, Math.min(3, span * 0.11)); // the ring's thickness round it
     const feetHalf = [half(Math.max(0, c - R)), half(Math.min(span, c + R))];
@@ -400,10 +407,15 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     // rounded off. Read once on a grid, as the frame's turns cost.
     const LAND = 0.5;
     const land = Array.from({ length: Math.ceil((span + 2 * FEET) / LAND) + 1 }, (_, i) => Array.from({ length: Math.ceil((2 * ACROSS) / LAND) + 1 }, (_, j) => shore(...place(i * LAND - FEET, j * LAND - ACROSS))));
-    const landAt = (s0: number, t: number) => {
+    // How far under the top's own edge, and no further than it along its banks, on the same grid (`open`).
+    const tops = open ? land.map((row, i) => row.map((_, j) => {
+      const [x, z] = place(i * LAND - FEET, j * LAND - ACROSS);
+      return Math.max(shore(x, z, topEdge), shore(x, z, archEdge) - 0.5);
+    })) : land;
+    const landAt = (s0: number, t: number, grid = land) => {
       const [a, b] = [Math.min(land.length - 1.001, Math.max(0, (s0 + FEET) / LAND)), Math.min(land[0].length - 1.001, Math.max(0, (t + ACROSS) / LAND))];
       const [i, j] = [Math.floor(a), Math.floor(b)];
-      return (land[i][j] * (1 - a + i) + land[i + 1][j] * (a - i)) * (1 - b + j) + (land[i][j + 1] * (1 - a + i) + land[i + 1][j + 1] * (a - i)) * (b - j);
+      return (grid[i][j] * (1 - a + i) + grid[i + 1][j] * (a - i)) * (1 - b + j) + (grid[i][j + 1] * (1 - a + i) + grid[i + 1][j + 1] * (a - i)) * (b - j);
     };
     // The middle bridge's hollow: where a place stands across the view and towards it, from the bridge's middle.
     const middle = along(c);
@@ -412,7 +424,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     const eye = [middle[0] - out0, middle[1] + out0];
     // One that runs towards the view: across it, the outline would not lie on its foot.
     const run = norm(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
-    const hollowed = Math.hypot(middle[0] - W / 2, middle[1] - H / 2) < 2 && Math.abs(run[0] + run[1]) * Math.SQRT1_2 > 0.85;
+    const hollowed = !open && Math.hypot(middle[0] - W / 2, middle[1] - H / 2) < 2 && Math.abs(run[0] + run[1]) * Math.SQRT1_2 > 0.85;
     const seen = land.map((row, i) => row.map((_, j) => {
       const [x, z] = place(i * LAND - FEET, j * LAND - ACROSS);
       return [(x - eye[0] - z + eye[1]) * Math.SQRT1_2, (x - eye[0] + z - eye[1]) * Math.SQRT1_2];
@@ -433,8 +445,18 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
     const sdf = (s0: number, y: number, t: number, as: Rock = 'hollowed') => column(s0, t, as)(y);
     // The field down one place of the frame: all that does not change with the height worked out once.
     function column(s0: number, t: number, as: Rock = 'hollowed'): (y: number) => number {
+      if (open) {
+        // Its slab, thicker against its banks, which are the chasm's own walls.
+        const [side, end] = [landAt(s0, t, tops) + 4 * ease(tmax - 1, tmax - 0.3, Math.abs(t)), Math.abs(s0 - c)];
+        const thick = SLAB + 0.25 * Math.sin(1.9 * s0 + 0.8 * t) * Math.sin(1.1 * t - 0.7 * s0) + 1.8 * ease(c - 1.5, c + 0.3, end);
+        return (y) => {
+          const k = strata(y);
+          const bed = 0.16 * Math.sin(Math.PI * (k - Math.floor(k))) ** 2 + 0.2 * Math.sin(1.3 * s0 + 0.7 * t + 1.1 * y) * Math.sin(0.9 * y - 0.6 * s0 + 0.4 * t);
+          return Math.max(smax(side, -y - thick, 0.4) + bed, y + OPEN_TOP);
+        };
+      }
       const own = half(Math.min(span, Math.max(0, s0)));
-      const splay = (FLARE + (hollowed && wider ? wider * ease(0, -2, seenAt(s0, t)[0]) : 0) + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0))) * (opened ? 0.15 : 1);
+      const splay = (FLARE + (hollowed && wider ? wider * ease(0, -2, seenAt(s0, t)[0]) : 0) + further(s0, t)) * (1 - ease(0, span * 0.36, Math.min(s0, span - s0)));
       const at = Math.abs(t);
       // A 2D shape (s, y) given a rounded thickness across: a box's distance with its corners r round.
       const across = (d2: number, w: number, r: number) => {
@@ -449,7 +471,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
         const flare = splay * (ease(0.5, 2.2, -y) * 0.55 + ease(1.8, 7, -y) * 0.75);
         const hw = own + flare;
         // The crown: the slab fills from the top down to the window's top, to the top's edges.
-        const slab = across(roundBox(s0 - c, y + windowTop / 2 + 0.3, c + 0.6, windowTop / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
+        const slab = across(roundBox(s0 - c, y + WINDOW_TOP / 2 + 0.3, c + 0.6, WINDOW_TOP / 2 + 0.7, 0.9), hw * 1.08, Math.min(hw, 1.2));
         // The ring round the window, closed: the rock under it goes out by the colour, darker down.
         const ring = across(ellipse(s0 - c, y - wy, R + RING, RY + RING), hw * 1.05, Math.min(hw, RING) * 0.9);
         let d = smin(ring, slab, 1.5);
@@ -458,7 +480,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
         for (let g = -1; g < 2; g += 2) {
           const hwr = feetHalf[g < 0 ? 0 : 1];
           const a = (s0 - c) * g;
-          const foot = smax(Math.max(a - outer, R * 0.35 - a, y + windowTop), bottom - y, 1.5);
+          const foot = smax(Math.max(a - outer, R * 0.35 - a, y + WINDOW_TOP), bottom - y, 1.5);
           d = smin(d, across(foot, hwr * 1.15 + flare, Math.min(hwr, 1.6)), 3.4);
         }
         // Nothing much under the window: the rock stops 2.5 below it, its bottom round. Then the window, a closed oval.
@@ -466,8 +488,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
         d = smax(d, -ellipse(s0 - c, y - wy, R, RY), 0.9);
         // One rock with the chasm's walls (the user, 22/12: a gap showed between them): each foot spreads out along them,
         // wider the lower, no edge between.
-        d = smin(d, shoreD, 0.8 + (opened ? 0.6 : 4.2) * ease(0.6, 4, -y));
-        if (opened) d = smax(d, -ellipse(s0 - c, y + windowTop + 3.6, span * 0.42, 3.6), 0.35);
+        d = smin(d, shoreD, 0.8 + 4.2 * ease(0.6, 4, -y));
         const up = y * COS - near * SIN;
         if (cut && up < 0) d += cut * ease(0, 0.4, -outline(x, up));
         // Erosion: broad bumps, and soft horizontal strata of uneven height, the tender ones set back.
@@ -482,7 +503,7 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
       };
     }
     // The grid: the bridge's box, its feet and some, about cellSize a cell along it (finer across: the grid is a cube).
-    const box = { s: [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-tmax, tmax] };
+    const box = { s: open ? [-1, span + 1] : [-FEET, span + FEET], y: [-depth - 0.6, 0.4], t: [-tmax, tmax] };
     // At most 80 cells a side (fewer in low quality, as its cells are coarser: Codex 22/12, a long bridge got as many).
     const N = Math.min(Math.round((80 * 0.52) / cellSize), Math.max(40, Math.ceil(Math.max(box.s[1] - box.s[0], box.y[1] - box.y[0]) / cellSize)));
     const field = new Float32Array(N * N * N);
@@ -672,6 +693,8 @@ export function* bridgeWingSteps(map: GameMap, depth: number, rock: Color, dark:
           cc.multiplyScalar(1 - 0.95 * dim);
         }
       }
+      // Its underside goes into the dark, as what lies under it (render/chasmfloor.ts, bridgeShade).
+      if (open) cc.multiplyScalar(1 - 0.93 * ease(0.1, 1.6, -landAt(s0, t, tops)) * ease(SLAB * 0.6, SLAB * 1.1, -y));
       // Along its sides as they splay out to its feet, one way at each end, so the picture is stretched on neither.
       return { pos: [x, top + y, zz], nor: [tx * ls - tz * lt, ly, tz * ls + tx * lt], col: [cc.r, cc.g, cc.b], uv: [(s0 + Math.min(1, Math.max(-1, (s0 - c) / (span * 0.2))) * Math.abs(t)) / 3, y / 3], fuse: shaken, hollow: [dim, 1] };
     };

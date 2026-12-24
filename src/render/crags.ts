@@ -195,7 +195,10 @@ export function cragPicture(m: MeshStandardMaterial, rock: Color | null, foot = 
           vec3 c = texture2D(cragMap, vec2(vPic.x, 1.0 - vPic.y / ${(DEEP * 2).toFixed(1)})).rgb;
           float lum = dot(c, vec3(0.3, 0.59, 0.11));
           cragRocky = smoothstep(0.001, 0.012, lum);
-          ${lit ? 'cragRocky = smoothstep(0.004, 0.05, lum);\n          ' : ''}cragK = vPic.z${lit ? ' * cragRocky' : foot ? ' * mix(cragRocky, 1.0, smoothstep(0.4, 0.9, vPic.z))' : ''};
+          ${lit ? `cragRocky = smoothstep(0.004, 0.05, lum);
+          // From under the brink's own beds down, along a broken line: its blocks stood through them in squares.
+          cragRocky *= smoothstep(0.0, 0.5, -vAbyss.y - 0.75 - 0.35 * sin(vAbyss.x * 1.9 - vAbyss.z * 1.6) - 0.3 * sin(vAbyss.x * 4.3 + vAbyss.z * 5.1 + 1.0) + (lum - 0.15) * 1.5);
+          ` : ''}cragK = vPic.z${lit ? ' * cragRocky' : foot ? ' * mix(cragRocky, 1.0, smoothstep(0.4, 0.9, vPic.z))' : ''};
           ${rock ? 'c = cragRock * lum;' : ''}
           c *= vPic.w;
           diffuseColor.rgb *= 1.0 - cragK;

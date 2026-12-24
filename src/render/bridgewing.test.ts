@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BufferGeometry, Color } from 'three';
 import type { GameMap } from '../map';
 import { buildMap, MAPS } from '../maps';
-import { bridgeWings, forgetBridgeWings } from './bridgewing';
+import { bridgeWings, bridgeWingSteps, forgetBridgeWings } from './bridgewing';
+import { whole } from './slices';
 
 // A chasm 30 tiles wide, plain ground round it; `bridge` marks the arch tiles over it.
 function chasmMap(bridge: (x: number, y: number) => boolean): GameMap {
@@ -106,6 +107,16 @@ describe('a natural bridge\'s wing (render/bridgewing.ts)', () => {
     }
   });
 
+  it('is a thin slab with nothing under it over a chasm with a floor (the strange world\'s lake)', () => {
+    const map = chasmMap(straight);
+    const [w] = whole(bridgeWingSteps(map, 5.5, new Color(0x8f7d83), new Color(0x463a42), 0.36, true));
+    const p = w.geometry.getAttribute('position').array;
+    let [low, points] = [0, 0];
+    for (let i = 0; i < p.length; i += 3) if (p[i] > 9 && p[i] < 31) (low = Math.min(low, p[i + 1] - 1.25)), points++;
+    expect(points).toBeGreaterThan(300);
+    expect(low).toBeGreaterThan(-2);
+    expect([...p].every(Number.isFinite)).toBe(true);
+  });
   it('hollows the middle bridge of Les Ponts alone, its arch\'s back and the folds over it all numbers', () => {
     const wings = wingsOf(buildMap(MAPS['les-ponts'], 2, 'violet'));
     expect(wings.map((w) => !!w.back)).toEqual(wings.map((w) => Math.hypot(w.at[0] - 48, w.at[1] - 48) < 2));
