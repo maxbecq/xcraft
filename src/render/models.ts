@@ -2601,18 +2601,21 @@ function worldCopy(o: Mesh): BufferGeometry {
 /** A tail that strikes over its body's head as it aims low, like a scorpion's (render/units.ts raiseTail; the user 24/12:
  * « que la queue se replie encore davantage comme un scorpion qui va piquer »), in the mesh `part`: its middle line from its
  * root out ([z, y] in the model's own frame), `wide` round it at most; from `from` to `to` along it (0 to 1), one joint per
- * angle of `strike`, how far each bends forward at the full stroke (rad): the whole arch leans over, its end hooks down.
- * A chain of nodes `zqueue_<k>`, each its angle in userData.strike. */
-type Tail = { part: string; path: [z: number, y: number][]; wide: number; from: number; to: number; strike: number[] };
-const TAILS: Record<string, Tail> = {
+ * angle of `strike`, how far each bends forward at the full stroke (rad): the whole arch leans over, its end hooks down;
+ * `idle`, the same at rest, its end level behind its gun (the user 24/12: « qu'au repos, la fin de la queue soit dans
+ * l'alignement de l'arme, donc à l'horizontale, pour éviter ce coude »). A chain of nodes `zqueue_<k>`, each its two
+ * angles in userData. */
+type Tail = { part: string; path: [z: number, y: number][]; wide: number; from: number; to: number; strike: number[]; idle: number[] };
+export const TAILS: Record<string, Tail> = {
   coleoptere: { // tools/blender/z_coleoptere_s2.py PATH
     part: 'corps',
     path: [[-0.158, 0.352], [-0.368, 0.357], [-0.552, 0.478], [-0.605, 0.688], [-0.5, 0.885], [-0.276, 0.991], [-0.039, 0.978], [0.132, 0.912]],
     wide: 0.16, from: 0.174, to: 0.949,
     strike: [0.454, 0.207, -0.03, -0.224, -0.282, -0.212, -0.051, 0.115], // its muzzle clear of the glass, its rings as long as at rest
+    idle: [0, 0, 0, 0, 0, 0, -0.267, -0.15],
   },
 };
-const tailCurve = (tail: Tail) => new CatmullRomCurve3(tail.path.map(([z, y]) => new Vector3(0, y, z)), false, 'catmullrom', 0.5);
+export const tailCurve = (tail: Tail) => new CatmullRomCurve3(tail.path.map(([z, y]) => new Vector3(0, y, z)), false, 'catmullrom', 0.5);
 /** The weights of a point `t` of the way along a tail whose joints stand at `joints`, each bend spread halfway to the next:
  * the last joint it is wholly past (-1: none), and how much of it follows the next. */
 export function tailWeight(joints: number[], t: number): [joint: number, next: number] {
@@ -2639,7 +2642,7 @@ function rigidSkin(scene: Group, tail?: Tail): void {
   tail?.strike.forEach((strike, k) => {
     const joint = new Object3D();
     joint.name = `zqueue_${k}`;
-    joint.userData.strike = strike;
+    Object.assign(joint.userData, { strike, idle: tail.idle[k] });
     joint.position.copy(spots[k]).sub(spots[k - 1] ?? new Vector3());
     (bones[k - 1] ?? scene).add(joint);
     bones.push(joint);
@@ -2697,6 +2700,7 @@ function rigidSkin(scene: Group, tail?: Tail): void {
     skin.boundingSphere!.radius *= 1.3; // legs swing out of the rest pose
     skin.userData.rigid = bones.map((b) => all.indexOf(b)); // where each bone sits in the model's traversal order
   }
+  tail?.idle.forEach((idle, k) => (bones[k].rotation.x = idle));
   for (const o of hidden) o.layers.set(MEASURED_ONLY);
   scene.userData.rigid = true;
 }

@@ -282,6 +282,8 @@ function noseOff(o: Object3D, aim: [number, number, number]): number {
  * its whole stroke at `full`, near and under it, its shot in front of the head; quick up, gently back down (the stiffness, a second, of a spring that never
  * overshoots: it starts and ends without a jolt). */
 const TAIL_UP = { from: 0.35, full: 1.4, strike: 14, rest: 4 };
+/** At rest, its gun this much lower on that tail's end: along its middle line. */
+const TAIL_SET = 0.018;
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte_2.py,
@@ -2397,7 +2399,7 @@ export class EntityRenderer {
   private mount(v: View, e: Entity, name: string): void {
     if (v.weapon) {
       v.weapon.o.removeFromParent();
-      for (const j of (v.weapon.o.userData.tail as Object3D[] | undefined) ?? []) j.rotation.x = 0; // its rockets leave it bare
+      for (const j of (v.weapon.o.userData.tail as Object3D[] | undefined) ?? []) j.rotation.x = j.userData.idle; // its rockets leave it bare
       free(v.weapon.o);
       v.weapon.fixed?.removeFromParent();
       if (v.weapon.fixed) free(v.weapon.fixed);
@@ -2684,7 +2686,11 @@ export class EntityRenderer {
       Object.assign(o.userData, { aimed: aim, yawMost: aim.yaw });
       const tail: Object3D[] = [];
       for (let j; (j = v.model.children[0].getObjectByName(`zqueue_${tail.length}`)); ) tail.push(j);
-      if (tail.length) Object.assign(o.userData, { tail, rest: o.position.clone(), end: o.position.clone().sub(tail.reduce((at, j) => at.add(j.position), new Vector3())) });
+      if (tail.length) {
+        Object.assign(o.userData, { tail, end: o.position.clone().sub(tail.reduce((at, j) => at.add(j.position), new Vector3())) });
+        this.bendTail(o, 0);
+        o.userData.rest = o.position.clone();
+      }
       for (const part of ['zbidons', 'zpied']) {
         const rest = mod.getObjectByName(part); // its cans, or the spindle's foot
         if (rest) rest.visible = false;
@@ -6879,7 +6885,7 @@ export class EntityRenderer {
   /** Strikes with the tail that holds a gun as it aims low (TAIL_UP), and keeps the gun at its end; how much of its stroke
    * it gave back (0: none). */
   private raiseTail(o: Object3D, aim: [number, number, number] | undefined, dt: number): number {
-    const { tail, rest, end } = o.userData as { tail: Object3D[]; rest: Vector3; end: Vector3 };
+    const { rest } = o.userData as { rest: Vector3 };
     let up = 0;
     if (aim) {
       const p = o.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(rest);
@@ -6893,11 +6899,18 @@ export class EntityRenderer {
     const left = Math.exp(-stiff * dt);
     const stroke = up + (was - up + pull * dt) * left;
     Object.assign(o.userData, { stroke, strokeSpeed: (speed - stiff * pull * dt) * left });
-    for (const j of tail) j.rotation.x = j.userData.strike * stroke;
+    this.bendTail(o, stroke);
+    return was > 0.01 && stroke < was ? 1 - stroke / was : 0;
+  }
+
+  /** Bends the tail that holds a gun `stroke` of the way from its rest to its strike, the gun at its end. */
+  private bendTail(o: Object3D, stroke: number): void {
+    const { tail, end } = o.userData as { tail: Object3D[]; end: Vector3 };
+    for (const j of tail) j.rotation.x = MathUtils.lerp(j.userData.idle, j.userData.strike, stroke);
     // from the last joint back to the root, each turned about its own place
     o.position.copy(end);
+    o.position.y -= TAIL_SET * (1 - stroke);
     for (let i = tail.length - 1; i >= 0; i--) o.position.applyEuler(tail[i].rotation).add(tail[i].position);
-    return was > 0.01 && stroke < was ? 1 - stroke / was : 0;
   }
 
   /** A nose module's turn and tilt to `aim` (gunTurn), its axle at its mount's place. */

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
-import { tailWeight } from './models';
+import { TAILS, tailCurve, tailWeight } from './models';
 import { AIM_UNDER, BACK_MOUNTS, NOSE_FIT, WING_RACKS, gunTurn } from './units';
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
@@ -172,4 +172,14 @@ it("a tail's points pass from joint to joint without a step", () => {
     last = along;
   }
   expect(last).toBe(3);
+});
+
+// (the user 24/12: « qu'au repos, la fin de la queue soit dans l'alignement de l'arme, donc à l'horizontale »)
+it("a tail's end lies level at rest, behind its gun", () => {
+  for (const tail of Object.values(TAILS)) {
+    expect(tail.idle.length).toBe(tail.strike.length);
+    const [from, end] = [tail.to, 1].map((t) => tailCurve(tail).getPointAt(t));
+    const falls = Math.atan2(from.y - end.y, end.z - from.z) + tail.idle.reduce((a, b) => a + b, 0);
+    expect(Math.abs(falls)).toBeLessThan(0.03);
+  }
 });
