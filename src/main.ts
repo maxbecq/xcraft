@@ -40,7 +40,9 @@ import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
 import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
+import { walkedTiles } from './gateways';
 import { SANCTUARY_HAZE, Sanctuary } from './render/sanctuary';
+import { sceneryFog } from './render/scenery-fog';
 import { PoolRooms } from './render/bains';
 import { PaintedCity, Rain } from './render/painted';
 import { dropMeasures, forgetRescued, keepMeasures, PerfRecorder, rescuedMeasures } from './perfrec';
@@ -285,8 +287,6 @@ const scene = new Scene();
 scene.background = new Color(biome.background);
 setBiome(biome);
 const fog = createFog(map);
-// The Sanctuary's ruins can be explored from below; deposits and other gameplay overlays still use sight.
-const sceneryFog = biome.sanctuary ? createFog(map) : fog;
 let fogDirty = true;
 let fogRevealed = false;
 // The night city is one painting (render/painted.ts): none of the other city's scenery, and the ground mesh stays only
@@ -300,7 +300,7 @@ const CHUNK_TILES = 24;
 await breathe();
 const terrain = await inSlices(terrainSteps(map, roads?.texture));
 scene.add(terrain);
-addFog(terrain, sceneryFog, map);
+addFog(terrain, fog, map);
 if (painted) {
   // What is left of the ground mesh: the shadows the units and buildings cast on it (none at the basse level).
   const shade = new ShadowMaterial({ opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -327,14 +327,16 @@ if (space) scene.add(space.root);
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;
 if (embers) scene.add(embers.root);
 // The ruined sanctuary: its stairs, water, braziers, roots and mist, and a teal haze deepening into the distance.
-const sanctuary = biome.sanctuary ? new Sanctuary(map, sceneryFog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
+const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
+/** Sight, and the relief no walker sees explored from the ground beside it. */
+const sceneryVision = sanctuary?.sceneryVision ?? sceneryFog(map, walkedTiles(map));
 if (sanctuary) {
   scene.add(sanctuary.root);
   scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
 }
 const city = biome.style === 'city' && !painted ? [cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z))] : [];
 if (city.length) scene.add(...city);
-const spots = baseMarks(map, biome.id, sceneryFog);
+const spots = baseMarks(map, biome.id, fog);
 if (spots) scene.add(Object.assign(spots, { name: 'base_marks' }));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map), pools ? (x, z) => pools.holed(x, z) : undefined);
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
@@ -630,9 +632,8 @@ function updateFog(): void {
   fogDirty = false;
   const vision = world.vision[PLAYER].tiles;
   const tiles = fogRevealed ? vision.map(() => 2) : vision;
-  const scenery = sanctuary && !fogRevealed ? sanctuary.sceneryVision(tiles) : tiles;
-  updateFogTexture(fog, tiles);
-  if (sanctuary) updateFogTexture(sceneryFog, scenery);
+  const scenery = fogRevealed ? tiles : sceneryVision(tiles);
+  updateFogTexture(fog, scenery);
   minimap.fog(tiles, scenery);
   if (!bigBox.hidden) bigMap.fog(tiles, scenery);
   rec.add('fog', performance.now() - t0);

@@ -6,7 +6,7 @@ import { type GameMap, LEVEL_HEIGHT, RAMP_STEP, cutCorner, diagonal, heightAt, t
 import { fogMaterial } from '../terrain';
 import { gate as seenThrough } from './xray';
 import { gatewaysOf, walkedTiles } from '../gateways';
-import { sanctuaryFog, sanctuaryPatches } from './sanctuary-fog';
+import { sanctuaryPatches, sceneryFog } from './scenery-fog';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -132,7 +132,7 @@ export class Sanctuary {
     // Where units can go: from every base, over level ground and up or down the ramps.
     const walked = walkedTiles(map);
     const patches = [...sanctuaryPatches(map, walked)];
-    this.sceneryVision = sanctuaryFog(map, walked, patches);
+    this.sceneryVision = sceneryFog(map, walked, patches);
     /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
     const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number; depth: Map<number, number> }[] = [];
     /** Rooms kept clear of the scatter (x0, z0, x1, z1): the basins. */
