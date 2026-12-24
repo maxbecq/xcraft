@@ -9,7 +9,8 @@ import { BIOMES } from './render/biome';
 // from the plateau's edge: where the edge is pushed well out (an inner corner), the two meshes parted along that line
 // (0.075 tile on Origine).
 describe('a cliff\'s wall', () => {
-  it('hangs from the plateau\'s edge: its top row lies on each side of the edge, corners included', () => {
+  for (const biome of ['desert', 'glace'] as const) it(`hangs from the plateau's edge: its top row lies on each side of the edge, corners included (${biome})`, () => {
+    setBiome(BIOMES[biome]);
     // A plateau with bays and spurs, for inner and outer corners.
     const N = 40;
     const level = new Uint8Array(N * N);
@@ -43,6 +44,7 @@ describe('a cliff\'s wall', () => {
     const met = new Set(walls.filter((p) => high.has(key(p))).map(key));
     // WALL_SEGMENTS + 1 points a side, the ends shared: at least 7 a side.
     expect(met.size).toBeGreaterThanOrEqual(edges * 7);
+    setBiome(BIOMES.desert);
   });
 });
 
