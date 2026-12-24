@@ -77,6 +77,12 @@ function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> {
     .catch(() => null);
 }
 
+/** `t`, its picture in, within smallTexture a side on phones and tablets as the models' are. */
+export async function capped(t: Texture): Promise<Texture> {
+  if (SMALL) await shrink([new Mesh(undefined, new MeshStandardMaterial({ map: t }))], smallTexture);
+  return t;
+}
+
 /** A picture apart from the models into `t`, by their rules: off the main thread, but on WebKit an image; within
  * smallTexture on phones and tablets; a colour one sent as plain bytes whatever its size, so its shader is known before it is in (see quick). */
 export function loadPicture(url: string, colour: boolean): Texture {
@@ -85,7 +91,7 @@ export function loadPicture(url: string, colour: boolean): Texture {
   if (colour) Object.assign(t, { colorSpace: SRGBColorSpace, isVideoTexture: true, update: () => {} });
   void (async () => {
     t.image = WEBKIT ? await new ImageLoader().loadAsync(url) : await new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).loadAsync(url);
-    if (SMALL) await shrink([new Mesh(undefined, new MeshStandardMaterial({ map: t }))], smallTexture);
+    await capped(t);
     t.needsUpdate = true;
   })().catch((e) => console.warn(url, e));
   return t;

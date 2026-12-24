@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { isoOffset, YAW } from '../camera';
 import { currentBiome } from '../terrain';
 import { canvas2d } from './canvas';
+import { capped } from './gltf';
 
 /**
  * The desert's crystal palm (piste C2, the user 19/12: « utiliser la technique utilisée pour l'yggdrasil afin de rendre
@@ -395,8 +396,8 @@ export async function loadTrunks(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   const [gltf, map, cracks] = await Promise.all([
     new GLTFLoader().loadAsync(`${base}models/troncs-a.glb`),
-    new TextureLoader().loadAsync(`${base}textures/troncs-a.webp`),
-    new TextureLoader().loadAsync(`${base}textures/troncs-a-lueur.webp`),
+    new TextureLoader().loadAsync(`${base}textures/troncs-a.webp`).then(capped),
+    new TextureLoader().loadAsync(`${base}textures/troncs-a-lueur.webp`).then(capped),
   ]).catch(() => []);
   if (!gltf) return;
   map.colorSpace = SRGBColorSpace;

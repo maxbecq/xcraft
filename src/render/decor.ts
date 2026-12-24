@@ -372,7 +372,7 @@ export class Decor {
         const pz = y + rand(x + 500, y + 500, 35) * 2;
         if (!this.first(px, pz)) continue;
         const type = r < 0.08 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : r < 0.26 ? 'dead_tree' : r < 0.32 ? 'dry_bush' : own[Math.floor(rand(x + 500, y + 500, 37) * own.length)][0];
-        spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500], size: type === 'dead_tree' ? 1.3 + rand(x + 500, y + 500, 41) * 0.4 : undefined }); // the trees taller out there, where they hide no unit
+        spots.push({ type, x: px, z: pz, yaw: rand(x + 500, y + 500, 39) * Math.PI * 2, seed: [x + 500, y + 500], size: type === 'dead_tree' && (this.flora === 'volcan' || this.flora === 'glace') ? 1.3 + rand(x + 500, y + 500, 41) * 0.4 : undefined }); // their bare trees taller out there, where they hide no unit
       }
     }
   }
