@@ -290,12 +290,13 @@ const TAIL_UP = { from: 0.35, over: 0.5, most: 0.5 };
  * In the body's frame: the middle of the snout's front face, and the module's scale; `aim`, how far its gun turns to its
  * target (NOSE_AIM if none): the simulation lets a flyer shoot what stands right under it, so one with room under its gun
  * points straight down and past it (AIM_UNDER, the user 24/12: « que son canon soit orienté dans l'axe de tir »); `fit`,
- * its own instead of NOSE_FIT's.
+ * its own instead of NOSE_FIT's; `grow`, a module larger there than the others (the user 24/12: Jet sonique
+ * « Agrandir », Accumulateur, Réparateur « Trop petit »).
  */
-const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; aim?: Aim; fit?: typeof NOSE_FIT }> = {
+const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; aim?: Aim; fit?: typeof NOSE_FIT; grow?: Record<string, number> }> = {
   // under its snout, where its board has two guns (z_mastodonte_2.py)
   mastodonte: { y: 0.7, z: 0.8, scale: 0.55, aim: AIM_UNDER, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } },
-  coleoptere: { y: 0.9, z: 0.2, scale: 0.38, aim: AIM_UNDER }, // the ball at the end of its arched tail (tools/blender/z_coleoptere_s2.py)
+  coleoptere: { y: 0.9, z: 0.2, scale: 0.38, aim: AIM_UNDER, grow: { zw_jetsonique: 1.4, zw_accumulateur: 1.7, zw_reparateur: 1.5 } }, // the ball at the end of its arched tail (tools/blender/z_coleoptere_s2.py)
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
 /** The other walkers' Réparateur, its arms off the front of the head without its stand: what it mends stands there. */
@@ -322,7 +323,7 @@ export const NOSE_FIT: Record<string, Cut & { axis: number; back: number; tip?: 
   zw_jetsonique: { from: 0.12, foot: 0.21, axis: 0.39, back: 0.14, scale: 1.3 },
   zw_accumulateur: { foot: 0, axis: 0.14, back: -0.2, tip: 0.28 },
   zw_arc: Z_GUN,
-  zw_fuseau: { axis: 0.28, back: 0.03, past: 0.1, scale: 1.4 }, // its shots from between its claws
+  zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 1.4 }, // its shots from between its claws
 };
 /** The flyers' Lance-roquettes: not on the nose but two racks under their wings (the user 22/12: « deux batteries sous
  * les ailes »), its rack alone (RACK), each shot a rocket off each. In the body's frame: the middle of the right one's
@@ -2673,7 +2674,7 @@ export class EntityRenderer {
       const fit = nose.fit?.[shown] ?? NOSE_FIT[shown];
       const { mod, front } = make(fit);
       mod.rotation.x = -(fit.pitch ?? WEAPON_TUNE[name]?.pitch ?? 0);
-      mod.scale.setScalar(nose.scale * (fit.scale ?? 1));
+      mod.scale.setScalar(nose.scale * (fit.scale ?? 1) * (nose.grow?.[name] ?? 1));
       mod.position.set(0, fit.axis, fit.back).multiplyScalar(-mod.scale.x).applyEuler(mod.rotation);
       o.position.set(0, nose.y, nose.z);
       mods = [mod];
