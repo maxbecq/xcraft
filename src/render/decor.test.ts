@@ -50,6 +50,11 @@ describe('scattered scenery', () => {
     expect(tiles(after, 'mesa')).toEqual([]);
     expect(tiles(after, 'gres_ronds').length).toBeGreaterThan(0);
     expect(tiles(before, 'mesa')).toEqual(expect.arrayContaining(tiles(after, 'gres_ronds')));
+    // So do the fairy chimneys, where the old trunks and pillars stood.
+    const chimneys = after.filter((p) => p.type.startsWith('cheminee_'));
+    expect(new Set(chimneys.map((p) => p.type)).size).toBe(3);
+    expect([...tiles(after, 'hoodoos'), ...tiles(after, 'pillars')]).toEqual([]);
+    expect([...tiles(before, 'hoodoos'), ...tiles(before, 'pillars')]).toEqual(expect.arrayContaining(chimneys.map((p) => [p.tx, p.ty])));
     const level = (x: number, y: number) => tileAt(w.map, x, y)?.level ?? -1;
     const big = after.filter((p) => ['gres_bloc', 'gres_pointes'].includes(p.type));
     expect(big.length).toBeGreaterThan(0);

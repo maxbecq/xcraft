@@ -30,6 +30,8 @@ const SMALL = 'gres_pierres';
 const CROP = 'gres_pointes';
 const ROUND = 'gres_ronds';
 const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
+/** The desert's fairy chimneys (tools/blender/cheminees.py, public/models/cheminees-gres.glb): a tall one, two middling ones, a squat one. */
+const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
 const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 /**
@@ -148,7 +150,7 @@ interface Placed {
 export const LIP = 0.55;
 
 /** Stones and rock pieces: kept clear of a chasm's rim (see LIP). */
-export const isStone = (type: string): boolean => STONES.includes(type) || MARS.includes(type) || GRES.includes(type);
+export const isStone = (type: string): boolean => STONES.includes(type) || MARS.includes(type) || GRES.includes(type) || CHIMNEYS.includes(type);
 
 /** Whether a chasm tile lies within `r` of (x, z). */
 export function voidWithin(map: GameMap, x: number, z: number, r: number): boolean {
@@ -369,6 +371,8 @@ export class Decor {
     const big: Spot[] = [];
     for (const p of spots) {
       if (p.type === 'mesa') p.type = ROUND; // same places, same width
+      const old = ['hoodoos', 'pillars'].indexOf(p.type); // the capped trunks: tall or middling; the bare ones: middling or squat
+      if (old >= 0) p.type = CHIMNEYS[old + (rand(p.seed[0], p.seed[1], 107) < 0.5 ? 0 : 1)];
       if (!STONES.includes(p.type)) continue;
       const outside = p.x < 0 || p.z < 0 || p.x >= m.width || p.z >= m.height;
       const wall = outside || p.free ? undefined : this.wallBy(p.seed[0], p.seed[1], keepClear);
@@ -605,12 +609,16 @@ export class Decor {
     const mars = MARS.map((t) => gltf.scene.getObjectByName(t)).filter((n) => n !== undefined);
     if (mars.length) await hdSkin('mars', { traverse: (f: (o: Object3D) => void) => mars.forEach((n) => n.traverse(f)) } as Object3D);
     gltf.scene.updateMatrixWorld(true);
-    const gres = this.placed.some((p) => GRES.includes(p.type)) ? await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rochers-gres.glb`).catch(() => null) : null;
-    gres?.scene.updateMatrixWorld(true);
-    gres?.scene.traverse((o) => {
-      if (!(o instanceof Mesh)) return;
-      (o.material as MeshStandardMaterial).userData.garden = true; // its own colours
-    });
+    const rocks = async (types: string[], file: string) => {
+      if (!this.placed.some((p) => types.includes(p.type))) return null;
+      const model = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`).catch(() => null);
+      model?.scene.updateMatrixWorld(true);
+      model?.scene.traverse((o) => {
+        if (o instanceof Mesh) (o.material as MeshStandardMaterial).userData.garden = true; // its own colours
+      });
+      return model;
+    };
+    const [gres, chimneys] = await Promise.all([rocks(GRES, 'rochers-gres'), rocks(CHIMNEYS, 'cheminees-gres')]);
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
@@ -631,7 +639,7 @@ export class Decor {
         this.sortByBlock(list, ims);
         continue;
       }
-      const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? gardenPiece(type);
+      const node = gltf.scene.getObjectByName(type) ?? gres?.scene.getObjectByName(type) ?? chimneys?.scene.getObjectByName(type) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type) && !GARDEN.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
@@ -700,7 +708,7 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && (!own || GRES.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
+        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;
