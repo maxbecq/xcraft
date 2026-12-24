@@ -705,6 +705,20 @@ function teamBand(m: MeshStandardMaterial, v: number): void {
     );
   };
 }
+/** The Artefacterie's banners, their cloth painted warm at the foot by its fire and dark at the back: both failed
+ * teamSkin's blue test and stayed violet on a red side. Told by its hue instead, no stone of the atlas being that blue. */
+function teamBanner(m: MeshStandardMaterial): void {
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}teambanner`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'float teamMask = smoothstep(0.03, 0.12, paint.b - max(paint.r * 1.5, paint.g));',
+      'float teamMask = smoothstep(1.4, 1.7, paint.b / max(paint.g, 0.001)) * smoothstep(0.7, 0.9, paint.b / max(paint.r, 0.001)) * smoothstep(0.01, 0.02, paint.b);',
+    );
+  };
+}
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
@@ -2275,6 +2289,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (TEAM_BAND[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => teamBand(m, TEAM_BAND[type]));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
+            if (type === 'artefacterie' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(teamBanner);
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
             if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
