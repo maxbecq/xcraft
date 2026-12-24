@@ -14,6 +14,8 @@ const MAX = 300;
 const TINT = 3.5;
 /** And untinted: the ground times LIFT more (a lamp's light is pale at its heart). */
 const LIFT = 0.3;
+/** On a floor already near white (the Thermes), a filter instead: how much of the other colours it takes out at its middle (at most half: see its alpha). */
+const FILTER = 0.5;
 /** The profile's steepness: exp(-SPREAD r²), r from 0 at the middle to 1 at its reach. */
 const SPREAD = 3;
 
@@ -49,12 +51,18 @@ export class GroundGlow {
       shader.fragmentShader = `varying float vAlpha;\nvarying float vWeight;\nvarying float vR;\n${shader.fragmentShader}`.replace(
         '#include <opaque_fragment>',
         `float light = (exp(-${SPREAD.toFixed(1)} * vR * vR) - exp(-${SPREAD.toFixed(1)})) / (1.0 - exp(-${SPREAD.toFixed(1)}));
-        light = max(light, 0.0) * vAlpha;
+        light = max(light, 0.0) * abs(vAlpha);
         // Its factor on the ground, 1 + light × (TINT colour + LIFT), raised to its weight (glowWeights): lights piled up
         // multiply to no more than one alone. Weight 1: as before, the tint in the colour, the lift in the alpha.
         float lift = 1.0 + light * ${LIFT.toFixed(2)} * vWeight;
         vec3 f = pow(vec3(1.0) + light * (diffuseColor.rgb * ${TINT.toFixed(2)} + ${LIFT.toFixed(2)}), vec3(vWeight));
         gl_FragColor = vec4(max(f - lift, 0.0), lift);`,
+      ).replace(
+        '#include <dithering_fragment>',
+        `// A filter (aAlpha below 0): the ground times this, never over 1. Brightened, a near white floor went past white and
+        // lost its tiles: a flat, opaque patch (603). After the colour space, which would lighten it on the low level; half of
+        // it in the alpha, so the picture's own alpha stays 1.
+        if (vAlpha < 0.0) gl_FragColor = vec4(pow(vec3(1.0) - light * ${FILTER.toFixed(2)} * (vec3(1.0) - diffuseColor.rgb), vec3(vWeight)) - 0.5, 0.5);`,
       );
     };
     mat.customProgramCacheKey = () => 'groundglow';
@@ -75,9 +83,9 @@ export class GroundGlow {
   }
 
   /**
-   * A light reaching `r` (world) under a body at world x, z, in `color`; `selected`, fainter (its ring is drawn over it); `strength`, 0 to 1, for one that comes and goes. Laid at the highest ground under it, so it never sinks into a gentle rise; a cliff wall it ignores.
+   * A light reaching `r` (world) under a body at world x, z, in `color`; `selected`, fainter (its ring is drawn over it); `strength`, 0 to 1, for one that comes and goes; `pale`, on a floor near white: a filter of its colour, not a light. Laid at the highest ground under it, so it never sinks into a gentle rise; a cliff wall it ignores.
    */
-  add(x: number, z: number, r: number, color: number, selected: boolean, strength = 1): void {
+  add(x: number, z: number, r: number, color: number, selected: boolean, strength = 1, pale = false): void {
     if (this.n >= MAX) return;
     const g = this.ground(x, z);
     let top = g;
@@ -90,7 +98,7 @@ export class GroundGlow {
     this.mesh.setMatrixAt(this.n, this.m);
     this.c.setHex(color);
     this.mesh.setColorAt(this.n, this.c.multiplyScalar(1 / Math.max(this.c.r, this.c.g, this.c.b, 1e-3)));
-    this.alpha.setX(this.n, (selected ? 0.6 : 1) * strength);
+    this.alpha.setX(this.n, (selected ? 0.6 : 1) * strength * (pale ? -1 : 1));
     this.at.set([x, z, r], this.n * 3);
     this.n++;
   }

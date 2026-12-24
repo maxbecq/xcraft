@@ -26,6 +26,10 @@ describe('GroundGlow', () => {
     const a = glow.mesh.geometry.getAttribute('aAlpha');
     expect(a.getX(1)).toBeCloseTo(a.getX(0) * 0.6);
     glow.begin();
+    glow.add(0, 0, 1, 0xff3333, true, 1, true);
+    glow.end();
+    expect(a.getX(0)).toBeCloseTo(-0.6); // a floor near white: a filter (603)
+    glow.begin();
     glow.end();
     expect(glow.mesh.count).toBe(0);
     glow.dispose();

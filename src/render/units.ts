@@ -27,7 +27,7 @@ import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './g
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome, groundAlbedo } from '../terrain';
 import { layPool } from './deposits';
-import { airLift, type GameMap, flyTop, heightAt, tileAt } from '../map';
+import { airLift, type GameMap, flyTop, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars } from '../sim/world';
@@ -1543,6 +1543,11 @@ export class EntityRenderer {
   private readonly glow: GroundGlow;
   /** How strong a Barge's open hold lights the ground (main.ts lowers it on the low level, whose 8-bit screen burnt it out). */
   holdLight = 0.25;
+
+  /** The Thermes' floors of white marble and white tiles, from level 2's stairs up (level 1's are blue). */
+  private paleFloor(x: number, z: number): boolean {
+    return currentBiome().id === 'bains' && heightAt(this.map, x, z) > LEVEL_HEIGHT * 1.05;
+  }
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
@@ -5817,7 +5822,7 @@ export class EntityRenderer {
         // Coming in from another world: its body forms (warpIn), its light on the ground only once it stands whole.
         const warp = this.warps.get(v);
         if (warp) this.warpIn(v, warp, dt);
-        else if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
+        else if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked, 1, this.paleFloor(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z));
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.rig && e.type === 'furieux') {
         furieuxStrike(v, e.id, dt);
