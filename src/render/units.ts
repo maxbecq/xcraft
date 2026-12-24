@@ -254,8 +254,6 @@ const WEAPON_MOUNTS: Record<
 export type Aim = { yaw: number; down: number; up: number };
 /** Further round, it would turn back into the hull. */
 const NOSE_AIM: Aim = { yaw: 0.9, down: 0.7, up: 0.7 };
-/** Round only, its barrel level. */
-const AIM_LEVEL: Aim = { yaw: 0.9, down: 0, up: 0 };
 /** Every way under it: a quarter turn either side, and as far past straight down (what is a little behind it). */
 export const AIM_UNDER: Aim = { yaw: Math.PI / 2, down: Math.PI / 2 + 0.6, up: 1.15 };
 /** The turn and the tilt (up positive) that point a gun at `p`, from its axle in its mount's frame (its front +z), within
