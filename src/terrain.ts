@@ -1725,11 +1725,12 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         const lv = (h: number) => Math.max(0, Math.min(2, Math.round(h / LEVEL_HEIGHT)));
         // Their own picture: the ground reaches further, by heights, broken up along the wall (pictureWalls).
         const down = (top - y) / (top - bottom);
-        // (Sandstone: none at an end shared with a diagonal cliff, whose foot has none: the drift stopped there in a square.)
+        // (None at an end shared with a diagonal cliff, whose foot has none: the drift stopped there in a square.
+        // Faceted: a thin line of it, and none down a chasm: higher up it lay in grey plates with ruled edges.)
         // How far down the sand comes: a third of the wall, a thin lip where the edge must show (thinLip).
         const over = sandy ? 0.26 - 0.15 * (thin0 + (thin1 - thin0) * t) : 0.32;
         const past = deep && sandy ? (top - y) / LEVEL_HEIGHT : down;
-        const f = bay ? 1.6 : B.wall ? (past < over ? 1 - past / over : rock && !deep ? -Math.max(0, B.wall.facets ? (down - 0.55) / 0.45 : ((down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
+        const f = bay ? 1.6 : B.wall ? (past < over ? 1 - past / over : rock && !deep && !(B.wall.facets && bottom < -0.1) ? -Math.max(0, (B.wall.facets ? (down - 0.86) / 0.22 : (down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         if (!B.wall) c.lerp(ground, Math.max(0, f));
         if (!w.shakes) frow.push(B.wall ? f : Math.max(0, f));
