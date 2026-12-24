@@ -1,8 +1,8 @@
 import { CanvasTexture, Color, type Material, Mesh, MeshStandardMaterial, PlaneGeometry, type Scene, SRGBColorSpace, type Texture } from 'three';
-import { type GameMap, heightAt } from '../map';
+import { cutCorner, type GameMap, heightAt, tileAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { World } from '../sim/world';
-import { bumpAt, currentBiome } from '../terrain';
+import { bumpAt } from '../terrain';
 import { canvas2d } from './canvas';
 
 /**
@@ -32,8 +32,7 @@ export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: M
     mesh.position.set(x, heightAt(map, x, z) + 0.02, z);
     mesh.receiveShadow = true;
     // Laid over the ground's bumps, which came out through it in pale triangles.
-    // shortcut: on the strange world only, all that was asked; the other planets' stains would be laid the same way.
-    if (e.type === 'minerai' && currentBiome().ground === 'etrange') overBumps(mesh, map, size);
+    if (e.type === 'minerai') overBumps(mesh, map, size);
     // Ground: among the see-through things, drawn before all that stands or floats on it (at 1 it was drawn over the
     // Esprits' veils, which write no depth, and wiped them out where they passed over it, the user 06/12). After the
     // Esprits' light pools (effects.ts, -2) as before, and before the Dieux units' light (groundglow.ts, -1), which brightens it.
@@ -47,17 +46,23 @@ export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: M
   }
 }
 
-/** Gives a flat stain points of its own, each as high as the ground's bumps there (read between the tiles' corners). */
+/**
+ * Gives a flat stain points of its own, each as high as the ground there: its dunes, and its bumps read between the tiles'
+ * corners. Level past a cliff's edge, never hung down it.
+ */
 function overBumps(mesh: Mesh, map: GameMap, size: number): void {
   mesh.geometry = new PlaneGeometry(1, 1, 10, 10).rotateX(-Math.PI / 2);
   const pos = mesh.geometry.getAttribute('position');
+  const here = heightAt(map, mesh.position.x, mesh.position.z);
+  const level = tileAt(map, Math.floor(mesh.position.x), Math.floor(mesh.position.z))?.level;
   const [cos, sin] = [Math.cos(mesh.rotation.y) * size, Math.sin(mesh.rotation.y) * size];
   for (let i = 0; i < pos.count; i++) {
     const [px, pz] = [pos.getX(i), pos.getZ(i)];
     const [x, z] = [mesh.position.x + px * cos + pz * sin, mesh.position.z - px * sin + pz * cos];
     const [ix, iz] = [Math.floor(x), Math.floor(z)];
     const [u, v] = [x - ix, z - iz];
-    pos.setY(i, (bumpAt(map, ix, iz) * (1 - u) + bumpAt(map, ix + 1, iz) * u) * (1 - v) + (bumpAt(map, ix, iz + 1) * (1 - u) + bumpAt(map, ix + 1, iz + 1) * u) * v);
+    const rise = tileAt(map, ix, iz)?.level === level && cutCorner(map, ix, iz) < 0 ? heightAt(map, x, z) - here : 0;
+    pos.setY(i, rise + (bumpAt(map, ix, iz) * (1 - u) + bumpAt(map, ix + 1, iz) * u) * (1 - v) + (bumpAt(map, ix, iz + 1) * (1 - u) + bumpAt(map, ix + 1, iz + 1) * u) * v);
   }
 }
 
