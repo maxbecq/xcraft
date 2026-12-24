@@ -167,7 +167,7 @@ export const ore = mat(0xffc070, { emissive: 0xa0400c, roughness: 0.5 }); // a l
 const wellGlow = mat(0x9b5cff, { emissive: 0x5a20c0, roughness: 0.3 });
 const toxic = mat(0x9aff4a, { emissive: 0x3a9a10, roughness: 0.35 }); // the chemical mine's charge
 // The grid modules still waiting for their validated model (point 321): marble and a line of cyan light.
-export const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the models' marble (fableLights: 0.58)
+export const gridMarble = mat(0x9a9893, { roughness: 0.85 }); // toned as the buildings' marble (PALE)
 export const gridLine = mat(0x5ae0ff, { emissive: 0x0d3550, roughness: 0.4 }); // its glow halved (point 426, 21/12: less halo on the socles)
 /** Models built by tools/blender/models.py, by entity type. */
 export const templates = new Map<string, Group>();
@@ -1204,13 +1204,28 @@ function marble(): Texture {
   return t;
 }
 
+/** The buildings' marble (point 483, the user 24/12: « OK pour niveau 2 »); the units keep Fable's 0.58. */
+const PALE = 1.0;
+/** Holds the faces in full sun under the bloom's threshold (0.9), softly from 0.55 to 0.85: at PALE they burnt on the ice. */
+function sunCap(m: MeshStandardMaterial): void {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}sunCap`;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      { float l = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+        if (l > 0.55) gl_FragColor.rgb *= (0.55 + 0.3 * (1.0 - exp(-(l - 0.55) / 0.3))) / l; }`);
+  };
+}
+
 /**
  * Point 426 (Discord 21/12: « Texture grise des socles d'extension Isdaris à améliorer »): the extensions' socles, their
  * empty places and links (gridMarble) were a flat grey. The user, 21/12: « Il faut la même texture de marbre que le reste
- * du bâtiment »: the buildings' marble exactly as fableLights sets it (its shared map, given in loadModels, 0.58, matte, rim).
+ * du bâtiment »: the buildings' marble exactly as fableLights sets it (its shared map, given in loadModels, PALE, matte, rim).
  */
-gridMarble.color.setScalar(0.58);
+gridMarble.color.setScalar(PALE);
 gridMarble.roughness = 0.85;
+sunCap(gridMarble);
 rimLight(gridMarble, 0.22);
 
 /**
@@ -1549,7 +1564,8 @@ function geodeGlow(scene: Object3D, at: (typeof GEODE)[string]): void {
   scene.add(halo);
 }
 
-export function fableLights(scene: Object3D): void {
+/** `building`: its marble at the buildings' own brightness (PALE), not the units'. */
+export function fableLights(scene: Object3D, building = false): void {
   const halos = new Map<Material, ShaderMaterial>();
   const basins = new Map<Material, MeshStandardMaterial>();
   const basin = (m: MeshStandardMaterial) => {
@@ -1587,7 +1603,7 @@ export function fableLights(scene: Object3D): void {
       // Fable's marble A, toned down to 0.58, chosen by the user from the in-game board (0.9.183). One shared jpg: packed
       // in each glb, compress.sh shrank its marble to a 3 KB webp that wiped out the veins.
       m.map = marbleMap ??= marble();
-      m.color.setScalar(0.58);
+      m.color.setScalar(building ? PALE : 0.58);
       m.needsUpdate = true;
       // Matte as the Meshy buildings (0.8): at Blender's 0.42 the sun's glint on the terraces and stairs, swollen by the
       // bloom, whitened the Obélisque's whole foot (the user's captures, 0.9.174).
@@ -1600,6 +1616,7 @@ export function fableLights(scene: Object3D): void {
           shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuse * 0.9, diffuseColor.rgb, 0.2);');
         };
       }
+      if (building) sunCap(m);
       rimLight(m, 0.22);
     } else if (m.name === 'portail_lisere') {
       // The Portail's cyan edges, as the empty platforms' beside them (gridLine, its halo halved, point 426): at the
@@ -2313,7 +2330,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (GEODE[type]) geodeGlow(gltf.scene, GEODE[type]);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
-          fableLights(gltf.scene);
+          fableLights(gltf.scene, DEFS[type]?.kind === 'building');
           if (type === 'modrelais') liftBeam(gltf.scene);
           // after fableLights, which would light its leaves
           // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)
