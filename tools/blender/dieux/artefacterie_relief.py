@@ -1,5 +1,5 @@
 """The Artefacterie rock's fine relief (artefacterie_rocher.py), as arrays: a basalt column's chips, slaty top and
-cracks, and the bronze band's frieze: a ribbon beast in the Jelling manner caught in its own tendril, eight times round,
+cracks, and the stone ring's frieze: a ribbon beast in the Jelling manner caught in its own tendril, eight times round,
 and between two of them one rune of FRIK (Frigg's name in the younger futhark). Drawn here, after no known piece."""
 import math
 
@@ -222,3 +222,28 @@ def frieze(turn, y):
     m = x >= PLATE
     z[m] = beast(np.stack([x[m] - PLATE, y[m]], 1))
     return z
+
+
+def _soft(z, s):
+    """z (rows up, columns round and closed) blurred over s cells."""
+    k = np.exp(-(np.arange(-3 * s, 3 * s + 1) / s) ** 2 / 2)
+    k /= k.sum()
+    n = len(k) // 2
+    z = sum(w * np.roll(z, i - n, 1) for i, w in enumerate(k))
+    pad = np.pad(z, ((n, n), (0, 0)), mode='edge')
+    return sum(w * pad[i:i + len(z)] for i, w in enumerate(k))
+
+
+def carved(z):
+    """The frieze's height z (rows from its foot up) as an old low relief in stone: its height, softened and worn away
+    in places, and the shade painted on it (1: none): lit on what looks up, dark under each figure and in its hollows."""
+    v, u = np.meshgrid(np.arange(z.shape[0]), np.arange(z.shape[1]), indexing='ij')
+    a = u / z.shape[1] * 2 * math.pi
+    at = np.stack([np.cos(a) * 9, np.sin(a) * 9, v / 60], 2).reshape(-1, 3)
+    worn = smooth(.42, .66, fbm(at, 4)).reshape(z.shape)
+    chip = smooth(.60, .70, fbm(at * np.array([6, 6, 5]) + 31, 3)).reshape(z.shape)
+    h = _soft(np.minimum(z, 1.0), 2) * (1 - .30 * worn) * (1 - .30 * chip)
+    up = -np.gradient(h, axis=0) * 5 - np.gradient(h, axis=1) * 2
+    under = np.roll(_soft(h, 4), -4, 0) - h  # what stands over it
+    shade = (.50 + .75 * smooth(.05, .6, h)) * (1 + np.clip(up, -.6, .55)) * (1 - .75 * np.clip(under, 0, .8))
+    return h, np.clip(shade, .12, 1.8)

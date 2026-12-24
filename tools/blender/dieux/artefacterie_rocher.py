@@ -1,5 +1,5 @@
 """Frigg's Artefacterie, piste A0 « Le rocher ceint de feu » (backlog 539, the user 23/12): basalt columns in steps, cleft
-in front, a bronze anvil on its block in the hollow, two banners, a round bronze kerb and its trough of embers, a pale
+in front, a bronze anvil on its block in the hollow, two banners, a round kerb of carved stone and its trough of embers, a pale
 entrance slab. 3 x 3 tiles, 2.9 high as the board draws it (its caption said 3.65). Its columns stand where the board (4-rocher.png) has them. Front faces -Y.
 
   blender -b --factory-startup -P tools/blender/dieux/artefacterie_rocher.py -- <out dir> <view,view...> [samples] [px] [height] [folder of basalte-*.png]
@@ -17,7 +17,7 @@ from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
-from artefacterie_relief import crooked, frieze, weather  # noqa: E402
+from artefacterie_relief import BEAST, PLATE, carved, crooked, frieze, weather  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 OUT, VIEWS = os.path.abspath(args[0]), [v for v in args[1].split(',') if v]
@@ -154,13 +154,17 @@ def bronze(name, base, dark, pale, rough=0.42):
     return n.done(col, n.noise(24, 5), 0.22, 0.01)
 
 
-def stone(name, a, b, dark, rough=0.85):
+def stone(name, a, b, dark, rough=0.85, carved=False):
+    """`carved`: the shade of its own relief painted in (the attribute `trait`, 1 at .5)."""
     n = Nodes(name, rough)
     col = n.ramp(n.noise(5, 7), (0.33, lin(a)), (0.62, lin(b)))
     grit = n.noise(60, 5)
     col = n.mix(n.ramp(n.noise(4, 8, 0.8), (0.36, 0.6), (0.52, 0.0)), col, lin(dark))
     col = n.mix(n.ramp(grit, (0.30, 0.6), (0.40, 0.0)), col, lin(dark))
     col = n.mix(n.wear(0.012), col, lin('DDD3C2'))
+    if carved:
+        t = n.add('ShaderNodeAttribute', attribute_name='trait').outputs['Color']
+        col = n.mix(1.0, col, n.mix(1.0, t, t, 'ADD'), 'MULTIPLY')
     return n.done(col, n.mix(0.5, grit, n.noise(9, 6)), 0.4, 0.015)
 
 
@@ -194,20 +198,8 @@ def embers():
     return n.done(col, lit=False)
 
 
-def frise():
-    """Old gilt bronze: worn bright where it stands proud (`creux` 1), black-brown with verdigris in its ground."""
-    n = Nodes('bronze_grave', 0.5, 0.75)
-    h = n.add('ShaderNodeAttribute', attribute_name='creux').outputs['Fac']
-    col = n.ramp(h, (.05, lin('1D150B')), (.35, lin('4A3714')), (.62, lin('A07C2E')), (.95, lin('E0BD66')))
-    col = n.mix(n.ramp(n.noise(11, 6), (.40, .55), (.58, 0.0)), col, lin('4F3C1A'))
-    green = n.mix(1.0, n.ramp(h, (.02, .5), (.25, 0.0)), n.ramp(n.noise(7, 5), (.5, 0.0), (.62, 1.0)), 'MULTIPLY')
-    col = n.mix(green, col, lin('3E5A48'))
-    n.link(n.ramp(h, (.1, .85), (.8, .36)), n.b.inputs['Roughness'])
-    n.link(n.ramp(h, (.1, .2), (.6, .8)), n.b.inputs['Metallic'])
-    return n.done(col, n.noise(60, 5), 0.15, 0.004)
-
-
-M = dict(basalt=basalt(), frise=frise(), bronze=bronze('bronze', '8A7030', '4A3D1C', 'CDAE5A'), gold=bronze('bronze_clair', '9A772B', '5C4417', 'E2BF68', 0.38),
+SOCLE = ('867366', 'AE9988', '4C3B33')  # its carved ring: a stone between the basalt and the pale kerb
+M = dict(basalt=basalt(), frise=stone('socle_grave', *SOCLE, carved=True), socle=stone('socle', *SOCLE), gold=bronze('bronze_clair', '9A772B', '5C4417', 'E2BF68', 0.38),
          kerb=stone('margelle', '9A7F72', 'B79C8C', '5C463C'), pale=stone('dalle', '9C8779', 'B7A394', '55433A'), cloth=cloth(), gravel=gravel(), embers=embers())
 
 
@@ -329,6 +321,7 @@ def column(i, x, y, h):
 
 COLS = [(x, y, h * HIGH / 3.65) for x, y, h in COLS]
 FLAT = HIGH / 3.65
+COLS.append((.07, -.55, .82))  # the drop hammer: one more of its columns, hung over the anvil
 ROCK = [column(i, *c) for i, c in enumerate(COLS)]
 
 
@@ -378,7 +371,7 @@ for v in bm.verts:
     v.co.z = .135 + .03 * noise.noise(v.co * 5) + .02 * noise.noise(v.co * 14)
 finish(bm, 'sol', M['gravel'])
 
-# the kerb: pale stones round the hollow, the trough of embers, the bronze band
+# the kerb: pale stones round the hollow, the trough of embers, the carved ring
 N = 30
 for i in range(N):
     a = 2 * math.pi * i / N
@@ -387,28 +380,24 @@ for i in range(N):
     ring('margelle', M['kerb'], [(1.12, .02), (1.245, .02), (1.245, h), (1.12, h)], 2, a + g / 2, a + 2 * math.pi / N - g / 2, .01)
 ring('braises', M['embers'], [(1.235, .10), (1.38, .10), (1.38, .165), (1.235, .165)], 72)
 ring('fond', M['fissure'], [(.2, .0), (1.40, .0), (1.40, .04), (.2, .04)], 48)
-ring('bande', M['bronze'], [(1.375, 0), (1.455, 0), (1.455, .040), (1.425, .045), (1.425, .213), (1.46, .218), (1.46, .25), (1.375, .25)], 72, bevel=.006)
+JOINTS = [math.radians(-74.5 + 45 * i + s * 45 * PLATE / 2 / (BEAST + PLATE)) for i in range(8) for s in (-1, 1)]
+for a, b in zip(JOINTS, JOINTS[1:] + [JOINTS[0] + 2 * math.pi]):  # a block to a rune, a long one to a beast
+    ring('bande', M['socle'], [(1.375, 0), (1.46, 0), (1.46, .026), (1.436, .032), (1.436, .218), (1.462, .226), (1.462, .25), (1.375, .25)], max(2, round((b - a) * 11)), a + .003, b - .003, bevel=.008)
 nu, nv = 4200, 84  # its frieze: eight ribbon beasts and the runes, the entrance slab over a plate and a tail, never a head
 turn, high = (g.ravel() for g in np.meshgrid(np.arange(nu) / nu, np.linspace(-.5, .5, nv)))
-up = frieze(turn, high * 1.03)
-a, rr = turn * 2 * math.pi + math.radians(-74.5), 1.428 + .024 * up
+up, trait = carved(frieze(turn, high * 1.03).reshape(nv, nu))
+a, rr = turn * 2 * math.pi + math.radians(-74.5), 1.434 + .016 * up.ravel()
+for b in JOINTS:
+    trait = trait * (1 - .8 * np.exp(-(((a.reshape(nv, nu) - b + math.pi) % (2 * math.pi) - math.pi) / .0035) ** 2))
 me = bpy.data.meshes.new('frise')
 k = (np.arange(nv - 1)[:, None] * nu + np.arange(nu)).ravel()
 j = (np.arange(nv - 1)[:, None] * nu + (np.arange(nu) + 1) % nu).ravel()
-me.from_pydata(np.stack([rr * np.cos(a), rr * np.sin(a), .129 + .168 * high], 1), [], np.stack([k, j, j + nu, k + nu], 1))
-me.attributes.new('creux', 'FLOAT', 'POINT').data.foreach_set('value', up.astype(np.float32))
+me.from_pydata(np.stack([rr * np.cos(a), rr * np.sin(a), .125 + .186 * high], 1), [], np.stack([k, j, j + nu, k + nu], 1))
+me.attributes.new('trait', 'FLOAT', 'POINT').data.foreach_set('value', (trait.ravel() / 2).astype(np.float32))
 me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
 me.materials.append(M['frise'])
 FRISE = bpy.data.objects.new('frise', me)
 sc.collection.objects.link(FRISE)
-RIVETS = 24
-for i in range(RIVETS):
-    b = math.radians(-79) + 2 * math.pi * (i + 1) / RIVETS
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=.019, radius2=.012, depth=.016)
-    for v in bm.verts:
-        v.co += Vector((1.418 * math.cos(b), 1.418 * math.sin(b), .256))
-    finish(bm, 'rivet', M['gold'])
 
 # the entrance slab, over the trough, along its own way in
 A = math.radians(-79)
@@ -426,6 +415,24 @@ horn = [[(-.22 - .19 * t, .10 * (1 - t) ** .7 * math.cos(q) + 0, .235 + .022 * t
 anvil.append(finish(loft(horn), 'corne', M['gold']))
 for o in anvil:
     o.matrix_world = Matrix.Translation(C + Vector((0, 0, .45))) @ Matrix.Rotation(YAW, 4, 'Z')
+
+# the drop hammer (the user, 24/12): that column shod in bronze, held up at rest, running in a collar the columns on
+# either side carry; the game drops it on the anvil and lifts it again (unitfx.ts artefactFx), STROKE down
+STROKE, FACE = .50, .45 + .285
+hexa = lambda k, z: [(C.x + k * math.cos(a), C.y + k * math.sin(a), z) for a in (math.radians(8) + j * math.pi / 3 for j in range(6))]
+ram = ROCK[-1]
+shoe = finish(loft([hexa(.150, .0), hexa(.178, .03), hexa(.178, .11), hexa(.166, .13), hexa(.166, .165)]), 'pilon_sabot', M['gold'], .008)
+ram.name = 'pilon'
+for o in (ram, shoe):
+    o.location.z = FACE + STROKE
+bm = bmesh.new()
+rows = [[bm.verts.new(p) for p in hexa(k, z)] for k, z in ((.180, 1.41), (.232, 1.41), (.232, 1.485), (.180, 1.485))]
+for a, b in zip(rows, rows[1:] + rows[:1]):
+    for j in range(6):
+        bm.faces.new((a[j], a[(j + 1) % 6], b[(j + 1) % 6], b[j]))
+finish(bm, 'collier', M['gold'], .008)
+for x0, x1 in ((-.44, C.x - .20), (C.x + .20, .46)):
+    box('traverse', M['gold'], ((x0 + x1) / 2, C.y, 1.448), (x1 - x0, .07, .055), 0, .010)
 
 
 def banner(x, y, z0, z1, w, yaw, seed):
@@ -560,7 +567,7 @@ def brush(o):
         L = L * ((1 - side) * np.array([1.03, 1.06, 1.11]) * (1 - .14 * np.clip(v[:, 2:3], 0, 1)) + side * np.array([.74, .60, .49]))
         # A0's dark stone once in the game, whose sun falls on the tops: they come down further than the faces
         L = L * np.array([.30, .355, .42]) * (1.3 - .6 * side) * (1 - .40 * np.clip(v[:, 2:3], 0, 1))
-        z = p[:, 2:3]
+        z = p[:, 2:3] + o.location.z
         out = np.clip((v[:, :1] * p[:, :1] + v[:, 1:2] * p[:, 1:2]) / np.maximum(np.hypot(p[:, :1], p[:, 1:2]), .1), 0, 1)
         far = t(.35, 1.05, np.hypot(p[:, :1], p[:, 1:2]))  # the ring is near the outer ones
         open_ = np.clip(shade / .35, .12, 1)
@@ -570,6 +577,8 @@ def brush(o):
     elif me.materials and o.name.startswith('banniere'):
         k = 1 - (p[:, 2:3] - p[:, 2].min()) / max(1e-6, np.ptp(p[:, 2]))
         L = L * (1 + k ** 1.5 * np.array([3.2, .7, -.08])) * .8
+    elif o == FRISE:
+        L = L * 1.15  # upright, it takes little of the sun: its figures must read from above
     else:
         L = L * .8  # in the game's own light, no more toning down there
     c[:, :3] = L

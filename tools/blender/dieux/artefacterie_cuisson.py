@@ -140,7 +140,8 @@ burn = glow('artefacterie_flammes_lueur', (1, .42, .07), 1.1)
 for o in flames:
     o.data.materials.clear()
     o.data.materials.append(burn)
-out = [joined([o for o, _ in pairs], 'artefacterie'), joined(coal, 'braises'), joined(flames, 'flammes')]
+ram = [o for o, _ in pairs if o.name.startswith('pilon')]  # apart: the game moves it
+out = [joined([o for o, _ in pairs if o not in ram], 'artefacterie'), joined(ram, 'pilon'), joined(coal, 'braises'), joined(flames, 'flammes')]
 bpy.ops.object.select_all(action='DESELECT')
 for o in out:
     o.select_set(True)

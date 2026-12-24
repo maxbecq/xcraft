@@ -2,6 +2,9 @@ import { OrthographicCamera, Plane, Raycaster, Vector2, Vector3 } from 'three';
 
 // SC1-like fixed view: 45° yaw, ~35° pitch, orthographic.
 export const YAW = Math.PI / 4;
+/** Buildings turned to the player's camera rather than to the south, and how far (radians): the Furieux full face, the
+ * Artefacterie 11 degrees askew as on its board A0 (the user, 24/12: « qu'il nous fasse face, légèrement de biais »). */
+export const FACES_US: Record<string, number> = { furieux: YAW, artefacterie: YAW + (11 * Math.PI) / 180 };
 export const PITCH = (35 * Math.PI) / 180;
 
 const MIN_VIEW = 12;

@@ -1013,6 +1013,68 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
 
 /** The Artefacterie's ring of fire (artefacterie_rocher.py: its bed of embers' middle radius and height, its marble step's bearing). */
 const FORGE_RING = { r: 1.31, y: 0.15, n: 56, step: Math.PI / 2, gap: 0.2 };
+/** Its drop hammer (artefacterie_rocher.py `pilon`, modelled raised): how far it falls, where it strikes, a blow's length (s). */
+const HAMMER = { stroke: 0.5, x: -0.036, y: 0.735, z: 0.553, beat: 1.7, hit: 0.36 };
+
+/** How far down the hammer is (0 raised, 1 on the anvil) `s` seconds into a blow: held a moment, dropped faster and
+ * faster, a small rebound, then hauled up slowly. */
+export function hammerDrop(s: number): number {
+  const fall = (s - 0.2) / (HAMMER.hit - 0.2);
+  if (fall <= 0) return 0;
+  if (fall < 1) return fall * fall;
+  const back = (s - HAMMER.hit) / 0.14;
+  if (back < 1) return 1 - 0.24 * back * (1 - back);
+  const up = Math.min(1, Math.max(0, (s - 0.68) / (HAMMER.beat - 0.72)));
+  return 1 - up * up * (3 - 2 * up);
+}
+
+/** The blow's sparks: hot streaks thrown out from under the hammer, falling and cooling in the flames' own colours,
+ * moved by the graphics card from `since` (seconds from the blow) alone; one draw. */
+function blowSparks(since: { value: number }, n: number): Mesh {
+  const speed = new Float32Array(n * 12), corner = new Float32Array(n * 8), index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const rnd = (k: number) => fireBeat(i * 7.3 + 91, k * 3.7)[0] / 40;
+    const a = ((i + 2 * rnd(1)) / n) * Math.PI * 2, out = 0.6 + rnd(2) * 1.7, up = 0.2 + rnd(3) ** 2 * 2.6;
+    for (let c = 0; c < 4; c++) {
+      speed.set([Math.cos(a) * out, up, Math.sin(a) * out], (i * 4 + c) * 3);
+      corner.set([c & 1, c >> 1], (i * 4 + c) * 2);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 3, i * 4, i * 4 + 3, i * 4 + 2);
+  }
+  // all at its middle, or the building's bounds would take their speeds for places
+  const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(n * 12), 3)).setAttribute('speed', new BufferAttribute(speed, 3)).setAttribute('uv', new BufferAttribute(corner, 2)).setIndex(index);
+  const mat = owned(new ShaderMaterial({
+    uniforms: { since }, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    vertexShader: `attribute vec3 speed;
+uniform float since;
+varying vec2 vUv;
+varying float vHeat;
+vec3 at(float t) { return speed * (0.12 + t * (1.0 - 0.45 * t)) + vec3(0.0, -2.4 * t * t, 0.0); }
+void main() {
+  vUv = uv;
+  float life = 0.38 + 0.4 * fract(speed.x * 7.3 + speed.z * 3.1);
+  vHeat = 1.0 - since / life;
+  vec4 a = modelViewMatrix * vec4(at(since), 1.0), b = modelViewMatrix * vec4(at(max(0.0, since - 0.1)), 1.0);
+  vec2 way = normalize(a.xy - b.xy + vec2(1e-5));
+  vec4 p = mix(b, a, uv.y);
+  p.xy += vec2(-way.y, way.x) * (uv.x - 0.5) * (0.005 + 0.019 * uv.y) * step(0.0, vHeat);
+  gl_Position = projectionMatrix * p;
+}`,
+    fragmentShader: `varying vec2 vUv;
+varying float vHeat;
+void main() {
+  float thin = 1.0 - abs(vUv.x - 0.5) * 2.0;
+  vec3 col = mix(vec3(1.0, 0.2, 0.015), vec3(1.0, 0.55, 0.1), smoothstep(0.0, 0.45, vHeat));
+  col = mix(col, vec3(1.0, 0.9, 0.62), smoothstep(0.7, 1.0, vHeat) * vUv.y);
+  gl_FragColor = vec4(col * 1.6, smoothstep(0.0, 0.5, thin) * vUv.y * vUv.y * smoothstep(1.0, 0.8, vUv.y) * smoothstep(0.0, 0.25, vHeat));
+  #include <colorspace_fragment>
+}`,
+  }));
+  const mesh = new Mesh(geo, mat);
+  mesh.frustumCulled = false; // it flies out of its bounds
+  return mesh;
+}
+
 /**
  * The Artefacterie's ring of fire (539, the user 24/12): the braziers' flames (render/ownfire.ts), one small tongue
  * after another round its bed of embers but for the marble step, of uneven heights as on its board, each on its own
@@ -1036,9 +1098,21 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
   const flames = new Mesh(mergeGeometries(parts)!, mat);
   const group = new Group().add(flames);
   flames.userData.noPick = flames.userData.noAo = true;
+  const hammer = body.getObjectByName('pilon'), rest = hammer?.position.y ?? 0;
+  const since = { value: 9 };
+  const sparks = blowSparks(since, lite ? 20 : 60);
+  // the blow's flash: a white-hot heart in an orange glow, before the anvil, which would hide it
+  const flash = [0xff7a20, 0xffdca0].map((color) => new Sprite(owned(new SpriteMaterial({ map: warm(), color, transparent: true, depthWrite: false, blending: AdditiveBlending }))));
+  const blow = new Group().add(sparks, ...flash);
+  blow.position.set(HAMMER.x, HAMMER.y, HAMMER.z);
+  for (const f of flash) f.position.set(-0.05, 0.18, 0.32);
+  blow.traverse((o) => (o.userData.noPick = o.userData.noAo = true));
+  blow.visible = false;
+  group.add(blow);
   group.visible = false;
   body.add(group);
   const seed = ((e.id * 0.618) % 1) * 40; // each Artefacterie its own fire
+  let beat = -1; // seconds into the hammer's blow, -1 at rest
   return {
     group,
     update(dt, t) {
@@ -1047,6 +1121,21 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
       forge.value += ((e.abilityCd > 0 ? 1 : 0) - forge.value) * Math.min(1, dt * 1.5);
       flames.scale.y = 1 + 0.4 * forge.value;
       flames.position.y = -y * 0.4 * forge.value; // from the embers up
+      // The hammer strikes while an artefact is made (the user, 24/12: « un système de pilon qui s'abat sur l'enclume avec
+      // étincelles lorsqu'une recherche est enclenchée »); the blow under way is always finished, and it rests raised.
+      if (!hammer) return;
+      const before = beat;
+      if (beat < 0) beat = e.buildLeft === 0 && e.abilityCd > 0 ? 0 : -1;
+      else if ((beat += dt) >= HAMMER.beat) beat = e.abilityCd > 0 ? beat % HAMMER.beat : -1;
+      hammer.position.y = rest - HAMMER.stroke * hammerDrop(beat);
+      if (beat >= HAMMER.hit && before < HAMMER.hit) (since.value = 0), (sparks.rotation.y += 2.4); // never twice the same shower
+      else since.value += dt;
+      blow.visible = since.value < 0.8;
+      const lit = Math.max(0, 1 - since.value / 0.16);
+      flash.forEach((f, k) => {
+        f.material.opacity = lit;
+        f.scale.set((1.5 - 0.4 * lit) * (k ? 0.45 : 1), (0.95 - 0.25 * lit) * (k ? 0.3 : 1), 1);
+      });
     },
   };
 }

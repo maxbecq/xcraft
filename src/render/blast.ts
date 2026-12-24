@@ -405,8 +405,8 @@ export class Blasts {
  * flat faces) or, `beam`, a charred beam splintered at its ends. Not a cube (the user 15/12, of StarCraft II's
  * debris: « on voit bien que ce sont des cubes »). The jitter goes by each corner's place, so the faces stay closed.
  */
-export function shard(seed: number, beam = false): BufferGeometry {
-  const g = beam ? new CylinderGeometry(0.5, 0.5, 1, 5, 2).rotateX(Math.PI / 2) : new IcosahedronGeometry(0.5, 0);
+export function shard(seed: number, beam = false, sides = 5): BufferGeometry {
+  const g = beam ? new CylinderGeometry(0.5, 0.5, 1, sides, 2).rotateX(Math.PI / 2) : new IcosahedronGeometry(0.5, 0);
   const p = g.getAttribute('position');
   const v = new Vector3();
   for (let i = 0; i < p.count; i++) {

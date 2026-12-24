@@ -1,4 +1,4 @@
-import { YAW as CAMERA_YAW } from '../camera';
+import { FACES_US, YAW as CAMERA_YAW } from '../camera';
 import { GaiaGrass } from './grass';
 import { glow as glowShell } from './rechargeglow';
 import { clawArm, poseClaw, spinFins, spinHorns } from './zfx';
@@ -2853,7 +2853,7 @@ export class EntityRenderer {
     body.scale.multiplyScalar(LOOK_SCALE[type] ?? 1);
     const pivot = new Group();
     pivot.add(body);
-    if (type === 'furieux') pivot.rotation.y = CAMERA_YAW; // as create turns it
+    if (type === 'furieux') pivot.rotation.y = FACES_US.furieux; // as create turns it
     v.root.add(pivot);
     // the Furieux: the Protecteur morphed into it (reshape.ts)
     if (type === 'furieux') return { type, pivot, p: 0, yaw: body.rotation.y, fades: [], r: reshapeStart(v.model.children[0], body, v.root) };
@@ -4157,9 +4157,9 @@ export class EntityRenderer {
 
   private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {
     v.root.updateMatrixWorld(true);
-    const box = solidBounds(v.model, false, new Box3());
-    if (box.isEmpty()) box.setFromObject(v.model);
     const round = RUIN_TUNE[v.type]?.round;
+    const box = solidBounds(v.model, !!round, new Box3()); // point by point: a turned model's own box, turned, is too wide
+    if (box.isEmpty()) box.setFromObject(v.model);
     if (round) {
       const c = box.getCenter(new Vector3()), s = box.getSize(new Vector3());
       box.setFromCenterAndSize(c, s.set(s.x * round, s.y, s.z * round));
@@ -4279,7 +4279,7 @@ export class EntityRenderer {
     this.unwreck(v);
     if (v.gridBeam) v.gridBeam.visible = false; // the Relais' beam: not over its rubble
     v.root.updateMatrixWorld(true);
-    const box = new Box3().setFromObject(v.model);
+    const box = new Box3().setFromObject(v.model, !!RUIN_TUNE[v.type]?.round);
     if (box.isEmpty()) box.setFromCenterAndSize(v.root.position, new Vector3(1, 1, 1));
     const ground = v.root.position.y;
     const h = Math.max(0.5, box.max.y - ground);
@@ -4297,7 +4297,7 @@ export class EntityRenderer {
           if (p.y > ground + h * 0.3) body.expandByPoint(p);
         }
       });
-    const r: Ruin = { v, age: 0, h, size, camp, id, ground, at: body.isEmpty() ? v.root.position.clone() : body.getCenter(new Vector3()).setY(ground), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
+    const r: Ruin = { v, age: 0, h, size, camp: RUIN_TUNE[v.type]?.basalt ? 0 : camp, id, ground, at: body.isEmpty() ? v.root.position.clone() : body.getCenter(new Vector3()).setY(ground), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }), frames: [v.site?.footing, ...(v.site?.storeys ?? []), v.scaffold].filter((o): o is Object3D => !!o?.visible).map((o) => ({ o, y: o.position.y })) };
     // A copy of the building in world space, burnt (its colours kept, darker), cut by `planes`.
     const cut = (planes: Plane[], mats: Material[]): Object3D => {
       const c = v.model.clone(true);
@@ -4407,14 +4407,18 @@ export class EntityRenderer {
       this.scene.add(mesh);
       r.rubble.push({ mesh, items });
     };
+    const basalt = RUIN_TUNE[v.type]?.basalt;
+    const stones = basalt ? RUIN_BASALT : RUIN_STONES;
     const stone = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
     const wood = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
     r.mats.push(stone, wood, r.embers);
     const k = Math.sqrt(size / 2);
     // broken stones of two shapes, splintered beams and glowing embers: shards, not cubes (render/blast.ts shard)
-    for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size * Math.sqrt(more)), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), RUIN_STONES[(i + j) % RUIN_STONES.length]));
+    for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size * Math.sqrt(more)), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), stones[(i + j) % stones.length]));
+    // the Artefacterie's rock: lengths of its own columns, no wood in it (539)
+    if (basalt) heap(shard(id + 2, true, 6), stone, 22, (s, i) => (s.setScalar(0.24 + Math.random() * 0.08).setZ(0.4 + Math.random() * 0.75), stones[i % stones.length]));
     // (none of wood in an Isdaris heap: the user 20/12, « retirer les visuels de poutre de bois pour les Isdaris »)
-    if (camp !== 1) heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
+    else if (camp !== 1) heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
     yield;
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
@@ -8251,7 +8255,7 @@ export class EntityRenderer {
     const arms = ['zarm_0', 'zarm_1'].map((n) => body.getObjectByName(n)).filter((o): o is Object3D => !!o).map((upper) => ({ upper, tip: upper.getObjectByName(`${upper.name}_tip`) }));
     // The planted Furieux (a building, never turned otherwise) shows its screaming face (glTF +Z) to the player's camera,
     // which looks from +x +z (src/camera.ts) (the user, 09/12: « le visage orienté vers nous »).
-    if (e.type === 'furieux') pivot.rotation.y = CAMERA_YAW;
+    if (FACES_US[e.type]) pivot.rotation.y = FACES_US[e.type];
     const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
@@ -9038,12 +9042,13 @@ const SETTLED_RUINS = new Set(['conseil', 'temple', 'pod', 'obelisque']);
  * Then after the user's notes of 20/12:
  * - fling: small bits thrown far all round in the blast, lying where they land (« il manque des projections loin comme
  *   sur SC2, de petits bouts, pour donner l'effet feu d'artifice »).
+ * - basalt: its heap is of broken basalt columns, no beams, and burns as its own fire does (the Artefacterie, 539).
  * And for a badly damaged one (wreckStart):
  * - round: how much of its box's width its body fills at mid-height; its broken corner taken there, or a round
  *   building's fire burned in the air beside it (the Artefacterie's rock on its wide ring, 539).
  */
-const RUIN_TUNE: Record<string, { round?: number; spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
-  artefacterie: { round: 0.6 },
+const RUIN_TUNE: Record<string, { basalt?: true; round?: number; spray?: true; dome?: true; inPlace?: true; slump?: true; fine?: true; tree?: true; boom?: number; debris?: true; narrow?: true; still?: true; early?: true; skin?: true; places?: true; centre?: true; fling?: true }> = {
+  artefacterie: { round: 0.6, basalt: true, fine: true },
   tour: { debris: true, still: true },
   grandconseil: { spray: true, dome: true },
   caserne: { spray: true },
@@ -9071,6 +9076,7 @@ type Fate = typeof DROP | typeof FAR | typeof VAPOUR | typeof PANCAKE | typeof T
 const BODY = 0, DOME = 1, SPIRE = 2, COLUMN = 3, LINTEL = 4, FELL = 5;
 type Role = typeof BODY | typeof DOME | typeof SPIRE | typeof COLUMN | typeof LINTEL | typeof FELL;
 const RUIN_ASH = new Color(0x6e6862);
+const RUIN_BASALT = [0x5c5a5a, 0x4a4746, 0x3a3533, 0x6a6664, 0x4e423a];
 const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
 const RUIN_C = new Color();
 const RUIN_M = new Matrix4();

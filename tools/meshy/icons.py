@@ -16,6 +16,8 @@ models, out, *types = sys.argv[sys.argv.index("--") + 1:]
 # Phalangiste and Belluaire hold in their idle a weapon the model does not carry (the game adds it): an arm reached
 # into the void, a leg raised; an early frame of their walk stands upright, arms down.
 POSE = {"legionnaire": ("die", 0), "auxiliaire": ("walk", 3), "phalangiste": ("walk", 3)}
+# How far to its right the eye stands (degrees), for a building the game turns to the player's camera (FACES_US).
+ASKEW = {"artefacterie": -11}
 
 for name in types:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -67,7 +69,8 @@ for name in types:
     cam.data.ortho_scale = radius * 1.75
     scene.collection.objects.link(cam)
     # The game's camera: from the front-right, 35 degrees down (glTF +Z forward is Blender -Y).
-    d = Vector((math.sin(math.radians(35)), -math.cos(math.radians(35)), math.tan(math.radians(35)))).normalized()
+    side = math.radians(ASKEW.get(name, 35))
+    d = Vector((math.sin(side), -math.cos(side), math.tan(math.radians(35)))).normalized()
     cam.location = centre + d * radius * 4
     cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
