@@ -12,7 +12,7 @@ import { across, cragPicture, type Crags, crags, up as upView } from './render/c
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
-import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures } from './render/textures';
+import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, picture, rockTextures, rockTopTextures, wornBy } from './render/textures';
 import { EXPLORED, VISIBLE } from './sim/vision';
 
 // Wasteland palette per cliff level, plus darker patches blended in by noise.
@@ -116,8 +116,12 @@ export function desertZones(map: GameMap): Zones {
   zonesOf.set(map, zones);
   return zones;
 }
-/** How light the ground's patches are, one texel per tile corner (half: the level's plain colour), for the cliffs' foot (red) and lip (green: at the plateau's own level, as groundVertex) (Biome.wall.follow). */
+const tones = new WeakMap<GameMap, { biome: Biome; texture: DataTexture }>();
+/** How light the ground's patches are, one texel per tile corner (half: the level's plain colour), for the cliffs' foot (red) and lip (green: at the plateau's own level, as groundVertex) (Biome.wall.follow).
+ * Worked out once per map, as desertZones: the editor asks for each of its pieces. */
 function toneTexture(map: GameMap): DataTexture {
+  const known = tones.get(map);
+  if (known?.biome === B) return known.texture;
   const w = map.width + 1, h = map.height + 1, d = new Uint8Array(w * h * 4);
   for (let z = 0; z < h; z++)
     for (let x = 0; x < w; x++) {
@@ -128,6 +132,7 @@ function toneTexture(map: GameMap): DataTexture {
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
+  tones.set(map, { biome: B, texture: t });
   return t;
 }
 /** The dune painting at a place of the ground (`at`), as `paint`: with its own colour and light (see DUNES). */
@@ -895,7 +900,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
   const dunes = sand && DUNES[B.id] ? B.id : '';
   const tints = B.levels.map((c, i) => c.clone().multiplyScalar(LEVEL_LIGHT[i]));
   const tone = wall.follow ? toneTexture(map) : null;
-  if (tone) m.addEventListener('dispose', () => tone.dispose());
+  if (tone) wornBy(m, tone);
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `picture${B.id}${wall.size}${key()}`;
