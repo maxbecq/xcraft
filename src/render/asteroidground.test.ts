@@ -18,7 +18,8 @@ it('asteroids: the cliffs keep their own edge, and no crater lies under a base o
   expect(craters.length).toBeGreaterThan(20);
   for (const c of craters) {
     expect(far[Math.round(c.z) * W + Math.round(c.x)]).toBeGreaterThan(c.r);
-    for (const { hq } of map.sites!) expect(Math.hypot(hq[0] + 2.5 - c.x, hq[1] + 2.5 - c.z)).toBeGreaterThan(3.5);
+    // (a wide one, off the ground a base is built on)
+    for (const { hq } of map.sites!) expect(Math.hypot(hq[0] + 2.5 - c.x, hq[1] + 2.5 - c.z)).toBeGreaterThan(c.r >= 1.9 ? 8 : 3.5);
   }
   expect(asteroidZones(map).mask).toBe(mask); // worked out once per map
 });

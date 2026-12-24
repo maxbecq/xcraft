@@ -8,6 +8,8 @@ import { fbm, picture } from './textures';
  * worked out once per map, by the land itself, and read from a picture: the shader lays pictures, it works out no pattern.
  */
 const PER_TILE = 4;
+/** From this radius on, a crater is wide: kept off the ground bases are built on, and drawn worn, or it read as a pit no unit could cross. */
+const WIDE = 1.9;
 export interface Crater { x: number; z: number; r: number; kind: number }
 export interface AsteroidZones {
   w: number; h: number;
@@ -49,11 +51,11 @@ export function asteroidZones(map: GameMap): AsteroidZones {
   const craters: Crater[] = [];
   let seed = 71;
   const roll = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
-  for (const [r0, r1, tries] of [[2, 2.7, 1500], [1.1, 1.7, 1500], [0.55, 0.9, 1200]])
+  for (const [r0, r1, tries] of [[WIDE, 2.5, 1500], [1.1, 1.7, 1500], [0.55, 0.9, 1200]])
     for (let n = 0; n < tries; n++) {
       const [x, z, r, kind] = [roll() * map.width, roll() * map.height, r0 + roll() * (r1 - r0), Math.floor(roll() * 4)];
       if (farAt(x, z) < r * 1.4 + 1.6) continue;
-      if (bases.some((b) => Math.hypot(b.x - x, b.z - z) < 3.6 + r * 1.3)) continue;
+      if (bases.some((b) => Math.hypot(b.x - x, b.z - z) < (r >= WIDE ? b.r + r : 3.6 + r * 1.3))) continue;
       if (map.fields?.some(([fx, fz, side]) => Math.hypot(fx + side / 2 - x, fz + side / 2 - z) < 1 + side / 2 + r)) continue;
       // Small ones gather round the wide ones; none stands alone in a crowd of equals.
       if (craters.some((c) => Math.hypot(c.x - x, c.z - z) < (c.r + r) * 1.45 + (r > 1 ? 5 : 0.4))) continue;
@@ -99,7 +101,7 @@ export function asteroidZones(map: GameMap): AsteroidZones {
   return zones;
 }
 
-/** Where each texel lies in the picture of craters (red, green), and how strongly it wears it (blue: 0 out of any). */
+/** Where each texel lies in the picture of craters (red, green), and how strongly it wears it (blue, 0 out of any). */
 function craterTexture({ w, h, craters }: AsteroidZones): DataTexture {
   const d = new Uint16Array(w * h * 4);
   const half = DataUtils.toHalfFloat;
@@ -115,7 +117,9 @@ function craterTexture({ w, h, craters }: AsteroidZones): DataTexture {
         const o = (j * w + i) * 4;
         d[o] = half(((c.kind % 2) + 0.5 + u / 2) / 2);
         d[o + 1] = half(((c.kind >> 1) + 0.5 + v / 2) / 2);
-        d[o + 2] = half(far < 1 ? 1 : 0);
+        // A wide one is worn: fainter, its rim gone in places.
+        const worn = c.r < WIDE ? 0.85 : 0.3 + 0.4 * step(0.4, 0.6, noise(x + c.x, z + c.z, 1.7, 61));
+        d[o + 2] = half(far < 1 ? worn : 0);
       }
   }
   const t = new DataTexture(d, w, h, RGBAFormat, HalfFloatType);
@@ -170,7 +174,8 @@ export function asteroidGround(m: MeshStandardMaterial, map: GameMap, rock: Text
           texelColor.rgb = mix(texelColor.rgb * (1.0 - 0.3 * smoothstep(0.2, 0.5, zone.g) * (1.0 - lain)), vec3(shard) * 1.05, lain);
           vec3 pit = texture2D(pitMap, vGround / landSize).rgb;
           float lit = texture2D(pitPic, pit.rg, -0.5).g * 2.0;
-          texelColor.rgb *= mix(1.0, lit * lit, 0.72 * smoothstep(0.5, 1.0, pit.b));
+          lit = lit * lit - 1.0;
+          texelColor.rgb *= 1.0 + lit * (lit < 0.0 ? 0.65 : 0.8) * pit.b; // (its shade held back: a hollow, not a hole)
           gFlat = max(max(k, dark), max(lies, lain)) * 0.9;
         }
         diffuseColor *= texelColor;`)
