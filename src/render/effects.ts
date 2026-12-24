@@ -3596,12 +3596,12 @@ export class Effects {
   }
 
   /**
-   * A flyer shoots while it still turns to its foe: what it shoots keeps to its gun, not to where the gun was. A walker's
-   * and a turret's stays as shot: undefined.
+   * One that shoots while it still turns to its foe, on foot or in the air: what it shoots keeps to its gun, not to where
+   * the gun was.
    */
   private liveGun(s: Shot, muzzle: Vector3): (() => Vector3) | undefined {
     let last = muzzle;
-    return s.air1 && s.id !== undefined ? () => (last = this.muzzle(s.id!) ?? last) : undefined;
+    return s.id !== undefined ? () => (last = this.muzzle(s.id!) ?? last) : undefined;
   }
 
   /**
@@ -3615,7 +3615,7 @@ export class Effects {
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
       // Réparateur: a steady green-white beam, sparks of welding where it lands.
-      this.streaks.spawn(0x9affd0, muzzle, to, 0, 0.3, 0, 0.07, 0.9);
+      this.streaks.spawn(0x9affd0, muzzle, to, 0, 0.3, 0, 0.07, 0.9, 0, ride);
       for (let i = 0; i < 5; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9affd0, to.clone(), rnd(1.5).setY(1 + Math.random()), 0.3, 0.09, 0.02, 1, 9, true);
       return true;
     }
