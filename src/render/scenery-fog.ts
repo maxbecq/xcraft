@@ -65,13 +65,35 @@ function* unseen(map: GameMap, walked: Uint8Array): Generator<[tile: number, nea
   for (let i = 0; i < nearest.length; i++) if (!walked[i] && nearest[i] >= 0 && !seen(i % width, Math.floor(i / width))) yield [i, nearest[i]];
 }
 
+/** The groups of under twelve of these tiles, off the water, each with the ground walked at its foot. */
+function smallOnes({ width, height, chasm }: GameMap, walked: Uint8Array, tiles: number[]): { tiles: number[]; foot: number[] }[] {
+  const left = new Set(tiles.filter((i) => !chasm?.[i]));
+  const out: { tiles: number[]; foot: number[] }[] = [];
+  for (const first of left) {
+    left.delete(first);
+    const group = [first];
+    const foot = new Set<number>();
+    for (const i of group) for (const [dx, dy] of neighbours) {
+      const [x, y] = [(i % width) + dx, Math.floor(i / width) + dy];
+      if (x < 0 || x >= width || y < 0 || y >= height) continue;
+      const j = y * width + x;
+      if (walked[j]) foot.add(j);
+      else if (left.delete(j)) group.push(j);
+    }
+    if (group.length < 12) out.push({ tiles: group, foot: [...foot] });
+  }
+  return out;
+}
+
 /**
  * The fog as the scenery is drawn under it: the player's sight, and what no walker can see explored along with the
- * nearest ground walked. The Sanctuary's `patches` (its ruins) whole, from their lower paths. Drawing only.
+ * nearest ground walked. The Sanctuary's `patches` (its ruins) whole, from their lower paths. `pavilions` (the Thermes):
+ * a few such tiles together are a small building, in sight whole along with the ground at its foot. Drawing only.
  */
-export function sceneryFog(map: GameMap, walked: Uint8Array, patches: readonly [number, number][][] = []): (vision: Uint8Array) => Uint8Array {
+export function sceneryFog(map: GameMap, walked: Uint8Array, patches: readonly [number, number][][] = [], pavilions = false): (vision: Uint8Array) => Uint8Array {
   const { width, height, level } = map;
   const beyond = [...unseen(map, walked)];
+  const small = pavilions ? smallOnes(map, walked, beyond.map(([tile]) => tile)) : [];
   const terraces: { tiles: number[]; paths: Set<number> }[] = [];
   for (const patch of patches) {
     const tiles = patch.map(([x, y]) => y * width + x);
@@ -88,6 +110,10 @@ export function sceneryFog(map: GameMap, walked: Uint8Array, patches: readonly [
   return (vision) => {
     scenery.set(vision);
     for (const [tile, near] of beyond) if (vision[near] >= EXPLORED) scenery[tile] = Math.max(scenery[tile], EXPLORED);
+    for (const { tiles, foot } of small) {
+      const best = foot.reduce((a, i) => Math.max(a, vision[i]), 0);
+      for (const tile of tiles) scenery[tile] = Math.max(scenery[tile], best);
+    }
     for (const { tiles, paths } of terraces) {
       for (const i of paths) {
         if (vision[i] < EXPLORED) continue;

@@ -332,7 +332,7 @@ if (embers) scene.add(embers.root);
 // The ruined sanctuary: its stairs, water, braziers, roots and mist, and a teal haze deepening into the distance.
 const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
 /** Sight, and the relief no walker sees explored from the ground beside it. */
-const sceneryVision = sanctuary?.sceneryVision ?? sceneryFog(map, walkedTiles(map));
+const sceneryVision = sanctuary?.sceneryVision ?? sceneryFog(map, walkedTiles(map), [], !!pools?.mapped);
 if (sanctuary) {
   scene.add(sanctuary.root);
   scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);

@@ -79,3 +79,17 @@ it('a crater shows as the ground beside it is explored, not before', () => {
   walked.forEach((on, i) => on && vision.reveal(i % map.width, Math.floor(i / map.width), 5));
   expect(black()).toBeGreaterThan(Math.max(300, one));
 });
+
+it('a pavilion of the Thermes is in sight whole with the ground at its foot, black until then (593, 594)', () => {
+  const map = buildMap(mapFile('thermes'), 2);
+  const at = (x: number, y: number) => y * map.width + x;
+  const vision = new Vision(new Grid(map));
+  const fog = sceneryFog(map, walkedTiles(map), [], true);
+  const pavilion = [at(43, 39), at(44, 39), at(43, 40), at(44, 40)].filter((i) => map.level[i] === 3 && fog(vision.tiles)[i] === UNSEEN);
+  expect(pavilion.length).toBe(2);
+  vision.reveal(44, 38, 6);
+  expect(pavilion.map((i) => vision.tiles[i])).toEqual([UNSEEN, UNSEEN]); // the rules' own sight
+  expect(pavilion.map((i) => fog(vision.tiles)[i])).toEqual([VISIBLE, VISIBLE]);
+  vision.begin();
+  expect(pavilion.map((i) => fog(vision.tiles)[i])).toEqual([EXPLORED, EXPLORED]);
+});
