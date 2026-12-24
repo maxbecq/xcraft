@@ -133,7 +133,7 @@ describe('the planets\' own plants', () => {
       for (const p of plants) expect(tileAt(w.map, p.tx, p.ty)?.ramp, `${biome} ${p.type}`).toBeFalsy();
       // Clumps, never a plant alone, on the planets that had none.
       const here = plants.filter((p) => tileAt(w.map, p.tx, p.ty));
-      if (biome === 'volcan') for (const p of here) expect(here.filter((q) => Math.hypot(q.tx - p.tx, q.ty - p.ty) <= 3).length, `${biome} ${p.tx},${p.ty}`).toBeGreaterThan(2);
+      if (biome === 'volcan' || biome === 'glace') for (const p of here) expect(here.filter((q) => Math.hypot(q.tx - p.tx, q.ty - p.ty) <= 3).length, `${biome} ${p.tx},${p.ty}`).toBeGreaterThan(2);
       const others = (l: P[]) => l.filter((p) => !/^(vol|gla|des|vio)_|^(dry_bush|dead_tree|planter|glowtree)$/.test(p.type)).map((p) => `${p.type} ${p.tx},${p.ty}`);
       expect(others(after), biome).toEqual(others(before));
     }

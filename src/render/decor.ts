@@ -49,7 +49,7 @@ const URNS = ['etr_urne', 'etr_urnette'];
 const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: number; beside: number; clumps?: number }> = {
   desert: { low: [['des_epineux', 3], ['des_herbe', 4], ['des_agave', 2]], kept: 1, beside: 0.55 },
   volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5, clumps: 5.5 },
-  glace: { low: [['gla_lames', 3], ['gla_corolle', 2]], trees: ['gla_arbre0', 'gla_arbre1', 'gla_arbre2'], kept: 0.5, beside: 0.5 },
+  glace: { low: [['gla_lames', 3], ['gla_corolle', 2]], trees: ['gla_arbre0', 'gla_arbre1', 'gla_arbre2'], kept: 0.5, beside: 0.5, clumps: 5.5 },
   violet: { low: [['vio_urnette', 1], ['vio_urne', 1]], trees: ['vio_urne'], kept: 1, beside: 0 },
 };
 const FLORA_TREES = Object.values(FLORA).flatMap((f) => f.trees ?? []);
