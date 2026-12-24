@@ -205,7 +205,10 @@ export function parseReplay(text: string): Replay | string {
 //     two wells at every base of Thermes.
 // 55: a tree told to take root on ground its player does not see goes up to see it first (backlog 569); the shared centre
 //     of Carrefour and its remastered twin gets a well before each of its four ramps, its minerals in four arcs.
-export const REPLAY_RULES = 55;
+// 56: Adrien's rules of 23/12: the Trébuchet's 3.2 s pace at the units of class S too, never at the gods, and its rock at
+//     every class S, uprooted trees and floating Orbes too; the Redéploiement gives its 50 minerals back when its spot is
+//     taken. And the AI's wells: from three bases on, only a raid by the well itself holds it.
+export const REPLAY_RULES = 56;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
