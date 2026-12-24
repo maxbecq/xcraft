@@ -133,15 +133,15 @@ if SET == 'volcan':
     ember = step(0.33, 0.46, np.abs(U - 0.5) + (g - 0.5) * 0.12) * step(0.15, 0.55, V)
     P['black'] = P['black'] * (1 - ember[..., None]) + lava * ember[..., None]
     f = F('vol_cloques')
-    f.roots((0, 0, 0), 0.10, 0.30, 'hide', 6)
+    f.roots((0, 0, 0), 0.10, 0.30, 'hide', 4)
     # one great one, its young of every size round it, sunk in the ground
     for x, y, r, t, ln in ((0, 0.02, 0.25, 0.40, 0.1), (0.31, 0.05, 0.13, 0.19, 0.3), (-0.25, -0.13, 0.17, 0.28, 0.3), (0.07, -0.31, 0.075, 0.12, 0.3), (-0.12, 0.29, 0.09, 0.15, 0.3), (0.27, -0.19, 0.05, 0.08, 0.3), (-0.37, 0.11, 0.055, 0.09, 0.3)):
         a = math.atan2(y, x + 0.001)
-        f.ball((x, y, -0.07), r, t + 0.02, 'blister', UP + way(a) * ln, 9 if r > 0.1 else 7, 6 if r > 0.1 else 4, 1.15)
+        f.ball((x, y, -0.07), r, t + 0.02, 'blister', UP + way(a) * ln, 8 if r > 0.2 else 7 if r > 0.1 else 5, 5 if r > 0.2 else 4 if r > 0.1 else 3, 1.15)
     f = F('vol_lames')
-    for ring, (n, long, rise) in enumerate(((8, 0.46, 0.5), (7, 0.48, 1.1), (4, 0.42, 2.0))):
+    for ring, (n, long, rise) in enumerate(((7, 0.46, 0.5), (6, 0.48, 1.1), (4, 0.42, 2.0))):
         for k in range(n):
-            blade(f, UP * (0.02 * ring - 0.02), 6.283 * (k + 0.5 * ring) / n + R.uniform(-0.2, 0.2), long * R.uniform(0.8, 1.15), 0.058, rise, R.uniform(0.35, 0.6), 'black', 4, 0.5)
+            blade(f, UP * (0.02 * ring - 0.02), 6.283 * (k + 0.5 * ring) / n + R.uniform(-0.2, 0.2), long * R.uniform(0.8, 1.15), 0.058, rise, R.uniform(0.35, 0.6), 'black', 3, 0.5)
 if SET == 'glace':
     kinds(('frost', 'cup', 'core', 'stem'))
     P['frost'] = ramp(0.05 + 0.95 * V + 0.4 * (g - 0.5), (0.10, 0.17, 0.22), (0.26, 0.42, 0.50), (0.62, 0.78, 0.86), (0.98, 1.0, 1.0))

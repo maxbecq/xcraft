@@ -200,7 +200,7 @@ if BARE:
     }
 if FAM == 'volcan':  # spread wide
     KINDS = {n: (k, [(foot, size, [(x * 1.45, y, z * 1.12) for x, y, z in tips]) for foot, size, tips in trees]) for n, (k, trees) in KINDS.items()}
-BUDGET = {'bare': 900, 'palm': 1400, 'fern': 1100}  # triangles: under the tubes they replace (1224-2168, 1152)
+BUDGET = {'bare': 620 if FAM == 'volcan' else 900, 'palm': 1400, 'fern': 1100}  # triangles: under the tubes they replace (1224-2168, 1152)
 
 
 def active(o):
