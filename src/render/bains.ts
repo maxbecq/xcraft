@@ -15,6 +15,7 @@ import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
 import { FOG_AT } from '../terrain';
+import { SMALL } from './gltf';
 
 /*
  * The pool rooms (planet « bains », the test of xcraft-revues/biomes/pool-rooms, piste A6 a): over the map's middle, a
@@ -1256,7 +1257,8 @@ export class PoolRooms {
       renderer.shadowMap.autoUpdate = false;
       renderer.setClearColor(0, 0);
       for (const lv of [2, 3] as const) {
-        const rt = new WebGLRenderTarget(2048, 2048, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+        const side = SMALL ? 1024 : 2048; // phones: 93 MB less, iOS closes the page when it runs out
+        const rt = new WebGLRenderTarget(side, side, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
         y.value = lv * LEVEL_HEIGHT;
         renderer.setRenderTarget(rt);
         renderer.clear();
