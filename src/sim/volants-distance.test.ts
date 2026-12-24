@@ -31,6 +31,13 @@ function dummy(w: World, x: number, y: number, type = 'legionnaire'): Entity {
   return t;
 }
 
+/** One step without a shot of `e`: who sees whom is worked out there, a new world sees nobody. */
+function look(w: World, e: Entity): void {
+  e.cooldown = 1e6;
+  w.step([]);
+  e.cooldown = 0;
+}
+
 // Every flyer whose weapon strikes the ground, of the four sides.
 const FLYERS = Object.keys(DEFS).filter((type) => {
   const d = DEFS[type];
@@ -135,11 +142,24 @@ describe('flyers keep a least distance from the ground they shoot at (Adrien 24/
     const e = w.spawn('behemoth', 0, 30 * FP, 30 * FP);
     w.setOrder(e, { kind: 'attack', target: far.id, auto: true, lx: e.x, ly: e.y });
     const below = dummy(w, 30 * FP, 30 * FP);
-    e.cooldown = 0;
+    look(w, e);
     w.strike(e, far);
     const mine = w.shots.filter((s) => s.id === e.id);
     expect(mine).toHaveLength(3);
+    expect(w.sees(0, below)).toBe(true);
     expect(mine.every((s) => s.to !== below.id)).toBe(true);
+  });
+
+  it('the Béhémoth’s other rays still take a flyer it overlaps', () => {
+    const w = world();
+    const far = dummy(w, 34 * FP, 30 * FP);
+    const e = w.spawn('behemoth', 0, 30 * FP, 30 * FP);
+    w.setOrder(e, { kind: 'attack', target: far.id, auto: true, lx: e.x, ly: e.y });
+    const over = dummy(w, 30 * FP, 30 * FP, 'chimere');
+    look(w, e);
+    expect(w.gap(e, over)).toBeLessThan(0);
+    w.strike(e, far);
+    expect(w.shots.filter((s) => s.id === e.id && s.to === over.id)).toHaveLength(1);
   });
 
   it('an AI’s flyers shoot, and mostly from that distance', () => {

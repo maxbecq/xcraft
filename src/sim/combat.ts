@@ -903,7 +903,11 @@ export function strike(this: World, e: Entity, t: Entity): void {
     const named = e.order?.kind === 'attack' && !e.order.auto;
     const reach = toFp(a.range);
     const more = named ? [] : [...this.entities.values()]
-      .filter((o) => o !== t && o.def.kind !== 'resource' && o.hp > 0 && !o.inside && this.hostile(o.owner, e.owner) && hits(a, o) && this.sees(e.owner, o) && this.gap(e, o) <= reach && this.gap(e, o) >= toFp(leastReach(e, o, a)) && !this.sanded(e, o, a))
+      .filter((o) => {
+        if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || !this.hostile(o.owner, e.owner) || !hits(a, o) || !this.sees(e.owner, o) || this.sanded(e, o, a)) return false;
+        const [gap, least] = [this.gap(e, o), leastReach(e, o, a)];
+        return gap <= reach && (!least || gap >= toFp(least)); // (no least reach for it: even one it overlaps, their gap below 0)
+      })
       .sort((x, y) => this.gap(e, x) - this.gap(e, y) || x.id - y.id)
       .slice(0, 2);
     for (let i = 0; i < 2; i++) {
