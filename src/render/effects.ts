@@ -2024,7 +2024,11 @@ export class Effects {
         // Balise de vacarme: the Accumulateur fires the beacon; it drives into the ground in dust and gravel, and
         // its first cry shakes the dust off the ground round it (its rings of sound while it stands: Effects.zSpells).
         const at = this.spindleCast(hidden ? undefined : caster, p, 0);
+        // it stands from the cast in the sim, but cries only once landed
+        const beacon = hidden ? undefined : near((e) => e.type === 'vacarme', 1);
+        if (beacon) this.awaiting.add(beacon.id);
         const land = () => {
+          if (beacon) this.awaiting.delete(beacon.id);
           dust(p, 14, 1.3);
           this.weld(p.clone().setY(p.y + 0.2), 0xd8ff8a, 8, 1.2);
           this.later.push({ t: 0.25, fn: () => this.vapour(p, 0xc8b890, 26, BALANCE.abilities.vacarme.radius ?? 4, 0.9, 0.6, 0.04, 0.35) });
@@ -2565,7 +2569,7 @@ export class Effects {
       // Balise de vacarme (the user 07/12: « une animation d'air montre l'intensité du son émis »): on each cry a front
       // of troubled air runs out to its reach (render/zfx.ts Fronts), as tall as the cry is loud (every third the
       // loudest), and the dust it passes over is lifted in grains and puffs.
-      if (e.type === 'vacarme' && Math.floor(t / 0.55 + seed) !== Math.floor((t - dt) / 0.55 + seed)) {
+      if (e.type === 'vacarme' && !this.awaiting.has(e.id) && Math.floor(t / 0.55 + seed) !== Math.floor((t - dt) / 0.55 + seed)) {
         const RV = BALANCE.abilities.vacarme.radius;
         const loud = Math.floor(t / 0.55 + seed) % 3 === 0 ? 1 : 0.55;
         this.fronts.send(foot, RV, 1.6 * loud, 0.9);

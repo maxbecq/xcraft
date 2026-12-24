@@ -59,3 +59,21 @@ it('an Accumulateur out of sight casts with nothing drawn at it nor from it, onl
     expect(cast(kind, false)).toEqual({ from: false, lands });
   }
 });
+
+it('a Balise de vacarme cries only once it has landed', () => {
+  const w = createMatch(['z', 'humains']);
+  Object.assign(w.spawn('octopode', 0, 35 * FP, 40 * FP), { kit: 'accumulateur', abilityCd: ticks(1) });
+  const beacon = w.spawn('vacarme', 0, 41 * FP, 40 * FP);
+  const later: { fn: () => void }[] = [], awaiting = new Set<number>();
+  let land = () => {};
+  const none = () => {};
+  const fx = Object.assign(Object.create(Effects.prototype), {
+    later, seesUnit: () => true, awaiting, muzzle: () => new Vector3(35, 1, 40), at: (x: number, y: number, h: number) => new Vector3(x / FP, h, y / FP),
+    bolt: none, halo: none, flash: none, grains: none, vapour: none, weld: none, pod: (_a: Vector3, _b: Vector3, then: () => void) => void (land = then),
+  }) as { zCast(world: typeof w, c: { kind: string; x: number; y: number }): boolean };
+  fx.zCast(w, { kind: 'vacarme', x: beacon.x + FP / 2, y: beacon.y + FP / 2 });
+  for (const l of [...later]) l.fn();
+  expect(awaiting.has(beacon.id)).toBe(true); // still in the air
+  land();
+  expect(awaiting.size).toBe(0);
+});
