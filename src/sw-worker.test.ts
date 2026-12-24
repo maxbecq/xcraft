@@ -112,8 +112,10 @@ function device() {
       /** The page tells the worker its build (src/storage.ts). */
       tell: async (tab: string, id: string) => {
         const pending: Promise<unknown>[] = [];
-        on.message?.({ data: { xcraftBuild: id }, source: { id: tab }, waitUntil: (p: Promise<unknown>) => void pending.push(p) } as never);
+        const said: unknown[] = [];
+        on.message?.({ data: { xcraftBuild: id }, source: { id: tab, postMessage: (m: unknown) => said.push(m) }, waitUntil: (p: Promise<unknown>) => void pending.push(p) } as never);
         await Promise.all(pending);
+        return said;
       },
       get unregistered() {
         return unregistered;
@@ -962,6 +964,25 @@ describe('service worker, two builds about', () => {
     d.tabs.add('C'); // loaded before the worker took over
     await sw.tell('C', N1.id);
     expect(d.kept('xcraft-meta').some((k) => k.endsWith(`asset-manifest.json?build=${N1.id}`))).toBe(true);
+  });
+
+  it('a page is told when the server has another build’s manifest, not when it has none, nor once its own is had', async () => {
+    const d = device();
+    d.deploy(N1);
+    d.tabs.add('C'); // loaded before any worker, the next build put online since
+    d.deploy(N2);
+    expect(await d.start().tell('C', N1.id)).toEqual([{ xcraftOther: N1.id }]);
+    d.site.manifest = null; // a 503
+    expect(await d.start().tell('C', N1.id)).toEqual([]);
+    d.site.down = true;
+    expect(await d.start().tell('C', N1.id)).toEqual([]);
+    d.site.down = false;
+    d.deploy(N1);
+    expect(await d.start().tell('C', N1.id)).toEqual([]);
+    d.deploy(N2);
+    d.site.asked.length = 0;
+    expect(await d.start().tell('C', N1.id)).toEqual([]);
+    expect(d.site.asked).not.toContain('asset-manifest.json'); // kept on the disk
   });
 
   it('a browser that does not say which tab a page is for: offline, the files of the build last loaded', async () => {

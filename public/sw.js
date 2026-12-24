@@ -46,7 +46,7 @@ const json = (res) => (res && res.ok ? res.json().catch(() => null) : null);
 /** The kill switch was thrown: this worker only passes requests through until its pages close. */
 let killed = false;
 const NONE = { files: {} };
-/** Build id → { p: its manifest being had, ok: had (false: not had), at: when asked }. */
+/** Build id → { p: its manifest being had, ok: had (false: not had), other: the server's is another build's, at: when asked }. */
 const asked = new Map();
 
 /** sw.json says "off": true. Unreachable or unreadable (offline, missing) counts as on. */
@@ -103,6 +103,9 @@ self.addEventListener('message', (e) => {
   // Its manifest had now (and kept): the next visit may be offline.
   // A page kept aside for it, not promoted yet (a file missing then, a worker stopped since): tried again.
   e.waitUntil(state.then((s) => (assign(s, id, build), Promise.all([save(s), manifestFor(build).then((m) => (m !== NONE && (Object.values(s.waiting).includes(build) || s.early[build]) ? promoteOnce(build) : promoting))]))));
+  // The server has another build's: late still, or gone for good. The page counts (src/storage.ts): this worker is
+  // stopped between two of its messages.
+  e.waitUntil(manifestFor(build).then(() => asked.get(build)?.other && e.source.postMessage({ xcraftOther: build })));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -438,6 +441,7 @@ function manifestFor(build) {
         return was;
       }
       const m = await json(await fetch(MANIFEST, { cache: 'no-store' }));
+      entry.other = !!(m && m.files && m.build !== build);
       if (m && m.files && m.build === build) {
         await learn(m);
         promoteOnce(build);
