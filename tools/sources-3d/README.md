@@ -107,6 +107,7 @@ Nettoyage du 24/12 (point 612) : Serf, Auxiliaire, Phalangiste, Soigneur et Alch
 
 Examen complet du 24/12 (point 612, seconde partie). Les .glb d'avant : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-examen-612/avant/`.
 - Belluaire : recoupé par `node tools/meshy/belluaire-recut.mjs <glb d'avant l'allègement> a.glb`, puis `node tools/meshy/belluaire-fist.mjs a.glb public/models/belluaire-meshy.glb`. La coupe du 23/12, d'une seule erreur pour tout le modèle, avait rongé le cavalier et les rênes ; ses triangles viennent maintenant du tapis de selle.
+- Légionnaire : recoupé à 2 300 triangles par `node tools/meshy/recut-paint.mjs <glb d'avant l'allègement> legionnaire-texture-577/legionnaire-couleur.png <sortie> 2300 14 humains-examen-612/avant/legionnaire-meshy.glb` (le dernier donne la texture du point 577). L'outil compare la peinture à celle du modèle d'avant et garde entiers les endroits où elle se déforme : 8 % de surface fausse à 2 000 triangles, 3 % à 2 300.
 
 ## Allègement des unités Isdaris du 23/12 (point 399)
 
