@@ -4,7 +4,7 @@
  * smeared on 23/12. Here each cut is compared with the model of before, colour against colour at the same point of the
  * body; where it differs the vertices of before are locked, and the cut done again, until the paint holds or the
  * budget is spent. Hands and faces stay whole (protect.json).
- * The model's biggest mesh is the one cut. SEAMS=1 also collapses across its seams (a faceted mesh hardly cuts otherwise).
+ * The model's biggest mesh is the one cut, or the one named by MESH. SEAMS=1 also collapses across its seams (a faceted mesh hardly cuts otherwise).
  * Usage: node tools/meshy/recut-paint.mjs <before.glb> <colour map> <out.glb> <triangles> [rounds] [glb whose textures it takes]
  */
 import { NodeIO } from '@gltf-transform/core';
@@ -22,7 +22,7 @@ await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(src), root = doc.getRoot();
 const tris = (n) => n.getMesh()?.listPrimitives()[0].getIndices().getCount() ?? 0;
-const node = root.listNodes().sort((a, b) => tris(b) - tris(a))[0], prim = node.getMesh().listPrimitives()[0], m = bindMatrix(node);
+const node = root.listNodes().filter((q) => !process.env.MESH || q.getMesh()?.getName() === process.env.MESH).sort((a, b) => tris(b) - tris(a))[0], prim = node.getMesh().listPrimitives()[0], m = bindMatrix(node);
 const [pos, nor, uv] = ['POSITION', 'NORMAL', 'TEXCOORD_0'].map((s) => prim.getAttribute(s)), n = pos.getCount(), idx = Uint32Array.from(prim.getIndices().getArray());
 const N = 1024, px = execFileSync('magick', [paint, '-resize', `${N}x${N}!`, '-depth', '8', 'rgb:-'], { maxBuffer: 1 << 28 });
 const P = new Float32Array(n * 3), A = new Float32Array(n * 5), at = [];
