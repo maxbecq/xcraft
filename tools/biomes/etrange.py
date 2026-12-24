@@ -112,6 +112,11 @@ def slate(plates):
     rel = light / np.median(light)
     hollow = smooth(0.55, 0.15, rel)
     lie = np.where(rel > 1.25, 1.25 + 0.5 * np.tanh((rel - 1.25) / 0.8), rel)
+    # The widest cracks, those alone, a little narrower and less black (the user, 24/12: « Atténuer peut être un petit peu »).
+    big = smooth(0.05, 0.25, blur(smooth(0.62, 0.85, blur(hollow, 8)), 9))
+    kept = smooth(0.6, 0.8, blur(hollow, 2.5))
+    lie = np.maximum(lie, 0.62 * big * (hollow - kept).clip(0, 1))
+    hollow = hollow * (1 - big) + np.minimum(hollow, kept) * big
     # The painted edges a little stronger, lit from the game's light (it comes from the picture's left).
     high = blur(1 - hollow, 2.5)
     slope = (np.roll(high, -3, 1) - np.roll(high, 3, 1)) + 0.35 * (np.roll(high, 3, 0) - np.roll(high, -3, 0))
@@ -119,7 +124,7 @@ def slate(plates):
     # Down in the cracks: the near side in shadow, the far one catching the light, the picture's own grit at the bottom; a cold dark, as black
     # turned a flat brown under the game's sun.
     deep = blur(hollow, 5)
-    down = np.clip(0.05 + 0.45 * rel + 0.45 * np.clip(slope, 0, 1) - 0.07 * smooth(0.5, 1, deep), 0.03, 0.6)
+    down = np.clip(0.05 + 0.45 * rel + 0.45 * np.clip(slope, 0, 1) - 0.07 * smooth(0.5, 1, deep) + 0.065 * big, 0.03, 0.6)
     hue = plates / light[..., None]
     hue = 1 + (np.clip(hue / np.median(hue, (0, 1)), 0.7, 1.4) - 1) * (0.3 * (1 - hollow))[..., None]
     stone = lie[..., None] * hue
