@@ -1,6 +1,6 @@
 // The Artefacterie's cooked glb (artefacterie_cuisson.py) made light for the game: its stand-in flames taken off (the
-// game draws its own, unitfx.ts artefactFx), its unused vertex colours too, cut from 46 140 to 11 000 triangles (at
-// 9 000 a hole showed in a banner), quantised.
+// game draws its own, unitfx.ts artefactFx), its unused vertex colours too, cut from 46 976 to 15 000 triangles
+// (under that the cut crosses the texture's seams: a striped facet on a broken column), quantised.
 //   node tools/blender/dieux/artefacterie_alleger.mjs cooked.glb public/models/artefacterie-meshy.glb
 // Its HUD icon is drawn from the cooked glb itself, for its flames (tools/meshy/icons.py).
 import { NodeIO } from '@gltf-transform/core';
@@ -30,5 +30,5 @@ for (const node of doc.getRoot().listNodes()) {
 }
 const dir = mkdtempSync(join(tmpdir(), 'artefacterie-'));
 await io.write(join(dir, 'a.glb'), doc);
-console.log('triangles', await decimate(join(dir, 'a.glb'), join(dir, 'b.glb'), 11000));
+console.log('triangles', await decimate(join(dir, 'a.glb'), join(dir, 'b.glb'), 15000));
 execFileSync('npx', ['-y', '@gltf-transform/cli@4.1.1', 'meshopt', join(dir, 'b.glb'), dst]);
