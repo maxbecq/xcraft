@@ -53,6 +53,7 @@ const MAX_WELLS = 4;
 const MAX_CALM = 64;
 const MAX_STREETS = 64;
 /** Pieces of scenery at most (each is drawn in every part). */
+const MAX_ROCKS = 4096;
 const MAX_DECOR = 200;
 /** Players a map may take (a 4 v 4: maps.ts placeOf). */
 const MAX_SEATS = 8;
@@ -277,7 +278,7 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
 export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | string {
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
-    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
+    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'rocks', 'rocks4', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
     if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus.");
     if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
     if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
@@ -324,6 +325,8 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       terrain: astride(bounded(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)), (v.calm as unknown[] | undefined)?.length), size, v.symmetry === 'mirror'),
       ...(v.streets === undefined ? {} : { streets: list(v.streets, MAX_STREETS, '« streets »').map((s, i) => street(s, size, i)) }),
       ...(v.decor === undefined ? {} : { decor: list(v.decor, MAX_DECOR, '« decor »').map((d, i) => decorPiece(d, size, i)) }),
+      ...(v.rocks === undefined ? {} : { rocks: list(v.rocks, MAX_ROCKS, '« rocks »').map((p, i) => tile(p, size, `« rocks » ${i + 1}`)) }),
+      ...(v.rocks4 === undefined ? {} : { rocks4: list(v.rocks4, MAX_ROCKS, '« rocks4 »').map((p, i) => tile(p, size, `« rocks4 » ${i + 1}`)) }),
       bases,
       ...(seats ? { seats } : {}),
       ...(v.units === undefined ? {} : { units: list(v.units, MAX_UNITS, '« units »').map((u, i) => placed(u, size, i)) }),

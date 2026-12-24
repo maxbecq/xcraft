@@ -56,6 +56,40 @@ const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.
 /** How far each spreads round its foot at size 1, and the stones (the pebbles hide nothing). */
 const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75, etr_urne: 0.6, etr_urnette: 0.45 };
 const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85 };
+/** The stones a unit can hide behind, at size 1, in tiles: their height, and half their length and width on the ground. */
+export const STONE_SIZE: Record<string, [height: number, long: number, wide: number]> = {
+  rocks_a: [0.54, 0.62, 0.51], rocks_b: [0.66, 0.83, 0.86],
+  [HEAP]: [0.99, 1.25, 0.78], [BIG]: [1.61, 1.47, 1], [GROUP]: [0.47, 0.89, 0.66], [CROP]: [1.6, 1.18, 1.52], [ROUND]: [1.03, 0.86, 0.83],
+  cheminee_grande: [1.34, 0.63, 0.51], cheminee_moyenne: [0.88, 0.65, 0.43], cheminee_trapue: [0.68, 0.59, 0.46],
+  yardang: [0.44, 1.42, 0.33], hoodoos: [1.22, 0.62, 0.44], mesa: [0.73, 0.88, 0.8], fossil: [0.79, 1.15, 0.54], pillars: [1.5, 0.57, 0.51],
+};
+/**
+ * A stone taller than this (tiles) is a big one: units may not walk through it (the user, 24/12: « Ça passe pour de la petite
+ * rocaille mais pas pour un rocher de cette taille »). It stands only where the map's file lists it (maps.ts `rocks`, worked
+ * out by tools/maps/rochers.mjs, off the ways); elsewhere a small one takes its place.
+ */
+const BIG_STONE = 0.42;
+export const isBig = (type: string, size: number): boolean => (STONE_SIZE[type]?.[0] ?? 0) * size > BIG_STONE;
+export interface Stone { type: string; x: number; z: number; yaw: number; size: number }
+/** The tiles a big stone covers a sixth of (its low rim left out), its middle's always; on its own level only: what it covers of a cliff or a chasm beside it is no way for anyone. */
+export function tilesOf(s: Stone, map: GameMap): number[] {
+  const W = map.width;
+  const [long, wide] = [STONE_SIZE[s.type][1] * s.size, STONE_SIZE[s.type][2] * s.size];
+  const [c, n] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+  const under = (x: number, z: number) => ((x * c - z * n) / long) ** 2 + ((x * n + z * c) / wide) ** 2 < 0.72;
+  const r = Math.max(long, wide);
+  const mid = Math.floor(s.z) * W + Math.floor(s.x);
+  const out: number[] = [];
+  for (let y = Math.max(0, Math.floor(s.z - r)); y <= Math.min(map.height - 1, s.z + r); y++)
+    for (let x = Math.max(0, Math.floor(s.x - r)); x <= Math.min(W - 1, s.x + r); x++) {
+      const i = y * W + x;
+      if (i !== mid && (map.level[i] !== map.level[mid] || map.chasm?.[i])) continue;
+      let hit = 0;
+      for (let k = 0; k < 36; k++) if (under(x + ((k % 6) + 0.5) / 6 - s.x, y + (Math.floor(k / 6) + 0.5) / 6 - s.z)) hit++;
+      if (hit >= 6 || i === mid) out.push(i);
+    }
+  return out;
+}
 /** Tiles between two clumps of the strange world's plants, at least. */
 const CLUMPS_APART = 2.5;
 /** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
@@ -348,6 +382,7 @@ export class Decor {
       this.angular(spots, keepClear);
     }
     if (add.plants) this.plants(spots, keepClear);
+    for (const p of spots) this.lessen(p);
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
     for (const p of spots) this.placeTurned(p, keepClear);
     dirtyGround(this.placed.filter((p) => p.type === HEAP).map((p) => [p.matrix.elements[12], p.matrix.elements[14], 1.4 * HEAP_SIZE]));
@@ -630,6 +665,18 @@ export class Decor {
     spots.splice(0, spots.length, ...out);
   }
 
+  /** A big stone made a small one, unless the map lists all its ground (map.rocks) or it stands a tile or more past its edges. */
+  private lessen(p: Spot): void {
+    const s = p.size ?? this.scale(p.type, ...p.seed);
+    if (!isBig(p.type, s)) return;
+    const { width: W, height: H, rocks } = this.map;
+    const [height] = STONE_SIZE[p.type];
+    const out = Math.max(-p.x, -p.z, p.x - W, p.z - H);
+    if (out > 0 ? out > 1 : rocks && tilesOf({ ...p, size: s }, this.map).every((i) => rocks[i])) return;
+    if (height > 0.67) [p.type, p.size] = [this.rocks ? SMALL : 'pebbles', undefined]; // a tall one in little would look a toy
+    else p.size = (BIG_STONE * 0.85) / height;
+  }
+
   /** Whether a cliff, up or down, or a chasm lies within two tiles of (x, z). */
   /** On the land in the chasms (terrain.ts landed): seen, never walked. */
   private low(p: Spot): boolean {
@@ -667,6 +714,8 @@ export class Decor {
   private flatUnder(x: number, z: number, yaw: number, keepClear: Set<number>): boolean {
     const m = this.map;
     if (Math.min(x, z, m.width - x, m.height - z) < 8) return false; // not lost on the map's border
+    // Where the map takes a big stone, all of it (its tool marks 2 where not a heap).
+    if (m.rocks?.[Math.floor(z) * m.width + Math.floor(x)] !== 1 || !tilesOf({ type: HEAP, x, z, yaw, size: HEAP_SIZE }, m).every((i) => m.rocks![i])) return false;
     const level = tileAt(m, Math.floor(x), Math.floor(z))?.level;
     for (let k = 0; k < 16; k++) {
       const [a, b] = [Math.cos((k * Math.PI) / 8) * 1.25 * HEAP_SIZE, Math.sin((k * Math.PI) / 8) * 0.88 * HEAP_SIZE];

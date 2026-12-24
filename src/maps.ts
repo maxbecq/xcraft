@@ -32,6 +32,10 @@ export interface MapFile {
   streets?: Street[];
   /** Scenery the planet draws where the map puts it (player 1's part, turned like the terrain): for the eye only. */
   decor?: DecorPiece[];
+  /** The tiles under the scenery's big stones (player 1's part, turned like the terrain), written by tools/maps/rochers.mjs.
+   * On the map's own planet only. `rocks4`: the same for four parts, on an `auto` map (its scenery is not the same). */
+  rocks?: [number, number][];
+  rocks4?: [number, number][];
   bases: BaseSpot[];
   /** Rules per seat, player 1 first (a scenario, a campaign): unset, a seat plays as the menu says. */
   seats?: SeatRules[];
@@ -490,6 +494,11 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
         }, s.part);
       }
     }
+  }
+  const rocks = biome && biome !== def.biome ? undefined : def.symmetry === 'auto' && turns.length > 2 ? def.rocks4 : def.rocks;
+  if (rocks?.length) {
+    map.rocks = new Uint8Array(width * height);
+    for (const [x, y] of rocks) each(x, y, (i) => (map.rocks![i] = 1));
   }
   // Streets: player 1's, and each turned copy.
   if (def.streets) {
