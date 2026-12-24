@@ -37,7 +37,7 @@ import { compileScene, LateWarm } from './render/prewarm';
 import { FirstDraw } from './render/firstdraw';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
-import { Space } from './render/space';
+import { backSheet, Space } from './render/space';
 import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
 import { walkedTiles } from './gateways';
@@ -319,7 +319,10 @@ const decor = new Decor(map, world, biome.decorTint, !!biome.greyStones, painted
 const pools = biome.id === 'bains' ? new PoolRooms(map, (m) => fogMaterial(m, fog, map)) : null;
 if (pools) scene.add(pools.root);
 // A map that places the pool rooms' scenery: they draw its whole ground, the usual terrain left unseen (still picked).
-if (pools?.mapped) terrain.visible = false;
+if (pools?.mapped) {
+  terrain.visible = false;
+  scene.add(backSheet(map, fog, biome.background));
+}
 // The asteroids float over space, seen through the chasms and past the edges.
 const space = biome.space ? new Space(map, fog) : null;
 if (space) scene.add(space.root);

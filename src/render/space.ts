@@ -37,6 +37,17 @@ function under(x: number, z: number, d: number): Vector3 {
 }
 
 /**
+ * A sheet of the background's colour under the map, in the fog: the background itself has none, and where it is pale
+ * (the Thermes) it showed as bright dots in the unexplored black, through the hair's breadth between two pieces.
+ */
+export function backSheet(map: GameMap, fog: DataTexture, color: number): Mesh {
+  const m = new Mesh(new PlaneGeometry(map.width, map.height).rotateX(-Math.PI / 2), fogBelow(new MeshBasicMaterial({ color, toneMapped: false }), fog, map));
+  m.position.copy(under(map.width / 2, map.height / 2, 30));
+  m.userData.noPick = true;
+  return m;
+}
+
+/**
  * Space under the Astéroïdes planet, seen through the chasms and past the map's edges: painted stars and nebulae, a painted gas giant and
  * nothing else floating in it. The camera is orthographic, so depth gives no parallax by itself: each
  * layer follows the camera by part of its moves (`update`), the deepest the most, and so seems to slide by slower.
