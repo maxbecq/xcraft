@@ -24,7 +24,7 @@ import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { HeavyUnits } from './gravityfx';
 import { ZShots } from './zshots';
 import { type Blade, Miasma } from './miasma';
-import { RocketTrails, type TrailLook } from './rockettrail';
+import { RocketTrails } from './rockettrail';
 import { BALISE, Fronts, GravityField, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -254,7 +254,7 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   fusee: { pace: 0.05, arc: 0.12, size: 0.15, smoke: 34, color: 0xd8e07a },
   obusvert: { pace: 0.04, arc: 0.08, size: 0.3, smoke: 26, color: 0x9aff4a },
   trait: { pace: 0.06, arc: 0.05, size: 0.12, smoke: 10, color: 0xf0e4cc },
-  roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 90, color: 0xffa040 },
+  roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 0, color: 0xffa040 },
 };
 
 /**
@@ -786,10 +786,7 @@ export class Effects {
   /** The Belluaire's blade where it was last frame (MIASMA), by id. */
   private readonly miasmaAt = new Map<number, Blade>();
   private readonly miasma = new Miasma();
-  /** Which trail the Z's rockets leave: 0 the round puffs, 1 to 3 the proposals of point 604 (render/rockettrail.ts), none
-   * chosen yet. Set by the film bench only. */
-  rocketTrail: 0 | TrailLook = 0;
-  private readonly rocketTrails = new Map<TrailLook, RocketTrails>();
+  private readonly rocketTrails = new RocketTrails();
   /** What each unit wore last frame, as colours (the Dissipation's shards take them: by then the sim has cleared it). */
   private readonly wore = new Map<number, number[]>();
   /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
@@ -949,6 +946,7 @@ export class Effects {
     fx.add(this.flyParts.mesh);
     fx.add(this.streaks.mesh);
     scene.add(this.miasma.mesh);
+    scene.add(this.rocketTrails.mesh);
     this.fireAuras = new FireAuras(fx, scene);
     this.blasts = new Blasts(scene, (id, at, h, r) => this.fireAuras.step(id, at, heightAt(this.map, at.x, at.z), 0, h, r, this.density));
     this.raiseCircles = new RaiseCircles(scene);
@@ -3681,7 +3679,7 @@ export class Effects {
         for (let k = 0; k < 2; k++) {
           const lob = { ammo: 'roquettez' as const, from: (k ? muzzle2 : muzzle).clone().add(rnd(0.06)), to: to.clone().add(rnd(0.3)), age: -k * 0.12, flight: Math.max(0.35, dist * LOBS.roquettez!.pace), arc: Math.max(1, dist * LOBS.roquettez!.arc), chem: false, spill: 0, solid: this.missile('roquettez') };
           this.lobs.push(lob);
-          if (this.rocketTrail) this.trails(this.rocketTrail).launch(lob.from, lob.to, lob.arc, lob.flight, k * 0.12);
+          this.rocketTrails.launch(lob.from, lob.to, lob.arc, lob.flight, k * 0.12);
         }
         return true;
       case 'canonx04': // a heavy shell high in the air, a big blast the size of its splash
@@ -5235,19 +5233,10 @@ export class Effects {
     this.groundFx.put(`boost${e.id}`, 'pool', mid.setY(heightAt(this.map, mid.x, mid.z) + 0.04), 2.6, 0x00b4c4, 0, 0.4 + 0.1 * Math.sin(performance.now() / 45));
   }
 
-  private trails(look: TrailLook): RocketTrails {
-    let t = this.rocketTrails.get(look);
-    if (!t) {
-      this.rocketTrails.set(look, (t = new RocketTrails(look)));
-      this.scene.add(t.mesh);
-    }
-    return t;
-  }
-
-  /** The wake of a solid missile in flight, from where it was (l.prev) to where it is. */
+  /** The wake of a solid missile in flight, from where it was (l.prev) to where it is; a Z rocket's is laid whole as it leaves (rockettrail.ts). */
   private missileTrail(l: (typeof this.lobs)[number], at: Vector3, dt: number): void {
     const back = l.prev!.clone().sub(at).normalize();
-    const tail = at.clone().addScaledVector(back, l.ammo === 'roquettez' ? 0.26 : l.ammo === 'trait' ? 0.25 : 0.16);
+    const tail = at.clone().addScaledVector(back, l.ammo === 'trait' ? 0.25 : 0.16);
     const lob = LOBS[l.ammo]!;
     l.spill += dt * lob.smoke;
     switch (l.ammo) {
@@ -5265,11 +5254,6 @@ export class Effects {
       case 'trait': // a thin wake of disturbed air, a grain now and then; no glow
         this.streaks.spawn(0xf4ecdc, l.prev!, at, 0, 0.18, 0, 0.02, 0.35);
         for (; l.spill >= 1; l.spill--) this.spawn(this.tex.smoke, 0xe8dcc4, tail.clone(), new Vector3(), 0.35, 0.05, 0.2, 0.35, 0, false);
-        break;
-      case 'roquettez': // a flame behind it and a thick, lingering smoke
-        if (this.rocketTrail) break; // laid whole as it left
-        for (let i = 0; i < 2; i++) this.spawn(this.tex.flame, i ? 0xff6a10 : 0xffd060, tail.clone().add(rnd(0.03)), back.clone().multiplyScalar(1.5), 0.14, 0.3, 0.08, 1, 0, false);
-        for (; l.spill >= 1; l.spill--) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0x4a443c : 0x6a6258, tail.clone().add(rnd(0.05)), new Vector3(0, 0.12, 0), 1.8 + Math.random() * 0.6, 0.25, 1.2, 0.85, 0, false);
         break;
     }
   }
@@ -5757,7 +5741,7 @@ export class Effects {
     this.pulses.step(dt);
     this.stasis.step(dt);
     this.miasma.step(dt);
-    for (const t of this.rocketTrails.values()) t.step(dt);
+    this.rocketTrails.step(dt);
     this.fronts.step(dt);
     this.owls.step(dt);
     this.crests.step();
