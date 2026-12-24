@@ -121,13 +121,22 @@ describe('the halves of a map for six', () => {
 });
 
 describe('the maps for teams (two halves, several starts in each)', () => {
-  it('are those with more seats than parts: 3 v 3 and 4 v 4, not the maps of one start a part', () => {
-    expect(Object.values(MAPS).filter(teamMap).map((m) => m.id).sort()).toEqual(['quatre-contre-quatre', 'sanctuaire-six', 'trois-contre-trois']);
+  it('are those with more seats than parts: 2 v 2, 3 v 3 and 4 v 4, not the maps of one start a part', () => {
+    expect(Object.values(MAPS).filter(teamMap).map((m) => m.id).sort()).toEqual(['ile-des-jumeaux', 'quatre-contre-quatre', 'sanctuaire-six', 'trois-contre-trois']);
   });
   it('put eight open seats in two teams of four, a half each', () => {
     const seats = Array.from({ length: 8 }, () => ({ control: 'normal', team: 9 }));
     halves(seats);
     expect(seats.map((s) => s.team)).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
+  });
+  it('play a 2 v 2 on L\'Île des Jumeaux: the allies at the two starts of one edge, the enemies at the other', () => {
+    const seats = Array.from({ length: 4 }, () => ({ control: 'normal', team: 9 }));
+    halves(seats); // as the menus do on opening the map
+    const map = MAPS['ile-des-jumeaux'];
+    const w = createMatch(['humains', 'z', 'isdaris', 'dieux'], seats.map((s) => s.team), map.id);
+    const hq = w.players.map((_, p) => [...w.entities.values()].find((e) => e.owner === p && (e.def as { kind?: string }).kind === 'building')!);
+    expect(hq.map((e) => (e.ty < map.size / 2 ? 'top' : 'bottom'))).toEqual(['top', 'bottom', 'top', 'bottom']);
+    expect(w.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
   });
   it('play a 4 v 4 on the test map: eight players, each on its own start, two teams', () => {
     const map = MAPS['quatre-contre-quatre'];

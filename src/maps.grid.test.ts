@@ -37,6 +37,10 @@ const FROZEN: Record<string, number> = {
   'origine-remastered//4': 2246416569,
   'l-anneau-remastered//1': 2721616597, // 23/12 : L'Anneau - remastered, rampes élargies, une crête par route (401)
   'l-anneau-remastered//2': 2721616597,
+  'ile-des-jumeaux//1': 3423913601, // 24/12 : L'Île des Jumeaux, 2 contre 2 sur le Monde étrange
+  'ile-des-jumeaux//2': 3423913601,
+  'ile-des-jumeaux//3': 3423913601,
+  'ile-des-jumeaux//4': 3423913601,
   'le-col-remastered//1': 2872074337, // 23/12 : Le Col - remastered, rampes élargies, deux pics au centre (401)
   'le-col-remastered//2': 2872074337,
   'carrefour-remastered//1': 3295428232, // 23/12 : balcons des bases de bord agrandis, plateau du centre réduit (557)
