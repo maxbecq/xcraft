@@ -184,6 +184,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0xd0dce8),
     rock: new Color(0x8aa4bc),
     rockDark: new Color(0x2e4258),
+    wall: { picture: 'glace', size: [4, 3], top: new Color(0.6, 0.72, 0.84), foot: new Color(0.05, 0.12, 0.26), facets: true },
     veins: new Color(0x6ad0ff),
     sun: { color: 0xe8f2ff, intensity: 3.0 },
     sky: { color: 0xa8c4e8, ground: 0x30485e, intensity: 1.0 },
