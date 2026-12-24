@@ -23,7 +23,7 @@ SQUAT = [(0, 1.24), (0.08, 1.14), (0.22, 1.00), (0.34, 0.90), (0.44, 0.93), (0.6
 FORMS = {
     'cheminee_grande': ([(-0.06, 0.02, 1.16, 0.44, CONE, 7, 0.05, 0.02, 210)],
         [(0.0, 0.03, 1.19, 0.33, 0.25, 0.095, 0.10, -0.13, 0.4), (0.03, 0.05, 1.285, 0.21, 0.17, 0.06, 0.10, -0.13, 1.3),
-         (0.45, -0.24, 0.06, 0.17, 0.12, 0.07, 0.1, 0.45, 0.8), (0.52, 0.16, 0.025, 0.09, 0.07, 0.05, 0, 0.1, 2), (-0.50, -0.28, 0.02, 0.07, 0.05, 0.05, 0.2, 0, 1)]),
+         (0.45, -0.24, 0.06, 0.17, 0.12, 0.07, 0.1, 0.45, 0.8), (0.52, 0.16, 0.025, 0.09, 0.07, 0.05, 0, 0.1, 2), (-0.58, -0.31, 0.02, 0.07, 0.05, 0.05, 0.2, 0, 1)]),
     'cheminee_moyenne': ([(-0.24, 0.04, 0.80, 0.34, CONE, 6, -0.04, 0.02, 160), (0.31, 0.12, 0.62, 0.26, BARE, 5, 0.05, -0.02, 120)],
         [(-0.28, 0.06, 0.80, 0.26, 0.19, 0.08, -0.12, 0.1, 1.9), (0.36, -0.20, 0.07, 0.19, 0.13, 0.065, 0.6, 0.1, 0.3), (0.08, -0.33, 0.02, 0.08, 0.06, 0.05, 0, 0.15, 1), (-0.58, -0.22, 0.02, 0.06, 0.05, 0.045, 0.1, 0, 2)]),
     'cheminee_trapue': ([(-0.04, 0.04, 0.68, 0.38, SQUAT, 5, 0.06, 0.03, 290)],
@@ -274,6 +274,8 @@ L.new(geo.outputs['True Normal'], dot.inputs[1])
 open_ = ramp(near.outputs[1], 0.35, 0.8)
 worn = math_('MAXIMUM', math_('SUBTRACT', 1, ramp(dot.outputs['Value'], 0.8, 0.99)), math_('MULTIPLY', ramp(geo.outputs['Pointiness'], 0.52, 0.62), col.outputs[1])) # a slab's few corners say nothing
 edge = math_('MULTIPLY', worn, math_('MULTIPLY', ramp(noise_(12), 0.36, 0.6), open_))
+# on the columns the pale line fails in broad patches and stays faint, or it rings them evenly at each bed
+edge = math_('MULTIPLY', edge, math_('SUBTRACT', 1, math_('MULTIPLY', col.outputs[1], math_('SUBTRACT', 1, math_('MULTIPLY', ramp(noise_(3.2, 2), 0.46, 0.64), 0.6)))))
 crack = node('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE') # a few thin ones
 crack.inputs['Scale'].default_value = 4.2
 warp = node('ShaderNodeVectorMath', operation='ADD')
