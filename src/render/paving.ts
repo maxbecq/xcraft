@@ -68,7 +68,7 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
   const DOME = C * 0.22;
   const JOINT = 0.2;
   const edges = new Float32Array(S * S);
-  // Height in pixels: joints at 0, each stone a raised slab with a rounded bevel, its own height and tilt.
+  // Height in pixels: each stone a domed slab with its own height and tilt; the joints keep their stone's rim height.
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       // Voronoi on a jittered grid that wraps: distance to the nearest seed and to the joint with the next one.
@@ -87,32 +87,63 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
           const c = wi + wj * N;
           const px = (cx + i + 0.15 + 0.7 * jx[c]) * C;
           const py = (cy + j + 0.15 + 0.7 * jy[c]) * C;
-          const dd = Math.hypot(x + 0.5 - px, y + 0.5 - py);
-          if (dd < d1) [d3, d2, d1, id, sx, sy] = [d2, d1, dd, c, px, py];
-          else if (dd < d2) [d3, d2] = [d2, dd];
-          else if (dd < d3) d3 = dd;
+          // squared distances, and plain assignments: the array swaps and Math.hypot were most of the loading time
+          const dd = (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2;
+          if (dd < d1) {
+            d3 = d2;
+            d2 = d1;
+            d1 = dd;
+            id = c;
+            sx = px;
+            sy = py;
+          } else if (dd < d2) {
+            d3 = d2;
+            d2 = dd;
+          } else if (dd < d3) d3 = dd;
         }
+      d1 = Math.sqrt(d1);
+      d2 = Math.sqrt(d2);
+      d3 = Math.sqrt(d3);
       const k = y * S + x;
       // distance to the joint, its corners rounded (a smooth min with the third seed) and its line wobbling
       const e2 = (d2 - d1) / 2;
       const e3 = (d3 - d1) / 2;
-      const edge = -1.5 * Math.log(Math.exp(-e2 / 1.5) + Math.exp(-e3 / 1.5)) - JOINT + (vnoiseOn(x / 8, y / 8, wob) - 0.5) * 1.6;
+      const edge = Math.min(e2, e3) - 1.5 * Math.log1p(Math.exp(-Math.abs(e2 - e3) / 1.5)) - JOINT + (vnoiseOn(x / 8, y / 8, wob) - 0.5) * 1.6;
       edges[k] = edge;
       ids[k] = edge > -1 ? id : -1;
-      if (edge <= 0) continue;
-      // a domed top: rounded across the stone, its own height and tilt, a few bumps
-      const b = Math.min(1, edge / DOME);
+      // joints keep the nearest stone's rim height: a step between stones still shades, but no spike of slope
+      // runs along every joint (it beaded them close up). A domed top: rounded across the stone, its own height and tilt, a few bumps
+      const b = Math.max(0, Math.min(1, edge / DOME));
       height[k] = 10 + lift[id] + tiltX[id] * (x - sx) + tiltY[id] * (y - sy) + 4 * Math.sqrt(b * (2 - b)) + (vnoiseOn(x / 12, y / 12, bumps) - 0.5) * 2;
     }
   const H = (x: number, y: number) => height[((y + S) % S) * S + ((x + S) % S)];
   // bilinear, so the cast shadows have smooth edges
+  // read from a copy padded with the wrapped heights on the sun's side, so the shadow rays need no modulo
+  const P = 32;
+  const W = S + P;
+  const pad = new Float32Array(W * W);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) pad[y * W + x] = H(x - P, y - P);
   const Hb = (x: number, y: number) => {
     const xi = Math.floor(x);
     const yi = Math.floor(y);
     const fx = x - xi;
     const fy = y - yi;
-    return (H(xi, yi) * (1 - fx) + H(xi + 1, yi) * fx) * (1 - fy) + (H(xi, yi + 1) * (1 - fx) + H(xi + 1, yi + 1) * fx) * fy;
+    const i = (yi + P) * W + xi + P;
+    return (pad[i] * (1 - fx) + pad[i + 1] * fx) * (1 - fy) + (pad[i + W] * (1 - fx) + pad[i + W + 1] * fx) * fy;
   };
+  // the highest point a shadow ray can meet from each 16-pixel block: the blocks it crosses towards the sun (up to 28
+  // pixels in x, 16 in y), so a ray stops as soon as it is above all of them
+  const BL = 16;
+  const NB = S / BL;
+  const blockTop = new Float32Array(NB * NB).fill(-1e9);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const q = Math.floor(y / BL) * NB + Math.floor(x / BL); if (height[y * S + x] > blockTop[q]) blockTop[q] = height[y * S + x]; }
+  const reach = new Float32Array(NB * NB);
+  for (let by = 0; by < NB; by++)
+    for (let bx = 0; bx < NB; bx++) {
+      let m = -1e9;
+      for (let j = -2; j <= 0; j++) for (let i = -2; i <= 0; i++) m = Math.max(m, blockTop[((by + j + NB) % NB) * NB + ((bx + i + NB) % NB)]);
+      reach[by * NB + bx] = m;
+    }
   // The sun comes from -x, -z in the world, which is up and left in the texture; low enough to read the steps.
   const [lx, ly, lz] = [-0.62, -0.34, 0.71];
   const RISE = lz / Math.hypot(lx, ly);
@@ -126,13 +157,15 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       const h = height[k];
       const dx = (H(x + 1, y) - H(x - 1, y)) / 2;
       const dy = (H(x, y + 1) - H(x, y - 1)) / 2;
-      const nl = (-dx * lx - dy * ly + lz) / Math.hypot(dx, dy, 1);
+      const nl = (-dx * lx - dy * ly + lz) / Math.sqrt(dx * dx + dy * dy + 1);
       // Cast shadow: something higher between here and the sun.
+      // stops once the shadow is full, or once the ray climbs above every stone it could still meet: the same result, far fewer steps
       let over = 0;
-      for (let t = 0.75; t <= 30; t += 0.75) over = Math.max(over, Hb(x + ux * t, y + uy * t) - h - t * RISE);
+      const roof = reach[Math.floor(y / BL) * NB + Math.floor(x / BL)];
+      for (let t = 0.75; t <= 30 && over < 2 && h + t * RISE < roof; t += 0.75) over = Math.max(over, Hb(x + ux * t, y + uy * t) - h - t * RISE);
       const lit = 1 - 0.55 * Math.min(1, over / 2);
       // joints: dark grey-brown grit, not black
-      const jv = (0.75 + grain * 0.4) * (0.65 + 0.35 * lit);
+      const jv = (0.75 + grain * 0.12) * (0.65 + 0.35 * lit);
       const joint = [70 * jv, 64 * jv, 57 * jv];
       if (id < 0) {
         [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [joint[0], joint[1], joint[2], 0.6 * 255];
@@ -141,10 +174,11 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       // Lambert with a strong ambient, then a bright lip where the bevel turns to the sun.
       const light = (0.42 + 0.78 * Math.max(0, nl)) * lit + Math.max(0, nl - 0.82) * 3 * lit;
       const soot = vnoiseOn(x / 40, y / 40, soots) * 0.3;
-      const v = value[id] * light * (1 + grain * 0.14);
+      // a painted dark lip just inside the rim: the joint reads sunk, smoothly, without a slope spike
+      const v = value[id] * light * (1 + grain * 0.14) * (0.62 + 0.38 * Math.min(1, Math.max(0, edges[k] / 2.5)));
       const [r, g, bl] = tone[id];
       // the stone's rim blends into the joint over a pixel and a half: no stair steps
-      const a = Math.min(1, (edges[k] + 1) / 1.5);
+      const a = Math.min(1, Math.max(0, (edges[k] + 1) / 1.5));
       const mix = (st: number, jn: number) => jn + (st * v - jn) * a;
       [d[k * 4], d[k * 4 + 1], d[k * 4 + 2], d[k * 4 + 3]] = [mix(r * (1 - soot) + 60 * soot, joint[0]), mix(g * (1 - soot) + 60 * soot, joint[1]), mix(bl * (1 - soot) + 60 * soot, joint[2]), show[id]];
     }
