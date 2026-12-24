@@ -45,6 +45,7 @@ const NO_MORE = ['etr_eponge', 'etr_membrane'];
  */
 const FLORA: Record<string, { low: [string, number][]; trees?: string[]; kept: number; beside: number }> = {
   volcan: { low: [['vol_lames', 3], ['vol_cloques', 2]], trees: ['vol_arbre0', 'vol_arbre1', 'vol_arbre2'], kept: 0.6, beside: 0.5 },
+  glace: { low: [['gla_lames', 3], ['gla_corolle', 2]], trees: ['gla_arbre0', 'gla_arbre1', 'gla_arbre2'], kept: 0.5, beside: 0.5 },
 };
 const FLORA_TREES = Object.values(FLORA).flatMap((f) => f.trees ?? []);
 const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.map(([t]) => t))];

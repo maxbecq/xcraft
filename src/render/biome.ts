@@ -202,7 +202,7 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x0a1220,
     exposure: 1.0,
     decorTint: new Color(0.82, 0.92, 1.05),
-    decorAdd: { rocks: 'glace', fallen: 0.35 },
+    decorAdd: { rocks: 'glace', fallen: 0.35, flora: 'glace' },
     dunes: 0.6,
     greyStones: true,
     // A glacier in a hollow: a smooth sheet of blue ice a level and a half down.

@@ -123,7 +123,7 @@ describe('the planets\' own plants', () => {
     const { setBiome } = await import('../terrain');
     const { BIOMES } = await import('./biome');
     type P = { type: string; tx: number; ty: number };
-    for (const [biome, own] of [['volcan', /^vol_/]] as const) {
+    for (const [biome, own] of [['volcan', /^vol_/], ['glace', /^gla_/]] as const) {
       setBiome(BIOMES[biome]);
       const w = createMatch(['humains', 'humains'], undefined, 'le-col');
       const at = (flora?: string) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES[biome].decorAdd, flora }) as unknown as { placed: P[] }).placed;
