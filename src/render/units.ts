@@ -256,10 +256,11 @@ const WEAPON_MOUNTS: Record<
  * z_coleoptere.py GUN); the Quadripode too (the user 22/12: « Même logique que pour les unités aériennes. Il faut que
  * l'arme remplace son canon, sans son boîtier »), but its Déchiqueteur, a claw that grows from the nose already (mount),
  * its Lance-roquettes and its Canon X-04 (BACK_MOUNTS).
- * In the body's frame: the middle of the snout's front face, and the module's scale; `fit`, its own instead of NOSE_FIT's.
+ * In the body's frame: the middle of the snout's front face, and the module's scale; `down`, how far down
+ * it points (rad), instead of 0.7 (a flyer's foe may stand right under it); `fit`, its own instead of NOSE_FIT's.
  */
-const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; fit?: typeof NOSE_FIT }> = {
-  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } }, // under its snout, where its board has two guns (z_mastodonte_2.py)
+const NOSE_MOUNTS: Record<string, { y: number; z: number; scale: number; down?: number; fit?: typeof NOSE_FIT }> = {
+  mastodonte: { y: 0.7, z: 0.8, scale: 0.55, down: 1.35, fit: { zw_fuseau: { axis: 0.28, back: -0.2, past: 0.1, scale: 2 } } }, // under its snout, where its board has two guns (z_mastodonte_2.py)
   coleoptere: { y: 0.283, z: 0.64, scale: 0.38 },
   quadripode: { y: 0.51, z: 0.385, scale: 0.5 },
 };
@@ -2643,12 +2644,12 @@ export class EntityRenderer {
         const p = mod.getObjectByName(part);
         if (p) p.visible = false;
       }
-      // up and down too, but on the flyers, till they are remade
-      if (!rack && TILTS[shown]) {
+      // up and down too, but on the Coléoptère, till its own remake comes
+      if (e.type !== 'coleoptere' && TILTS[shown]) {
         const hinge = new Group();
         hinge.add(mod);
         o.add(hinge);
-        Object.assign(o.userData, { hinge, low: [-0.7], up: 0.7 });
+        Object.assign(o.userData, { hinge, low: [-(nose.down ?? 0.7)], up: 0.7 });
       }
       if (name === 'zw_flammes' && templates.has(CANS.model)) {
         fixed = model(CANS.model, teamMaterials[e.owner] ?? teamMaterials[0]);
