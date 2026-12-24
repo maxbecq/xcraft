@@ -2902,9 +2902,9 @@ export class AI {
     if (!trone) return out;
     // The second step of the Porte: the group still phased goes home.
     if (w.phaseGroups.some((g) => g.owner === this.player) && w.hasExt(this.player, 'porte', trone)) use(trone, 'transfertgroupe', home);
-    if (ready(trone, 'canonorbital')) {
+    const spies = army.filter((u) => u.type === 'espion');
+    if (spies.length && ready(trone, 'canonorbital')) {
       const foes = [...w.entities.values()].filter((e) => e.def.kind === 'unit' && e.hp > 0 && w.hostile(e.owner, this.player) && w.sees(this.player, e));
-      const spies = army.filter((u) => u.type === 'espion');
       const r = (ABILITIES.canonorbital.radius ?? 2) * FP;
       const best = foes
         .filter((e) => spies.some((s) => dist(s.x, s.y, e.x, e.y) <= (s.def as UnitDef).sight * FP))
@@ -2912,8 +2912,8 @@ export class AI {
         .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
       if (best && best[1] >= 4) return use(trone, 'canonorbital', best[0]), out;
     }
-    const losing = this.losing([...this.wave].map((id) => w.entities.get(id)!), home);
-    if (losing && ready(trone, 'portedephasage')) return use(trone, 'portedephasage', losing), out;
+    const losing = ready(trone, 'portedephasage') ? this.losing([...this.wave].map((id) => w.entities.get(id)!), home) : undefined;
+    if (losing) return use(trone, 'portedephasage', losing), out;
     if (this.danger && ready(trone, 'murenergie')) use(trone, 'murenergie', this.danger);
     return out;
   }
@@ -3180,15 +3180,15 @@ export class AI {
    */
   private losing(wave: Entity[], home: Entity): Entity | undefined {
     const w = this.world;
+    // The enemy soldiers in sight, listed once and only when a group is there to weigh them against (backlog 152).
+    let soldiers: Entity[] | undefined;
     for (const u of wave) {
       if (dist(u.x, u.y, home.x, home.y) < 25 * FP) continue;
       const ours = wave.filter((o) => dist(o.x, o.y, u.x, u.y) <= RAPPEL.radius * FP);
       if (ours.length < 3) continue;
       let foes = 0;
-      for (const e of w.entities.values()) {
-        const d = e.def as UnitDef;
-        if (this.world.hostile(e.owner, this.player) && e.def.kind === 'unit' && arms(d.attack) && !d.worker && dist(e.x, e.y, u.x, u.y) < 10 * FP && w.sees(this.player, e)) foes += e.hp + e.shield;
-      }
+      soldiers ??= this.enemySoldiers().filter((e) => w.sees(this.player, e));
+      for (const e of soldiers) if (dist(e.x, e.y, u.x, u.y) < 10 * FP) foes += e.hp + e.shield;
       if (3 * ours.reduce((s, o) => s + o.hp + o.shield, 0) < foes) return u;
     }
     return undefined;
@@ -3206,9 +3206,10 @@ export class AI {
   private visibleFoes(): Entity[] {
     const w = this.world;
     return [...w.entities.values()].filter((e) => {
+      if (!w.hostile(e.owner, this.player)) return false;
       // The weapon it fights with (an armed Z Assimilateur has none in its definition), a manned Fortin's crew too.
       const a = w.fightsWith(e) || (e.def.kind === 'building' && this.crew(e).length > 0);
-      return w.hostile(e.owner, this.player) && a && !(e.def as UnitDef).worker && (e.def.kind === 'unit' || e.buildLeft === 0) && w.sees(this.player, e);
+      return a && !(e.def as UnitDef).worker && (e.def.kind === 'unit' || e.buildLeft === 0) && w.sees(this.player, e);
     });
   }
 
