@@ -302,7 +302,7 @@ function rebuildThings(full: boolean): void {
   addDeposits(layer, map, world, noFog);
   const b = BIOMES[f.biome] ?? BIOMES.desert;
   if (b.space) {
-    space = new Space(map.width, map.height);
+    space = new Space(map);
     layer.add(space.root);
   } else space = null;
   times.rest = Math.round(performance.now() - t);

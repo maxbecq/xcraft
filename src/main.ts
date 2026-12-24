@@ -321,7 +321,7 @@ if (pools) scene.add(pools.root);
 // A map that places the pool rooms' scenery: they draw its whole ground, the usual terrain left unseen (still picked).
 if (pools?.mapped) terrain.visible = false;
 // The asteroids float over space, seen through the chasms and past the edges.
-const space = biome.space ? new Space(map.width, map.height) : null;
+const space = biome.space ? new Space(map, fog) : null;
 if (space) scene.add(space.root);
 // Over the volcano's lava, embers and smoke (fewer at the basse level).
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;

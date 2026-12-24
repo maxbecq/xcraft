@@ -1,9 +1,40 @@
 import {
-  AdditiveBlending, type Blending, Group, Mesh, MeshBasicMaterial,
-  NormalBlending, PlaneGeometry, Sprite, SpriteMaterial, Vector3,
+  AdditiveBlending, type Blending, type DataTexture, Group, type Material, Mesh, MeshBasicMaterial,
+  NormalBlending, PlaneGeometry, Sprite, SpriteMaterial, Vector2, Vector3,
 } from 'three';
 import { isoOffset } from '../camera';
+import type { GameMap } from '../map';
+import { FOG_AT, FOG_GLSL } from '../terrain';
 import { picture } from './textures';
+
+/**
+ * The player's fog on what is seen far below the map, through it: read where the view line crosses the ground (y = 0), not
+ * straight above the point as fogMaterial() does. Past the map's edges, the nearest edge tile's.
+ */
+export function fogBelow<M extends Material>(m: M, fog: DataTexture | undefined, map: GameMap): M {
+  if (!fog) return m;
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.fogMap = { value: fog };
+    shader.uniforms.mapSize = { value: new Vector2(map.width, map.height) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform vec2 mapSize;')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+        vec3 fogAt = (inverse(viewMatrix) * mvPosition).xyz;
+        vFogUv = (fogAt.xz - fogAt.y * vec2(viewMatrix[0][2], viewMatrix[2][2]) / viewMatrix[1][2]) / mapSize;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFogUv;\nuniform sampler2D fogMap;\nuniform vec2 mapSize;')
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+        vec2 fogLo = 0.5 / mapSize;
+        ${FOG_GLSL(FOG_AT)}`);
+  };
+  return m;
+}
+
+/** The point at depth `d` that shows on screen where the ground point (x, z) is: straight down the view line from it. */
+function under(x: number, z: number, d: number): Vector3 {
+  const view = isoOffset(1);
+  return new Vector3(x - (view.x / view.y) * d, -d, z - (view.z / view.y) * d);
+}
 
 /**
  * Space under the Astéroïdes planet, seen through the chasms and past the map's edges: painted stars and nebulae, a painted gas giant and
@@ -15,17 +46,15 @@ export class Space {
   readonly root = new Group();
   private readonly layers: { group: Group; follow: number }[] = [];
 
-  constructor(width: number, height: number) {
+  /** `fog`: the player's; none in the editor and the previews. */
+  constructor(map: GameMap, fog?: DataTexture) {
     this.root.userData.noPick = true;
-    // A point at depth `d` shows on screen where the ground point straight up the view line is: shift it back along it.
-    const view = isoOffset(1);
-    const under = (x: number, z: number, d: number) => new Vector3(x - (view.x / view.y) * d, -d, z - (view.z / view.y) * d);
-    const [cx, cz] = [width / 2, height / 2];
+    const [cx, cz] = [map.width / 2, map.height / 2];
 
     // Painted stars (recherches-visuelles/asteroides-espace, seamless): a wide sheet far down, nearly still, one picture
     // over about a screen so the stars stay fine points.
     const sheet = (name: string, repeat: number, depth: number, blending: Blending) => {
-      const m = new Mesh(new PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: picture(name, true, repeat), depthWrite: false, fog: false, blending, transparent: blending !== NormalBlending }));
+      const m = new Mesh(new PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), fogBelow(new MeshBasicMaterial({ map: picture(name, true, repeat), depthWrite: false, fog: false, blending, transparent: blending !== NormalBlending }), fog, map));
       m.position.copy(under(cx, cz, depth));
       return m;
     };
@@ -38,7 +67,7 @@ export class Space {
     this.layer([nebula], 0.92);
 
     // The painted gas giant, far down beyond the map's north corner (the top of the screen), always facing the view.
-    const giant = new Sprite(new SpriteMaterial({ map: picture('espace-geante', true, 1, 'png'), depthWrite: false, fog: false }));
+    const giant = new Sprite(fogBelow(new SpriteMaterial({ map: picture('espace-geante', true, 1, 'png'), depthWrite: false, fog: false }), fog, map));
     giant.scale.set(26, 26, 1);
     giant.position.copy(under(-28, -28, 260)); // follows the camera almost wholly: always up the view, beyond the map's far side
     giant.renderOrder = -1;

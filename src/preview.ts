@@ -28,7 +28,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new Scene();
 scene.background = new Color(biome.background);
 scene.add(buildTerrain(map));
-const space = biome.space ? new Space(map.width, map.height) : null;
+const space = biome.space ? new Space(map) : null;
 if (space) scene.add(space.root);
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
 const sun = new DirectionalLight(biome.sun.color, biome.sun.intensity);
