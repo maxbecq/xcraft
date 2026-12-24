@@ -419,17 +419,30 @@ export class Decor {
     const { map: m } = this;
     const low = (r: number) => PLANTS[r < 0.16 ? 0 : r < 0.28 ? 1 : r < 0.48 ? 2 : r < 0.76 ? 3 : 4];
     const small = (r: number) => 0.7 + r * 0.4;
-    for (const p of [...spots]) {
+    const isPlant = (p: Spot) => p.type === 'dead_tree' || p.type === 'dry_bush' || p.type === 'bones';
+    // Fewer in all, and those along the cliffs (the user, 24/12: « Je voulais dire pour les plantes que je voulais
+    // surtout qu'elles soient près des falaises »): the open ground all but bare, a lone clump here and there.
+    const all = spots.filter(isPlant);
+    const kept = all.filter((p) => this.byEdge(p.x, p.z) || smooth(p.seed[0] / 6, p.seed[1] / 6, 151) * 0.55 + rand(...p.seed, 153) * 0.45 >= (p.type === 'dead_tree' ? 0.66 : 0.74));
+    spots.splice(0, spots.length, ...spots.filter((p) => !isPlant(p) || kept.includes(p)));
+    // Up to two thirds of what there was: more among the stones at the cliffs, for those taken from the open ground.
+    const odds = (p: Spot) => smooth(p.seed[0] / 5, p.seed[1] / 5, 157) * 0.5 + rand(...p.seed, 159) * 0.5;
+    let room = Math.round(all.length * 0.64) - kept.length;
+    for (const s of spots.filter((p) => isStone(p.type) && this.byEdge(p.x, p.z)).sort((p, q) => odds(q) - odds(p))) {
+      if (room <= 0) break;
+      const a = rand(...s.seed, 161) * Math.PI * 2;
+      const [px, pz] = [s.x + Math.cos(a) * 0.75, s.z + Math.sin(a) * 0.75];
+      const [tx, ty] = [Math.floor(px), Math.floor(pz)];
+      const t = tileAt(m, tx, ty);
+      if (!t || t.ramp || t.level !== tileAt(m, Math.floor(s.x), Math.floor(s.z))?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0) continue;
+      const p: Spot = { type: rand(...s.seed, 163) < 0.4 ? 'dead_tree' : 'dry_bush', x: px, z: pz, yaw: a * 5, seed: [s.seed[0] + 3, s.seed[1]] };
+      spots.push(p);
+      kept.push(p);
+      room--;
+    }
+    for (const p of kept) {
       const [x, y] = p.seed;
       const tree = p.type === 'dead_tree';
-      if (!tree && p.type !== 'dry_bush' && p.type !== 'bones') continue;
-      // Fewer of them, along the cliffs above all (the user, 24/12: « Il en faut moins, surtout près des bords falaise »):
-      // whole stretches bare, a few real clumps left, the lone ones first to go.
-      const odds = smooth(x / 6, y / 6, 151) * 0.55 + rand(x, y, 153) * 0.45;
-      if (odds < (this.byEdge(p.x, p.z) ? (tree ? 0.66 : 0.76) : tree ? 0.34 : 0.48)) {
-        spots.splice(spots.indexOf(p), 1);
-        continue;
-      }
       const kind = tree ? PLANTS[Math.floor(rand(x, y, 123) * 3)] : low(rand(x, y, 121));
       p.type = kind;
       // Most of them small or middling, a great one here and there.
@@ -447,7 +460,6 @@ export class Decor {
         const home = tileAt(m, Math.floor(p.x), Math.floor(p.z));
         if (t && (t.ramp || t.level !== home?.level || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0)) continue;
         if (!t && home) continue;
-        if (this.byEdge(px, pz) && rand(x, y, 155 + k) < 0.6) continue;
         // The clump's own kind again, its young, among others.
         const type = rand(x, y, 145 + k) < 0.4 ? kind : low(rand(x, y, 137 + k));
         spots.push({ type, x: px, z: pz, yaw: a * 3, seed: [x + 7 * (k + 1), y], size: small(rand(x, y, 149 + k)) });
