@@ -101,6 +101,10 @@ Fantassins humains (Serf, Auxiliaire, Légionnaire, Phalangiste, Soigneur, Alchi
 - Têtes et mains des fantassins gardées entières par `protect.json` ; à 1 500 la coupe trouait capuches, mains et capes.
 - Leurs .glb d'avant : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/glb-avant-allegement-fantassins-2312/`, empreintes dans `sha256.txt`.
 
+Nettoyage du 24/12 (point 612) : Serf, Auxiliaire, Phalangiste, Soigneur et Alchimiste montraient en noir le vide entre les îlots de leur texture, que leurs triangles agrandis débordent.
+- `remplir.py` y met la couleur du modèle d'avant au même point du corps ; maillage, os et pixels peints inchangés.
+- Scripts, couleurs 2048, WebP 512 et .glb d'avant : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/`. La couleur 2048 du Serf vient de son .ktx2 en ligne (sa source beige n'existe plus).
+
 ## Allègement des unités Isdaris du 23/12 (point 399)
 
 Dix unités sont ramenées vers les tailles de StarCraft II : assassin 6 000 triangles, behemoth et chimere 3 800, voyageur 3 500, transporteur et dragon 3 000, baliste 2 800, archer 2 200, espion 1 800, creature 1 700.
