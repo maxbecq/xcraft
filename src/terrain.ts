@@ -879,7 +879,7 @@ function pictureWalls(m: MeshStandardMaterial, wall: NonNullable<Biome['wall']>,
           ${dunePaint(dunes, 'at', 'texture2D(groundMap, fu, 6.0).rgb')}
           soil = mix(${dunes === 'desert' ? 'calm' : 'mix(soil, texture2D(groundMap, fu, 4.0).rgb, 0.7)'}, paint, texture2D(sandMap, (vWall.xz + 0.5) / (mapSize + 1.0)).r);
           }` : ''}
-          ${wall.rubble ? `${wall.facets ? 'if (vFuse > 0.0) ' : ''}soil = rubbleOver(soil, at, 1.0);` : ''}
+          ${wall.rubble ? 'soil = rubbleOver(soil, at, 1.0);' : ''}
           soil *= groundTint[int(clamp(floor(vWall.y / ${LEVEL_HEIGHT.toFixed(2)} + 0.5), 0.0, 2.0))] * (vFuse > 0.0 ? ${wall.facets ? '1.0' : '1.12'} : ${wall.facets ? '0.62' : '0.6'});
           // How far the ground reaches, along the wall: a long way in places, hardly at all in others.
           float w = 0.5 + 0.3 * sin(vWall.x * 1.3 + vWall.z * 0.9) * sin(vWall.x * 0.7 - vWall.z * 1.6) + 0.2 * sin(vWall.x * 3.7 - vWall.z * 2.9);

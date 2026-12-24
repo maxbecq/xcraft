@@ -78,9 +78,10 @@ wall() { # in out (1024x768)
 TMP="$(mktemp -d)"
 magick "$FAL/gres-1.png" -gravity North -crop 100%x88%+0+0 +repage -modulate 112,72 "$TMP/gres.png" # without the ground at its foot
 wall "$TMP/gres.png" "$OUT/falaise-gres.webp"
-magick "$FAL/glace-1.png" -modulate 97,72 "$TMP/glace.png"
+# The ice: beds of ice and frozen slate, snow on their ledges, and the broken slabs along the edges. Kept dark: the walls' light
+# (terrain.ts) weighs the ground against a picture of the sandstone's depth; Biome.wall brings them back up.
+magick "$FAL/../glace/matieres/paroi-a-1.png" -modulate 100,68 -colorspace RGB -evaluate multiply 0.34 -colorspace sRGB "$TMP/glace.png"
 wall "$TMP/glace.png" "$OUT/falaise-glace.webp"
-# The ice's broken slabs, dark as the sandstone's (terrain.ts rubbleOver weighs them so; Biome.wall.pale brings them back up).
 magick "$FAL/../glace/matieres/eboulis-1.png" -modulate 100,105 -colorspace RGB -evaluate multiply 0.36 -colorspace sRGB "$TMP/eboulis.png"
 wall "$TMP/eboulis.png" "$OUT/falaise-eboulis.webp"
 magick "$FAL/pierraille-3.png" -sigmoidal-contrast 3,50% -modulate 88,50,94 "$TMP/pierraille.png" # broken stones, for the flat ground along the sandstone's edges
