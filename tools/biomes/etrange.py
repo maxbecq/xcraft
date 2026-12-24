@@ -110,8 +110,9 @@ for r in (1, 2, 4, 6):
 thread = dark * smooth(0.6, 0.97, near / np.maximum(most, 0.12))
 lit = thread * (where * (0.4 + 0.6 * smooth(0.04, 0.22, wide))) ** 2.1
 crumbs = np.clip(rel, 0.4, 1.6)  # the light catches the lips and the grains round the crack
-halo = (blur(lit, 4) * 0.8 + blur(lit, 18) * 1.6) * crumbs ** 1.6
-teal, core = np.array([0.05, 0.56, 0.58]), np.array([0.14, 0.80, 0.78])
+lit = lit / (1 + 5 * blur(lit, 14))  # calmer where many cracks meet: those stars drew the eye (the user, 24/12)
+halo = (blur(lit, 5) * 1.1 + blur(lit, 20) * 2.4) * crumbs ** 1.6
+teal, core = np.array([0.05, 0.52, 0.55]), np.array([0.12, 0.68, 0.68])
 hot = np.clip(blur(lit, 1) * 1.2, 0, 1)[..., None]
 crust = crust * (1 - 0.6 * blur(dark, 1))[..., None]
 save(sys.argv[6], crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot))

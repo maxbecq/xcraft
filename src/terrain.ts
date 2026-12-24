@@ -591,14 +591,16 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       const t = tileAt(map, x, y)!;
       // A natural bridge's top is bare rock (bridgeDeck); its roots spread over the rims round it, fading into the ground.
       const onArch = !!deck && !!map.arch?.[y * map.width + x];
-      const rocky = !!deck && (onArch || rockAt(x, y) + rockAt(x + 1, y + 1) + rockAt(x + 1, y) + rockAt(x, y + 1) > 0);
+      // On the strange world it is the banks' own ground, broken plates (strangeZones): bare rock stood out in plain grey, ruled off from the bank.
+      const own = B.ground === 'etrange';
+      const rocky = !!deck && !own && (onArch || rockAt(x, y) + rockAt(x + 1, y + 1) + rockAt(x + 1, y) + rockAt(x, y + 1) > 0);
       const gb = {
         quad: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
-          if (!onArch) ground.quad(p, c, f, false, stony ? stone : undefined);
+          if (!onArch || own) ground.quad(p, onArch ? worn(p, c) : c, f, false, stony ? stone : undefined);
           if (rocky) deck!.quad(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
         tri: (p: Vector3[], c: Color[], f: Vector3, stone: number[]) => {
-          if (!onArch) ground.tri(p, c, f, false, stony ? stone : undefined);
+          if (!onArch || own) ground.tri(p, onArch ? worn(p, c) : c, f, false, stony ? stone : undefined);
           if (rocky) deck!.tri(p, worn(p, c), f, false, p.map((q) => rockAt(q.x, q.z)));
         },
       };
@@ -738,7 +740,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     // Strange worlds: light glows up through the cracks.
     groundMat.emissiveMap = cracks;
     groundMat.emissive = B.veins;
-    groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : B.ground === 'etrange' ? 0.9 : 2.2;
+    groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : B.ground === 'etrange' ? 0.7 : 2.2;
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
@@ -2050,8 +2052,12 @@ function strangeZones(map: GameMap): DataTexture {
       if (around.some((t) => t?.ramp)) continue;
       // Broken ground along the cliffs and chasms, wide here and gone there; a few banks of it in the open.
       const wall = around.some((t, i) => t && (t.level !== around[5]?.level || pitAt(map, (z - 2 + ((i / 4) | 0)) * map.width + x - 2 + (i % 4))));
-      const plates = smooth01((noise(x, z, 11, 41) - (wall ? 0.36 : 0.52)) / 0.12);
-      const cracks = smooth01((noise(x, z, 13, 71) - 0.5) / 0.1);
+      // A natural bridge: plates all along it, running out raggedly over the banks, and no glowing crack.
+      let far = 5;
+      for (let dz = -5; dz < 5 && map.arch; dz++) for (let dx = -5; dx < 5; dx++) if (tileAt(map, x + dx, z + dz) && map.arch[(z + dz) * map.width + x + dx]) far = Math.min(far, Math.hypot(dx + 0.5, dz + 0.5));
+      const span = 1 - smooth01((far - 1.2 + (noise(x, z, 3, 47) - 0.5) * 3) / 2.6);
+      const plates = Math.max(span, smooth01((noise(x, z, 11, 41) - (wall ? 0.36 : 0.52)) / 0.12));
+      const cracks = smooth01((noise(x, z, 13, 71) - 0.5) / 0.1) * (1 - span);
       const i = (z * w + x) * 4;
       d[i] = cracks * 255;
       d[i + 1] = plates * (1 - cracks) * 255;
