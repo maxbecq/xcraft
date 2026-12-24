@@ -62,6 +62,11 @@ export function asteroidZones(map: GameMap): AsteroidZones {
       if (r < 1 && noise(x, z, 7, 97) < 0.52) continue;
       craters.push({ x, z, r, kind });
     }
+  // Fewer round the starting bases, where one builds the most: the three nearest filled in.
+  for (const b of bases.filter((_, i) => map.sites![i].start)) {
+    const from = (c: Crater) => Math.hypot(c.x - b.x, c.z - b.z);
+    for (const c of craters.filter((o) => from(o) < 12).sort((o, q) => from(o) - from(q)).slice(0, 3)) craters.splice(craters.indexOf(c), 1);
+  }
 
   const w = map.width * PER_TILE, h = map.height * PER_TILE, mask = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++)
