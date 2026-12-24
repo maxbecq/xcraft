@@ -85,8 +85,9 @@ export const nileMended = (o: Entity): boolean => {
  * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
 export const BEACON_FLYING = new Set<string>();
 /** Units turned to face a spell's point a moment as they cast it, by id: where (sim x, y) and till when (performance.now()
- * seconds); render/units.ts turns them (the simulation keeps no facing). */
-export const FACE_TO = new Map<number, { x: number; y: number; until: number; yaw?: number }>();
+ * seconds); render/units.ts turns them (the simulation keeps no facing). `fires`: when the shot of a nose gun coming round
+ * to what is behind it is drawn (units.ts comeRound). */
+export const FACE_TO = new Map<number, { x: number; y: number; until: number; yaw?: number; fires?: number }>();
 /** The Espion Z's lens is not along its model's front: how far round it is (radians, render/units.ts heading). */
 const SPY_LENS = -0.4;
 /**
@@ -1090,34 +1091,9 @@ export class Effects {
         }
         continue;
       }
-      // Isdaris shoot light; the Orbe throws plasma.
-      const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
-      this.audio.play(s.type === 'orbe' || s.type === 'orbemob' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
-      const shooter = s.id === undefined ? undefined : world.entities.get(s.id);
-      if (shooter?.kit === 'flammes' && s.kind === 'ranged') {
-        let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? this.air(s.x2, s.y2) : 0));
-        const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
-        let long: number | undefined;
-        if (FX_STYLE !== 'avant') {
-          // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line):
-          // its weapon's at its socle's level, longer on an Octopode than the Lance-flammes' own.
-          const reach = shooter.radius / FP + (world.weapon(shooter)?.range ?? BALANCE.weapons.flammes.range);
-          const flat = to.clone().sub(from).setY(0);
-          const p = from.clone().addScaledVector(flat.normalize(), reach);
-          // straight on from the nozzle through the target, down to the ground
-          const nozzle = this.muzzle(s.id!);
-          const flatTo = (q: Vector3) => Math.hypot(q.x - nozzle!.x, q.z - nozzle!.z);
-          if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
-          // (as far as what it was shot at, a big building's middle, but no further as that runs off: Effects.flameEnd)
-          else to = this.flameEnd(nozzle, to, (long = Math.max(flatTo(p), flatTo(to))));
-        }
-        const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, painted: FX_STYLE !== 'avant' };
-        [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
-        this.jets.set(s.id!, jet);
-        continue;
-      }
-      if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && s.kind !== 'melee' && FX_STYLE !== 'avant') this.shotAhead(s, world);
-      else this.shot(s, world, seen);
+      const wait = ((s.id !== undefined && FACE_TO.get(s.id)?.fires) || 0) - performance.now() / 1000;
+      if (wait > 0) this.later.push({ t: wait, fn: () => void (world.entities.has(s.id!) && this.fire(s, world, seen)) });
+      else this.fire(s, world, seen);
     }
     this.launchAhead(world, seen);
     this.trackRains(world, seen);
@@ -3407,6 +3383,38 @@ export class Effects {
     if (p) this.ground(p.items);
     // Unforeseen (a defence that waited for a foe to come in reach): its damage is dealt, so the volley is quick.
     for (const f of this.flying(() => this.shot(s, world))) [f.age, f.flight] = [0, Math.min(f.flight, 0.12)];
+  }
+
+  /** A unit's shot drawn and heard, its own way. */
+  private fire(s: Shot, world: World, seen: (x: number, y: number) => boolean): void {
+    // Isdaris shoot light; the Orbe throws plasma.
+    const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
+    this.audio.play(s.type === 'orbe' || s.type === 'orbemob' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
+    const shooter = s.id === undefined ? undefined : world.entities.get(s.id);
+    if (shooter?.kit === 'flammes' && s.kind === 'ranged') {
+      let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? this.air(s.x2, s.y2) : 0));
+      const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? this.air(s.x1, s.y1) : 0));
+      let long: number | undefined;
+      if (FX_STYLE !== 'avant') {
+        // The jet runs its whole reach from the shooter's edge, through the target and on (it burns all on the line):
+        // its weapon's at its socle's level, longer on an Octopode than the Lance-flammes' own.
+        const reach = shooter.radius / FP + (world.weapon(shooter)?.range ?? BALANCE.weapons.flammes.range);
+        const flat = to.clone().sub(from).setY(0);
+        const p = from.clone().addScaledVector(flat.normalize(), reach);
+        // straight on from the nozzle through the target, down to the ground
+        const nozzle = this.muzzle(s.id!);
+        const flatTo = (q: Vector3) => Math.hypot(q.x - nozzle!.x, q.z - nozzle!.z);
+        if (!nozzle || flatTo(to) < 0.2) to = new Vector3(p.x, heightAt(this.map, p.x, p.z) + 0.35, p.z);
+        // (as far as what it was shot at, a big building's middle, but no further as that runs off: Effects.flameEnd)
+        else to = this.flameEnd(nozzle, to, (long = Math.max(flatTo(p), flatTo(to))));
+      }
+      const jet = this.jets.get(s.id!) ?? { id: s.id!, from, to, left: 0, spill: 0, painted: FX_STYLE !== 'avant' };
+      [jet.from, jet.to, jet.reach, jet.left] = [from, to, long, FLAME_COOLDOWN * 1.15];
+      this.jets.set(s.id!, jet);
+      return;
+    }
+    if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && s.kind !== 'melee' && FX_STYLE !== 'avant') this.shotAhead(s, world);
+    else this.shot(s, world, seen);
   }
 
   private shot(s: Shot, world?: World, seen?: (x: number, y: number) => boolean): void {

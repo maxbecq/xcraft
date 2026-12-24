@@ -268,6 +268,16 @@ export function gunTurn(p: { x: number; y: number; z: number }, aim: Aim): [yaw:
   if (over && p.y < 0 && Math.PI + tilt <= aim.down) return [yaw - Math.sign(yaw) * Math.PI, -Math.PI - tilt];
   return [over ? 0 : Math.min(aim.yaw, Math.max(-aim.yaw, yaw)), Math.min(aim.up, Math.max(-aim.down, tilt))];
 }
+/** How far round (rad) from its unit's front `aim` (world x, z, height) stands, if its nose gun or its racks cannot point
+ * at it from there; else 0. */
+function noseOff(o: Object3D, aim: [number, number, number]): number {
+  const { yawMost, aimed } = o.userData as { yawMost: number; aimed?: Aim };
+  const p = o.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(o.position);
+  const off = Math.abs(Math.atan2(p.x, p.z));
+  const tilt = aimed ? gunTurn(p, aimed)[1] : 0;
+  const under = tilt < -Math.PI / 2 && tilt > 0.15 - aimed!.down; // past straight down, not so far that its bobbing loses it
+  return under || off <= Math.max(yawMost, NOSE_AIM.yaw) ? 0 : off;
+}
 /**
  * The units whose weapon module takes the nose gun's place (the user 22/12: « il faut que l'arme remplace plutôt le
  * nez », « plus petite », « le socle de l'arme devient inutile »): their Blender bodies have none (z_mastodonte_2.py,
@@ -801,6 +811,11 @@ function turnSpindle(v: View, s: Spindle, id: number, dt: number, now: number): 
   const rest = (mod.userData.rest ??= mod.position.clone()) as Vector3;
   const kick = shot >= 0 && shot < 0.5 ? Math.min(1, shot * 25) * (1 - shot / 0.5) ** 2 : 0;
   mod.position.copy(rest).add(new Vector3(0, 0, -0.09 * kick * mod.scale.x).applyQuaternion(mod.quaternion));
+  // On a nose, its body comes round while it charges, as far as its gun cannot turn (486).
+  if (cast && v.weapon!.o.userData.yawMost !== undefined && t < SPINDLE_CHARGE + cast.hold) {
+    if (Math.hypot(cast.x - v.root.position.x, cast.z - v.root.position.z) > 0.25 && (FACE_TO.has(id) || noseOff(v.weapon!.o, [cast.x, cast.z, cast.y])))
+      FACE_TO.set(id, { x: cast.x * FP, y: cast.z * FP, until: now / 1000 + 0.1, fires: cast.at / 1000 + SPINDLE_CHARGE });
+  }
   if (cast && t < 2.5) Object.assign(v.weapon!.o.userData, { aim: [cast.x, cast.z, cast.y], aimAt: cast.at, hold: cast.at + (SPINDLE_CHARGE + cast.hold) * 1000 });
 }
 
@@ -6791,7 +6806,10 @@ export class EntityRenderer {
     const held = now < (ud.hold ?? 0);
     const swings = v.weapon?.name === 'zw_flammes' && held;
     if (swings) pace = FLAME_SWING;
-    const onShot = held && !swings && v.weapon?.spindle === undefined;
+    const fires = FACE_TO.get(e.id)?.fires;
+    const coming = (fires ?? 0) > now / 1000 + dt; // its body still coming round (comeRound): nothing leaves it this frame
+    if (coming) pace = 20;
+    const onShot = held && !swings && !coming && (v.weapon?.spindle === undefined || fires !== undefined);
     // from before its first shot: its foe nearly in reach (v.aimAt); a building looks for one itself, five times a second,
     // then keeps to the one it shoots (ud.on, takeShot)
     if (held) ud.aimAt = now;
@@ -6887,10 +6905,32 @@ export class EntityRenderer {
       const ud = o.userData;
       const firing = v.weapon?.name === 'zw_flammes' && now < (ud.hold ?? 0); // its jet never stopped: it swings (aimWeapon)
       if (!this.takeShot(v, o, id!, world, now) || firing) continue;
+      const e = world.entities.get(id!);
+      const wait = e ? this.comeRound(o, e) : 0;
+      if (wait > 0) {
+        const fires = now / 1000 + wait;
+        FACE_TO.set(id!, { x: ud.aim[0] * FP, y: ud.aim[1] * FP, until: fires + 0.3, fires });
+        ud.hold += wait * 1000;
+        continue;
+      }
       o.rotation.y = ((ud.yaw0 as number | undefined) ?? 0) + this.gunYaw(o, ud.aim);
       if (ud.hinge) ud.hinge.rotation.x = -this.gunPitch(o, ud.hinge, ud.aim);
       ud.off = undefined;
     }
+  }
+
+  /**
+   * How long (s) a unit's body takes to come round until its nose gun, which only turns so far, or its racks, held to its
+   * hull, can point at what it shoots; 0 if they do already (486). Its shot is drawn then (effects.ts collect), not at
+   * once out of its nose and back through its body. One on the move with no foe (a Réparateur mending as it goes) keeps
+   * its way.
+   */
+  private comeRound(o: Object3D, e: Entity): number {
+    const { yawMost, aim } = o.userData as { yawMost?: number; aim: [number, number, number] };
+    const fights = e.order?.kind === 'attack' || e.order?.kind === 'attackMove';
+    if (yawMost === undefined || (!fights && (e.x !== e.px || e.y !== e.py)) || Math.hypot(aim[0] - e.x / FP, aim[1] - e.y / FP) < 0.25) return 0;
+    const off = noseOff(o, aim);
+    return off && (off - Math.min(yawMost, NOSE_AIM.yaw)) / TURN_SPEED;
   }
 
   /** The foe a unit fights, as drawn: named, picked by itself, or met on an attack-move. */
