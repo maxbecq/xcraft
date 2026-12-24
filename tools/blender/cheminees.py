@@ -14,10 +14,10 @@ R = random.Random(5)
 APART = 6 # all side by side while they are baked
 RUST, RED, OCHRE, CREAM = (0.215, 0.066, 0.028), (0.31, 0.100, 0.040), (0.345, 0.150, 0.062), (0.41, 0.225, 0.11)
 SLAB = (0.135, 0.070, 0.034)
-# How the radius goes with the height (both of 1): a cone with its neck; the same worn to a tip; a squat swollen mass, pinched once.
+# How the radius goes with the height (both of 1): a cone with its neck; the same worn to a tip; a squat mass, wide of foot, its top rounded off, hardly pinched.
 CONE = [(0, 1.12), (0.06, 1.0), (0.2, 0.80), (0.4, 0.58), (0.6, 0.41), (0.76, 0.29), (0.84, 0.26), (1.0, 0.33)]
 BARE = [(0, 1.12), (0.07, 1.0), (0.25, 0.78), (0.5, 0.52), (0.75, 0.31), (0.9, 0.2), (0.97, 0.11), (1.0, 0)]
-SQUAT = [(0, 1.24), (0.08, 1.14), (0.22, 1.00), (0.34, 0.90), (0.44, 0.93), (0.6, 0.92), (0.8, 0.80), (0.93, 0.66), (0.985, 0.5), (1.0, 0)]
+SQUAT = [(0, 1.24), (0.08, 1.15), (0.25, 1.04), (0.45, 0.95), (0.63, 0.82), (0.8, 0.62), (0.92, 0.38), (0.98, 0.18), (1.0, 0)]
 # form: columns (x, y, height, foot's radius, profile, folds, how far its top leans in x and y, triangles),
 # slabs (x, y, z, half width, half depth, thickness, lean in x and y, turn)
 FORMS = {
@@ -82,7 +82,7 @@ def column(ox, oy, h, foot, prof, folds, lx, ly, _, seed):
             base = grow * (r0 + (r1 - r0) * (smooth(z0, z1, u) if squat else (u - z0) / (z1 - z0)))
             if squat: # pinched on one side, hardly on the other; longer than it is wide
                 pinch = math.exp(-((t - 0.27 - 0.05 * dy) / 0.11) ** 2)
-                base *= 1 - 0.30 * pinch * smooth(-0.2, 1, 0.8 * dx - 0.6 * dy) + 0.14 * pinch * smooth(0, 1, -dx)
+                base *= 1 - 0.09 * pinch * smooth(-0.2, 1, 0.8 * dx - 0.6 * dy) + 0.05 * pinch * smooth(0, 1, -dx)
                 flat = [min(1.12, min(d / max(0.2, math.cos(th - q)) for q, d in side)) for side in faces_]
                 base *= (1 + 0.16 * dx * dx) * lerp((flat[0],), (flat[1],), smooth(0.28, 0.4, t))[0]
             p = Vector((dx * base * 1.6 + seed * 3.1, dy * base * 1.6, t * 2.4))
