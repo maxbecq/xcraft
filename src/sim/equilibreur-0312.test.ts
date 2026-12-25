@@ -11,7 +11,9 @@ const unit = (t: string) => DEFS[t] as UnitDef;
 
 describe('équilibreur 03/12', () => {
   it("the Yggdrasill's three forms by class, the Titan heavy infantry", () => {
-    expect(unit('branche').attack!.vs).toEqual([12, 9, 9, 6, 3, 3]);
+    // Adrien 25/12: I and M 12, IL and MM 9, S and D 6, every 2.5 s.
+    expect(unit('branche').attack!.vs).toEqual([12, 9, 12, 9, 6, 6]);
+    expect(unit('branche').attack!.cooldown).toBe(2.5);
     expect(unit('protecteur').attack!.vs).toEqual([60, 60, 60, 60, 60, 60]); // Adrien 20/12
     expect(unit('furieux').attack!.vs).toEqual([120, 120, 120, 120, 120, 120]);
     const w = createMatch(['dieux', 'humains']);
