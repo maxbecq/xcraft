@@ -2269,6 +2269,53 @@ export class EntityRenderer {
   }
 
   /**
+   * A socle's Patte ultramécanique (render/zfx.ts clawArm), bolted on the shoulder of its hull beside its weapon; on the
+   * body, as its kits are, so it walks and leans with it.
+   */
+  private fitClaw(v: View, e: Entity): Object3D {
+    const { body, parts, measured } = this.bodyShape(v, e);
+    const { box } = measured;
+    const inv = body.matrixWorld.clone().invert();
+    // its size from what is drawn only (a Z machine carries hidden hit boxes wider than its body), legs and all, but not
+    // what is mounted on it
+    const drawn = new Box3();
+    const measure = (o: Object3D): void => {
+      if (o.userData.mounted) return;
+      if (o instanceof Mesh && o.visible && [o.material].flat().every((m) => m.visible)) drawn.union(new Box3().setFromObject(o, true).applyMatrix4(inv));
+      o.children.forEach(measure);
+    };
+    measure(body);
+    const size = (drawn.max.y - drawn.min.y) * 0.75;
+    const arm = clawArm(size);
+    // Its foot on the hull, found by rays dropped from the flank inwards: the first to land on its back, not lower down its
+    // side. It was set against the box of the topmost part, which reaches wider and lower than the hull: seen from
+    // behind, it hung in the air or lay beside the feet (634, Adrien 25/12).
+    const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
+    const z = (box.min.z + box.max.z) * 0.5;
+    const middle = (box.min.x + box.max.x) * 0.5;
+    const drop = (x: number): number | undefined => {
+      const ray = new Raycaster(body.localToWorld(new Vector3(x, box.max.y + 1, z)), down);
+      ray.layers.enableAll(); // the unseen parts too
+      const hit = ray.intersectObjects(parts, false)[0];
+      return hit && body.worldToLocal(hit.point.clone()).y;
+    };
+    const top = drop(middle) ?? box.max.y;
+    arm.position.set(middle, top, z);
+    for (let i = 0; i < 24; i++) {
+      const x = box.max.x + ((middle - box.max.x) * i) / 24;
+      const y = drop(x);
+      if (y === undefined || y < top - 0.3 * (top - box.min.y)) continue;
+      arm.position.set(x, y, z);
+      break;
+    }
+    arm.position.y += 0.05 * size; // its mount, 0.11 under its middle, sunk half into the hull
+    arm.userData.reach = 0;
+    arm.userData.mounted = true;
+    body.add(arm);
+    return arm;
+  }
+
+  /**
    * Puts a socle's Kits Détection and Réparateur on its back (`bits`, of KIT; none takes them off), each where KIT_POSES
    * says, its foot on the body's top found by a ray, on the body so it walks, leans and falls with it.
    */
@@ -5596,25 +5643,7 @@ export class EntityRenderer {
       const claw = v.claw;
       const fitted = climber && (KIT_LANDS.get(`${e.id}:kitpatte`) ?? 0) <= now / 1000;
       if (fitted && !claw) {
-        // its size from what is drawn only (a Z machine carries hidden hit boxes wider than its body), bolted beside its
-        // weapon, the topmost part: the body's own mesh reaches wider than the hull, so the hull's flank is no anchor
-        v.model.updateMatrixWorld(true);
-        const inv = v.model.matrixWorld.clone().invert();
-        const box = new Box3();
-        let gun: Box3 | undefined;
-        v.model.traverse((o) => {
-          if (!(o instanceof Mesh) || !o.visible || ![o.material].flat().every((m) => m.visible)) return;
-          const b = new Box3().setFromObject(o, true).applyMatrix4(inv);
-          box.union(b);
-          if (!gun || b.max.y > gun.max.y) gun = b;
-        });
-        const arm = clawArm((box.max.y - box.min.y) * 0.75);
-        // flush against the weapon's flank, not out beside it (the user 07/12: « trop loin du corps … il disparaît dans la
-        // falaise parfois »)
-        arm.position.set(gun!.max.x - 0.04, gun!.min.y + 0.02, (gun!.min.z + gun!.max.z) * 0.5);
-        arm.userData.reach = 0;
-        v.model.add(arm);
-        v.claw = arm;
+        v.claw = this.fitClaw(v, e);
       } else if (!fitted && claw) {
         claw.removeFromParent();
         v.claw = undefined;
