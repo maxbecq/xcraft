@@ -1225,6 +1225,8 @@ const IK_R = new Quaternion();
 const [GUN_P, GUN_A, FIST_F, FIST_W, FIST_D, FIST_U, FIST_X] = Array.from({ length: 7 }, () => new Vector3());
 const [GUN_Q, FIST_Q, FIST_R] = [new Quaternion(), new Quaternion(), new Quaternion()];
 const GUN_S = new Vector3();
+/** World rotations of an arm's parent, upper arm and forearm (fistOn). */
+const [ARM_P, ARM_U, ARM_F] = [new Quaternion(), new Quaternion(), new Quaternion()];
 const FIST_M = new Matrix4();
 /** The launcher in its own frame (sources-3d/humains-phalange-0304/armement/arme.py): the fist's middle on each grip and the way up it, its butt. */
 const PISTOL = { at: new Vector3(0, -0.062, 0.016), up: new Vector3(0, 0.968, 0.252) };
@@ -6702,11 +6704,12 @@ export class EntityRenderer {
     const firing = kick > 0 && v.aimAt !== undefined;
     const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / 0.18)));
     if (!this.inView(v.root.position.x, v.root.position.z)) return true;
-    r.arm.updateWorldMatrix(true, true);
-    l.arm.updateWorldMatrix(true, true);
-    h.tool.updateWorldMatrix(false, false);
-    const k = h.tool.getWorldScale(GUN_S).x;
-    const from = r.arm.getWorldPosition(HAND_R);
+    // Each matrix read here worked out once, then read as it stands: getWorldPosition and its like go up the whole chain
+    // of parents again at every call, which was most of this function's time.
+    h.tool.updateWorldMatrix(true, false); // the spine and the right arm on its way
+    for (const o of [l.arm.parent!, l.arm, l.fore, l.hand]) o.updateWorldMatrix(false, false);
+    const k = GUN_S.setFromMatrixScale(h.tool.matrixWorld).x;
+    const from = HAND_R.setFromMatrixPosition(r.arm.matrixWorld);
     const face = firing ? v.aimAt! : v.heading;
     const [sin, cos] = [Math.sin(face), Math.cos(face)];
     const ahead = GUN_A.set(Math.sin(face + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(face + GUN_CARRY.yaw)).normalize();
@@ -6720,23 +6723,25 @@ export class EntityRenderer {
     this.fistOn(l, FOREGRIP, k, FIST_X.set(0.35 * cos, -1, -0.35 * sin));
     // The gun hangs from the right hand, which has moved: back to its place in the world.
     const parent = h.tool.parent!;
-    parent.updateWorldMatrix(true, false);
-    h.tool.position.copy(parent.worldToLocal(GUN_P));
-    h.tool.quaternion.copy(parent.getWorldQuaternion(IK_R).invert()).multiply(GUN_Q);
+    for (const o of [r.arm, r.fore, r.hand]) o.updateWorldMatrix(false, false);
+    if (parent !== r.hand) parent.updateWorldMatrix(false, false);
+    h.tool.position.copy(GUN_P).applyMatrix4(FIST_M.copy(parent.matrixWorld).invert());
+    parent.matrixWorld.decompose(IK_P, IK_R, IK_W);
+    h.tool.quaternion.copy(IK_R.invert()).multiply(GUN_Q);
     h.moved = true;
     return true;
   }
 
-  /** Two-bone IK of an arm that lays its fist on a grip of the gun (GUN_P, GUN_Q, scale k), the elbow toward `pole`. */
+  /** Two-bone IK of an arm that lays its fist on a grip of the gun (GUN_P, GUN_Q, scale k), the elbow toward `pole`. Its
+   * bones' world matrices are up to date; it sets their rotations only. */
   private fistOn(a: { arm: Object3D; fore: Object3D; hand: Object3D; grip: Object3D }, on: typeof PISTOL, k: number, pole: Vector3): void {
-    a.arm.updateWorldMatrix(true, true);
-    const s = a.arm.getWorldPosition(IK_S);
-    const e = a.fore.getWorldPosition(IK_E);
-    const w = a.hand.getWorldPosition(IK_H);
+    const s = IK_S.setFromMatrixPosition(a.arm.matrixWorld);
+    const e = IK_E.setFromMatrixPosition(a.fore.matrixWorld);
+    const w = IK_H.setFromMatrixPosition(a.hand.matrixWorld);
     const [l1, l2] = [e.distanceTo(s), w.distanceTo(e)];
     const spot = IK_T.copy(on.at).multiplyScalar(k).applyQuaternion(GUN_Q).add(GUN_P);
     const up = FIST_U.copy(on.up).applyQuaternion(GUN_Q);
-    const palm = a.grip.position.length() * a.hand.getWorldScale(IK_W).x;
+    const palm = a.grip.position.length() * IK_W.setFromMatrixScale(a.hand.matrixWorld).x;
     const way = FIST_F.subVectors(w, e).normalize();
     // The hand goes on from the forearm, which goes to the hand: three rounds settle it.
     for (let round = 0; round < 3; round++) {
@@ -6754,18 +6759,19 @@ export class EntityRenderer {
       IK_W.copy(s).addScaledVector(to, x).addScaledVector(side, Math.sqrt(Math.max(0, l1 * l1 - x * x)));
       way.copy(s).addScaledVector(to, d).sub(IK_W).normalize();
     }
-    turnBone(a.arm, IK_A.subVectors(e, s), IK_B.subVectors(IK_W, s));
-    a.arm.updateMatrixWorld(true);
-    turnBone(a.fore, IK_A.subVectors(a.hand.getWorldPosition(IK_H), a.fore.getWorldPosition(IK_E)), IK_B.copy(way));
-    a.fore.updateMatrixWorld(true);
+    // The bones' world rotations as they turn, from the shoulder's: upper arm onto the elbow, forearm onto the wrist.
+    a.arm.parent!.matrixWorld.decompose(IK_P, ARM_P, IK_U);
+    const bend = IK_Q.setFromUnitVectors(IK_A.subVectors(e, s).normalize(), IK_B.subVectors(IK_W, s).normalize());
+    const upper = ARM_U.copy(bend).multiply(ARM_P).multiply(a.arm.quaternion);
+    const hung = IK_A.subVectors(w, e).applyQuaternion(bend).normalize(); // the forearm, carried by the upper arm's turn
+    const lower = ARM_F.copy(upper).multiply(a.fore.quaternion).premultiply(FIST_R.setFromUnitVectors(hung, way));
     // Half of the wrist's twist taken by the forearm, about its own length.
-    IK_Q.copy(FIST_Q).multiply(a.hand.getWorldQuaternion(IK_R).invert());
+    IK_Q.copy(FIST_Q).multiply(IK_R.copy(lower).multiply(a.hand.quaternion).invert());
     const twist = 2 * Math.atan2(IK_A.set(IK_Q.x, IK_Q.y, IK_Q.z).dot(way), IK_Q.w);
-    FIST_R.setFromAxisAngle(way, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2).multiply(a.fore.getWorldQuaternion(IK_R));
-    a.fore.quaternion.copy(a.arm.getWorldQuaternion(IK_Q).invert()).multiply(FIST_R);
-    a.fore.updateMatrixWorld(true);
-    a.hand.quaternion.copy(a.fore.getWorldQuaternion(IK_Q).invert()).multiply(FIST_Q);
-    a.hand.updateMatrixWorld(true);
+    lower.premultiply(FIST_R.setFromAxisAngle(way, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2));
+    a.arm.quaternion.copy(ARM_P.invert()).multiply(upper);
+    a.fore.quaternion.copy(upper.invert()).multiply(lower);
+    a.hand.quaternion.copy(lower.invert()).multiply(FIST_Q);
   }
 
   /** A pole arm held in both hands: its shaft along the line from the right hand (back) through the left one (forward),
