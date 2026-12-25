@@ -1,143 +1,205 @@
 """The two stone figures in the violet gardens' forest (public/models/statue.glb; the user, 25/12: « Statues plus simples, pas aux
-mêmes endroits que le temple », then two pictures from comics for the spirit of them), all in broad planes, half of each in a hard
-shadow, painted, and no light in them:
-  jun_statue   a great long head, bare, sunk to its chin in the ground and leaning, its eyes pale
-  jun_colosse  a squat figure of night blue stone standing on two steps, its fists on its chest, a disc at its shoulder
+mêmes endroits que le temple », then « Mieux, mais avec des traits plus alien », his pick among three families), cut in broad
+facets, those away from the light painted in a hard shadow, and no light in them:
+  jun_statue   a great head sunk in the ground and leaning: a shield of a face, a blade from chin to crown, four eyes, gills
+  jun_colosse  a squat figure of night blue stone on two steps: hunched, three eyes, its jaw two hooks, its hands pincers, a disc
+               at its shoulder
 A file of their own, so that the temple's (ruines.py) stays as it is. Their front towards -y, 2.95 high at most.
 blender -b -P tools/blender/statue.py -- OUT.glb"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plantes_base import *
+from mathutils.bvhtree import BVHTree
 
 out = sys.argv[sys.argv.index('--') + 1]
-kinds(('skull', 'face', 'lit', 'dark', 'eye', 'lip', 'creeper', 'blue', 'night', 'half', 'visage', 'crown', 'fist', 'disc', 'fret'))
-f = Form()
-
-# ---- the head, before it leans: x to the right as one faces it, y away, z up from its chin ----
-# (Every sheet foot first and left to right as seen from outside; each plane its own sheet, so that its edges stay hard.)
-# height, front's half width, front's y, side's half width at its middle, back's half width, back's y
-FACE = [(0.00, 0.30, -0.60, 0.42, 0.32, 0.42), (0.45, 0.40, -0.61, 0.53, 0.42, 0.50), (0.85, 0.47, -0.59, 0.60, 0.48, 0.55), (1.20, 0.52, -0.57, 0.65, 0.52, 0.60), (1.50, 0.54, -0.47, 0.68, 0.54, 0.62), (1.78, 0.54, -0.46, 0.70, 0.55, 0.62)]
-SKULL = [(1.80, 0.60, -0.71, 0.71, 0.55, 0.62), (2.28, 0.57, -0.65, 0.69, 0.53, 0.58), (2.68, 0.47, -0.51, 0.59, 0.44, 0.46), (2.96, 0.31, -0.29, 0.40, 0.28, 0.28), (3.08, 0.15, -0.08, 0.19, 0.12, 0.10)]
-
-
-def front(levels, across, bulge):
-    return [[Vector((w * s, y - bulge * (1 - s * s), z)) for s in across] for z, w, y, *_ in levels]
-
-
-f.grid(front(FACE, (-1, -0.4, 0.4, 1), 0.03), 'face')
-f.grid(front(SKULL, (-1, -0.5, 0, 0.5, 1), 0.05), 'skull')
-f.grid([[Vector((0.60 * s, -0.71 - 0.05 * (1 - s * s), 1.80)) for s in (1, 0, -1)], [Vector((0.54 * s, -0.44, 1.78)) for s in (1, 0, -1)]][::-1], 'dark') # under its brow
-for s, kind in ((-1, 'lit'), (1, 'dark')):
-    side = [[Vector((w * s, y, z)), Vector((m * s, 0.0, z)), Vector((b * s, back, z))][::s] for z, w, y, m, b, back in FACE + SKULL]
-    f.grid(side, kind)
-f.grid([[Vector((b * s, back, z)) for s in (1, 0, -1)] for z, _, _, _, b, back in FACE + SKULL], 'dark')
-_, w, y, m, b, back = SKULL[-1]
-f.grid([[Vector((q * s, r - 0.05 * lean * (1 - s * s), 3.08 + up * (1 - s * s))) for s in (-1, -0.5, 0, 0.5, 1)] for q, r, lean, up in ((w, y, 1, 0), (m, 0.0, 0, 0.045), (b, back, 0, 0))], 'skull', v0=0.97) # closed in a dome
-# Its nose, a long prism from under the brow: (height, bridge's half width and y, foot's half width and y)
-nose = [(0.98, 0.155, -0.98, 0.20, -0.55), (1.45, 0.10, -0.84, 0.14, -0.44), (1.82, 0.075, -0.70, 0.10, -0.44)]
-f.grid([[Vector((q * s, y, z)) for s in (-1, 1)] for z, q, y, _, _ in nose], 'lit')
-f.grid([[Vector((-e, d, z)), Vector((-q, y, z))] for z, q, y, e, d in nose], 'lit')
-f.grid([[Vector((q, y, z)), Vector((e, d, z))] for z, q, y, e, d in nose], 'dark')
-z, q, y, e, d = nose[0]
-f.grid([[Vector((-e, d, z)), Vector((e, d, z))], [Vector((-q, y, z)), Vector((q, y, z))]], 'dark')
-# Its eyes, half shut under heavy lids, their outer corners a little lower
-for s in (-1, 1):
-    rows = []
-    for up, y in ((-0.12, -0.44), (-0.05, -0.565), (0.03, -0.585), (0.15, -0.42)):
-        rows.append([Vector((0.345 * s + 0.19 * t, y + 0.06 * t * t, 1.45 - 0.035 * t * s + up * (1 - t * t))) for t in (-1, -0.5, 0, 0.5, 1)])
-    f.grid(rows, 'eye')
-# Its mouth, one mass cut out of the face: the upper lip thin, the lower one heavy, both running into the turned down corners
-mouth = [(0.27, 0.22, -0.59), (0.41, 0.31, -0.74), (0.56, 0.33, -0.76), (0.625, 0.33, -0.67), (0.70, 0.32, -0.74), (0.84, 0.20, -0.59)]
-f.grid([[Vector(((w + (0.33 - w) * t * t) * t, -0.58 + (y + 0.58) * (1 - 0.95 * t * t), 0.53 + (z - 0.53) * (1 - 0.88 * t * t))) for t in (-1, -0.6, 0, 0.6, 1)] for z, w, y in mouth], 'lip')
-# Its ears, two slabs
-for s, kind in ((-1, 'lit'), (1, 'dark')):
-    a, b, y0, y1, z0, z1 = 0.60 * s, 0.755 * s, -0.07, 0.15, 1.22, 1.94
-    f.grid([[Vector((b * 0.96, y0 + 0.05, z0)), Vector((b * 0.96, y1, z0))][::s], [Vector((b, y0, z1)), Vector((b, y1, z1))][::s]], kind)
-    f.grid([[Vector((a, y0 + 0.05, z0)), Vector((b * 0.96, y0 + 0.05, z0))][::s], [Vector((a, y0, z1)), Vector((b, y0, z1))][::s]], kind)
-    f.grid([[Vector((a, y0, z1)), Vector((b, y0, z1))][::s], [Vector((a, y1, z1 + 0.05)), Vector((b, y1, z1 + 0.05))][::s]], 'lit')
-# Leaning back and aside, its face turned from its shadow, its chin in the ground
-turn, back, aside = (math.radians(a) for a in (-20, 20, 6))
-for i, p in enumerate(f.v):
-    x, y, z = p
-    y, z = y * math.cos(back) + z * math.sin(back), z * math.cos(back) - y * math.sin(back)
-    x, z = x * math.cos(aside) + z * math.sin(aside), z * math.cos(aside) - x * math.sin(aside)
-    f.v[i] = Vector((x * math.cos(turn) - y * math.sin(turn) - 0.25, x * math.sin(turn) + y * math.cos(turn) - 0.30, z - 0.24))
-assert max(p.z for p in f.v) <= 2.95
-# ---- end of the head ----
-
-
-
-def creepers(f, *many):
-    for x, y, z, a, long in many:
-        d, e = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
-        o = Vector((x, y, z))
-        f.grid([[o + d * q - Vector((0, 0, down * long)) + e * (w * s + 0.05 * math.sin(down * 5 + x)) for s in (-1, 0, 1)] for q, down, w in ((0.09, 1.0, 0.01), (0.11, 0.6, 0.11), (0.10, 0.25, 0.15), (0.02, -0.02, 0.13), (-0.22, 0.0, 0.03))], 'creeper')
-
-
-creepers(f, (0.72, -0.30, 1.05, -0.9, 0.95), (-0.72, -0.70, 0.62, -2.0, 0.60)) # on its dark side and at its foot
-head, f = f, Form()
-
-
-# ---- the standing one ----
-def mass(levels, at=0.0, front='half', left='blue', right='night', bulge=0.0, across=(-1, 1), top='blue'):
-    """A block of stone through (height, half width, front's y, back's y), `at` its middle."""
-    f.grid([[Vector((at + w * s, y - bulge * (1 - s * s), z)) for s in across] for z, w, y, _ in levels], front)
-    f.grid([[Vector((at - w, back, z)), Vector((at - w, y, z))] for z, w, y, back in levels], left)
-    f.grid([[Vector((at + w, y, z)), Vector((at + w, back, z))] for z, w, y, back in levels], right)
-    f.grid([[Vector((at + w, back, z)), Vector((at - w, back, z))] for z, w, _, back in levels], 'night')
-    z, w, y, back = levels[-1]
-    f.grid([[Vector((at + w * s, y - bulge * (1 - s * s), z)) for s in across], [Vector((at + w * s, back, z)) for s in across]], top)
-
-
+kinds(('lit', 'dark', 'plain', 'shade', 'deep', 'eye', 'creeper', 'blue', 'night', 'foot', 'footnight', 'disc', 'fret'))
+SHADOW = dict(lit='dark', plain='shade', blue='night', foot='footnight', fret='night', disc='night')
+SUN = Vector((-0.75, -0.62, 1.0)).normalized()
 three, five = (-1, 0, 1), (-1, -0.6, 0, 0.6, 1)
-mass([(-0.15, 0.86, -0.80, 0.66), (0.14, 0.83, -0.77, 0.64)], front='fret', left='fret') # its two steps
-mass([(0.12, 0.67, -0.61, 0.50), (0.32, 0.64, -0.58, 0.48)], front='fret', left='fret')
+
+
+class Stone(Form):
+    """A body in cut stone: each sheet turned outwards from `about`, set down through `move`, its facets kept sharp."""
+    def __init__(self):
+        super().__init__()
+        self.kind, self.move, self.plain = [], lambda p: p, 'plain'
+
+    def grid(self, rows, kind, around=False, about=None, **k):
+        if about is not None:
+            out = sum((b - a).cross(c - a).dot((a + c) / 2 - about) for r, q in zip(rows, rows[1:]) for a, b, c in zip(r, r[1:], q[1:]))
+            if out < 0:
+                rows = [r[::-1] for r in rows]
+        super().grid([[self.move(p) for p in r] for r in rows], kind, around, **k)
+        self.kind += [kind] * (len(self.f) - len(self.kind))
+
+    def mass(self, levels, kind, at=0.0, bulge=0.0, across=(-1, 1), top=True):
+        """A block through (height, half width, front's y, back's y), `at` its middle."""
+        mid = Vector((at, (levels[0][2] + levels[0][3]) / 2, (levels[0][0] + levels[-1][0]) / 2))
+        self.grid([[Vector((at + w * s, y - bulge * (1 - s * s), z)) for s in across] for z, w, y, _ in levels], kind, about=mid)
+        for s in (-1, 1):
+            self.grid([[Vector((at + w * s, y, z)), Vector((at + w * s, b, z))] for z, w, y, b in levels], kind, about=mid)
+        self.grid([[Vector((at + w, b, z)), Vector((at - w, b, z))] for z, w, _, b in levels], kind, about=mid)
+        if top:
+            z, w, y, b = levels[-1]
+            self.grid([[Vector((at + w * s, y - bulge * (1 - s * s), z)) for s in across], [Vector((at + w * s, b, z)) for s in across]], self.plain, about=mid)
+
+    def rod(self, pts, radii, kind, around=5):
+        self.tube([Vector(p) for p in pts], radii, kind, around)
+
+    def tilt(self, turn, back, aside, by, first=0, foot=0.0):
+        turn, back, aside = (math.radians(a) for a in (turn, back, aside))
+        for i, (x, y, z) in enumerate(self.v):
+            if i >= first: # (what stands before it stays level)
+                y, z = y * math.cos(back) + (z - foot) * math.sin(back), foot + (z - foot) * math.cos(back) - y * math.sin(back)
+            x, z = x * math.cos(aside) + z * math.sin(aside), z * math.cos(aside) - x * math.sin(aside)
+            self.v[i] = Vector((x * math.cos(turn) - y * math.sin(turn), x * math.sin(turn) + y * math.cos(turn), z)) + Vector(by)
+        assert max(p.z for p in self.v) <= 2.95
+
+    def finish(self, least=0.12, behind=lambda p: False):
+        """The facets turned to the sun by less than `least`, or hidden from it where `behind` says to look, take their shadow's paint; every facet
+        its own corners. (Never looked for on a face: the lids there would darken whole facets.)"""
+        tree = BVHTree.FromPolygons(self.v, self.f)
+        v = []
+        for i, q in enumerate(self.f):
+            a, b, c, d = (self.v[k] for k in q)
+            n, mid = (c - a).cross(d - b), (a + b + c + d) / 4
+            wide = n.length / 2
+            n.normalize()
+            if self.kind[i] in SHADOW and (n.dot(SUN) < least or wide < 0.25 and behind(mid) and tree.ray_cast(mid + n * 0.03, SUN)[0]):
+                by = (KIND[SHADOW[self.kind[i]]] - KIND[self.kind[i]]) / len(KIND)
+                self.uv[i] = [(u + by, w) for u, w in self.uv[i]]
+            self.f[i] = tuple(range(len(v), len(v) + 4))
+            v += [a, b, c, d]
+        self.v = v
+        return tree
+
+
+# ---- a head: at each height its half outline, front's middle, front's quarter, cheek, side, back's corner ----
+SHIELD = [(0.00, (0, -.62), (.09, -.54), (.18, -.44), (.24, -.05), (.20, .35)), (0.55, (0, -.74), (.14, -.60), (.28, -.44), (.36, .0), (.30, .45)),
+          (0.95, (0, -.80), (.22, -.62), (.52, -.34), (.50, .05), (.40, .52)), (1.25, (0, -.80), (.28, -.60), (.98, -.04), (.80, .20), (.46, .58)),
+          (1.70, (0, -.78), (.30, -.58), (.70, -.18), (.62, .15), (.48, .60)), (2.25, (0, -.74), (.28, -.54), (.58, -.22), (.56, .15), (.44, .60)),
+          (2.75, (0, -.62), (.18, -.40), (.36, -.16), (.40, .15), (.32, .55)), (3.15, (0, -.36), (.05, -.24), (.12, -.10), (.16, .12), (.12, .40))]
+LOBED = [(0.62, (0, -.52), (.16, -.60), (.40, -.48), (.44, .0), (.34, .42)), (0.95, (0, -.58), (.24, -.64), (.52, -.42), (.56, .05), (.42, .52)),
+         (1.35, (0, -.60), (.32, -.58), (.66, -.26), (.70, .12), (.50, .60)), (1.80, (0, -.66), (.36, -.62), (.78, -.24), (.80, .16), (.58, .66)),
+         (2.25, (0, -.58), (.40, -.56), (.84, -.18), (.84, .20), (.60, .70)), (2.58, (0, -.40), (.42, -.42), (.78, -.10), (.78, .24), (.58, .66))]
+ACROSS = ((-1, 3), (-1, 2), (1, 1), (1, 2), (1, 3))
+
+
+def front(levels, x, z):
+    """How far forward the face stands at (x, z)."""
+    i = next((i for i in range(len(levels) - 1) if z <= levels[i + 1][0]), len(levels) - 2)
+
+    def at(l):
+        a, b = (l[1], l[2]) if abs(x) <= l[2][0] else (l[2], l[3])
+        return a[1] + (b[1] - a[1]) * min(1.25, (abs(x) - a[0]) / (b[0] - a[0]))
+    t = (z - levels[i][0]) / (levels[i + 1][0] - levels[i][0])
+    return at(levels[i]) * (1 - t) + at(levels[i + 1]) * t
+
+
+def skull(f, levels, kind):
+    mid = Vector((0, 0.1, 1.5))
+    f.grid([[Vector((s * l[k][0], l[k][1], l[0])) for s, k in ACROSS] for l in levels], kind, about=mid)
+    for s in (-1, 1):
+        f.grid([[Vector((s * l[k][0], l[k][1], l[0])) for k in (3, 4, 5)] for l in levels], kind, about=mid)
+    f.grid([[Vector((s * l[5][0], l[5][1], l[0])) for s in (1, -1)] for l in levels], kind, about=mid)
+    l = levels[-1]
+    f.grid([[Vector((s * l[k][0], l[k][1], l[0])) for s, k in ACROSS]] + [[Vector((s * l[k][0], l[k][1], l[0])) for s in (-1, -.5, 0, .5, 1)] for k in (4, 5)], f.plain, about=mid)
+
+
+def eye(f, levels, x, z, long, tall, slant, lid=0.35):
+    """An almond of pale stone in a dark socket, under a heavy fold of stone."""
+    ts, about = (-1, -0.5, 0, 0.5, 1), Vector((x, 0.5, z))
+
+    def row(big, v, rise, thin=0.0, up=0.0):
+        r = []
+        for t in ts:
+            a, b = long * big * t, tall * (big * v * (1 - abs(t) ** 2.2) + up)
+            px, pz = x + a * math.cos(slant) - b * math.sin(slant), z + a * math.sin(slant) + b * math.cos(slant)
+            r.append(Vector((px, front(levels, px, pz) - rise * (1 - thin * t * t), pz)))
+        return r
+    f.grid([row(1, v, 0.035) for v in (-1.12, 0, 1.12)], 'deep', about=about)
+    f.grid([row(0.76, v, rise, 0.45) for v, rise in ((-1, 0.055), (0, 0.11), (1, 0.055))], 'eye', about=about)
+    if lid:
+        f.grid([row(1.1, v, rise, 0.75, 0.1) for v, rise in ((lid, 0.05), (lid + 0.06, 0.16), (lid + 0.95, -0.02))], f.plain, about=about)
+
+
+def cut(f, levels, *rows):
+    """A dark cut in the face."""
+    f.grid([[Vector((x, front(levels, x, z) - 0.02, z)) for x, z in row] for row in rows], 'deep', about=Vector((0, 0.5, 1)))
+
+
+def creepers(f, tree, *many):
+    """Hung on the stone, laid on its outline all the way down: round it at angle `a`, from height `z`, `long`."""
+    for a, z, long in many:
+        d, e, rows = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)), []
+        for down, w in ((1.0, 0.01), (0.75, 0.06), (0.5, 0.08), (0.25, 0.09), (0.0, 0.06)):
+            row = []
+            for s in (-1, 0, 1):
+                o = Vector((0, 0.05, z - down * long)) + e * (w * s + 0.05 * math.sin(down * 5 + a))
+                hit = tree.ray_cast(o + d * 3, -d)[0]
+                row.append((hit or o) + d * (0.045 if s else 0.075))
+            rows.append(row)
+        f.grid(rows, 'creeper')
+
+
+# ---- the head, leaning back and aside, its chin in the ground ----
+f = head = Stone()
+skull(f, SHIELD, 'lit')
+for s in (-1, 1):
+    eye(f, SHIELD, 0.38 * s, 1.36, 0.30, 0.13, 0.50 * s)
+    eye(f, SHIELD, 0.28 * s, 1.98, 0.21, 0.10, 0.62 * s)
+    for z in (0.36, 0.56): # gills, where a mouth would be
+        cut(f, SHIELD, [(0.05 * s, z), (0.24 * s, z + 0.09)], [(0.05 * s, z + 0.05), (0.24 * s, z + 0.13)])
+for s in (-1, 1): # the blade, its two sides
+    f.grid([[Vector((w * s, y, z)), Vector((0, edge, z))] for z, w, y, edge in ((0.66, .02, -.70, -.76), (1.10, .08, -.72, -.97), (1.75, .08, -.70, -1.00), (2.40, .08, -.62, -.92), (2.95, .07, -.42, -.70), (3.30, .02, -.10, -.34))], 'plain', about=Vector((0, -0.6, 1.8)))
+f.tilt(-20, 20, 6, (-0.25, -0.30, -0.27))
+creepers(f, f.finish(), (-0.75, 1.05, 0.85), (-2.2, 0.85, 0.75))
+
+# ---- the standing one: a shell of shoulders its head sinks in, leaning back on its steps ----
+f = colossus = Stone()
+f.plain = 'blue'
+f.mass([(-0.15, 0.86, -0.80, 0.66), (0.14, 0.83, -0.77, 0.64)], 'fret')
+f.mass([(0.12, 0.67, -0.61, 0.50), (0.32, 0.64, -0.58, 0.48)], 'fret')
 stands = len(f.v)
-mass([(0.28, 0.43, -0.30, 0.30), (0.98, 0.47, -0.33, 0.32)], bulge=0.12, across=five) # its long skirt, its chest over it
-mass([(0.94, 0.51, -0.35, 0.34), (1.42, 0.60, -0.37, 0.36), (1.68, 0.44, -0.27, 0.30)], bulge=0.12, across=five)
-mass([(1.58, 0.27, -0.38, 0.26), (1.78, 0.38, -0.44, 0.30), (2.30, 0.40, -0.42, 0.30)], front='visage', bulge=0.13, across=five)
-mass([(2.26, 0.44, -0.47, 0.34), (2.38, 0.42, -0.45, 0.34), (2.53, 0.47, -0.45, 0.37), (2.67, 0.56, -0.47, 0.42), (2.74, 0.50, -0.42, 0.37)], front='crown', bulge=0.12, across=five) # its crown, a little flared
-mass([(1.86, 0.080, -0.72, -0.50), (2.27, 0.048, -0.59, -0.50)], front='blue') # its nose
-for s, side in ((-1, 'blue'), (1, 'night')):
-    mass([(1.50, 0.09, -0.24, -0.04), (1.72, 0.09, -0.24, -0.02), (2.14, 0.05, -0.19, 0.02)], 0.445 * s, side, top=side) # its ears, drawn down by their weights
-    f.tube([Vector((0.42 * s, 0.0, 1.58)), Vector((0.66 * s, -0.04, 1.42)), Vector((0.70 * s, -0.20, 1.05)), Vector((0.24 * s, -0.47, 1.24))], [0.10, 0.17, 0.15, 0.11], side, 5)
-    mass([(1.09, 0.09, -0.46, -0.30), (1.17, 0.145, -0.54, -0.30), (1.33, 0.150, -0.55, -0.30), (1.43, 0.10, -0.46, -0.30)], 0.17 * s, 'fist', bulge=0.06, across=three) # its fists, sunk in its chest
-# The disc at its shoulder, on its lit side
-o, d = Vector((-0.70, -0.24, 1.40)), Vector((-0.42, -0.86, 0.30)).normalized()
+f.mass([(0.28, 0.40, -0.30, 0.32), (0.60, 0.50, -0.34, 0.36), (0.98, 0.40, -0.30, 0.32)], 'foot', bulge=0.12, across=five, top=False)
+f.mass([(0.94, 0.42, -0.30, 0.34), (1.30, 0.66, -0.34, 0.42), (1.62, 0.70, -0.26, 0.46), (1.90, 0.46, -0.02, 0.46)], 'blue', bulge=0.10, across=five)
+for s in (-1, 1):
+    f.rod([(0.60 * s, 0, 1.46), (0.78 * s, -0.10, 1.12), (0.62 * s, -0.36, 0.84), (0.24 * s, -0.50, 0.96), (0.20 * s, -0.51, 0.97)], [0.14, 0.17, 0.15, 0.10, 0.01], 'blue')
+    for up in (1, -1): # its pincers
+        f.rod([(0.26 * s, -0.48, 0.96), (0.10 * s, -0.56, 0.96 + 0.17 * up), (-0.12 * s, -0.55, 0.96 + 0.13 * up)], [0.09, 0.07, 0.012], 'blue', 4)
+f.move = lambda p: Vector((p.x * 0.50, p.y * 0.42 - 0.14, p.z * 0.385 + 1.54))
+skull(f, LOBED, 'blue')
+for s in (-1, 1):
+    eye(f, LOBED, 0.45 * s, 1.52, 0.34, 0.165, 0.50 * s)
+    f.rod([(0.40 * s, -.34, 0.92), (0.46 * s, -.52, 0.55), (0.34 * s, -.66, 0.18), (0.09 * s, -.70, -0.02)], [0.17, 0.17, 0.12, 0.03], 'blue') # the hooks of its jaw
+    f.rod([(0.44 * s, .04, 1.90), (0.40 * s, .06, 2.24), (0.38 * s, .32, 2.50), (0.38 * s, .80, 2.54), (0.34 * s, 1.20, 2.30)], [0.40, 0.50, 0.48, 0.38, 0.04], 'blue', 7)
+cut(f, LOBED, [(-0.06, 0.66), (0.06, 0.66)], [(-0.10, 0.86), (0.10, 0.86)], [(0.0, 1.10), (0.01, 1.10)])
+eye(f, LOBED, 0, 2.02, 0.27, 0.12, math.pi / 2, 0)
+f.move = lambda p: p
+o, d = Vector((-0.70, -0.24, 1.40)), Vector((-0.42, -0.86, 0.30)).normalized() # the disc, on its lit side
 x = Vector((0, 0, 1)).cross(d).normalized()
 y = d.cross(x)
-ring = lambda q, out: [o + d * out + (x * math.cos(a) + y * math.sin(a)) * q for a in (2 * math.pi * k / 12 for k in range(12))]
-f.grid([ring(0.01, -0.12), ring(0.31, -0.12), ring(0.33, 0.03)], 'blue', True)
-f.grid([ring(0.33, 0.03), ring(0.19, 0.07), ring(0.01, 0.09)], 'disc', True)
-turn, back, aside = (math.radians(a) for a in (-16, 11, 4))
-for i, p in enumerate(f.v):
-    x, y, z = p
-    if i >= stands: # leaning back on its steps, its face to the sky
-        y, z = y * math.cos(back) + (z - 0.3) * math.sin(back), 0.3 + (z - 0.3) * math.cos(back) - y * math.sin(back)
-    x, z = x * math.cos(aside) + z * math.sin(aside), z * math.cos(aside) - x * math.sin(aside)
-    f.v[i] = Vector((x * math.cos(turn) - y * math.sin(turn) - 0.05, x * math.sin(turn) + y * math.cos(turn) - 0.1, z - 0.05))
-assert max(p.z for p in f.v) <= 2.95
-# ---- end of the standing one ----
-creepers(f, (0.50, -0.68, 0.36, -1.4, 0.45))
-colossus = f
+ring = lambda q, out: [o + d * out + (x * math.cos(a) + y * math.sin(a)) * q for a in (2 * math.pi * k / 10 for k in range(10))]
+f.grid([ring(0.27, -0.12), ring(0.29, 0.03)], 'blue', True)
+f.grid([ring(0.29, 0.03), ring(0.17, 0.07), ring(0.01, 0.09)], 'disc', True)
+f.tilt(-16, 11, 4, (-0.05, -0.1, -0.05), stands, 0.3)
+creepers(f, f.finish(0.42, lambda p: p.z < 1.72), (-0.70, 1.62, 0.70), (-2.0, 0.62, 0.45))
 
-# ---- its paint, drawn in the head's own measures: X across a sheet (-1 to 1), Z the height a strip's V stands for ----
+# ---- its paint ----
 P = {}
 g, h = rough(5, 10, 1), rough(16, 32, 5)
-X, level = U * 2 - 1, lambda levels: np.interp(V, np.linspace(0, 1, len(levels)), [q[0] for q in levels])
-wear = (h - 0.5) * 0.10
+across, wear = np.abs(U * 2 - 1), (h - 0.5) * 0.10
 # (Its blue never far over its red: the game lights up what is (decor.ts, inTheShade).)
 LIGHT = (0.07, 0.10, 0.09), (0.21, 0.27, 0.23), (0.37, 0.45, 0.38), (0.58, 0.65, 0.57)
 DARK = (0.012, 0.016, 0.028), (0.045, 0.058, 0.075), (0.09, 0.11, 0.125), (0.17, 0.20, 0.215)
-lit = ramp(0.50 + 0.34 * (g - 0.5) + 0.20 * (h - 0.5), *LIGHT)
+BLUE = (0.05, 0.075, 0.16), (0.14, 0.20, 0.38), (0.27, 0.36, 0.59), (0.50, 0.60, 0.82)
+NIGHT = (0.008, 0.012, 0.03), (0.028, 0.042, 0.095), (0.055, 0.08, 0.16), (0.12, 0.16, 0.28)
+lit = ramp(0.60 + 0.34 * (g - 0.5) + 0.20 * (h - 0.5), *LIGHT)
 dark = ramp(0.45 + 0.45 * (g - 0.5) + 0.25 * (h - 0.5), *DARK)
-MOSS = (0.10, 0.20, 0.15)
-
-
-def shaded(how, base=None):
-    """The lit stone, in full shadow where `how` is 1: a hard edge."""
-    how = np.clip(how, 0, 1)[..., None]
-    return (lit if base is None else base) * (1 - how) + dark * how
+blue = ramp(0.50 + 0.32 * (g - 0.5) + 0.20 * (h - 0.5), *BLUE)
+night = ramp(0.45 + 0.40 * (g - 0.5) + 0.25 * (h - 0.5), *NIGHT)
+rim = step(0.075, 0.025, np.minimum.reduce([U, 1 - U, V, 1 - V]) + wear * 0.4)
+line = lambda d, w=0.02: step(w, w * 0.5, np.abs(d))
 
 
 def chips(a, many, seed):
@@ -147,59 +209,18 @@ def chips(a, many, seed):
     return over(a, (0.07, 0.08, 0.09), 0.85 * step(0.0, 0.3, s))
 
 
-Z = level(SKULL)
-P['skull'] = over(chips(lit, 9, 71), (0.66, 0.73, 0.65), 0.55 * step(0.07, 0.02, V + wear * 0.3)) # its brow's worn edge
-P['skull'] = shaded(step(-0.012, 0.012, X - 0.36 + 0.16 * (Z - 1.8) + wear), P['skull'])
-Z = level(FACE)
-across = np.abs(X)
-cast = np.maximum.reduce([
-    step(-0.012, 0.012, X - 0.68 + wear),                                                              # its far side
-    step(1.60, 1.63, Z + wear * 0.4),                                                                  # under its brow
-    step(0.90, 0.93, Z) * step(-0.012, 0.012, 0.32 + 0.12 * (Z - 0.95) - X + wear) * (X > 0),          # beside its nose
-    step(0.87, 0.89, Z + 0.10 * across) * step(1.02, 1.00, Z) * step(0.36, 0.33, across),              # under it
-    step(0.25, 0.28, Z + 0.10 * across ** 2) * step(0.42, 0.40, Z) * step(0.44, 0.40, across)])        # under its mouth
-P['face'] = shaded(cast, chips(lit, 7, 83))
-P['lit'] = chips(lit, 8, 97)
-P['dark'] = over(dark, (0.21, 0.20, 0.27), 0.55 * step(0.80, 0.96, U + wear * 0.5)) # a little light come round its back edge
-P['lip'] = shaded(np.maximum.reduce([step(0.19, 0.16, V + wear * 0.2), step(0.53, 0.56, V) * step(0.80, 0.77, V), step(-0.02, 0.02, X - 0.55 + wear)]))
-# The eye: a lid below, the pale slit, a heavy lid above, a dark line where each meets it
-P['eye'] = over(lit, (0.10, 0.12, 0.13), 0.75 * step(0.08, 0.02, np.minimum(V, 1 - V)))
-P['eye'] = over(P['eye'], (0.05, 0.06, 0.07), step(0.30, 0.33, V) * step(0.74, 0.70, V))
-P['eye'] = over(P['eye'], (0.90, 0.86, 0.66), step(0.35, 0.38, V) * step(0.66, 0.63, V) * step(0.97, 0.90, across))
-for k in ('lit', 'dark', 'face'): # moss from the ground up, thin
-    P[k] = over(P[k], MOSS, 0.7 * step(0.52, 0.66, rough(5, 9, 63) + 0.9 * (0.13 - V)) * step(0.34, 0.12, V))
-P['creeper'] = over(ramp(0.25 + 0.3 * V + 0.10 * np.cos((V * 9 - across) * 6.283) + 0.3 * (h - 0.5), (0.03, 0.07, 0.07), (0.10, 0.22, 0.17), (0.26, 0.44, 0.32), (0.55, 0.72, 0.52)), (0.3, 0.2, 0.4), 0.7 * step(0.12, 0.04, across))
-# The standing one's: night blue, its worn edges pale enough to stand out from the forest
-BLUE = (0.05, 0.075, 0.16), (0.14, 0.20, 0.38), (0.27, 0.36, 0.59), (0.50, 0.60, 0.82)
-NIGHT = (0.008, 0.012, 0.03), (0.028, 0.042, 0.095), (0.055, 0.08, 0.16), (0.12, 0.16, 0.28)
-blue = ramp(0.50 + 0.32 * (g - 0.5) + 0.20 * (h - 0.5), *BLUE)
-night = ramp(0.45 + 0.40 * (g - 0.5) + 0.25 * (h - 0.5), *NIGHT)
-rim = step(0.075, 0.025, np.minimum.reduce([U, 1 - U, V, 1 - V]) + wear * 0.4)
-
-
-def dusk(how, base):
-    """The blue stone, in full shadow where `how` is 1."""
-    how = np.clip(how, 0, 1)[..., None]
-    return base * (1 - how) + night * how
-
-
-edged = over(blue, (0.54, 0.63, 0.82), 0.65 * rim)
-half = step(-0.02, 0.02, X - 0.34 + wear)
-line = lambda d, w=0.02: step(w, w * 0.5, np.abs(d))
-P['blue'], P['night'] = edged, over(night, (0.20, 0.25, 0.40), 0.6 * rim)
-P['half'] = dusk(np.maximum(half, step(0.88, 0.92, V + wear * 0.3)), edged)
-almond = lambda wide, tall, at: step(0.0, 0.15, 1 - ((across - 0.42) / wide) ** 2 - np.abs(V - at - 0.10 * (across - 0.42)) / tall)
-P['visage'] = dusk(np.maximum.reduce([half, step(0.80, 0.83, V + wear * 0.3), step(0.13, 0.11, V + 0.05 * across)]), blue)
-P['visage'] = over(P['visage'], (0.01, 0.015, 0.035), 0.95 * almond(0.33, 0.075, 0.67))
-P['visage'] = over(P['visage'], (0.76, 0.76, 0.70), almond(0.27, 0.036, 0.655)) # its eyes, long and half shut under its brow
-P['visage'] = over(P['visage'], (0.01, 0.015, 0.035), line(V - 0.32 + 0.32 * across ** 2, 0.03) * step(0.60, 0.55, across))
-P['crown'] = dusk(np.maximum.reduce([half, line(V - 0.25, 0.03)]), edged) # (a band round it)
-P['fist'] = dusk(np.maximum(line(((V - 0.2) * 5) % 1 - 0.5, 0.14) * step(0.25, 0.30, V) * step(0.80, 0.75, V), step(0.28, 0.22, V)), edged)
-P['disc'] = dusk(np.maximum(line(V - 0.50, 0.05), step(0.80, 0.84, V)), over(blue, (0.54, 0.63, 0.82), 0.5 * step(0.10, 0.03, V)))
+P['plain'], P['shade'] = over(lit, (0.66, 0.73, 0.65), 0.55 * rim), over(dark, (0.21, 0.20, 0.27), 0.5 * rim)
+P['lit'], P['dark'] = chips(P['plain'], 8, 97), P['shade']
+P['deep'] = ramp(0.3 + 0.4 * h, (0.01, 0.013, 0.02), (0.05, 0.06, 0.075))
+P['eye'] = over(ramp(0.62 + 0.5 * (h - 0.5) + 0.3 * (g - 0.5), (0.42, 0.40, 0.32), (0.70, 0.67, 0.53), (0.92, 0.88, 0.70)), (0.20, 0.20, 0.18), 0.6 * step(0.70, 0.95, V)) # pale stone, darker under its lid
+P['blue'], P['night'] = over(blue, (0.54, 0.63, 0.82), 0.65 * rim), over(night, (0.20, 0.25, 0.40), 0.6 * rim)
+P['foot'], P['footnight'] = P['blue'], P['night']
+P['disc'] = over(P['blue'], (0.02, 0.03, 0.07), np.maximum(line(V - 0.50, 0.06), step(0.80, 0.84, V)))
 KEY = ("########", "........", ".######.", ".#....#.", ".#.##.#.", ".#..#.#.", ".####.#.", "......##") # a running key, cut in the steps
-cut = np.array([[c == '#' for c in row] for row in KEY[::-1]], float)
-cut = cut[np.minimum((np.clip((V - 0.14) / 0.72, 0, 0.999) * 8).astype(int), 7), (np.clip(U, 0, 0.9999) * 5 * 8).astype(int) % 8] * (V > 0.14) * (V < 0.86)
-P['fret'] = dusk(0.85 * cut, edged)
-for k in ('fret', 'half'): # moss from its foot up
-    P[k] = over(P[k], MOSS, 0.7 * step(0.52, 0.66, rough(5, 9, 65) + 0.5 * (0.2 - V)) * step(0.5, 0.2, V))
+key = np.array([[c == '#' for c in row] for row in KEY[::-1]], float)
+key = key[np.minimum((np.clip((V - 0.14) / 0.72, 0, 0.999) * 8).astype(int), 7), (np.clip(U, 0, 0.9999) * 5 * 8).astype(int) % 8] * (V > 0.14) * (V < 0.86)
+P['fret'] = P['blue'] * (1 - 0.85 * key[..., None]) + night * 0.85 * key[..., None]
+for k, tall in (('lit', 0.34), ('dark', 0.34), ('foot', 0.7), ('footnight', 0.7), ('fret', 0.5)): # moss from the ground up
+    P[k] = over(P[k], (0.10, 0.20, 0.15), 0.7 * step(0.50, 0.64, rough(5, 9, 63) + 0.6 * (tall * 0.45 - V)) * step(tall, tall * 0.35, V))
+P['creeper'] = over(ramp(0.25 + 0.3 * V + 0.10 * np.cos((V * 9 - across) * 6.283) + 0.3 * (h - 0.5), (0.03, 0.07, 0.07), (0.10, 0.22, 0.17), (0.26, 0.44, 0.32), (0.55, 0.72, 0.52)), (0.3, 0.2, 0.4), 0.7 * step(0.12, 0.04, across))
 bake(P, {'jun_statue': head, 'jun_colosse': colossus}, out, 'statue', 512, 1.5)
