@@ -239,11 +239,12 @@ const AMMO: Record<string, Ammo> = {
 };
 /** Lobbed shots: seconds in the air per tile, height of the arc per tile, head size, smoke behind. */
 const Z_GREEN_LOB = 0x8cff5a;
+// The Pégase's shells fly straight, on the line of its cannon (the user 25/12: « Toujours faire en sorte que le canon soit aligné avec l'axe du tir »).
 const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smoke: number; color: number }>> = {
   grenade: { pace: 0.09, arc: 0.28, size: 0.3, smoke: 6, color: 0xffa040 },
   fiole: { pace: 0.1, arc: 0.32, size: 0.3, smoke: 0, color: 0x9aff6a },
   bombe: { pace: 0.11, arc: 0.4, size: 0.42, smoke: 10, color: 0xffa040 },
-  obus: { pace: 0.035, arc: 0.06, size: 0.36, smoke: 14, color: 0xffc060 },
+  obus: { pace: 0.035, arc: 0, size: 0.36, smoke: 14, color: 0xffc060 },
   rocher: { pace: 0.12, arc: 0.45, size: 0.5, smoke: 24, color: 0x8a7a62 },
   roquette: { pace: 0.06, arc: 0.04, size: 0.3, smoke: 30, color: 0xffa040 },
   obusz: { pace: 0.09, arc: 0.3, size: 0.4, smoke: 16, color: Z_GREEN_LOB },
@@ -256,7 +257,7 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   epine: { pace: 0.06, arc: 0.12, size: 0.1, smoke: 0, color: 0x7a8a40 },
   // Solid missiles drawn as models (Effects.missile), their trails their own (flyLob), backlog 405-407 and 424 (22/12).
   fusee: { pace: 0.05, arc: 0.12, size: 0.15, smoke: 34, color: 0xd8e07a },
-  obusvert: { pace: 0.04, arc: 0.08, size: 0.3, smoke: 26, color: 0x9aff4a },
+  obusvert: { pace: 0.04, arc: 0, size: 0.3, smoke: 26, color: 0x9aff4a },
   trait: { pace: 0.06, arc: 0.05, size: 0.12, smoke: 10, color: 0xf0e4cc },
   roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 0, color: 0xffa040 },
 };
@@ -3585,7 +3586,7 @@ export class Effects {
     if (ammo === 'obus' && world && s.id !== undefined && world.level(world.entities.get(s.id)?.owner ?? -1, 'charlourd') > 0) {
       this.flash(muzzle, 0x9aff4a, 1.4);
       for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, i % 2 ? 0x8ab84a : 0x6a625a, muzzle.clone().add(rnd(0.15)), rnd(0.5).setY(0.4), 1.2, 0.3, 0.9, 0.6, -0.1, false);
-      this.lobs.push({ ammo: 'obusvert', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.obusvert!.pace), arc: Math.max(0.3, dist * LOBS.obusvert!.arc), chem, spill: 0, solid: this.missile('obusvert') });
+      this.lobs.push({ ammo: 'obusvert', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.obusvert!.pace), arc: 0, chem, spill: 0, solid: this.missile('obusvert') });
       return true;
     }
     if (ammo === 'obus') {
@@ -3598,7 +3599,7 @@ export class Effects {
     // The Ankylosaure's Trébuchet: the Golem's lumpy block (the user 08/12), not a dark round puff; the same arc.
     const solid = ammo === 'rocher' ? new Mesh(this.boulderGeo, this.boulderMat) : undefined;
     if (solid) (solid.scale.setScalar(lob.size * 0.5), (solid.castShadow = true), solid.rotation.set(Math.random() * 6, Math.random() * 6, 0));
-    this.lobs.push({ ammo, from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * lob.pace), arc: Math.max(0.3, dist * lob.arc), chem, spill: 0, solid });
+    this.lobs.push({ ammo, from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * lob.pace), arc: lob.arc && Math.max(0.3, dist * lob.arc), chem, spill: 0, solid });
     return true;
   }
 

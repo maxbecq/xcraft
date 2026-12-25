@@ -9,7 +9,12 @@
  *   by boxes, which cut wheels, legs and vat across: each wheel is now its own tyre and hub, turning on the hub; each
  *   leg is one leg, front or rear, closed up to the hip inside the skirt; the vat and its cart overlap where they meet.
  *   The wheels hung above the ground the pullers walk on: the cart and all it carries come down onto it.
- * Usage: node tools/meshy/engins612.mjs <pegase|bourdon|cuve> in.glb out.glb, then `gltf-transform meshopt out.glb`.
+ * - canon (the user 25/12: « Toujours faire en sorte que le canon soit aligné avec l'axe du tir »): the Pégase's barrel
+ *   cut from its turret into `zcanon`, which tilts (render/units.ts aimWeapon). Its hinge lies below the barrel's axis,
+ *   so that it slides out over the turret's foot as its mouth goes down: 30° down it touches neither, nor the hull 120°
+ *   either side. Its root runs on into the turret, closed, and so is the hole it leaves. Its mouth (`tip`) is the middle
+ *   of the bore: it was noted at the top of its rim.
+ * Usage: node tools/meshy/engins612.mjs <pegase|bourdon|cuve|canon> in.glb out.glb, then `gltf-transform meshopt out.glb`.
  */
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -179,6 +184,21 @@ if (which === 'bourdon') {
   for (const n of ['zvat', 'zpumper', 'zlever', 'zwheel_0', 'zwheel_1', 'zwheel_2', 'zwheel_3']) { const o = named(n), [x, y, z] = o.getTranslation(); o.setTranslation([x, y - DROP, z]); }
   for (const n of ['zwheel_0', 'zwheel_1']) { const o = named(n), [x, y, z] = o.getScale(); o.setScale([x, y * FRONT, z * FRONT]); }
   write(body, out);
+} else if (which === 'canon') {
+  const turret = named('zturret'), geo = named('zturret_geo'), AXIS = 0.765, ROOT = 0.102, MOUTH = 0.27, HINGE = new Vector3(0, 0.05, 0.665), DEEP = 0.07;
+  const whole = read(geo), off = (f) => f.every((c) => Math.hypot(c.p.x, c.p.z - AXIS) < 0.18 && c.p.y < ROOT + 0.003);
+  const barrel = whole.filter(off), end = new Vector3(0, ROOT + DEEP + 0.03, AXIS), back = (c) => c.p.clone().setY(ROOT + DEEP);
+  if (barrel.length !== 256) throw new Error('barrel: ' + barrel.length);
+  for (const [a, b] of border(barrel)) {
+    const uv = [a.uv, a.uv, a.uv], [c, d] = [back(a), back(b)];
+    barrel.push(flat([b.p, a.p, c], uv), flat([b.p, c, d], uv), flat([d, c, end], uv));
+  }
+  write(geo, cut(whole, off));
+  const o = toG(HINGE).sub(new Vector3().fromArray(turret.getWorldTranslation())), prim = geo.getMesh().listPrimitives()[0];
+  const canon = doc.createNode('zcanon').setTranslation(o.toArray()).setExtras({ tip: [0, AXIS - HINGE.z, MOUTH + HINGE.y] }), child = doc.createNode('zcanon_geo');
+  turret.addChild(canon.addChild(child)).setExtras({});
+  child.setMesh(doc.createMesh('zcanon').addPrimitive(prim.clone()));
+  write(child, barrel);
 } else {
   // The rim's inner edge, outside the frame (x mirrored for the other side), and the frame's face.
   const RIM = [[0.662, 0.172], [0.668, 0.164], [0.692, 0.147], [0.733, 0.126], [0.74, 0.151], [0.781, 0.205], [0.804, 0.28], [0.811, 0.359], [0.801, 0.433], [0.77, 0.5], [0.733, 0.55], [0.692, 0.533], [0.662, 0.516]].map(([x, y]) => new Vector2(x, y));

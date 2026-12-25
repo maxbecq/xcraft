@@ -60,6 +60,15 @@ import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ri
 
 /** Turning speed of units, in radians per second. */
 const TURN_SPEED = 9;
+/** The Char Pégase's cannon (tools/meshy/engins612.mjs canon): how low and high it tilts, and how far round its turret
+ * brings it (`arc`), clear of its hull: past that, the hull's rear is in its way and comes round first (rad). */
+const CANNON = { low: [-0.53], up: 0.5, arc: 2.05 };
+/** Its turret, its cannon's hinge in it (aimWeapon). */
+export function cannon(model: Object3D): Object3D | undefined {
+  const turret = model.getObjectByName('zturret');
+  if (turret) Object.assign(turret.userData, { hinge: turret.getObjectByName('zcanon'), ...CANNON });
+  return turret;
+}
 /** The Baliste's, turning to its Tir d'obus's zone, `off` still to go (rad/s): eased at both ends, a half-turn in 1.5 s of the 2.1 it charges. */
 export const obusTurn = (off: number, k: number): number => 3 * Math.min(1, 0.15 + k * 6, 0.12 + off * 2);
 /** The Retour à Asgaard: how long before it goes the god turns little by little to a hologram fading out (s), and how
@@ -2035,9 +2044,9 @@ export class EntityRenderer {
     if (w?.mod && w.tip) return ((second && w.twin) || w.mod).localToWorld(w.tip.clone()); // `second`: of a pair of racks (WING_RACKS)
     // A character's hand weapon (models.ts arm): its point, a staff's crystal, a gun's barrel; empty-handed (the
     // Alchimiste throwing its flasks), its right hand.
-    // A turret (the Char Pégase's, tools/meshy/pegaseparts.py): its cannon's mouth.
-    const turret = v?.model.getObjectByName('zturret');
-    if (turret && Array.isArray(turret.userData.tip)) return turret.localToWorld(new Vector3().fromArray(turret.userData.tip as number[]));
+    // The Char Pégase's cannon (tools/meshy/engins612.mjs canon), else a turret's: its mouth.
+    const gun = v?.model.getObjectByName('zcanon') ?? v?.model.getObjectByName('zturret');
+    if (gun && Array.isArray(gun.userData.tip)) return gun.localToWorld(new Vector3().fromArray(gun.userData.tip as number[]));
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye; the Drone
     // de combat's gun, sculpted along its head (z_dronecombat.py GX, GZ, times UNIT_SCALE): its mouth.
     const tip = v && STAFF_TIPS[v.type];
@@ -5925,6 +5934,12 @@ export class EntityRenderer {
         const gun = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
         if (gun) gun.visible = e.owner >= 0 && world.level(e.owner, 'scarabeassaut') > 0;
       }
+      // The Char Pégase's cannon, turned with its turret and tilted onto its foe (the user 25/12: « Toujours faire en sorte
+      // que le canon soit aligné avec l'axe du tir »).
+      if (e.type === 'pegase') {
+        const gun = once(v.model.userData, 'turret', () => cannon(v.model));
+        if (gun) this.aimWeapon(v, gun, 6, e, world, foe, dt);
+      }
       // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
       if (e.type === 'tourelle') {
         const gun: Object3D | null = (v.model.userData.turret ??= towerPivot(v.model.getObjectByName('zturret')));
@@ -6720,9 +6735,9 @@ export class EntityRenderer {
     const fired = fighting && a ? Math.min(1, e.cooldown / ticks(a.cooldown)) : 0;
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired, lasing(e.id, v.weapon.rings));
     const melee = !!a && isMelee(a);
-    // A turret turns to its foe while it fights, and back to the front after.
+    // A turret turns to its foe while it fights, and back to the front after (the Char Pégase's: aimWeapon).
     const turret = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
-    if (turret) {
+    if (turret && !turret.userData.hinge) {
       const aim = v.aimAt !== undefined ? Math.atan2(Math.sin(v.aimAt - v.heading), Math.cos(v.aimAt - v.heading)) : 0;
       const d = Math.atan2(Math.sin(aim - turret.rotation.y), Math.cos(aim - turret.rotation.y));
       turret.rotation.y += Math.max(-dt * 2.5, Math.min(dt * 2.5, d));
@@ -6932,7 +6947,7 @@ export class EntityRenderer {
     const want = aiming ? this.gunYaw(o, ud.aim)
       : TOWER_PORT[e.type] && v.model.userData.turn !== undefined ? Math.PI : 0;
     const yaw0 = (ud.yaw0 as number | undefined) ?? 0;
-    const d = Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0)));
+    const d = ud.arc ? want - o.rotation.y : Math.atan2(Math.sin(want - (o.rotation.y - yaw0)), Math.cos(want - (o.rotation.y - yaw0))); // `arc`: never round by the back
     const k = folded && !aiming ? folded : Math.min(1, dt * pace); // back to rest with its tail
     o.rotation.y += onShot ? d : d * k; // on its shot while it lasts, its unit swaying under it
     const hinge = ud.hinge as Object3D | undefined;
@@ -7012,7 +7027,8 @@ export class EntityRenderer {
     const [x, z] = aim;
     const p = o.parent!.worldToLocal(new Vector3(x, o.getWorldPosition(new Vector3()).y, z)).sub(o.position).applyAxisAngle(X_AXIS, -((o.userData.lean as number | undefined) ?? 0));
     const yaw = Math.atan2(p.x, p.z);
-    return o.userData.yawMost === undefined ? yaw : 0; // a flyer's racks, held to its hull
+    const arc = (o.userData.arc as number | undefined) ?? Math.PI;
+    return o.userData.yawMost === undefined ? MathUtils.clamp(yaw, -arc, arc) : 0; // a flyer's racks, held to its hull
   }
 
   /** The tilt (up positive) that points a gun's barrel at `aim` (world x, z, height), no steeper than its hull lets it. */
@@ -7022,7 +7038,9 @@ export class EntityRenderer {
     const low = o.userData.low as number[];
     const turn = (o.rotation.y / (2 * Math.PI)) * low.length;
     const under = (k: number) => low[((Math.floor(turn) + k) % low.length + low.length) % low.length];
-    return Math.min(o.userData.up as number, Math.max(MathUtils.lerp(under(0), under(1), turn - Math.floor(turn)), Math.atan2(p.y, Math.hypot(p.x, p.z))));
+    const over = (hinge.userData.tip as number[] | undefined)?.[1] ?? 0; // its bore this high over its hinge (the Char Pégase's)
+    const tilt = Math.atan2(p.y, Math.hypot(p.x, p.z)) - Math.asin(Math.min(1, over / p.length()));
+    return Math.min(o.userData.up as number, Math.max(MathUtils.lerp(under(0), under(1), turn - Math.floor(turn)), tilt));
   }
 
   /** A tick's shots, before the effects read their muzzles (effects.ts collect): each gun that turns is brought onto its
@@ -7064,7 +7082,11 @@ export class EntityRenderer {
    * its way.
    */
   private comeRound(o: Object3D, e: Entity): number {
-    const { yawMost, aim } = o.userData as { yawMost?: number; aim: [number, number, number] };
+    const { yawMost, aim, arc } = o.userData as { yawMost?: number; aim: [number, number, number]; arc?: number };
+    if (arc) {
+      const p = o.parent!.worldToLocal(new Vector3(aim[0], aim[2], aim[1])).sub(o.position);
+      return Math.max(0, Math.abs(Math.atan2(p.x, p.z)) - arc) / TURN_SPEED;
+    }
     const fights = e.order?.kind === 'attack' || e.order?.kind === 'attackMove';
     if (yawMost === undefined || (!fights && (e.x !== e.px || e.y !== e.py)) || Math.hypot(aim[0] - e.x / FP, aim[1] - e.y / FP) < 0.25) return 0;
     const off = noseOff(o, aim);
