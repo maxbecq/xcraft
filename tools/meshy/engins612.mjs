@@ -8,6 +8,7 @@
  *   swinging with them, go back to the body, so that they hold the shafts as he walks too. That tool sorted the faces
  *   by boxes, which cut wheels, legs and vat across: each wheel is now its own tyre and hub, turning on the hub; each
  *   leg is one leg, front or rear, closed up to the hip inside the skirt; the vat and its cart overlap where they meet.
+ *   The wheels hung above the ground the pullers walk on: the cart and all it carries come down onto it.
  * Usage: node tools/meshy/engins612.mjs <pegase|bourdon|cuve> in.glb out.glb, then `gltf-transform meshopt out.glb`.
  */
 import { NodeIO } from '@gltf-transform/core';
@@ -171,6 +172,12 @@ if (which === 'bourdon') {
   };
   const vatLap = lap(vat, out), bodyLap = lap(out, vat); console.log('laps', vatLap.length, bodyLap.length);
   write(vatNode, [...vat, ...vatLap]); out.push(...bodyLap);
+  // Onto the ground: all but the pullers, the shafts by their cart end only; the front wheels made as large as the rear.
+  const DROP = 0.067, FRONT = 0.172 / 0.159, low = new Set();
+  for (const g of groups(out)) { const man = g.every((f) => f.every((c) => c.p.y < -0.2)), cart = g.some((f) => f.some((c) => c.p.y > 0)); if (!man) for (const c of g.flat()) if (cart || c.p.y > -0.2) low.add(c.p); }
+  for (const p of low) p.z -= DROP;
+  for (const n of ['zvat', 'zpumper', 'zlever', 'zwheel_0', 'zwheel_1', 'zwheel_2', 'zwheel_3']) { const o = named(n), [x, y, z] = o.getTranslation(); o.setTranslation([x, y - DROP, z]); }
+  for (const n of ['zwheel_0', 'zwheel_1']) { const o = named(n), [x, y, z] = o.getScale(); o.setScale([x, y * FRONT, z * FRONT]); }
   write(body, out);
 } else {
   // The rim's inner edge, outside the frame (x mirrored for the other side), and the frame's face.
