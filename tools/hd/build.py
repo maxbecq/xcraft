@@ -76,6 +76,7 @@ SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/{t}-couleur.png' for t in ('alchimiste', 'auxiliaire', 'phalangiste', 'serf', 'soigneur')})
 # the Auxiliaire's evolution trial (backlog 612, tools/meshy/evolue.mjs): more team colour painted over that same image
 SOURCES['auxiliaire'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-evolutions-612/auxiliaire-couleur.png'
+SOURCES['legionnaire'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-evolutions-612/legionnaire-couleur.png'
 # the two Pods, baked again with the contrast set right (backlog 481): the 2048 px colour in the shipped UVs. The Pod
 # supérieur's (tools/blender/z_podsup.py, cut by z_cut.sh with REBAKE=1) has its own folder, with its full export.
 SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')

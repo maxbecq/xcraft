@@ -290,7 +290,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   cadavre: { height: 0.76, rim: 0 },
   // a scutum on the left arm, in the team's colour; Scie d'assaut puts a scie-masse in its hand (point 402, board B2 chosen
   // by the user 21/12, tools/blender/sciemasse.py)
-  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'] },
+  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'], big: 1.25 },
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
