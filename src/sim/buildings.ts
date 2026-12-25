@@ -745,7 +745,11 @@ export function shelter(this: World, e: Entity): void {
   if (e.cooldown > 0 || !a || a.escort || a.range <= 1 || flies(b) || (e.def as UnitDef).worker) return;
   // A Fortin's soldiers shoot one tile farther (mod; équilibreur 05/12), a Scarabée's not.
   const range = toFp(a.range + (b.def.kind === 'building' ? 1 : 0) + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
-  const t = this.enemyNear(b, range, false, a);
+  // The target its Scarabée was given, an ally too, once in reach (Adrien 25/12); else what comes near.
+  const o = b.order;
+  const named = o?.kind === 'attack' && !o.auto ? this.entities.get(o.target) : undefined;
+  const given = named && named.hp > 0 && !named.inside && hits(a, named) && this.gap(b, named) <= range && this.sees(e.owner, named) && !this.sanded(e, named, a);
+  const t = given ? named : this.enemyNear(b, range, false, a);
   if (!t) return;
   e.cooldown = ticks(a.cooldown);
   // The passenger itself (it stands on its shelter): what comes back at it (Sphère de renvoi) hurts it, not a copy.

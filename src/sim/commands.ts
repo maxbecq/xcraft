@@ -212,9 +212,8 @@ export function apply(this: World, c: Command): void {
         for (const e of fighters) {
           if (e === t) continue; // no unit strikes itself
           // An unarmed unit's reach (every unit with no attack, équilibreur 05/12 and 06/12): with the army to where it is, healing on the way.
-          // A Double énergétique takes on its target for show (équilibreur 11/12).
-          const a = e.illusion ? this.weapon(e) : this.fightsWith(e);
-          if (a && !a.escort && reaches(a, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
+          const a = this.aimsWith(e);
+          if (a && reaches(a, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
           else this.setOrder(e, { kind: 'attackMove', x: t.x, y: t.y, target: 0 });
         }
       } else {
@@ -655,9 +654,8 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
   const movers: Entity[] = [];
   for (const e of units) {
     const worker = (e.def as UnitDef).worker;
-    // A Double énergétique takes on its target for show (équilibreur 11/12).
-    const a = e.illusion ? this.weapon(e) : this.fightsWith(e);
-    if (t && this.hostile(t.owner, e.owner) && a && !a.escort && reaches(a, t.def.kind === 'unit' && flies(t))) {
+    const a = this.aimsWith(e);
+    if (t && this.hostile(t.owner, e.owner) && a && reaches(a, t.def.kind === 'unit' && flies(t))) {
       this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
     } else if (!worker && t && t.owner === e.owner && (e.def as UnitDef).heal && healable(t) && t.hp < t.maxHp) {
       this.setOrder(e, { kind: 'heal', target: t.id });

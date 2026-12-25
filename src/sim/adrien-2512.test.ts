@@ -81,3 +81,66 @@ describe('units on the ground, unmovable for their foes', () => {
     expect(least).toBeGreaterThanOrEqual(-2); // a rounding
   });
 });
+
+describe('the Scarabée with shooters aboard', () => {
+  const load = (w: World, turret: boolean, ...types: string[]) => {
+    if (turret) w.players[0].upgrades.scarabeassaut = 1;
+    const s = w.spawn('scarabee', 0, 30 * FP, 60 * FP);
+    const crew = types.map((type) => Object.assign(w.spawn(type, 0, s.x, s.y), { inside: s.id }));
+    return { s, crew };
+  };
+  const shooters = (w: World, t: Entity, seconds: number) => {
+    const ids = new Set<number>();
+    run(w, seconds, () => w.shots.forEach((s) => s.to === t.id && s.id !== undefined && ids.add(s.id)));
+    return ids;
+  };
+
+  it.each([0, 1])('told to attack one target (side %i), drives up and all of them fire at it, not at a nearer foe', (side) => {
+    const w = world();
+    const { s, crew } = load(w, false, 'auxiliaire', 'archer', 'legionnaire');
+    const t = dummy(w, 'legionnaire', side, 38 * FP, 60 * FP);
+    const other = dummy(w, 'legionnaire', 1, 38 * FP, 61 * FP + FP / 2);
+    w.step([]);
+    w.step([attack(s, t.x, t.y, t)]);
+    expect(s.order).toMatchObject({ kind: 'attack', target: t.id });
+    run(w, 5);
+    expect(shooters(w, t, 4)).toEqual(new Set([crew[0].id, crew[1].id])); // the Légionnaire only shelters there
+    expect(shooters(w, other, 3).size).toBe(0);
+  });
+
+  it('with its turret, fires at that same target with them', () => {
+    const w = world();
+    const { s, crew } = load(w, true, 'auxiliaire', 'archer');
+    const t = dummy(w, 'legionnaire', 0, 36 * FP, 60 * FP);
+    dummy(w, 'legionnaire', 1, 36 * FP, 61 * FP + FP / 2);
+    w.step([]);
+    w.step([attack(s, t.x, t.y, t)]);
+    run(w, 5);
+    expect(shooters(w, t, 4)).toEqual(new Set([s.id, ...crew.map((c) => c.id)]));
+  });
+
+  it('on an attack-move, stops for a foe on its way and all of them fire', () => {
+    const w = world();
+    const { s, crew } = load(w, false, 'auxiliaire', 'archer');
+    const t = dummy(w, 'legionnaire', 1, 38 * FP, 60 * FP);
+    w.step([]);
+    w.step([attack(s, 50 * FP, 60 * FP)]);
+    run(w, 5);
+    expect(shooters(w, t, 4)).toEqual(new Set(crew.map((c) => c.id)));
+  });
+
+  it('empty, or once they are out, takes no target', () => {
+    const w = world();
+    const t = dummy(w, 'legionnaire', 1, 36 * FP, 60 * FP);
+    const { s } = load(w, false);
+    w.step([]);
+    w.step([attack(s, t.x, t.y, t)]);
+    expect(s.order?.kind).toBe('attackMove');
+    const full = load(w, false, 'archer').s;
+    w.step([attack(full, t.x, t.y, t)]);
+    expect(full.order?.kind).toBe('attack');
+    w.step([{ player: 0, kind: 'unload', ids: [full.id] }]);
+    w.step([]);
+    expect(full.order).toBeNull();
+  });
+});

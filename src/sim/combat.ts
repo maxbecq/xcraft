@@ -181,7 +181,7 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
     for (const p of this.entities.values()) {
       if (p.inside !== e.id || (p.def as UnitDef).worker) continue;
       const pa = this.fightsWith(p);
-      if (!pa || pa.escort) continue;
+      if (!pa || pa.escort || pa.range <= 1) continue; // one who only shelters there (carriesArms, buildings.ts shelter)
       reach = Math.min(reach, pa.range);
       [air, ground] = [air || reaches(pa, true), ground || reaches(pa, false)];
     }
@@ -785,6 +785,8 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
     return this.strike(e, t);
   }
   const t = this.entities.get(o.target);
+  // Its shooters let out: nothing left aboard to fire at the target it was given.
+  if (this.weapon(e)?.escort && !this.carriesArms(e)) return this.setOrder(e, null);
   // A building under a Bouclier de plasma: its attackers turn to something else (équilibreur 24/11).
   if (!t || t.hp <= 0 || t.inside || (t.phased > 0 && t.def.kind === 'building') || (!this.sees(e.owner, t) && (o.auto || this.hidden(t)))) return this.setOrder(e, null);
   if (o.auto && dist(e.x, e.y, o.lx, o.ly) > (def.sight + 3) * FP) {
@@ -1322,6 +1324,13 @@ export function carriesArms(this: World, e: Entity): boolean {
   if ((!(e.def as UnitDef).bunker && !(e.def as UnitDef).transport) || flies(e)) return false;
   for (const p of this.entities.values()) if (p.inside === e.id && p.hp > 0 && !(p.def as UnitDef).worker && (this.fightsWith(p)?.range ?? 0) > 1) return true;
   return false;
+}
+
+/** The weapon a unit takes a target it was given on with: its own, or its shooters aboard (Adrien 25/12: the Scarabée). */
+export function aimsWith(this: World, e: Entity): Attack | undefined {
+  // A Double énergétique takes on its target for show (équilibreur 11/12).
+  const a = this.weapon(e);
+  return arms(a) || this.carriesArms(e) ? a : undefined;
 }
 
 /** What the armed allies within an unarmed unit's sight fight (équilibreur 05/12): the nearest of their targets it sees. */
