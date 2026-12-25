@@ -251,8 +251,57 @@ function holdAt(f, way, spot, pole) {
   return r;
 }
 
+/** The basket's two straps, part of the body: laid on the cloth as the idle clip holds it, each point moving with the
+ * cloth under it, their upper end with the basket (models.ts backBasket, the same place and measures). Rigid until now,
+ * they stood off him at every step. `leather`: a brown spot of the texture. */
+function straps(leather) {
+  pose(clips.idle, 0);
+  const M = joints.map((j, i) => new Matrix4().fromArray(j.getWorldMatrix()).multiply(new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(i, []))));
+  const mixed = ([j, w]) => { const e = new Array(16).fill(0); j.forEach((n, k) => w[k] && M[n].elements.forEach((x, c) => (e[c] += w[k] * x))); return new Matrix4().fromArray(e); };
+  const now = pos.map((p, i) => p.clone().applyMatrix4(mixed(JW[i]))), H = now.reduce((m, p) => Math.max(m, p.y), -9) - now.reduce((m, p) => Math.min(m, p.y), 9);
+  const ARM = ['Left', 'Right'].flatMap((x) => [x + 'Arm', x + 'ForeArm', x + 'Hand']), cloth = [];
+  for (let t = 0; t < index.length; t += 3) { const f = index.slice(t, t + 3); if (f.every((i) => share(i, ARM) < 0.6 && share(i, ['Head']) < 0.5)) cloth.push(f); }
+  const hit = (o, d) => { // the first cloth met from `o` along `d`: its place, its way out, its bones
+    let best;
+    for (const f of cloth) {
+      const [a, b, c] = f.map((i) => now[i]), e1 = b.clone().sub(a), e2 = c.clone().sub(a), h = d.clone().cross(e2), det = e1.dot(h); if (Math.abs(det) < 1e-12) continue;
+      const q0 = o.clone().sub(a), u = q0.dot(h) / det, q = q0.cross(e1), v = d.dot(q) / det, t = e2.dot(q) / det;
+      if (u >= 0 && v >= 0 && u + v <= 1 && t > 0 && (!best || t < best.t)) best = { t, f, w: [1 - u - v, u, v], n: e1.clone().cross(e2).normalize() };
+    }
+    if (!best) return; if (best.n.dot(d) > 0) best.n.negate();
+    const m = new Map(); best.f.forEach((i, n) => JW[i][0].forEach((j, c) => m.set(j, (m.get(j) ?? 0) + JW[i][1][c] * best.w[n])));
+    const top = [...m].filter(([, w]) => w > 0).sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((x, [, w]) => x + w, 0); while (top.length < 4) top.push([0, 0]);
+    return { p: o.clone().addScaledVector(d, best.t), n: best.n, jw: [top.map(([j]) => j), top.map(([, w]) => w / sum)] };
+  };
+  const S = at(world('Spine')), k = (H / 0.72) * 1.3, wall = (y) => (0.072 + 0.115 * y + 0.01) * 0.72 * k, foot = S.y - 0.19 * H; let back = S.z - 0.115 * H;
+  for (const y of [0, 0.05, 0.1, 0.15, 0.2]) for (const x of [-0.03, 0, 0.03]) { const h = hit(v3(S.x + x * k, foot + y * k, S.z - H), v3(0, 0, 1)); if (h) back = Math.min(back, h.p.z + 0.18 * y * k - wall(y) * Math.sqrt(1 - (x / 0.1) ** 2) - 0.004 * H); }
+  const only = [[joints.indexOf(node('Spine')), 0, 0, 0], [1, 0, 0, 0]], N0 = index.length;
+  for (const side of ['Left', 'Right']) {
+    const s = at(world(side + 'Arm')), x = S.x + (s.x - S.x) * 0.6, way = [];
+    way.push({ p: v3(x, foot + 0.178 * k, back - 0.032 * k + 0.86 * wall(0.178)), n: v3(0, 1, 0), jw: only });
+    for (const z of [-0.055, -0.025, 0.005, 0.03]) { const h = hit(v3(x, S.y + H, S.z + z * H), v3(0, -1, 0)); if (h && h.p.y > s.y - 0.06 * H) way.push(h); } // past the chest it would find his thigh
+    for (let y = 0; y > -0.15; y -= 0.0225) { const h = hit(v3(x, s.y + y * H, S.z + H), v3(0, 0, -1)); if (h && Math.abs(h.p.z - way.at(-1).p.z) < 0.05 * H) way.push(h); } // not through a gap to the inside of his back
+    const line = way, W = 0.013 * H, T = 0.011 * H, rings = line.map((q, i) => {
+      const t = line[Math.min(i + 1, line.length - 1)].p.clone().sub(line[Math.max(i - 1, 0)].p).normalize(), u = t.clone().cross(q.n).normalize(), out = u.clone().cross(t).normalize(), M1 = mixed(q.jw).invert();
+      return [[-W, -T], [-W, T], [W, T], [W, -T]].map(([a, b]) => { // sunk a little into the cloth, proud of it by T
+        pos.push(q.p.clone().addScaledVector(u, a).addScaledVector(out, b).applyMatrix4(M1)); norm.push(u.clone().multiplyScalar(Math.sign(a)).addScaledVector(out, Math.sign(b)).normalize().transformDirection(M1).toArray());
+        uvs.push([leather[0] + a / W * 0.004, leather[1] + (b / T) * 0.004]); JW.push(q.jw); return pos.length - 1;
+      });
+    });
+    for (let i = 0; i + 1 < rings.length; i++) for (let c = 0; c < 4; c++) {
+      if (c === 3 && i) continue; // the side on the cloth
+      const [a, b, d, e] = [rings[i][c], rings[i][(c + 1) % 4], rings[i + 1][(c + 1) % 4], rings[i + 1][c]]; index.push(a, b, d, a, d, e);
+    }
+    const z = rings.at(-1); index.push(z[0], z[1], z[2], z[0], z[2], z[3]);
+  }
+  console.log('straps:', (index.length - N0) / 3, 'triangles');
+}
+
 if (unit === 'auxiliaire') {
   // The rifle as it already was in the ready and firing clips; walking, across the chest as at the ready, both hands on it.
+  // `ASIDE`: held further to his left (the user 25/12: « porter l'arme davantage sur sa gauche »), its butt no longer out past his right side: along his shoulders, and off his chest
+  const ASIDE = { idle: [0.2, 0.07], walk: [0.26, 0.03] }, FIRE = v3(0.12, 0, 0);
+  const aside = ([left, off]) => { const x = at(world('LeftArm')).sub(at(world('RightArm'))).setY(0).normalize(); return x.clone().multiplyScalar(left).add(v3(-x.z, 0, x.x).multiplyScalar(off)); };
   const BIG = 1.4, NECK = v3(0, 0.0, -0.07).multiplyScalar(BIG), FORE = v3(0, 0.02, 0.28).multiplyScalar(BIG);
   const R = fist('Right', { R: 0.045 }), L = fist('Left', { R: 0.055 });
   // two facets behind the left sleeve share the boot tip's place in the texture: they take the plain blue of the facet beside them
@@ -273,7 +322,8 @@ if (unit === 'auxiliaire') {
   for (const name of ['idle', 'fire', 'walk']) {
     const seen = { r: 0, l: 0, tr: 0, tl: 0 }; let left;
     rekey(name, ARMS, () => {
-      const gun = name === 'walk' ? seat('Spine').multiply(inChest) : seat('RightHand').multiply(inHand), q = turn(gun), way = v3(0, 0, 1).applyQuaternion(q);
+      const gun = name === 'walk' ? seat('Spine').multiply(inChest) : seat('RightHand').multiply(inHand); gun.premultiply(place(new Quaternion(), ASIDE[name] ? aside(ASIDE[name]) : FIRE));
+      const q = turn(gun), way = v3(0, 0, 1).applyQuaternion(q);
       hold ??= q.clone().invert().multiply(grasp(R, way, at(world('RightHand')).sub(at(world('RightForeArm')))));
       const put = (f, spot, h) => { const hq = q.clone().multiply(h), to = spot.clone().applyMatrix4(gun).sub(local(f).applyQuaternion(hq)); return reachTo(f.side, to, hq); };
       const r = put(R, NECK, hold);
@@ -337,6 +387,7 @@ if (unit === 'serf') {
   const way = R.out.clone().applyQuaternion(turn(world('RightHand'))), q = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(way, v3(), v3(0, 1, 0)));
   hang(place(q, R.grip.clone().applyMatrix4(world('RightHand')).addScaledVector(way, -(HAND - 0.07))));
 }
+if (unit === 'serf') straps([0.555, 0.625]);
 for (const [n, t, q, k] of rest) if (n.getName() !== 'fistgrip') n.setTranslation(t).setRotation(q).setScale(k);
 writeMesh();
 console.log(unit, index.length / 3, 'triangles');

@@ -8,7 +8,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, TubeGeometry, CatmullRomCurve3, Quaternion,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -2938,22 +2938,20 @@ function band(r: number, y: number, tube: number, k: number, material: Material)
 /**
  * The Serf's back carrier, as on its board but in riveted sheet metal: the steel and brass of its jackhammer with a
  * small glowing cyan cell. Its load, a heap
- * of the field's glowing ore named `cargo`, shows only while the Serf carries (render/units.ts). Two shoulder straps
- * run from its top over the shoulders down the chest. Placed as the idle clip holds the body, then parented to the
+ * of the field's glowing ore named `cargo`, shows only while the Serf carries (render/units.ts). Its two straps are part of
+ * the body (tools/meshy/poigne.mjs straps, which places the carrier as here). Placed as the idle clip holds the body, then parented to the
  * upper spine: it bends with the drill pose, walks, falls and darkens (toCorpse) with the body.
  */
 function backBasket(character: Group, clips: AnimationClip[]): void {
   const spine = character.getObjectByName('Spine');
-  const shoulders = [character.getObjectByName('LeftArm'), character.getObjectByName('RightArm')].filter((o): o is Object3D => !!o);
   const stance = clips.find((c) => c.name === 'idle');
-  if (!spine || !stance || shoulders.length < 2) return;
+  if (!spine || !stance) return;
   const mixer = new AnimationMixer(character);
   mixer.clipAction(stance).play();
   mixer.update(0);
   character.updateMatrixWorld(true);
   const height = new Box3().setFromObject(character, true).getSize(new Vector3()).y;
   const k = (height / 0.72) * 1.3; // drawn for a 0.72 Serf, then larger (the user 25/12: « augmenter la taille du piqueur et de la hotte »)
-  const leather = mat(0x3d2817, { roughness: 0.85 });
   const brass = mat(0xb08a3a, { metalness: 0.8, roughness: 0.35 });
   const carrier = new Group();
   carrier.name = 'basket';
@@ -2993,50 +2991,29 @@ function backBasket(character: Group, clips: AnimationClip[]): void {
   const at = spine.getWorldPosition(new Vector3());
   carrier.position.set(at.x, at.y - 0.19 * height, at.z - 0.115 * height);
   carrier.rotation.x = -0.18;
-  // Shoulder straps (world points, the stance's): from the carrier's top, over each shoulder, down the chest, laid on the
-  // cloth where a ray meets it (the arm in front of the chest is not the cloth).
-  const straps = new Group();
-  const ray = new Raycaster();
-  const onto = (p: Vector3, from: Vector3): Vector3 => {
-    ray.set(p.clone().addScaledVector(from, 0.5 * height), from.clone().negate());
-    return ray.intersectObject(character, true).find((hit) => hit.object instanceof SkinnedMesh && hit.point.distanceTo(p) < 0.07 * height)?.point.addScaledVector(from, 0.006 * height) ?? p;
-  };
-  const front = new Vector3(0, 0, 1);
-  const above = new Vector3(0, 1, 0);
-  for (const shoulder of shoulders) {
-    const s = shoulder.getWorldPosition(new Vector3());
-    const dx = s.x - at.x;
-    const pts = [
-      new Vector3(at.x + dx * 0.55, at.y + 0.08 * height, at.z - 0.09 * height),
-      ...[-0.03, 0.02].map((z) => onto(new Vector3(at.x + dx * 0.8, s.y, at.z + z * height), above)),
-      ...[-0.02, -0.08, -0.15, -0.22].map((y) => onto(new Vector3(at.x + dx * 0.64, s.y + y * height, at.z + 0.07 * height), front)),
-    ];
-    straps.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(pts), 16, 0.0085 * height, 4), leather));
+  // Its front wall and bands laid against the cloth, seen from behind, never in his back (the user 25/12: « La hotte ne
+  // devrait pas lui rentrer dans le dos »).
+  const wall = (y: number): number => (0.072 + 0.115 * y + 0.01) * 0.72 * k;
+  const behind = new Raycaster();
+  for (const y of [0, 0.05, 0.1, 0.15, 0.2]) for (const x of [-0.03, 0, 0.03]) {
+    behind.set(new Vector3(at.x + x * k, carrier.position.y + y * k, at.z - height), new Vector3(0, 0, 1));
+    const back = behind.intersectObject(character, true).find((hit) => hit.object instanceof SkinnedMesh)?.point.z;
+    if (back !== undefined) carrier.position.z = Math.min(carrier.position.z, back + 0.18 * y * k - wall(y) * Math.sqrt(1 - (x / 0.1) ** 2) - 0.004 * height);
   }
   mergeByMaterial(cargo);
-  // The carrier and its straps (steel, brass, the cell's glow, leather) as one mesh in the carrier's space: one draw a
-  // pass instead of four, 20 to 40 Serfs a side. The load stays apart (shown only while it carries).
-  carrier.updateMatrixWorld(true);
-  straps.updateMatrixWorld(true);
-  const into = carrier.matrixWorld.clone().invert();
+  // The carrier (steel, brass, the cell's glow) as one mesh in its own space: one draw a pass instead of three, 20 to 40
+  // Serfs a side. The load stays apart (shown only while it carries).
   const pieces = carrier.children.filter((o): o is Mesh => o instanceof Mesh);
-  const one = oneSurface([...pieces.map((o): [Mesh, Matrix4] => [o, o.matrix]), ...straps.children.map((o): [Mesh, Matrix4] => [o as Mesh, into.clone().multiply(o.matrixWorld)])]);
+  const one = oneSurface(pieces.map((o): [Mesh, Matrix4] => (o.updateMatrix(), [o, o.matrix])));
   if (one) {
     carrier.remove(...pieces);
     carrier.add(one);
-    straps.clear();
-  } else {
-    mergeByMaterial(carrier);
-    mergeByMaterial(straps);
-  }
-  for (const part of [carrier, straps]) {
-    if (!part.children.length) continue;
-    part.traverse((o) => {
-      if (o instanceof Mesh) o.castShadow = true;
-    });
-    part.updateMatrixWorld(true);
-    spine.attach(part);
-  }
+  } else mergeByMaterial(carrier);
+  carrier.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = true;
+  });
+  carrier.updateMatrixWorld(true);
+  spine.attach(carrier);
   mixer.stopAllAction();
 }
 
