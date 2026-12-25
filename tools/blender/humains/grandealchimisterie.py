@@ -44,9 +44,9 @@ def buttress(x, z, wx, wz, top, out):
     rows = [(0.1, 0), (0.34, -0.012), (0.76, -0.012), (0.885, -0.012), (top - 0.05, -0.012), (top, -0.045)]
     b.loft([ring(y, lean(y), g) for y, g in rows], ['pierre'] * 2 + ['bleu'] + ['pierre'] * 2, 'pierre')
 for sx in (1, -1):
-    b_top = 1.10
-    buttress(sx * 0.70, 0.585, 0.21, 0.21, b_top, (sx * 0.7, 0.7))
-    buttress(sx * 0.70, -0.885, 0.21, 0.21, b_top, (sx * 0.7, -0.7))
+    b_top = 1.10  # the corner ones reach into the wall past its edges: no gap beside them
+    buttress(sx * 0.68, 0.565, 0.25, 0.25, b_top, (sx * 0.7, 0.7))
+    buttress(sx * 0.68, -0.865, 0.25, 0.25, b_top, (sx * 0.7, -0.7))
     buttress(sx * 0.80, -0.13, 0.13, 0.20, 1.17, (sx, 0))
 
 # the round storey: cornice, parapet, blue slates sloping up to the dome's stone seat
