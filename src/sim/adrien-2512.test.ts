@@ -170,3 +170,29 @@ describe('the Z socles\' target classes', () => {
     expect(w.blow(ram, h, a)).toBe(a.vs![mm]);
   });
 });
+
+describe('an attack in the air', () => {
+  const FLYERS = Object.keys(DEFS).filter((k) => (DEFS[k] as UnitDef).flying && ((DEFS[k] as UnitDef).speed ?? 0) > 0);
+  const SHOOTERS = ['pegase', 'chimere', 'behemoth', 'dragon', 'bourdon', 'plesiosaure', 'transporteur'];
+  const up = (w: World, type: string) => {
+    const e = w.spawn(type, 0, 30 * FP, 60 * FP);
+    if (type === 'pegase') Object.assign(e, { airborne: true });
+    return e;
+  };
+  // Named by the click, ours or a foe's, or met on the way.
+  describe.each(SHOOTERS)('%s', (type) => {
+    it.each(FLYERS.flatMap((f) => [[f, 'named', 1], [f, 'named', 0], [f, 'on the way', 1]] as const))('%s, %s (side %i)', (f, how, side) => {
+      const w = world();
+      const e = up(w, type);
+      const t = dummy(w, f, side, 37 * FP, 60 * FP);
+      w.scans.push({ owner: 0, x: t.x, y: t.y, left: 1e6, radius: 9 });
+      expect(flies(t)).toBe(true);
+      w.step([]);
+      w.step([how === 'named' ? attack(e, t.x, t.y, t) : attack(e, 50 * FP, 60 * FP)]);
+      let hit = 0;
+      run(w, 8, () => (hit += w.shots.filter((s) => s.id === e.id && s.to === t.id).length));
+      expect(hit).toBeGreaterThan(0);
+      expect(t.hp + t.shield).toBeLessThan(1e6 + t.maxShield);
+    });
+  });
+});
