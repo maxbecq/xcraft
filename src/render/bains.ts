@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, RingGeometry, LinearFilter, CanvasTexture, DoubleSide, ExtrudeGeometry, Group, AdditiveBlending, NormalBlending, type Material, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter, Euler
+  MeshStandardMaterial, OctahedronGeometry, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Path, Shape, ShapeGeometry, type Texture, TextureLoader, Vector2, Vector3, DataTexture, CircleGeometry, BufferAttribute, Camera, Scene, ShaderMaterial, WebGLRenderTarget, LinearMipmapLinearFilter, Euler, Object3D
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -15,8 +15,12 @@ import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
 import { FOG_AT } from '../terrain';
+import { chunkStatic } from './chunks';
 import { SMALL } from './gltf';
 import { KeptTexture } from './kept';
+
+/** The side of the squares a map's decor is cut into, in tiles (render/chunks.ts): a phone's view is about 12 wide. */
+const SQUARE = 12;
 
 /*
  * The pool rooms (planet « bains », the test of xcraft-revues/biomes/pool-rooms, piste A6 a): over the map's middle, a
@@ -1203,6 +1207,7 @@ export class PoolRooms {
     }
     // Only these, and a material with a picture of its own (`map`), read `uv`: the others work from the point's place on the map.
     const laid = new Set<Material>([this.n3Stairs, this.n3Diagonal, ...Object.values(this.marks)]);
+    const decor = new Object3D();
     for (const [mat, list] of this.parts) {
       const mesh = new Mesh(shortNormals(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => {
         for (const k of Object.keys(g.attributes)) if (!['position', 'normal', ...(laid.has(mat) || (mat as MeshBasicMaterial).map ? ['uv'] : []), ...(mat === this.glass ? ['color', 'nl', 'nw'] : []), ...(mat === this.corridor ? ['arch'] : []), ...(mat === this.leaf || mat === this.rock ? ['color'] : []), ...((Object.values(this.marks) as Material[]).includes(mat) ? ['edge'] : [])].includes(k)) g.deleteAttribute(k);
@@ -1214,9 +1219,15 @@ export class PoolRooms {
       // The lights are not shaded by the contact shadows (render/post.ts): darkened there, they lost their glow.
       if (mat === this.cyan || mat === this.blue || mat === this.glass || mat === this.corridor) mesh.userData.noAo = true;
       mesh.receiveShadow = true;
-      this.root.add(mesh);
+      decor.add(mesh);
     }
-    if (this.mapped) this.mirror(map);
+    if (this.mapped) {
+      // One mesh a material over the whole map was sent whole each frame, twice with the shadows, whatever the view: 2.3 M
+      // triangles on the user's iPhone (25/12: « FPS entre 10 et 20 »). In squares, only those seen are.
+      chunkStatic(decor, SQUARE, 400, true);
+      this.mirror(map, decor.children as Mesh[]);
+    }
+    this.root.add(...decor.children);
     this.parts.clear(); // merged: the sources only held memory (Codex, 22/12)
     this.root.position.set(this.x0, this.y0, this.z0);
     if (!this.mapped) this.root.scale.y = HS; // the vignette's heights are the mockup's; a map's, the game's
@@ -1227,18 +1238,17 @@ export class PoolRooms {
    * point of a floor always mirrors the same bit of decor, so a floor's mirror is a picture laid over the map (each
    * vertex slid along the mirrored ray down to the floor). Plain colours: it is seen blurred, and out of the fog of war.
    */
-  private mirror(map: GameMap): void {
+  private mirror(map: GameMap, decor: Mesh[]): void {
     mirrorSpan.value.set(map.width, map.height);
     const tone = (m: Material): [number, number] | null => m === this.cyan ? [0x9ff6ff, 1.6] : m === this.blue ? [0x3f74e0, 1] : m === this.glass ? [0x3aa0ff, 1.1]
       : m === this.corridor ? [0x4a4038, 1] : m === this.floors[3] || m === this.n3Stairs || m === this.n3Diagonal || m === this.niche ? [0xdbe3ea, 1]
         : [this.cliff, this.marble, this.trim, this.steps, this.smooth, this.stone].includes(m as MeshStandardMaterial) ? [0xd9d8e6, 1] : null;
     const scene = new Scene();
     const y = { value: 0 };
-    for (const [mat, list] of this.parts) {
+    for (const mat of this.parts.keys()) {
       const t = tone(mat);
-      const mesh = t && this.root.children.find((o) => (o as Mesh).material === mat && list.length) as Mesh | undefined;
-      if (!t || !mesh) continue;
-      const copy = new Mesh(mesh.geometry, new ShaderMaterial({
+      if (!t) continue;
+      const plain = new ShaderMaterial({
         side: DoubleSide,
         uniforms: { uY: y, uC: { value: new Color(t[0]).multiplyScalar(t[1]) }, uLit: { value: t[1] !== 1 ? 1 : 0 } },
         vertexShader: `uniform float uY; varying float vD; varying vec3 vN;
@@ -1246,14 +1256,15 @@ export class PoolRooms {
             gl_Position = vec4(at * 2.0 - 1.0, vD / 4.0 - 1.0, 1.0); }`,
         fragmentShader: `uniform vec3 uC; uniform float uLit; varying float vD; varying vec3 vN;
           void main() { if (vD < 0.02) discard; float s = mix(0.72 + 0.28 * abs(vN.x), 1.0, uLit); float a = exp(-vD * 0.55); gl_FragColor = vec4(uC * s * a, a); }`,
-      }));
-      copy.frustumCulled = false;
-      scene.add(copy);
+      });
+      for (const o of decor) if (o.material === mat) scene.add(Object.assign(new Mesh(o.geometry, plain), { frustumCulled: false }));
     }
-    const first = this.root.children.find((o) => (o as Mesh).material === this.floors[2]) as Mesh | undefined;
+    const first = decor.find((o) => o.material === this.floors[2]);
     if (!first) return;
+    first.frustumCulled = false; // drawn once wherever the view starts, for the floors' mirror
     first.onBeforeRender = (renderer) => {
       first.onBeforeRender = () => {};
+      first.frustumCulled = true;
       const [target, clear, alpha, shadows] = [renderer.getRenderTarget(), renderer.getClearColor(new Color()), renderer.getClearAlpha(), renderer.shadowMap.autoUpdate];
       renderer.shadowMap.autoUpdate = false;
       renderer.setClearColor(0, 0);

@@ -7,9 +7,10 @@ import { Box3, BufferAttribute, BufferGeometry, Mesh, Object3D, Sphere, Vector3 
  * vertices and material; only its triangle list is split. Left whole: meshes with groups, bones, morphs, children or
  * a hook before drawing, and those that would give squares of under `perSquare` triangles on average (each square is
  * one more draw call). Call it before the first drawing (the vertices are not yet on the graphics chip). The number
- * of meshes cut.
+ * of meshes cut. `own`: a mesh without a triangle list gives each square its own copy of its vertices, no list made (the
+ * pool rooms' 3.2 M vertices: 13 MB of lists spared); for a mesh nothing else shares its vertices with.
  */
-export function chunkStatic(root: Object3D, size: number, perSquare = 3000): number {
+export function chunkStatic(root: Object3D, size: number, perSquare = 3000, own = false): number {
   const meshes: Mesh[] = [];
   root.traverse((o) => {
     if (!(o instanceof Mesh) || (o as { isInstancedMesh?: boolean }).isInstancedMesh || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh) return;
@@ -20,7 +21,7 @@ export function chunkStatic(root: Object3D, size: number, perSquare = 3000): num
   });
   let cut = 0;
   for (const m of meshes) {
-    const squares = split(m.geometry, size, perSquare);
+    const squares = split(m.geometry, size, perSquare, own);
     if (!squares) continue;
     const parent = m.parent!;
     const at = parent.children.indexOf(m);
@@ -46,7 +47,7 @@ export function chunkStatic(root: Object3D, size: number, perSquare = 3000): num
 }
 
 /** The geometry's triangles by square of `size` (by their centre), or null when not worth it. */
-function split(g: BufferGeometry, size: number, perSquare: number): BufferGeometry[] | null {
+function split(g: BufferGeometry, size: number, perSquare: number, own = false): BufferGeometry[] | null {
   const pos = g.attributes.position;
   if (!pos) return null;
   const n = g.index ? g.index.count : pos.count;
@@ -64,8 +65,9 @@ function split(g: BufferGeometry, size: number, perSquare: number): BufferGeomet
   if (cells.size < 2 || n / 3 / cells.size < perSquare) return null;
   return [...cells.values()].map((list) => {
     const part = new BufferGeometry();
-    for (const [name, attr] of Object.entries(g.attributes)) part.setAttribute(name, attr);
-    part.setIndex(new BufferAttribute(pos.count > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1));
+    const apart = own && !g.index;
+    for (const [name, attr] of Object.entries(g.attributes)) part.setAttribute(name, apart ? taken(attr as BufferAttribute, list) : attr);
+    if (!apart) part.setIndex(new BufferAttribute(pos.count > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1));
     // Its own bounds: three's would take every vertex of the shared list, the whole map.
     let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (const i of list) {
@@ -88,6 +90,15 @@ function split(g: BufferGeometry, size: number, perSquare: number): BufferGeomet
     part.userData = g.userData;
     return part;
   });
+}
+
+/** The attribute's values at these vertices only, of the same kind. */
+function taken(attr: BufferAttribute, vertices: number[]): BufferAttribute {
+  const { array, itemSize } = attr;
+  const out = new (array.constructor as Float32ArrayConstructor)(vertices.length * itemSize);
+  let at = 0;
+  for (const v of vertices) for (let c = 0; c < itemSize; c++) out[at++] = array[v * itemSize + c];
+  return new BufferAttribute(out, itemSize, attr.normalized);
 }
 
 /**

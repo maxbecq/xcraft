@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { chunkStatic, pickCopy, still } from './chunks';
 
@@ -23,6 +23,21 @@ describe('chunkStatic', () => {
       expect(p.geometry.boundingSphere!.radius).toBeLessThan(24);
       expect(p.parent).toBe(root);
     }
+  });
+
+  it('gives each square its own vertices when asked, no list made: every triangle once, its other values with it', () => {
+    const root = new Group();
+    const g = ground().toNonIndexed();
+    g.setAttribute('normal', new BufferAttribute(Int16Array.from({ length: g.attributes.position.count * 4 }, (_, i) => i % 32767), 4, true));
+    const sum = (m: Mesh[], name: string) => m.reduce((n, p) => n + (p.geometry.attributes[name].array as Float32Array).reduce((a, b) => a + b, 0), 0);
+    const whole = new Mesh(g, new MeshBasicMaterial());
+    root.add(whole);
+    expect(chunkStatic(root, 24, 100, true)).toBe(1);
+    const parts = root.children as Mesh[];
+    expect(parts).toHaveLength(16);
+    expect(parts.every((p) => !p.geometry.index && p.geometry.attributes.normal.normalized && p.geometry.attributes.normal.array instanceof Int16Array)).toBe(true);
+    expect(parts.reduce((n, p) => n + p.geometry.attributes.position.count, 0)).toBe(g.attributes.position.count);
+    for (const name of ['position', 'normal', 'uv']) expect(sum(parts, name)).toBeCloseTo(sum([whole], name), 3);
   });
 
   it('leaves small meshes, multi-material ones and lone squares whole', () => {
