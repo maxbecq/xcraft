@@ -2,7 +2,8 @@
 
 bed: along x 16 tiles, across y 4, seamless along: red how far inside the matter (0.5 its edge, 1.2 tiles from 0 to 1), green a
 grain, blue how high the rock its bed is cut in stands over it, 1 the ground: streams.ts looks down into it and lights it.
-matter: what runs there, 4 tiles along by 2 across, seamless both ways: slow threads of a milky turquoise in a deep indigo.
+matter: what runs there, 8 tiles along by 4 across, seamless both ways, lit and coloured by streams.ts: red the height of its
+ripples, green its slow eddies, blue the height of the skin that sets on it.
 
 python ruisseau.py bed.ppm matter.ppm   (needs numpy: Blender's own Python has it)"""
 import sys
@@ -89,19 +90,30 @@ def bed():
 
 
 def matter():
-    h, w = 256, 512
-    # Threads drawn out along the flow, bent by slower eddies.
-    wy = (noise(h, w, 26, 60, 41) - 0.5) * 80
-    wx = (noise(h, w, 30, 40, 42) - 0.5) * 70
-    iy, ix = np.mgrid[0:h, 0:w]
+    h, w = 512, 1024
+    ix, iy = np.meshgrid(np.arange(w), np.arange(h))
+    wy, wx = (noise(h, w, 34, 70, 41) - 0.5) * 60, (noise(h, w, 30, 46, 42) - 0.5) * 60
     at = lambda a, k=1.0: a[(iy + wy * k).astype(int) % h, (ix + wx * k).astype(int) % w]
-    wide, thin = at(noise(h, w, 11, 52, 43)), at(noise(h, w, 4, 30, 44), 1.2)
-    thread = np.exp(-((wide - 0.5) / 0.05) ** 2) * 0.9 + np.exp(-((thin - 0.5) / 0.07) ** 2) * 0.4
-    body = step(0.35, 1.0, at(noise(h, w, 20, 70, 45)))
-    c = lambda *k: np.array(k)[None, None]
-    a = c(0.085, 0.05, 0.27) * (1 - body[..., None]) + c(0.07, 0.36, 0.52) * body[..., None]
-    a = a + smooth(thread)[..., None] * (0.25 + 0.75 * body[..., None]) * c(0.55, 0.72, 0.8)
-    return a
+    # Ripples: crests drawn out along the flow, finer ones riding on them.
+    crest = lambda a: 1 - np.abs(2 * a - 1)
+    ripple = 0.5 * crest(at(noise(h, w, 13, 44, 43))) + 0.32 * crest(at(noise(h, w, 6, 19, 44), 0.8)) + 0.18 * crest(at(noise(h, w, 3, 8, 45), 0.6))
+    eddy = at(noise(h, w, 24, 80, 46), 1.4)
+    # A skin in rafts, longer than wide, split and frayed; some gone, the matter bare there.
+    rng = np.random.default_rng(47)
+    ny, nx = 11, 9
+    py, px = (np.arange(ny)[:, None] + rng.random((ny, nx))) * h / ny, (np.arange(nx)[None] + rng.random((ny, nx))) * w / nx
+    own, fy, fx = rng.random((ny, nx)), iy + wy * 1.5 + (noise(h, w, 7, 12, 50) - 0.5) * 26, ix + wx * 1.5 + (noise(h, w, 7, 12, 51) - 0.5) * 40
+    near, second, mine = np.full((h, w), 1e9), np.full((h, w), 1e9), np.zeros((h, w))
+    for a, b, o in zip(py.ravel(), px.ravel(), own.ravel()):
+        d = np.hypot((fy - a + h / 2) % h - h / 2, ((fx - b + w / 2) % w - w / 2) * 0.55)
+        mine = np.where(d < near, o, mine)
+        near, second = np.minimum(near, d), np.where(d < near, near, np.minimum(second, d))
+    # Wide rents where it runs fast, hairlines elsewhere, a few across the rafts themselves.
+    split = second - near + 2 - 11 * step(0.4, 1.0, noise(h, w, 34, 60, 48))
+    fine = np.abs(at(noise(h, w, 16, 30, 52), 1.2) - 0.5) * 60 + 12 * step(0.45, 0.2, noise(h, w, 30, 50, 53))
+    folds = crest(at(noise(h, w, 5, 34, 54), 1.6))
+    skin = step(-1, 7, split) * (0.55 + 0.45 * step(0, 4, fine)) * (0.55 + 0.2 * mine + 0.25 * folds)
+    return np.stack([ripple, eddy, np.clip(skin, 0, 1)], 2)
 
 
 save(sys.argv[1], bed())

@@ -2313,7 +2313,13 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
       .replace('#include <common>', '#include <common>\nuniform sampler2D zoneMap;\nuniform sampler2D platesMap;\nuniform sampler2D cracksMap;\nfloat gLight = 0.0;' + (low ? '\nvarying float vLow;' : '') + STRANGE_ROCK)
       .replace('diffuseColor *= texelColor;', `vec3 zone = texture2D(zoneMap, (vGround + 0.5) / (mapSize + 1.0)).rgb;
         vec3 plates = texture2D(platesMap, vGround / vec2(22.0, 15.3)).rgb;
-        vec3 crust = texture2D(cracksMap, vGround / vec2(15.0, 11.1)).rgb;
+        vec4 cracked = texture2D(cracksMap, vGround / vec2(15.0, 11.1));
+        vec3 crust = cracked.rgb;
+        // The light down in its cracks, drawn sharp whatever the distance: dark walls, the matter, its brighter middle.
+        float inLight = (cracked.a - 0.751) * 32.0, crisp = max(0.35, fwidth(inLight) * 0.6);
+        float lit = smoothstep(-crisp, crisp, inLight);
+        crust *= mix(1.0, 0.22, smoothstep(-3.4, -1.0, inLight));
+        crust = mix(crust, mix(vec3(0.0, 0.34, 0.42), vec3(0.16, 0.95, 0.92), smoothstep(0.4, 3.2, inLight)), lit);
         // The dust's own cracks: laid half and half with the same picture elsewhere (untile), they came out pale.
         texelColor.rgb = mix(vec3(0.036, 0.038, 0.09), texelColor.rgb, smoothstep(0.17, 0.31, dot(texelColor.rgb, vec3(0.3333))));
         // The dust lies over both, deeper and deeper towards their edge: it covers the low parts first.

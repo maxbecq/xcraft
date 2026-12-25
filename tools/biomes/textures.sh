@@ -157,11 +157,11 @@ for n in sol/matieres/poussiere-1 sol/matieres/fissures-1 $DALLES; do magick "$E
 "$BPY" "$(dirname "$0")/etrange.py" "$TMP/poussiere-1.ppm" "$TMP/fissures-1.ppm" "$TMP/a.ppm" "$TMP/b.ppm" "$TMP/c.ppm" $(for n in $DALLES; do echo "$TMP/$(basename $n).ppm"; done)
 magick "$TMP/a.ppm" -resize 1024x1024! -quality 86 "$OUT/etrange-sol.jpg"
 magick "$TMP/b.ppm" -resize 2048x -quality 82 "$OUT/etrange-plaques.webp"
-magick "$TMP/c.ppm" -quality 84 "$OUT/etrange-fissures.webp"
+magick "$TMP/c.ppm" "$TMP/c.ppm.pgm" -alpha off -compose CopyOpacity -composite -quality 84 -define webp:alpha-quality=90 "$OUT/etrange-fissures.webp"
 "$BPY" "$(dirname "$0")/scree.py" "$TMP/r.ppm" rock # its bare rock: a slope and a tone, lit by the game
 magick "$TMP/r.ppm" -set colorspace sRGB -sampling-factor 4:4:4 -quality 80 "$OUT/etrange-roche.jpg" # each channel whole: WebP would blur the slope
 normal "$TMP/a.ppm" "$OUT/etrange-sol-n.jpg" 2
 "$BPY" "$(dirname "$0")/ruisseau.py" "$TMP/l.ppm" "$TMP/m.ppm" # the streams in its chasms
 magick "$TMP/l.ppm" -quality 84 -define webp:use-sharp-yuv=1 "$OUT/etrange-ruisseau-lit.webp"
-magick "$TMP/m.ppm" -quality 84 "$OUT/etrange-ruisseau.webp"
+magick "$TMP/m.ppm" -set colorspace sRGB -sampling-factor 4:4:4 -quality 80 "$OUT/etrange-ruisseau.jpg" # each channel whole
 rm -r "$TMP"

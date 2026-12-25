@@ -210,8 +210,8 @@ lit = thread * (where * (0.4 + 0.6 * smooth(0.04, 0.22, wide))) ** 2.1
 lit = lit * smooth(0.08, 0.3, blur(lit, 6) * 3)  # a crack is lit or it is dark: a faint glimmer read as a pale one
 crumbs = np.clip(rel, 0.4, 1.6)  # the light catches the lips and the grains round the crack
 lit = lit / (1 + 5 * blur(lit, 14))  # calmer where many cracks meet: those stars drew the eye (the user, 24/12)
-halo = (blur(lit, 5) * 1.1 + blur(lit, 20) * 2.4) * crumbs ** 1.6
-teal, core = np.array([0.05, 0.52, 0.55]), np.array([0.12, 0.68, 0.68])
+halo = (blur(lit, 4) * 0.5 + blur(lit, 20) * 1.5) * crumbs ** 1.6
+teal = np.array([0.05, 0.52, 0.55])
 hot = np.clip(blur(lit, 1) * 1.2, 0, 1)[..., None]
 # Down in a crack the halo only shows close to the light itself: it filled the unlit ones with a pale green, beside the slabs'
 # (the user, 24/12: « un peu pale et atténuer en comparaison »). The main ones are the darkest, the hairlines stay faint.
@@ -219,4 +219,11 @@ inside = blur(dark, 1)
 halo = halo * (1 - inside * (1 - 0.8 * smooth(0.08, 0.25, blur(lit, 3))))
 main = (inside * (0.6 + 0.4 * smooth(0.05, 0.14, wide)))[..., None]
 crust = crust * (1 - main) + MEAN * 0.05 * COLD * main
-save(sys.argv[5], narrow(crust * (1 - hot) + core * hot + teal * halo[..., None] * (1 - hot), inside, smooth(0.01, 0.06, blur(lit, 6))))
+# The light's own shape apart, as how far inside it a point is (half at its edge, 16 pixels from none to all): the game draws that
+# edge sharp at any distance (terrain.ts strangeGround; the user, 25/12: « Ces fissures cyans font un peu floues »).
+alight = blur(lit, 0.8) > 0.10
+off, on = (np.hypot(*(b - c for b, c in zip(nearest(s), np.mgrid[:lit.shape[0], :lit.shape[1]]))) for s in (~alight, alight))
+shape = blur(np.where(alight, off - 0.5, 0.5 - on), 0.9)
+save(sys.argv[5], narrow(crust * (1 - hot) + MEAN * 0.05 * COLD * hot + teal * halo[..., None] * (1 - hot), inside, smooth(0.01, 0.06, blur(lit, 6))))
+with open(sys.argv[5] + '.pgm', 'wb') as f: # its upper half alone: a picture loses its colours where it is clear
+    f.write(b'P5 %d %d 255\n' % lit.shape[::-1] + (np.clip(191.5 + shape * 8, 128, 255)).astype(np.uint8).tobytes())

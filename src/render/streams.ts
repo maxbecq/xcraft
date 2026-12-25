@@ -115,7 +115,7 @@ const SUN = [-0.88, -0.48];
 const LOOK = [-Math.sin(YAW) / Math.tan(PITCH), -Math.cos(YAW) / Math.tan(PITCH)];
 
 let pictures: [bed: Texture, matter: Texture] | undefined;
-const streamPictures = () => (pictures ??= [picture('etrange-ruisseau-lit', false, 1, 'webp'), picture('etrange-ruisseau', true, 1, 'webp')]);
+const streamPictures = () => (pictures ??= [picture('etrange-ruisseau-lit', false, 1, 'webp'), picture('etrange-ruisseau', false)]);
 
 /** Ribbons laid along `lines` on the ground, as wide on each side as `reach` says. At each point: how far along and across it lies (tiles), which way the line goes, half its width and the ribbon's. */
 function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number): BufferGeometry | null {
@@ -176,6 +176,32 @@ function carved(g: BufferGeometry, key: string, over: number, body: string): Mes
   return m;
 }
 
+/** What runs in the streams, at `m` (the matter's picture) and `d` tiles in from its edge: two to choose from (the user, 25/12: « la texture du fluide n'est pas encore bien »). */
+const LIQUID = `// A clear liquid, lit from its depths: ripples run down it, catch the sky, and break in a thin foam against the banks.
+    vec2 m = hit * vec2(2.0, 1.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.045;
+    vec2 m1 = m - vec2(lavaTime * 0.03, 0.0), m2 = m * vec2(1.3, 1.45) + vec2(0.37 - lavaTime * 0.045, 0.4);
+    vec3 a = texture2D(matterMap, m1).rgb, b = texture2D(matterMap, m2).rgb;
+    float lean2 = (a.r - texture2D(matterMap, m1 + e).r) + (b.r - texture2D(matterMap, m2 + e).r) * 0.7;
+    float depth = smoothstep(0.0, 0.5, d + (a.g - 0.5) * 0.25);
+    vec3 matter = mix(vec3(0.012, 0.25, 0.33), vec3(0.006, 0.026, 0.11), depth);
+    matter += vec3(0.01, 0.20, 0.30) * smoothstep(0.55, 0.95, b.g) * depth;
+    matter *= 0.75 + a.r * 0.5;
+    matter += vec3(0.07, 0.32, 0.46) * max(0.0, lean2) * 1.1 - matter * max(0.0, -lean2) * 1.6;
+    matter += vec3(0.45, 0.75, 0.80) * smoothstep(0.16, 0.42, lean2) * 0.6;
+    matter += vec3(0.30, 0.72, 0.75) * smoothstep(0.62, 0.8, a.r * 0.6 + b.r * 0.5 + 0.35 * exp(-max(d, 0.0) / 0.05) - 0.12) * 0.55;`;
+const THICK = `// A heavy matter that skins over: dark rafts drift on it, torn apart where it runs, its light in the rents.
+    vec2 m = hit * vec2(2.0, 1.0) - vec2(lavaTime * 0.012, 0.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
+    m += (texture2D(matterMap, hit * vec2(1.0, 0.5) - vec2(lavaTime * 0.004, 0.0)).rg - 0.5) * vec2(0.02, 0.05);
+    vec3 a = texture2D(matterMap, m).rgb;
+    float skin = a.b * smoothstep(-0.02, 0.10, d), lean2 = a.b - texture2D(matterMap, m + e).b;
+    float open_ = smoothstep(0.34, 0.14, skin);
+    vec3 matter = vec3(0.016, 0.034, 0.085) * (0.5 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.5);
+    matter += vec3(0.0, 0.10, 0.16) * smoothstep(0.62, 0.3, skin);
+    vec3 deep = mix(vec3(0.0, 0.10, 0.30), vec3(0.02, 0.50, 0.62), smoothstep(0.25, 0.75, a.g * 0.6 + a.r * 0.45));
+    matter = mix(matter, deep * (0.45 + 1.1 * smoothstep(0.45, 0.85, a.r)) + vec3(0.2, 0.4, 0.38) * smoothstep(0.75, 0.97, a.r), open_);`;
+/** The trial of the second one: ?fluide=2. */
+const thick = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fluide') === '2';
+
 /** The streams over the tiles of `area`, laid on the ground whose height is `ground` (its middle, without the level). */
 export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {
   const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2));
@@ -197,11 +223,9 @@ export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: 
     vec3 bed = texture2D(bedMap, hit).rgb;
     float d = (bed.r - 0.5) * 1.2;
     float run = smoothstep(-0.02, 0.02, d) * smoothstep(0.2, 0.05, down);
-    // The matter creeps along, one sheet of it over another, dim in the shade of its sunward bank.
-    vec2 m = hit * vec2(4.0, 2.0);
-    vec3 matter = max(texture2D(matterMap, m - vec2(lavaTime * 0.035, 0.0)).rgb, texture2D(matterMap, m * vec2(0.7, 1.0) + vec2(0.37 - lavaTime * 0.018, 0.4)).rgb * 0.7);
     float shade = max(smoothstep(0.3, 0.6, texture2D(bedMap, hit + sun * 0.08).b), smoothstep(0.75, 1.0, texture2D(bedMap, hit + sun * 0.17).b));
-    matter = matter * mix(1.0, 0.5, shade) + vec3(0.02, 0.3, 0.36) * exp(-max(0.0, d) / 0.035) * 0.6;
+    ${thick ? THICK : LIQUID}
+    matter *= mix(1.0, 0.5, shade);
     // Its walls: the ground's own rock, lit from the sun's side above, by the matter from below.
     vec4 bare = bareRock(vAt + look * (1.0 - down));
     float lean = tall - texture2D(bedMap, hit + sun * 0.06).b;
@@ -281,7 +305,7 @@ export function faultMesh(map: GameMap, area: number[], ground: (x: number, z: n
     float deep = 0.01 + w * 0.35, slide = turned(LOOK).y * deep;
     float under = abs(d + slide), floor_ = exp(-pow(under / (w * (0.42 + grain * 0.5) + 0.004), 2.0));
     // The matter wells up here, lies far down there.
-    float live = smoothstep(0.3, 0.7, texture2D(matterMap, vec2(vLie.x * 0.09 - lavaTime * 0.004, vAt.x * 0.02)).g * 1.9 + 0.32);
+    float live = smoothstep(0.2, 0.65, texture2D(matterMap, vec2(vLie.x * 0.09 - lavaTime * 0.004, vAt.x * 0.02)).g) * 0.45;
     vec3 light = mix(vec3(0.0, 0.14, 0.24), vec3(0.12, 1.0, 1.05), live * floor_);
     vec3 side = bareColour(bare.z) * (0.04 + vec3(0.02, 1.7, 2.3) * (0.15 + 0.85 * live) * smoothstep(w * 1.7, 0.0, under));
     vec3 cut = mix(side, light * (0.5 + 0.5 * live), floor_);
