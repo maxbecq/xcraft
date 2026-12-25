@@ -63,11 +63,14 @@ const TURN_SPEED = 9;
 /** The Char Pégase's cannon (tools/meshy/engins612.mjs canon): how low and high it tilts, and how far round its turret
  * brings it (`arc`), clear of its hull: past that, the hull's rear is in its way and comes round first (rad). */
 const CANNON = { low: [-0.53], up: 0.5, arc: 2.05 };
-/** Its turret, its cannon's hinge in it (aimWeapon). */
-export function cannon(model: Object3D): Object3D | undefined {
-  const turret = model.getObjectByName('zturret');
-  if (turret) Object.assign(turret.userData, { hinge: turret.getObjectByName('zcanon'), ...CANNON });
-  return turret;
+/** A unit's turret, found once, its cannon's hinge in it if it tilts (aimWeapon). */
+export function turretOf(model: Object3D): Object3D | null {
+  return once(model.userData, 'turret', () => {
+    const turret = model.getObjectByName('zturret');
+    const hinge = turret?.getObjectByName('zcanon');
+    if (hinge) Object.assign(turret!.userData, { hinge, ...CANNON });
+    return turret;
+  });
 }
 /** The Baliste's, turning to its Tir d'obus's zone, `off` still to go (rad/s): eased at both ends, a half-turn in 1.5 s of the 2.1 it charges. */
 export const obusTurn = (off: number, k: number): number => 3 * Math.min(1, 0.15 + k * 6, 0.12 + off * 2);
@@ -5932,13 +5935,13 @@ export class EntityRenderer {
       if (CHARACTERS[e.type]?.researched) showResearched(v.model, hasResearched(world, e.type, e.owner));
       // The Scarabée's own assault turret, sunk in its roof: shown once Scarabée d'assaut is researched.
       if (e.type === 'scarabee') {
-        const gun = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
+        const gun = turretOf(v.model);
         if (gun) gun.visible = e.owner >= 0 && world.level(e.owner, 'scarabeassaut') > 0;
       }
       // The Char Pégase's cannon, turned with its turret and tilted onto its foe (the user 25/12: « Toujours faire en sorte
       // que le canon soit aligné avec l'axe du tir »).
       if (e.type === 'pegase') {
-        const gun = once(v.model.userData, 'turret', () => cannon(v.model));
+        const gun = turretOf(v.model);
         if (gun) this.aimWeapon(v, gun, 6, e, world, foe, dt);
       }
       // The Tourelle's own twin gun (tools/blender/z_tourelle.py) gives way to a weapon kit bought for it.
@@ -6737,7 +6740,7 @@ export class EntityRenderer {
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired, lasing(e.id, v.weapon.rings));
     const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after (the Char Pégase's: aimWeapon).
-    const turret = once(v.model.userData, 'turret', () => v.model.getObjectByName('zturret'));
+    const turret = turretOf(v.model);
     if (turret && !turret.userData.hinge) {
       const aim = v.aimAt !== undefined ? Math.atan2(Math.sin(v.aimAt - v.heading), Math.cos(v.aimAt - v.heading)) : 0;
       const d = Math.atan2(Math.sin(aim - turret.rotation.y), Math.cos(aim - turret.rotation.y));

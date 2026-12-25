@@ -4,7 +4,7 @@ import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import type { World } from '../sim/world';
 import { FACE_TO } from './effects';
-import { cannon, EntityRenderer } from './units';
+import { EntityRenderer, turretOf } from './units';
 
 // Node's file system, reached at run time (the project carries no Node types): the files as served.
 const fs = 'node:fs';
@@ -36,7 +36,7 @@ function shoot(dx: number, y: number, dz: number): { off: number; wait: number }
   const ctx = new Proxy({}, { get: (o: Record<string, unknown>, k: string) => (o[k] ??= () => ctx) });
   vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => ctx }) });
   const model = tank();
-  model.userData.turret = cannon(model);
+  turretOf(model);
   const units = new EntityRenderer(new Scene(), map) as unknown as { views: Map<number, unknown>; aimShots(w: World): void; aimHeight(): number; muzzle(id: number): Vector3 };
   units.aimHeight = () => y;
   units.views.set(7, { type: 'pegase', model });
