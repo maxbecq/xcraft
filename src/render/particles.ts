@@ -1,4 +1,5 @@
-import { type Camera, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { type Camera, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { KeptTexture } from './kept';
 
 /** The particles' pictures, side by side in one texture: which quarter a particle reads. */
 export type Picture = 0 | 1 | 2 | 3;
@@ -34,7 +35,7 @@ export class Particles {
   private readonly tint = new Color();
   private readonly dir = new Vector3();
 
-  private readonly atlas: CanvasTexture;
+  private readonly atlas: KeptTexture;
 
   /** `pictures`: four square canvases of the same size (glow, smoke, flame, tongue of fire). */
   constructor(private readonly pictures: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement], private readonly capacity: number) {
@@ -56,7 +57,7 @@ export class Particles {
     geometry.setAttribute('aColor', this.color);
     geometry.setAttribute('aInfo', this.info);
     geometry.instanceCount = 0;
-    this.atlas = atlas(pictures);
+    this.atlas = new KeptTexture(sheet(pictures));
     this.mesh = new Mesh(
       geometry,
       new ShaderMaterial({
@@ -102,8 +103,9 @@ export class Particles {
 
   /** Lays the pictures out again, once one of them has been redrawn (a picture loaded after start). */
   redraw(): void {
-    draw(this.atlas.image as HTMLCanvasElement, this.pictures);
+    this.atlas.image = sheet(this.pictures);
     this.atlas.needsUpdate = true;
+    this.atlas.keep();
   }
 
   /** One more particle, unless `limit` are already flying (a share of the capacity, by the graphics level). `steady`: no
@@ -174,17 +176,12 @@ export class Particles {
 }
 
 /** The pictures side by side (each fades out towards its edges, so none bleeds into its neighbour). */
-function atlas(pictures: HTMLCanvasElement[]): CanvasTexture {
+function sheet(pictures: HTMLCanvasElement[]): HTMLCanvasElement {
+  const size = pictures[0].width;
   const c = document.createElement('canvas');
-  c.width = pictures[0].width * pictures.length;
-  c.height = pictures[0].width;
-  draw(c, pictures);
-  return new CanvasTexture(c);
-}
-
-function draw(c: HTMLCanvasElement, pictures: HTMLCanvasElement[]): void {
-  const size = c.height;
+  c.width = size * pictures.length;
+  c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, c.width, size);
   pictures.forEach((p, i) => ctx.drawImage(p, i * size, 0, size, size));
+  return c;
 }

@@ -28,13 +28,20 @@ export function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> 
 
 /**
  * The texture of a canvas drawn once: its picture swapped for an image as soon as it is drawn (asImage), so that it
- * outlives a crash of the graphics process. A canvas drawn again during play keeps CanvasTexture. Left as it is on
+ * outlives a crash of the graphics process. A canvas drawn again and again during play keeps CanvasTexture. Left as it is on
  * WebKit (no such report there, and a second copy of each picture is memory an iPhone lacks).
  */
 export class KeptTexture extends CanvasTexture {
   constructor(c?: HTMLCanvasElement) {
     super(c!); // none when three clones it: the clone shares the picture
+    if (c) this.keep();
+  }
+
+  /** Swaps the canvas now held for its image; again after a new canvas was given to `image`. */
+  keep(): void {
+    const c = this.image as HTMLCanvasElement;
     if (!c?.toBlob || WEBKIT) return;
+    // After the caller's own turn: what it still draws on the canvas is in.
     queueMicrotask(() => void asImage(c).then((im) => void (im && this.image === c && (this.image = im as unknown as HTMLCanvasElement))));
   }
 }
