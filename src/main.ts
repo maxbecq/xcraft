@@ -1310,6 +1310,7 @@ function start(): void {
     const aspect = TOUCH ? renderWidth / renderHeight : window.innerWidth / window.innerHeight;
     // A computer can zoom out to the whole map (phones keep the near view, lighter to draw).
     if (!TOUCH) rig.maxView = rig.overview(aspect);
+    if (TOUCH) rig.pixels = renderer.domElement.height;
     rig.update(aspect);
     space?.update(rig.target);
     sanctuary?.update(dt);

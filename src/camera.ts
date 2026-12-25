@@ -42,6 +42,9 @@ export class CameraRig {
   viewHeight = 17;
   /** Farthest zoom out (view height in tiles): raised on desktop to an overview of the whole map. */
   maxView = MAX_VIEW;
+  /** Height of the 3D picture in its own pixels: the view then moves by whole ones (point 624: phones draw without
+   * anti-aliasing, and a thin bright line caught between two pixels came and went as the view slid). 0: as it comes. */
+  pixels = 0;
   private readonly raycaster = new Raycaster();
   private readonly ground = new Plane(new Vector3(0, 1, 0), 0);
   /** Speed the view keeps after a finger lets go of a drag, in screen pixels per second. */
@@ -103,6 +106,13 @@ export class CameraRig {
     this.camera.updateProjectionMatrix();
     this.camera.position.copy(this.target).add(isoOffset(100));
     this.camera.lookAt(this.target);
+    if (this.pixels) {
+      const step = this.viewHeight / this.pixels;
+      for (const axis of [new Vector3(1, 0, 0), new Vector3(0, 1, 0)]) {
+        const d = this.target.dot(axis.applyQuaternion(this.camera.quaternion));
+        this.camera.position.addScaledVector(axis, Math.round(d / step) * step - d);
+      }
+    }
     this.camera.updateMatrixWorld();
   }
 

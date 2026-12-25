@@ -85,6 +85,22 @@ describe('CameraRig', () => {
     expect(rig.viewHeight).toBeLessThan(100);
   });
 
+  it('on phones slides by whole pixels of the picture: a point of the ground keeps its place within a pixel (point 624)', () => {
+    const rig = new CameraRig(96, 96);
+    rig.pixels = 1055;
+    let first: number[] | undefined;
+    for (let i = 0; i < 40; i++) {
+      rig.lookAt(48 + i * 0.0137, 48 - i * 0.0071);
+      rig.update(390 / 844);
+      const p = new Vector3(48, 0, 48).project(rig.camera);
+      const at = [(p.x / 2) * 1055 * (390 / 844), (p.y / 2) * 1055];
+      first ??= at;
+      for (const k of [0, 1]) expect(Math.abs(at[k] - first[k] - Math.round(at[k] - first[k]))).toBeLessThan(1e-3);
+      const [cx, cy] = [new Vector3(1, 0, 0), new Vector3(0, 1, 0)].map((a) => rig.target.clone().sub(rig.camera.position).dot(a.applyQuaternion(rig.camera.quaternion)));
+      expect(Math.max(Math.abs(cx), Math.abs(cy))).toBeLessThanOrEqual((rig.viewHeight / 1055) * 0.5001); // never farther than half a pixel
+    }
+  });
+
   it('bounds the zoom', () => {
     const rig = new CameraRig(96, 96);
     rig.zoomBy(100);

@@ -163,6 +163,14 @@ export class Post {
     if (light) {
       const full = bloom.setSize.bind(bloom);
       bloom.setSize = (w, h) => full(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+      // Its first pass then keeps one point for 4 x 4 of the picture's: a thin cyan line was caught or missed as the view
+      // slid, and its halo flickered (point 624). The four quarters are read instead, each through the same threshold.
+      const pass = bloom.materialHighPassFilter;
+      pass.fragmentShader = pass.fragmentShader.replace('void main() {', 'vec4 bright(vec2 vUv) {').replace('gl_FragColor =', 'return') + `
+        void main() {
+          vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
+          gl_FragColor = 0.25 * (bright(vUv + px) + bright(vUv - px) + bright(vUv + vec2(px.x, -px.y)) + bright(vUv + vec2(-px.x, px.y)));
+        }`;
     }
     composer.addPass(bloom);
     // A darkened frame (the sanctuary): the eye drawn to the middle, the edges sunk in shadow.
