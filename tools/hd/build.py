@@ -79,6 +79,11 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttier
 SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')
 SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/podsup-texture-481/podsup-couleur.png')
 
+# the last Z units at 2048 px (backlog 170, 25/12), their colour on the shipped UVs: the Coléoptère's own bake, the
+# Drone's done again from its Blender model (sources-3d/drone-hd-0303/refaire.sh)
+SOURCES['coleoptere'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/coleoptere-s2-2312/coleoptere-couleur.png'
+SOURCES['drone'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/drone-hd-0303/drone-couleur.png'
+
 
 def base_colour(path):
     """The base colour image embedded in a .glb: the first textured material's (the shipped models also carry a

@@ -32,6 +32,8 @@ const HD_TYPES = [
   'archer', 'creature', 'rayon', 'marbre-isdaris',
   // Z: the two with a source above the shipped texture (1024 px, twice the 512 shipped); the Barge ships its 2048 px bake
   'tourelle', 'zespion',
+  // the Z units whose shipped colour is 1024 px: their 2048 px bake on the same UVs
+  'coleoptere', 'drone',
   // Z buildings repainted from their painted picture: the 2048 px image the shipped 1024 one was cut from
   'intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup',
   // the Centre de recherche built in Blender (09/12): its 2048 px bake
