@@ -1,8 +1,9 @@
 """Two proposals of blocks of houses for the newer city's plan, and their picture seen from above.
 
+  python3 plan.py lay                 # plan B, the one chosen, written into viaduc.json (again: no change)
   python3 plan.py maps <dir>          # <dir>/actuel.json, A.json, B.json, walks.json: then node plan.mjs <dir>
   python3 plan.py board <dir> <out.jpg>
-Each block is given once, on the south side; the map's half turn gives the other. viaduc.json is only read.
+Each block is given once, on the south side; the map's half turn gives the other. Only `lay` writes viaduc.json.
 """
 import json, math, os, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -35,11 +36,25 @@ def grown(outline, d=.2):
     return out
 
 
+def shapes(name): return [{'shape': 'polygon', 'points': grown(b), 'chasm': True, 'block': True} for b in PLANS[name]]
+
+
+def bare():
+    """The plan without the blocks and streets of either proposal."""
+    m = json.load(open(f'{HERE}/viaduc.json')); m['terrain'] = [t for t in m['terrain'] if t not in shapes('B')]; m['streets'] = [t for t in m['streets'] if t not in STREETS['B']]
+    return m
+
+
+def with_plan(name): m = bare(); m['terrain'] += shapes(name); m['streets'] += STREETS[name]; return m
+
+
+def lay():
+    m = with_plan('B'); json.dump(m, open(f'{HERE}/viaduc.json', 'w'), ensure_ascii=False)
+
+
 def maps(d):
-    base = json.load(open(f'{HERE}/viaduc.json')); os.makedirs(d, exist_ok=True); json.dump(base, open(f'{d}/actuel.json', 'w'))
-    for name, blocks in PLANS.items():
-        m = json.loads(json.dumps(base)); m['terrain'] += [{'shape': 'polygon', 'points': grown(b), 'chasm': True, 'block': True} for b in blocks]; m['streets'] += STREETS[name]
-        json.dump(m, open(f'{d}/{name}.json', 'w'))
+    os.makedirs(d, exist_ok=True); json.dump(bare(), open(f'{d}/actuel.json', 'w'))
+    for name in PLANS: json.dump(with_plan(name), open(f'{d}/{name}.json', 'w'))
     json.dump(WALKS, open(f'{d}/walks.json', 'w'))
 
 
@@ -139,4 +154,4 @@ def board(d, out):
 
 
 if __name__ == '__main__':
-    maps(sys.argv[2]) if sys.argv[1] == 'maps' else board(*sys.argv[2:4])
+    {'lay': lay, 'maps': maps, 'board': board}[sys.argv[1]](*sys.argv[2:])
