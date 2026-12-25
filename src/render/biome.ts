@@ -134,6 +134,9 @@ export const BIOMES: Record<string, Biome> = {
     decorTint: new Color(1, 1, 1),
     // Mars, not Nevada: wind-carved ridges and fairy chimneys, small layered mesas, a giant's fossil, scoured pillars;
     // the big ones on the map's border, the small ones now and then on the open ground (the user, 2026-11-29).
+    // The ridges no longer shown (the user, 24/12: smooth « cigares » beside the other rocks); still drawn by lot below, so
+    // that every other piece stays where it stood.
+    decorSkip: ['yardang'],
     decorAdd: {
       rocks: 'gres',
       open: [['hoodoos', 0.004], ['pillars', 0.004], ['fossil', 0.0015], ['yardang', 0.002]],

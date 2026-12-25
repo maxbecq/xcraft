@@ -30,6 +30,16 @@ describe('scattered scenery', () => {
     }
   });
 
+  it('shows no wind-carved ridge on the desert, nor shuts the ground one stood on', async () => {
+    const { BIOMES } = await import('./biome');
+    const { bigStones } = await import('../../tools/maps/gros-rochers');
+    expect(BIOMES.desert.decorSkip).toContain('yardang');
+    for (const id of ['origine', 'origine-remastered', 'quatre-contre-quatre', 'trois-contre-trois']) {
+      const w = createMatch(['humains', 'humains'], undefined, id);
+      expect(bigStones(w.map, w, 'desert').some((s) => s.type === 'yardang'), id).toBe(false);
+    }
+  });
+
   it('sets one heap of boulders a part of the desert, in the stead of round stones, on level ground', async () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'origine');
