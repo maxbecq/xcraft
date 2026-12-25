@@ -61,7 +61,7 @@ import './game/hud-mobile.css';
 // The Dieux' stone and navy (A v5), over the touch layout's frames too.
 import './game/hud-dieux.css';
 import { baseMarks } from './render/basemarks';
-import { addFog, createFog, fogMaterial, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateFogTexture } from './terrain';
+import { addFog, createFog, fogMaterial, landed, lavaTime, setBiome, terrainSteps, UNDER_DECK, updateFogTexture } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
@@ -314,7 +314,7 @@ if (painted) {
 // over the whole map, a square of it would hold a few hundred triangles, cheaper drawn than one more draw call.
 chunkStatic(terrain, CHUNK_TILES);
 await breathe();
-const decor = new Decor(map, world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
+const decor = new Decor(landed(map), world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
 // The pool rooms' floor, basins, arches and waterfall (render/bains.ts), over the map's middle.
 const pools = biome.id === 'bains' ? new PoolRooms(map, (m) => fogMaterial(m, fog, map)) : null;
 if (pools) scene.add(pools.root);

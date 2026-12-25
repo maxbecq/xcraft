@@ -972,7 +972,7 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar(0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2)));
+        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar((0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2) * (p.matrix.elements[13] < -0.7 ? 0.78 : 1))));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;

@@ -97,8 +97,8 @@ export interface Biome {
      */
     void?: Color;
     mist?: Color;
-    /** Not bottomless after all: scenery lies down there (render/chasmfloor.ts), painted in this picture; the walls sink into `floor`'s colour. */
-    below?: string;
+    /** Its floor is a level of the land like any other, the lowest: its ground, cliffs and scenery (terrain.ts landed). */
+    land?: boolean;
     /** Long pale volutes of mist curling over the void, and fireflies of this colour drifting in it (the violet mock-up). */
     fireflies?: Color;
   };
@@ -183,8 +183,8 @@ export const BIOMES: Record<string, Biome> = {
     decorTint: new Color(0.55, 0.5, 0.75),
     // Its round beige stones left for its ground's own broken slate, against the cliffs and at their feet; its dead trees and dry shrubs, for fleshy plants.
     decorAdd: { rocks: 'etrange', fallen: 0.35, plants: true, flora: 'etrange' },
-    // A dark lake four levels down, needles of rock standing in it (the user, 24/12: no bottomless chasms on this planet).
-    chasm: { depth: 4, floor: new Color(0x10222f), void: new Color(0x020406), below: 'contrebas-lac' },
+    // One level down, a land like the rest that no one walks (the user, 24/12: « un vrai niveau N-1 décoré même si innaccessible »).
+    chasm: { depth: 1, floor: new Color(0x10222f), land: true },
   },
   // Frozen world: blue-white ice, snow drifts for dunes, pale light in the cracks. No plants, nor on the moon and the
   // asteroids (the user, 24/12).

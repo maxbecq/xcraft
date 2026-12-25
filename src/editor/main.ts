@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // terrain first: it and render/biome import each other, and terrain needs BIOMES ready (as in the game's main.ts).
-import { buildTerrain, drawnBridgeTiles, drawnWings, setBiome, tileColor } from '../terrain';
+import { buildTerrain, drawnBridgeTiles, drawnWings, landed, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
 import { type GameMap, heightAt, rotateTile } from '../map';
 import { BIOMES } from '../render/biome';
@@ -308,7 +308,7 @@ function rebuildThings(full: boolean): void {
   times.rest = Math.round(performance.now() - t);
   units = new EntityRenderer(layer, map);
   if (full && !shown.has('decorSeeded')) {
-    const decor = new Decor(map, world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd);
+    const decor = new Decor(landed(map), world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd);
     void decor.load(layer, noFog);
   }
   // Scenery placed by hand.

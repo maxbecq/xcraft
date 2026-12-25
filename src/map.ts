@@ -241,7 +241,7 @@ export const CORNER_DIR: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1
  */
 export function cutCorner(map: GameMap, x: number, y: number): number {
   const t = tileAt(map, x, y);
-  if (!t || t.ramp) return -1;
+  if (!t || t.ramp || t.level < 1) return -1; // (the ground by a chasm drawn as land, terrain.ts landed: walked to its square edge)
   const lowerFlat = (tx: number, ty: number) => {
     const n = tileAt(map, tx, ty);
     return !!n && !n.ramp && n.level < t.level;
@@ -304,7 +304,7 @@ function computeRelief(map: GameMap, vx: number, vz: number): number {
   }
   // Plateaus are where bases go (main base on level 2, expansions on level 1): only a gentle swell there.
   const level = tileAt(map, Math.min(map.width - 1, vx), Math.min(map.height - 1, vz))!.level;
-  return relief!(vx, vz) * [1, 0.35, 0.2, 0.2][Math.min(MAX_LEVEL, level)];
+  return relief!(vx, vz) * [1, 0.35, 0.2, 0.2][Math.max(0, Math.min(MAX_LEVEL, level))];
 }
 
 /** Rendering only: how far a cliff-top corner sinks (the worn lip the ground is drawn with), set with the planet's look. */
