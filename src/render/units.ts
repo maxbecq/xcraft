@@ -2048,7 +2048,8 @@ export class EntityRenderer {
     const gun = v?.model.getObjectByName('zcanon') ?? v?.model.getObjectByName('zturret');
     if (gun && Array.isArray(gun.userData.tip)) return gun.localToWorld(new Vector3().fromArray(gun.userData.tip as number[]));
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye; the Drone
-    // de combat's gun, sculpted along its head (z_dronecombat.py GX, GZ, times UNIT_SCALE): its mouth.
+    // de combat's gun, sculpted along its head (z_dronecombat.py GX, GZ, times UNIT_SCALE): its mouth; so the Bourdon's one
+    // tube, in its bow (what stands on its deck is a spyglass).
     const tip = v && STAFF_TIPS[v.type];
     // its head where the strike last followed it (rigStrike: Hadès's bident, which moves as he thrusts it), else at rest
     if (tip) return (v.model.userData.tip as Vector3 | undefined)?.clone() ?? v.model.localToWorld(new Vector3(...tip));
@@ -7052,6 +7053,7 @@ export class EntityRenderer {
       const foe = v?.type === 'apollon' ? this.views.get(s.to!) : undefined;
       if (foe) this.aimBow(v!, foe);
       if (v?.type === 'auxiliaire' && s.kind === 'ranged') this.shoulder(v, s);
+      if (v?.type === 'bourdon') this.bowOn(v, s);
     }
     const now = performance.now();
     for (const id of new Set(world.shots.map((s) => s.id))) {
@@ -7073,6 +7075,16 @@ export class EntityRenderer {
       if (ud.hinge) ud.hinge.rotation.x = -this.gunPitch(o, ud.hinge, ud.aim);
       ud.off = undefined;
     }
+  }
+
+  /** The Bourdon's rockets wait for its bow, and the tube in it, to come round to what it shoots. */
+  private bowOn(v: View, s: Shot): void {
+    const [dx, dy] = [s.x2 - s.x1, s.y2 - s.y1];
+    const turn = Math.atan2(dx, dy) - v.heading;
+    const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) - 0.1;
+    if (off <= 0 || Math.hypot(dx, dy) < 0.25 * FP) return; // right over its foe, it keeps its way
+    const fires = performance.now() / 1000 + off / TURN_SPEED;
+    FACE_TO.set(s.id!, { x: s.x2, y: s.y2, until: fires + 0.3, fires });
   }
 
   /**
@@ -8582,7 +8594,7 @@ const EXT_LOOKS: Record<string, [number, number]> = {
 
 /** Staff heads in a static model's own frame: Hadès's, his Rayon de mort leaves it (the user's ask, 2026-12-02). */
 // Hadès's bident: its two prongs' top, in his model's frame (v16, on the common fist's grip).
-const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.651, 3.073, 0.828], dronecombat: [-0.24, 0.56, 0.8] };
+const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [-0.651, 3.073, 0.828], dronecombat: [-0.24, 0.56, 0.8], bourdon: [-0.01, 0.554, 1.064] };
 
 /**
  * The Minotaure Roi's diadem (the user's ask, 2026-12-02: a diadem in the Minotaure's colours): a bronze-gold circlet

@@ -256,7 +256,7 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   gifle: { pace: 0, arc: 0, size: 0.1, smoke: 0, color: 0x7a5230 },
   epine: { pace: 0.06, arc: 0.12, size: 0.1, smoke: 0, color: 0x7a8a40 },
   // Solid missiles drawn as models (Effects.missile), their trails their own (flyLob), backlog 405-407 and 424 (22/12).
-  fusee: { pace: 0.05, arc: 0.12, size: 0.15, smoke: 34, color: 0xd8e07a },
+  fusee: { pace: 0.05, arc: 0, size: 0.15, smoke: 34, color: 0xd8e07a },
   obusvert: { pace: 0.04, arc: 0, size: 0.3, smoke: 26, color: 0x9aff4a },
   trait: { pace: 0.06, arc: 0.05, size: 0.12, smoke: 10, color: 0xf0e4cc },
   roquettez: { pace: 0.07, arc: 0.3, size: 0.25, smoke: 0, color: 0xffa040 },
@@ -698,7 +698,7 @@ export class Effects {
   private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
   private readonly hammerFlares: HammerFlares;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
-  private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D; seed?: number }[] = [];
+  private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D; seed?: number; bend?: Vector3 }[] = []; // `bend`: from straight at `to` to the way it leaves
   /** Solid projectiles (the Golem's boulder, the Walkyrie's spear): shared geometry and materials, and spears stuck
    * in what they hit a moment. */
   private readonly boulderGeo = rockGeometry();
@@ -3573,12 +3573,25 @@ export class Effects {
         this.lobs.push({ ammo: 'trait', from: bow.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * LOBS.trait!.pace), arc: Math.max(0.15, dist * LOBS.trait!.arc), chem: false, spill: 0, solid: this.missile('trait') });
         this.lobs[this.lobs.length - 1].solid!.scale.setScalar(BOLT_SCALE);
         return true;
-      case 'fusee': // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering
-        // trails, a yellow-green alchemical smoke at their tail, each bursting a beat after the last
-        this.flash(muzzle, camp, 0.8);
-        for (let k = 0; k < 4; k++)
-          this.lobs.push({ ammo: 'fusee', from: muzzle.clone().add(rnd(0.08)), to: to.clone().add(rnd(0.3)), age: -k * 0.09, flight: Math.max(0.2, dist * LOBS.fusee!.pace), arc: Math.max(0.2, dist * LOBS.fusee!.arc), chem: false, spill: 0, solid: this.missile('fusee'), seed: Math.random() * 6.28 });
+      case 'fusee': { // the Bourdon's salvo of four small rockets (backlog 405, track B, the user 22/12): thin wavering
+        // trails, a yellow-green alchemical smoke at their tail, each bursting a beat after the last; one after the other
+        // out of its tube, along it, then bending onto the foe (the user 25/12: « Toujours faire en sorte
+        // que le canon soit aligné avec l'axe du tir »)
+        this.flash(from, camp, 0.8);
+        const rocket = () => {
+          const at = (s.id !== undefined && this.muzzle(s.id)) || from;
+          const end = to.clone().add(rnd(0.3));
+          const far = at.distanceTo(end);
+          const out = ((s.id !== undefined && this.model(s.id)?.getWorldDirection(new Vector3())) || end.clone().sub(at).normalize()).multiplyScalar(far);
+          const solid = this.missile('fusee');
+          solid.position.copy(at);
+          solid.lookAt(at.clone().add(out));
+          this.lobs.push({ ammo: 'fusee', from: at.clone(), to: end, age: 0, flight: Math.max(0.2, far * LOBS.fusee!.pace), arc: 0, bend: out.sub(end).add(at), chem: false, spill: 0, solid, seed: Math.random() * 6.28 });
+        };
+        rocket();
+        for (let k = 1; k < 4; k++) this.later.push({ t: k * 0.09, fn: rocket });
         return true;
+      }
     }
     const lob = LOBS[ammo]!;
     const chem = !!world && s.id !== undefined && ['alchimiste', 'cuve', 'tour'].includes(s.type ?? '') && world.level(world.entities.get(s.id)?.owner ?? -1, 'armeschimiques') > 0;
@@ -4834,8 +4847,9 @@ export class Effects {
     const k = Math.min(1, l.age / l.flight);
     const at = l.from.clone().lerp(l.to, k);
     at.y += 4 * l.arc * k * (1 - k);
+    if (l.bend) at.addScaledVector(l.bend, k * (1 - k) ** 2);
     // the Bourdon's rockets waver a little on their way (backlog 405 B), never at either end
-    if (l.seed !== undefined) at.addScaledVector(new Vector3(l.to.z - l.from.z, 0, l.from.x - l.to.x).normalize(), Math.sin(l.age * 24 + l.seed) * 0.08 * Math.sin(Math.PI * k));
+    if (l.seed !== undefined) at.addScaledVector(new Vector3(l.to.z - l.from.z, 0, l.from.x - l.to.x).normalize(), Math.sin(l.age * 24 + l.seed) * 0.08 * Math.sin(Math.PI * k) ** 2);
     if (l.solid) {
       if (!l.solid.parent) this.scene.add(l.solid);
       if (l.prev && at.distanceToSquared(l.prev) > 1e-8) l.solid.lookAt(l.solid.position.clone().add(at.clone().sub(l.prev)));
