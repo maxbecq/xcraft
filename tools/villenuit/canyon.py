@@ -9,7 +9,7 @@ Needs numpy, scipy; kit.py says how walls are straightened.
 import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter, grey_dilation, grey_opening, label, zoom
+from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_dilation, grey_opening, label, zoom
 import kit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,9 +20,9 @@ UP = 80 * C35                                # pixels per tile of height
 ST = STOREY / UP
 
 
-NX, NS = 37, 135  # the near front stands along x = NX, then x + z = NS
-DEEP = -12 * ST   # the lower city's ground. A storey is as high down there as up here: mist and light tell the depth.
-# Ten tiles wide, the void shows 6.9 storeys of the front along x, 4.8 of the one along x + z, never its floor at their
+NX, NS = 41, 140  # the near front stands along x = NX, then x + z = NS
+DEEP = -16 * ST   # the lower city's ground. A storey is as high down there as up here: mist and light tell the depth.
+# Fourteen tiles wide, the void shows 9.7 storeys of the front along x, 6.6 of the one along x + z, never its floor at their
 # foot: the floor is seen under the stretches of the city that stand over the void (the houses' fourth number).
 # a face's name: which way it runs, left to right on screen; its normal; pixels per tile along it; its light
 SIDE = {'S': ((1, 0), (0, 1), 80 / R2, 1.15), 'E': ((0, -1), (1, 0), 80 / R2, .95), 'F': ((1 / R2, -1 / R2), (1 / R2, 1 / R2), 80, 1.0)}
@@ -160,15 +160,18 @@ def ledge(w):
 
 
 def front(K, side, w, n, bays):
-    """A house's front: `bays` = [(kind, share)], one piece of wall per bay, a ledge at every storey."""
+    """An old house's front and its relief: `bays` = [(kind, share)], one piece of wall per bay, a ledge at every storey,
+    pilasters between."""
     xs = np.round(np.cumsum([0] + [b[1] for b in bays]) / sum(b[1] for b in bays) * w).astype(int)
-    out = np.zeros((n * STOREY, w, 3), np.uint8)
+    out = np.zeros((n * STOREY, w, 3), np.uint8); lift = np.zeros(out.shape[:2])
     for (kind, _), a, b in zip(bays, xs, xs[1:]):
+        lift[:, a:b] = rng.choice([.05, .24, .34])
         e = np.minimum(np.arange(b - a), np.arange(b - a)[::-1])  # each bay sits back a little between its pilasters
         out[:, a:b] = column(K, side, b - a, n, kind) * np.clip(.5 + e / 14, 0, 1)[None, :, None]
         if kind not in ('shaft', 'duct'):
-            for s in range(1, n): l = ledge(b - a); y = s * STOREY - 3; out[y:y + len(l), a:b] = l
-    return out, xs
+            for s in range(1, n): l = ledge(b - a); y = s * STOREY - 3; out[y:y + len(l), a:b] = l; lift[y:y + len(l), a:b] += .1
+    for x in xs: m = np.s_[:, max(0, x - 5):x + 5]; out[m] = plate(*lift[m].shape[::-1], (50, 56, 63)); lift[m] = .46
+    return out, lift
 
 
 def plate(w, h, base=(47, 53, 58), run=7):
@@ -222,8 +225,9 @@ def cornice(P, side, p, u0, u1, y, big=1.0):
 
 
 def quoins(K, w, tall):
-    a = scaled(kit.tone(K.src['angle'][206:574, 441:587], K.ref), w, 368 * w / 146 * C35).astype(np.float32)
-    return np.concatenate([a] * (int(tall * UP / len(a)) + 2))[:round(tall * UP)]
+    """The steel a corner or a pier is made of: ribs from top to bottom, a joint at every half storey."""
+    h = round(tall * UP); a = np.array([50, 56, 63]) * (.62 + .5 * np.abs(np.sin(np.arange(w) / w * np.pi * 3)))[None, :, None] * (1 + gaussian_filter(rng.normal(0, 1, (h, w)), (12, 1))[..., None] * .5)
+    y = np.arange(h) % (STOREY // 2); a[y < 2] *= .4; a[y == 2] *= 1.6; return a.astype(np.float32)
 
 
 def pier(P, K, x, z, y0, y1, w=.62):
@@ -283,6 +287,7 @@ def lay_ground(P, K):
     x, z = mapped(0)
     # the two fronts' plan, straight where the map's tiles make a stair
     P.hole = (x > 27) & (x + z > 121) & ((x < NX) | (x + z < NS)) & ((z < 113) | (z > 120))
+    P.hole &= ~((x + z > 136) & (x > 45) & (z > 80))  # narrower behind the belvedere's minerals
     slabs, road = ground(K, SLABS, 5, 6, True) * 1.25, ground(K, ROAD, 2, 3, False) * 1.15
     d, along = np.full((H, W), 99.), np.zeros((H, W))
     for s in json.load(open(os.environ.get('VILLENUIT_MAP', f'{HERE}/viaduc.json')))['streets']:
@@ -318,33 +323,32 @@ def level(P, outline, y, tex):
 
 # ---- the canyon --------------------------------------------------------------------------------------------------
 def wall(P, K, side, p, top, houses, foot=None):
-    """A row of houses in one plane. houses: [(tiles, bays, storeys above `top`[, the height it goes down to])].
-    Pilasters stand between their bays."""
+    """A row of houses in one plane. houses: [(tiles, bays or the name of one of FACES, storeys above `top`[, the height
+    it goes down to])]."""
     k = SIDE[side][2]; u = 0.0; out = []
     for tiles, bays, up, *own in houses:
-        y0 = own[0] if own else DEEP if foot is None else foot; y1 = top + up * ST; w = round(tiles * k); a, xs = front(K, side, w, max(1, round((y1 - y0) / ST)), bays)
-        flat(side, p, u, u + tiles, 0, y0, y1, P, a, SIDE[side][3])
-        for x in xs[1:-1]: box(P, side, p, u + x / k - .09, u + x / k + .09, .13, y0, y1, (50, 55, 60))
+        y0 = own[0] if own else DEEP if foot is None else foot; y1 = top + up * ST; w = round(tiles * k); m = max(1, round((y1 - y0) / ST)); a, lift = FACES[bays](K, w, m, k / 80) if isinstance(bays, str) else front(K, side, w, m, bays)
+        carve(P, side, p, u, y1, a, lift)
         if own:  # it stands over the lower street: a heavy beam and its lamps
             box(P, side, p, u, u + tiles, .3, y0, y0 + .34, (40, 44, 50)); flat(side, p, u, u + tiles, .31, y0, y0 + .05, P, thread(w, (190, 120, 60)), glow=.8)
-        out.append((u, u + tiles, y1, [u + x / k for x in xs])); u += tiles
+        out.append((u, u + tiles, y1)); u += tiles
     return out
 
 
 def houses(P, K, side, p, row, foot=None):
-    """A row of houses, each under its cornice."""
-    for (u0, u1, y1, _), h in zip(wall(P, K, side, p, 0, row, foot), row):
-        cornice(P, side, p, u0, u1, y1)
-        if u1 - u0 > 2 and foot is None and h[2]: cornice(P, side, p, u0, u1, .1, .7)
+    """A row of houses, the old ones under their cornice."""
+    for (u0, u1, y1), h in zip(wall(P, K, side, p, 0, row, foot), row):
+        if not isinstance(h[1], str): cornice(P, side, p, u0, u1, y1)
+        if u1 - u0 > 2 and foot is None and h[2] and not isinstance(h[1], str): cornice(P, side, p, u0, u1, .1, .7)
 
 
 def sign(P, K, i, side, p, u, y, storeys):
     """A great vertical sign standing out of the wall on its brackets; its picture as drawn, never turned round."""
     f, x0, x1, y0, y1 = SIGNS[i]; h = storeys * ST; w = (x1 - x0) / (y1 - y0) * h
-    for v in (.12, .5, .88): box(P, side, p, u + w * .4, u + w * .6, .42, y - h * v - .05, y - h * v + .05, (40, 42, 46))
-    box(P, side, p, u, u + w, .5, y - h, y, (24, 24, 28), .36)
+    for v in (.12, .5, .88): box(P, side, p, u + w * .4, u + w * .6, .6, y - h * v - .05, y - h * v + .05, (40, 42, 46))
+    box(P, side, p, u, u + w, .7, y - h, y, (24, 24, 28), .56)
     a = scaled(dry(K.src[f][y0:y1, x0:x1]), w * SIDE[side][2], h * UP).astype(np.float32) * 1.12
-    flat(side, p, u, u + w, .51, y - h, y, P, a.clip(0, 255).astype(np.uint8), glow=1.15)
+    flat(side, p, u, u + w, .71, y - h, y, P, a.clip(0, 255).astype(np.uint8), glow=1.15)
 
 
 RAIL = .44  # tiles: under a soldier's knees on screen
@@ -427,7 +431,7 @@ def bridge(P, K, z, y, wide, x0=27, x1=None, top=True):
 def shops(P, K, p, tiles, x):
     """A row of the live city's low shops at the foot of a wall along x, with the wet ground before it."""
     a = kit.wall(K.C, 'S', x, x + round(tiles * SIDE['S'][2]), 17600, 6094, 6330); h = 78
-    flat('S', p, 0, tiles, .1, 0, h / UP, P, a[:h], 1.05)
+    flat('S', p, 0, tiles, .5, 0, h / UP, P, a[:h], 1.05)
     g = np.dstack([a[h:], (np.linspace(1.6, 0, len(a) - h).clip(0, 1)[:, None] * (np.minimum(np.arange(a.shape[1]), np.arange(a.shape[1])[::-1]) / 40).clip(0, 1) * 255).astype(np.uint8)])
     P.quad((p[0], 0, p[1]), (tiles, 0, 0), (0, -(len(a) - h) / UP, 0), g, 1.15, lift=9)
 
@@ -453,7 +457,7 @@ def hang_lamps(P):
 
 def piece(P, K, name, x, y, z, flip=False):
     """A machine of the live city set down on a roof, its shadow under it."""
-    a = np.asarray(Image.open(f'{K.elements}/{name}.png')); a = a[:, ::-1] if flip else a; h, w = a.shape[:2]; cx, cy = at(x, y, z)
+    a = scaled(art(name), 62, 150) if name == 'antennes' else np.asarray(Image.open(f'{K.elements}/{name}.png')); a = a[:, ::-1] if flip else a; h, w = a.shape[:2]; cx, cy = at(x, y, z)
     X, Y = int(cx - w / 2), int(cy - h + w * .28)
     if X < 30 or Y < 9 or X + w + 30 > W or Y + h + 20 > H: return  # off the picture
     s = np.s_[Y - 9:Y + h + 20, X - 30:X + w + 30]; yy, xx = np.mgrid[s]
@@ -482,41 +486,197 @@ V, B, G, L, D = 'win', 'blind', 'shaft', 'live', 'duct'
 def art(name):
     """A great drawn piece cut out of its picture: RGBA, and its width over its height."""
     a = np.asarray(Image.open(f'{ART}/{name}.png').convert('RGB')).astype(np.float32); h, w = a.shape[:2]; yy, xx = np.mgrid[:h, :w]
-    m = Image.new('L', (w, h)); d = ImageDraw.Draw(m); g = a[..., 1] - np.maximum(a[..., 0], a[..., 2]); level = .8
-    if name == 'arche': y0, y1, x0, x1 = 96, 664, 232, 800; al = g < 22; level = .72
-    elif name == 'contrefort': y0, y1, x0, x1 = 40, 712, 335, 695; al = g < 30
-    elif name == 'statue': y0, y1, x0, x1 = 24, 720, 330, 690; al = g < 6; level = 1.15
-    elif name == 'tourelle':
-        y0, y1, x0, x1 = 34, 722, 415, 605; bg = np.abs(a - np.median(a[:200, :200], (0, 1))).max(2) < 16; ids, _ = label(bg); al = ids != ids[5, 5]
-    elif name == 'rosace': y0, y1, x0, x1 = 58, 546, 96, 944; al = (((xx - 520) / 418) ** 2 + ((yy - 476) / 418) ** 2 < 1) | ((yy > 476) & (np.abs(xx - 520) < 418))
+    g = a[..., 1] - np.maximum(a[..., 0], a[..., 2]); level = .8
+    if name == 'couronne': y0, y1, x0, x1 = 34, 768, 138, 886; al = g < 50
+    elif name == 'ecran': y0, y1, x0, x1 = 126, 512, 164, 868; level = .62; al = (np.abs(xx - 516) < 350) & (yy > 156) & (yy < 510) | (g < 20)
+    elif name == 'antennes': y0, y1, x0, x1 = 8, 706, 370, 660; ids, _ = label((a[..., 1] - a[..., 0] > 18) & (a[..., 1] - a[..., 2] > 3)); al = ids != ids[5, 5]; level = 1.3
     elif name == 'ventilateur': y0, y1, x0, x1 = 40, 644, 218, 822; al = np.hypot(xx - 520, yy - 342) < 300
-    elif name in ('entree', 'verriere'):
-        y0, y1, x0, x1, level = (50, 684, 234, 804, .74) if name == 'entree' else (16, 622, 210, 846, .95)
+    elif name in ('entree', 'auvent'):
+        y0, y1, x0, x1, level = (50, 684, 234, 804, .74) if name == 'entree' else (266, 618, 6, 1020, .9)
         ids, _ = label((a[..., 1] - a[..., 0] > 24) & (a[..., 1] - a[..., 2] > 8)); al = ~np.isin(ids, (ids[300, 5], ids[300, -5]))
-    elif name == 'fronton':
-        y0, y1, x0, x1 = 0, 716, 262, 806; level = .95
-        d.polygon([(264, 716), (264, 206), (288, 60), (312, 70), (336, 0), (360, 60), (378, 40), (396, 190), (518, 4), (642, 190), (656, 40), (676, 60), (700, 0), (724, 70), (744, 60), (790, 206), (790, 716)], fill=1); al = np.asarray(m) > 0
     a = a * level * np.array([1, .97, .94]); al = gaussian_filter(al.astype(np.float32), .8); g = np.maximum(a[..., 0], a[..., 2]) + 6
-    if name in ('arche', 'contrefort', 'statue'): a[..., 1] = np.minimum(a[..., 1], g)  # no green left on its edges
+    if name != 'entree': a[..., 1] = np.minimum(a[..., 1], g)  # no green left on its edges
+    if name in ('couronne', 'antennes'): m = np.clip((a[..., :1] - a[..., 2:] - 40) / 40, 0, 1); a = a * m * 1.5 + (a.max(2, keepdims=True) * np.array([.86, 1.0, 1.2]) * 1.45) * (1 - m)  # its green steel made the city's
     return np.dstack([a, al * 255]).clip(0, 255).astype(np.uint8)[y0:y1, x0:x1]
 
 
-def great(P, name, side, p, u, y0, y1, e=.3, shadow=True):
-    """A great piece on a front, u the middle of it, from y0 up to y1, its own proportions kept, its shadow on the wall."""
-    a = art(name); h = y1 - y0; w = h * a.shape[1] / a.shape[0]; a = scaled(a, w * SIDE[side][2], h * UP)
-    if shadow: b = a.copy(); b[..., :3] = 4; b[..., 3] = gaussian_filter(np.pad(a[..., 3], 0).astype(np.float32), 5) * .75; flat(side, p, u - w / 2 + .35, u + w / 2 + .35, .04, y0 - .3, y1 - .3, P, b)
-    b = a.copy(); b[..., :3] = b[..., :3] * .22
-    for i in np.arange(max(0, e - .4), e, .03): flat(side, p, u - w / 2, u + w / 2, i, y0, y1, P, b)  # its thickness
-    flat(side, p, u - w / 2, u + w / 2, e, y0, y1, P, a, 1.0); return w
+def swell(name, al):
+    """How far each part of a great piece stands out, 0 to 1."""
+    h, w = al.shape; yy, xx = np.mgrid[:h, :w]; d = distance_transform_edt(np.pad(al, ((1, 0 if name in ('couronne', 'auvent') else 1), (1, 1))))[1:h + 1, 1:w + 1] / w
+    if name == 'ventilateur': r = np.hypot(xx - w / 2, yy - h / 2) / w * 2; return np.where(r < .2, .7, np.where(r < .76, .25, np.where(r < .9, 1, .8)))
+    if name == 'ecran': return np.where(d < .035, 1, .72)
+    if name == 'auvent': return np.where(yy < h * .52, np.where(yy < h * .2, .85, 1), np.where(np.abs(xx / w - .5) > .37, .45, .12))
+    return .35 + .65 * np.floor(np.clip(d / (.2 if name == 'couronne' else .12), 0, .999) * 5) / 4
+
+
+def great(P, name, side, p, u, y0, y1, out=.7, wide=1.0, e0=.3):
+    """A great piece on a front, u the middle of it, from y0 up to y1, in relief; wide: its width against its picture's."""
+    a = art(name); h = y1 - y0; w = h * a.shape[1] / a.shape[0] * wide; a = scaled(a, w * SIDE[side][2], h * UP); al = a[..., 3] > 128
+    carve(P, side, p, u - w / 2, y1, a[..., :3], np.where(al, swell(name, al) * out, -1), e0, 1.0)
+
+
+# ---- fronts of the future: a picture and how far each of its pixels stands out ------------------------------------
+STEEL = np.array([46, 53, 61], np.float32); CHROME = np.array([88, 98, 110], np.float32)
+
+
+def moved(a, dy, dx, fill=0):
+    """`a` slid down by dy and right by dx pixels."""
+    b = np.full_like(a, fill); h, w = a.shape[:2]
+    if dy < h and dx < w: b[dy:, dx:] = a[:h - dy, :w - dx]
+    return b
+
+
+def carve(P, side, p, u0, y1, tex, out, e0=0.0, light=None):
+    """A picture hung in true relief: out, in tiles, says how far each pixel stands before the wall (under 0: nothing
+    there). Its parts throw their shadow down and to the right; their edges take the light."""
+    t, n, k, side_light = SIDE[side]; light = side_light if light is None else light; h, w = out.shape; a = tex.astype(np.float32).copy(); dark = np.zeros((h, w), np.float32)
+    for s in range(3, 46, 3): dark = np.maximum(dark, np.clip((moved(out, s, round(s * .7), -1) - s / UP * .9 - out) * 12, 0, 1))
+    a *= (1 - .66 * gaussian_filter(dark, 1.2))[..., None]
+    sides = gaussian_filter(a, (0, 1, 0)) if w > 9 else a.copy()
+    for d, (dy, dx) in ((1, (1, 0)), (.45, (0, 1))): edge = np.clip((out - moved(out, dy, dx, 0)) * 7, 0, 1); a += (a * .75 + 16) * (np.maximum(edge, moved(edge, dy, dx) * .5) * d)[..., None]
+    step = .03
+    for e in np.arange(0, out.max() + 1e-6, step):
+        on = out >= e; face = on & (out < e + step); rim = on & ~face; core = moved(on, 3, 0) & moved(on, 0, 3) & np.roll(on, -3, 1) & np.roll(on, -3, 0); rim &= ~core
+        if not (face | rim).any(): continue
+        top = rim & ~moved(on, 3, 0); b = np.where(face[..., None], a, np.where(top[..., None], sides * .62 + 12, sides * .32)); flat(side, p, u0, u0 + w / k, e0 + e, y1 - h / UP, y1, P, np.dstack([b, (face | rim) * 255.]).clip(0, 255).astype(np.uint8), light)
+
+
+def skin(K, w, h, base=STEEL):
+    """Dark wet panels, for whatever has no drawing of its own."""
+    if 'skin' not in K.src: K.src['skin'] = np.asarray(Image.open(f'{ART}/mur-blocs.png').convert('L').crop((70, 95, 335, 240)).resize((424, 232))).astype(np.float32)
+    s = K.src['skin']; s = np.concatenate([s, s[:, ::-1]], 1); s = np.concatenate([s, s[::-1]]); s = np.tile(s, (h // len(s) + 2, w // s.shape[1] + 2)); y, x = rng.integers(0, 464), rng.integers(0, 848)
+    return base * (.35 + .65 * s[y:y + h, x:x + w] / s.mean()).clip(.5, 1.9)[..., None] * (1 + rng.normal(0, .03, (h, w, 1)))
+
+
+def panes(a, out, y0, y1, x0, x1, each, level, share=.42):
+    """Lit and dark panes in a row, let in at `level`."""
+    if x1 - x0 < 4: return
+    out[y0:y1, x0:x1] = level; shine = np.linspace(1.15, .75, y1 - y0)[:, None, None]
+    for x in range(x0, x1, max(4, each)):
+        q = np.s_[y0:y1, x:min(x1, x + max(4, each))]; a[q] = (np.array([224, rng.integers(118, 150), 56]) * rng.uniform(.55, 1) if rng.random() < share else np.array([24, 31, 40])) * shine[:y1 - y0]; a[y0:y1, x:x + max(1, each // 14)] = (18, 21, 26)
+    a[y0:y0 + 3, x0:x1] *= .5; a[y0 + 8:y1:6, x0:x1] *= .78  # blinds
+
+
+def crown(a, out, w):
+    """What ends a front at the street's level: a plain slab and a line of light under it."""
+    a[:15] = STEEL * .95; a[:2] = CHROME; a[15:17] = (70, 200, 210); out[:15] = .42; out[15:17] = .3
+
+
+def plain(K, w, n, q):
+    """Blind panels in two depths, for a great piece to stand on."""
+    h = n * STOREY; a = skin(K, w, h, STEEL * .8); out = np.full((h, w), .06); m = max(1, round(w / (90 * q)))
+    for i in range(m):
+        for s in range(n): g = np.s_[s * STOREY + 3:(s + 1) * STOREY - 3, round(w * i / m) + 3:round(w * (i + 1) / m) - 3]; a[g] *= rng.uniform(.9, 1.2); out[g] = .12
+    crown(a, out, w); return a, out
+
+
+def ribbed(K, w, n, q):
+    h = n * STOREY; a = skin(K, w, h); out = np.full((h, w), .1); each = round(48 * (q if q == 1 else .95)); m = max(2, round(w / each)); each = w / m
+    for i in range(m):
+        x0, x1 = round(i * each + each * .28), round((i + 1) * each - each * .14); a[:, x0:x1] *= .6
+        for s in range(n):
+            for v in (8, 50): panes(a, out, s * STOREY + v + 6, s * STOREY + v + 38, x0 + 1, x1 - 1, x1 - x0, 0, .38 + .2 * ((s * 3 + i) % 4 == 0))
+    for i in range(m + 1):
+        big = i % 3 == 0; r = max(3, round((11 if big else 6) * q)); x = min(max(round(i * each + each * .07), r), w - r); a[:, x - r:x + r] = skin(K, 2 * r, h, STEEL * (1.5 if big else 1.2)); out[:, x - r:x + r] = .62 if big else .4
+        if big: a[:, x - max(1, r // 5):x + max(1, r // 5)] = STEEL * .5; out[:, x - max(1, r // 5):x + max(1, r // 5)] = .5
+    if q < 1: out *= .55  # seen from the side, deep ribs would hide every window
+    crown(a, out, w); return a, out
+
+
+def blocks(K, w, n, q):
+    """Modules of every size, stacked: louvres, blind panels, long lit slots, windows of the old houses set deep."""
+    h = n * STOREY; a = skin(K, w, h, STEEL * .5); out = np.zeros((h, w)); src = np.asarray(Image.open(f'{ART}/mur-blocs.png').convert('RGB')).astype(np.float32); s = 0
+    while s < n:
+        tall = 2 if s + 2 <= n and rng.random() < .3 else 1; x = 0
+        while x < w - 4:
+            m = round(rng.uniform(70, 170) * q); m = w - x if w - x - m < 60 * q else m; y0, y1, x0, x1 = s * STOREY + 2, (s + tall) * STOREY - 3, x + 2, x + m - 2; kind = rng.choice(['louvre', 'slot', 'panel', 'win', 'win']); d = rng.choice([.14, .26, .4, .56]); g = np.s_[y0:y1, x0:x1]
+            a[g] = skin(K, x1 - x0, y1 - y0, STEEL * rng.uniform(.85, 1.25)); out[g] = d; i0, i1, j0, j1 = y0 + 14, y1 - 12, x0 + round(9 * q), x1 - round(9 * q)
+            if kind == 'louvre':
+                for y in range(i0, i1 - 3, 9): a[y:y + 4, j0:j1] *= .35; out[y:y + 4, j0:j1] = d - .1
+            elif kind == 'slot':
+                panes(a, out, i0 + 4, i0 + 26, j0, j1, round(17 * q), d - .1, .6)
+                for y in (i0 + 40, i0 + 48, i0 + 56): a[y:y + 3, j0:j1] = CHROME * .8; out[y:y + 3, j0:j1] = d + .06
+            elif kind == 'panel': c = src[330:600, 100:330] if rng.random() < .5 else src[95:240, 400:640]; a[i0 - 8:i1 + 6, j0:j1] = scaled(c.astype(np.uint8), j1 - j0, i1 - i0 + 14) * 1.25
+            else: a[i0 - 6:i1 + 4, j0:j1] = np.concatenate([column(K, 'F' if q == 1 else 'S', j1 - j0, tall, 'win')])[8:8 + i1 - i0 + 10] * .95; out[i0 - 6:i1 + 4, j0:j1] = d - .12
+            x += m
+        s += tall
+    crown(a, out, w); return a, out
+
+
+def stream(K, w, n, q):
+    """Speed lines: ribbon windows with rounded ends, chrome bands under them, a pylon of portholes."""
+    h = n * STOREY; a = skin(K, w, h, STEEL * .8); out = np.full((h, w), .08); c = round(w * .72); r = round(13 * q); g = round(12 * q); yy, xx = np.mgrid[:h, :w]
+    for s in range(n):
+        y = s * STOREY
+        if s % 4 == 3:  # a blind storey of louvres between the lit ones
+            for v in range(y + 14, y + 80, 9): a[v:v + 4, g:w - g] *= .4; out[v:v + 4, g:w - g] = .01
+            continue
+        for x0, x1 in ((g, c - r - g), (c + r + g, w - g)):
+            if x1 - x0 < 34 * q: continue
+            m = np.hypot((xx - xx.clip(x0 + 21 * q, max(x0 + 21 * q, x1 - 21 * q))) / q, yy - (y + 45)); a[m < 25] = CHROME * .9; out[m < 25] = .24; keep, lift = a.copy(), out.copy()
+            panes(keep, lift, y + 25, y + 66, x0, x1, round(23 * q), .06, .55); on = m < 19; a[on] = keep[on]; out[on] = .06
+            for v in (76, 82, 88): a[y + v:y + v + 3, x0:x1] = CHROME; out[y + v:y + v + 3, x0:x1] = .2
+    a[:, c - r:c + r] = skin(K, 2 * r, h, STEEL * 1.3); out[:, c - r:c + r] = .5
+    for y in range(26, h, 47): m = np.hypot((xx - c) / q, yy - y); a[m < 9] = CHROME; out[m < 9] = .56; a[m < 6.5] = (232, 152, 66) if rng.random() < .7 else (30, 38, 48); out[m < 6.5] = .4
+    crown(a, out, w); return a, out
+
+
+def works(K, w, n, q):
+    """Conduits, cables and machines."""
+    h = n * STOREY; src = np.asarray(Image.open(f'{ART}/mur-technique.png').convert('RGB').crop((0, 50, 1024, 640))); t = scaled(src, 1024 * .62 * q, 590 * .62).astype(np.float32); x = rng.integers(0, t.shape[1]); a = np.tile(t, (h // len(t) + 1, w // t.shape[1] + 2, 1))[:h, x:x + w] * 1.25; out = np.full((h, w), .05)
+    for s in range(n):
+        m = round(rng.uniform(34, 58) * q); x = rng.integers(0, max(1, w - m)); y = s * STOREY + rng.integers(16, 40); g = np.s_[y:y + 42, x:x + m]; a[g] = skin(K, m, 42, STEEL * 1.25); out[g] = .42
+        for v in range(y + 7, y + 36, 7): a[v:v + 3, x + 4:x + m - 4] *= .3; out[v:v + 3, x + 4:x + m - 4] = .33
+        a[y + 3:y + 6, x + 4:x + 9] = (255, 60, 40) if s % 2 else (60, 230, 235)
+    for x in rng.choice(np.arange(8, w - 8, max(12, round(17 * q))), min(4, max(1, w // round(60 * q))), replace=False):
+        r = round(rng.uniform(4, 8) * q); v = np.linspace(-1, 1, 2 * r); b = np.sqrt(1 - v ** 2 * .98); a[:, x - r:x + r] = skin(K, 2 * r, h, np.array([66, 62, 60]) * 1.1) * (.45 + .75 * b * (1.2 - .3 * (v + 1)))[None, :, None]; out[:, x - r:x + r] = .14 + .24 * b
+        for y in range(rng.integers(10, 60), h - 8, 94): a[y:y + 8, x - r:x + r] = STEEL * 1.5; out[y:y + 8, x - r:x + r] = .44
+    crown(a, out, w); return a, out
+
+
+FACES = {'nu': plain, 'nervures': ribbed, 'blocs': blocks, 'lignes': stream, 'technique': works}
+
+
+def sunburst(K, P, side, p, u, y0, r):
+    """The great half-round window: glass deep in, fins that spread over it and past its frame, a frame in three steps."""
+    k = SIDE[side][2]; w, h = round(r * 2.5 * k), round((r * 1.25 + .3) * UP); yy, xx = np.mgrid[:h, :w]; X = (xx + .5 - w / 2) / k; Y = (h - yy - .5) / UP - .3; rho = np.hypot(X, Y) / r; th = np.arctan2(Y, X) / np.pi; m = 10; a = skin(K, w, h, STEEL * 1.2); out = np.full((h, w), -1.)
+    sector = np.floor(th * m); glass = (rho < .86) & (Y > 0); c = np.where((sector % 2 == 0)[..., None], np.array([236, 158, 52]), np.array([34, 150, 132])) * (1.45 - .55 * rho)[..., None]; a[glass] = c[glass]; out[glass] = .02
+    for q in (.4, .62): on = glass & (np.abs(rho - q) < .012); a[on] = STEEL * .7; out[on] = .1
+    for lo, hi, d, tint in ((.85, .9, .16, 1.1), (.9, .97, .28, 1.5), (.97, 1.05, .42, 2.0)): on = (rho >= lo) & (rho < hi) & (Y > 0); a[on] = skin(K, w, h, STEEL * tint)[on]; out[on] = d
+    for i in range(m + 1):
+        t = np.pi * i / m; along = X * np.cos(t) + Y * np.sin(t); off = np.abs(-X * np.sin(t) + Y * np.cos(t)); far = 1.2 if i % 2 == 0 else 1.03; on = (along > .16 * r) & (along < far * r) & (off < (.028 if i % 2 else .045)) & (Y > -.02); a[on] = (CHROME * (.8 + .25 * (i % 2 == 0)))[None]; out[on] = np.where(rho > .85, .55, .1 + .1 * rho)[on]
+    on = (rho < .15) & (Y > 0); a[on] = CHROME * .8; out[on] = .2 + .25 * np.sqrt(1 - (rho[on] / .15) ** 2); on = (Y <= 0) & (np.abs(X) < r * 1.1); a[on] = STEEL * 1.6; out[on] = .5; on = (Y <= -.2) & on; a[on] = (255, 170, 84); out[on] = .4
+    carve(P, side, p, u - w / k / 2, y0 + h / UP - .3, a, out, .13)
+
+
+def saucer(P, K, x, z, y, r):
+    """A landing platform standing out over the void: a disc, its rim of windows, the cone that carries it, its lights."""
+    ring_ = lambda q, n=40: [(x + q * r * np.cos(t), z + q * r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, n, endpoint=False)]
+    def band(q0, q1, y0, y1, tint, lit_=False):
+        for (a, b), (c, d) in zip(zip(ring_(q1), ring_(q1)[1:] + ring_(q1)[:1]), zip(ring_(q0), ring_(q0)[1:] + ring_(q0)[:1])):
+            m = np.mean([a, b], 0) - (x, z)
+            if m.sum() < 0: continue
+            sh = .55 + .6 * max(0, (m[0] * .3 + m[1]) / r); tex = plate(14, max(2, round(abs(y1 - y0) * UP)), tint, 1.5) * sh
+            if lit_: tex = tex.copy(); tex[3:-3, 2:-2] = np.array([240, 160, 70]) if rng.random() < .6 else (30, 40, 50)
+            P.quad((a[0], y1, a[1]), (b[0] - a[0], 0, b[1] - a[1]), (c[0] - a[0], y0 - y1, c[1] - a[1]), tex.clip(0, 255).astype(np.uint8))
+    for q0, q1, a, b, c, l in ((.2, .45, -3.2, -1.7, (34, 38, 44), 0), (.45, .82, -1.7, -.75, (44, 49, 56), 0), (.95, .95, -.75, -.3, (60, 66, 74), 1), (1, 1, -.3, 0, (92, 100, 108), 0)): band(q0, q1, y + a, y + b, c, l)
+    X, Z = mapped(y); q = np.hypot(X - x, Z - z) / r; t = K.paving * np.array([.95, 1.05, 1.15]); t[np.abs(q - .72) < .025] = (70, 215, 225); t[np.abs(q - .94) < .03] = (130, 138, 146); t[(q < .5) & (np.minimum(np.abs(X - x), np.abs(Z - z)) < .07)] = (220, 150, 60); level(P, ring_(1), y, t); on = (np.abs(P.y - y) < .01) & (np.abs(q - .72) < .025); P.glow[on] = (40, 130, 140)
+    for a, b in ring_(.94, 8): u, v = at(a, y + .1, b); s = np.s_[int(v) - 2:int(v) + 2, int(u) - 2:int(u) + 2]; P.rgb[s] = (255, 70, 50); P.glow[s] = (420, 70, 40)
+
+
+def hologram(P, u, y, e, wide):
+    """A thing of light over the void, before the front along x + z = 121; what stands nearer hides it."""
+    a = np.asarray(Image.open(f'{ART}/hologramme.png').convert('RGB')).astype(np.uint8)[40:740, 40:860]; w = round(wide * 80); a = scaled(a, w, w * .85).astype(np.float32); a = (a - 12).clip(0); a *= np.where(np.arange(len(a)) % 5 < 2, .62, 1.05)[:, None, None]
+    o = on_wall('F', (27, 94), u, e, y); x, v = (int(q) for q in at(*o)); s = np.s_[v:v + len(a), x:x + w]; on = (P.hole[s] & (P.depth[s] < nearness(*o)))[..., None]; P.rgb[s] = P.rgb[s] * (1 - .45 * on * (a.max(2, keepdims=True) > 14)) + a * 1.25 * on; P.glow[s] += a * .75 * on
 
 
 def stall(P, K, i, side, p, u, tiles, x0=0, y=0.0):
     """A shop front of the frontal paintings at the foot of a wall, a storey high, and the wet ground giving it back."""
     a = np.asarray(Image.open(f'{K.frontal}/devantures/devanture-{i}.png').convert('RGB'))[44:476]; k = SIDE[side][2]
     h = STOREY; w = tiles * k; part = round(tiles * 80 * len(a) / h); a = scaled(dry(a[:, x0:x0 + part]), w, h)
-    flat(side, p, u, u + tiles, .12, y, y + ST, P, a, 1.25); m = a[::-1].astype(np.float32); m = gaussian_filter(m, (7, 1.5, 0))
+    flat(side, p, u, u + tiles, .56, y, y + ST, P, a, 1.25); m = a[::-1].astype(np.float32); m = gaussian_filter(m, (7, 1.5, 0))
     m = np.dstack([m * 1.15, np.linspace(210, 0, h)[:, None] * np.clip(np.minimum(np.arange(m.shape[1]), np.arange(m.shape[1])[::-1]) / 25, 0, 1)]).clip(0, 255).astype(np.uint8)
-    o = on_wall(side, p, u, .12, y); t = SIDE[side][0]; P.quad(o, (t[0] * tiles, 0, t[1] * tiles), (0, -h / UP, 0), m, 1, lift=9 if y == 0 else .8)
+    o = on_wall(side, p, u, .56, y); t = SIDE[side][0]; P.quad(o, (t[0] * tiles, 0, t[1] * tiles), (0, -h / UP, 0), m, 1, lift=9 if y == 0 else .8)
 
 
 # ---- the lower city ----------------------------------------------------------------------------------------------
@@ -526,7 +686,7 @@ def lower_city(P, K):
     a = scaled(K.C[9000:12280, 8192:16384], 2048, 820).astype(np.float32)  # the live city's densest houses, clear of the squares
     level(P, box4(-60, 0, 80, 160), DEEP, np.roll(np.tile(a, (3, 2, 1))[:H, :W], (680, 860), (0, 1)) * 2.6 + np.array([8, 8, 17]))
     on = np.abs(P.y - DEEP) < .01; P.glow[on] = lit(P.rgb[on]) * 1.5
-    mx, ms = 17.5, 96; r = np.random.default_rng(11)  # its avenues: along x = mx, then x + z = ms, where the openings show them
+    mx, ms = 13, 87; r = np.random.default_rng(11)  # its avenues: along x = mx, then x + z = ms, where the openings show them
     x, z = mapped(DEEP); d = np.where(x + z > ms + (x - mx), np.abs(x - mx), np.abs(x + z - ms) / R2); street = on & (d < .42)
     P.rgb[street] = np.where((d[street] > .36)[:, None], np.array([96, 74, 66]), np.array([26, 24, 32])); P.glow[street] = (9, 5, 4)
     for lane, c in ((-.25, (255, 214, 150)), (-.1, (255, 214, 150)), (.1, (255, 40, 30)), (.25, (255, 40, 30))):
@@ -535,7 +695,7 @@ def lower_city(P, K):
             q += r.uniform(-.1, .1); z = 120 - q; u = q - (120 - (ms - mx)); X, Z = (mx + lane, z) if u < 0 else (mx + lane * .7 + u * .5, ms - mx + lane * .7 - u * .5)
             a, b = (int(v) for v in at(X, DEEP, Z)); s = np.s_[b - 1:b + 1, a - 1:a + 2]
             if 9 < a < W - 9 and 9 < b < H - 9 and on[b, a]: P.rgb[s] = c; P.glow[s] = np.array(c) * 3
-    viaduct(P, K, 86.5, DEEP + 1.9, .62, 4, 30, .27); haze(P, .26)
+    viaduct(P, K, 83.5, DEEP + 1.9, .62, -4, 27, .27); haze(P, .26)
     for u, w, back, top in ((1.6, 2.4, 9, -4), (9.2, 3.1, 8, -3.4), (24, 3, 9, -4), (31.5, 3.4, 8, -3)):  # behind the front along x + z = 121
         houses(P, K, 'F', (27 + (u - back) / R2, 94 - (u + back) / R2), [(w, [(V, 1.6), (B, 1.2)], top)])
     for z, w, back, top in ((108.6, 2.4, 7, -3.5), (103.4, 2.2, 8, -4.4)): houses(P, K, 'E', (27 - back, z), [(w, [(L, 1.6), (V, 1)], top)])
@@ -560,23 +720,13 @@ def viaduct(P, K, z, y, wide, x0, x1, s=1.0):
     P.quad((X, y + 1.1 * s, z - wide * .2), (l, 0, 0), (0, -1.1 * s, 0), n, 1.3, glow=.9); P.quad((X, y + 1.1 * s, z - wide * .85), (l, 0, 0), (0, 0, wide * .65), plate(300, 20, (58, 74, 76), 1.5), 1.1)
 
 
-def niche(P, K, name, side, p, u, w, y0, y1):
-    """A great piece standing in the wall: a dark recess lit from its foot, a pier on each side, a hood, a stepped base
-    that the wall carries."""
-    glow_ = np.linspace(.1, 1, 64)[:, None, None] ** 2 * np.array([120, 62, 24]) + np.array([12, 13, 17]); flat(side, p, u - w / 2, u + w / 2, .03, y0, y1, P, np.repeat(glow_, 40, 1).astype(np.uint8))
-    great(P, name, side, p, u, y0 + .25, y1 - .35, .3)
-    for s in (-1, 1): m = u + s * (w / 2 + .16); box(P, side, p, m - .2, m + .2, .5, y0 - .3, y1 + .1, (60, 66, 72)); box(P, side, p, m - .26, m + .26, .56, y1, y1 + .16, (50, 56, 62))
-    for v, d, h in ((0, .78, .3), (.3, .62, .26), (.56, .42, .3), (.86, .24, .34)): box(P, side, p, u - w / 2 - .4 + v * .5, u + w / 2 + .4 - v * .5, d, y0 - v - h + .25, y0 - v + .25, (52, 58, 64))
-    cornice(P, side, p, u - w / 2 - .45, u + w / 2 + .45, y1 + .3, 1.5)
-
-
 def canyon(P, K):
     lower_city(P, K)
     # the front along x = 27 from its south end; the block stands on it from z = 107 to 97; then the one along x + z = 121
     e, f = (27, 113), (27, 94); o = [-q * ST for q in (0, 1, 2, 3)]  # where a stretch over the void stops
-    houses(P, K, 'E', e, [(3.3, [(L, 2.4), (G, .9)], 0), (2.7, [(V, 1.6), (B, 1.1)], 0, o[2]), (3, [(L, 2.1), (G, .9)], 3), (4, [(V, 2), (L, 2)], 3, o[1]), (1, [(L, 1)], 2, o[1]), (2, [(L, 1.3), (G, .7)], 1), (3, [(B, 1), (L, 2)], 0, o[2])])
-    houses(P, K, 'F', f, [(3.7, [(V, 1.7), (G, .7), (B, 1.3)], 0), (5.1, [(D, 1), (V, 2), (V, 1.8)], 0), (5.2, [(V, 1.6), (B, 1.6), (V, 2)], 0, o[1]), (4.0, [(V, 1.2), (B, 1.6), (V, 1.2)], 0), (4.6, [(B, 1.2), (V, 1.6), (V, 1.8)], 0, o[2]), (3, [(V, 1.7), (G, .8)], 0), (4, [(V, 1.7), (D, 1), (B, 1.4)], 0), (6, [(V, 1.7), (V, 1.7), (B, 1.4)], 0, o[1]), (4, [(V, 1.7), (G, .8), (V, 1.7)], 0)])
-    for s, p, us in (('E', e, (3.5, 9.4, 12.6, 18.6)), ('F', f, (9.2, 13.4, 18.4, 22, 29.9, 35.3))):  # the piers those stretches rest on
+    houses(P, K, 'E', e, [(3.3, 'technique', 0), (2.7, [(V, 1.6), (B, 1.1)], 0, o[2]), (2.6, 'nervures', 3), (4.4, 'nu', 3, o[1]), (1, 'nu', 2, o[1]), (2, 'lignes', 1), (3, [(B, 1), (L, 2)], 0, o[2])])
+    houses(P, K, 'F', f, [(3.7, 'lignes', 0), (5.1, 'nervures', 0), (5.2, 'blocs', 0, o[1]), (4.0, [(V, 1.2), (B, 1.6), (V, 1.2)], 0), (4.6, 'lignes', 0, o[2]), (3, 'technique', 0), (4, [(V, 1.7), (D, 1), (B, 1.4)], 0), (6, 'blocs', 0, o[1]), (4, 'nervures', 0)])
+    for s, p, us in (('E', e, (3.5, 9, 12.6, 18.6)), ('F', f, (9.2, 13.4, 18.4, 22, 29.9, 35.3))):  # the piers those stretches rest on
         for u in us:
             box(P, s, p, u - .3, u + .3, .02, DEEP, o[1], (40, 45, 52), -.6); q = quoins(K, round(.44 * SIDE[s][2]), o[1] - DEEP); flat(s, p, u - .22, u + .22, .04, DEEP, o[1], P, (q * 1.1).clip(0, 255).astype(np.uint8), SIDE[s][3])
             for y in storeys(o[1], DEEP)[::2]:
@@ -586,23 +736,23 @@ def canyon(P, K):
     for x0, z0, h in ((22, 97, 1), (24, 99, 2), (25, 100, 3)): terrace(P, K, box4(x0, z0, 27, 107), h * ST)
     pier(P, K, 27, 107, DEEP, 3 * ST); fold(P, K, ('E', f), ('F', f), DEEP, 0)
     # the great pieces: one of each, one or two to a screen, plain fronts between
-    great(P, 'rosace', 'E', e, 11.6, .55 * ST, 2.5 * ST, .4); great(P, 'fronton', 'F', f, 6.3, -4.6 * ST, -.35 * ST, .55)
-    niche(P, K, 'statue', 'F', f, 16, 2.5, -3.7 * ST, -.55 * ST); great(P, 'tourelle', 'F', f, 24.9, -5 * ST, -.05 * ST, .8); great(P, 'arche', 'F', f, 32.6, -4.7 * ST, -.8 * ST, .5, False)
-    great(P, 'ventilateur', 'E', (27, 134), 7.4, -2.9 * ST, -.35 * ST, .45)
-    for s, p, u0, u1, y in (('E', e, 1.0, 2.4, -1), ('E', e, 1.0, 2.4, -3), ('E', e, 6.3, 7.6, -2), ('F', f, .6, 1.8, -1), ('F', f, 2.4, 3.5, -3)): balcony(P, s, p, u0, u1, y * ST + .12)
-    for i, s, p, u, y, n in ((4, 'E', e, 7.7, 2.6, 3), (8, 'E', e, 14.75, 1.2, 2.3), (1, 'E', e, 1.9, -.5, 2.2), (3, 'F', f, 2.7, -.5, 2.7), (10, 'F', f, 9.1, .1, 3), (6, 'F', f, 22.5, -.2, 2.6)): sign(P, K, i, s, p, u, y * ST, n)
+    sunburst(K, P, 'E', e, 10.9, .55 * ST, 2.1); great(P, 'couronne', 'F', f, 6.25, -6.9 * ST, -.25 * ST, .8, .56)
+    hologram(P, 9.7, -1.35 * ST, 2.2, 3.5); saucer(P, K, 27 + 17 / R2 + 1.2, 94 - 17 / R2 + 1.2, -1.2 * ST, 2.3); great(P, 'ventilateur', 'E', (27, 134), 7.4, -2.9 * ST, -.35 * ST, .8)
+    for s, p, u0, u1, y in (('E', e, 3.6, 4.8, -1), ('F', f, 14.6, 15.8, -2)): balcony(P, s, p, u0, u1, y * ST + .12)
+    for i, s, p, u, y, n in ((4, 'E', e, 7, 2.6, 2.8), (8, 'E', e, 14.75, 1.2, 2.3), (1, 'E', e, 1.9, -.5, 2.2), (3, 'F', f, 2.7, -.5, 2.7), (10, 'F', f, 9.1, .1, 3), (6, 'F', f, 22.5, -.2, 2.6)): sign(P, K, i, s, p, u, y * ST, n)
     # the lower stretch, past the road: the same front goes on, the road's own bridge in lattice
     houses(P, K, 'E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
     wall(P, K, 'E', (27, 120), 0, [(7, [(L, 2.4), (G, .8), (L, 2), (B, 1.8)], 0)])  # under the road
     sign(P, K, 9, 'E', (27, 134), 10.4, -.6 * ST, 3); bridge(P, K, 118.6, -.05, 2.8, top=False)
     # two footbridges, far from the road and from each other, 
-    bridge(P, K, 98.7, -1.25 * ST, 2.6); bridge(P, K, 80, -1.7 * ST, 2.8, 121.1 - 80 - 1.4, NS + 2.5 - 80)
+    bridge(P, K, 100.4, -1.25 * ST, 2.6); bridge(P, K, 76, -1.7 * ST, 2.8, 121.1 - 76 - 1.4, NS + 1 - 76)
     # what keeps people off the void, on both banks and along the road's bridge
     A, F, M = 'glass', 'field', 'solid'; c = NS - NX
     rails(P, 'E', (27, 113), 5.9, [A, A]); rails(P, 'E', (27, 97), 3, [M]); rails(P, 'F', f, 27, [A, A, M, F, A, A, M, F])
-    rails(P, 'E', (NX, 113), 113 - c, [A, F, A, M]); rails(P, 'F', (NX, c), 25, [A, A, F, M, A, A, F])
+    rails(P, 'E', (NX, 113), 113 - c, [A, F, A, M]); rails(P, 'F', (NX, c), 4 * R2, [A, F]); rails(P, 'E', (45, 95), 4, [M]); rails(P, 'F', (45, 91), 11 * R2, [A, A, F, M]); rails(P, 'S', (56, 80), 4, [A]); rails(P, 'F', (60, 80), 10 * R2, [A, F, A, M])
     rails(P, 'S', (27, 113), NX - 27, [M, F, M]); rails(P, 'S', (27, 120), NX - 27, [M, F, M]); rails(P, 'E', (27, 134), 14, [A, M, A, F]); rails(P, 'E', (NX, 134), 14, [A, F, A, M])
-    for n, x, z in (('clim-grande', 26, 101.6), ('cuve-ventilateur', 26, 103.4), ('cheminee', 25.6, 104.8), ('clim-basse', 26.1, 106)): piece(P, K, n, x, 3 * ST, z)
+    for n, x, z in (('clim-grande', 26, 101.6), ('cuve-ventilateur', 26, 103.4), ('clim-basse', 26.1, 106)): piece(P, K, n, x, 3 * ST, z)
+    piece(P, K, 'antennes', 25.7, 3 * ST, 104.9)
 
 
 def main(out, mosaic, frontal, drawn, elements, dress=canyon):
