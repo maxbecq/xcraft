@@ -78,8 +78,8 @@ interface Player2 {
 }
 
 export const RACES = Object.keys(FACTIONS) as Faction[];
-/** The scenery one may place: the pieces of public/models/doodads.glb (a test keeps the two lists the same). */
-export const DECOR = ['barrier', 'billboard', 'bones', 'cables', 'crates', 'dead_tree', 'dry_bush', 'fossil', 'hoodoos', 'hovercar', 'mesa', 'pebbles', 'pillars', 'rocks_a', 'rocks_b', 'rubble', 'shopfront', 'streetlamp', 'techbox', 'terminal', 'trash', 'vending', 'vent', 'walldoor', 'wallpanel', 'wallpipe', 'yardang'];
+/** The scenery one may place: the pieces of public/models/doodads.glb (a test keeps the two lists the same), but the wind-carved ridge, taken off the desert (backlog 600). */
+export const DECOR = ['barrier', 'billboard', 'bones', 'cables', 'crates', 'dead_tree', 'dry_bush', 'fossil', 'hoodoos', 'hovercar', 'mesa', 'pebbles', 'pillars', 'rocks_a', 'rocks_b', 'rubble', 'shopfront', 'streetlamp', 'techbox', 'terminal', 'trash', 'vending', 'vent', 'walldoor', 'wallpanel', 'wallpipe'];
 /** Starting minerals or energy, as the game takes (mapcheck.ts). */
 const MAX_START = 100_000;
 const known = (t: unknown, kinds: string[]) => typeof t === 'string' && Object.hasOwn(DEFS, t) && kinds.includes(DEFS[t].kind);

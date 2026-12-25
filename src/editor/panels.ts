@@ -21,7 +21,7 @@ const DECOR_NAMES: Record<string, string> = {
   barrier: 'Barrière', billboard: 'Panneau', bones: 'Ossements', cables: 'Câbles', crates: 'Caisses', dead_tree: 'Arbre extraterrestre', dry_bush: 'Buisson sec',
   fossil: 'Squelette fossile', hoodoos: 'Cheminées de fée', hovercar: 'Glisseur', mesa: 'Mesa', pebbles: 'Cailloux', pillars: 'Piliers érodés',
   rocks_a: 'Rochers', rocks_b: 'Rochers (2)', rubble: 'Gravats', shopfront: 'Devanture', streetlamp: 'Lampadaire', techbox: 'Boîtier', terminal: 'Terminal',
-  trash: 'Détritus', vending: 'Distributeur', vent: 'Aération', walldoor: 'Mur (porte)', wallpanel: 'Mur (panneau)', wallpipe: 'Mur (tuyau)', yardang: 'Yardang',
+  trash: 'Détritus', vending: 'Distributeur', vent: 'Aération', walldoor: 'Mur (porte)', wallpanel: 'Mur (panneau)', wallpipe: 'Mur (tuyau)',
 };
 const DIR_NAMES: Record<Dir, string> = { N: 'N', E: 'E', S: 'S', W: 'O' };
 

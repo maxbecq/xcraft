@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { rotateFootprint, rotateTile } from '../map';
 import { checkMap, MAP_MAX_CHARS, parseMap as parseMap1, parseMap as parseMapText } from '../mapcheck';
 import { addMap, buildMap, CORNERS, type MapFile, MAPS, placeOf, removeMap, turnsOf } from '../maps';
@@ -233,10 +233,20 @@ describe('format 2', () => {
     expect([old.players[0].forbid, old.triggers!.triggers[0].do]).toEqual([['cercle', 'tour'], [{ forbid: 'cercle', player: 0 }]]);
   });
 
+  it('ouvre une vieille carte qui contient un yardang, sans lui et avec le reste', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const old = blankMap(32);
+    old.decor.push({ type: 'yardang', at: [6, 6], yaw: 0 }, { type: 'rocks_a', at: [8, 8], yaw: 1.5 });
+    const map = parseMap(JSON.parse(JSON.stringify(old)));
+    expect(map.decor.map((d) => d.type)).toEqual(['rocks_a']);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
   it('le catalogue de décor est celui du fichier de modèles', async () => {
     const { NodeIO } = await import('@gltf-transform/core');
     const doc = await new NodeIO().read('public/models/doodads.glb');
-    expect([...DECOR].sort()).toEqual(doc.getRoot().getDefaultScene()!.listChildren().map((n) => n.getName()).sort());
+    expect([...DECOR, 'yardang'].sort()).toEqual(doc.getRoot().getDefaultScene()!.listChildren().map((n) => n.getName()).sort());
   });
 });
 
