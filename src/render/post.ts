@@ -1,7 +1,9 @@
 import { type Camera, type Line, type Material, type Mesh, type Object3D, type OrthographicCamera, type Points, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, type Texture, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
+import { SMALL } from './gltf';
 import { inkPass } from './ink';
+import { LightBloom } from './lightbloom';
 import { drawXray, XrayPass } from './xray';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -157,7 +159,7 @@ export class Post {
     const fxPass = new RenderPass(fx, camera);
     fxPass.clear = false;
     composer.addPass(fxPass);
-    const bloom = new UnrealBloomPass(size, 0.5, 0.4, 0.9);
+    const bloom = new (light && SMALL ? LightBloom : UnrealBloomPass)(size, 0.5, 0.4, 0.9);
     // Light mode: the bloom at half resolution. The composer sizes every pass to the screen (on addPass and on
     // resize), so the halving goes in the pass's own setSize.
     if (light) {
@@ -186,6 +188,7 @@ export class Post {
       composer.addPass(v);
     }
     composer.addPass(new OutputPass());
+    if (bloom instanceof LightBloom) bloom.addTo((composer.passes[composer.passes.indexOf(bloom) + 1] as ShaderPass).material);
     if (!light) composer.addPass(new SMAAPass());
     this.composer = composer;
   }
