@@ -1,0 +1,164 @@
+import { BufferAttribute, type BufferGeometry, MathUtils, Matrix4, Mesh, type Object3D, Quaternion, Vector3 } from 'three';
+import type { LUNGES } from './effects';
+
+/**
+ * The planted Branche striking with its arms (Adrien 25/12: « Animer l'attaque avec ses bras »): the one on its foe's side
+ * is raised, then slapped down on it, landing on the tick of the blow, and goes back to rest. A foe right before it gets
+ * one arm, then the other. The tree is one still mesh (models.ts rootedTemplate): for the time of the slap, and then
+ * only, it wears a copy of its shape whose arm is turned about its shoulder.
+ */
+
+/** When the hand lands, and when the arm hangs at rest again (s from the start; effects.ts AHEAD starts it that long before the blow). */
+export const SLAP_HIT = 0.4;
+export const SLAP_END = 0.84; // home before its next blow's start, 0.85 s on (balance.json: cooldown 1.2)
+
+/** Its arms in the model's units (tools/blender/dieux/branche_b.py ARMS, y up): shoulder, elbow, hand. */
+const ARM = {
+  1: { sh: new Vector3(0.42, 1.76, 0.05), el: new Vector3(0.8, 1.32, 0.16), hand: new Vector3(0.98, 0.36, 0.6) },
+  [-1]: { sh: new Vector3(-0.4, 1.74, 0), el: new Vector3(-0.76, 1.34, 0.06), hand: new Vector3(-0.94, 0.46, 0.34) },
+} as const;
+type Side = 1 | -1;
+
+/** How much a point goes with an arm: 0 in the trunk, all of it from half way down the upper arm on. `loose`: of a piece
+ * of its own (forearm, hand, cuff, a leaf), carried whole by its middle; the trunk's own mass runs down into the roots,
+ * which never move. */
+export function armWeight(p: Vector3, side: Side, loose: boolean): number {
+  const { sh, el } = ARM[side];
+  const x = p.x * side;
+  if (x < 0.3 || p.y > 1.95 || p.y < (loose ? 0.1 : 0.85)) return 0;
+  const along = el.clone().sub(sh);
+  const t = p.clone().sub(sh).dot(along) / along.lengthSq();
+  if (loose) return +(t > 0.5);
+  // the armpit: lower down, the trunk's side stands where the arm no longer is
+  const inner = MathUtils.mapLinear(MathUtils.clamp(p.y, 1.15, 1.6), 1.15, 1.6, 0.42, 0.28);
+  return MathUtils.smoothstep(t, -0.1, 0.45) * MathUtils.smoothstep(x, inner, inner + 0.14);
+}
+
+/** The arm's turn from rest at `t` seconds, its foe's way (`x`, `z`, unit) in the tree's own frame. */
+export function slapTurn(t: number, side: Side, x: number, z: number, out = new Quaternion()): Quaternion {
+  const { sh, hand } = ARM[side];
+  const rest = hand.clone().sub(sh).normalize();
+  // never through the trunk: kept on its own side
+  const way = new Vector3(side * Math.max(0.25, x * side), 0, z).normalize();
+  const up = new Quaternion().setFromUnitVectors(rest, way.clone().setY(0.35).normalize());
+  const down = new Quaternion().setFromUnitVectors(rest, way.clone().setY(-0.75).normalize());
+  const S = MathUtils.smootherstep;
+  if (t < 0.26) return out.identity().slerp(up, S(t, 0, 0.26));
+  if (t < SLAP_HIT) return out.copy(up).slerp(down, ((t - 0.26) / (SLAP_HIT - 0.26)) ** 2);
+  return out.copy(down).slerp(new Quaternion(), S(t, SLAP_HIT + 0.07, SLAP_END));
+}
+
+/** A shape's points in the tree's frame, and for each arm the ones it carries: worked out once for all the trees that share it. */
+type Shape = { p: Float32Array; n: Float32Array; back: Matrix4; arms: Record<Side, { i: number; w: number }[]> };
+/** A mesh's shape with its arms free. */
+type Posable = Shape & { mesh: Mesh; rest: BufferGeometry; own: BufferGeometry };
+const SHAPES = new WeakMap<BufferGeometry, Shape>();
+
+function shape(mesh: Mesh): Shape {
+  const rest = mesh.geometry;
+  const pos = rest.getAttribute('position'), nor = rest.getAttribute('normal');
+  mesh.updateMatrix();
+  // Its loose pieces: points at one place joined, then over the triangles.
+  const up = Array.from({ length: pos.count }, (_, i) => i);
+  const find = (i: number): number => (up[i] === i ? i : (up[i] = find(up[i])));
+  const [v, p, n] = [new Vector3(), new Float32Array(pos.count * 3), new Float32Array(pos.count * 3)];
+  const at = new Map<number, number>();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix).toArray(p, i * 3);
+    const key = ((Math.round(v.x * 500) + 4096) * 8192 + Math.round(v.y * 500) + 4096) * 8192 + Math.round(v.z * 500) + 4096;
+    const same = at.get(key);
+    if (same === undefined) at.set(key, i);
+    else up[find(i)] = find(same);
+    v.fromBufferAttribute(nor, i).transformDirection(mesh.matrix).toArray(n, i * 3);
+  }
+  const index = rest.index!.array;
+  for (let k = 0; k < index.length; k += 3) up[find(index[k + 1])] = up[find(index[k + 2])] = find(index[k]);
+  const pieces = new Map<number, { mid: Vector3; count: number }>();
+  for (let i = 0; i < pos.count; i++) {
+    const r = find(i);
+    const q = pieces.get(r) ?? { mid: new Vector3(), count: 0 };
+    q.mid.add(v.fromArray(p, i * 3));
+    q.count++;
+    pieces.set(r, q);
+  }
+  const trunk = Math.max(...[...pieces.values()].map((q) => q.count));
+  for (const q of pieces.values()) q.mid.divideScalar(q.count);
+  const carried = (side: Side) =>
+    Array.from({ length: pos.count }, (_, i) => {
+      const q = pieces.get(find(i))!;
+      const loose = q.count < trunk || q.count < 100; // the leaves have no trunk: every one is loose
+      return { i, w: armWeight(loose ? q.mid : v.fromArray(p, i * 3), side, loose) };
+    }).filter((a) => a.w > 0);
+  return { p, n, back: mesh.matrix.clone().invert(), arms: { 1: carried(1), [-1]: carried(-1) } };
+}
+
+function posable(mesh: Mesh): Posable {
+  const rest = mesh.geometry;
+  let s = SHAPES.get(rest);
+  if (!s) SHAPES.set(rest, (s = shape(mesh)));
+  // Every attribute its own: freeing the copy would take a shared one's memory from the other trees.
+  const own = rest.clone();
+  for (const name of ['position', 'normal']) {
+    const a = rest.getAttribute(name);
+    own.setAttribute(name, new BufferAttribute(Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3)), 3));
+  }
+  own.computeBoundingSphere();
+  own.boundingSphere!.radius *= 1.5; // an arm reaching out
+  return { ...s, mesh, rest, own };
+}
+
+const POSABLES = new WeakMap<Object3D, Posable[]>();
+type Slap = { lunge: object; side: Side; x: number; z: number; parts: Posable[] };
+const SLAPS = new WeakMap<Object3D, Slap>();
+const LAST = new WeakMap<Object3D, Side>();
+const Q = new Quaternion();
+const W = new Quaternion();
+const V = new Vector3();
+
+/** Back to its own still shape, the posed copy's memory on the graphics chip freed. */
+export function slapEnd(model: Object3D): void {
+  for (const s of SLAPS.get(model)?.parts ?? []) {
+    if (s.mesh.geometry === s.own) s.mesh.geometry = s.rest;
+    s.own.dispose();
+  }
+  SLAPS.delete(model);
+}
+
+/** Every frame: the slap `lunge` asks for (effects.ts LUNGES), `model` the planted tree. */
+export function branchSlap(model: Object3D, id: number, lunges: typeof LUNGES, dt: number): void {
+  const l = lunges.get(id);
+  if (l && (l.t += dt) > SLAP_END) lunges.delete(id);
+  let s = SLAPS.get(model);
+  if (!l || l.t > SLAP_END) return s && slapEnd(model);
+  if (s?.lunge !== l) {
+    let parts = s?.parts ?? POSABLES.get(model);
+    if (!parts) {
+      parts = [];
+      model.traverse((o) => o instanceof Mesh && o.visible && (o.name === 'fx_leaves' || (o.material as { name?: string }).name === 'meshy' || o.geometry.getAttribute('position').count > 5000) && o.geometry.index && parts!.push(posable(o)));
+      POSABLES.set(model, parts);
+    }
+    if (!parts.length) return;
+    // the way to its foe in its own frame
+    V.set(l.x, 0, l.z).applyQuaternion(Q.copy(parts[0].mesh.parent!.getWorldQuaternion(Q)).invert());
+    const side: Side = Math.abs(V.x) > 0.55 ? (V.x > 0 ? 1 : -1) : LAST.get(model) === 1 ? -1 : 1;
+    LAST.set(model, side);
+    SLAPS.set(model, (s = { lunge: l, side, x: V.x, z: V.z, parts }));
+  }
+  slapTurn(l.t, s.side, s.x, s.z, Q);
+  const { sh } = ARM[s.side];
+  for (const part of s.parts) {
+    const P = part.own.getAttribute('position') as BufferAttribute, N = part.own.getAttribute('normal') as BufferAttribute;
+    // the other arm back at rest too, should it have been cut short
+    for (const side of [1, -1] as const) {
+      for (const { i, w } of part.arms[side]) {
+        W.identity().slerp(Q, side === s.side ? w : 0);
+        V.fromArray(part.p, i * 3).sub(sh).applyQuaternion(W).add(sh).applyMatrix4(part.back);
+        P.setXYZ(i, V.x, V.y, V.z);
+        V.fromArray(part.n, i * 3).applyQuaternion(W).transformDirection(part.back);
+        N.setXYZ(i, V.x, V.y, V.z);
+      }
+    }
+    P.needsUpdate = N.needsUpdate = true;
+    part.mesh.geometry = part.own;
+  }
+}

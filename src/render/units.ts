@@ -32,6 +32,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
 import { type Entity, type World, flies, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
+import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { diveEnd, diveStart, diveStep } from './rootdive';
@@ -2057,13 +2058,13 @@ export class EntityRenderer {
     return this.views.get(id)?.model.getObjectByName('zarm_0_weld')?.getWorldPosition(new Vector3());
   }
 
-  /** The Robot moissonneur's arm tips (world) and the way it faces, for its sparks (427). */
   /** Where a body is drawn, at its foot: a flyer's up in the air. */
   footOf(id: number): Vector3 | undefined {
     const v = this.views.get(id);
     return v && v.root.position.clone().add(v.model.position);
   }
 
+  /** The Robot moissonneur's arm tips (world) and the way it faces, for its sparks (427). */
   reaperTips(id: number): { tips: Vector3[]; fwd: Vector3 } | undefined {
     const m = this.views.get(id)?.model;
     const arms = ['bras_g', 'bras_d'].map((n) => m?.getObjectByName(n)).filter(Boolean) as Object3D[];
@@ -2784,6 +2785,7 @@ export class EntityRenderer {
     let a = v.ahead;
     if (!a) {
       if (raw <= 0) return;
+      slapEnd(v.model); // turning into the next tree, its arm back at rest
       a = v.ahead = this.aheadStart(v, e, next);
     }
     // eased only going back (cancelled) or on a big jump; a step forward is taken as it is, or the trees lag behind
@@ -5511,7 +5513,7 @@ export class EntityRenderer {
       else if (v.aimAt === undefined && e.type === 'furieuxmob') v.target = CAMERA_YAW;
       else if ((o?.kind === 'gather' && o.phase === 'mine') || o?.kind === 'construct' || o?.kind === 'repair') {
         const field = world.entities.get(o.target);
-        if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
+        if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site, a mender what it mends
       }
       // Stone, its body keeps the way it faced (Adrien 22/12): its head alone turns (statueHead).
       if (e.statue > 0) v.target = Math.atan2(e.lookX, e.lookY);
@@ -5845,6 +5847,8 @@ export class EntityRenderer {
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.rig && e.type === 'furieux') {
         furieuxStrike(v, e.id, dt);
+      } else if (e.type === 'branche' && !v.ahead) {
+        branchSlap(v.model, e.id, LUNGES, dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, dt);
       } else if (v.weapon?.rings) {

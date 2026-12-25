@@ -3,6 +3,7 @@ import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camer
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { KitSparks } from './kitsparks';
+import { SLAP_HIT } from './branchslap';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import type { Audio, Sfx } from '../audio';
@@ -230,7 +231,7 @@ export const ARRIVAL = { fade: 0.55, drop: 0.9, sweep: 1.1, solid: 0.9 };
  * Réservoir); obus: the Pégase's cannon; roquette: the Tour's anti-air rockets; carreau: the Plésiosaure's ballista;
  * rocher: the Ankylosaure's Trébuchet; flamme: a flamethrower at arm's length (none since the Belluaire rides, 07/12).
  */
-type Ammo = 'balle' | 'dard' | 'grenade' | 'fiole' | 'bombe' | 'obus' | 'roquette' | 'carreau' | 'rocher' | 'flamme' | 'obusz' | 'orbepsy' | 'disque' | 'plasma' | 'lance' | 'feu' | 'epine' | 'fusee' | 'obusvert' | 'trait' | 'roquettez';
+type Ammo = 'gifle' | 'balle' | 'dard' | 'grenade' | 'fiole' | 'bombe' | 'obus' | 'roquette' | 'carreau' | 'rocher' | 'flamme' | 'obusz' | 'orbepsy' | 'disque' | 'plasma' | 'lance' | 'feu' | 'epine' | 'fusee' | 'obusvert' | 'trait' | 'roquettez';
 const AMMO: Record<string, Ammo> = {
   auxiliaire: 'balle', scarabee: 'balle', bourdon: 'fusee', soigneur: 'dard', phalangiste: 'grenade', alchimiste: 'fiole', cuve: 'bombe',
   pegase: 'obus', tour: 'roquette', plesiosaure: 'carreau', ankylosaure: 'rocher',
@@ -250,6 +251,7 @@ const LOBS: Partial<Record<Ammo, { pace: number; arc: number; size: number; smok
   plasma: { pace: 0.09, arc: 0.25, size: 0.42, smoke: 0, color: 0x8ad8ff },
   lance: { pace: 0.05, arc: 0.08, size: 0.1, smoke: 0, color: 0xfff0c0 },
   feu: { pace: 0.08, arc: 0.1, size: 0.65, smoke: 20, color: 0xff7a20 },
+  gifle: { pace: 0, arc: 0, size: 0.1, smoke: 0, color: 0x7a5230 },
   epine: { pace: 0.06, arc: 0.12, size: 0.1, smoke: 0, color: 0x7a8a40 },
   // Solid missiles drawn as models (Effects.missile), their trails their own (flyLob), backlog 405-407 and 424 (22/12).
   fusee: { pace: 0.05, arc: 0.12, size: 0.15, smoke: 34, color: 0xd8e07a },
@@ -489,7 +491,7 @@ export function deathChain(casts: readonly { kind: string; x: number; y: number 
  */
 /** Share of BLOOM_S already gone when a Branche's morph ends, its tree drawn whole by then (treeMotes). */
 const TREE_DONE = 0.5;
-const AHEAD: Record<string, number> = { branche: 0.3, protecteur: 0.3, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
+const AHEAD: Record<string, number> = { branche: SLAP_HIT, protecteur: 0.3, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
 /** A missile in flight, as the lobs and the burrowing roots both are. */
 type Flying = { age: number; flight: number; to: Vector3; solid?: Object3D };
 
@@ -3394,6 +3396,8 @@ export class Effects {
     if (p) this.ground(p.items);
     // Unforeseen (a defence that waited for a foe to come in reach): its damage is dealt, so the volley is quick.
     for (const f of this.flying(() => this.shot(s, world))) [f.age, f.flight] = [0, Math.min(f.flight, 0.12)];
+    const l = s.type === 'branche' ? LUNGES.get(s.id!) : undefined;
+    if (l) l.t = SLAP_HIT - 0.12; // its arm already up
   }
 
   /** A unit's shot drawn and heard, its own way. */
@@ -4014,7 +4018,12 @@ export class Effects {
         // `lift`: how far above its foe's feet the stream lands, kept as the foe moves (the stream follows it)
         this.sands.push({ id: e.id, from: from.clone(), to: to.clone(), left: BREATH_S, spill: 0, out: this.mouthDir(e.id), lift: to.y - (this.foeAt(e.id)?.y ?? to.y) });
         return true;
-      case 'branche':
+      case 'branche': { // its arm raised and slapped down on its foe (Adrien 25/12; render/branchslap.ts): splinters where it lands
+        const way = to.clone().sub(from).setY(0).normalize();
+        LUNGES.set(e.id, { x: way.x, z: way.z, t: 0 });
+        this.lobs.push({ ammo: 'gifle', from: to.clone(), to: to.clone(), age: 0, flight: SLAP_HIT, arc: 0, chem: false, spill: 0, solid: new Group() });
+        return true;
+      }
       case 'protecteur': // a volley of wooden thorns from its boughs, stuck in the foe a moment
         for (let k = 0; k < 5; k++) {
           const th = new Mesh(this.thornGeo, this.thornMat);
@@ -4899,6 +4908,10 @@ export class Effects {
         this.decal(ground, 1, 0x1a1410, 12);
         break;
       }
+      case 'gifle': // the Branche's hand lands: bark and splinters, a little dust
+        this.grains(p, 0x7a5230, 9, 1.8, 2, 0.05, 0.4, 1);
+        this.vapour(p.clone().setY(p.y - 0.3), 0xa8987c, 5, 0.6, 0.6, 0.3, 0.4, 0.4);
+        break;
       case 'epine': // a thorn bites: a puff of green and bark
         for (let i = 0; i < 4; i++) this.spawn(this.tex.glow, i % 2 ? 0x9ad060 : 0xd8e0a0, p.clone(), rnd(1.5).setY(0.8), 0.25, 0.08, 0.02, 1, 9, true);
         break;
