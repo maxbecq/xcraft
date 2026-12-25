@@ -500,35 +500,61 @@ function writeOthers(src: Float64Array, pieces: (Float32Array | null)[], { cellT
   }
 }
 
-/** An indexed geometry's normals, as computeVertexNormals works them out, to the last bit, some thousands at a time. */
-export function* normalSteps(g: BufferGeometry): Generator<void, void, void> {
-  const pos = g.getAttribute('position');
-  const index = g.index!;
-  const out = new Float32Array(pos.count * 3);
-  for (let t = 0; t < index.count; t += 3 * BREAK_STEP) {
-    addNormals(pos, index, out, t, Math.min(index.count, t + 3 * BREAK_STEP));
-    yield;
-  }
+/** Points kept of a slice, for its bounds. */
+const SLICE_PICKS = 120;
+type Slices = { n: number; geos: (BufferGeometry | null)[]; picks: number[][] };
+const SLICES = new WeakMap<BufferGeometry, Slices>();
+/**
+ * An indexed mesh on bones cut in `n` pieces, triangle by triangle, by where each lies at rest (`cellOf`, in world
+ * space): each a geometry on the mesh's own vertices, with a list of triangles of its own, to be drawn on its bones
+ * (units.ts heldPiece). Nothing posed, copied nor sent again but those lists. Cut once for all, the next one destroyed
+ * in the same pieces; never disposed of, as the living draw from the same buffers. `picks`: some vertices of each.
+ */
+export function* sliceSteps(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number): Generator<void, Slices, void> {
+  const kept = SLICES.get(geo);
+  if (kept?.n === n) return kept;
+  const pos = geo.getAttribute('position');
+  const index = geo.index!;
+  const P = new Float64Array(pos.count * 3);
   for (let i = 0; i < pos.count; i += BREAK_VERTS) {
-    normalise(out, i, Math.min(pos.count, i + BREAK_VERTS));
+    readVertices(pos, P, i, Math.min(pos.count, i + BREAK_VERTS), toWorld);
     yield;
   }
-  g.setAttribute('normal', new BufferAttribute(out, 3));
+  const cell = new Uint8Array(index.count / 3), sizes = new Uint32Array(n);
+  for (let t = 0; t < cell.length; t += BREAK_STEP) {
+    sliceCells(P, index, cell, sizes, cellOf, t, Math.min(cell.length, t + BREAK_STEP));
+    yield;
+  }
+  const lists = Array.from(sizes, (k) => (pos.count > 65535 ? new Uint32Array(k) : new Uint16Array(k)));
+  const at = new Uint32Array(n);
+  for (let t = 0; t < cell.length; t += 10 * BREAK_STEP) {
+    sliceLists(index, cell, lists, at, t, Math.min(cell.length, t + 10 * BREAK_STEP));
+    yield;
+  }
+  const geos = lists.map((list) => {
+    if (!list.length) return null;
+    const g = new BufferGeometry().setIndex(new BufferAttribute(list, 1));
+    for (const [name, a] of Object.entries(geo.attributes)) g.setAttribute(name, a);
+    return g;
+  });
+  const picks = lists.map((list) => Array.from({ length: Math.min(SLICE_PICKS, list.length) }, (_, i) => list[Math.floor((i * list.length) / Math.min(SLICE_PICKS, list.length))]));
+  const cut = { n, geos, picks };
+  SLICES.set(geo, cut);
+  return cut;
 }
-function addNormals(pos: BufferAttribute | InterleavedBufferAttribute, index: BufferAttribute, out: Float32Array, from: number, to: number): void {
-  const a = new Vector3(), b = new Vector3(), c = new Vector3();
-  for (let t = from; t < to; t += 3) {
-    const i = index.getX(t), j = index.getX(t + 1), k = index.getX(t + 2);
-    a.fromBufferAttribute(pos, i), b.fromBufferAttribute(pos, j), c.fromBufferAttribute(pos, k);
-    c.sub(b).cross(a.sub(b));
-    out[i * 3] += c.x, out[i * 3 + 1] += c.y, out[i * 3 + 2] += c.z;
-    out[j * 3] += c.x, out[j * 3 + 1] += c.y, out[j * 3 + 2] += c.z;
-    out[k * 3] += c.x, out[k * 3 + 1] += c.y, out[k * 3 + 2] += c.z;
+/** Triangles `from` to `to`: the piece each goes in, and how many indices each piece has. */
+function sliceCells(P: Float64Array, index: BufferAttribute, cell: Uint8Array, sizes: Uint32Array, cellOf: (x: number, y: number, z: number) => number, from: number, to: number): void {
+  for (let t = from; t < to; t++) {
+    const i = index.getX(t * 3) * 3, j = index.getX(t * 3 + 1) * 3, k = index.getX(t * 3 + 2) * 3;
+    sizes[(cell[t] = cellOf((P[i] + P[j] + P[k]) / 3, (P[i + 1] + P[j + 1] + P[k + 1]) / 3, (P[i + 2] + P[j + 2] + P[k + 2]) / 3))] += 3;
   }
 }
-function normalise(out: Float32Array, from: number, to: number): void {
-  const v = new Vector3();
-  for (let i = from; i < to; i++) v.fromArray(out, i * 3).normalize().toArray(out, i * 3);
+/** Triangles `from` to `to` written in their pieces' lists. */
+function sliceLists(index: BufferAttribute, cell: Uint8Array, lists: (Uint16Array | Uint32Array)[], at: Uint32Array, from: number, to: number): void {
+  for (let t = from; t < to; t++) {
+    const c = cell[t], list = lists[c];
+    for (let q = 0; q < 3; q++) list[at[c]++] = index.getX(t * 3 + q);
+  }
 }
 
 /**

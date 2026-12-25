@@ -8,7 +8,7 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, type KeyframeTrack, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, type KeyframeTrack, LoopOnce, SkinnedMesh, Sphere, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry, LinearFilter, MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -46,7 +46,7 @@ import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
-import { breakUpSteps, type Camp, campOf, normalSteps, shard } from './blast';
+import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
@@ -3873,31 +3873,19 @@ export class EntityRenderer {
   }
 
   /** The warm-up's (render/prewarm.ts): what wears, as it dies, a program nothing alive has: a unit going up in mist
-   * (toMist), a trunk on bones broken as it stands (RUIN_TUNE.skin), its skin drawn by plain pieces. Shown so until
-   * the function given back is called, which hands out the copies to keep; null for none. */
+   * (toMist). Shown so until the function given back is called, which hands out the copies to keep; null for none. */
   dyingAll(): (() => Material[]) | null {
     const worn: [Mesh, Material | Material[], boolean][] = [];
     const mist: Material[] = [];
-    const plain: Mesh[] = [];
     for (const v of this.views.values()) {
       if (EVAPORATE.has(v.type)) {
         v.model.traverse((o) => void (o instanceof Mesh && worn.push([o, o.material, o.castShadow])));
         mist.push(...toMist(v.model));
       }
-      if (!RUIN_TUNE[v.type]?.skin) continue;
-      const skins: SkinnedMesh[] = [];
-      v.model.traverse((o) => void (o instanceof SkinnedMesh && skins.push(o)));
-      for (const o of skins) {
-        const piece = new Mesh(o.geometry, o.material);
-        piece.receiveShadow = o.receiveShadow;
-        v.model.add(piece);
-        plain.push(piece);
-      }
     }
-    if (!worn.length && !plain.length) return null;
+    if (!worn.length) return null;
     return () => {
       for (const [o, material, cast] of worn) Object.assign(o, { material, castShadow: cast });
-      for (const o of plain) o.removeFromParent();
       return mist;
     };
   }
@@ -4421,11 +4409,13 @@ export class EntityRenderer {
     r.mats.push(stone, wood, r.embers);
     const k = Math.sqrt(size / 2);
     // broken stones of two shapes, splintered beams and glowing embers: shards, not cubes (render/blast.ts shard)
+    yield;
     for (const j of [0, 1]) heap(shard(id + j), stone, Math.round(23 * size * Math.sqrt(more)), (s, i) => (s.set(0.16 + Math.random() * 0.22, 0.12 + Math.random() * 0.14, 0.14 + Math.random() * 0.18).multiplyScalar(k), stones[(i + j) % stones.length]));
     // the Artefacterie's rock: lengths of its own columns, no wood in it (539)
     if (basalt) heap(shard(id + 2, true, 6), stone, 22, (s, i) => (s.setScalar(0.24 + Math.random() * 0.08).setZ(0.4 + Math.random() * 0.75), stones[i % stones.length]));
     // (none of wood in an Isdaris heap: the user 20/12, « retirer les visuels de poutre de bois pour les Isdaris »)
     else if (camp !== 1) heap(shard(id + 2, true), wood, Math.round(7 * size), (s, i) => (s.set(0.08, 0.08, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
+    yield;
     heap(shard(id + 3), r.embers, Math.round(12 * size), (s) => (s.set(0.1 + Math.random() * 0.12, 0.06, 0.1 + Math.random() * 0.12).multiplyScalar(k), null));
     yield;
     // The building itself breaks up in the blasts (the user 18/12: « on voit vraiment le bâtiment se disloquer au moment
@@ -4468,7 +4458,8 @@ export class EntityRenderer {
     let topAt = Infinity;
     // how far out its top goes from its middle, high up (an Isdaris spire's girth, over the small obelisks round it)
     let girth = 0;
-    {
+    // (asked by the Humains and the Isdaris only: not worked out for the Furieux, a quarter of its breaking up)
+    if (!tune.skin) {
       const pts: Vector3[] = [];
       for (const m of own) {
         const pos = m.geometry.getAttribute('position');
@@ -4545,7 +4536,8 @@ export class EntityRenderer {
       split(ground + h * 0.05, top, 1, 6, FELL);
     } else split(footAt, top, tune.spray ? 4 : 3, tune.spray ? 8 : 4, BODY);
     bands[bands.length - 1].to = Infinity;
-    const turn = Math.random() * 6.28;
+    // (a trunk on bones cut once for all, sliceSteps: its leaves cut the same way)
+    const turn = tune.skin ? 0 : Math.random() * 6.28;
     const sideOf = (b: number) => turn + b * 1.9;
     const first: number[] = [];
     const roleOf: Role[] = [BODY];
@@ -4579,9 +4571,18 @@ export class EntityRenderer {
       return first[b] + Math.min(n - 1, Math.floor((a / 6.2832) * n));
     };
     const padOf = (x: number, _y: number, z: number) => padFrom + Math.min(11, Math.floor(((((Math.atan2(z - cz0, x - cx0) % 6.2832) + 6.2832) % 6.2832) / 6.2832) * 12));
-    const parts: { mesh: Mesh; geos: (BufferGeometry | null)[] }[] = [];
+    // (`held`: on bones, some of each piece's points as they hold them, x, y, z in a row in the mesh's own frame)
+    const parts: { mesh: Mesh; geos: (BufferGeometry | null)[]; held?: Float32Array[] }[] = [];
     for (const mesh of own) {
-      parts.push({ mesh, geos: yield* breakUpSteps(yield* posed(mesh), mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
+      if ((mesh as SkinnedMesh).isSkinnedMesh) {
+        const { geos, picks } = yield* sliceSteps(mesh.geometry, mesh.matrixWorld, cellOf, N);
+        const held: Float32Array[] = [];
+        for (const ids of picks) {
+          held.push(heldPoints(mesh as SkinnedMesh, ids));
+          yield;
+        }
+        parts.push({ mesh, geos, held });
+      } else parts.push({ mesh, geos: yield* breakUpSteps(mesh.geometry, mesh.matrixWorld, pads.has(mesh) ? padOf : cellOf, N, cutY) });
       yield;
     }
     const pieces: NonNullable<Ruin['fall']>['pieces'] = [];
@@ -4601,9 +4602,13 @@ export class EntityRenderer {
     const extent: number[] = [];
     for (let c = 0; c < N; c++) {
       const k = new Box3();
-      for (const { geos } of parts) {
+      for (const { mesh, geos, held } of parts) {
         const g = geos[c];
         if (!g) continue;
+        if (held) {
+          k.union(boxOf(held[c], mesh.matrixWorld, new Box3()));
+          continue;
+        }
         g.computeBoundingBox();
         // (its sphere too, or the renderer works them all out in the one frame the pieces show: 40 ms of a phone's)
         g.computeBoundingSphere();
@@ -4624,18 +4629,31 @@ export class EntityRenderer {
     for (let c = 0; c < N; c++) {
       const meshes: Mesh[] = [];
       const bound = new Box3();
-      for (const { mesh, geos } of parts) {
+      const corners: number[] = [];
+      let onBones = false;
+      for (const { mesh, geos, held } of parts) {
         const g = geos[c];
         if (!g) continue;
-        const m = new Mesh(g, Array.isArray(mesh.material) ? mesh.material.map(char) : char(mesh.material));
+        const mat = Array.isArray(mesh.material) ? mesh.material.map(char) : char(mesh.material);
+        const m = held ? heldPiece(mesh as SkinnedMesh, g, mat, held[c]) : new Mesh(g, mat);
         m.castShadow = mesh.castShadow;
         m.receiveShadow = mesh.receiveShadow;
         m.userData.noPick = m.userData.noAo = true;
-        bound.union(g.boundingBox!);
+        if (held) {
+          onBones = true;
+          bound.union(boxOf(held[c], mesh.matrixWorld, new Box3()));
+          for (let i = 0; i < held[c].length; i += 3) corners.push(...RUIN_P.fromArray(held[c], i).applyMatrix4(mesh.matrixWorld).toArray());
+        } else {
+          bound.union(g.boundingBox!);
+          const pos = g.getAttribute('position');
+          const step = Math.max(1, Math.floor(pos.count / 300));
+          for (let i = 0; i < pos.count; i += step) corners.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+        }
         meshes.push(m);
       }
       if (!meshes.length) continue;
       const mid3 = bound.getCenter(new Vector3());
+      for (let i = 0; i < corners.length; i += 3) (corners[i] -= mid3.x), (corners[i + 1] -= mid3.y), (corners[i + 2] -= mid3.z);
       const b = bandOf[c];
       const role = roleOf[c];
       const fb = first[first.length - 1];
@@ -4656,12 +4674,6 @@ export class EntityRenderer {
       // spire's section on its side, a flat slab nearly flat, a column lying down); never stood on its edge (the user
       // 18/12: « certains bouts de l'obélisque restent suspendus en l'air »). To its own vertices, a few hundred of them:
       // its box, square on the world's axes, would lie about an arc at a slant.
-      const corners: number[] = [];
-      for (const m of meshes) {
-        const pos = m.geometry.getAttribute('position');
-        const step = Math.max(1, Math.floor(pos.count / 300));
-        for (let i = 0; i < pos.count; i += step) corners.push(pos.getX(i) - mid3.x, pos.getY(i) - mid3.y, pos.getZ(i) - mid3.z);
-      }
       const axis = new Vector3();
       let tip = 0, least = Infinity;
       const ahead = out.clone();
@@ -4686,7 +4698,8 @@ export class EntityRenderer {
       const obj = new Group();
       obj.position.copy(pivot);
       for (const m of meshes) {
-        m.position.sub(pivot);
+        if (onBones && (m as SkinnedMesh).isSkinnedMesh) m.matrix.premultiply(RUIN_M.makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+        else m.position.sub(pivot);
         obj.add(m);
       }
       obj.userData.noPick = true;
@@ -4743,6 +4756,7 @@ export class EntityRenderer {
         // the smallest thrown far lying as they come down, never popping up as they turn to lie
         flat: !!tune.spray && fate === FAR,
         g: tune.tree ? 0.35 : 1,
+        points: onBones ? corners.map((x, i) => x + mid3.getComponent(i % 3) - pivot.getComponent(i % 3)) : undefined,
       });
       yield;
     }
@@ -4792,8 +4806,7 @@ export class EntityRenderer {
         o.position.y = Math.max(r.ground, Math.min(p.y0 - (p.y0 - r.ground) * (p.ang / p.tip), p.y0 - 0.5 * RUIN_G * p.g * s * s));
         if (p.ang < p.tip) continue;
         o.updateMatrixWorld(true);
-        RUIN_BOX.setFromObject(o, true);
-        const k = RUIN_BOX;
+        const k = lyingBox(p);
         const floor = Math.min(...[[k.min.x, k.min.z], [k.min.x, k.max.z], [k.max.x, k.min.z], [k.max.x, k.max.z], [(k.min.x + k.max.x) / 2, (k.min.z + k.max.z) / 2]].map(([x, z]) => heightAt(this.map, x, z)));
         if (p.lies) {
           p.landed = t;
@@ -4847,8 +4860,7 @@ export class EntityRenderer {
       // dome, it lies there to the last
       if (!p.flat) angle(1);
       o.updateMatrixWorld(true);
-      RUIN_BOX.setFromObject(o, true);
-      o.position.y += floor - RUIN_BOX.min.y;
+      o.position.y += floor - lyingBox(p).min.y;
       p.landed = t;
       p.gone = p.lie < 0 ? 3.7 + 0.4 * Math.random() : Math.min(4.2, t + p.lie);
       CRASHES.push({ at: o.position.clone().setY(floor), size: r.size * 0.6, soft: f.soft });
@@ -4884,7 +4896,9 @@ export class EntityRenderer {
     // must not use up the others' wait
     const step = Math.min(Math.max(dt, 1 / 120), 1 / 30);
     for (const w of q) w.wait += step;
-    const budget = q[0].wait > RUIN_WAIT_S ? RUIN_BUDGET_MS * (q.length > 1 ? 2 : 4 / 3) : RUIN_BUDGET_MS;
+    // (the Furieux alone: half, its breaking up being short and its own frames a phone's heaviest)
+    const light = q.length === 1 && !!RUIN_TUNE[q[0].v.type]?.skin;
+    const budget = light ? RUIN_BUDGET_MS / 2 : q[0].wait > RUIN_WAIT_S ? RUIN_BUDGET_MS * (q.length > 1 ? 2 : 4 / 3) : RUIN_BUDGET_MS;
     const t0 = performance.now();
     do {
       const w = q[0];
@@ -8998,30 +9012,33 @@ export function rubbleSamples(): Object3D[] {
     return mesh;
   });
 }
-/**
- * A mesh's geometry as drawn: a skinned one's posed by its bones (its own frame, plain floats, normals redone), some
- * vertices at a time (ruinStarts): the Furieux's in one go held a phone's frame 120 ms.
- */
-function* posed(m: Mesh): Generator<void, BufferGeometry, void> {
-  const sk = m as SkinnedMesh;
-  if (!sk.isSkinnedMesh) return m.geometry;
-  sk.skeleton.update();
-  // its bones' own attributes left out: its pieces have none, and carried half their bytes in them
-  const g = new BufferGeometry().setIndex(sk.geometry.index);
-  for (const [name, at] of Object.entries(sk.geometry.attributes)) if (!name.startsWith('skin')) g.setAttribute(name, at);
-  for (const { start, count, materialIndex } of sk.geometry.groups) g.addGroup(start, count, materialIndex);
-  const from = sk.geometry.getAttribute('position');
-  const out = new Float32Array(from.count * 3);
-  // each bone's turn worked out once, not once a vertex as applyBoneTransform does
-  const turns = sk.skeleton.bones.map((b, i) => new Matrix4().multiplyMatrices(b.matrixWorld, sk.skeleton.boneInverses[i]));
-  for (let i = 0; i < from.count; i += 1000) {
-    poseVertices(sk, turns, out, i, Math.min(from.count, i + 1000));
-    yield;
-  }
-  g.setAttribute('position', new BufferAttribute(out, 3));
-  if (g.index) yield* normalSteps(g);
-  else g.computeVertexNormals();
-  return g;
+/** Points of a skinned mesh as its bones hold them, in its own frame, x, y, z in a row. */
+function heldPoints(sk: SkinnedMesh, ids: number[]): Float32Array {
+  const out = new Float32Array(ids.length * 3);
+  for (let i = 0; i < ids.length; i++) sk.getVertexPosition(ids[i], RUIN_P).toArray(out, i * 3);
+  return out;
+}
+/** Bounds of points (x, y, z in a row) once turned by `m`. */
+function boxOf(points: ArrayLike<number>, m: Matrix4, out: Box3): Box3 {
+  out.makeEmpty();
+  for (let i = 0; i < points.length; i += 3) out.expandByPoint(RUIN_P.set(points[i], points[i + 1], points[i + 2]).applyMatrix4(m));
+  return out;
+}
+/** A slice of a skinned mesh as a piece of a ruin: on the same bones, which no longer move, so drawn as it stood and
+ * with the living one's own programs. Its bounds from some of its points: three would pose every vertex for them. */
+function heldPiece(sk: SkinnedMesh, geo: BufferGeometry, mat: Material | Material[], points: Float32Array): SkinnedMesh {
+  const m = new SkinnedMesh(geo, mat);
+  m.bindMode = sk.bindMode;
+  m.bind(sk.skeleton, sk.bindMatrix);
+  m.boundingBox = boxOf(points, new Matrix4(), new Box3());
+  m.boundingSphere = m.boundingBox.getBoundingSphere(new Sphere());
+  m.matrixAutoUpdate = false;
+  m.matrix.copy(sk.matrixWorld);
+  return m;
+}
+/** A ruin's piece's bounds to the vertex, in the world (one on bones: to some of its points). */
+function lyingBox(p: { obj: Object3D; points?: number[] }): Box3 {
+  return p.points ? boxOf(p.points, p.obj.matrixWorld, RUIN_BOX) : RUIN_BOX.setFromObject(p.obj, true);
 }
 /** How high points (x, y, z in a row) stand once turned by `e` (a matrix's elements): its row for y alone. */
 function heightTurned(points: number[], e: number[]): number {
@@ -9033,21 +9050,6 @@ function heightTurned(points: number[], e: number[]): number {
     if (y > hi) hi = y;
   }
   return hi - lo;
-}
-/** Vertices `from` to `to` of a skinned mesh as its bones turned so hold them, as applyBoneTransform does (apart from
- * the generator that calls it: blast.ts readVertices). */
-export function poseVertices(sk: SkinnedMesh, turns: Matrix4[], out: Float32Array, from: number, to: number): void {
-  const { position, skinIndex, skinWeight } = sk.geometry.attributes;
-  const rest = new Vector3(), at = new Vector3(), p = new Vector3();
-  for (let i = from; i < to; i++) {
-    rest.fromBufferAttribute(position, i).applyMatrix4(sk.bindMatrix);
-    at.set(0, 0, 0);
-    for (let k = 0; k < 4; k++) {
-      const weight = skinWeight.getComponent(i, k);
-      if (weight) at.addScaledVector(p.copy(rest).applyMatrix4(turns[skinIndex.getComponent(i, k)]), weight);
-    }
-    at.applyMatrix4(sk.bindMatrixInverse).toArray(out, i * 3);
-  }
 }
 const RUIN_SOOT = new Color(0x1a1410);
 const RUIN_BOX = new Box3();
@@ -9138,7 +9140,7 @@ type Ruin = {
   /** its materials' colours, before they grey to ashes */
   base?: (Color | undefined)[];
   /** the building itself coming down: its own materials and place to give back, how it leans, its charred copies */
-  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number; bits: number; lies: boolean; flat: boolean; g: number }[]; soot: number; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
+  fall?: { foot: Box3; soft: boolean; pieces: { obj: Group; kind: 0 | 1; fate: Fate; axis: Vector3; delay: number; landed: number; vel: Vector3; flight: number; tip: number; turn: number; yaw: number; teeter: number; ang: number; spin: number; len: number; y0: number; burst: number; lie: number; dust: number; gone: number; bits: number; lies: boolean; flat: boolean; g: number; points?: number[] }[]; soot: number; charred: Material[]; colours: [MeshStandardMaterial, Color | undefined, number | undefined][] };
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */

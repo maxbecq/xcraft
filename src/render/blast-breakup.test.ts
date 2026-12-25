@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BufferAttribute, BufferGeometry, Euler, Matrix3, Matrix4, Quaternion, TorusKnotGeometry, Vector3 } from 'three';
-import { breakUp, normalSteps } from './blast';
+import { breakUp, sliceSteps } from './blast';
 
 // The way breakUp was written before it took each vertex once (0.9.281): what it gives must not change by a bit.
 function reference(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number, cutY = Infinity): (BufferGeometry | null)[] {
@@ -113,15 +113,35 @@ describe('a destroyed building broken up (breakUp)', () => {
   });
 });
 
-describe('normalSteps', () => {
-  it("gives computeVertexNormals' own normals, to the last bit, in more than one step", () => {
-    const g = new TorusKnotGeometry(1, 0.3, 200, 24);
-    const was = g.clone();
-    was.deleteAttribute('normal');
-    was.computeVertexNormals();
-    let steps = 0;
-    for (const _ of normalSteps(g)) steps++;
-    expect(steps).toBeGreaterThan(2);
-    expect(g.getAttribute('normal').array).toEqual(was.getAttribute('normal').array);
+describe('sliceSteps', () => {
+  it('puts each triangle once in the piece its middle lies in, on the mesh\'s own vertices, and is kept for the next', () => {
+    const geo = new TorusKnotGeometry(1, 0.4, 60, 12);
+    const toWorld = new Matrix4().makeRotationZ(0.7).setPosition(3, 0, 1);
+    const cellOf = (x: number, y: number) => (y > 0 ? 1 : 0) + (x > 3 ? 2 : 0);
+    const run = () => {
+      const steps = sliceSteps(geo, toWorld, cellOf, 5);
+      for (;;) {
+        const r = steps.next();
+        if (r.done) return r.value;
+      }
+    };
+    const { geos, picks } = run();
+    const names = (g: BufferGeometry) => Array.from({ length: g.index!.count / 3 }, (_, t) => [0, 1, 2].map((q) => g.index!.getX(t * 3 + q)).join());
+    expect(geos.flatMap((g) => (g ? names(g) : [])).sort()).toEqual(names(geo).sort());
+    expect(geos[4]).toBeNull();
+    const v = new Vector3(), mid = new Vector3(), pos = geo.getAttribute('position');
+    geos.forEach((g, c) => {
+      if (!g) return;
+      expect(g.getAttribute('position')).toBe(pos);
+      expect(picks[c].length).toBeGreaterThan(0);
+      const own = new Set(g.index!.array);
+      expect(picks[c].every((i) => own.has(i))).toBe(true);
+      for (let t = 0; t < g.index!.count; t += 3) {
+        mid.set(0, 0, 0);
+        for (let q = 0; q < 3; q++) mid.addScaledVector(v.fromBufferAttribute(pos, g.index!.getX(t + q)).applyMatrix4(toWorld), 1 / 3);
+        expect(cellOf(mid.x, mid.y)).toBe(c);
+      }
+    });
+    expect(run().geos).toBe(geos);
   });
 });
