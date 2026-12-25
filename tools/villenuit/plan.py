@@ -11,17 +11,17 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 N = 128
 # outlines as drawn (x, z), 45 degree sides through the tiles' middles
-WEST = [(37, 98), (40, 95), (45, 100), (41, 104), (37, 104)]
-SOUTH = [(45, 111), (50.5, 105.5), (53, 108), (53, 111)]
+WEST = [(41, 99), (42.5, 97.5), (45, 100), (41, 104)]
+SOUTH = [(47, 111), (51.5, 106.5), (53, 108), (53, 111)]
 EAST = [(61, 106), (64, 103), (66.5, 105.5), (63.5, 108.5)]
-BANK = [(58, 77), (60.5, 74.5), (63.5, 77.5), (61, 80)]
-EDGE = [(40, 126), (40, 122), (49, 122), (53, 126)]
+BANK = [(62, 78), (64.5, 75.5), (67, 78), (64.5, 80.5)]
+EDGE = [(44, 126), (44, 122), (52, 122), (56, 126)]
 PLANS = {'A': [WEST, SOUTH], 'B': [WEST, SOUTH, EAST, BANK, EDGE]}
 ACROSS, UPWARD = {'points': [[38, 112], [52.5, 97.5]], 'width': 6}, {'points': [[42.8, 93.8], [61, 112]], 'width': 6}
 STREETS = {'A': [ACROSS], 'B': [ACROSS, UPWARD]}
 # what the biggest units must walk through, both ways
-WALKS = {'A': [['rue horizontale', [39, 111], [52, 98]], ['rue montante', [44, 95.5], [56, 108]], ["route du pont", [33, 116.5], [56, 116.5]]]}
-WALKS['B'] = WALKS['A'] + [['entre sud et est', [54, 105], [61, 112]], ['est et belvédère', [58, 104], [69, 101]], ['rive', [57, 83], [66, 73]]]
+WALKS = {'A': [['rue horizontale', [43.5, 106.5], [52, 98]], ['rue montante', [44, 95.5], [56, 108]], ["route du pont", [33, 116.5], [56, 116.5]]]}
+WALKS['B'] = WALKS['A'] + [['entre sud et est', [54, 105], [61, 112]], ['est et belvédère', [58, 104], [69, 101]], ['rive', [59.5, 84], [70, 77]], ['derrière les gisements', [49, 93.5], [62, 82]], ['bord', [45, 118], [59, 124]]]
 
 
 def grown(outline, d=.2):
