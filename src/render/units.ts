@@ -6716,8 +6716,8 @@ export class EntityRenderer {
     // The right is (-cos, sin). From the butt's place to the gun's origin, at its pistol grip.
     GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(ahead, -0.04 * Math.min(1, kick)).add(from);
     GUN_P.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
-    this.fistOn(r, PISTOL, k, FIST_X.set(-0.8 * cos - 0.3 * sin, -0.8, 0.8 * sin - 0.3 * cos));
-    this.fistOn(l, FOREGRIP, k, FIST_X.set(0.7 * cos, -1, -0.7 * sin));
+    this.fistOn(r, PISTOL, k, FIST_X.set(-0.4 * cos - 0.3 * sin, -1, 0.4 * sin - 0.3 * cos));
+    this.fistOn(l, FOREGRIP, k, FIST_X.set(0.35 * cos, -1, -0.35 * sin));
     // The gun hangs from the right hand, which has moved: back to its place in the world.
     const parent = h.tool.parent!;
     parent.updateWorldMatrix(true, false);
