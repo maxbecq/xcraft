@@ -34,6 +34,7 @@ NEW = "VILLENUIT_MAP" in os.environ
 assert NEW or "render" not in sys.argv, "render: only for a map given by VILLENUIT_MAP"
 if NEW:  # the avenue: as deep as the camera can still see it between two fronts 10 tiles apart
     DEEP = -7.9
+STOREY = 94 / 80 / math.cos(PITCH)  # of the live city: 94 pixels of its painting (canyon.py)
 MAP = os.environ.get("VILLENUIT_MAP", "src/maps/ville-nuit.json")
 g = json.load(open(MAP.replace(".json", "-grid.json") if NEW else "tools/villenuit/grid.json"))
 N = g["size"]
@@ -363,7 +364,7 @@ def flush_blocks():
                     behind = 0
                     while kind(x - behind - 1, z - behind - 1) == 1:
                         behind += 1
-                    tops[x, z] = 3.9 if behind >= 3 else 2.1 if behind >= 1 else 1.2
+                    tops[x, z] = STOREY * (3 if behind >= 3 else 2 if behind == 2 else 1)
     return tops
 
 
