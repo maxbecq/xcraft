@@ -36,8 +36,8 @@ export function asSeen(this: World, player: number): FreeTiles {
   return (x, y, k) => {
     if (!this.grid.inside(x, y)) return false; // off the map, its number is a tile of another row
     const i = y * w + x;
-    // Open only if nothing known stands there too, and never over a chasm.
-    return k ? kept.has(i) && !shown.has(i) : blockers.has(i) && this.grid.blocked[i] <= blockers.get(i)! && !this.map.chasm?.[i];
+    // Open only if nothing known stands there too, and never over a chasm nor one of the scenery's big stones.
+    return k ? kept.has(i) && !shown.has(i) : blockers.has(i) && this.grid.blocked[i] <= blockers.get(i)! && !this.map.chasm?.[i] && !this.map.rocks?.[i];
   };
 }
 

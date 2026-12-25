@@ -70,6 +70,19 @@ describe('the scenery’s big stones stop what walks', () => {
     expect(w.canPlace('caserne', x, y, 0)).toBe(false);
   });
 
+  it('one under an enemy wall the fog hides is still no ground to build on', () => {
+    const w = createMatch(['humains', 'isdaris'], undefined, 'le-col', 'volcan');
+    const { map, grid, vision } = w;
+    const W = map.width;
+    const dark = (i: number) => vision[0].tiles[i] === 0 && !grid.blocked[i];
+    const stone = map.rocks!.findIndex((r, i) => !!r && dark(i));
+    const bare = map.rocks!.findIndex((r, i) => !r && dark(i) && grid.open(i % W, Math.floor(i / W)));
+    w.forbid(1, [stone, bare], 100);
+    const free = w.asSeen(0);
+    expect(free(bare % W, Math.floor(bare / W))).toBe(true); // what the fog hides counts as open
+    expect(free(stone % W, Math.floor(stone / W))).toBe(false);
+  });
+
   it('a replay from before them plays on the ground as it was', () => {
     const r: Replay = { v: 1, version: GAME_VERSION, rules: 57, map: 'le-col', factions: ['humains', 'z'], biome: 'volcan', handicap: [100, 100], ticks: [] };
     expect(buildMap(replayMap(r), 2, 'volcan').rocks).toBeUndefined();
