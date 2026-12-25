@@ -81,6 +81,8 @@ SOURCES['legionnaire'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-evo
 # supérieur's (tools/blender/z_podsup.py, cut by z_cut.sh with REBAKE=1) has its own folder, with its full export.
 SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')
 SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/podsup-texture-481/podsup-couleur.png')
+# the Ankylosaure's seat, plume and picture made again (backlog 612, sources-3d/humains-dinosaures-0303/anky.py): its own new UVs
+SOURCES['ankylosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/ankylosaure-couleur.png'
 
 
 def base_colour(path):
