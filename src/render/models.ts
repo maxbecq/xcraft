@@ -306,8 +306,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
   druide: { height: 0.95, weapon: 'baton', grip: 'staff' },
-  // 0.9 to the top of its hood, as before: the flask on its back stands higher (1.839 against 1.65 in the model)
-  phalangiste: { height: 1.003, weapon: 'lancegrenades', grip: 'rifle' },
+  phalangiste: { height: 0.9, weapon: 'lancegrenades', grip: 'rifle' },
   // The saurians rigged in Blender from their Rodin models (tools/meshy/saurian.py): their riders ride their spines.
   ankylosaure: { height: 1.01 },
   allosaure: { height: 1.21 },
