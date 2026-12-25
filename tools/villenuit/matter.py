@@ -6,7 +6,7 @@ import math
 import bpy
 
 GROUND = {"asphalt": ((0.030, 0.030, 0.037), 0.0), "plaza": ((0.100, 0.095, 0.112), 1.0), "deck2": ((0.145, 0.132, 0.158), 1.0), "kerb": ((0.20, 0.19, 0.21), 0.0)}
-WALLS = {"wall": (0.080, 0.066, 0.072), "wall2": (0.055, 0.055, 0.068), "roof": (0.095, 0.098, 0.118), "clutter": (0.115, 0.108, 0.120), "tank": (0.13, 0.085, 0.07), "awning": (0.12, 0.025, 0.02), "deepfloor": (0.02, 0.02, 0.03), "deepwall": (0.03, 0.03, 0.04), "seam": (0.02, 0.02, 0.025)}
+WALLS = {"wall": (0.080, 0.066, 0.072), "wall2": (0.055, 0.055, 0.068), "roof": (0.095, 0.098, 0.118), "clutter": (0.115, 0.108, 0.120), "tank": (0.13, 0.085, 0.07), "awning": (0.12, 0.025, 0.02), "deepfloor": (0.02, 0.02, 0.03), "deepwall": (0.03, 0.03, 0.04), "seam": (0.02, 0.02, 0.025), "front": (0.20, 0.165, 0.18), "front2": (0.11, 0.095, 0.12), "glass": (0.02, 0.025, 0.04), "span": (0.045, 0.036, 0.046)}
 NEON = {"red": (1.0, 0.045, 0.02), "white": (1.0, 0.78, 0.58), "cyan": (0.03, 0.65, 1.0), "magenta": (1.0, 0.05, 0.45), "green": (0.05, 1.0, 0.4)}
 
 
@@ -65,7 +65,7 @@ class Tree:
         z = self.node("ShaderNodeSeparateXYZ", {0: self.place}, out=2)
         depth = self.range(z, -2.0, deep, 0.0, most)
         drift = self.range(self.noise(self.place, 0.16, 3.0), 0.35, 0.7, 0.65, 1.35)
-        haze = self.node("ShaderNodeEmission", {"Color": (0.105, 0.05, 0.14, 1)})
+        haze = self.node("ShaderNodeEmission", {"Color": (0.082, 0.045, 0.112, 1)})
         f = self.node("ShaderNodeClamp", {0: self.math("MULTIPLY", depth, drift), 2: 0.93})
         mixed = self.node("ShaderNodeMixShader", {0: f, 1: shader, 2: haze})
         self.links.new(mixed, self.out.inputs["Surface"])
@@ -130,7 +130,7 @@ def dress_materials(materials, deep):
             shader = t.node("ShaderNodeBsdfPrincipled", {"Base Color": t.mix(worn, (0.05, 0.045, 0.04), (0.62, 0.40, 0.10)), "Roughness": 0.4})
         else:  # rim, lamp
             shader = t.node("ShaderNodeEmission", {"Color": (1.0, 0.42, 0.10, 1), "Strength": 0.7 if name == "rim" else 1.6})
-        t.end(shader, deep, 0.6 if shader.node.type == "EMISSION" else 0.85)  # lights pierce the mist
+        t.end(shader, deep, 0.55 if shader.node.type == "EMISSION" or name == "span" else 0.8)  # lights pierce the mist; the bridges stand nearer
 
 
 def steam():
@@ -150,8 +150,9 @@ def steam():
     return m
 
 
-def finish(scene, lamps, plumes, facing):
-    """Traced light, pools of it at `lamps` (map tiles), steam at `plumes`, on cards `facing` the camera."""
+def finish(scene, lamps, plumes, glows, facing):
+    """Traced light, pools of it at `lamps` (map tiles), smaller coloured ones down the chasm at `glows`, steam at
+    `plumes`, on cards `facing` the camera."""
     card = bpy.data.meshes.new("plume")
     card.from_pydata([(-1.3, 0, 0), (1.3, 0, 0), (1.3, 4.2, 0), (-1.3, 4.2, 0)], [], [(0, 1, 2, 3)])
     card.materials.append(steam())
@@ -165,6 +166,14 @@ def finish(scene, lamps, plumes, facing):
     for x, z in lamps:
         o = bpy.data.objects.new("street", light)
         o.location = (x, -z, 3.2)
+        scene.collection.objects.link(o)
+    tints = {}
+    for x, z, h, tint in glows:
+        if tint not in tints:
+            tints[tint] = bpy.data.lights.new(tint, "POINT")
+            tints[tint].energy, tints[tint].color, tints[tint].shadow_soft_size = 22, (1.0, 0.55, 0.25) if tint == "amber" else NEON[tint], 0.3
+        o = bpy.data.objects.new("glow", tints[tint])
+        o.location = (x, -z, h)
         scene.collection.objects.link(o)
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 96
