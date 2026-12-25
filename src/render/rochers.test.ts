@@ -3,6 +3,7 @@ import { type MapFile, MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
 import { BARE, bigStones, listsOf } from '../../tools/maps/gros-rochers';
 import { BIOMES } from './biome';
+import { landed } from '../terrain';
 import { Decor, STONE_SIZE, tilesOf } from './decor';
 
 // The user, 24/12 (backlog 598): no big stone where units pass, none they walk through.
@@ -31,7 +32,7 @@ describe('the scenery’s big stones', () => {
     const w = createMatch(Array(n).fill('humains'), undefined, m, m.biome);
     const big = bigStones(w.map, w, m.biome);
     const b = BIOMES[m.biome];
-    const placed = (new Decor(w.map, w, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed;
+    const placed = (new Decor(landed(w.map), w, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed;
     // Those units walk through: no higher than a foot soldier's knee.
     for (const { type, matrix: { elements: e } } of placed) {
       const tall = (STONE_SIZE[type]?.[0] ?? 0) * Math.hypot(e[0], e[1], e[2]);

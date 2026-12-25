@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
 import type { GameMap } from '../map';
-import { picture } from './textures';
+import { wallPicture } from '../terrain';
 
 /** The natural bridges over a chasm that is land (terrain.ts landed): their shade under them, the stones along their sides. For the eye only. */
 
@@ -46,7 +46,7 @@ export function bridgeEdges(map: GameMap, [x0, z0, x1, z1]: number[], lip: (x: n
   g.setAttribute('normal', new Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   g.setIndex(index);
-  const mat = new MeshLambertMaterial({ map: picture('falaise-etrange', true, 1, 'webp'), color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  const mat = new MeshLambertMaterial({ map: wallPicture('etrange'), color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   mat.customProgramCacheKey = () => 'bridge-edge';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = vec4(position.xz, uv);');

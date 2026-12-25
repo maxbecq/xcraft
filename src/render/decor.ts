@@ -739,14 +739,14 @@ export class Decor {
     else if (this.byEdge(p.x, p.z)) [p.type, p.size] = p.type === 'pebbles' ? [SMALL, 0.7 + r * 0.5] : [GROUP, 0.62 + r * 0.25];
   }
 
-  /** A big stone made a small one, unless the map lists all its ground (map.rocks) or it stands a tile or more past its edges; no small one above the knee. */
+  /** A big stone made a small one, unless the map lists all its ground (map.rocks) or no unit can come to it, a tile or more past the map's edges or on the land in the chasms; no small one above the knee. */
   private lessen(p: Spot): void {
     const s = p.size ?? this.scale(p.type, ...p.seed);
     if (!(p.type in STONE_SIZE)) return;
     const { width: W, height: H, rocks } = this.map;
     const [height] = STONE_SIZE[p.type];
     const out = Math.max(-p.x, -p.z, p.x - W, p.z - H);
-    if (out > 1 || height * s <= KNEE) return;
+    if (out > 1 || this.low(p) || height * s <= KNEE) return;
     if (isBig(p.type, s) && out <= 0 && rocks && tilesOf({ ...p, size: s }, this.map).every((i) => rocks[i])) return;
     if (height > 0.67) [p.type, p.size] = [this.rocks ? SMALL : 'pebbles', undefined]; // a tall one in little would look a toy
     else p.size = KNEE / height;

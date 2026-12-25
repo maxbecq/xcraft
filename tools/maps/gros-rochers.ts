@@ -5,7 +5,7 @@
  * bridges, the narrow ways, the bases and their minerals, and the shortest ways between bases; none that would close or
  * lengthen a way, nor shut a tile in.
  */
-import { setBiome } from '../../src/terrain';
+import { landed, setBiome } from '../../src/terrain';
 import { BIOMES } from '../../src/render/biome';
 import { cornerLevels, cutCorner, type GameMap, type Stone } from '../../src/map';
 import { buildMap, type MapFile, turnsOf } from '../../src/maps';
@@ -29,11 +29,12 @@ export function bigStones(map: GameMap, world: World, biome: string): Stone[] {
   const b = BIOMES[biome];
   setBiome(b);
   // (As main.ts and the editor make it.)
-  const decor = new Decor(map, world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd);
+  const seen = landed(map);
+  const decor = new Decor(seen, world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd);
   const placed = (decor as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed;
   return placed.flatMap(({ type, matrix: { elements: e } }) => {
     const size = Math.hypot(e[0], e[1], e[2]);
-    if (b.decorSkip?.includes(type) || !isBig(type, size) || e[12] < 0 || e[14] < 0 || e[12] >= map.width || e[14] >= map.height) return [];
+    if (b.decorSkip?.includes(type) || !isBig(type, size) || e[12] < 0 || e[14] < 0 || e[12] >= map.width || e[14] >= map.height || seen.level[Math.floor(e[14]) * map.width + Math.floor(e[12])] < 0) return []; // (nor those on the land in the chasms, out of reach)
     return [{ type, x: e[12], z: e[14], yaw: Math.atan2(-e[2], e[0]), size }];
   });
 }
