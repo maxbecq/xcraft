@@ -7,13 +7,14 @@ distance to that segment scaled by a per-part thickness (the torso anisotropic: 
 Feet stay on the ground. Usage:
   Blender -b -P trapu.py -- src.glb dst.glb '{"shoulder":1.3,"depth":1.2,"limb":1.3,"leg":0.85,
                                               "arm":0.92,"head":1.1,"torso":0.95,"hip":1.2,"hand":1.15}'
-Missing keys default to 1."""
+Missing keys default to 1, foot to hand."""
 import bpy, sys, json
 from mathutils import Vector
 
 src, dst, js = sys.argv[sys.argv.index('--') + 1:]
 P = {k: 1.0 for k in ('shoulder', 'depth', 'limb', 'leg', 'arm', 'head', 'torso', 'hip', 'hand', 'waist')}
 P.update(json.loads(js))
+P['foot'] = json.loads(js).get('foot', P['hand'])
 if 'waist' not in json.loads(js): P['waist'] = (P['shoulder'] + P['hip']) / 2
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -27,8 +28,8 @@ for s in ('Left', 'Right'):
     SIDE.update({
         s + 'UpLeg': (Vector((P['hip'], 1, P['torso'])), U(li), s + 'Leg'),
         s + 'Leg': (U(P['leg']), U(li), s + 'Foot'),
-        s + 'Foot': (U(P['leg']), U(P['hand']), s + 'ToeBase'),
-        s + 'ToeBase': (U(P['hand']), U(P['hand']), None),
+        s + 'Foot': (U(P['leg']), U(P['foot']), s + 'ToeBase'),
+        s + 'ToeBase': (U(P['foot']), U(P['foot']), None),
         s + 'Shoulder': (Vector((sh, de, P['torso'])), Vector((li, li, li)), s + 'Arm'),
         s + 'Arm': (U(sh), U(li), s + 'ForeArm'),
         s + 'ForeArm': (U(P['arm']), U(li), s + 'Hand'),
