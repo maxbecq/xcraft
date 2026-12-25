@@ -5,7 +5,7 @@
 import { TEAM_COLORS } from '../render/models';
 import { Pane } from 'tweakpane';
 import type { Dir } from '../map';
-import { BIOMES } from '../render/biome';
+import { BIOMES, hasFloor } from '../render/biome';
 import { DEFS, type Faction, HQ_MINERAL_GAP, START } from '../data';
 import { PLANETS } from '../mapcheck';
 import { DECOR, footOf, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmetricStart, type Symmetry } from './format2';
@@ -45,7 +45,7 @@ export function palettePanel(): HTMLElement {
   // Relief.
   const relief = section('Relief', 'R');
   const levels = h('<div class="row"></div>');
-  const LV: [string, string, string][] = [['x', 'Gouffre', '#050505'], ['0', 'Niveau 0', '#8a6a43'], ['1', 'Niveau 1', '#a98457'], ['2', 'Niveau 2', '#c9a676'], ['up', 'Relever', ''], ['down', 'Abaisser', '']];
+  const LV: [string, string, string][] = [['x', 'Gouffre', '#050505'], ['v', 'Gouffre sans fond', '#000000'], ['0', 'Niveau 0', '#8a6a43'], ['1', 'Niveau 1', '#a98457'], ['2', 'Niveau 2', '#c9a676'], ['up', 'Relever', ''], ['down', 'Abaisser', '']];
   const lvB = LV.map(([v, name, c]) => {
     const b = h(`<button class="lv">${c ? `<i style="background:${c}"></i>` : `<i class="arrow">${v === 'up' ? '▲' : '▼'}</i>`}${name}</button>`);
     b.onclick = () => {
@@ -157,7 +157,12 @@ export function palettePanel(): HTMLElement {
   fillUnits();
 
   onChanged(() => {
-    for (const [v, b] of lvB) b.classList.toggle('on', ed.tool === 'relief' && ed.paint === v);
+    for (const [v, b] of lvB) {
+      b.classList.toggle('on', ed.tool === 'relief' && ed.paint === v);
+      // Only where the planet's chasms have a floor of their own; the tiles painted stay so on another.
+      if (v === 'v') b.style.display = hasFloor(BIOMES[ed.f.biome]) ? '' : 'none';
+    }
+    if (ed.paint === 'v' && !hasFloor(BIOMES[ed.f.biome])) ed.paint = 'x';
     shape.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('on', (b.dataset.r === '1') === ed.round));
     for (const [d, b] of dirB) b.classList.toggle('on', ed.rampDir === d);
     for (const [t, b] of resB) b.classList.toggle('on', ed.tool === t);

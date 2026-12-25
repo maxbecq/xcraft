@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Mesh } from 'three';
 // terrain first: it and render/biome import each other (as in main.ts)
-import { buildTerrain, landed, setBiome } from './terrain';
+import { buildTerrain, landed, setBiome, voidOf } from './terrain';
 import { Decor } from './render/decor';
 import { createMatch } from './sim/setup';
 import { buildMap, MAPS } from './maps';
@@ -24,6 +24,22 @@ describe('the strange world\'s chasms, drawn as a level of land', () => {
     // Another planet keeps its bottomless chasms.
     setBiome(BIOMES.desert);
     expect(landed(map)).toBe(map);
+  });
+  it('keeps the chasms the map gives no floor, none on the maps as they are', () => {
+    for (const def of Object.values(MAPS)) expect(buildMap(def, Math.max(...def.players)).bottomless).toBeUndefined();
+    const def = MAPS['ile-des-jumeaux'];
+    const was = buildMap(def, 2, 'alien');
+    const at = was.chasm!.findIndex((v, i) => !!v && !!was.chasm![i + 1]);
+    const [x, y] = [at % was.width, Math.floor(at / was.width)];
+    const map = buildMap({ ...def, terrain: [...def.terrain, { shape: 'rect', from: [x, y], to: [x + 1, y], chasm: true, void: true }] }, 2, 'alien');
+    expect([...map.chasm!]).toEqual([...was.chasm!]); // the same for the game
+    setBiome(BIOMES.alien);
+    const land = landed(map);
+    expect(land.chasm![at]).toBe(1);
+    expect(land.chasm!.reduce((a, b) => a + b, 0)).toBe(4); // and its turned copy
+    expect(land.level.filter((l) => l < 0).length).toBe(was.chasm!.reduce((a, b) => a + b, 0) - 4);
+    expect(voidOf(land)).toBeDefined();
+    expect(voidOf(landed(was))).toBeUndefined();
   });
   it('has ground in every chasm tile, under the bridges too', () => {
     const map = buildMap(MAPS['ile-des-jumeaux'], 2, 'alien');
@@ -72,5 +88,14 @@ describe('the rain forest in the violet gardens\' chasms', () => {
       if (p.tx >= 0 && p.ty >= 0 && p.tx < map.width && p.ty < map.height) expect(map.chasm![p.ty * map.width + p.tx]).toBe(1);
       expect(p.matrix.elements[13] + (/geant|parasol/.test(p.type) ? 2.96 : 1.9) * p.matrix.elements[5]).toBeLessThan(-0.1); // the great trees 2.96 high, the others 1.83: under the ground walked on
     }
+  }, 60000);
+  it('leaves the chasms with no floor empty', () => {
+    const w = createMatch(['humains', 'humains'], undefined, 'les-ponts');
+    setBiome(BIOMES.violet);
+    const map = { ...w.map, bottomless: Uint8Array.from(w.map.chasm!, (v, i) => (v && i % w.map.width < 40 ? 1 : 0)) };
+    const { placed } = new Decor(map, w, undefined, true, undefined, false, BIOMES.violet.decorSkip, BIOMES.violet.decorAdd) as unknown as { placed: { type: string; tx: number; ty: number }[] };
+    const forest = placed.filter((p) => p.type.startsWith('jun_') && p.tx >= 0 && p.ty >= 0 && p.tx < map.width && p.ty < map.height);
+    expect(forest.length).toBeGreaterThan(50);
+    for (const p of forest) expect(map.bottomless[p.ty * map.width + p.tx]).toBe(0);
   }, 60000);
 });

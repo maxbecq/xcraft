@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, type Texture } from 'three';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
-import { lavaTime } from '../terrain';
+import { lavaTime, noFloor } from '../terrain';
 import { picture } from './textures';
 
 /**
@@ -36,7 +36,7 @@ export function outOfStream(map: GameMap, x: number, z: number): number {
 function trace(map: GameMap): Point[][] {
   const { width: W, height: H } = map;
   // The low land, on under the bridges.
-  const low = Array.from(map.level, (l, i) => l < 0 || !!map.arch?.[i]);
+  const low = Array.from(map.level, (l, i) => l < 0 || (!!map.arch?.[i] && !noFloor(map, i)));
   // How far each tile lies from the walls: the streams keep to the middle, wandering.
   const wall = low.map((l, i) => {
     if (!l) return 0;

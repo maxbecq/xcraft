@@ -13,6 +13,9 @@ import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 
 /** Look of a planet: ground and cliff palette, light, sky and glowing ground veins. Rendering only. */
+/** Whether the planet's chasms have land or a forest down in them, which a map may do without in places (map file `void`). */
+export const hasFloor = (b?: Biome): boolean => !!(b?.chasm.land || b?.chasm.jungle);
+
 export interface Biome {
   id: string;
   name: string;

@@ -57,7 +57,7 @@ export const ed = {
   mineBrush: 1,
   mineErase: false,
   round: true,
-  /** '0', '1', '2', 'x', or 'up' / 'down' (one level). */
+  /** '0', '1', '2', 'x', 'v' (a chasm, one with no floor), or 'up' / 'down' (one level). */
   paint: '1',
   rampDir: 'N' as Dir,
   rampWidth: 3,

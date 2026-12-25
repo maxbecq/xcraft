@@ -23,7 +23,7 @@ export interface MapFile2 {
   biome: string;
   /** How the editor mirrors what is painted: none, two parts (180°) or four (quarter turns). Information for the reader. */
   symmetry: Symmetry;
-  /** One string per row (y), one character per tile (x): '0', '1', '2' a level, 'x' a chasm. */
+  /** One string per row (y), one character per tile (x): '0', '1', '2' a level, 'x' a chasm, 'v' a chasm with no floor (maps.ts `void`). */
   tiles: string[];
   ramps: Ramp2[];
   /** Natural arches' tiles (maps.ts `arch`): walked like ground, drawn as a bridge over the void. Kept from the game file, not painted. */
@@ -167,14 +167,17 @@ export function blankMap(size = 96, biome = 'desert'): MapFile2 {
   };
 }
 
-/** The level character of a tile ('x': chasm), or '' off the map. */
+/** Whether a tile's character is a chasm's. */
+export const isPit = (c: string): boolean => c === 'x' || c === 'v';
+
+/** The level character of a tile ('x', 'v': chasm), or '' off the map. */
 export function tileOf(f: MapFile2, x: number, y: number): string {
   return x >= 0 && y >= 0 && x < f.size && y < f.size ? f.tiles[y][x] : '';
 }
 
-/** What the big stones were laid out on: the planet, the relief, the bases and their fields (FNV-1a). */
+/** What the big stones were laid out on: the planet, the relief (a chasm the same with or without a floor), the bases and their fields (FNV-1a). */
 function groundPrint(f: MapFile2): string {
-  const s = JSON.stringify([f.biome, f.symmetry, f.tiles, f.ramps.map((r) => [r.at, r.up, r.width, r.level]), f.minerals, f.wells, f.bases, f.players.map((p) => p.start)]);
+  const s = JSON.stringify([f.biome, f.symmetry, f.tiles.map((r) => r.replaceAll('v', 'x')), f.ramps.map((r) => [r.at, r.up, r.width, r.level]), f.minerals, f.wells, f.bases, f.players.map((p) => p.start)]);
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(16);
@@ -189,7 +192,8 @@ export function toGameMap(f: MapFile2): GameMap {
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const c = f.tiles[y][x];
-      if (c === 'x') (map.chasm ??= new Uint8Array(n * n))[y * n + x] = 1;
+      if (c === 'v') (map.bottomless ??= new Uint8Array(n * n))[y * n + x] = 1;
+      if (isPit(c)) (map.chasm ??= new Uint8Array(n * n))[y * n + x] = 1;
       else map.level[y * n + x] = Number(c);
     }
   }
@@ -205,11 +209,12 @@ export function toGameMap(f: MapFile2): GameMap {
         map.ramp[i] = r.up;
         map.rampStep[i] = k;
         if (map.chasm) map.chasm[i] = 0;
+        if (map.bottomless) map.bottomless[i] = 0;
       }
     }
   }
   // Not on a tile painted chasm since (an arch is walked ground): the preview and the export the same void.
-  for (const [x, y] of f.arch ?? []) if (f.tiles[y][x] !== 'x') (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
+  for (const [x, y] of f.arch ?? []) if (!isPit(f.tiles[y][x])) (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
   const big = bigStones(f);
   if (big) {
     const rocks = (map.rocks = new Uint8Array(n * n));
@@ -244,7 +249,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
   }
   const n = def.size;
   const tiles = Array.from({ length: n }, (_, y) =>
-    Array.from({ length: n }, (_, x) => (map.chasm?.[y * n + x] ? 'x' : String(map.level[y * n + x]))).join(''),
+    Array.from({ length: n }, (_, x) => (map.chasm?.[y * n + x] ? (map.bottomless?.[y * n + x] ? 'v' : 'x') : String(map.level[y * n + x]))).join(''),
   );
   // Ramps: runs of step-0 tiles across the slope, one ramp each.
   const ramps: Ramp2[] = [];
@@ -341,8 +346,8 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     if (!Array.isArray(v) || v.length > size * size || !v.every(ok)) throw new Error(`Champ « ${what} » invalide.`);
     return v;
   };
-  if (!Array.isArray(f.tiles) || f.tiles.length !== size || !f.tiles.every((r) => typeof r === 'string' && r.length === size && /^[012x]*$/.test(r))) {
-    throw new Error(`« tiles » : ${size} lignes de ${size} caractères parmi 0, 1, 2, x.`);
+  if (!Array.isArray(f.tiles) || f.tiles.length !== size || !f.tiles.every((r) => typeof r === 'string' && r.length === size && /^[012xv]*$/.test(r))) {
+    throw new Error(`« tiles » : ${size} lignes de ${size} caractères parmi 0, 1, 2, x, v.`);
   }
   const ramps = list<Ramp2>(f.ramps, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
   const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && typesNow(p.forbid).every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)) && (p.workers === undefined || (Array.isArray(p.workers) && p.workers.length === 2 && p.workers.every((v) => Number.isInteger(v) && Math.abs(v) < size))), 'players').map((p) => ({ ...p, forbid: typesNow(p.forbid) }));
@@ -360,7 +365,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     tiles: f.tiles,
     ramps,
     ...(Array.isArray(shapes) ? { shapes } : {}),
-    ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => f.tiles![y][x] !== 'x') }),
+    ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => !isPit(f.tiles![y][x])) }),
     ...(f.big === undefined ? {} : { big: {
       rocks: list<[number, number]>(f.big?.rocks, pt, 'big.rocks'),
       stones: list<StoneSpot>(f.big?.stones, (s) => Array.isArray(s) && s.length === 5 && STONE_KINDS.includes(s[0]) && s.slice(1).every((v) => Number.isFinite(v)), 'big.stones'),
@@ -454,7 +459,7 @@ function sameRelief(map: MapFile, shapes: Shape[]): boolean {
       for (let i = 0; i < len; i++) if ((p[i] || 0) !== (q[i] || 0)) return false;
       return true;
     };
-    return eq(a.level, b.level) && eq(a.ramp, b.ramp) && eq(a.rampStep, b.rampStep) && eq(a.chasm, b.chasm) && eq(a.arch, b.arch) && eq(a.block, b.block);
+    return eq(a.level, b.level) && eq(a.ramp, b.ramp) && eq(a.rampStep, b.rampStep) && eq(a.chasm, b.chasm) && eq(a.arch, b.arch) && eq(a.block, b.block) && eq(a.bottomless, b.bottomless);
   } catch {
     return false; // shapes the game cannot read: the rebuilt ones
   }
@@ -476,12 +481,14 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   const same = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
 
   // Relief: rectangles over the kept tiles of each kind (ramps are drawn by their own shapes, after).
-  const kind = (i: number) => (gm.ramp[i] ? -1 : gm.chasm?.[i] ? 3 : gm.level[i]);
+  // (3 a chasm, 5 one with no floor)
+  const kind = (i: number) => (gm.ramp[i] ? -1 : gm.chasm?.[i] ? (gm.bottomless?.[i] ? 5 : 3) : gm.level[i]);
+  const pit = (k: number) => k === 3 || k === 5;
   // An arch's tile is its level, then chasm, then the arch filled over it (maps.ts: an arch only marks the void it spans).
-  const has = (i: number, k: number) => kind(i) === k || (k >= 3 && !!gm.arch?.[i]);
+  const has = (i: number, k: number) => kind(i) === k || ((k === 3 || k === 4) && !!gm.arch?.[i]);
   const terrain: Shape[] = [];
   let lopsided = false;
-  for (const k of [1, 2, 3, 4]) {
+  for (const k of [1, 2, 3, 5, 4]) {
     const todo = new Uint8Array(n * n);
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
@@ -503,7 +510,7 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
         while (y + h < n && Array.from({ length: w }, (_, d) => free((y + h) * n + x + d)).every(Boolean)) h++;
         for (let yy = y; yy < y + h; yy++) todo.fill(0, yy * n + x, yy * n + x + w);
         const rect = { shape: 'rect' as const, from: [x, y] as [number, number], to: [x + w - 1, y + h - 1] as [number, number] };
-        terrain.push(k === 4 ? { ...rect, fill: true, arch: true } : k === 3 ? { ...rect, chasm: true } : { ...rect, level: k });
+        terrain.push(k === 4 ? { ...rect, fill: true, arch: true } : k === 3 ? { ...rect, chasm: true } : k === 5 ? { ...rect, chasm: true, void: true } : { ...rect, level: k });
       }
     }
   }
@@ -512,14 +519,14 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (f.symmetry !== 'none') {
     for (const [t, q] of turns.entries()) {
       if (!t) continue;
-      for (const k of [0, 1, 2, 3]) {
+      for (const k of [0, 1, 2, 3, 5]) {
         const todo = new Uint8Array(n * n);
         for (let y = 0; y < n; y++) {
           for (let x = 0; x < n; x++) {
             const orbit = tileOrbit(x, y);
             if (!same(first(orbit), [x, y])) continue;
             const there = kind(key(orbit[t]));
-            if (there === k && there !== kind(y * n + x) && kind(y * n + x) !== -1) todo[y * n + x] = kind(y * n + x) === 3 ? 2 : 1;
+            if (there === k && there !== kind(y * n + x) && kind(y * n + x) !== -1) todo[y * n + x] = pit(kind(y * n + x)) ? 2 : 1;
           }
         }
         for (let y = 0; y < n; y++) {
@@ -534,7 +541,7 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
             const rect = { shape: 'rect' as const, from: [x, y] as [number, number], to: [x + w - 1, y + h - 1] as [number, number], part: q };
             // A chasm on ground: the ground brought down first (no level under a chasm). Ground where the kept part has a
             // chasm: filled (a level shape leaves the chasm), then its level.
-            terrain.push(...(k === 3 ? [{ ...rect, level: 0 }, { ...rect, chasm: true as const }] : v === 2 ? [{ ...rect, fill: true as const }, { ...rect, level: k }] : [{ ...rect, level: k }]));
+            terrain.push(...(pit(k) ? [{ ...rect, level: 0 }, { ...rect, chasm: true as const, ...(k === 5 ? { void: true } : {}) }] : v === 2 ? [{ ...rect, fill: true as const }, { ...rect, level: k }] : [{ ...rect, level: k }]));
           }
         }
       }

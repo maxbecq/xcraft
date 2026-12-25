@@ -7,7 +7,7 @@ import { type Steps, whole } from './render/slices';
 import { weldSteps } from './render/weld';
 import { BRIDGE_FLANK_DEPTH, BRIDGE_JOINT_FUSE, bridgeWingSteps, forgetBridgeWings, type Wing } from './render/bridgewing';
 export { BRIDGE_FLANK_DEPTH };
-import { type Biome, BIOMES } from './render/biome';
+import { type Biome, BIOMES, hasFloor } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { bridgeEdges, bridgeShade } from './render/bridgeslab';
 import { streamMesh } from './render/streams';
@@ -273,6 +273,7 @@ const noise = (x: number, z: number, scale: number, seed: number) => fbm((x / sc
 
 /** Colour of a tile for the minimap, in the loaded planet's colours or another's (a map picker's thumbnail). */
 export function tileColor(map: GameMap, x: number, y: number, b: Biome = B): Color {
+  if (map.bottomless?.[y * map.width + x] && hasFloor(b)) return new Color(0);
   if (map.chasm?.[y * map.width + x]) return b.chasm.floor.clone().lerp(new Color(0), b.chasm.glossy ? 0 : 0.4);
   const t = tileAt(map, x, y)!;
   if (b.mixed) {
@@ -534,13 +535,41 @@ export function groundTriangles(map: GameMap, x: number, y: number): Vector3[][]
 const landedOf = new WeakMap<GameMap, GameMap>();
 /**
  * The map as drawn where the chasms' floor is land (Biome.chasm.land): its chasms plain ground a level under the lowest,
- * with its cliffs, its grounds and its scenery (decor.ts) as any level's. For the eye only: the game keeps its chasms.
+ * with its cliffs, its grounds and its scenery (decor.ts) as any level's; those with no floor (map.bottomless) stay chasms.
+ * For the eye only: the game keeps its chasms.
  */
 export function landed(map: GameMap): GameMap {
   if (!B.chasm.land || !map.chasm) return map;
   let m = landedOf.get(map);
-  if (!m) landedOf.set(map, (m = { ...map, chasm: undefined, level: Int8Array.from(map.level, (l, i) => (map.chasm![i] ? -1 : l)) as unknown as Uint8Array }));
+  if (!m) landedOf.set(map, (m = { ...map, chasm: map.bottomless?.includes(1) ? map.bottomless : undefined, level: Int8Array.from(map.level, (l, i) => (map.chasm![i] && !map.bottomless?.[i] ? -1 : l)) as unknown as Uint8Array }));
   return m;
+}
+/** The dark a map's chasms (as drawn, landed) sink into, none where they have a floor: the planet's own, or that of the few with none among its low land. */
+export const voidOf = (map: GameMap): Color | undefined => B.chasm.void ?? (B.chasm.land && map.chasm ? BLACK : undefined);
+const BLACK = new Color(0);
+/** How deep they lie, in levels. */
+const depthOf = (map: GameMap): number => (B.chasm.land && map.chasm ? 6 : B.chasm.depth);
+
+const noFloorOf = new WeakMap<Uint8Array, Uint8Array>();
+/** Whether tile `i` is a chasm with no floor (map.bottomless), or a natural bridge's over one: as the chasm tile nearest under it. */
+export function noFloor(map: GameMap, i: number): boolean {
+  if (!map.bottomless) return false;
+  let on = noFloorOf.get(map.bottomless);
+  if (!on) {
+    noFloorOf.set(map.bottomless, (on = map.bottomless.slice()));
+    const { width: W, height: H } = map;
+    const known = Uint8Array.from(on, (v, k) => (v || (map.arch && !map.arch[k] && (map.chasm?.[k] || map.level[k] < 0)) ? 1 : 0));
+    const queue = [...known.keys()].filter((k) => known[k]);
+    for (const k of queue)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [x, y] = [(k % W) + dx, Math.floor(k / W) + dy];
+        const j = y * W + x;
+        if (x < 0 || y < 0 || x >= W || y >= H || known[j] || !map.arch?.[j]) continue;
+        [known[j], on[j]] = [1, on[k]];
+        queue.push(j);
+      }
+  }
+  return !!on[i];
 }
 /** How thick a natural bridge is over a chasm that is land: open underneath. */
 const LAND_SLAB = 0.42;
@@ -612,7 +641,9 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   const chasm = (x: number, y: number) => pitAt(map, y * map.width + x);
   // Natural chasms have a floor far below (city ones open onto the lower city).
   const pit = B.style !== 'city';
-  const floorY = -B.chasm.depth * LEVEL_HEIGHT;
+  const floorY = -depthOf(map) * LEVEL_HEIGHT;
+  const lowY = -LEVEL_HEIGHT; // the land in them (landed)
+  const dark = voidOf(map);
   const floor = new Builder();
   // Over a bottomless chasm (not space) a natural arch is a giant stone bridge: its top drawn apart, in bare rock (bridgeDeck).
   const deck = under && !B.space ? new Builder() : null;
@@ -630,7 +661,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     yield;
     for (let x = x0; x < x1; x++) {
       if (chasm(x, y)) {
-        if (!pit || B.space || B.chasm.void) continue; // open onto the void (the city's lower levels, space under the asteroids, a bottomless chasm)
+        if (!pit || B.space || dark) continue; // open onto the void (the city's lower levels, space under the asteroids, a bottomless chasm)
         const v = CORNER_POS.map(([cx, cy]): [Vector3, Color] => {
           const n = noise(x + cx, y + cy, 4, 61);
           // Ice: drifts of snow and darker clear patches; rock: dark scree.
@@ -647,9 +678,9 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
         continue;
       }
       const t = tileAt(map, x, y)!;
-      if (B.chasm.land && map.arch?.[y * map.width + x]) {
+      if (B.chasm.land && map.arch?.[y * map.width + x] && !noFloor(map, y * map.width + x)) {
         // The low land goes on under the bridge.
-        const v = CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, floorY, y + cy, -1));
+        const v = CORNER_POS.map(([cx, cy]) => groundVertex(x + cx, lowY, y + cy, -1));
         ground.quad(v.map((p) => p[0]), v.map((p) => p[1]), up, false, stony ? v.map((p) => p[2]) : undefined);
       }
       // A natural bridge's top is bare rock (bridgeDeck); its roots spread over the rims round it, fading into the ground.
@@ -778,12 +809,18 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
         else if (tileAt(map, x + dx, y + dy)) [bb, ba] = drawnEdge(map, x + dx, y + dy, (e + 2) % 4);
         // Skirt around the map (an asteroid's thick edge); by a bottomless chasm, where no land hides it, as deep as the
         // chasm's wall it meets at the corner, or a slit opened between them.
-        else [ba, bb] = B.chasm.void && [1, -1].some((k) => tileAt(map, x + dy * k, y + dx * k) && chasm(x + dy * k, y + dx * k)) ? [floorY, floorY] : [Math.min(ta, tb) - skirt, Math.min(ta, tb) - skirt];
+        else [ba, bb] = dark && [1, -1].some((k) => tileAt(map, x + dy * k, y + dx * k) && chasm(x + dy * k, y + dx * k)) ? [floorY, floorY] : [Math.min(ta, tb) - skirt, Math.min(ta, tb) - skirt];
         if (spans && !reached && tileAt(map, x + dx, y + dy)) [ba, bb] = [Math.max(ba, ta - LAND_SLAB), Math.max(bb, tb - LAND_SLAB)];
-        else if (reached && !spans && tileAt(map, x, y)!.level >= 0) [ba, bb] = [floorY, floorY];
-        if (ta <= ba + 0.01 && tb <= bb + 0.01) continue;
+        else if (reached && !spans && tileAt(map, x, y)!.level >= 0) [ba, bb] = noFloor(map, (y + dy) * map.width + x + dx) ? [floorY, floorY] : [lowY, lowY];
+        else if (reached && !spans && noFloor(map, (y + dy) * map.width + x + dx)) [ba, bb] = [floorY, floorY]; // low land by a bridge over the void
         const p0 = new Vector2(x + CORNER_POS[c[0]][0], y + CORNER_POS[c[0]][1]);
         const p1 = new Vector2(x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]);
+        // Under a bridge, the low land stopping at the void.
+        if (spans && tileAt(map, x + dx, y + dy) && !noFloor(map, y * map.width + x) && noFloor(map, (y + dy) * map.width + x + dx)) {
+          [cliffs.short, cliffs.sunk, cliffs.crags] = [undefined, 0, null];
+          cliffWall(cliffs, p0, p1, lowY, lowY, floorY, floorY, new Vector2(dx, dy), false);
+        }
+        if (ta <= ba + 0.01 && tb <= bb + 0.01) continue;
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
         const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
@@ -828,7 +865,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   if (B.mixed) layeredWalls(cliffMat, gMap); // the violet gardens' walls: the mock-ups' layered rock, smooth
   if (!B.mixed && !B.cliff && !B.style && !B.sanctuary && (!B.space || B.wall)) B.wall ? pictureWalls(cliffMat, B.wall, gMap, groundMat.userData.sand as Texture | undefined, map) : fusedWalls(cliffMat, gMap); // see cliffWall's `fused`
-  if (B.chasm.void) abyss(cliffMat, B.chasm.void, chasmFade()); // bottomless chasms: their walls sink into the dark
+  if (dark) B.chasm.void ? abyss(cliffMat, dark, chasmFade()) : abyss(cliffMat, dark, 5, 1.6); // (below the low land's own cliffs) // bottomless chasms: their walls sink into the dark
   if (bridges.crags) cragPicture(cliffMat, B.mixed ? null : B.rock);
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (B.space) cliffMat.side = DoubleSide;
@@ -1216,9 +1253,12 @@ function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT, fr
   };
 }
 
-/** The forest's floor in the chasms: dark moss and leaf mould, on under their walls and out past the map's edge. */
+/** The forest's floor in the chasms: dark moss and leaf mould, on under their walls and out past the map's edge; by a chasm with no floor it breaks off and falls into the dark. */
 function jungleFloor(map: GameMap, [x0, y0, x1, y1]: number[]): Mesh {
-  const at = (x: number, y: number) => (tileAt(map, x, y) ? !!(map.chasm![y * map.width + x] || map.arch?.[y * map.width + x]) : overVoid(map, x, y));
+  const near = (x: number, y: number) => Math.min(map.height - 1, Math.max(0, y)) * map.width + Math.min(map.width - 1, Math.max(0, x));
+  const open = (x: number, y: number) => noFloor(map, near(x, y));
+  const at = (x: number, y: number) => (tileAt(map, x, y) ? !!(map.chasm![y * map.width + x] || map.arch?.[y * map.width + x]) : overVoid(map, x, y)) && !open(x, y);
+  const falls = (vx: number, vy: number) => { const by = [[vx - 1, vy - 1], [vx, vy - 1], [vx - 1, vy], [vx, vy]]; return by.some(([x, y]) => open(x, y)) && !by.some(([x, y]) => at(x, y)); };
   const [pos, col, uv]: number[][] = [[], [], []];
   const [a, b, c, d] = [x0 ? x0 : -5, y0 ? y0 : -5, x1 < map.width ? x1 : x1 + 5, y1 < map.height ? y1 : y1 + 5];
   for (let y = b; y < d; y++)
@@ -1226,7 +1266,9 @@ function jungleFloor(map: GameMap, [x0, y0, x1, y1]: number[]): Mesh {
       if (![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => at(x + dx, y + dy)))) continue;
       for (const [dx, dy] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) {
         const [vx, vy] = [x + dx, y + dy];
-        pos.push(vx, -JUNGLE_FLOOR + (noise(vx, vy, 4, 201) - 0.5) * 0.35, vy);
+        // Its broken edge wanders, never along the tiles.
+        const loose = [[vx - 1, vy - 1], [vx, vy - 1], [vx - 1, vy], [vx, vy]].some(([i, j]) => open(i, j)) ? 1.5 : 0;
+        pos.push(vx + (noise(vx, vy, 1.3, 207) - 0.5) * loose, -JUNGLE_FLOOR + (noise(vx, vy, 4, 201) - 0.5) * 0.35 - (falls(vx, vy) ? 4 : 0), vy + (noise(vx, vy, 1.3, 209) - 0.5) * loose);
         const t = noise(vx, vy, 5, 203);
         col.push(0.04 + 0.05 * t, 0.04 + 0.075 * t, 0.085 + 0.09 * t);
         uv.push(vx / 5, vy / 5);
@@ -1237,7 +1279,9 @@ function jungleFloor(map: GameMap, [x0, y0, x1, y1]: number[]): Mesh {
   g.setAttribute('color', new Float32BufferAttribute(col, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
-  const m = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, map: mossPicture(), roughness: 1 }));
+  const mat = new MeshStandardMaterial({ vertexColors: true, map: mossPicture(), roughness: 1 });
+  if (map.bottomless) abyss(mat, B.chasm.void!, JUNGLE_FLOOR + 2, JUNGLE_FLOOR + 0.2);
+  const m = new Mesh(g, mat);
   m.receiveShadow = true;
   m.userData.noPick = true;
   m.raycast = () => {};
@@ -1633,7 +1677,7 @@ const underAt = (vx: number, vz: number) => under![vz * (leanMap.width + 1) + vx
 
 /** A tile's level as drawn: a natural chasm counts as its floor, far below, so its rim and walls lean like a cliff's. */
 function drawnLevel(map: GameMap, x: number, y: number): number {
-  return B.style !== 'city' && pitAt(map, y * map.width + x) ? -B.chasm.depth : tileAt(map, x, y)!.level;
+  return B.style !== 'city' && pitAt(map, y * map.width + x) ? -depthOf(map) : tileAt(map, x, y)!.level;
 }
 
 /**
@@ -1842,13 +1886,13 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   const rows = soft || (B.space && B.wall) ? 12 : WALL_ROWS; // a rounded edge needs more of them, an asteroid's flank is four levels high
   // A bottomless chasm's wall (StarCraft II, the user 19/12: not one even sheet down): its first level as any wall's,
   // then rows every 0.2 down the rest, stepped in strata with ledges, buttresses and hollows, each band its own shade.
-  const deep = !!B.chasm.void && Math.min(b0, b1) < -0.5 * LEVEL_HEIGHT;
+  const deep = !!voidOf(leanMap) && Math.min(b0, b1) < (B.chasm.land ? -1.5 : -0.5) * LEVEL_HEIGHT;
   const head = LEVEL_HEIGHT;
   // By levels only (not the worn lip's drop), so two walls meeting at a corner have the same rows: no slit between.
   // (Every 0.4 at the basse level: half the rows.)
   // A natural bridge's flank, deeper than the chasm's walls: their rows down to the chasm walls' foot, then its own
   // below it, so at an abutment the two walls' rows lie at the same heights.
-  const floorAt = -B.chasm.depth * LEVEL_HEIGHT;
+  const floorAt = -depthOf(leanMap) * LEVEL_HEIGHT;
   const refMin = deep ? Math.max(Math.min(b0, b1), floorAt) : Math.min(b0, b1);
   const spacing = isLite() ? 0.4 : 0.2;
   const upper = deep ? Math.max(1, Math.round((Math.round(Math.max(t0, t1) / LEVEL_HEIGHT) * LEVEL_HEIGHT - refMin - head) / spacing)) : 0;
@@ -1942,7 +1986,9 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // Where no band holds its foot (a diagonal cliff, and the ends shared with one), its beds lean back by as much as they
       // stand out, or a high wall's swallowed the units standing along it.
       // None down a bottomless chasm: bed after bed, they stood out past its rim in a bright fringe.
-      if (ledges && j && !deep) back += (bedOut(px, y, pz, top, ledges) - bedFoot * s * (rock ? 1 - banded : 1)) * tall * beds;
+      // (Going on from the low land's cliffs, their beds down to that land.)
+      const bedded = !deep ? 1 : B.chasm.land ? 1 - Math.min(1, Math.max(0, (top - head - y) / 0.6)) : 0;
+      if (ledges && j && bedded) back += bedded * (bedOut(px, y, pz, top, ledges) - bedFoot * s * (rock ? 1 - banded : 1)) * tall * beds;
       if (rock && rim + back > 0) {
         // Never past the strip: what reaches over the low tile is eased under it (a soft limit, the bulges stay).
         const most = Math.max(CLIFF_FOOT, rim * (1 - s) + CLIFF_FOOT * s);
@@ -1980,7 +2026,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         c.lerp(B.sand, drift).multiplyScalar((1 + (n + m - 0.43) * 0.35 * (1 - drift)) * (1 + (lit - 1) * drift));
         c.b *= 1 - 0.5 * drift;
       } else c.multiplyScalar(0.85 + (n + m) * 0.35);
-      if (deep && B.wall?.deep) c.lerp(c.clone().multiply(B.wall.deep), smooth01((top - y) / 0.8));
+      if (deep && B.wall?.deep && !B.chasm.land) c.lerp(c.clone().multiply(B.wall.deep), smooth01((top - y) / 0.8));
       if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
       if (B.cliff && rock) {
@@ -2641,7 +2687,7 @@ function* outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture
     yield;
     for (let x = -OUT_R; x < map.width + OUT_R; x += STEP) {
       if (x >= 0 && z >= 0 && x + STEP <= map.width && z + STEP <= map.height) continue;
-      if (B.chasm.void && overVoid(map, x, z)) continue; // a bottomless chasm goes on under the edge, into the dark
+      if (voidOf(map) && overVoid(map, x, z)) continue; // a bottomless chasm goes on under the edge, into the dark
       const v = [vert(x, z), vert(x + STEP, z), vert(x + STEP, z + STEP), vert(x, z + STEP)];
       b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
     }

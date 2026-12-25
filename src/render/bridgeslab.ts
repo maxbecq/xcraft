@@ -28,7 +28,7 @@ export function bridgeEdges(map: GameMap, [x0, z0, x1, z1]: number[], lip: (x: n
     for (let x = x0; x < x1; x++) {
       if (!map.arch[z * map.width + x] ) continue;
       for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-        if (x + dx < 0 || z + dz < 0 || x + dx >= map.width || z + dz >= map.height || map.level[(z + dz) * map.width + x + dx] >= 0) continue;
+        if (x + dx < 0 || z + dz < 0 || x + dx >= map.width || z + dz >= map.height || (map.level[(z + dz) * map.width + x + dx] >= 0 && !map.chasm?.[(z + dz) * map.width + x + dx])) continue;
         const wide = dx + dz > 0 ? 0.95 : 0.55;
         const first = pos.length / 3;
         for (const k of [0, 1]) {

@@ -24,7 +24,7 @@ import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
 import { FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
-import { DECOR, footOf, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
+import { DECOR, footOf, isPit, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnedFoot, turnRamp, turnsOfSymmetry } from './format2';
 import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
@@ -617,8 +617,8 @@ function brushTiles(x: number, y: number, n = ed.brush, round = ed.round): [numb
 /** The level a relief stroke leaves on a tile that is `c` now. */
 function painted(c: string, erase: boolean): string {
   if (erase) return '0';
-  if (ed.paint === 'up') return c === 'x' ? '0' : String(Math.min(2, Number(c) + 1));
-  if (ed.paint === 'down') return c === 'x' || c === '0' ? c : String(Number(c) - 1);
+  if (ed.paint === 'up') return isPit(c) ? '0' : String(Math.min(2, Number(c) + 1));
+  if (ed.paint === 'down') return isPit(c) || c === '0' ? c : String(Number(c) - 1);
   return ed.paint;
 }
 
@@ -785,7 +785,7 @@ function moveCursor(t: [number, number] | null): void {
     (cursor.material as MeshBasicMaterial).color.set(ed.tool === 'minerai' && ed.mineErase ? 0xff5050 : 0xffe080);
     cursor.position.set(x + w / 2, heightAt(map, t[0] + 0.5, t[1] + 0.5) + 0.15, y + h / 2);
     const c = tileOf(f, t[0], t[1]);
-    ed.hover = `Curseur (${t[0]}, ${t[1]}) · ${c === 'x' ? 'gouffre' : `niveau ${c}`}${map.ramp[t[1] * f.size + t[0]] ? ' · rampe' : ''}`;
+    ed.hover = `Curseur (${t[0]}, ${t[1]}) · ${c === 'v' ? 'gouffre sans fond' : c === 'x' ? 'gouffre' : `niveau ${c}`}${map.ramp[t[1] * f.size + t[0]] ? ' · rampe' : ''}`;
   } else ed.hover = '';
   shell.status();
 }

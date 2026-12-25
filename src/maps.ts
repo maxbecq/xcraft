@@ -91,8 +91,9 @@ type Area =
 export type Shape = (
   /** `notch`: cut for the big stones, which fill it: there only with them (`rocks`), on the map's own planet. */
   | (Area & { level: number; notch?: boolean; chasm?: undefined; fill?: undefined })
-  /** `block`: the chasm is a block of buildings (drawn standing on it); for the eye only. */
-  | (Area & { chasm: true; block?: boolean; level?: undefined; fill?: undefined })
+  /** `block`: the chasm is a block of buildings (drawn standing on it); `void`: it has no floor, where the planet's chasms
+   * have land or a forest down in them (Biome.chasm); both for the eye only. */
+  | (Area & { chasm: true; block?: boolean; void?: boolean; level?: undefined; fill?: undefined })
   /** `arch`: the filled tiles are a natural arch (drawn thin over the void, its vault below); for the eye only. */
   | (Area & { fill: true; arch?: boolean; level?: undefined; chasm?: undefined })
   | { shape: 'ramp'; at: [number, number]; up: RampDir; width: number; level: number }
@@ -485,6 +486,7 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
     if (s.chasm) map.chasm ??= new Uint8Array(width * height);
     if (s.fill && s.arch) map.arch ??= new Uint8Array(width * height);
     if (s.chasm && s.block) map.block ??= new Uint8Array(width * height);
+    if (s.chasm && s.void) map.bottomless ??= new Uint8Array(width * height);
     for (let y = 0; y < height; y++) {
       // A polygon all above or all below this row crosses none of it (Les Ponts' many took 0.15 s of the loading).
       if (s.shape === 'polygon' && s.points.every((p) => p[1] > y + 0.5 === s.points[0][1] > y + 0.5)) continue;
@@ -494,10 +496,12 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
           if (s.chasm) {
             map.chasm![i] = 1;
             if (map.block) map.block[i] = s.block ? 1 : 0;
+            if (map.bottomless) map.bottomless[i] = s.void ? 1 : 0;
           } else if (s.fill) {
             const overVoid = !!map.chasm?.[i];
             if (map.chasm) map.chasm[i] = 0;
             if (map.block) map.block[i] = 0;
+            if (map.bottomless) map.bottomless[i] = 0;
             if (s.arch) map.arch![i] ||= overVoid ? 1 : 0; // only the span over the void: an arch's ends on the rim stay plain ground
             else if (map.arch) map.arch[i] = 0; // an island painted over an arch's root is island
           } else {

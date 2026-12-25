@@ -54,6 +54,28 @@ describe('format 2', () => {
     expect([...b.level]).toEqual([...a.level]);
   });
 
+  it('un gouffre sans fond : peint, exporté, repris, le gouffre du jeu inchangé', () => {
+    for (const [id, lopsided] of [['ile-des-jumeaux', false], ['les-ponts', false], ['les-ponts', true]] as const) {
+      const def = MAPS[id];
+      const players = Math.max(...def.players);
+      const f = fromGameFile(def, def.biome, players);
+      const n = f.size;
+      const was = toGameMap(f);
+      const paint = (x: number, y: number) => { if (f.tiles[y][x] === 'x') f.tiles[y] = `${f.tiles[y].slice(0, x)}v${f.tiles[y].slice(x + 1)}`; };
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if ((x + y) % 40 < 20 && y < n / 2) { paint(x, y); if (!lopsided) paint(n - 1 - x, n - 1 - y); }
+      const shown = toGameMap(parseMap(JSON.parse(JSON.stringify(f))));
+      expect(shown.bottomless!.filter(Boolean).length).toBeGreaterThan(100);
+      expect([...shown.chasm!]).toEqual([...was.chasm!]);
+      const back = exported(f).map;
+      expect(typeof checkMap(back)).toBe('object');
+      const out = buildMap(back, players, def.biome);
+      expect([...out.bottomless!]).toEqual([...shown.bottomless!]);
+      expect([...out.chasm!]).toEqual([...shown.chasm!]);
+      expect([...(out.arch ?? [])]).toEqual([...(shown.arch ?? [])]);
+      expect(fromGameFile(back, def.biome, players).tiles).toEqual(f.tiles);
+    }
+  });
+
   // Fable 25/12: opened and saved again, a map lost its big stones, and its notches stood empty.
   for (const [id, players] of [['carrefour', 4], ['origine', 2], ['origine', 4]] as const) {
     it(`${id} à ${players} : les gros rochers et leurs encoches gardés, retirés si le terrain change`, () => {

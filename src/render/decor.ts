@@ -10,7 +10,7 @@ import { outOfStream } from './streams';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
-import { basaltPicture, currentBiome, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, overVoid } from '../terrain';
+import { basaltPicture, currentBiome, JUNGLE_FLOOR, dirtyGround, wallPicture, outskirtHeight, noFloor, overVoid, voidOf } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -464,7 +464,7 @@ export class Decor {
     for (let y = -R; y < H + R; y += 2) {
       for (let x = -R; x < W + R; x += 2) {
         if (x >= -1 && y >= -1 && x <= W && y <= H) continue;
-        if (currentBiome().chasm.void && overVoid(this.map, x, y)) continue; // nothing beyond the map over a bottomless chasm
+        if (voidOf(this.map) && overVoid(this.map, x, y)) continue; // nothing beyond the map over a bottomless chasm
         const r = rand(x + 500, y + 500, 31);
         if (r > (own.length ? 0.4 : 0.32)) continue;
         const px = x + rand(x + 500, y + 500, 33) * 2;
@@ -570,7 +570,7 @@ export class Decor {
       const t = tileAt(m, tx, ty);
       const at = tileAt(m, Math.floor(home.x), Math.floor(home.z));
       if (!t !== !at || (t && (t.ramp || t.level !== at!.level || m.chasm?.[ty * m.width + tx] || keepClear.has(ty * m.width + tx) || cutCorner(m, tx, ty) >= 0))) return false;
-      if (currentBiome().chasm.void && voidWithin(m, x, z, 0.45)) return false; // place() would drop it
+      if (voidOf(m) && voidWithin(m, x, z, 0.45)) return false; // place() would drop it
       return stones.every((s) => {
         const [dx, dz] = [s.x - x, s.z - z];
         const d = Math.hypot(dx, dz);
@@ -726,7 +726,8 @@ export class Decor {
   /** The forest in the chasms: a few great trees first, far apart, broad trees and palms under them, then what grows between, closer and closer. */
   private jungle(): void {
     const m = this.map;
-    const deep = (x: number, z: number) => (tileAt(m, Math.floor(x), Math.floor(z)) ? !!m.chasm![Math.floor(z) * m.width + Math.floor(x)] : overVoid(m, x, z));
+    const at = (x: number, z: number) => Math.min(m.height - 1, Math.max(0, Math.floor(z))) * m.width + Math.min(m.width - 1, Math.max(0, Math.floor(x)));
+    const deep = (x: number, z: number) => overVoid(m, x, z) && !noFloor(m, at(x, z));
     const grown: [x: number, z: number, r: number][] = [];
     const R = 4; // out there it is dark
     const layers: [types: string[], step: number, close: number, wall: number][] = [
@@ -743,7 +744,7 @@ export class Decor {
           const type = types[Math.floor(rand(i, j, 231 + n) * types.length)];
           const s = n > 1 ? 0.8 + rand(i, j, 240 + n) * 0.35 : n ? 0.72 + rand(i, j, 241) * 0.3 : 0.82 + rand(i, j, 240) * 0.18;
           const r = JUNGLE[type] * s;
-          if (![[0, 0], [wall, 0], [-wall, 0], [0, wall], [0, -wall]].every(([dx, dz]) => deep(x + dx, z + dz))) continue;
+          if (![[0, 0], [wall, 0], [-wall, 0], [0, wall], [0, -wall]].every(([dx, dz]) => (dx || dz ? overVoid(m, x + dx, z + dz) : deep(x, z)))) continue; // (leaning out over a chasm with no floor)
           if (grown.some(([a, b, q]) => Math.hypot(a - x, b - z) < (q + r) * close)) continue;
           for (const q of this.turns) {
             const [a, b] = this.turned(x, z, q);
@@ -1035,7 +1036,7 @@ export class Decor {
     const s = size ?? (scaled ? this.scale(type, sx, sy) : currentBiome().mixed && STONES.includes(type) ? 0.6 : 1);
     // Over a bottomless chasm the rim is pulled in and meanders (terrain.ts rimShift, edgeJag): nothing within reach of it.
     // (A stone sits on the ground there; a plant's, tree's or bone's foot only needs solid ground under it, leaning over.)
-    if (currentBiome().chasm.void && voidWithin(this.map, x, z, isStone(type) ? LIP + 0.3 * s : 0.45)) return;
+    if (voidOf(this.map) && voidWithin(this.map, x, z, isStone(type) ? LIP + 0.3 * s : 0.45)) return;
     const m = new Matrix4().compose(
       new Vector3(x, (py ?? heightAt(this.map, x, z)) - 0.02, z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw ?? rand(tx, ty, 5) * Math.PI * 2),

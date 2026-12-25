@@ -33,6 +33,8 @@ export interface GameMap {
   tierLevels?: Map<number, [number, number, number, number]>;
   /** Chasms (city map): tiles open on the void, impassable on foot, flown over. */
   chasm?: Uint8Array;
+  /** Chasms with no floor (map file `void`), where the planet's others have land or a forest down in them. Rendering only. */
+  bottomless?: Uint8Array;
   /** Natural arches (map file `arch`): ground like any other, drawn as a thin span over the void. Rendering only. */
   arch?: Uint8Array;
   /** Blocks of buildings (map file `block`): chasm tiles drawn as buildings standing on them. Rendering only. */
