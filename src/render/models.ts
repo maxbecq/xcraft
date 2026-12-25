@@ -47,15 +47,12 @@ teamPaintedBare.forEach((m) => weather(m, 0.8));
 /** Team-coloured light (veins, cores): `team_glow` in Blender models. */
 const teamGlow = TEAM_COLORS.map((c) => veinGlow(mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 1.6 })));
 /**
- * The Métallurgie's tube (the user, 25/12: « Moins de halo, mais le tube doit être cyan tout le long »): the blue
- * player's light turned to cyan, the others' kept, so an enemy's still tells its side.
+ * The Métallurgie's tube (the user, 25/12: « Moins de halo, mais le tube doit être cyan tout le long », « il doit rester
+ * cyan chez tous les joueurs »): no team colour. Mostly its own light, little of the sun's: as bright, and as little
+ * haloed, on every side of the building.
  */
-const cyanOf = (c: number): Color => {
-  const k = new Color(c), h = k.getHSL({ h: 0, s: 0, l: 0 });
-  return h.h > 0.55 && h.h < 0.68 ? k.setHSL(0.515, 1, 0.5) : k;
-};
-// Mostly its own light, little of the sun's: as bright, and as little haloed, on every side of the building.
-const tubeGlow = TEAM_COLORS.map((c) => veinGlow(mat(cyanOf(c).multiplyScalar(0.3).getHex(), { roughness: 0.8, emissive: cyanOf(c).getHex(), emissiveIntensity: 0.6 })));
+const TUBE_CYAN = 0x00f4ff;
+const tubeGlow = veinGlow(mat(new Color(TUBE_CYAN).multiplyScalar(0.3).getHex(), { roughness: 0.8, emissive: TUBE_CYAN, emissiveIntensity: 0.6 }));
 /** Light breathing along a material's emission (VEIN_PULSE). */
 function veinGlow(m: MeshStandardMaterial): MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
@@ -120,7 +117,7 @@ const haloOf = (c: Color, reach: number, gain: number): ShaderMaterial =>
     blending: AdditiveBlending,
   });
 const veinHalo = TEAM_COLORS.map((c) => haloOf(new Color(c), 0.13, 0.65));
-const tubeHalo = TEAM_COLORS.map((c) => haloOf(cyanOf(c), 0.045, 0.16));
+const tubeHalo = haloOf(new Color(TUBE_CYAN), 0.045, 0.16);
 const teamCanvas = new Map<Texture, MeshStandardMaterial[]>();
 const cloths: MeshStandardMaterial[][] = [];
 /** Team colours of the Meshy and rigged skins, by seat: recoloured with the palette. */
@@ -140,8 +137,6 @@ onPalette(() =>
     teamGlow[i].color.setHex(c);
     teamGlow[i].emissive.setHex(c);
     (veinHalo[i].uniforms.color.value as Color).setHex(c);
-    tubeGlow[i].color.copy(cyanOf(c)).multiplyScalar(0.3);
-    for (const k of [tubeGlow[i].emissive, tubeHalo[i].uniforms.color.value as Color]) k.copy(cyanOf(c));
     for (const set of cloths) set[i].color.setHex(c), set[i].emissive.setHex(c).multiplyScalar(0.12);
     for (const k of skinColors[i]) k.setHex(c);
   }),
@@ -3453,8 +3448,8 @@ function makeModel(type: string, team: Material, seed = 0): Group {
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
       const tube = type === 'metallurgie';
-      o.material = (tube ? tubeGlow : teamGlow)[ti];
-      veins.push([o, (tube ? tubeHalo : veinHalo)[ti]]);
+      o.material = tube ? tubeGlow : teamGlow[ti];
+      veins.push([o, tube ? tubeHalo : veinHalo[ti]]);
     }
     if (name === 'tag') {
       const tags = graffiti();
