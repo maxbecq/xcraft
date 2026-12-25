@@ -751,8 +751,8 @@ def front(poly, low, top, style, step, terrace):
             if dice < 0.2:
                 w, h = min(length * 0.6, 2.4), min(top - bottom - 0.6, rnd.uniform(1.4, 2.6))
                 a = rnd.uniform(0.2, length - w - 0.1)
-                band(p, t, n, a - 0.06, a + w + 0.06, 0, 0.2, top - 0.46 - h, top - 0.34, "clutter")
-                panel(p, t, n, a, a + w, top - 0.4 - h, top - 0.4, "screen", 0.22)
+                band(p, t, n, a - 0.06, a + w + 0.06, 0, 0.29, top - 0.46 - h, top - 0.34, "clutter")
+                panel(p, t, n, a, a + w, top - 0.4 - h, top - 0.4, "screen", 0.31)  # clear of the balconies
                 glows.append((p[0] + t[0] * (a + w / 2) + n[0] * 1.2, p[1] + t[1] * (a + w / 2) + n[1] * 1.2, top - 1.4, "red"))
             elif dice < 0.85:
                 mat = rnd.choice(["red", "red", "white", "cyan", "magenta"])
