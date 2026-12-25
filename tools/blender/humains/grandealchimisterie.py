@@ -56,7 +56,7 @@ b.lathe(DOME, [(0.625, 1.24), (0.625, 1.405), (0.61, 1.42), (0.52, 1.42)], 24, '
 # the dome: glass between a gold foot, a belt and a crown; eight ribs
 glass = [(0.505, 1.485), (0.545, 1.60), (0.56, 1.72), (0.552, 1.82)]
 high = [(0.543, 1.86), (0.50, 1.965), (0.42, 2.06), (0.31, 2.13), (0.17, 2.175)]
-b.lathe(DOME, [(0.545, 1.42), (0.545, 1.475), (0.505, 1.485), *glass[1:], (0.575, 1.825), (0.572, 1.856), *high, (0.15, 2.18), (0.15, 2.205), (0.085, 2.225)], 24,
+b.lathe(DOME, [(0.545, 1.42), (0.545, 1.475), (0.505, 1.485), *glass[1:], (0.575, 1.825), (0.572, 1.856), *high, (0.15, 2.18), (0.15, 2.205), (0.085, 2.225)], 20,
         ['or', 'or'] + ['verre'] * 3 + ['or'] * 3 + ['verre'] * 4 + ['or'] * 3)
 arc = glass + high
 nrm = [(1, -0.25), (1, -0.05), (1, 0.05), (1, 0.15), (1, 0.3), (0.85, 0.5), (0.62, 0.78), (0.4, 0.92), (0.2, 0.98)]
@@ -65,14 +65,14 @@ for i in range(8):
     d = V(math.cos(a), 0, math.sin(a))
     b.rib([V(*DOME) + d * (r - 0.004) + V(0, y, 0) for r, y in arc], [d * u + V(0, v, 0) for u, v in nrm], 0.036, 0.024, 'or')
 # the finial and its crystal, held by its stem
-b.lathe(DOME, [(0.085, 2.225), (0.07, 2.27), (0.045, 2.285), (0.045, 2.33), (0.066, 2.34), (0.066, 2.365), (0.03, 2.375), (0.022, 2.50), (0.034, 2.505), (0.034, 2.52), (0, 2.525)], 10, 'or')
+b.lathe(DOME, [(0.085, 2.225), (0.07, 2.27), (0.045, 2.285), (0.045, 2.33), (0.066, 2.34), (0.066, 2.365), (0.03, 2.375), (0.022, 2.50), (0.034, 2.505), (0.034, 2.52), (0, 2.525)], 8, 'or')
 b.lathe(DOME, [(0.012, 2.518), (0.05, 2.565), (0.02, 2.62), (0.03, 2.65), (0, 2.94)], 6, 'cyan')
 
 # tanks: stone ring, gold foot, glass with its belt, gold neck; six ribs, a gauge pipe from the neck back to the foot
 NECK = 0.775
 for n, (x, z, r) in enumerate(TANKS):
     b.lathe((x, 0, z), [(1.12 * r, 0.17), (1.12 * r, 0.205), (1.07 * r, 0.205), (1.07 * r, 0.25), (0.97 * r, 0.255), (r, 0.40), (1.05 * r, 0.405), (1.05 * r, 0.435), (r, 0.44), (0.98 * r, 0.545), (0.82 * r, 0.625), (0.46 * r, 0.675),
-                         (0.42 * r, 0.68), (0.42 * r, 0.725), (0.27 * r, 0.735), (0.27 * r, NECK)], 12,
+                         (0.42 * r, 0.68), (0.42 * r, 0.725), (0.27 * r, 0.735), (0.27 * r, NECK)], 10,
             ['pierre', 'pierre', 'or', 'or', 'verre', 'or', 'or', 'or', 'verre', 'verre', 'verre', 'or', 'or', 'or', 'or'])
     for i in range(6):
         a = (i + 0.5) * math.pi / 3
@@ -82,7 +82,7 @@ for n, (x, z, r) in enumerate(TANKS):
     d = V(math.cos(a), 0, math.sin(a))
     c = V(x, 0, z)
     far = r + 0.075
-    b.pipe([c + d * 0.36 * r + V(0, 0.705, 0), c + d * far + V(0, 0.705, 0), c + d * far + V(0, 0.232, 0), c + d * 1.02 * r + V(0, 0.232, 0)], 0.016, 'or', bend=0.035, sides=5, steps=2, wide=0.014)
+    b.pipe([c + d * 0.36 * r + V(0, 0.705, 0), c + d * far + V(0, 0.705, 0), c + d * far + V(0, 0.232, 0), c + d * 1.02 * r + V(0, 0.232, 0)], 0.016, 'or', bend=0.035, sides=4, steps=1, wide=0.014)
 
 # the great pipes: from the dome's foot to three tanks
 P = 0.037
@@ -90,20 +90,20 @@ def from_dome(x, z):
     d = V(x, 0, z) - V(*DOME)
     return V(*DOME) + d / np.linalg.norm(d) * 0.50 + V(0, 1.53, 0)
 for corner, (x, z, _), y in (((-0.915, -0.42), TANKS[3], 1.03), ((0.905, -0.42), TANKS[2], 1.03), ((-0.56, 0.80), TANKS[0], 1.03)):
-    b.pipe([from_dome(*corner), (corner[0], 1.53, corner[1]), (corner[0], y, corner[1]), (x, y, z), (x, NECK - 0.01, z)], P, 'cuivre', bend=0.085, flanges=(0.05, 0.62 if z < 0 else 0.76, -0.05))
+    b.pipe([from_dome(*corner), (corner[0], 1.53, corner[1]), (corner[0], y, corner[1]), (x, y, z), (x, NECK - 0.01, z)], P, 'cuivre', bend=0.085, flanges=(-0.30,))
 # the fourth from the wall
 x, z, _ = TANKS[1]
 b.pipe([(0.80, 1.02, z), (x, 1.02, z), (x, NECK - 0.01, z)], P, 'cuivre', bend=0.085)
 # the front one down to its pedestal, a valve on its way
 b.block(0.28, 0.46, 0.70, 0.90, [(0, 0), (0.16, 0), (0.175, 0.015)])
-b.pipe([from_dome(0.37, 0.80), (0.37, 1.53, 0.80), (0.37, 0.17, 0.80)], P, 'cuivre', bend=0.085, flanges=(0.05, -0.30, -0.62, -0.96))
+b.pipe([from_dome(0.37, 0.80), (0.37, 1.53, 0.80), (0.37, 0.17, 0.80)], P, 'cuivre', bend=0.085, flanges=(-0.30, -0.96))
 for y in (0.40, 1.01):
     b.lathe((0.37, 0, 0.80), [(0.037, y - 0.075), (0.062, y - 0.045), (0.066, y), (0.062, y + 0.045), (0.037, y + 0.075)], 8, 'or')
     b.pipe([(0.40, y, 0.80), (0.485, y, 0.80)], 0.016, 'or', sides=5, big=2.1, wide=0.016)
 
 # the boiler on its three feet, its chimney straight up from it, before a dark arch in the wall
 X, Z = -0.04, 0.905
-b.lathe((X, 0, Z), [(0.03, 0.205), (0.12, 0.225), (0.178, 0.30), (0.195, 0.385), (0.202, 0.388), (0.202, 0.408), (0.195, 0.411), (0.172, 0.49), (0.12, 0.555), (0.10, 0.565), (0.10, 0.60), (0.074, 0.655)], 14, 'cuivre')
+b.lathe((X, 0, Z), [(0.03, 0.205), (0.12, 0.225), (0.178, 0.30), (0.195, 0.385), (0.202, 0.388), (0.202, 0.408), (0.195, 0.411), (0.172, 0.49), (0.12, 0.555), (0.10, 0.565), (0.10, 0.60), (0.074, 0.655)], 12, 'cuivre')
 for i in range(3):
     a = math.pi / 2 + i * 2 * math.pi / 3
     d = V(math.cos(a), 0, math.sin(a))
@@ -115,7 +115,7 @@ for y in (0.70, 1.02, 1.42, 1.80, 2.14):
     kinds += ['cuivre'] * 4
 rows += [(C, 2.42), (0.098, 2.435), (0.098, 2.50), (C * 0.95, 2.515), (C * 0.95, 2.68), (0.086, 2.685), (0.086, 2.715), (0.058, 2.715), (0.058, 2.60), (0, 2.60)]
 kinds += ['cuivre', 'or', 'or', 'or', 'cuivre', 'cuivre', 'cuivre', 'cuivre', 'noir', 'noir']
-b.lathe((X, 0, Z), rows, 10, kinds)
+b.lathe((X, 0, Z), rows, 8, kinds)
 b.pipe([(X, 1.26, Z - 0.05), (X, 1.26, 0.745)], 0.02, 'or', sides=5)                                     # its stay on the cornice
 b.pipe([(X + 0.06, 1.20, Z), (X + 0.17, 1.20, Z), (X + 0.17, 0.52, Z), (X + 0.13, 0.52, Z)], 0.022, 'cuivre', bend=0.045, sides=6, flanges=(0.45,))  # the return
 b.pipe([(X - 0.15, 0.47, Z), (X - 0.25, 0.47, Z), (X - 0.25, 0.13, Z)], 0.022, 'cuivre', bend=0.045, sides=6)      # the feed

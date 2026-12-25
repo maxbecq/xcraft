@@ -80,7 +80,7 @@ class Building:
         side = np.array([unit(np.cross(o, d)) for o, d in zip(out, T)])
         self.grid(np.stack([path - side * w / 2, path + out * h, path + side * w / 2], 1), mat)
 
-    def pipe(self, points, r, mat, bend=0.09, flanges=(), sides=6, seat=True, big=1.6, wide=0.018, steps=3):
+    def pipe(self, points, r, mat, bend=0.09, flanges=(), sides=6, seat=True, big=1.6, wide=0.018, steps=2):
         """A pipe through the points, its elbows arcs of the same radius, a flange at both ends (`seat`) and at the
         distances `flanges` (negative: from the end)."""
         p = [V(*q) for q in points]
@@ -97,7 +97,7 @@ class Building:
             for k in range(steps + 1):
                 u = k / steps
                 way.append(hub + (math.sin((1 - u) * turn) * (p1 - hub) + math.sin(u * turn) * (p2 - hub)) / math.sin(turn))
-        way = np.array(way)
+        way = np.array(way + [p[-1]])
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]
         at = lambda d: np.array([np.interp(d, far, way[:, k]) for k in range(3)])
         marks = [(d if d >= 0 else far[-1] + d) for d in flanges] + ([wide / 2, far[-1] - wide / 2] if seat else [])
@@ -192,27 +192,27 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow):
         kind, p, n = MATS[name], P[k], N[k]
         l, a, e, f, g = lit[k], ao[k], edge[k], fine[k], soft[k]
         if kind in ('pierre', 'bleu', 'brique'):
-            size = {'pierre': (0.082, 0.17), 'bleu': (0.078, 0.12), 'brique': (0.045, 0.09)}[kind]
+            size = {'pierre': (0.10, 0.20), 'bleu': (0.085, 0.13), 'brique': (0.045, 0.09)}[kind]
             h, j, u = courses(s[k], t[k], chart[k], *size)
-            c = {'pierre': ramp(h * 0.7 + g * 0.3, RGB(138, 128, 112), RGB(166, 154, 133), RGB(184, 172, 148)),
-                 'bleu': ramp(h * 0.7 + g * 0.3, RGB(30, 62, 158), RGB(40, 80, 188), RGB(56, 100, 212)),
+            c = {'pierre': ramp(h * 0.7 + g * 0.3, RGB(136, 127, 111), RGB(158, 148, 129), RGB(176, 166, 145)),
+                 'bleu': ramp(h * 0.7 + g * 0.3, RGB(22, 48, 134), RGB(30, 63, 162), RGB(42, 80, 186)),
                  'brique': ramp(h, RGB(112, 66, 40), RGB(138, 84, 50))}[kind]
             c = c * (0.93 + 0.14 * f)[:, None] * (0.95 + 0.1 * u)[:, None]
             c = mix(c, c * 1.18, step(j, 0.012, 0.005) * step(u, 0.5, 1))
-            c = mix(c, c * 0.5, step(j, 0.0055, 0.002))
+            c = mix(c, c * 0.58, step(j, 0.005, 0.002))
             c = c * (0.74 + 0.32 * np.clip(l, 0, 1))[:, None]
             c = mix(c, np.minimum(c * 1.3 + 0.02, 1), step(e, 0.013, 0.004) * (0.55 + 0.45 * f))
             c = c * (0.4 + 0.6 * a ** 1.2)[:, None] * (0.8 + 0.2 * step(p[:, 1], 0, 0.14))[:, None]
         elif kind in ('or', 'cuivre'):
-            dark, body, pale = ((RGB(58, 36, 10), RGB(156, 108, 34), RGB(240, 200, 104)) if kind == 'or' else (RGB(62, 26, 14), RGB(158, 82, 48), RGB(238, 160, 114)))
+            dark, body, pale = ((RGB(50, 34, 10), RGB(138, 102, 30), RGB(178, 150, 70)) if kind == 'or' else (RGB(52, 28, 18), RGB(122, 72, 46), RGB(172, 122, 84)))
             c = ramp(0.42 + 0.36 * l + 0.10 * (g - 0.5) + 0.3 * step(shine[k], 0.9, 0.99) - 0.12 * step(n[:, 1], 0, -0.7), dark, body, body, pale)
-            c = mix(c, np.minimum(c * 1.35, 1), step(e, 0.008, 0.002) * 0.7)
+            c = np.minimum(mix(c, c * 1.3, step(e, 0.008, 0.002) * 0.7), 0.67)  # under what the game takes for a lamp (life.ts, warm)
             c = c * (0.42 + 0.58 * a)[:, None]
         elif kind == 'verre':
             swirl = noise(p * 7 + noise(p * 5, 8)[:, None] * 2.2, 9)
-            c = ramp(0.2 + 0.5 * swirl + 0.3 * step(n[:, 1], 0.95, -0.1), RGB(12, 120, 44), RGB(26, 176, 66), RGB(52, 224, 92))
-            c = mix(c, RGB(150, 245, 165), step(shine[k], 0.955, 0.985) * 0.75)
-            c = mix(c, RGB(8, 92, 36), step(a, 0.62, 0.2) * 0.7)
+            c = ramp(0.05 + 0.45 * swirl + 0.5 * step(n[:, 1], -0.1, 0.9), RGB(10, 112, 46), RGB(26, 170, 74), RGB(64, 214, 118), RGB(132, 236, 170))
+            c = mix(c, RGB(170, 246, 196), step(shine[k], 0.965, 0.985) * 0.6)
+            c = mix(c, RGB(5, 62, 28), step(a, 0.62, 0.2) * 0.7)
         elif kind == 'cyan':
             c = ramp(0.35 + 0.5 * l + 0.2 * f, RGB(20, 170, 170), RGB(60, 226, 220), RGB(190, 255, 250))
         else:
@@ -340,4 +340,4 @@ def cook(b, out, lines, samples=48):
     box = pos.min(0).round(3), pos.max(0).round(3)
     print('triangles :', len(me.loop_triangles), 'sommets :', len(pos), 'boîte :', *box)
     bpy.ops.wm.save_as_mainfile(filepath=out + '.blend')
-    bpy.ops.export_scene.gltf(filepath=out + '-brut.glb', use_selection=True, export_apply=True, export_animations=False)
+    bpy.ops.export_scene.gltf(filepath=out + '-brut.glb', use_selection=True, export_apply=True, export_animations=False, export_image_format='WEBP')
