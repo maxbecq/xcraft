@@ -35,26 +35,26 @@ const FROZEN: Record<string, number> = {
   'origine-remastered//2': 1614478153,
   'origine-remastered//3': 2246416569,
   'origine-remastered//4': 2246416569,
-  'l-anneau-remastered//1': 543891189, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'l-anneau-remastered//2': 543891189,
+  'l-anneau-remastered//1': 1464517469, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'l-anneau-remastered//2': 1464517469,
   'ile-des-jumeaux//1': 3423913601, // 24/12 : L'Île des Jumeaux, 2 contre 2 sur le Monde étrange
   'ile-des-jumeaux//2': 3423913601,
   'ile-des-jumeaux//3': 3423913601,
   'ile-des-jumeaux//4': 3423913601,
-  'le-col-remastered//1': 1229757961, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'le-col-remastered//2': 1229757961,
-  'carrefour-remastered//1': 3633431208, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'carrefour-remastered//2': 3633431208,
-  'carrefour-remastered//3': 3633431208,
-  'carrefour-remastered//4': 3633431208,
-  'carrefour//1': 134258440, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'carrefour//2': 134258440,
-  'carrefour//3': 134258440,
-  'carrefour//4': 134258440,
+  'le-col-remastered//1': 2745348521, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'le-col-remastered//2': 2745348521,
+  'carrefour-remastered//1': 218370696, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'carrefour-remastered//2': 218370696,
+  'carrefour-remastered//3': 218370696,
+  'carrefour-remastered//4': 218370696,
+  'carrefour//1': 2169013448, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'carrefour//2': 2169013448,
+  'carrefour//3': 2169013448,
+  'carrefour//4': 2169013448,
   'l-anneau//1': 2614507829,
   'l-anneau//2': 2614507829,
-  'le-col//1': 902145477, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'le-col//2': 902145477,
+  'le-col//1': 1121759301, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'le-col//2': 1121759301,
   'les-ponts//1': 2560649989, // 23/12 : rampes, ponts et chaussée élargis (472)
   'les-ponts//2': 2560649989,
   'sanctuaire-grand//1': 804702875,
@@ -73,20 +73,20 @@ const FROZEN: Record<string, number> = {
   'asteroides//2': 2431351461,
   'ville-nuit//1': 628767441,
   'ville-nuit//2': 628767441,
-  'trois-contre-trois//1': 2072408101, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'trois-contre-trois//2': 2072408101,
-  'trois-contre-trois//3': 2072408101,
-  'trois-contre-trois//4': 2072408101,
-  'trois-contre-trois//5': 2072408101,
-  'trois-contre-trois//6': 2072408101,
-  'quatre-contre-quatre//1': 2072408101, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'quatre-contre-quatre//2': 2072408101,
-  'quatre-contre-quatre//3': 2072408101,
-  'quatre-contre-quatre//4': 2072408101,
-  'quatre-contre-quatre//5': 2072408101,
-  'quatre-contre-quatre//6': 2072408101,
-  'quatre-contre-quatre//7': 2072408101,
-  'quatre-contre-quatre//8': 2072408101,
+  'trois-contre-trois//1': 948880613, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'trois-contre-trois//2': 948880613,
+  'trois-contre-trois//3': 948880613,
+  'trois-contre-trois//4': 948880613,
+  'trois-contre-trois//5': 948880613,
+  'trois-contre-trois//6': 948880613,
+  'quatre-contre-quatre//1': 948880613, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'quatre-contre-quatre//2': 948880613,
+  'quatre-contre-quatre//3': 948880613,
+  'quatre-contre-quatre//4': 948880613,
+  'quatre-contre-quatre//5': 948880613,
+  'quatre-contre-quatre//6': 948880613,
+  'quatre-contre-quatre//7': 948880613,
+  'quatre-contre-quatre//8': 948880613,
   'thermes//1': 3377631810,
   'thermes//2': 3377631810,
 };

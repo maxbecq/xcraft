@@ -32,6 +32,7 @@ describe('scattered scenery', () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'origine');
     w.map.rocks = new Uint8Array(w.map.width * w.map.height).fill(1); // big stones wherever the scenery sets them (which stay: rochers.test.ts)
+    w.map.stones = undefined; // the map's own hold heaps too
     type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
     const at = (rocks?: 'gres') => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.desert.decorAdd, rocks }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(), at('gres')];

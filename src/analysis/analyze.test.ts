@@ -2,7 +2,7 @@ import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import { FACTIONS } from '../data';
-import type { Replay } from '../game/replay';
+import { type Replay, REPLAY_RULES } from '../game/replay';
 import { FP, TICK_RATE } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, World } from '../sim/world';
@@ -281,7 +281,7 @@ describe('analyse de partie', () => {
       a.observe();
     }
     const done = a.finish();
-    const replay: Replay = JSON.parse(JSON.stringify({ v: 1, factions, biome: '', handicap: [100, 100], ticks: record, endTick: live.tick }));
+    const replay: Replay = JSON.parse(JSON.stringify({ v: 1, rules: REPLAY_RULES, factions, biome: '', handicap: [100, 100], ticks: record, endTick: live.tick }));
     const again = analyzeReplay(replay);
     expect(again.ticks).toBe(done.ticks);
     expect(again.faults).toEqual(done.faults);

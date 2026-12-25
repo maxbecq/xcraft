@@ -161,6 +161,30 @@ function rand(x: number, y: number, k: number): number {
 const rockStones = new Map<string, Texture>();
 const rockStone = (name: string, type?: string): Texture => rockStones.get(name) ?? rockStones.set(name, picture(name, true, 1, type)).get(name)!;
 
+/** The cliffs' picture for the angular rocks of a planet that has none of its own, and how light it is laid on them. */
+const cliffStone = (): [Texture, number] => {
+  const b = currentBiome();
+  return b.wall ? [rockStone(`falaise-${b.wall.picture}`, 'webp'), 0.5] : b.mixed ? [rockStone('violet-falaise'), 1.1] : [rockStone('volcan-orgues'), 0.6];
+};
+/** The desert's angular rocks in the cliffs' own rock: its picture laid on from three sides, as large as on the walls, under their own worn edges and hollows (their picture's light and dark). */
+function ofTheCliff(m: MeshStandardMaterial): void {
+  const [cliff, light] = cliffStone();
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.cliffMap = { value: cliff };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nvarying vec3 vRockN;\nvarying float vRockH;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockN = mat3(instanceMatrix) * objectNormal;\nvRockP = (instanceMatrix * vec4(position, 1.0)).xyz / 3.0;\nvRockH = position.y * length(instanceMatrix[1].xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D cliffMap;\nvarying vec3 vRockP;\nvarying vec3 vRockN;\nvarying float vRockH;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 rockW = pow(abs(normalize(vRockN)), vec3(4.0));
+        rockW /= rockW.x + rockW.y + rockW.z;
+        float worn = mix(1.0, clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.17, 0.25, 1.7), 0.65);
+        diffuseColor.rgb = ${light.toFixed(2)} * worn * mix(0.8, 1.1, smoothstep(0.0, 1.0, vRockH)) * (texture2D(cliffMap, vRockP.zy).rgb * rockW.x + texture2D(cliffMap, vRockP.xz).rgb * rockW.y + texture2D(cliffMap, vRockP.xy).rgb * rockW.z);`);
+  };
+  m.customProgramCacheKey = () => `cliff-rock${light}`;
+}
+
 function shadeStones(geo: BufferGeometry): BufferGeometry {
   const g = geo.clone();
   g.computeBoundingBox();
@@ -382,6 +406,7 @@ export class Decor {
     }
     this.stand(spots);
     if (add.plants) this.plants(spots, keepClear);
+    if (!this.rocks && !currentBiome().mixed) for (const p of spots) this.facet(p); // (the violet gardens' boulders are their mock-ups')
     for (const p of spots) this.lessen(p);
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
     for (const p of spots) this.placeTurned(p, keepClear);
@@ -677,7 +702,26 @@ export class Decor {
       const out = p.type === 'pebbles' || p.type === SMALL ? 0 : 0.45;
       return ((dx * c - dz * n) / (STONE_SIZE[s.type][1] * s.size + out)) ** 2 + ((dx * n + dz * c) / (STONE_SIZE[s.type][2] * s.size + out)) ** 2 < 0.9;
     });
-    spots.splice(0, spots.length, ...spots.filter((p) => !inside(p)), ...own.map((s): Spot => ({ ...s, seed: [Math.floor(s.x), Math.floor(s.z)], free: true })));
+    // A few small ones fallen at their feet, on their own level.
+    const level = (x: number, z: number) => { const t = tileAt(this.map, Math.floor(x), Math.floor(z)); return t && !t.ramp ? t.level : undefined; };
+    const fallen: Spot[] = own.flatMap((s, n) => [0, 1, 2, 3, 4, 5].flatMap((k) => {
+      const [a, out] = [rand(n, k, 141) * Math.PI * 2, 0.15 + rand(n, k, 143) * 0.45];
+      const [u, v] = [Math.cos(a) * (STONE_SIZE[s.type][1] * s.size + out), Math.sin(a) * (STONE_SIZE[s.type][2] * s.size + out)];
+      const [x, z] = [s.x + u * Math.cos(s.yaw) + v * Math.sin(s.yaw), s.z - u * Math.sin(s.yaw) + v * Math.cos(s.yaw)];
+      const p: Spot = { type: k % 3 ? SMALL : GROUP, x, z, yaw: rand(n, k, 145) * Math.PI * 2, seed: [Math.floor(x), Math.floor(z)], size: k % 3 ? 0.6 + rand(n, k, 147) * 0.7 : 0.45 + rand(n, k, 147) * 0.35, free: true };
+      return level(x, z) === level(s.x, s.z) && !inside(p) ? [p] : [];
+    }));
+    spots.splice(0, spots.length, ...spots.filter((p) => !inside(p)), ...fallen, ...own.map((s): Spot => ({ ...s, seed: [Math.floor(s.x), Math.floor(s.z)], free: true })));
+  }
+
+  /** On a planet without angular rocks of its own (Biome.decorAdd.rocks): a big round stone made one about as wide in the cliffs' rock, where the map takes it (map.rocks), and the stones along the cliffs low broken ones: round, they looked pebbles beside them. */
+  private facet(p: Spot): void {
+    const s = p.size ?? this.scale(p.type, ...p.seed);
+    if (!STONES.includes(p.type)) return;
+    const r = rand(...p.seed, 151);
+    const [type, size] = p.type === 'rocks_a' ? [GROUP, 0.95 + r * 0.15] : r < 0.55 ? [GROUP, Math.max(0.95, s * 0.95)] : [BIG, s * 0.55];
+    if (isBig(p.type, s) && isBig(type, size) && tilesOf({ ...p, type, size }, this.map).every((i) => this.map.rocks?.[i])) [p.type, p.size] = [type, size];
+    else if (this.byEdge(p.x, p.z)) [p.type, p.size] = p.type === 'pebbles' ? [SMALL, 0.7 + r * 0.5] : [GROUP, 0.62 + r * 0.25];
   }
 
   /** A big stone made a small one, unless the map lists all its ground (map.rocks) or it stands a tile or more past its edges. */
@@ -950,7 +994,7 @@ export class Decor {
       });
       return model;
     };
-    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`)]);
+    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks ?? 'gres'}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`)]);
     if (this.placed.some((p) => /^(crystal_palm|fern_tree)/.test(p.type))) await loadTrunks();
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
@@ -991,7 +1035,8 @@ export class Decor {
           part.geometry = shadeStones(part.geometry);
           m.vertexColors = true;
         }
-        if (this.greyStones && STONES.includes(type)) {
+        if (!this.rocks && GRES.includes(type)) ofTheCliff(m);
+        else if (this.greyStones && STONES.includes(type)) {
           // Grey rock (the Moon): no hue left in the colour nor the painted vertices, and no rust.
           const grey = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
           m.color.setScalar(grey(m.color.r, m.color.g, m.color.b) * (mixed ? 0.55 : 1.15)); // the violet gardens: as light as the mock-ups' boulders

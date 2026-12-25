@@ -132,15 +132,15 @@ export function ground(def: MapFile, players: number) {
     return out;
   };
   /** Why a stone may not stand there, '' if it may. */
-  const refused = (s: Stone, own: number[]): string => {
+  const refused = (s: Stone, own: number[], narrow = NARROW): string => {
     const bad = clear.find(([, set]) => own.some((i) => set[i]))?.[0];
     if (bad) return bad;
     if (own.some((i) => cutCorner(map, i % W, Math.floor(i / W)) >= 0)) return 'falaise en biais';
-    const round = walls(s, NARROW);
+    const round = walls(s, narrow);
     if (!round.some(([l]) => l <= LEAN)) return 'terrain ouvert';
     // Another wall facing the one it leans on, across the way.
     const lean = round.reduce((a, b) => (b[0] < a[0] ? b : a));
-    return round.some((b) => lean[0] + b[0] <= NARROW && lean[1] * b[1] + lean[2] * b[2] < -0.64) ? 'passage étroit' : '';
+    return round.some((b) => lean[0] + b[0] <= narrow && lean[1] * b[1] + lean[2] * b[2] < -0.64) ? 'passage étroit' : '';
   };
   const reached = (f: Float64Array) => f.reduce((n, v) => n + Number(Number.isFinite(v)), 0);
   /** Whether those tiles, shut, close no way nor lengthen one, and shut nothing in: every tile left is still reached. */

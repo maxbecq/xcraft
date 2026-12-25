@@ -158,6 +158,7 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x030306,
     exposure: 1.0,
     decorTint: new Color(0.8, 0.82, 0.88),
+    decorAdd: { fallen: 0.6 },
     dunes: 1.0,
     greyStones: true,
     // A rille: a shallow trench of dark regolith.
@@ -227,7 +228,7 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x070302,
     exposure: 1.05,
     decorTint: new Color(0.32, 0.29, 0.28),
-    decorAdd: { flora: 'volcan' },
+    decorAdd: { flora: 'volcan', fallen: 0.35 },
     ground: 'volcan',
     thumb: { ground: new Color(0x6e5743), glow: new Color(0xff5a14), fog: 1.3 },
     greyStones: true,

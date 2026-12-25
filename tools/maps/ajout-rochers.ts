@@ -14,9 +14,11 @@ import { isBig, tilesOf } from '../../src/render/decor';
 import { Grid } from '../../src/sim/grid';
 
 /** Tiles between two groups, at least; how many groups a part takes along the cliffs' feet; the share of a plateau that may go. */
-const APART = 5.5;
-const FEET = 7;
+const APART = 3.6;
+const FEET = 16;
 const FEET_EDGE = 4;
+/** A way this wide or less takes none (tiles). */
+const FEET_NARROW = 8;
 const SHARE = 0.26;
 /** Between two notches in one plateau. */
 const NOTCHES = 6;
@@ -32,16 +34,21 @@ function dice(seed: number): () => number {
     return ((h ^ (h >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** Whether units stand on a tile, and step out of it each way, alike on both. */
+const same = (a: Grid, b: Grid, x: number, y: number): boolean => a.stands(x, y) === b.stands(x, y) && a.pinched(y * a.width + x) === b.pinched(y * a.width + x)
+  && [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => (!dx && !dy) || a.canStep(x, y, x + dx, y + dy) === b.canStep(x, y, x + dx, y + dy)));
 const round = (v: number) => Math.round(v * 100) / 100;
 
 export function addedTo(def: MapFile, players: number, cut: boolean): { stones: StoneSpot[]; terrain: Shape[]; feet: number; notches: number } {
   const bare: MapFile = { ...def, rocks: undefined, rocks4: undefined, stones: undefined, stones4: undefined };
   const roll = dice(players * 7919 + def.size * 31 + def.terrain.length);
-  const angular = !!BIOMES[def.biome].decorAdd?.rocks;
   const small = BIOMES[def.biome].mixed ? 0.75 : 1; // the violet gardens' stones are smaller
-  // [kind, size] of a group's great stone, and of those at its side.
-  const great = (): [string, number] => (angular ? [roll() < 0.35 ? 'gres_pointes' : 'gres_bloc', 0.72 + roll() * 0.25] : ['rocks_b', (1.3 + roll() * 0.25) * small]);
-  const side = (): [string, number] => (angular ? ['gres_ronds', 0.6 + roll() * 0.25] : [roll() < 0.5 ? 'rocks_a' : 'rocks_b', (0.8 + roll() * 0.25) * small]);
+  // [kind, size] of a group's great stone, and of those at its side: angular, as the cliffs are.
+  const great = (): [string, number] => [roll() < 0.35 ? 'gres_pointes' : 'gres_bloc', (0.78 + roll() * 0.27) * small];
+  const side = (): [string, number] => {
+    const r = roll();
+    return r < 0.45 ? ['gres_tas', (0.55 + roll() * 0.25) * small] : r < 0.75 ? ['gres_bloc', (0.42 + roll() * 0.16) * small] : ['gres_groupe', 1 + roll() * 0.2];
+  };
   const stones: Stone[] = [];
 
   // 1. The notches, on the plateaus no base reaches.
@@ -89,6 +96,7 @@ export function addedTo(def: MapFile, players: number, cut: boolean): { stones: 
         const low = lowOf(i, w, h);
         const levels = new Set(low.map(([a, b]) => before.map.level[i + b * W + a]));
         if (low.length < 3 || low.length > 2 * (w + h) - 3 || levels.size > 1) continue;
+        if ((low.some(([a]) => a < 0) && low.some(([a]) => a >= w)) || (low.some(([, b]) => b < 0) && low.some(([, b]) => b >= h))) continue; // never through it: a way across, but for the stones
         const level = [...levels][0] as 0 | 1 | 2;
         const next: Shape[] = [...terrain, { shape: 'rect', from: [x, y], to: [x + w - 1, y + h - 1], level }];
         if (mirrored) next.push({ shape: 'rect', from: [y, x], to: [y + h - 1, x + w - 1], level });
@@ -99,11 +107,13 @@ export function addedTo(def: MapFile, players: number, cut: boolean): { stones: 
         for (let n = 0; n < 1500 && !group; n++) {
           const tried: Stone[] = [];
           const shift = 0.6 * roll();
-          for (let k = 0; k < (w * h > 6 ? 3 : 2) + Math.floor(n / 500); k++) {
+          for (let k = 0; k < 3 + Math.floor(n / 500); k++) {
             const [type, size] = k ? side() : great();
-            tried.push({ type, x: round(x + 0.7 + roll() * (w - 1.4) + ox * shift), z: round(y + 0.7 + roll() * (h - 1.4) + oy * shift), yaw: round(roll() * 6), size: round(k ? size * 1.1 : size * 1.22) });
+            // The great one at the back, over the plateau's edge; the others in front of it.
+            const back = k ? -shift : 0.5 * roll();
+            tried.push({ type, x: round(x + 0.6 + roll() * (w - 1.2) - ox * back), z: round(y + 0.6 + roll() * (h - 1.2) - oy * back), yaw: round(roll() * 6), size: round(k ? size * 1.15 : size * 1.4) });
           }
-          if (tried.some((s, k) => !isBig(s.type, s.size) || tried.some((o, l) => l < k && Math.hypot(o.x - s.x, o.z - s.z) < 1.1))) continue;
+          if (tried.some((s, k) => !isBig(s.type, s.size) || tried.some((o, l) => l < k && Math.hypot(o.x - s.x, o.z - s.z) < 0.8))) continue;
           const under = new Set(tried.flatMap((s) => tilesOf(s, g2.map)));
           if (under.size === gained.length && gained.every((j) => under.has(j))) group = tried;
         }
@@ -115,8 +125,8 @@ export function addedTo(def: MapFile, players: number, cut: boolean): { stones: 
         const now = g2.fieldFrom(shut);
         if (now.some((f, d) => f.some((v, j) => v !== was[d][j]))) continue;
         if (cuts.some((c, j) => free(j) && c !== Number(cutCorner(g2.map, j % W, Math.floor(j / W)) >= 0))) continue;
-        const grid = new Grid(g2.map);
-        if (cuts.some((_, j) => free(j) && stood.stands(j % W, Math.floor(j / W)) !== grid.stands(j % W, Math.floor(j / W)))) continue;
+        const grid = new Grid({ ...g2.map, rocks: shut });
+        if (cuts.some((_, j) => free(j) && !same(stood, grid, j % W, Math.floor(j / W)))) continue;
         terrain = next;
         g = g2;
         stones.push(...group);
@@ -137,22 +147,25 @@ export function addedTo(def: MapFile, players: number, cut: boolean): { stones: 
   for (const s of stones) for (const i of g.everywhere(tilesOf(s, map))) shut[i] = 1;
   // The scenery's own, kept.
   const kept: [number, number][] = [...rocksFor(file, players).tiles, ...stones.map((s): [number, number] => [s.x - 0.5, s.z - 0.5])].flatMap(([x, y]) => g.turns.map((q) => g.turn([x + 0.5, y + 0.5], q)));
-  const place = (x: number, y: number, dx: number, dy: number, along: number, [type, size]: [string, number], first: boolean): boolean => {
+  const place = (x: number, y: number, dx: number, dy: number, along: number, [type, size]: [string, number], group: Set<number>): boolean => {
+    const first = !group.size;
     // Its long side along the wall, a third of it in the rock's foot.
-    const yaw = Math.atan2(-dy, dx) + (angular ? 0 : Math.PI / 2) + (roll() - 0.5) * 0.9;
-    const off = angular ? 0.05 : 0.12;
+    const yaw = Math.atan2(-dy, dx) + (roll() - 0.5) * (first ? 0.9 : 3);
+    const off = first ? 0.1 : 0.1 - roll() * 0.5;
     const s: Stone = { type, x: round(x + 0.5 + dx * off - dy * along), z: round(y + 0.5 + dy * off + dx * along), yaw: round(yaw), size: round(size) };
     if (!isBig(s.type, s.size) || Math.min(s.x, s.z) < 0 || Math.max(s.x, s.z) > W || !mine(s.x, s.z)) return false;
     const pair = both(s);
     const under = pair.flatMap((o) => tilesOf(o, map));
-    if (under.some((i) => shut[i]) || pair.some((o) => g.refused(o, tilesOf(o, map)))) return false;
+    if (under.some((i) => shut[i] && !group.has(i)) || pair.some((o) => g.refused(o, tilesOf(o, map), FEET_NARROW))) return false;
     const all = g.everywhere(under);
     if (first && all.length < under.length * g.turns.length) return false; // on its own turned copy
-    for (const i of all) shut[i] = 1;
+    const fresh = all.filter((i) => !shut[i]);
+    for (const i of fresh) shut[i] = 1;
     if (!g.harmless(shut)) {
-      for (const i of all) shut[i] = 0;
+      for (const i of fresh) shut[i] = 0;
       return false;
     }
+    for (const i of all) group.add(i);
     stones.push(...pair);
     return true;
   };
@@ -171,9 +184,11 @@ export function addedTo(def: MapFile, players: number, cut: boolean): { stones: 
   for (const { r, x, y, dx, dy } of feet) {
     if (n >= (r < 1 ? FEET : FEET_EDGE)) break;
     if (kept.some(([a, b]) => Math.hypot(a - x - 0.5, b - y - 0.5) < APART)) continue;
-    if (![0, 0.3, -0.3].some((along) => place(x, y, dx, dy, along, great(), true))) continue;
+    const group = new Set<number>(); // its ground: its stones may lean on each other
+    if (![0, 0.3, -0.3].some((along) => place(x, y, dx, dy, along, great(), group))) continue;
     n++;
-    for (const w of roll() < 0.5 ? [1.6, -1.6] : [-1.7]) place(x, y, dx, dy, w, side(), false);
+    const hand = roll() < 0.5 ? 1 : -1;
+    for (const w of [hand, -hand]) for (let k = 0; k < 4; k++) if (place(x, y, dx, dy, w * (1.1 + roll() * 0.8), side(), group)) break;
     for (const q of g.turns) for (const p of mirrored ? [[x, y], [y, x]] : [[x, y]]) kept.push(g.turn([p[0] + 0.5, p[1] + 0.5], q));
   }
   return { stones: spots(), terrain, feet: n, notches };
