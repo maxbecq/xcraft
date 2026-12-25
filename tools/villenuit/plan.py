@@ -17,7 +17,7 @@ EAST = [(61, 106), (64, 103), (66.5, 105.5), (63.5, 108.5)]
 BANK = [(62, 78), (64.5, 75.5), (67, 78), (64.5, 80.5)]
 EDGE = [(44, 126), (44, 122), (52, 122), (56, 126)]
 PLANS = {'A': [WEST, SOUTH], 'B': [WEST, SOUTH, EAST, BANK, EDGE]}
-ACROSS, UPWARD = {'points': [[39.5, 110.5], [52.5, 97.5]], 'width': 6}, {'points': [[42.8, 93.8], [61, 112]], 'width': 6}
+ACROSS, UPWARD = {'points': [[40.25, 111.25], [53.25, 98.25]], 'width': 6}, {'points': [[42.8, 93.8], [61, 112]], 'width': 6}
 STREETS = {'A': [ACROSS], 'B': [ACROSS, UPWARD]}
 # what the biggest units must walk through, both ways
 WALKS = {'A': [['rue horizontale', [43.5, 106.5], [52, 98]], ['rue montante', [44, 95.5], [56, 108]], ["route du pont", [33, 116.5], [56, 116.5]]]}
@@ -48,8 +48,31 @@ def bare():
 def with_plan(name): m = bare(); m['terrain'] += shapes(name); m['streets'] += STREETS[name]; return m
 
 
+def pavements(m, g):
+    """The kit's rule: a street has the same pavement on its two sides. For each street, the median gap between the two
+    where walls, banks or the void hold it on both sides (open squares do not count), in tiles."""
+    high = lambda x, z: max(g['corners'][(int(z) * N + int(x)) * 4:][:4]); out = {}
+
+    def side(x, z, dx, dz, h):
+        d = 0
+        while d < 9:
+            a, b = x + dx * d, z + dz * d
+            if not (0 <= a < N and 0 <= b < N) or g['kind'][int(b) * N + int(a)] or abs(high(a, b) - h) > .6: break
+            d += .1
+        return d
+    for s in m['streets']:
+        (ax, az), (bx, bz) = s['points']; l = math.hypot(bx - ax, bz - az); tx, tz = (bx - ax) / l, (bz - az) / l; gap = []
+        for i in range(1, round(l * 2)):
+            x, z = ax + tx * i / 2, az + tz * i / 2; q = [side(x, z, -tz * k, tx * k, high(x, z)) for k in (1, -1)]
+            if min(q) > s['width'] * .375 and max(q) < s['width'] * .375 + 5: gap.append(q[0] - q[1])
+        if len(gap) > 5: out[str(s['points'])] = round(sorted(gap)[len(gap) // 2], 1)
+    return out
+
+
 def lay():
-    m = with_plan('B'); json.dump(m, open(f'{HERE}/viaduc.json', 'w'), ensure_ascii=False)
+    m = with_plan('B'); uneven = {k: v for k, v in pavements(m, json.load(open(f'{HERE}/viaduc-grid.json'))).items() if abs(v) > .7}  # the tiles' stairs hide less
+    assert not uneven, f'pavements of two widths: {uneven}'
+    json.dump(m, open(f'{HERE}/viaduc.json', 'w'), ensure_ascii=False)
 
 
 def maps(d):

@@ -65,12 +65,12 @@ def beside(P, K):
     """The two blocks between the canyon and the street that runs up the screen."""
     r = lambda *a, **k: c.terrace(P, K, *a, **k); h = lambda *a, **k: c.houses(P, K, *a, foot=0, **k)
     # the block left of the street up the screen, its back on the void: a front straight on
-    h('F', (41, 104), [(1.35, 'blocs', 2), (2.9, 'nervures', 2), (1.4, 'technique', 2)]); r(WEST, 2 * ST)
-    stall(P, K, 53, 'F', (41, 104), 3.9, 1.5, 330)
+    h('F', (41, 104), [(4 * c.R2, 'blocs', 2)]); r(WEST, 2 * ST)
+    stall(P, K, 53, 'F', (41, 104), .5, 1.5, 330)
     # the near ones, low towards the street behind them: a square corner, then a front straight on
     r(SOUTH_LOW, ST); h('S', (47, 111), [(6, 'lignes', 2)]); h('E', (53, 111), [(3, [(L, 2), (G, 1)], 2)]); r(SOUTH, 2 * ST)
     c.great(P, 'auvent', 'S', (47, 111), 2.9, 0, 1.15 * ST, .9, .9); c.pier(P, K, 53, 111, 0, 2 * ST)
-    ridge(P, K, LEFT_WALL, 98, 100, 2, 1, 1); ridge(P, K, LEFT_WALL, 106.5, 108, 1, 1, 4); blade(P, K, 5, LEFT_WALL, 1, 99.6, 2.4, 1.9)
+    ridge(P, K, LEFT_WALL, 98, 100, 2, 1, 1); ridge(P, K, LEFT_WALL, 106.5, 108, 1, 1, 4)
     for n, x, z, y in (('clim-grande', 43.2, 99.6, 2), ('clim-basse', 41.9, 101.6, 2), ('clim-basse', 49.4, 110, 2), ('cuve-ventilateur', 51.6, 109.2, 2)): c.piece(P, K, n, x, y * ST, z)
 
 
