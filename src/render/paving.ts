@@ -5,7 +5,9 @@ import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { fogMaterial } from '../terrain';
 import { canvas2d } from './canvas';
+import { BROKEN_PAVED } from './bains-holes';
 import { KeptTexture } from './kept';
+import { TRIAL } from './trials';
 
 /** Texture size in pixels, and the world tiles one repeat covers. */
 const S = 512;
@@ -209,6 +211,15 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
   return [map, normal];
 }
 
+/** Trials (620), the stones' drawing kept: 1 pale worn stone, 2 dark cold slate, both calmer; 3 the stones darkened and calmed
+ * round each building's foot alone (vFoot, 1 against its walls), so it stands clear of them. */
+const TONE = [
+  '',
+  'diffuseColor.rgb = mix(vec3(0.13), diffuseColor.rgb, 0.6) * vec3(2.5, 2.4, 2.25);',
+  'diffuseColor.rgb = mix(vec3(0.1), diffuseColor.rgb, 0.5) * vec3(0.3, 0.38, 0.52);',
+  'diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.1), diffuseColor.rgb, 0.3) * vec3(0.22, 0.25, 0.32), vFoot);',
+];
+
 /**
  * Humans: cobbles spread round their finished buildings and along streets from each building to its
  * neighbour, like a town growing out of the ground. Decoration only. One draped mesh per player, rebuilt
@@ -228,7 +239,7 @@ export class Paving {
   private readonly towns = new Map<number, { key: string; mesh: Mesh }>();
   private sample: Mesh | null = null;
 
-  constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean) {
+  constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean, private readonly floor?: { shards: number[]; wells: [number, number][] } | null) {
     scene.add(this.root);
   }
 
@@ -239,7 +250,7 @@ export class Paving {
     }
     for (const id of this.home.keys()) if (!world.entities.get(id)) this.home.delete(id);
     // a Caserne volante that has flown paves nothing where it stands; its first paving shows instead
-    const built = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && (e.def as BuildingDef).faction === 'humains' && !this.was.has(e.id) && !this.home.has(e.id) && sees(e));
+    const built = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && (e.def as BuildingDef).faction === 'humains' && !(TRIAL.extracteur === 3 && e.type === 'mine') && !this.was.has(e.id) && !this.home.has(e.id) && sees(e));
     for (const h of this.home.values()) if (sees(h)) built.push(h);
     const share = new Map<number, number>();
     const key = built.map((e) => `${e.id}:${e.type}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
@@ -286,13 +297,14 @@ export class Paving {
     const [map, normalMap] = cobbles(this.relief);
     const m = new MeshStandardMaterial({ map, normalMap, roughness: 0.9, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     m.onBeforeCompile = (sh) => {
-      sh.vertexShader = `attribute float aCov;\nvarying float vCov;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCov = aCov;')}`;
+      sh.vertexShader = `attribute float aCov;\nattribute float aFoot;\nvarying float vCov;\nvarying float vFoot;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCov = aCov;\nvFoot = aFoot;')}`;
       // A stone shows once the coverage passes its own threshold (the map's alpha): the rim frays stone by stone.
-      sh.fragmentShader = `varying float vCov;\n${sh.fragmentShader.replace(
+      sh.fragmentShader = `varying float vCov;\nvarying float vFoot;\n${sh.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float th = sampledDiffuseColor.a;
-        diffuseColor.a = smoothstep(th - 0.03, th + 0.03, vCov * 1.15);`,
+        diffuseColor.a = smoothstep(th - 0.03, th + 0.03, vCov * 1.15);
+        ${TONE[TRIAL.dallage] ?? ''}`,
       )}`;
     };
     fogMaterial(m, this.fog, this.map);
@@ -305,11 +317,37 @@ export class Paving {
     geo.setAttribute('position', new BufferAttribute(p, 3));
     geo.setAttribute('uv', new BufferAttribute(uv, 2));
     geo.setAttribute('aCov', new BufferAttribute(cov, 1));
+    const foot = new Float32Array(cov.length);
+    if (TRIAL.dallage === 3)
+      for (let k = 0; k < cov.length; k++)
+        for (const e of own) {
+          const h = halfOf(e.def as BuildingDef);
+          const d = Math.max(Math.abs(p[k * 3] - e.x / FP), Math.abs(p[k * 3 + 2] - e.y / FP)) - h;
+          foot[k] = Math.max(foot[k], Math.max(0, Math.min(1, 1 - (d - 0.2) / 0.9)));
+        }
+    geo.setAttribute('aFoot', new BufferAttribute(foot, 1));
     geo.setIndex(index);
     geo.computeVertexNormals();
     const mesh = new Mesh(geo, this.paving());
     mesh.receiveShadow = true;
     mesh.renderOrder = 1;
+    const mined = (this.floor?.wells ?? []).filter(([x, z]) => own.some((e) => e.type === 'mine' && Math.hypot(e.x / FP - x, e.y / FP - z) < 1));
+    if (mined.length) {
+      const inside = (x: number, z: number) => mined.some((w) => Math.hypot(w[0] - x, w[1] - z) < BROKEN_PAVED);
+      geo.setIndex(index.filter((_, i) => { const v = index[i - (i % 3)]; return !inside(p[v * 3], p[v * 3 + 2]); }));
+      const at = this.floor!.shards.filter((_, i, s) => { const k = i - (i % 9); return inside((s[k] + s[k + 3] + s[k + 6]) / 3, (s[k + 2] + s[k + 5] + s[k + 8]) / 3); });
+      const n = at.length / 3;
+      const laid = new BufferGeometry();
+      laid.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+      laid.setAttribute('uv', new BufferAttribute(new Float32Array(Array.from({ length: n }, (_, i) => [(at[i * 3] + at[i * 3 + 1]) / TILE, -at[i * 3 + 2] / TILE]).flat()), 2));
+      laid.setAttribute('aCov', new BufferAttribute(new Float32Array(n).fill(1), 1));
+      laid.setAttribute('aFoot', new BufferAttribute(new Float32Array(n), 1));
+      laid.computeVertexNormals();
+      const slabs = new Mesh(laid, this.paving());
+      slabs.receiveShadow = true;
+      slabs.renderOrder = 1;
+      mesh.add(slabs);
+    }
     this.root.add(mesh);
     return mesh;
   }
