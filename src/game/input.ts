@@ -951,7 +951,7 @@ export class Input {
    */
   private orderTarget(x: number, y: number, through: boolean, ground: Vector3 | null = this.groundAt(x, y)): Entity | undefined {
     const hits = this.rayHits(x, y);
-    return this.containerAt(x, y, ground, hits) ?? (through ? this.entityAt(x, y, false, true, true) : this.pickFrom(x, y, hits, this.harvesting(), true));
+    return this.containerAt(x, y, ground, hits) ?? (through ? this.entityAt(x, y, false, true, true) : this.onBoard(this.pickFrom(x, y, hits, this.harvesting(), true), hits));
   }
 
   /**
@@ -965,6 +965,15 @@ export class Input {
     if (!own.length) return undefined;
     const takes = (t: Entity | undefined) => !!t && own.some((u) => this.enters(u, t));
     return (hits ?? this.rayHits(x, y)).find((h) => takes(h.e))?.e ?? [this.ownBuildingAt(ground)].find(takes);
+  }
+
+  /**
+   * The thing an order goes to, but for a Transporteur the ray misses, only caught round the cursor: a click beside it
+   * is a move there, no order to get in (Adrien 25/12). Hurt, it stays a target for those that mend it.
+   */
+  private onBoard(t: Entity | undefined, hits: { e: Entity }[]): Entity | undefined {
+    if (t?.type !== 'transporteur' || hits.some((h) => h.e === t)) return t;
+    return this.own().some((u) => u.def.kind === 'unit' && this.enters(u, t)) ? undefined : t;
   }
 
   /**

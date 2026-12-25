@@ -624,6 +624,16 @@ describe('an order on ours that the selected can get into (the user, 05/12: the 
     expect(scene([]).input.orderTarget(0, 0, false)).toBe(puits);
   });
 
+  it('a click beside a Transporteur, off its model, is a move there; on it, they get in (Adrien 25/12)', () => {
+    const carrier = { id: 6, type: 'transporteur', owner: 0, buildLeft: 0, def: { kind: 'unit', transport: [8] } } as unknown as Entity;
+    const soldier = { id: 7, type: 'soldat', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;
+    const world = { entities: new Map([[6, carrier], [7, soldier]]), room: (t: Entity) => ((t.def as { transport?: number[] }).transport ? 8 : 0), boards: () => true };
+    const at = (hits: Entity[], selected: number[]) => scene(hits, { world, selected: new Set(selected), groundAt: () => ({ x: 30, z: 30 }), pickFrom: () => carrier }).input.orderTarget(0, 0, false);
+    expect(at([], [7])).toBeUndefined();
+    expect(at([carrier], [7])).toBe(carrier);
+    expect(at([], [6])).toBe(carrier); // nobody to get in: as before
+  });
+
   it('a building nobody selected gets into gives the order as before', () => {
     const { input } = scene([temple], { groundAt: () => ({ x: 21, z: 21 }) });
     expect(input.orderTarget(0, 0, false)).toBe(other);
