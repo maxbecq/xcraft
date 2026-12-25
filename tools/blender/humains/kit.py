@@ -12,7 +12,7 @@ import numpy as np
 from mathutils.kdtree import KDTree
 
 PX = 2048
-MATS = ['pierre', 'bleu', 'or', 'cuivre', 'verre', 'cyan', 'noir', 'brique']
+MATS = ['pierre', 'bleu', 'or', 'cuivre', 'verre', 'cyan', 'noir', 'brique', 'fer', 'bronze', 'dalle', 'bande', 'vide', 'patine']
 V = lambda *a: np.array(a, float)
 unit = lambda a: a / max(np.linalg.norm(a), 1e-9)
 
@@ -73,6 +73,21 @@ class Building:
                 return [V(b, y, c), V(b, y, d), V(a, y, d), V(a, y, c)]
             return [V(b, y, c + cut), V(b, y, d - cut), V(b - cut, y, d), V(a + cut, y, d), V(a, y, d - cut), V(a, y, c + cut), V(a + cut, y, c), V(b - cut, y, c)]
         self.loft([outline(y, i) for y, i in levels], mats, cap)
+
+    def plate(self, front, back, mat, side=None):
+        """A flat piece: its front outline, turning left seen from outside, a side round it when `back` is given."""
+        front = np.asarray(front, float)
+        o = front[0]
+        ax = unit(front[1] - o)
+        up = unit(np.cross(unit(np.cross(ax, front[-1] - o)), ax))
+        flat = np.c_[(front - o) @ up, (front - o) @ ax]
+        flat -= flat.min(0)
+        n = len(self.verts)
+        self.verts += list(front)
+        self.faces.append((list(range(n, n + len(front))), [tuple(q) for q in flat], mat, len(self.charts)))
+        self.charts.append(tuple(np.ptp(flat, axis=0)))
+        if back is not None:
+            self.grid([np.asarray(back, float)[::-1], front[::-1]], side or mat, True)
 
     def rib(self, path, out, w, h, mat):
         path, out = np.asarray(path, float), np.asarray(out, float)
@@ -181,7 +196,7 @@ def courses(s, t, seed, high, wide):
     return h, np.minimum(np.minimum(u, high - u), np.minimum(v, wide - v)), u / high
 
 
-def paint(mat, P, N, s, t, chart, ao, edge, glow):
+def paint(mat, P, N, s, t, chart, ao, edge, glow, marks=()):
     """The colour of every texel, its light painted in. glow: distance to the lines of energy."""
     out = np.zeros((len(P), 3), np.float32)
     L, H = unit(V(0.45, 0.8, 0.5)), unit(V(0.5, 0.9, 0.75))
@@ -191,11 +206,12 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow):
         k = mat == name
         kind, p, n = MATS[name], P[k], N[k]
         l, a, e, f, g = lit[k], ao[k], edge[k], fine[k], soft[k]
-        if kind in ('pierre', 'bleu', 'brique'):
-            size = {'pierre': (0.10, 0.20), 'bleu': (0.085, 0.13), 'brique': (0.045, 0.09)}[kind]
+        if kind in ('pierre', 'bleu', 'brique', 'dalle'):
+            size = {'pierre': (0.10, 0.20), 'bleu': (0.085, 0.13), 'brique': (0.045, 0.09), 'dalle': (0.115, 0.115)}[kind]
             h, j, u = courses(s[k], t[k], chart[k], *size)
             c = {'pierre': ramp(h * 0.7 + g * 0.3, RGB(136, 127, 111), RGB(158, 148, 129), RGB(176, 166, 145)),
                  'bleu': ramp(h * 0.7 + g * 0.3, RGB(22, 48, 134), RGB(30, 63, 162), RGB(42, 80, 186)),
+                 'dalle': ramp(h * 0.6 + g * 0.4, RGB(112, 109, 98), RGB(130, 126, 113), RGB(144, 139, 124)),
                  'brique': ramp(h, RGB(112, 66, 40), RGB(138, 84, 50))}[kind]
             c = c * (0.93 + 0.14 * f)[:, None] * (0.95 + 0.1 * u)[:, None]
             c = mix(c, c * 1.18, step(j, 0.012, 0.005) * step(u, 0.5, 1))
@@ -207,6 +223,13 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow):
             dark, body, pale = ((RGB(50, 34, 10), RGB(138, 102, 30), RGB(178, 150, 70)) if kind == 'or' else (RGB(52, 28, 18), RGB(122, 72, 46), RGB(172, 122, 84)))
             c = ramp(0.42 + 0.36 * l + 0.10 * (g - 0.5) + 0.3 * step(shine[k], 0.9, 0.99) - 0.12 * step(n[:, 1], 0, -0.7), dark, body, body, pale)
             c = np.minimum(mix(c, c * 1.3, step(e, 0.008, 0.002) * 0.7), 0.67)  # under what the game takes for a lamp (life.ts, warm)
+            c = c * (0.42 + 0.58 * a)[:, None]
+        elif kind in ('fer', 'bronze', 'bande', 'vide', 'patine'):
+            cols = {'fer': (RGB(30, 30, 34), RGB(62, 63, 68), RGB(116, 116, 120)), 'bronze': (RGB(38, 27, 19), RGB(84, 63, 43), RGB(132, 104, 74)),
+                    'bande': (RGB(9, 18, 70), RGB(14, 28, 100), RGB(26, 44, 126)), 'vide': (RGB(66, 84, 72), RGB(104, 126, 110), RGB(170, 190, 176)),
+                    'patine': (RGB(30, 20, 15), RGB(88, 58, 41), RGB(156, 114, 84))}[kind]
+            c = ramp(0.30 + 0.34 * l + 0.22 * (g - 0.5) + 0.14 * (f - 0.5) + (0.35 * step(shine[k], 0.93, 0.99) if kind == 'vide' else 0), *cols)
+            c = np.minimum(mix(c, c * 1.55 + 0.02, step(e, 0.011, 0.003) * (0.45 + 0.4 * f)), 0.67)
             c = c * (0.42 + 0.58 * a)[:, None]
         elif kind == 'verre':
             swirl = noise(p * 7 + noise(p * 5, 8)[:, None] * 2.2, 9)
@@ -221,11 +244,15 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow):
             c = mix(c, RGB(40, 170, 180), step(glow[k], 0.045, 0.0) * 0.45)
             c = mix(c, RGB(80, 235, 235), step(glow[k], 0.0105, 0.006))
         out[k] = c
+    for kinds, w, c in marks:  # what is painted over: windows, planks, rivets, a crest
+        w = np.where(np.isin(mat, [MATS.index(m) for m in kinds]), w, 0)
+        out = mix(out, np.asarray(c) * (0.5 + 0.5 * ao)[:, None], w)
     return out
 
 
-def cook(b, out, lines, samples=48):
-    """lines: function of points and normals, their distance to the nearest line of energy."""
+def cook(b, out, lines, samples=48, marks=None):
+    """lines: function of points and normals, their distance to the nearest line of energy. marks: the same, a list of
+    (matters, strength, colour) painted over."""
     sc = bpy.context.scene
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
@@ -321,7 +348,7 @@ def cook(b, out, lines, samples=48):
     first = np.zeros(len(coarse), int)
     first[back] = np.arange(len(ys))
     edge = np.array([tree.find(P[i])[2] for i in first], np.float32)[back]
-    col = paint(M[ys, xs], P, N, A[ys, xs, 6], A[ys, xs, 7], C[ys, xs], ao[ys, xs], edge, lines(P, N))
+    col = paint(M[ys, xs], P, N, A[ys, xs, 6], A[ys, xs, 7], C[ys, xs], ao[ys, xs], edge, lines(P, N), marks(P, N) if marks else ())
     full = np.zeros((PX, PX, 4), np.float32)
     full[ys, xs, :3], full[ys, xs, 3] = np.clip(col, 0, 1), 1
     for _ in range(6):
