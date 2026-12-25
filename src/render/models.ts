@@ -755,7 +755,7 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
   m.userData.teamColor = team;
   const living = vivid && !unit;
   const shiny = unit && !ivory && !matte; // the Z's rusted steel stays matte
-  // Trial (623): 1 the team colour alone brighter, 2 the leather and cloth too.
+  // Trial (623): 1 the team colour alone brighter, 2 the leather and cloth too, 3 every dark tone lifted, the pale ones left.
   const clear = human && shiny ? TRIAL.clarte : 0;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.teamColor = { value: team };
@@ -779,9 +779,9 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         // Steel brighter; dark warm tones (leather, straps) pushed back, so steel and team colour stand out.
         // Pale cloth (the Soigneur's ivory robe) is left alone: saturated, it turned yellow.
         float leather = smoothstep(0.04, 0.12, paint.r - paint.b) * (1.0 - smoothstep(0.35, 0.5, lum0)) * (1.0 - teamMask);
-        paint = mix(paint, vec3(0.72, 0.74, 0.78), steel * ${revive ? '0.3' : '0.7'}) * (1.0 - ${revive ? '0.0' : clear === 2 ? '0.1' : '0.45'} * leather)${clear === 2 ? ' * 1.35' : ''};` : ''}
+        paint = mix(paint, vec3(0.72, 0.74, 0.78), steel * ${revive ? '0.3' : '0.7'}) * (1.0 - ${revive ? '0.0' : clear >= 2 ? '0.1' : '0.45'} * leather)${clear === 2 ? ' * 1.35' : ''};${clear === 3 ? '\n        paint = mix(pow(max(paint, 0.0), vec3(0.62)) * 1.05, paint, smoothstep(0.25, 0.6, lum0));' : ''}` : ''}
         ${vivid ? `paint = min(mix(vec3(dot(paint, vec3(0.3, 0.59, 0.11))), paint, ${revive ? '1.8' : '1.35'}) * ${revive ? '1.5' : '1.3'} + 0.01, 1.0);` : ''}
-        diffuseColor.rgb = mix(paint, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${clear === 2 ? '2.6 + 0.08' : clear ? '3.4 + 0.08' : shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
+        diffuseColor.rgb = mix(paint, teamColor * (dot(paint, vec3(0.3, 0.59, 0.11)) * ${clear === 2 ? '2.6 + 0.08' : clear === 3 ? '1.9 + 0.12' : clear ? '3.4 + 0.08' : shiny ? '2.2 + 0.04' : '2.4 + 0.08'}), teamMask);
         ${living ? 'vec4 life = lifeGlow(paint, vLife, vSeed, veinTime);\n        diffuseColor.rgb *= life.a;' : ''}
         `)
         // Isdaris units (ivory): their white marble stays plainly white, the team colour on their blue parts alone (the
