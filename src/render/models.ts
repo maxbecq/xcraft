@@ -7,7 +7,7 @@ import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
+  MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, AnimationClip, type KeyframeTrack, QuaternionKeyframeTrack, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, TubeGeometry, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
@@ -2421,6 +2421,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             });
             brace(gltf.scene, gltf.animations, board);
           }
+          if (STILL[type] !== undefined) standStill(gltf.scene, gltf.animations, STILL[type]); // after the weapon, basket and shield, laid on the idle
           if (skin) {
             // Culling bounds from the rest pose, widened so a lunge or a fall stays inside them; copies inherit them.
             gltf.scene.updateMatrixWorld(true);
@@ -3332,6 +3333,40 @@ function brace(character: Group, clips: AnimationClip[], board: Group): void {
   // Only once Scie d'assaut is researched (Adrien 23/12: « pas de bouclier sur l'unité standard »; showResearched).
   holder.visible = false;
   mixer.stopAllAction();
+}
+
+/**
+ * Units whose idle clip was a scene of its own (Adrien 25/12: « Animation d'attente à supprimer sur toutes les unités »):
+ * the Légionnaire knelt and got up again, the others looked all round with an arm out. The moment (s) of that clip they
+ * now hold: standing, their weapon as it was laid on the clip's start.
+ */
+export const STILL: Record<string, number> = { legionnaire: 5.8, alchimiste: 0, cadavre: 0, druide: 0, serf: 0, seth: 0, soigneur: 0 };
+/** Their breath, the only move left: how far the chest tips (radians) and how long it lasts (s). */
+const BREATH = { tip: 0.02, s: 3.2 };
+
+/** Makes the idle clip that one pose held, its hips over where they rest, the chest breathing. */
+export function standStill(character: Object3D, clips: AnimationClip[], at: number): void {
+  const idle = clips.find((c) => c.name === CLIP.idle);
+  if (!idle) return;
+  const hips = character.getObjectByName('Hips');
+  const tracks = idle.tracks.map((t) => {
+    const size = t.getValueSize();
+    const pose = Array.from((t as unknown as { createInterpolant(): { evaluate(t: number): ArrayLike<number> } }).createInterpolant().evaluate(at)).slice(0, size);
+    if (hips?.parent && t.name === `${hips.name}.position`) {
+      // back over its feet: centerHips had centred the whole clip, not this moment of it
+      const up = new Vector3(0, 1, 0).transformDirection(hips.parent.matrixWorld.clone().invert()).normalize();
+      const p = new Vector3().fromArray(pose);
+      hips.position.clone().addScaledVector(up, p.sub(hips.position).dot(up)).toArray(pose);
+    }
+    if (/^Spine02?\.quaternion$/.test(t.name)) {
+      const q = new Quaternion().fromArray(pose);
+      const beats = [0, 0.25, 0.5, 0.75, 1];
+      const keys = beats.flatMap((k) => q.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (BREATH.tip / 2) * (Math.cos(k * 2 * Math.PI) - 1))).toArray());
+      return new QuaternionKeyframeTrack(t.name, beats.map((k) => k * BREATH.s), keys);
+    }
+    return new (t.constructor as new (name: string, times: number[], values: number[]) => KeyframeTrack)(t.name, [0], pose);
+  });
+  clips[clips.indexOf(idle)] = new AnimationClip(CLIP.idle, BREATH.s, tracks);
 }
 
 /** Frees what a preview copy allocated for itself (its cloned skeletons' bone textures, a placeholder's shapes). */
