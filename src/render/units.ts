@@ -46,7 +46,7 @@ import { ZFold } from './zfold';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, STAND_PACE, play, stepGait, walk, strideApart, walkCrouch, plantFoot } from './gait';
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, GATE_SHUT, FACE_TO, obusFacing, KIT_LANDS, LEFT, lobLaunch, knownDouble, seeThrough, UNDERGROUND, VIAL_THROW, MINE_DROPS, FLASH_LATER, LASER_ON, AURA, RAISING, MIASMA, golemMelee } from './effects';
-import { breakUpSteps, type Camp, campOf, shard } from './blast';
+import { breakUpSteps, type Camp, campOf, normalSteps, shard } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
@@ -1511,7 +1511,7 @@ export class EntityRenderer {
    * Buildings destroyed whose breaking up waits its turn (ruinStarts): many at once all broken in one frame froze a
    * phone's for a second (mesures 19/12). Each waits as it stood, blast and fall together when its turn comes.
    */
-  private ruinQueue: { v: View; id: number; wait: number; build?: Generator<void, Ruin, void> }[] = [];
+  private ruinQueue: { v: View; id: number; wait: number; build?: Generator<boolean | void, Ruin, void> }[] = [];
   /** Portes temporelles closing on themselves (foldStep). */
   private folding: Fold[] = [];
   private dying: { v: View; age: number; side: number; lay?: [Quaternion, Quaternion]; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
@@ -4282,7 +4282,7 @@ export class EntityRenderer {
    * Worked out a step at a time (each yield a place to stop for the frame, ruinStarts): a big building broken up in one
    * go held a frame 30 to 130 ms on a desktop (mesures 20/12); its pieces shown and the building hidden at the last step.
    */
-  private *ruinBuild(v: View, id: number): Generator<void, Ruin, void> {
+  private *ruinBuild(v: View, id: number): Generator<boolean | void, Ruin, void> {
     this.unwreck(v);
     if (v.gridBeam) v.gridBeam.visible = false; // the Relais' beam: not over its rubble
     v.root.updateMatrixWorld(true);
@@ -4598,17 +4598,20 @@ export class EntityRenderer {
     const atOnce = faction === 'isdaris';
     // thrown far, only small pieces, the big ones staying near (the user 18/12, of the Pod: « les projectiles lointains
     // doivent être petits. Les gros restent proches »)
-    const extent = roleOf.map((_, c) => {
+    const extent: number[] = [];
+    for (let c = 0; c < N; c++) {
       const k = new Box3();
       for (const { geos } of parts) {
         const g = geos[c];
         if (!g) continue;
         g.computeBoundingBox();
+        // (its sphere too, or the renderer works them all out in the one frame the pieces show: 40 ms of a phone's)
+        g.computeBoundingSphere();
         k.union(g.boundingBox!);
+        yield;
       }
-      return k.isEmpty() ? 0 : k.getSize(new Vector3()).length();
-    });
-    yield;
+      extent.push(k.isEmpty() ? 0 : k.getSize(new Vector3()).length());
+    }
     const loose = roleOf.map((q, c) => (c && q === BODY && extent[c] > 0 ? c : 0)).filter((c) => c).sort((a, b) => extent[a] - extent[b]);
     // (the Isdaris ones too, but for the obelisk already settled)
     const big = new Set(near || (atOnce && SETTLED_RUINS.has(v.type)) ? [] : loose.slice(Math.ceil(loose.length / 2)));
@@ -4628,7 +4631,6 @@ export class EntityRenderer {
         m.castShadow = mesh.castShadow;
         m.receiveShadow = mesh.receiveShadow;
         m.userData.noPick = m.userData.noAo = true;
-        g.computeBoundingBox();
         bound.union(g.boundingBox!);
         meshes.push(m);
       }
@@ -4654,11 +4656,11 @@ export class EntityRenderer {
       // spire's section on its side, a flat slab nearly flat, a column lying down); never stood on its edge (the user
       // 18/12: « certains bouts de l'obélisque restent suspendus en l'air »). To its own vertices, a few hundred of them:
       // its box, square on the world's axes, would lie about an arc at a slant.
-      const corners: Vector3[] = [];
+      const corners: number[] = [];
       for (const m of meshes) {
         const pos = m.geometry.getAttribute('position');
         const step = Math.max(1, Math.floor(pos.count / 300));
-        for (let i = 0; i < pos.count; i += step) corners.push(new Vector3().fromBufferAttribute(pos, i).sub(mid3));
+        for (let i = 0; i < pos.count; i += step) corners.push(pos.getX(i) - mid3.x, pos.getY(i) - mid3.y, pos.getZ(i) - mid3.z);
       }
       const axis = new Vector3();
       let tip = 0, least = Infinity;
@@ -4671,16 +4673,9 @@ export class EntityRenderer {
         for (const a of tune.fine ? [0.12, 0.3, 0.6, 0.9, 1.2, 1.45, 1.6, 1.9, 2.2, 2.6] : [0.12, 0.3, 1.2, 1.45, 1.6]) {
           // the height of each turned vertex: the turn's row for y, three products a vertex (a quaternion applied to
           // each froze a phone's frame on a big building)
-          const e = RUIN_M.makeRotationFromQuaternion(RUIN_Q.setFromAxisAngle(turnOn, a)).elements;
-          const ex = e[1], ey = e[5], ez = e[9];
-          let lo = Infinity, hi = -Infinity;
-          for (const k of corners) {
-            const y = ex * k.x + ey * k.y + ez * k.z;
-            if (y < lo) lo = y;
-            if (y > hi) hi = y;
-          }
+          const high = heightTurned(corners, RUIN_M.makeRotationFromQuaternion(RUIN_Q.setFromAxisAngle(turnOn, a)).elements);
           // a little lower only is not worth turning it aside
-          if (hi - lo < least * 0.95) (least = hi - lo), (tip = a), axis.copy(turnOn), out.copy(side);
+          if (high < least * 0.95) (least = high), (tip = a), axis.copy(turnOn), out.copy(side);
         }
       }
       tip += 0.1 * Math.random();
@@ -4751,6 +4746,8 @@ export class EntityRenderer {
       });
       yield;
     }
+    // (true: in a frame of its own if this one has worked already, their first drawing costing a phone 10 ms by itself)
+    yield true;
     for (const p of pieces) p.obj.visible = true;
     for (const o of extra) o.visible = false;
     v.model.visible = false;
@@ -4876,8 +4873,9 @@ export class EntityRenderer {
 
   /**
    * The destroyed buildings waiting to break up, worked out a step at a time (ruinBuild) while the frame has time left
-   * (RUIN_BUDGET_MS), one step at least; twice that once one has waited more than RUIN_WAIT_S (the user 19/12, option B:
-   * « étaler la découpe sur plusieurs images »). One building alone breaks up within a frame or two of its death.
+   * (RUIN_BUDGET_MS), one step at least; more once one has waited longer than RUIN_WAIT_S (the user 19/12, option B:
+   * « étaler la découpe sur plusieurs images »): twice that when others wait behind it, a third more for one alone.
+   * One building alone breaks up within a frame or two of its death on a computer, some thirty on a slow phone.
    */
   private ruinStarts(dt: number): void {
     const q = this.ruinQueue;
@@ -4886,7 +4884,7 @@ export class EntityRenderer {
     // must not use up the others' wait
     const step = Math.min(Math.max(dt, 1 / 120), 1 / 30);
     for (const w of q) w.wait += step;
-    const budget = q[0].wait > RUIN_WAIT_S ? 2 * RUIN_BUDGET_MS : RUIN_BUDGET_MS;
+    const budget = q[0].wait > RUIN_WAIT_S ? RUIN_BUDGET_MS * (q.length > 1 ? 2 : 4 / 3) : RUIN_BUDGET_MS;
     const t0 = performance.now();
     do {
       const w = q[0];
@@ -4895,7 +4893,7 @@ export class EntityRenderer {
       if (r.done) {
         q.shift();
         this.ruins.push(r.value);
-      }
+      } else if (r.value && performance.now() - t0 > 1) break;
     } while (q.length && performance.now() - t0 < budget);
   }
 
@@ -9008,19 +9006,48 @@ function* posed(m: Mesh): Generator<void, BufferGeometry, void> {
   const sk = m as SkinnedMesh;
   if (!sk.isSkinnedMesh) return m.geometry;
   sk.skeleton.update();
-  const g = sk.geometry.clone();
+  // its bones' own attributes left out: its pieces have none, and carried half their bytes in them
+  const g = new BufferGeometry().setIndex(sk.geometry.index);
+  for (const [name, at] of Object.entries(sk.geometry.attributes)) if (!name.startsWith('skin')) g.setAttribute(name, at);
+  for (const { start, count, materialIndex } of sk.geometry.groups) g.addGroup(start, count, materialIndex);
   const from = sk.geometry.getAttribute('position');
   const out = new Float32Array(from.count * 3);
-  const p = new Vector3();
-  for (let i = 0; i < from.count; i++) {
-    sk.applyBoneTransform(i, p.fromBufferAttribute(from, i)).toArray(out, i * 3);
-    if (i % 1000 === 999) yield;
+  // each bone's turn worked out once, not once a vertex as applyBoneTransform does
+  const turns = sk.skeleton.bones.map((b, i) => new Matrix4().multiplyMatrices(b.matrixWorld, sk.skeleton.boneInverses[i]));
+  for (let i = 0; i < from.count; i += 1000) {
+    poseVertices(sk, turns, out, i, Math.min(from.count, i + 1000));
+    yield;
   }
-  yield;
   g.setAttribute('position', new BufferAttribute(out, 3));
-  g.deleteAttribute('normal');
-  g.computeVertexNormals();
+  if (g.index) yield* normalSteps(g);
+  else g.computeVertexNormals();
   return g;
+}
+/** How high points (x, y, z in a row) stand once turned by `e` (a matrix's elements): its row for y alone. */
+function heightTurned(points: number[], e: number[]): number {
+  const ex = e[1], ey = e[5], ez = e[9];
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < points.length; i += 3) {
+    const y = ex * points[i] + ey * points[i + 1] + ez * points[i + 2];
+    if (y < lo) lo = y;
+    if (y > hi) hi = y;
+  }
+  return hi - lo;
+}
+/** Vertices `from` to `to` of a skinned mesh as its bones turned so hold them, as applyBoneTransform does (apart from
+ * the generator that calls it: blast.ts readVertices). */
+export function poseVertices(sk: SkinnedMesh, turns: Matrix4[], out: Float32Array, from: number, to: number): void {
+  const { position, skinIndex, skinWeight } = sk.geometry.attributes;
+  const rest = new Vector3(), at = new Vector3(), p = new Vector3();
+  for (let i = from; i < to; i++) {
+    rest.fromBufferAttribute(position, i).applyMatrix4(sk.bindMatrix);
+    at.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const weight = skinWeight.getComponent(i, k);
+      if (weight) at.addScaledVector(p.copy(rest).applyMatrix4(turns[skinIndex.getComponent(i, k)]), weight);
+    }
+    at.applyMatrix4(sk.bindMatrixInverse).toArray(out, i * 3);
+  }
 }
 const RUIN_SOOT = new Color(0x1a1410);
 const RUIN_BOX = new Box3();

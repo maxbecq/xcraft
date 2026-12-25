@@ -39,7 +39,7 @@ describe('a destroyed building broken up a step at a time (ruinStarts)', () => {
     expect(renderer.ruins).toHaveLength(0);
     expect(model.visible).toBe(true);
     let frames = 1;
-    while (!renderer.ruins.length && frames < 100) renderer.ruinStarts(1 / 60), frames++;
+    while (!renderer.ruins.length && frames < 1000) renderer.ruinStarts(1 / 60), frames++;
     // a step for the top, one a part, one for the pieces' sizes, one a piece, the last one closing
     expect(frames).toBeGreaterThan(8);
     expect(renderer.ruins).toHaveLength(1);

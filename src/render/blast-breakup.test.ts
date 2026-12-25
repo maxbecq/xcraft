@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BufferAttribute, BufferGeometry, Euler, Matrix3, Matrix4, Quaternion, TorusKnotGeometry, Vector3 } from 'three';
-import { breakUp } from './blast';
+import { breakUp, normalSteps } from './blast';
 
 // The way breakUp was written before it took each vertex once (0.9.281): what it gives must not change by a bit.
 function reference(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: number, y: number, z: number) => number, n: number, cutY = Infinity): (BufferGeometry | null)[] {
@@ -110,5 +110,18 @@ describe('a destroyed building broken up (breakUp)', () => {
     q.setAttribute('color', new BufferAttribute(new Float32Array(p.count * 4).map((_, i) => (i % 7) / 7), 4));
     for (const g of [knot, flat, q])
       for (const cut of [Infinity, 0.4, 1.2]) same(breakUp(g, world, cellOf, 9, cut), reference(g, world, cellOf, 9, cut));
+  });
+});
+
+describe('normalSteps', () => {
+  it("gives computeVertexNormals' own normals, to the last bit, in more than one step", () => {
+    const g = new TorusKnotGeometry(1, 0.3, 200, 24);
+    const was = g.clone();
+    was.deleteAttribute('normal');
+    was.computeVertexNormals();
+    let steps = 0;
+    for (const _ of normalSteps(g)) steps++;
+    expect(steps).toBeGreaterThan(2);
+    expect(g.getAttribute('normal').array).toEqual(was.getAttribute('normal').array);
   });
 });

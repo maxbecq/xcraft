@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MirroredRepeatWrapping, type Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
+import { BufferAttribute, BufferGeometry, type Camera, Matrix3, CustomBlending, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, type InterleavedBufferAttribute, Matrix4, Mesh, MirroredRepeatWrapping, type Object3D, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3, AdditiveBlending } from 'three';
 
 /**
  * A destroyed building's explosion and the fire burning on its heap (backlog 203), after the technique studied in
@@ -444,8 +444,92 @@ export function breakUp(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x: numbe
   }
 }
 
-/** Triangles worked through between two places to stop (breakUpSteps): a few milliseconds on a phone. */
-const BREAK_STEP = 2000;
+/** Triangles worked through between two places to stop (breakUpSteps): well under a millisecond on a phone once the
+ * browser has compiled the loop, but up to 80 for 2000 of them the first time. */
+const BREAK_STEP = 250;
+/** Vertices read between two places to stop. */
+const BREAK_VERTS = 1000;
+
+/** Vertices `from` to `to` of an attribute, read denormalised, into `out`; a place or a normal turned by `turn`. The
+ * loops are here and not in the generators that call them: a browser leaves a generator's own unoptimised at first,
+ * four times slower on the first building destroyed. */
+function readVertices(at: BufferAttribute | InterleavedBufferAttribute, out: Float64Array, from: number, to: number, turn: Matrix4 | Matrix3 | null): void {
+  const v = new Vector3();
+  if (turn)
+    for (let i = from; i < to; i++) {
+      v.fromBufferAttribute(at, i);
+      if (turn instanceof Matrix4) v.applyMatrix4(turn);
+      else v.applyMatrix3(turn);
+      out[i * 3] = v.x, out[i * 3 + 1] = v.y, out[i * 3 + 2] = v.z;
+    }
+  else for (let i = from; i < to; i++) for (let k = 0; k < at.itemSize; k++) out[i * at.itemSize + k] = at.getComponent(i, k);
+}
+
+/** The pieces' triangles worked out by breakUpSteps: each one's piece, its first vertex there, then its three corners,
+ * each between two vertices ci and cj, cw of the way. */
+interface Cut { cellT: Int32Array; to: Int32Array; ci: Int32Array; cj: Int32Array; cw: Float64Array }
+/** Triangles `from` to `end` of an attribute written in their pieces: places lerped, normals lerped then normalised as
+ * Vector3.normalize does, anything else mixed. */
+function writePlaces(src: Float64Array, pieces: (Float32Array | null)[], { cellT, to, ci, cj, cw }: Cut, from: number, end: number): void {
+  for (let t = from; t < end; t++) {
+    const dst = pieces[cellT[t]]!;
+    for (let q = 0; q < 3; q++) {
+      const i = ci[t * 3 + q] * 3, j = cj[t * 3 + q] * 3, w = cw[t * 3 + q], o = (to[t] + q) * 3;
+      for (let k = 0; k < 3; k++) dst[o + k] = src[i + k] + (src[j + k] - src[i + k]) * w;
+    }
+  }
+}
+function writeNormals(src: Float64Array, pieces: (Float32Array | null)[], { cellT, to, ci, cj, cw }: Cut, from: number, end: number): void {
+  for (let t = from; t < end; t++) {
+    const dst = pieces[cellT[t]]!;
+    for (let q = 0; q < 3; q++) {
+      const i = ci[t * 3 + q] * 3, j = cj[t * 3 + q] * 3, w = cw[t * 3 + q], o = (to[t] + q) * 3;
+      const x = src[i] + (src[j] - src[i]) * w, y = src[i + 1] + (src[j + 1] - src[i + 1]) * w, z = src[i + 2] + (src[j + 2] - src[i + 2]) * w;
+      const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      dst[o] = x * s, dst[o + 1] = y * s, dst[o + 2] = z * s;
+    }
+  }
+}
+function writeOthers(src: Float64Array, pieces: (Float32Array | null)[], { cellT, to, ci, cj, cw }: Cut, from: number, end: number, size: number): void {
+  for (let t = from; t < end; t++) {
+    const dst = pieces[cellT[t]]!;
+    for (let q = 0; q < 3; q++) {
+      const i = ci[t * 3 + q] * size, j = cj[t * 3 + q] * size, w = cw[t * 3 + q], o = (to[t] + q) * size;
+      for (let k = 0; k < size; k++) dst[o + k] = src[i + k] * (1 - w) + src[j + k] * w;
+    }
+  }
+}
+
+/** An indexed geometry's normals, as computeVertexNormals works them out, to the last bit, some thousands at a time. */
+export function* normalSteps(g: BufferGeometry): Generator<void, void, void> {
+  const pos = g.getAttribute('position');
+  const index = g.index!;
+  const out = new Float32Array(pos.count * 3);
+  for (let t = 0; t < index.count; t += 3 * BREAK_STEP) {
+    addNormals(pos, index, out, t, Math.min(index.count, t + 3 * BREAK_STEP));
+    yield;
+  }
+  for (let i = 0; i < pos.count; i += BREAK_VERTS) {
+    normalise(out, i, Math.min(pos.count, i + BREAK_VERTS));
+    yield;
+  }
+  g.setAttribute('normal', new BufferAttribute(out, 3));
+}
+function addNormals(pos: BufferAttribute | InterleavedBufferAttribute, index: BufferAttribute, out: Float32Array, from: number, to: number): void {
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (let t = from; t < to; t += 3) {
+    const i = index.getX(t), j = index.getX(t + 1), k = index.getX(t + 2);
+    a.fromBufferAttribute(pos, i), b.fromBufferAttribute(pos, j), c.fromBufferAttribute(pos, k);
+    c.sub(b).cross(a.sub(b));
+    out[i * 3] += c.x, out[i * 3 + 1] += c.y, out[i * 3 + 2] += c.z;
+    out[j * 3] += c.x, out[j * 3 + 1] += c.y, out[j * 3 + 2] += c.z;
+    out[k * 3] += c.x, out[k * 3 + 1] += c.y, out[k * 3 + 2] += c.z;
+  }
+}
+function normalise(out: Float32Array, from: number, to: number): void {
+  const v = new Vector3();
+  for (let i = from; i < to; i++) v.fromArray(out, i * 3).normalize().toArray(out, i * 3);
+}
 
 /**
  * breakUp a few thousand triangles at a time: it yields between them, for a destroyed building's breaking up to be
@@ -461,21 +545,15 @@ export function* breakUpSteps(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x:
   // Each vertex once (it was once per corner of each triangle: a heavy building froze a phone's frame): in world space
   // for the position and the normal (not normalised yet), read denormalised for the others; the same arithmetic as
   // before, so the same pieces to the last bit (blast.test.ts).
-  const v = new Vector3();
   const vals: Float64Array[] = [];
   for (let a = 0; a < attrs.length; a++) {
     const at = attrs[a];
     const out = new Float64Array(at.count * at.itemSize);
-    if (names[a] === 'position' || names[a] === 'normal')
-      for (let i = 0; i < at.count; i++) {
-        v.fromBufferAttribute(at, i);
-        if (names[a] === 'position') v.applyMatrix4(toWorld);
-        else v.applyMatrix3(normalOf);
-        out[i * 3] = v.x, out[i * 3 + 1] = v.y, out[i * 3 + 2] = v.z;
-      }
-    else for (let i = 0; i < at.count; i++) for (let k = 0; k < at.itemSize; k++) out[i * at.itemSize + k] = at.getComponent(i, k);
+    for (let i = 0; i < at.count; i += BREAK_VERTS) {
+      readVertices(at, out, i, Math.min(at.count, i + BREAK_VERTS), names[a] === 'position' ? toWorld : names[a] === 'normal' ? normalOf : null);
+      yield;
+    }
     vals.push(out);
-    yield;
   }
   const P = vals[names.indexOf('position')];
   // The pieces' triangles, in the order they come: cell, material, then three corners, each between two vertices, w of
@@ -495,11 +573,8 @@ export function* breakUpSteps(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x:
   // a point between two vertices of world positions (Vector3.lerp's own arithmetic)
   const lerpAt = (i: number, j: number, w: number, k: number) => P[i * 3 + k] + (P[j * 3 + k] - P[i * 3 + k]) * w;
   const third = 1 / 3;
-  for (const g of groups) {
-    const end = Math.min(total, g.start + g.count);
-    const materialIndex = g.materialIndex ?? 0;
-    for (let t = g.start; t + 2 < end; t += 3) {
-      if ((t - g.start) % (3 * BREAK_STEP) === 3 * BREAK_STEP - 3) yield;
+  const sortOut = (from: number, end: number, materialIndex: number) => {
+    for (let t = from; t + 2 < end; t += 3) {
       const i0 = index ? index.getX(t) : t, i1 = index ? index.getX(t + 1) : t + 1, i2 = index ? index.getX(t + 2) : t + 2;
       const a0 = P[i0 * 3 + 1] > cutY, a1 = P[i1 * 3 + 1] > cutY, a2 = P[i2 * 3 + 1] > cutY;
       if (a0 === a1 && a1 === a2) {
@@ -521,30 +596,41 @@ export function* breakUpSteps(geo: BufferGeometry, toWorld: Matrix4, cellOf: (x:
       put(l, a, wa, a, a, 0, b, b, 0, mid(la, A, B, 0), mid(la, A, B, 1), mid(la, A, B, 2), materialIndex);
       put(l, a, wa, b, b, 0, l, b, wb, mid(la, B, lb, 0), mid(la, B, lb, 1), mid(la, B, lb, 2), materialIndex);
     }
+  };
+  for (const g of groups) {
+    const end = Math.min(total, g.start + g.count);
+    const materialIndex = g.materialIndex ?? 0;
+    for (let t = g.start; t + 2 < end; t += 3 * BREAK_STEP) {
+      sortOut(t, Math.min(end, t + 3 * BREAK_STEP), materialIndex);
+      yield;
+    }
   }
   const verts = new Int32Array(n);
   for (let t = 0; t < m; t++) verts[cellT[t]] += 3;
   const outs = Array.from({ length: n }, (_, c) => (verts[c] ? { data: attrs.map((at) => new Float32Array(verts[c] * at.itemSize)), groups: [] as { start: number; count: number; materialIndex: number }[], verts: 0 } : null));
-  for (let t = 0; t < m; t++) {
-    if (t % BREAK_STEP === BREAK_STEP - 1) yield;
-    const c = outs[cellT[t]]!;
-    const last = c.groups[c.groups.length - 1];
-    if (!last || last.materialIndex !== matT[t]) c.groups.push({ start: c.verts, count: 0, materialIndex: matT[t] });
-    c.groups[c.groups.length - 1].count += 3;
-    for (let a = 0; a < attrs.length; a++) {
-      const src = vals[a], dst = c.data[a], size = attrs[a].itemSize, name = names[a];
-      for (let q = 0; q < 3; q++) {
-        const i = ci[t * 3 + q], j = cj[t * 3 + q], w = cw[t * 3 + q], o = (c.verts + q) * size;
-        if (name === 'position') for (let k = 0; k < 3; k++) dst[o + k] = src[i * 3 + k] + (src[j * 3 + k] - src[i * 3 + k]) * w;
-        else if (name === 'normal') {
-          // lerped, then normalised as Vector3.normalize does
-          const x = src[i * 3] + (src[j * 3] - src[i * 3]) * w, y = src[i * 3 + 1] + (src[j * 3 + 1] - src[i * 3 + 1]) * w, z = src[i * 3 + 2] + (src[j * 3 + 2] - src[i * 3 + 2]) * w;
-          const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-          dst[o] = x * s, dst[o + 1] = y * s, dst[o + 2] = z * s;
-        } else for (let k = 0; k < size; k++) dst[o + k] = src[i * size + k] * (1 - w) + src[j * size + k] * w;
-      }
+  // where each triangle goes in its piece
+  const to = new Int32Array(m);
+  const place = (from: number, end: number) => {
+    for (let t = from; t < end; t++) {
+      const c = outs[cellT[t]]!;
+      const last = c.groups[c.groups.length - 1];
+      if (!last || last.materialIndex !== matT[t]) c.groups.push({ start: c.verts, count: 0, materialIndex: matT[t] });
+      c.groups[c.groups.length - 1].count += 3;
+      to[t] = c.verts;
+      c.verts += 3;
     }
-    c.verts += 3;
+  };
+  for (let t = 0; t < m; t += 10 * BREAK_STEP) {
+    place(t, Math.min(m, t + 10 * BREAK_STEP));
+    yield;
+  }
+  for (let a = 0; a < attrs.length; a++) {
+    const pieces = outs.map((c) => c?.data[a] ?? null);
+    const write = names[a] === 'position' ? writePlaces : names[a] === 'normal' ? writeNormals : writeOthers;
+    for (let t = 0; t < m; t += BREAK_STEP) {
+      write(vals[a], pieces, { cellT, to, ci, cj, cw }, t, Math.min(m, t + BREAK_STEP), attrs[a].itemSize);
+      yield;
+    }
   }
   return outs.map((c) => {
     if (!c) return null;
