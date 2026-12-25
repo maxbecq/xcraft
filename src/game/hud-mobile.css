@@ -890,3 +890,14 @@ body.mobile { --carte: 132px; }
   :root body.isdaris.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { width: 33px !important; min-width: 33px !important; }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.mobile:not(.attract):not(.x) .tools :is(.tool, .chip) { height: var(--cle) !important; min-height: 0 !important; }
 }
+
+/* Point 625 (Discord 25/12), Humains upright: the top bar over the whole width of the screen, its plate's plain band alone (no
+   ramp, no side edge), the figures centred. */
+@media (orientation: portrait) {
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.humains.humains:not(.attract):not(.x) .hud-bar {
+    left: 0 !important; right: 0 !important; width: auto !important; max-width: none !important; justify-content: center;
+    padding-left: 12px !important; padding-right: 12px !important;
+    border-image: url('/hud/humains/ressources-plaque.png') 0 30 0 150 fill / 0 stretch;
+  }
+  :root body.mobile.mobile.mobile.mobile.mobile.mobile.humains.humains:not(.attract):not(.x) .hud-bar > :first-child { margin-left: 0 !important; }
+}
