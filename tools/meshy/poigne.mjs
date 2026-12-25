@@ -255,6 +255,15 @@ if (unit === 'auxiliaire') {
   // The rifle as it already was in the ready and firing clips; walking, across the chest as at the ready, both hands on it.
   const BIG = 1.4, NECK = v3(0, 0.0, -0.07).multiplyScalar(BIG), FORE = v3(0, 0.02, 0.28).multiplyScalar(BIG);
   const R = fist('Right', { R: 0.045 }), L = fist('Left', { R: 0.055 });
+  // two facets behind the left sleeve share the boot tip's place in the texture: they take the plain blue of the facet beside them
+  let moved = 0;
+  for (let t = 0; t < index.length; t += 3) {
+    const [u, v] = [0, 1].map((c) => ((uvs[index[t]][c] + uvs[index[t + 1]][c] + uvs[index[t + 2]][c]) / 3) * 2048);
+    if (![[1959, 957], [1962, 923]].some(([a, b]) => Math.hypot(u - a, v - b) < 2)) continue;
+    [[-3, -3], [3, -3], [0, 3]].forEach(([a, b], k) => { const i = index[t + k]; index[t + k] = pos.length; pos.push(pos[i].clone()); norm.push(norm[i]); JW.push(JW[i]); uvs.push([(1508 + a) / 2048, (720 + b) / 2048]); });
+    moved++;
+  }
+  if (moved !== 2) throw new Error(`sleeve facets: ${moved} found, 2 expected`);
   pose(clips.idle, 0);
   const seat = (n) => place(turn(world(n)), at(world(n)));
   const p = at(world('RightHand')), aimed = place(new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(at(world('LeftHand')), p, v3(0, 1, 0))), p);
