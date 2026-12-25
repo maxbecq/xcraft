@@ -424,6 +424,9 @@ export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose
   octopode: { detection: { at: [-0.15, -0.36], size: 1.6 }, reparateur: { at: [0, -0.05], size: 1.0 } },
   mastodonte: { detection: { at: [0, -0.15], size: 0.75, mast: MAST_OFF }, reparateur: { at: [0, -0.035], size: 0.62, without: ['bras3'], seat: true } },
 };
+/** How far behind the hull's middle the Patte ultramécanique stands, on its right flank, in hull lengths: where the
+ * Réparateur's arms at work, the radar and the weapon all pass clear of it (634). */
+const CLAW_BACK: Record<string, number> = { quadripode: 0.4, hexapode: 0.3, octopode: 0.3 };
 const KIT_MODELS = ['kitdetection', 'kitreparateur'];
 WEAPON_MODELS.push(...KIT_MODELS);
 /** The radar's turn, rad/s: once every 3 s, as on the board's film. */
@@ -2269,7 +2272,7 @@ export class EntityRenderer {
   }
 
   /**
-   * A socle's Patte ultramécanique (render/zfx.ts clawArm), bolted on the shoulder of its hull beside its weapon; on the
+   * A socle's Patte ultramécanique (render/zfx.ts clawArm), bolted on the shoulder of its hull, behind its weapon; on the
    * body, as its kits are, so it walks and leans with it.
    */
   private fitClaw(v: View, e: Entity): Object3D {
@@ -2291,7 +2294,7 @@ export class EntityRenderer {
     // side. It was set against the box of the topmost part, which reaches wider and lower than the hull: seen from
     // behind, it hung in the air or lay beside the feet (634, Adrien 25/12).
     const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
-    const z = (box.min.z + box.max.z) * 0.5;
+    const z = (box.min.z + box.max.z) * 0.5 - (CLAW_BACK[e.type] ?? 0.3) * (box.max.z - box.min.z);
     const middle = (box.min.x + box.max.x) * 0.5;
     const drop = (x: number): number | undefined => {
       const ray = new Raycaster(body.localToWorld(new Vector3(x, box.max.y + 1, z)), down);
@@ -2302,7 +2305,7 @@ export class EntityRenderer {
     const top = drop(middle) ?? box.max.y;
     arm.position.set(middle, top, z);
     for (let i = 0; i < 24; i++) {
-      const x = box.max.x + ((middle - box.max.x) * i) / 24;
+      const x = box.min.x + ((middle - box.min.x) * i) / 24;
       const y = drop(x);
       if (y === undefined || y < top - 0.3 * (top - box.min.y)) continue;
       arm.position.set(x, y, z);
