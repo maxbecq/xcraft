@@ -5,6 +5,7 @@ import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { fogMaterial } from '../terrain';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /** Texture size in pixels, and the world tiles one repeat covers. */
 const S = 512;
@@ -184,7 +185,7 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
     }
   const [c, cg] = canvas2d(S);
   cg.putImageData(img, 0, 0);
-  const map = new CanvasTexture(c);
+  const map = new KeptTexture(c);
   map.colorSpace = SRGBColorSpace;
   let normal: CanvasTexture | null = null;
   if (relief) {
@@ -198,7 +199,7 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
       }
     const [n, ng] = canvas2d(S);
     ng.putImageData(nimg, 0, 0);
-    normal = new CanvasTexture(n);
+    normal = new KeptTexture(n);
   }
   for (const t of [map, normal]) {
     if (!t) continue;

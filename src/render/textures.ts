@@ -1,5 +1,6 @@
-import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, type Material, RepeatWrapping, RGFormat, SRGBColorSpace, NoColorSpace, type Texture, TextureLoader } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, type Material, RepeatWrapping, RGFormat, SRGBColorSpace, NoColorSpace, type Texture, TextureLoader } from 'three';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 // Procedural textures, generated once at start: no image files to ship.
 
@@ -106,7 +107,7 @@ function bake(size: number, height: (u: number, v: number) => number, shade: (h:
   ac.putImageData(a, 0, 0);
   nc.putImageData(n, 0, 0);
   const tex = (c: HTMLCanvasElement, srgb: boolean) => {
-    const t = new CanvasTexture(c);
+    const t = new KeptTexture(c);
     t.wrapS = t.wrapT = RepeatWrapping;
     t.minFilter = LinearMipmapLinearFilter;
     t.anisotropy = 8;
@@ -195,7 +196,7 @@ export function lavaTexture(): Texture {
     }
   }
   ctx.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = SRGBColorSpace;
   return t;
@@ -230,7 +231,7 @@ export function crackMask(style?: string): Texture {
     }
   }
   ctx.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = NoColorSpace;
   return t;

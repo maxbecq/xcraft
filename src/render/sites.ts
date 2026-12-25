@@ -1,11 +1,12 @@
 import {
-  AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, TextureLoader, InstancedMesh, LatheGeometry, Matrix4, Vector2, type Scene, BufferGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
 import type { View } from './views';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 export const scaffoldMaterial = new LineBasicMaterial({ color: 0xd9a420 });
 const timber = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
@@ -222,7 +223,7 @@ export function plaza(width: number, inner: number): Group {
       g.closePath();
       g.fill();
     }
-    const map = new CanvasTexture(c);
+    const map = new KeptTexture(c);
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 4;
     plazaMaterials = [
@@ -251,7 +252,7 @@ export function pool(radius: number, color: number): Mesh {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 128, 128);
-    poolTexture = new CanvasTexture(c);
+    poolTexture = new KeptTexture(c);
   }
   const m = new Mesh(
     new PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2),
@@ -270,7 +271,7 @@ function contactMat(): MeshBasicMaterial {
     r.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = r;
     g.fillRect(0, 0, 128, 128);
-    contactMaterial = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false });
+    contactMaterial = new MeshBasicMaterial({ map: new KeptTexture(c), transparent: true, depthWrite: false });
   }
   return contactMaterial;
 }

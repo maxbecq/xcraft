@@ -1,5 +1,6 @@
 import { AdditiveBlending, CanvasTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 type Net = { mesh: Mesh<SphereGeometry, MeshStandardMaterial>; from: Vector3; at: Vector3; R: number; H: number; age: number; T: number; seen: boolean; gone: number };
 
@@ -16,7 +17,7 @@ function mesh(): CanvasTexture {
   g.stroke();
   g.fillStyle = '#8f7646';
   for (const [x, y] of [[0, S / 2], [S / 2, 0], [S, S / 2], [S / 2, S]]) g.beginPath(), g.arc(x, y, 6, 0, 6.2832), g.fill();
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.repeat.set(14, 5);
   t.colorSpace = SRGBColorSpace;
@@ -165,7 +166,7 @@ function chartLayer(kind: 'ring' | 'sky'): CanvasTexture {
   g.shadowBlur = 5;
   k = 1;
   draw();
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;

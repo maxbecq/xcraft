@@ -1,6 +1,7 @@
-import { CanvasTexture, type Material, type MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
+import { type Material, type MeshStandardMaterial, SRGBColorSpace, type Texture } from 'three';
 import { isLite, noiseTexture } from './textures';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * Weathering for models, computed in the shader from world position (no UVs needed):
@@ -254,7 +255,7 @@ export function graffiti(): Texture[] {
       ctx.fillRect(20 + r() * 470, 20 + r() * 210, 1.5, 1.5);
     }
     ctx.globalAlpha = 1;
-    const t = new CanvasTexture(c);
+    const t = new KeptTexture(c);
     t.colorSpace = SRGBColorSpace;
     t.anisotropy = 4;
     return t;

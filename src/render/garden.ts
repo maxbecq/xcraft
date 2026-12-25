@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { picture } from './textures';
 
 /**
@@ -91,7 +92,7 @@ function leafAtlas(): CanvasTexture {
     }
     g.restore();
   }
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -138,7 +139,7 @@ function frondAtlas(): CanvasTexture {
     g.lineTo(cx, H * 0.05);
     g.stroke();
   });
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -178,7 +179,7 @@ function glowTexture(): CanvasTexture {
   r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, S, S);
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.colorSpace = SRGBColorSpace;
   return t;
 }

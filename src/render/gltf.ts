@@ -1,9 +1,7 @@
 import { ImageBitmapLoader, ImageLoader, type LoadingManager, type Material, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, Texture, TextureLoader } from 'three';
 import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { keepFile } from './pixels';
-
-/** Safari and every browser on an iPhone or iPad (WebKit), not Chrome, Edge or Android's. */
-const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
+import { asImage, WEBKIT } from './kept';
 
 /** Phones and tablets (touch): their graphics memory is the page's own, and a page that takes too much is killed. */
 export const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -47,34 +45,10 @@ function shrink(scenes: Object3D[], max: number): Promise<unknown> {
       (image as { close?: () => void }).close?.(); // an ImageBitmap's pixels go at once
       t.image = c;
       t.needsUpdate = true;
-      if (WEBKIT) later.push(asImage(c).then((im) => void (im && ((t.image = im), (t.needsUpdate = true)))));
+      later.push(asImage(c).then((im) => void (im && ((t.image = im), (t.needsUpdate = true), (c.width = c.height = 0)))) /* the canvas's pixels go at once */);
     }
   });
   return Promise.all(later);
-}
-
-/**
- * A smaller copy made an image (lossless PNG), its canvas let go. On WebKit a canvas's pixels stay for good, on the
- * graphics side (IOSurface): 51 MB on a four-player Sanctuaire, the iPhone's page killed for want of memory (point 434,
- * 0.9.287). An image's decoded pixels may be dropped once on the graphics chip and decoded again if ever needed (a lost
- * context given back), as the models' own pictures (WEBKIT above). Null if it could not be made: the canvas stays.
- */
-function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> {
-  return new Promise<Blob | null>((done) => c.toBlob(done, 'image/png'))
-    .then(async (blob) => {
-      if (!blob) return null;
-      const url = URL.createObjectURL(blob);
-      const im = new Image();
-      im.src = url;
-      try {
-        await im.decode();
-      } finally {
-        URL.revokeObjectURL(url); // the image keeps its own bytes
-      }
-      c.width = c.height = 0; // the canvas's pixels go at once
-      return im;
-    })
-    .catch(() => null);
 }
 
 /** `t`, its picture in, within smallTexture a side on phones and tablets as the models' are. */

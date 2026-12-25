@@ -2,6 +2,7 @@ import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture,
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { veinTime } from './models';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * The Yggdrasill's foliage as alpha cards (the user, 03/12: "on tente le plan texturé"): its round leaf clumps, which
@@ -53,7 +54,7 @@ function leafAtlas(): CanvasTexture {
     }
     g.restore();
   }
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -402,7 +403,7 @@ function runeAtlas(): CanvasTexture {
     pass('#bfe8ff', 8, 16);
     pass('#f4fcff', 3.5, 0);
   });
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -424,7 +425,7 @@ function grainTexture(): CanvasTexture {
     img.data[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.repeat.set(2, 2);
   t.colorSpace = SRGBColorSpace;

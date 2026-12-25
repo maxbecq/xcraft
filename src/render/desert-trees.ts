@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { isoOffset, YAW } from '../camera';
 import { currentBiome } from '../terrain';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { capped } from './gltf';
 
 /**
@@ -51,7 +52,7 @@ function barkTextures(): { map: CanvasTexture; cracks: CanvasTexture } {
     }
   }
   const tex = (c: HTMLCanvasElement, srgb: boolean) => {
-    const t = new CanvasTexture(c);
+    const t = new KeptTexture(c);
     if (srgb) t.colorSpace = SRGBColorSpace;
     t.wrapS = t.wrapT = RepeatWrapping;
     t.anisotropy = 4;
@@ -160,7 +161,7 @@ function bladeTexture(): CanvasTexture {
   shape(0);
   g.stroke();
   g.restore();
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.flipY = false; // the canvas's top (the point) at v = 0, the blade's tip
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;

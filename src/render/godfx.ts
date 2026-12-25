@@ -1,6 +1,7 @@
 import { type GLTF, GLTFLoader } from './gltf';
-import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3 } from 'three';
+import { AdditiveBlending, AnimationMixer, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3 } from 'three';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -434,7 +435,7 @@ export class Owls {
       x.fillStyle = '#fff';
       const words = 'ΑΘΗΝΑ·ΓΛΑΥΞ·ΣΟΦΙΑ·ΠΑΛΛΑΣ·ΝΙΚΗ·ΠΑΡΘΕΝΟΣ·';
       for (let i = 0; i < N; i++) x.fillText(words[i % words.length], (i + 0.5) * 32, 34);
-      this.letters = new CanvasTexture(c);
+      this.letters = new KeptTexture(c);
       this.letters.wrapS = RepeatWrapping;
     }
     const SEG = 128, r0 = R - 0.78, r1 = R - 0.22;

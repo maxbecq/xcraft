@@ -2,6 +2,7 @@ import { AdditiveBlending, BufferAttribute, CanvasTexture, Mesh, MeshBasicMateri
 import { veinTime } from './models';
 import { RIGS } from './godrig';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thornouveau.py, held upright). */
 export const THOR_SHAFT = new Vector3(0, 1, 0);
@@ -144,7 +145,7 @@ function haloTexture(): CanvasTexture {
   g.addColorStop(1, 'rgba(30,70,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -160,7 +161,7 @@ function glowTexture(): CanvasTexture {
   g.addColorStop(1, 'rgba(40,90,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -189,7 +190,7 @@ function ringTexture(): CanvasTexture {
   ctx.lineJoin = 'round';
   for (const pts of [path, ...forks]) stroke(pts, 5, 'rgba(90,160,255,0.9)', 14);
   for (const pts of [path, ...forks]) stroke(pts, 1.6, 'rgba(240,248,255,1)', 4);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }

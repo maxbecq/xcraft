@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3, BoxGeometry, InstancedMesh, Matrix4, Quaternion, TorusGeometry, type Camera } from 'three';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * What a hologram draws (the user 07/12: « des choses plus science-fiction » for the Isdaris, no dot rings, no balls of
@@ -46,7 +47,7 @@ function hexTexture(): CanvasTexture {
       }
       g.stroke();
     }
-  return new CanvasTexture(c);
+  return new KeptTexture(c);
 }
 
 /** Dashes round a unit circle in the XZ plane: n flat quads, each `fill` of its arc, `w` wide. */
@@ -111,7 +112,7 @@ function haloTexture(): CanvasTexture {
     d.data.set([255, 255, 255, Math.round(v * 255)], x * 4);
   }
   g.putImageData(d, 0, 0);
-  return new CanvasTexture(c);
+  return new KeptTexture(c);
 }
 
 type VeilU = { time: { value: number }; holoShift: { value: number }; holoSeed: { value: number } };

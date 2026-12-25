@@ -52,6 +52,7 @@ import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
 
 // Kept for main.ts, which imports them from here.
@@ -9546,7 +9547,7 @@ function radialGlow(): CanvasTexture {
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  return new CanvasTexture(c);
+  return new KeptTexture(c);
 }
 function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
   let h = v.model.userData.halo as Sprite | undefined;

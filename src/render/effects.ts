@@ -45,6 +45,7 @@ const METEOR_S = 0.6;
 import { HammerFlares, hammerWhite } from './thorhammer';
 import { BLOOM_S } from './grow';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { SPINDLE_CASTS, SPINDLE_CHARGE } from './views';
 
 const MAX_PARTICLES = 1200;
@@ -576,7 +577,7 @@ function scorchTexture(): CanvasTexture {
     g.lineTo(Math.cos(a + w) * n * 0.08, Math.sin(a + w) * n * 0.08);
     g.fill();
   }
-  return new CanvasTexture(c);
+  return new KeptTexture(c);
 }
 
 function stainTexture(): CanvasTexture {
@@ -612,7 +613,7 @@ function stainTexture(): CanvasTexture {
       if (rnd() < 0.5) spot(a, d - r * 1.8, r * 0.6, 0.8);
     }
   }
-  return new CanvasTexture(c);
+  return new KeptTexture(c);
 }
 
 interface Decal {
@@ -867,7 +868,7 @@ export class Effects {
   private readonly pools = new InstancedMesh(
     new CircleGeometry(1, 32).rotateX(-Math.PI / 2),
     // Blended over the ground towards the spirit's light, not added: it brightens dark ground and still tints snow.
-    new MeshBasicMaterial({ map: new CanvasTexture(poolTexture()), transparent: true, opacity: POOL_ALPHA, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    new MeshBasicMaterial({ map: new KeptTexture(poolTexture()), transparent: true, opacity: POOL_ALPHA, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     MAX_POOLS,
   );
   private poolN = 0;

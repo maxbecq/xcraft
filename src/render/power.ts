@@ -5,6 +5,7 @@ import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { paintBoard } from './pcb';
 import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -96,7 +97,7 @@ function fieldMap(): CanvasTexture {
     g.lineTo(H + Math.cos(a) * 472, H + Math.sin(a) * 472);
     g.stroke();
   }
-  fieldTexture = new CanvasTexture(c);
+  fieldTexture = new KeptTexture(c);
   fieldTexture.anisotropy = 4;
   return fieldTexture;
 }
@@ -165,7 +166,7 @@ function pcbTextures(): NonNullable<typeof pcb> {
     img.data[i * 4 + 3] = 255;
   }
   ng.putImageData(img, 0, 0);
-  const noise = new CanvasTexture(nc);
+  const noise = new KeptTexture(nc);
   noise.wrapS = noise.wrapT = RepeatWrapping;
   noise.anisotropy = 4;
   // 170 pixels a tile (85 on a phone or tablet): the screen shows 60 to 90 at the usual zoom, twice that at the nearest.

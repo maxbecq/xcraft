@@ -1,6 +1,7 @@
 import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Euler, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * Rings of force sent from a caster to where its spell lands (the user 07/12, Impulsion magnétique and Gel électronique:
@@ -332,7 +333,7 @@ export class Fronts {
       g.fillStyle = `rgba(255,255,255,${line * fade * fade})`;
       g.fillRect(0, y, 4, 1);
     }
-    const t = new CanvasTexture(c);
+    const t = new KeptTexture(c);
     t.wrapT = RepeatWrapping;
     return t;
   }
@@ -542,7 +543,7 @@ function lcdHalo(): CanvasTexture {
   r.addColorStop(1, 'rgba(120,255,90,0)');
   g.fillStyle = r;
   g.fillRect(0, 0, 128, 128);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }

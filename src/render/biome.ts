@@ -10,6 +10,7 @@ import type { World } from '../sim/world';
 import type { MapFile } from '../maps';
 import { IMPORTED } from '../mapcheck';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /** Look of a planet: ground and cliff palette, light, sky and glowing ground veins. Rendering only. */
 export interface Biome {
@@ -439,7 +440,7 @@ export function cityAbyss(width: number, height: number): Mesh {
     g.lineTo(x + (rand() > 0.5 ? 60 : 0), y + (rand() > 0.5 ? 0 : 60));
     g.stroke();
   }
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.repeat.set(6, 6);
   t.colorSpace = SRGBColorSpace;
@@ -517,7 +518,7 @@ export class Batch {
 }
 
 const texture = (c: HTMLCanvasElement, repeat = false): CanvasTexture => {
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = RepeatWrapping;
   return t;
@@ -1299,7 +1300,7 @@ export function cityRoads(world: World): { texture: CanvasTexture; streets: [num
     img.data[i + 3] = 255;
   }
   o.putImageData(img, 0, 0);
-  const t = new CanvasTexture(out);
+  const t = new KeptTexture(out);
   t.flipY = false;
   t.colorSpace = NoColorSpace;
   return { texture: t, streets };

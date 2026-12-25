@@ -6,6 +6,7 @@ import {
 import { smoothstep } from './gait';
 import { owned } from './models';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * The Avatar de Jörmungand drawn as a living serpent (the main session, 04/12), in place of its Blender coil, which only
@@ -70,7 +71,7 @@ function dot(): CanvasTexture {
   g.arc(16, 16, 13, 0, Math.PI * 2);
   g.fillStyle = '#ffffff';
   g.fill();
-  dotTex = new CanvasTexture(c);
+  dotTex = new KeptTexture(c);
   dotTex.colorSpace = SRGBColorSpace;
   return dotTex;
 }
@@ -101,7 +102,7 @@ function grain(): CanvasTexture {
     for (let k = 0; k < 3; k++) g.lineTo((x += (r() - 0.5) * 9), (y += (r() - 0.5) * 9));
     g.stroke();
   }
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = SRGBColorSpace;
   return t;
@@ -260,7 +261,7 @@ function halo(): CanvasTexture {
   grad.addColorStop(1, 'rgba(255,200,0,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  haloTex = new CanvasTexture(c);
+  haloTex = new KeptTexture(c);
   haloTex.colorSpace = SRGBColorSpace;
   return haloTex;
 }

@@ -2,6 +2,7 @@ import { type BufferGeometry, CanvasTexture, CatmullRomCurve3, Mesh, MeshStandar
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { YAW } from '../camera';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { cardGeometry, type Cards, type Painting, paintedCard, gnarled, paintMaterial, sway, tube } from './desert-trees';
 
 /**
@@ -35,7 +36,7 @@ function barkTexture(): CanvasTexture {
     for (let j = 0; j < 4; j++) g.lineTo((x += (rnd() - 0.5) * 10), (y += 6 + rnd() * 14));
     g.stroke();
   }
-  const t = new CanvasTexture(cv);
+  const t = new KeptTexture(cv);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 4;

@@ -1,6 +1,7 @@
 import { Box3, Group, CanvasTexture, type Color, type MeshStandardMaterial, LinearMipmapLinearFilter, RepeatWrapping, type Material, Matrix4, Mesh, type Object3D, type ShaderMaterial, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { YAW } from '../camera';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { owned } from './models';
 import { isLite } from './textures';
 import { ZDust } from './zdust';
@@ -145,7 +146,7 @@ function pcbTexture(): CanvasTexture {
     });
   }
   for (let i = 0; i < 60; i++) via(rnd() * N, rnd() * N, 3 + rnd() * 2.5);
-  pcb = new CanvasTexture(cv);
+  pcb = new KeptTexture(cv);
   pcb.wrapS = pcb.wrapT = RepeatWrapping;
   pcb.minFilter = LinearMipmapLinearFilter;
   pcb.anisotropy = 4;

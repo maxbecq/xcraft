@@ -1,9 +1,10 @@
-import { BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, type Material, Mesh, MeshStandardMaterial, PlaneGeometry, type Scene, SRGBColorSpace, type Texture } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, type Material, Mesh, MeshStandardMaterial, PlaneGeometry, type Scene, SRGBColorSpace, type Texture } from 'three';
 import { cornerHeights, type GameMap, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { World } from '../sim/world';
 import { bumpAt, currentBiome, groundTriangles } from '../terrain';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * Ground under resources: a dark, cracked stain with glowing veins, so a mineral line reads as a
@@ -184,7 +185,7 @@ function deposit(stain: string, glow: string, seed: number): [Texture, Texture] 
   c.fillStyle = fade;
   c.fillRect(0, 0, size, size);
   const tex = (cv: HTMLCanvasElement) => {
-    const t = new CanvasTexture(cv);
+    const t = new KeptTexture(cv);
     t.colorSpace = SRGBColorSpace;
     return t;
   };

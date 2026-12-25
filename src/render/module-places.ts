@@ -4,12 +4,13 @@
  * si les addons ne sont pas encore construits »): an empty platform where the module will be drawn (turned and pulled
  * in with it, models.ts moduleSeat), the future extension's sign on it in cyan. Drawing only.
  */
-import { BoxGeometry, CanvasTexture, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Shape, SRGBColorSpace, Vector2 } from 'three';
+import { BoxGeometry, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Shape, SRGBColorSpace, Vector2 } from 'three';
 import { type BuildingDef, DEFS, depthOf, MODULES } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { ticks } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { type Materialising, materialise, materialiseEnd, materialiseStep } from './materialise';
 import { gridLine, gridMarble, moduleLink, moduleSeat, moduleWidth, templates } from './models';
 
@@ -101,7 +102,7 @@ export function sign(ext: string, cyan = false): MeshBasicMaterial {
   }
   x.filter = 'none';
   x.globalAlpha = 1;
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   // Laid over the marble, not added to it: added, the cyan faded on the light stone.

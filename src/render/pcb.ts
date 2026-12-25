@@ -1,5 +1,6 @@
 import { CanvasTexture, RepeatWrapping } from 'three';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * The Z creep's printed circuit board (the user 23/12, on the coloured creep: « peux tu améliorer le réalisme des circuits
@@ -307,7 +308,7 @@ export function paintBoard(size: number): CanvasTexture {
     }),
   );
   g.setTransform(1, 0, 0, 1, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 4;
   return t;

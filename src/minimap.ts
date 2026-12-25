@@ -244,9 +244,11 @@ export class Minimap {
         d[i * 4 + 2] = b * 0.35 * lift;
       }
     }
-    if (!changed) return;
-    if (!was) this.drawn = new Uint8Array(tiles.length);
-    this.drawn!.set(tiles);
+    if (changed) {
+      if (!was) this.drawn = new Uint8Array(tiles.length);
+      this.drawn!.set(tiles);
+    }
+    // Put again even unchanged: a crash of the graphics process empties the canvas (point 586).
     this.tiles.getContext('2d')!.putImageData(this.image, 0, 0);
   }
 

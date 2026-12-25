@@ -1,5 +1,6 @@
 import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /** The flipbook of drawn flame (xcraft-revues/dieux/elementaire-feu: a 4×4 sheet on black, for additive). */
 const SHEET = 4;
@@ -23,7 +24,7 @@ function discTexture(): CanvasTexture {
   g.addColorStop(1, 'rgba(160,20,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }

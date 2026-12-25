@@ -16,6 +16,7 @@ import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
 import { FOG_AT } from '../terrain';
 import { SMALL } from './gltf';
+import { KeptTexture } from './kept';
 
 /*
  * The pool rooms (planet « bains », the test of xcraft-revues/biomes/pool-rooms, piste A6 a): over the map's middle, a
@@ -946,7 +947,7 @@ function streakTexture(foam: boolean): CanvasTexture {
       g.fill();
     } else g.fillRect(x, y, 1 + rand() * 2.5, 30 + rand() * 90);
   }
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = SRGBColorSpace;
   return t;
@@ -1633,7 +1634,7 @@ export class PoolRooms {
     for (const [at, a] of [[0, 0.95], [0.3, 0.6], [0.6, 0.2], [1, 0]]) grad.addColorStop(at, `rgba(79,230,255,${a})`);
     g2.fillStyle = grad;
     g2.fillRect(0, 0, 256, 256);
-    const halo = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, blending: AdditiveBlending });
+    const halo = new MeshBasicMaterial({ map: new KeptTexture(c), transparent: true, depthWrite: false, blending: AdditiveBlending });
     halo.map!.colorSpace = SRGBColorSpace;
     // Added to the white marble it washed the rune out: there a cyan tint under it.
     const tint = halo.clone();
@@ -4353,7 +4354,7 @@ export class PoolRooms {
     grad.addColorStop(1, '#000');
     fg.fillStyle = grad;
     fg.fillRect(0, 0, 128, 64);
-    const foamMat = new MeshBasicMaterial({ map: foamTex, alphaMap: new CanvasTexture(fade), color: 0xf2fafc, transparent: true, depthWrite: false });
+    const foamMat = new MeshBasicMaterial({ map: foamTex, alphaMap: new KeptTexture(fade), color: 0xf2fafc, transparent: true, depthWrite: false });
     this.fog(foamMat);
     const foam = new Mesh(new PlaneGeometry(w * 1.3, 5), foamMat);
     foam.rotation.x = -Math.PI / 2;

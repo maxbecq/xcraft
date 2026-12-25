@@ -8,6 +8,7 @@ import { DEFS } from '../data';
 import { asBuilt, GRID_BEAMS, owned } from './models';
 import type { View } from './views';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { fireBeat, flameMaterial, ofFire } from './ownfire';
 
 /** A drop for death bursts: deep red ringed with near black, so it shows on pale sand, ice and dark rock alike. */
@@ -22,7 +23,7 @@ export function dropTexture(): CanvasTexture {
   g.lineWidth = 5;
   g.strokeStyle = '#1c0402';
   g.stroke();
-  dropTex = new CanvasTexture(c);
+  dropTex = new KeptTexture(c);
   dropTex.colorSpace = SRGBColorSpace;
   return dropTex;
 }
@@ -38,7 +39,7 @@ export function spark(): CanvasTexture {
   grad.addColorStop(1, 'rgba(160,80,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 32, 32);
-  return (sparkTexture = new CanvasTexture(c));
+  return (sparkTexture = new KeptTexture(c));
 }
 
 /** Swirling eddies drawn as spiral arcs, turned slowly over the pool. */
@@ -55,7 +56,7 @@ function eddies(): CanvasTexture {
     g.lineWidth = 3;
     g.stroke();
   }
-  eddyTexture = new CanvasTexture(c);
+  eddyTexture = new KeptTexture(c);
   eddyTexture.center.set(0.5, 0.5);
   return eddyTexture;
 }
@@ -77,7 +78,7 @@ export function reserveFx(body: Object3D, seed: number): { group: Group; update(
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 1, 64);
-    haloTexture = new CanvasTexture(c);
+    haloTexture = new KeptTexture(c);
   }
   const halo = new Mesh(
     new CylinderGeometry(0.9, 0.9, 0.7, 32, 1, true),
@@ -122,7 +123,7 @@ function bubbles(): CanvasTexture {
       g.fillRect(x - s * 0.45, y + dy - s * 0.45, Math.max(1, s * 0.35), Math.max(1, s * 0.35)); // a glint
     }
   }
-  bubbleTexture = new CanvasTexture(c);
+  bubbleTexture = new KeptTexture(c);
   bubbleTexture.wrapT = RepeatWrapping;
   return bubbleTexture;
 }
@@ -388,7 +389,7 @@ function glowTexture(rim: boolean): CanvasTexture {
   for (const [at, a] of stops) grad.addColorStop(at, `rgba(255,255,255,${a})`);
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
-  t = new CanvasTexture(c);
+  t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   glows.set(rim, t);
   return t;
@@ -474,7 +475,7 @@ function kilnMouth(): CanvasTexture {
   grad.addColorStop(1, 'rgba(160,20,0,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  mouthTexture = new CanvasTexture(c);
+  mouthTexture = new KeptTexture(c);
   mouthTexture.colorSpace = SRGBColorSpace;
   return mouthTexture;
 }
@@ -490,7 +491,7 @@ function warm(): CanvasTexture {
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  return (warmTexture = new CanvasTexture(c));
+  return (warmTexture = new KeptTexture(c));
 }
 
 /** A building at work on a research (the head of its queue an upgrade), built. */

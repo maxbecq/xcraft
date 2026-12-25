@@ -22,6 +22,7 @@ import { LIFE_GLSL } from './life';
 import { findRig, procRig, RIGS } from './godrig';
 import { rooted } from './rootdive';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 import { BULKHEAD } from './zfold';
 import { cutSolid } from './zshell';
 import type { World } from '../sim/world';
@@ -2165,7 +2166,7 @@ function furieuxEyes(scene: Object3D): void {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, S, S);
-    const map = new CanvasTexture(cv);
+    const map = new KeptTexture(cv);
     const glow = (r: number, gr: number, b: number, opacity: number) => new MeshBasicMaterial({ map, color: new Color(r, gr, b), opacity, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     furieuxGlow = [glow(0.3, 1.9, 2.4, 1), glow(0.05, 0.7, 1.0, 0.55)];
   }
@@ -3554,7 +3555,7 @@ function godAura(g: Object3D, template: Object3D, type: string): void {
     grad.addColorStop(1, `${rim}0)`);
     x.fillStyle = grad;
     x.fillRect(0, 0, 128, 128);
-    auraTexture = new CanvasTexture(c);
+    auraTexture = new KeptTexture(c);
     auraTexture.colorSpace = SRGBColorSpace;
     auraTextures.set(tint, auraTexture);
   }

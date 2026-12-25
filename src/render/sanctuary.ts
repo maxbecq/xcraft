@@ -15,6 +15,7 @@ import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
 import { alive, basin, churning, falling, ofLife } from './waterlife';
 import { canvas2d } from './canvas';
+import { KeptTexture } from './kept';
 
 /**
  * The ruined sanctuary's own scenery (Biome.sanctuary), all of it render only, never in the way: stairs laid over the
@@ -1374,7 +1375,7 @@ function fernTexture(): CanvasTexture {
       [x, y] = [nx, ny];
     }
   }
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1403,7 +1404,7 @@ function vineTexture(): CanvasTexture {
     g.ellipse(x, y, s, s * 0.6, rand() * 3, 0, Math.PI * 2);
     g.fill();
   }
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1421,7 +1422,7 @@ function coalTexture(): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1443,7 +1444,7 @@ function zoneTexture(kind: number): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1462,7 +1463,7 @@ function mossTexture(): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1514,7 +1515,7 @@ function rippleTexture(): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   return t;
 }
@@ -1535,7 +1536,7 @@ function padTexture(): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1552,7 +1553,7 @@ function mistTexture(seed: number): CanvasTexture {
     }
   }
   g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = new KeptTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   return t;
 }
