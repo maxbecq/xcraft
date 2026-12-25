@@ -27,11 +27,16 @@ describe('the scenery’s big stones', () => {
   });
 
   // « Rajoute des gros rochers contre les parois. » (the user, 24/12): the map files' own (tools/maps/ajout-rochers.mjs).
-  it.each(maps.flatMap((m) => counts(m).map((n) => [m.id, n, m] as const)))('%s at %i: each of the map’s own stands big on every part, with no plant in it', (_, n, m) => {
+  it.each(maps.flatMap((m) => counts(m).map((n) => [m.id, n, m] as const)))('%s at %i: each of the map’s own stands big on every part, with no plant in it, and the small stones stay low', (_, n, m) => {
     const w = createMatch(Array(n).fill('humains'), undefined, m, m.biome);
     const big = bigStones(w.map, w, m.biome);
     const b = BIOMES[m.biome];
     const placed = (new Decor(w.map, w, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed;
+    // Those units walk through: no higher than a foot soldier's knee.
+    for (const { type, matrix: { elements: e } } of placed) {
+      const tall = (STONE_SIZE[type]?.[0] ?? 0) * Math.hypot(e[0], e[1], e[2]);
+      if (Math.min(e[12], e[14]) >= 0 && Math.max(e[12], e[14]) < w.map.width && tall <= 0.42 && !b.decorSkip?.includes(type)) expect(tall, type).toBeLessThan(0.331);
+    }
     const parts = n > 2 && m.symmetry !== 'rot180' ? [0, 1, 2, 3] : [0, 2];
     for (const s of w.map.stones ?? []) for (const q of parts) {
       let [x, z] = [s.x, s.z];

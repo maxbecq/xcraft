@@ -69,6 +69,8 @@ export const STONE_SIZE: Record<string, [height: number, long: number, wide: num
  * out by tools/maps/rochers.mjs, off the ways); elsewhere a small one takes its place.
  */
 const BIG_STONE = 0.42;
+/** The stones units walk through, no taller: the knee of the smallest foot soldiers (1.2 tiles tall). */
+const KNEE = 0.33;
 export const isBig = (type: string, size: number): boolean => (STONE_SIZE[type]?.[0] ?? 0) * size > BIG_STONE;
 /** The tiles a big stone covers a sixth of (its low rim left out), its middle's always; on its own level only: what it covers of a cliff or a chasm beside it is no way for anyone. */
 export function tilesOf(s: Stone, map: GameMap): number[] {
@@ -724,16 +726,17 @@ export class Decor {
     else if (this.byEdge(p.x, p.z)) [p.type, p.size] = p.type === 'pebbles' ? [SMALL, 0.7 + r * 0.5] : [GROUP, 0.62 + r * 0.25];
   }
 
-  /** A big stone made a small one, unless the map lists all its ground (map.rocks) or it stands a tile or more past its edges. */
+  /** A big stone made a small one, unless the map lists all its ground (map.rocks) or it stands a tile or more past its edges; no small one above the knee. */
   private lessen(p: Spot): void {
     const s = p.size ?? this.scale(p.type, ...p.seed);
-    if (!isBig(p.type, s)) return;
+    if (!(p.type in STONE_SIZE)) return;
     const { width: W, height: H, rocks } = this.map;
     const [height] = STONE_SIZE[p.type];
     const out = Math.max(-p.x, -p.z, p.x - W, p.z - H);
-    if (out > 0 ? out > 1 : rocks && tilesOf({ ...p, size: s }, this.map).every((i) => rocks[i])) return;
+    if (out > 1 || height * s <= KNEE) return;
+    if (isBig(p.type, s) && out <= 0 && rocks && tilesOf({ ...p, size: s }, this.map).every((i) => rocks[i])) return;
     if (height > 0.67) [p.type, p.size] = [this.rocks ? SMALL : 'pebbles', undefined]; // a tall one in little would look a toy
-    else p.size = (BIG_STONE * 0.85) / height;
+    else p.size = KNEE / height;
   }
 
   /** Whether a cliff, up or down, or a chasm lies within two tiles of (x, z). */
