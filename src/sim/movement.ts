@@ -905,8 +905,6 @@ const aimed = new Map<Entity, Entity>();
 const squeezing = new Set<Entity>();
 /** Walkers sent back from bodies not pushed this tick (pushApart), with those bodies. */
 const pressed = new Map<Entity, Entity[]>();
-/** Units standing against a foe that stands too (pushApart), with those foes: neither gives way (Adrien 25/12). */
-const against = new Map<Entity, Entity[]>();
 /** Walkers sent back from a foe this tick (pushApart): no further than their own step (Adrien 25/12). */
 const repelled = new Set<Entity>();
 const note = (m: Map<Entity, Entity[]>, e: Entity, body: Entity) => (m.get(e) ?? m.set(e, []).get(e)!).push(body);
@@ -931,7 +929,6 @@ export function separate(this: World): void {
   aimed.clear();
   squeezing.clear();
   pressed.clear();
-  against.clear();
   repelled.clear();
   const index = new Map<number, number>();
   /** Per bucket: its units (indices into units), its widest body, the most any of them has moved so far. */
@@ -1042,8 +1039,17 @@ export function separate(this: World): void {
   // turning it along itself toward the other, let it through: point 367): back where it stood.
   const depth = (e: Entity, b: Entity, x: number, y: number) => e.radius + b.radius - dist(x, y, b.x, b.y);
   for (const [e, bodies] of pressed) if (bodies.length > 1 && bodies.some((b) => depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py)))) [e.x, e.y] = [e.px, e.py];
-  // So too one pressed into a foe standing by it, by its own crowd: the foe is not moved for it.
-  for (const [e, foes] of against) if (foes.some((b) => depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py)))) [e.x, e.y] = [e.px, e.py];
+  // So too one its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12).
+  for (let i = 0; i < n; i++) {
+    const e = units[i];
+    if (aloft(e) || (e.x === x0[i] && e.y === y0[i])) continue;
+    moved(i);
+    gather(e, i, -1);
+    const into = (b: Entity) => !aloft(b) && !walks(b) && this.hostile(e.owner, b.owner) && depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py));
+    if (!near.some((j) => into(units[j]))) continue;
+    [e.x, e.y] = [e.px, e.py];
+    moved(i);
+  }
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
     const body = rounded.get(e);
@@ -1079,7 +1085,6 @@ export function separate(this: World): void {
   aimed.clear();
   squeezing.clear();
   pressed.clear();
-  against.clear();
   repelled.clear();
 }
 
@@ -1137,11 +1142,7 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   const ground = !aloft(a) && !aloft(b);
   // Two foes standing, touching: neither is moved for the other, whoever presses behind (Adrien 25/12: « complètement
   // inamovibles pour les ennemis »; split in half before, a Sphinx in stone or a soldier strolled before Créatures).
-  if (foes && ground && !walks(a) && !walks(b) && !embedded(a, b, overlap)) {
-    note(against, a, b);
-    note(against, b, a);
-    return;
-  }
+  if (foes && ground && !walks(a) && !walks(b) && !embedded(a, b, overlap)) return;
   // An inert unit (Bac à sable) is pushed only by another one, placed on the same spot.
   const [ia, ib] = [this.inert(a), this.inert(b)];
   const fa = (ia && !ib) || fixedInPlace(a) || (over && !aloft(a)) || stands(this, a, b, foes);

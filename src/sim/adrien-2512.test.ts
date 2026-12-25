@@ -54,7 +54,8 @@ describe('units on the ground, unmovable for their foes', () => {
   it.each([['creature', 12], ['creature', 30], ['legionnaire', 20], ['esprit', 6]])('a Sphinx in stone among %s (%i) never moves', (type, n) => {
     const w = world();
     const s = strong(w, 'sphinx');
-    w.cast(s, 'statue');
+    w.players[0].upgrades.peauroc = 1;
+    w.step([{ player: 0, kind: 'ability', ids: [s.id], name: 'statue' }]);
     expect(s.statue).toBeGreaterThan(0);
     const at = [s.x, s.y];
     mob(w, s, type, n);
