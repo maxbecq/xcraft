@@ -1,8 +1,8 @@
 import { primeBatches, unbatched } from './batch';
-import { BackSide, type Camera, type DirectionalLight, DoubleSide, FrontSide, type Material, Mesh, MeshBasicMaterial, type MeshDepthMaterial, type MeshStandardMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
+import { BackSide, type Camera, Color, type DirectionalLight, DoubleSide, FrontSide, type Material, Mesh, MeshBasicMaterial, type MeshDepthMaterial, type MeshStandardMaterial, type Object3D, Plane, Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
-import { type Cost, DEFS } from '../data';
-import { FP } from '../sim/fixed';
+import { type BuildingDef, type Cost, DEFS } from '../data';
+import { FP, ticks } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import { slapEnd, slapReady } from './branchslap';
 import type { Effects } from './effects';
@@ -10,6 +10,8 @@ import { restoreHolo, setHolo } from './holo';
 import { type Pixels, readPixels, sendPixels, stopReading } from './pixels';
 import { keepPrograms, type Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
+import { SITE_STATES } from './site-states';
+import { SiteShift } from './sites';
 import { burstSamples, EntityRenderer, toLight } from './units';
 
 /** Keep the warm-up material copies alive so their programs stay. */
@@ -71,6 +73,18 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   }
 }
 
+/** The work left (ticks) of a site to ready for each of the type's modelled states (site-states.ts), of one nearly done for the others. */
+const sitesLeft = (type: string): number[] => (SITE_STATES[type] ?? [1]).map((end) => 1 + Math.ceil((1 - end) * ticks((DEFS[type] as BuildingDef).buildTime)));
+
+/** The planks and dust of a site's change of state (sites.ts SiteShift), for their programs. */
+function shiftSamples(at: Vector3): Mesh[] {
+  const { group } = new SiteShift([new Vector3()], 1, new Color());
+  const meshes: Mesh[] = [];
+  group.traverse((o) => void (o instanceof Mesh && meshes.push(o)));
+  for (const o of meshes) o.position.copy(at);
+  return meshes;
+}
+
 async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   const { renderer, scene, world, units, rig, post } = m;
   const map = world.map;
@@ -88,7 +102,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
     spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP);
     // Each weapon module on its socles too: a weapon first seen mid-game would compile then.
     for (const kit of (DEFS[type] as { weapons?: string[] }).weapons ?? []) spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP).kit = kit;
-    if (DEFS[type].kind === 'building') spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP).buildLeft = 1;
+    if (DEFS[type].kind === 'building') for (const left of sitesLeft(type)) spare.spawn(type, owner, (map.width / 2) * FP, (map.height / 2) * FP).buildLeft = left;
   }
   if (m.stop?.()) return;
   const shapes = new EntityRenderer(scene, map);
@@ -106,7 +120,7 @@ async function warm(m: Prewarm, catalog: [string, number][]): Promise<void> {
   const bursts = burstSamples(new Vector3(map.width / 2, 1, map.height / 2));
   scene.add(...bursts);
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
-  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? [])];
+  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? []), ...(catalog.some(([type]) => SITE_STATES[type]) ? shiftSamples(new Vector3(map.width / 2, 1, map.height / 2)) : [])];
   for (const o of fx) if (!o.userData.ownScene) scene.add(o); // one in a scene of its own stays there
   stableShadowDepth(scene); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the
@@ -690,7 +704,7 @@ export class LateWarm {
     if (kit) spare.spawn(type, owner, ...at).kit = kit;
     else {
       spare.spawn(type, owner, ...at);
-      if (DEFS[type].kind === 'building') spare.spawn(type, owner, ...at).buildLeft = 1;
+      if (DEFS[type].kind === 'building') for (const left of sitesLeft(type)) spare.spawn(type, owner, ...at).buildLeft = left;
       // Each weapon a step of its own, next: built all in one, the Assimilateur's eight held a frame 400 ms (QA 0.9.256).
       this.queue.unshift(...((DEFS[type] as { weapons?: string[] }).weapons ?? []).map((k): [string, number, string] => [type, owner, k]));
     }

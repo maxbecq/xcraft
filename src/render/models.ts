@@ -25,6 +25,7 @@ import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { BULKHEAD } from './zfold';
 import { cutSolid } from './zshell';
+import { SITE_OF, siteModels } from './site-states';
 import type { World } from '../sim/world';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
@@ -2225,6 +2226,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own (static, or a character's).
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || type in CHARACTERS);
+  todo.push(...todo.flatMap(siteModels)); // a building's site, state by state, with it
   for (const [look, unit] of Object.entries(MODEL_UNIT)) if (todo.includes(unit) && !todo.includes(look)) todo.push(look);
   // the planted Branche is the walking one, rooted (ROOTED)
   for (const [planted, walker] of Object.entries(ROOTED)) if (todo.includes(planted) && !todo.includes(walker)) todo.push(walker);
@@ -2288,7 +2290,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       }
       const character = CHARACTERS[type];
       const meshy = !new URLSearchParams(location.search).has('proc');
-      if (meshy && STATIC_MESHY.includes(type)) {
+      if (meshy && (STATIC_MESHY.includes(type) || SITE_OF[type])) {
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
@@ -2296,7 +2298,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
-            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type), noRim(type) ? 0 : undefined, false, REVIVED.has(type)))));
+            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : SITE_OF[type] || DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(SITE_OF[type] ?? type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(SITE_OF[type] ?? type), noRim(type) ? 0 : undefined, false, REVIVED.has(type)))));
             const part = o instanceof Mesh ? `${type}:${(o.material as Material).name}` : '';
             if (o instanceof Mesh && TEAM_PARTS[type]?.includes((o.material as Material).name) && !partSkins.has(part))
               partSkins.set(part, TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(o.material as MeshStandardMaterial, c, 0))));
@@ -2358,7 +2360,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (GEODE[type]) geodeGlow(gltf.scene, GEODE[type]);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
-          fableLights(gltf.scene, DEFS[type]?.kind === 'building');
+          fableLights(gltf.scene, DEFS[SITE_OF[type] ?? type]?.kind === 'building');
           if (type === 'modrelais') liftBeam(gltf.scene);
           // after fableLights, which would light its leaves
           // (the Branche brings its own leaves, flat quads cut out of a maple leaf, in tufts: the vigie 23/12, cards read as a ball)

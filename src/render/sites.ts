@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BufferAttribute, CircleGeometry, ConeGeometry, DoubleSide, SRGBColorSpace, Color, PlaneGeometry, Box3, BoxGeometry, Euler, MathUtils, Quaternion, Raycaster, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, TextureLoader, InstancedMesh, LatheGeometry, Matrix4, Vector2, type Scene, BufferGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -7,6 +7,7 @@ import { owned, SHARED } from './models';
 import type { View } from './views';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
+import { ZDust } from './zdust';
 
 export const scaffoldMaterial = new LineBasicMaterial({ color: 0xd9a420 });
 const timber = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
@@ -163,6 +164,91 @@ function makeSite(footprint: number, size: Vector3): { footing: Mesh; storeys: O
   }
   return { footing: slab, storeys };
 }
+/** Where planks lie on a model (its own frame): `n` spots of its top faces that look straight up, seen from above. */
+export function decks(model: Object3D, n: number): Vector3[] {
+  model.updateMatrixWorld(true);
+  const box = new Box3().setFromObject(model);
+  const ray = new Raycaster();
+  const down = new Vector3(0, -1, 0);
+  const found: Vector3[] = [];
+  // spread evenly over it (golden ratio), the same each time
+  for (let i = 1; i <= n * 4 && found.length < n; i++) {
+    const from = new Vector3(MathUtils.lerp(box.min.x, box.max.x, (i * 0.7549) % 1), box.max.y + 1, MathUtils.lerp(box.min.z, box.max.z, (i * 0.5698) % 1));
+    ray.set(from, down);
+    const hit = ray.intersectObject(model, true)[0];
+    if (hit?.face && hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y > 0.9 && hit.point.y > 0.1) found.push(hit.point);
+  }
+  return found;
+}
+
+const PLANK_FALL_S = 0.32;
+const PLANK_GONE_S = 0.85;
+
+/**
+ * A modelled site passing from one state to the next (site-states.ts), in under a second: planks dropping onto the new
+ * state's decks and settling into it, or, the building finished, off its last scaffolding to the ground; a little dust and
+ * chips of the ground, lit, round its foot. On its own in the scene, stepped till `idle`.
+ */
+export class SiteShift {
+  readonly group = new Group();
+  readonly planks: InstancedMesh;
+  private readonly dust: ZDust;
+  private readonly falls: { from: Vector3; to: Vector3; yaw: number; tilt: number; t0: number }[];
+  private age = 0;
+
+  /** `spots`: decks() of the state that has them; `half`: half the site's width; `done`: the building finished. */
+  constructor(spots: Vector3[], half: number, earth: Color, done = false) {
+    this.falls = spots.map((p, i) => {
+      const out = new Vector3(p.x, 0, p.z).normalize();
+      return {
+        from: done ? p : p.clone().setY(p.y + 0.55 + 0.25 * ((i * 0.618) % 1)),
+        to: done ? p.clone().addScaledVector(out, Math.max(0.3, half * 1.1 - Math.hypot(p.x, p.z))).setY(0.03) : p,
+        yaw: (i % 2 ? Math.PI / 2 : 0) + 0.3 * (((i * 0.37) % 1) - 0.5),
+        tilt: 0.5 * (((i * 0.71) % 1) - 0.5),
+        t0: 0.25 * (i / spots.length),
+      };
+    });
+    this.planks = new InstancedMesh(new BoxGeometry(0.5, 0.03, 0.1), owned(new MeshStandardMaterial({ roughness: 1 })), Math.max(1, spots.length));
+    this.planks.castShadow = this.planks.receiveShadow = true;
+    this.planks.frustumCulled = false;
+    this.planks.userData.noAo = true;
+    const c = new Color();
+    for (let i = 0; i < this.planks.count; i++) this.planks.setColorAt(i, c.setHSL(0.08, 0.35, 0.12 + 0.1 * ((i * 0.618) % 1)));
+    this.group.add(this.planks);
+    this.dust = new ZDust(this.group, earth, true);
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.dust.emit(new Vector3(x * half * 0.95, 0, z * half * 0.95), new Vector3(x, 0, z), new Vector3(z, 0, x), half * 1.8, 7, 9);
+    this.group.traverse((o) => (o.userData.noPick = true));
+    this.step(0);
+  }
+
+  step(dt: number): void {
+    this.age += dt;
+    const m = new Matrix4(), q = new Quaternion(), e = new Euler(), p = new Vector3(), one = new Vector3(1, 1, 1);
+    this.falls.forEach((f, i) => {
+      const k = MathUtils.clamp((this.age - f.t0) / PLANK_FALL_S, 0, 1);
+      p.lerpVectors(f.from, f.to, k).setY(MathUtils.lerp(f.from.y, f.to.y, k * k));
+      // laid, it sinks into what it lies on
+      p.y -= 0.06 * MathUtils.smoothstep(this.age, f.t0 + PLANK_FALL_S + 0.1, PLANK_GONE_S);
+      this.planks.setMatrixAt(i, m.compose(p, q.setFromEuler(e.set(0, f.yaw, f.tilt * (1 - k), 'YXZ')), one));
+    });
+    this.planks.instanceMatrix.needsUpdate = true;
+    this.planks.visible = this.falls.length > 0 && this.age < PLANK_GONE_S;
+    this.dust.step(dt);
+  }
+
+  get idle(): boolean {
+    return this.age >= PLANK_GONE_S && this.dust.idle;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.planks.geometry.dispose();
+    (this.planks.material as MeshStandardMaterial).dispose();
+    this.planks.dispose();
+    this.dust.dispose();
+  }
+}
+
 /** Pools of light on the ground around glowing things: [x, z offset, radius, colour]. */
 export const POOLS: Record<string, [number, number, number, number][]> = {
   conseil: [[0, 1.4, 1.6, 0xffa040]], // its door and lit windows, on its front

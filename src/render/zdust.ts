@@ -25,16 +25,18 @@ export class ZDust {
   readonly group = new Group();
   private readonly debris: InstancedMesh;
   private readonly smoke: Mesh;
-  private readonly chips: (Chip | undefined)[] = Array(debris());
-  private readonly puffs: (Puff | undefined)[] = Array(puffs());
+  private readonly chips: (Chip | undefined)[];
+  private readonly puffs: (Puff | undefined)[];
   private nextChip = 0;
   private nextPuff = 0;
   /** Per puff: its place; and its size, opacity and a seed for its shape (1 more: it thins out by the ground, not cut by it). */
   private readonly iPos: InstancedBufferAttribute;
   private readonly iLook: InstancedBufferAttribute;
 
-  /** `earth`: the ground's colour there. */
-  constructor(root: Object3D, earth: Color) {
+  /** `earth`: the ground's colour there. `quick`: a small puff over within a second (a building site's, sites.ts). */
+  constructor(root: Object3D, earth: Color, private readonly quick = false) {
+    this.chips = Array(quick ? 48 : debris());
+    this.puffs = Array(quick ? 48 : puffs());
     this.group.name = 'fx_zdust';
     this.group.userData.noPick = true;
     const rock = owned(new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, flatShading: true }));
@@ -113,7 +115,7 @@ export class ZDust {
   emit(at: Vector3, out: Vector3, along: Vector3, width: number, chips: number, puffs: number): void {
     for (let i = 0; i < chips; i++) {
       const p = at.clone().addScaledVector(along, (rnd() - 0.5) * width).setY(0.03);
-      const v = out.clone().multiplyScalar(0.6 + 1.6 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.8).setY(1.4 + 2.6 * rnd());
+      const v = out.clone().multiplyScalar(0.6 + 1.6 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.8).setY(1.4 + 2.6 * rnd()).multiplyScalar(this.quick ? 0.55 : 1);
       const axis = new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
       this.chips[this.nextChip] = { p, v, axis, turn: 6 + 10 * rnd(), size: 0.035 + 0.08 * rnd() ** 2, age: 0, rest: 0 };
       this.nextChip = (this.nextChip + 1) % this.chips.length;
@@ -121,7 +123,7 @@ export class ZDust {
     for (let i = 0; i < puffs; i++) {
       const p = at.clone().addScaledVector(along, (rnd() - 0.5) * width).addScaledVector(out, 0.1).setY(0.1 + 0.15 * rnd());
       const v = out.clone().multiplyScalar(0.3 + 0.5 * rnd()).addScaledVector(along, (rnd() - 0.5) * 0.4).setY(0.35 + 0.5 * rnd());
-      this.puffs[this.nextPuff] = { p, v, size: 0.22 + 0.2 * rnd(), age: 0, life: 1.8 + 1.6 * rnd(), drag: 1.2, thick: 0.55 };
+      this.puffs[this.nextPuff] = { p, v, size: 0.22 + 0.2 * rnd(), age: 0, life: (1.8 + 1.6 * rnd()) * (this.quick ? 0.27 : 1), drag: 1.2, thick: 0.55 };
       this.nextPuff = (this.nextPuff + 1) % this.puffs.length;
     }
   }
@@ -151,7 +153,7 @@ export class ZDust {
         }
       }
       // lies a moment, then sinks into the ground
-      const sink = c.rest ? Math.max(0, c.age - c.rest - 1.2) * 0.08 : 0;
+      const sink = c.rest ? Math.max(0, c.age - c.rest - (this.quick ? 0.1 : 1.2)) * (this.quick ? 0.7 : 0.08) : 0;
       if (sink > c.size * 1.5) {
         this.chips[i] = undefined;
         return void this.debris.setMatrixAt(i, m.makeScale(0, 0, 0));

@@ -21,7 +21,7 @@ import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { reshapeEnd, reshapeStart, reshapeStep } from './reshape';
-import type { ZDust } from './zdust';
+import { siteModels, siteState } from './site-states';
 import { zmorphEnd, zmorphStart, zmorphStep } from './zmorph';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows, OPEN } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
@@ -50,7 +50,7 @@ import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUI
 import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
-import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
+import { scaffoldMaterial, buildingSite, decks, SiteShift, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
@@ -1259,6 +1259,37 @@ const HEAD_SHARE = 0.4;
  * above level it looks (tools/meshy/belluaire-fist.mjs, the same in its clips). */
 const NECK_MAX = 0.95, NECK_SHARE = 0.4, FACE_UP = 0.09;
 const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
+
+/** A site's state changed more than this since it was last drawn (ms): it came out of sight, no planks nor dust. */
+const STAGE_SEEN_MS = 500;
+/** Where planks lie on each state, once looked for (sites.ts decks). */
+const DECKS = new Map<string, Vector3[]>();
+/** The states of a building's site (`names`, site-states.ts), set as its finished model `body` is, and that one last. */
+function siteStages(names: string[], body: Object3D, e: Entity): NonNullable<View['stages']> {
+  const reach = (o: Object3D) => {
+    const b = new Box3().setFromObject(o);
+    return Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z);
+  };
+  const full = reach(body);
+  const states = names.map((name) => {
+    const o = model(name, teamMaterials[e.owner] ?? neutral, e.id);
+    o.position.copy(body.position);
+    o.quaternion.copy(body.quaternion);
+    o.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1);
+    // as create does for what the view holds as it is made
+    occluder(o, e.owner);
+    stableShadowDepth(o);
+    return o;
+  });
+  return { models: [...states, body], wide: [...states.map((o) => Math.max(1, reach(o) / full)), 1], i: names.length, at: -Infinity };
+}
+/** State `i` alone in the view's model: what breaks it up, greys, picks or measures it meets that one only. */
+function showStage(v: View, i: number): void {
+  const s = v.stages!;
+  s.models[s.i].removeFromParent();
+  v.model.add(s.models[i]);
+  s.i = i;
+}
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
 const SITE_SIZES = new Map<string, Vector3>();
@@ -2798,6 +2829,41 @@ export class EntityRenderer {
     v.weapon = { name, o, fixed, mod: mods[0], twin: mods[1], tip, rings: ownRings(o, name), bolts: ownBolts(o), spindle: ownSpindle(o) };
   }
 
+  /** A site in modelled states (site-states.ts): the one for `p` of the work shown at its own size, planks and dust as one
+   * gives way to the next; none of them for a change that came out of sight, or off the view. */
+  private stageStep(v: View, e: Entity, p: number, now: number): void {
+    const s = v.stages!;
+    const missed = now - s.at > STAGE_SEEN_MS;
+    s.at = now;
+    const i = siteState(e.type, p);
+    if (i === s.i) return;
+    const done = i === s.models.length - 1;
+    const was = s.models[s.i];
+    unflash(v);
+    showStage(v, i);
+    if (!missed && this.inView(v.root.position.x, v.root.position.z)) {
+      const b = currentBiome(), t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
+      const half = (e.def as BuildingDef).size / 2;
+      s.shift?.planks.removeFromParent();
+      const [on, name] = done ? [was, siteModels(e.type)[i - 1]] : [s.models[i], siteModels(e.type)[i]];
+      let spots = DECKS.get(name);
+      if (!spots) {
+        const place = on.parent;
+        on.removeFromParent(); // measured in the building's own frame
+        DECKS.set(name, (spots = decks(on, 12)));
+        place?.add(on);
+      }
+      s.shift = new SiteShift(isLite() ? spots.slice(0, 6) : spots, half, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), done);
+      s.shift.group.position.copy(v.root.position);
+      s.shift.group.rotation.y = v.model.rotation.y;
+      this.scene.add(s.shift.group);
+      this.settling.push(s.shift);
+    }
+    if (!done) return;
+    v.stages = undefined;
+    v.extParts = undefined; // looked for in the finished model
+  }
+
   /**
    * A Human building evolving (the user's wish, 0.9.188: Conseil to Grand Conseil, Grenier to Silo, Alchimisterie to
    * Grande Alchimisterie…): while a morph heads its queue, a building site's scaffolding, sized to the larger of the two
@@ -3880,6 +3946,7 @@ export class EntityRenderer {
   private release(v: View): void {
     if (!v.ring.parent) v.root.add(v.ring); // freed with it
     this.unwreck(v);
+    if (v.stages) v.model.add(...v.stages.models); // those not shown freed with it
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
@@ -3889,8 +3956,9 @@ export class EntityRenderer {
   private ghosts: View[] = [];
   /** Shown views hidden for the draw because off the view (see the end of sync): shown again as the next sync begins. */
   private parked: View[] = [];
-  /** A Z egg's dust and debris outliving its morph's end (the old view gone): stepped till settled. */
-  private settling: ZDust[] = [];
+  /** A Z egg's dust and debris outliving its morph's end (the old view gone), a building site's planks and dust as it
+   * passes to its next state: stepped till settled. */
+  private settling: { step(dt: number): void; readonly idle: boolean; dispose(): void }[] = [];
 
   /** All entity roots, for picking; each carries its entity id in userData. */
   /** The warm-up's (render/prewarm.ts): the roots of a faction's units, and every building turned to the grey ghost
@@ -5093,6 +5161,7 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        v.stages?.shift?.planks.removeFromParent(); // none left falling onto a site gone
         ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
@@ -5815,7 +5884,7 @@ export class EntityRenderer {
         d.uRot.value += turn / (d.uR.value + TICK_GAP);
         d.uRot2.value -= (0.7 * turn) / (d.uR.value + TICK_GAP + TICK_LONG + CROWN_OUT);
         // Round a human building site it widens to take in the scaffolding while it stands.
-        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
+        const wide = v.stages ? v.stages.wide[v.stages.i] : v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
@@ -6086,6 +6155,8 @@ export class EntityRenderer {
               v.seam = undefined;
             }
           }
+        } else if (v.stages) {
+          this.stageStep(v, e, p, now);
         } else if (v.site) {
           // Footing first, then storeys of scaffolding going up round an empty site; the building appears
           // inside once they are all up, then the scaffolding comes down storey by storey from the top.
@@ -8270,6 +8341,7 @@ export class EntityRenderer {
     }
     let scaffold: Object3D | undefined;
     let site: View['site'];
+    let stages: View['stages'];
     let seam: Mesh | undefined;
     let print: View['print'];
     let mat: View['mat'];
@@ -8308,13 +8380,15 @@ export class EntityRenderer {
         root.add(seam);
       }
     } else if (e.def.kind === 'building' && !(e.def as BuildingDef).warp && e.buildLeft > 0) {
-      // Built by workers: a building site (see sync).
+      // Built by workers: a building site (see sync), the type's own modelled states if it has them (site-states.ts).
+      const own = siteModels(e.type);
+      if (own.length && own.every(hasModel)) stages = siteStages(own, body, e);
       const size = new Box3().setFromObject(body).getSize(new Vector3());
-      const made = buildingSite((e.def as BuildingDef).size, size);
+      const made = stages ? undefined : buildingSite((e.def as BuildingDef).size, size);
       site = made;
       // The scaffolding (poles, walkways) stands about half a cell outside the model; a little more so its corners stay inside.
       ring.userData.site = Math.max(1, ((Math.max(size.x, size.z) / 2 + 0.5) * 1.15) / r);
-      root.add(made.footing, ...made.storeys);
+      if (made) root.add(made.footing, ...made.storeys);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
       // A module rising on its place's slab: its own link hidden, the slab's stands for it (module-places.ts, 428).
@@ -8430,7 +8504,7 @@ export class EntityRenderer {
     // The planted Furieux (a building, never turned otherwise) shows its screaming face (glTF +Z) to the player's camera,
     // which looks from +x +z (src/camera.ts) (the user, 09/12: « le visage orienté vers nous »).
     if (FACES_US[e.type]) pivot.rotation.y = FACES_US[e.type];
-    const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
+    const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, stages, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
@@ -8495,6 +8569,7 @@ export class EntityRenderer {
     stableShadowDepth(root);
     this.contacts.add(root);
     this.views.set(e.id, v);
+    if (stages) showStage(v, siteState(e.type, 1 - e.buildLeft / ticks((e.def as BuildingDef).buildTime)));
     if (e.type === 'baliste') this.ringAt(e.id, 0); // its ring's own material from the start: the warm-up readies it
     return v;
   }
