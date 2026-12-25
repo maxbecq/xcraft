@@ -1,7 +1,7 @@
 import { DEFS, depthOf, type Faction, FACTIONS, HQ_MINERAL_GAP, typesNow, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
-import { type Dir, type GameMap, RAMP_LENGTH, STEP, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
-import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, mirrored, placeOf, turnsOf } from '../maps';
+import { type Dir, type GameMap, RAMP_LENGTH, STEP, STONE_KINDS, diagonal, rotateFootprint, rotateTile, turnFootprint, turnTile } from '../map';
+import { CORNERS, type MapFile, type Shape, type StoneSpot, buildMap, hqSlot, mirrored, placeOf, turnsOf } from '../maps';
 import { checkTerrain, parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
@@ -30,6 +30,9 @@ export interface MapFile2 {
   arch?: [number, number][];
   /** The game file's own relief shapes it was read from: written back as they are while the relief is unchanged. */
   shapes?: Shape[];
+  /** The game file's big stones (its `rocks` and `stones`, player 1's part) and the ground they were laid out for (groundPrint):
+   * shown and written back while that ground is unchanged. Once it changes they would stand, or stop units, in the wrong places. */
+  big?: { rocks: [number, number][]; stones: StoneSpot[]; ground: string };
   /** Mineral tiles. */
   minerals: [number, number][];
   /** Top-left tiles of energy wells (3×3). */
@@ -169,6 +172,16 @@ export function tileOf(f: MapFile2, x: number, y: number): string {
   return x >= 0 && y >= 0 && x < f.size && y < f.size ? f.tiles[y][x] : '';
 }
 
+/** What the big stones were laid out on: the planet, the relief, the bases and their fields (FNV-1a). */
+function groundPrint(f: MapFile2): string {
+  const s = JSON.stringify([f.biome, f.symmetry, f.tiles, f.ramps.map((r) => [r.at, r.up, r.width, r.level]), f.minerals, f.wells, f.bases, f.players.map((p) => p.start)]);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16);
+}
+/** The big stones, while the ground they were laid out for is unchanged. */
+const bigStones = (f: MapFile2) => (f.big && f.big.ground === groundPrint(f) ? f.big : undefined);
+
 /** The game's map structure for a format 2 file: the editor's view is the game's own renderer on it. */
 export function toGameMap(f: MapFile2): GameMap {
   const n = f.size;
@@ -197,6 +210,15 @@ export function toGameMap(f: MapFile2): GameMap {
   }
   // Not on a tile painted chasm since (an arch is walked ground): the preview and the export the same void.
   for (const [x, y] of f.arch ?? []) if (f.tiles[y][x] !== 'x') (map.arch ??= new Uint8Array(n * n))[y * n + x] = 1;
+  const big = bigStones(f);
+  if (big) {
+    const rocks = (map.rocks = new Uint8Array(n * n));
+    for (const [x, y] of big.rocks) for (const q of turnsOfSymmetry(f.symmetry)) {
+      const [tx, ty] = rotateTile(n, x, y, q);
+      rocks[ty * n + tx] = 1;
+    }
+    if (big.stones.length) map.stones = big.stones.map(([type, x, z, yaw, size]) => ({ type, x, z, yaw, size }));
+  }
   // Base spots: each start is its seat's corner; a free base belongs to the corner of the nearest start (the AI's order).
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
@@ -257,7 +279,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     const at = placeOf(def, players, i);
     return sites.find((s) => s.start && s.turn === at.turn && s.k === at.k)?.hq ?? sites[0].hq;
   });
-  return {
+  const file: MapFile2 = {
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
     symmetry,
     tiles, ramps, minerals, wells,
@@ -278,6 +300,11 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     ...(def.players.join() !== gameCounts({ symmetry, players: seats }).join() ? { counts: [...def.players] } : {}),
     ...(def.triggers ? { triggers: structuredClone(def.triggers) } : {}),
   };
+  // Those of the parts opened, laid out on the map's own planet only (maps.ts buildMap).
+  const four = def.symmetry === 'auto' && turns.length > 2;
+  const rocks = biome === def.biome ? (four ? def.rocks4 : def.rocks) : undefined;
+  if (rocks) file.big = { rocks: structuredClone(rocks), stones: structuredClone((four ? def.stones4 : def.stones) ?? []), ground: groundPrint(file) };
+  return file;
 }
 
 /**
@@ -334,6 +361,11 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     ramps,
     ...(Array.isArray(shapes) ? { shapes } : {}),
     ...(f.arch === undefined ? {} : { arch: list<[number, number]>(f.arch, pt, 'arch').filter(([x, y]) => f.tiles![y][x] !== 'x') }),
+    ...(f.big === undefined ? {} : { big: {
+      rocks: list<[number, number]>(f.big?.rocks, pt, 'big.rocks'),
+      stones: list<StoneSpot>(f.big?.stones, (s) => Array.isArray(s) && s.length === 5 && STONE_KINDS.includes(s[0]) && s.slice(1).every((v) => Number.isFinite(v)), 'big.stones'),
+      ground: String(f.big?.ground),
+    } }),
     minerals: list<[number, number]>(f.minerals, pt, 'minerals'),
     wells: list<[number, number]>(f.wells, pt, 'wells'),
     bases: list<[number, number]>(f.bases, pt, 'bases'),
@@ -600,6 +632,10 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (f.units.length) map.units = f.units.map((u) => ({ type: u.type, owner: u.owner, at: u.at }));
   if (f.decor.length) notes.push('Pas encore lu par le jeu : le décor posé à la main.');
   if (f.triggers?.triggers.length) map.triggers = structuredClone(f.triggers);
+  // Before the shapes: a notch among them is there only with the stones that fill it (maps.ts buildMap).
+  const big = bigStones(f);
+  if (big) Object.assign(map, { rocks: structuredClone(big.rocks), ...(big.stones.length ? { stones: structuredClone(big.stones) } : {}) });
+  else if (f.big) notes.push('Gros rochers retirés : le terrain, une base ou la planète a changé depuis leur pose.');
   // The shapes the map was read from, while they still draw this relief: a file read in and written out unchanged
   // is never refused for the rectangles rebuilt from its tiles (Codex 22/12: 600 shapes in, 601 out).
   if (f.shapes && sameRelief(map, f.shapes)) map.terrain = structuredClone(f.shapes);

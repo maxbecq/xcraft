@@ -54,6 +54,29 @@ describe('format 2', () => {
     expect([...b.level]).toEqual([...a.level]);
   });
 
+  // Fable 25/12: opened and saved again, a map lost its big stones, and its notches stood empty.
+  for (const [id, players] of [['carrefour', 4], ['origine', 2], ['origine', 4]] as const) {
+    it(`${id} à ${players} : les gros rochers et leurs encoches gardés, retirés si le terrain change`, () => {
+      const def = MAPS[id];
+      const a = buildMap(def, players, def.biome);
+      const f = parseMap(JSON.parse(JSON.stringify(fromGameFile(def, def.biome, players))));
+      const out = checkMap(exported(f).map) as MapFile;
+      expect(typeof out).toBe('object');
+      expect(a.rocks!.some(Boolean)).toBe(true);
+      for (const b of [toGameMap(f), buildMap(out, players, def.biome)]) {
+        expect([...b.rocks!]).toEqual([...a.rocks!]);
+        expect(b.stones).toEqual(a.stones);
+        expect([...b.level]).toEqual([...a.level]);
+      }
+      f.minerals[0] = [f.minerals[0][0] + 1, f.minerals[0][1]];
+      const r = exported(f);
+      expect(toGameMap(f).rocks).toBeUndefined();
+      expect([r.map.rocks, r.map.stones]).toEqual([undefined, undefined]);
+      expect(r.notes.some((n) => n.startsWith('Gros rochers retirés'))).toBe(true);
+      expect([...buildMap(r.map, players, def.biome).level]).toEqual([...toGameMap(f).level]); // as shown
+    });
+  }
+
   // Codex 22/12: an arch tile painted chasm showed void in the editor, and the export filled it again.
   it('les-ponts : une arche repeinte en gouffre, le même vide à l\'aperçu et à l\'export', () => {
     const def = MAPS['les-ponts'];
