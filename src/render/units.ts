@@ -1226,9 +1226,13 @@ const [GUN_P, GUN_A, FIST_F, FIST_W, FIST_D, FIST_U, FIST_X] = Array.from({ leng
 const [GUN_Q, FIST_Q, FIST_R] = [new Quaternion(), new Quaternion(), new Quaternion()];
 const GUN_S = new Vector3();
 const FIST_M = new Matrix4();
-/** The launcher's grips in its own frame (tools/meshy/lancegrenades.py): the fist's middle on each, and the way up it. */
-const PISTOL = { at: new Vector3(0, -0.075, 0), up: new Vector3(0, 0.955, -0.296) };
-const FOREGRIP = { at: new Vector3(0, -0.05, 0.33), up: new Vector3(0, 0.969, 0.247) };
+/** The launcher in its own frame (sources-3d/humains-phalange-0304/armement/arme.py): the fist's middle on each grip and the way up it, its butt. */
+const PISTOL = { at: new Vector3(0, -0.062, 0.016), up: new Vector3(0, 0.968, 0.252) };
+const FOREGRIP = { at: new Vector3(0, -0.062, 0.335), up: new Vector3(0, 1, 0) };
+const BUTT = new Vector3(0, -0.03, -0.325);
+/** Where the butt sits from the right shoulder (out, up, on) and how the barrels lie (radians to the left, slope): carried, then fired. */
+const GUN_CARRY = { butt: [0.03, -0.17, 0.1], yaw: 0.5, slope: -0.26 };
+const GUN_FIRED = { butt: [0.07, -0.36, 0.08] };
 
 /** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
 function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
@@ -6677,10 +6681,11 @@ export class EntityRenderer {
   }
 
   /**
-   * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): carried level at
-   * the chest, both arms brought to its grips from below, so no forearm runs through its stock. False: no such hands.
+   * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): its butt against
+   * the right shoulder, one fist on the pistol grip, the other under the barrels; the butt goes down under the arm and the
+   * barrels up along the lob to fire. False: no such hands.
    */
-  private holdFists(v: View, kick: number): boolean {
+  private holdFists(v: View, kick: number, dt: number): boolean {
     if (v.fists === undefined) v.fists = ((m) => {
       const [r, l] = ['Right', 'Left'].map((side) => {
         const [arm, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map((n) => m.getObjectByName(side + n));
@@ -6688,27 +6693,29 @@ export class EntityRenderer {
         return arm && fore && hand && grip ? { arm, fore, hand, grip } : undefined;
       });
       if (!r || !l) return null;
-      return { r, l, clip: [r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
+      return { r, l, fire: 0, clip: [r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
     })(v.model);
     const h = this.heldOf(v);
     if (!v.fists || !h) return false;
-    if (!this.inView(v.root.position.x, v.root.position.z)) return true;
     const { r, l, clip } = v.fists;
     for (const c of clip) c.q.copy(c.bone.quaternion);
-    h.right.updateWorldMatrix(true, false);
+    const firing = kick > 0 && v.aimAt !== undefined;
+    const fire = (v.fists.fire = Math.max(0, Math.min(1, v.fists.fire + (firing ? dt : -dt) / 0.18)));
+    if (!this.inView(v.root.position.x, v.root.position.z)) return true;
+    r.arm.updateWorldMatrix(true, true);
     l.arm.updateWorldMatrix(true, true);
     h.tool.updateWorldMatrix(false, false);
     const k = h.tool.getWorldScale(GUN_S).x;
-    const from = h.right.getWorldPosition(HAND_R);
-    const firing = kick > 0 && v.aimAt !== undefined;
+    const from = r.arm.getWorldPosition(HAND_R);
     const face = firing ? v.aimAt! : v.heading;
     const [sin, cos] = [Math.sin(face), Math.cos(face)];
-    const yaw = firing ? face : face + 0.7;
-    const ahead = GUN_A.copy((firing && v.aimTo && lobLaunch(v.type, from, v.aimTo, HAND_L)) || HAND_L.set(Math.sin(yaw), 0.12, Math.cos(yaw)).normalize());
-    // From the hand's place in the clip: up to the chest, forward, and a little out to the right (which is -cos, +sin).
-    const [out, up, on] = firing ? [0.05, 0.08, 0.1] : [0, 0.13, 0.08];
-    GUN_P.set(from.x + k * (on * sin - out * cos), from.y + k * up, from.z + k * (on * cos + out * sin)).addScaledVector(ahead, -0.04 * Math.min(1, kick));
+    const ahead = GUN_A.set(Math.sin(face + GUN_CARRY.yaw), GUN_CARRY.slope, Math.cos(face + GUN_CARRY.yaw)).normalize();
+    if (fire > 0) ahead.lerp((v.aimTo && lobLaunch(v.type, from, v.aimTo, HAND_L)) || HAND_L.set(sin, 0.12, cos), fire).normalize();
+    const [out, up, on] = GUN_CARRY.butt.map((x, i) => x + (GUN_FIRED.butt[i] - x) * fire);
     GUN_Q.setFromRotationMatrix(FIST_M.lookAt(ahead, FIST_W.set(0, 0, 0), FIST_U.set(0, 1, 0)));
+    // The right is (-cos, sin). From the butt's place to the gun's origin, at its pistol grip.
+    GUN_P.copy(BUTT).multiplyScalar(-k).applyQuaternion(GUN_Q).addScaledVector(ahead, -0.04 * Math.min(1, kick)).add(from);
+    GUN_P.add(FIST_W.set(k * (on * sin - out * cos), k * up, k * (on * cos + out * sin)));
     this.fistOn(r, PISTOL, k, FIST_X.set(-0.8 * cos - 0.3 * sin, -0.8, 0.8 * sin - 0.3 * cos));
     this.fistOn(l, FOREGRIP, k, FIST_X.set(0.7 * cos, -1, -0.7 * sin));
     // The gun hangs from the right hand, which has moved: back to its place in the world.
@@ -6799,7 +6806,7 @@ export class EntityRenderer {
     const h = a.hand.getWorldPosition(IK_H);
     const l1 = e.distanceTo(s);
     const l2 = h.distanceTo(e);
-    // The front grip (tools/meshy/lancegrenades.py), a third of the way to the muzzle under the barrels; held level at
+    // The front grip, a third of the way to the muzzle under the barrels; held level at
     // the hip it can be out of the arm's reach: then the hand slides back under the barrels to where it reaches.
     const tip = tool.userData.tip as number;
     let t = IK_T;
@@ -6900,7 +6907,7 @@ export class EntityRenderer {
         // Crouched (or getting there), the pose's feet may hang a little: lower the body until its toes touch the ground.
         if (down || v.playing === v.clips!.get(CLIP.crouch)) this.plantFeet(v);
         const kick = attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0;
-        if (!hast && this.holdFists(v, kick)) return;
+        if (!hast && this.holdFists(v, kick, dt)) return;
         if (hast) this.holdHast(v);
         else this.holdAim(v, kick);
         this.leftGrip(v);
