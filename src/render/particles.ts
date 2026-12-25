@@ -1,5 +1,5 @@
 import { type Camera, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
-import { KeptTexture } from './kept';
+import { keep, KeptTexture } from './kept';
 
 /** The particles' pictures, side by side in one texture: which quarter a particle reads. */
 export type Picture = 0 | 1 | 2 | 3;
@@ -103,9 +103,11 @@ export class Particles {
 
   /** Lays the pictures out again, once one of them has been redrawn (a picture loaded after start). */
   redraw(): void {
+    const old = this.atlas.image as { width: number };
     this.atlas.image = sheet(this.pictures);
+    old.width = 0; // its pixels go at once (WebKit keeps them, point 434)
     this.atlas.needsUpdate = true;
-    this.atlas.keep();
+    keep(this.atlas);
   }
 
   /** One more particle, unless `limit` are already flying (a share of the capacity, by the graphics level). `steady`: no

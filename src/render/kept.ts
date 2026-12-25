@@ -1,47 +1,66 @@
-import { CanvasTexture } from 'three';
+import { CanvasTexture, type Texture } from 'three';
 
 /** Safari and every browser on an iPhone or iPad (WebKit), not Chrome, Edge or Android's. */
 export const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
 
-/**
- * A canvas made an image (lossless PNG); null if it could not be, the canvas stays. When Chromium's graphics process
- * crashes, canvases and ImageBitmaps drawn from them come back empty for good: black ground, black models on a phone
- * (points 586 and 438). An image keeps its own bytes and is decoded again. It is lighter on WebKit too, where a
- * canvas's pixels stay on the graphics side (point 434).
+/*
+ * When Chromium's graphics process crashes, canvases (and the ImageBitmaps made from them) come back empty for good:
+ * black ground, black models on a phone (points 586 and 438). A texture drawn once on a canvas keeps its picture
+ * compressed (PNG, a few per cent of its pixels) and gets it back only after a lost context. Nothing on WebKit: no such
+ * report there, and an iPhone has no memory to spare.
  */
-export function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> {
-  return new Promise<Blob | null>((done) => c.toBlob(done, 'image/png'))
-    .then(async (blob) => {
-      if (!blob) return null;
-      const url = URL.createObjectURL(blob);
-      const im = new Image();
-      im.src = url;
-      try {
-        await im.decode();
-      } finally {
-        URL.revokeObjectURL(url); // the image keeps its own bytes
-      }
-      return im;
-    })
-    .catch(() => null);
+const pictures = new Map<Texture, Blob>();
+
+/** A picture from its PNG bytes. */
+async function decoded(blob: Blob): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(blob);
+  const im = new Image();
+  im.src = url;
+  try {
+    await im.decode();
+  } finally {
+    URL.revokeObjectURL(url); // the image keeps its own bytes
+  }
+  return im;
 }
 
-/**
- * The texture of a canvas drawn once: its picture swapped for an image as soon as it is drawn (asImage), so that it
- * outlives a crash of the graphics process. A canvas drawn again and again during play keeps CanvasTexture. Left as it is on
- * WebKit (no such report there, and a second copy of each picture is memory an iPhone lacks).
- */
+/** Keeps the picture now on `t`'s canvas: once when it is made, again if the canvas is drawn anew. */
+export function keep(t: Texture): void {
+  const c = t.image as HTMLCanvasElement | undefined;
+  if (!c?.toBlob || WEBKIT) return;
+  // After the caller's own turn: what it still draws on the canvas is in.
+  queueMicrotask(() => c.toBlob((blob) => {
+    if (!blob || t.image !== c) return; // given another picture meanwhile
+    if (!pictures.has(t)) t.addEventListener('dispose', () => pictures.delete(t));
+    pictures.set(t, blob);
+  }, 'image/png'));
+}
+
+/** Every kept texture given its picture back, its clones too (they share it, but are each sent again on their own). */
+export async function restore(): Promise<void> {
+  await Promise.all([...pictures].map(async ([t, blob]) => {
+    const im = await decoded(blob).catch(() => null);
+    if (!im) return;
+    t.image = im;
+    for (const twin of t instanceof KeptTexture ? t.twins : [t]) twin.needsUpdate = true;
+  }));
+}
+// The event does not bubble: caught on its way down, whichever canvas lost its context.
+if (typeof document !== 'undefined') document.addEventListener?.('webglcontextrestored', () => void restore(), true);
+
+/** The texture of a canvas drawn once, kept. A canvas drawn again and again during play keeps CanvasTexture. */
 export class KeptTexture extends CanvasTexture {
+  /** This texture and its clones. */
+  twins = new Set<Texture>([this]);
+
   constructor(c?: HTMLCanvasElement) {
     super(c!); // none when three clones it: the clone shares the picture
-    if (c) this.keep();
+    if (c) keep(this);
   }
 
-  /** Swaps the canvas now held for its image; again after a new canvas was given to `image`. */
-  keep(): void {
-    const c = this.image as HTMLCanvasElement;
-    if (!c?.toBlob || WEBKIT) return;
-    // After the caller's own turn: what it still draws on the canvas is in.
-    queueMicrotask(() => void asImage(c).then((im) => void (im && this.image === c && (this.image = im as unknown as HTMLCanvasElement))));
+  override copy(source: this): this {
+    super.copy(source);
+    this.twins = source.twins.add(this);
+    return this;
   }
 }

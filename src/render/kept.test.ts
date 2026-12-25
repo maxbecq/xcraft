@@ -1,17 +1,23 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { KeptTexture } from './kept';
+import { KeptTexture, restore } from './kept';
 
 afterEach(() => vi.unstubAllGlobals());
 
-// A texture left on its canvas comes back black after Chromium's graphics process crashes (points 586, 438).
-test('a texture drawn once on a canvas is swapped for an image', async () => {
+// A texture left to its canvas comes back black after Chromium's graphics process crashes (points 586, 438).
+test('a kept texture and its clone get their picture back after a lost context', async () => {
   class Img { src = ''; decode = () => Promise.resolve(); }
   vi.stubGlobal('Image', Img);
   const c = { toBlob: (done: (b: Blob) => void) => done(new Blob()) } as unknown as HTMLCanvasElement;
   const t = new KeptTexture(c);
   const copy = t.clone();
-  await vi.waitFor(() => expect(t.image).toBeInstanceOf(Img));
+  await Promise.resolve();
+  expect(t.image).toBe(c); // nothing swapped, nothing decoded, until a context is lost
+  const [v, w] = [t.version, copy.version];
+  await restore();
+  expect(t.image).toBeInstanceOf(Img);
   expect(copy.image).toBe(t.image);
+  expect(t.version).toBeGreaterThan(v);
+  expect(copy.version).toBeGreaterThan(w);
 });
 
 // Left on a canvas: zfx's screens, drawn again and again while they show.

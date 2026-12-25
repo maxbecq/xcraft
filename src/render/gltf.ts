@@ -1,7 +1,7 @@
 import { ImageBitmapLoader, ImageLoader, type LoadingManager, type Material, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, Texture, TextureLoader } from 'three';
 import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { keepFile } from './pixels';
-import { asImage, WEBKIT } from './kept';
+import { keep, WEBKIT } from './kept';
 
 /** Phones and tablets (touch): their graphics memory is the page's own, and a page that takes too much is killed. */
 export const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -31,12 +31,22 @@ export function fit(w: number, h: number, max: number): [number, number] {
 function shrink(scenes: Object3D[], max: number): Promise<unknown> {
   const done = new Set<Texture>();
   const later: Promise<void>[] = [];
+  const bitmaps = new Map<ImageBitmap, Promise<ImageBitmap>>(); // a picture two textures share is resized once
   for (const scene of scenes) scene.traverse((o) => {
     for (const m of [(o as Mesh).material].flat() as (Material | undefined)[]) for (const t of Object.values(m ?? {}) as (Texture | undefined)[]) {
       const image = t?.isTexture && !done.has(t) ? (t.image as (CanvasImageSource & { width: number; height: number }) | undefined) : undefined;
       if (!t || !image) continue;
       done.add(t);
       if (!(image.width > max || image.height > max) || (t as { isCompressedTexture?: boolean }).isCompressedTexture) continue;
+      // Chromium, a model's own picture: resized as it is read, no canvas to be emptied by a crash of the graphics
+      // process (kept.ts), and none kept in memory.
+      if (!WEBKIT && typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) {
+        const [resizeWidth, resizeHeight] = fit(image.width, image.height, max);
+        let small = bitmaps.get(image);
+        if (!small) bitmaps.set(image, (small = createImageBitmap(image, { resizeWidth, resizeHeight, resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })));
+        later.push(small.then((b) => void (image.close(), (t.image = b), (t.needsUpdate = true))));
+        continue;
+      }
       const c = document.createElement('canvas');
       [c.width, c.height] = fit(image.width, image.height, max);
       const ctx = c.getContext('2d');
@@ -45,10 +55,35 @@ function shrink(scenes: Object3D[], max: number): Promise<unknown> {
       (image as { close?: () => void }).close?.(); // an ImageBitmap's pixels go at once
       t.image = c;
       t.needsUpdate = true;
-      later.push(asImage(c).then((im) => void (im && ((t.image = im), (t.needsUpdate = true), (c.width = c.height = 0)))) /* the canvas's pixels go at once */);
+      if (WEBKIT) later.push(asImage(c).then((im) => void (im && ((t.image = im), (t.needsUpdate = true)))));
+      else keep(t);
     }
   });
   return Promise.all(later);
+}
+
+/**
+ * A smaller copy made an image (lossless PNG), its canvas let go. On WebKit a canvas's pixels stay for good, on the
+ * graphics side (IOSurface): 51 MB on a four-player Sanctuaire, the iPhone's page killed for want of memory (point 434,
+ * 0.9.287). An image's decoded pixels may be dropped once on the graphics chip and decoded again if ever needed (a lost
+ * context given back), as the models' own pictures (WEBKIT above). Null if it could not be made: the canvas stays.
+ */
+function asImage(c: HTMLCanvasElement): Promise<HTMLImageElement | null> {
+  return new Promise<Blob | null>((done) => c.toBlob(done, 'image/png'))
+    .then(async (blob) => {
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      const im = new Image();
+      im.src = url;
+      try {
+        await im.decode();
+      } finally {
+        URL.revokeObjectURL(url); // the image keeps its own bytes
+      }
+      c.width = c.height = 0; // the canvas's pixels go at once
+      return im;
+    })
+    .catch(() => null);
 }
 
 /** `t`, its picture in, within smallTexture a side on phones and tablets as the models' are. */
