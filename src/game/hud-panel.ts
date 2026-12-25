@@ -173,7 +173,7 @@ export function updatePanel(h: Hud): void {
     const out = e.owner === h.player && !h.spectator ? ' (clic : débarquer)' : '';
     html += `<div class="prod cargo"><div class="info">${insideLabel(e.def)} : ${aboard.length}</div><div class="grid">${aboardTiles(h, e, aboard, out)}</div></div>`;
   }
-  if (socle) {
+  if (z && (e.def as UnitDef).tiers) {
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
     if (kits.length) html += `<div class="info kits">Kits : ${kits.join(', ')}</div>`;
   } else if (!z && (e.def as UnitDef).tiers && !(e.def as UnitDef).weapons) {

@@ -769,6 +769,28 @@ describe('Z Patte ultramécanique (équilibreur 22/11, in place of the Balise of
     w.centreK(k, 'kitpatte', flyer.x, flyer.y);
     expect(flyer.support & KIT.patte).toBe(0);
   });
+
+  it('a flying socle takes every other kit, the Barge too, and says why not the Patte (Adrien 25/12)', () => {
+    const w = createMatch(['z', 'humains']);
+    [w.players[0].minerals, w.players[0].energy] = [1e5, 1e5];
+    const k = w.spawn('centrek', 0, 30 * FP, 30 * FP);
+    for (const [i, type] of ['coleoptere', 'mastodonte', 'barge'].entries()) {
+      const flyer = w.spawn(type, 0, (40 + 8 * i) * FP, 30 * FP);
+      for (const [kit, bit] of [['kitdetection', KIT.detection], ['kitinvisibilite', KIT.invisibilite], ['kitreparateur', KIT.reparateur]] as const) {
+        w.centreK(k, kit, flyer.x, flyer.y);
+        expect(flyer.support & bit, `${type} ${kit}`).toBe(bit);
+      }
+      const before = w.players[0].minerals;
+      w.centreK(k, 'kitpatte', flyer.x, flyer.y);
+      expect(flyer.support & KIT.patte).toBe(0);
+      expect(w.players[0].minerals).toBe(before);
+      expect(w.events.at(-1)?.text).toContain('socle volant');
+    }
+    // What is no socle takes none.
+    const spy = w.spawn('zespion', 0, 80 * FP, 30 * FP);
+    w.centreK(k, 'kitdetection', spy.x, spy.y);
+    expect(spy.support).toBe(0);
+  });
 });
 
 describe('Z Patte ultramécanique in a crowd at a cliff', () => {
