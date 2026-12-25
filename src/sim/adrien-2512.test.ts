@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, spell, type UnitDef } from '../data';
+import { CLASSES, DEFS, spell, type UnitDef } from '../data';
 import { createMap } from '../map';
+import { clsOf } from './combat';
 import { FP, ticks, toFp } from './fixed';
 import { flies, type Entity, World } from './world';
 
@@ -142,5 +143,29 @@ describe('the Scarabée with shooters aboard', () => {
     w.step([{ player: 0, kind: 'unload', ids: [full.id] }]);
     w.step([]);
     expect(full.order).toBeNull();
+  });
+});
+
+describe('the Z socles\' target classes', () => {
+  const classes = (type: string) => {
+    const e = world().spawn(type, 0, 30 * FP, 60 * FP);
+    return Array.from({ length: 1 + ((e.def as UnitDef).tiers?.length ?? 0) }, (_, i) => clsOf(Object.assign(e, { tier: i + 1 })));
+  };
+
+  it.each([
+    ['dronecombat', ['M']], ['quadripode', ['M', 'M', 'M']], ['coleoptere', ['M', 'M', 'M']], ['hexapode', ['M', 'M', 'MM']],
+    ['barge', ['M', 'MM']], ['octopode', ['MM', 'MM']], ['mastodonte', ['MM', 'MM']],
+  ])('%s, tier by tier: %j', (type, by) => expect(classes(type)).toEqual(by));
+
+  it('an Hexapode N3 is struck as an MM', () => {
+    const w = world();
+    const h = w.spawn('hexapode', 1, 30 * FP, 60 * FP);
+    const ram = w.spawn('phalangiste', 0, 33 * FP, 60 * FP);
+    const a = w.weapon(ram)!;
+    const [m, mm] = [CLASSES.indexOf('M'), CLASSES.indexOf('MM')];
+    expect(a.vs![m]).not.toBe(a.vs![mm]);
+    expect(w.blow(ram, h, a)).toBe(a.vs![m]);
+    h.tier = 3;
+    expect(w.blow(ram, h, a)).toBe(a.vs![mm]);
   });
 });

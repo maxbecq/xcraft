@@ -5,14 +5,14 @@ import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { startSite } from './setup';
 import { type Order, flies, soars, type Entity, type Shot, type World } from './world';
 
-/** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
 /** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, on the ground (06/12), not held yet. */
 export const netted = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.held === 0 && !flies(t) && (clsOf(t) === 'BL' || clsOf(t) === 'M') && (t.def as UnitDef).supply === 1;
 
 /** The Scarabée's reach without its gun (équilibreur 05/12): 0 at 6, never shown, to keep up with an attack-move. */
 const ESCORT: Attack = { ...(BALANCE.rules.escort as Attack), escort: true };
 
-export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.def as UnitDef | BuildingDef).cls ?? 'BL'));
+/** A target's armour class, a Z socle's by its tier; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
+export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.tier > 1 && (t.def as UnitDef).tiers?.[t.tier - 2]?.cls) || (t.def as UnitDef | BuildingDef).cls) ?? 'BL');
 
 /** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM). Not the Titan,
  * heavy infantry that every healer mends (Adrien 21/12, Q60). */

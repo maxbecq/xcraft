@@ -216,8 +216,8 @@ export function parseReplay(text: string): Replay | string {
 //     (replayMap).
 // 60: Adrien's rules of 25/12: the Caserne's units 10 hp more with Croissance économique; the Branche's blow by class,
 //     every 2.5 s; Odin's Foudre holds a zone; the Barge takes the Centre K's kits; the Scarabée's shooters fire at the
-//     target it is given, an ally too; on the ground a foe never moves a unit standing, nor sends a walker backwards, and
-//     nobody moves a Sphinx in stone.
+//     target it is given, an ally too; the Hexapode N3 and the Barge N2 are MM; on the ground a foe never moves a unit
+//     standing, nor sends a walker backwards, and nobody moves a Sphinx in stone.
 export const REPLAY_RULES = 60;
 const ROCKS_SINCE = 59;
 

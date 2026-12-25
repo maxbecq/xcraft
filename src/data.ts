@@ -1168,6 +1168,8 @@ export interface TierStats {
   speed: number;
   /** Sight, when the tier changes it (the Barge T2, équilibreur 05/12: +1). */
   sight?: number;
+  /** Target class, when the tier changes it (the Hexapode N3 and the Barge N2 are MM, Adrien 25/12). */
+  cls?: DamageClass;
 }
 
 /** Z weapons (Z.doc), chosen for a socle when it is built, in place of its machine gun: stats and cost in balance.json. */

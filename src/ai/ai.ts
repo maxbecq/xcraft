@@ -4,7 +4,7 @@ import { FP, dist, idiv, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, DOCTRINE_OF, EXPAND_MINUTE, FORMS, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, reaches, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies, soars } from '../sim/world';
-import { against } from '../sim/combat';
+import { against, clsOf } from '../sim/combat';
 import { edible } from '../sim/abilities';
 
 /** How the AI plays; numbers are counts unless noted. */
@@ -3219,7 +3219,7 @@ export class AI {
     const a = this.world.fightsWith(e);
     if (!a || !them.length) return a ? a.damage / a.cooldown : 0;
     let sum = 0;
-    for (const t of them) sum += a.vs ? a.vs[CLASSES.indexOf((t.def as UnitDef | BuildingDef).cls ?? 'BL')] ?? a.damage : a.damage;
+    for (const t of them) sum += a.vs ? a.vs[CLASSES.indexOf(clsOf(t))] ?? a.damage : a.damage;
     return sum / them.length / a.cooldown;
   }
 
