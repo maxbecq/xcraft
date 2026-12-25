@@ -1039,16 +1039,28 @@ export function separate(this: World): void {
   // turning it along itself toward the other, let it through: point 367): back where it stood.
   const depth = (e: Entity, b: Entity, x: number, y: number) => e.radius + b.radius - dist(x, y, b.x, b.y);
   for (const [e, bodies] of pressed) if (bodies.length > 1 && bodies.some((b) => depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py)))) [e.x, e.y] = [e.px, e.py];
-  // So too one its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12).
+  // So too one its own crowd pushed into a foe standing there: once in it, it moved it (Adrien 25/12). Any one will do,
+  // so looked for in no order, without gather's sorted list.
+  const sunk = (e: Entity): boolean => {
+    const [bx, by] = [tileOf(e.x) >> 1, tileOf(e.y) >> 1];
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const m = index.get(key(bx + dx, by + dy));
+        if (m === undefined) continue;
+        for (const j of members[m]) {
+          const b = units[j];
+          if (b.owner === e.owner || air[j]) continue;
+          const r = e.radius + b.radius - FP / 16;
+          if (Math.abs(b.x - e.x) >= r || Math.abs(b.y - e.y) >= r || walks(b) || !this.hostile(e.owner, b.owner)) continue;
+          if (depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py))) return true;
+        }
+      }
+    }
+    return false;
+  };
   for (let i = 0; i < n; i++) {
     const e = units[i];
-    if (aloft(e) || (e.x === x0[i] && e.y === y0[i])) continue;
-    moved(i);
-    gather(e, i, -1);
-    const into = (b: Entity) => !aloft(b) && !walks(b) && this.hostile(e.owner, b.owner) && depth(e, b, e.x, e.y) > Math.max(FP / 16, depth(e, b, e.px, e.py));
-    if (!near.some((j) => into(units[j]))) continue;
-    [e.x, e.y] = [e.px, e.py];
-    moved(i);
+    if (!air[i] && (e.x !== x0[i] || e.y !== y0[i]) && sunk(e)) [e.x, e.y] = [e.px, e.py];
   }
   // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
   for (const e of units) {
@@ -1160,7 +1172,10 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   if (fb && walks(a)) note(pressed, a, b);
   if (fa && walks(b)) note(pressed, b, a);
   // (not a unit before a god walking on: he presses it aside as before)
-  if (foes && ground && !embedded(a, b, overlap)) for (const [m, o] of [[a, b], [b, a]]) if (walks(m) && !(massive(o) && !massive(m))) repelled.add(m);
+  if (foes && ground && !embedded(a, b, overlap)) {
+    if (walks(a) && (!massive(b) || massive(a))) repelled.add(a);
+    if (walks(b) && (!massive(a) || massive(b))) repelled.add(b);
+  }
 }
 
 /**
