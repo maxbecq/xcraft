@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { KitSparks } from './kitsparks';
@@ -628,6 +628,9 @@ interface Debris {
   age: number;
 }
 
+/** The ray that finds where a blow or the acid lands. three.js throws on a Sprite (a halo in a model) met by a ray with no camera; any camera will do, sprites are passed over. */
+export const effectsRay = (): Raycaster => Object.assign(new Raycaster(), { camera: new PerspectiveCamera() });
+
 /**
  * Particle effects: muzzle flashes, tracers, sparks, heal glints, dust, explosions, smoke and fire.
  * Only what the player can see is spawned.
@@ -713,7 +716,7 @@ export class Effects {
   /** The Acide dissolvant's stream: a tube of liquid along its arc, reaching out, then running out from its source. */
   private readonly stainGeo = new PlaneGeometry(1, 1);
   private readonly runGeo = new PlaneGeometry(1, 1).translate(0, -0.5, 0);
-  private readonly ray = new Raycaster();
+  private readonly ray = effectsRay();
   private readonly canisterGeo = { body: new CylinderGeometry(0.07, 0.07, 0.24, 12), band: new CylinderGeometry(0.076, 0.076, 0.03, 12), cap: new CylinderGeometry(0.03, 0.045, 0.04, 8) };
   private readonly canisterIron = new MeshStandardMaterial({ color: 0x3a3632, roughness: 0.55, metalness: 0.7 });
   private readonly canisterBrass = new MeshStandardMaterial({ color: 0xa8782e, roughness: 0.4, metalness: 0.8 });

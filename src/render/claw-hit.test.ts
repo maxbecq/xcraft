@@ -1,7 +1,7 @@
-import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Raycaster, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Raycaster, Skeleton, SkinnedMesh, Sprite, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { FP } from '../sim/fixed';
-import { Effects } from './effects';
+import { Effects, effectsRay } from './effects';
 import { clawTips } from './units';
 
 it('finds the end of each fore leg, not a vertex its bone hardly carries', () => {
@@ -72,4 +72,15 @@ it("a Créature's blow is looked for on its target's own view, scaffolding inclu
   const off = { inView: () => false, struck: vi.fn() };
   isShot.call(off, 'creature', { kind: 'melee' }, new Vector3(), new Vector3(1, 0, 0));
   expect(off.struck).not.toHaveBeenCalled();
+});
+
+it('a blow on a target with a halo (a Sprite) in its model lands on its wall, no crash (points 626 and 627)', () => {
+  const struck = (Effects.prototype as unknown as { struck(...a: unknown[]): { at: Vector3 } }).struck;
+  const [scene, root] = [new Group(), new Group()];
+  root.position.set(5, 0, 5);
+  scene.add(root.add(new Sprite(), new Mesh(new BoxGeometry(1, 4, 1), new MeshStandardMaterial())));
+  scene.updateMatrixWorld(true);
+  const fx = { at: (x: number, y: number, up: number) => new Vector3(x, up, y), air: () => 0, top: () => 2, ray: effectsRay(), scene, model: () => root };
+  const world = { entities: new Map([[1, { id: 1, radius: FP / 2, def: { kind: 'building' } }]]) };
+  expect(struck.call(fx, { to: 1, x2: 5, y2: 5 }, new Vector3(0, 0, 5), new Vector3(5, 0, 5), world).at.x).toBeCloseTo(4.5);
 });
