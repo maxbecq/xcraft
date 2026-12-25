@@ -12,7 +12,7 @@ import numpy as np
 from mathutils.kdtree import KDTree
 
 PX = 2048
-MATS = ['pierre', 'bleu', 'or', 'cuivre', 'verre', 'cyan', 'noir', 'brique', 'fer', 'bronze', 'dalle', 'bande', 'vide', 'patine']
+MATS = ['pierre', 'bleu', 'or', 'cuivre', 'verre', 'cyan', 'noir', 'brique', 'fer', 'bronze', 'dalle', 'bande', 'vide', 'patine', 'bois', 'toile']
 V = lambda *a: np.array(a, float)
 unit = lambda a: a / max(np.linalg.norm(a), 1e-9)
 
@@ -236,6 +236,16 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow, marks=()):
                     'patine': (RGB(30, 20, 15), RGB(88, 58, 41), RGB(156, 114, 84))}[kind]
             c = ramp(0.30 + 0.34 * l + 0.22 * (g - 0.5) + 0.14 * (f - 0.5) + (0.35 * step(shine[k], 0.93, 0.99) if kind == 'vide' else 0), *cols)
             c = np.minimum(mix(c, c * 1.55 + 0.02, step(e, 0.011, 0.003) * (0.45 + 0.4 * f)), 0.67)
+            c = c * (0.42 + 0.58 * a)[:, None]
+        elif kind in ('bois', 'toile'):  # a building site's: old timber, each piece its own shade, its grain along it; canvas in folds
+            h = noise(np.c_[chart[k] * 7.0 + 0.001, chart[k] * 0.0, chart[k] * 3.0], 6)
+            grain = noise(np.c_[s[k] * 7, t[k] * 130, chart[k] * 5.0], 7)
+            if kind == 'bois':
+                c = ramp(0.55 * h + 0.45 * grain, RGB(84, 62, 41), RGB(128, 98, 64), RGB(164, 134, 94))
+            else:
+                c = ramp(0.5 * noise(np.c_[t[k] * 16, s[k] * 2, chart[k] * 5.0], 7) + 0.3 * g + 0.2 * f, RGB(118, 108, 86), RGB(158, 146, 118), RGB(182, 170, 140))
+            c = c * (0.72 + 0.34 * np.clip(l, 0, 1))[:, None]
+            c = np.minimum(mix(c, c * 1.3 + 0.02, step(e, 0.009, 0.003) * (0.4 + 0.4 * f)), 0.72)
             c = c * (0.42 + 0.58 * a)[:, None]
         elif kind == 'verre':
             swirl = noise(p * 7 + noise(p * 5, 8)[:, None] * 2.2, 9)
