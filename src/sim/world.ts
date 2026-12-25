@@ -342,7 +342,7 @@ export interface Player {
   reveal?: boolean;
   /** Gave up (an AI that had lost): out of the match, its buildings standing or not. */
   resigned?: boolean;
-  /** Bac à sable: the side of the enemy units placed to be shot at (`dummy` orders). Its units never move, fight, answer a
+  /** Bac à sable: the side of the enemy units and buildings placed to be shot at (`dummy` orders). They never move, fight, answer a
    * blow nor cast; they take damage and effects, and die, as any. */
   inert?: boolean;
   /** What the map forbids this player (MapFile.seats): units, buildings, research. Set only when some. */
@@ -386,7 +386,7 @@ export type Command =
   /** Bac à sable only (a match with one player): one of its options turned on or off. Orders like any other, so a
    * replay plays them back. */
   | { player: number; kind: 'sandbox'; ids: number[]; tool: SandboxTool; on: boolean }
-  /** Bac à sable only: an inert enemy unit of that type, placed at (x, y) (Player.inert). */
+  /** Bac à sable only: an inert enemy unit of that type, placed at (x, y), or a building, its first tile there (Player.inert). */
   | { player: number; kind: 'dummy'; ids: number[]; type: string; x: number; y: number }
   /** An ability used on its own or not (Soin, Réanimation), for the units named that have it. */
   /** The player gives up. Only the AI sends it; a network game refuses it (net.ts has no fields for it). */

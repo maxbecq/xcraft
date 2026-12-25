@@ -1315,6 +1315,12 @@ export function typesNow<T>(types: readonly T[]): (T | string)[] {
 
 /** The main buildings (the balancer, 2026-11-22: 4x4, not within 3 tiles of a mineral field), their in-place growths
  * too; on the map, each in the 5x5 slot the maps keep for it, at the corner farthest from the minerals. */
+/** Bac à sable: what can be placed as an inert enemy. No mine nor drone set on the ground (it would go off), no module
+ * (it goes with its host), nothing a spell sets for a while. */
+export const placedInert = (type: string): boolean => {
+  const d = Object.hasOwn(DEFS, type) ? DEFS[type] : undefined;
+  return d?.kind === 'unit' ? d.speed > 0 : d?.kind === 'building' && !d.moduleOf && !['portetemporelle', 'balisecreep', 'vacarme'].includes(type);
+};
 export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence', 'supreme', 'asgaard'];
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;

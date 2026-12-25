@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFS, FACTIONS } from '../data';
+import { type BuildingDef, DEFS, FACTIONS, placedInert } from '../data';
 import { fingerprint } from './fingerprint';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
@@ -141,10 +141,11 @@ describe('bac à sable: inert enemy units', () => {
     expect([foe.x, foe.y]).toEqual([fx, fy]);
   });
 
-  it('the options still work once some are placed; off the map, an unknown type or a building: nothing wrong', () => {
+  it('the options still work once some are placed; off the map, an unknown type or no room: nothing wrong', () => {
     const w = createMatch(['humains']);
     const before = w.entities.size;
-    w.step([dummy('caserne', 0, 0), dummy('toString', 0, 0), dummy('melee', 0, 0)]);
+    const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    w.step([dummy('caserne', -5 * FP, 0), dummy('caserne', hq.tx * FP, hq.ty * FP), dummy('modtotem', 0, 0), dummy('toString', 0, 0), dummy('melee', 0, 0)]);
     expect(w.players.length).toBe(1);
     expect(w.entities.size).toBe(before);
     const e = put(w, 'archer', -5 * FP, 1e9);
@@ -152,6 +153,42 @@ describe('bac à sable: inert enemy units', () => {
     w.step([turn('reveal'), { player: 0, kind: 'resign', ids: [] }]);
     expect(w.players[0].reveal).toBe(true);
     expect(w.players[0].resigned).toBeFalsy();
+  });
+
+  it('every kind of building, of every camp, with no power nor creep: none shoots nor makes anything; it falls to blows', () => {
+    const types = Object.keys(DEFS).filter((t) => DEFS[t].kind === 'building' && placedInert(t));
+    expect(types).toEqual(expect.arrayContaining(['tour', 'orbe', 'pylonesanglant', 'tourelle', 'protecteur', 'conseil', 'mine']));
+    expect(types).not.toContain('modtotem');
+    for (const type of types) {
+      const w = createMatch(['humains']);
+      const d = DEFS[type] as BuildingDef;
+      const well = [...w.entities.values()].find((e) => e.type === 'puits')!;
+      let [tx, ty] = [well.tx, well.ty];
+      if (!d.energyRate) {
+        const [x, y] = at(w).map((v) => Math.floor(v / FP));
+        [tx, ty] = [-1, -1];
+        for (let r = 0; r < 20 && tx < 0; r++) for (let dy = -r; dy <= r && tx < 0; dy++) for (let dx = -r; dx <= r && tx < 0; dx++) if (w.canPlace(type, x + dx, y + dy)) [tx, ty] = [x + dx, y + dy];
+      }
+      const foe = put(w, type, tx * FP, ty * FP);
+      expect([foe.type, foe.owner, foe.tx, foe.ty, foe.buildLeft], type).toEqual([type, 1, tx, ty, 0]);
+      expect(w.canPlace(type, tx, ty)).toBe(false);
+      const mine = w.spawn('legionnaire', 0, foe.x + (d.size / 2 + 1) * FP, foe.y);
+      mine.hp = mine.maxHp = 1e6;
+      const energy = w.players[1].energy;
+      w.step([{ player: 0, kind: 'attack', ids: [mine.id], x: foe.x, y: foe.y, target: foe.id }]);
+      for (let i = 0; i < ticks(20); i++) {
+        w.step([]);
+        expect(w.shots.every((s) => s.id !== foe.id), type).toBe(true);
+      }
+      expect(foe.hp + foe.shield, type).toBeLessThan(foe.maxHp + foe.maxShield);
+      expect([mine.hp, foe.queue.length, w.players[1].energy], type).toEqual([1e6, 0, energy]);
+      foe.hp = 1;
+      foe.shield = 0;
+      for (let i = 0; i < ticks(10); i++) w.step([]);
+      expect(w.entities.has(foe.id), type).toBe(false);
+      expect(w.canPlace(type, tx, ty), type).toBe(true);
+      expect(w.winner).toBeNull();
+    }
   });
 
   it('never in a match with two players', () => {
@@ -165,7 +202,7 @@ describe('bac à sable: inert enemy units', () => {
     const play = () => {
       const w = createMatch(['humains']);
       const [x, y] = at(w);
-      w.step([dummy('thor', x, y), dummy('archer', x, y)]);
+      w.step([dummy('thor', x, y), dummy('archer', x, y), dummy('tour', x + 4 * FP, y)]);
       for (let i = 0; i < ticks(20); i++) w.step([]);
       return fingerprint(w);
     };

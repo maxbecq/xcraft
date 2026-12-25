@@ -14,7 +14,7 @@ import { materialisationReady, showEnd, showEvents, showOut } from './hud-toasts
 import { fitSheet, updatePanel, zConsole } from './hud-panel';
 import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
-import { freeAsKnown, ghostAt, makePinUi, obelisksOf, place, spotAt, updateGhost } from './hud-place';
+import { freeAsKnown, ghostAt, inertSpot, makePinUi, obelisksOf, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
@@ -566,8 +566,9 @@ export class Hud {
     // Rally point: of the selected producers, on the ground, a unit or a resource (as a building's right click).
     if (this.aimed === 'rally') return this.input.rallyAt(x, z, target);
     if (this.aimed === 'dummy') {
+      const spot = inertSpot(this, new Vector3(x, 0, z));
       this.audio.play('order');
-      return this.issue({ player: this.player, kind: 'dummy', ids: [], type: this.dummy, x: Math.round(x * FP), y: Math.round(z * FP) });
+      return this.issue({ player: this.player, kind: 'dummy', ids: [], type: this.dummy, x: spot ? spot[0] * FP : Math.round(x * FP), y: spot ? spot[1] * FP : Math.round(z * FP) });
     }
     if (this.aimed === 'move') {
       // Bouger (the alternative interface's card): a plain move to the point, as a right click on the ground.
@@ -594,7 +595,7 @@ export class Hud {
   private rapidCast = false;
   private rapidKey: string | null = null;
 
-  /** Bac à sable: the inert enemy unit each click places while `aimed` is 'dummy'. */
+  /** Bac à sable: the inert enemy unit or building each click places while `aimed` is 'dummy'. */
   dummy = '';
 
   setTargeting(on: boolean, scan = false, ability?: string): void {

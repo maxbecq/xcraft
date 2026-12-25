@@ -1,6 +1,6 @@
 /** Players' commands into orders: what World.step applies first each tick. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, depthOf, type Faction, FACTIONS, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, depthOf, type Faction, FACTIONS, placedInert, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { onMap, recharge } from './abilities';
 import { OTHER_ZONE } from './buildings';
 import { healable, hits } from './combat';
@@ -129,9 +129,13 @@ export function apply(this: World, c: Command): void {
       return;
     }
     case 'dummy': {
-      const def = Object.hasOwn(DEFS, c.type) ? DEFS[c.type] : undefined;
-      // As the menu lists them: no mine nor drone set on the ground (an inert mine would go off).
-      if (!this.solo || c.player !== 0 || def?.kind !== 'unit' || !((def as UnitDef).speed > 0)) return;
+      if (!this.solo || c.player !== 0 || !placedInert(c.type)) return;
+      if (DEFS[c.type].kind === 'building') {
+        // Its first tile, as spawn takes it; bound to no power, creep nor requirement (canPlace without a player).
+        if (!this.canPlace(c.type, tileOf(c.x), tileOf(c.y))) return void this.say(c.player, 'Emplacement impossible.');
+        this.spawn(c.type, this.inertSide(), c.x, c.y);
+        return;
+      }
       const [x, y] = [Math.min(this.map.width * FP - 1, Math.max(0, c.x)), Math.min(this.map.height * FP - 1, Math.max(0, c.y))];
       this.place(this.spawn(c.type, this.inertSide(), x, y), x, y);
       return;

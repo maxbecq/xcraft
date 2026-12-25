@@ -184,7 +184,7 @@ export function updatePanel(h: Hud): void {
     html += `<div class="info">${e.def.kind === 'unit' && e.evolving ? 'Évolution en cours · ' : ''}Arme : ${arm}${kits.length ? ` · Kits : ${kits.join(', ')}` : ''}${e.seizedLeft ? ' · Capturé (Canon IEM)' : ''}</div>`;
   }
   // Équilibreur 22/11: a Z building off its creep stands idle, and says why.
-  if (e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !h.world.onCreep(e)) html += `<div class="info off-creep" title="Hors du creep, ce bâtiment ne tire pas, ne produit pas, ne recherche pas et ne fournit pas d’énergie.">Hors creep : à l'arrêt</div>`;
+  if (e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !h.world.onCreep(e) && !h.world.inert(e)) html += `<div class="info off-creep" title="Hors du creep, ce bâtiment ne tire pas, ne produit pas, ne recherche pas et ne fournit pas d’énergie.">Hors creep : à l'arrêt</div>`;
   if (e.def.kind !== 'resource') html += stats(h, e, z);
   if (socle) html += moduleHtml(h, e);
   if (e.kit === 'laserlourd') {

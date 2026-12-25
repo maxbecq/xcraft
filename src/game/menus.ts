@@ -222,7 +222,7 @@ const COMPACT = matchMedia('(max-width: 820px), (max-height: 600px)');
 /**
  * The match setup screen: the maps, one row per player (on/off switch, dropdowns), then the planet; the match
  * loads from the URL. On small screens `step` shows the maps alone, then the rest. `sandbox`: Bac à sable, the
- * player's faction alone.
+ * player's faction and that of the inert enemies.
  */
 /** Bac à sable: the options picked before the match (the last ones picked, kept on this browser). */
 const sandboxPicked = sandboxRemembered();
@@ -304,7 +304,8 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
   const watching = s.sides[0].control !== 'you';
   const title = sandbox ? 'Bac à sable' : 'Nouvelle partie';
   const seats = sandbox
-    ? `<fieldset class="seats"><legend>Votre camp</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[0].toString(16).padStart(6, '0')}"></span><span class="who">Joueur 1</span><span class="seat-fixed"></span>${select('f0', factions, s.sides[0].faction)}</div></fieldset>`
+    ? `<fieldset class="seats"><legend>Votre camp</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[0].toString(16).padStart(6, '0')}"></span><span class="who">Joueur 1</span><span class="seat-fixed"></span>${select('f0', factions, s.sides[0].faction)}</div></fieldset>
+      <fieldset class="seats"><legend>Ennemis inertes à placer</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[1].toString(16).padStart(6, '0')}"></span><span class="who">Camp</span><span class="seat-fixed"></span>${select('f1', factions, s.sides[1].faction)}</div></fieldset>`
     : `<fieldset class="seats"><legend>Joueurs</legend>${s.sides.slice(0, seatsOf(chosen)).map((_, i) => row(i)).join('')}${oneTeam ? '<p class="seat-note">Tous dans la même équipe : chaque joueur jouera pour lui seul.</p>' : ''}</fieldset>`;
   const compact = COMPACT.matches;
   const maps = `<fieldset class="maps"><legend>Carte</legend>${mapCards(chosen.id)}</fieldset>

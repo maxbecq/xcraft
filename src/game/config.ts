@@ -78,4 +78,4 @@ for (const [i, s] of slots.entries()) {
 /** The local player's seat, among the seats kept (a guest online is player 1). */
 export const PLAYER = MULTI ? Math.min(slots.length - 1, Math.max(0, Math.trunc(Number(params.get('seat'))) || 0)) : seatOf(slots, NET_ROLE === 'join');
 export const factions = slots.map((s) => s.faction);
-export const [myFaction, foeFaction = asFaction(stored('xcraft.adversaire'))] = factions; // a Bac à sable has no opponent
+export const [myFaction, foeFaction = asFaction(params.get('adversaire') ?? stored('xcraft.adversaire'))] = factions; // a Bac à sable has no opponent: the camp of its inert enemies

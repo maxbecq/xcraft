@@ -197,7 +197,7 @@ export class Overlay {
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || !e.maxHp || e.inside) continue;
       // A Z building stopped off its creep (équilibreur 22/11) says so above its bar, always.
-      const off = e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !world.onCreep(e);
+      const off = e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !world.onCreep(e) && !world.inert(e);
       if (!off && !this.showAll && !selected.has(e.id) && e.hp >= e.maxHp && e.shield >= e.maxShield) continue;
       if (!sees(e)) continue;
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;

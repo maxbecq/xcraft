@@ -155,6 +155,36 @@ function addonRoom(h: Hud, type: string, spot: [number, number]): [number, numbe
   return h.world.addonSpotAt(big, spot[0], spot[1], def.size, h.player, freeAsKnown(h)) ?? null;
 }
 
+/** Bac à sable: the inert enemy building being placed, if that is what is aimed. */
+const inertBuilding = (h: Hud): string | null => (h.targeting && h.aimed === 'dummy' && DEFS[h.dummy]?.kind === 'building' ? h.dummy : null);
+
+/** Its first tile for a point of the ground (an extractor: the nearest well's, if any); undefined for a unit. */
+export function inertSpot(h: Hud, ground: Vector3): [number, number] | undefined {
+  const type = inertBuilding(h);
+  if (!type) return undefined;
+  const { size, energyRate } = DEFS[type] as BuildingDef;
+  return (energyRate && spotAt(h, type, ground)) || [Math.round(ground.x - size / 2), Math.round(ground.z - size / 2)];
+}
+
+/** Its ghost and footprint under the cursor, green where it can stand; true if one is being placed. */
+function inertGhost(h: Hud): boolean {
+  const type = inertBuilding(h);
+  const at = type && h.input.aim();
+  if (!type || !at) return false;
+  const [tx, ty] = inertSpot(h, at)!;
+  const { size } = DEFS[type] as BuildingDef;
+  const ok = h.world.canPlace(type, tx, ty);
+  h.pinUi.hidden = true;
+  h.pin = null;
+  h.grid.hide();
+  h.gridKey = '';
+  h.grid.slots(null);
+  h.grid.footprint(tx, ty, size, ok, null);
+  h.ghost.show(type, tx + size / 2, heightAt(h.map, tx + size / 2, ty + size / 2), ty + size / 2, ok, performance.now(), new Set());
+  placeHint(h, type, [tx, ty], ok ? '' : 'Emplacement impossible');
+  return true;
+}
+
 /** Per HUD, the wells it last saw taken by an extractor (a well never seen taken counts as free). */
 const seenTaken = new WeakMap<Hud, { tick: number; taken: Map<number, boolean> }>();
 
@@ -283,6 +313,7 @@ export function updateGhost(h: Hud): void {
   takenAsSeen(h);
   unseenTiles(h); // its sightings kept up to date, placing or not
   zoneCursor(h);
+  if (inertGhost(h)) return;
   // A Caserne volante about to land: the grid and footprint of where it would settle (the balancer, 2026-11-22).
   const placing = h.placing ?? (h.targeting && h.aimed === 'atterrissage' ? 'casernevolante' : null);
   const touch = !!h.placing && h.input.touching;

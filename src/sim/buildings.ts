@@ -489,6 +489,7 @@ export function moduleGroup(this: World, e: Entity): Entity[] {
 }
 
 export function operate(this: World, b: Entity): void {
+  if (this.inert(b)) return; // Bac à sable: neither shoots, mends nor makes anything
   if (b.buildLeft > 0) {
     // An extension's module rises with its research, on its building's clock (below), not by itself.
     if ((b.def as BuildingDef).moduleOf) return;
