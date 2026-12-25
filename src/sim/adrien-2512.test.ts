@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import BALANCE from '../balance.json';
 import { DEFS, spell, type UnitDef } from '../data';
 import { createMap } from '../map';
-import { clsOf } from './combat';
 import { FP, ticks, toFp } from './fixed';
 import { flies, type Entity, World } from './world';
 
@@ -37,5 +35,49 @@ describe('Foudre puissante', () => {
     for (const e of [hit, ...near]) expect(e.held, e.type).toBe(ticks(spell('foudre', lvl).duration));
     for (const e of [out, mine, god]) expect(e.held, e.type).toBe(0);
     for (const [e, was] of hp) expect(e.hp + e.shield, e.type).toBe(was);
+  });
+});
+
+describe('units on the ground, unmovable for their foes', () => {
+  /** `n` foes of a type sent at `e` from all round, none of them able to kill or be killed. */
+  const mob = (w: World, e: Entity, type: string, n: number) => {
+    const all = Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * 2 * Math.PI;
+      return Object.assign(w.spawn(type, 1, e.x + Math.round(Math.cos(a) * 4 * FP), e.y + Math.round(Math.sin(a) * 3 * FP)), { hp: 1e6, maxHp: 1e6 });
+    });
+    w.step([{ player: 1, kind: 'attack', ids: all.map((c) => c.id), x: e.x, y: e.y, target: e.id }]);
+    return all;
+  };
+  const strong = (w: World, type: string) => Object.assign(w.spawn(type, 0, 40 * FP, 60 * FP), { hp: 1e6, maxHp: 1e6 });
+
+  it.each([['creature', 12], ['creature', 30], ['legionnaire', 20], ['esprit', 6]])('a Sphinx in stone among %s (%i) never moves', (type, n) => {
+    const w = world();
+    const s = strong(w, 'sphinx');
+    w.cast(s, 'statue');
+    expect(s.statue).toBeGreaterThan(0);
+    const at = [s.x, s.y];
+    mob(w, s, type, n);
+    run(w, 15, () => expect([s.x, s.y]).toEqual(at));
+  });
+
+  it.each([['thor', 6], ['osiris', 6], ['gaia', 6], ['athena', 20], ['legionnaire', 12], ['archer', 12]])('%s holding its position among Esprits (%i) never moves', (type, n) => {
+    const w = world();
+    const e = strong(w, type);
+    const at = [e.x, e.y];
+    w.step([{ player: 0, kind: 'hold', ids: [e.id] }]);
+    mob(w, e, 'esprit', n);
+    run(w, 15, () => expect([e.x, e.y]).toEqual(at));
+  });
+
+  it.each(['thor', 'osiris', 'gaia', 'athena'])('%s walking on through six Esprits is never sent backwards', (type) => {
+    const w = world();
+    const e = strong(w, type);
+    mob(w, e, 'esprit', 6);
+    run(w, 4);
+    w.step([{ player: 0, kind: 'move', ids: [e.id], x: 60 * FP, y: 60 * FP }]);
+    // Nothing but Esprits in its way, straight along x.
+    let least = 0;
+    run(w, 8, () => (least = Math.min(least, e.x - e.px)));
+    expect(least).toBeGreaterThanOrEqual(-2); // a rounding
   });
 });
