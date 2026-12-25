@@ -214,7 +214,11 @@ export function parseReplay(text: string): Replay | string {
 //     enough (Q90 B).
 // 59: the scenery's big stones stop ground units and buildings (backlog 598). A replay from before plays without them
 //     (replayMap).
-export const REPLAY_RULES = 59;
+// 60: Adrien's rules of 25/12: the Caserne's units 10 hp more with Croissance économique; the Branche's blow by class,
+//     every 2.5 s; Odin's Foudre holds a zone; the Barge takes the Centre K's kits; the Scarabée's shooters fire at the
+//     target it is given, an ally too; on the ground a foe never moves a unit standing, nor sends a walker backwards, and
+//     nobody moves a Sphinx in stone.
+export const REPLAY_RULES = 60;
 const ROCKS_SINCE = 59;
 
 /** L'Anneau's « marche » base's wells before the rules 59, which moved them a tile off its headquarters. */
