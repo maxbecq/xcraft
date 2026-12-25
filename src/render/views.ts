@@ -136,6 +136,9 @@ export interface View {
   toes?: Object3D[];
   /** A two-handed gunner's left arm, for its IK onto the gun's front grip (render/units.ts leftGrip). */
   leftArm?: { arm: Object3D; fore: Object3D; hand: Object3D };
+  /** A gunner's arms and the nodes in his closed hands, laid on his gun's two grips (render/units.ts holdFists), and those
+   * arms' turns as the clip had them; null: none. */
+  fists?: (Record<'r' | 'l', { arm: Object3D; fore: Object3D; hand: Object3D; grip: Object3D }> & { clip: { bone: Object3D; q: Quaternion }[] }) | null;
   /** Z flyers' lift fans (zrotor_<k>), spinning on their own axes; `spin` is their current rate, rad/s. */
   rotors?: { list: Object3D[]; spin: number };
   /** The Barge's two belly doors (zhatch_0, zhatch_1): how far open (0 to 1), the load it last held, how long yet they

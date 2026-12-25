@@ -1221,6 +1221,14 @@ const BURST_S = 0.4;
 const [IK_T, IK_S, IK_E, IK_H, IK_U, IK_P, IK_W, IK_A, IK_B] = Array.from({ length: 9 }, () => new Vector3());
 const IK_Q = new Quaternion();
 const IK_R = new Quaternion();
+/** Scratch for a gunner's fists on his gun's two grips (holdFists, fistOn). */
+const [GUN_P, GUN_A, FIST_F, FIST_W, FIST_D, FIST_U, FIST_X] = Array.from({ length: 7 }, () => new Vector3());
+const [GUN_Q, FIST_Q, FIST_R] = [new Quaternion(), new Quaternion(), new Quaternion()];
+const GUN_S = new Vector3();
+const FIST_M = new Matrix4();
+/** The launcher's grips in its own frame (tools/meshy/lancegrenades.py): the fist's middle on each, and the way up it. */
+const PISTOL = { at: new Vector3(0, -0.075, 0), up: new Vector3(0, 0.955, -0.296) };
+const FOREGRIP = { at: new Vector3(0, -0.05, 0.33), up: new Vector3(0, 0.969, 0.247) };
 
 /** Turns a bone, about its own head, so that the world direction `from` comes onto `to`. */
 function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
@@ -6668,6 +6676,91 @@ export class EntityRenderer {
     h.moved = true;
   }
 
+  /**
+   * A two-handed gun in a body whose hands are closed on it (`poingR`, `poingL`: tools/meshy/poings.mjs): carried level at
+   * the chest, both arms brought to its grips from below, so no forearm runs through its stock. False: no such hands.
+   */
+  private holdFists(v: View, kick: number): boolean {
+    if (v.fists === undefined) v.fists = ((m) => {
+      const [r, l] = ['Right', 'Left'].map((side) => {
+        const [arm, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map((n) => m.getObjectByName(side + n));
+        const grip = m.getObjectByName(`poing${side[0]}`);
+        return arm && fore && hand && grip ? { arm, fore, hand, grip } : undefined;
+      });
+      if (!r || !l) return null;
+      return { r, l, clip: [r.arm, r.fore, r.hand, l.arm, l.fore, l.hand].map((bone) => ({ bone, q: new Quaternion() })) };
+    })(v.model);
+    const h = this.heldOf(v);
+    if (!v.fists || !h) return false;
+    if (!this.inView(v.root.position.x, v.root.position.z)) return true;
+    const { r, l, clip } = v.fists;
+    for (const c of clip) c.q.copy(c.bone.quaternion);
+    h.right.updateWorldMatrix(true, false);
+    l.arm.updateWorldMatrix(true, true);
+    h.tool.updateWorldMatrix(false, false);
+    const k = h.tool.getWorldScale(GUN_S).x;
+    const from = h.right.getWorldPosition(HAND_R);
+    const firing = kick > 0 && v.aimAt !== undefined;
+    const face = firing ? v.aimAt! : v.heading;
+    const [sin, cos] = [Math.sin(face), Math.cos(face)];
+    const yaw = firing ? face : face + 0.7;
+    const ahead = GUN_A.copy((firing && v.aimTo && lobLaunch(v.type, from, v.aimTo, HAND_L)) || HAND_L.set(Math.sin(yaw), 0.12, Math.cos(yaw)).normalize());
+    // From the hand's place in the clip: up to the chest, forward, and a little out to the right (which is -cos, +sin).
+    const [out, up, on] = firing ? [0.05, 0.08, 0.1] : [0, 0.13, 0.08];
+    GUN_P.set(from.x + k * (on * sin - out * cos), from.y + k * up, from.z + k * (on * cos + out * sin)).addScaledVector(ahead, -0.04 * Math.min(1, kick));
+    GUN_Q.setFromRotationMatrix(FIST_M.lookAt(ahead, FIST_W.set(0, 0, 0), FIST_U.set(0, 1, 0)));
+    this.fistOn(r, PISTOL, k, FIST_X.set(-0.8 * cos - 0.3 * sin, -0.8, 0.8 * sin - 0.3 * cos));
+    this.fistOn(l, FOREGRIP, k, FIST_X.set(0.7 * cos, -1, -0.7 * sin));
+    // The gun hangs from the right hand, which has moved: back to its place in the world.
+    const parent = h.tool.parent!;
+    parent.updateWorldMatrix(true, false);
+    h.tool.position.copy(parent.worldToLocal(GUN_P));
+    h.tool.quaternion.copy(parent.getWorldQuaternion(IK_R).invert()).multiply(GUN_Q);
+    h.moved = true;
+    return true;
+  }
+
+  /** Two-bone IK of an arm that lays its fist on a grip of the gun (GUN_P, GUN_Q, scale k), the elbow toward `pole`. */
+  private fistOn(a: { arm: Object3D; fore: Object3D; hand: Object3D; grip: Object3D }, on: typeof PISTOL, k: number, pole: Vector3): void {
+    a.arm.updateWorldMatrix(true, true);
+    const s = a.arm.getWorldPosition(IK_S);
+    const e = a.fore.getWorldPosition(IK_E);
+    const w = a.hand.getWorldPosition(IK_H);
+    const [l1, l2] = [e.distanceTo(s), w.distanceTo(e)];
+    const spot = IK_T.copy(on.at).multiplyScalar(k).applyQuaternion(GUN_Q).add(GUN_P);
+    const up = FIST_U.copy(on.up).applyQuaternion(GUN_Q);
+    const palm = a.grip.position.length() * a.hand.getWorldScale(IK_W).x;
+    const way = FIST_F.subVectors(w, e).normalize();
+    // The hand goes on from the forearm, which goes to the hand: three rounds settle it.
+    for (let round = 0; round < 3; round++) {
+      const flat = FIST_D.copy(way).addScaledVector(up, -way.dot(up)).normalize();
+      const lean = Math.max(-0.45, Math.min(0.45, Math.asin(Math.max(-1, Math.min(1, way.dot(up))))));
+      const down = IK_A.copy(flat).multiplyScalar(Math.cos(lean)).addScaledVector(up, Math.sin(lean));
+      const thumb = IK_B.copy(up).multiplyScalar(Math.cos(lean)).addScaledVector(flat, -Math.sin(lean));
+      FIST_Q.setFromRotationMatrix(FIST_M.makeBasis(IK_P.crossVectors(thumb, down), thumb, down)).multiply(IK_R.copy(a.grip.quaternion).invert());
+      const wrist = FIST_W.copy(a.grip.position).normalize().multiplyScalar(-palm).applyQuaternion(FIST_Q).add(spot);
+      const to = IK_U.subVectors(wrist, s);
+      const d = Math.min(to.length(), (l1 + l2) * 0.995);
+      to.normalize();
+      const side = IK_P.copy(pole).addScaledVector(to, -pole.dot(to)).normalize();
+      const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+      IK_W.copy(s).addScaledVector(to, x).addScaledVector(side, Math.sqrt(Math.max(0, l1 * l1 - x * x)));
+      way.copy(s).addScaledVector(to, d).sub(IK_W).normalize();
+    }
+    turnBone(a.arm, IK_A.subVectors(e, s), IK_B.subVectors(IK_W, s));
+    a.arm.updateMatrixWorld(true);
+    turnBone(a.fore, IK_A.subVectors(a.hand.getWorldPosition(IK_H), a.fore.getWorldPosition(IK_E)), IK_B.copy(way));
+    a.fore.updateMatrixWorld(true);
+    // Half of the wrist's twist taken by the forearm, about its own length.
+    IK_Q.copy(FIST_Q).multiply(a.hand.getWorldQuaternion(IK_R).invert());
+    const twist = 2 * Math.atan2(IK_A.set(IK_Q.x, IK_Q.y, IK_Q.z).dot(way), IK_Q.w);
+    FIST_R.setFromAxisAngle(way, Math.atan2(Math.sin(twist), Math.cos(twist)) / 2).multiply(a.fore.getWorldQuaternion(IK_R));
+    a.fore.quaternion.copy(a.arm.getWorldQuaternion(IK_Q).invert()).multiply(FIST_R);
+    a.fore.updateMatrixWorld(true);
+    a.hand.quaternion.copy(a.fore.getWorldQuaternion(IK_Q).invert()).multiply(FIST_Q);
+    a.hand.updateMatrixWorld(true);
+  }
+
   /** A pole arm held in both hands: its shaft along the line from the right hand (back) through the left one (forward),
    * as the guard and the thrust put them, so the points lead. */
   private holdHast(v: View): void {
@@ -6799,12 +6892,17 @@ export class EntityRenderer {
         } else play(v, down ? CLIP.crouch : CLIP.aim, 1);
         v.model.position.y = 0;
         v.model.children[0].rotation.x = 0;
+        // The arms back as the clip left them: the mixer writes a bone only when its value changes, so what holdFists set
+        // stayed, and added up frame after frame.
+        if (v.fists) for (const c of v.fists.clip) c.bone.quaternion.copy(c.q);
         this.pose(v, dt);
         if (moving) this.aimArms(v);
         // Crouched (or getting there), the pose's feet may hang a little: lower the body until its toes touch the ground.
         if (down || v.playing === v.clips!.get(CLIP.crouch)) this.plantFeet(v);
+        const kick = attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0;
+        if (!hast && this.holdFists(v, kick)) return;
         if (hast) this.holdHast(v);
-        else this.holdAim(v, attacking ? Math.max(0.001, (e.cooldown / ticks(def.attack?.cooldown ?? 1) - 0.8) * 5) : 0);
+        else this.holdAim(v, kick);
         this.leftGrip(v);
         return;
       }
