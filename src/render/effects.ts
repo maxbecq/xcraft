@@ -1272,12 +1272,12 @@ export class Effects {
     this.streaks.spawn(0x3f7fff, lo, hi, 0, 0.35, 0, 0.08, 0.8);
   }
 
-  /** Notes which units a Napalm or a Choc mental (the unit nearest the point) or an Impulsion magnétique (every unit of its
-   * zone) holds. */
+  /** Notes which units a Napalm or a Choc mental (the unit nearest the point), an Impulsion magnétique or Odin's Foudre
+   * (every unit of its zone, the Foudre's at its widest) holds. */
   private holds(world: World, kind: 'napalm' | 'impulsion' | 'chocmental' | 'foudre', x: number, y: number): void {
-    const r = (BALANCE.abilities[kind].radius ?? 1.5) * FP;
+    const r = (kind === 'foudre' ? Math.max(...BALANCE.abilities.foudre.levels.radius) : (BALANCE.abilities[kind].radius ?? 1.5)) * FP;
     const near = [...world.entities.values()].filter((e) => e.def.kind === 'unit' && e.held > 0 && Math.hypot(e.x - x, e.y - y) <= r + e.radius);
-    if (kind !== 'impulsion') near.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).splice(1);
+    if (kind !== 'impulsion' && kind !== 'foudre') near.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).splice(1);
     for (const e of near) HELD_BY.set(e.id, kind);
   }
 

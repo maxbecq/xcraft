@@ -568,7 +568,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Thor (notice, « Courroux du marteau »): his next blow hits several times as hard. */
   courroux: { name: 'Courroux du marteau', effect: 'Son prochain coup frappe plusieurs fois plus fort.', hotkey: 'C', target: 'self', ...BALANCE.abilities.courroux },
   /** Odin (notice, « Foudre puissante »): a bolt on the enemy nearest the point, which it stuns. */
-  foudre: { name: 'Foudre puissante', effect: 'Un éclair sur l\'ennemi visé, qu\'il étourdit.', hotkey: 'F', target: 'point', ...BALANCE.abilities.foudre },
+  foudre: { name: 'Foudre puissante', effect: 'Un éclair blesse l\'ennemi visé et immobilise tous les ennemis de la zone (I, IL, M et MM).', hotkey: 'F', target: 'point', ...BALANCE.abilities.foudre },
   /** Athéna (notice): she and the troops round her hit much harder for a while. */
   retourvie: { name: 'Retour à la vie', effect: `Effet permanent : tué, Osiris revient à la vie sur place ${BALANCE.rules.upgrades.retourvie.delay} s après sa mort, avec ${BALANCE.rules.upgrades.retourvie.hp.join(' / ')} PV, son énergie, son niveau et ses améliorations. Tant qu'il se relève, rien ne peut l'atteindre et il n'obéit pas encore. Il lui faut ensuite ${BALANCE.rules.upgrades.retourvie.cooldown.join(' / ')} s, selon son niveau, avant de pouvoir revenir encore.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   levee: { name: 'Levée de bouclier', effect: 'Athéna et les troupes autour gagnent de l\'armure un moment : +1 / +2 / +3 à 8 / 9 / 10 cases, 40 / 50 / 60 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.levee },

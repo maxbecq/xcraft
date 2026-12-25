@@ -1,6 +1,6 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, depthOf, halfOf, isGod, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, type DamageClass, DEFS, depthOf, halfOf, isGod, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
@@ -84,6 +84,9 @@ export function land(this: World, r: World['recalls'][number]): void {
 
 /** Mutation: the Élémentaire form each ability turns into. */
 const FORMS: Record<string, string> = { formefeu: 'elementaire', formeeau: 'elemeau', formeterre: 'elemterre', formeair: 'elemair' };
+
+/** The classes Odin's Foudre puissante holds (Adrien 25/12): I, IL, M and MM. */
+const FOUDRE_HOLDS: DamageClass[] = ['BL', 'BA', 'M', 'MM'];
 
 const landForm = (type: string) => !(DEFS[type] as UnitDef).flying && !(DEFS[type] as UnitDef).hover;
 
@@ -681,7 +684,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const t = near((t) => this.hostile(t.owner, e.owner))[0];
     if (!t || targetHushed(t)) return false;
     this.hit(e, t, { damage: ab.damage!, range: ab.range!, cooldown: 0 });
-    t.held = Math.max(t.held, ticks(ab.duration));
+    // One foe hurt, every foe of class I, IL, M and MM in the zone held (Adrien 25/12): no god nor structure.
+    for (const o of near((o) => this.hostile(o.owner, e.owner) && FOUDRE_HOLDS.includes(clsOf(o)) && !this.hushed(e, ab, name, o.x, o.y))) o.held = Math.max(o.held, ticks(ab.duration));
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
   } else if (name === 'lumiereardente') {
     // Living enemies only (« l'infanterie ennemie »): walking speed and rate of attack halved.
