@@ -9,6 +9,8 @@ Run from the repository:
   blender -b --factory-startup -P tools/villenuit/blockout.py -- owner <same> out.png <ox> <oy> <dx> <dy>
   blender -b --factory-startup -P tools/villenuit/blockout.py -- render <same> out.png   (newer city only: finished, by Blender alone)
   blender -b --factory-startup -P tools/villenuit/blockout.py -- glb out.glb
+  blender -b --factory-startup -P tools/villenuit/blockout.py -- lots out.json   (newer city only: its houses and the
+      straight runs of its cliffs and banks, for ville.py to dress: the volumes above and the painting are the same)
 VILLENUIT_MAP=<map.json>: another map than the live one, its ground in <map>-grid.json beside it (same script). It gets
 the newer city: streets, cliffs, banks and bridges in 8 directions, canted towers, signs on slanted faces, a chasm
 lined with house fronts. Without it the live map's volumes come out exactly as they were painted.
@@ -612,7 +614,11 @@ def band(p, t, n, u0, u1, d0, d1, h0, h1, mat):
     prism([at(u0, d0), at(u1, d0), at(u1, d1), at(u0, d1)], h0, h1, mat)
 
 
+RUNS, LOTS = [], []  # what `lots` writes
+
+
 def face(p, t, n, length, top, low, what):
+    RUNS.append([p, t, n, length, top, low, what])
     seen = n[0] + n[1] > 0.25
     if what == "cliff":
         if seen:
@@ -979,10 +985,77 @@ def building(lot, tiles, far, key):
     CUR[0] = (0, 0, 0, 1)
 
 
+FUTUR = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "futur.json"))) if NEW else {"sites": [], "islands": []}
+RESERVED = [q for t in FUTUR["sites"] for q in (t["points"], [[N - x, N - z] for x, z in t["points"]])]
+ISLANDS = [(q, n) for t in FUTUR["islands"] for q, n in ((t["points"], t["storeys"]), ([[N - x, N - z] for x, z in t["points"]], t["storeys"]))]
+
+
+def futuristic(name, p, y, k):
+    """The rough volume of one of the futuristic buildings, what flies behind it being hidden: futur.py has the real one."""
+    (x0, z0), (x1, z1) = p[0], p[2]
+    if name == "trone":
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        for low, high, r in ((0, 3.4, 6.1), (3.4, 6.5, 5.2), (6.5, 9.5, 4.3), (9.5, 12.5, 3.3), (12.5, 14.6, 2.6)):
+            prism([(cx + r * k * math.cos((i + 0.5) * math.pi / 4), cz + r * k * math.sin((i + 0.5) * math.pi / 4)) for i in range(8)], y + low * k, y + high * k, "wall")
+    elif name == "nef":
+        for low, high, a, b, c in ((0, 6.6, 0.6, 0, 1.6), (6.6, 10.4, 1.4, 0, 4.8), (10.4, 12, 2.4, 1, 6.2)):
+            prism([(x0 + a * k, z0 + b * k), (x1 - a * k, z0 + b * k), (x1 - a * k, z1 - c * k), (x0 + a * k, z1 - c * k)], y + low * k, y + high * k, "wall")
+    else:
+        m = (z0 + z1) / 2
+        for a, b, h in ((z0 + 0.5 * k, m - 1.5 * k, 14), (m - 1.5 * k, m + 1.5 * k, 10.4), (m + 1.5 * k, z1 - 0.5 * k, 11)):
+            prism([(x0 + 0.8 * k, a), (x1 - 1.2 * k, a), (x1 - 1.2 * k, b), (x0 + 0.8 * k, b)], y, y + h * k, "wall")
+
+
+def raise_house(lot, tiles, far, key):
+    """The newer city's house: the whole lot, in steps of whole storeys, each nearer the camera than the one below and
+    as high as the ground behind allows. The futuristic buildings' places are left alone."""
+    x, z = sum(p[0] for p in lot) / len(lot), sum(p[1] for p in lot) / len(lot)
+    allow = {t: allowed(*t) for t in tiles}
+    near = [max(corners(x + i, z + j)) for x, z in tiles for i in (-1, 0, 1) for j in (-1, 0, 1) if kind(x + i, z + j) == 0]
+    floor, ground = min(near or [0]), max(near or [0])
+    dice = random.Random(str(key))
+    want = dice.choice([2, 3, 3, 4, 5]) + rnd.choice([0, 0, 1])
+    if all(a is None for a in allow.values()):
+        want += dice.choice([0, 1, 2, 4])
+    for q, n in ISLANDS:
+        if inside(q, x, z):
+            LOTS.append({"steps": [[lot, floor + n * STOREY]], "floor": floor, "far": far})
+            return prism(lot, floor - 0.4, floor + n * STOREY, "wall")
+    taken_ = [q for q in RESERVED if inside(q, x, z, -0.3) or any(inside(q, a + 0.5, b + 0.5) for a, b in tiles)]
+    prism(lot, floor - 0.4, floor, "plaza")
+    if taken_:
+        for q in taken_:  # what the place leaves of the lot stays a low roof
+            for p, t, n, _ in sides(q):
+                rest = clip(lot, n[0], n[1], n[0] * p[0] + n[1] * p[1])
+                lot = clip(lot, -n[0], -n[1], -(n[0] * p[0] + n[1] * p[1])) if len(lot) >= 3 else lot
+                if len(rest) >= 3 and abs(area(rest)) > 2:
+                    LOTS.append({"steps": [[rest, floor + STOREY]], "floor": floor, "far": far})
+                    prism(rest, floor - 0.4, floor + STOREY, "wall")
+        return
+    ss, steps = [], []
+    way = dice.choice([(1, 1), (1, 0), (0, 1), (1, 0), (0, 1)])  # which way it steps up: towards a corner, or a side
+    ss = sorted(a * way[0] + b * way[1] + sum(way) / 2 for a, b in tiles)
+    for k, q in enumerate((0, 0.35, 0.65)):
+        t = ss[int(q * (len(ss) - 1))] - (0 if sum(way) == 2 else 0.5)
+        cap = min([a for (u, v), a in allow.items() if a is not None and u * way[0] + v * way[1] + sum(way) / 2 >= t] or [99])
+        n = max(1, min(want - (2 - k), int((cap - floor) / STOREY)))
+        top = floor + n * STOREY
+        if steps and top < steps[-1][1] + STOREY - 0.01:
+            continue
+        poly = lot if not steps else clip(lot, *way, t)
+        if len(poly) >= 3 and abs(area(poly)) > 4:
+            steps.append([poly, top])
+    LOTS.append({"steps": steps, "floor": floor, "far": far})
+    for poly, top in steps:
+        prism(poly, floor - 0.4, top, "wall")
+
+
 def raise_building(lot, tiles, far, key):
     """One building on a convex lot (a polygon inside the block tiles `tiles`)."""
     if tiles[0] in FLUSH:
         return
+    if NEW:
+        return raise_house(lot, tiles, far, key)
     if GLB and all(x < -2 or z < -2 or x >= N + 2 or z >= N + 2 for x, z in tiles):
         return  # past the edges no unit passes behind anything: the game shows the painting on flat ground there
     allow = {t: allowed(*t) for t in tiles}
@@ -1203,6 +1276,14 @@ for z in range(LO, HI):
             lot = clip(lot, a, b, c)
         if len(lot) >= 3:
             building(lot, tiles, far, (x // CELL, z // CELL, far))
+
+for t in FUTUR["sites"]:
+    if t["name"] in os.environ.get("FUTUR", ",".join(s["name"] for s in FUTUR["sites"])).split(","):
+        futuristic(t["name"], t["points"], t["floor"], t["size"])
+
+if "lots" in sys.argv:
+    json.dump({"runs": RUNS, "lots": LOTS, "flush": [[*t, h] for t, h in FLUSH.items()]}, open(sys.argv[-1], "w"))
+    sys.exit()
 
 mesh = bpy.data.meshes.new("city")
 mesh.from_pydata(verts, [], faces)

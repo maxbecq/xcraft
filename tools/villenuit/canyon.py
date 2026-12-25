@@ -10,7 +10,7 @@ import json, os, sys
 from contextlib import contextmanager
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_dilation, grey_opening, label, zoom
+from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_dilation, grey_opening, label, map_coordinates, spline_filter
 import kit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,10 +48,34 @@ def nearness(x, y, z):
     return (x + z) * C35 / R2 + y * S35
 
 
+HOME = (-50.5, -54.5)  # the picture every chance pattern below was first drawn in: another one, elsewhere, goes on with the same
+
+
+def away():
+    """How many pixels right of and below that picture this one stands."""
+    return round((CX - HOME[0]) * 80), round((HOME[1] - CY) * 80)
+
+
+def clouds(seed, rows, cols):
+    """A smooth pattern over the whole city, rows x cols knots to a picture."""
+    a = np.random.default_rng(seed + 900).random((rows * 17, cols * 17)); a[rows * 8:rows * 9, cols * 8:cols * 9] = np.random.default_rng(seed).random((rows, cols)); x, y = away()
+    v, u = (np.arange(H) + y) * (rows - 1) / (2048 - 1) + rows * 8, (np.arange(W) + x) * (cols - 1) / (3072 - 1) + cols * 8; a = spline_filter(a, 3)
+    v0, u0 = int(v[0]) - 4, int(u[0]) - 4; a = a[v0:int(v[-1]) + 6, u0:int(u[-1]) + 6]
+    a = map_coordinates(a, np.meshgrid(v - v0, np.arange(a.shape[1]), indexing='ij'), order=3, prefilter=False)
+    return map_coordinates(a, np.meshgrid(np.arange(H), u - u0, indexing='ij'), order=3, prefilter=False)
+
+
+def grain(seed, sigma):
+    """A fine pattern over the whole city; it comes back every 3072 x 2048 pixels, without a seam."""
+    a = gaussian_filter(np.random.default_rng(seed).random((2048, 3072)), sigma, mode='wrap'); x, y = away()
+    return a[np.ix_((np.arange(H) + y) % 2048, (np.arange(W) + x) % 3072)]
+
+
 class Picture:
     def __init__(self):
         self.rgb = np.zeros((H, W, 3), np.float32); self.glow = np.zeros((H, W, 3), np.float32)
         self.depth = np.full((H, W), -1e9, np.float32); self.y = np.zeros((H, W), np.float32); self.lamps = []; self.lost = 0
+        self.walk = np.full((H, W), np.nan, np.float32)  # the depth of the ground units walk on, whatever its height
         self.kept = np.full((H, W), np.nan, np.float32)  # the depth of what finish() leaves in its full colours, as long as nothing nearer hides it
 
     def quad(self, o, u, v, tex, light=1.0, glow=0.0, lift=0.0):
@@ -291,7 +315,7 @@ def ground(K, wins, nx, ny, joints):
         if joints: ox, oy = round(ox / tx) * tx + (i % 2) * tx / 2, round(oy / ty) * ty + (i % 2) * ty / 2
         fx, fy = (gx - ox - wx) % pw, (gy - oy - wy) % ph
         e = 2 * np.minimum(np.minimum(fx, pw - fx) / pw, np.minimum(fy, ph - fy) / ph)
-        m = zoom(np.random.default_rng(50 + i).random((9, 12)), (H / 9, W / 12), order=3)[:H, :W]
+        m = clouds(50 + i, 9, 12)
         w = (np.clip(e * 2.2, 0, 1) ** 2 * np.exp(9 * m))[..., None].astype(np.float32)
         tot += K.C[(wy + fy).round().astype(int), (wx + fx).round().astype(int)] * w; ws += w
     return tot / (ws + 1e-6)
@@ -303,12 +327,14 @@ def mapped(y):
     return (a + b) / 2, (b - a) / 2
 
 
-def lay_ground(P, K):
+def lay_ground(P, K, hole=None):
     x, z = mapped(0)
     # the two fronts' plan, straight where the map's tiles make a stair
     P.hole = (x > 27) & (x + z > 121) & ((x < NX) | (x + z < NS)) & ((z < 113) | (z > 120))
     P.hole &= ~((x + z > 136) & (x > 45) & (z > 80))  # narrower behind the belvedere's minerals
+    if hole is not None: P.hole = hole
     slabs, road = ground(K, SLABS, 5, 6, True) * 1.25, ground(K, ROAD, 2, 3, False) * 1.15
+    P.slabs = slabs.copy()
     d, along = np.full((H, W), 99.), np.zeros((H, W))
     for s in json.load(open(os.environ.get('VILLENUIT_MAP', f'{HERE}/viaduc.json')))['streets']:
         for turn in (0, 1):
@@ -318,7 +344,7 @@ def lay_ground(P, K):
                 u = (x - ax) * tx + (z - az) * tz; q = np.abs((z - az) * tx - (x - ax) * tz) + 99 * ((u < 0) | (u > l))
                 d = np.minimum(d, np.minimum(q, np.minimum(np.hypot(x - ax, z - az), np.hypot(x - bx, z - bz))) - half); along[(q < .055) & (u % 2 < 1)] = 1
     g = np.where((d < 0)[..., None], road, slabs); kerb = np.abs(d) < .13; g[kerb] = slabs[kerb] * 1.5; g[(d > -.3) & (d < -.13)] *= .6
-    worn = gaussian_filter(np.random.default_rng(3).random((H, W)), 2); mk = (along > 0) & (d < -1)
+    worn = grain(3, 2); mk = (along > 0) & (d < -1)
     k = np.clip((worn[mk] - .44) * 9, .15, .8)[:, None]; g[mk] = g[mk] * (1 - k) + np.array([150, 108, 40]) * k
     rim = grey_dilation(P.hole.astype(np.uint8), size=(13, 13)) > P.hole; g[rim] = slabs[rim] * 1.0; thin = grey_dilation(P.hole.astype(np.uint8), size=(3, 3)) > P.hole; g[thin] = (92, 99, 104); edge = (grey_dilation(P.hole.astype(np.uint8), size=(19, 19)) > P.hole) & ~rim; g[edge] *= .55
     P.rgb[~P.hole] = g[~P.hole]; P.depth[~P.hole] = nearness(x, 0, z)[~P.hole]; P.y[P.hole] = DEEP
@@ -460,7 +486,7 @@ def bridge(P, K, z, y, wide, x0=27, x1=None, top=True):
     for i in range(int(w / pane) + 1):  # its panes: two short runs still lit, the rest asleep
         q = np.s_[round(len(g) * .22):round(len(g) * .6), round(i * pane):round((i + 1) * pane)]; warm = g[q][..., :1] > 110
         g[q] = np.where(warm, g[q] * (np.array([.66, .62, .56]) * lamp.uniform(.6, 1) if min(abs(i - m) for m in mid) < 1.6 else np.array([.09, .13, .22])), g[q])
-    g = scaled(g.clip(0, 255).astype(np.uint8), L * k, h1 * UP); flat('E', (27, zf), 0, wide, .15, y - h1 - 3.2, y - h1 - .2, P, shade(4, 60, 190, 0))
+    g = scaled(g.clip(0, 255).astype(np.uint8), L * k, h1 * UP); flat('E', (x0, zf), 0, wide, .15, y - h1 - 3.2, y - h1 - .2, P, shade(4, 60, 190, 0))
     gh = 1.05; b = Image.new('RGBA', (w * 2, round(1.05 * UP) * 2)); d = ImageDraw.Draw(b); X, Y = b.size
     for i in range(0, X, 112):
         for q in ((i, Y - 8, i + 56, 6), (i + 56, 6, i + 112, Y - 8)): d.line(q, fill=(34, 37, 42, 255), width=9)
@@ -490,7 +516,7 @@ def shops(P, K, p, tiles, x):
 def terrace(P, K, outline, y, deck=False):
     """A roof: worn sheet over the live slabs, rust, puddles, a parapet along its edges.
     outline: its convex plan. deck: a footbridge, without the parapet."""
-    n = lambda s, k: gaussian_filter(np.random.default_rng(int(k + abs(y) * 10)).random((H, W)), s); a, b = n(14, 1), n(5, 2); rust = np.clip((a - a.mean()) / a.std() * .5 + (b - b.mean()) / b.std() * .3 - .1, 0, 1)[..., None]
+    n = lambda s, k: grain(int(k + abs(y) * 10), s); a, b = n(14, 1), n(5, 2); rust = np.clip((a - a.mean()) / a.std() * .5 + (b - b.mean()) / b.std() * .3 - .1, 0, 1)[..., None]
     t = K.paving * np.array([.92, 1.0, 1.06]); t = t * (1 - rust * .75) + (np.array([66, 38, 22]) * (.7 + b[..., None] * .6)) * rust * .75
     level(P, outline, y, t)
     e = inside(outline, y); on = (e > 0) & (e < .6) & (np.abs(P.y - y) < .01)
@@ -519,13 +545,13 @@ def piece(P, K, name, x, y, z, flip=False):
 def finish(P):
     """Mist down the void, the light that windows and neon throw around them, the wet ground that gives it back."""
     e = P.glow; near, mid, far = (gaussian_filter(e + (P.lost if r > 50 else 0), (r, r, 0)) for r in (5, 26, 85))
-    wet = (P.y == 0) & ~P.hole; own = np.clip(e.max(2) / 110, 0, 1)[..., None]  # what shines by itself stays as it is
-    pool = zoom(np.random.default_rng(31).random((9, 13)), (H / 9, W / 13), order=3)[:H, :W].clip(0, 1)[..., None]  # whole stretches of front left in the dark
+    wet = ((P.y == 0) | (P.walk == P.depth)) & ~P.hole; own = np.clip(e.max(2) / 110, 0, 1)[..., None]  # what shines by itself stays as it is
+    pool = clouds(31, 9, 13).clip(0, 1)[..., None]  # whole stretches of front left in the dark
     kept = (P.kept == P.depth)[..., None]; dim = np.where(kept, 1, np.where(wet[..., None], .84, (.42 + .5 * pool) * np.clip(P.rgb.max(2, keepdims=True) / 80, .55, 1.3) ** .5))  # only the lit edges are left to tell the relief
     img = P.rgb * (dim + (1 - dim) * own); img = img + np.where(kept, near * .22 + mid * .55 + far * .75, near * .2 + mid * .34 + far * .34) * np.minimum(img / 60 + .2, 1.4) * .8
-    ripple = .6 + .8 * gaussian_filter(np.random.default_rng(8).random((H, W)), (1.2, 4))
+    ripple = .6 + .8 * grain(8, (1.2, 4))
     img += gaussian_filter(np.roll(e * ~P.hole[..., None], 70, 0), (55, 7, 0)) * (wet * ripple * .4)[..., None]
-    drift = zoom(np.random.default_rng(5).random((14, 20)), (H / 14, W / 20), order=3)[:H, :W, None]
+    drift = clouds(5, 14, 20)[..., None]
     down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - .3 * np.clip(down * 1.4, 0, 1)
     img += img / 70 * np.where(kept, [42, 25, 28], [9, 9, 11]) * np.clip((down - .2) / .5, 0, 1) ** 2  # the lower city's light, from below
     f = np.clip((down - .14) / .5, 0, 1) ** 1.2 * (.22 + .5 * drift); f = np.where(down > .98, .08 + .36 * drift, f).clip(0, .72)
@@ -724,8 +750,9 @@ def saucer(P, K, x, z, y, r):
 def hologram(P, u, y, e, wide):
     """A thing of light over the void, before the front along x + z = 121; what stands nearer hides it."""
     a = np.asarray(Image.open(f'{ART}/hologramme.png').convert('RGB')).astype(np.uint8)[40:740, 40:860]; w = round(wide * 80); a = scaled(a, w, w * .85).astype(np.float32); a = (a - 12).clip(0); a *= np.where(np.arange(len(a)) % 5 < 2, .62, 1.05)[:, None, None]
-    o = on_wall('F', (27, 94), u, e, y); x, v = (int(q) for q in at(*o)); s = np.s_[v:v + len(a), x:x + w]
-    if x < 0 or v < 0 or x + w > W or v + len(a) > H: return  # off the picture
+    o = on_wall('F', (27, 94), u, e, y); x, v = (int(q) for q in at(*o)); a = a[max(0, -v):max(0, H - v), max(0, -x):max(0, W - x)]; x, v = max(0, x), max(0, v)
+    if not a.size: return  # off the picture
+    s = np.s_[v:v + a.shape[0], x:x + a.shape[1]]
     on = (P.hole[s] & (P.depth[s] < nearness(*o)))[..., None]; P.rgb[s] = P.rgb[s] * (1 - .45 * on * (a.max(2, keepdims=True) > 14)) + a * 1.25 * on; P.glow[s] += a * .75 * on
 
 
@@ -743,8 +770,8 @@ def lower_city(P, K):
     """What lies at the bottom: a whole city from so high that a quarter of its size is left, its avenues' traffic, a
     railway; nearer, the towers that carry ours, in the mist."""
     a = scaled(K.C[9000:12280, 8192:16384], 2048, 820).astype(np.float32)  # the live city's densest houses, clear of the squares
-    a = np.roll(np.tile(a, (3, 2, 1))[:H, :W], (680, 860), (0, 1)); a[:, :1850] = np.roll(a, -185, 1)[:, :1850]  # its brightest street falls between two towers; the seam is behind the front
-    level(P, box4(-60, 0, 80, 160), DEEP, a * 2.6 + np.array([8, 8, 17]))
+    ox, oy = away(); v, u = (np.arange(H) + oy - 680) % 820, np.arange(W) + ox; u = np.where((u < 1850) & (u > -2000), (u - 860 + 185) % 2048, (u - 860) % 2048); a = a[np.ix_(v, u)]  # its brightest street falls between two towers; the seam is behind the front
+    level(P, box4(-90, -90, 110, 190), DEEP, a * 2.6 + np.array([8, 8, 17]))
     on = np.abs(P.y - DEEP) < .01; P.glow[on] = lit(P.rgb[on]) * 1.5
     mx, ms = 13, 87; r = np.random.default_rng(11)  # its avenues: along x = mx, then x + z = ms, where the openings show them
     x, z = mapped(DEEP); d = np.where(x + z > ms + (x - mx), np.abs(x - mx), np.abs(x + z - ms) / R2); street = on & (d < .42)
