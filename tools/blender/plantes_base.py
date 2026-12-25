@@ -76,11 +76,13 @@ class Form:
             ids.append(range(len(self.v), len(self.v) + len(row)))
             self.v += row
         many = len(rows[0])
+        folds = [round(n * many / (2 * laps)) for n in range(int(2 * laps) + 1)]
 
         def uv(i, k):
             s = k / many * laps * 2 % 2 if around else k / (many - 1)
-            if around and k and k % many == 0 and laps == int(laps):
-                s = 0
+            if around and laps == int(laps): # it turns back on a point, never between two: a side there had no width of paint at all, drawn out in streaks
+                n = next(n for n in range(2 * laps) if k <= folds[n + 1])
+                s = n % 2 + (k - folds[n]) / (folds[n + 1] - folds[n])
             return ((k0 + 0.02 + 0.96 * (s if s <= 1 else 2 - s)) / len(KIND), 0.01 + 0.98 * (v0 + (v1 - v0) * i / (len(rows) - 1)))
         # Its own place in the baked picture: as wide and as long as it is.
         wide = max(sum((row[(k + 1) % many] - row[k]).length for k in range(many if around else many - 1)) for row in rows)
