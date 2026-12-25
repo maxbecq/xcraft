@@ -53,8 +53,8 @@ const FROZEN: Record<string, number> = {
   'carrefour//4': 2169013448,
   'l-anneau//1': 2614507829,
   'l-anneau//2': 2614507829,
-  'le-col//1': 1121759301, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
-  'le-col//2': 1121759301,
+  'le-col//1': 648096005, // 25/12 : encoches dans les plateaux isolés, remplies de gros rochers (598)
+  'le-col//2': 648096005,
   'les-ponts//1': 2560649989, // 23/12 : rampes, ponts et chaussée élargis (472)
   'les-ponts//2': 2560649989,
   'sanctuaire-grand//1': 804702875,

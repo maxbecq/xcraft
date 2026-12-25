@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFS, type UnitDef } from '../data';
 import { CLIFF_FOOT, type Dir, type GameMap } from '../map';
+import { MAPS } from '../maps';
 import { FP } from './fixed';
 import { KEEP_OFF } from './grid';
 import { pathFor } from './movement';
@@ -11,7 +12,6 @@ import { World } from './world';
  * Backlog 144: pinched tiles from the real ground, the cliffs' feet and the bodies' radii. The feet hold a body
  * CLIFF_FOOT and its radius (up to KEEP_OFF) off each plateau's corner; a pinched tile's two corners are 1.41 tile apart.
  */
-const MAPS = ['asteroides', 'carrefour', 'l-anneau', 'le-col', 'les-ponts', 'origine', 'quatre-contre-quatre', 'sanctuaire-grand', 'sanctuaire-six', 'sanctuaire', 'trois-contre-trois', 'ville-nuit'];
 
 describe('pinched tiles, from the ground (backlog 144)', () => {
   it('no body passes between a pinched tile\'s two feet: its halves hold for every unit', () => {
@@ -23,7 +23,7 @@ describe('pinched tiles, from the ground (backlog 144)', () => {
   });
 
   it('on the maps shipped, no step between feet at both its ends but by a pinched or narrow tile, no field by a pinched tile', () => {
-    for (const id of MAPS) {
+    for (const id of Object.keys(MAPS)) {
       const w = createMatch(['humains', 'humains'], undefined, id);
       const g = w.grid as unknown as { width: number; height: number; feet: Uint8Array; steps: Uint8Array; inside(x: number, y: number): boolean; narrow(x: number, y: number): boolean; pinched(t: number): boolean; open(x: number, y: number): boolean; canStep(ax: number, ay: number, bx: number, by: number, through: boolean): boolean };
       const W = g.width;
