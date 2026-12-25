@@ -13,6 +13,9 @@ import { LIP_W } from '../../src/render/bains-decor';
 /** A parapet covering less of a tile than this (tiles²) only brushes it: still built on. */
 const BRUSH = 0.05;
 const STEP = 0.05;
+/** The Thermes' low wall in the basin under building A, its first and last tiles: too low to be told from the other scenery by
+ * its height. shortcut: placed by hand, to move with that basin. */
+const LOW_WALL = { thermes: [[40, 8], [41, 17]] } as Record<string, [number, number][]>;
 
 interface Parapet { p: [number, number]; q: [number, number]; n: [number, number]; hi: number; R: number }
 
@@ -77,6 +80,8 @@ export function unbuiltOf(def: MapFile): [number, number][] {
   const drawn = new Float64Array(under.length);
   for (const i of cells) drawn[Math.floor(i / 400)] += 1 / 400;
   drawn.forEach((s, k) => { if (byRamp(k % W, Math.floor(k / W))) under[k] = Math.max(under[k], s); });
+  const [from, to] = LOW_WALL[def.id] ?? [[0, 0], [-1, -1]];
+  for (let y = from[1]; y <= to[1]; y++) for (let x = from[0]; x <= to[0]; x++) under[y * W + x] = 1;
   const [turns, done, out] = [turnsOf(def, players), new Set<number>(), [] as [number, number][]];
   for (let k = 0; k < under.length; k++) {
     if (under[k] < BRUSH || done.has(k)) continue;

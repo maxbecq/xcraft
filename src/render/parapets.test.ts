@@ -28,6 +28,13 @@ it('refuses a building there and says why, on both sides alike, and still lets u
   expect(said).toContain('Un parapet gêne');
 });
 
+it('keeps buildings off the low wall in the basin under building A, both sides, still walked on', () => {
+  const { grid, map } = createMatch(['humains', 'isdaris'], undefined, 'thermes');
+  for (let y = 8; y <= 17; y++) for (const x of [40, 41]) for (const [a, b] of [[x, y], [map.width - 1 - y, map.width - 1 - x]]) {
+    expect([grid.parapet(a, b), grid.open(a, b)], `${a},${b}`).toEqual([true, true]);
+  }
+});
+
 it('leaves every base of the Thermes its headquarters, of any faction', () => {
   for (const faction of ['humains', 'isdaris', 'z', 'dieux'] as const) {
     const w = createMatch([faction, faction], undefined, 'thermes');
