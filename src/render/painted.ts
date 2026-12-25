@@ -2,8 +2,11 @@ import { AdditiveBlending, type DataArrayTexture, type DataTexture, DataTexture 
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { type CameraRig, PITCH } from '../camera';
-import type { GameMap } from '../map';
+import { flyTop, type GameMap } from '../map';
 import { FOG_GLSL } from '../terrain';
+
+/** How far under the flyers' cruising height the painted buildings' roofs count at most: what hangs under a body clears them. */
+const ROOF_CLEAR = 1.5;
 
 /** public/textures/villenuit/tiles.json, written by tools/villenuit/tiles.py. */
 interface Manifest {
@@ -70,14 +73,20 @@ export class PaintedCity {
         time: { value: 0 },
         fogMap: { value: fog },
         mapSize: { value: new Vector2(map.width, map.height) },
+        /** Above this height a building stands behind the flyers (see the depth written below). */
+        roof: { value: flyTop(map) - ROOF_CLEAR },
         up: { value: new Vector2(Math.cos(PITCH), Math.sin(PITCH) / Math.SQRT2) },
       },
       vertexShader: /* glsl */ `
         uniform vec2 up;
         out vec2 vPaint;
         out vec2 vTile;
+        out float vHigh;
+        flat out float vDrop;
         void main() {
           vec4 w = modelMatrix * vec4(position, 1.0);
+          vHigh = w.y;
+          vDrop = -0.5 * projectionMatrix[2][2] / ${Math.sin(PITCH).toFixed(6)}; // depth gained along the view for each unit of height lost
           vPaint = vec2((w.x - w.z) * 0.70710678, w.y * up.x - (w.x + w.z) * up.y);
           vTile = w.xz;
           gl_Position = projectionMatrix * viewMatrix * w;
@@ -95,6 +104,9 @@ export class PaintedCity {
         uniform vec2 mapSize;
         in vec2 vPaint;
         in vec2 vTile;
+        in float vHigh;
+        flat in float vDrop;
+        uniform float roof;
         out vec4 fragColor;
         #define gl_FragColor fragColor
         // The picture must reach the screen as painted: the game's tone mapping (ACES filmic, three's) undone ahead.
@@ -127,6 +139,10 @@ export class PaintedCity {
           float blink = h > 0.84 ? mix(1.0, 0.4 + 0.6 * step(0.4, fract(sin(floor(time * (7.0 + h * 6.0)) * 91.7 + h * 17.0) * 437.5)), fit) : 1.0;
           c *= mix(1.0, blink * (1.0 + 0.06 * sin(time * 2.5 + vPaint.y * 9.0 + h * 40.0)), lit);
           gl_FragColor = vec4(c, 1.0);
+          // The towers rise far over the flyers' one height, which went into them (Adrien 25/12: « la chimère rentre
+          // littéralement dans le décor »): what is painted higher than the roof line counts, for depth alone, as if just
+          // over it, further along the same sight line. The picture stays as painted; every flyer passes in front.
+          gl_FragDepth = gl_FragCoord.z + max(0.0, vHigh - roof) * 0.98 * vDrop;
           vec2 fogUv = vTile / mapSize, fogLo = 0.5 / mapSize;
           ${FOG_GLSL('texture(fogMap, clamp(fogUv, fogLo, 1.0 - fogLo)).r')}
           // Past the map's edges the city goes on, dimmer.
