@@ -19,8 +19,8 @@ import { chunkStatic } from './chunks';
 import { SMALL } from './gltf';
 import { KeptTexture } from './kept';
 
-/** The side of the squares a map's decor is cut into, in tiles (render/chunks.ts): a phone's view is about 12 wide. */
-const SQUARE = 12;
+/** The side of the squares a map's decor is cut into on a phone, in tiles (render/chunks.ts). */
+const SQUARE = 24;
 
 /*
  * The pool rooms (planet « bains », the test of xcraft-revues/biomes/pool-rooms, piste A6 a): over the map's middle, a
@@ -1223,8 +1223,9 @@ export class PoolRooms {
     }
     if (this.mapped) {
       // One mesh a material over the whole map was sent whole each frame, twice with the shadows, whatever the view: 2.3 M
-      // triangles on the user's iPhone (25/12: « FPS entre 10 et 20 »). In squares, only those seen are.
-      chunkStatic(decor, SQUARE, 400, true);
+      // triangles on the user's iPhone (25/12: « FPS entre 10 et 20 »). In squares, only those seen are. Phones and tablets alone: on a computer the draws
+      // it adds cost the script 0.6 to 0.85 ms a frame. (12 tiles, not 24: twice the cost, hardly more gained.)
+      if (SMALL) chunkStatic(decor, SQUARE, 1000, true);
       this.mirror(map, decor.children as Mesh[]);
     }
     this.root.add(...decor.children);
