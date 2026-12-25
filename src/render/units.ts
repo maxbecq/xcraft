@@ -141,9 +141,9 @@ const Z_RING: Record<string, number> = { coleoptere: 0.95, dronecombat: 0.8, dro
 // Point 383 (the user, 19/12): the Isdaris Créature's ring at 0.55 (its legs reach past its usual 0.45); the Chimère's
 // hoop spans 1.14 out, past its usual 0.675: 1.2 × that, as for the buildings wider than their ring; the Voyageur's
 // dome 1.17 out, past its usual 1.05: 1.2 × that too; the Assassin's 0.45, under its usual 0.56 (19/12).
-const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modconcentrateur: 1.1, modporte: 1.1, modrelais: 1.1, transporteur: 1.05 * LOOK_SCALE.transporteur };
+const RING_RADIUS: Record<string, number> = { ...Z_RING, creature: 0.55, chimere: 1.35, voyageur: 1.4, assassin: 0.45, drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 3.3, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.65, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55, modassembleur: 0.95, modminiportail: 1.1, modcuvegenetique: 1.1, modlaboratoire: 0.95, modtotem: 0.95, modbalise: 0.95, modconcentrateur: 1.1, modporte: 1.1, modrelais: 1.1, transporteur: 1.05 * LOOK_SCALE.transporteur };
 /** A ring off its building's centre: the Assembleur inférieur's slab sits 0.32 east and 0.51 north of its two tiles' middle (nanoext.py, modules.mjs: scale 0.4476); the Portail's modules' platforms, set in towards it (portail_hex.py). */
-const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3] };
+const RING_OFFSET: Record<string, [number, number]> = { modassembleur: [0.32, -0.51], modminiportail: [-0.42, 0.2], modcuvegenetique: [0.42, 0.2], modlaboratoire: [0, 0.3], modtotem: [0, 0.19], modbalise: [-0.16, 0] };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -5791,7 +5791,10 @@ export class EntityRenderer {
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
         // strike, a flyer's inertia (QA 0.9.225, low 1).
         const [ox, oz] = trail(v); // the ring is on the root, itself moved for one let out of a Barge (fromBeam)
-        const [kx, kz] = RING_OFFSET[e.type] ?? [0, 0];
+        // A module drawn pulled in to its building (models.ts gridSeat, the Trône's): its ring goes with it (Adrien
+        // 25/12: « les cercles de sélection des addons apparaissent décalés »).
+        const seat = v.ring.visible && (e.def as BuildingDef).moduleOf ? v.model.getObjectByName('grid_seat')?.position : undefined;
+        const [kx, kz] = RING_OFFSET[e.type] ?? (seat ? [seat.x, seat.z] : [0, 0]);
         const ahead = RING_AHEAD[e.type] ?? 0;
         v.ring.position.x = ox + kx + Math.sin(v.heading) * ahead;
         v.ring.position.z = oz + kz + Math.cos(v.heading) * ahead;
