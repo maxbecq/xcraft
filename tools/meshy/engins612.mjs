@@ -5,7 +5,9 @@
  * - bourdon: Rodin's four fixed orange blades taken off (and the strut of one, half painted as it, made grey), beside the propellers that turn (tools/meshy/bourdonprops.py).
  * - cuve: each puller's two shafts, which ran one over the other through his chest, taken off, and two new ones run from
  *   the cart through his fists; his pose is unchanged. His fists, sorted with his legs by tools/meshy/cartparts.py and
- *   swinging with them, go back to the body, so that they hold the shafts as he walks too.
+ *   swinging with them, go back to the body, so that they hold the shafts as he walks too. That tool sorted the faces
+ *   by boxes, which cut wheels, legs and vat across: each wheel is now its own tyre and hub, turning on the hub; each
+ *   leg is one leg, front or rear, closed up to the hip inside the skirt; the vat and its cart overlap where they meet.
  * Usage: node tools/meshy/engins612.mjs <pegase|bourdon|cuve> in.glb out.glb, then `gltf-transform meshopt out.glb`.
  */
 import { NodeIO } from '@gltf-transform/core';
@@ -73,6 +75,10 @@ function groups(faces) {
   return [...out.values()];
 }
 
+const edgesOf = (f) => [0, 1, 2].map((i) => [f[i], f[(i + 1) % 3]]), way = (a, b) => at(a.p) + '|' + at(b.p);
+/** The edges [a, b, face] of these faces that no other of them shares. */
+const border = (faces) => { const has = new Set(faces.flatMap((f) => edgesOf(f).map(([a, b]) => way(a, b)))); return faces.flatMap((f) => edgesOf(f).filter(([a, b]) => !has.has(way(b, a))).map(([a, b]) => [a, b, f])); };
+
 const body = named('body'), faces = read(body), before = faces.length;
 if (which === 'bourdon') {
   const BLADES = [[-0.345, -0.305, -0.302, -0.23, 0.9, 1.08], [0.43, 0.47, -0.53, -0.27, 0.53, 0.597], [0.53, 0.59, 0.36, 0.53, 0.5, 0.59], [0.55, 0.585, 0.27, 0.325, 0.684, 0.86]];
@@ -86,6 +92,9 @@ if (which === 'bourdon') {
   for (const f of rear) for (const c of f) c.uv = grey.clone();
   write(body, out);
 } else if (which === 'cuve') {
+  // The parts were quantized apart: their shared corners made one again.
+  const reps = [], weld = (fs) => { for (const c of fs.flat()) { let q = reps.find((o) => o.distanceTo(c.p) < 0.002); if (!q) reps.push((q = c.p.clone())); c.p.copy(q); } return fs; };
+  weld(faces);
   const ys = (f) => f.map((c) => c.p.y), near = (f) => f.every((c) => Math.abs(Math.abs(c.p.x) - 0.238) < 0.037);
   const front = (f) => near(f) && Math.min(...ys(f)) < -0.53 && f.every((c) => c.p.z > 0.3 && c.p.z < 0.43);
   const back = (f) => near(f) && Math.min(...ys(f)) < -0.26 && Math.max(...ys(f)) > -0.18 && f.every((c) => c.p.z > 0.3 && c.p.z < 0.4);
@@ -94,13 +103,13 @@ if (which === 'bourdon') {
   const wood = faces.find((f) => [[-0.26, -0.564, 0.402], [-0.255, -0.725, 0.411], [-0.237, -0.564, 0.426]].every((q) => f.some((c) => c.p.distanceTo(new Vector3(...q)) < 0.004)));
   if (!wood || !pick) throw new Error('the wood is not where it was');
   const corner = (...q) => wood.find((c) => c.p.distanceTo(new Vector3(...q)) < 0.004).uv, A = corner(-0.255, -0.725, 0.411), D = corner(-0.26, -0.564, 0.402), C = corner(-0.237, -0.564, 0.426);
-  const out = cut(faces, (f) => front(f) || back(f));
+  let out = cut(faces, (f) => front(f) || back(f));
   const SIDES = 7, R = 0.017, arms = {};
   for (const n of ['00', '01', '10', '11']) {
-    const leg = named(`zstep_${n}_geo`), man = n[0] === '0' ? -1 : 1, isArm = (g) => g.flat().every((c) => Math.abs(c.p.x - man * 0.218) > 0.084), all = groups(read(leg));
+    const leg = named(`zstep_${n}_geo`), man = n[0] === '0' ? -1 : 1, isArm = (g) => g.flat().every((c) => Math.abs(c.p.x - man * 0.218) > 0.084), all = groups(weld(read(leg)));
     console.log(n, all.map((g) => [g.length, isArm(g)].join(':')).join(' '));
     for (const g of all.filter(isArm)) { arms[`${man}${Math.sign(g[0][0].p.x - man * 0.218)}`] = (arms[`${man}${Math.sign(g[0][0].p.x - man * 0.218)}`] ?? []).concat(g); out.push(...g); }
-    write(leg, all.filter((g) => !isArm(g)).flat());
+    out.push(...all.filter((g) => !isArm(g)).flat());
   }
   for (const man of [-1, 1]) for (const hand of [-1, 1]) {
     const fist = arms[`${man}${hand}`].flat().map((c) => c.p).filter((p) => p.z < 0.275), lo = fist[0].clone(), hi = fist[0].clone();
@@ -114,6 +123,54 @@ if (which === 'bourdon') {
     for (let i = 0; i < 3; i++) for (let k = 0; k < SIDES; k++) { const [a, b, c, d] = [rings[i][k], rings[i][(k + 1) % SIDES], rings[i + 1][(k + 1) % SIDES], rings[i + 1][k]]; out.push([a, b, c], [a, c, d]); }
     for (let k = 1; k + 1 < SIDES; k++) out.push(flat([rings[3][0].p, rings[3][k].p, rings[3][k + 1].p], [rings[3][0].uv, rings[3][k].uv, rings[3][k + 1].uv]));
   }
+  // Legs: what goes below the skirt's hem (and the front thigh above it), front or rear by its place in the stride.
+  const shin = (f) => Math.max(...ys(f)) < -0.2 && f.every((c) => Math.abs(Math.abs(c.p.x) - 0.218) < 0.08) && (f.some((c) => c.p.z < 0.17) || f.some((c) => c.p.z < 0.195 && c.p.y < -0.46));
+  for (const man of [-1, 1]) for (const k of [0, 1]) {
+    const mine = (f) => { const m = mean(f); return m.x * man > 0 && shin(f) && (m.y < -0.36) === (k === 0); };
+    const leg = out.filter(mine), O = new Vector3(man * 0.218, k ? -0.325 : -0.36, 0.32);
+    const rim = border(leg), c = rim.reduce((t, [a]) => t.add(a.p), new Vector3()).divideScalar(rim.length); // the skirt closed under him, the leg closed up to the hip
+    out = out.filter((f) => !mine(f));
+    for (const [a, b] of rim) { leg.push(flat([b.p, a.p, O], [a.uv, a.uv, a.uv])); out.push(flat([a.p, b.p, c], [a.uv, a.uv, a.uv])); }
+    const x = leg.flat().reduce((t, c) => t + c.p.x, 0) / leg.length / 3; console.log('leg', man, k, leg.length, x.toFixed(3));
+    const node = `zstep_${man < 0 ? 0 : 1}${k}`; named(node).setTranslation(toG(O).toArray()); write(named(node + '_geo'), leg);
+  }
+  // Wheels: a tyre is an island of its own; its hub, a drum welded to the chassis, turns with it.
+  const WHEELS = [0, 1, 2, 3].map((i) => named(`zwheel_${i}_geo`)), rolling = [];
+  out.push(...weld(WHEELS.flatMap(read)));
+  for (const g of groups(out)) { const xs = g.flat().map((c) => Math.abs(c.p.x)); if (Math.min(...xs) > 0.32 && Math.max(...xs) < 0.38) rolling.push(g); }
+  if (rolling.length !== 4) throw new Error('tyres: ' + rolling.length);
+  for (const tyre of rolling) {
+    const ps = tyre.flat().map((c) => c.p), side = Math.sign(ps[0].x), rear = ps[0].y > 0.3, mine = new Set(tyre);
+    const cap = out.filter((f) => !mine.has(f) && f.every((c) => c.p.x * side > 0.385) && (mean(f).y > 0.3) === rear).flat().map((c) => c.p);
+    const lo = cap[0].clone(), hi = cap[0].clone(); for (const p of cap) { lo.min(p); hi.max(p); }
+    const O = lo.clone().add(hi).divideScalar(2).setX(side * 0.35), hub = (f) => f.every((c) => c.p.x * side > 0.3 && Math.hypot(c.p.y - O.y, c.p.z - O.z) < 0.055);
+    const wheel = [...tyre, ...out.filter((f) => !mine.has(f) && hub(f))], R = ps.map((p) => Math.hypot(p.y - O.y, p.z - O.z));
+    console.log('wheel', O.toArray().map((x) => +x.toFixed(3)), wheel.length, 'rim to hub', Math.max(...R).toFixed(3));
+    out = cut(out.filter((f) => !mine.has(f)), hub);
+    const i = (rear ? 2 : 0) + (side > 0 ? 1 : 0); named(`zwheel_${i}`).setTranslation(toG(O).toArray()); write(WHEELS[i], wheel);
+  }
+  // The vat: its tap and the foot of its wall whole (so that it parts from the cart along the deck, no longer across its band), the pumper's hand back to him; then both sides of the cut run on under each other.
+  const facing = (f) => f[1].p.clone().sub(f[0].p).cross(f[2].p.clone().sub(f[0].p)).normalize();
+  const vatNode = named('zvat_geo'), pumper = named('zpumper_geo'), hand = (f) => f.every((c) => c.p.x < -0.1 && c.p.y > 0.41 && c.p.z > 1), sorted = weld(read(vatNode));
+  const own = new Set(sorted.flat().map((c) => at(c.p))), foot = (f) => f.some((c) => own.has(at(c.p))) && f.every((c) => Math.abs(c.p.x) < 0.285 && c.p.y > -0.13 && c.p.y < 0.45 && c.p.z > 0.41 && c.p.z < 0.48) && Math.max(...f.map((c) => c.p.z)) > 0.44 && Math.abs(facing(f).z) < 0.6;
+  const tap = (f) => foot(f) || f.every((c) => Math.abs(c.p.x) < 0.05 && c.p.y > -0.2 && c.p.y < -0.09 && c.p.z > 0.465);
+  const held = new Set(sorted.filter(hand));
+  const vat = [...sorted.filter((f) => !held.has(f)), ...out.filter(tap)]; console.log('vat', sorted.length, '->', vat.length, 'to the pumper', held.size);
+  write(pumper, [...weld(read(pumper)), ...held]);
+  out = out.filter((f) => !tap(f));
+  const lap = (own, other) => { // along the shared edges, a strip 3 cm deep: on under a wall or a floor, else straight in
+    const across = new Map(other.flatMap((f) => edgesOf(f).map(([a, b]) => [way(b, a), f]))), add = [];
+    for (const [a, b, f] of border(own)) {
+      const g = across.get(way(a, b)); if (!g) continue;
+      const n = facing(f), d = n.clone().add(facing(g)).negate().normalize(), along = b.p.clone().sub(a.p).normalize();
+      if (n.dot(mean(g).sub(a.p)) > 0.004) d.addScaledVector(along.cross(n), 2).normalize();
+      const [c, e] = [a, b].map((q) => q.p.clone().addScaledVector(d, 0.03));
+      add.push(flat([b.p, a.p, c], [a.uv, a.uv, a.uv]), flat([b.p, c, e], [a.uv, a.uv, a.uv]));
+    }
+    return add;
+  };
+  const vatLap = lap(vat, out), bodyLap = lap(out, vat); console.log('laps', vatLap.length, bodyLap.length);
+  write(vatNode, [...vat, ...vatLap]); out.push(...bodyLap);
   write(body, out);
 } else {
   // The rim's inner edge, outside the frame (x mirrored for the other side), and the frame's face.
