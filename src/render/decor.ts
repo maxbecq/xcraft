@@ -783,7 +783,7 @@ export class Decor {
   /** On a planet without angular rocks of its own (Biome.decorAdd.rocks): a big round stone made one about as wide in the cliffs' rock, where the map takes it (map.rocks), and the stones along the cliffs low broken ones: round, they looked pebbles beside them. */
   private facet(p: Spot): void {
     const s = p.size ?? this.scale(p.type, ...p.seed);
-    if (!STONES.includes(p.type)) return;
+    if (!STONES.includes(p.type) || this.skip.includes(p.type)) return; // (left out by its name, in load(): under another it stood there)
     const r = rand(...p.seed, 151);
     const [type, size] = p.type === 'rocks_a' ? [GROUP, 0.95 + r * 0.15] : r < 0.55 ? [GROUP, Math.max(0.95, s * 0.95)] : [BIG, s * 0.55];
     if (isBig(p.type, s) && isBig(type, size) && tilesOf({ ...p, type, size }, this.map).every((i) => this.map.rocks?.[i])) [p.type, p.size] = [type, size];

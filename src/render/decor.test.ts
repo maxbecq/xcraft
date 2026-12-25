@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MAPS } from '../maps';
 import { CLIFF_FOOT, heightAt, tileAt } from '../map';
 import { createMatch } from '../sim/setup';
+import { landed } from '../terrain';
+import { BIOMES } from './biome';
 import { Decor, isStone, LIP, voidWithin } from './decor';
 
 describe('scattered scenery', () => {
@@ -206,3 +208,15 @@ describe('scenery placed as on StarCraft II', () => {
     expect(twin.length).toBeGreaterThan(placed.length * 0.9);
   });
 });
+
+// Backlog 622: « Pleins de rochers semblent avoir été ajoutés à la carte Thermes […] A enlever. »
+it('stands no rock on the planets that leave them out', () => {
+  const bare = Object.values(MAPS).filter((m) => BIOMES[m.biome].decorSkip?.includes('rocks_a'));
+  expect(bare.map((m) => m.biome)).toContain('bains');
+  for (const m of bare) {
+    const b = BIOMES[m.biome];
+    const w = createMatch(Array(Math.max(...m.players)).fill('humains'), undefined, m, m.biome);
+    const placed = (new Decor(landed(w.map), w, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd) as unknown as { placed: { type: string }[] }).placed;
+    expect(placed.filter((p) => isStone(p.type) && !b.decorSkip!.includes(p.type)).map((p) => p.type), m.id).toEqual([]);
+  }
+}, 60_000);
