@@ -13,6 +13,11 @@ export interface Street {
 export const DECOR_KINDS = ['arch', 'gate', 'octahedron', 'cube', 'shard', 'ring', 'fall', 'cascade', 'overflow', 'islet', 'canal', 'tunnel', 'obelisk', 'parapet', 'bow', 'baths', 'plants', 'planting', 'monument', 'hoop', 'fountain', 'path', 'arcade', 'loggia', 'bay', 'gallery', 'belvedere', 'vault', 'diamond', 'spout', 'creature', 'druid'] as const;
 export type DecorKind = (typeof DECOR_KINDS)[number];
 
+/** A stone of the scenery: its kind (render/decor.ts STONE_SIZE), where its middle is, its turn and its size. */
+export interface Stone { type: string; x: number; z: number; yaw: number; size: number }
+/** The kinds a map file may stand itself (`stones`). */
+export const STONE_KINDS = ['rocks_a', 'rocks_b', 'gres_tas', 'gres_bloc', 'gres_groupe', 'gres_pointes', 'gres_ronds'];
+
 export interface GameMap {
   width: number;
   height: number;
@@ -34,6 +39,8 @@ export interface GameMap {
   block?: Uint8Array;
   /** Tiles under the big stones of the scenery (map file `rocks`): render/decor.ts stands a big stone on no other. No unit walks nor building stands there (Grid). */
   rocks?: Uint8Array;
+  /** Big stones the map itself stands (map file `stones`), player 1's part: render/decor.ts turns them for the others. */
+  stones?: Stone[];
   /** Streets painted on the ground (map file `streets`), turned for each part of the map. Rendering only. */
   streets?: Street[];
   /** Scenery (map file `decor`), turned for each part: points in tile units (`to`, an area's far corner). Rendering only. */

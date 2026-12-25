@@ -1,6 +1,6 @@
-import { DECOR_KINDS, type DecorKind, type Dir, MAX_LEVEL, RAMP_DIRS, type RampDir, type Street, rampTiles, turnDir } from './map';
+import { DECOR_KINDS, type DecorKind, type Dir, MAX_LEVEL, RAMP_DIRS, type RampDir, STONE_KINDS, type Street, rampTiles, turnDir } from './map';
 import { DEFS, depthOf, FACTIONS, type Faction, typesNow } from './data';
-import type { BaseSpot, DecorPiece, MapFile, PlacedUnit, SeatRules, Shape } from './maps';
+import type { BaseSpot, DecorPiece, MapFile, PlacedUnit, SeatRules, Shape, StoneSpot } from './maps';
 import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 
 /**
@@ -52,8 +52,8 @@ const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 const MAX_CALM = 64;
 const MAX_STREETS = 64;
-/** Pieces of scenery at most (each is drawn in every part). */
 const MAX_ROCKS = 4096;
+/** Pieces of scenery at most (each is drawn in every part), and big stones. */
 const MAX_DECOR = 200;
 /** Players a map may take (a 4 v 4: maps.ts placeOf). */
 const MAX_SEATS = 8;
@@ -106,6 +106,13 @@ function tile(v: unknown, size: number, what: string, foot = 1, depth = foot): [
 function point(v: unknown, size: number, what: string): [number, number] {
   const p = list(v, 2, what, 2);
   return [num(p[0], 0, size, `${what} (x)`), num(p[1], 0, size, `${what} (y)`)];
+}
+
+/** A big stone the map stands: [kind, x, y, turn, size]. */
+function stone(v: unknown, size: number, what: string): StoneSpot {
+  const p = list(v, 5, what, 5);
+  if (!STONE_KINDS.includes(p[0] as string)) refuse(`${what} : sorte inconnue (${STONE_KINDS.join(', ')}).`);
+  return [p[0] as string, num(p[1], 0, size, `${what} (x)`), num(p[2], 0, size, `${what} (y)`), num(p[3], -7, 7, `${what} (tour)`), num(p[4], 0.2, 3, `${what} (taille)`)];
 }
 
 /** An optional true/false field, copied only when given. */
@@ -278,7 +285,7 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
 export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | string {
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
-    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'rocks', 'rocks4', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
+    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'rocks', 'rocks4', 'stones', 'stones4', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
     if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus.");
     if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
     if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
@@ -327,6 +334,8 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       ...(v.decor === undefined ? {} : { decor: list(v.decor, MAX_DECOR, '« decor »').map((d, i) => decorPiece(d, size, i)) }),
       ...(v.rocks === undefined ? {} : { rocks: list(v.rocks, MAX_ROCKS, '« rocks »').map((p, i) => tile(p, size, `« rocks » ${i + 1}`)) }),
       ...(v.rocks4 === undefined ? {} : { rocks4: list(v.rocks4, MAX_ROCKS, '« rocks4 »').map((p, i) => tile(p, size, `« rocks4 » ${i + 1}`)) }),
+      ...(v.stones === undefined ? {} : { stones: list(v.stones, MAX_DECOR, '« stones »').map((s, i) => stone(s, size, `« stones » ${i + 1}`)) }),
+      ...(v.stones4 === undefined ? {} : { stones4: list(v.stones4, MAX_DECOR, '« stones4 »').map((s, i) => stone(s, size, `« stones4 » ${i + 1}`)) }),
       bases,
       ...(seats ? { seats } : {}),
       ...(v.units === undefined ? {} : { units: list(v.units, MAX_UNITS, '« units »').map((u, i) => placed(u, size, i)) }),

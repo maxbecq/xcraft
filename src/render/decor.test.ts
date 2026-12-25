@@ -85,6 +85,7 @@ describe('the strange world\'s plants', () => {
   it('stand for every dead tree, shrub and bone, in clumps along the cliffs, none on a base, a field or a ramp', async () => {
     const { BIOMES } = await import('./biome');
     const w = createMatch(['humains', 'humains'], undefined, 'les-ponts');
+    w.map.stones = undefined; // its own, of the violet gardens' kinds
     type P = { type: string; tx: number; ty: number; matrix: { elements: number[] } };
     const at = (plants: boolean) => (new Decor(w.map, w, undefined, false, undefined, false, [], { ...BIOMES.alien.decorAdd, plants }) as unknown as { placed: P[] }).placed;
     const [before, after] = [at(false), at(true)];

@@ -7,9 +7,9 @@
  */
 import { setBiome } from '../../src/terrain';
 import { BIOMES } from '../../src/render/biome';
-import { cornerLevels, cutCorner, type GameMap } from '../../src/map';
+import { cornerLevels, cutCorner, type GameMap, type Stone } from '../../src/map';
 import { buildMap, type MapFile, turnsOf } from '../../src/maps';
-import { Decor, isBig, type Stone, tilesOf } from '../../src/render/decor';
+import { Decor, isBig, tilesOf } from '../../src/render/decor';
 import { createMatch } from '../../src/sim/setup';
 import type { World } from '../../src/sim/world';
 
@@ -77,14 +77,20 @@ function field(step: ReturnType<typeof walks>, W: number, from: number, shut: Ui
 
 export interface Report { before: number; kept: number; why: Record<string, number> }
 
-/** The tiles of the stones kept, in player 1's part, for `players` players. */
-export function rocksFor(def: MapFile, players: number): { tiles: [number, number][]; report: Report } {
+/** A map's ground for `players` players, without the ground of its big stones, and why one may not stand somewhere on it. */
+export function ground(def: MapFile, players: number) {
   const world = createMatch(Array(players).fill('humains'), undefined, { ...def, rocks: undefined, rocks4: undefined }, def.biome);
   const map = buildMap({ ...def, rocks: undefined, rocks4: undefined }, players, def.biome);
   const W = map.width;
-  const step = walks(map);
   const turns = turnsOf(def, players);
   const turn = ([x, z]: [number, number], q: number): [number, number] => { for (let k = 0; k < q; k++) [x, z] = [W - z, x]; return [x, z]; };
+  /** Those tiles on every part. */
+  const everywhere = (own: number[]) => [...new Set(own.flatMap((i) => turns.map((q) => { const [x, z] = turn([(i % W) + 0.5, Math.floor(i / W) + 0.5], q); return Math.floor(z) * W + Math.floor(x); })))];
+  // The map's own stones are walls like any other (the ground they stand on may be cut out of a plateau for them).
+  const own = new Uint8Array(W * W);
+  for (const s of map.stones ?? []) for (const i of everywhere(tilesOf(s, map))) own[i] = 1;
+  const bare = walks(map);
+  const step = (i: number, d: number) => !own[i] && bare(i, d) && !own[i + DIRS[d][0] + DIRS[d][1] * W];
   // What a stone keeps off: how far each tile is from the nearest of a set, up to `r`.
   const near = (set: (i: number) => boolean, r: number) => {
     const out = new Uint8Array(W * W);
@@ -136,13 +142,26 @@ export function rocksFor(def: MapFile, players: number): { tiles: [number, numbe
     const lean = round.reduce((a, b) => (b[0] < a[0] ? b : a));
     return round.some((b) => lean[0] + b[0] <= NARROW && lean[1] * b[1] + lean[2] * b[2] < -0.64) ? 'passage étroit' : '';
   };
+  const reached = (f: Float64Array) => f.reduce((n, v) => n + Number(Number.isFinite(v)), 0);
+  /** Whether those tiles, shut, close no way nor lengthen one, and shut nothing in: every tile left is still reached. */
+  const harmless = (shut: Uint8Array) => {
+    const f = field(step, W, doors[0], shut);
+    const lost = shut.reduce((n, v, i) => n + Number(v && Number.isFinite(from[0][i])), 0);
+    return reached(f) === reached(from[0]) - lost && doors.every((d) => f[d] === from[0][d]);
+  };
+  /** How far every tile is from each base, round the tiles shut. */
+  const fieldFrom = (shut: Uint8Array) => doors.map((d) => field(step, W, d, shut));
+  return { world, map, W, step, turns, turn, from, fieldFrom, nearField: clear.find(([k]) => k === 'minerai')![1], own, refused, everywhere, harmless };
+}
+
+/** The tiles of the stones kept, in player 1's part, for `players` players: the map's own (`stones`), then the scenery's. */
+export function rocksFor(def: MapFile, players: number): { tiles: [number, number][]; report: Report } {
+  const { world, map, W, turns, turn, own, refused, everywhere, harmless } = ground(def, players);
   // Every big stone the scenery would stand, its heap where a heap may.
   const rocks = Uint8Array.from({ length: W * W }, (_, i) => {
     const s = { type: 'gres_tas', x: (i % W) + 0.5, z: Math.floor(i / W) + 0.5, yaw: 0, size: 1.35 };
     return !BIOMES[def.biome].decorAdd?.rocks || refused(s, tilesOf(s, map)) ? 2 : 1;
   });
-  const reached = (f: Float64Array) => f.reduce((n, v) => n + Number(Number.isFinite(v)), 0);
-  const all = reached(from[0]);
   const shut = new Uint8Array(W * W);
   let report: Report;
   // Again without the heap's place when it is refused there: the scenery then sets it at its next best.
@@ -151,26 +170,23 @@ export function rocksFor(def: MapFile, players: number): { tiles: [number, numbe
     stones.sort((a, b) => Number(b.type === 'gres_tas') - Number(a.type === 'gres_tas'));
     const why: Record<string, number> = {};
     report = { before: stones.length, kept: 0, why };
-    shut.fill(0);
+    shut.set(own);
     again = false;
     const drop = (reason: string) => void (why[reason] = (why[reason] ?? 0) + 1);
     const heapless = (s: Stone) => { if (s.type === 'gres_tas') (rocks[Math.floor(s.z) * W + Math.floor(s.x)] = 2), (again = true); };
     for (const s of stones) {
       if (again) break;
+      if (map.stones?.some((o) => turns.some((q) => { const [x, z] = turn([o.x, o.z], q); return Math.hypot(s.x - x, s.z - z) < 0.01; }))) { report.kept++; continue; }
       // Player 1's copy decides for all.
       const copies = turns.map((q) => turn([s.x, s.z], q));
       if (copies.some(([x, z], k) => k && (x < s.x - 1e-6 || (Math.abs(x - s.x) <= 1e-6 && z < s.z - 1e-6)))) continue;
       if (!copies.every(([x, z]) => stones.some((o) => o.type === s.type && Math.hypot(o.x - x, o.z - z) < 0.01))) { drop('sans jumeau'); heapless(s); continue; }
-      const own = tilesOf(s, map);
-      const no = refused(s, own);
+      const under = tilesOf(s, map);
+      const no = refused(s, under);
       if (no) { drop(no); heapless(s); continue; }
-      const tiles = own.flatMap((i) => turns.map((q) => { const [x, z] = turn([(i % W) + 0.5, Math.floor(i / W) + 0.5], q); return Math.floor(z) * W + Math.floor(x); }));
-      const fresh = [...new Set(tiles)].filter((i) => !shut[i]);
+      const fresh = everywhere(under).filter((i) => !shut[i]);
       for (const i of fresh) shut[i] = 1;
-      // Nothing shut in behind it: every tile left is still reached.
-      const f = field(step, W, doors[0], shut);
-      const lost = shut.reduce((n, v, i) => n + Number(v && Number.isFinite(from[0][i])), 0);
-      if (reached(f) !== all - lost || doors.some((d) => f[d] !== from[0][d])) {
+      if (!harmless(shut)) {
         for (const i of fresh) shut[i] = 0;
         drop('ferme un passage');
         heapless(s);

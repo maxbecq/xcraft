@@ -36,6 +36,10 @@ export interface MapFile {
    * On the map's own planet only. `rocks4`: the same for four parts, on an `auto` map (its scenery is not the same). */
   rocks?: [number, number][];
   rocks4?: [number, number][];
+  /** Big stones the map stands itself, against its cliffs, as [kind, x, y, turn, size] (player 1's part, turned like the
+   * terrain): laid out by tools/maps/rochers.mjs --ajoute, their tiles in `rocks`. `stones4`: for four parts, as `rocks4`. */
+  stones?: StoneSpot[];
+  stones4?: StoneSpot[];
   bases: BaseSpot[];
   /** Rules per seat, player 1 first (a scenario, a campaign): unset, a seat plays as the menu says. */
   seats?: SeatRules[];
@@ -47,6 +51,8 @@ export interface MapFile {
    * the menu never builds a map to show it. '' only in a replay's copy and the editor's checks, which never show it. */
   thumb: string;
 }
+
+export type StoneSpot = [kind: string, x: number, y: number, yaw: number, size: number];
 
 export interface SeatRules {
   /** The race this seat plays, whatever was picked. */
@@ -495,7 +501,11 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
       }
     }
   }
-  const rocks = biome && biome !== def.biome ? undefined : def.symmetry === 'auto' && turns.length > 2 ? def.rocks4 : def.rocks;
+  const own = !biome || biome === def.biome;
+  const four = def.symmetry === 'auto' && turns.length > 2;
+  const rocks = own ? (four ? def.rocks4 : def.rocks) : undefined;
+  const stones = own ? (four ? def.stones4 : def.stones) : undefined;
+  if (stones?.length) map.stones = stones.map(([type, x, z, yaw, size]) => ({ type, x, z, yaw, size }));
   if (rocks?.length) {
     map.rocks = new Uint8Array(width * height);
     for (const [x, y] of rocks) each(x, y, (i) => (map.rocks![i] = 1));

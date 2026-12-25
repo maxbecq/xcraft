@@ -5,7 +5,7 @@ import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader } from './gltf';
 import { PITCH } from '../camera';
-import { CLIFF_FOOT, type GameMap, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
+import { CLIFF_FOOT, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving } from './mixedground';
@@ -70,7 +70,6 @@ export const STONE_SIZE: Record<string, [height: number, long: number, wide: num
  */
 const BIG_STONE = 0.42;
 export const isBig = (type: string, size: number): boolean => (STONE_SIZE[type]?.[0] ?? 0) * size > BIG_STONE;
-export interface Stone { type: string; x: number; z: number; yaw: number; size: number }
 /** The tiles a big stone covers a sixth of (its low rim left out), its middle's always; on its own level only: what it covers of a cliff or a chasm beside it is no way for anyone. */
 export function tilesOf(s: Stone, map: GameMap): number[] {
   const W = map.width;
@@ -381,6 +380,7 @@ export class Decor {
       this.heap(spots, keepClear);
       this.angular(spots, keepClear);
     }
+    this.stand(spots);
     if (add.plants) this.plants(spots, keepClear);
     for (const p of spots) this.lessen(p);
     if (FLORA[add.flora ?? '']) this.grow(spots, FLORA[add.flora!], keepClear);
@@ -491,7 +491,7 @@ export class Decor {
     const low = (r: number) => PLANTS[r < 0.16 ? 0 : r < 0.28 ? 1 : r < 0.48 ? 2 : r < 0.76 ? 3 : 4];
     const isPlant = (p: Spot) => p.type === 'dead_tree' || p.type === 'dry_bush' || p.type === 'bones';
     const odds = (p: Spot) => smooth(p.seed[0] / 6, p.seed[1] / 6, 151) * 0.55 + rand(...p.seed, 153) * 0.45;
-    const stones = spots.filter((p) => isStone(p.type)).map((p) => ({ ...p, r: (STONE_REACH[p.type] ?? 0.5) * this.scale(p.type, ...p.seed) }));
+    const stones = spots.filter((p) => isStone(p.type)).map((p) => ({ ...p, r: (STONE_REACH[p.type] ?? 0.5) * (p.size ?? this.scale(p.type, ...p.seed)) }));
     // Where a clump may start: a plant's place, or beside a stone at a cliff.
     const starts = spots.filter(isPlant);
     const onMap = (p: Spot) => !!tileAt(m, Math.floor(p.x), Math.floor(p.z));
@@ -665,6 +665,21 @@ export class Decor {
     spots.splice(0, spots.length, ...out);
   }
 
+  /** The big stones the map stands itself (map.stones), nothing else left inside them. */
+  private stand(spots: Spot[]): void {
+    const own = this.map.stones ?? [];
+    if (!own.length) return;
+    // On every part: one listed there may stand in this one once turned.
+    const all = own.flatMap((s) => this.turns.map((q) => { const [x, z] = this.turned(s.x, s.z, q); return { ...s, x, z, yaw: s.yaw - (q * Math.PI) / 2 }; }));
+    // (In the stone's own outline, and a little round it for what stands taller than grit.)
+    const inside = (p: Spot) => all.some((s) => {
+      const [c, n, dx, dz] = [Math.cos(s.yaw), Math.sin(s.yaw), p.x - s.x, p.z - s.z];
+      const out = p.type === 'pebbles' || p.type === SMALL ? 0 : 0.45;
+      return ((dx * c - dz * n) / (STONE_SIZE[s.type][1] * s.size + out)) ** 2 + ((dx * n + dz * c) / (STONE_SIZE[s.type][2] * s.size + out)) ** 2 < 0.9;
+    });
+    spots.splice(0, spots.length, ...spots.filter((p) => !inside(p)), ...own.map((s): Spot => ({ ...s, seed: [Math.floor(s.x), Math.floor(s.z)], free: true })));
+  }
+
   /** A big stone made a small one, unless the map lists all its ground (map.rocks) or it stands a tile or more past its edges. */
   private lessen(p: Spot): void {
     const s = p.size ?? this.scale(p.type, ...p.seed);
@@ -716,6 +731,7 @@ export class Decor {
     if (Math.min(x, z, m.width - x, m.height - z) < 8) return false; // not lost on the map's border
     // Where the map takes a big stone, all of it (its tool marks 2 where not a heap).
     if (m.rocks?.[Math.floor(z) * m.width + Math.floor(x)] !== 1 || !tilesOf({ type: HEAP, x, z, yaw, size: HEAP_SIZE }, m).every((i) => m.rocks![i])) return false;
+    if (m.stones?.some((s) => this.turns.some((q) => { const [a, b] = this.turned(s.x, s.z, q); return Math.hypot(a - x, b - z) < 2.6; }))) return false; // nor on one the map stands itself
     const level = tileAt(m, Math.floor(x), Math.floor(z))?.level;
     for (let k = 0; k < 16; k++) {
       const [a, b] = [Math.cos((k * Math.PI) / 8) * 1.25 * HEAP_SIZE, Math.sin((k * Math.PI) / 8) * 0.88 * HEAP_SIZE];

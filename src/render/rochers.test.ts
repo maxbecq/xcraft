@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { type MapFile, MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
 import { BARE, bigStones, listsOf } from '../../tools/maps/gros-rochers';
-import { tilesOf } from './decor';
+import { BIOMES } from './biome';
+import { Decor, STONE_SIZE, tilesOf } from './decor';
 
 // The user, 24/12 (backlog 598): no big stone where units pass, none they walk through.
 const maps = Object.values(MAPS).filter((m) => !BARE.includes(m.biome));
@@ -23,6 +24,28 @@ describe('the scenery’s big stones', () => {
     const bare = map.rocks?.reduce((n, v, i) => n + Number(v && !stones.some((s) => tilesOf(s, map).includes(i))), 0) ?? 0;
     expect(bare, 'listed ground with no stone on it').toBe(0);
     expect(stones.length > 0).toBe(!!map.rocks);
+  });
+
+  // « Rajoute des gros rochers contre les parois. » (the user, 24/12): the map files' own (tools/maps/ajout-rochers.mjs).
+  it.each(maps.flatMap((m) => counts(m).map((n) => [m.id, n, m] as const)))('%s at %i: each of the map’s own stands big on every part, with no plant in it', (_, n, m) => {
+    const w = createMatch(Array(n).fill('humains'), undefined, m, m.biome);
+    const big = bigStones(w.map, w, m.biome);
+    const b = BIOMES[m.biome];
+    const placed = (new Decor(w.map, w, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] } }[] }).placed;
+    const parts = n > 2 && m.symmetry !== 'rot180' ? [0, 1, 2, 3] : [0, 2];
+    for (const s of w.map.stones ?? []) for (const q of parts) {
+      let [x, z] = [s.x, s.z];
+      for (let k = 0; k < q; k++) [x, z] = [w.map.width - z, x];
+      const at = `${s.type} ${x.toFixed(1)},${z.toFixed(1)}`;
+      expect(big.some((o) => o.type === s.type && Math.hypot(o.x - x, o.z - z) < 0.01), at).toBe(true);
+      const [c, sn] = [Math.cos(s.yaw - (q * Math.PI) / 2), Math.sin(s.yaw - (q * Math.PI) / 2)];
+      for (const { type, matrix: { elements: e } } of placed) {
+        if (type in STONE_SIZE || type === 'pebbles' || type === 'gres_pierres') continue;
+        const [dx, dz] = [e[12] - x, e[14] - z];
+        const d = ((dx * c - dz * sn) / (STONE_SIZE[s.type][1] * s.size)) ** 2 + ((dx * sn + dz * c) / (STONE_SIZE[s.type][2] * s.size)) ** 2;
+        expect(d, `${type} in ${at}`).toBeGreaterThan(1);
+      }
+    }
   });
 
   it('are none on another planet than the map’s own, nor on a map without the list', () => {
