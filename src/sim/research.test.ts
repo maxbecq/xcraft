@@ -17,7 +17,7 @@ const finished = (w: World, type: string, owner: number, tx: number, ty: number)
 };
 
 describe('Human research (notice 1.2-1)', () => {
-  it('Croissance économique gives the Caserne's soldiers 10 more hp (Adrien 25/12) and the serfs 5, old and new', () => {
+  it('Croissance économique gives the Caserne\'s soldiers 10 more hp (Adrien 25/12) and the serfs 5, old and new', () => {
     noRegen();
     const w = new World(createMap());
     const old = w.spawn('auxiliaire', 0, ...at(40, 60));

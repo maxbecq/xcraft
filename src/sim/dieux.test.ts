@@ -181,7 +181,7 @@ describe('Dieux', () => {
   it('Foudre stuns, Levée de bouclier (Athéna, Adrien 20/12) shields, Résurrection raises the fallen', () => {
     const w = createMatch(['dieux', 'humains']);
     const odin = Object.assign(w.spawn('odin', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
-    const foe = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
+    const foe = Object.assign(w.spawn('legionnaire', 1, 34 * FP, 30 * FP), { hp: 500, maxHp: 500 }); // outlives the blow
     w.step([{ player: 0, kind: 'ability', ids: [odin.id], name: 'foudre', x: foe.x, y: foe.y }]);
     run(w, 0.5);
     expect(foe.held).toBeGreaterThan(0);
