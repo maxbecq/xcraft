@@ -162,6 +162,6 @@ magick "$TMP/c.ppm" -quality 84 "$OUT/etrange-fissures.webp"
 magick "$TMP/r.ppm" -set colorspace sRGB -sampling-factor 4:4:4 -quality 80 "$OUT/etrange-roche.jpg" # each channel whole: WebP would blur the slope
 normal "$TMP/a.ppm" "$OUT/etrange-sol-n.jpg" 2
 "$BPY" "$(dirname "$0")/ruisseau.py" "$TMP/l.ppm" "$TMP/m.ppm" # the streams in its chasms
-magick "$TMP/l.ppm" -quality 84 "$OUT/etrange-ruisseau-lit.webp"
+magick "$TMP/l.ppm" -quality 84 -define webp:use-sharp-yuv=1 "$OUT/etrange-ruisseau-lit.webp"
 magick "$TMP/m.ppm" -quality 84 "$OUT/etrange-ruisseau.webp"
 rm -r "$TMP"

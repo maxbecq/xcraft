@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, type Texture } from 'three';
 import { type GameMap, LEVEL_HEIGHT } from '../map';
-import { lavaTime, noFloor } from '../terrain';
+import { PITCH, YAW } from '../camera';
+import { bareRock, lavaTime, noFloor, STRANGE_ROCK } from '../terrain';
 import { picture } from './textures';
 
 /**
@@ -101,35 +102,39 @@ function smoothed(path: number[], wall: number[], W: number, H: number, half: nu
   return at.map(([x, z, h], i) => {
     const near = Math.min(ends[0] ? 99 : i, rises && !ends[1] ? at.length - 1 - i : 99) / 2;
     // (pools here, narrows there)
-    return [x, z, h * (1 + 0.3 * Math.sin(i * 0.31 + x * 0.2) * Math.sin(i * 0.13 + 1)) * Math.min(1, near / 4) ** 0.6];
+    return [x, z, h * (1.05 + 0.42 * Math.sin(i * 0.31 + x * 0.2) * Math.sin(i * 0.13 + 1)) * Math.min(1, near / 4) ** 0.6];
   });
 }
 
 /** How many tiles the pictures cover: the bed's along and across, for a stream of its own half width (tools/biomes/ruisseau.py). */
 const BED = [16, 4, 0.78];
-/** Towards the sun, along the ground (camera.ts SUN_OFFSET). */
+/** How deep the matter lies under the ground, in tiles, drawn as looked into from the game's one angle (camera.ts). */
+const DEEP = 0.3;
+/** Towards the sun along the ground (main.ts SUN_OFFSET), and what a look goes on over the ground for each tile down. */
 const SUN = [-0.88, -0.48];
+const LOOK = [-Math.sin(YAW) / Math.tan(PITCH), -Math.cos(YAW) / Math.tan(PITCH)];
 
 let pictures: [bed: Texture, matter: Texture] | undefined;
 const streamPictures = () => (pictures ??= [picture('etrange-ruisseau-lit', false, 1, 'webp'), picture('etrange-ruisseau', true, 1, 'webp')]);
 
-/** A ribbon laid along `line` on the ground, as wide on each side as `reach` says; `more`: its own numbers at each point. */
-function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number, more: (along: number, v: number, way: [number, number], half: number, reach: number) => number[]): BufferGeometry | null {
-  const [pos, extra, index]: number[][] = [[], [], []];
+/** Ribbons laid along `lines` on the ground, as wide on each side as `reach` says. At each point: how far along and across it lies (tiles), which way the line goes, half its width and the ribbon's. */
+function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number): BufferGeometry | null {
+  const [pos, lie, wide, index]: number[][] = [[], [], [], []];
   for (const line of lines) {
     let along = 0;
     let before = -1;
     line.forEach(([x, z, half], i) => {
       const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const way: [number, number] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      const [tx, tz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
       if (i) along += Math.hypot(x - line[i - 1][0], z - line[i - 1][1]);
       const k = reach(half);
       const here = pos.length / 3;
       for (const v of across) {
-        const [px, pz] = [x - way[1] * v * k, z + way[0] * v * k];
+        const [px, pz] = [x - tz * v * k, z + tx * v * k];
         pos.push(px, -LEVEL_HEIGHT + ground(px, pz) + lift, pz);
-        extra.push(...more(along, v, way, half, k));
+        lie.push(along, v * k, tx, tz);
+        wide.push(half, k);
       }
       if (before >= 0 && x >= x0 && x < x1 && z >= z0 && z < z1) for (let c = 0; c < across.length - 1; c++) index.push(before + c, before + c + 1, here + c, before + c + 1, here + c + 1, here + c);
       before = here;
@@ -138,20 +143,31 @@ function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number
   if (!index.length) return null;
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('lie', new Float32BufferAttribute(extra, 4));
+  g.setAttribute('lie', new Float32BufferAttribute(lie, 4));
+  g.setAttribute('wide', new Float32BufferAttribute(wide, 2));
   g.setIndex(index);
   return g;
 }
 
-/** What is painted over the low land: seen, never clicked. */
-function painted(g: BufferGeometry, key: string, over: number, head: string, body: string): Mesh {
+/** What is cut in the low land: seen, never clicked. */
+function carved(g: BufferGeometry, key: string, over: number, body: string): Mesh {
   const mat = new MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -over, polygonOffsetUnits: -4 * over });
   mat.customProgramCacheKey = () => key;
   mat.onBeforeCompile = (shader) => {
     const [bed, matter] = streamPictures();
-    Object.assign(shader.uniforms, { bedMap: { value: bed }, matterMap: { value: matter }, lavaTime });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie;\nvarying vec4 vLie;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLie = lie;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLie;\nuniform sampler2D bedMap;\nuniform sampler2D matterMap;\nuniform float lavaTime;\n${head}`).replace('#include <map_fragment>', body);
+    Object.assign(shader.uniforms, { bedMap: { value: bed }, matterMap: { value: matter }, bareMap: { value: bareRock() }, lavaTime });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie;\nattribute vec2 wide;\nvarying vec4 vLie;\nvarying vec2 vWide;\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLie = lie; vWide = wide; vAt = position.xz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vLie;
+      varying vec2 vWide;
+      varying vec2 vAt;
+      uniform sampler2D bedMap;
+      uniform sampler2D matterMap;
+      uniform float lavaTime;
+      ${STRANGE_ROCK}
+      const vec2 LOOK = vec2(${LOOK.map((v) => v.toFixed(4)).join(', ')}), SUN = vec2(${SUN.join(', ')});
+      // A way over the ground as one along the line and across it.
+      vec2 turned(vec2 w) { vec2 t = normalize(vLie.zw); return vec2(dot(w, t), dot(w, vec2(-t.y, t.x))); }`).replace('#include <map_fragment>', body);
   };
   const m = new Mesh(g, mat);
   m.renderOrder = over; // the streams over the faults running into them
@@ -162,21 +178,37 @@ function painted(g: BufferGeometry, key: string, over: number, head: string, bod
 
 /** The streams over the tiles of `area`, laid on the ground whose height is `ground` (its middle, without the level). */
 export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {
-  // Where it lies in the bed's picture, and a small step towards the sun there.
-  const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2), (along, v, [tx, tz], _, k) => [along / BED[0], v / 2 + 0.5, (SUN[0] * tx + SUN[1] * tz) / BED[0], (SUN[1] * tx - SUN[0] * tz) / Math.max(0.2, 2 * k)]);
-  return g && painted(g, 'strange-stream', 3, '', `
-    vec3 bed = texture2D(bedMap, vLie.xy).rgb;
-    // The matter creeps along, one sheet of it over another.
-    vec2 m = vLie.xy * vec2(4.0, 2.0);
-    vec3 matter = max(texture2D(matterMap, m - vec2(lavaTime * 0.035, 0.0)).rgb, texture2D(matterMap, m * vec2(0.7, 1.0) + vec2(0.37 - lavaTime * 0.018, 0.4)).rgb * 0.7);
+  const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2));
+  return g && carved(g, 'strange-stream', 3, `
+    vec2 size = vec2(1.0 / ${BED[0].toFixed(1)}, 0.5 / max(vWide.y, 0.2));
+    vec2 at = vLie.xy * size + vec2(0.0, 0.5);
+    // Down into the bed along the look, until it meets the rock or the matter.
+    vec2 look = LOOK * ${DEEP.toFixed(2)}, go = turned(look) * size;
+    float down = 1.0, was = 1.0, tall = 1.0, last = 1.0;
+    for (int i = 0; i < 8; i++) {
+      tall = texture2D(bedMap, at + go * (1.0 - down)).b;
+      if (tall >= down - 0.01) break;
+      was = down; last = tall;
+      down -= 0.125;
+    }
+    down = max(down, 0.0);
+    if (tall > down) down = mix(was, down, clamp((was - last) / max(0.001, was - last + tall - down), 0.0, 1.0));
+    vec2 hit = at + go * (1.0 - down), sun = turned(SUN) * size;
+    vec3 bed = texture2D(bedMap, hit).rgb;
     float d = (bed.r - 0.5) * 1.2;
-    float run = smoothstep(-0.015, 0.02, d);
-    // The rock its bed is cut in: pale on the sides turned to the sun, dark on the others and down by the matter, whose light licks it.
-    float sun = bed.b - texture2D(bedMap, vLie.xy + vLie.zw * 0.07).b;
-    vec3 rock = vec3(0.043, 0.045, 0.092) * (0.16 + 1.0 * bed.b) * clamp(1.0 + sun * 5.5, 0.12, 3.2);
-    rock += vec3(0.02, 0.42, 0.52) * (exp(min(0.0, d) / 0.045) * 0.5 + exp(min(0.0, d) / 0.13) * 0.05);
-    matter *= 0.55 + 0.45 * smoothstep(0.0, 0.12, d); // deep between its banks
-    diffuseColor = vec4(mix(rock, matter, run), max(run, bed.g));`);
+    float run = smoothstep(-0.02, 0.02, d) * smoothstep(0.2, 0.05, down);
+    // The matter creeps along, one sheet of it over another, dim in the shade of its sunward bank.
+    vec2 m = hit * vec2(4.0, 2.0);
+    vec3 matter = max(texture2D(matterMap, m - vec2(lavaTime * 0.035, 0.0)).rgb, texture2D(matterMap, m * vec2(0.7, 1.0) + vec2(0.37 - lavaTime * 0.018, 0.4)).rgb * 0.7);
+    float shade = max(smoothstep(0.3, 0.6, texture2D(bedMap, hit + sun * 0.08).b), smoothstep(0.75, 1.0, texture2D(bedMap, hit + sun * 0.17).b));
+    matter = matter * mix(1.0, 0.5, shade) + vec3(0.02, 0.3, 0.36) * exp(-max(0.0, d) / 0.035) * 0.6;
+    // Its walls: the ground's own rock, lit from the sun's side above, by the matter from below.
+    vec4 bare = bareRock(vAt + look * (1.0 - down));
+    float lean = tall - texture2D(bedMap, hit + sun * 0.06).b;
+    vec3 stone = bareColour(bare.z) * vec3(0.62, 0.82, 1.12);
+    vec3 rock = stone * (0.08 + 0.27 * down * down) * clamp(1.0 + lean * 1.6, 0.35, 2.0);
+    rock += stone * vec3(0.05, 1.9, 2.4) * (0.75 + bed.g * 0.5) * exp(-down / 0.3);
+    diffuseColor = vec4(mix(rock, matter, run), smoothstep(0.99, 0.9, down));`);
 }
 
 const faultsOf = new WeakMap<GameMap, Point[][]>();
@@ -238,20 +270,44 @@ export function faults(map: GameMap): Point[][] {
 
 /** The faults over the tiles of `area`, laid as the streams are. */
 export function faultMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {
-  const HALO = 0.5;
-  const g = ribbon(faults(map), area, ground, 0.012, [-1, -0.4, 0, 0.4, 1], (half) => half + HALO, (along, v, _, half, k) => [along, v * k, half, 0]);
-  return g && painted(g, 'strange-fault', 1, '', `
-    // Its sides crumbled: read from the matter's picture.
-    float crumb = texture2D(matterMap, vLie.xy * vec2(0.9, 1.7)).g - 0.3 + 0.6 * (texture2D(matterMap, vLie.xy * vec2(2.3, 3.1) + 0.37).g - 0.3);
-    float d = abs(vLie.y + (texture2D(matterMap, vec2(vLie.x * 0.31, 0.6)).g - 0.3) * 0.12) + crumb * 0.13 * smoothstep(0.0, 0.12, vLie.z);
-    float w = vLie.z;
-    float there = smoothstep(0.0, 0.02, w);
-    // A dark cut with a broken lip, the matter low in it: deep blue against its sides, pale along its middle.
-    float cut = smoothstep(w + 0.1, w + 0.03, d) * there;
-    float heart = smoothstep(w, w * 0.4, d) * there;
-    float mid = smoothstep(w * 0.75, 0.0, d);
-    vec3 light = mix(vec3(0.0, 0.13, 0.22), vec3(0.012, 0.4, 0.46), mid * smoothstep(0.01, 0.07, w)) + vec3(0.08, 0.2, 0.18) * mid * mid * smoothstep(0.07, 0.15, w);
-    float halo = exp(-max(0.0, d - w) / 0.13) * smoothstep(${HALO.toFixed(2)}, 0.2, abs(vLie.y) - w) * smoothstep(0.0, 0.1, w) * 0.42 * (1.0 - cut);
-    diffuseColor.a = max(cut * 0.92, halo);
-    diffuseColor.rgb = mix(mix(vec3(0.004, 0.2, 0.27), vec3(0.008, 0.008, 0.03), cut), light, heart);`);
+  const g = ribbon(faults(map), area, ground, 0.012, [-1, -0.4, 0, 0.4, 1], (half) => half + 0.22);
+  return g && carved(g, 'strange-fault', 1, `
+    // It breaks along the rock's own ledges and hollows, never two smooth sides.
+    vec4 bare = bareRock(vAt);
+    float grain = texture2D(bedMap, vAt * vec2(0.09, 0.36)).g - 0.5;
+    float w = vWide.x * 1.3 + ((0.36 - bare.z) * 0.6 + grain * 0.16) * smoothstep(0.0, 0.05, vWide.x);
+    float d = vLie.y, open = smoothstep(0.012, -0.012, abs(d) - w) * smoothstep(0.0, 0.015, vWide.x);
+    // Looked down into: its far side shows, then the matter at its bottom.
+    float deep = 0.01 + w * 0.35, slide = turned(LOOK).y * deep;
+    float under = abs(d + slide), floor_ = exp(-pow(under / (w * (0.42 + grain * 0.5) + 0.004), 2.0));
+    // The matter wells up here, lies far down there.
+    float live = smoothstep(0.3, 0.7, texture2D(matterMap, vec2(vLie.x * 0.09 - lavaTime * 0.004, vAt.x * 0.02)).g * 1.9 + 0.32);
+    vec3 light = mix(vec3(0.0, 0.14, 0.24), vec3(0.12, 1.0, 1.05), live * floor_);
+    vec3 side = bareColour(bare.z) * (0.04 + vec3(0.02, 1.7, 2.3) * (0.15 + 0.85 * live) * smoothstep(w * 1.7, 0.0, under));
+    vec3 cut = mix(side, light * (0.5 + 0.5 * live), floor_);
+    // Its lip, chipped: pale where it faces the sun, dark where it turns from it.
+    float lip = smoothstep(w + 0.075, w + 0.01, abs(d)) * smoothstep(0.0, 0.04, vWide.x) * (1.0 - open);
+    float turn = sign(d) * -turned(SUN).y;
+    vec3 edge = bareColour(bare.z) * (0.42 + 0.4 * turn) + bareColour(bare.z) * vec3(0.02, 0.9, 1.2) * live;
+    diffuseColor = vec4(mix(edge, cut, open), max(open, lip * 0.75));`);
+}
+
+const lightOf = new WeakMap<GameMap, Float32Array>();
+/** How much of the streams' and the faults' light falls at a point of the low land and on what stands there, 0 to 1. */
+export function lowLight(map: GameMap, x: number, z: number): number {
+  const [W, H] = [map.width + 1, map.height + 1];
+  let on = lightOf.get(map);
+  if (!on) {
+    lightOf.set(map, (on = new Float32Array(W * H)));
+    const shine = (lines: Point[][], full: number, far: number, much: (half: number) => number) => {
+      for (const line of lines) for (const [a, b, half] of line)
+        for (let j = Math.max(0, Math.ceil(b - far * 3)); j <= Math.min(H - 1, b + far * 3); j++)
+          for (let i = Math.max(0, Math.ceil(a - far * 3)); i <= Math.min(W - 1, a + far * 3); i++) on![j * W + i] = Math.max(on![j * W + i], full * much(half) * Math.exp(-((Math.max(0, Math.hypot(i - a, j - b) - half) / far) ** 1.5)));
+    };
+    shine(streams(map), 1, 1.3, (half) => Math.min(1, half / 0.5));
+    shine(faults(map), 0.8, 0.7, (half) => Math.min(1, half / 0.1));
+  }
+  const [i, j] = [Math.min(W - 2, Math.max(0, Math.floor(x))), Math.min(H - 2, Math.max(0, Math.floor(z)))];
+  const [u, v] = [Math.min(1, Math.max(0, x - i)), Math.min(1, Math.max(0, z - j))];
+  return (on[j * W + i] * (1 - u) + on[j * W + i + 1] * u) * (1 - v) + (on[(j + 1) * W + i] * (1 - u) + on[(j + 1) * W + i + 1] * u) * v;
 }

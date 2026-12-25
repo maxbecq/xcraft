@@ -10,7 +10,7 @@ export { BRIDGE_FLANK_DEPTH };
 import { type Biome, BIOMES, hasFloor } from './render/biome';
 import { across, cragPicture, type Crags, crags, up as upView } from './render/crags';
 import { bridgeEdges, bridgeShade } from './render/bridgeslab';
-import { faultMesh, streamMesh } from './render/streams';
+import { faultMesh, lowLight, streamMesh } from './render/streams';
 import { weather } from './render/weathering';
 import { asteroidGround } from './render/asteroidground';
 import { layeredRock, platedRock, layeredWalls, mixedGround } from './render/mixedground';
@@ -1124,7 +1124,7 @@ const rubbleGlsl = () => {
  * (the user, 24/12: « la texture est floue, manque de réalisme, inspire toi des rocailles du désert plutôt »). On its plateaus
  * (strangeGround) and along the top of its cliffs, ground and wall alike (lipGlsl).
  */
-const STRANGE_ROCK = `
+export const STRANGE_ROCK = `
 #ifndef STRANGE_ROCK
 #define STRANGE_ROCK
   uniform sampler2D bareMap;
@@ -1957,6 +1957,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const beds = ledges ? (threeLevels(c0) ? Math.min(1, t * 2) : 1) * (threeLevels(c1) ? Math.min(1, (1 - t) * 2) : 1) : 0;
     const bedFoot = ledges ? bedOut(px, bottom, pz, top, ledges) : 0;
     const pictured = deep ? w.crags?.column(px, pz) : null;
+    const glow = B.ground === 'etrange' && Math.min(b0, b1) < 0 ? lowLight(leanMap, px + out.x * 0.5, pz + out.y * 0.5) : 0;
     // A bridge's flank: only by the rim it springs from.
     if (pictured && w.shakes) pictured.share *= 1 - smooth01((pictured.away - 0.6) / 1.6);
     for (let j = 0; j <= rows + more; j++) {
@@ -2047,6 +2048,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (!B.wall) c.lerp(ground, Math.max(0, f));
         if (B.chasm.land && bottom < -0.1) c.multiplyScalar(1 - 0.6 * smooth01(-y / LEVEL_HEIGHT)); // down into the shade of the low land
         if (B.chasm.land && Math.min(b0, b1) < 0) c.multiplyScalar(1 - 0.85 * bridgeShade(leanMap, px, pz)); // in a bridge's shade
+        // ... whose streams light its cliffs' feet.
+        if (glow) { const k = glow * (1 - smooth01((y + LEVEL_HEIGHT) / 1.1)); c.setRGB(c.r, c.g * (1 + 2.6 * k), c.b * (1 + 3 * k)); }
         if (!w.shakes) frow.push(B.chasm.land && w.sunk ? 0 : B.wall ? f : Math.max(0, f));
       }
       // A bridge's flank shakes with its top as Thor strikes, less and less down it (Codex 22/12: the joint opened);
@@ -2278,8 +2281,8 @@ function strangeZones(map: GameMap): DataTexture {
           if (t && (t.level < top || pitAt(map, (z + dz) * map.width + x + dx))) brink = Math.min(brink, Math.hypot(dx + 0.5, dz + 0.5));
         }
       d[i + 2] = smooth01((1 - brink / (1 + 6 * wide) + (noise(x, z, 8, 83) - 0.55) * 1.5) / 0.3) * smooth01(wide / 0.4) * (1 - span) * 255;
-      // The low land of the chasms (landed): mostly that rock, none of the ground's cracks (its own faults: render/streams.ts).
-      if (top < 0) [d[i], d[i + 2]] = [0, smooth01((noise(x, z, 6, 83) - 0.36) / 0.1) * 255];
+      // The low land of the chasms (landed): mostly that rock, none of the ground's cracks; red, the light its streams and faults throw on it (render/streams.ts).
+      if (top < 0) [d[i], d[i + 2]] = [lowLight(map, x, z) * 255, smooth01((noise(x, z, 6, 83) - 0.36) / 0.1) * 255];
     }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;
@@ -2287,7 +2290,7 @@ function strangeZones(map: GameMap): DataTexture {
   return t;
 }
 let bareTexture: Texture | undefined;
-const bareRock = () => (bareTexture ??= picture('etrange-roche', false)); // slopes, not a colour
+export const bareRock = () => (bareTexture ??= picture('etrange-roche', false)); // slopes, not a colour
 const strangePictures = new Map<string, Texture>();
 const strangePicture = (name: string) => strangePictures.get(name) ?? strangePictures.set(name, picture(`etrange-${name}`, true, 1, 'webp')).get(name)!;
 /**
@@ -2341,7 +2344,7 @@ function strangeGround(m: MeshStandardMaterial, map: GameMap, stony = false): vo
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(overPlates * (1.0 - overCrust) * 0.75, overBare * 0.9)) - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * 4.5);')
       // No sheen down in the cracks: the sun's turned their cold dark brown.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= mix(smoothstep(0.04, 0.16, dot(texelColor.rgb, vec3(0.3333))), smoothstep(0.1, 0.3, plateT), overPlates * (1.0 - overCrust)) * (1.0 - 0.6 * overBare);')
-      .replace('totalEmissiveRadiance *= glow;', 'totalEmissiveRadiance *= gLight;');
+      .replace('totalEmissiveRadiance *= glow;', `totalEmissiveRadiance *= gLight;${low ? '\n// The matter\'s light on the rock round it.\ntotalEmissiveRadiance += texelColor.rgb / (0.25 + 3.0 * dot(texelColor.rgb, vec3(0.333))) * (0.3 + 1.4 * bare.z) * vec3(0.0, 0.27, 0.42) * zone.r * smoothstep(0.7, 0.95, vLow);' : ''}`);
   };
 }
 

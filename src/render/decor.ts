@@ -6,7 +6,7 @@ import { picture } from './textures';
 import { GLTFLoader, loadPicture, SMALL as PHONE } from './gltf';
 import { PITCH } from '../camera';
 import { CLIFF_FOOT, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
-import { outOfStream } from './streams';
+import { lowLight, outOfStream } from './streams';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
 import { gardenPaving, layeredRock } from './mixedground';
@@ -1168,7 +1168,13 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar((0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2) * (p.matrix.elements[13] < -0.7 ? 0.55 : 1))));
+        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => {
+          const at = p.matrix.elements;
+          const v = (0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2) * (at[13] < -0.7 ? 0.55 : 1);
+          // The strange world's low land: lit by the streams and faults it stands by.
+          const k = currentBiome().ground === 'etrange' && at[13] < -0.7 ? lowLight(this.map, at[12], at[14]) : 0;
+          im.setColorAt(i, new Color(v, v * (1 + k * 1.2), v * (1 + k * 1.5)));
+        });
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;
