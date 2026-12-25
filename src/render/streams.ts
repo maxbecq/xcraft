@@ -118,9 +118,10 @@ let pictures: [bed: Texture, matter: Texture] | undefined;
 const streamPictures = () => (pictures ??= [picture('etrange-ruisseau-lit', false, 1, 'webp'), picture('etrange-ruisseau', false)]);
 
 /** Ribbons laid along `lines` on the ground, as wide on each side as `reach` says. At each point: how far along and across it lies (tiles), which way the line goes, half its width and the ribbon's. */
-function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number): BufferGeometry | null {
-  const [pos, lie, wide, index]: number[][] = [[], [], [], []];
+function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number, z: number) => number, lift: number, across: number[], reach: (half: number) => number, whirling = false): BufferGeometry | null {
+  const [pos, lie, wide, whirl, index]: number[][] = [[], [], [], [], []];
   for (const line of lines) {
+    const turning = whirling ? whirls(line) : [];
     let along = 0;
     let before = -1;
     line.forEach(([x, z, half], i) => {
@@ -130,11 +131,13 @@ function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number
       if (i) along += Math.hypot(x - line[i - 1][0], z - line[i - 1][1]);
       const k = reach(half);
       const here = pos.length / 3;
+      const near = turning.reduce((p, w) => (Math.abs(w[0] - along) < Math.abs(p[0] - along) ? w : p), turning[0] ?? [0, 0, 0, 1]);
       for (const v of across) {
         const [px, pz] = [x - tz * v * k, z + tx * v * k];
         pos.push(px, -LEVEL_HEIGHT + ground(px, pz) + lift, pz);
         lie.push(along, v * k, tx, tz);
         wide.push(half, k);
+        whirl.push(near[0], near[1], Math.abs(near[0] - along) < near[2] + 1 ? near[2] : 0, near[3]);
       }
       if (before >= 0 && x >= x0 && x < x1 && z >= z0 && z < z1) for (let c = 0; c < across.length - 1; c++) index.push(before + c, before + c + 1, here + c, before + c + 1, here + c + 1, here + c);
       before = here;
@@ -145,6 +148,7 @@ function ribbon(lines: Point[][], [x0, z0, x1, z1]: number[], ground: (x: number
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('lie', new Float32BufferAttribute(lie, 4));
   g.setAttribute('wide', new Float32BufferAttribute(wide, 2));
+  if (whirling) g.setAttribute('whirl', new Float32BufferAttribute(whirl, 4));
   g.setIndex(index);
   return g;
 }
@@ -156,10 +160,11 @@ function carved(g: BufferGeometry, key: string, over: number, body: string): Mes
   mat.onBeforeCompile = (shader) => {
     const [bed, matter] = streamPictures();
     Object.assign(shader.uniforms, { bedMap: { value: bed }, matterMap: { value: matter }, bareMap: { value: bareRock() }, lavaTime });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie;\nattribute vec2 wide;\nvarying vec4 vLie;\nvarying vec2 vWide;\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLie = lie; vWide = wide; vAt = position.xz;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lie;\nattribute vec2 wide;\nattribute vec4 whirl;\nvarying vec4 vWhirl;\nvarying vec4 vLie;\nvarying vec2 vWide;\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLie = lie; vWide = wide; vWhirl = whirl; vAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec4 vLie;
       varying vec2 vWide;
+      varying vec4 vWhirl;
       varying vec2 vAt;
       uniform sampler2D bedMap;
       uniform sampler2D matterMap;
@@ -176,47 +181,57 @@ function carved(g: BufferGeometry, key: string, over: number, body: string): Mes
   return m;
 }
 
-/** What runs in the streams, at `m` (the matter's picture) and `d` tiles in from its edge: two to choose from (the user, 25/12: « la texture du fluide n'est pas encore bien »). */
-const LIQUID = `// A clear liquid, lit from its depths: ripples run down it, catch the sky, and break in a thin foam against the banks.
-    vec2 m = hit * vec2(2.0, 1.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.045;
-    // Two sheets of it: the quick one down the middle (0.9 tile a second), the slow one along the banks (0.45), both swaying.
-    float mid = smoothstep(0.05, 0.4, d);
-    m.y += (texture2D(matterMap, m * 0.5 - vec2(lavaTime * 0.035, 0.0)).g - 0.5) * 0.05;
-    vec2 m1 = m - vec2(lavaTime * 0.1125, 0.0), m2 = m * vec2(1.3, 1.45) + vec2(0.37 - lavaTime * 0.073, 0.4);
-    vec3 a = texture2D(matterMap, m1).rgb, b = texture2D(matterMap, m2).rgb;
-    float lean2 = (a.r - texture2D(matterMap, m1 + e).r) * mix(0.35, 1.15, mid) + (b.r - texture2D(matterMap, m2 + e).r) * mix(0.9, 0.4, mid);
-    float depth = smoothstep(0.0, 0.5, d + (a.g - 0.5) * 0.25);
-    vec3 matter = mix(vec3(0.012, 0.25, 0.33), vec3(0.006, 0.026, 0.11), depth);
-    matter += vec3(0.01, 0.20, 0.30) * smoothstep(0.55, 0.95, b.g) * depth;
-    matter *= 0.75 + a.r * 0.5;
-    matter += vec3(0.07, 0.32, 0.46) * max(0.0, lean2) * 1.1 - matter * max(0.0, -lean2) * 1.6;
-    matter += vec3(0.45, 0.75, 0.80) * smoothstep(0.16, 0.42, lean2) * 0.6;
-    matter += vec3(0.30, 0.72, 0.75) * smoothstep(0.62, 0.8, a.r * 0.6 + b.r * 0.5 + 0.35 * exp(-max(d, 0.0) / 0.05) - 0.12) * 0.55;`;
-const THICK = `// A heavy matter that skins over: dark rafts drift on it, torn apart where it runs, its light in the rents.
-    vec2 m = hit * vec2(2.0, 1.0) - vec2(lavaTime * 0.0375, 0.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
-    m += (texture2D(matterMap, hit * vec2(1.0, 0.5) - vec2(lavaTime * 0.008, 0.0)).rg - 0.5) * vec2(0.02, 0.05);
+/** The slow whirls of a stream, few, where it widens and in the crook of its bends: how far along it and to its side each turns, how far it reaches (tiles), and which way round. */
+type Whirl = [along: number, side: number, reach: number, spin: number];
+export function whirls(line: Point[]): Whirl[] {
+  let along = 0;
+  const seats = line.map(([x, z, half], i): [score: number, whirl: Whirl] => {
+    if (i) along += Math.hypot(x - line[i - 1][0], z - line[i - 1][1]);
+    const [a, b] = [line[Math.max(0, i - 4)], line[Math.min(line.length - 1, i + 4)]];
+    const bend = Math.atan2((x - a[0]) * (b[1] - z) - (z - a[1]) * (b[0] - x), (x - a[0]) * (b[0] - x) + (z - a[1]) * (b[1] - z));
+    const side = bend < 0 ? -1 : 1;
+    return [half < 0.5 ? 0 : half + Math.abs(bend) * 0.5, [along, side * half * 0.22, half * 1.3, side]];
+  });
+  const kept: Whirl[] = [];
+  for (const [score, w] of seats.sort((a, b) => b[0] - a[0])) if (score && kept.length < Math.ceil(along / 7) && kept.every((k) => Math.abs(k[0] - w[0]) > 4 + Math.abs(Math.sin(w[0] * 3)) * 2)) kept.push(w);
+  return kept;
+}
+
+/** What runs in the streams, `d` tiles in from its edge (the user, 25/12: the heavy one, « avec quelques tourbillons lents »): a matter that skins over, dark rafts drifting on it, torn apart where it runs, its light in the rents. */
+const MATTER = `vec2 e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
+    // A whirl: it holds the skin back and winds it up, quicker towards its eye, all of it slack at its rim.
+    vec2 q = vec2(hit.x * ${BED[0].toFixed(1)} - vWhirl.x, (hit.y - 0.5) * 2.0 * vWide.y - vWhirl.y);
+    float far = length(q) / max(vWhirl.z, 0.01), hold = 1.0 - smoothstep(0.15, 1.0, far);
     // 0.3 tile a second, more in the middle and less along the banks: the rafts are drawn out so over 6 seconds, each time
     // while the same ones, 3 seconds off, take over unseen.
     float drag = 0.09 - 0.26 * smoothstep(0.15, 1.05, abs(hit.y - 0.5) * ${(2 * BED[1] / 2 / BED[2]).toFixed(2)});
-    vec2 turn = fract(lavaTime / 6.0 + vec2(0.0, 0.5));
-    vec2 ma = m - vec2(drag * (turn.x - 0.5) * 0.75, 0.0), mb = m - vec2(drag * (turn.y - 0.5) * 0.75, 0.0);
+    vec2 turn = fract(lavaTime / 6.0 + vec2(0.0, 0.5)), since = (turn - 0.5) * 6.0;
+    vec2 wind = -vWhirl.w * 0.75 * hold * hold * since, c = cos(wind), n = sin(wind);
+    vec2 back = drag * (1.0 - hold) * since - 0.3 * hold * since;
+    vec2 pa = vec2(c.x * q.x - n.x * q.y, n.x * q.x + c.x * q.y) - q, pb = vec2(c.y * q.x - n.y * q.y, n.y * q.x + c.y * q.y) - q;
+    vec2 m = hit * vec2(2.0, 1.0) - vec2(lavaTime * 0.0375, 0.0);
+    m += (texture2D(matterMap, hit * vec2(1.0, 0.5) - vec2(lavaTime * 0.008, 0.0)).rg - 0.5) * vec2(0.02, 0.05);
+    vec2 ma = m + vec2(pa.x - back.x, pa.y * 2.0) * 0.125, mb = m + vec2(pb.x - back.y, pb.y * 2.0) * 0.125;
     float over_ = abs(turn.x - 0.5) * 2.0;
     vec3 a = mix(texture2D(matterMap, ma).rgb, texture2D(matterMap, mb).rgb, over_);
     float lean2 = a.b - mix(texture2D(matterMap, ma + e).b, texture2D(matterMap, mb + e).b, over_);
-    // Where it is pulled the skin tears, and sets again further on.
+    // Where it is pulled the skin tears, and sets again further on; in a whirl, along an arm or two wound in to its eye.
     float pull = texture2D(matterMap, hit * vec2(1.7, 0.6) + vec2(lavaTime * 0.022, lavaTime * 0.011)).g;
-    float skin = a.b * smoothstep(-0.02, 0.10, d) * mix(1.3, 0.80, smoothstep(0.35, 0.85, pull));
+    float skin = a.b * mix(1.3, 0.80, smoothstep(0.35, 0.85, pull));
+    float arms = 1.0 + step(0.5, fract(vWhirl.x * 0.37));
+    float arm = cos(arms * atan(q.y, q.x) * vWhirl.w + 5.5 * log(far + 0.12) - lavaTime * 0.42 * arms + (a.g + a.r - 1.0) * 1.9);
+    float wound = hold * smoothstep(0.02, 0.16, far) * (0.75 + 0.25 * sin(lavaTime * 0.13 + vWhirl.x));
+    skin = mix(skin, a.b * mix(1.25, 0.25, smoothstep(0.1, 0.8, arm)), min(1.0, wound * 1.6));
+    skin *= smoothstep(-0.02, 0.10, d) * mix(1.0, 0.3, (1.0 - smoothstep(0.04, 0.16, far)) * step(0.01, vWhirl.z));
     float open_ = smoothstep(0.29, 0.20, skin);
     vec3 matter = vec3(0.016, 0.034, 0.085) * (0.5 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.5);
     matter += vec3(0.0, 0.10, 0.16) * smoothstep(0.62, 0.3, skin);
     vec3 deep = mix(vec3(0.0, 0.10, 0.30), vec3(0.02, 0.50, 0.62), smoothstep(0.25, 0.75, a.g * 0.6 + a.r * 0.45));
     matter = mix(matter, deep * (0.45 + 1.1 * smoothstep(0.45, 0.85, a.r)) + vec3(0.2, 0.4, 0.38) * smoothstep(0.75, 0.97, a.r), open_);`;
-/** The trial of the second one: ?fluide=2. */
-const thick = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fluide') === '2';
 
 /** The streams over the tiles of `area`, laid on the ground whose height is `ground` (its middle, without the level). */
 export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: number) => number): Mesh | null {
-  const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2));
+  const g = ribbon(streams(map), area, ground, 0.02, [-1, -0.5, 0, 0.5, 1], (half) => (half / BED[2]) * (BED[1] / 2), true);
   return g && carved(g, 'strange-stream', 3, `
     vec2 size = vec2(1.0 / ${BED[0].toFixed(1)}, 0.5 / max(vWide.y, 0.2));
     vec2 at = vLie.xy * size + vec2(0.0, 0.5);
@@ -236,7 +251,7 @@ export function streamMesh(map: GameMap, area: number[], ground: (x: number, z: 
     float d = (bed.r - 0.5) * 1.2;
     float run = smoothstep(-0.02, 0.02, d) * smoothstep(0.2, 0.05, down);
     float shade = max(smoothstep(0.3, 0.6, texture2D(bedMap, hit + sun * 0.08).b), smoothstep(0.75, 1.0, texture2D(bedMap, hit + sun * 0.17).b));
-    ${thick ? THICK : LIQUID}
+    ${MATTER}
     matter *= mix(1.0, 0.5, shade);
     // Its walls: the ground's own rock, lit from the sun's side above, by the matter from below.
     vec4 bare = bareRock(vAt + look * (1.0 - down));
