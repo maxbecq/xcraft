@@ -1,7 +1,7 @@
 import { Bone, Box3, BufferAttribute, Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
 import { createMap, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../sim/world';
 import { Input } from './input';
 
@@ -709,5 +709,86 @@ describe('a double click on a Z socle (Adrien 20/12)', () => {
 
   it('Ctrl takes them all, whatever they carry', () => {
     expect(input.sameOnScreen('quadripode')).toEqual([1, 2, 3]);
+  });
+});
+
+describe('phones: a tap on bare ground, then a drag from the second press (point 613)', () => {
+  const setup = (fields: Record<string, unknown> = {}) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const [ordered, pan, zoom] = [vi.fn(), vi.fn(), vi.fn()];
+    const input = bare({
+      mobile: true, touches: new Map(), touchMode: null, dragStart: null, selected: new Set([1]), box: { hidden: true, style: {} },
+      emptyTap: { time: -Infinity, x: 0, y: 0 }, boxNext: false, heldOrder: null, lastTap: { time: 0, type: '' }, hooks: { pan, zoom },
+      groundAt: (x: number, y: number) => new Vector3(x, 0, y), aimTargetAt: () => undefined, entityAt: () => undefined, ownBuildingAt: () => undefined,
+      containerAt: () => undefined, harvesting: () => false, own: () => [{ def: { kind: 'unit' } }], orderAt: ordered, inBox: () => [2, 3], ...fields,
+    });
+    const at = (x: number, y: number, pointerId = 1) => ({ clientX: x, clientY: y, pointerId });
+    const canvas = { setPointerCapture() {} };
+    return {
+      input, ordered, pan, zoom,
+      down: (x: number, y: number, id?: number) => input.touchDown(at(x, y, id), canvas),
+      move: (x: number, y: number, id?: number) => input.touchMove(at(x, y, id)),
+      up: (x: number, y: number, id?: number) => input.touchUp(at(x, y, id)),
+    };
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws a box, the first tap giving no order and the map staying put', () => {
+    const t = setup();
+    t.down(100, 100); t.up(100, 100);
+    vi.advanceTimersByTime(120);
+    t.down(105, 100); t.move(160, 150);
+    expect(t.input.box.hidden).toBe(false);
+    t.up(160, 150);
+    vi.advanceTimersByTime(1000);
+    expect([...t.input.selected]).toEqual([2, 3]);
+    expect(t.ordered).not.toHaveBeenCalled();
+    expect(t.pan).not.toHaveBeenCalled();
+  });
+
+  it('a lone tap orders once, a moment later; two taps order at once', () => {
+    const t = setup();
+    t.down(100, 100); t.up(100, 100);
+    expect(t.ordered).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(260);
+    expect(t.ordered).toHaveBeenCalledTimes(1);
+    t.down(100, 100); t.up(100, 100);
+    t.down(102, 100); t.up(102, 100);
+    expect(t.ordered).toHaveBeenLastCalledWith(102, 100, undefined);
+  });
+
+  it('a drag too late or too far from the tap moves the map, the order given', () => {
+    for (const [wait, x] of [[300, 100], [100, 200]]) {
+      const t = setup();
+      t.down(100, 100); t.up(100, 100);
+      vi.advanceTimersByTime(wait);
+      t.down(x, 100); t.move(x + 50, 100);
+      expect(t.ordered).toHaveBeenCalledTimes(1);
+      expect(t.pan).toHaveBeenCalled();
+      t.up(x + 50, 100);
+    }
+  });
+
+  it('a second finger turns the press into a pinch, the order given', () => {
+    const t = setup();
+    t.down(100, 100); t.up(100, 100);
+    t.down(100, 100); t.down(200, 100, 2); t.move(250, 100, 2);
+    expect(t.zoom).toHaveBeenCalled();
+    expect(t.ordered).toHaveBeenCalledTimes(1);
+    expect(t.input.box.hidden).toBe(true);
+  });
+
+  it('never while a tap aims or places (the HUD takes it), nor on a computer', () => {
+    for (const fields of [{ hooks: { pan: vi.fn(), click: () => true } }, { mobile: false }]) {
+      const t = setup(fields);
+      t.down(100, 100); t.up(100, 100);
+      t.down(100, 100); t.move(160, 150);
+      expect(t.input.touchMode).toBe('pan');
+      t.up(160, 150);
+    }
   });
 });

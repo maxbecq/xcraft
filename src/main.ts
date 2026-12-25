@@ -4,7 +4,7 @@ import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
 import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
-import { CameraRig, isoOffset, MAX_VIEW } from './camera';
+import { CameraRig, isoOffset, MAX_VIEW, TOUCH_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
 import { chunkStatic, pickCopy, still } from './render/chunks';
 import { breathe, inSlices } from './render/slices';
@@ -409,9 +409,10 @@ if (link) {
 
 
 const rig = new CameraRig(map.width, map.height);
+if (TOUCH) [rig.minView, rig.maxView] = [TOUCH_VIEW.min, TOUCH_VIEW.max];
 // Upright phones: zoom out so the narrow view still spans a dozen tiles.
 if (window.innerHeight > window.innerWidth) rig.viewHeight = 26;
-// Phones on their side: closer, the units about 1.4 times larger (12 tiles high, the nearest a pinch goes, not 17 on
+// Phones on their side: closer, the units about 1.4 times larger (12 tiles high, not 17 on
 // a screen 390 px high); tablets and computers keep 17.
 else if (TOUCH && window.innerHeight <= 560) rig.viewHeight = 12;
 const home = [...world.entities.values()].find((e) => e.owner === PLAYER && e.type === FACTIONS[factions[PLAYER]].hq)!;
@@ -1308,7 +1309,7 @@ function start(): void {
       camera.glide(dt, dx, dy);
     }
     const aspect = TOUCH ? renderWidth / renderHeight : window.innerWidth / window.innerHeight;
-    // A computer can zoom out to the whole map (phones keep the near view, lighter to draw).
+    // A computer can zoom out to the whole map (phones stop at TOUCH_VIEW, lighter to draw).
     if (!TOUCH) rig.maxView = rig.overview(aspect);
     if (TOUCH) rig.pixels = renderer.domElement.height;
     rig.update(aspect);

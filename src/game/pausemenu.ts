@@ -21,7 +21,7 @@ Flèches, bords d'écran, minimap, clic molette glissé (ou clic droit glissé s
 /** A touch screen's gestures (input.ts, the minimap's onHold), in place of the mouse and keyboard's. */
 const TOUCH_HELP = `Toucher une unité ou un bâtiment à vous : le sélectionner · toucher ailleurs : donner l'ordre (déplacer, récolter, attaquer)<br>
 Double toucher : toutes les unités de ce type à l'écran<br>
-Appui long sur le sol puis glisser : rectangle de sélection<br>
+Double toucher sur le sol sans relever le doigt, ou appui long, puis glisser : rectangle de sélection<br>
 Bâtiment sélectionné : appui long sur le sol, point de ralliement · toucher ailleurs : le désélectionner<br>
 Glisser : déplacer la vue · pincer : zoomer<br>
 Minicarte : toucher pour y aller · appui long : l'agrandir

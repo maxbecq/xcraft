@@ -9,6 +9,8 @@ export const PITCH = (35 * Math.PI) / 180;
 
 const MIN_VIEW = 12;
 export const MAX_VIEW = 40;
+/** Phones and tablets go nearer and farther (point 613): things half as large again, or a quarter more ground each way. */
+export const TOUCH_VIEW = { min: 8, max: 50 };
 /** Pan speed, in screen heights per second. */
 const PAN_SPEED = 1.4;
 /** A flung view coasts this long (time constant, s): it travels its launch speed × FLING_TAU further. */
@@ -45,6 +47,8 @@ export class CameraRig {
   /** Height of the 3D picture in its own pixels: the view then moves by whole ones (point 624: phones draw without
    * anti-aliasing, and a thin bright line caught between two pixels came and went as the view slid). 0: as it comes. */
   pixels = 0;
+  /** Nearest zoom in. */
+  minView = MIN_VIEW;
   private readonly raycaster = new Raycaster();
   private readonly ground = new Plane(new Vector3(0, 1, 0), 0);
   /** Speed the view keeps after a finger lets go of a drag, in screen pixels per second. */
@@ -86,7 +90,7 @@ export class CameraRig {
   /** Zooms by a factor; given a screen point (pixels), the ground under it stays put, as maps do. */
   zoomBy(factor: number, px?: number, py?: number): void {
     const before = this.viewHeight;
-    this.viewHeight = clamp(this.viewHeight * factor, MIN_VIEW, this.maxView);
+    this.viewHeight = clamp(this.viewHeight * factor, this.minView, this.maxView);
     if (px === undefined || py === undefined) return;
     const perUnit = window.innerHeight / before;
     const g = screenToGround((px - window.innerWidth / 2) / perUnit, (window.innerHeight / 2 - py) / perUnit);
