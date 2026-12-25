@@ -1,12 +1,14 @@
 """The Z Espion built by hand in Blender (backlog 170, the user 25/12: « soit on les fait tous, soit on les enlève du
-backlog »), the same as the TRELLIS model it takes the place of: its outline, its pose and its colours, measured on that
+backlog »), the same as the TRELLIS model it takes the place of: its outline and its pose, measured on that
 model's front, side and top views (its sketch: Xcraft/sources-3d/2d/zespion-meshy/espion-1.jpg). An egg of orange and
 steel plates, one red eye in a dark ring, two aerials with a cyan lamp, three orange fins (left, right, ahead), a dark
 machinery belly with four pods, a tapered steel tail. The old model was cut in two by an open slit: here a joint.
 For the game (game=<dir>, then the same with low=1): the full model with its own paints (<dir>/zespion-plein.blend), and a
 lean one those paints are baked onto (tools/blender/z_espion.sh). One mesh, one material: its lamps are painted.
-Usage: Blender -b --factory-startup -P tools/blender/z_espion.py -- <texture dir> <out dir> [game=<dir> [low=1]] [bleu=1]
-(bleu=1: its two side panels in the team's blue, as on the sketch; else the dark panels of the old model)
+Usage: Blender -b --factory-startup -P tools/blender/z_espion.py -- <texture dir> <out dir> [game=<dir> [low=1]] [sombre=1]
+Its plates and fins are in the rust of the other Z flyers and its two side panels in the player's colour (the user, 25/12:
+« Ok pour la couleur joueur. Est-ce possible d'avoir une couleur rouille cohérente avec les autres unités aériennes Z ? »);
+sombre=1: the dark panels of the old model.
 """
 import math
 import os
@@ -14,8 +16,8 @@ import sys
 
 MODEL, BUDGET = "zespion", 200000
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "z_kit.py")).read())
-HALO, GRADE, PBR = False, None, (0.0, 0.6, 0.48)   # half a metal, as the old model's own map: the gold sheen on its fins
-TEAM = "bleu=1" in sys.argv
+HALO, GRADE, PBR = False, None, (0.0, 0.0, 0.85)
+TEAM = "sombre=1" not in sys.argv
 PI = math.pi
 random.seed(11)
 
@@ -24,7 +26,7 @@ def lin(*c):
     return tuple(v / 255 / 12.92 if v <= 10 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in c)
 
 
-def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.28, crease=0.75):
+def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.28, crease=0.75, shine=0.0):
     """Painted metal at the scale of this small unit: a broad uneven tone, ragged worn patches of `spot`, fine dirt, bare
     metal along the edges, darker creases. Colours as the texture shows them (0-255)."""
     m = bpy.data.materials.new(name)
@@ -79,7 +81,7 @@ def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.2
     c = mix(c, ed.outputs["Result"], lin(*edge))
     xyz, sky = N.new("ShaderNodeSeparateXYZ"), N.new("ShaderNodeMapRange")                                # light from above, painted
     L.new(geo.outputs["Normal"], xyz.inputs[0])
-    for k, v in zip(("From Min", "From Max", "To Min", "To Max"), (-1, 1, 0.55, 1.25)):
+    for k, v in zip(("From Min", "From Max", "To Min", "To Max"), (-1, 1, 0.55, 1.08 if shine else 1.25)):
         sky.inputs[k].default_value = v
     L.new(xyz.outputs["Z"], sky.inputs["Value"])
     c = mix(c, 1.0, sky.outputs["Result"], "MULTIPLY")
@@ -89,13 +91,30 @@ def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.2
         ar.inputs[k].default_value = v
     L.new(ao.outputs["AO"], ar.inputs["Value"])
     c = mix(c, 1.0, ar.outputs["Result"], "MULTIPLY")
+    if shine:                                           # glints painted in: where the skin turns to the sky, in broken streaks
+        ax, vec, up_, pw = N.new("ShaderNodeMath"), N.new("ShaderNodeCombineXYZ"), N.new("ShaderNodeVectorMath"), N.new("ShaderNodeMapRange")
+        ax.operation, up_.operation = "ABSOLUTE", "DOT_PRODUCT"
+        L.new(xyz.outputs["X"], ax.inputs[0])
+        for src, k in ((ax.outputs[0], "X"), (xyz.outputs["Y"], "Y"), (xyz.outputs["Z"], "Z")):
+            L.new(src, vec.inputs[k])
+        L.new(vec.outputs[0], up_.inputs[0])
+        up_.inputs[1].default_value = (0.42, -0.30, 0.857)
+        for k, v in zip(("From Min", "From Max", "To Min", "To Max"), (0.84, 0.99, 0.0, shine)):
+            pw.inputs[k].default_value = v
+        L.new(up_.outputs["Value"], pw.inputs["Value"])
+        both = N.new("ShaderNodeMath")
+        both.operation = "MULTIPLY"
+        L.new(pw.outputs["Result"], both.inputs[0])
+        L.new(noise(26, 5, 0.42, 0.62, 0, 1, (1, 0.3, 1)), both.inputs[1])
+        c = mix(c, both.outputs[0], tuple(min(1, v * 2.1 + 0.02) for v in lin(*base)))
     L.new(c, p.inputs["Base Color"])
     p.inputs["Roughness"].default_value = 0.7
     return m
 
 
-ORANGE_P = paint("orange_espion", (160, 117, 85), (82, 70, 62), 0.64, (146, 128, 110), 0.6)
-STEEL_P = paint("acier_espion", (146, 146, 147), (84, 80, 78), 0.58, (180, 180, 181), 0.7)
+# the rust measured on the Barge, the Drone de combat and the Coléoptère: hue 16-22, saturation 0.25, value 0.40-0.46
+RUST = paint("rouille_espion", (126, 101, 90), (84, 68, 60), 0.56, (158, 138, 124), 0.7, 0.34, 0.75, 0.55)
+STEEL_P = paint("acier_espion", (120, 119, 119), (74, 69, 66), 0.58, (156, 155, 154), 0.7, shine=0.5)
 MID = paint("moyen_espion", (72, 71, 73), (46, 43, 42), 0.58, (126, 125, 125), 0.6)
 DARK_P = paint("sombre_espion", (43, 42, 44), (32, 30, 30), 0.6, (92, 91, 91), 0.6)
 PANEL = paint("panneau_espion", (30, 70, 205), (20, 48, 150), 0.7, (70, 110, 220), 0.4, 0.12) if TEAM else \
@@ -239,9 +258,9 @@ else:
         plaque(81, 99, y, y + 0.0045, SLATS, 0.0095, False)
     for x in (79, 101):
         plaque(x - 1, x + 1, -0.078, -0.008, MID, 0.0105, False)
-    plaque(47, 70, -0.088, -0.003, ORANGE_P)
-    plaque(-34, 45, -0.124, -0.057, ORANGE_P)
-    plaque(47, 88, -0.124, -0.102, ORANGE_P, 0.005)
+    plaque(47, 70, -0.088, -0.003, RUST)
+    plaque(-34, 45, -0.124, -0.057, RUST)
+    plaque(47, 88, -0.124, -0.102, RUST, 0.005)
     plaque(-34, 6, -0.055, -0.003, MID)
 
     def ahead(x, z, out):                                    # the egg's skin ahead at x, z, pushed out as the plates are
@@ -252,7 +271,7 @@ else:
                 break
             y += 0.0005
         return Vector((x, y - out, z))
-    sheet([[ahead(w * (i / 8 - 1), z, o) for i in range(17)] for z, w, o in ((0.108, 0.032, 0.002), (0.114, 0.040, 0.006), (0.122, 0.046, 0.0075), (0.130, 0.050, 0.0075), (0.138, 0.050, 0.0075), (0.148, 0.050, 0.0075), (0.160, 0.050, 0.0075))], ORANGE_P, 0.006, 0.0009)
+    sheet([[ahead(w * (i / 8 - 1), z, o) for i in range(17)] for z, w, o in ((0.108, 0.032, 0.002), (0.114, 0.040, 0.006), (0.122, 0.046, 0.0075), (0.130, 0.050, 0.0075), (0.138, 0.050, 0.0075), (0.148, 0.050, 0.0075), (0.160, 0.050, 0.0075))], RUST, 0.006, 0.0009)
     plaque(8, 45, -0.055, -0.003, MID, 0.0055)          # the panel's frame, then the panel
     plaque(12, 41, -0.049, -0.009, PANEL, 0.008)
     # behind it
@@ -261,9 +280,9 @@ else:
         plaque(80, 100, y0, y1, m_, 0.0105, False)
     plaque(46, 68, 0.003, 0.050, MID)
     plaque(46, 68, 0.052, 0.110, STEEL_P)
-    plaque(46, 68, 0.112, 0.152, ORANGE_P)
+    plaque(46, 68, 0.112, 0.152, RUST)
     plaque(-6, 44, 0.003, 0.024, MID)
-    plaque(-6, 44, 0.026, 0.152, ORANGE_P)
+    plaque(-6, 44, 0.026, 0.152, RUST)
     plaque(-34, -8, 0.003, 0.150, DARK_P)
 
 # ---------------------------------------------------------------- the eye
@@ -397,7 +416,7 @@ def fin(rim, thick, plate, strip=None, sg=1):
     c = sum(rim, Vector()) / len(rim)
     top = [p + up * t * 0.5 for p, t in zip(rim, thick)]
     inset = [Vector((p[0] * sg, p[1], p[2])) for p in plate]
-    for m_, k, h in ((DARK_P, 1.0, 0.0008), (ORANGE_P, 0.955, 0.0022)):
+    for m_, k, h in ((DARK_P, 1.0, 0.0008), (RUST, 0.955, 0.0022)):
         cc = sum(inset, Vector()) / len(inset)
         solid([cc + (p - cc) * k + up * s for p in inset for s in (h, h - 0.004)], m_, 0.0006, "tole")
     cc = sum(inset, Vector()) / len(inset)
@@ -439,7 +458,7 @@ for sg in (-1, 1):
         for p, q, k in ((A, Bq, 0.22), (A, Bq, 0.62), (Bq, C, 0.45), (Bq, C, 0.92)):
             d_ = (q - p).normalized()
             cyl(0.0098, 0.007, frame(p + (q - p) * k, d_), DARK_P if k < 0.5 else STEEL_P, 18, 0.001)
-        rod(A + (Bq - A) * 0.30, A + (Bq - A) * 0.56, 0.0095, ORANGE_P, 16, 0.001)
+        rod(A + (Bq - A) * 0.30, A + (Bq - A) * 0.56, 0.0095, RUST, 16, 0.001)
     # the lamp's housing: six faces round the axis ahead, a point outwards
     N_ = Vector((sg * 0.10, -1, 0.04)).normalized()
     fr = frame(H, N_, Vector((0, 0, 1)))
