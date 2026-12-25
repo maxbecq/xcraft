@@ -32,8 +32,8 @@ DEEP = -16.0  # the lower city's streets, under the viaduct
 GLB = "glb" in sys.argv  # the game's copy: the plain volumes, none of the detail the painter needs
 NEW = "VILLENUIT_MAP" in os.environ
 assert NEW or "render" not in sys.argv, "render: only for a map given by VILLENUIT_MAP"
-if NEW:  # deeper than any line of sight reaches between the two banks: its fronts go down out of view
-    DEEP = -26.0
+if NEW:  # the avenue: as deep as the camera can still see it between two fronts 10 tiles apart
+    DEEP = -7.9
 MAP = os.environ.get("VILLENUIT_MAP", "src/maps/ville-nuit.json")
 g = json.load(open(MAP.replace(".json", "-grid.json") if NEW else "tools/villenuit/grid.json"))
 N = g["size"]
@@ -71,7 +71,7 @@ MATS = {
     "front": ((0.27, 0.23, 0.25), 0),  # the chasm's house fronts: dressed stone, dark metal
     "front2": ((0.17, 0.15, 0.18), 0),
     "glass": ((0.03, 0.035, 0.05), 0),
-    "span": ((0.09, 0.08, 0.10), 0),  # its bridges, dark against the mist
+    "span": ((0.22, 0.19, 0.21), 0),  # its bridges
 }
 MAT_ID = {k: i for i, k in enumerate(MATS)}
 verts, faces, fmat = [], [], []  # everything seen
@@ -341,6 +341,63 @@ def side_height(x, z, side):
     return min(corners(x, z)) if c >= 0 and side in CORNER[c] else max(corners(x, z))
 
 
+def flush_blocks():
+    """The small blocks of buildings that stand on a front the camera sees: the front goes on above the ground, in the
+    same plane. Tile -> height of its roof, in steps that never hide more than a tile and a half of the ground behind."""
+    tops, seen = {}, set()
+    for z0 in range(N):
+        for x0 in range(N):
+            if kind(x0, z0) != 1 or (x0, z0) in seen:
+                continue
+            todo, block = [(x0, z0)], []
+            seen.add((x0, z0))
+            while todo:
+                x, z = todo.pop()
+                block.append((x, z))
+                for t in ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)):
+                    if t not in seen and 0 <= min(t) and max(t) < N and kind(*t) == 1:
+                        seen.add(t)
+                        todo.append(t)
+            if len(block) < 150 and any(kind(x + 1, z) == 2 or kind(x, z + 1) == 2 for x, z in block):
+                for x, z in block:
+                    behind = 0
+                    while kind(x - behind - 1, z - behind - 1) == 1:
+                        behind += 1
+                    tops[x, z] = 3.9 if behind >= 3 else 2.1 if behind >= 1 else 1.2
+    return tops
+
+
+FLUSH = flush_blocks() if NEW else {}
+
+
+def flush_houses():
+    """Those blocks' roofs and their other sides (the front over the avenue is `ground`'s)."""
+    for (x, z), h in FLUSH.items():
+        prism([(x, z), (x + 1, z), (x + 1, z + 1), (x, z + 1)], -0.02, h, "front" if GLB else "front2")
+    if GLB:
+        return
+    done = set()
+    for (x, z), h in sorted(FLUSH.items()):
+        for dx, dz in ((0, 1), (1, 0)):
+            low = FLUSH.get((x + dx, z + dz), 0)
+            if kind(x + dx, z + dz) == 2 or low >= h or (x, z, dx) in done:
+                continue
+            k = 0
+            while FLUSH.get((x + k * dz, z + k * dx)) == h and FLUSH.get((x + k * dz + dx, z + k * dx + dz), 0) == low and kind(x + k * dz + dx, z + k * dx + dz) != 2:
+                done.add((x + k * dz, z + k * dx, dx))
+                k += 1
+            p = (x, z + 1) if dz else (x + 1, z)
+            t = (1, 0) if dz else (0, 1)
+            house(p, t, (dx, dz), 0, k, h, 0, low)
+            band(p, t, (dx, dz), 0, k, -0.1, 0.05, h - 0.05, h + 0.14, "front")
+        if rnd.random() < 0.55:
+            q = rnd.uniform(0.14, 0.3)
+            if rnd.random() < 0.4:
+                prism(disc(x + 0.5, z + 0.5, q, 14), h, h + rnd.uniform(0.35, 0.7), "tank")
+            else:
+                box(x + 0.5 - q, z + 0.5 - q, x + 0.5 + q, z + 0.5 + q, h, h + rnd.uniform(0.15, 0.4), "clutter")
+
+
 def ground():
     """The newer city's ground: streets of any direction as smooth bands, slanted cliffs and banks as one straight
     face (the game cuts a cliff's corners the same way: cutCorner), house fronts down the chasm, bridges at any angle."""
@@ -401,7 +458,7 @@ def ground():
                 quad([(x, h, z), (x, h, z + 1), (x + 1, h, z + 1), (x + 1, h, z)], "plaza")
                 for s in "ES":
                     if kind(x + step[s][0], z + step[s][1]) == 2:
-                        edge(x, z, s, 0, DEEP, "bank")
+                        edge(x, z, s, FLUSH.get((x, z), 0), DEEP, "bank")
                 continue
             c, top = cut_of(x, z), flat(x, z)
             if top is None:  # a ramp
@@ -421,6 +478,8 @@ def ground():
                 tops.append(([(x, z), (x + 1, z), (x + 1, z + 1), (x, z + 1)], top))
             for s, (dx, dz) in step.items():
                 kn = kind(x + dx, z + dz)
+                if kn == 0 and not arch and top is not None and 0 <= x + dx < N and 0 <= z + dz < N and g["arch"][(z + dz) * N + x + dx]:
+                    edge(x, z, s, top, DEEP, "under")
                 if kn == 1:  # down to the foot of the building beside it
                     if s in "ES" and top and side_height(x, z, s) > 0.3:
                         a, b, n = EDGE[s]
@@ -561,205 +620,182 @@ def face(p, t, n, length, top, low, what):
             for i in range(int(length / 1.5)):  # buttresses
                 band(p, t, n, i * 1.5 + 0.65, i * 1.5 + 0.85, 0, 0.1, low, top - 0.22, "wall2")
         return
-    if what == "bridge":
+    if what == "bridge":  # one bridge of the avenue among the others, at the units' own level
         if seen:
-            panel(p, t, n, 0, length, top - 0.8, top, "wall", 0)
+            panel(p, t, n, 0, length, top - 0.55, top, "front", 0)
         if GLB:
             return
-        band(p, t, n, 0, length, -0.05, 0.1, top - 0.3, top + 0.24, "wall2")
-        panel((p[0], p[1]), t, (-n[0], -n[1]), 0, length, top + 0.1, top + 0.15, "rim", 0.06)
+        band(p, t, n, 0, length, -0.06, 0.1, top - 0.1, top + 0.22, "front2")
         if seen:
-            panel(p, t, n, 0, length, top - 0.12, top - 0.04, "rim", 0.11)
-        u = 1.5
-        while u < length - 0.5:  # cross beams reach out of the deck and rest on piers; a lamp on each
-            band(p, t, n, u - 0.3, u + 0.3, 0, 1.1, top - 0.75, top - 0.2, "wall2")
-            band(p, t, n, u - 0.22, u + 0.22, 0.6, 1.05, DEEP, top - 0.75, "wall")
-            band(p, t, n, u - 0.04, u + 0.04, 0.2, 0.28, top - 0.2, top + 0.7, "clutter")
-            band(p, t, n, u - 0.05, u + 0.05, 0.1, 0.34, top + 0.7, top + 0.76, "lamp")
-            u += 4
+            u = 0.2
+            while u < length - 0.3:
+                panel(p, t, n, u, u + 0.2, top - 0.45, top - 0.15, "window" if rnd.random() < 0.75 else "glass", 0.02)
+                u += 0.29
+            band(p, t, n, 0, length, 0, 0.12, top - 0.62, top - 0.5, "front2")
+            spandrel(p, t, n, length, top - 0.6, 2.9, "front", "front2")
+        u = 0.6
+        while u < length:
+            band(p, t, n, u - 0.03, u + 0.03, -0.01, 0.05, top + 0.2, top + 0.6, "clutter")
+            band(p, t, n, u - 0.06, u + 0.06, -0.04, 0.08, top + 0.6, top + 0.7, "lamp")
+            u += 2
         return
-    # a bank: the chasm's edge, and under it the great house fronts that go down out of view
+    if what == "under":  # the front goes on behind a bridge
+        if seen and not GLB:
+            panel(p, t, n, 0, length, DEEP, top - 0.6, "front", 0)
+            house_fronts(p, t, n, length, top - 0.6)
+        return
+    # a bank: the house front itself, in the plane of the ground's edge, down to the avenue
     if seen:
-        panel(p, t, n, 0, length, low, top, "wall", 0)
-        chasm_fronts(p, t, n, length, top)
-        u = 0.3
-        while u < length - 0.6 and not GLB:  # an arcade under the pavement's edge, over the first terraces
-            if rnd.random() < 0.8:
-                arch(p, t, n, u, u + 0.42, top - 0.86, top - 0.34, "shop" if rnd.random() < 0.45 else "glass", 0.02)
-            u += 0.6
+        panel(p, t, n, 0, length, DEEP, top, "front", 0)
     if GLB:
         return
-    band(p, t, n, 0, length, -0.08, 0.08, top - 0.3, top + 0.2, "wall2")
     if seen:
-        panel(p, t, n, 0, length, top - 0.1, top - 0.04, "rim", 0.1)
+        house_fronts(p, t, n, length, top)
+        crossings(p, t, n, length, top)
+    band(p, t, n, 0, length, -0.45, 0, top, top + 0.02, "kerb")  # the roof's coping, underfoot
+    band(p, t, n, 0, length, -0.06, 0.07, top - 0.1, top + 0.22, "front2")  # and its parapet
 
 
-MISTY = -17.0  # no detail below: nothing shows through the mist
-plumes = []  # steam between the chasm's fronts (x, z, height), for the finished picture
-glows = []  # and the light of its terraces, bridges and signs: x, z, height, colour
-
-
-def chasm_fronts(p, t, n, length, top):
-    """The buildings the bank stands on, side by side: most turn a corner towards the camera (two faces in view), each
-    goes down in two or three steps that come forward, a terrace on each. Bridges on several levels tie them to one
-    another and cross the chasm to the other bank. All of it under the ground, where no unit goes."""
-    dice = random.Random(str((round(p[0]), round(p[1]), n[0] > 0.1, n[1] > 0.1)))  # the game's copy raises the same volumes
-    diagonal = n[0] > 0.1 and n[1] > 0.1
-    u, tips, flat_last, first = -dice.uniform(0, 2), [], True, len(verts)
-    while u < length:
-        w = dice.uniform(5.2, 8.4)
-        cornered = flat_last or dice.random() < 0.72
-        flat_last = not cornered
-        if not cornered:
-            w *= 0.75
-        reach = w / 2 if diagonal and cornered else dice.uniform(1.6, 3.8) if cornered else dice.uniform(0.3, 0.9)
-        roof = top - dice.uniform(0.95, 1.3) - (dice.choice([0, 0.6, 1.6]) if cornered else 0)
-        steps = [roof]
-        for _ in range(dice.choice([0, 1, 1, 2])):  # some sheer, the others in steps
-            steps.append(steps[-1] - dice.uniform(2.6, 4.6))
-        cut, style = dice.choice([0, 0, 0.9, 1.5]), dice.randrange(3)
-        at = lambda a, b: (p[0] + t[0] * a + n[0] * b, p[1] + t[1] * a + n[1] * b)
-        for i, high in enumerate(steps):
-            out = reach + i * 0.55
-            if diagonal and cornered:  # square to the map: its corner points at the camera
-                (x, z), side = at(u + w / 2, out), w * 0.75 + i
-                foot = [(x - side, z - side), (x, z - side), (x, z), (x - side, z)]
-                if cut:
-                    foot = clip(foot, -1, -1, -(x + z) + cut)
-            else:
-                foot = [at(u, -0.5), at(u + w, -0.5), at(u + w, out), at(u, out)]
-                if cornered and cut:
-                    foot = canted(foot, cut * 0.6)
-            front(foot, steps[i + 1] if i + 1 < len(steps) else DEEP, high, style, i, i + 1 < len(steps))
-        tip = at(u + w / 2, reach)
-        if cornered:
-            tips.append((tip, w, roof))
-        if not GLB:
-            for _ in range(2):
-                plumes.append((*at(u + dice.uniform(0, w), reach + dice.uniform(1, 6)), dice.uniform(-13, -8)))
-        u += w
-    # bridges along the bank, from one corner to the next, their arches in full view
-    for (a, wa, ra), (b, wb, rb) in zip(tips, tips[1:]):
-        d = math.hypot(b[0] - a[0], b[1] - a[1])
-        if d > 16:
-            continue
-        v = ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
-        for level in dice.sample([2.2, 4.6, 7.0], dice.choice([1, 2])):
-            back = 0.9 - level * 0.1  # behind the corners, where both have already some width
-            bridge((a[0] - n[0] * back, a[1] - n[1] * back), v, d, min(ra, rb) - level, 0.8, 1)
-    # and across: on screen they come down to the right or to the left, at different heights, and pass over one another
-    heights, right = [-2.6, -5.2, -7.8, -3.8, -6.6], dice.random() < 0.5
-    for i, (a, w, roof) in enumerate(tips):
-        h = min(heights[i % 5], roof - 0.7)
-        dirs = [(1, 0), (0, 1)] if diagonal else [(n[0], n[1])]
-        d = dirs[(i + right) % len(dirs)]
-        start = (a[0] - d[0] * 0.4 - d[1] * w * 0.2, a[1] - d[1] * 0.4 - d[0] * w * 0.2)
-        long = 1.0
-        while long < 60 and kind(math.floor(start[0] + d[0] * long), math.floor(start[1] + d[1] * long)) == 2:
-            long += 0.5
-        if 6 < long < 40:
-            bridge(start, d, long + 1.5, h, 1.5 if i % 2 else 1.0, max(1, round(long / 6.5)))
-    assert all(v[2] < top for v in verts[first:]), "the chasm's city stays under the ground units walk on"
+plumes = []  # steam down the avenue (x, z, height), for the finished picture
+glows = []  # and its light: x, z, height, colour
+AVENUE = 0.32  # how small things are made down on the avenue, against 1 at the ground units walk on
 
 
 def smaller(h):
-    """Forced perspective: the lower it stands, the smaller it is made, so that the chasm looks deeper than it is."""
-    return 1 - 0.45 * min(1, max(0, -h / 11))
+    """Forced perspective: the lower it stands, the smaller it is made. The camera sees no deeper than the chasm is
+    wide; this makes it look three times as deep."""
+    return 1 - (1 - AVENUE) * min(1, max(0, h / DEEP))
 
 
-def front(poly, low, top, style, step, terrace):
-    """One step of a building of the chasm: rows of windows between pilasters, balconies, heavy cornices, signs, pipes,
-    and a terrace on top, with shops against the step above."""
-    if GLB:
-        prism(poly, low, top, "front")
-        return
-    stone = ("front", "front2", "front")[style]
-    prism(poly, low, top, stone)
-    prism(inset(poly, 0.12) or poly, top, top + 0.02, "roof")
-    for p, t, n, length in sides(poly):
-        band(p, t, n, 0, length, -0.1, 0.06, top - 0.05, top + 0.16, "front2" if style == 0 else "front")
-    xs, zs = [q[0] for q in poly], [q[1] for q in poly]
-    for _ in range(int(abs(area(poly)) * (1.2 if step == 0 else 2.0))):
-        x, z, q = rnd.uniform(min(xs), max(xs)), rnd.uniform(min(zs), max(zs)), rnd.uniform(0.1, 0.24)
-        if inside(poly, x, z, 0.35):
-            if rnd.random() < 0.25:
-                prism(disc(x, z, q, 12), top, top + rnd.uniform(0.3, 0.6), "tank")
-            else:
-                box(x - q, z - q, x + q, z + q, top, top + rnd.uniform(0.12, 0.35), "clutter")
-    if step == 0:
-        for p, t, n, length in sides(poly):  # light on the roof, in what the camera sees of it
-            if n[0] + n[1] > 0.25:
-                glows.append((p[0] + t[0] * length / 2 - n[0] * 0.8, p[1] + t[1] * length / 2 - n[1] * 0.8, top + 0.9, "amber"))
-    bottom = max(low, MISTY)
-    for p, t, n, length in sides(poly):
-        if n[0] + n[1] < 0.25 or length < 0.4:
-            continue
-        bays = max(1, round(length / (1.1 if style != 1 else 1.7)))
-        wide = length / bays
-        for i in range(bays + 1):  # pilasters, from the terrace down out of view
-            a = min(length - 0.12, max(0, i * wide - 0.06))
-            band(p, t, n, a, a + 0.12, 0, 0.13, low, top + (0.16 if style == 0 else 0), stone)
-        great = style == 0 and length > 3 and top - bottom > 2.4 and rnd.random() < 0.6
-        middle = bays // 2
+def house_fronts(p, t, n, length, top):
+    """One wall of houses, side by side in a single plane, without a gap: the ground units walk on is their roof.
+    Straight down from its edge: a heavy cornice, then storey under storey, ever smaller, to the avenue."""
+    u, style = 0.0, rnd.randrange(3)
+    while u < length - 0.01:
+        w = min(rnd.uniform(4.0, 7.0), length - u)
+        if length - u - w < 2.5:
+            w = length - u
+        style = (style + rnd.choice([1, 2])) % 3
+        house(p, t, n, u, u + w, top, style)
+        u += w
+
+
+def house(p, t, n, a, b, top, style, foot=None):
+    foot = DEEP if foot is None else foot
+    stone, trim = (("front", "front2"), ("front2", "front"), ("front", "front"))[style]
+    band(p, t, n, a + 0.02, b - 0.02, 0, 0.02 + 0.03 * style, foot, top - 0.02, stone)
+    out = 0.02 + 0.03 * style
+    face_ = (p[0] + n[0] * out, p[1] + n[1] * out)
+    for v, d, thick in ((0.0, 0.34, 0.1), (0.1, 0.24, 0.08), (0.18, 0.15, 0.1)):  # the crowning cornice
+        band(face_, t, n, a, b, 0, d, top - v - thick, top - v, trim if d < 0.3 else "front")
+    q = a + 0.12
+    while q < b - 0.1:  # its corbels
+        band(face_, t, n, q, q + 0.09, 0, 0.2, top - 0.42, top - 0.28, "front")
+        q += 0.3
+    bays = max(1, round((b - a) / (1.0, 1.35, 0.8)[style]))
+    wide = (b - a) / bays
+    for i in range(bays + 1):  # pilasters, straight down to the avenue: they carry the eye
+        c = min(b - 0.14, max(a, a + i * wide - 0.07))
+        band(face_, t, n, c, c + 0.14, 0, 0.12 if style != 1 else 0.07, foot, top - 0.4, stone if style else trim)
+    kinds = [rnd.random() for _ in range(bays)]
+    great = rnd.randrange(bays) if style != 1 and top - foot > 4 and rnd.random() < 0.7 else -1
+    v, floor = top - 0.42, 0
+    while v > foot + 0.35:
+        k = smaller(v)
+        high = 0.42 * k
+        if floor % 6 == 5 :  # a string course every six storeys
+            band(face_, t, n, a, b, 0, 0.17 * k + 0.03, v - 0.09 * k, v, trim)
+            v -= 0.1 * k
         for i in range(bays):
-            u0, u1 = i * wide + 0.12, (i + 1) * wide - 0.12
-            if great and i == middle:  # a tall arched window, as on a station's front
-                arch(p, t, n, u0, u1, top - 2.35, top - 0.45, "shop", 0.05)
-                for q in range(1, 4):
-                    a = u0 + (u1 - u0) * q / 4
-                    band(p, t, n, a - 0.015, a + 0.015, 0.05, 0.08, top - 2.35, top - 0.5, "seam")
-                for q in range(1, 5):
-                    band(p, t, n, u0, u1, 0.05, 0.08, top - 2.35 + q * 0.36, top - 2.33 + q * 0.36, "seam")
-            use = rnd.random()  # a bay of balconies, one of ducts, the others of windows
-            panes = max(2, round((u1 - u0) / 0.24))
-            v = top - 0.52
-            while v > bottom:
-                if great and i == middle and v > top - 2.6:
-                    v -= 0.4 * smaller(v)
-                    continue
-                lit = 0.95 if rnd.random() < 0.05 else 0.42 if use < 0.25 else 0.2
-                for q in range(panes):
-                    a = u0 + (u1 - u0) * (q + 0.5) / panes
-                    panel(p, t, n, a - 0.07, a + 0.07, v, v + 0.23 * smaller(v), "window" if rnd.random() < lit else "glass", 0.012)
-                if use < 0.25:
-                    band(p, t, n, u0, u1, 0, 0.27, v - 0.09, v - 0.05, "front2")
-                    band(p, t, n, u0, u1, 0.25, 0.27, v - 0.05, v + 0.07, "clutter")
-                elif use > 0.85 and rnd.random() < 0.6:
-                    band(p, t, n, u0 + 0.05, u0 + 0.25, 0, 0.16, v - 0.12, v + 0.02, "clutter")
-                if style == 1:
-                    band(p, t, n, u0, u1, 0, 0.05, v - 0.1, v - 0.03, "front")
-                v -= 0.4 * smaller(v)
-            if use > 0.85:
-                band(p, t, n, u1 - 0.14, u1 - 0.04, 0.02, 0.14, low, top - 0.2, "tank")
-        v = top - 0.12
-        while v > bottom:  # cornices
-            band(p, t, n, 0, length, 0, 0.24, v, v + 0.09, "front")
-            band(p, t, n, 0, length, 0, 0.16, v - 0.07, v, "front2")
-            v -= (2.8 if style != 1 else 2.0) * smaller(v) ** 2
-        if terrace:  # shops on the terrace below, at this step's foot
-            a = 0.2
-            while a < length - 0.8:
-                w = rnd.uniform(0.6, 1.2)
-                if rnd.random() < 0.65:
-                    panel(p, t, n, a, a + w, low + 0.06, low + 0.36, "shop", 0.14)
-                    panel(p, t, n, a - 0.04, a + w + 0.04, low + 0.42, low + 0.52, "awning", 0.14, 0.22)
-                a += w + 0.15
-            q = length / 2
-            glows.append((p[0] + t[0] * q + n[0] * 0.8, p[1] + t[1] * q + n[1] * 0.8, low + 0.8, "amber"))
-        if length > 1.8 and top - low > 1.8:
-            dice = rnd.random()
-            if dice < 0.2:
-                w, h = min(length * 0.6, 2.4), min(top - bottom - 0.6, rnd.uniform(1.4, 2.6))
-                a = rnd.uniform(0.2, length - w - 0.1)
-                band(p, t, n, a - 0.06, a + w + 0.06, 0, 0.29, top - 0.46 - h, top - 0.34, "clutter")
-                panel(p, t, n, a, a + w, top - 0.4 - h, top - 0.4, "screen", 0.31)  # clear of the balconies
-                glows.append((p[0] + t[0] * (a + w / 2) + n[0] * 1.2, p[1] + t[1] * (a + w / 2) + n[1] * 1.2, top - 1.4, "red"))
-            elif dice < 0.85:
-                mat = rnd.choice(["red", "red", "white", "cyan", "magenta"])
-                a = rnd.uniform(0.3, length - 0.3)
-                high = top - rnd.uniform(0.2, 0.8)
-                blade((p[0] + n[0] * 0.12, p[1] + n[1] * 0.12), t, n, a, max(bottom, high - rnd.uniform(1.6, 3.6)), high, mat)
-                glows.append((p[0] + t[0] * a + n[0] * 0.9, p[1] + t[1] * a + n[1] * 0.9, high - 1.2, mat))
+            u0, u1 = a + i * wide + 0.09, a + (i + 1) * wide - 0.09
+            if i == great and 1 <= floor <= 5:  # a tall arched window over five storeys
+                if floor == 1:
+                    base = v - sum(0.42 * smaller(v - 0.4 * j) for j in range(5)) + 0.06
+                    arch(face_, t, n, u0 + 0.03, u1 - 0.03, base, v - 0.06, "shop", 0.03)
+                    for j in range(1, 4):
+                        c = u0 + (u1 - u0) * j / 4
+                        band(face_, t, n, c - 0.012, c + 0.012, 0.03, 0.06, base, v - 0.12, "seam")
+                    for j in range(1, 5):
+                        band(face_, t, n, u0 + 0.03, u1 - 0.03, 0.03, 0.06, base + j * 0.3, base + j * 0.3 + 0.02, "seam")
+                continue
+            panes = max(2, round((u1 - u0) / (0.25 * k)))
+            lit = 0.55 if kinds[i] < 0.12 else 0.24
+            for j in range(panes):
+                c = u0 + (u1 - u0) * (j + 0.5) / panes
+                panel(face_, t, n, c - 0.072 * k, c + 0.072 * k, v - 0.34 * k, v - 0.1 * k, "window" if rnd.random() < lit else "glass", 0.012)
+            if kinds[i] > 0.8:  # balconies
+                band(face_, t, n, u0, u1, 0, 0.24 * k, v - 0.39 * k, v - 0.35 * k, trim)
+                band(face_, t, n, u0, u1, 0.22 * k, 0.24 * k, v - 0.35 * k, v - 0.22 * k, "clutter")
+        v -= high
+        floor += 1
+    # shops along the avenue, signs up the front
+    c = a + 0.1
+    while c < b - 0.25:
+        if rnd.random() < 0.75:
+            panel(face_, t, n, c, c + 0.2, foot + 0.03, foot + 0.17, "shop", 0.14)
+        c += 0.27
+    for _ in range(rnd.choice([1, 1, 2]) if top - foot > 4 and b - a > 1.2 else 0):
+        c, high = rnd.uniform(a + 0.5, b - 0.5), top - rnd.uniform(0.6, 4.0)
+        mat = rnd.choice(["red", "red", "white", "cyan", "magenta"])
+        blade((face_[0] + n[0] * 0.1, face_[1] + n[1] * 0.1), t, n, c, high - rnd.uniform(1.0, 2.0), high, mat)
+        glows.append((face_[0] + t[0] * c + n[0] * 0.8, face_[1] + t[1] * c + n[1] * 0.8, high - 0.8, mat))
+
+
+def crossings(p, t, n, length, top):
+    """Bridges straight from this front to the one across, one behind another along the avenue, on several levels."""
+    d = n if min(n) < 0.1 else (1, 0)  # from a slanted front too along the map's axis, in line with the others
+    # at fixed places along the avenue, whatever the pieces its front is made of
+    levels, step, start = [2.2, 4.7, 3.3, 5.7, 1.8, 4.0], 3.9 if d == n else 4.6, p[0] * t[0] + p[1] * t[1]
+    i = math.ceil(start / step)
+    while (u := i * step - start) < length:
+        a = (p[0] + t[0] * u, p[1] + t[1] * u)
+        long = 0.5
+        while long < 40 and kind(math.floor(a[0] + d[0] * long), math.floor(a[1] + d[1] * long)) == 2:
+            long += 0.25
+        h = min(top, 0) - levels[i % 6]  # under the ground, whatever stands on the front
+        if 5 < long < 30:
+            bridge(a, d, long + 0.2, h, 1.35 * smaller(h) + 0.1)
+        i += 1
+
+
+def spandrel(side, d, q, length, h, rise, mat, trim, k=1.0):
+    """The flank of a bridge in one arch from bank to bank: solid over the curve, its ring standing proud, ribs up to
+    the deck."""
+    curve = lambda f: h - rise * (1 - math.sqrt(max(0, 1 - (2 * f - 1) ** 2)))
+    at = lambda f, e: (side[0] + d[0] * length * f + q[0] * e, side[1] + d[1] * length * f + q[1] * e)
+    for j in range(32):
+        f0, f1 = j / 32, (j + 1) / 32
+        c0, c1, (x0, z0), (x1, z1) = curve(f0) - 0.1 * k, curve(f1) - 0.1 * k, at(f0, 0), at(f1, 0)
+        quad([(x0, c0, z0), (x1, c1, z1), (x1, h, z1), (x0, h, z0)], mat)
+        (x0, z0), (x1, z1) = at(f0, 0.07), at(f1, 0.07)
+        quad([(x0, c0 - 0.03, z0), (x1, c1 - 0.03, z1), (x1, c1 + 0.13 * k, z1), (x0, c0 + 0.13 * k, z0)], trim)
+        if j % 2 and c0 < h - 0.25:
+            band(at(f0, 0), d, q, 0, 0.07 * k, 0, 0.05, c0, h, trim)
+
+
+def bridge(a, d, length, h, wide):
+    """A bridge of the avenue, its deck at height h: a lit gallery under the deck, one great arch below."""
+    q = (-d[1], d[0]) if d[0] - d[1] > 0 else (d[1], -d[0])  # the side in view
+    half, k = wide / 2, smaller(h)
+    band(a, d, q, 0, length, -half, half, h - 0.5 * k, h, "span")
+    band(a, d, q, 0, length, -half + 0.08 * k, half - 0.08 * k, h, h + 0.01, "roof")
+    for s in (-1, 1):
+        band(a, d, q, 0, length, s * half - 0.04 * k, s * half + 0.04 * k, h - 0.05, h + 0.16 * k, "span")
+    side = (a[0] + q[0] * half, a[1] + q[1] * half)
+    u = 0.15
+    while u < length - 0.15:
+        panel(side, d, q, u, u + 0.2 * k, h - 0.4 * k, h - 0.12 * k, "window" if rnd.random() < 0.75 else "glass", 0.02)
+        u += 0.28 * k
+    band(a, d, q, 0, length, half, half + 0.08, h - 0.58 * k, h - 0.48 * k, "span")
+    spandrel(side, d, q, length, h - 0.55 * k, min(2.6 * k, h - 0.55 * k - DEEP - 0.3), "span", "front", k)
+    u = 0.6
+    while u < length:
+        for s in (-1, 1):
+            x, z = a[0] + d[0] * u + q[0] * half * s, a[1] + d[1] * u + q[1] * half * s
+            box(x - 0.02 * k, z - 0.02 * k, x + 0.02 * k, z + 0.02 * k, h + 0.16 * k, h + 0.4 * k, "clutter")
+            box(x - 0.045 * k, z - 0.045 * k, x + 0.045 * k, z + 0.045 * k, h + 0.4 * k, h + 0.49 * k, "lamp")
+        u += 1.7 * k
+    glows.append((a[0] + d[0] * length / 2, a[1] + d[1] * length / 2, h + 0.8, "amber"))
 
 
 def arch(p, t, n, u0, u1, v0, v1, mat, off):
@@ -773,61 +809,41 @@ def arch(p, t, n, u0, u1, v0, v1, mat, off):
     fown.append(CUR[0])
 
 
-def bridge(a, d, length, h, wide, spans):
-    """A bridge of the chasm, its deck at height h: a lit gallery under the deck, arches below it, a pier between two."""
-    q = (-d[1], d[0]) if d[0] - d[1] > 0 else (d[1], -d[0])  # the side in view
-    k = smaller(h)
-    half = wide / 2 * k
-    if GLB:
-        band(a, d, q, 0, length, -half, half, h - 0.6, h, "front")
-        return
-    band(a, d, q, 0, length, -half, half, h - 0.6, h, "span")
-    band(a, d, q, 0.1, length - 0.1, -half + 0.12, half - 0.12, h, h + 0.015, "roof")
-    for s in (-1, 1):
-        band(a, d, q, 0, length, s * half - 0.05, s * half + 0.05, h - 0.06, h + 0.18, "span")
-    side = (a[0] + q[0] * half, a[1] + q[1] * half)
-    u = 0.2
-    while u < length - 0.2:
-        panel(side, d, q, u, u + 0.2 * k, h - 0.42, h - 0.42 + 0.26 * k, "window" if rnd.random() < 0.72 else "glass", 0.02)
-        u += 0.29 * k
-    band(a, d, q, 0, length, half, half + 0.07, h - 0.62, h - 0.5, "span")
-    span = length / spans
-    rise = min(2.4, span * 0.4)
-    for i in range(spans):
-        curve = lambda f: h - 0.6 - 0.12 - rise * (1 - math.sqrt(max(0, 1 - (2 * f - 1) ** 2)))
-        for j in range(16):
-            f0, f1 = j / 16, (j + 1) / 16
-            (x0, z0), (x1, z1) = ((side[0] + d[0] * span * (i + f), side[1] + d[1] * span * (i + f)) for f in (f0, f1))
-            quad([(x0, curve(f0), z0), (x1, curve(f1), z1), (x1, h - 0.6, z1), (x0, h - 0.6, z0)], "span")
-            c0, c1 = curve(f0), curve(f1)  # the arch's own ring, proud of the wall
-            e = 0.05
-            quad([(x0 + q[0] * e, c0, z0 + q[1] * e), (x1 + q[0] * e, c1, z1 + q[1] * e), (x1 + q[0] * e, c1 + 0.1, z1 + q[1] * e), (x0 + q[0] * e, c0 + 0.1, z0 + q[1] * e)], "span")
-        if i:
-            band(a, d, q, span * i - 0.3, span * i + 0.3, -half, half + 0.1, DEEP, h - 0.6, "span")
-            band(a, d, q, span * i - 0.4, span * i + 0.4, -half, half + 0.2, h - 0.75, h - 0.5, "span")
-    u = 0.8
-    while u < length:
-        for s in (-1, 1):
-            x, z = a[0] + d[0] * u + q[0] * half * s, a[1] + d[1] * u + q[1] * half * s
-            box(x - 0.02, z - 0.02, x + 0.02, z + 0.02, h + 0.18, h + 0.42, "clutter")
-            box(x - 0.05, z - 0.05, x + 0.05, z + 0.05, h + 0.42, h + 0.5, "lamp")
-        if rnd.random() < 0.6:
-            glows.append((a[0] + d[0] * u, a[1] + d[1] * u, h + 0.7, "amber"))
-        u += 2.3 * k
-    if wide > 1.2:  # traffic, two lanes of small lights
-        for _ in range(int(length * 1.3)):
-            u, s = rnd.uniform(0.3, length - 0.3), rnd.choice([-1, 1])
-            band(a, d, q, u, u + 0.12, s * half * 0.45 - 0.09, s * half * 0.45 + 0.09, h + 0.02, h + 0.07, "red" if s < 0 else "white")
-
-
-def chasm_floor():
-    """Under it all, for the game's fog and depth alone: no line of sight reaches it but at the map's ends."""
-    for z in range(LO, HI, 4):
-        for x in range(LO, HI, 4):
-            if GLB and (x < -4 or z < -4 or x >= N + 4 or z >= N + 4):
+def avenue():
+    """The avenue at the chasm's foot: its roadway, lamps along the pavements, tiny cars in two streams. It keeps
+    along the front the camera sees; the rest of the floor is out of sight behind the near bank."""
+    for z in range(LO, HI):
+        for x in range(LO, HI):
+            under = 0 <= x < N and 0 <= z < N and g["arch"][z * N + x]
+            if kind(x, z) != 2 and not under or GLB and (x < -2 or z < -2 or x >= N + 2 or z >= N + 2):
                 continue
-            if any(kind(x + i, z + j) == 2 for i in range(-1, 5) for j in range(-1, 5)):
-                quad([(x, DEEP, z), (x, DEEP, z + 4), (x + 4, DEEP, z + 4), (x + 4, DEEP, z)], "deepfloor")
+            quad([(x, DEEP, z), (x, DEEP, z + 1), (x + 1, DEEP, z + 1), (x + 1, DEEP, z)], "deepfloor")
+            if GLB or min(x, z) < -20 or max(x, z) > N + 20:
+                continue
+            back = 0  # how far behind it the front stands, along x and along z
+            while back < 4 and kind(x - 1 - back, z) == 2 and kind(x, z - 1 - back) == 2:
+                back += 1
+            if back > 3:
+                continue
+            along = (0, 1) if kind(x - 1 - back, z) != 2 else (1, 0)
+            for lane, (off, mat) in enumerate(((0.25, "red"), (0.6, "red"), (0.95, "lamp"), (1.3, "lamp"))):
+                if int(off) != back:
+                    continue
+                for _ in range(3):
+                    if rnd.random() < 0.6:
+                        u, v = rnd.random(), off % 1
+                        cx, cz = (x + v, z + u) if along == (0, 1) else (x + u, z + v)
+                        for w in (-0.035, 0.035):
+                            ox, oz = (w, 0) if along == (0, 1) else (0, w)
+                            box(cx + ox - 0.022, cz + oz - 0.022, cx + ox + 0.022, cz + oz + 0.022, DEEP + 0.03, DEEP + 0.07, mat)
+            if back == 0:
+                for u in (0.0, 0.5):
+                    cx, cz = (x + 0.13, z + u) if along == (0, 1) else (x + u, z + 0.13)
+                    box(cx - 0.03, cz - 0.03, cx + 0.03, cz + 0.03, DEEP + 0.26, DEEP + 0.32, "lamp")
+                if rnd.random() < 0.3:
+                    glows.append((x + 0.8, z + 0.8, DEEP + 0.6, "amber"))
+                if rnd.random() < 0.05:
+                    plumes.append((x + 0.5, z + 0.5, DEEP + 0.2))
 
 
 parcels = {}
@@ -960,6 +976,8 @@ def building(lot, tiles, far, key):
 
 def raise_building(lot, tiles, far, key):
     """One building on a convex lot (a polygon inside the block tiles `tiles`)."""
+    if tiles[0] in FLUSH:
+        return
     if GLB and all(x < -2 or z < -2 or x >= N + 2 or z >= N + 2 for x, z in tiles):
         return  # past the edges no unit passes behind anything: the game shows the painting on flat ground there
     allow = {t: allowed(*t) for t in tiles}
@@ -1112,7 +1130,8 @@ def raise_building(lot, tiles, far, key):
 
 if NEW:
     ground()
-    chasm_floor()
+    avenue()
+    flush_houses()
     rnd.seed(12)
 
 # Lots. Near the map, first whole parcels: the block tiles of a square of 7 tiles, as one convex polygon (its stairs of
@@ -1200,13 +1219,13 @@ for name, (col, glow) in MATS.items():
 if NEW and "render" in sys.argv:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from matter import dress_materials
-    dress_materials(mesh.materials, MISTY)
+    dress_materials(mesh.materials, DEEP)
 if NEW and "tile" in sys.argv:  # a violet haze that thickens towards the chasm's bottom
     for m in mesh.materials:
         nodes, links = m.node_tree.nodes, m.node_tree.links
         out, body = nodes["Material Output"], nodes["Principled BSDF"]
         place, split, depth = nodes.new("ShaderNodeNewGeometry"), nodes.new("ShaderNodeSeparateXYZ"), nodes.new("ShaderNodeMapRange")
-        depth.inputs["From Min"].default_value, depth.inputs["From Max"].default_value = -1.5, MISTY
+        depth.inputs["From Min"].default_value, depth.inputs["From Max"].default_value = -1.5, DEEP
         depth.inputs["To Min"].default_value, depth.inputs["To Max"].default_value = 0, 0.8
         haze, mix = nodes.new("ShaderNodeEmission"), nodes.new("ShaderNodeMixShader")
         haze.inputs["Color"].default_value = (0.11, 0.055, 0.15, 1)

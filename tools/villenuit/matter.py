@@ -6,7 +6,7 @@ import math
 import bpy
 
 GROUND = {"asphalt": ((0.030, 0.030, 0.037), 0.0), "plaza": ((0.100, 0.095, 0.112), 1.0), "deck2": ((0.145, 0.132, 0.158), 1.0), "kerb": ((0.20, 0.19, 0.21), 0.0)}
-WALLS = {"wall": (0.080, 0.066, 0.072), "wall2": (0.055, 0.055, 0.068), "roof": (0.095, 0.098, 0.118), "clutter": (0.115, 0.108, 0.120), "tank": (0.13, 0.085, 0.07), "awning": (0.12, 0.025, 0.02), "deepfloor": (0.02, 0.02, 0.03), "deepwall": (0.03, 0.03, 0.04), "seam": (0.02, 0.02, 0.025), "front": (0.20, 0.165, 0.18), "front2": (0.11, 0.095, 0.12), "glass": (0.02, 0.025, 0.04), "span": (0.045, 0.036, 0.046)}
+WALLS = {"wall": (0.080, 0.066, 0.072), "wall2": (0.055, 0.055, 0.068), "roof": (0.095, 0.098, 0.118), "clutter": (0.115, 0.108, 0.120), "tank": (0.13, 0.085, 0.07), "awning": (0.12, 0.025, 0.02), "deepfloor": (0.02, 0.02, 0.03), "deepwall": (0.03, 0.03, 0.04), "seam": (0.02, 0.02, 0.025), "front": (0.20, 0.165, 0.18), "front2": (0.11, 0.095, 0.12), "glass": (0.02, 0.025, 0.04), "span": (0.24, 0.20, 0.21)}
 NEON = {"red": (1.0, 0.045, 0.02), "white": (1.0, 0.78, 0.58), "cyan": (0.03, 0.65, 1.0), "magenta": (1.0, 0.05, 0.45), "green": (0.05, 1.0, 0.4)}
 
 
@@ -63,7 +63,7 @@ class Tree:
     def end(self, shader, deep, most):
         """The mist: thicker towards the chasm's bottom, in drifts."""
         z = self.node("ShaderNodeSeparateXYZ", {0: self.place}, out=2)
-        depth = self.range(z, -2.0, deep, 0.0, most)
+        depth = self.range(z, -1.5, deep, 0.0, most)
         drift = self.range(self.noise(self.place, 0.16, 3.0), 0.35, 0.7, 0.65, 1.35)
         haze = self.node("ShaderNodeEmission", {"Color": (0.082, 0.045, 0.112, 1)})
         f = self.node("ShaderNodeClamp", {0: self.math("MULTIPLY", depth, drift), 2: 0.93})
@@ -130,7 +130,7 @@ def dress_materials(materials, deep):
             shader = t.node("ShaderNodeBsdfPrincipled", {"Base Color": t.mix(worn, (0.05, 0.045, 0.04), (0.62, 0.40, 0.10)), "Roughness": 0.4})
         else:  # rim, lamp
             shader = t.node("ShaderNodeEmission", {"Color": (1.0, 0.42, 0.10, 1), "Strength": 0.7 if name == "rim" else 1.6})
-        t.end(shader, deep, 0.55 if shader.node.type == "EMISSION" or name == "span" else 0.8)  # lights pierce the mist; the bridges stand nearer
+        t.end(shader, deep, 0.35 if shader.node.type == "EMISSION" else 0.5 if name == "span" else 0.62)  # lights pierce the mist; the bridges stand nearer
 
 
 def steam():
