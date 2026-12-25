@@ -179,9 +179,12 @@ function carved(g: BufferGeometry, key: string, over: number, body: string): Mes
 /** What runs in the streams, at `m` (the matter's picture) and `d` tiles in from its edge: two to choose from (the user, 25/12: « la texture du fluide n'est pas encore bien »). */
 const LIQUID = `// A clear liquid, lit from its depths: ripples run down it, catch the sky, and break in a thin foam against the banks.
     vec2 m = hit * vec2(2.0, 1.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.045;
-    vec2 m1 = m - vec2(lavaTime * 0.03, 0.0), m2 = m * vec2(1.3, 1.45) + vec2(0.37 - lavaTime * 0.045, 0.4);
+    // Two sheets of it: the quick one down the middle (0.9 tile a second), the slow one along the banks (0.45), both swaying.
+    float mid = smoothstep(0.05, 0.4, d);
+    m.y += (texture2D(matterMap, m * 0.5 - vec2(lavaTime * 0.035, 0.0)).g - 0.5) * 0.05;
+    vec2 m1 = m - vec2(lavaTime * 0.1125, 0.0), m2 = m * vec2(1.3, 1.45) + vec2(0.37 - lavaTime * 0.073, 0.4);
     vec3 a = texture2D(matterMap, m1).rgb, b = texture2D(matterMap, m2).rgb;
-    float lean2 = (a.r - texture2D(matterMap, m1 + e).r) + (b.r - texture2D(matterMap, m2 + e).r) * 0.7;
+    float lean2 = (a.r - texture2D(matterMap, m1 + e).r) * mix(0.35, 1.15, mid) + (b.r - texture2D(matterMap, m2 + e).r) * mix(0.9, 0.4, mid);
     float depth = smoothstep(0.0, 0.5, d + (a.g - 0.5) * 0.25);
     vec3 matter = mix(vec3(0.012, 0.25, 0.33), vec3(0.006, 0.026, 0.11), depth);
     matter += vec3(0.01, 0.20, 0.30) * smoothstep(0.55, 0.95, b.g) * depth;
@@ -190,11 +193,20 @@ const LIQUID = `// A clear liquid, lit from its depths: ripples run down it, cat
     matter += vec3(0.45, 0.75, 0.80) * smoothstep(0.16, 0.42, lean2) * 0.6;
     matter += vec3(0.30, 0.72, 0.75) * smoothstep(0.62, 0.8, a.r * 0.6 + b.r * 0.5 + 0.35 * exp(-max(d, 0.0) / 0.05) - 0.12) * 0.55;`;
 const THICK = `// A heavy matter that skins over: dark rafts drift on it, torn apart where it runs, its light in the rents.
-    vec2 m = hit * vec2(2.0, 1.0) - vec2(lavaTime * 0.012, 0.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
-    m += (texture2D(matterMap, hit * vec2(1.0, 0.5) - vec2(lavaTime * 0.004, 0.0)).rg - 0.5) * vec2(0.02, 0.05);
-    vec3 a = texture2D(matterMap, m).rgb;
-    float skin = a.b * smoothstep(-0.02, 0.10, d), lean2 = a.b - texture2D(matterMap, m + e).b;
-    float open_ = smoothstep(0.34, 0.14, skin);
+    vec2 m = hit * vec2(2.0, 1.0) - vec2(lavaTime * 0.0375, 0.0), e = normalize(turned(SUN)) * vec2(0.125, 0.25) * 0.05;
+    m += (texture2D(matterMap, hit * vec2(1.0, 0.5) - vec2(lavaTime * 0.008, 0.0)).rg - 0.5) * vec2(0.02, 0.05);
+    // 0.3 tile a second, more in the middle and less along the banks: the rafts are drawn out so over 6 seconds, each time
+    // while the same ones, 3 seconds off, take over unseen.
+    float drag = 0.09 - 0.26 * smoothstep(0.15, 1.05, abs(hit.y - 0.5) * ${(2 * BED[1] / 2 / BED[2]).toFixed(2)});
+    vec2 turn = fract(lavaTime / 6.0 + vec2(0.0, 0.5));
+    vec2 ma = m - vec2(drag * (turn.x - 0.5) * 0.75, 0.0), mb = m - vec2(drag * (turn.y - 0.5) * 0.75, 0.0);
+    float over_ = abs(turn.x - 0.5) * 2.0;
+    vec3 a = mix(texture2D(matterMap, ma).rgb, texture2D(matterMap, mb).rgb, over_);
+    float lean2 = a.b - mix(texture2D(matterMap, ma + e).b, texture2D(matterMap, mb + e).b, over_);
+    // Where it is pulled the skin tears, and sets again further on.
+    float pull = texture2D(matterMap, hit * vec2(1.7, 0.6) + vec2(lavaTime * 0.022, lavaTime * 0.011)).g;
+    float skin = a.b * smoothstep(-0.02, 0.10, d) * mix(1.3, 0.80, smoothstep(0.35, 0.85, pull));
+    float open_ = smoothstep(0.29, 0.20, skin);
     vec3 matter = vec3(0.016, 0.034, 0.085) * (0.5 + a.r * 0.9) * clamp(1.0 + lean2 * 3.6, 0.25, 3.5);
     matter += vec3(0.0, 0.10, 0.16) * smoothstep(0.62, 0.3, skin);
     vec3 deep = mix(vec3(0.0, 0.10, 0.30), vec3(0.02, 0.50, 0.62), smoothstep(0.25, 0.75, a.g * 0.6 + a.r * 0.45));
