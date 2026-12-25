@@ -3552,7 +3552,7 @@ export class Effects {
     const flight = Math.min(0.3, Math.max(0.08, dist / 25));
     switch (ammo) {
       case 'balle':
-        this.flash(muzzle, camp, 1);
+        this.flash(s.type === 'auxiliaire' ? from : muzzle, camp, 1); // his shot already leaves his rifle's very mouth
         this.streaks.spawn(camp, from, to, flight, 0.06, 1.2, 0.13, 1);
         this.hits.push({ at: to, color: camp, left: flight });
         return true;
