@@ -5,7 +5,9 @@ import { buildMap, mapFile } from '../maps';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
-import { pave } from './paving';
+import { BufferGeometry, Group, Mesh } from 'three';
+import { BROKEN_PAVED } from './bains-holes';
+import { pave, Paving } from './paving';
 
 describe('paving', () => {
   it('covers each vertex as the whole grid against every building and street did', () => {
@@ -28,6 +30,25 @@ describe('paving', () => {
       expect(got.uv).toEqual(want.uv);
       expect(got.index).toEqual(want.index);
     }
+  });
+
+  it('follows the broken slabs round a Mine, and them alone near its well (point 619)', () => {
+    const w = createMatch(['humains', 'humains']);
+    const [x, z] = [30.5, 40.5];
+    const slab = (dx: number) => [x + dx, 0.2, z, x + dx, 0.3, z + 0.4, x + dx + 0.4, 0.2, z];
+    const floor = { shards: [...slab(1.6), ...slab(9)], wells: [[x, z], [60, 60]] };
+    const town = (type: string) => (Paving.prototype as unknown as { build(o: Entity[], s: Map<number, number>): Mesh }).build
+      .call({ map: w.map, floor, root: new Group(), paving: () => undefined } as never, [{ id: 1, type, def: DEFS[type], x: x * FP, y: z * FP } as unknown as Entity], new Map());
+    const near = (g: BufferGeometry) => {
+      const [p, i] = [g.getAttribute('position'), g.getIndex()!.array];
+      return i.filter((v, k) => k % 3 === 0 && Math.hypot(p.getX(v) - x, p.getZ(v) - z) < BROKEN_PAVED).length;
+    };
+    const mine = town('mine');
+    expect(near(mine.geometry)).toBe(0);
+    expect([...(mine.children[0] as Mesh).geometry.getAttribute('position').array]).toEqual([...new Float32Array(slab(1.6))]);
+    const other = town('caserne'); // on no well of its own: paved as everywhere
+    expect(near(other.geometry)).toBeGreaterThan(0);
+    expect(other.children).toHaveLength(0);
   });
 
   it('lays no loose stone between a base and a far expansion (point 373)', () => {

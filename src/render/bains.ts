@@ -11,7 +11,6 @@ import { sign } from './module-places';
 import { alive, churning, falling, ofLife } from './waterlife';
 import { evenRuns, beside, eightWay, endsApart, evenly, noHook, noSpur, paving, straighten, unjog } from './bains-lines';
 import { around, broken, BROKEN_PAVED, type Hole, type Tile } from './bains-holes';
-import { TRIAL } from './trials';
 import { BATHS, baths, bow, EDGE_H, EDGE_W, fountain, FOUNTAIN, GROOVE_D, GROOVE_W, leafMaterial, LIP_H, LIP_W, HOOP, hoop, monument, obelisk, parapet, plants, SPOUT_ENDS, type Kit } from './bains-decor';
 import { arcade, bankLeft, dug, dugProfiles, loggia, type Placed } from './bains-edicules';
 import { bay, belvedere, diamond, gallery, plinth, PLINTH_H, spout, vault } from './bains-pavilions';
@@ -1081,7 +1080,7 @@ export class PoolRooms {
   private readonly marks = { site: groundMark('site'), line: groundMark('line'), border: photoStone(true), mosaic: photoStone(true, true), path: pathStone() };
   /** The resources let into the broken floor (bains-holes.ts), their slabs' sides and the rock under. */
   private readonly holes: Hole[] = [];
-  /** The broken slabs round the wells, tops and sides, and those wells, for a paving laid on them (render/paving.ts, trial 619). */
+  /** The broken slabs round the wells, tops and sides, and those wells, for a paving laid on them (render/paving.ts). */
   readonly shards: number[] = [];
   readonly wells: Point[] = [];
   private readonly shard = new MeshStandardMaterial({ color: 0xc4c8d2, roughness: 0.8, side: DoubleSide });
@@ -3746,7 +3745,6 @@ export class PoolRooms {
     const rest: number[] = [];
     // The floor broken round the resources (level 1's too: the user, 22/12, « appliquer le même principe au N1 »).
     const cutTiles = new Map<number, Tile>();
-    const open: Hole[] = [];
     {
       for (const [fx, fy, size] of map.fields ?? []) {
         const lv = map.level[fy * W + fx];
@@ -3755,9 +3753,6 @@ export class PoolRooms {
         const [u, v] = fx + fy < W ? [fx, fy] : [W - fy - size, W - fx - size];
         const h: Hole = { x: fx + size / 2, z: fy + size / 2, well: size > 1, raised: lv === 2 && (size > 1 ? u % 2 === 0 : (u * 3 + v) % 4 === 1), lv, y: lv * LEVEL_HEIGHT };
         this.holes.push(h);
-        // Trial (619, 1): whole again as under a Mine's paving, round every well; for good it would follow the paving.
-        if (TRIAL.extracteur === 1 && (map.fields ?? []).some(([x, y, s]) => s > 1 && Math.hypot(x + s / 2 - h.x, y + s / 2 - h.z) < 3.6)) continue;
-        open.push(h);
         for (const [x, y] of around(h)) {
           const k = y * W + x;
           if (off(x, y) || chasm(x, y) || cut[k] >= 0 || map.ramp[k] || map.level[k] !== lv) continue;
@@ -3794,12 +3789,10 @@ export class PoolRooms {
       return g;
     };
     if (opened.size) {
-      const b = broken(open, new Map([...opened].map((k) => [k, cutTiles.get(k)!])), W);
-      if (TRIAL.extracteur === 2) {
-        for (const h of open) if (h.well) this.wells.push([h.x, h.z]);
-        for (const pos of [...b.floor, ...b.sides]) for (let k = 0; k < pos.length; k += 9)
-          if (this.wells.some(([x, z]) => Math.hypot((pos[k] + pos[k + 3] + pos[k + 6]) / 3 - x, (pos[k + 2] + pos[k + 5] + pos[k + 8]) / 3 - z) < BROKEN_PAVED)) this.shards.push(...pos.slice(k, k + 9));
-      }
+      const b = broken(this.holes, new Map([...opened].map((k) => [k, cutTiles.get(k)!])), W);
+      for (const h of this.holes) if (h.well) this.wells.push([h.x, h.z]);
+      for (const pos of [...b.floor, ...b.sides]) for (let k = 0; k < pos.length; k += 9)
+        if (this.wells.some(([x, z]) => Math.hypot((pos[k] + pos[k + 3] + pos[k + 6]) / 3 - x, (pos[k + 2] + pos[k + 5] + pos[k + 8]) / 3 - z) < BROKEN_PAVED)) this.shards.push(...pos.slice(k, k + 9));
       b.floor.forEach((pos, lv) => { byLevel[lv] = byLevel[lv].concat(pos); });
       b.sides.forEach((pos, lv) => pos.length && this.put(mesh(pos), lv === 1 ? this.shardTeal : this.shard, 0, 0, 0));
       const rock = mesh(b.rock);

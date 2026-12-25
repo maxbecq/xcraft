@@ -14,7 +14,7 @@ export interface Broken { floor: number[][]; sides: number[][]; rock: number[]; 
 /** How far out of its middle the floor is gone, then broken, in tiles: a well's and a mineral's, torn open and raised. */
 const reach = (h: Hole): P => (h.well ? (h.raised ? [1.3, 2.45] : [1.5, 2.15]) : h.raised ? [0.6, 1.25] : [0.78, 1.2]);
 
-/** How far from a well's middle a Mine's paving lies on the broken slabs instead of flat over them (trial 619, 2). */
+/** How far from a well's middle a Mine's paving lies on the broken slabs instead of flat over them (the user, 26/12: broken as they are). */
 export const BROKEN_PAVED = 2.7;
 
 /** The tiles a hole's broken floor may lie on. */

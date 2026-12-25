@@ -40,6 +40,8 @@ export interface Biome {
    * `deep`: the walls' tint going down a bottomless chasm.
    */
   wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean; deep?: Color };
+  /** A ground pale in game (its screen luminance about 0.7 and over): the Humans' paving pale there too (paving.ts). */
+  paleGround?: boolean;
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -195,6 +197,7 @@ export const BIOMES: Record<string, Biome> = {
   glace: {
     id: 'glace',
     name: 'Planète de glace',
+    paleGround: true,
     levels: [new Color(0xb8c8d8), new Color(0xc6d4e2), new Color(0xe2eaf2)],
     patch: new Color(0x7f9ab4),
     sand: new Color(0xf2f6fa),
@@ -373,6 +376,7 @@ export const BIOMES: Record<string, Biome> = {
   bains: {
     id: 'bains',
     name: 'Bains d’Isdaris',
+    paleGround: true,
     special: true,
     levels: [new Color(0xe8eaee), new Color(0xeceef2), new Color(0xf0f2f6)],
     patch: new Color(0xdfe3ea),
