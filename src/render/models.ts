@@ -8,7 +8,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, NormalBlending, type Blending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, TubeGeometry, CatmullRomCurve3, Quaternion,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, Vector4, CatmullRomCurve3, Quaternion,
   CustomBlending, OneFactor, ZeroFactor, ConstantColorFactor, type MeshPhysicalMaterial,
 } from 'three';
 import { GLTFLoader } from './gltf';
@@ -288,18 +288,19 @@ const templateClips = new Map<string, AnimationClip[]>();
 /** One flight loop played for every role: the Drake breathes the game's fire, its wings beating on. */
 const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLIP.walk, CLIP.attack].map((n) => Object.assign(clips[0].clone(), { name: n }));
 /** `researched`: a research that swaps the held prop for another (`[research, prop]`): both sit in the hand, under 'held',
- * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). */
-export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string] }> = {
-  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle' }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
+ * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). `big`: the held prop drawn
+ * that many times its size, to read from the game's height (the user 25/12). */
+export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string]; big?: number }> = {
+  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle', big: 1.4 }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
-  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
+  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0, big: 1.25 }, // puny next to the soldiers; a wicker basket on its back
   // The Cadavre réanimé's own body (point 408, board A: the dead serf), on the Serf's skeleton and clips (rigto.py), empty-handed.
   // 15 % taller than the Serf it was (0.66), drawn only: its footprint and stats unchanged (the user 22/12, « Go option B », then « Réduire »)
   cadavre: { height: 0.76, rim: 0 },
   // a scutum on the left arm, in the team's colour; Scie d'assaut puts a scie-masse in its hand (point 402, board B2 chosen
   // by the user 21/12, tools/blender/sciemasse.py)
-  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'] },
+  legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum', researched: ['scieassaut', 'sciemasse'], big: 1.25 },
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
   archer: { height: 0.92, weapon: 'rayon', grip: 'rifle' },
@@ -2415,7 +2416,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
-            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle');
+            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle', character.big);
           }
           if (character.basket) backBasket(gltf.scene, gltf.animations);
           let shield: MeshStandardMaterial | undefined;
@@ -2870,7 +2871,7 @@ function centerHips(character: Group, clips: AnimationClip[]): void {
  * Puts the weapon in the character's right hand, posed as in the idle clip: a rifle's barrel points at
  * the left hand, a pole stands up and forward, a drill points down. Parented to the hand bone, it follows every animation.
  */
-export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip): void {
+export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip, big = 1): void {
   const stance = clips.find((c) => c.name === 'idle');
   const right = character.getObjectByName('RightHand');
   const left = character.getObjectByName('LeftHand');
@@ -2889,7 +2890,7 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     if (inward.dot(character.getWorldPosition(new Vector3()).sub(weapon.position)) < 0) inward.negate();
     weapon.position.addScaledVector(along, 0.07 * character.scale.x).addScaledVector(inward, 0.03 * character.scale.x);
   }
-  weapon.scale.setScalar(character.scale.x);
+  weapon.scale.setScalar(character.scale.x * big);
   const aim = { rifle: left.getWorldPosition(new Vector3()), hast: left.getWorldPosition(new Vector3()), pole: weapon.position.clone().add(new Vector3(0, 1, 0.45)), staff: weapon.position.clone().add(new Vector3(0, 1, 0.06)), drill: weapon.position.clone().add(new Vector3(0, -1, 0.35)) };
   // Its point along +Z (prop.py), in its own units, measured while it is only moved and scaled: a drilling Serf puts it
   // on the ground (units.ts, holdBit).
@@ -2897,6 +2898,14 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
   weapon.name = 'held';
   weapon.userData.tip = (new Box3().setFromObject(weapon, true).max.z - weapon.position.z) / weapon.scale.z;
   weapon.lookAt(aim[grip]);
+  // Gripped in the fist where the body says so: its `fistgrip` node lies in the closed fingers with the weapon's own
+  // frame, +Z the haft's way (tools/meshy/poigne.mjs, fist.py), not hung on the wrist (the user 21/12 for the scie-masse:
+  // « tenue en main, et pas accrochée en biais au bracelet »; 25/12 for the others).
+  const hold = character.getObjectByName('fistgrip');
+  if (hold) {
+    hold.getWorldPosition(weapon.position);
+    hold.getWorldQuaternion(weapon.quaternion);
+  }
   // A prop built of flat faces (tools/meshy/lancegrenades.py, a glTF extra on its node) opts out of the rim light: seen
   // edge-on by the high camera, whole faces went white.
   let rim = true;
@@ -2913,16 +2922,6 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     // Kept standing as here whatever the hand does (units.ts standStaff): its turn in the character's frame.
     character.userData.staffFrame = true;
     weapon.userData.stand = character.getWorldQuaternion(new Quaternion()).invert().multiply(weapon.quaternion).toArray();
-  }
-  // The researched prop (the Légionnaire's scie-masse) gripped in the fist, along the closed fingers as on board B2, not
-  // slanted up from the wrist like the sword it replaces (the user 21/12: « tenue en main, et pas accrochée en biais au
-  // bracelet »; 22/12: « refermer les doigts sur le manche »): the body's `fistgrip` node lies in the curled fingers
-  // (tools/meshy/fist.py, fistgrip.mjs), its +Z the haft's way.
-  const fist = weapon.getObjectByName('researched');
-  const hold = character.getObjectByName('fistgrip');
-  if (fist && hold) {
-    fist.position.copy(weapon.worldToLocal(hold.getWorldPosition(new Vector3())));
-    fist.quaternion.copy(weapon.quaternion).invert().multiply(hold.getWorldQuaternion(new Quaternion()));
   }
   right.attach(weapon);
   // Its pose in the hand, to go back to when a drilling pose let it go.
@@ -2949,22 +2948,20 @@ function band(r: number, y: number, tube: number, k: number, material: Material)
 /**
  * The Serf's back carrier, as on its board but in riveted sheet metal: the steel and brass of its jackhammer with a
  * small glowing cyan cell. Its load, a heap
- * of the field's glowing ore named `cargo`, shows only while the Serf carries (render/units.ts). Two shoulder straps
- * run from its top over the shoulders down the chest. Placed as the idle clip holds the body, then parented to the
+ * of the field's glowing ore named `cargo`, shows only while the Serf carries (render/units.ts). Its two straps are part of
+ * the body (tools/meshy/poigne.mjs straps, which places the carrier as here). Placed as the idle clip holds the body, then parented to the
  * upper spine: it bends with the drill pose, walks, falls and darkens (toCorpse) with the body.
  */
 function backBasket(character: Group, clips: AnimationClip[]): void {
   const spine = character.getObjectByName('Spine');
-  const shoulders = [character.getObjectByName('LeftArm'), character.getObjectByName('RightArm')].filter((o): o is Object3D => !!o);
   const stance = clips.find((c) => c.name === 'idle');
-  if (!spine || !stance || shoulders.length < 2) return;
+  if (!spine || !stance) return;
   const mixer = new AnimationMixer(character);
   mixer.clipAction(stance).play();
   mixer.update(0);
   character.updateMatrixWorld(true);
   const height = new Box3().setFromObject(character, true).getSize(new Vector3()).y;
-  const k = height / 0.72; // drawn for a 0.72 Serf
-  const leather = mat(0x3d2817, { roughness: 0.85 });
+  const k = (height / 0.72) * 1.3; // drawn for a 0.72 Serf, then larger (the user 25/12: « augmenter la taille du piqueur et de la hotte »)
   const brass = mat(0xb08a3a, { metalness: 0.8, roughness: 0.35 });
   const carrier = new Group();
   carrier.name = 'basket';
@@ -3002,46 +2999,31 @@ function backBasket(character: Group, clips: AnimationClip[]): void {
   carrier.add(cargo);
   // On the back, between the shoulder blades and the waist, its top tipped back a little.
   const at = spine.getWorldPosition(new Vector3());
-  carrier.position.set(at.x, at.y - 0.14 * height, at.z - 0.095 * height);
+  carrier.position.set(at.x, at.y - 0.19 * height, at.z - 0.115 * height);
   carrier.rotation.x = -0.18;
-  // Shoulder straps (world points, the stance's): from the carrier's top, over each shoulder, down the chest.
-  const straps = new Group();
-  for (const shoulder of shoulders) {
-    const s = shoulder.getWorldPosition(new Vector3());
-    const dx = s.x - at.x;
-    const pts = [
-      new Vector3(at.x + dx * 0.55, at.y + 0.1 * height, at.z - 0.085 * height),
-      new Vector3(at.x + dx * 0.7, s.y + 0.03 * height, at.z - 0.03 * height),
-      new Vector3(at.x + dx * 0.72, s.y + 0.02 * height, at.z + 0.045 * height),
-      new Vector3(at.x + dx * 0.65, s.y - 0.1 * height, at.z + 0.075 * height),
-      new Vector3(at.x + dx * 0.6, s.y - 0.22 * height, at.z + 0.07 * height),
-    ];
-    straps.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(pts), 12, 0.006 * k, 4), leather));
+  // Its front wall and bands laid against the cloth, seen from behind, never in his back (the user 25/12: « La hotte ne
+  // devrait pas lui rentrer dans le dos »).
+  const wall = (y: number): number => (0.072 + 0.115 * y + 0.01) * 0.72 * k;
+  const behind = new Raycaster();
+  for (const y of [0, 0.05, 0.1, 0.15, 0.2]) for (const x of [-0.03, 0, 0.03]) {
+    behind.set(new Vector3(at.x + x * k, carrier.position.y + y * k, at.z - height), new Vector3(0, 0, 1));
+    const back = behind.intersectObject(character, true).find((hit) => hit.object instanceof SkinnedMesh)?.point.z;
+    if (back !== undefined) carrier.position.z = Math.min(carrier.position.z, back + 0.18 * y * k - wall(y) * Math.sqrt(1 - (x / 0.1) ** 2) - 0.004 * height);
   }
   mergeByMaterial(cargo);
-  // The carrier and its straps (steel, brass, the cell's glow, leather) as one mesh in the carrier's space: one draw a
-  // pass instead of four, 20 to 40 Serfs a side. The load stays apart (shown only while it carries).
-  carrier.updateMatrixWorld(true);
-  straps.updateMatrixWorld(true);
-  const into = carrier.matrixWorld.clone().invert();
+  // The carrier (steel, brass, the cell's glow) as one mesh in its own space: one draw a pass instead of three, 20 to 40
+  // Serfs a side. The load stays apart (shown only while it carries).
   const pieces = carrier.children.filter((o): o is Mesh => o instanceof Mesh);
-  const one = oneSurface([...pieces.map((o): [Mesh, Matrix4] => [o, o.matrix]), ...straps.children.map((o): [Mesh, Matrix4] => [o as Mesh, into.clone().multiply(o.matrixWorld)])]);
+  const one = oneSurface(pieces.map((o): [Mesh, Matrix4] => (o.updateMatrix(), [o, o.matrix])));
   if (one) {
     carrier.remove(...pieces);
     carrier.add(one);
-    straps.clear();
-  } else {
-    mergeByMaterial(carrier);
-    mergeByMaterial(straps);
-  }
-  for (const part of [carrier, straps]) {
-    if (!part.children.length) continue;
-    part.traverse((o) => {
-      if (o instanceof Mesh) o.castShadow = true;
-    });
-    part.updateMatrixWorld(true);
-    spine.attach(part);
-  }
+  } else mergeByMaterial(carrier);
+  carrier.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = true;
+  });
+  carrier.updateMatrixWorld(true);
+  spine.attach(carrier);
   mixer.stopAllAction();
 }
 
