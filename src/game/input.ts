@@ -41,6 +41,8 @@ interface InputHooks {
   focus: (x: number, z: number) => void;
   /** Lets the HUD take a click first (e.g. to place a building); true if consumed. */
   click?: (button: number, ground: Vector3 | null, shift: boolean, target?: Entity) => boolean;
+  /** Whether the click to come gives an attack (A, then a click), not a spell nor another order. */
+  striking?: () => boolean;
   /** An order was given at a ground point (tiles), maybe on an entity: show it. `rally`: it set buildings' rally point. */
   ordered?: (x: number, z: number, target?: Entity, rally?: boolean, attack?: boolean) => void;
   /** Touch: move the camera by a finger drag (pixels) and zoom by a pinch factor. */
@@ -901,9 +903,18 @@ export class Input {
     return this.spectator || this.world.sees(this.player, e);
   }
 
-  /** The model under a spell or attack cursor (`through`, Alt held: the plain unit under it, as an order with Alt; point 189 b). */
+  /**
+   * The model under a spell or attack cursor (`through`, Alt held: the plain unit under it, as an order with Alt; point 189 b).
+   * An attack by one alone, itself drawn before its target (a Béhémoth over a Dragon): what the ray meets behind it. It
+   * took itself for its target, and got no order (Adrien 25/12).
+   */
   aimTargetAt(x: number, y: number, through = false): Entity | undefined {
-    return this.entityAt(x, y, false, true, through);
+    const t = this.entityAt(x, y, false, true, through);
+    const own = t && this.hooks.striking?.() ? this.own() : [];
+    if (own.length !== 1 || own[0] !== t) return t;
+    // Only what the ray meets: no neighbour caught round the cursor, a click on itself is no order against it.
+    const none = { occupant: () => undefined, zone: () => () => undefined };
+    return this.pickFrom(x, y, this.rayHits(x, y).filter((h) => h.e !== t), false, true, none) ?? t;
   }
 
   /**

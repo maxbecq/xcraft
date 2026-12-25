@@ -634,6 +634,21 @@ describe('an order on ours that the selected can get into (the user, 05/12: the 
     expect(at([], [6])).toBe(carrier); // nobody to get in: as before
   });
 
+  it('an attack by one alone drawn before its target takes the target, not itself (Adrien 25/12); a spell still takes it', () => {
+    const own = { id: 6, type: 'behemoth', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;
+    const dragon = { id: 7, type: 'dragon', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;
+    const world = { entities: new Map([[6, own], [7, dragon]]) };
+    const at = (hits: Entity[], striking: boolean, selected = [6]) => {
+      const { input } = scene(hits, { world, selected: new Set(selected), hooks: { striking: () => striking }, entityAt: () => own });
+      delete (input as unknown as { pickFrom?: unknown }).pickFrom;
+      return input.aimTargetAt(0, 0);
+    };
+    expect(at([own, own, dragon], true)).toBe(dragon);
+    expect(at([own, dragon], false)).toBe(own);
+    expect(at([own], true)).toBe(own); // nothing behind it
+    expect(at([own, dragon], true, [6, 7])).toBe(own); // the Dragon strikes it
+  });
+
   it('a building nobody selected gets into gives the order as before', () => {
     const { input } = scene([temple], { groundAt: () => ({ x: 21, z: 21 }) });
     expect(input.orderTarget(0, 0, false)).toBe(other);

@@ -440,6 +440,7 @@ const input = new Input(world, map, PLAYER, {
   issue,
   focus: (x, z) => rig.lookAt(x, z),
   click: (button, ground, shift, target) => hud.click(button, ground, shift, target),
+  striking: () => hud.targeting && !hud.scanning && !hud.aimed,
   grab: (x, y) => hud.grab(x, y),
   drag: (ground) => hud.drag(ground),
   ordered: (x, z, target, rally, attack) => {
