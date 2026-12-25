@@ -1103,7 +1103,8 @@ export class Input {
     const walk = (o: Object3D): void => {
       if (!o.visible || o.userData.noPick) return;
       const skin = o as SkinnedMesh;
-      if (skin.isSkinnedMesh) {
+      // (a slapping Branche's has no bones in a scene, branchslap.ts: its box, as when still)
+      if (skin.isSkinnedMesh && skin.skeleton.bones.length) {
         // Its geometry's box is the rest pose; the bones are where the animation has put it.
         // A detached skeleton (the Dieux's godrig) has its bones out of the scene, in the mesh's own frame: brought
         // into the world by the mesh's matrix, or its box sat at the map's corner (QA 0.9.225, G1).

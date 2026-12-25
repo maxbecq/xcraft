@@ -4280,6 +4280,7 @@ export class EntityRenderer {
    */
   private *ruinBuild(v: View, id: number): Generator<boolean | void, Ruin, void> {
     this.unwreck(v);
+    slapEnd(v.model); // a Branche felled as it slaps: broken as a plain shape, not a skinned one
     if (v.gridBeam) v.gridBeam.visible = false; // the Relais' beam: not over its rubble
     v.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(v.model, !!RUIN_TUNE[v.type]?.round);

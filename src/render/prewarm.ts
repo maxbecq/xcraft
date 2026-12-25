@@ -4,6 +4,7 @@ import type { CameraRig } from '../camera';
 import { type Cost, DEFS } from '../data';
 import { FP } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
+import { slapEnd, slapReady } from './branchslap';
 import type { Effects } from './effects';
 import { restoreHolo, setHolo } from './holo';
 import { type Pixels, readPixels, sendPixels, stopReading } from './pixels';
@@ -530,6 +531,23 @@ const PASSES: ((c: PassContext) => void)[] = [
     scene.overrideMaterial = m.post.normalMaterial;
     m.renderer.render(scene, m.rig.camera);
     scene.overrideMaterial = null;
+  },
+  // Every planted Branche as while it slaps (branchslap.ts), drawn skinned: its picture's, shadow's and normals' programs.
+  // Its walking form's are the same, but it may not be readied yet at the first blow.
+  ({ m, scene, shapes }) => {
+    const trees = shapes.modelsOf('branche');
+    if (!trees.length) return;
+    trees.forEach(slapReady);
+    try {
+      m.renderer.shadowMap.needsUpdate = true;
+      m.renderer.render(scene, m.rig.camera);
+      if (!m.post.normalMaterial) return;
+      scene.overrideMaterial = m.post.normalMaterial;
+      m.renderer.render(scene, m.rig.camera);
+    } finally {
+      scene.overrideMaterial = null;
+      trees.forEach(slapEnd);
+    }
   },
   // Last, as it greys the catalogue for good: every building as the grey ghost an enemy's turns into once out of sight
   // (views.ts), compiled when the first enemy building left the view.
