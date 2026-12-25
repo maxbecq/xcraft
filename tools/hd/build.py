@@ -14,7 +14,7 @@ Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|e
 import argparse, io, json, os, struct, subprocess, tempfile
 
 R = 'recherches-visuelles/humains/refonte/'
-UASTC = {'scutum', 'legionnaire'}  # encoded UASTC whatever --mode says (see below)
+UASTC = {'scutum', 'legionnaire', 'plesiosaure'}  # encoded UASTC whatever --mode says (see below)
 SOURCES = {
     # buildings
     'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
@@ -84,6 +84,10 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-armes-25
 # supérieur's (tools/blender/z_podsup.py, cut by z_cut.sh with REBAKE=1) has its own folder, with its full export.
 SOURCES['pod'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/contraste-481/pod-couleur.png')
 SOURCES['podsup'] = os.path.expanduser('~/Documents/INFORMATIQUE/Xcraft/sources-3d/podsup-texture-481/podsup-couleur.png')
+# the Ankylosaure's seat, plume and picture made again (backlog 612, sources-3d/humains-dinosaures-0303/anky.py): its own new UVs
+SOURCES['ankylosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/ankylosaure-couleur.png'
+# the Plésiosaure's picture drawn again, its left shoulder flat (same folder, ple.py): its own new UVs
+SOURCES['plesiosaure'] = '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-dinosaures-0303/plesiosaure-couleur.png'
 
 
 def base_colour(path):
@@ -132,7 +136,8 @@ def main():
             dst = os.path.join(out, name + '.ktx2')
             # UASTC for the scutum always: the team shader multiplies its dark blue's light by 2.4, which blew ETC1S's
             # blocks up into patches and stair-steps (the user 23/12: « nettoyer la texture du bouclier »); the Légionnaire's
-            # cloth the same, its team colour edged against its dark folds (point 577)
+            # cloth the same, its team colour edged against its dark folds (point 577); the Plésiosaure's skin and
+            # wood, whose colours the shader deepens by 1.8, came out blotched yellow and green (point 612)
             mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' or name in UASTC else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)
             print(f'{name}: {os.path.getsize(dst) / 1e6:.2f} Mo')
