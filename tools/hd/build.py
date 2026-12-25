@@ -25,7 +25,8 @@ SOURCES = {
     'fortin': R + 'bat/fortin/3d/rewired.glb',
     'grandealchimisterie': R + 'bat/grandealchimisterie/3d/rewired.glb',
     'grenier': 'tools/meshy/out/grenier-img.glb',
-    'metallurgie': 'tools/meshy/out/metallurgie-img.glb',
+    # modelled anew in Blender (sources-3d/humains-metallurgie-0303), its picture painted at 2048 px
+    'metallurgie': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-metallurgie-0303/metallurgie-couleur.png',
     'mine': 'tools/meshy/out/mine-img.glb',
     'tour': R + 'bat/tour/3d/rewired.glb',
     # units, and the staff and shield they carry
