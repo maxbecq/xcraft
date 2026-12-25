@@ -1,14 +1,16 @@
 """The ruins in the violet gardens' forest (public/models/ruines.glb; the user, 25/12: « quelques ruines de pierre ou totems de
 pierre, en mode Sci-Fi inspiration précolombienne »), painted and baked as the forest is (plantes_base.py), its front towards -y.
-  jun_ruine  a stepped pyramid gone to ruin, a great broken calendar disc standing on it, a leaning totem of faces beside it;
-             their carvings still lit. 2.9 high at most: under the ground units walk on, as the forest (jungle.py).
+  jun_ruine   a stepped pyramid gone to ruin, a great broken calendar disc standing on it, its carvings still lit
+  jun_statue  apart from it (the user: « Statues plus simples, pas aux mêmes endroits que le temple »): a colossus on its
+              seat, hands on its knees, all in broad masses, no light in it
+2.9 high at most: under the ground units walk on, as the forest (jungle.py).
 blender -b -P tools/blender/ruines.py -- OUT.glb [PREVIEW.png]"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plantes_base import *
 
 out, *rest = sys.argv[sys.argv.index('--') + 1:]
-kinds(('wall', 'fret', 'top', 'face', 'side', 'disc', 'creeper'))
+kinds(('wall', 'fret', 'top', 'stone', 'side', 'disc', 'creeper'))
 P, f = {}, Form()
 STONE = ((0.035, 0.03, 0.07), (0.15, 0.145, 0.24), (0.36, 0.36, 0.48), (0.66, 0.67, 0.76))
 g, h = rough(5, 10, 1), rough(16, 32, 5)
@@ -58,9 +60,10 @@ slab, tint = courses(3, 6, 4)
 P['top'] = over(carved(slab, None, False, 0.10 + tint * 0.06), (0.13, 0.10, 0.22), 0.5 * step(0.50, 0.66, rough(4, 7, 41)))
 P['top'] = over(P['top'], (0.07, 0.24, 0.26), 0.75 * step(0.60, 0.68, rough(6, 11, 43) + 0.10 * (h - 0.5)))
 UP = Vector((0, 0, 1))
-half = ("++++++++", "+#++#++#", "+#++#++#", "+#++#++#", "++++++++", "########", "++++++++", "++++++++", "+######+", "+#oooo#+", "+#oooo#+", "+######+", "++++++++", "++++++#+", "+++++##+", "++++++++", "+#######", "+#+##+##", "+#+##+##", "+#######", "++++++++", "o#oo#oo#", "++++++++")
-FACE = [r + r[::-1] for r in half]
-P['face'] = carved(drawn(FACE, '#o'), drawn(FACE, 'o'), tone=0.05)
+# The colossus' stone: whole blocks, a few beds across them, streaked down by the rain, moss from its foot up
+bed = step(0.012, 0.004, np.abs((V * 3 + 0.03 * np.sin(U * 9)) % 1 - 0.5))
+P['stone'] = ramp(0.74 + 0.26 * (g - 0.5) + 0.18 * (h - 0.5) - 0.22 * bed - 0.16 * step(0.55, 0.75, rough(14, 2, 61)), *STONE)
+P['stone'] = over(P['stone'], (0.07, 0.24, 0.26), 0.7 * step(0.58, 0.70, rough(5, 8, 63) + 0.22 * (0.45 - V)))
 SIDE = ("+++++++++", "+#######+", "+#+++++#+", "+#+ooo+#+", "+#+o+o+#+", "+#+o+o+#+", "+#+o+ooo+", "+#+o+++++", "+#+o+####", "+#+o+#+++", "+#+++#+##", "+#####+#+", "+++++++#+", "+########", "+++++++++")
 P['side'] = carved(drawn(SIDE, '#o'), drawn(SIDE, 'o'))
 # The disc, from its middle (V 0) to its rim: a lit eye, rays, a ring of steps, blocks round the rim
@@ -102,7 +105,7 @@ def block(x, y, z0, z1, a, b, turn=0.0, slope=0.1, sides='wall', front=None, top
     for k in range(4):
         kind = front if front and k == 0 else sides
         rows = ring[k * cuts:(k + 1) * cuts + 1]
-        if kind in ('face', 'side'): # upright: its foot first
+        if kind in ('stone', 'side'): # upright: its foot first
             lay([[p for p, _ in rows], [q for _, q in rows]], kind, away(k))
         else:
             lay([list(r) for r in rows], kind, away(k))
@@ -146,34 +149,52 @@ lay([round_(1.0, -thick / 2 + 0.03), round_(1.03, 0), round_(1.0, thick / 2)], '
 lay([round_(1.0, thick / 2), round_(0.01, thick / 2)], 'top', back, True, laps=2)
 block(-0.60, 0.10, 1.46, 1.95, 0.16, 0.22, chip=0.03, cuts=2)
 block(0.60, 0.10, 1.46, 1.78, 0.16, 0.22, chip=0.04, cuts=2)
-# The totem: faces one on the other, a winged brow between them, leaning
-first = len(f.v)
-for z0, z1, a in ((-0.15, 1.30, 0.44), (1.48, 2.42, 0.35)):
-    block(0, 0, z0, z1, a, a * 0.8, slope=0.02, sides='side', front='face', chip=0.03, cuts=2)
-for z, a, d in ((1.28, 0.54, 0.22), (2.40, 0.44, 0.16)):
-    block(0, 0, z, z + d, a, a * 0.72, slope=-0.12, sides='fret', chip=0.04, cuts=3)
-block(0, 0.05, 2.54, 2.80, 0.20, 0.16, slope=0.15, sides='side', chip=0.03, cuts=2)
-turn, lean = 0.22, Vector((0.10, -0.03, 1)).normalized()
-q = Vector((0, 0, 1)).rotation_difference(lean)
-for k in range(first, len(f.v)):
-    p = f.v[k]
-    p = Vector((p.x * math.cos(turn) - p.y * math.sin(turn), p.x * math.sin(turn) + p.y * math.cos(turn), p.z))
-    f.v[k] = q @ p + Vector((-1.95, -1.0, 0))
 # What has fallen
 for x, y, z, a, b, d, t in ((1.55, -1.75, -0.05, 0.27, 0.20, 0.30, 0.5), (1.98, -1.15, -0.05, 0.20, 0.17, 0.24, 1.2), (1.18, -2.02, -0.05, 0.16, 0.13, 0.18, 2.0), (1.30, -1.15, 0.30, 0.20, 0.16, 0.22, 0.9), (-0.95, -1.95, -0.05, 0.18, 0.15, 0.20, 0.3)):
     block(x, y, z, z + d, a, b, turn=t, chip=0.05, cuts=2, tilt=(0.25, -0.18), sides='wall')
-# Creepers down its courses
-for x, y, z, a, long in ((-0.95, -1.40, 0.66, -1.57, 0.62), (-1.25, -1.36, 0.64, -1.57, 0.45), (0.85, -0.90, 1.22, -1.57, 0.85), (1.52, 0.3, 0.64, 0, 0.6), (1.06, 0.45, 1.22, 0, 0.7), (1.54, 0.75, 0.64, 0, 0.45), (-0.62, -0.88, 1.22, -1.57, 0.55), (0.52, -0.02, 2.62, -1.57, 0.6)):
-    d, e = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
-    o = Vector((x, y, z))
-    lay([[o + d * q_ - Vector((0, 0, dz * long)) + e * (w * s + 0.05 * math.sin(dz * 5 + x)) for s in (-1, 0, 1)] for q_, dz, w in ((-0.22, 0.0, 0.03), (0.02, -0.02, 0.13), (0.10, 0.25, 0.15), (0.11, 0.6, 0.11), (0.09, 1.0, 0.01))], 'creeper', d + UP * 0.2)
-low = max(p.z for p in f.v)
-print('HIGH', round(low, 2))
-assert low <= 2.95
-objs = bake(P, {'jun_ruine': f}, out, 'ruines', 768, 1.65)
+def creepers(*many):
+    for x, y, z, a, long in many:
+        d, e = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+        o = Vector((x, y, z))
+        lay([[o + d * q_ - Vector((0, 0, dz * long)) + e * (w * s + 0.05 * math.sin(dz * 5 + x)) for s in (-1, 0, 1)] for q_, dz, w in ((-0.22, 0.0, 0.03), (0.02, -0.02, 0.13), (0.10, 0.25, 0.15), (0.11, 0.6, 0.11), (0.09, 1.0, 0.01))], 'creeper', d + UP * 0.2)
+
+
+creepers((-0.95, -1.40, 0.66, -1.57, 0.62), (-1.25, -1.36, 0.64, -1.57, 0.45), (0.85, -0.90, 1.22, -1.57, 0.85), (1.52, 0.3, 0.64, 0, 0.6), (1.06, 0.45, 1.22, 0, 0.7), (1.54, 0.75, 0.64, 0, 0.45), (-0.62, -0.88, 1.22, -1.57, 0.55), (0.52, -0.02, 2.62, -1.57, 0.6))
+ruin, f = f, Form()
+
+
+# The colossus
+def loft(rows, n=14):
+    """A body squared at its corners, through (height, half width, half depth, how far back)."""
+    turn = [2 * math.pi * k / n for k in range(n)]
+    square = lambda v: math.copysign(abs(v) ** 0.62, v)
+    lay([[Vector((square(math.cos(a)) * w, y + square(math.sin(a)) * d, z)) for a in turn] for z, w, d, y in rows], 'stone', Vector((1, 0, 0)), True, laps=2)
+
+
+still = dict(sides='stone', top='stone', chip=0.02, cuts=3)
+block(0, 0.12, -0.1, 0.24, 1.02, 0.78, slope=0.1, sides='wall', chip=0.06, cuts=4, fallen=1) # its plinth
+loft([(0.18, 0.66, 0.42, 0.18), (0.70, 0.68, 0.42, 0.18), (1.15, 0.84, 0.44, 0.18), (1.38, 0.78, 0.38, 0.2), (1.46, 0.3, 0.25, 0.2)])
+for s in (-1, 1): # its arms down its sides, laid across its belly
+    f.tube([Vector((0.72 * s, 0.16, 1.42)), Vector((0.90 * s, 0.12, 1.16)), Vector((0.88 * s, 0.0, 0.74)), Vector((0.74 * s, -0.16, 0.60)), Vector((0.10 * s, -0.30, 0.74))], [0.12, 0.21, 0.19, 0.18, 0.14], 'stone', 7)
+    block(0.17 * s, -0.33, 0.62, 0.86, 0.17, 0.10, slope=0.1, **still)
+loft([(1.28, 0.42, 0.38, -0.02), (1.46, 0.53, 0.46, 0.0), (1.85, 0.56, 0.46, 0.06), (2.24, 0.52, 0.42, 0.16), (2.36, 0.46, 0.38, 0.20)]) # its great head, leaning back a little: the face to the sky and the camera
+block(0, 0.20, 2.20, 2.50, 0.62, 0.50, slope=0.04, **{**still, 'cuts': 4, 'top': 'top'}, fallen=1) # what it wears: a broad band, a step, a crest
+block(0, 0.24, 2.46, 2.70, 0.46, 0.36, slope=0.04, **{**still, 'top': 'top'})
+block(0, 0.26, 2.66, 2.86, 0.24, 0.28, slope=0.1, **{**still, 'top': 'top'})
+for s in (-1, 1):
+    block(0.61 * s, 0.16, 1.34, 2.24, 0.11, 0.24, slope=0.02, **still)
+    block(0.24 * s, -0.34, 1.84, 1.97, 0.15, 0.09, slope=0.35, **still) # its shut eyes, its brow, nose and lips
+block(0, -0.30, 2.05, 2.17, 0.45, 0.13, slope=0.2, **still)
+block(0, -0.40, 1.62, 2.10, 0.10, 0.15, slope=0.10, **still)
+block(0, -0.44, 1.475, 1.555, 0.25, 0.11, slope=0.3, **still)
+block(0, -0.43, 1.39, 1.46, 0.20, 0.11, slope=0.3, **still)
+creepers((0.44, -0.28, 2.48, -1.57, 0.8), (-0.95, 0.10, 1.38, 3.0, 0.7), (0.62, -0.20, 0.80, -1.57, 0.6))
+statue, f = f, ruin
+assert max(p.z for q in (ruin, statue) for p in q.v) <= 2.95
+objs = bake(P, {'jun_ruine': ruin, 'jun_statue': statue}, out, 'ruines', 768, 1.65)
 
 if rest: # a look from the game's camera, its front turned to it
-    ob = objs[0]
+    objs[1].location.x = 3.4
     p = math.radians(35)
     view = Vector((0, -math.cos(p), math.sin(p)))
     bpy.ops.mesh.primitive_plane_add(size=60)
@@ -181,7 +202,7 @@ if rest: # a look from the game's camera, its front turned to it
     m.node_tree.nodes['Principled BSDF'].inputs[0].default_value = (0.03, 0.03, 0.07, 1)
     bpy.context.object.data.materials.append(m)
     s = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); s.data.energy = 3; s.rotation_euler = Vector((-24, 7, 40)).to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(s)
-    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); cam.data.type = 'ORTHO'; cam.data.ortho_scale = 5.6
-    cam.location = view * 20 + Vector((-0.1, 0, 1.0)); cam.rotation_euler = view.to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(cam); sc.camera = cam
+    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); cam.data.type = 'ORTHO'; cam.data.ortho_scale = 6.4
+    cam.location = view * 20 + Vector((1.3, 0, 1.0)); cam.rotation_euler = view.to_track_quat('Z', 'Y').to_euler(); sc.collection.objects.link(cam); sc.camera = cam
     sc.render.resolution_x, sc.render.resolution_y = 1000, 820; sc.cycles.samples = 24; sc.view_settings.view_transform = 'Standard'
     sc.render.filepath = os.path.abspath(rest[0]); bpy.ops.render.render(write_still=True)

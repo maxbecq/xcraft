@@ -6,7 +6,7 @@ import { Decor } from './render/decor';
 import { createMatch } from './sim/setup';
 import { buildMap, MAPS } from './maps';
 import { BIOMES } from './render/biome';
-import { faults, outOfStream, streams } from './render/streams';
+import { faults, outOfStream, streams, whirls } from './render/streams';
 
 afterEach(() => setBiome(BIOMES.desert));
 
@@ -117,10 +117,12 @@ describe('the rain forest in the violet gardens\' chasms', () => {
     const { placed } = new Decor(map, w, undefined, true, undefined, false, BIOMES.violet.decorSkip, BIOMES.violet.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] }; tx: number; ty: number }[] };
     const forest = placed.filter((p) => p.type.startsWith('jun_'));
     expect(forest.length).toBeGreaterThan(300);
-    expect(forest.filter((p) => p.type === 'jun_ruine')).toHaveLength(2); // and its twin across the map
+    const [ruins, statues] = ['jun_ruine', 'jun_statue'].map((t) => forest.filter((p) => p.type === t));
+    expect([ruins.length, statues.length]).toEqual([2, 2]); // each with its twin across the map, the statues away from the temples
+    for (const a of ruins) for (const b of statues) expect(Math.hypot(a.tx - b.tx, a.ty - b.ty)).toBeGreaterThan(7);
     for (const p of forest) {
       if (p.tx >= 0 && p.ty >= 0 && p.tx < map.width && p.ty < map.height) expect(map.chasm![p.ty * map.width + p.tx]).toBe(1);
-      expect(p.matrix.elements[13] + (/geant|parasol|ruine/.test(p.type) ? 2.96 : 1.9) * p.matrix.elements[5]).toBeLessThan(-0.1); // the great trees 2.96 high, the others 1.83: under the ground walked on
+      expect(p.matrix.elements[13] + (/geant|parasol|ruine|statue/.test(p.type) ? 2.96 : 1.9) * p.matrix.elements[5]).toBeLessThan(-0.1); // the great trees 2.96 high, the others 1.83: under the ground walked on
     }
   }, 60000);
   it('leaves the chasms with no floor empty', () => {
@@ -132,4 +134,15 @@ describe('the rain forest in the violet gardens\' chasms', () => {
     expect(forest.length).toBeGreaterThan(50);
     for (const p of forest) expect(map.bottomless[p.ty * map.width + p.tx]).toBe(0);
   }, 60000);
+});
+
+it('turns a few whirls in the streams, never two together', () => {
+  setBiome(BIOMES.alien);
+  const lines = streams(landed(createMatch(['humains', 'humains'], undefined, 'ile-des-jumeaux').map));
+  expect(lines.flatMap(whirls).length).toBeGreaterThan(2);
+  for (const line of lines) {
+    const at = whirls(line).map((w) => w[0]).sort((a, b) => a - b);
+    expect(at.length).toBeLessThanOrEqual(Math.ceil(line.length / 7)); // (a point every half tile or so)
+    for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(4);
+  }
 });
