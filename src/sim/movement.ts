@@ -920,6 +920,8 @@ const STALL = 8;
 const GRACE = 60;
 /** Ticks after a detour before the next one (separate); four times as many after one that found no way round. */
 const DETOUR_GAP = 60;
+/** Tiles looked at round a detour's goal for its being shut in by the bodies (Grid.enclosed). */
+const POCKET = 64;
 /** Ticks a walker pushes the allies standing in its way once one was found to bar it outright (separate, point 367). */
 const BARRED = 60;
 
@@ -1287,6 +1289,13 @@ export function detour(this: World, e: Entity, body: Entity): boolean {
   [this.searched, this.regions, this.unreached] = [[], [], []];
   for (const t of tiles) g.blocked[t]++;
   try {
+    // The bodies counted shut leave its goal a few tiles of its own: no way there, known without the search, which went
+    // over the whole map to find none (10 000 tiles, 11 ms). Counted as a search all the same (planIn).
+    const ends = standsOn(goal.x, goal.y).filter(([x, y]) => g.inside(x, y));
+    if (g.enclosed(own, ends.map(([x, y]) => y * w + x), POCKET)) {
+      g.spared();
+      return false;
+    }
     g.apart(() => this.plan(e, goal.x, goal.y));
   } finally {
     for (const t of tiles) g.blocked[t]--;

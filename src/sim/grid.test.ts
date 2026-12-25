@@ -204,3 +204,25 @@ it('lastReach: a search that gets nowhere marks every tile its start leads to, a
     expect(reach[far], def.id).toBe(0);
   }
 });
+
+it('enclosed says so only of goals findPathFrom reaches from none of the starts, and of every small pocket', () => {
+  let shut = 0;
+  for (const def of Object.values(MAPS)) {
+    const g = new Grid(buildMap(def));
+    let seed = 7;
+    const rand = (n: number) => Math.floor(((seed = (seed * 16807) % 2147483647) / 2147483647) * n);
+    for (let i = 0; i < g.blocked.length; i++) if (rand(100) < 38) g.blocked[i] = 1;
+    for (let k = 0; k < 300; k++) {
+      const [sx, sy, gx, gy] = [rand(g.width), rand(g.height), rand(g.width), rand(g.height)];
+      const [start, goal] = [sy * g.width + sx, gy * g.width + gx];
+      if (!g.open(gx, gy) || start === goal) continue;
+      const enclosed = g.enclosed([start], [goal], 64);
+      g.findPathFrom([start], [goal], 2 * sx + 1, 2 * sy + 1, 2 * gx + 1, 2 * gy + 1);
+      if (enclosed) {
+        shut++;
+        if (g.pathReached) expect([def.id, start, goal]).toBe('not reached');
+      }
+    }
+  }
+  expect(shut).toBeGreaterThan(100);
+});

@@ -718,6 +718,28 @@ export class Grid {
   }
 
   /**
+   * Whether no way leads from `starts` to `goals`, told by looking back from the goals over `most` tiles at most: their
+   * pocket holds no start. False when it is larger (not known). Either half of a pinched tile will do, as if joined:
+   * a pocket shut that way is shut for findPathFrom too.
+   */
+  enclosed(starts: number[], goals: number[], most: number): boolean {
+    const w = this.width;
+    // A goal under a building or a body counted shut is reached by none.
+    const pocket = goals.filter((t) => this.blocked[t] === 0);
+    for (let i = 0; i < pocket.length; i++) {
+      if (pocket.length > most || starts.includes(pocket[i])) return false;
+      const [x, y] = [pocket[i] % w, Math.floor(pocket[i] / w)];
+      for (let d = 0; d < 8; d++) {
+        const [nx, ny] = [x + DX[d], y + DY[d]];
+        const t = ny * w + nx;
+        // The step from there to here: findPath's, taken backwards.
+        if (this.inside(nx, ny) && !pocket.includes(t) && this.canStep(nx, ny, x, y)) pocket.push(t);
+      }
+    }
+    return true;
+  }
+
+  /**
    * Breadth-first from tiles (all a body on an edge touches), over the steps findPath takes: the tiles `door` accepts among those the fewest steps
    * away, or [] when it reaches none; `flood` then holds every tile it reached (the start's whole region). One search
    * whatever the doors: aiming a path at each in turn flooded that region once per door out of reach.
