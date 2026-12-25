@@ -3,6 +3,7 @@ pierre, en mode Sci-Fi inspiration précolombienne »), painted and baked as the
   jun_ruine   a stepped pyramid gone to ruin, a great broken calendar disc standing on it, its carvings still lit
   jun_statue  apart from it (the user: « Statues plus simples, pas aux mêmes endroits que le temple »): a colossus on its
               seat, hands on its knees, all in broad masses, no light in it
+              (no longer in the game's file, taken out of it without baking the temple again: the statues are statue.py's)
 2.9 high at most: under the ground units walk on, as the forest (jungle.py).
 blender -b -P tools/blender/ruines.py -- OUT.glb [PREVIEW.png]"""
 import os, sys
