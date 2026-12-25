@@ -3,16 +3,18 @@ and an outcrop of pointed rock.
 The big block is kept corner for corner; the others are convex stones cut by many uneven planes (faces of
 five to seven sides, none square), pointed or flat, half sunk into each other. Their worn pale edges, dark hollows, grain
 and thin cracks are baked into one colour and one normal picture for all.
-blender -b -P tools/blender/rochers.py -- STONE_PICTURE OUT.glb [PREVIEW.png] [--glace|--etrange]
+blender -b -P tools/blender/rochers.py -- STONE_PICTURE OUT.glb [PREVIEW.png] [--glace|--etrange|--lune]
 --glace: the ice planet's (public/models/rochers-glace.glb), the same stones in ice and frozen slate under snow.
 --etrange: the strange world's (public/models/rochers-etrange.glb), in its ground's own cracked blue slate, its dust on what
-looks up and drifted round the foot (STONE_PICTURE: the ground's cracks, before they are lit)."""
+looks up and drifted round the foot (STONE_PICTURE: the ground's cracks, before they are lit).
+--lune: the Moon's (public/models/rochers-lune.glb), the same stones in grey rock, pale dust on what looks up."""
 import bpy, bmesh, math, random, sys
 from mathutils import Vector, Matrix
 
 ICE = '--glace' in sys.argv
 STRANGE = '--etrange' in sys.argv
-stone_rock, out, *rest = [a for a in sys.argv[sys.argv.index('--') + 1:] if a not in ('--glace', '--etrange')]
+MOON = '--lune' in sys.argv
+stone_rock, out, *rest = [a for a in sys.argv[sys.argv.index('--') + 1:] if a not in ('--glace', '--etrange', '--lune')]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 R = random.Random(11)
@@ -350,6 +352,18 @@ if STRANGE:
     e = mix('MIX', math_('MULTIPLY', ramp(lying, 0.8, 0.98), 0.6), e, (0.115, 0.142, 0.180, 1))
     foot = math_('ADD', xyz.outputs[2], math_('MULTIPLY', math_('SUBTRACT', noise_(3.5), 0.5, False), 0.22, False), False)
     e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(foot, 0.0, 0.17)), 0.85), e, (0.092, 0.115, 0.150, 1))
+if MOON:
+    # the cliffs' dusty grey, broad shades across each stone, their edges worn pale; regolith where it can lie and round the foot
+    e = mix('MULTIPLY', 1.0, tone2.outputs[0], (0.46, 0.468, 0.485, 1))
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(2.2), 0.35, 0.65), (0.72, 0.72, 0.74, 1), (1.15, 1.15, 1.14, 1)))
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(noise_(70, 2), 0.3, 0.7), (0.8, 0.8, 0.8, 1), (1.15, 1.15, 1.15, 1)))
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(up.outputs[2], -0.2, 0.9), (0.5, 0.5, 0.53, 1), (1.12, 1.12, 1.12, 1)))
+    e = mix('MIX', math_('MULTIPLY', edge2, 0.7), e, (0.50, 0.505, 0.52, 1))
+    e = mix('MULTIPLY', 1.0, e, mix('MIX', ramp(near.outputs[1], 0.05, 0.8), (0.10, 0.10, 0.12, 1), (1, 1, 1, 1)))
+    lying = math_('ADD', up.outputs[2], math_('MULTIPLY', math_('SUBTRACT', noise_(4.5), 0.5, False), 0.9, False), False)
+    e = mix('MIX', math_('MULTIPLY', ramp(lying, 0.72, 0.95), 0.65), e, (0.33, 0.335, 0.35, 1))
+    e = mix('MIX', math_('MULTIPLY', math_('SUBTRACT', 1, ramp(xyz.outputs[2], -0.02, 0.13)), 0.6), e, (0.27, 0.275, 0.29, 1))
+    e = mix('MULTIPLY', 1.0, e, (0.45, 0.45, 0.45, 1))  # as dark as the cliffs in the game's light, judged beside them
 bump2 = node('ShaderNodeBump')
 bump2.inputs['Strength'].default_value = 0.8
 bump2.inputs['Distance'].default_value = 0.04
@@ -413,12 +427,12 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='WEBP', export_image_quality=82, use_selection=True, export_yup=True)
 
 if rest:
-    for (name, _), at in zip(FORMS, ((-2.2, 0.9), (1.1, 1.0), (-1.9, -1.5), (0.1, -1.6), (2.1, -1.4), (-2.6, -0.4))):
+    for (name, _), at in zip(FORMS, ((-1.3, 1.3), (1.9, 1.3), (-1.5, -1.0), (0.4, -0.9), (3.0, -1.6), (-3.5, 0.0))):
         bpy.data.objects[name].location = (*at, 0)
     bpy.ops.mesh.primitive_plane_add(size=12)
     s = bpy.data.materials.new('sable')
     s.use_nodes = True
-    s.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.55, 0.62, 0.7, 1) if ICE else (0.10, 0.125, 0.16, 1) if STRANGE else (0.55, 0.33, 0.11, 1)
+    s.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.55, 0.62, 0.7, 1) if ICE else (0.10, 0.125, 0.16, 1) if STRANGE else (0.30, 0.305, 0.32, 1) if MOON else (0.55, 0.33, 0.11, 1)
     bpy.context.object.data.materials.append(s)
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
     sun.data.energy, sun.data.angle = 3.6, 0.03
@@ -429,13 +443,13 @@ if rest:
     sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0.5
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     d = Vector((0.45, -0.75, 1.0)).normalized()
-    cam.location = d * 13
+    cam.location = d * 16
     cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
     cam.data.angle = math.radians(28)
     sc.collection.objects.link(cam)
     sc.camera = cam
     sc.view_settings.view_transform = 'Standard'
-    sc.render.resolution_x, sc.render.resolution_y = 1400, 1000
+    sc.render.resolution_x, sc.render.resolution_y = 1200, 800
     sc.cycles.samples = 48
     sc.render.filepath = rest[0]
     bpy.ops.render.render(write_still=True)

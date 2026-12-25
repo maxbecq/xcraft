@@ -65,7 +65,7 @@ export interface Biome {
   /** Scenery left out on this planet (names from decor.ts, e.g. 'wreck': the burnt-out cars). */
   decorSkip?: string[];
   /** Scenery of this planet's own, added to the open ground's and the map border's (decor.ts), as [doodad, chance per tile]. `rocks`: angular rocks for the round stones (public/models/rochers-<rocks>.glb); `plants`: the strange world's for the dead trees and shrubs; `fallen`: blocks fallen at the cliffs' feet, by chance per tile; `flora`: the planet's own plants (decor.ts FLORA). */
-  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: 'gres' | 'glace' | 'etrange'; plants?: boolean; fallen?: number; flora?: 'desert' | 'volcan' | 'etrange' | 'violet' };
+  decorAdd?: { open?: [string, number][]; border?: [string, number][]; palms?: number; ferns?: boolean; rocks?: 'gres' | 'glace' | 'etrange' | 'lune'; plants?: boolean; fallen?: number; flora?: 'desert' | 'volcan' | 'etrange' | 'violet' };
   /** Built world instead of natural ground ('city': metal decks, wall cladding, neon, a void below). */
   style?: 'city';
   /** Ground pictures instead of the drawn ground (public/textures/<name>-sol.jpg and its normal map). */
@@ -167,7 +167,7 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x030306,
     exposure: 1.0,
     decorTint: new Color(0.8, 0.82, 0.88),
-    decorAdd: { fallen: 0.6 },
+    decorAdd: { rocks: 'lune', fallen: 0.6 },
     dunes: 1.0,
     greyStones: true,
     // A rille: a shallow trench of dark regolith.
