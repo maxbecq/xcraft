@@ -213,7 +213,7 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
       for (let dx = -r; dx <= r && u.length < 800; dx++)
         for (let dy = -r; dy <= r && u.length < 800; dy++) {
           const [x, y] = [cx + dx, cy + dy];
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= W - 1 || y >= g.height - 1 || g.blocked[y * W + x]) continue;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= W - 1 || y >= g.height - 1 || !g.open(x, y)) continue; // nor on a big stone, where nothing stands
           u.push(w.spawn('legionnaire', 0, x * FP + FP / 2, y * FP + FP / 2));
         }
     return { w, u };
@@ -338,7 +338,7 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
             const [x, y] = [cx + dx, cy + dy];
             if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
             const [tx, ty] = turnTile(x, y, q, n);
-            if (g.blocked[ty * n + tx]) continue;
+            if (!g.open(tx, ty)) continue;
             u.push(w.spawn('legionnaire', owner, ...turnPoint(x * FP + FP / 2, y * FP + FP / 2, q, n)));
           }
       expect(u.length).toBe(800);

@@ -837,7 +837,7 @@ describe('Z, revue du 23/11', () => {
   it('a Pod whose 4 sides are taken raises its add-on in a corner, the same list as the player\'s 8 places', () => {
     const w = createMatch(['z', 'humains']);
     w.players[0].minerals = w.players[0].energy = 5000;
-    const pod = w.spawn('pod', 0, 55 * FP, 41 * FP);
+    const pod = w.spawn('pod', 0, 55 * FP, 36 * FP); // open ground all round
     const slots = addonSlots(pod.tx, pod.ty, 2, 2);
     for (const i of [1, 3, 4, 6]) w.spawn('pod', 0, (slots[i][0] + 1) * FP, (slots[i][1] + 1) * FP);
     const spot = w.addonSpot(pod, 'tourelle')!;
