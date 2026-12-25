@@ -21,7 +21,8 @@ SOURCES = {
     'caserne': 'tools/meshy/out/caserne-img.glb',
     'creaturium': R + 'bat/creaturium/3d/rewired.glb',
     'cuve': R + 'bat/cuve/3d/rewired.glb',
-    'forge': 'tools/meshy/out/forge-img.glb',
+    # modelled anew in Blender (sources-3d/humains-forge-0303), its picture painted at 2048 px
+    'forge': '~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-forge-0303/forge-couleur.png',
     'fortin': R + 'bat/fortin/3d/rewired.glb',
     'grandealchimisterie': R + 'bat/grandealchimisterie/3d/rewired.glb',
     'grenier': 'tools/meshy/out/grenier-img.glb',
