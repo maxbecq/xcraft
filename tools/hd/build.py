@@ -71,6 +71,9 @@ SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/revues/z/blender-1912/hd-20
 # the four Z buildings cut on 23/12 (points 399, 451) have new UVs: their 2048 px colour baked again from those same sources
 SOURCES.update({t: os.path.expanduser(f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/{t}-couleur.png') for t in ('assimilateur', 'centrerecherche', 'centrek')})
 
+# the Grande alchimisterie and the Caserne made again in Blender (25/12, tools/blender/humains/): their 2048 px colour
+SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-alchimisterie-0304/{t}-couleur.png' for t in ('grandealchimisterie', 'caserne')})
+
 # the infantry lightened on 23/12: their 2048 px colour, the empty UV gutter their coarser triangles showed in black filled
 # (sources-3d/humains-gouttieres-612/remplir.py, backlog 612)
 SOURCES.update({t: f'~/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-gouttieres-612/{t}-couleur.png' for t in ('alchimiste', 'auxiliaire', 'phalangiste', 'serf', 'soigneur')})

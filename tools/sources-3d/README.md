@@ -149,3 +149,9 @@ Seuils : bâtiments sous 8 000 triangles, unités sous 5 000. Les .glb d'avant s
 - UV refaites, quand la coupe abîmait la texture : `decimate.mjs … weld`, puis `rebake.py` (couleur, relief et lueurs depuis la source pleine), `swapbody.mjs` et `z_cut.mjs`. `KEEP_BOX=0` pour le Pod et les unités. Les quatre bâtiments ont leur image HD refaite : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/<type>-couleur.png`, lue par `tools/hd/build.py`.
 - Le Relais : `SANS_HALO=1` pour `peint.py` sur `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/z-allegement-2312/relais-sculta.glb`, puis `extgrid.sh`. L'ancien modèle en jeu avait ses piliers et sa vasque troués par la coupe d'un maillage densifié pour le halo ; le modèle Sculta validé n'a pas ces trous.
 - octopode garde son modèle (7 634) : toute coupe ouvre des trous dans ses pattes et tord ses pieds.
+
+## Grande alchimisterie et Caserne refaites dans Blender (25/12)
+
+- Scripts : `tools/blender/humains/grandealchimisterie.py` (4 907 triangles) et `caserne.py` (4 284), pièces et matières communes dans `kit.py`. Construction : `/Users/keub/Documents/INFORMATIQUE/Xcraft/sources-3d/humains-alchimisterie-0304/construire.sh <type>`, qui garde aussi le .blend et la couleur 2048.
+- `caserne-dress.glb` (armillaire, roue, ligne d'énergie, 2 164 triangles) : `casernedress.mjs` du même dossier. La ligne d'énergie est une seule boucle fermée : le halo du jeu gonfle chaque bout bouché en bloc visible.
+- Le bleu peint garde un minimum de bleu dans l'ombre, sinon le jeu n'y met pas la couleur du joueur.

@@ -24,17 +24,23 @@ def box(x0, x1, z0, z1, y):
     return [V(x1, y, z0), V(x1, y, z1), V(x0, y, z1), V(x0, y, z0)]
 
 
+def walls(*at):
+    """The same, each side in three: a destroyed building breaks triangle by triangle, a whole side flew off in needles."""
+    p = box(*at)
+    return [a + (c - a) * u for a, c in zip(p, p[1:] + p[:1]) for u in (0, 0.36, 0.64)]
+
+
 # four feet
 for x in (-1.104, 1.104):
     for z in (-0.978, 0.978):
-        b.lathe((x, 0, z), [(0.12, 0.0), (0.125, 0.085), (0.19, 0.095), (0.25, 0.125), (0.26, 0.15), (0.26, 0.20), (0.238, 0.21), (0.225, 0.33), (0.18, 0.43), (0.12, 0.465), (0.12, 0.485), (0.155, 0.49), (0.155, 0.60)], 12,
-                ['patine'] * 10 + ['fer'] * 2)
+        b.lathe((x, 0, z), [(0.12, 0.0), (0.125, 0.085), (0.19, 0.095), (0.26, 0.14), (0.26, 0.20), (0.238, 0.21), (0.225, 0.33), (0.18, 0.43), (0.12, 0.465), (0.12, 0.485), (0.155, 0.49), (0.155, 0.60)], 12,
+                ['patine'] * 9 + ['fer'] * 2)
 
 # the body: undercarriage, bronze ledge, iron foot, stone, blue band, parapet, paved roof
 rows = [(0.33, -0.10, None), (0.57, -0.10, 'fer'), (0.57, 0.05, 'fer'), (0.63, 0.05, 'bronze'), (0.64, 0.03, 'bronze'), (0.85, 0.03, 'fer'), (0.87, 0.0, 'fer'), (1.46, 0.0, 'pierre'), (1.46, 0.018, 'fer'), (1.50, 0.018, 'fer'),
         (1.505, 0.008, 'fer'), (1.70, 0.008, 'bande'), (1.70, 0.028, 'bronze'), (1.755, 0.028, 'bronze'), (1.76, 0.0, 'bronze'), (1.82, 0.0, 'pierre'), (1.82, -0.10, 'pierre'), (1.75, -0.10, 'pierre')]
 wx, wz = (lambda y: 1.04 + 0.06 * batter(y)), (lambda y: 0.93 + 0.06 * batter(y))
-b.loft([box(-wx(y) - g, wx(y) + g, -wz(y) - g, wz(y) + g, y) for y, g, _ in rows], [m for *_, m in rows[1:]], 'dalle')
+b.loft([walls(-wx(y) - g, wx(y) + g, -wz(y) - g, wz(y) + g, y) for y, g, _ in rows], [m for *_, m in rows[1:]], 'dalle')
 
 # corner towers, open at the top
 rows = rows[2:15] + [(1.93, 0.0, 'pierre'), (1.93, -0.075, 'pierre'), (1.80, -0.075, 'pierre')]

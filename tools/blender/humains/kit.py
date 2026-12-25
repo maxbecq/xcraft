@@ -249,6 +249,9 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow, marks=()):
         if kind == 'pierre':
             c = mix(c, RGB(40, 170, 180), step(glow[k], 0.045, 0.0) * 0.45)
             c = mix(c, RGB(80, 235, 235), step(glow[k], 0.0105, 0.006))
+        if kind in ('bleu', 'bande'):  # in the shade too, blue enough for the game to paint the player's colour over it (models.ts teamMask)
+            lin = np.clip(c, 0, 1) ** 2.2
+            c[:, 2] = np.maximum(c[:, 2], (0.135 + np.maximum(lin[:, 0] * 1.5, lin[:, 1])) ** (1 / 2.2))
         out[k] = c
     for kinds, w, c in marks:  # what is painted over: windows, planks, rivets, a crest
         w = np.where(np.isin(mat, [MATS.index(m) for m in kinds]), w, 0)
