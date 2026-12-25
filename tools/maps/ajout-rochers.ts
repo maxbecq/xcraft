@@ -98,8 +98,8 @@ export function addedTo(def: MapFile, players: number, cut: boolean): { stones: 
         if (low.length < 3 || low.length > 2 * (w + h) - 3 || levels.size > 1) continue;
         if ((low.some(([a]) => a < 0) && low.some(([a]) => a >= w)) || (low.some(([, b]) => b < 0) && low.some(([, b]) => b >= h))) continue; // never through it: a way across, but for the stones
         const level = [...levels][0] as 0 | 1 | 2;
-        const next: Shape[] = [...terrain, { shape: 'rect', from: [x, y], to: [x + w - 1, y + h - 1], level }];
-        if (mirrored) next.push({ shape: 'rect', from: [y, x], to: [y + h - 1, x + w - 1], level });
+        const next: Shape[] = [...terrain, { shape: 'rect', from: [x, y], to: [x + w - 1, y + h - 1], level, notch: true }];
+        if (mirrored) next.push({ shape: 'rect', from: [y, x], to: [y + h - 1, x + w - 1], level, notch: true });
         const g2 = ground({ ...bare, terrain: [...def.terrain, ...next] }, players);
         // Towards the open side, out of the rock's foot.
         const [ox, oy] = [low.reduce((s, [a]) => s + (a < 0 ? -1 : a >= w ? 1 : 0), 0) / low.length, low.reduce((s, [, b]) => s + (b < 0 ? -1 : b >= h ? 1 : 0), 0) / low.length];

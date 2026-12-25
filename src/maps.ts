@@ -86,7 +86,8 @@ type Area =
 /** `biome`: the shape only exists on that planet. `part`: only in that part (its quarter turns from player 1's), the
  * part's own break in the symmetry; mapplay.ts refuses it if the parts are then no longer alike on foot. */
 export type Shape = (
-  | (Area & { level: number; chasm?: undefined; fill?: undefined })
+  /** `notch`: cut for the big stones, which fill it: there only with them (`rocks`), on the map's own planet. */
+  | (Area & { level: number; notch?: boolean; chasm?: undefined; fill?: undefined })
   /** `block`: the chasm is a block of buildings (drawn standing on it); for the eye only. */
   | (Area & { chasm: true; block?: boolean; level?: undefined; fill?: undefined })
   /** `arch`: the filled tiles are a natural arch (drawn thin over the void, its vault below); for the eye only. */
@@ -381,7 +382,11 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
   };
   const turns = turnsOf(def, players);
   const mirror = mirrored(def);
-  const shapes = def.terrain.filter((s) => !s.biome || s.biome === biome);
+  const own = !biome || biome === def.biome;
+  const four = def.symmetry === 'auto' && turns.length > 2;
+  const rocks = own ? (four ? def.rocks4 : def.rocks) : undefined;
+  const stones = rocks && (four ? def.stones4 : def.stones);
+  const shapes = def.terrain.filter((s) => (!s.biome || s.biome === biome) && (!('notch' in s && s.notch) || !!rocks));
   const calm =
     def.calm ??
     shapes.flatMap((s) => {
@@ -501,10 +506,6 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
       }
     }
   }
-  const own = !biome || biome === def.biome;
-  const four = def.symmetry === 'auto' && turns.length > 2;
-  const rocks = own ? (four ? def.rocks4 : def.rocks) : undefined;
-  const stones = own ? (four ? def.stones4 : def.stones) : undefined;
   if (stones?.length) map.stones = stones.map(([type, x, z, yaw, size]) => ({ type, x, z, yaw, size }));
   if (rocks?.length) {
     map.rocks = new Uint8Array(width * height);

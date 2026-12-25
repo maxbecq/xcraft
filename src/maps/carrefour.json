@@ -18,10 +18,10 @@
     { "shape": "ramp", "at": [36, 24], "up": "W", "width": 3, "level": 0 },
     { "shape": "ramp", "at": [24, 36], "up": "N", "width": 3, "level": 0 },
     { "shape": "ramp", "at": [54, 43], "up": "S", "width": 3, "level": 0 },
-    {"shape":"rect","from":[33,40],"to":[36,41],"level":0},
-    {"shape":"rect","from":[40,33],"to":[41,36],"level":0},
-    {"shape":"rect","from":[33,69],"to":[36,70],"level":0},
-    {"shape":"rect","from":[69,33],"to":[70,36],"level":0}
+    {"shape":"rect","from":[33,40],"to":[36,41],"level":0,"notch":true},
+    {"shape":"rect","from":[40,33],"to":[41,36],"level":0,"notch":true},
+    {"shape":"rect","from":[33,69],"to":[36,70],"level":0,"notch":true},
+    {"shape":"rect","from":[69,33],"to":[70,36],"level":0,"notch":true}
   ],
   "bases": [
     {

@@ -92,6 +92,26 @@ describe('the scenery’s big stones stop what walks', () => {
     expect(MAPS['le-col'].rocks).toBeDefined(); // the page's own maps as they were
   });
 
+  it('nor on their notches, nor on L’Anneau’s wells moved with them; another planet has no notch either', () => {
+    const old = (map: string): Replay => ({ v: 1, version: '0.9.301', rules: 58, map, factions: ['humains', 'z'], biome: MAPS[map].biome, handicap: [100, 100], ticks: [] });
+    for (const m of maps) {
+      const n = Math.max(...m.players);
+      const cut = m.terrain.some((s) => 'notch' in s && s.notch);
+      const flat = buildMap({ ...m, terrain: m.terrain.filter((s) => !('notch' in s && s.notch)) }, n, m.biome);
+      const before = buildMap(replayMap(old(m.id)), n, m.biome);
+      expect(before.level, m.id).toEqual(flat.level);
+      expect(before.stones, m.id).toBeUndefined();
+      expect([...buildMap(m, n, m.biome).level].some((v, i) => v !== flat.level[i]), m.id).toBe(cut);
+      const other = buildMap(m, n, m.biome === 'desert' ? 'lune' : 'desert');
+      expect(other.level, m.id).toEqual(flat.level);
+    }
+    expect(maps.filter((m) => m.terrain.some((s) => 'notch' in s && s.notch))).toHaveLength(7);
+    // The first extractor of a game recorded on 0.9.301.
+    const well = (r: Replay) => [...createMatch(r.factions, undefined, replayMap(r), r.biome).entities.values()].some((e) => e.type === 'puits' && e.tx === 51 && e.ty === 13);
+    expect(well(old('l-anneau'))).toBe(true);
+    expect(well({ ...old('l-anneau'), rules: REPLAY_RULES })).toBe(false);
+  });
+
   it('a body keeps off a cliff’s foot under a big stone as under a bare one', () => {
     let under = 0;
     for (const m of maps) {

@@ -19,8 +19,8 @@
     { "shape": "ramp", "at": [29, 11], "up": "W", "width": 4, "level": 1 },
     { "shape": "ramp", "at": [20, 36], "up": "N", "width": 6, "level": 0 },
     { "shape": "ramp", "at": [53, 43], "up": "S", "width": 5, "level": 0 },
-    {"shape":"rect","from":[35,40],"to":[38,41],"level":0},
-    {"shape":"rect","from":[35,69],"to":[38,70],"level":0}
+    {"shape":"rect","from":[35,40],"to":[38,41],"level":0,"notch":true},
+    {"shape":"rect","from":[35,69],"to":[38,70],"level":0,"notch":true}
   ],
   "bases": [
     {

@@ -217,10 +217,15 @@ export function parseReplay(text: string): Replay | string {
 export const REPLAY_RULES = 59;
 const ROCKS_SINCE = 59;
 
-/** The map a replay plays on, its ground as it was then: no big stones before they stopped anyone. */
+/** L'Anneau's « marche » base's wells before the rules 59, which moved them a tile off its headquarters. */
+const OLD_WELLS: [number, number][] = [[51, 13], [51, 8]];
+
+/** The map a replay plays on, its ground as it was then: no big stones before they stopped anyone, nor the notches cut for them. */
 export function replayMap(r: Replay): MapFile {
   const def = r.carte ?? mapFile(r.map ?? DEFAULT_MAP);
-  return (r.rules ?? 1) < ROCKS_SINCE ? { ...def, rocks: undefined, rocks4: undefined } : def;
+  if ((r.rules ?? 1) >= ROCKS_SINCE) return def;
+  const bases = !r.carte && def.id === 'l-anneau' ? def.bases.map((b) => (b.wells.some(([x, y]) => x === 52 && y === 12) ? { ...b, wells: OLD_WELLS } : b)) : def.bases;
+  return { ...def, bases, rocks: undefined, rocks4: undefined };
 }
 
 /** This build's version, written into the replays it saves. */

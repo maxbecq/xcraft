@@ -148,11 +148,11 @@ function shape(v: unknown, size: number, n: number): Shape {
   const kinds = ['level', 'chasm', 'fill'].filter((k) => v[k] !== undefined);
   if (kinds.length !== 1) refuse(`${what} : il faut exactement un de « level », « chasm » ou « fill ».`);
   const effect =
-    kinds[0] === 'level' ? { level: int(v.level, 0, MAX_LEVEL, `${what}, level`) }
+    kinds[0] === 'level' ? { level: int(v.level, 0, MAX_LEVEL, `${what}, level`), ...flag(v, 'notch', what) }
     : kinds[0] === 'chasm' ? (v.chasm === true ? { chasm: true as const, ...flag(v, 'block', what) } : refuse(`${what} : « chasm » vaut true.`))
     : v.fill === true ? { fill: true as const, ...flag(v, 'arch', what) }
     : refuse(`${what} : « fill » vaut true.`);
-  const common = ['shape', 'level', 'chasm', 'fill', 'biome', 'part', ...(kinds[0] === 'fill' ? ['arch'] : kinds[0] === 'chasm' ? ['block'] : [])];
+  const common = ['shape', 'level', 'chasm', 'fill', 'biome', 'part', ...(kinds[0] === 'fill' ? ['arch'] : kinds[0] === 'chasm' ? ['block'] : ['notch'])];
   let area;
   switch (v.shape) {
     case 'octagon':

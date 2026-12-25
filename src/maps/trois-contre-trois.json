@@ -32,9 +32,9 @@
    "cut": 1,
    "level": 2
   },
-    {"shape":"rect","from":[58,54],"to":[61,55],"level":0},
-    {"shape":"rect","from":[43,59],"to":[44,62],"level":0},
-    {"shape":"rect","from":[36,59],"to":[37,62],"level":0}
+    {"shape":"rect","from":[58,54],"to":[61,55],"level":0,"notch":true},
+    {"shape":"rect","from":[43,59],"to":[44,62],"level":0,"notch":true},
+    {"shape":"rect","from":[36,59],"to":[37,62],"level":0,"notch":true}
  ],
  "bases": [
   {

@@ -212,7 +212,9 @@ describe('the Volcan and Astéroïdes planets', () => {
       const plain = buildMap(def, 2, '');
       for (const biome of ['volcan', 'asteroides']) {
         const m = buildMap(def, 2, biome);
-        expect([...m.level]).toEqual([...plain.level]);
+        // (But the notches cut for the big stones, on the map's own planet with them: all under a stone.)
+        const own = def.biome === biome;
+        expect([...m.level].filter((v, i) => v !== plain.level[i] && (own || !plain.rocks?.[i])), `${def.id} ${biome}`).toEqual([]);
         expect([...(m.chasm ?? [])]).toEqual([...(plain.chasm ?? [])]);
         expect(createMatch(['humains', 'z'], undefined, def.id, biome).entities.size).toBeGreaterThan(0);
       }

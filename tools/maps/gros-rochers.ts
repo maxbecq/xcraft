@@ -78,10 +78,10 @@ function field(step: ReturnType<typeof walks>, W: number, from: number, shut: Ui
 
 export interface Report { before: number; kept: number; why: Record<string, number> }
 
-/** A map's ground for `players` players, without the ground of its big stones, and why one may not stand somewhere on it. */
+/** A map's ground for `players` players, its notches cut but without the ground of its big stones, and why one may not stand somewhere on it. */
 export function ground(def: MapFile, players: number) {
-  const world = createMatch(Array(players).fill('humains'), undefined, { ...def, rocks: undefined, rocks4: undefined }, def.biome);
-  const map = buildMap({ ...def, rocks: undefined, rocks4: undefined }, players, def.biome);
+  const world = createMatch(Array(players).fill('humains'), undefined, { ...def, rocks: [], rocks4: [] }, def.biome);
+  const map = buildMap({ ...def, rocks: [], rocks4: [] }, players, def.biome);
   const W = map.width;
   const turns = turnsOf(def, players);
   const turn = ([x, z]: [number, number], q: number): [number, number] => { for (let k = 0; k < q; k++) [x, z] = [W - z, x]; return [x, z]; };
