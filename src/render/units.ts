@@ -6291,6 +6291,13 @@ export class EntityRenderer {
     // Only the chains read here (hand, tool's parent), not the whole model: the same matrices, a tenth of the work.
     h.right.updateWorldMatrix(true, false);
     h.tool.parent!.updateWorldMatrix(true, false);
+    // Gripped in both fists (`fistgrip`, tools/meshy/poigne.mjs): its drill pose brings the point down by itself.
+    if (h.right.getObjectByName('fistgrip')) {
+      h.tool.updateWorldMatrix(false, false);
+      h.bit = h.tool.localToWorld((h.bit ?? new Vector3()).set(0, 0, h.tool.userData.tip as number)).setY(v.root.position.y);
+      h.moved = true;
+      return;
+    }
     // Gripped in the right hand, swung the way the Serf faces (it turns to its field or site), its point down on the
     // ground: the haft as long as the tool is, so it reaches the ground ahead of the feet at that length.
     const r = h.right.getWorldPosition(HAND_R);
