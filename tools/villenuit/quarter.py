@@ -2,30 +2,22 @@
 screen (its houses seen from the front) and straight up it (its walls edge on: roofs, ledges and what sticks out of
 them tell it). Beside the canyon of canyon.py, whose pieces it uses.
 
-  VILLENUIT_MAP=<plan.json> python3 quarter.py <out.png> <mosaic.png> <frontal paintings dir> <drawn pieces dir> <elements dir>
+  VILLENUIT_MAP=<plan.json> [VILLENUIT_VIEW=canyon] python3 quarter.py <out.png> <mosaic.png> <frontal paintings dir> <drawn pieces dir> <elements dir>
+VILLENUIT_VIEW=canyon: the canyon's own picture, with the two blocks beside it.
 """
-import sys
+import os, sys
 import numpy as np
-from PIL import Image
 import canyon as c
-from canyon import B, D, G, L, ST, UP, V, SIDE
+from canyon import B, D, G, L, ST, UP, V, stall
 
-c.CX, c.CY = -38.0, -57.9
+ALONE = os.environ.get('VILLENUIT_VIEW') == 'canyon'
+if not ALONE: c.CX, c.CY = -38.0, -57.9
 # blocks: outline (x, z) and storeys; the plan (its polygons) holds the same outlines
 WEST_BACK, WEST = [(37, 98), (40, 95), (42, 97), (37, 102)], [(37, 102), (42, 97), (45, 100), (41, 104), (37, 104)]
 EAST_BACK, EAST = [(44, 91), (53, 82), (53, 86), (46, 93)], [(46, 93), (53, 86), (53, 92), (49, 96)]
 SOUTH, SOUTH_LOW = [(48, 108), (53, 108), (53, 111), (45, 111)], [(48, 108), (50.5, 105.5), (53, 108)]
 RIGHT, RIGHT_LOW = [(56.5, 103.5), (63, 97), (63, 101), (58.5, 105.5)], [(54.5, 101.5), (63, 93), (63, 97), (56.5, 103.5)]
 LEFT_WALL, RIGHT_WALL = -55, -47  # x - z of the two sides of the street that runs up the screen
-
-
-def stall(P, K, i, side, p, u, tiles, x0=0):
-    """A shop front of the frontal paintings at the foot of a wall, a storey high, and the wet ground giving it back."""
-    a = np.asarray(Image.open(f'{FRONTS}/devantures/devanture-{i}.png').convert('RGB'))[44:476]; k = SIDE[side][2]
-    h = c.STOREY; w = tiles * k; part = round(tiles * 80 * len(a) / h); a = c.scaled(c.dry(a[:, x0:x0 + part]), w, h)
-    c.flat(side, p, u, u + tiles, .12, 0, ST, P, a, 1.25); m = a[::-1].astype(np.float32); m = c.gaussian_filter(m, (7, 1.5, 0))
-    m = np.dstack([m * 1.15, np.linspace(210, 0, h)[:, None] * np.clip(np.minimum(np.arange(m.shape[1]), np.arange(m.shape[1])[::-1]) / 25, 0, 1)]).clip(0, 255).astype(np.uint8)
-    o = c.on_wall(side, p, u, .12, 0); t = SIDE[side][0]; P.quad(o, (t[0] * tiles, 0, t[1] * tiles), (0, -h / UP, 0), m, 1, lift=9)
 
 
 def ridge(P, K, wall, z0, z1, top, side, seed):
@@ -69,33 +61,39 @@ def blade(P, K, i, wall, side, z, y, storeys):
     c.sign(P, K, i, 'F', (z + wall + d / c.R2, z - d / c.R2), 0, y * ST, storeys)
 
 
-def quarter(P, K):
-    c.canyon(P, K); r = lambda *a, **k: c.terrace(P, K, *a, **k); h = lambda *a, **k: c.houses(P, K, *a, foot=0, **k)
-    # a footbridge up the screen, over the canyon, from one street end to the other front: all deck and rails
-    a, b = np.array([34.5, 86.5]), np.array([42.5, 94.5]); y = -1.0 * ST; q = np.array([1, -1]) / c.R2 * 1.2
-    r([tuple(a - q), tuple(a + q), tuple(b + q), tuple(b - q)], y, True)
-    for s in (-1, 1):
-        for t in np.arange(0, 1.001, .045): o = a + (b - a) * t + q * s * .96; P.quad((o[0] - .03, y + .6, o[1] + .03), (.05, 0, -.05), (0, -.6, 0), c.plate(6, 40, (52, 54, 58), 1.5))
-        o = a + q * s * .96 - np.array([.04, -.04]); P.quad((o[0], y + .62, o[1]), (.07, 0, -.07), (b[0] - a[0], 0, b[1] - a[1]), c.plate(8, 400, (74, 76, 78), 1.5))
-        for t in (.12, .4, .68, .95): o = a + (b - a) * t + q * s * .9; P.lamps.append((o[0], y, o[1], 1.05))
+def beside(P, K):
+    """The two blocks between the canyon and the street that runs up the screen."""
+    r = lambda *a, **k: c.terrace(P, K, *a, **k); h = lambda *a, **k: c.houses(P, K, *a, foot=0, **k)
     # the block left of the street up the screen: a wall along x, a corner of 135 degrees, a front straight on
-    r(WEST_BACK, ST); h('S', (37, 104), [(4, [(L, 2.4), (V, 1.6)], 2)]); h('F', (41, 104), [(4 * c.R2, [(V, 2), (G, .7), (B, 1.2), (V, 1.8)], 2)]); r(WEST, 2 * ST)
-    stall(P, K, 51, 'F', (41, 104), .3, 5.1); stall(P, K, 53, 'S', (37, 104), .3, 3.3); c.fold(P, K, ('S', (41, 104)), ('F', (41, 104)), 0, 2 * ST)
-    # the one right of it: straight on, a corner of 135 degrees, then a wall along z
-    r(EAST_BACK, ST); h('F', (49, 96), [(4 * c.R2, [(V, 1.7), (D, 1), (V, 2.2)], 3)]); h('E', (53, 92), [(6, [(L, 2.4), (G, .8), (L, 2.6)], 3), (4, [(L, 2.4), (B, 1.4)], 1)]); r(EAST, 3 * ST)
-    stall(P, K, 55, 'F', (49, 96), .25, 5.1); stall(P, K, 52, 'E', (53, 92), .4, 5); c.fold(P, K, ('F', (53, 92)), ('E', (53, 92)), 0, 3 * ST)
+    r(WEST_BACK, ST); h('S', (37, 104), [(4, [(L, 2.4), (V, 1.6)], 2)]); h('F', (41, 104), [(4 * c.R2, [(V, 1.4), (B, 2.9), (V, 1.4)], 2)]); r(WEST, 2 * ST)
+    stall(P, K, 51, 'F', (41, 104), .25, 1.2); stall(P, K, 53, 'F', (41, 104), 4.3, 1.2, 330); stall(P, K, 53, 'S', (37, 104), .3, 3.3); c.fold(P, K, ('S', (41, 104)), ('F', (41, 104)), 0, 2 * ST)
+    c.great(P, 'entree', 'F', (41, 104), 2.8, 0, 2.3 * ST, .35)
+    x, z = c.mapped(0); on = P.y == 0; d = ((x + z - 145) / c.R2).clip(0); u = (x - z + 63) / c.R2 - 2.8  # the light of its doors on the wet ground
+    P.rgb[on] += (np.array([120, 68, 22.]) * (np.exp(-(d / 1.3) ** 2 - (u / (.7 + d * .3)) ** 2) * (d > 0))[..., None])[on]
     # the near ones, low towards the street behind them: a square corner, then a front straight on
     r(SOUTH_LOW, ST); h('S', (45, 111), [(4, [(L, 2.3), (B, 1.7)], 2), (4, [(V, 1.6), (L, 2.4)], 2)]); h('E', (53, 111), [(3, [(L, 2), (G, 1)], 2)]); r(SOUTH, 2 * ST)
     stall(P, K, 56, 'S', (45, 111), .3, 6.9); c.pier(P, K, 53, 111, 0, 2 * ST)
+    ridge(P, K, LEFT_WALL, 97, 100, 2, 1, 1); ridge(P, K, LEFT_WALL, 105.5, 108, 1, 1, 4); blade(P, K, 5, LEFT_WALL, 1, 99.6, 2.4, 1.9)
+    c.sign(P, K, 2, 'E', (53, 111), 2.1, 2.2 * ST, 1.7)
+    for n, x, z, y in (('clim-grande', 41, 101.4, 2), ('cuve-ventilateur', 42.6, 99.6, 2), ('clim-basse', 39, 103, 2), ('clim-basse', 47.2, 110, 2), ('cuve-ventilateur', 51, 109.4, 2), ('clim-basse', 39.8, 97.2, 1)): c.piece(P, K, n, x, y * ST, z)
+
+
+def near(P, K): c.canyon(P, K); beside(P, K)
+
+
+def quarter(P, K):
+    near(P, K); r = lambda *a, **k: c.terrace(P, K, *a, **k); h = lambda *a, **k: c.houses(P, K, *a, foot=0, **k)
+    # the one right of it: straight on, a corner of 135 degrees, then a wall along z
+    r(EAST_BACK, ST); h('F', (49, 96), [(4 * c.R2, [(V, 1.7), (D, 1), (V, 2.2)], 3)]); h('E', (53, 92), [(6, [(L, 2.4), (G, .8), (L, 2.6)], 3), (4, [(L, 2.4), (B, 1.4)], 1)]); r(EAST, 3 * ST)
+    stall(P, K, 55, 'F', (49, 96), .25, 5.1); c.great(P, 'verriere', 'F', (49, 96), 2.8, 1.02 * ST, 2.85 * ST, .2); stall(P, K, 52, 'E', (53, 92), .4, 5); c.fold(P, K, ('F', (53, 92)), ('E', (53, 92)), 0, 3 * ST)
     r(RIGHT_LOW, ST); h('F', (58.5, 105.5), [(4.5 * c.R2, [(V, 2), (B, 1.2), (D, .9), (V, 2.1)], 2)]); h('E', (63, 101), [(4, [(L, 2.5), (V, 1.5)], 2), (4, [(L, 4)], 1)]); r(RIGHT, 2 * ST)
     stall(P, K, 54, 'F', (58.5, 105.5), .3, 5.7); c.fold(P, K, ('F', (63, 101)), ('E', (63, 101)), 0, 2 * ST)
-    ridge(P, K, LEFT_WALL, 97, 100, 2, 1, 1); ridge(P, K, LEFT_WALL, 105.5, 108, 1, 1, 4); ridge(P, K, RIGHT_WALL, 93, 96, 3, -1, 2); ridge(P, K, RIGHT_WALL, 101.5, 105.4, 2, -1, 3)
-    for i, w, s, z, y, n in ((5, LEFT_WALL, 1, 99.6, 2.4, 1.9), (9, RIGHT_WALL, -1, 95.6, 3.2, 2.6), (3, RIGHT_WALL, -1, 105, 2.1, 1.7)): blade(P, K, i, w, s, z, y, n)
-    c.sign(P, K, 1, 'E', (53, 92), 4.9, 3.3 * ST, 2.4); c.sign(P, K, 7, 'F', (41, 104), 3.7, 2.6 * ST, 1.5); c.sign(P, K, 2, 'E', (53, 111), 2.1, 2.2 * ST, 1.7)
-    for n, x, z, y in (('clim-grande', 41, 101.4, 2), ('cuve-ventilateur', 42.6, 99.6, 2), ('clim-basse', 39, 103, 2), ('cheminee', 49.5, 92.6, 3), ('clim-grande', 51.8, 90.6, 3), ('cuve-petite', 48.2, 94, 3),
-                       ('clim-basse', 47.2, 110, 2), ('cuve-ventilateur', 51, 109.4, 2), ('clim-basse', 61.4, 100.4, 2), ('cheminee', 59.2, 102.6, 2), ('clim-basse', 39.8, 97.2, 1), ('cuve-petite', 48.6, 88.6, 1)): c.piece(P, K, n, x, y * ST, z)
+    ridge(P, K, RIGHT_WALL, 93, 96, 3, -1, 2); ridge(P, K, RIGHT_WALL, 101.5, 105.4, 2, -1, 3)
+    for i, w, s, z, y, n in ((9, RIGHT_WALL, -1, 95.6, 3.2, 2.6), (3, RIGHT_WALL, -1, 105, 2.1, 1.7)): blade(P, K, i, w, s, z, y, n)
+    c.sign(P, K, 1, 'E', (53, 92), 4.9, 3.3 * ST, 2.4)
+    for n, x, z, y in (('cheminee', 49.5, 92.6, 3), ('clim-grande', 51.8, 90.6, 3), ('cuve-petite', 48.2, 94, 3),
+                       ('clim-basse', 61.4, 100.4, 2), ('cheminee', 59.2, 102.6, 2), ('cuve-petite', 48.6, 88.6, 1)): c.piece(P, K, n, x, y * ST, z)
 
 
 if __name__ == '__main__':
-    FRONTS = sys.argv[3]
-    c.main(*sys.argv[1:], dress=quarter)
+    c.main(*sys.argv[1:], dress=near if ALONE else quarter)
