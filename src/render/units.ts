@@ -30,7 +30,7 @@ import { layPool } from './deposits';
 import { airLift, type GameMap, flyTop, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { against, trebuchetAt } from '../sim/combat';
-import { type Entity, type World, flies, soars } from '../sim/world';
+import { type Entity, type World, flies, soars, type Shot } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { branchSlap, slapEnd } from './branchslap';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel, hasResearched, showResearched, standsFor } from './models';
@@ -5534,6 +5534,7 @@ export class EntityRenderer {
       const aiming = v.nearing !== undefined && v.model.userData.raised > 0;
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
+      if (v.aimTo && v.clips?.has(CLIP.ready) && foe && flies(foe)) v.aimTo.y += airLift(this.map, v.aimTo.x, v.aimTo.z); // where the shot goes (effects.ts)
       // Its gun on a turret (mount): this one turns to the foe, the body keeps its way (the user 23/12: « une vraie tourelle mobile »).
       const turret = TURRETS.has(e.type) && !!v.weapon?.fixed;
       const going = e.x !== e.px || e.y !== e.py;
@@ -6651,7 +6652,7 @@ export class EntityRenderer {
         play(v, CLIP.idle, 0);
         const idle = v.clips!.get(CLIP.idle)!;
         idle.time *= Math.max(0, 1 - dt * 6);
-      } else play(v, attacking && has(CLIP.ready) ? CLIP.ready : CLIP.idle, attacking ? 1.4 : 0.8); // the Auxiliaire shoulders his rifle to fire
+      } else play(v, has(CLIP.ready) && (attacking || this.nearsFoe(v, e, def)) ? CLIP.ready : CLIP.idle, attacking ? 1.4 : 0.8); // the Auxiliaire shoulders his rifle to fire
       // Its circle on the ground, its body at the map's one cruising height (flyTop), whatever the level under it.
       v.model.position.y = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : 0;
       v.model.children[0].rotation.x = 0;
@@ -6667,6 +6668,7 @@ export class EntityRenderer {
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
+      if (has(CLIP.ready)) this.aimRifle(v, dt);
       if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
       if (e.type === 'apollon') this.carryBow(v, dt, moving);
       if (e.type === 'apollon') this.bowString(v);
@@ -7031,6 +7033,7 @@ export class EntityRenderer {
       const v = s.id === undefined || s.to === undefined ? undefined : this.views.get(s.id);
       const foe = v?.type === 'apollon' ? this.views.get(s.to!) : undefined;
       if (foe) this.aimBow(v!, foe);
+      if (v?.type === 'auxiliaire' && s.kind === 'ranged') this.shoulder(v, s);
     }
     const now = performance.now();
     for (const id of new Set(world.shots.map((s) => s.id))) {
@@ -7079,6 +7082,54 @@ export class EntityRenderer {
     if (!d || !def.attack) return false;
     const near = def.attack.range + def.radius + (d.kind === 'unit' ? d.radius : (d as BuildingDef).size / 2) + 1.5;
     return Math.hypot(foe!.root.position.x - v.root.position.x, foe!.root.position.z - v.root.position.z) < near;
+  }
+
+  /**
+   * The Auxiliaire's barrel on the line of his shot, his foe higher, lower or close (the user 25/12: « Toujours faire en
+   * sorte que le canon soit aligné avec l'axe du tir »): his back bends, head, arms and rifle with it, over the clip
+   * that has the rifle up. `shot`: where a shot now leaving goes, the rifle up and on it at once.
+   */
+  private aimRifle(v: View, dt: number, shot?: Vector3): void {
+    const ud = v.model.userData;
+    const [gun, ...back] = ['held', 'Spine02', 'Spine01', 'Spine'].map((n) => boneOf(v, n));
+    if (!gun || back.some((b) => !b?.parent) || !this.inView(v.root.position.x, v.root.position.z)) return;
+    if (shot) ud.rifleAt = shot;
+    else if (v.aimAt !== undefined && v.aimTo) ud.rifleAt = v.aimTo.clone();
+    const was = (ud.rifleOn as number | undefined) ?? 0;
+    const on = (ud.rifleOn = shot ? 1 : was + ((v.aimAt === undefined ? 0 : 1) - was) * Math.min(1, dt * 10));
+    const up = [CLIP.ready, CLIP.fire].reduce((w, n) => w + (v.clips!.get(n)?.getEffectiveWeight() ?? 0), 0);
+    const k = on * Math.min(1, up);
+    if (k < 1e-3 || !ud.rifleAt) return;
+    const at = ud.rifleAt as Vector3;
+    const spine = back as Object3D[];
+    const rest = spine.map((b) => b.quaternion.clone());
+    ((ud.unlean ??= []) as [Object3D, Quaternion][]).push(...spine.map((b, i): [Object3D, Quaternion] => [b, rest[i]]));
+    v.model.updateWorldMatrix(true, true);
+    const line = () => at.clone().sub(gun.getWorldPosition(new Vector3())).normalize();
+    // the rifle moves as his back turns: a few rounds bring it on the line, each bone its share of what is left
+    for (let round = 0; round < 3; round++)
+      spine.forEach((b, i) => {
+        const from = gun.getWorldDirection(new Vector3());
+        turnBone(b, from, from.clone().lerp(line(), 1 / (spine.length - i)));
+        b.updateWorldMatrix(false, true);
+      });
+    if (k < 1) spine.forEach((b, i) => b.quaternion.slerpQuaternions(rest[i], b.quaternion.clone(), k));
+    spine[0].updateWorldMatrix(false, true);
+  }
+
+  /** The Auxiliaire shooting now: turned to his foe, his rifle up and on it before the shot is drawn from its muzzle. */
+  private shoulder(v: View, s: Shot): void {
+    const act = v.clips?.get(CLIP.ready);
+    if (!act) return;
+    const yaw = Math.atan2(s.x2 - s.x1, s.y2 - s.y1);
+    if (Math.abs(Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading))) > 0.3) v.model.rotation.y = v.heading = v.target = yaw;
+    for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
+    v.model.userData.unlean = undefined;
+    if (v.playing !== v.clips!.get(CLIP.fire)) play(v, CLIP.ready, 1.4);
+    for (const c of v.clips!.values()) if (c !== v.playing) c.stop();
+    v.playing!.stopFading().setEffectiveWeight(1);
+    this.pose(v, 0);
+    this.aimRifle(v, 0, new Vector3(s.x2 / FP, this.aimHeight(v, s.x2, s.y2, !!s.air2), s.y2 / FP));
   }
 
   /** The middle of a body as drawn (0.6 of its height, a flyer's where it flies). */
