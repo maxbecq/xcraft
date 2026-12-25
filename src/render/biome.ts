@@ -37,12 +37,12 @@ export interface Biome {
    * The cliffs' own rock picture (public/textures/falaise-<picture>.webp) laid on the walls, `size` tiles across and high,
    * tinted `top` to `foot`; the ground runs down over the worn lip and drifts up the foot in places (terrain.ts
    * pictureWalls). `facets`: broken faces (ice) instead of worn, rounded ones. `rubble`: the picture
-   * of broken stones (falaise-<rubble>.webp) the rock runs on in over the flat ground along its edges, fading into the sand; `pale`: how much lighter than its picture (ice).
+   * of broken stones (falaise-<rubble>.webp) the rock runs on in over the flat ground along its edges, fading into the sand; `pale`: how much lighter than its picture (ice); `ember`: the lava's glow on the walls' foot.
    * `ledges`: its beds' tops in the picture, as heights up it (the picture two levels high), cut into the wall as ledges the snow or the ground's dust lies on; empty: upright blocks, no beds.
    * `follow`: the ground on the lip and the foot takes the patches of the ground beside it (terrain.ts toneTexture). `stones`: the round boulders in the same picture (decor.ts).
    * `deep`: the walls' tint going down a bottomless chasm.
    */
-  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean; deep?: Color };
+  wall?: { picture: string; size: [number, number]; top: Color; foot: Color; facets?: boolean; rubble?: string; pale?: number; ledges?: number[]; follow?: boolean; stones?: boolean; deep?: Color; ember?: Color };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -230,7 +230,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0x8a807a),
     rock: new Color(0x403a38),
     rockDark: new Color(0x0e0c0c),
-    cliff: { top: new Color(0xe8e2dc), foot: new Color(0x8a7a72), ember: new Color(0xff5a14) },
+    wall: { picture: 'volcan', size: [4.2, 3.1], top: new Color(0.55, 0.5, 0.47), foot: new Color(0.15, 0.125, 0.12), rubble: 'volcan-eboulis', follow: true, ember: new Color(0xff5a14) },
     veins: new Color(0xff5a14),
     sun: { color: 0xffe0cc, intensity: 2.8 },
     sky: { color: 0x8a7a80, ground: 0x4a1c0c, intensity: 0.9 },

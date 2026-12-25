@@ -175,7 +175,7 @@ const rockStone = (name: string): Texture => rockStones.get(name) ?? rockStones.
 /** The cliffs' picture for the angular rocks of a planet that has none of its own, and how light it is laid on them. */
 const cliffStone = (): [Texture, number] => {
   const b = currentBiome();
-  return b.wall ? [wallPicture(b.wall.picture), 0.5] : b.mixed ? [layeredRock(), 1.1] : [basaltPicture(), 0.6];
+  return b.wall ? [wallPicture(b.wall.picture), b.wall.picture === 'volcan' ? 0.22 : 0.5] : b.mixed ? [layeredRock(), 1.1] : [basaltPicture(), 0.6];
 };
 /** The forest down in the chasms: dim and cool, darker and darker towards its floor, each plant a little bluer or pinker than the next. `lit`: the ruin, less dim, the light in its carvings not at all. */
 function inTheShade(m: MeshStandardMaterial, lit = false): void {
@@ -1132,7 +1132,7 @@ export class Decor {
         // Volcano (Biome.cliff): stones shaded one by one (see below), and in broad patches across each.
         // (and the violet gardens', in grey: lighter and darker stones, broad patches across each, as the mock-ups' are)
         const mixed = !!currentBiome().mixed;
-        const varied = (!!currentBiome().cliff || mixed) && STONES.includes(type);
+        const varied = (currentBiome().wall?.picture === 'volcan' || mixed) && STONES.includes(type);
         if (varied) {
           part.geometry = shadeStones(part.geometry);
           m.vertexColors = true;

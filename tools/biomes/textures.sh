@@ -120,6 +120,11 @@ magick "$FAL/../asteroides/matieres/roche-1.png" -modulate 100,0 -level 0%,70%,1
 wall "$TMP/asteroides.png" "$OUT/falaise-asteroides.webp"
 magick "$FAL/../asteroides/matieres/eclats-2.png" -modulate 100,0 -level 0%,74% "$TMP/asteroides-eclats.png"
 wall "$TMP/asteroides-eclats.png" "$OUT/falaise-asteroides-eclats.webp"
+# The volcano's: broken basalt (prompt beside the source, revues/cartes/cartes-soir-0304/matieres), its rust dulled so it is
+# not taken for lava; and its broken pieces, the asteroids' darkened.
+magick "$FAL/../../cartes-soir-0304/matieres/basalte-1.png" -modulate 100,55 -colorspace RGB -evaluate multiply 2.6 -channel G -evaluate multiply 0.95 -channel B -evaluate multiply 0.84 +channel -colorspace sRGB "$TMP/volcan.png"
+wall "$TMP/volcan.png" "$OUT/falaise-volcan.webp"
+magick "$OUT/falaise-asteroides-eclats.webp" -evaluate multiply 0.45 -quality 82 "$OUT/falaise-volcan-eboulis.webp"
 rm -r "$TMP"
 # The asteroids' other grounds (render/asteroidground.ts), drawn by Mistral's image tool (prompts beside the sources): fine
 # dust and veined rock, their broad shades evened out so the repeat does not show, as bright as the slabs.

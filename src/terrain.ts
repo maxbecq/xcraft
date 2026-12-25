@@ -627,7 +627,8 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
       c.setRGB(c.r, c.g * 0.92, c.b * 1.15); // a little more violet
     }
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
-    if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
+    const ember = B.cliff?.ember ?? B.wall?.ember;
+    if (ember && edge && level < Math.max(...ls)) c.lerp(ember, 0.15);
     // Dune crests a little paler than the hollows.
     const dune = reliefAt(map, vx, vz);
     if (dune) c.multiplyScalar(1 + (dune / (B.dunes ?? 1)) * 0.25);
@@ -850,8 +851,11 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   if (B.ground === 'asteroides') asteroidGround(groundMat, map, wallPicture(B.wall!.picture), wallPicture(B.wall!.rubble!)); // before the cliffs' edge, which lies over it
-  if (B.wall?.rubble && B.ground !== 'etrange') rubbleEdge(groundMat, B.wall.rubble);
-  if (B.ground === 'volcan') basalt(groundMat, map);
+  if (B.wall?.rubble && B.ground !== 'etrange' && B.ground !== 'volcan') rubbleEdge(groundMat, B.wall.rubble);
+  if (B.ground === 'volcan') {
+    basalt(groundMat, map);
+    if (B.wall?.rubble) rubbleEdge(groundMat, B.wall.rubble); // over the columns' heads, which stopped dead at the brink
+  }
   if (B.ground === 'volcan' && map.sites?.length) coolSpots(groundMat, map.sites);
   if (B.ground === 'etrange') { strangeGround(groundMat, map, true); rubbleEdge(groundMat, B.wall!.rubble!); } // its stones lie over the plates and the crust
   if (B.mixed) mixedGround(groundMat); // sand, paving, gravel and moss in patches (backlog 76)
@@ -1173,6 +1177,23 @@ ${B.space ? `// An asteroid is one rock: its flank's own, seen from above, comes
     gBare = smoothstep(0.0, 0.16, bank + (rock.z - 0.36) * 2.2);
     gSlope = mix(gSlope, rock.xy, gBare);
     return mix(ground * (1.0 - 0.35 * smoothstep(-0.45, 0.05, bank)), bareColour(rock.z) * 1.15, gBare);
+  }` : B.ground === 'volcan' ? `// Between the plateau and the brink (the user, 26/12: « il manque un terrain intermédiaire »): the cliff's own basalt,
+  // cracked, whole on the very edge and in tongues further in, then its broken pieces, finer and finer over the ash.
+  vec3 lipOver(vec3 ground, vec2 at, float a) {
+    const mat2 turn = mat2(0.8, -0.6, 0.6, 0.8);
+    vec3 bare = mix(texture2D(${rock}, at / vec2(4.2, 3.1)).rgb, texture2D(${rock}, turn * at / vec2(3.4, 2.5) + 0.4).rgb, smoothstep(0.45, 0.55, lNoise(at * 0.6 + 3.0)));
+    float high = dot(bare, vec3(0.3333));
+    float bank = a * 1.6 - 1.0 + ((lNoise(at * 0.5 + 11.0) - 0.45) * 1.7 + (lNoise(at * 1.7 + 5.0) - 0.5) * 0.7) * smoothstep(0.0, 0.3, a) * (1.0 - 0.6 * smoothstep(0.75, 1.0, a));
+    gBare = smoothstep(0.0, 0.2, bank + (high - 0.14) * 1.2);
+    // The pieces, their shadows dark round them: broken slabs by the rock, chips further on, thinning out.
+    float coarse = dot(texture2D(rubbleMap, at / vec2(3.4, 2.55)).rgb, vec3(0.3333)) / 0.025; // its mean
+    float fine = dot(texture2D(rubbleMap, turn * at / vec2(1.6, 1.2)).rgb, vec3(0.3333)) / 0.025;
+    float strewn = bank + (lNoise(at * 2.3 + 40.0) - 0.5) * 0.5;
+    float piece = mix(fine, coarse, smoothstep(-0.55, -0.3, strewn + (lNoise(at * 1.1 + 70.0) - 0.5) * 0.4));
+    float lies = smoothstep(-0.95, -0.45, strewn) * smoothstep(0.0, 0.12, a);
+    ground = mix(ground * (1.0 - 0.3 * lies), vec3(0.054, 0.05, 0.047) * clamp(piece, 0.25, 1.9), lies * smoothstep(0.25, 0.9, piece + lies * 0.4 - 0.2));
+    // Its palest faces held back: in the sun they stood out as snow.
+    return mix(ground, bare * pow(0.14 / max(high, 0.02), 0.45) * vec3(0.44, 0.415, 0.4), gBare);
   }` : `vec3 lipOver(vec3 ground, vec2 at, float a) {
     // How thick the stones lie: gone along whole stretches of the edge, a tongue two tiles long elsewhere.
     float bank = a * 1.35 - 1.4 + (lNoise(at * 0.5 + 11.0) - 0.3) * 2.0 * smoothstep(0.0, 0.3, a) + (lNoise(at * 1.4 + 5.0) - 0.5) * 0.55;
@@ -2029,9 +2050,10 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       if (deep && B.wall?.deep && !B.chasm.land) c.lerp(c.clone().multiply(B.wall.deep), smooth01((top - y) / 0.8));
       if (d) c.multiplyScalar(1 + (noise(Math.floor(k) * 3.1 + px * 0.05, pz * 0.05, 1, 95) - 0.5) * 0.45 * d); // each band its own shade
       // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
-      if (B.cliff && rock) {
+      const ember = B.cliff?.ember ?? B.wall?.ember;
+      if (ember && rock) {
         const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
-        c.setRGB(c.r + B.cliff.ember.r * k, c.g + B.cliff.ember.g * k, c.b + B.cliff.ember.b * k);
+        c.setRGB(c.r + ember.r * k, c.g + ember.g * k, c.b + ember.b * k);
       }
       if (fused) {
         // A little of the wall's top row and its last fifth take the ground's look, colour lerped to the ground's there.
