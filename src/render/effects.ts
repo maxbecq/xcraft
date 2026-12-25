@@ -1,5 +1,6 @@
 import { TEAM_COLORS } from './models';
 import { type Box3, BoxGeometry, type BufferGeometry, SphereGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { carreau } from './carreau';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { KitSparks } from './kitsparks';
@@ -749,16 +750,7 @@ export class Effects {
         const glow = mat(0x6adf2a, 0.2, 0.5, 0x4ab81a);
         g.add(new Mesh(along(new CylinderGeometry(0.075, 0.075, 0.26, 12), 0), iron), new Mesh(along(new SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.13), iron));
         for (const z of [-0.08, 0.04]) g.add(new Mesh(along(new CylinderGeometry(0.08, 0.08, 0.035, 12), z), glow));
-      } else {
-        const wood = mat(0x8a5a32, 0, 0.9);
-        g.add(new Mesh(along(new CylinderGeometry(0.022, 0.022, 0.85, 6), 0), wood), new Mesh(along(new ConeGeometry(0.045, 0.16, 4), 0.5), mat(0x55565c, 0.85, 0.35)));
-        const feather = mat(0xe0d6c0, 0, 0.9);
-        for (let k = 0; k < 3; k++) {
-          const f = new Mesh(new BoxGeometry(0.006, 0.09, 0.18).translate(0, 0.045, -0.33), feather);
-          f.rotation.z = (k * Math.PI * 2) / 3;
-          g.add(f);
-        }
-      }
+      } else g.add(carreau());
       g.traverse((o) => ((o as Mesh).castShadow = true));
       this.missiles.set(kind, (m = g));
     }
