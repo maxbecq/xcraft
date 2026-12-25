@@ -12,7 +12,7 @@ import numpy as np
 from mathutils.kdtree import KDTree
 
 PX = 2048
-MATS = ['pierre', 'bleu', 'or', 'cuivre', 'verre', 'cyan', 'noir', 'brique', 'fer', 'bronze', 'dalle', 'bande', 'vide', 'patine', 'bois', 'toile']
+MATS = ['pierre', 'bleu', 'or', 'cuivre', 'verre', 'cyan', 'noir', 'brique', 'fer', 'bronze', 'dalle', 'bande', 'vide', 'patine', 'bois', 'toile', 'copie']
 V = lambda *a: np.array(a, float)
 unit = lambda a: a / max(np.linalg.norm(a), 1e-9)
 
@@ -20,6 +20,7 @@ unit = lambda a: a / max(np.linalg.norm(a), 1e-9)
 class Building:
     def __init__(self):
         self.flanges = []  # of the pipes: their place, the way of the pipe, its radius
+        self.copied = None  # the texture of faces taken already painted (matter 'copie'), and each chart's corner and scale in it
         self.verts, self.faces, self.charts = [], [], []  # a face: vertex numbers, their place in its chart, matter, chart
 
     def grid(self, P, mats, close=False):
@@ -368,6 +369,15 @@ def cook(b, out, lines, samples=48, marks=None):
     first[back] = np.arange(len(ys))
     edge = np.array([tree.find(P[i])[2] for i in first], np.float32)[back]
     col = paint(M[ys, xs], P, N, A[ys, xs, 6], A[ys, xs, 7], C[ys, xs], ao[ys, xs], edge, lines(P, N), marks(P, N) if marks else ())
+    if b.copied:
+        src, where = b.copied
+        k = np.nonzero(M[ys, xs] == MATS.index('copie'))[0]
+        w = np.array([where.get(c, (0, 0, 1)) for c in range(len(b.charts))])[C[ys[k], xs[k]]]
+        q = (A[ys[k], xs[k], 6:8] / w[:, 2:] + w[:, :2]) * src.shape[0] - 0.5
+        i = np.clip(np.floor(q).astype(int), 0, src.shape[0] - 2)
+        f = np.clip(q - i, 0, 1)
+        at = lambda dx, dy: src[i[:, 1] + dy, i[:, 0] + dx]
+        col[k] = ((at(0, 0) * (1 - f[:, :1]) + at(1, 0) * f[:, :1]) * (1 - f[:, 1:]) + (at(0, 1) * (1 - f[:, :1]) + at(1, 1) * f[:, :1]) * f[:, 1:])
     full = np.zeros((PX, PX, 4), np.float32)
     full[ys, xs, :3], full[ys, xs, 3] = np.clip(col, 0, 1), 1
     for _ in range(6):
