@@ -58,6 +58,39 @@ function mend(thin = 1.6 / 1024) {
   }
   console.log('thin facets repainted:', n, 'left', fine.length);
 }
+/** The tabard, and the cords over it, tight under the belt and freer below, laid on the robe and moved with it: striding, the robe came through them. Each point
+ * stands clear of what is under it, seen from the body's axis, and takes its bones. */
+let apron = [];
+function drape() {
+  const same = new Map(); pos.forEach((p, i) => { const k = p.toArray().map((x) => Math.round(x * 5e3)).join(); if (same.has(k)) JW[i] = JW[same.get(k)]; else same.set(k, i); }); // both sides of a seam move as one
+  const shellOf = (seed) => { const d = along((_, i) => i === seed); return pos.map((_, i) => Number.isFinite(d[i])); };
+  const robe = shellOf(pos.findIndex((_, i) => share(i, ['Head']) > 0.9)), lowest = (ok) => pos.reduce((m, p, i) => (ok(p, i) && (m < 0 || p.y < pos[m].y) ? i : m), -1);
+  // long robe facets bend with the legs otherwise than the cloth over them: cut finer in front
+  const front = (i) => robe[i] && pos[i].z > 0 && pos[i].y < 0.2 && pos[i].x > -0.2 && pos[i].x < 0.3;
+  split((a, b) => front(a) && front(b) && pos[a].distanceTo(pos[b]) > 0.16, (_, i) => (robe[i] = true));
+  const tabard = shellOf(lowest((p, i) => !robe[i] && p.y > -0.8)), cords = shellOf(lowest((p, i) => !robe[i] && !tabard[i] && p.y > -0.8 && Math.abs(p.x) < 0.06)), under = robe.slice();
+  for (const [cloth, gap] of [[tabard, 0.034], [cords, 0.006]]) {
+    const own = (i) => { cloth[i] = true; robe[i] = false; };
+    split((a, b) => cloth[a] && cloth[b] && pos[a].distanceTo(pos[b]) > 0.09, (_, i) => own(i));
+    const faces = []; for (let t = 0; t < index.length; t += 3) { const f = index.slice(t, t + 3); if (f.every((i) => under[i])) faces.push(f); }
+    let out = 0; const moved = pos.map((p, i) => {
+      if (!cloth[i]) return; const dir = v3(p.x, 0, p.z), r = dir.length(); dir.normalize(); let best;
+      for (const f of faces) {
+        const [a, b, c] = f.map((k) => pos[k]); if (Math.min(a.y, b.y, c.y) > p.y || Math.max(a.y, b.y, c.y) < p.y) continue;
+        const e1 = b.clone().sub(a), e2 = c.clone().sub(a), h = dir.clone().cross(e2), det = e1.dot(h); if (Math.abs(det) < 1e-9) continue;
+        const o = v3(0, p.y, 0).sub(a), u = o.dot(h) / det, q = o.cross(e1), v = dir.dot(q) / det, t = e2.dot(q) / det;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6 && t > 0 && t < r + 0.12 && (!best || t > best.t)) best = { t, f, w: [1 - u - v, u, v] };
+      }
+      if (!best) return; const outer = v3(...norm[i]).dot(dir) > 0, far = Math.max(r, best.t + gap * Math.max(0.12, Math.min(1, (0.2 - p.y) / 0.35)) * (outer ? 1.5 : 1)); out = Math.max(out, far - r);
+      const m = new Map(); best.f.forEach((k, n) => JW[k][0].forEach((j, c) => m.set(j, (m.get(j) ?? 0) + JW[k][1][c] * Math.max(0, best.w[n]))));
+      const top = [...m].filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((x, [, w]) => x + w, 0); while (top.length < 4) top.push([0, 0]);
+      return [dir.multiplyScalar(far).setY(p.y), [top.map(([j]) => j), top.map(([, w]) => w / sum)]];
+    });
+    moved.forEach((m, i) => { if (m) { pos[i].copy(m[0]); JW[i] = m[1]; } }); cloth.forEach((on, i) => { if (on) under[i] = true; });
+    if (cloth === tabard) apron = tabard.slice();
+    console.log('draped', moved.filter(Boolean).length, 'of', cloth.filter(Boolean).length, 'out by', out.toFixed(3));
+  }
+}
 /** The robe's skirt given its own room in the texture, cut until now in strips a few texels wide: laid out by its angle
  * round the body, outside along the bottom edge, inside along the right one; all the rest drawn in to 93 % (peindre.py
  * paints both bands to the same layout). */
@@ -71,8 +104,13 @@ function skirtChart(top = 0.17, foot = -0.88) {
     const turns = f.map((i) => Math.atan2(pos[i].x, pos[i].z)); if (Math.max(...turns) - Math.min(...turns) > Math.PI) turns.forEach((x, k) => { if (x < 0) turns[k] = x + 2 * Math.PI; });
     f.forEach((i, k) => {
       const round = (turns[k] + Math.PI + 0.3) / (2 * Math.PI + 0.9), down = (1914 + (128 * (top - pos[i].y)) / (top - foot)) / 2048;
-      index[t + k] = pos.length; pos.push(pos[i].clone()); norm.push(norm[i]); JW.push(JW[i]); uvs.push(inside ? [down, 0.92 * round] : [round, down]);
+      index[t + k] = pos.length; pos.push(pos[i].clone()); norm.push(norm[i]); JW.push(JW[i]); uvs.push(inside ? [down, 0.92 * round] : [0.92 * round, down]);
     }); n++;
+  }
+  // the tabard flat, in the corner the two bands leave
+  for (let t = 0; t < index.length; t += 3) if (index.slice(t, t + 3).every((i) => apron[i])) for (let k = 0; k < 3; k++) {
+    const i = index[t + k]; index[t + k] = pos.length; pos.push(pos[i].clone()); norm.push(norm[i]); JW.push(JW[i]);
+    uvs.push([(1916 + 124 * Math.max(0, Math.min(1, (pos[i].x + 0.12) / 0.34))) / 2048, (1916 + 124 * Math.max(0, Math.min(1, (0.22 - pos[i].y) / 0.96))) / 2048]);
   }
   console.log('skirt facets laid out:', n);
 }
@@ -253,7 +291,7 @@ if (unit === 'legionnaire') {
 }
 if (unit === 'soigneur') {
   // His staff planted beside him at rest, carried upright as he walks, raised toward the wounded as he heals.
-  mend(); sever('Right'); sever('Left'); skirtChart();
+  mend(); sever('Right'); sever('Left'); drape(); skirtChart();
   const R = fist('Right', { knuckle: 0.4, R: 0.044, drop: 0, tight: 0.55, cut: 0.022, girth: 0.75 }), D = v3(0, 0.67, 0.74).normalize(), MID = v3(0, 0, 0.45), LEN = 0.88; // the prop's haft runs aslant in its own frame; LEN from its foot to the fist
   const out = v3(-0.8, -1, -0.4), foot = v3(-0.42, 0.02, 0.3), seen = {};
   const put = (name, spot, way) => { const r = holdAt(R, way, spot, out); (seen[name] ??= []).push(r.far); };
@@ -292,4 +330,5 @@ if (unit === 'serf') {
 }
 for (const [n, t, q, k] of rest) if (n.getName() !== 'fistgrip') n.setTranslation(t).setRotation(q).setScale(k);
 writeMesh();
+console.log(unit, index.length / 3, 'triangles');
 await io.write(dst, doc);
