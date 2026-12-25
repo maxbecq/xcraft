@@ -27,6 +27,7 @@ DEEP = -16 * ST   # the lower city's ground. A storey is as high down there as u
 # a face's name: which way it runs, left to right on screen; its normal; pixels per tile along it; its light
 SIDE = {'S': ((1, 0), (0, 1), 80 / R2, 1.15), 'E': ((0, -1), (1, 0), 80 / R2, .95), 'F': ((1 / R2, -1 / R2), (1 / R2, 1 / R2), 80, 1.0)}
 rng = np.random.default_rng(7)
+lamp = np.random.default_rng(23)  # who is awake; apart from rng, so that changing the lights leaves the fronts as they are
 
 
 def at(x, y, z):
@@ -148,7 +149,15 @@ def column(K, side, w, n, kind):
             x = round((1 - part) * a.shape[1] * rng.random()); a = a[:, x:x + round(a.shape[1] * part)]
             if rng.random() < .5: a = a[:, ::-1]
         rows.append(scaled(a, w, m * STOREY)[:min(m, left) * STOREY]); left -= m
-    return np.concatenate(rows)
+    return night(np.concatenate(rows))
+
+
+def night(a, awake=.16):
+    """A picture of the live city with most of its lights put out: whole windows, not pixels."""
+    f = a.astype(np.float32); top = f.max(2); on = grey_dilation((top > 100) & (top - f.min(2) > 38), (5, 5)); ids, n = label(on)
+    out = on & (lamp.random(n + 1) > awake)[ids]; soft = gaussian_filter(out.astype(np.float32), 1)[..., None]
+    dark = (top * .24)[..., None] * np.array([.8, .95, 1.15]) + 5
+    return (f * (1 - soft) + np.minimum(dark, 52) * soft).clip(0, 255).astype(np.uint8)
 
 
 def ledge(w):
@@ -329,8 +338,8 @@ def wall(P, K, side, p, top, houses, foot=None):
     for tiles, bays, up, *own in houses:
         y0 = own[0] if own else DEEP if foot is None else foot; y1 = top + up * ST; w = round(tiles * k); m = max(1, round((y1 - y0) / ST)); a, lift = FACES[bays](K, w, m, k / 80) if isinstance(bays, str) else front(K, side, w, m, bays)
         carve(P, side, p, u, y1, a, lift)
-        if own:  # it stands over the lower street: a heavy beam and its lamps
-            box(P, side, p, u, u + tiles, .3, y0, y0 + .34, (40, 44, 50)); flat(side, p, u, u + tiles, .31, y0, y0 + .05, P, thread(w, (190, 120, 60)), glow=.8)
+        if own:  # it stands over the lower street: a heavy beam
+            box(P, side, p, u, u + tiles, .3, y0, y0 + .34, (40, 44, 50)); flat(side, p, u, u + tiles, .31, y0, y0 + .05, P, thread(w, (74, 80, 88)))
         out.append((u, u + tiles, y1)); u += tiles
     return out
 
@@ -348,7 +357,7 @@ def sign(P, K, i, side, p, u, y, storeys):
     for v in (.12, .5, .88): box(P, side, p, u + w * .4, u + w * .6, .6, y - h * v - .05, y - h * v + .05, (40, 42, 46))
     box(P, side, p, u, u + w, .7, y - h, y, (24, 24, 28), .56)
     a = scaled(dry(K.src[f][y0:y1, x0:x1]), w * SIDE[side][2], h * UP).astype(np.float32) * 1.12
-    flat(side, p, u, u + w, .71, y - h, y, P, a.clip(0, 255).astype(np.uint8), glow=1.15)
+    flat(side, p, u, u + w, .71, y - h, y, P, a.clip(0, 255).astype(np.uint8), glow=1.0)
 
 
 RAIL = .44  # tiles: under a soldier's knees on screen
@@ -356,7 +365,7 @@ RAIL = .44  # tiles: under a soldier's knees on screen
 
 def filling(w, h, kind):
     """What a rail is filled with: tinted glass under a line of light, or beams."""
-    a = np.zeros((h, w, 4), np.uint8); c = np.array((70, 225, 235))
+    a = np.zeros((h, w, 4), np.uint8); c = np.array((92, 138, 150))
     if kind == 'glass':
         a[..., :3] = c * .45; shine = ((np.arange(w)[None] + np.arange(h)[:, None] * 1.4) % 64 < 12); a[..., 3] = np.linspace(120, 60, h)[:, None] + shine * 34; a[shine, :3] = (92, 140, 150)
         a[:, ::96] = (24, 28, 32, 255); a[:3] = (*(c * .82).astype(int), 255)
@@ -368,19 +377,19 @@ def filling(w, h, kind):
 
 def rail(P, side, p, u0, u1, kind):
     """One stretch of what keeps people off the void: 'glass' (a tinted pane), 'field' (beams of light between two
-    emitters) or 'solid' (an angular plinth, a line of light let into it). Seen, not felt: the tiles behind it stay
+    emitters) or 'solid' (an angular plinth, a groove let into it). Seen, not felt: the tiles behind it stay
     free. blockout.py raises the same strip, so a unit behind it is covered."""
     k = SIDE[side][2]; w = max(4, round((u1 - u0) * k)); h = round(RAIL * UP)
     box(P, side, p, u0, u1, .1, 0, .09, (34, 38, 44), -.1)  # the sole they all stand on
     if kind == 'solid':
         box(P, side, p, u0, u1, .08, .09, RAIL * .8, (46, 51, 58), -.12); flat(side, p, u0, u1, .09, RAIL * .8 - .03, RAIL * .8, P, thread(w, (128, 138, 146)))
-        flat(side, p, u0 + .3, u1 - .3, .09, .17, .22, P, np.full((2, w, 3), (255, 150, 60), np.uint8), glow=.8)
+        flat(side, p, u0 + .3, u1 - .3, .09, .17, .22, P, np.full((2, w, 3), (92, 98, 104), np.uint8))
     else:
         a = filling(w, h, kind)
-        flat(side, p, u0, u1, .02, 0, RAIL, P, a, glow=.34 if kind == 'glass' else .5)
-    for u in (u0, u1 - .16):  # leaning angular posts, a small beacon on one
+        flat(side, p, u0, u1, .02, 0, RAIL, P, a, glow=.05)
+    for u in (u0, u1 - .16):  # leaning angular posts, a small red beacon on the solid ones
         for d, y0, y1 in ((.17, 0, .2), (.12, .2, .38), (.07, .38, RAIL + .1)): box(P, side, p, u, u + .16, d, y0, y1, (58, 64, 72), -.1)
-    flat(side, p, u0 + .03, u0 + .13, .09, RAIL, RAIL + .07, P, np.full((3, 4, 3), (255, 120, 60) if kind == 'solid' else (150, 250, 255), np.uint8), glow=1.6)
+    if kind == 'solid': flat(side, p, u0 + .03, u0 + .13, .09, RAIL, RAIL + .07, P, np.full((3, 4, 3), (196, 70, 44), np.uint8), glow=.5)
 
 
 def rails(P, side, p, length, kinds):
@@ -406,9 +415,10 @@ def bridge(P, K, z, y, wide, x0=27, x1=None, top=True):
     g = K.src['sous-passerelle'][243:374, 226:852]; g = scaled(g, 626 * .86 / C35 / R2, 131 * .86); h1 = len(g) / UP
     g = (np.concatenate([g] * (w // g.shape[1] + 2), 1)[:, :w] * np.array([.88, .74, .66])).clip(0, 255).astype(np.uint8)
     pane = 48 * .86 / C35 / R2; g = g.astype(np.float32)
-    for i in range(int(w / pane) + 1):  # its panes, not all lit, none alike
+    mid = [lamp.uniform(.1, .9) * w / pane for _ in range(2)]
+    for i in range(int(w / pane) + 1):  # its panes: two short runs still lit, the rest asleep
         q = np.s_[round(len(g) * .22):round(len(g) * .6), round(i * pane):round((i + 1) * pane)]; warm = g[q][..., :1] > 110
-        g[q] = np.where(warm, g[q] * (np.array([.16, .2, .3]) if rng.random() < .34 else np.array([.86, .86, .8]) * rng.uniform(.6, 1)), g[q])
+        g[q] = np.where(warm, g[q] * (np.array([.66, .62, .56]) * lamp.uniform(.6, 1) if min(abs(i - m) for m in mid) < 1.6 else np.array([.09, .13, .22])), g[q])
     g = scaled(g.clip(0, 255).astype(np.uint8), L * k, h1 * UP); flat('E', (27, zf), 0, wide, .15, y - h1 - 3.2, y - h1 - .2, P, shade(4, 60, 190, 0))
     gh = 1.05; b = Image.new('RGBA', (w * 2, round(1.05 * UP) * 2)); d = ImageDraw.Draw(b); X, Y = b.size
     for i in range(0, X, 112):
@@ -423,9 +433,9 @@ def bridge(P, K, z, y, wide, x0=27, x1=None, top=True):
         P.quad((x0, y - h1, z - wide / 2 + .1), (L, 0, 0), (0, -gh, 0), (b * np.array([.5, .5, .55, 1])).astype(np.uint8))
         P.quad((x0, y + .22, zf), (L, 0, 0), (0, -.22, 0), plate(w, 14, (62, 66, 70), 1.5))
         for s in (-1, 1):
-            P.quad((x0, y + .46, z + s * (wide / 2 - .03)), (L, 0, 0), (0, -.46, 0), filling(w, 30, 'glass'), glow=.3)
-            for i in range(int(L / 2.4)): P.lamps.append((x0 + 1.4 + i * 2.4, y, z + s * (wide / 2 - .06), 1.05))
-    for i in range(int(L / 2.6)): P.lamps.append((x0 + 1.7 + i * 2.6, y - h1 - gh, zf - .1, -.14))
+            P.quad((x0, y + .46, z + s * (wide / 2 - .03)), (L, 0, 0), (0, -.46, 0), filling(w, 30, 'glass'), glow=.05)
+            for i in range(int(L / 7)): P.lamps.append((x0 + 2.4 + i * 7 + 3.5 * (s > 0), y, z + s * (wide / 2 - .06), 1.05))
+    for i in range(int(L / 7)): P.lamps.append((x0 + 4 + i * 7, y - h1 - gh, zf - .1, -.14))
 
 
 def shops(P, K, p, tiles, x):
@@ -468,14 +478,17 @@ def piece(P, K, name, x, y, z, flip=False):
 def finish(P):
     """Mist down the void, the light that windows and neon throw around them, the wet ground that gives it back."""
     e = P.glow; near, mid, far = (gaussian_filter(e, (r, r, 0)) for r in (5, 26, 85))
-    img = P.rgb + (near * .22 + mid * .55 + far * .75) * np.minimum(P.rgb / 60 + .25, 1.6) * .8
-    wet = (P.y == 0) & ~P.hole; ripple = .6 + .8 * gaussian_filter(np.random.default_rng(8).random((H, W)), (1.2, 4))
-    img += gaussian_filter(np.roll(e * ~P.hole[..., None], 70, 0), (55, 7, 0)) * (wet * ripple * .5)[..., None]
+    wet = (P.y == 0) & ~P.hole; own = np.clip(e.max(2) / 110, 0, 1)[..., None]  # what shines by itself stays as it is
+    pool = zoom(np.random.default_rng(31).random((9, 13)), (H / 9, W / 13), order=3)[:H, :W].clip(0, 1)[..., None]  # whole stretches of front left in the dark
+    dim = np.where(wet[..., None], .84, (.42 + .5 * pool) * np.clip(P.rgb.max(2, keepdims=True) / 80, .55, 1.3) ** .5)  # only the lit edges are left to tell the relief
+    img = P.rgb * (dim + (1 - dim) * own); img = img + (near * .2 + mid * .34 + far * .34) * np.minimum(img / 60 + .2, 1.4) * .8
+    ripple = .6 + .8 * gaussian_filter(np.random.default_rng(8).random((H, W)), (1.2, 4))
+    img += gaussian_filter(np.roll(e * ~P.hole[..., None], 70, 0), (55, 7, 0)) * (wet * ripple * .4)[..., None]
     drift = zoom(np.random.default_rng(5).random((14, 20)), (H / 14, W / 20), order=3)[:H, :W, None]
     down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - .3 * np.clip(down * 1.4, 0, 1)
-    img += img / 70 * np.array([42, 25, 28]) * np.clip((down - .2) / .5, 0, 1) ** 2  # the lower city's light, from below
+    img += img / 70 * np.array([9, 9, 11]) * np.clip((down - .2) / .5, 0, 1) ** 2  # the lower city's light, from below
     f = np.clip((down - .14) / .5, 0, 1) ** 1.2 * (.22 + .5 * drift); f = np.where(down > .98, .08 + .36 * drift, f).clip(0, .72)
-    img = img * (1 - f) + (np.array([30, 27, 44], np.float32) + far * .55 + mid * .15) * f + e * f * .28
+    img = img * (1 - f) + (np.array([21, 27, 35], np.float32) + far * .3 + mid * .1) * f + e * f * .28
     return np.where(img < 140, img, 140 + (img - 140) * .48)  # the game adds its own glow over the brightest
 
 
@@ -496,7 +509,7 @@ def art(name):
         ids, _ = label((a[..., 1] - a[..., 0] > 24) & (a[..., 1] - a[..., 2] > 8)); al = ~np.isin(ids, (ids[300, 5], ids[300, -5]))
     a = a * level * np.array([1, .97, .94]); al = gaussian_filter(al.astype(np.float32), .8); g = np.maximum(a[..., 0], a[..., 2]) + 6
     if name != 'entree': a[..., 1] = np.minimum(a[..., 1], g)  # no green left on its edges
-    if name in ('couronne', 'antennes'): m = np.clip((a[..., :1] - a[..., 2:] - 40) / 40, 0, 1); a = a * m * 1.5 + (a.max(2, keepdims=True) * np.array([.86, 1.0, 1.2]) * 1.45) * (1 - m)  # its green steel made the city's
+    if name in ('couronne', 'antennes'): m = np.clip((a[..., :1] - a[..., 2:] - 40) / 40, 0, 1); a = a * m * .85 + (a.max(2, keepdims=True) * np.array([.86, 1.0, 1.2]) * 1.45) * (1 - m)  # its green steel made the city's
     return np.dstack([a, al * 255]).clip(0, 255).astype(np.uint8)[y0:y1, x0:x1]
 
 
@@ -552,14 +565,17 @@ def panes(a, out, y0, y1, x0, x1, each, level, share=.42):
     """Lit and dark panes in a row, let in at `level`."""
     if x1 - x0 < 4: return
     out[y0:y1, x0:x1] = level; shine = np.linspace(1.15, .75, y1 - y0)[:, None, None]
+    single = x1 - x0 <= each; awake = lamp.random() < (.1 if single else .24); mid, half = lamp.uniform(x0, x1), max(each, (x1 - x0) * lamp.uniform(.12, .3))  # a room or two, side by side
     for x in range(x0, x1, max(4, each)):
-        q = np.s_[y0:y1, x:min(x1, x + max(4, each))]; a[q] = (np.array([224, rng.integers(118, 150), 56]) * rng.uniform(.55, 1) if rng.random() < share else np.array([24, 31, 40])) * shine[:y1 - y0]; a[y0:y1, x:x + max(1, each // 14)] = (18, 21, 26)
+        if rng.random() < share: rng.integers(118, 150); rng.uniform(.55, 1)  # the draws the fronts were laid out with
+        on = awake and (single or abs(x + each / 2 - mid) < half)
+        q = np.s_[y0:y1, x:min(x1, x + max(4, each))]; a[q] = (np.array([206, 124, 58]) * lamp.uniform(.5, .95) if on else np.array([17, 23, 31])) * shine[:y1 - y0]; a[y0:y1, x:x + max(1, each // 14)] = (18, 21, 26)
     a[y0:y0 + 3, x0:x1] *= .5; a[y0 + 8:y1:6, x0:x1] *= .78  # blinds
 
 
 def crown(a, out, w):
-    """What ends a front at the street's level: a plain slab and a line of light under it."""
-    a[:15] = STEEL * .95; a[:2] = CHROME; a[15:17] = (70, 200, 210); out[:15] = .42; out[15:17] = .3
+    """What ends a front at the street's level: a plain slab and a bright steel edge under it."""
+    a[:15] = STEEL * .95; a[:2] = CHROME; a[15:17] = CHROME * .9; out[:15] = .42; out[15:17] = .3
 
 
 def plain(K, w, n, q):
@@ -617,7 +633,7 @@ def stream(K, w, n, q):
             panes(keep, lift, y + 25, y + 66, x0, x1, round(23 * q), .06, .55); on = m < 19; a[on] = keep[on]; out[on] = .06
             for v in (76, 82, 88): a[y + v:y + v + 3, x0:x1] = CHROME; out[y + v:y + v + 3, x0:x1] = .2
     a[:, c - r:c + r] = skin(K, 2 * r, h, STEEL * 1.3); out[:, c - r:c + r] = .5
-    for y in range(26, h, 47): m = np.hypot((xx - c) / q, yy - y); a[m < 9] = CHROME; out[m < 9] = .56; a[m < 6.5] = (232, 152, 66) if rng.random() < .7 else (30, 38, 48); out[m < 6.5] = .4
+    for y in range(26, h, 47): m = np.hypot((xx - c) / q, yy - y); a[m < 9] = CHROME; out[m < 9] = .56; a[m < 6.5] = (206, 124, 58) if rng.random() < .08 else (22, 29, 38); out[m < 6.5] = .4
     crown(a, out, w); return a, out
 
 
@@ -627,7 +643,7 @@ def works(K, w, n, q):
     for s in range(n):
         m = round(rng.uniform(34, 58) * q); x = rng.integers(0, max(1, w - m)); y = s * STOREY + rng.integers(16, 40); g = np.s_[y:y + 42, x:x + m]; a[g] = skin(K, m, 42, STEEL * 1.25); out[g] = .42
         for v in range(y + 7, y + 36, 7): a[v:v + 3, x + 4:x + m - 4] *= .3; out[v:v + 3, x + 4:x + m - 4] = .33
-        a[y + 3:y + 6, x + 4:x + 9] = (255, 60, 40) if s % 2 else (60, 230, 235)
+        a[y + 3:y + 6, x + 4:x + 9] = (210, 50, 34) if s % 4 == 1 else STEEL * .6
     for x in rng.choice(np.arange(8, w - 8, max(12, round(17 * q))), min(4, max(1, w // round(60 * q))), replace=False):
         r = round(rng.uniform(4, 8) * q); v = np.linspace(-1, 1, 2 * r); b = np.sqrt(1 - v ** 2 * .98); a[:, x - r:x + r] = skin(K, 2 * r, h, np.array([66, 62, 60]) * 1.1) * (.45 + .75 * b * (1.2 - .3 * (v + 1)))[None, :, None]; out[:, x - r:x + r] = .14 + .24 * b
         for y in range(rng.integers(10, 60), h - 8, 94): a[y:y + 8, x - r:x + r] = STEEL * 1.5; out[y:y + 8, x - r:x + r] = .44
@@ -640,12 +656,12 @@ FACES = {'nu': plain, 'nervures': ribbed, 'blocs': blocks, 'lignes': stream, 'te
 def sunburst(K, P, side, p, u, y0, r):
     """The great half-round window: glass deep in, fins that spread over it and past its frame, a frame in three steps."""
     k = SIDE[side][2]; w, h = round(r * 2.5 * k), round((r * 1.25 + .3) * UP); yy, xx = np.mgrid[:h, :w]; X = (xx + .5 - w / 2) / k; Y = (h - yy - .5) / UP - .3; rho = np.hypot(X, Y) / r; th = np.arctan2(Y, X) / np.pi; m = 10; a = skin(K, w, h, STEEL * 1.2); out = np.full((h, w), -1.)
-    sector = np.floor(th * m); glass = (rho < .86) & (Y > 0); c = np.where((sector % 2 == 0)[..., None], np.array([236, 158, 52]), np.array([34, 150, 132])) * (1.45 - .55 * rho)[..., None]; a[glass] = c[glass]; out[glass] = .02
+    sector = np.floor(th * m); glass = (rho < .86) & (Y > 0); c = np.where((sector % 2 == 0)[..., None], np.array([236, 158, 52]), np.array([34, 150, 132])) * (1.45 - .55 * rho)[..., None]; a[glass] = c[glass] * .62; out[glass] = .02
     for q in (.4, .62): on = glass & (np.abs(rho - q) < .012); a[on] = STEEL * .7; out[on] = .1
     for lo, hi, d, tint in ((.85, .9, .16, 1.1), (.9, .97, .28, 1.5), (.97, 1.05, .42, 2.0)): on = (rho >= lo) & (rho < hi) & (Y > 0); a[on] = skin(K, w, h, STEEL * tint)[on]; out[on] = d
     for i in range(m + 1):
         t = np.pi * i / m; along = X * np.cos(t) + Y * np.sin(t); off = np.abs(-X * np.sin(t) + Y * np.cos(t)); far = 1.2 if i % 2 == 0 else 1.03; on = (along > .16 * r) & (along < far * r) & (off < (.028 if i % 2 else .045)) & (Y > -.02); a[on] = (CHROME * (.8 + .25 * (i % 2 == 0)))[None]; out[on] = np.where(rho > .85, .55, .1 + .1 * rho)[on]
-    on = (rho < .15) & (Y > 0); a[on] = CHROME * .8; out[on] = .2 + .25 * np.sqrt(1 - (rho[on] / .15) ** 2); on = (Y <= 0) & (np.abs(X) < r * 1.1); a[on] = STEEL * 1.6; out[on] = .5; on = (Y <= -.2) & on; a[on] = (255, 170, 84); out[on] = .4
+    on = (rho < .15) & (Y > 0); a[on] = CHROME * .8; out[on] = .2 + .25 * np.sqrt(1 - (rho[on] / .15) ** 2); on = (Y <= 0) & (np.abs(X) < r * 1.1); a[on] = STEEL * 1.6; out[on] = .5; on = (Y <= -.2) & on; a[on] = STEEL * .7; out[on] = .4
     carve(P, side, p, u - w / k / 2, y0 + h / UP - .3, a, out, .13)
 
 
@@ -667,7 +683,9 @@ def saucer(P, K, x, z, y, r):
 def hologram(P, u, y, e, wide):
     """A thing of light over the void, before the front along x + z = 121; what stands nearer hides it."""
     a = np.asarray(Image.open(f'{ART}/hologramme.png').convert('RGB')).astype(np.uint8)[40:740, 40:860]; w = round(wide * 80); a = scaled(a, w, w * .85).astype(np.float32); a = (a - 12).clip(0); a *= np.where(np.arange(len(a)) % 5 < 2, .62, 1.05)[:, None, None]
-    o = on_wall('F', (27, 94), u, e, y); x, v = (int(q) for q in at(*o)); s = np.s_[v:v + len(a), x:x + w]; on = (P.hole[s] & (P.depth[s] < nearness(*o)))[..., None]; P.rgb[s] = P.rgb[s] * (1 - .45 * on * (a.max(2, keepdims=True) > 14)) + a * 1.25 * on; P.glow[s] += a * .75 * on
+    o = on_wall('F', (27, 94), u, e, y); x, v = (int(q) for q in at(*o)); s = np.s_[v:v + len(a), x:x + w]
+    if x < 0 or v < 0 or x + w > W or v + len(a) > H: return  # off the picture
+    on = (P.hole[s] & (P.depth[s] < nearness(*o)))[..., None]; P.rgb[s] = P.rgb[s] * (1 - .45 * on * (a.max(2, keepdims=True) > 14)) + a * 1.25 * on; P.glow[s] += a * .75 * on
 
 
 def stall(P, K, i, side, p, u, tiles, x0=0, y=0.0):
@@ -683,18 +701,18 @@ def stall(P, K, i, side, p, u, tiles, x0=0, y=0.0):
 def lower_city(P, K):
     """What lies at the bottom: a whole city from so high that a quarter of its size is left, its avenues' traffic, a
     railway; nearer, the towers that carry ours, in the mist."""
-    a = scaled(K.C[9000:12280, 8192:16384], 2048, 820).astype(np.float32)  # the live city's densest houses, clear of the squares
-    level(P, box4(-60, 0, 80, 160), DEEP, np.roll(np.tile(a, (3, 2, 1))[:H, :W], (680, 860), (0, 1)) * 2.6 + np.array([8, 8, 17]))
-    on = np.abs(P.y - DEEP) < .01; P.glow[on] = lit(P.rgb[on]) * 1.5
+    a = night(scaled(K.C[9000:12280, 8192:16384], 2048, 820), .2).astype(np.float32)  # the live city's densest houses, clear of the squares
+    level(P, box4(-60, 0, 80, 160), DEEP, np.roll(np.tile(a, (3, 2, 1))[:H, :W], (680, 860), (0, 1)) * 2.3 + np.array([7, 10, 15]))
+    on = np.abs(P.y - DEEP) < .01; P.glow[on] = lit(P.rgb[on]) * .8
     mx, ms = 13, 87; r = np.random.default_rng(11)  # its avenues: along x = mx, then x + z = ms, where the openings show them
     x, z = mapped(DEEP); d = np.where(x + z > ms + (x - mx), np.abs(x - mx), np.abs(x + z - ms) / R2); street = on & (d < .42)
-    P.rgb[street] = np.where((d[street] > .36)[:, None], np.array([96, 74, 66]), np.array([26, 24, 32])); P.glow[street] = (9, 5, 4)
+    P.rgb[street] = np.where((d[street] > .36)[:, None], np.array([44, 42, 44]), np.array([15, 16, 20])); P.glow[street] = 0
     for lane, c in ((-.25, (255, 214, 150)), (-.1, (255, 214, 150)), (.1, (255, 40, 30)), (.25, (255, 40, 30))):
         for q in np.arange(0, 90, .22):
-            if r.random() < .35: continue
+            if r.random() < .78: continue
             q += r.uniform(-.1, .1); z = 120 - q; u = q - (120 - (ms - mx)); X, Z = (mx + lane, z) if u < 0 else (mx + lane * .7 + u * .5, ms - mx + lane * .7 - u * .5)
             a, b = (int(v) for v in at(X, DEEP, Z)); s = np.s_[b - 1:b + 1, a - 1:a + 2]
-            if 9 < a < W - 9 and 9 < b < H - 9 and on[b, a]: P.rgb[s] = c; P.glow[s] = np.array(c) * 3
+            if 9 < a < W - 9 and 9 < b < H - 9 and on[b, a]: P.rgb[s] = c; P.glow[s] = np.array(c) * 1.2
     viaduct(P, K, 83.5, DEEP + 1.9, .62, -4, 27, .27); haze(P, .26)
     for u, w, back, top in ((1.6, 2.4, 9, -4), (9.2, 3.1, 8, -3.4), (24, 3, 9, -4), (31.5, 3.4, 8, -3)):  # behind the front along x + z = 121
         houses(P, K, 'F', (27 + (u - back) / R2, 94 - (u + back) / R2), [(w, [(V, 1.6), (B, 1.2)], top)])
@@ -704,7 +722,7 @@ def lower_city(P, K):
 
 def haze(P, k):
     """The air between what is drawn so far and what comes before it."""
-    P.rgb[P.hole] = (P.rgb * (1 - k) + np.array([34, 29, 46]) * k)[P.hole]; P.glow[P.hole] *= 1 - k * .55
+    P.rgb[P.hole] = (P.rgb * (1 - k) + np.array([20, 26, 34]) * k)[P.hole]; P.glow[P.hole] *= 1 - k * .55
 
 
 def viaduct(P, K, z, y, wide, x0, x1, s=1.0):
@@ -717,7 +735,7 @@ def viaduct(P, K, z, y, wide, x0, x1, s=1.0):
     terrace(P, K, box4(x0, z - wide, x1, z), y, True)
     t = Image.open(f'{ART}/train.png').convert('RGB').transform((1024, 124), Image.QUAD, (0, 290, 0, 414, 1024, 409, 1024, 340), Image.BICUBIC)
     n = np.concatenate([scaled(np.asarray(t), 1024 / 124 * 1.1 * s * k, 1.1 * s * UP)] * 2, 1); l = n.shape[1] / k; X = x0 + L * .32
-    P.quad((X, y + 1.1 * s, z - wide * .2), (l, 0, 0), (0, -1.1 * s, 0), n, 1.3, glow=.9); P.quad((X, y + 1.1 * s, z - wide * .85), (l, 0, 0), (0, 0, wide * .65), plate(300, 20, (58, 74, 76), 1.5), 1.1)
+    P.quad((X, y + 1.1 * s, z - wide * .2), (l, 0, 0), (0, -1.1 * s, 0), n * np.array([.55]), .9, glow=.35); P.quad((X, y + 1.1 * s, z - wide * .85), (l, 0, 0), (0, 0, wide * .65), plate(300, 20, (58, 74, 76), 1.5), 1.1)
 
 
 def canyon(P, K):
@@ -729,17 +747,16 @@ def canyon(P, K):
     for s, p, us in (('E', e, (3.5, 9, 12.6, 18.6)), ('F', f, (9.2, 13.4, 18.4, 22, 29.9, 35.3))):  # the piers those stretches rest on
         for u in us:
             box(P, s, p, u - .3, u + .3, .02, DEEP, o[1], (40, 45, 52), -.6); q = quoins(K, round(.44 * SIDE[s][2]), o[1] - DEEP); flat(s, p, u - .22, u + .22, .04, DEEP, o[1], P, (q * 1.1).clip(0, 255).astype(np.uint8), SIDE[s][3])
-            for y in storeys(o[1], DEEP)[::2]:
-                box(P, s, p, u - .38, u + .38, .16, y - .3, y, (56, 62, 69), -.6); flat(s, p, u - .05, u + .05, .17, y - .75, y - .38, P, np.full((6, 3, 3), (255, 170, 80), np.uint8), glow=1.2)
+            for y in storeys(o[1], DEEP)[::2]: box(P, s, p, u - .38, u + .38, .16, y - .3, y, (56, 62, 69), -.6)
     for a, b, h, bays in ((22, 24, 1, [(L, 1)]), (24, 25, 2, [(L, 1)]), (25, 27, 3, [(V, 1)])): houses(P, K, 'S', (a, 107), [(b - a, bays, h)], 0)
     shops(P, K, (22, 107), 4.55, 17575)
     for x0, z0, h in ((22, 97, 1), (24, 99, 2), (25, 100, 3)): terrace(P, K, box4(x0, z0, 27, 107), h * ST)
     pier(P, K, 27, 107, DEEP, 3 * ST); fold(P, K, ('E', f), ('F', f), DEEP, 0)
     # the great pieces: one of each, one or two to a screen, plain fronts between
     sunburst(K, P, 'E', e, 10.9, .55 * ST, 2.1); great(P, 'couronne', 'F', f, 6.25, -6.9 * ST, -.25 * ST, .8, .56)
-    hologram(P, 9.7, -1.35 * ST, 2.2, 3.5); saucer(P, K, 27 + 17 / R2 + 1.2, 94 - 17 / R2 + 1.2, -1.2 * ST, 2.3); great(P, 'ventilateur', 'E', (27, 134), 7.4, -2.9 * ST, -.35 * ST, .8)
+    hologram(P, 29, -1.35 * ST, 2.2, 3.5); saucer(P, K, 27 + 17 / R2 + 1.2, 94 - 17 / R2 + 1.2, -1.2 * ST, 2.3); great(P, 'ventilateur', 'E', (27, 134), 7.4, -2.9 * ST, -.35 * ST, .8)
     for s, p, u0, u1, y in (('E', e, 3.6, 4.8, -1), ('F', f, 14.6, 15.8, -2)): balcony(P, s, p, u0, u1, y * ST + .12)
-    for i, s, p, u, y, n in ((4, 'E', e, 7, 2.6, 2.8), (8, 'E', e, 14.75, 1.2, 2.3), (1, 'E', e, 1.9, -.5, 2.2), (3, 'F', f, 2.7, -.5, 2.7), (10, 'F', f, 9.1, .1, 3), (6, 'F', f, 22.5, -.2, 2.6)): sign(P, K, i, s, p, u, y * ST, n)
+    for i, s, p, u, y, n in ((4, 'E', e, 7, 2.6, 2.8), (10, 'F', f, 9.1, .1, 3), (3, 'F', f, 22.5, -.2, 2.6)): sign(P, K, i, s, p, u, y * ST, n)
     # the lower stretch, past the road: the same front goes on, the road's own bridge in lattice
     houses(P, K, 'E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
     wall(P, K, 'E', (27, 120), 0, [(7, [(L, 2.4), (G, .8), (L, 2), (B, 1.8)], 0)])  # under the road
