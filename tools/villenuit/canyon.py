@@ -17,7 +17,9 @@ C35, S35, R2 = np.cos(np.radians(35)), np.sin(np.radians(35)), np.sqrt(2)
 STOREY = 94                                  # pixels: 1.434 tiles
 UP = 80 * C35                                # pixels per tile of height
 ST = STOREY / UP
-DEEP = -9 * ST                               # below what the camera can see between the two fronts
+# down the void two storeys keep the live city's scale, then each is drawn smaller than the one over it: the eye reads depth
+SHRINK = [.86, .74, .64, .55, .47, .4, .34, .29, .25, .22, .2, .2, .2]
+DEEP = -(2 + sum(SHRINK)) * ST               # below what the camera can see between the two fronts
 # a face's name: which way it runs, left to right on screen; its normal; pixels per tile along it; its light
 SIDE = {'S': ((1, 0), (0, 1), 80 / R2, 1.15), 'E': ((0, -1), (1, 0), 80 / R2, .95), 'F': ((1 / R2, -1 / R2), (1 / R2, 1 / R2), 80, 1.0)}
 rng = np.random.default_rng(7)
@@ -177,6 +179,13 @@ def shade(w, h, top, bottom):
     a = np.zeros((h, w, 4), np.uint8); a[..., 3] = np.linspace(top, bottom, h)[:, None].clip(0, 150); return a
 
 
+def storeys(y1, y0):
+    """The heights where a storey ends, from y1 down to y0, closer and closer down the void."""
+    ys = [y for y in np.arange(y1, max(y0, -2 * ST) - .01, -ST)]
+    if y0 < -2 * ST: ys += list(-(2 + np.cumsum(SHRINK)) * ST)
+    return [y for y in ys if y > y0 + .01]
+
+
 def on_wall(side, p, u, e, y):
     t, n, _, _ = SIDE[side]; return (p[0] + t[0] * u + n[0] * e, y, p[1] + t[1] * u + n[1] * e)
 
@@ -190,41 +199,53 @@ def box(P, side, p, u0, u1, d, y0, y1, base=(47, 53, 58), d0=0.0):
     """A part standing out of a wall, from d0 to d: its face, its top and the end the camera sees."""
     t, n, k, light = SIDE[side]; w, h = max(1, round((u1 - u0) * k)), max(1, round((y1 - y0) * UP)); out = (n[0] * (d - d0), 0, n[1] * (d - d0))
     flat(side, p, u0, u1, d, y0, y1, P, plate(w, h, base), light)
-    P.quad(on_wall(side, p, u0, d0, y1), (t[0] * (u1 - u0), 0, t[1] * (u1 - u0)), out, plate(w, max(1, round((d - d0) * 60)), base, 1.5), 1.3)
+    P.quad(on_wall(side, p, u0, d0, y1), (t[0] * (u1 - u0), 0, t[1] * (u1 - u0)), out, plate(w, max(1, round((d - d0) * 60)), base, 1.5), 1.12)
     if side != 'F':  # the end that looks to the other axis
         P.quad(on_wall(side, p, u1 if side == 'S' else u0, d0, y1), out, (0, y0 - y1, 0), plate(max(1, round((d - d0) * 57)), h, base), SIDE['E' if side == 'S' else 'S'][3] * .9)
 
 
+def thread(w, c):
+    """The thin light that runs along a wet edge, stronger here, weaker there."""
+    n = gaussian_filter(rng.normal(0, 1, max(2, w)), 25); n = np.clip(.8 + n / (n.std() + 1e-6) * .25, .35, 1.2)
+    return np.repeat((np.array(c)[None] * n[:, None]).clip(0, 255).astype(np.uint8)[None], 2, 0)
+
+
 def cornice(P, side, p, u0, u1, y, big=1.0):
     """A cornice in three steps, its brackets, the shadow it throws on the wall."""
-    for v, d, h, c in ((0, .30, .10, (62, 67, 71)), (.10, .22, .09, (44, 48, 52)), (.19, .13, .16, (54, 58, 62))): box(P, side, p, u0, u1, d * big, y - (v + h) * big, y - v * big, c)
+    for v, d, h, c in ((0, .30, .10, (33, 37, 42)), (.10, .22, .09, (25, 28, 33)), (.19, .13, .16, (30, 33, 38))): box(P, side, p, u0, u1, d * big, y - (v + h) * big, y - v * big, c)
+    for v, c in ((0, (104, 112, 118)), (.10, (50, 55, 61))): flat(side, p, u0, u1, .31 * big if not v else .225 * big, y - v * big - .03, y - v * big, P, thread(round((u1 - u0) * SIDE[side][2]), c))
     flat(side, p, u0, u1, .14, y - 1.2 * big, y - .35 * big, P, shade(8, 40, 190, 0))
     u = u0 + .1
     while u < u1 - .1: box(P, side, p, u, u + .09, .19 * big, y - .42 * big, y - .3 * big, (30, 33, 37)); u += .36
 
 
+def quoins(K, w, tall):
+    a = scaled(kit.tone(K.src['angle'][206:574, 441:587], K.ref), w, 368 * w / 146 * C35).astype(np.float32)
+    return np.concatenate([a] * (int(tall * UP / len(a)) + 2))[:round(tall * UP)]
+
+
 def pier(P, K, x, z, y0, y1, w=.62):
     """The square corner of two walls: a canted pier of quoins standing before both, so neither wall's windows meet the
     edge; lit on one half, dark on the other, and a moulded ring at every storey that carries both walls' ledges round."""
-    pw = round(w * 80); a = scaled(kit.tone(K.src['angle'][206:574, 441:587], K.ref), pw, 368 * pw / 146 * C35).astype(np.float32)
-    a = np.concatenate([a] * (int((y1 - y0) * UP / len(a)) + 2))[:round((y1 - y0) * UP)]; a *= np.linspace(1.7, .75, pw)[None, :, None]; a[:, :2] *= .5; a[:, -2:] *= .4
+    pw = round(w * 80); a = quoins(K, pw, y1 - y0); a *= np.linspace(1.7, .75, pw)[None, :, None]; a[:, :2] *= .5; a[:, -2:] *= .4
     e = w / R2; g = .13  # half its width along each axis; how far it stands out
     P.quad((x + g - e, y1, z + g), (e, 0, -e), (0, y0 - y1, 0), a.clip(0, 255).astype(np.uint8), 1.0)
     for s, p in (('S', (x + g - e - .22, z)), ('E', (x, z + g - e))): box(P, s, p, 0, .22, g, y0, y1, (60, 65, 70) if s == 'S' else (36, 40, 45))
-    for y in np.arange(y1 - ST, y0, -ST): ring(P, (x + .2 - e, y, z + .2), (e, 0, -e), pw)
+    for y in storeys(y1, y0)[1:]: ring(P, (x + .2 - e, y, z + .2), (e, 0, -e), pw)
     ring(P, (x + .32 - e, y1 + .04, z + .32), (e, 0, -e), pw, 2)
 
 
 def ring(P, o, u, w, big=1):
-    for v, h, c in ((0, .08, (92, 98, 102)), (.08, .11, (54, 58, 62))): P.quad((o[0], o[1] + .05 - v * big, o[2]), u, (0, -h * big, 0), plate(w, max(1, round(h * big * UP)), c, 1.5), 1.0, lift=.1)
+    for v, h, c in ((0, .03, (100, 107, 112)), (.03, .16, (36, 40, 45))): P.quad((o[0], o[1] + .05 - v * big, o[2]), u, (0, -h * big, 0), plate(w, max(1, round(h * big * UP)), c, 1.5), 1.0, lift=.1)
 
 
-def fold(P, left, right, y0, y1):
+def fold(P, K, left, right, y0, y1):
     """A corner of 135 degrees (or a hollow one): a pilaster folded over it, one half on each wall in that wall's own
     light, ringed at every storey. left, right: (side, p) with p the corner itself."""
     for (s, p), u0, u1 in ((left, -.34, .05), (right, -.05, .34)):
-        box(P, s, p, u0, u1, .15, y0, y1, (62, 67, 71)); t, n, k, _ = SIDE[s]
-        for y in np.arange(y1, y0, -ST): ring(P, on_wall(s, p, u0, .19, y), (t[0] * (u1 - u0), 0, t[1] * (u1 - u0)), round((u1 - u0) * k), 1.6 if y == y1 else 1)
+        box(P, s, p, u0, u1, .15, y0, y1, (62, 67, 71)); t, n, k, _ = SIDE[s]; a = quoins(K, 56, y1 - y0) * 1.25; a = a[:, :28] if u0 < -.1 else a[:, 28:]
+        flat(s, p, u0, u1, .16, y0, y1, P, scaled(a.clip(0, 255).astype(np.uint8), (u1 - u0) * k, len(a)), SIDE[s][3])
+        for y in storeys(y1, y0): ring(P, on_wall(s, p, u0, .19, y), (t[0] * (u1 - u0), 0, t[1] * (u1 - u0)), round((u1 - u0) * k), 1.6 if y == y1 else 1)
 
 
 # ---- the ground --------------------------------------------------------------------------------------------------
@@ -262,7 +283,7 @@ def lay_ground(P, K):
     P.hole = (x > 27) & (x + z > 121) & ((x < 37) | (x + z < 135)) & ((z < 113) | (z > 120))
     slabs, road = ground(K, SLABS, 5, 6, True) * 1.25, ground(K, ROAD, 2, 3, False) * 1.15
     d, along = np.full((H, W), 99.), np.zeros((H, W))
-    for s in json.load(open(f'{HERE}/viaduc.json'))['streets']:
+    for s in json.load(open(os.environ.get('VILLENUIT_MAP', f'{HERE}/viaduc.json')))['streets']:
         for turn in (0, 1):
             pts = [(128 - a, 128 - b) if turn else (a, b) for a, b in s['points']]
             for (ax, az), (bx, bz) in zip(pts, pts[1:]):
@@ -272,13 +293,24 @@ def lay_ground(P, K):
     g = np.where((d < 0)[..., None], road, slabs); kerb = np.abs(d) < .13; g[kerb] = slabs[kerb] * 1.5; g[(d > -.3) & (d < -.13)] *= .6
     worn = gaussian_filter(np.random.default_rng(3).random((H, W)), 2); mk = (along > 0) & (d < -1)
     k = np.clip((worn[mk] - .44) * 9, .15, .8)[:, None]; g[mk] = g[mk] * (1 - k) + np.array([150, 108, 40]) * k
-    rim = grey_dilation(P.hole.astype(np.uint8), size=(13, 13)) > P.hole; g[rim] = slabs[rim] * 1.55; edge = (grey_dilation(P.hole.astype(np.uint8), size=(19, 19)) > P.hole) & ~rim; g[edge] *= .55
+    rim = grey_dilation(P.hole.astype(np.uint8), size=(13, 13)) > P.hole; g[rim] = slabs[rim] * 1.0; thin = grey_dilation(P.hole.astype(np.uint8), size=(3, 3)) > P.hole; g[thin] = (92, 99, 104); edge = (grey_dilation(P.hole.astype(np.uint8), size=(19, 19)) > P.hole) & ~rim; g[edge] *= .55
     P.rgb[~P.hole] = g[~P.hole]; P.depth[~P.hole] = nearness(x, 0, z)[~P.hole]; P.y[P.hole] = DEEP
 
 
-def level(P, x0, z0, x1, z1, y, tex):
+def box4(x0, z0, x1, z1): return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+
+def inside(outline, y):
+    """How far inside a convex outline, in tiles, each pixel falls on the level y (negative: outside)."""
+    x, z = mapped(y); mx, mz = np.mean(outline, 0); e = np.full((H, W), 1e9)
+    for (ax, az), (bx, bz) in zip(outline, outline[1:] + outline[:1]):
+        l = np.hypot(bx - ax, bz - az); s = lambda x, z: ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / l; e = np.minimum(e, s(x, z) * np.sign(s(mx, mz)))
+    return e
+
+
+def level(P, outline, y, tex):
     """A flat top at height y, dressed with a picture-wide texture."""
-    x, z = mapped(y); d = nearness(x, y, z); on = (x > x0) & (x < x1) & (z > z0) & (z < z1) & (d > P.depth)
+    x, z = mapped(y); d = nearness(x, y, z); on = (inside(outline, y) > 0) & (d > P.depth)
     P.rgb[on] = tex[on]; P.depth[on] = d[on]; P.y[on] = y; P.glow[on] = 0
 
 
@@ -287,11 +319,20 @@ def wall(P, K, side, p, top, houses, foot=DEEP):
     """A row of houses in one plane. houses: [(tiles, bays, storeys above `top`)]. Pilasters stand between their bays."""
     k = SIDE[side][2]; u = 0.0; out = []
     for tiles, bays, up in houses:
-        y1 = top + up * ST; m = round((y1 - foot) / ST); a, xs = front(K, side, round(tiles * k), m, bays)
-        flat(side, p, u, u + tiles, 0, y1 - m * ST, y1, P, a, SIDE[side][3])
+        y1 = top + up * ST; w = round(tiles * k); m = round((y1 - max(foot, -2 * ST)) / ST); a, xs = front(K, side, w, m, bays)
+        for z_ in SHRINK if foot < -2 * ST else ():  # more and smaller bays as it goes down
+            b = [front(K, side, round(w / z_), 1, bays * round(1 / z_))[0]]; a = np.concatenate([a, scaled(b[0], w, STOREY * z_)])
+        flat(side, p, u, u + tiles, 0, max(foot, DEEP), y1, P, a, SIDE[side][3])
         for x in xs[1:-1]: box(P, side, p, u + x / k - .09, u + x / k + .09, .13, foot, y1, (50, 55, 60))
         out.append((u, u + tiles, y1, [u + x / k for x in xs])); u += tiles
     return out
+
+
+def houses(P, K, side, p, row, foot=DEEP):
+    """A row of houses, each under its cornice."""
+    for (u0, u1, y1, _), h in zip(wall(P, K, side, p, 0, row, foot), row):
+        cornice(P, side, p, u0, u1, y1)
+        if u1 - u0 > 2 and foot == DEEP: cornice(P, side, p, u0, u1, y1 - (4 if h[2] else 2) * ST + .1, .7)
 
 
 def sign(P, K, i, side, p, u, y, storeys):
@@ -313,32 +354,33 @@ def railing(w, h, step):
     r[:2] = (124, 118, 110, 255); r[2] = (60, 60, 62, 255); r[-2:] = (84, 86, 88, 255); return r
 
 
-def bridge(P, K, z, y, wide, x0=27, x1=37, top=True):
+def bridge(P, K, z, y, wide, x0=27, x1=37, top=True, small=1.0):
     """A covered footbridge right across: a paved top with guard rails and lamps, a lit gallery, a lattice girder under
-    it with lamps hung below, its shadow on the wall it leaves. top=False: only its side, under a road."""
-    L = x1 - x0; k = 80 / R2; w = round(L * k); zf = z + wide / 2
-    g = K.src['sous-passerelle'][243:374, 226:852]; g = scaled(g, 626 * .86 / C35 / R2, 131 * .86); h1 = len(g) / UP
+    it with lamps hung below, its shadow on the wall it leaves. top=False: only its side, under a road. `small`: its
+    scale, as the storeys' at its depth."""
+    L = x1 - x0; k = 80 / R2; w = round(L * k / small); zf = z + wide / 2
+    g = K.src['sous-passerelle'][243:374, 226:852]; g = scaled(g, 626 * .86 / C35 / R2, 131 * .86); h1 = len(g) / UP * small
     g = (np.concatenate([g] * (w // g.shape[1] + 2), 1)[:, :w] * np.array([.88, .74, .66])).clip(0, 255).astype(np.uint8)
     pane = 48 * .86 / C35 / R2; g = g.astype(np.float32)
     for i in range(int(w / pane) + 1):  # its panes, not all lit, none alike
         q = np.s_[round(len(g) * .22):round(len(g) * .6), round(i * pane):round((i + 1) * pane)]; warm = g[q][..., :1] > 110
         g[q] = np.where(warm, g[q] * (np.array([.16, .2, .3]) if rng.random() < .34 else np.array([.86, .86, .8]) * rng.uniform(.6, 1)), g[q])
-    g = g.clip(0, 255).astype(np.uint8); flat('E', (27, zf), 0, wide, .15, y - h1 - 3.2, y - h1 - .2, P, shade(4, 60, 190, 0))
-    gh = 1.05; b = Image.new('RGBA', (w * 2, round(gh * UP) * 2)); d = ImageDraw.Draw(b); X, Y = b.size
+    g = scaled(g.clip(0, 255).astype(np.uint8), L * k, h1 * UP); flat('E', (27, zf), 0, wide, .15, y - h1 - 3.2, y - h1 - .2, P, shade(4, 60, 190, 0))
+    gh = 1.05 * small; b = Image.new('RGBA', (w * 2, round(1.05 * UP) * 2)); d = ImageDraw.Draw(b); X, Y = b.size
     for i in range(0, X, 112):
         for q in ((i, Y - 8, i + 56, 6), (i + 56, 6, i + 112, Y - 8)): d.line(q, fill=(34, 37, 42, 255), width=9)
         d.line((i - 2, Y - 10, i + 54, 4), fill=(84, 72, 62, 255), width=3); d.line((i, 0, i, Y), fill=(52, 56, 62, 255), width=10); d.line((i + 3, 0, i + 3, Y), fill=(92, 78, 64, 255), width=3)
     d.rectangle((0, 0, X, 12), fill=(48, 52, 58, 255)); d.rectangle((0, Y - 16, X, Y), fill=(58, 62, 68, 255)); d.line((0, Y - 15, X, Y - 15), fill=(118, 104, 90, 255), width=3)
-    b = np.asarray(b.resize((w, Y // 2), Image.LANCZOS))
-    if top: terrace(P, K, x0, z - wide / 2, x1, zf, y, True)
+    b = np.asarray(b.resize((round(L * k), round(gh * UP)), Image.LANCZOS)); w = round(L * k)
+    if top: terrace(P, K, box4(x0, z - wide / 2, x1, zf), y, True)
     P.quad((x0, y, zf), (L, 0, 0), (0, -h1, 0), g)
     P.quad((x0, y - h1, zf - .02), (L, 0, 0), (0, -gh, 0), b)
     if top:
         P.quad((x0, y - h1, z - wide / 2 + .1), (L, 0, 0), (0, -gh, 0), (b * np.array([.5, .5, .55, 1])).astype(np.uint8))
         P.quad((x0, y + .22, zf), (L, 0, 0), (0, -.22, 0), plate(w, 14, (62, 66, 70), 1.5))
         for s in (-1, 1):
-            P.quad((x0, y + .62, z + s * (wide / 2 - .03)), (L, 0, 0), (0, -.62, 0), railing(w, 40, 19))
-            for i in range(int(L / 2.4)): P.lamps.append((x0 + 1.4 + i * 2.4, y, z + s * (wide / 2 - .06), 1.05))
+            P.quad((x0, y + .62 * small, z + s * (wide / 2 - .03)), (L, 0, 0), (0, -.62 * small, 0), railing(w, round(40 * small), round(19 * small)))
+            for i in range(int(L / 2.4)): P.lamps.append((x0 + 1.4 + i * 2.4, y, z + s * (wide / 2 - .06), 1.05 * small))
     for i in range(int(L / 2.6)): P.lamps.append((x0 + 1.7 + i * 2.6, y - h1 - gh, zf - .1, -.14))
 
 
@@ -350,13 +392,16 @@ def shops(P, K, p, tiles, x):
     P.quad((p[0], 0, p[1]), (tiles, 0, 0), (0, -(len(a) - h) / UP, 0), g, 1.15, lift=9)
 
 
-def terrace(P, K, x0, z0, x1, z1, y, deck=False):
-    """A roof: worn sheet over the live slabs, rust, puddles, a parapet along its edges."""
+def terrace(P, K, outline, y, deck=False):
+    """A roof: worn sheet over the live slabs, rust, puddles, a parapet along its edges.
+    outline: its convex plan. deck: a footbridge, without the parapet."""
     n = lambda s, k: gaussian_filter(np.random.default_rng(int(k + abs(y) * 10)).random((H, W)), s); a, b = n(14, 1), n(5, 2); rust = np.clip((a - a.mean()) / a.std() * .5 + (b - b.mean()) / b.std() * .3 - .1, 0, 1)[..., None]
     t = K.paving * np.array([.92, 1.0, 1.06]); t = t * (1 - rust * .75) + (np.array([66, 38, 22]) * (.7 + b[..., None] * .6)) * rust * .75
-    level(P, x0, z0, x1, z1, y, t)
-    x, z = mapped(y); e = np.minimum(np.minimum(x - x0, x1 - x), np.minimum(z - z0, z1 - z)) if not deck else np.minimum(z - z0, z1 - z); on = (e > 0) & (e < .55) & (np.abs(P.y - y) < .01)
-    P.rgb[on] *= np.where(e < .16, 1.7, np.where(e < .24, .35, .5 + e))[on][:, None]
+    level(P, outline, y, t)
+    e = inside(outline, y); on = (e > 0) & (e < .6) & (np.abs(P.y - y) < .01)
+    if deck: P.rgb[on & (e < .12)] *= .7; return
+    # a dark wet parapet: a thread of light on its outer edge, its shadow inside
+    P.rgb[on] = np.where((e < .05)[..., None], np.array([98, 105, 110.]), P.rgb * np.where(e < .24, .62, np.where(e < .34, .25, .45 + e * .9))[..., None])[on]
 
 
 def hang_lamps(P):
@@ -369,7 +414,9 @@ def hang_lamps(P):
 def piece(P, K, name, x, y, z, flip=False):
     """A machine of the live city set down on a roof, its shadow under it."""
     a = np.asarray(Image.open(f'{K.elements}/{name}.png')); a = a[:, ::-1] if flip else a; h, w = a.shape[:2]; cx, cy = at(x, y, z)
-    X, Y = int(cx - w / 2), int(cy - h + w * .28); s = np.s_[Y - 9:Y + h + 20, X - 30:X + w + 30]; yy, xx = np.mgrid[s]
+    X, Y = int(cx - w / 2), int(cy - h + w * .28)
+    if X < 30 or Y < 9 or X + w + 30 > W or Y + h + 20 > H: return  # off the picture
+    s = np.s_[Y - 9:Y + h + 20, X - 30:X + w + 30]; yy, xx = np.mgrid[s]
     sh = np.exp(-(((xx - cx - 8) / (w * .55)) ** 2 + ((yy - cy) / (w * .33)) ** 2) * 1.6) * .75; P.rgb[s] *= np.where(np.abs(P.y[s] - y) < .05, 1 - sh, 1)[..., None]
     s = np.s_[Y:Y + h, X:X + w]; al = a[..., 3:] / 255 * (P.depth[s] < nearness(x, y, z) + .6)[..., None]; P.rgb[s] = P.rgb[s] * (1 - al) + a[..., :3] * 1.15 * al
 
@@ -381,35 +428,39 @@ def finish(P):
     wet = (P.y == 0) & ~P.hole; ripple = .6 + .8 * gaussian_filter(np.random.default_rng(8).random((H, W)), (1.2, 4))
     img += gaussian_filter(np.roll(e, 70, 0), (55, 7, 0)) * (wet * ripple * .5)[..., None]
     drift = zoom(np.random.default_rng(5).random((14, 20)), (H / 14, W / 20), order=3)[:H, :W, None]
-    f = (np.clip(-P.y / 9.5, 0, 1)[..., None] ** 1.25 * (.62 + .36 * drift)).clip(0, .9)
+    down = np.clip(P.y / DEEP, 0, 1)[..., None]; img *= 1 - .5 * np.clip(down * 1.5, 0, 1)
+    f = (np.clip((down - .42) / .58, 0, 1) ** 1.3 * (.66 + .34 * drift)).clip(0, .94)  # mist at the very bottom only
     img = img * (1 - f) + (np.array([47, 31, 58], np.float32) + far * .8 + mid * .15) * f + e * f * .28
     return np.where(img < 140, img, 140 + (img - 140) * .48)  # the game adds its own glow over the brightest
 
 
-def main(out, mosaic, frontal, drawn, elements):
-    K = Kit(mosaic, frontal, drawn, elements); P = Picture(); lay_ground(P, K); K.paving = ground(K, SLABS[::-1], 5, 6, True) * 1.55
-    V, B, G, L, D = 'win', 'blind', 'shaft', 'live', 'duct'
-    def houses(side, p, row, foot=DEEP):
-        for (u0, u1, y1, xs), h in zip(wall(P, K, side, p, 0, row, foot), row):
-            cornice(P, side, p, u0, u1, y1)
-            if u1 - u0 > 2 and foot == DEEP: cornice(P, side, p, u0, u1, y1 - (4 if h[2] else 3) * ST + .1, .7)
+V, B, G, L, D = 'win', 'blind', 'shaft', 'live', 'duct'
+
+
+def canyon(P, K):
     # the front along x = 27 from its south end; the block stands on it from z = 107 to 97; then the one along x + z = 121
     e, f = (27, 113), (27, 94)
-    houses('E', e, [(3.3, [(L, 2.4), (G, .9)], 0), (2.7, [(V, 1.6), (B, 1.1)], 0), (7, [(L, 2.7), (G, .9), (V, 1.7), (L, 1.7)], 3), (1, [(L, 1)], 2), (2, [(L, 1.3), (G, .7)], 1), (3, [(B, 1), (L, 2)], 0)])
-    houses('F', f, [(3.4, [(V, 1.7), (G, .7), (B, 1)], 0), (4.6, [(D, 1), (V, 2), (V, 1.6)], 0), (3.4, [(B, 1.2), (G, .7), (V, 1.5)], 0), (5.4, [(V, 1.6), (B, 1.4), (G, .8), (V, 1.6)], 0), (4.2, [(V, 2), (D, 1), (V, 1.2)], 0)])
-    for a, b, h, bays in ((22, 24, 1, [(L, 1)]), (24, 25, 2, [(L, 1)]), (25, 27, 3, [(V, 1)])): houses('S', (a, 107), [(b - a, bays, h)], 0)
+    houses(P, K, 'E', e, [(3.3, [(L, 2.4), (G, .9)], 0), (2.7, [(V, 1.6), (B, 1.1)], 0), (7, [(L, 2.7), (G, .9), (V, 1.7), (L, 1.7)], 3), (1, [(L, 1)], 2), (2, [(L, 1.3), (G, .7)], 1), (3, [(B, 1), (L, 2)], 0)])
+    houses(P, K, 'F', f, [(3.4, [(V, 1.7), (G, .7), (B, 1)], 0), (4.6, [(D, 1), (V, 2), (V, 1.6)], 0), (3.4, [(B, 1.2), (G, .7), (V, 1.5)], 0), (5.4, [(V, 1.6), (B, 1.4), (G, .8), (V, 1.6)], 0), (4.2, [(V, 2), (D, 1), (V, 1.2)], 0), (5, [(B, 1.2), (V, 2), (V, 1.8)], 0), (6, [(V, 1.7), (G, .8), (V, 1.7), (B, 1.4)], 0)])
+    for a, b, h, bays in ((22, 24, 1, [(L, 1)]), (24, 25, 2, [(L, 1)]), (25, 27, 3, [(V, 1)])): houses(P, K, 'S', (a, 107), [(b - a, bays, h)], 0)
     shops(P, K, (22, 107), 4.55, 17575)
-    for x0, z0, h in ((22, 97, 1), (24, 99, 2), (25, 100, 3)): terrace(P, K, x0, z0, 27, 107, h * ST)
-    pier(P, K, 27, 107, DEEP, 3 * ST); fold(P, ('E', f), ('F', f), DEEP, 0)
+    for x0, z0, h in ((22, 97, 1), (24, 99, 2), (25, 100, 3)): terrace(P, K, box4(x0, z0, 27, 107), h * ST)
+    pier(P, K, 27, 107, DEEP, 3 * ST); fold(P, K, ('E', f), ('F', f), DEEP, 0)
     for s, p, u0, u1, y in (('E', e, 3.5, 4.9, -1), ('E', e, 9.75, 11.2, 1), ('E', e, 9.75, 11.2, -1), ('E', e, 17.2, 18.8, -1), ('F', f, 4.7, 6.2, -1), ('F', f, 13.4, 14.8, -2), ('F', f, 17.2, 18.6, -1)): balcony(P, s, p, u0, u1, y * ST + .12)
-    for i, s, p, u, y, n in ((4, 'E', e, 8.65, 2.6, 3.2), (8, 'E', e, 14.7, .5, 3.2), (1, 'E', e, 1.9, -.5, 2.6), (3, 'F', f, 1.75, -.5, 2.7), (10, 'F', f, 9.2, -.4, 3.2), (6, 'F', f, 14.9, -.5, 3)): sign(P, K, i, s, p, u, y * ST, n)
+    for i, s, p, u, y, n in ((4, 'E', e, 8.65, 2.6, 3.2), (8, 'E', e, 14.7, .5, 3.2), (1, 'E', e, 1.9, -.5, 2.6), (3, 'F', f, 1.75, -.5, 2.7), (10, 'F', f, 7.5, -.4, 3.2), (6, 'F', f, 14.9, -.5, 3)): sign(P, K, i, s, p, u, y * ST, n)
     # the lower stretch, past the road: the same front goes on, the road's own bridge in lattice
-    houses('E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
+    houses(P, K, 'E', (27, 134), [(5, [(L, 2), (G, .8), (V, 1.8)], 0), (4.4, [(B, 1), (L, 2.4), (V, 1.4)], 0), (4.6, [(L, 2.4), (G, .7), (V, 1.5)], 0)])
+    houses(P, K, 'E', (27, 120), [(7, [(L, 2.4), (G, .8), (L, 2), (B, 1.8)], -1)])  # under the road
     sign(P, K, 9, 'E', (27, 134), 10.4, -.6 * ST, 3); bridge(P, K, 118.6, -.05, 2.8, top=False)
-    for z, y in ((106.4, -1.5), (98.6, -3.3)): bridge(P, K, z, y * ST, 2.8)
-    for z, y in ((82.4, -1.7),): bridge(P, K, z, y * ST, 2.8, 121.1 - z - 1.4, 137.5 - z)
+    bridge(P, K, 107.4, -1.25 * ST, 2.8); bridge(P, K, 82.4, -1.7 * ST, 2.8, 121.1 - 82.4 - 1.4, 137.5 - 82.4)
+    # two more far below, the void left open between
+    bridge(P, K, 97.6, -3.9 * ST, 1.4, small=.5); bridge(P, K, 88.6, -3.3 * ST, 1.5, 121.1 - 88.6 - .7, 137.5 - 88.6, small=.52)
     for n, x, z in (('clim-grande', 26, 101.6), ('cuve-ventilateur', 26, 103.4), ('cheminee', 25.6, 104.8), ('clim-basse', 26.1, 106)): piece(P, K, n, x, 3 * ST, z)
-    hang_lamps(P)
+
+
+def main(out, mosaic, frontal, drawn, elements, dress=canyon):
+    K = Kit(mosaic, frontal, drawn, elements); P = Picture(); lay_ground(P, K); K.paving = ground(K, SLABS[::-1], 5, 6, True) * 1.55
+    dress(P, K); hang_lamps(P)
     Image.fromarray(finish(P).clip(0, 255).astype(np.uint8)).save(out)
 
 
