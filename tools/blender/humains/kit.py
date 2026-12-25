@@ -19,6 +19,7 @@ unit = lambda a: a / max(np.linalg.norm(a), 1e-9)
 
 class Building:
     def __init__(self):
+        self.flanges = []  # of the pipes: their place, the way of the pipe, its radius
         self.verts, self.faces, self.charts = [], [], []  # a face: vertex numbers, their place in its chart, matter, chart
 
     def grid(self, P, mats, close=False):
@@ -118,6 +119,7 @@ class Building:
         marks = [(d if d >= 0 else far[-1] + d) for d in flanges] + ([wide / 2, far[-1] - wide / 2] if seat else [])
         st = [(d, r, 0) for d in far if not any(abs(d - m) < wide * 0.75 for m in marks)]
         for m in marks:
+            self.flanges.append((at(m), unit(at(min(m + 0.004, far[-1])) - at(max(m - 0.004, 0))), r))
             st += [(m - wide / 2, r, 0), (m - wide / 2, r * big, 1), (m + wide / 2, r * big, 2), (m + wide / 2, r, 3)]
         st.sort(key=lambda q: (round(q[0], 6), q[2] % 3 if q[2] != 3 else 3))
         rings, n = [], None
@@ -220,8 +222,12 @@ def paint(mat, P, N, s, t, chart, ao, edge, glow, marks=()):
             c = mix(c, np.minimum(c * 1.3 + 0.02, 1), step(e, 0.013, 0.004) * (0.55 + 0.45 * f))
             c = c * (0.4 + 0.6 * a ** 1.2)[:, None] * (0.8 + 0.2 * step(p[:, 1], 0, 0.14))[:, None]
         elif kind in ('or', 'cuivre'):
-            dark, body, pale = ((RGB(50, 34, 10), RGB(138, 102, 30), RGB(178, 150, 70)) if kind == 'or' else (RGB(52, 28, 18), RGB(122, 72, 46), RGB(172, 122, 84)))
+            dark, body, pale = ((RGB(50, 34, 10), RGB(138, 102, 30), RGB(178, 150, 70)) if kind == 'or' else (RGB(40, 24, 17), RGB(102, 64, 43), RGB(178, 134, 96)))
             c = ramp(0.42 + 0.36 * l + 0.10 * (g - 0.5) + 0.3 * step(shine[k], 0.9, 0.99) - 0.12 * step(n[:, 1], 0, -0.7), dark, body, body, pale)
+            if kind == 'cuivre':  # a light patina: browner clouds, a breath of verdigris where the light does not fall, a pale streak
+                c = c * (0.80 + 0.36 * g + 0.10 * f)[:, None]
+                c = mix(c, RGB(66, 84, 70), step(g + 0.25 * f - 0.25 * l, 0.62, 0.86) * 0.34)
+                c = mix(c, pale, step(shine[k], 0.86, 0.97) * (0.25 + 0.4 * f))
             c = np.minimum(mix(c, c * 1.3, step(e, 0.008, 0.002) * 0.7), 0.67)  # under what the game takes for a lamp (life.ts, warm)
             c = c * (0.42 + 0.58 * a)[:, None]
         elif kind in ('fer', 'bronze', 'bande', 'vide', 'patine'):
