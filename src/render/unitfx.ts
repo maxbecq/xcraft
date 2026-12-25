@@ -859,6 +859,33 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
   };
 }
 
+/** The Z Espion's eye (tools/blender/z_espion.py EYE, in the body's frame): its place just over the lens, how far
+ * it looks up (rad), its halo's radius (out before the grey ring's edge) and its hole's (the dark pupil, left as painted),
+ * seconds a breath, and the halo's opacity at its lowest and highest. */
+const SPY_EYE = { at: [0, 0.195, 0.1395], up: 0.1, r: 0.046, pupil: 0.0085, period: 4.5, low: 0.04, high: 0.32 } as const;
+let spyRing: RingGeometry | undefined;
+/**
+ * The Z Espion's red eye breathing slowly, faintly (the user 25/12: « lui rajouter une petite lueur rouge faible qui
+ * pulse lentement »): a soft red ring over the iris, no light cast on the scene. A mesh, not a sprite, so toCorpse puts
+ * it out with the unit; `fx_glow`, so a cloak leaves it alone. None on the low graphics level: the painted eye alone.
+ */
+export function spyEyeFx(body: Object3D, e: { id: number }): { group: Object3D; update(dt: number, t: number): void } | undefined {
+  if (lite) return undefined;
+  const glow = new Mesh((spyRing ??= new RingGeometry(SPY_EYE.pupil, SPY_EYE.r, 20)), owned(new MeshBasicMaterial({ map: warm(), color: 0xff2418, transparent: true, depthWrite: false, blending: AdditiveBlending })));
+  glow.name = 'fx_glow';
+  glow.userData.noPick = true;
+  glow.position.set(...SPY_EYE.at);
+  glow.rotation.x = -SPY_EYE.up;
+  body.add(glow);
+  return {
+    group: glow,
+    update(_dt, t) {
+      const k = 0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / SPY_EYE.period + e.id * 2.4);
+      glow.material.opacity = SPY_EYE.low + (SPY_EYE.high - SPY_EYE.low) * k;
+    },
+  };
+}
+
 /** The Coléoptère's wings' beat: beats a second, how far off their rest (rad), the hind pair's delay (rad). */
 const WINGS = { rate: 11, beat: 0.42, lift: 0.1, twist: 0.3, lag: 1.3 };
 /**

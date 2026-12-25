@@ -26,9 +26,9 @@ def lin(*c):
     return tuple(v / 255 / 12.92 if v <= 10 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in c)
 
 
-def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.28, crease=0.75, shine=0.0):
+def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.28, crease=0.75, shine=0.0, dirt=1.0):
     """Painted metal at the scale of this small unit: a broad uneven tone, ragged worn patches of `spot`, fine dirt, bare
-    metal along the edges, darker creases. Colours as the texture shows them (0-255)."""
+    metal along the edges, darker creases. Colours as the texture shows them (0-255). dirt=0, share=1, wear=0: clean to its edges."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
@@ -60,8 +60,8 @@ def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.2
         return x.outputs[2]
     c = mix(lin(*base), 1.0, noise(16, 4, 0.3, 0.7, 1 - tone, 1 + tone), "MULTIPLY")
     c = mix(c, noise(22, 10, share - 0.05, share + 0.05), lin(*spot))
-    c = mix(c, noise(60, 6, 0.62, 0.74, 0, 0.7, (1, 1, 0.16)), tuple(v * 0.35 for v in lin(*spot)))   # runs of dirt
-    c = mix(c, noise(230, 4, 0.6, 0.75, 0, 0.45), tuple(v * 0.3 for v in lin(*base)))                   # fine pits
+    c = mix(c, noise(60, 6, 0.62, 0.74, 0, 0.7 * dirt, (1, 1, 0.16)), tuple(v * 0.35 for v in lin(*spot)))   # runs of dirt
+    c = mix(c, noise(230, 4, 0.6, 0.75, 0, 0.45 * dirt), tuple(v * 0.3 for v in lin(*base)))                   # fine pits
     bev, geo, dot, ed = (N.new(t) for t in ("ShaderNodeBevel", "ShaderNodeNewGeometry", "ShaderNodeVectorMath", "ShaderNodeMapRange"))
     bev.samples, bev.inputs["Radius"].default_value = 6, 0.0022
     dot.operation = "DOT_PRODUCT"
@@ -74,7 +74,7 @@ def paint(name, base, spot, share=0.62, edge=(150, 147, 143), wear=0.8, tone=0.2
     wide.samples, wide.inputs["Radius"].default_value, wd.operation = 6, 0.008, "DOT_PRODUCT"
     L.new(wide.outputs["Normal"], wd.inputs[0])
     L.new(geo.outputs["Normal"], wd.inputs[1])
-    for k, v in zip(("From Min", "From Max", "To Min", "To Max"), (0.88, 0.995, 0.42, 1.0)):
+    for k, v in zip(("From Min", "From Max", "To Min", "To Max"), (0.88, 0.995, 1 - 0.58 * dirt, 1.0)):
         wr.inputs[k].default_value = v
     L.new(wd.outputs["Value"], wr.inputs["Value"])
     c = mix(c, 1.0, wr.outputs["Result"], "MULTIPLY")
@@ -117,15 +117,19 @@ RUST = paint("rouille_espion", (126, 101, 90), (84, 68, 60), 0.56, (158, 138, 12
 STEEL_P = paint("acier_espion", (120, 119, 119), (74, 69, 66), 0.58, (156, 155, 154), 0.7, shine=0.5)
 MID = paint("moyen_espion", (72, 71, 73), (46, 43, 42), 0.58, (126, 125, 125), 0.6)
 DARK_P = paint("sombre_espion", (43, 42, 44), (32, 30, 30), 0.6, (92, 91, 91), 0.6)
-PANEL = paint("panneau_espion", (30, 70, 205), (20, 48, 150), 0.7, (70, 110, 220), 0.4, 0.12) if TEAM else \
+# the player's panels, their dark frame and the brow's grille clean and straight (the user 25/12: « Le panneau couleur
+# joueur a des bords hésitants », « Rendre plus nette la texture de cette grille d'aération »)
+FRAME = paint("cadre_espion", (50, 49, 52), (46, 43, 42), 1.0, wear=0.0, tone=0.12, dirt=0.25)
+PANEL = paint("panneau_espion", (30, 70, 205), (20, 48, 150), 1.0, wear=0.0, tone=0.06, crease=0.0, dirt=0.0) if TEAM else \
     paint("panneau_espion", (40, 36, 47), (26, 22, 34), 0.58, (82, 80, 86))
-SLATS = paint("lames_espion", (104, 102, 122), (70, 68, 82), 0.6, (140, 140, 156), 0.5)
+SLATS = paint("lames_espion", (128, 126, 140), (70, 68, 82), 1.0, wear=0.0, tone=0.06, crease=0.0, dirt=0.0)
 HOLE = plain("noir_espion", lin(14, 13, 14), rough=0.9)
 CYAN_P = plain("cyan_espion", lin(48, 98, 103), rough=0.4)
 
 
-def lens(name, c, n, r, stops):
-    """A painted round lens: colour by the distance to its axis, over r, with one bright glint up and to a side."""
+def lens(name, c, n, r, stops, crisp=False):
+    """A painted round lens: colour by the distance to its axis, over r, with one bright glint up and to a side.
+    crisp: a small glint with a clean edge."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     N, L = m.node_tree.nodes, m.node_tree.links
@@ -148,7 +152,9 @@ def lens(name, c, n, r, stops):
     L.new(far(c, r), ramp.inputs[0])
     up = n.cross(Vector((1, 0, 0))).normalized()
     up = up if up.z > 0 else -up
-    L.new(far(c + up * r * 0.45 - Vector((r * 0.38, 0, 0)), r * 0.42), shine.inputs[0])
+    L.new(far(c + up * r * 0.45 - Vector((r * 0.38, 0, 0)), r * (0.2 if crisp else 0.42)), shine.inputs[0])
+    if crisp:
+        shine.color_ramp.elements[0].position = 0.8
     shine.color_ramp.elements[0].color, shine.color_ramp.elements[1].color = (0.8, 0.8, 0.8, 1), (0, 0, 0, 1)
     mx.data_type = "RGBA"
     L.new(shine.outputs[0], mx.inputs["Factor"])
@@ -230,7 +236,7 @@ def sheet(pts, mat, t=0.0, bevel=0.0, smooth=True, name="tole", closed=False):
     return finish(o, mat, bevel, smooth)
 
 
-def plaque(a0, a1, y0, y1, mat, out=0.006, both=True, skip=None):
+def plaque(a0, a1, y0, y1, mat, out=0.006, both=True):
     """An armour plate of the egg between two angles and two y; both: its twin on the other side."""
     na, ny = max(3, round(abs(a1 - a0) / 6)), max(3, round(abs(y1 - y0) / 0.007))
     for sg in ((1, -1) if both else (1,)):
@@ -249,15 +255,26 @@ if LOW:
     ys = [-0.1315, -0.115, -0.085, -0.046, 0.0, 0.045, 0.09, 0.125, 0.158]
     hull = [[egg(a, y, 0.006) for a in range(-40, 221, 20)] for y in ys]
     sheet(hull, STEEL_P, closed=True)
+    # skins of their own over the player's panels and the grille: z_espion.sh gives them more texels, so their edges are
+    # straight. Clear of the hull, their rim sloping gently into it (no sky seen under it) well outside the panel's frame:
+    # nearer, or steeper, the slope's own texels caught the blue
+    def lame(a0, a1, y0, y1, sg=1):
+        ks = (0, 0.1, 0.35, 0.65, 0.9, 1)
+        g = [[egg(a0 + (a1 - a0) * j, y0 + (y1 - y0) * i, 0.004 if {i, j} & {0, 1} else 0.009) for j in ks] for i in ks]
+        sheet([[Vector((p.x * sg, p.y, p.z)) for p in r] for r in g], MID)
+    for sg in (1, -1):
+        lame(3, 50, -0.063, 0.005, sg)
+    lame(76, 104, -0.083, -0.005)
 else:
     sheet([[egg(a, y, 0.0005) for a in range(-40, 221, 10)] for y in (-0.13, -0.11, -0.08, -0.05, -0.02, 0.0, 0.03, 0.06, 0.09, 0.12, 0.145, 0.156)], DARK_P, closed=True)
     # ahead of the joint
     plaque(72, 108, -0.100, -0.003, STEEL_P, 0.0075, False)
-    for k in range(9):                                  # the grille on the brow
-        y = -0.072 + k * 0.0068
-        plaque(81, 99, y, y + 0.0045, SLATS, 0.0095, False)
+    plaque(80, 100, -0.076, -0.010, HOLE, 0.0078, False)
+    for k in range(7):                                  # the grille on the brow: straight slats over the dark
+        y = -0.0735 + k * 0.0089
+        plaque(81, 99, y, y + 0.0054, SLATS, 0.0095, False)
     for x in (79, 101):
-        plaque(x - 1, x + 1, -0.078, -0.008, MID, 0.0105, False)
+        plaque(x - 1, x + 1, -0.078, -0.008, FRAME, 0.0105, False)
     plaque(47, 70, -0.088, -0.003, RUST)
     plaque(-34, 45, -0.124, -0.057, RUST)
     plaque(47, 88, -0.124, -0.102, RUST, 0.005)
@@ -272,8 +289,15 @@ else:
             y += 0.0005
         return Vector((x, y - out, z))
     sheet([[ahead(w * (i / 8 - 1), z, o) for i in range(17)] for z, w, o in ((0.108, 0.032, 0.002), (0.114, 0.040, 0.006), (0.122, 0.046, 0.0075), (0.130, 0.050, 0.0075), (0.138, 0.050, 0.0075), (0.148, 0.050, 0.0075), (0.160, 0.050, 0.0075))], RUST, 0.006, 0.0009)
-    plaque(8, 45, -0.055, -0.003, MID, 0.0055)          # the panel's frame, then the panel
-    plaque(12, 41, -0.049, -0.009, PANEL, 0.008)
+    # the player's panel and its dark frame: one plate, its faces of two paints, so no joint or step frays the blue's edges
+    for sg in (1, -1):
+        g = [[egg(a, y, 0.006) for a in (8, 12, 18, 24, 30, 36, 41, 45)] for y in (-0.055, -0.049, -0.041, -0.033, -0.025, -0.017, -0.009, -0.003)]
+        o = sheet([[Vector((p.x * sg, p.y, p.z)) for p in r] for r in g], FRAME, 0.006)
+        o.data.materials.append(PANEL)
+        for f in o.data.polygons:
+            y = f.center.y
+            if -0.049 < y < -0.009 and egg(12, y, 0.006).z < f.center.z < egg(41, y, 0.006).z:
+                f.material_index = 1
     # behind it
     plaque(70, 110, 0.003, 0.152, MID, 0.0075, False)
     for y0, y1, m_ in ((0.012, 0.045, DARK_P), (0.052, 0.082, STEEL_P), (0.090, 0.108, DARK_P), (0.114, 0.146, STEEL_P)):
@@ -305,8 +329,10 @@ if not LOW:
         ball(0.0024, m_ @ Vector((0.0445 * math.cos(a), 0.0445 * math.sin(a), 0.003)), STEEL_P, 8)
     disc(EYE + EYE_N * 0.004, EYE_N, 0.035, 0.035, 0.009, HOLE, 40, 0)
 RED_C = EYE + EYE_N * 0.0135
-RED_P = lens("oeil_espion", RED_C, EYE_N, 0.034, [(0.0, (46, 12, 14), (206, 128, 124)), (0.22, (70, 16, 20)), (0.45, (136, 28, 34)),
-                                                  (0.75, (112, 24, 30)), (0.9, (58, 15, 18)), (1.0, (26, 10, 12))])
+# a dark pupil, a lit iris, a thin ring round it, each with a clean edge (the user 25/12: « Rendre plus net l'oeil »)
+RED_P = lens("oeil_espion", RED_C, EYE_N, 0.034, [(0.0, (30, 8, 10), (236, 178, 172)), (0.23, (34, 9, 11)), (0.25, (182, 40, 44)), (0.42, (158, 32, 38)),
+                                                  (0.62, (112, 22, 28)), (0.64, (26, 9, 11)), (0.72, (26, 9, 11)), (0.74, (140, 30, 36)), (0.81, (120, 26, 32)),
+                                                  (0.83, (24, 9, 11)), (1.0, (20, 9, 10))], crisp=True)
 bpy.ops.mesh.primitive_uv_sphere_add(radius=0.034, segments=few(32), ring_count=6 if LOW else 14)
 o_ = bpy.context.object
 o_.scale = (1, 1, 0.26)

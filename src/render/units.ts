@@ -51,7 +51,7 @@ import { breakUpSteps, type Camp, campOf, shard, sliceSteps } from './blast';
 import { ghost, type View, type KitArm, type Spindle, SPINDLE_CASTS, FLAME_SWING, SPINDLE_CHARGE, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setAura, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse, STONE_S } from './views';
 import { Batcher } from './batch';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, optimFx, beaconFx, researching, artefactFx, thrusterFx, spyEyeFx, wingFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally, gridStep } from './unitfx';
 import { canvas2d } from './canvas';
 import { KeptTexture } from './kept';
 import { CROWN_OUT, DIAL_RATIO, dialMaterial, haloBand, RIM_SPEED, RING_LINE, ringLook, ringSides, type RingState, TICK_GAP, TICK_LONG } from './dial';
@@ -8216,6 +8216,7 @@ export class EntityRenderer {
     if (e.type === 'artefacterie') fx = artefactFx(body, e); // its ring of fire (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'coleoptere') fx = wingFx(body, e);
+    if (e.type === 'zespion') fx = spyEyeFx(body, e);
     if (e.type === 'droneprotecteur') {
       // Hovering, it cast its plates and body as hard dark squares on the ground (0.9.182): a soft disc under it instead.
       body.traverse((o) => { o.castShadow = false; });

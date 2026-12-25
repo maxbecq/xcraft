@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Plane, Vector3 } from 'three';
-import { centreFx, wingFx } from './unitfx';
+import { describe, expect, it, vi } from 'vitest';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Plane, Vector3 } from 'three';
+import { centreFx, setFxLite, spyEyeFx, wingFx } from './unitfx';
+import { toCorpse } from './views';
 import { asBuilt, owned, standsFor } from './models';
 import type { Entity } from '../sim/world';
+
+// no page here: the eye's round glow is drawn on nothing
+vi.mock('./canvas', () => ({ canvas2d: () => [{}, { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }] }));
 
 describe('centreFx', () => {
   // Point 449: printed by a Drone, its glass came back with the print's cut plane for good, clipped away.
@@ -46,4 +50,26 @@ it("the Coléoptère's four wings beat, both sides together, and nothing without
   }
   expect(Math.max(...angles)).toBeGreaterThan(0.4); // well up
   expect(Math.min(...angles)).toBeLessThan(-0.2); // and down
+});
+
+it("the Z Espion's eye glows faintly and slowly, goes out with it, and is not drawn on the low level", () => {
+  const body = new Group();
+  const fx = spyEyeFx(body, { id: 1 })!;
+  const glow = body.children[0] as Mesh;
+  const seen: number[] = [];
+  for (let t = 0; t < 4.5; t += 0.05) {
+    fx.update(0.05, t);
+    seen.push((glow.material as MeshBasicMaterial).opacity);
+  }
+  expect(Math.max(...seen)).toBeLessThan(0.5);
+  expect(Math.min(...seen)).toBeGreaterThan(0);
+  expect(Math.max(...seen.slice(1).map((v, i) => Math.abs(v - seen[i])))).toBeLessThan(0.02); // no flicker
+  toCorpse(body);
+  expect(glow.visible).toBe(false);
+  setFxLite(true);
+  try {
+    expect(spyEyeFx(new Group(), { id: 1 })).toBeUndefined();
+  } finally {
+    setFxLite(false);
+  }
 });
