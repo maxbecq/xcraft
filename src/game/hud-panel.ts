@@ -40,15 +40,23 @@ function setDetails(h: Hud, html: string): void {
   });
 }
 
-/** Computers: tells the sheet that does not fit, which its camp's CSS then lays out closer (the others stay as they are):
- * `longname` when the name is cut on its line, then `tall` when the figures pass the panel's bottom. */
+/** Tells the sheet that does not fit, which its camp's CSS then lays out closer (the others stay as they are): `longname`
+ * when the name is cut on its line, then `tall` when the figures pass the panel's bottom. On a phone the panel shrinks to
+ * what it says (point 621): `longname` when a word of the name is wider than its column, `tall` when it would scroll; one
+ * pixel is left to the rounding of its width. */
 export function fitSheet(h: Hud): void {
-  if (h.mobile) return;
   const d = h.details;
   d.classList.remove('longname', 'tall');
   const name = d.querySelector('.name');
+  if (!name) return;
+  if (h.mobile) {
+    d.classList.toggle('longname', name.scrollWidth > name.clientWidth + 1);
+    const panel = d.parentElement!;
+    d.classList.toggle('tall', panel.scrollHeight > panel.clientHeight + 1);
+    return;
+  }
   const last = d.querySelector('.stats');
-  if (!name || !last) return;
+  if (!last) return;
   d.classList.toggle('longname', name.scrollWidth > name.clientWidth);
   d.classList.toggle('tall', last.getBoundingClientRect().bottom > d.parentElement!.getBoundingClientRect().bottom);
 }
@@ -98,6 +106,7 @@ export function updatePanel(h: Hud): void {
   const z = zConsole(h) && (e.def.kind === 'unit' || e.def.kind === 'building');
   const socle = z && !!(e.def as UnitDef).weapons;
   if (z) html += `<div class="sub">${typeOf(e)}${e.def.kind === 'unit' && e.evolving ? ' · évolution en cours' : ''}${e.def.kind === 'unit' && e.seizedLeft ? ' · capturé' : ''}</div>`;
+  else if (h.mobile && e.def.kind !== 'resource') html += `<div class="sub">${typeOf(e)}</div>`; // phones: under the name for every camp (621)
   if (e.def.kind === 'resource') {
     html += `<div class="info">${Number.isFinite(e.amount) ? `${e.amount} restants` : 'Inépuisable'}</div>`;
   } else {
@@ -107,11 +116,10 @@ export function updatePanel(h: Hud): void {
     // points on the health's line, so the sheet keeps to the console's height.
     const mana = h.world.manaOf(e);
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
-    // Phones: closer, and none cut across two lines.
     const figures: [string, number, number][] = [['', e.hp, e.maxHp]];
     if (e.maxShield) figures.push(['bouclier ', e.shield, e.maxShield]);
     if (mana) figures.push(['énergie ', Math.floor(e.mana / FP), mana[0]]);
-    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${k}${v}/${max}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? ' ' : ' · ')}</div>`;
+    html += `<div class="info hpnum">${z && !h.mobile ? `<span class="k">${e.def.kind === 'unit' ? 'Intégrité' : 'Structure'}</span> ` : ''}${figures.map(([k, v, max]) => (h.mobile ? `<span>${v} / ${max} ${k.trim() || 'PV'}</span>` : `${k}${v} / ${max}`)).join(h.mobile ? '' : ' · ')}</div>`;
   }
   // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): the zone's slots at rest
   // on one line, how many are ready and the time left of the soonest back, for its side and spectators; all ready, it
@@ -185,7 +193,7 @@ export function updatePanel(h: Hud): void {
   }
   // Équilibreur 22/11: a Z building off its creep stands idle, and says why.
   if (e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !h.world.onCreep(e) && !h.world.inert(e)) html += `<div class="info off-creep" title="Hors du creep, ce bâtiment ne tire pas, ne produit pas, ne recherche pas et ne fournit pas d’énergie.">Hors creep : à l'arrêt</div>`;
-  if (e.def.kind !== 'resource') html += stats(h, e, z);
+  if (e.def.kind !== 'resource') html += stats(h, e, z || h.mobile);
   if (socle) html += moduleHtml(h, e);
   if (e.kit === 'laserlourd') {
     const beam = ABILITIES.attaqueenfaisceau;
@@ -207,13 +215,13 @@ export function ultimatePct(h: Hud, m: Mythology): number {
 /** A figure's label in a cell of its own (the Z LCD sets labels and values in columns); the text reads as before. */
 const K = (label: string) => `<span class="k">${label}</span>${label ? ' ' : ''}`;
 
-function stats(h: Hud, e: Entity, z: boolean): string {
+function stats(h: Hud, e: Entity, typed: boolean): string {
   const plus = (n: number) => (n > 0 ? ` <em>+${n}</em>` : '');
   const ART = BALANCE.rules.upgrades.artefacts;
   const art = (k: string) => e.arts.filter((x) => x === k).length;
   const parts: string[] = [];
   // What it is, for the attacks' tables (équilibreur 24/11).
-  if (!z) parts.push(`<span title="Type">${typeOf(e)}</span>`); // the Machines': under the name
+  if (!typed) parts.push(`<span title="Type">${typeOf(e)}</span>`); // the Machines' and the phones': under the name
   const w = h.world.weapon(e);
   const a = w?.escort ? undefined : w; // an unarmed unit's escort (the Scarabée's) is no attack
   if (a) {

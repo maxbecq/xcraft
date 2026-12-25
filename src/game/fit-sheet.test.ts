@@ -11,12 +11,12 @@ function sheet(wide: number, bottom: number, mobile = false) {
   const details = {
     classList: { remove: (...c: string[]) => c.forEach((x) => on.delete(x)), toggle: (c: string, v: boolean) => (v ? on.add(c) : on.delete(c)) },
     querySelector: (s: string) => (s === '.name' ? name : figures),
-    parentElement: { getBoundingClientRect: () => ({ bottom: 140 }) },
+    parentElement: { getBoundingClientRect: () => ({ bottom: 140 }), scrollHeight: bottom, clientHeight: 140 },
   };
   return { h: { mobile, details } as never, on };
 }
 
-it('lays out closer only the sheet that does not fit, and never a phone’s', async () => {
+it('lays out closer only the sheet that does not fit; a phone’s with a pixel to spare for rounding', async () => {
   const { fitSheet } = await import('./hud-panel');
   const classes = (...a: Parameters<typeof sheet>) => {
     const { h, on } = sheet(...a);
@@ -26,5 +26,6 @@ it('lays out closer only the sheet that does not fit, and never a phone’s', as
   expect(classes(200, 140)).toEqual([]);
   expect(classes(201, 140)).toEqual(['longname']);
   expect(classes(200, 141)).toEqual(['tall']);
-  expect(classes(300, 150, true)).toEqual([]);
+  expect(classes(201, 141, true)).toEqual([]);
+  expect(classes(202, 142, true)).toEqual(['longname', 'tall']);
 });

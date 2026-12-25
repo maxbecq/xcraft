@@ -30,7 +30,9 @@ it('shows the same figures on computers and phones, a socle by its tier, and nei
     const z = sheet('hexapode', mobile, 2);
     for (const part of [/class="name"/, /Socle 2 – Véhicule/, /class="info hpnum"/, />Attaque</, />Armure</]) expect(z).toMatch(part);
     const druide = sheet('druide', mobile);
-    expect(druide).toMatch(/bouclier \d+|énergie \d+/);
+    expect(druide).toMatch(mobile ? /\d+ \/ \d+ PV<.*\d+ (bouclier|énergie)</ : /bouclier \d+|énergie \d+/);
+    // Phones: the type once, under the name, for every camp (point 621).
+    if (mobile) for (const html of [z, druide]) expect([html.match(/class="sub"/g)?.length, html.includes('title="Type"')]).toEqual([1, false]);
     for (const html of [z, druide]) {
       expect(html).not.toMatch(/Portée|Cadence|Vitesse|Vue|class="rng"/);
       expect(html.includes('class="face"')).toBe(mobile);

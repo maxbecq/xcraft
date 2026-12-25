@@ -901,3 +901,66 @@ body.mobile { --carte: 132px; }
   }
   :root body.mobile.mobile.mobile.mobile.mobile.mobile.humains.humains:not(.attract):not(.x) .hud-bar > :first-child { margin-left: 0 !important; }
 }
+
+/* Point 621 (the user 26/12: « A dans les deux cas. »): the sheet shrinks to what it says, upright and on its side, with no
+   empty frame left; its bottom corner (against the map upright, on the screen's edge on its side) never moves. The name, the
+   type, the health and the figures one under the other beside the picture, what is under way below. The `:not(#a)`, always
+   true, only outweighs the many rules above. */
+:root body.mobile:not(#a) .console > .hud-panel { width: auto !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details:has(> .face) { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; align-content: start; }
+:root body.mobile:not(#a) .console > .hud-panel > .details:has(> .face) > * { grid-column: 1 / -1; margin-left: 0 !important; margin-right: 0 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face { grid-area: 1 / 1 / 5 / 2; width: 34px; height: 34px; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face + .name {
+  grid-area: 1 / 2; display: block !important; min-height: 0 !important; margin: 0 !important; font-size: 13px !important; line-height: 1.1 !important;
+  white-space: normal !important; overflow: visible !important; overflow-wrap: normal;
+}
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ .sub { grid-area: 2 / 2; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ .hpnum { grid-area: 3 / 2; justify-self: start; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ .stats { grid-area: 4 / 2; gap: 0 8px !important; opacity: 1; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ :is(.sub, .hpnum, .stats), :root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ .stats * { font-size: 11px !important; line-height: 1.2 !important; letter-spacing: 0 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ :is(.sub, .hpnum, .stats) { margin: 1px 0 0 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .face ~ .hpnum > span { display: block; font-variant-numeric: tabular-nums; }
+/* What is under way: its bar, then its queue, the whole width; the name of what it makes left out only beside a queue. */
+:root body.mobile:not(#a) .console > .hud-panel > .details > .prod { display: block; position: static !important; width: auto !important; margin: 5px 0 0 !important; padding: 0 !important; border-top: 0; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .prod:not(:has(.queue)) .info { display: block; margin: 0 !important; font-size: 11px !important; line-height: 1.2 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .prod .bar { width: auto !important; max-width: none; margin: 1px 0 4px !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .prod > .queue { flex-wrap: wrap; gap: 4px; margin: 0 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .prod > .queue span { width: 36px !important; height: 36px !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details > .prod > .queue :is(img, .ico-weapon) { width: 32px !important; height: 32px !important; }
+/* A word of the name wider than its column; a sheet taller than its room (a long queue, a full carrier, the Temple
+   primordial): smaller and closer, and past that it scrolls (fitSheet, hud-panel.ts). */
+:root body.mobile:not(#a) .console > .hud-panel > .details.longname > .name { font-size: 11px !important; letter-spacing: -0.04em !important; overflow-wrap: anywhere; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall > .name { font-size: 11px !important; line-height: 1 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall > :is(.sub, .hpnum, .stats) { margin: 0 !important; line-height: 1.05 !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall > .prod { margin-top: 2px !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall > .prod .bar { margin: 1px 0 2px !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall > .prod > div[title] { display: flex; align-items: center; gap: 4px; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall > .prod > div[title] > .bar { flex: 1; min-width: 24px; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall :is(.queue span, .tile) { width: 24px !important; height: 24px !important; }
+:root body.mobile:not(#a) .console > .hud-panel > .details.tall :is(.queue :is(img, .ico-weapon), .tile img) { width: 22px !important; height: 22px !important; }
+/* The Humains' frame and inks, as on the board. */
+:root body.humains.mobile:not(#a) .console > .hud-panel.slot { padding: 10px 14px !important; border-image-width: 26px; }
+:root body.humains.mobile:not(#a) .hud-panel .details > .name { color: #e6f1f4; letter-spacing: 0.03em; text-shadow: none; }
+:root body.humains.mobile:not(#a) .hud-panel .details > :is(.sub, .hpnum, .stats) { color: #c9d4d8; font-weight: 500; opacity: 1; }
+:root body.humains.mobile:not(#a) .hud-panel .stats em { color: #f0c25a; }
+/* The Machines' wide letters stay close. */
+:root body.z.mobile:not(#a) .console > .hud-panel > .details > .name { font-size: 11px !important; letter-spacing: -0.06em !important; }
+:root body.z.mobile:not(#a) .console > .hud-panel > .details > .face ~ :is(.sub, .hpnum, .stats), :root body.z.mobile:not(#a) .console > .hud-panel > .details > .face ~ .stats * { letter-spacing: -0.06em !important; }
+@media (orientation: portrait) {
+  /* Never taller than the map beside it; the margin keeps it off the far edge. */
+  :root body.mobile:not(#a) .console > .hud-panel { height: auto !important; max-height: var(--carte) !important; }
+  :root body.mobile:not(#a):not(.gaucher) .console > .hud-panel { right: auto !important; margin-right: calc(8px + var(--inset-r)) !important; }
+  :root body.mobile.gaucher:not(#a) .console > .hud-panel { left: auto !important; margin-left: calc(8px + var(--inset-l)) !important; }
+  /* The Isdaris' glass goes down to the screen's edge; its free side gets its light line too. */
+  :root body.isdaris.mobile:not(#a) .console > .hud-panel { max-height: calc(var(--carte) + var(--sb)) !important; box-shadow: inset 0 0 0 1px rgba(120, 225, 245, 0.25), inset 0 1px 0 var(--isd-filet) !important; }
+}
+@media (orientation: portrait) and (max-width: 400px) {
+  :root body.mobile:not(#a) .console > .hud-panel > .details:has(> .face) { grid-template-columns: 26px minmax(0, 1fr); column-gap: 5px; }
+  :root body.mobile:not(#a) .console > .hud-panel > .details > .face { width: 26px; height: 26px; }
+  :root body.humains.mobile:not(#a) .console > .hud-panel.slot { padding: 10px !important; }
+}
+@media (orientation: landscape) {
+  :root body.mobile:not(#a) .console > .hud-panel { max-width: 190px !important; }
+  :root body.mobile:not(#a) .console > .hud-panel > .details:not(.tall) > .prod > .queue span { width: 28px !important; height: 28px !important; }
+  :root body.mobile:not(#a) .console > .hud-panel > .details:not(.tall) > .prod > .queue :is(img, .ico-weapon) { width: 26px !important; height: 26px !important; }
+}
