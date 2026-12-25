@@ -91,4 +91,27 @@ describe('the scenery’s big stones stop what walks', () => {
     expect(replayMap({ ...r, rules: 57, map: undefined, carte: MAPS['le-col'] }).rocks).toBeUndefined();
     expect(MAPS['le-col'].rocks).toBeDefined(); // the page's own maps as they were
   });
+
+  it('a body keeps off a cliff’s foot under a big stone as under a bare one', () => {
+    let under = 0;
+    for (const m of maps) {
+      const n = Math.max(...m.players);
+      const map = buildMap(m, n, m.biome);
+      const [g, bare] = [new Grid(map), new Grid({ ...map, rocks: undefined })];
+      const W = map.width;
+      for (let i = 0; i < W * W; i++) {
+        const [x, y] = [i % W, Math.floor(i / W)];
+        if (!g.stands(x, y)) continue;
+        // Up against each side where the ground beyond rises, big stone on it or not.
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const j = i + dx + dy * W;
+          if (!map.rocks![j] || map.level[j] <= map.level[i] || map.ramp[i] || map.ramp[j]) continue;
+          const at = [x * FP + FP / 2 + dx * (FP / 2 - 1), y * FP + FP / 2 + dy * (FP / 2 - 1)] as const;
+          expect([...g.keepOff(...at, 300)], `${m.id} ${x},${y}`).toEqual([...bare.keepOff(...at, 300)]);
+          under++;
+        }
+      }
+    }
+    expect(under).toBeGreaterThan(20);
+  });
 });

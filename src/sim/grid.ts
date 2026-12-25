@@ -15,6 +15,8 @@ export class Grid {
   private readonly cut: Uint8Array;
   /** Chasms, and the ground under the scenery's big stones (map.rocks): never walkable nor buildable. */
   private readonly chasm: Uint8Array;
+  /** The chasms alone: a cliff's foot goes on under a big stone (footOf). */
+  private readonly pit?: Uint8Array;
   /**
    * Per tile, the sides a ground unit may cross on terrain alone (bits 1 N, 2 E, 4 S, 8 W): the neighbour is on the
    * map, not a chasm, and their shared edge's corners are level. The terrain never changes in a game, so canStep's
@@ -73,6 +75,7 @@ export class Grid {
     this.blocked = new Uint8Array(map.width * map.height);
     this.corners = new Int8Array(map.width * map.height * 4);
     this.cut = new Uint8Array(map.width * map.height);
+    this.pit = map.chasm;
     this.chasm = map.rocks ? map.rocks.map((r, i) => r | (map.chasm?.[i] ?? 0)) : (map.chasm ?? new Uint8Array(map.width * map.height));
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -127,10 +130,10 @@ export class Grid {
 
   /** The cliff feet of a tile (see `feet`): sides and corners where the ground beyond stands higher. */
   private footOf(x: number, y: number): number {
-    if (!this.inside(x, y) || this.chasm[y * this.width + x] || this.cut[y * this.width + x]) return 0;
+    if (!this.inside(x, y) || this.pit?.[y * this.width + x] || this.cut[y * this.width + x]) return 0;
     const c = this.corners;
     const at = (tx: number, ty: number, k: number) => c[(ty * this.width + tx) * 4 + k];
-    const beyond = (tx: number, ty: number) => this.inside(tx, ty) && !this.chasm[ty * this.width + tx];
+    const beyond = (tx: number, ty: number) => this.inside(tx, ty) && !this.pit?.[ty * this.width + tx];
     // A diagonal cliff's cut corner is drawn as low ground, its wall without a band: no foot beside it.
     const cutAt = (tx: number, ty: number, k: number) => this.cut[ty * this.width + tx] === k + 1;
     let f = 0;
