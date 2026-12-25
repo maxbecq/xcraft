@@ -1,15 +1,15 @@
-import { type BufferGeometry, type Camera, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture } from 'three';
+import { type BufferGeometry, type Camera, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material, type Texture, RedFormat } from 'three';
 import { hdSkin } from './hd';
 import { loadTrunks, PALM_KINDS, palmMeshes, sway, treeTrial } from './desert-trees';
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
-import { GLTFLoader } from './gltf';
+import { GLTFLoader, loadPicture, SMALL as PHONE } from './gltf';
 import { PITCH } from '../camera';
 import { CLIFF_FOOT, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { weather } from './weathering';
 import { GARDEN, GARDEN_PAVING, gardenPiece } from './garden';
-import { gardenPaving } from './mixedground';
-import { currentBiome, dirtyGround, outskirtHeight, overVoid } from '../terrain';
+import { gardenPaving, layeredRock } from './mixedground';
+import { basaltPicture, currentBiome, dirtyGround, wallPicture, outskirtHeight, overVoid } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -30,7 +30,9 @@ const GROUP = 'gres_groupe';
 const SMALL = 'gres_pierres';
 const CROP = 'gres_pointes';
 const ROUND = 'gres_ronds';
-const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND];
+/** The low group as fallen stones, light: a small one of a planet whose rocks wear the cliffs' picture (rochers-paroi.glb). */
+const DEBRIS = 'gres_debris';
+const GRES = [HEAP, BIG, GROUP, SMALL, CROP, ROUND, DEBRIS];
 /** The desert's fairy chimneys (tools/blender/cheminees.py, public/models/cheminees-gres.glb): a tall one, two middling ones, a squat one. */
 const CHIMNEYS = ['cheminee_grande', 'cheminee_moyenne', 'cheminee_trapue'];
 /** The strange world's plants (tools/blender/plantes.py, public/models/plantes-etrange.glb; the user, 24/12: « Je veux des formes de plantes plus alien. »): coiling crooks, drooping bells, sponge pipes, ribbed membranes, a creeping vine. The first three also stand tall. */
@@ -55,11 +57,11 @@ const FLORA_TREES = Object.values(FLORA).flatMap((f) => f.trees ?? []);
 const FLORA_ALL = [...FLORA_TREES, ...Object.values(FLORA).flatMap((f) => f.low.map(([t]) => t)), ...URNS];
 /** How far each spreads round its foot at size 1, and the stones (the pebbles hide nothing). */
 const PLANT_REACH: Record<string, number> = { etr_crosse: 0.35, etr_meduse: 0.5, etr_eponge: 0.45, etr_membrane: 0.55, etr_liane: 0.75, etr_urne: 0.6, etr_urnette: 0.45 };
-const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85 };
+const STONE_REACH: Record<string, number> = { [HEAP]: 1.1, [BIG]: 1.3, [GROUP]: 0.8, [SMALL]: 0.4, [CROP]: 1.35, [ROUND]: 0.85, [DEBRIS]: 0.8 };
 /** The stones a unit can hide behind, at size 1, in tiles: their height, and half their length and width on the ground. */
 export const STONE_SIZE: Record<string, [height: number, long: number, wide: number]> = {
   rocks_a: [0.54, 0.62, 0.51], rocks_b: [0.66, 0.83, 0.86],
-  [HEAP]: [0.99, 1.25, 0.78], [BIG]: [1.61, 1.47, 1], [GROUP]: [0.47, 0.89, 0.66], [CROP]: [1.6, 1.18, 1.52], [ROUND]: [1.03, 0.86, 0.83],
+  [HEAP]: [0.99, 1.25, 0.78], [BIG]: [1.61, 1.47, 1], [GROUP]: [0.47, 0.89, 0.66], [CROP]: [1.6, 1.18, 1.52], [ROUND]: [1.03, 0.86, 0.83], [DEBRIS]: [0.47, 0.89, 0.66],
   cheminee_grande: [1.34, 0.63, 0.51], cheminee_moyenne: [0.88, 0.65, 0.43], cheminee_trapue: [0.68, 0.59, 0.46],
   yardang: [0.44, 1.42, 0.33], hoodoos: [1.22, 0.62, 0.44], mesa: [0.73, 0.88, 0.8], fossil: [0.79, 1.15, 0.54], pillars: [1.5, 0.57, 0.51],
 };
@@ -161,16 +163,28 @@ function rand(x: number, y: number, k: number): number {
  */
 /** The boulders' stone, laid on by their shape (the violet gardens', the cliffs' own: Biome.wall.stones), loaded once each. */
 const rockStones = new Map<string, Texture>();
-const rockStone = (name: string, type?: string): Texture => rockStones.get(name) ?? rockStones.set(name, picture(name, true, 1, type)).get(name)!;
+const rockStone = (name: string): Texture => rockStones.get(name) ?? rockStones.set(name, picture(name, true)).get(name)!;
 
 /** The cliffs' picture for the angular rocks of a planet that has none of its own, and how light it is laid on them. */
 const cliffStone = (): [Texture, number] => {
   const b = currentBiome();
-  return b.wall ? [rockStone(`falaise-${b.wall.picture}`, 'webp'), 0.5] : b.mixed ? [rockStone('violet-falaise'), 1.1] : [rockStone('volcan-orgues'), 0.6];
+  return b.wall ? [wallPicture(b.wall.picture), 0.5] : b.mixed ? [layeredRock(), 1.1] : [basaltPicture(), 0.6];
 };
-/** The desert's angular rocks in the cliffs' own rock: its picture laid on from three sides, as large as on the walls, under their own worn edges and hollows (their picture's light and dark). */
+let wear: [worn: Texture, relief: Texture | null] | undefined;
+/** The angular rocks' worn edges and hollows (one grey, a byte a pixel) and, but on phones, their relief (tools/blender/rochers_paroi.py), loaded once. */
+function rockWear(): NonNullable<typeof wear> {
+  if (!wear) {
+    const of = (name: string) => loadPicture(`${import.meta.env.BASE_URL}textures/${name}.webp`, false);
+    wear = [of('rochers-usure'), PHONE ? null : of('rochers-usure-n')];
+    wear[0].format = RedFormat;
+  }
+  return wear;
+}
+/** The desert's angular rocks in the cliffs' own rock: its picture laid on from three sides, as large as on the walls, under their own worn edges and hollows. */
 function ofTheCliff(m: MeshStandardMaterial): void {
   const [cliff, light] = cliffStone();
+  [m.map, m.normalMap] = rockWear();
+  m.normalScale.set(1, -1); // as the loader does for a mesh with no tangents
   m.onBeforeCompile = (sh) => {
     sh.uniforms.cliffMap = { value: cliff };
     sh.vertexShader = sh.vertexShader
@@ -178,10 +192,9 @@ function ofTheCliff(m: MeshStandardMaterial): void {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockN = mat3(instanceMatrix) * objectNormal;\nvRockP = (instanceMatrix * vec4(position, 1.0)).xyz / 3.0;\nvRockH = position.y * length(instanceMatrix[1].xyz);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D cliffMap;\nvarying vec3 vRockP;\nvarying vec3 vRockN;\nvarying float vRockH;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 rockW = pow(abs(normalize(vRockN)), vec3(4.0));
+      .replace('#include <map_fragment>', `vec3 rockW = pow(abs(normalize(vRockN)), vec3(4.0));
         rockW /= rockW.x + rockW.y + rockW.z;
-        float worn = mix(1.0, clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.17, 0.25, 1.7), 0.65);
+        float worn = mix(1.0, 1.7 * texture2D(map, vMapUv).r, 0.65);
         diffuseColor.rgb = ${light.toFixed(2)} * worn * mix(0.8, 1.1, smoothstep(0.0, 1.0, vRockH)) * (texture2D(cliffMap, vRockP.zy).rgb * rockW.x + texture2D(cliffMap, vRockP.xz).rgb * rockW.y + texture2D(cliffMap, vRockP.xy).rgb * rockW.z);`);
   };
   m.customProgramCacheKey = () => `cliff-rock${light}`;
@@ -961,6 +974,7 @@ export class Decor {
     }
     if (/_urne/.test(type)) yaw = (rand(sx, sy, 5) - 0.5) * 0.9; // their mouths towards the fixed camera
     if (/_arbre/.test(type)) yaw = Math.PI / 4 + (rand(sx, sy, 5) - 0.5) * 0.7; // their spread across the fixed camera's view
+    if (type === GROUP && !this.rocks && !isBig(type, size ?? 1)) type = DEBRIS;
     const x = px ?? tx + 0.5 + (rand(tx, ty, 2) - 0.5) * 0.6;
     const z = pz ?? ty + 0.5 + (rand(tx, ty, 3) - 0.5) * 0.6;
     // The violet gardens' stones about half the size of others, as on the mock-ups.
@@ -997,7 +1011,7 @@ export class Decor {
       });
       return model;
     };
-    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks ?? 'gres'}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`)]);
+    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks ?? 'paroi'}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`)]);
     if (this.placed.some((p) => /^(crystal_palm|fern_tree)/.test(p.type))) await loadTrunks();
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
@@ -1059,7 +1073,7 @@ export class Decor {
             // read below, laid on by the stone's shape
             if (mixed) m.map = rockStone('violet-roche');
             if (cliff) {
-              m.map = rockStone(`falaise-${wall!.picture}`, 'webp');
+              m.map = wallPicture(wall!.picture);
               m.normalMap = null; // its own cracks, not the old picture's
             }
             const box = (part.geometry.computeBoundingBox(), part.geometry.boundingBox!);

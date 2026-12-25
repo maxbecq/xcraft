@@ -1174,7 +1174,7 @@ function rubbleEdge(m: MeshStandardMaterial, name: string): void {
 }
 /** The walls' rock pictures, loaded once each. */
 const wallPictures = new Map<string, Texture>();
-const wallPicture = (name: string) => wallPictures.get(name) ?? wallPictures.set(name, picture(`falaise-${name}`, true, 1, 'webp')).get(name)!;
+export const wallPicture = (name: string) => wallPictures.get(name) ?? wallPictures.set(name, picture(`falaise-${name}`, true, 1, 'webp')).get(name)!;
 
 /**
  * A bottomless chasm's walls (StarCraft II's height fog): below the ground's level they fade into the void's colour,
@@ -2119,6 +2119,10 @@ export function rimTexture(map: GameMap): DataTexture {
     }
   return fadeTexture(d, w, h);
 }
+let columnsPicture: Texture | undefined;
+/** The volcano's columns, loaded once (its rocks wear it too: decor.ts). */
+export const basaltPicture = (): Texture => (columnsPicture ??= picture('volcan-orgues', true));
+
 /**
  * The volcano's middle level (N2): basalt columns' heads mixed with the plateau's own ground, as StarCraft II's maps mix
  * theirs: a ragged band of rock along the walls, a few lone patches in the middle, never the whole plateau (the user,
@@ -2128,7 +2132,7 @@ function basalt(m: MeshStandardMaterial, map: GameMap): void {
   const prev = m.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `orgues-${key()}`;
-  const [pic, rim] = [picture('volcan-orgues', true), rimTexture(map)];
+  const [pic, rim] = [basaltPicture(), rimTexture(map)];
   m.addEventListener('dispose', () => rim.dispose());
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
