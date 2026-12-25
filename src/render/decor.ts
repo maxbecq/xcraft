@@ -4,7 +4,7 @@ import { loadTrunks, PALM_KINDS, palmMeshes, sway, treeTrial } from './desert-tr
 import { FERN_KINDS, fernMeshes } from './fern-trees';
 import { picture } from './textures';
 import { GLTFLoader, loadPicture, SMALL as PHONE } from './gltf';
-import { PITCH } from '../camera';
+import { PITCH, YAW } from '../camera';
 import { CLIFF_FOOT, type GameMap, type Stone, cutCorner, diagonal, heightAt, LEVEL_HEIGHT, tileAt } from '../map';
 import { lowLight, outOfStream } from './streams';
 import { weather } from './weathering';
@@ -115,6 +115,9 @@ const BORDER: [string, number][] = [['rocks_b', 3], ['rocks_a', 2], ['dead_tree'
 const DEEP: [string, number][] = [['rocks_b', 1.5], ['rocks_a', 2], ['dead_tree', 3], ['dry_bush', 3], ['pebbles', 2.5]];
 /** The rain forest down in the violet gardens' chasms (Biome.chasm.jungle; tools/blender/jungle.py, public/models/jungle.glb): how far each spreads at size 1. */
 const JUNGLE: Record<string, number> = { jun_geant: 2.1, jun_parasol: 1.6, jun_arbre: 1.2, jun_palmier: 0.95, jun_bananier: 0.85, jun_fougere: 0.75, jun_monstera: 0.6 };
+/** The ruin grown over in it (tools/blender/ruines.py, public/models/ruines.glb), two on a map at most (the user, 25/12: « Deux ou trois sur la carte pour commencer, seulement. »). */
+const RUIN = 'jun_ruine';
+const inForest = (type: string) => type in JUNGLE || type === RUIN;
 /** The few small patches on open ground (SC2's older maps' rock gardens): never a piece alone. */
 const OPEN: [string, number][] = [['pebbles', 3], ['dry_bush', 3], ['rocks_a', 2], ['bones', 0.3], ['dead_tree', 0.5]];
 /** A planet's own pieces (Biome.decorAdd, chances per tile) weighed in with the tables above. */
@@ -173,9 +176,9 @@ const cliffStone = (): [Texture, number] => {
   const b = currentBiome();
   return b.wall ? [wallPicture(b.wall.picture), 0.5] : b.mixed ? [layeredRock(), 1.1] : [basaltPicture(), 0.6];
 };
-/** The forest down in the chasms: dim and cool, darker and darker towards its floor, each plant a little bluer or pinker than the next. */
-function inTheShade(m: MeshStandardMaterial): void {
-  m.customProgramCacheKey = () => 'jungle';
+/** The forest down in the chasms: dim and cool, darker and darker towards its floor, each plant a little bluer or pinker than the next. `lit`: the ruin, less dim, the light in its carvings not at all. */
+function inTheShade(m: MeshStandardMaterial, lit = false): void {
+  m.customProgramCacheKey = () => (lit ? 'jungle-ruine' : 'jungle');
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vShade;')
@@ -184,7 +187,9 @@ function inTheShade(m: MeshStandardMaterial): void {
       .replace('#include <common>', '#include <common>\nvarying vec2 vShade;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float up = smoothstep(${(-JUNGLE_FLOOR).toFixed(2)}, ${(-JUNGLE_FLOOR + 2.2).toFixed(2)}, vShade.x);
-        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.74) * mix(vec3(0.11, 0.1, 0.15), vec3(0.6, 0.57, 0.6), up) * mix(vec3(0.62, 0.8, 0.95), vec3(1.25, 1.0, 1.15), vShade.y);`);
+        ${lit ? 'float carved = smoothstep(0.16, 0.42, min(diffuseColor.g, diffuseColor.b) - diffuseColor.r);\n        vec3 glowing = diffuseColor.rgb * carved;\n        up = 0.6 + 0.4 * up;' : ''}
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.74) * mix(vec3(0.11, 0.1, 0.15), vec3(0.6, 0.57, 0.6), up) * ${lit ? 'vec3(1.25, 1.27, 1.42)' : 'mix(vec3(0.62, 0.8, 0.95), vec3(1.25, 1.0, 1.15), vShade.y)'};`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${lit ? '\n        totalEmissiveRadiance += glowing * 0.85;' : ''}`);
   };
 }
 let wear: [worn: Texture, relief: Texture | null] | undefined;
@@ -736,6 +741,24 @@ export class Decor {
       [['jun_palmier', 'jun_bananier', 'jun_fougere'], 1, 0.62, 1.1],
       [['jun_fougere', 'jun_monstera', 'jun_fougere'], 0.95, 0.62, 0.5],
     ];
+    // First the ruin, where the chasm is wide and its near brink hides the least of it: one, and its twin across the map.
+    const ruins: [x: number, z: number, r: number][] = [];
+    const room = (x: number, z: number) => { let r = 0; while (r < 3 && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => deep(x + Math.cos(k * 0.785) * (r + 0.25), z + Math.sin(k * 0.785) * (r + 0.25)))) r += 0.25; return r; };
+    const sight = (x: number, z: number) => { let r = 0; while (r < 4.5 && deep(x + r * 0.707, z + r * 0.707)) r += 0.25; return r; }; // (4.4: down to its foot)
+    const facing = this.turns.filter((t) => t % 2 === 0);
+    let best: [x: number, z: number, score: number] | undefined;
+    for (let z = 3; z < m.height - 3; z += 0.5) for (let x = 3; x < m.width - 3; x += 0.5) {
+      if (!this.first(x, z)) continue;
+      const wide = room(x, z), seen = Math.min(...facing.map((q) => sight(...this.turned(x, z, q))));
+      const score = seen + wide * 0.3 - Math.hypot(x - m.width / 2, z - m.height / 2) * 0.01;
+      if (wide >= 2.25 && score > (best?.[2] ?? -Infinity)) best = [x, z, score];
+    }
+    if (best) for (const q of facing) {
+      const [x, z] = this.turned(best[0], best[1], q);
+      ruins.push([x, z, 1.7], [x + 1.5, z + 1.5, 1.3]); // nothing tall between it and the camera, which it faces on both sides
+      this.placed.push({ type: RUIN, tx: Math.floor(x), ty: Math.floor(z), matrix: new Matrix4().compose(new Vector3(x, -JUNGLE_FLOOR, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), YAW), new Vector3(1, 1, 1)) });
+    }
+    grown.push(...ruins);
     layers.forEach(([types, step, close, wall], n) => {
       for (let j = 0; j * step < m.height + 2 * R; j++)
         for (let i = 0; i * step < m.width + 2 * R; i++) {
@@ -754,7 +777,7 @@ export class Decor {
             this.placed.push({ type, tx: Math.floor(a), ty: Math.floor(b), matrix: new Matrix4().compose(new Vector3(a, -JUNGLE_FLOOR, b), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw), new Vector3(s, s * (n ? 0.9 + rand(i, j, 261) * 0.15 : 1), s)) });
           }
         }
-      if (!n) for (const t of grown) t[2] = 0.55; // the others grow up to their trunks
+      if (!n) for (const t of grown) if (!ruins.includes(t)) t[2] = 0.55; // the others grow up to their trunks
     });
   }
 
@@ -1066,7 +1089,7 @@ export class Decor {
       });
       return model;
     };
-    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks ?? 'paroi'}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`), rocks(Object.keys(JUNGLE), 'jungle')]);
+    const own = await Promise.all([rocks(GRES, `rochers-${this.rocks ?? 'paroi'}`), rocks(CHIMNEYS, 'cheminees-gres'), rocks(PLANTS, 'plantes-etrange'), rocks(FLORA_ALL.filter((t) => !FLORA_TREES.includes(t) || this.flora === 'violet'), `vegetation-${this.flora}`), rocks(FLORA_TREES.filter((t) => !t.startsWith('vio_')), `arbres-${this.flora}`), rocks(Object.keys(JUNGLE), 'jungle'), rocks([RUIN], 'ruines')]);
     if (this.placed.some((p) => /^(crystal_palm|fern_tree)/.test(p.type))) await loadTrunks();
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
@@ -1090,7 +1113,7 @@ export class Decor {
       }
       const node = gltf.scene.getObjectByName(type) ?? own.map((m) => m?.scene.getObjectByName(type)).find((n) => n) ?? gardenPiece(type);
       // The Moon (grey stones): nothing but stones, no plants nor bones.
-      if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type) && !FLORA_ALL.includes(type) && !(type in JUNGLE)) || (this.city && !URBAN.includes(type))) continue;
+      if (!node || this.skip.includes(type) || (this.greyStones && !isStone(type) && !GARDEN.includes(type) && !FLORA_ALL.includes(type) && !inForest(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
       const ims = parts.map((part) => {
@@ -1098,7 +1121,7 @@ export class Decor {
         const m = (part.material as MeshStandardMaterial).clone();
         const own = !!m.userData.garden; // the violet gardens' pieces keep their own colours
         if (!own) m.color.multiply(this.tint);
-        if (type in JUNGLE) inTheShade(m);
+        if (inForest(type)) inTheShade(m, type === RUIN);
         part.material = m;
         // Volcano (Biome.cliff): stones shaded one by one (see below), and in broad patches across each.
         // (and the violet gardens', in grey: lighter and darker stones, broad patches across each, as the mock-ups' are)

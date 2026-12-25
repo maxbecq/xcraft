@@ -117,9 +117,10 @@ describe('the rain forest in the violet gardens\' chasms', () => {
     const { placed } = new Decor(map, w, undefined, true, undefined, false, BIOMES.violet.decorSkip, BIOMES.violet.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] }; tx: number; ty: number }[] };
     const forest = placed.filter((p) => p.type.startsWith('jun_'));
     expect(forest.length).toBeGreaterThan(300);
+    expect(forest.filter((p) => p.type === 'jun_ruine')).toHaveLength(2); // and its twin across the map
     for (const p of forest) {
       if (p.tx >= 0 && p.ty >= 0 && p.tx < map.width && p.ty < map.height) expect(map.chasm![p.ty * map.width + p.tx]).toBe(1);
-      expect(p.matrix.elements[13] + (/geant|parasol/.test(p.type) ? 2.96 : 1.9) * p.matrix.elements[5]).toBeLessThan(-0.1); // the great trees 2.96 high, the others 1.83: under the ground walked on
+      expect(p.matrix.elements[13] + (/geant|parasol|ruine/.test(p.type) ? 2.96 : 1.9) * p.matrix.elements[5]).toBeLessThan(-0.1); // the great trees 2.96 high, the others 1.83: under the ground walked on
     }
   }, 60000);
   it('leaves the chasms with no floor empty', () => {
