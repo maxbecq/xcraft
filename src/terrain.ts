@@ -439,15 +439,16 @@ function footShade(map: GameMap, vx: number, vz: number, level: number): number 
   const key = (vz * (map.width + 1) + vx) * 8 + level;
   let k = footCache.get(key);
   if (k !== undefined) return k;
-  let d = 2;
-  for (let y = Math.floor(vz) - 2; y < vz + 2; y++)
-    for (let x = Math.floor(vx) - 2; x < vx + 2; x++) {
+  const reach = level < 0 ? 3.5 : 2; // the land in the chasms (landed): a deep shade all round, it tells how far down it lies
+  let d = reach;
+  for (let y = Math.floor(vz - reach); y < vz + reach; y++)
+    for (let x = Math.floor(vx - reach); x < vx + reach; x++) {
       const t = tileAt(map, x, y);
       if (!t || map.chasm?.[y * map.width + x] || t.level <= level || (level < 0 && map.arch?.[y * map.width + x])) continue; // (under a bridge: bridgeShade)
       d = Math.min(d, Math.hypot(Math.max(0, x - vx, vx - x - 1), Math.max(0, y - vz, vz - y - 1)));
     }
-  const f = Math.min(1, d / 2);
-  footCache.set(key, (k = 1 - (B.wall ? 0.55 : 0.3) * (1 - f * f * (3 - 2 * f))));
+  const f = d / reach;
+  footCache.set(key, (k = 1 - (level < 0 ? 0.8 : B.wall ? 0.55 : 0.3) * (1 - f * f * (3 - 2 * f))));
   return k;
 }
 
@@ -543,7 +544,7 @@ export function landed(map: GameMap): GameMap {
 /** How thick a natural bridge is over a chasm that is land: open underneath. */
 const LAND_SLAB = 0.42;
 /** How much darker that land is than the lowest ground. */
-const LAND_LIGHT = 0.55;
+const LAND_LIGHT = 0.29;
 
 /** `roads`: streets to paint on the ground, a texture over the whole map (see cityRoads). */
 export const buildTerrain = (map: GameMap, roads?: Texture, part: TerrainPart = {}): Group => whole(terrainSteps(map, roads, part));
@@ -592,6 +593,11 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const rim = (edge && !B.mixed && level >= Math.max(...ls) ? 1.18 : 1) * footShade(map, vx, vz, level); // the violet gardens: no light rim, the sand runs on over the edge (layeredWalls)
     const c = groundTone(vx, vz, Math.max(0, Math.min(2, level)));
     c.multiplyScalar(rim * (level < 0 ? LAND_LIGHT * (1 - 0.9 * bridgeShade(map, vx, vz)) : LEVEL_LIGHT[Math.min(3, level)]));
+    if (level < 0) {
+      // Violet, the more so in the shade: the picture's warm shadows (render/ink.ts) turned it olive there.
+      const shade = Math.min(1, Math.max((1 - footShade(map, vx, vz, level)) / 0.8, bridgeShade(map, vx, vz)));
+      c.setRGB(c.r * (1 - 0.25 * shade), c.g * (0.92 - 0.12 * shade), c.b * (1.15 + 1.5 * shade));
+    }
     // The ground along a glowing foot takes some of its glow (see Biome.cliff).
     if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
     // Dune crests a little paler than the hollows.
@@ -1954,6 +1960,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         const f = bay ? 1.6 : B.wall ? (past < over ? 1 - past / over : rock && !deep && !(B.wall.facets && bottom < -0.1) ? -Math.max(0, (B.wall.facets ? (down - 0.86) / 0.22 : (down - 0.68) / 0.4) * ease(c0, t) * ease(c1, 1 - t)) : 0) : Math.max(Math.min(1, 1 - sl / 0.25), rock && !deep ? Math.min(1, (s - 0.75) / 0.25) : 0);
         const ground = s < 0.5 ? B.levels[lv(top)].clone().multiplyScalar(LEVEL_LIGHT[lv(top)] * 1.18) : B.levels[lv(bottom)].clone().multiplyScalar(LEVEL_LIGHT[lv(bottom)] * 0.7);
         if (!B.wall) c.lerp(ground, Math.max(0, f));
+        if (B.chasm.land && bottom < -0.1) c.multiplyScalar(1 - 0.6 * smooth01(-y / LEVEL_HEIGHT)); // down into the shade of the low land
         if (B.chasm.land && Math.min(b0, b1) < 0) c.multiplyScalar(1 - 0.85 * bridgeShade(leanMap, px, pz)); // in a bridge's shade
         if (!w.shakes) frow.push(B.chasm.land && w.sunk ? 0 : B.wall ? f : Math.max(0, f));
       }
@@ -2182,8 +2189,8 @@ function strangeZones(map: GameMap): DataTexture {
           if (t && (t.level < top || pitAt(map, (z + dz) * map.width + x + dx))) brink = Math.min(brink, Math.hypot(dx + 0.5, dz + 0.5));
         }
       d[i + 2] = smooth01((1 - brink / (1 + 6 * wide) + (noise(x, z, 8, 83) - 0.55) * 1.5) / 0.3) * smooth01(wide / 0.4) * (1 - span) * 255;
-      // ... and in patches on the low land of the chasms (landed).
-      if (top < 0) d[i + 2] = smooth01((noise(x, z, 6, 83) - 0.56) / 0.1) * 255;
+      // The low land of the chasms (landed): mostly that rock, and no glowing crack, so it is not taken for ground to walk.
+      if (top < 0) [d[i], d[i + 2]] = [0, smooth01((noise(x, z, 6, 83) - 0.36) / 0.1) * 255];
     }
   const t = new DataTexture(d, w, h);
   t.magFilter = t.minFilter = LinearFilter;

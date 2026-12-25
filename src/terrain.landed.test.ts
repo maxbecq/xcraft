@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Mesh } from 'three';
 // terrain first: it and render/biome import each other (as in main.ts)
 import { buildTerrain, landed, setBiome } from './terrain';
+import { Decor } from './render/decor';
+import { createMatch } from './sim/setup';
 import { buildMap, MAPS } from './maps';
 import { BIOMES } from './render/biome';
 
@@ -40,5 +42,20 @@ describe('the strange world\'s chasms, drawn as a level of land', () => {
     vi.unstubAllGlobals();
     const missing = [...map.level.keys()].filter((i) => (map.chasm![i] || map.arch?.[i]) && !low.has(i));
     expect(missing.map((i) => [i % map.width, Math.floor(i / map.width)])).toEqual([]);
+  }, 60000);
+  it('is overgrown, and the ground units walk on no more than without it', () => {
+    const w = createMatch(['humains', 'humains'], undefined, 'ile-des-jumeaux');
+    setBiome(BIOMES.alien);
+    const land = landed(w.map);
+    const count = (m: typeof land) => {
+      const placed = (new Decor(m, w, undefined, false, undefined, false, [], BIOMES.alien.decorAdd) as unknown as { placed: { type: string; tx: number; ty: number }[] }).placed;
+      const n = { low: 0, high: 0 };
+      for (const p of placed) if (p.type.startsWith('etr_') && p.tx >= 0 && p.ty >= 0 && p.tx < m.width && p.ty < m.height) n[land.level[p.ty * m.width + p.tx] < 0 ? 'low' : 'high']++;
+      return n;
+    };
+    const [real, drawn] = [count(w.map), count(land)];
+    expect(real.low).toBe(0);
+    expect(drawn.low).toBeGreaterThan(60);
+    expect(drawn.high).toBeLessThan(real.high * 1.2);
   }, 60000);
 });

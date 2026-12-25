@@ -73,6 +73,8 @@ const TOP: [string, number][] = [['rocks_a', 2.5], ['pebbles', 3.5], ['rocks_b',
 /** Along the map's edge: bigger pieces, more of them plants. */
 // No car hulks, scrap, barrels nor tyres: the planets are not a junkyard (the user, 2026-11-29).
 const BORDER: [string, number][] = [['rocks_b', 3], ['rocks_a', 2], ['dead_tree', 1.5], ['dry_bush', 1.5], ['pebbles', 2]];
+/** On the land in the chasms, where no one walks. */
+const DEEP: [string, number][] = [['rocks_b', 1.5], ['rocks_a', 2], ['dead_tree', 3], ['dry_bush', 3], ['pebbles', 2.5]];
 /** The few small patches on open ground (SC2's older maps' rock gardens): never a piece alone. */
 const OPEN: [string, number][] = [['pebbles', 3], ['dry_bush', 3], ['rocks_a', 2], ['bones', 0.3], ['dead_tree', 0.5]];
 /** A planet's own pieces (Biome.decorAdd, chances per tile) weighed in with the tables above. */
@@ -317,7 +319,7 @@ export class Decor {
         if (cliff || lip || border) {
           // In runs (SC2: three pieces in four in clusters of thirteen or more, the nearest a cell away): the noise
           // picks where a run lies along the edge, and in a run each tile bears one or two pieces.
-          if (smooth(x / 4.5, y / 4.5, 71) < 0.44) continue;
+          if (smooth(x / 4.5, y / 4.5, 71) < (level < 0 ? 0.3 : 0.44)) continue;
           const table = border && !cliff ? this.border : higher.length ? FOOT : TOP;
           const n = 1 + Math.floor(rand(x, y, 73) * 1.7);
           for (let k = 0; k < n; k++) {
@@ -326,6 +328,11 @@ export class Decor {
             const [dx, dy] = higher.length && isStone(type) ? higher[Math.floor(rand(x, y, 77 + k) * higher.length)] : [0, 0];
             at(dx * 0.3, dy * 0.3, 80 + k * 3, type, 0.8);
           }
+          continue;
+        }
+        // The land in the chasms (terrain.ts landed), where no one walks: broad thickets of rocks and plants.
+        if (level < 0) {
+          if (smooth(x / 3.5, y / 3.5, 91) > 0.36) for (let k = 0; k < 2; k++) if (rand(x, y, 93 + k * 9) < 0.42) at(0, 0, 95 + k * 9, pick(DEEP, rand(x, y, 97 + k * 9)), 0.9);
           continue;
         }
         // Open ground: only a few small patches, never a piece alone.
@@ -412,7 +419,7 @@ export class Decor {
       const old = ['hoodoos', 'pillars'].indexOf(p.type); // the capped trunks: tall or middling; the bare ones: middling or squat
       if (old >= 0) p.type = CHIMNEYS[old + (rand(p.seed[0], p.seed[1], 107) < 0.5 ? 0 : 1)];
       if (!STONES.includes(p.type)) continue;
-      const outside = p.x < 0 || p.z < 0 || p.x >= m.width || p.z >= m.height;
+      const outside = p.x < 0 || p.z < 0 || p.x >= m.width || p.z >= m.height || this.low(p); // no unit there
       const wall = outside || p.free ? undefined : this.wallBy(p.seed[0], p.seed[1], keepClear);
       const tall = (p.type === 'rocks_b' ? outside || !!wall : p.type === 'rocks_a' && !!wall && rand(p.seed[0], p.seed[1], 103) < 0.45) && !big.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.6);
       if (tall) {
@@ -454,7 +461,7 @@ export class Decor {
     const starts = spots.filter(isPlant);
     const onMap = (p: Spot) => !!tileAt(m, Math.floor(p.x), Math.floor(p.z));
     // No more than this along the cliffs, however long the map's are: about a third of what the dead plants would have made.
-    let room = starts.filter(onMap).reduce((n, p) => n + (p.type === 'dead_tree' ? 1.2 : 0.4), 0);
+    let room = starts.filter((p) => onMap(p) && !this.low(p)).reduce((n, p) => n + (p.type === 'dead_tree' ? 1.2 : 0.4), 0);
     for (const s of stones) {
       if (!this.byEdge(s.x, s.z)) continue;
       const a = rand(...s.seed, 161) * Math.PI * 2;
@@ -499,14 +506,15 @@ export class Decor {
     });
     const grown: (Spot & { r: number })[] = [];
     const clumps: [number, number][] = [];
-    const edge = new Set(starts.filter((p) => this.byEdge(p.x, p.z)));
+    const edge = new Set(starts.filter((p) => !this.low(p) && this.byEdge(p.x, p.z)));
     let lone = room / 9; // on the open ground, hardly any
     // The cliffs' first, then a clump here and there on the open ground and beyond the map's edge, far from any other.
     for (const p of starts.sort((a, b) => Number(edge.has(b)) - Number(edge.has(a)) || odds(b) - odds(a))) {
       const cliff = edge.has(p);
       const out = !onMap(p);
-      if (cliff ? room <= 0 : out ? odds(p) < 0.66 : lone < 2) continue;
-      if (clumps.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < CLUMPS_APART * (cliff ? 1 : 2))) continue;
+      const deep = this.low(p);
+      if (deep ? false : cliff ? room <= 0 : out ? odds(p) < 0.66 : lone < 2) continue;
+      if (clumps.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < CLUMPS_APART * (cliff || deep ? 1 : 2))) continue;
       const [x, y] = p.seed;
       const tree = p.type === 'dead_tree';
       const kind = tree ? PLANTS[Math.floor(rand(x, y, 123) * 3)] : low(rand(x, y, 121));
@@ -531,7 +539,7 @@ export class Decor {
       if (clump.length < 2) continue; // never one alone
       grown.push(...clump.filter((q) => !NO_MORE.includes(q.type)));
       if (cliff) room -= clump.length;
-      else if (!out) lone -= clump.length;
+      else if (!out && !deep) lone -= clump.length;
       for (const q of this.turns) clumps.push(this.turned(p.x, p.z, q));
     }
     // One caught in a wall or hidden behind it steps out to the nearest spot in full sight, the others do not move:
@@ -623,6 +631,11 @@ export class Decor {
   }
 
   /** Whether a cliff, up or down, or a chasm lies within two tiles of (x, z). */
+  /** On the land in the chasms (terrain.ts landed): seen, never walked. */
+  private low(p: Spot): boolean {
+    return (tileAt(this.map, Math.floor(p.x), Math.floor(p.z))?.level ?? 0) < 0;
+  }
+
   private byEdge(x: number, z: number): boolean {
     const m = this.map;
     const [tx, ty] = [Math.floor(x), Math.floor(z)];
@@ -972,7 +985,7 @@ export class Decor {
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
         // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
         // Elsewhere a lighter touch, so the pieces melt into the ground (SC2: half the rocks and plants retinted).
-        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar((0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2) * (p.matrix.elements[13] < -0.7 ? 0.78 : 1))));
+        if (!varied && (!own || GRES.includes(type) || CHIMNEYS.includes(type) || PLANTS.includes(type) || FLORA_ALL.includes(type))) list.forEach((p, i) => im.setColorAt(i, new Color().setScalar((0.88 + rand(i, p.tx + p.ty * 977, 45) * 0.2) * (p.matrix.elements[13] < -0.7 ? 0.55 : 1))));
         if (varied) {
           list.forEach((p, i) => {
             const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;
