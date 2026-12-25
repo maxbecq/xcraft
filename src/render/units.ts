@@ -427,6 +427,9 @@ export const KIT_POSES: Record<string, { detection: KitPose; reparateur: KitPose
 /** How far behind the hull's middle the Patte ultramécanique stands, on its right flank, in hull lengths: where the
  * Réparateur's arms at work, the radar and the weapon all pass clear of it (634). */
 const CLAW_BACK: Record<string, number> = { quadripode: 0.4, hexapode: 0.3, octopode: 0.3 };
+/** Its size, in machine heights: too small on the two bigger ones at the Quadripode's 0.75. At 1.5 it touches the radar on the
+ * Hexapode and the Réparateur's arms on the Octopode (634). */
+const CLAW_SIZE: Record<string, number> = { hexapode: 1.31, octopode: 1.31 };
 const KIT_MODELS = ['kitdetection', 'kitreparateur'];
 WEAPON_MODELS.push(...KIT_MODELS);
 /** The radar's turn, rad/s: once every 3 s, as on the board's film. */
@@ -2288,7 +2291,7 @@ export class EntityRenderer {
       o.children.forEach(measure);
     };
     measure(body);
-    const size = (drawn.max.y - drawn.min.y) * 0.75;
+    const size = (drawn.max.y - drawn.min.y) * (CLAW_SIZE[e.type] ?? 0.75);
     const arm = clawArm(size);
     // Its foot on the hull, found by rays dropped from the flank inwards: the first to land on its back, not lower down its
     // side. It was set against the box of the topmost part, which reaches wider and lower than the hull: seen from
