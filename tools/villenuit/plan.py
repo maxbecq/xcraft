@@ -17,7 +17,7 @@ EAST = [(61, 106), (64, 103), (66.5, 105.5), (63.5, 108.5)]
 BANK = [(62, 78), (64.5, 75.5), (67, 78), (64.5, 80.5)]
 EDGE = [(44, 126), (44, 122), (52, 122), (56, 126)]
 PLANS = {'A': [WEST, SOUTH], 'B': [WEST, SOUTH, EAST, BANK, EDGE]}
-ACROSS, UPWARD = {'points': [[38, 112], [52.5, 97.5]], 'width': 6}, {'points': [[42.8, 93.8], [61, 112]], 'width': 6}
+ACROSS, UPWARD = {'points': [[39.5, 110.5], [52.5, 97.5]], 'width': 6}, {'points': [[42.8, 93.8], [61, 112]], 'width': 6}
 STREETS = {'A': [ACROSS], 'B': [ACROSS, UPWARD]}
 # what the biggest units must walk through, both ways
 WALKS = {'A': [['rue horizontale', [43.5, 106.5], [52, 98]], ['rue montante', [44, 95.5], [56, 108]], ["route du pont", [33, 116.5], [56, 116.5]]]}
