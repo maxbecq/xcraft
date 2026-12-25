@@ -2058,6 +2058,12 @@ export class EntityRenderer {
   }
 
   /** The Robot moissonneur's arm tips (world) and the way it faces, for its sparks (427). */
+  /** Where a body is drawn, at its foot: a flyer's up in the air. */
+  footOf(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    return v && v.root.position.clone().add(v.model.position);
+  }
+
   reaperTips(id: number): { tips: Vector3[]; fwd: Vector3 } | undefined {
     const m = this.views.get(id)?.model;
     const arms = ['bras_g', 'bras_d'].map((n) => m?.getObjectByName(n)).filter(Boolean) as Object3D[];
@@ -5503,7 +5509,7 @@ export class EntityRenderer {
       else if (v.aimAt === undefined ? going : turret && Math.hypot(e.x - e.px, e.y - e.py) > ((e.def as UnitDef).speed * FP) / TICK_RATE / 2) v.target = Math.atan2(e.x - e.px, e.y - e.py);
       // the uprooted Furieux, come to a halt with no foe, turns its face back to the player's camera (the user, 09/12)
       else if (v.aimAt === undefined && e.type === 'furieuxmob') v.target = CAMERA_YAW;
-      else if ((o?.kind === 'gather' && o.phase === 'mine') || o?.kind === 'construct') {
+      else if ((o?.kind === 'gather' && o.phase === 'mine') || o?.kind === 'construct' || o?.kind === 'repair') {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
@@ -6572,7 +6578,7 @@ export class EntityRenderer {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
         play(v, CLIP.attack, def.attack ? clip.duration / (def.attack.cooldown / GAME_SPEED) : 1);
-      } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && CHARACTERS[e.type]?.grip === 'drill') {
+      } else if ((kind === 'gather' || kind === 'construct' || kind === 'build' || kind === 'repair') && CHARACTERS[e.type]?.grip === 'drill') {
         // Jackhammer: bent over it, both hands on the haft, its point in the ground (the drill pose, as on the Serf's
         // board); a model without that pose leans on its idle one instead.
         const bent = has(CLIP.drill);

@@ -5405,19 +5405,21 @@ export class Effects {
   /**
    * A welding torch at work (the Centre de socles, the user's rule: grains of matter, never balls of light): thin hot
    * strokes, white at heart cooling to yellow and orange, thrown in a spray from the tip, arcing a little and falling to
-   * `ground` round it with a short trail; only a tiny blue-white flash at the tip itself, now and then. Every frame.
+   * `ground` round it with a short trail; only a tiny blue-white flash at the tip itself, now and then. `rate`: strokes a
+   * second; `size`: how much larger they are, and no flash then (seen from the game's height, not a deck's). Every frame.
    */
-  torch(p: Vector3, ground: number, dt: number): void {
-    const n = Math.floor(dt * 70 * this.density) + (Math.random() < (dt * 70 * this.density) % 1 ? 1 : 0);
+  torch(p: Vector3, ground: number, dt: number, rate = 70, size = 1): void {
+    const n = Math.floor(dt * rate * this.density) + (Math.random() < (dt * rate * this.density) % 1 ? 1 : 0);
+    const long = Math.sqrt(size); // thicker more than longer: grains still, not sticks
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r = 0.15 + Math.random() * 0.45;
+      const r = (0.15 + Math.random() * 0.45) * long;
       const to = new Vector3(p.x + Math.cos(a) * r, ground + 0.02, p.z + Math.sin(a) * r);
       const hot = Math.random();
       const color = hot < 0.15 ? 0xffe0a0 : hot < 0.55 ? 0xffa020 : 0xff6a10;
-      this.streaks.spawn(color, p, to, 0.25 + Math.random() * 0.2, 0.02, 0.06 + Math.random() * 0.06, 0.008 + Math.random() * 0.006, 1, 0.08 + Math.random() * 0.16);
+      this.streaks.spawn(color, p, to, 0.25 + Math.random() * 0.2, 0.02, (0.06 + Math.random() * 0.06) * (size > 1 ? 1.2 : 1), (0.008 + Math.random() * 0.006) * size, 1, (0.08 + Math.random() * 0.16) * long);
     }
-    if (Math.random() < dt * 10) this.spawn(this.tex.glow, 0xdff4ff, p.clone(), new Vector3(), 0.06, 0.06, 0.02, 1, 0, true);
+    if (size === 1 && Math.random() < dt * 10) this.spawn(this.tex.glow, 0xdff4ff, p.clone(), new Vector3(), 0.06, 0.06, 0.02, 1, 0, true);
   }
 
   /** A Kit Réparateur's torch welding its socle at `p` (backlog 358): its sparks thrown out about `normal` (KitSparks),

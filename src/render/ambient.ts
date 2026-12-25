@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { type BuildingDef, DEFS, KIT } from '../data';
+import { type BuildingDef, DEFS, depthOf, KIT } from '../data';
 import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
@@ -15,10 +15,28 @@ const VENTS: Record<string, [number, number, number, boolean]> = {
   puits: [0, 0.2, 0, false], // energy mist rising from the well
 };
 
+/** Sparks a second of each of `n` menders: a crowd of them shares what six give off. */
+export const mendRate = (n: number): number => 60 * Math.min(1, 6 / Math.max(1, n));
+
+/** Where a worker beside what it mends touches it (tiles): the near side of its footprint or of its body; undefined while
+ * still out of reach (held up on its way). */
+export function mendPoint(e: Pick<Entity, 'x' | 'y' | 'radius'>, t: Pick<Entity, 'x' | 'y' | 'radius' | 'tx' | 'ty' | 'def'>): Vector3 | undefined {
+  const [x, z] = [e.x / FP, e.y / FP];
+  const b = t.def.kind === 'building' ? (t.def as BuildingDef) : undefined;
+  const d = Math.hypot(t.x - e.x, t.y - e.y) || 1;
+  const k = Math.min(1, t.radius / d);
+  const p = b
+    ? new Vector3(Math.min(t.tx + b.size, Math.max(t.tx, x)), 0, Math.min(t.ty + depthOf(b), Math.max(t.ty, z)))
+    : new Vector3((t.x + (e.x - t.x) * k) / FP, 0, (t.y + (e.y - t.y) * k) / FP);
+  return Math.hypot(p.x - x, p.z - z) <= e.radius / FP + 1.5 ? p : undefined;
+}
+
 /** This frame's sparks, smoke and fires given off by what stands on the map: serfs and drones at work, decks
  * welding, free wells, vents, burning buildings. */
 export function ambientEffects(world: World, units: EntityRenderer, effects: Effects, sees: (e: Entity) => boolean, dt: number, taken: (well: Entity) => boolean): void {
   const map = world.map;
+  let menders = 0;
+  for (const e of world.entities.values()) if (e.order?.kind === 'repair') menders++;
   for (const e of world.entities.values()) {
     // A Caserne volante taking off or landing: its rotors blow the ground's dust out from under it, hardest near the
     // ground (at the touch when it lands); lighter as it lifts off.
@@ -58,6 +76,18 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
         const tx = x + ((t.x / FP - x) / d) * 0.32;
         const tz = z + ((t.y / FP - z) / d) * 0.32;
         effects.sparks(new Vector3(tx, heightAt(map, tx, tz) + 0.05, tz), dt);
+      }
+    }
+    // A worker mending something of its side (Adrien 25/12: « de petites étincelles par exemple »): welding sparks where
+    // it touches it; the Robot moissonneur's own off its arms.
+    if (o?.kind === 'repair' && e.x === e.px && e.y === e.py && sees(e)) {
+      const t = world.entities.get(o.target);
+      const p = t && mendPoint(e, t);
+      if (t && p) {
+        const ground = heightAt(map, p.x, p.z);
+        const r = units.reaperTips(e.id);
+        if (e.type === 'moissonneur' && r) effects.reap(r.tips, r.fwd, ground, dt);
+        else effects.torch(p.setY((units.footOf(t.id)?.y ?? ground) + 0.4), ground, dt, mendRate(menders), 3.5);
       }
     }
     // The Robot moissonneur at work: sparks off its arms (427).
