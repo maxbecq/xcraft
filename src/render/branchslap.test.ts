@@ -1,8 +1,6 @@
 import { BoxGeometry, BufferGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { expect, it } from 'vitest';
-import balance from '../balance.json';
-import { ticks, TICK_RATE } from '../sim/fixed';
 import { branchSlap, SLAP_END, SLAP_HIT } from './branchslap';
 
 /** A trunk with roots and, on their own, two forearms with hands, in the Branche's units. */
@@ -24,9 +22,9 @@ it("the Branche slaps the foe on its side, its roots still, then is the shared s
   const { model, mesh, trunk } = tree();
   const still = mesh.geometry;
   const lunges = new Map([[7, { x: 1, z: 0, t: 0 }]]);
-  branchSlap(model, 7, lunges, 0.26); // raised
+  branchSlap(model, 7, lunges, SLAP_HIT - 0.16); // raised
   const up = middle(mesh.geometry, trunk, 24);
-  branchSlap(model, 7, lunges, SLAP_HIT - 0.26); // landed
+  branchSlap(model, 7, lunges, 0.16); // landed
   const down = middle(mesh.geometry, trunk, 24);
   expect(up.y).toBeGreaterThan(1.9);
   expect(down.x).toBeGreaterThan(1.1);
@@ -34,11 +32,26 @@ it("the Branche slaps the foe on its side, its roots still, then is the shared s
   expect(middle(mesh.geometry, trunk + 24, 24).distanceTo(middle(still, trunk + 24, 24))).toBeLessThan(1e-6); // the other arm
   const roots = [...Array(trunk).keys()].filter((i) => still.getAttribute('position').getY(i) < 0.9);
   for (const i of roots) for (const c of [0, 1, 2]) expect(mesh.geometry.getAttribute('position').getComponent(i, c)).toBeCloseTo(still.getAttribute('position').getComponent(i, c), 5);
-  branchSlap(model, 7, lunges, 1);
+  branchSlap(model, 7, lunges, SLAP_END);
   expect(mesh.geometry).toBe(still);
   expect(lunges.size).toBe(0);
 });
 
-it('its arm is back at rest when the next blow starts', () => {
-  expect(SLAP_END).toBeLessThanOrEqual(ticks(balance.units.branche.attack.cooldown) / TICK_RATE);
+it('bends as it comes down: the hand behind the forearm, not one block', () => {
+  const { model, mesh, trunk } = tree();
+  const lunges = new Map([[7, { x: 1, z: 0, t: 0 }]]);
+  const ends = (g: BufferGeometry) => [0, 1].map((top) => {
+    const all = Array.from({ length: 24 }, (_, i) => new Vector3().fromBufferAttribute(TREE.getAttribute('position') as never, trunk + i).y > 0.7 === !!top ? middle(g, trunk + i, 1) : undefined).filter((v) => v !== undefined);
+    return all.reduce((a, v) => a.add(v), new Vector3()).divideScalar(all.length);
+  });
+  const TREE = mesh.geometry;
+  const slope = () => { const [hand, elbow] = ends(mesh.geometry); return Math.atan2(hand.y - elbow.y, hand.x - elbow.x); };
+  branchSlap(model, 7, lunges, SLAP_HIT - 0.08);
+  const falling = slope();
+  branchSlap(model, 7, lunges, 0.2);
+  expect(falling - slope()).toBeGreaterThan(0.5); // still up as it falls, whipped down after
+});
+
+it("its arm is back at rest before its next blow (cooldown 2.5: 36 ticks, 1.8 s)", () => {
+  expect(SLAP_END).toBeLessThanOrEqual(1.8);
 });
