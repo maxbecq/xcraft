@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { FACTIONS } from './data';
 import { createMap, rotateFootprint, turnFootprint } from './map';
 import { MAPS, buildMap, hqSlot, mirrored, seatAt, turnsOf } from './maps';
+import { FP } from './sim/fixed';
 import { createMatch, expansions } from './sim/setup';
 import type { World } from './sim/world';
 
@@ -169,6 +171,21 @@ describe('map files', () => {
     const resources = [...w.entities.values()].filter((e) => e.def.kind === 'resource');
     const at = new Set(resources.map((e) => `${e.type} ${e.tx},${e.ty}`));
     for (const e of resources) expect(at.has(`${e.type} ${e.ty},${e.tx}`), `${e.type} ${e.tx},${e.ty}`).toBe(true);
+  });
+
+  it('L’Anneau: a free tile between the « marche » base’s town hall and its wells, an extractor on each (the user, 24/12: they stood against it)', () => {
+    const def = MAPS['l-anneau'];
+    const w = createMatch(['z', 'z'], undefined, def.id);
+    const base = def.bases.find((b) => b.name === 'marche')!;
+    for (const q of [0, 2]) {
+      const [hx, hy] = turnFootprint(w.map.width, ...hqSlot(def, base.hq), 4, q, false);
+      w.spawn('supreme', 0, hx * FP, hy * FP);
+      for (const well of base.wells) {
+        const [x, y] = turnFootprint(w.map.width, ...well, 3, q, false);
+        expect(Math.max(x - hx - 4, hx - x - 3, y - hy - 4, hy - y - 3)).toBe(1);
+        for (const { extractor } of Object.values(FACTIONS)) expect(w.canPlace(extractor, x, y, 0), `${extractor} ${x},${y}`).toBe(true);
+      }
+    }
   });
 
   it('builds the same map twice', () => {
