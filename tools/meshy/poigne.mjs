@@ -298,10 +298,13 @@ function straps(leather) {
 }
 
 if (unit === 'auxiliaire') {
-  // The rifle as it already was in the ready and firing clips; walking, across the chest as at the ready, both hands on it.
-  // `ASIDE`: held further to his left (the user 25/12: « porter l'arme davantage sur sa gauche »), its butt no longer out past his right side: along his shoulders, and off his chest
-  const ASIDE = { idle: [0.2, 0.07], walk: [0.26, 0.03] }, FIRE = v3(0.12, 0, 0);
-  const aside = ([left, off]) => { const x = at(world('LeftArm')).sub(at(world('RightArm'))).setY(0).normalize(); return x.clone().multiplyScalar(left).add(v3(-x.z, 0, x.x).multiplyScalar(off)); };
+  // Firing where he stands (`ready`), the rifle as his rest held it before the carry, a little further to his left, both hands on
+  // it; firing on the move, aimed the same way from the same shoulder (the clip had it up over his back). At rest and walking, carried as a hunter does (the user 25/12:
+  // « porté sous l'avant bras droit et dans le coude droit »): the stock between forearm and ribs, its butt out behind the
+  // elbow, the barrel forward and down, the left arm free (it could not reach the barrel).
+  const READY = () => { const x = at(world('LeftArm')).sub(at(world('RightArm'))).setY(0).normalize(); return x.clone().multiplyScalar(0.2).add(v3(-x.z, 0, x.x).multiplyScalar(0.07)); };
+  // from the right shoulder, in the shoulders' own directions: the fist (to his left, up, forward), the elbow's side; the barrel's dip and its turn inward
+  const CARRY = { idle: { fist: [-0.02, -0.34, 0.1], elbow: [-1, -0.25, -0.45], dip: 0.6, inward: 0.3 }, walk: { fist: [-0.03, -0.34, 0.1], elbow: [-1, -0.25, -0.45], dip: 0.6, inward: 0.08 } };
   const BIG = 1.4, NECK = v3(0, 0.0, -0.07).multiplyScalar(BIG), FORE = v3(0, 0.02, 0.28).multiplyScalar(BIG);
   const R = fist('Right', { R: 0.045 }), L = fist('Left', { R: 0.055 });
   // two facets behind the left sleeve share the boot tip's place in the texture: they take the plain blue of the facet beside them
@@ -316,22 +319,41 @@ if (unit === 'auxiliaire') {
   pose(clips.idle, 0);
   const seat = (n) => place(turn(world(n)), at(world(n)));
   const p = at(world('RightHand')), aimed = place(new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(at(world('LeftHand')), p, v3(0, 1, 0))), p);
-  const inHand = seat('RightHand').invert().multiply(aimed), inChest = seat('Spine').invert().multiply(aimed);
+  const inHand = seat('RightHand').invert().multiply(aimed);
   const local = (f) => f.grip.clone().multiply(v3().setFromMatrixScale(world(f.hand)));
-  let hold;
-  for (const name of ['idle', 'fire', 'walk']) {
-    const seen = { r: 0, l: 0, tr: 0, tl: 0 }; let left;
+  const hold = turn(aimed).invert().multiply(grasp(R, v3(0, 0, 1).applyQuaternion(turn(aimed)), at(world('RightHand')).sub(at(world('RightForeArm')))));
+  const put = (f, gun, spot, h, pole) => { const hq = turn(gun).multiply(h), to = spot.clone().applyMatrix4(gun).sub(local(f).applyQuaternion(hq)); return reachTo(f.side, to, hq, pole); };
+  clips.ready = doc.createAnimation('ready');
+  for (const c of clips.idle.listChannels()) {
+    const s = c.getSampler().clone(); // its keys shared with the idle's
+    clips.ready.addSampler(s).addChannel(c.clone().setSampler(s));
+  }
+  const held = place(new Quaternion(), READY()).multiply(aimed), fromShoulder = at(held).sub(at(world('RightArm')));
+  let left, aiming;
+  for (const name of ['ready', 'fire']) {
     rekey(name, ARMS, () => {
-      const gun = name === 'walk' ? seat('Spine').multiply(inChest) : seat('RightHand').multiply(inHand); gun.premultiply(place(new Quaternion(), ASIDE[name] ? aside(ASIDE[name]) : FIRE));
-      const q = turn(gun), way = v3(0, 0, 1).applyQuaternion(q);
-      hold ??= q.clone().invert().multiply(grasp(R, way, at(world('RightHand')).sub(at(world('RightForeArm')))));
-      const put = (f, spot, h) => { const hq = q.clone().multiply(h), to = spot.clone().applyMatrix4(gun).sub(local(f).applyQuaternion(hq)); return reachTo(f.side, to, hq); };
-      const r = put(R, NECK, hold);
-      const l0 = FORE.clone().applyMatrix4(gun); left ??= q.clone().invert().multiply(grasp(L, way, l0.sub(at(world('LeftForeArm')))));
-      const l = put(L, FORE, left);
-      seen.r = Math.max(seen.r, r.far); seen.l = Math.max(seen.l, l.far); seen.tr = Math.max(seen.tr, r.twist); seen.tl = Math.max(seen.tl, l.twist);
+      if (name === 'fire') aiming.forEach(([n, r]) => node(n).setRotation(r)); // bent from the same arms: blending one into the other spun the rifle
+      const gun = name === 'fire' ? place(turn(held), at(world('RightArm')).add(fromShoulder)) : seat('RightHand').multiply(inHand).premultiply(place(new Quaternion(), READY())), q = turn(gun);
+      put(R, gun, NECK, hold);
+      left ??= q.clone().invert().multiply(grasp(L, v3(0, 0, 1).applyQuaternion(q), FORE.clone().applyMatrix4(gun).sub(at(world('LeftForeArm')))));
+      put(L, gun, FORE, left);
+      aiming ??= ARMS.map((n) => [n, node(n).getRotation()]);
     });
-    console.log(name, 'reach', seen.r.toFixed(2), seen.l.toFixed(2), 'twist', seen.tr.toFixed(2), seen.tl.toFixed(2));
+  }
+  pose(clips.walk, 0);
+  const hanging = ARMS.slice(0, 3).map((n) => [n, node(n).getRotation()]);
+  for (const name of ['idle', 'walk']) {
+    const seen = { far: 0, twist: 0 };
+    rekey(name, ARMS, () => {
+      if (name === 'idle') hanging.forEach(([n, r]) => node(n).setRotation(r));
+      const s = at(world('RightArm')), x = at(world('LeftArm')).sub(s).setY(0).normalize(), z = v3(-x.z, 0, x.x), along = ([l, u, f]) => x.clone().multiplyScalar(l).add(v3(0, u, 0)).addScaledVector(z, f);
+      const w = at(world('LeftHand')); // the free hand's fingers to his thigh, they curled outward
+      reachTo('Left', w, grasp(L, z, w.clone().sub(at(world('LeftForeArm'))), 0));
+      const { fist: at0, elbow, dip, inward } = CARRY[name], way = along([Math.cos(dip) * Math.sin(inward), -Math.sin(dip), Math.cos(dip) * Math.cos(inward)]);
+      const q = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(way, v3(), v3(0, 1, 0))), gun = place(q, s.clone().add(along(at0)).sub(NECK.clone().applyQuaternion(q)));
+      const r = put(R, gun, NECK, hold, along(elbow)); seen.far = Math.max(seen.far, r.far); seen.twist = Math.max(seen.twist, r.twist);
+    });
+    console.log(name, 'reach', seen.far.toFixed(2), 'twist', seen.twist.toFixed(2));
   }
   pose(clips.idle, 0);
   hang(place(turn(world('RightHand')).multiply(hold.clone().invert()), v3()).setPosition(R.grip.clone().applyMatrix4(world('RightHand')).sub(NECK.clone().applyQuaternion(turn(world('RightHand')).multiply(hold.clone().invert())))));

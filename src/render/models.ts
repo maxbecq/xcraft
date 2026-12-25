@@ -2418,7 +2418,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
-            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle', character.big);
+            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle', character.big, !isHuman(type));
           }
           if (character.basket) backBasket(gltf.scene, gltf.animations);
           let shield: MeshStandardMaterial | undefined;
@@ -2874,7 +2874,7 @@ function centerHips(character: Group, clips: AnimationClip[]): void {
  * Puts the weapon in the character's right hand, posed as in the idle clip: a rifle's barrel points at
  * the left hand, a pole stands up and forward, a drill points down. Parented to the hand bone, it follows every animation.
  */
-export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip, big = 1): void {
+export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip, big = 1, rim = true): void {
   const stance = clips.find((c) => c.name === 'idle');
   const right = character.getObjectByName('RightHand');
   const left = character.getObjectByName('LeftHand');
@@ -2909,12 +2909,7 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     hold.getWorldPosition(weapon.position);
     hold.getWorldQuaternion(weapon.quaternion);
   }
-  // A prop built of flat faces (tools/meshy/lancegrenades.py, a glTF extra on its node) opts out of the rim light: seen
-  // edge-on by the high camera, whole faces went white.
-  let rim = true;
-  weapon.traverse((o) => {
-    if (o.userData.noRim) rim = false;
-  });
+  // `rim`: not for the Humans' (the user 25/12): seen edge-on by the high camera, whole faces of their weapons went white.
   weapon.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     o.castShadow = true;
@@ -3908,4 +3903,4 @@ function liftBeam(scene: Object3D): void {
   GRID_BEAMS.set('modrelais', share(ray)); // its geometry the template's: never freed with a view
 }
 /** Clip roles baked by tools/meshy/pack.py; only idle, walk and die are always there. */
-export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch', sit: 'sit', stand: 'stand', rest: 'rest' };
+export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', ready: 'ready', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch', sit: 'sit', stand: 'stand', rest: 'rest' };

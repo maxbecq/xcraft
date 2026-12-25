@@ -6587,7 +6587,7 @@ export class EntityRenderer {
         const pace = stride ? (def.speed * GAME_SPEED * v.clips!.get(CLIP.walk)!.getClip().duration) / stride : (def.speed * GAME_SPEED) / WALK_STRIDE;
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
-        else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace * (WALK_PACE[e.type] ?? 1));
+        else play(v, has(CLIP.fire) && (attacking || (has(CLIP.ready) && this.nearsFoe(v, e, def))) ? CLIP.fire : CLIP.walk, pace * (WALK_PACE[e.type] ?? 1));
       } else if (attacking && v.model.userData.lobbing && has(CLIP.idle)) {
         play(v, CLIP.idle, 1); // the catapult throws (catapultArm), the beast stands still
       } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx' || e.type === 'belluaire')) {
@@ -6651,7 +6651,7 @@ export class EntityRenderer {
         play(v, CLIP.idle, 0);
         const idle = v.clips!.get(CLIP.idle)!;
         idle.time *= Math.max(0, 1 - dt * 6);
-      } else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
+      } else play(v, attacking && has(CLIP.ready) ? CLIP.ready : CLIP.idle, attacking ? 1.4 : 0.8); // the Auxiliaire shoulders his rifle to fire
       // Its circle on the ground, its body at the map's one cruising height (flyTop), whatever the level under it.
       v.model.position.y = v.fly ? (flyTop(this.map) - v.root.position.y + Math.sin(t * 1.6 + e.id) * 0.07) * v.fly : 0;
       v.model.children[0].rotation.x = 0;
@@ -7071,6 +7071,14 @@ export class EntityRenderer {
   /** The foe a unit fights, as drawn: named, picked by itself, or met on an attack-move. */
   private foeView(e: Entity): View | undefined {
     return e.order?.kind === 'attack' || e.order?.kind === 'attackMove' ? this.views.get(e.order.target) : undefined;
+  }
+
+  /** Within a tile and a half of firing at its foe: the Auxiliaire's rifle goes up before his first shot, not under it. */
+  private nearsFoe(v: View, e: Entity, def: UnitDef): boolean {
+    const foe = this.foeView(e), d = foe && DEFS[foe.type];
+    if (!d || !def.attack) return false;
+    const near = def.attack.range + def.radius + (d.kind === 'unit' ? d.radius : (d as BuildingDef).size / 2) + 1.5;
+    return Math.hypot(foe!.root.position.x - v.root.position.x, foe!.root.position.z - v.root.position.z) < near;
   }
 
   /** The middle of a body as drawn (0.6 of its height, a flyer's where it flies). */
