@@ -1221,7 +1221,7 @@ function jungleFloor(map: GameMap, [x0, y0, x1, y1]: number[]): Mesh {
         const [vx, vy] = [x + dx, y + dy];
         pos.push(vx, -JUNGLE_FLOOR + (noise(vx, vy, 4, 201) - 0.5) * 0.35, vy);
         const t = noise(vx, vy, 5, 203);
-        col.push(0.025 + 0.05 * t, 0.075 + 0.1 * t, 0.025 + 0.025 * t);
+        col.push(0.04 + 0.05 * t, 0.04 + 0.075 * t, 0.085 + 0.09 * t);
         uv.push(vx / 5, vy / 5);
       }
     }

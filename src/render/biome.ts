@@ -294,7 +294,7 @@ export const BIOMES: Record<string, Biome> = {
     decorSkip: ['dry_bush', 'bones', 'dead_tree'],
     decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]], flora: 'violet' },
     // Down in them a rain forest, out of reach (the user, 25/12: « faire du n-1 une forêt vierge tropicale »).
-    chasm: { depth: 6, floor: new Color(0x1c3a1e), void: new Color(0x030805), jungle: true },
+    chasm: { depth: 6, floor: new Color(0x2b2a5c), void: new Color(0x050411), jungle: true },
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.
   villenuit: {
