@@ -278,9 +278,10 @@ const templateClips = new Map<string, AnimationClip[]>();
 /** One flight loop played for every role: the Drake breathes the game's fire, its wings beating on. */
 const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLIP.walk, CLIP.attack].map((n) => Object.assign(clips[0].clone(), { name: n }));
 /** `researched`: a research that swaps the held prop for another (`[research, prop]`): both sit in the hand, under 'held',
- * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). */
-export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string] }> = {
-  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle' }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
+ * as 'weapon' and 'researched' (render/units.ts shows the one that applies to the unit's owner). `big`: the held prop drawn
+ * that many times its size, to read from the game's height (a trial, backlog 612). */
+export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number; researched?: [string, string]; big?: number }> = {
+  auxiliaire: { height: 0.83, weapon: 'fusil', grip: 'rifle', big: 1.4 }, // squat piste B (tools/meshy/trapu.py), a touch smaller than 0.86 (the user 22/12)
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
   // the team's colour.
   serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
@@ -2405,7 +2406,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
-            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle');
+            arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle', character.big);
           }
           if (character.basket) backBasket(gltf.scene, gltf.animations);
           let shield: MeshStandardMaterial | undefined;
@@ -2860,7 +2861,7 @@ function centerHips(character: Group, clips: AnimationClip[]): void {
  * Puts the weapon in the character's right hand, posed as in the idle clip: a rifle's barrel points at
  * the left hand, a pole stands up and forward, a drill points down. Parented to the hand bone, it follows every animation.
  */
-export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip): void {
+export function arm(character: Group, clips: AnimationClip[], weapon: Group, grip: Grip, big = 1): void {
   const stance = clips.find((c) => c.name === 'idle');
   const right = character.getObjectByName('RightHand');
   const left = character.getObjectByName('LeftHand');
@@ -2879,7 +2880,7 @@ export function arm(character: Group, clips: AnimationClip[], weapon: Group, gri
     if (inward.dot(character.getWorldPosition(new Vector3()).sub(weapon.position)) < 0) inward.negate();
     weapon.position.addScaledVector(along, 0.07 * character.scale.x).addScaledVector(inward, 0.03 * character.scale.x);
   }
-  weapon.scale.setScalar(character.scale.x);
+  weapon.scale.setScalar(character.scale.x * big);
   const aim = { rifle: left.getWorldPosition(new Vector3()), hast: left.getWorldPosition(new Vector3()), pole: weapon.position.clone().add(new Vector3(0, 1, 0.45)), staff: weapon.position.clone().add(new Vector3(0, 1, 0.06)), drill: weapon.position.clone().add(new Vector3(0, -1, 0.35)) };
   // Its point along +Z (prop.py), in its own units, measured while it is only moved and scaled: a drilling Serf puts it
   // on the ground (units.ts, holdBit).
