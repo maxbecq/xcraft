@@ -15,6 +15,8 @@ export class Grid {
   private readonly cut: Uint8Array;
   /** Chasms, and the ground under the scenery's big stones (map.rocks): never walkable nor buildable. */
   private readonly chasm: Uint8Array;
+  /** Tiles a parapet stands on (map.unbuilt): walkable, but not buildable. */
+  private readonly unbuilt?: Uint8Array;
   /** The chasms alone: a cliff's foot goes on under a big stone (footOf). */
   private readonly pit?: Uint8Array;
   /**
@@ -76,6 +78,7 @@ export class Grid {
     this.corners = new Int8Array(map.width * map.height * 4);
     this.cut = new Uint8Array(map.width * map.height);
     this.pit = map.chasm;
+    this.unbuilt = map.unbuilt;
     this.chasm = map.rocks ? map.rocks.map((r, i) => r | (map.chasm?.[i] ?? 0)) : (map.chasm ?? new Uint8Array(map.width * map.height));
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -323,8 +326,18 @@ export class Grid {
     out[1] = Math.min(Math.max(cy + (dy < 0 ? 1 : -1) * Math.abs(nx - cx), y0 + 1), y0 + FP - 1);
   }
 
-  /** Level of a flat, buildable tile, or -1 for a ramp or a cut cliff corner. */
+  /** Whether a parapet stands on a tile. */
+  parapet(x: number, y: number): boolean {
+    return !!this.unbuilt?.[y * this.width + x];
+  }
+
+  /** Level of a flat, buildable tile, or -1 for a ramp, a cut cliff corner or a parapet. */
   flatLevel(x: number, y: number): number {
+    return this.parapet(x, y) ? -1 : this.evenLevel(x, y);
+  }
+
+  /** The same for walking: a parapet's tile is flat ground like the next. */
+  evenLevel(x: number, y: number): number {
     if (this.cut[y * this.width + x]) return -1;
     const c = (y * this.width + x) * 4;
     const l = this.corners[c];

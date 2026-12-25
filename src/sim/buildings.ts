@@ -202,6 +202,7 @@ export function misplaced(this: World, def: BuildingDef, tx: number, ty: number,
   if (this.foreignCreep(player, tx, ty, def.size, !!free)) return 'Impossible de construire sur le creep d’un autre camp.';
   if (type && this.sharesModulePlace(type, tx, ty, free)) return 'Place d’extension déjà réservée par un autre bâtiment.';
   if (level >= 0 && !def.energyRate && this.underCliff(tx, ty, def.size, level)) return 'Trop près de la falaise.';
+  if (!def.energyRate) for (let y = ty; y < ty + def.size; y++) for (let x = tx; x < tx + def.size; x++) if (this.grid.parapet(x, y)) return 'Un parapet gêne.';
   if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size, free)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
   if (!def.needsPower || this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2)) return 'Emplacement invalide.';
   return def.faction === 'z' ? 'Hors du creep.' : "Hors d'un champ d'énergie.";

@@ -122,6 +122,7 @@ export function whyNot(world: World, type: string, tx: number, ty: number, playe
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
       if (!(g.open(x, y) || (free?.(x, y) && g.inside(x, y)))) return g.inside(x, y) && g.blocked[y * g.width + x] ? 'Emplacement occupé' : 'Terrain impraticable';
+      if (g.parapet(x, y)) return 'Un parapet gêne';
       const l = g.flatLevel(x, y);
       if (l < 0 || (level !== -2 && l !== level)) return 'Terrain en pente';
       level = l;

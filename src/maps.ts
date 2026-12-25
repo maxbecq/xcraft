@@ -36,6 +36,9 @@ export interface MapFile {
    * On the map's own planet only. `rocks4`: the same for four parts, on an `auto` map (its scenery is not the same). */
   rocks?: [number, number][];
   rocks4?: [number, number][];
+  /** The tiles a parapet stands on (player 1's part, turned like the terrain), written by tools/maps/parapets.mjs: walked on,
+   * never built on. On the map's own planet only: another draws none. */
+  unbuilt?: [number, number][];
   /** Big stones the map stands itself, against its cliffs, as [kind, x, y, turn, size] (player 1's part, turned like the
    * terrain): laid out by tools/maps/rochers.mjs --ajoute, their tiles in `rocks`. `stones4`: for four parts, as `rocks4`. */
   stones?: StoneSpot[];
@@ -510,6 +513,10 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
   if (rocks?.length) {
     map.rocks = new Uint8Array(width * height);
     for (const [x, y] of rocks) each(x, y, (i) => (map.rocks![i] = 1));
+  }
+  if (own && def.unbuilt?.length) {
+    map.unbuilt = new Uint8Array(width * height);
+    for (const [x, y] of def.unbuilt) each(x, y, (i) => (map.unbuilt![i] = 1));
   }
   // Streets: player 1's, and each turned copy.
   if (def.streets) {

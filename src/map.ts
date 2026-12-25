@@ -39,6 +39,8 @@ export interface GameMap {
   block?: Uint8Array;
   /** Tiles under the big stones of the scenery (map file `rocks`): render/decor.ts stands a big stone on no other. No unit walks nor building stands there (Grid). */
   rocks?: Uint8Array;
+  /** Tiles a parapet stands on (map file `unbuilt`): walked on, never built on (Grid.flatLevel). */
+  unbuilt?: Uint8Array;
   /** Big stones the map itself stands (map file `stones`), player 1's part: render/decor.ts turns them for the others. */
   stones?: Stone[];
   /** Streets painted on the ground (map file `streets`), turned for each part of the map. Rendering only. */

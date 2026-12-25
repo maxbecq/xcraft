@@ -136,7 +136,7 @@ function check(def: MapFile, players: number, w: World): string | null {
     if (e.def.kind !== 'resource') continue;
     const size = e.type === 'puits' ? 3 : 1;
     const what = e.type === 'puits' ? 'le puits' : 'le minerai';
-    if (w.grid.flatLevel(e.tx + (size >> 1), e.ty + (size >> 1)) < 0) return `${what} en (${e.tx}, ${e.ty}) n'est pas sur un sol plat.`;
+    if (w.grid.evenLevel(e.tx + (size >> 1), e.ty + (size >> 1)) < 0) return `${what} en (${e.tx}, ${e.ty}) n'est pas sur un sol plat.`;
     if (!w.map.sites!.some((s) => Math.hypot(s.hq[0] + 2 - (e.tx + size / 2), s.hq[1] + 2 - (e.ty + size / 2)) < 12)) return `${what} en (${e.tx}, ${e.ty}) est trop loin de toute base.`;
     if (!beside(e.tx, e.ty, size)) return `${what} en (${e.tx}, ${e.ty}) ne s'atteint pas à pied.`;
   }

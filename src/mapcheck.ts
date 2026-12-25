@@ -285,7 +285,7 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
 export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | string {
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
-    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'rocks', 'rocks4', 'stones', 'stones4', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
+    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'decor', 'rocks', 'rocks4', 'unbuilt', 'stones', 'stones4', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
     if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus.");
     if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
     if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
@@ -334,6 +334,7 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       ...(v.decor === undefined ? {} : { decor: list(v.decor, MAX_DECOR, '« decor »').map((d, i) => decorPiece(d, size, i)) }),
       ...(v.rocks === undefined ? {} : { rocks: list(v.rocks, MAX_ROCKS, '« rocks »').map((p, i) => tile(p, size, `« rocks » ${i + 1}`)) }),
       ...(v.rocks4 === undefined ? {} : { rocks4: list(v.rocks4, MAX_ROCKS, '« rocks4 »').map((p, i) => tile(p, size, `« rocks4 » ${i + 1}`)) }),
+      ...(v.unbuilt === undefined ? {} : { unbuilt: list(v.unbuilt, MAX_ROCKS, '« unbuilt »').map((p, i) => tile(p, size, `« unbuilt » ${i + 1}`)) }),
       ...(v.stones === undefined ? {} : { stones: list(v.stones, MAX_DECOR, '« stones »').map((s, i) => stone(s, size, `« stones » ${i + 1}`)) }),
       ...(v.stones4 === undefined ? {} : { stones4: list(v.stones4, MAX_DECOR, '« stones4 »').map((s, i) => stone(s, size, `« stones4 » ${i + 1}`)) }),
       bases,

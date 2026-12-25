@@ -1235,7 +1235,7 @@ export function flank(this: World, m: Entity, body: Entity, s: number, hx: numbe
   const reach = body.radius + m.radius;
   const g = this.grid;
   // On a tile's edge, the level of the tiles it touches if they share one (Fable review: floor's tile turned with the map).
-  const levels = [...new Set(standsOn(m.x, m.y).filter(([x, y]) => g.inside(x, y)).map(([x, y]) => g.flatLevel(x, y)))];
+  const levels = [...new Set(standsOn(m.x, m.y).filter(([x, y]) => g.inside(x, y)).map(([x, y]) => g.evenLevel(x, y)))];
   const level = levels.length === 1 ? levels[0] : -1;
   let worst = 0;
   // Abreast of the body, and 30° before and behind that (one spot alone fell beside a building's corner it then met).
@@ -1249,7 +1249,7 @@ export function flank(this: World, m: Entity, body: Entity, s: number, hx: numbe
         const [tx, ty] = [tileOf(qx), tileOf(qy)];
         if (!g.inside(tx, ty) || !g.stands(tx, ty)) return NO_ROOM;
         // Two flat tiles of different levels (a cliff between); a ramp's tiles each have their own, and lead on.
-        const there = g.flatLevel(tx, ty);
+        const there = g.evenLevel(tx, ty);
         if (there >= 0 && level >= 0 && there !== level) return NO_ROOM;
         // Across a cliff from the body (beside a ramp, the ground at its side): no way on round it there.
         if (!g.lineWalkable(body.x, body.y, qx, qy)) return NO_ROOM;
