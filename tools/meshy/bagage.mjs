@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
+import { Matrix4, Vector3 } from 'three';
 
 const [src, pack, colour, glow, dst] = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -21,6 +22,25 @@ for (const p of parts) {
     while (four.length < 4) four.push([0, 0]);
     all.j.push(four.map((f) => f[0])); all.w.push(four.map((f) => f[1]));
   }
+}
+// A part with `bare` (0 at the elbow, 1 at the wrist) brings its own forearms and hands: the body's go past that point, and
+// what is left at the elbow is drawn in under them.
+const bare = parts.find((p) => p.bare)?.bare;
+if (bare) {
+  const old = body.getMesh().listPrimitives()[0], pos = old.getAttribute('POSITION'), jo = old.getAttribute('JOINTS_0'), we = old.getAttribute('WEIGHTS_0');
+  const rest = (n) => new Vector3().setFromMatrixPosition(new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(joints.indexOf(n), [])).invert());
+  const arms = ['Right', 'Left'].map((s) => ({ own: [`${s}ForeArm`, `${s}Hand`].map((n) => joints.indexOf(n)), a: rest(`${s}ForeArm`), d: rest(`${s}Hand`).sub(rest(`${s}ForeArm`)) }));
+  const rank = Array.from({ length: pos.getCount() }, (_, i) => {
+    const j = jo.getElement(i, []), w = we.getElement(i, []), arm = arms.find((m) => j.reduce((s, x, k) => s + (m.own.includes(x) ? w[k] : 0), 0) > 0.5);
+    if (!arm) return -1;
+    const p = new Vector3(...pos.getElement(i, [])).sub(arm.a), at = p.dot(arm.d) / arm.d.lengthSq(), out = p.addScaledVector(arm.d, -at), most = 0.115 - 0.13 * Math.max(0, at - 0.05);
+    if (at > 0.05 && out.length() > most) pos.setElement(i, out.setLength(Math.max(0.05, most)).addScaledVector(arm.d, Math.min(at, bare + 0.15)).add(arm.a).toArray());
+    return at;
+  });
+  const ix = old.getIndices().getArray(), kept = [];
+  for (let t = 0; t < ix.length; t += 3) if ((rank[ix[t]] + rank[ix[t + 1]] + rank[ix[t + 2]]) / 3 < bare) kept.push(ix[t], ix[t + 1], ix[t + 2]);
+  old.getIndices().setArray(new Uint32Array(kept));
+  console.log('arms off', (ix.length - kept.length) / 3, 'triangles');
 }
 const picture = (name, file) => doc.createTexture(name).setMimeType('image/webp').setImage(new Uint8Array(readFileSync(file)));
 const put = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buffer);
