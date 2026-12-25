@@ -167,6 +167,7 @@ describe('the lip of a bottomless chasm', () => {
       expect(lip.length, biome).toBeGreaterThan(10);
       for (const p of placed) {
         const [x, z] = [p.matrix.elements[12], p.matrix.elements[14]];
+        if (p.type.startsWith('jun_')) continue; // the forest down in it
         if (x < 0 || z < 0 || x >= w.map.width || z >= w.map.height) continue; // the outskirts, past the map's edge
         expect(w.map.chasm?.[Math.floor(z) * w.map.width + Math.floor(x)], `${biome} ${p.type} at ${x}, ${z}`).toBeFalsy();
         expect(voidWithin(w.map, x, z, isStone(p.type) ? LIP : 0.45), `${biome} ${p.type} at ${x}, ${z}`).toBe(false);

@@ -847,7 +847,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const flankMat = bridges!.wings.length
       ? new MeshStandardMaterial({ map: layeredRock(), roughness: 0.9, flatShading: true, color: WING_ROCK.clone().multiply(archRock()).multiply(LAYERED).multiply(CLIFFS) })
       : new MeshStandardMaterial({ map: rMap, normalMap: rNormal, normalScale: new Vector2(WING_RELIEF, WING_RELIEF), roughness: 0.9, flatShading: true, color: BRIDGE_FLANK });
-    abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
+    B.chasm.jungle ? abyss(flankMat, B.chasm.void!, chasmFade(), 0.6) : abyss(flankMat, B.chasm.void!, WING_DEPTH * 0.85, 3);
     if (bridges!.crags) cragPicture(flankMat, B.mixed ? null : B.rock);
     shaken(flankMat);
     const flanks = yield* bridgeWalls!.mesh(flankMat, !!B.cliff || !!B.mixed);
@@ -865,7 +865,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const rock = layeredRock();
     const wingMat = new MeshStandardMaterial({ vertexColors: true, map: rock, color: archRock().multiply(LAYERED).multiply(CLIFFS), roughness: 0.9 });
     // Its own strata in its colours (render/bridgewing.ts): none of the walls' layered sand, read from their blue.
-    abyss(wingMat, B.chasm.void!, WING_FADE, 2);
+    B.chasm.jungle ? abyss(wingMat, B.chasm.void!, chasmFade(), 0.6) : abyss(wingMat, B.chasm.void!, WING_FADE, 2);
     cragPicture(wingMat, B.mixed ? null : B.rock, true);
     shaken(wingMat);
     const wingDepth = new MeshDepthMaterial();
@@ -908,6 +908,7 @@ export function* terrainSteps(map: GameMap, roads?: Texture, part: TerrainPart =
     const edges = bridgeEdges(map, [x0, y0, x1, y1], lipAt);
     if (edges) g.add(edges);
   }
+  if (map.chasm && B.chasm.jungle) g.add(jungleFloor(map, [x0, y0, x1, y1]));
   if (pit && map.chasm && B.chasm.mist) g.add(chasmMist(map, x0, y0, x1, y1, B.chasm.mist));
   if (pit && map.chasm && B.chasm.glossy) {
     const { glow, glossy, lava } = B.chasm;
@@ -1207,6 +1208,36 @@ function abyss(m: MeshStandardMaterial, dark: Color, deep = 3 * LEVEL_HEIGHT, fr
       );
   };
 }
+
+/** The forest's floor in the chasms: dark moss and leaf mould, on under their walls and out past the map's edge. */
+function jungleFloor(map: GameMap, [x0, y0, x1, y1]: number[]): Mesh {
+  const at = (x: number, y: number) => (tileAt(map, x, y) ? !!(map.chasm![y * map.width + x] || map.arch?.[y * map.width + x]) : overVoid(map, x, y));
+  const [pos, col, uv]: number[][] = [[], [], []];
+  const [a, b, c, d] = [x0 ? x0 : -5, y0 ? y0 : -5, x1 < map.width ? x1 : x1 + 5, y1 < map.height ? y1 : y1 + 5];
+  for (let y = b; y < d; y++)
+    for (let x = a; x < c; x++) {
+      if (![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => at(x + dx, y + dy)))) continue;
+      for (const [dx, dy] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) {
+        const [vx, vy] = [x + dx, y + dy];
+        pos.push(vx, -JUNGLE_FLOOR + (noise(vx, vy, 4, 201) - 0.5) * 0.35, vy);
+        const t = noise(vx, vy, 5, 203);
+        col.push(0.025 + 0.05 * t, 0.075 + 0.1 * t, 0.025 + 0.025 * t);
+        uv.push(vx / 5, vy / 5);
+      }
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  const m = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, map: mossPicture(), roughness: 1 }));
+  m.receiveShadow = true;
+  m.userData.noPick = true;
+  m.raycast = () => {};
+  return m;
+}
+let moss: Texture | undefined;
+const mossPicture = () => (moss ??= picture('violet-mousse', true));
 
 /**
  * Mist drifting in a bottomless chasm (StarCraft II, the user's capture): two thin sheets a level and two levels down,
@@ -1513,7 +1544,9 @@ function spread(mark: Uint8Array, W: number, H: number, r: number): Uint8Array {
 }
 /** How deep a bridge's wing goes, into the dark. */
 /** How deep under the ground a bottomless chasm's walls are gone into the void's dark (abyss). */
-const chasmFade = () => (B.chasm.depth - 1) * LEVEL_HEIGHT;
+const chasmFade = () => (B.chasm.jungle ? JUNGLE_FLOOR : (B.chasm.depth - 1) * LEVEL_HEIGHT);
+/** How deep the forest's floor lies in a chasm (Biome.chasm.jungle): its trees, 1.9 high at most, top out a level under the ground. */
+export const JUNGLE_FLOOR = 3.1;
 const WING_DEPTH = 22;
 /** How deep under the ground a wing is gone into the void's dark (its feet fade out as on the user's pick, piste C). */
 const WING_FADE = 8.5;

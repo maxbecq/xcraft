@@ -6,6 +6,7 @@ import { Decor } from './render/decor';
 import { createMatch } from './sim/setup';
 import { buildMap, MAPS } from './maps';
 import { BIOMES } from './render/biome';
+import { outOfStream, streams } from './render/streams';
 
 afterEach(() => setBiome(BIOMES.desert));
 
@@ -57,5 +58,35 @@ describe('the strange world\'s chasms, drawn as a level of land', () => {
     expect(real.low).toBe(0);
     expect(drawn.low).toBeGreaterThan(60);
     expect(drawn.high).toBeLessThan(real.high * 1.2);
+  }, 60000);
+  it('has a stream along each chasm, in the low land from end to end, nothing standing in it', () => {
+    const w = createMatch(['humains', 'humains'], undefined, 'ile-des-jumeaux');
+    setBiome(BIOMES.alien);
+    const land = landed(w.map);
+    const all = streams(land);
+    expect(all.length).toBeGreaterThan(1);
+    for (const [x, z] of all.flat()) {
+      const i = Math.floor(z) * land.width + Math.floor(x);
+      expect(land.level[i] < 0 || !!land.arch?.[i]).toBe(true);
+    }
+    const { placed } = new Decor(land, w, undefined, false, undefined, false, [], BIOMES.alien.decorAdd) as unknown as { placed: { matrix: { elements: number[] }; tx: number; ty: number }[] };
+    for (const p of placed) if (tileLow(land, p.tx, p.ty)) expect(outOfStream(land, p.matrix.elements[12], p.matrix.elements[14])).toBeGreaterThan(0);
+  }, 60000);
+});
+
+const tileLow = (m: { width: number; height: number; level: ArrayLike<number> }, x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height && m.level[y * m.width + x] < 0;
+
+describe('the rain forest in the violet gardens\' chasms', () => {
+  it('fills them and nothing else, under the ground units walk on', () => {
+    const w = createMatch(['humains', 'humains'], undefined, 'les-ponts');
+    setBiome(BIOMES.violet);
+    const { map } = w;
+    const { placed } = new Decor(map, w, undefined, true, undefined, false, BIOMES.violet.decorSkip, BIOMES.violet.decorAdd) as unknown as { placed: { type: string; matrix: { elements: number[] }; tx: number; ty: number }[] };
+    const forest = placed.filter((p) => p.type.startsWith('jun_'));
+    expect(forest.length).toBeGreaterThan(300);
+    for (const p of forest) {
+      if (p.tx >= 0 && p.ty >= 0 && p.tx < map.width && p.ty < map.height) expect(map.chasm![p.ty * map.width + p.tx]).toBe(1);
+      expect(p.matrix.elements[13] + 1.9 * p.matrix.elements[5]).toBeLessThan(-0.6); // the tallest is 1.83 high
+    }
   }, 60000);
 });

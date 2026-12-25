@@ -100,6 +100,8 @@ export interface Biome {
     mist?: Color;
     /** Its floor is a level of the land like any other, the lowest: its ground, cliffs and scenery (terrain.ts landed). */
     land?: boolean;
+    /** The violet gardens': two levels down a rain forest grows (render/decor.ts JUNGLE), its walls sinking into its shade. */
+    jungle?: boolean;
     /** Long pale volutes of mist curling over the void, and fireflies of this colour drifting in it (the violet mock-up). */
     fireflies?: Color;
   };
@@ -291,7 +293,8 @@ export const BIOMES: Record<string, Biome> = {
     // Its own planters and trees (decor.ts); no dry bushes, bones nor dead trees.
     decorSkip: ['dry_bush', 'bones', 'dead_tree'],
     decorAdd: { open: [['planter', 0.01], ['glowtree', 0.008], ['planterlong', 0.003]], border: [['glowtree', 0.05], ['planter', 0.03]], flora: 'violet' },
-    chasm: { depth: 6, floor: new Color(0x45464c), void: new Color(0x111624), mist: new Color(0x8a8cb4), fireflies: new Color(0x5ff0dc) }, // mock-up maquette-gouffre-violet
+    // Down in them a rain forest, out of reach (the user, 25/12: « faire du n-1 une forêt vierge tropicale »).
+    chasm: { depth: 6, floor: new Color(0x1c3a1e), void: new Color(0x030805), jungle: true },
   },
   // An abandoned megacity: decks of riveted plates over a void, neon in the seams, rain-dark steel.
   villenuit: {
