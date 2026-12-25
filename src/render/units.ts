@@ -647,6 +647,7 @@ export function coilTurns(coil: Mesh | undefined): MeshStandardMaterial[] | unde
 /** The Arc's bolts between its mandibles (tools/blender/z_armes.py), two shapes of them; none on the others. */
 function ownBolts(o: Object3D): Object3D[] | undefined {
   const bolts = ['zbolt_0', 'zbolt_1'].flatMap((n) => o.getObjectByName(n) ?? []);
+  for (const b of bolts) b.visible = false; // until it fires
   return bolts.length ? bolts : undefined;
 }
 /** Points along a bolt, in its own frame, for its halo (effects.ts arcHalos): the middles of its faces, thinned out. */
@@ -670,10 +671,10 @@ function boltPoints(m: Mesh): Vector3[] {
   }
   return out;
 }
-/** One shape of bolt, then the other, now and then none; at rest a short crackle, once in a while. */
+/** One shape of bolt, then the other, now and then none; none at rest (the user, 26/12). */
 function crackle(bolts: Object3D[], id: number, firing: boolean, now: number): void {
   const step = Math.floor(now / 70) + id * 7;
-  const on = firing ? step % 5 !== 4 : step % 23 < 5 && step % 2 === 0;
+  const on = firing && step % 5 !== 4;
   bolts.forEach((b, k) => (b.visible = on && (step >> 1) % 2 === k));
 }
 
